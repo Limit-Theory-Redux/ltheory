@@ -94,10 +94,12 @@ local function smoothstep(a, b, x)
     return t * t * (3 - 2 * t)
 end
 
----A star's colour: its black body's at its surface temperature (`Config/UI/StarTypes`), or nil.
+---A star's colour: its type's (a black hole's), else its black body's at its surface temperature
+---(`Config/UI/StarTypes`), or nil.
 local function starColor(entity)
     local t = entity:get(CelestialComponents.Temperature)
-    return StarTypes.color(t and t:getTemperature())
+    local typeCmp = entity:get(CoreComponents.Type)
+    return StarTypes.colorOf(typeCmp and typeCmp:getSubtype(), t and t:getTemperature())
 end
 
 ---A planet's or a moon's colour by its type (`Config/UI/PlanetTypes`), or nil.

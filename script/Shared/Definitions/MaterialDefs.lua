@@ -186,12 +186,26 @@ MaterialType {
 
 ---@class Materials
 ---@field StarCorona MaterialType
--- Per instance: the star's colour, activity and the shell's size (`PlanetMaterials.star`); drawn on a
--- shell round the star, added to what is behind it.
+-- Per instance: the star's colour, its corona, beams, flares, wind and disc, and the shell's size
+-- (`PlanetMaterials.star`); drawn on a shell round the star, added to what is behind it.
 MaterialType {
     name     = "StarCorona",
     shader   = { "wvp", "material/starcorona" },
     state    = { blend = BlendMode.Additive },
+    -- drawUser[0].x: time
+    perDraw  = function(_, user)
+        user[0].x = Engine:getTime()
+    end,
+}
+
+---@class Materials
+---@field BlackHole MaterialType
+-- Per instance: its disc's colour, brightness and tilt and the shell's size (`PlanetMaterials.star`);
+-- its horizon, disc and the sky bent round it, drawn on a shell round it over what is behind it.
+MaterialType {
+    name     = "BlackHole",
+    shader   = { "wvp", "material/blackhole" },
+    state    = { blend = BlendMode.Alpha },
     -- drawUser[0].x: time
     perDraw  = function(_, user)
         user[0].x = Engine:getTime()

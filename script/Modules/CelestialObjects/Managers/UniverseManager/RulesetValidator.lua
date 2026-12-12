@@ -108,6 +108,7 @@ local function checkStarBody(body, label, problems)
             problems[#problems + 1] = string.format("%s: no %s", label, key)
         end
     end
+    if body.luminosity then checkRule(body.luminosity, label .. ".luminosity", problems) end
     if type(body.look) ~= "table" then
         problems[#problems + 1] = string.format("%s: no look", label)
         return

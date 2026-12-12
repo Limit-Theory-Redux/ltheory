@@ -6,6 +6,7 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SpatialComponents = require("Modules.Spatial.Components")
 local PlanetTypes = require("Config.UI.PlanetTypes")
 local StarTypes = require("Config.UI.StarTypes")
+local GalaxyGenerator = require("Shared.Galaxy.GalaxyGenerator")
 
 -- The galaxy as it is: systems coloured by the part of the galaxy they lie in, brighter where it is
 -- dense, binary and trinary stars marked; links by kind. In the player's system, planets by their kind
@@ -45,6 +46,12 @@ local function span(seconds)
     if seconds >= 86400 * 2 then return string.format("%.0f d", seconds / 86400) end
     if seconds >= 3600 then return string.format("%.1f h", seconds / 3600) end
     return string.format("%.0f min", seconds / 60)
+end
+
+---A galaxy system's first star's name ("G2 yellow dwarf", `Config/UI/StarTypes`), as the galaxy knows it.
+local function starName(data, s)
+    local star = s.star or GalaxyGenerator.primaryStar(data.graph, s)
+    return star and StarTypes.label(star.type, star.temperature) or "-"
 end
 
 local REGION = {
@@ -143,7 +150,7 @@ return MapMode {
             local temperature = entry.entity:get(CelestialComponents.Temperature)
             local kelvin = temperature and temperature:getTemperature()
             lines[#lines + 1] = { "Kind", StarTypes.label(subtypeOf(entry), kelvin),
-                color = SystemMarks.rgb(StarTypes.color(kelvin)) }
+                color = SystemMarks.rgb(StarTypes.colorOf(subtypeOf(entry), kelvin)) }
         end
         local temperature = entry.entity:get(CelestialComponents.Temperature)
         local kelvin = temperature and temperature:getTemperature()
@@ -167,7 +174,7 @@ return MapMode {
         local s = data.graph.systems[id]
         return {
             { "Region", s.region or "-" },
-            { "Star", ((s.ruleset or "-"):gsub("Standard", ""):gsub("SolarSystem", " star")) },
+            { "Star", starName(data, s) },
             { "Density", string.format("%d %%", math.floor((s.density or 0) * 100 + 0.5)) },
             { "Habitability", string.format("%d %%", math.floor((s.habitability or 0) * 100 + 0.5)) },
         }

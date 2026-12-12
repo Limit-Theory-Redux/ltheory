@@ -273,7 +273,7 @@ function MapOverlay:draw(w, h)
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
     self:drawMenu(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-7 modes    Q / E tabs    / search    X camera    R view"
+    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-8 modes    Q / E tabs    / search    X camera    R view"
         .. (view.pilot and string.format("    %s autopilot    %s travel drive", ControlsHelp.keysOf(GeneralActions.AutoPilotToggle),
             ControlsHelp.keysOf(ShipActions.TravelDrive)) or ""),
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)

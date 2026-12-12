@@ -23,6 +23,7 @@ layout(std140) uniform MaterialParams {
   float style;      // 0 photosphere, 1 bands (a brown dwarf)
   float bands;      // its bands, from pole to pole
   float seed;       // 0..1
+  float flares;     // 0..1 how often and how bright it bursts (a magnetar's, a protostar's)
 };
 
 // The light the star's pixels are drawn at: its brightest channel just over 1, bright enough to
@@ -120,6 +121,12 @@ void main() {
   intensity *= max(0.05, 1.0 - limb * (0.8 * m1 + 0.2 * m1 * m1));
   // And reddens there: its light from higher, cooler layers.
   vec3 tint = pow(vec3(max(mu, 0.02)), vec3(0.0, 0.08, 0.2) * limb);
+
+  // Flares: now and then a burst (as its corona's, `starcorona.glsl`).
+  if (flares > 0.0) {
+    float burst = max(0.0, sin(t * 0.23 + seed * 40.0) * sin(t * 0.61 + seed * 13.0));
+    intensity *= 1.0 + 0.6 * flares * pow(burst, 6.0);
+  }
 
   vec3 finalColor = color * tint * intensity * glow * kStar;
 

@@ -89,6 +89,12 @@ Enums.Gen.StarTypes = {
     Supergiant = "Supergiant", -- a red supergiant, near its end
     WhiteDwarf = "WhiteDwarf", -- a dead star's hot, tiny core
     BrownDwarf = "BrownDwarf", -- too small to shine as a star: dim, red, banded
+    -- Rare and special
+    Protostar = "Protostar",   -- a young star still in its dusty disc (T Tauri)
+    WolfRayet = "WolfRayet",   -- a massive star blowing off its outer layers in a glowing nebula
+    Pulsar = "Pulsar",         -- a spinning neutron star sweeping two beams
+    Magnetar = "Magnetar",     -- a neutron star with a vast magnetic field, flaring
+    BlackHole = "BlackHole",   -- a collapsed star: its horizon, its bright disc, the sky bent round it
 }
 
 ---@enum GenPlanetTypes

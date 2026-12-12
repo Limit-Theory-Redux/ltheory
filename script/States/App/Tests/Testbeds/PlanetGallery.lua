@@ -102,12 +102,15 @@ function PlanetGalleryTestbed:placeStar(starType, seed, pos)
     entity:add(CoreComponents.Type(starType))
     entity:add(CelestialComponents.Temperature(kelvin))
     entity:add(CelestialComponents.Gen.Star(look))
+    -- A star with a halo larger than a corona's (a pulsar's beams, a black hole's disc) shown smaller,
+    -- its halo as large as a corona round the others; a wind's nebula, which fills more of it, smaller still.
+    local scale = RADIUS * math.min(1, 4 / look.halo) * (look.wind > 0 and 0.6 or 1)
     local t = entity:get(PhysicsComponents.Transform)
     t:setPos(pos)
-    t:setScale(RADIUS)
+    t:setScale(scale)
     SolarSystemVisualizer:materializeEntity(entity, self.world)
     self.shown[#self.shown + 1] = entity
-    return kelvin
+    return kelvin, scale, look.halo
 end
 
 function PlanetGalleryTestbed:showStars(seed)
@@ -118,7 +121,8 @@ function PlanetGalleryTestbed:showStars(seed)
     self.starLabels = {}
     for i, shown in ipairs(order) do
         local c, r = (i - 1) % columns, math.floor((i - 1) / columns)
-        local pos = Position((c - (columns - 1) / 2) * SPACING, (0.5 - r) * SPACING, 0)
+        local rows = math.ceil(#order / columns)
+        local pos = Position((c - (columns - 1) / 2) * SPACING, ((rows - 1) / 2 - r) * SPACING, 0)
         local kelvin = self:placeStar(shown.type, seed, pos)
         self.starLabels[#self.starLabels + 1] = string.format("%s %d K", StarTypes.label(shown.type, kelvin), kelvin)
     end
@@ -127,13 +131,16 @@ function PlanetGalleryTestbed:showStars(seed)
         zoomRatio = 0.15 })
 end
 
-function PlanetGalleryTestbed:showStar(starType)
+---A star close up; `inside`: from within its halo (a Wolf-Rayet star's nebula round the eye).
+function PlanetGalleryTestbed:showStar(starType, inside)
     self:clearScene()
     self.view, self.planetType, self.moon, self.starView = "close", starType, false, true
-    local kelvin = self:placeStar(starType, self.firstSeed, Position(0, 0, 0))
+    local kelvin, scale, halo = self:placeStar(starType, self.firstSeed, Position(0, 0, 0))
     self.starLabels = { string.format("%s %d K", StarTypes.label(starType, kelvin), kelvin) }
     self.camera:setAngles(0.3, 0.15)
-    self.camera:setDistances({ distance = RADIUS * 2.6, minDistance = RADIUS * 1.05, maxDistance = 200,
+    -- Close to its surface, or, for a star with a halo (its beams, wind, disc), far enough to see it.
+    local distance = halo > 4 and scale * halo * (inside and 0.3 or 1.5) or RADIUS * 2.6
+    self.camera:setDistances({ distance = distance, minDistance = RADIUS * 0.05, maxDistance = 200,
         zoomRatio = 0.15 })
 end
 
@@ -251,6 +258,7 @@ function PlanetGalleryTestbed:onInit()
         for _, shown in ipairs(StarTypes.order) do
             self.tour[#self.tour + 1] = { view = "star", type = shown.type }
         end
+        self.tour[#self.tour + 1] = { view = "star", type = Enums.Gen.StarTypes.WolfRayet, inside = true }
         self.tourStep = 0
         self:nextTourStep()
         return
@@ -277,7 +285,7 @@ function PlanetGalleryTestbed:nextTourStep()
     if step.view == "grid" then self:showGrid(step.seed)
     elseif step.view == "moons" then self:showMoons(step.seed)
     elseif step.view == "stars" then self:showStars(step.seed)
-    elseif step.view == "star" then self:showStar(step.type)
+    elseif step.view == "star" then self:showStar(step.type, step.inside)
     elseif step.view == "seeds" then self:showSeeds(step.type)
     else self:showClose(step.type, step.moon) end
 end
@@ -361,7 +369,7 @@ function PlanetGalleryTestbed:onPostRender(data)
         local name = step.view == "grid" and string.format("grid_%d", step.seed)
             or step.view == "moons" and string.format("moons_%d", step.seed)
             or step.view == "stars" and "stars"
-            or step.view == "star" and string.format("star_%s_close", step.type)
+            or step.view == "star" and string.format("star_%s_%s", step.type, step.inside and "inside" or "close")
             or string.format("%s%s_%s", step.moon and "moon_" or "", step.type, step.view)
         self:captureSave(string.format("%s/%s.png", self.tourDir, name))
         self:nextTourStep()

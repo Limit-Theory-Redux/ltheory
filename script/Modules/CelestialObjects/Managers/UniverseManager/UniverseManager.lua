@@ -72,6 +72,8 @@ function UniverseManager:createUniverse(ruleset, seed, known)
 
     local context = GenerationContext()
     for key, value in pairs(known or {}) do context:set(key, value) end
+    -- Its (first) system's age and first star, drawn from the seed alone, as the galaxy knows them.
+    self.primary = StarLook.primary(cfg, universeSeed, context)
     local sysCount = RuleEvaluator.evaluate(rng, cfg.starSystems.count, context)
     Log.Debug("Generating %d star systems", sysCount)
 
@@ -178,6 +180,7 @@ end
 ---@param systemIndex number
 ---@return Entity|nil
 function UniverseManager:_generateStarSystem(rng, cfg, context, systemIndex)
+    context:set("systemIndex", systemIndex)
     local ssSeed = rng:get64()
     local starSystem = CelestialEntities.StarSystem(ssSeed)
     if not starSystem then
@@ -203,6 +206,8 @@ function UniverseManager:_generateStarSystem(rng, cfg, context, systemIndex)
     }
     for _, aspect in ipairs(aspects) do
         local value = RuleEvaluator.evaluate(ssRNG, aspect.rule, context, aspect.label)
+        -- The first system's age: its primary's (`StarLook.primary`), as the galaxy knows it.
+        if aspect.key == "systemAge" and systemIndex == 1 and self.primary then value = self.primary.age end
         if value then
             context:set(aspect.key, value)
         else
@@ -407,6 +412,9 @@ function UniverseManager:_generateStar(rng, cfg, context)
     -- mass; its luminosity follows from its radius and temperature.
     local starType = RuleEvaluator.evaluate(starRNG, cfg.stars.aspects.type, context, "stars.aspects.type")
         or Enums.Gen.StarTypes.G
+    -- The first system's first star: its primary, as the galaxy knows it (`StarLook.primary`).
+    local primary = context:get("starIndex") == 1 and context:get("systemIndex") == 1 and self.primary
+    if primary then starType = primary.type end
     context:set("starType", starType)
     local body = StarLook.body(cfg, starType)
     local label = "stars.bodies." .. tostring(starType)
@@ -416,7 +424,9 @@ function UniverseManager:_generateStar(rng, cfg, context)
         return v
     end
     local kelvin, radius, mass = draw("temperature", 5772), draw("radius", 1), draw("mass", 1)
-    local luminosity = StarLook.luminosity(radius, kelvin)
+    if primary then kelvin = primary.temperature end
+    -- R^2 T^4, unless its type's body has a luminosity of its own (a neutron star's, a black hole's).
+    local luminosity = body.luminosity and draw("luminosity", nil) or StarLook.luminosity(radius, kelvin)
     context:set("starTemperature", kelvin)
     context:set("starRadius", radius)
     context:set("starMass", mass)
