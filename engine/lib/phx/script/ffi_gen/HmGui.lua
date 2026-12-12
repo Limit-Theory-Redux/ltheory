@@ -21,6 +21,7 @@ function Loader.defineType()
             void  HmGui_BeginGui                       (HmGui*, float sx, float sy);
             void  HmGui_EndGui                         (HmGui*, Renderer* r, Input const* input);
             void  HmGui_Draw                           (HmGui*, Renderer* r);
+            void  HmGui_DrawLayers                     (HmGui*, Renderer* r, uint32 first, uint32 count);
             void  HmGui_BeginLayer                     (HmGui*);
             void  HmGui_BeginLayerAtPos                (HmGui*, Vec2f pos);
             void  HmGui_BeginLayerBelow                (HmGui*);
@@ -133,6 +134,7 @@ function Loader.defineType()
                 beginGui                       = libphx.HmGui_BeginGui,
                 endGui                         = libphx.HmGui_EndGui,
                 draw                           = libphx.HmGui_Draw,
+                drawLayers                     = libphx.HmGui_DrawLayers,
                 beginLayer                     = libphx.HmGui_BeginLayer,
                 beginLayerAtPos                = libphx.HmGui_BeginLayerAtPos,
                 beginLayerBelow                = libphx.HmGui_BeginLayerBelow,

@@ -1440,9 +1440,15 @@ function LimitTheoryRedux:onRender(data)
             RenderCoreSystem:render(data)
         end
         self:immediateUI(function()
-            Gui:draw()
-            -- A menu view's own drawing on top (New Game's galaxy preview).
-            if GameState.render.menuOverlay then GameState.render.menuOverlay() end
+            -- A menu view's own drawing (New Game's galaxy preview) over the page, under what pops
+            -- up over it (its dropdown lists and tooltips: HmGui's later layers).
+            if GameState.render.menuOverlay then
+                Gui:drawLayers(0, 1)
+                GameState.render.menuOverlay()
+                Gui:drawLayers(1, 1000)
+            else
+                Gui:draw()
+            end
         end)
         return
     end
@@ -1503,8 +1509,8 @@ function LimitTheoryRedux:onRender(data)
             -- the Show HUD Indicator Names setting.
             local showLabels = showHud and GameState.ui.showIndicatorNames
             -- Labels keep clear of the scenario's overlay text.
-            local overlay = UIViewInGame:overlayRect()
-            local reserved = overlay and { overlay } or nil
+            local overlayText = UIViewInGame:overlayRect()
+            local reserved = overlayText and { overlayText } or nil
             if showLabels then
                 WorldLabelRenderSystem:draw(self.labeledEntities, nil, reserved)
             end

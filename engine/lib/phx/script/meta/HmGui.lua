@@ -18,6 +18,13 @@ function HmGui:endGui(r, input) end
 ---@param r Renderer
 function HmGui:draw(r) end
 
+-- Draws `count` layers from layer `first` (0 the page, later ones its dropdown lists and
+-- tooltips), so something can be drawn between the page and what pops up over it.
+---@param r Renderer
+---@param first integer
+---@param count integer
+function HmGui:drawLayers(r, first, count) end
+
 -- Begin a whole screen new layer on top of the current one.
 -- Position of the layer (top/left corner) will be [0, 0] and size will be a size of the screen set in [`HmGui::begin_gui`].
 -- All new elements will be added to this new layer.
