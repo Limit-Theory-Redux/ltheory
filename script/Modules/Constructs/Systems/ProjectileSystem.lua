@@ -194,7 +194,10 @@ function ProjectileSystem:refreshContacts()
                     health = health,
                 }
                 contacts[#contacts + 1] = contact
-                byId[entity.id] = contact
+                local numericId = tonumber(entity.id)
+                if numericId then
+                    byId[numericId] = contact
+                end
                 field:addContact(
                     entity.id,
                     position.x, position.y, position.z,
