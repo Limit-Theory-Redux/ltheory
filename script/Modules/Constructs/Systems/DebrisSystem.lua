@@ -7,6 +7,8 @@ local DebrisComponent = require("Modules.Constructs.Components.DebrisComponent")
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SimClock = require("Shared.Helpers.SimClock")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 
 ---Shrapnel from a lost ship's blast: a handful of small jagged shards (more for a larger ship) fly
 ---off with its motion plus a fast burst, tumbling, in its own hull material burnt out, and after a
@@ -21,8 +23,10 @@ local DebrisSystem = Class("DebrisSystem", function(self)
     self:registerEvents()
 end)
 
--- Distinct piece shapes, made once and shared.
+-- Distinct piece shapes, made once and shared (`prepareShapes`).
 local SHAPES = 6
+-- The seed of the shapes' own generator (apart from the pieces', so making them changes no roll).
+local SHAPES_SEED = 4244
 -- Pieces a ship of bounding radius r breaks into: `PIECES_MIN` and one more per `PIECES_PER_M` of radius.
 local PIECES_MIN, PIECES_PER_M, PIECES_MAX = 3, 60, 8
 -- The burst's speed, metres a second, and a piece's size in bounding radii of its ship.
@@ -36,11 +40,13 @@ local SPRAY_LIFE_MIN, SPRAY_LIFE_MAX = 25, 45
 
 function DebrisSystem:registerVars()
     self.rng = RNG.Create(4243)
-    ---@type Mesh[]
+    ---@type Mesh[]|nil The shard shapes once all are made (`prepareShapes`)
     self.shapes = nil
     ---@type Entity[]
     self.pieces = {}
+    self:prepareShapes()
 end
+
 
 function DebrisSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
@@ -65,19 +71,32 @@ local function shard(rng)
     end
     builder:loft(rings, true)
     local mesh = builder:finish(1, true)
-    mesh:computeAO(0.3)
+    GenUtil.ComputeAO(mesh, 0.3) -- over frames when made in a task
     require("Shared.Helpers.HullMaterials").scaleAlbedo(mesh, 0.15)
     return mesh
+end
+
+---Makes the shard shapes ahead of the first blast, as a task over frames: each bakes its occlusion
+---on the GPU, and baked all at once at a ship's death the six stalled that frame for most of a second.
+---Until they are made, a blast throws no shrapnel (its hull's own pieces still fly, `DebrisFieldSystem`).
+function DebrisSystem:prepareShapes()
+    if self.shapes or self.shapesTask then return end
+    self.shapesTask = FrameScheduler:spawn("debris shapes", function()
+        local rng = RNG.Create(SHAPES_SEED)
+        local shapes = {}
+        for i = 1, SHAPES do
+            shapes[i] = shard(rng)
+            FrameScheduler:checkpoint()
+        end
+        self.shapes, self.shapesTask = shapes, nil
+    end)
 end
 
 ---A shard flung from `at` along `dir` at `speed` (game units a second) on top of `v`, `size` large,
 ---in `material`, lasting `life` seconds.
 function DebrisSystem:shard(at, dir, speed, v, size, material, life)
     local rng = self.rng
-    if not self.shapes then
-        self.shapes = {}
-        for i = 1, SHAPES do self.shapes[i] = shard(rng) end
-    end
+    if not self.shapes then return end
     local mesh = self.shapes[rng:getInt(1, SHAPES)]
     local rb = RigidBody.CreateBoxFromMesh(mesh)
     rb:setPos(at)
