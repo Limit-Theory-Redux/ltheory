@@ -5,6 +5,7 @@
 #include color
 #include math
 #include draw_block
+#include fade
 
 #define scale (drawScale.x)
 
@@ -28,6 +29,7 @@ uniform sampler3D texVeins;   // AsteroidProcMesh.bakeVeins
 #include asteroid_surface
 
 void main() {
+  fadeOut();
   vec3 N = normalize(normal);
   float fdmLo, fdmHi, fdmT;
   getFDMParams(fdmLo, fdmHi, fdmT);

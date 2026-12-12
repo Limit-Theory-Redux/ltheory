@@ -5,6 +5,7 @@
 #include color
 #include math
 #include draw_block
+#include fade
 
 #define scale (drawScale.x)
 
@@ -24,6 +25,7 @@ uniform sampler2D texSpec;
 #define ENABLE_BUMPMAP 0
 
 void main() {
+  fadeOut();
   vec3 N = normalize(normal);
   vec3 uvw = sqrt(scale / 16.0) * abs(vertPos.xyz);
   vec3 diff = linear(texture(texDiffuse, triplanarCoords(uvw)).xyz);

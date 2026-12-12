@@ -6,6 +6,7 @@
 #include math
 #include noise
 #include draw_block
+#include fade
 
 // A generated ship's hull, procedural over the metal texture (material type `ShipHull`):
 //   * plating: staggered plates of mixed sizes and shapes (some split, some joined into L and T shapes
@@ -111,6 +112,7 @@ vec3 navLight(float pattern, vec3 glow) {
 }
 
 void main() {
+  fadeOut();
   vec3 N = normalize(normal);
   // The normal in the mesh's own space (the world normal is mWorldIT's; back through mWorld's
   // transpose): faces, sides and the tail are told apart in the mesh's frame, as positions are.

@@ -500,7 +500,7 @@ function RenderCoreSystem:render(data)
     SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
-    self:buildPassLists()
+    self:buildPassLists(dt)
     SubscriberProfile:mark("render: pass lists", t) t = Engine:getTime()
     -- What this frame sends to be made ahead (`warm`).
     self.warmLeft = WARM_PER_FRAME
@@ -833,10 +833,14 @@ end
 --- place by the rigid body, and one item per mesh. An entity wholly behind the
 --- eye is left out before its transform is made; the frustum culling, sorting
 --- and per-draw values happen in `SceneList:submit`.
-function RenderCoreSystem:buildPassLists()
+---@param dt number|nil The frame's time, for fades (`Config.render.fade`)
+function RenderCoreSystem:buildPassLists(dt)
     local scene = self.scene
     local passRenderFns = self.passRenderFns
 
+    -- Bodies fade in as they appear and cross-fade between mesh and dot (none in a jump's lane scene).
+    local fade = Config.render.fade
+    scene:setFade(dt or 0, (fade and fade.enabled and not self.only and dt) and fade.seconds or 0)
     scene:reset()
     passRenderFns.n = 0
 

@@ -22,8 +22,16 @@
 //! `drawDots` draws the frame's dots as camera-facing squares of the body's
 //! size. The threshold is lower to become a dot than to stop being one, so a
 //! body at the threshold doesn't flicker between the two.
+//!
+//! Bodies fade (`setFade`) rather than pop: each body (by its rigid body) keeps
+//! a presence from frame to frame. A body that appears (a new or woken ship)
+//! fades in, and a switch between its mesh and its dot cross-fades the two:
+//! the mesh's fade goes to the shaders (`drawScale.y`, a dither), the dot's to
+//! its alpha. A body behind the eye keeps its presence, so turning round shows
+//! it as it was. Without `setFade` (or with no fade time) every change is at
+//! once.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
 
@@ -48,7 +56,9 @@ pub struct SceneTransform {
     pub scale: f32,
     /// Index of this transform in the list (set by `add_transform`).
     pub index: u32,
-    pub _pad: [u32; 3],
+    /// How far its meshes have faded out: 0 drawn fully, 1 gone (`setFade`).
+    pub fade: f32,
+    pub _pad: [u32; 2],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -89,6 +99,18 @@ struct DotRule {
     cull_px: f32,
 }
 
+/// How a body shows, kept from frame to frame (`setFade`).
+#[derive(Debug, Clone, Copy)]
+struct Presence {
+    /// 0 to 1: fades in from 0 when the body first appears.
+    shown: f32,
+    /// 0 to 1: its mesh's share against its dot's.
+    mesh: f32,
+    /// Whether it was a dot (the hysteresis).
+    dot: bool,
+    /// The frame it was last seen.
+    frame: u64,
+}
 pub struct SceneList {
     transforms: Vec<SceneTransform>,
     items: Vec<SceneItem>,
@@ -106,11 +128,16 @@ pub struct SceneList {
     world_it_ready: Vec<bool>,
     stats: SceneStats,
     dot_rule: DotRule,
-    /// This frame's dots: camera-relative centre and radius in pixels.
-    dots: Vec<[f32; 4]>,
-    /// The bodies that are dots this frame, and last frame (the hysteresis).
-    dotted: HashSet<usize>,
-    dotted_last: HashSet<usize>,
+    /// This frame's dots: camera-relative centre, radius in pixels and opacity.
+    dots: Vec<[f32; 5]>,
+    /// The bodies that are dots this frame.
+    dotted: u32,
+    /// Each body's presence, by its key.
+    presence: HashMap<usize, Presence>,
+    /// Frames since the list was made (`reset` counts them).
+    frame: u64,
+    /// How much a presence moves a frame (`setFade`): 1 is at once.
+    fade_step: f32,
 }
 
 impl SceneList {
@@ -127,8 +154,10 @@ impl SceneList {
             stats: SceneStats::default(),
             dot_rule: DotRule::default(),
             dots: Vec::new(),
-            dotted: HashSet::new(),
-            dotted_last: HashSet::new(),
+            dotted: 0,
+            presence: HashMap::new(),
+            frame: 0,
+            fade_step: 1.0,
         }
     }
 
@@ -142,37 +171,76 @@ impl SceneList {
         self.visible.clear();
         self.order.clear();
         self.stats = SceneStats::default();
-        std::mem::swap(&mut self.dotted, &mut self.dotted_last);
-        self.dotted.clear();
+        self.dotted = 0;
         self.dots.clear();
+        // A body not seen last frame is gone: if it comes back, it fades in.
+        let frame = self.frame;
+        self.presence.retain(|_, p| p.frame >= frame);
+        self.frame += 1;
     }
 
-    /// Whether the body `key` (camera-relative centre `rel`, bounding radius
-    /// `radius` in world units) is drawn as a dot this frame (`setDots`); a dot
-    /// big enough to see is kept for `drawDots`.
-    pub fn far_dot(&mut self, key: usize, rel: [f32; 3], radius: f32) -> bool {
+    /// The body `key` this frame (camera-relative centre `rel`, bounding
+    /// radius `radius` in world units, `behind`: wholly behind the eye): how
+    /// far its meshes have faded out, 0 to 1, 1 when only its dot (or nothing)
+    /// shows. Its dot, if it has one big enough to see and in front of the
+    /// eye, is kept for `drawDots` at its share.
+    pub fn body_fade(&mut self, key: usize, rel: [f32; 3], radius: f32, behind: bool) -> f32 {
         let rule = self.dot_rule;
-        if rule.px_per_unit <= 0.0 || radius <= 0.0 {
-            return false;
-        }
-        let dist = (rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]).sqrt();
-        if dist <= radius {
-            return false;
-        }
-        let px = radius * rule.px_per_unit / dist;
-        let limit = if self.dotted_last.contains(&key) {
-            rule.above_px
+        let px = if rule.px_per_unit > 0.0 && radius > 0.0 {
+            let dist = (rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]).sqrt();
+            if dist > radius {
+                radius * rule.px_per_unit / dist
+            } else {
+                f32::INFINITY
+            }
         } else {
-            rule.below_px
+            f32::INFINITY
         };
-        if px >= limit {
-            return false;
+        let (frame, step) = (self.frame, self.fade_step);
+        let p = self.presence.entry(key).or_insert(Presence {
+            shown: if step >= 1.0 { 1.0 } else { 0.0 },
+            mesh: 1.0,
+            dot: false,
+            frame: frame.wrapping_sub(2),
+        });
+        if p.frame != frame {
+            let is_new = p.frame.wrapping_add(1) != frame;
+            p.dot = px < if p.dot { rule.above_px } else { rule.below_px };
+            let target = if p.dot { 0.0 } else { 1.0 };
+            if is_new {
+                // A new body shows as what it is, fading in from nothing.
+                p.mesh = target;
+            } else {
+                p.shown = (p.shown + step).min(1.0);
+                p.mesh = if p.mesh < target {
+                    (p.mesh + step).min(target)
+                } else {
+                    (p.mesh - step).max(target)
+                };
+            }
+            p.frame = frame;
         }
-        self.dotted.insert(key);
-        if px >= rule.cull_px {
-            self.dots.push([rel[0], rel[1], rel[2], px]);
+        let p = *p;
+        if p.dot {
+            self.dotted += 1;
         }
-        true
+        let dot_alpha = p.shown * (1.0 - p.mesh);
+        if !behind && dot_alpha > 0.0 && px >= rule.cull_px && px.is_finite() {
+            self.dots.push([rel[0], rel[1], rel[2], px, dot_alpha]);
+        }
+        1.0 - p.shown * p.mesh
+    }
+
+    /// Whether the body `key` is only a dot this frame (`body_fade`, in front
+    /// of the eye): its meshes have faded out wholly.
+    pub fn far_dot(&mut self, key: usize, rel: [f32; 3], radius: f32) -> bool {
+        self.body_fade(key, rel, radius, false) >= 1.0
+    }
+
+    /// The body `key`'s presence, 0 (gone) to 1 (shown fully, as a mesh or a
+    /// dot); 0 for a body not seen.
+    pub fn presence_of(&self, key: usize) -> f32 {
+        self.presence.get(&key).map_or(0.0, |p| p.shown)
     }
 
     pub fn push_transform(&mut self) -> &mut SceneTransform {
@@ -333,6 +401,7 @@ impl SceneList {
                 &self.transforms[t].world,
                 &self.world_it[t],
                 if scale < 0.0 { 1.0 } else { scale },
+                self.transforms[t].fade,
                 &self.users[i],
             );
             let at = r.data.ring.alloc_copy(block.as_bytes());
@@ -463,7 +532,18 @@ impl SceneList {
 
     /// Bodies that are dots this frame (drawn or too small to draw).
     pub fn get_dotted_count(&self) -> u32 {
-        self.dotted.len() as u32
+        self.dotted
+    }
+
+    /// Bodies fade from the next `reset` on (see the module docs): a body
+    /// appearing, or switching between its mesh and its dot, takes `seconds`;
+    /// `dt` is this frame's time. `seconds` 0 makes every change at once.
+    pub fn set_fade(&mut self, dt: f32, seconds: f32) {
+        self.fade_step = if seconds > 0.0 {
+            (dt / seconds).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
     }
 
     /// Dots this frame big enough to draw.
@@ -474,8 +554,8 @@ impl SceneList {
     /// The frame's dots into the open pass: camera-facing squares `scale`
     /// times as wide as the body's bounding sphere (a hull covers less than its
     /// sphere), at least `min_px`, in `r, g, b`; a dot narrower than `min_px`
-    /// is fainter by the share of the square it would cover. Depth tested,
-    /// alpha blended.
+    /// is fainter by the share of the square it would cover, and a dot fading
+    /// (`setFade`) by its share. Depth tested, alpha blended.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_dots(
         &self,
@@ -497,7 +577,7 @@ impl SceneList {
                 red.clamp(0.0, 1.0),
                 green.clamp(0.0, 1.0),
                 blue.clamp(0.0, 1.0),
-                (alpha * cover).clamp(0.0, 1.0),
+                (alpha * cover * d[4]).clamp(0.0, 1.0),
             );
             r.imm_debug_point3(state, Vec3::new(d[0], d[1], d[2]), &color, size);
         }
@@ -518,7 +598,8 @@ pub extern "C" fn SceneList_AddTransform(list: &mut SceneList) -> *mut SceneTran
 /// `SceneList_AddTransform` and three rigid body calls did from Lua). A body
 /// whose bounding sphere (`bound` times its scale, about its position) lies
 /// wholly behind the eye along `forward` gets none: null is returned; so does
-/// a body that is a dot this frame (`setDots`).
+/// a body only a dot this frame (`setDots`) or not yet faded in (`setFade`).
+/// The transform's `fade` is how far its meshes have faded out.
 #[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
 pub extern "C" fn SceneList_AddBody(
@@ -533,11 +614,15 @@ pub extern "C" fn SceneList_AddBody(
     let rel = body.get_position().v - eye.v;
     let (cx, cy, cz) = (rel.x as f32, rel.y as f32, rel.z as f32);
     let scale = body.get_scale();
-    if cx * fx + cy * fy + cz * fz < -bound * scale {
-        return std::ptr::null_mut();
-    }
-    // A body a few pixels across is a dot: no transform, no items.
-    if list.far_dot(body as *const _ as usize, [cx, cy, cz], bound * scale) {
+    let behind = cx * fx + cy * fy + cz * fz < -bound * scale;
+    // A body a few pixels across is a dot (its meshes fading out as its dot fades in).
+    let fade = list.body_fade(
+        body as *const _ as usize,
+        [cx, cy, cz],
+        bound * scale,
+        behind,
+    );
+    if behind || fade >= 1.0 {
         return std::ptr::null_mut();
     }
     let mut world = crate::math::Matrix::identity();
@@ -548,6 +633,7 @@ pub extern "C" fn SceneList_AddBody(
     t.cz = cz;
     t.scale = scale;
     t.world = world.to_cols_array();
+    t.fade = fade;
     t as *mut SceneTransform
 }
 
@@ -719,10 +805,72 @@ mod tests {
         let mut list = SceneList::new();
         assert!(!list.far_dot(1, [0.0, 0.0, -1.0e6], 1.0));
         list.set_dots(1000.0, 2.0, 3.0, 0.25);
+        list.reset();
         assert!(list.far_dot(1, [0.0, 0.0, -1.0e5], 1.0));
         assert_eq!(list.get_dot_count(), 0);
         assert_eq!(list.get_dotted_count(), 1);
         // Inside its own bound a body is never a dot.
         assert!(!list.far_dot(3, [0.0, 0.0, -0.5], 1.0));
+    }
+
+    #[test]
+    fn a_new_body_fades_in_and_a_gone_one_starts_over() {
+        let mut list = SceneList::new();
+        // A quarter of the way a frame.
+        list.set_fade(0.1, 0.4);
+        let fades: Vec<f32> = (0..6)
+            .map(|_| {
+                list.reset();
+                list.body_fade(1, [0.0, 0.0, -10.0], 1.0, false)
+            })
+            .collect();
+        assert_eq!(fades, vec![1.0, 0.75, 0.5, 0.25, 0.0, 0.0]);
+        assert_eq!(list.presence_of(1), 1.0);
+        // Not seen for a frame: gone, and fading in again when it comes back.
+        list.reset();
+        list.reset();
+        assert_eq!(list.presence_of(1), 0.0);
+        assert_eq!(list.body_fade(1, [0.0, 0.0, -10.0], 1.0, false), 1.0);
+    }
+
+    #[test]
+    fn a_body_behind_the_eye_keeps_its_presence() {
+        let mut list = SceneList::new();
+        list.set_fade(0.1, 0.4);
+        for _ in 0..5 {
+            list.reset();
+            list.body_fade(1, [0.0, 0.0, 10.0], 1.0, true);
+        }
+        list.reset();
+        assert_eq!(list.body_fade(1, [0.0, 0.0, -10.0], 1.0, false), 0.0);
+    }
+
+    #[test]
+    fn a_mesh_and_its_dot_cross_fade() {
+        let mut list = SceneList::new();
+        list.set_dots(1000.0, 2.0, 3.0, 0.25);
+        list.set_fade(0.1, 0.2);
+        let at = |d: f32| [0.0, 0.0, -d];
+        // Shown fully as a mesh.
+        for _ in 0..3 {
+            list.reset();
+            list.body_fade(1, at(100.0), 1.0, false);
+        }
+        assert_eq!(list.get_dot_count(), 0);
+        // Far: the mesh fades out over two frames while the dot fades in.
+        list.reset();
+        assert_eq!(list.body_fade(1, at(1000.0), 1.0, false), 0.5);
+        assert_eq!(list.get_dot_count(), 1);
+        assert_eq!(list.dots[0][4], 0.5);
+        list.reset();
+        assert_eq!(list.body_fade(1, at(1000.0), 1.0, false), 1.0);
+        assert_eq!(list.dots[0][4], 1.0);
+        // A new body already far is a dot, fading in.
+        list.reset();
+        assert_eq!(list.body_fade(2, at(1000.0), 1.0, false), 1.0);
+        assert!(list.dots.iter().all(|d| d[4] == 1.0));
+        list.reset();
+        list.body_fade(2, at(1000.0), 1.0, false);
+        assert_eq!(list.dots[0][4], 0.5);
     }
 }

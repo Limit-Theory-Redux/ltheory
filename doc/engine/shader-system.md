@@ -327,7 +327,7 @@ Scene meshes get their per-draw data from one fixed block, `res/shader/include/d
 layout(std140) uniform DrawBlock {
     mat4 mWorld;
     mat4 mWorldIT;     // inverse transpose, computed once per transform
-    vec4 drawScale;    // x = the body's uniform scale
+    vec4 drawScale;    // x = the body's uniform scale, y = how far it has faded out (include/fade.glsl)
     vec4 drawUser[7];  // material-defined per-draw values (MaterialType.perDraw)
 };
 ```

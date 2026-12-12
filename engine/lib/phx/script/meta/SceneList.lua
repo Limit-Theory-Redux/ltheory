@@ -67,6 +67,13 @@ function SceneList:setDots(pxPerUnit, belowPx, abovePx, cullPx) end
 ---@return integer
 function SceneList:getDottedCount() end
 
+-- Bodies fade from the next `reset` on (see the module docs): a body
+-- appearing, or switching between its mesh and its dot, takes `seconds`;
+-- `dt` is this frame's time. `seconds` 0 makes every change at once.
+---@param dt number
+---@param seconds number
+function SceneList:setFade(dt, seconds) end
+
 -- Dots this frame big enough to draw.
 ---@return integer
 function SceneList:getDotCount() end
@@ -74,8 +81,8 @@ function SceneList:getDotCount() end
 -- The frame's dots into the open pass: camera-facing squares `scale`
 -- times as wide as the body's bounding sphere (a hull covers less than its
 -- sphere), at least `min_px`, in `r, g, b`; a dot narrower than `min_px`
--- is fainter by the share of the square it would cover. Depth tested,
--- alpha blended.
+-- is fainter by the share of the square it would cover, and a dot fading
+-- (`setFade`) by its share. Depth tested, alpha blended.
 ---@param r Renderer
 ---@param red number
 ---@param green number
