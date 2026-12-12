@@ -449,15 +449,18 @@ function WeaponCombatSystem:update(dt)
     SubscriberProfile:mark("weapons: explosions", t)
 end
 
----Post-sim step: shots in flight, beams, expired effect lights.
+---Post-sim step: shots in flight (one batch for all batteries), beams, expired effect lights.
 ---@param dt number
 function WeaponCombatSystem:postUpdate(dt)
     if dt <= 0 then
         return
     end
+    local t = clock()
     ProjectileSystem:refreshContacts()
+    ProjectileSystem:step(dt)
+    SubscriberProfile:mark("weapons: shot step", t)
     for _, battery in ipairs(self.batteries) do
-        local t = clock()
+        t = clock()
         ProjectileSystem:update(battery, dt)
         SubscriberProfile:mark("weapons: projectiles", t) t = clock()
         BeamSystem:update(battery, dt)
