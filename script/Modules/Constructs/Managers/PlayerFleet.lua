@@ -43,7 +43,8 @@ local PlayerFleet = {
 ---@class PlayerShip
 ---@field id integer
 ---@field hullId integer
----@field name string what the refit screen calls it
+---@field name string what the refit screen calls it: its hull's name
+---@field mountSizes table<string, string>|nil mount id -> its size class, from the built ship
 ---@field stationKey string|nil where it is parked (nil while it is flown)
 ---@field weapons table<string, integer> mount id -> fitting id
 ---@field modules table<integer, integer> slot -> fitting id
@@ -79,7 +80,7 @@ function PlayerFleet:commission(hull, stationKey)
     local ship = {
         id = id,
         hullId = hull.id,
-        name = string.format("%s %d", hull.displayName, id),
+        name = hull.displayName,
         stationKey = stationKey,
         weapons = {},
         modules = {},
@@ -267,11 +268,25 @@ end
 function PlayerFleet:record(entity)
     local ship = self:active()
     local loadout = entity and entity:isValid() and entity:get(ConstructComponents.Loadout)
-    if not ship or not loadout then return end
+    if not ship or not loadout or not entity then return end
     ship.weapons = {}
     for mountId, id in pairs(loadout.weapons) do ship.weapons[mountId] = id end
     ship.modules = {}
     for slot, id in pairs(loadout.modules) do ship.modules[slot] = id end
+    PlayerFleet.recordMountSizes(ship, entity)
+end
+
+--- Keep each mount's size on the record, so a parked ship's fit can be
+--- counted by mount size without its entity.
+---@param ship PlayerShip
+---@param entity Entity
+function PlayerFleet.recordMountSizes(ship, entity)
+    ship.mountSizes = {}
+    for _, mount in ipairs(ShipFittingSystem:mounts(entity)) do
+        if mount.mountId and mount.sizeClass then
+            ship.mountSizes[mount.mountId] = tostring(mount.sizeClass):upper()
+        end
+    end
 end
 
 --- Put the active ship's fit onto an entity that has just been built, and
@@ -297,6 +312,7 @@ function PlayerFleet:restore(entity, turrets, spare)
     -- What size of module the hull takes (S, M, L, C)
     loadout.hullClass = hull and hull.class or nil
     ShipFittingSystem:setMounts(entity, turrets)
+    if ship then PlayerFleet.recordMountSizes(ship, entity) end
     if not ship then
         ShipFittingSystem:apply(entity)
         return 0, 0
@@ -399,19 +415,43 @@ function PlayerFleet:moduleSlots()
     return hull and hull.moduleSlots or 0
 end
 
---- A ship's fit in words, from the record (so a parked ship can be described
---- without an entity).
+local MOUNT_SIZES = { "S", "M", "L", "XL" }
+
+--- A ship's fit, fitted (slots) by mount size and modules, from the record
+--- (so a parked ship can be described without an entity):
+--- "S Mounts: 1 (2)  ·  M Mounts: 2 (2)  ·  Modules: 0 (3)".
 ---@param ship PlayerShip|nil
 ---@return string
 function PlayerFleet.describe(ship)
     if not ship then return "no ship" end
     local hull = PlayerFleet.hullOf(ship)
-    local weapons, modules = 0, 0
-    for _ in pairs(ship.weapons) do weapons = weapons + 1 end
+    local slots, fitted = {}, {}
+    for _, socket in ipairs(hull and hull.sockets or {}) do
+        local size = tostring(socket.mountSizeClass):upper()
+        slots[size] = (slots[size] or 0) + 2
+    end
+    for mountId in pairs(ship.weapons) do
+        local size = ship.mountSizes and ship.mountSizes[mountId]
+        if size then fitted[size] = (fitted[size] or 0) + 1 end
+    end
+    local parts = {}
+    for _, size in ipairs(MOUNT_SIZES) do
+        if slots[size] then
+            parts[#parts + 1] = string.format("%s Mounts: %d (%d)", size, fitted[size] or 0, slots[size])
+        end
+    end
+    local modules = 0
     for _ in pairs(ship.modules) do modules = modules + 1 end
-    local slots = hull and hull.moduleSlots or 0
-    return string.format("%d gun%s, %d of %d module%s", weapons, weapons == 1 and "" or "s",
-        modules, slots, slots == 1 and "" or "s")
+    parts[#parts + 1] = string.format("Modules: %d (%d)", modules, hull and hull.moduleSlots or 0)
+    return table.concat(parts, "  ·  ")
+end
+
+--- A ship's size class, for the line under its name: "Class S".
+---@param ship PlayerShip|nil
+---@return string
+function PlayerFleet.classLine(ship)
+    local hull = PlayerFleet.hullOf(ship)
+    return string.format("Class %s", hull and hull.class or "?")
 end
 
 return PlayerFleet

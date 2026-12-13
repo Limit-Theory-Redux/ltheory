@@ -321,6 +321,7 @@ end
 --- A card on a station's ship list (Hangar tab, Fitting's hangar card).
 ---@class StationShipCard
 ---@field name string
+---@field sub string|nil under the name: the ship's class
 ---@field line string
 ---@field label string|nil the button's label; nil for the ship being flown
 ---@field act fun()|nil
@@ -337,18 +338,18 @@ function Shared.shipCards(key, withActive)
     if not key then return cards end
     local flying = withActive and PlayerFleet:active() or nil
     if flying then
-        local hull = PlayerFleet.hullOf(flying)
         cards[#cards + 1] = {
             name = flying.name,
-            line = string.format("%s  ·  %s", hull and hull.displayName or "?", PlayerFleet.describe(flying)),
+            sub = PlayerFleet.classLine(flying),
+            line = PlayerFleet.describe(flying),
             current = true,
         }
     end
     for _, other in ipairs(PlayerFleet:parkedAt(key)) do
-        local hull = PlayerFleet.hullOf(other)
         cards[#cards + 1] = {
             name = other.name,
-            line = string.format("%s  ·  %s", hull and hull.displayName or "?", PlayerFleet.describe(other)),
+            sub = PlayerFleet.classLine(other),
+            line = PlayerFleet.describe(other),
             label = "BOARD",
             act = function() Meridian:flyShip(other) end,
         }
@@ -358,6 +359,7 @@ function Shared.shipCards(key, withActive)
         if hull then
             cards[#cards + 1] = {
                 name = string.format("%s hull  x%d", hull.displayName, row.units),
+                sub = string.format("Class %s", hull.class or "?"),
                 line = "New, empty: fit it out to fly it",
                 label = "FIT OUT",
                 act = function() Meridian:commissionHull(hull) end,
@@ -367,11 +369,14 @@ function Shared.shipCards(key, withActive)
     return cards
 end
 
+--- A ship card's height (design px).
+Shared.SHIP_CARD_H = 80
+
 --- The height (design px) of `rows` rows of ship cards.
 ---@param rows integer
 ---@return integer
 function Shared.shipCardsHeight(rows)
-    return rows * 64 + math.max(0, rows - 1) * 12
+    return rows * Shared.SHIP_CARD_H + math.max(0, rows - 1) * 12
 end
 
 --- Draw ship cards `perRow` to a row in `width` (design px), at most
@@ -399,7 +404,7 @@ function Shared.drawShipCards(cards, width, perRow, maxRows)
         for j = i, math.min(i + perRow - 1, last) do
             local card = cards[j]
             Gui:beginStackContainer()
-            Gui:setFixedSize(px(cardW), px(64))
+            Gui:setFixedSize(px(cardW), px(Shared.SHIP_CARD_H))
             Gui:setBackgroundColor(card.current and C.SELECT or C.TILE)
             Gui:setBorderWidth(1)
             Gui:setBorderColor(card.current and C.AMBER or C.RULE)
@@ -407,7 +412,8 @@ function Shared.drawShipCards(cards, width, perRow, maxRows)
             Gui:beginVerticalContainer()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             txt(clip(card.name, nameChars), F.HEAD_SEMI, 16, C.TEXT)
-            txt(clip(card.line, lineChars), F.BODY, 12, C.DIM)
+            if card.sub then txt(card.sub, F.BODY, 12, C.SUB) end
+            txt(clip(card.line, lineChars), F.MONO, 11, C.DIM)
             Gui:endContainer()
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)

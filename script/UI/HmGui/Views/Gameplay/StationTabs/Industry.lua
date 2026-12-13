@@ -292,8 +292,7 @@ function StationTabs.industry(station, W, H)
                 Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
                 Gui:setSpacing(px(4))
                 if outItem and outItem.item then
-                    txt("Blueprint:", F.BODY, 12, C.DIM)
-                    ItemTooltip.link(outItem.item, { font = F.BODY_SEMI, size = px(13), maxChars = 24 })
+                    ItemTooltip.link(outItem.item, { font = F.BODY_SEMI, size = px(13), maxChars = math.floor(bpW / 8) - 4 })
                     if (outItem.count or 1) > 1 then
                         txt("x" .. grouped(outItem.count), F.MONO, 11, C.DIM)
                     end

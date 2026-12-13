@@ -657,10 +657,9 @@ function StationFrame.activeShip(width, height, opts)
     Gui:endContainer()
     Gui:endContainer()
     local ship = PlayerFleet:active()
-    local hull = PlayerFleet.hullOf(ship)
     txt(ship and ship.name or "No ship", F.HEAD, 28, C.TEXT)
-    txt(hull and string.format("%s  ·  class %s", hull.displayName or "?", hull.class or "?") or "-",
-        F.BODY, 14, C.DIM)
+    txt(PlayerFleet.classLine(ship), F.BODY, 14, C.DIM)
+    txt(PlayerFleet.describe(ship), F.MONO, 12, C.SUB)
 
     local entity = game.playerShip
     local CoreComponents = require("Modules.Core.Components")

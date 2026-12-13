@@ -331,7 +331,8 @@ local function shipTab(game)
     Gui:setSpacing(4)
     Gui:text(ship and ship.name or "No ship", E.font(22, "medium"), C.text)
     if hull then
-        E.label(string.format("%s · %s hull", hull.displayName, CLASS_NAME[hull.class] or "?"))
+        E.label(string.format("Class %s · %s hull", hull.class or "?", CLASS_NAME[hull.class] or "?"))
+        E.label(PlayerFleet.describe(ship))
     end
     Gui:endContainer()
 

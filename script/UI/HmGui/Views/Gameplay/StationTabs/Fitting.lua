@@ -1,7 +1,7 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
 local PlayerCargo = S.PlayerCargo
 local PlayerFactories = S.PlayerFactories
-local ShipFittingSystem, PlayerFleet, Hulls = S.ShipFittingSystem, S.PlayerFleet, S.Hulls
+local ShipFittingSystem, PlayerFleet = S.ShipFittingSystem, S.PlayerFleet
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
@@ -62,7 +62,6 @@ function StationTabs.fitting(_station, W, H)
         return
     end
     local flying = PlayerFleet:active()
-    local hull = PlayerFleet.hullOf(flying)
 
     local function refresh()
         PlayerFleet:record(ship)
@@ -193,12 +192,12 @@ function StationTabs.fitting(_station, W, H)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     txt(flying and flying.name or "Your ship", F.HEAD, 28, C.TEXT)
-    txt(hull and Hulls.describe(hull) or "", F.BODY, 14, C.DIM)
+    txt(PlayerFleet.classLine(flying), F.BODY, 14, C.DIM)
     Gui:endContainer()
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setSpacing(px(16))
-    txt(string.format("FIT: %s", PlayerFleet.describe(flying)), F.MONO, 13, C.CYAN)
+    txt(PlayerFleet.describe(flying), F.MONO, 13, C.CYAN)
     if button("STRIP ALL", { height = 38, size = 13, enabled = PlayerFleet.fittingCount(flying) > 0 }) and flying then
         g:stripShip(flying)
     end
@@ -289,9 +288,9 @@ function StationTabs.fitting(_station, W, H)
 
     -- The hangar: the player's ships here, to swap between
     local shipCards = S.shipCards(key, true)
-    local perRow = midW >= 900 and 3 or 2
+    local perRow = 2
     local spare = H - 96 - 16 - math.max(heights[1], heights[2], 0) - 16
-    local fitRows = math.floor((spare - 64 + 12) / (64 + 12))
+    local fitRows = math.floor((spare - 64 + 12) / (S.SHIP_CARD_H + 12))
     local rows = math.min(math.ceil(#shipCards / perRow), fitRows)
     if rows >= 1 then
         StationFrame.panel(midW, 64 + S.shipCardsHeight(rows), { pad = 16, padY = 14, spacing = 10 })
