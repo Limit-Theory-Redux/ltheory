@@ -253,6 +253,14 @@ function StationTabs.bounties(_station, W, H)
     if button("ACCEPT CONTRACT", { kind = "primary", width = detailW - 48, height = 52, size = 17,
             enabled = #contracts < maxC }) then
         local ok, why = BountyBoard:accept(o, g)
+        if ok then
+            S.Sfx.play("ui_confirm", 0.75)
+            S.UIJuice.action("bounty", "BOUNTY TRACKED", "BOUNTY ACCEPTED",
+                string.format("%s '%s'  ·  %s CR", t.name, o.callsign, grouped(o.reward or 0)))
+        else
+            S.Sfx.play("ui_error", 0.7)
+            S.UIJuice.pulse("error")
+        end
         g:notify(ok and string.format("Contract taken: %s '%s' -- tracked in gold on the HUD and the maps.",
             t.name, o.callsign) or ("Cannot take it: " .. (why or "no")),
             ok and { 1.0, 0.85, 0.35 } or { 1.0, 0.4, 0.3 })

@@ -527,6 +527,10 @@ InGame:addContent({
 local DeathPanel = require("UI.HmGui.Views.Gameplay.DeathPanel")
 InGame:addContent({ render = function() DeathPanel.render() end })
 
+-- Subtle UI action feedback (pulses, floating deltas, milestone banners)
+local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
+InGame:addContent({ render = function() UIJuice.renderOverlay() end })
+
 -- Floating WoW/EVE-style [Item] tooltip overlay over in-game HUD panels
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 InGame:addContent({ render = function() ItemTooltip.renderOverlay() end })

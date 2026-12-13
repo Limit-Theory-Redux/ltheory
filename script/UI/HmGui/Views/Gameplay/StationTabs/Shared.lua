@@ -21,6 +21,7 @@ local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 local Hulls = require("Shared.Registries.Hulls")
 local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
 local Sfx = require("Shared.Audio.Sfx")
+local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 
 local C, _ = StationFrame.C, StationFrame.F
 local px = StationFrame.px
@@ -47,6 +48,7 @@ local Shared = {
     Hulls = Hulls,
     StationFrame = StationFrame,
     Sfx = Sfx,
+    UIJuice = UIJuice,
 }
 
 -- What each tab has picked, kept while the screen is open
@@ -178,11 +180,14 @@ function Shared.buyNow(station, itemId, units)
     local def = Items:getDefinition(itemId)
     local result = MarketSystem:buyAtMarket(station, key, itemId, units)
     if result.filled > 0 then
+        UIJuice.action("buy", "-" .. PlayerWallet.format(result.credits))
         Shared.notify(string.format("Bought %d %s for %s (%.0f a unit)", result.filled, def and def.displayName or "?",
             PlayerWallet.format(result.credits), result.average or 0))
     elseif result.reason == "Insufficient CR" then
+        UIJuice.pulse("error")
         Shared.notify("Insufficient CR", false)
     else
+        UIJuice.pulse("error")
         Shared.notify("Nothing on offer: " .. (result.reason or "no sellers"), false)
     end
 end
@@ -194,6 +199,7 @@ function Shared.sellNow(station, itemId, units)
     local why
     units, why = Shared.lawfulLimit(itemId, units)
     if units <= 0 then
+        UIJuice.pulse("error")
         Shared.notify("Cannot sell it here: " .. why, false)
         return
     end
@@ -201,12 +207,14 @@ function Shared.sellNow(station, itemId, units)
     local result = MarketSystem:sellAtMarket(station, key, itemId, units)
     local sold = result.filled + (result.scrapped or 0)
     if sold > 0 then
+        UIJuice.action("sell", "+" .. PlayerWallet.format(result.credits))
         require("Modules.Progression.ProfessionTracks"):addXp("industrialist", math.max(1, math.floor((result.credits or 0) / 500)), Shared.game())
         local note = (result.scrapped or 0) > 0
             and string.format(" (%d of it as scrap: nobody was bidding)", result.scrapped) or ""
         Shared.notify(string.format("Sold %d %s for %s, %.0f a unit%s", sold, def and def.displayName or "?",
             PlayerWallet.format(result.credits), result.average or 0, note))
     else
+        UIJuice.pulse("error")
         Shared.notify("Could not sell: " .. (result.reason or "nothing to sell"), false)
     end
 end
@@ -218,21 +226,29 @@ function Shared.placeOrder(station, side, itemId, units, price)
         local why
         units, why = Shared.lawfulLimit(itemId, units)
         if units <= 0 then
+            UIJuice.pulse("error")
             Shared.notify("Cannot sell it here: " .. why, false)
             return
         end
     end
     local result = MarketSystem:placeOrder(station, key, side, itemId, units, price)
     if result.filled > 0 and result.resting then
+        UIJuice.action(side == "sell" and "sell" or "buy",
+            string.format("%d FILLED · %d LISTED", result.filled, result.resting.units))
         Shared.notify(string.format("%d filled at once, %d standing at %d", result.filled, result.resting.units, price))
     elseif result.filled > 0 then
+        UIJuice.action(side == "sell" and "sell" or "buy",
+            string.format("%d FILLED", result.filled))
         Shared.notify(string.format("Filled %d at an average of %.0f", result.filled, result.average or 0))
     elseif result.resting then
+        UIJuice.action("craft", (side == "buy" and "BUY" or "SELL") .. " ORDER POSTED")
         Shared.notify(string.format("%s order standing: %d at %d", side == "buy" and "Buy" or "Sell",
             result.resting.units, price))
     elseif result.reason == "Insufficient CR" then
+        UIJuice.pulse("error")
         Shared.notify("Insufficient CR", false)
     else
+        UIJuice.pulse("error")
         Shared.notify("Order refused: " .. (result.reason or "no"), false)
     end
 end

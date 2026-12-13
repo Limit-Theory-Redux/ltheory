@@ -171,6 +171,10 @@ Station:addContent({
     end
 })
 
+-- Subtle UI action feedback (pulses, floating deltas, milestone banners)
+local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
+Station:addContent({ render = function() UIJuice.renderOverlay() end })
+
 -- Floating WoW/EVE-style [Item] tooltip overlay over the station screen
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 Station:addContent({ render = function() ItemTooltip.renderOverlay() end })

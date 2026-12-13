@@ -23,6 +23,7 @@ local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
 
 local Sfx = require("Shared.Audio.Sfx")
+local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 
 local StationFrame = {}
 
@@ -292,7 +293,6 @@ function StationFrame.stat(label, value, valueColor, align, size)
     txt(value, F.MONO, size or 18, valueColor or C.TEXT)
     Gui:endContainer()
 end
-local stat = StationFrame.stat
 
 --- A tile: a label over a value, in a dark box
 function StationFrame.tile(width, label, value, color)
@@ -798,7 +798,20 @@ local function header(args)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setSpacing(px(36))
-    stat("Credits", grouped(PlayerWallet:get()) .. " cr", C.TEXT, AlignHorizontal.Right)
+    local dispCredits, creditTint, deltaText, deltaCol = UIJuice.walletDisplay(PlayerWallet:get())
+    Gui:beginVerticalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    Gui:setSpacing(px(2))
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(px(8))
+    Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    if deltaText and deltaCol then
+        txt(deltaText, F.MONO, 11, deltaCol)
+    end
+    kicker("Credits")
+    Gui:endContainer()
+    txt(grouped(dispCredits) .. " cr", F.MONO, 18, creditTint or C.TEXT)
+    Gui:endContainer()
     local used, capacity = PlayerCargo:getLoad()
     Gui:beginVerticalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)

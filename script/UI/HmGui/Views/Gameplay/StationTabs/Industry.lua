@@ -117,6 +117,11 @@ function StationTabs.industry(station, W, H)
                 Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
                 if button("DECODE", { height = 28, size = 12, pad = 12, kind = canRun and "primary" or nil, enabled = canRun }) then
                     local ok, msg = DataResearch.decode(g, key, row.program)
+                    if ok then
+                        S.UIJuice.action("research", "DECODED", "DATA DECODED", row.def.displayName)
+                    else
+                        S.UIJuice.pulse("error")
+                    end
                     notify(msg, ok)
                 end
                 Gui:endContainer()
@@ -195,6 +200,14 @@ function StationTabs.industry(station, W, H)
                 local canRep = hasBatch and (fee == 0 or PlayerWallet:has(fee))
                 if button("REPROCESS", { height = 30, size = 11, pad = 10, kind = canRep and "primary" or nil, enabled = canRep }) then
                     local ok, msg = PlayerFactories:reprocess(station, key, row.item.id, row.total)
+                    if ok then
+                        local firstOut = outs[1]
+                        local detail = firstOut and string.format("%s x%s", firstOut.item.displayName,
+                            grouped(firstOut.count)) or row.item.displayName
+                        S.UIJuice.action("craft", "REPROCESSED", "ORE REPROCESSED", detail)
+                    else
+                        S.UIJuice.pulse("error")
+                    end
                     notify(msg, ok)
                 end
                 Gui:endContainer()
@@ -426,6 +439,11 @@ function StationTabs.industry(station, W, H)
             if button(string.format("UNLOCK SCHEMATIC  ·  %s CR", grouped(licCost)), {
                     kind = "primary", height = 40, size = 14, pad = 18, enabled = canBuy }) then
                 local ok, why = PlayerBlueprints:buyLicense(chosen)
+                if ok then
+                    S.UIJuice.action("research", "UNLOCKED", "SCHEMATIC UNLOCKED", chosen.displayName)
+                else
+                    S.UIJuice.pulse("error")
+                end
                 notify(ok and ("Unlocked schematic: " .. chosen.displayName) or ("Cannot unlock: " .. (why or "no")), ok)
             end
             txt("Permanent license · builds Mastery as you craft", F.BODY, 13, C.DIM)
@@ -456,6 +474,8 @@ function StationTabs.industry(station, W, H)
                         local res = MarketSystem:buyAtMarket(station, key, m.item.id, m.short)
                         if not res or (res.filled or 0) < m.short then boughtAll = false end
                     end
+                    S.UIJuice.action(boughtAll and "buy" or "error",
+                        boughtAll and ("-" .. grouped(totalMissingCost) .. " CR") or "PARTIAL FILL")
                     notify(boughtAll and "Bought missing materials into hangar."
                         or "Some materials were unavailable on this station's market.", boughtAll)
                 end
@@ -466,6 +486,12 @@ function StationTabs.industry(station, W, H)
                 or (useCopy and "START BPC JOB" or "START JOB")
             if button(startLabel, { kind = "primary", height = 36, size = 13, pad = 16, enabled = canStart }) then
                 local ok, why = PlayerFactories:lease(key, chosen.id, runs, useCopy, true)
+                if ok then
+                    S.UIJuice.action("craft", string.format("%dx RUN%s", runs, runs == 1 and "" or "S"),
+                        "JOB STARTED", string.format("%s (%dx)", chosen.displayName, runs))
+                else
+                    S.UIJuice.pulse("error")
+                end
                 notify(ok and string.format("Started %s (%d run%s).", chosen.displayName, runs, runs == 1 and "" or "s")
                     or ("Cannot start job: " .. (why or "no")), ok)
             end

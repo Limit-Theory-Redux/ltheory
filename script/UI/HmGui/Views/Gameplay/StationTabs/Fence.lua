@@ -32,6 +32,7 @@ local function fenceSell(itemId, price, contraband, key, now)
     if taken <= 0 then return end
     local credits = math.floor(taken * price)
     PlayerWallet:add(credits, "Fence")
+    S.UIJuice.action("sell", "+" .. PlayerWallet.format(credits))
     local def = Items:getDefinition(itemId)
     notify(string.format("The fence takes %d %s: +%s, no questions asked.", taken, def and def.displayName or "?",
         PlayerWallet.format(credits)))
