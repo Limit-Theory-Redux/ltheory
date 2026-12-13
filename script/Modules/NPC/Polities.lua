@@ -60,6 +60,7 @@ local Polities = {
 ---@field color number[]
 ---@field capital integer|nil a realm's capital system (never taken)
 ---@field line string|nil its gear line (Config.game.factionGear.lines; Modules/NPC/FactionRanks.lua)
+---@field isPlayer boolean|nil true for the player's own founded faction
 
 ---@class SystemHold
 ---@field owner string polity id
@@ -114,23 +115,98 @@ function Polities:buildAdjacency(galaxy)
     end
 end
 
+local PLAYER_POLITY_ID = "player_polity"
+
 ---@param kind string
----@param fields {name: string, short: string, color: number[], trooper: string|nil, capital: integer|nil}
+---@param fields {name: string, short: string, color: number[], trooper: string|nil, capital: integer|nil, id?: string, isPlayer?: boolean}
 ---@return Polity
 function Polities:add(kind, fields)
     ---@type Polity
     local polity = {
-        id = "p" .. (#self.list + 1),
+        id = fields.id or ("p" .. (#self.list + 1)),
         kind = kind,
         name = fields.name,
         short = fields.short,
         trooper = fields.trooper,
         color = fields.color,
         capital = fields.capital,
+        isPlayer = fields.isPlayer,
     }
     self.list[#self.list + 1] = polity
     self.byId[polity.id] = polity
     return polity
+end
+
+--- Register or update the player's own faction as a first-class Polity.
+---@param name string
+---@param short string
+---@param color number[] { r, g, b }
+---@param capital integer|nil
+---@return Polity
+function Polities:registerPlayerPolity(name, short, color, capital)
+    local existing = self.byId[PLAYER_POLITY_ID]
+    if existing then
+        existing.name = name
+        existing.short = short
+        existing.color = color
+        if capital then existing.capital = capital end
+        self.cache = {}
+        return existing
+    end
+    local p = self:add(SECURITY, {
+        id = PLAYER_POLITY_ID,
+        name = name,
+        short = short,
+        trooper = short .. " Patrol",
+        color = color,
+        capital = capital,
+        isPlayer = true,
+    })
+    self.cache = {}
+    return p
+end
+
+--- Transfer a star system directly to the player's polity.
+---@param systemId integer
+---@param control number|nil
+---@return boolean ok
+function Polities:claimForPlayer(systemId, control)
+    local player = self.byId[PLAYER_POLITY_ID]
+    local h = self.hold[systemId]
+    if not player or not h then return false end
+    local prev = self.byId[h.owner]
+    h.owner = PLAYER_POLITY_ID
+    h.control = clamp01(control or 0.70)
+    h.since = self.rounds
+    self.cache = {}
+    self:applyHostility(false)
+    local sysName = self.galaxy and self.galaxy.systems[systemId] and self.galaxy.systems[systemId].name
+        or ("system " .. tostring(systemId))
+    local fromTxt = prev and prev.id ~= PLAYER_POLITY_ID and (" from " .. prev.name) or ""
+    self:say(string.format("%s has claimed sovereignty over %s%s!", player.name, sysName, fromTxt), player.color)
+    return true
+end
+
+--- Boost control in a system (e.g. player fortification).
+---@param systemId integer
+---@param delta number
+function Polities:fortify(systemId, delta)
+    local h = self.hold[systemId]
+    if not h then return end
+    h.control = clamp01(h.control + delta)
+    self:applyHostility(false)
+end
+
+--- All system IDs held by `polityId`, sorted.
+---@param polityId string
+---@return integer[]
+function Polities:systemsHeldBy(polityId)
+    local out = {}
+    for id, h in pairs(self.hold) do
+        if h.owner == polityId then out[#out + 1] = id end
+    end
+    table.sort(out)
+    return out
 end
 
 --- The realms, the clans and who holds what, from the galaxy's seed.
@@ -269,6 +345,10 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
 
     -- A save's holds over the generated ones
     if pending then
+        if pending.playerPolity then
+            local pp = pending.playerPolity
+            self:registerPlayerPolity(pp.name, pp.short, pp.color, pp.capital)
+        end
         self.clock = pending.clock
         self.rounds = pending.rounds
         for _, s in ipairs(pending.systems) do
@@ -499,8 +579,12 @@ function Polities:tick(rng)
                 if h.owner == polity.id then
                     for _, nb in ipairs(self.adjacent[id]) do
                         local nh = self.hold[nb]
+                        local nOwner = self.byId[nh.owner]
                         local settled = not nh.since or self.rounds - nh.since >= c.grace
-                        if nb ~= self.currentId and settled and self.byId[nh.owner].kind ~= polity.kind then
+                        local rival = (nOwner.kind ~= polity.kind)
+                            or (nOwner.isPlayer and not polity.isPlayer)
+                            or (polity.isPlayer and not nOwner.isPlayer)
+                        if nb ~= self.currentId and settled and rival then
                             targets[#targets + 1] = { id = nb, from = h.control }
                         end
                     end
@@ -517,8 +601,14 @@ function Polities:tick(rng)
                 end
                 local hit = (strike.hit[1] + rng:getUniform() * (strike.hit[2] - strike.hit[1])) * (0.5 + 0.5 * t.from)
                 delta[t.id] = (delta[t.id] or 0) - hit
-                Log.Info("Polities: %s strikes %s (-%.2f)", polity.name,
-                    self.galaxy and self.galaxy.systems[t.id].name or tostring(t.id), hit)
+                local sysName = self.galaxy and self.galaxy.systems[t.id].name or tostring(t.id)
+                local targetOwner = self.byId[self.hold[t.id].owner]
+                if targetOwner and targetOwner.isPlayer then
+                    self:say(string.format("BORDER RAID: %s strikes your system %s (-%d%% control)!",
+                        polity.name, sysName, math.floor(hit * 100 + 0.5)), { 1.0, 0.38, 0.30 })
+                else
+                    Log.Info("Polities: %s strikes %s (-%.2f)", polity.name, sysName, hit)
+                end
             end
         end
     end
@@ -644,7 +734,14 @@ function Polities:snapshot()
         systems[#systems + 1] = { id = id, owner = h.owner, control = h.control, since = h.since }
     end
     table.sort(systems, function(a, b) return a.id < b.id end)
-    return { clock = self.clock, rounds = self.rounds, systems = systems }
+    local pp = self.byId[PLAYER_POLITY_ID]
+    local playerPolity = pp and {
+        name = pp.name,
+        short = pp.short,
+        color = pp.color,
+        capital = pp.capital,
+    } or nil
+    return { clock = self.clock, rounds = self.rounds, systems = systems, playerPolity = playerPolity }
 end
 
 --- Kept until the galaxy is generated (`generate` puts it back).

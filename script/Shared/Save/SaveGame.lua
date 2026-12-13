@@ -270,6 +270,7 @@ function SaveGame.capture(game)
         professions = require("Modules.Progression.ProfessionTracks"):save(),
         systemSurvey = require("Modules.Exploration.Managers.SystemSurveyLog"):snapshot(),
         shipInsurance = require("Modules.Economy.Managers.ShipInsurance"):snapshot(),
+        playerFaction = require("Modules.NPC.PlayerFaction"):snapshot(),
     }
 end
 
@@ -370,6 +371,7 @@ function SaveGame.restoreManagers(game, state)
     PlayerForces:restore(state.forces)
     require("Modules.Exploration.Managers.SystemSurveyLog"):restore(state.systemSurvey)
     require("Modules.Economy.Managers.ShipInsurance"):restore(state.shipInsurance)
+    require("Modules.NPC.PlayerFaction"):restore(state.playerFaction)
 end
 
 ------------------------------------------------------------------------------

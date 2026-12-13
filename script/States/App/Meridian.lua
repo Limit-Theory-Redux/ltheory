@@ -719,6 +719,7 @@ function Meridian:onCombatKill(event)
     Reputation:playerDestroyed(record.faction)
     -- Pirates down firm the realm's hold here; its navy down, the clan's
     Polities:onPlayerKill(record.faction)
+    require("Modules.NPC.PlayerFaction"):onNpcKilled(self, record)
     -- Killing a lawful ship is a crime; security's own the worst
     if Wanted.isLawful(record.faction) then
         Wanted:crime(Factions.isLawful(record.faction) and "killSecurity" or "kill")
@@ -1295,7 +1296,10 @@ function Meridian:onStateSim(data)
     require("Modules.Sensors.PirateIntel"):update(self, dt)
     self:updateBountyLeads(dt)
     -- The realms and clans fight over their borders
-    if self.galaxy then Polities:update(dt, self.seed or 1) end
+    if self.galaxy then
+        Polities:update(dt, self.seed or 1)
+        require("Modules.NPC.PlayerFaction"):update(self, dt)
+    end
     self:updateMining(dt)
     self:updateSalvage(dt)
     self:updateResourceHarvesting(dt)
