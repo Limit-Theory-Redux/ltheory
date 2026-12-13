@@ -71,15 +71,15 @@ function Meridian:spawnJumpGates()
         world = self.world,
         cfg = Config.game.jumpGates,
     })
-    -- Each gate's label says, in its colour, how dangerous the other side is
+    -- Each gate's label is where it goes, in the colour of how dangerous
+    -- the other side is; the level and who holds it show up close (the
+    -- gate card: `drawGateCard`)
     local levels = Config.game.hostility.levels
     for _, gate in ipairs(self.jumpGates) do
         local level = levels[gate.destination.hostility] or levels[1]
-        local owner = Polities:ownerOf(gate.destination.id)
         table.insert(self.labeledEntities, {
             entity = gate.entity,
-            label = string.format("Gate to %s · %s%s", gate.destination.name, level.name,
-                owner and (" · " .. owner.short) or ""),
+            label = "Gate to " .. gate.destination.name,
             color = level.color,
             category = "gate",
         })
