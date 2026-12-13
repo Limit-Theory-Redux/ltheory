@@ -831,7 +831,7 @@ mod tests {
     fn render_voices() {
         let dir = std::env::var("SFX_WAV_DIR").unwrap_or_else(|_| "sfx-wav".into());
         std::fs::create_dir_all(&dir).expect("a directory for the files");
-        let mut write = |name: &str, (l, r): (Vec<f32>, Vec<f32>)| {
+        let write = |name: &str, (l, r): (Vec<f32>, Vec<f32>)| {
             let mut bytes = Vec::with_capacity(44 + l.len() * 4);
             let data_len = (l.len() * 4) as u32;
             bytes.extend_from_slice(b"RIFF");
