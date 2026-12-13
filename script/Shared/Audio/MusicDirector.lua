@@ -8,7 +8,10 @@ local MusicPlayer = require("Shared.Audio.MusicPlayer")
 ---   * Ambient space drones & modal chords seeded per star system + hostility
 ---   * Sparse starlight plucks during calm exploration
 ---   * Dramatic synth bass pulse, sub-kick & arpeggio during combat
----   * Shimmering harmonic swell during warp, warm muffled pad when docked
+---   * Shimmering harmonic swell during warp, industrial groove when docked
+--- Each state rotates through variations on its theme inside the synth: free
+--- flight moves between arp movements, each warp engage and each docking picks
+--- a new style or groove, and each fight picks a new section arrangement.
 ---@class MusicDirector
 local MusicDirector = {
     active = false,

@@ -476,49 +476,72 @@ fn triangle(phase: f32) -> f32 {
     }
 }
 
+/// Arp and motif step that stays silent.
+const REST: f32 = -1.0;
+
 // Wide, open-interval harmonic dyads (semitones above bass root) — spaced high and
 // sparse so they read as an airy deep-space haze rather than sustained organ triads.
-const HAZE_SECURE: [[f32; 2]; 4] = [
+const HAZE_SECURE: [[f32; 2]; 6] = [
     [19.0, 26.0], // open fifth + 9th (+1 oct)
     [14.0, 24.0], // sus2 + double octave
     [17.0, 26.0], // open 4th + 9th
     [19.0, 28.0], // 5th + major 10th shimmer
+    [21.0, 26.0], // 6th + 9th, pastoral
+    [16.0, 23.0], // major 10th + maj7 glow
 ];
 
-const HAZE_FRONTIER: [[f32; 2]; 4] = [
+const HAZE_FRONTIER: [[f32; 2]; 6] = [
     [19.0, 27.0], // 5th + minor 10th
     [14.0, 22.0], // 9th + b7
     [17.0, 24.0], // sus4 + octave
     [19.0, 26.0], // open 5th + 9th
+    [21.0, 27.0], // Dorian 6th + minor 10th
+    [15.0, 22.0], // minor 3rd + b7
 ];
 
-const HAZE_LAWLESS: [[f32; 2]; 4] = [
+const HAZE_LAWLESS: [[f32; 2]; 6] = [
     [19.0, 27.0], // minor shadow
     [20.0, 27.0], // b6 + minor 10th
     [14.0, 22.0], // hollow sus2 / b7
     [19.0, 25.0], // dark 5th + b9
+    [15.0, 20.0], // minor 3rd + b6
+    [17.0, 22.0], // 4th + b7, hollow quartal
 ];
 
-const HAZE_OMINOUS: [[f32; 2]; 4] = [
+const HAZE_OMINOUS: [[f32; 2]; 6] = [
     [18.0, 27.0], // tritone shadow + minor 10th
     [13.0, 25.0], // Phrygian b9 octave
     [20.0, 26.0], // b6 + 9th tension
     [18.0, 24.0], // diminished 5th + octave
+    [13.0, 18.0], // b9 + tritone
+    [15.0, 21.0], // diminished stack
 ];
 
 // High-register modal arpeggio patterns (semitones above bass root) for EVE-like
-// hypnotic background synth sequences during exploration.
-const AMBIENT_ARP_SECURE: [[f32; 8]; 2] = [
+// hypnotic background synth sequences during exploration. REST leaves a gap.
+const AMBIENT_ARP_SECURE: [[f32; 8]; 6] = [
     [24.0, 26.0, 31.0, 28.0, 24.0, 31.0, 33.0, 26.0], // open Lydian/add9 drift
     [19.0, 24.0, 28.0, 31.0, 26.0, 31.0, 28.0, 24.0], // shimmering fifths
+    [24.0, REST, 31.0, 26.0, REST, 28.0, 31.0, REST], // sparse call
+    [31.0, 28.0, 26.0, 24.0, 26.0, 28.0, 31.0, 33.0], // rocking fall and rise
+    [24.0, 31.0, 36.0, 31.0, 26.0, 31.0, 38.0, 31.0], // fifth pedal
+    [28.0, REST, 26.0, 24.0, REST, 19.0, 24.0, 26.0], // settling answer
 ];
-const AMBIENT_ARP_DARK: [[f32; 8]; 2] = [
+const AMBIENT_ARP_DARK: [[f32; 8]; 6] = [
     [24.0, 27.0, 31.0, 26.0, 24.0, 31.0, 34.0, 27.0], // Aeolian/Dorian space drift
     [19.0, 24.0, 27.0, 31.0, 29.0, 27.0, 26.0, 24.0], // melancholic descent
+    [24.0, REST, 27.0, 31.0, REST, 26.0, 24.0, REST], // sparse call
+    [31.0, 27.0, 26.0, 24.0, 22.0, 24.0, 26.0, 27.0], // rocking minor
+    [24.0, 31.0, 34.0, 31.0, 27.0, 31.0, 36.0, 31.0], // fifth pedal
+    [19.0, REST, 22.0, 24.0, REST, 27.0, 26.0, 22.0], // low question
 ];
-const AMBIENT_ARP_OMINOUS: [[f32; 8]; 2] = [
+const AMBIENT_ARP_OMINOUS: [[f32; 8]; 6] = [
     [24.0, 25.0, 31.0, 27.0, 24.0, 30.0, 25.0, 31.0], // Phrygian/tritone tension
     [19.0, 25.0, 27.0, 31.0, 25.0, 24.0, 30.0, 27.0], // deep-space void arp
+    [24.0, REST, 25.0, REST, 30.0, REST, 25.0, 24.0], // halting semitones
+    [31.0, 30.0, 27.0, 25.0, 24.0, 25.0, 27.0, 30.0], // chromatic sink
+    [24.0, 30.0, 36.0, 30.0, 25.0, 30.0, 37.0, 30.0], // tritone pedal
+    [18.0, REST, 24.0, 25.0, REST, 30.0, 24.0, REST], // void echo
 ];
 
 // Pure pentatonic/diatonic intervals for occasional distant starlight bells
@@ -526,17 +549,108 @@ const PLUCK_SCALE_SECURE: [f32; 6] = [24.0, 26.0, 28.0, 31.0, 33.0, 36.0];
 const PLUCK_SCALE_DARK: [f32; 6] = [24.0, 26.0, 27.0, 31.0, 34.0, 36.0];
 const PLUCK_SCALE_OMINOUS: [f32; 6] = [24.0, 25.0, 27.0, 30.0, 31.0, 34.0];
 
+/// One mood of free flight. The arp, haze and bells stay the same instruments;
+/// a movement changes how they are played. Movements rotate every phrase or two.
+#[derive(Clone, Copy)]
+struct ExploreMovement {
+    /// Arp steps per beat: 2 eighths, 1 quarters, 3 triplets, 4/3 dotted eighths.
+    steps_per_beat: f32,
+    /// Arp register shift in semitones.
+    octave: f32,
+    /// Scales the chance of each arp step sounding.
+    density: f32,
+    /// Arp note decay rate (higher = shorter notes).
+    decay: f32,
+    /// Mean seconds between starlight bells.
+    pluck_period: f32,
+    /// Bells play short three-note motifs instead of single notes.
+    motifs: bool,
+}
+
+const EXPLORE_MOVEMENTS: [ExploreMovement; 6] = [
+    // Drift: the original hypnotic eighths
+    ExploreMovement {
+        steps_per_beat: 2.0,
+        octave: 0.0,
+        density: 1.0,
+        decay: 2.6,
+        pluck_period: 8.75,
+        motifs: false,
+    },
+    // Slow bloom: quarter notes with long tails, melodic bells
+    ExploreMovement {
+        steps_per_beat: 1.0,
+        octave: 0.0,
+        density: 1.0,
+        decay: 1.4,
+        pluck_period: 7.0,
+        motifs: true,
+    },
+    // Triplet glitter: lighter, quicker, shorter notes
+    ExploreMovement {
+        steps_per_beat: 3.0,
+        octave: 0.0,
+        density: 0.78,
+        decay: 3.6,
+        pluck_period: 10.5,
+        motifs: false,
+    },
+    // Low murmur: an octave down, warm and close
+    ExploreMovement {
+        steps_per_beat: 2.0,
+        octave: -12.0,
+        density: 0.85,
+        decay: 2.0,
+        pluck_period: 9.0,
+        motifs: true,
+    },
+    // High glints: an octave up and sparse
+    ExploreMovement {
+        steps_per_beat: 2.0,
+        octave: 12.0,
+        density: 0.55,
+        decay: 3.8,
+        pluck_period: 12.0,
+        motifs: false,
+    },
+    // Dotted echoes: dotted eighths that play against the delay
+    ExploreMovement {
+        steps_per_beat: 4.0 / 3.0,
+        octave: 0.0,
+        density: 0.95,
+        decay: 2.2,
+        pluck_period: 8.0,
+        motifs: true,
+    },
+];
+
+// Warp styles, one picked each time the drive engages. All keep the octave +
+// fifth shimmer as the shared theme and add their own voice on top.
+const WARP_SHIMMER: usize = 0;
+const WARP_ASCENT: usize = 1;
+const WARP_CHOIR: usize = 2;
+const WARP_PULSE: usize = 3;
+const WARP_STYLES: usize = 4;
+
+// Rising 16th-note figures for the ascent style (semitones above the root)
+const WARP_ARP_BRIGHT: [f32; 8] = [24.0, 28.0, 31.0, 36.0, 38.0, 43.0, 36.0, 31.0];
+const WARP_ARP_DARK: [f32; 8] = [24.0, 27.0, 31.0, 36.0, 39.0, 43.0, 36.0, 31.0];
+
 // Multi-bar dark cinematic chord progressions (root offsets in semitones) so
 // combat evolves across 4-bar phrases instead of repeating on one root note.
-const COMBAT_PROGRESSIONS: [[f32; 4]; 4] = [
+const COMBAT_PROGRESSIONS: [[f32; 4]; 8] = [
     [0.0, 8.0, 10.0, 5.0], // Cyberpunk Dorian/Aeolian: i -> bVI -> bVII -> iv
     [0.0, 1.0, 10.0, 7.0], // Dark Phrygian tension:    i -> bII -> bVII -> v
     [0.0, 3.0, 8.0, 7.0],  // Vangelis noir drama:      i -> bIII -> bVI -> V
     [0.0, 8.0, 5.0, 1.0],  // Industrial descent:       i -> bVI -> iv -> bII
+    [0.0, 10.0, 8.0, 7.0], // Aeolian fall:             i -> bVII -> bVI -> V
+    [0.0, 5.0, 3.0, 10.0], // Heroic minor:             i -> iv -> bIII -> bVII
+    [0.0, 3.0, 10.0, 8.0], // Open minor loop:          i -> bIII -> bVII -> bVI
+    [0.0, 1.0, 0.0, 10.0], // Phrygian pendulum:        i -> bII -> i -> bVII
 ];
 
-// Four 16-step cyberpunk bass groove patterns (accents 0..1; 0 = rest for breathing room)
-const COMBAT_BASS_ACCENTS: [[f32; 16]; 4] = [
+// Six 16-step bass groove patterns (accents 0..1; 0 = rest for breathing room)
+const COMBAT_BASS_ACCENTS: [[f32; 16]; 6] = [
     // 0: Driving syncopated cyberpunk 16ths
     [
         1.0, 0.0, 0.55, 0.85, 0.0, 0.45, 0.80, 0.35, 0.95, 0.0, 0.60, 0.85, 0.40, 0.0, 0.90, 0.50,
@@ -554,10 +668,18 @@ const COMBAT_BASS_ACCENTS: [[f32; 16]; 4] = [
         1.0, 0.50, 0.80, 0.55, 0.90, 0.45, 0.85, 0.50, 1.0, 0.50, 0.80, 0.60, 0.95, 0.55, 0.90,
         0.70,
     ],
+    // 4: Broken beat: off-grid stabs that lean on the kick
+    [
+        1.0, 0.0, 0.0, 0.75, 0.0, 0.0, 0.85, 0.0, 0.0, 0.65, 0.0, 0.80, 0.0, 0.50, 0.0, 0.0,
+    ],
+    // 5: Straight eighth pulse under a four-on-the-floor kick
+    [
+        1.0, 0.0, 0.70, 0.0, 0.90, 0.0, 0.70, 0.0, 1.0, 0.0, 0.70, 0.0, 0.90, 0.0, 0.75, 0.45,
+    ],
 ];
 
-// Four 16-step bass interval shapes (semitones above current chord root)
-const COMBAT_BASS_INTERVALS: [[f32; 16]; 4] = [
+// Bass interval shapes (semitones above current chord root), one per accent pattern
+const COMBAT_BASS_INTERVALS: [[f32; 16]; 6] = [
     [
         0.0, 0.0, 0.0, 12.0, 0.0, 0.0, 7.0, 0.0, 0.0, 0.0, 12.0, 7.0, 0.0, 0.0, 10.0, 7.0,
     ],
@@ -570,23 +692,234 @@ const COMBAT_BASS_INTERVALS: [[f32; 16]; 4] = [
     [
         0.0, 12.0, 0.0, 7.0, 0.0, 12.0, 10.0, 7.0, 0.0, 12.0, 0.0, 15.0, 12.0, 10.0, 7.0, 12.0,
     ],
+    [
+        0.0, 0.0, 0.0, 12.0, 0.0, 0.0, 7.0, 0.0, 0.0, 10.0, 0.0, 12.0, 0.0, 7.0, 0.0, 0.0,
+    ],
+    [
+        0.0, 0.0, 0.0, 0.0, 12.0, 0.0, 0.0, 0.0, 0.0, 0.0, 7.0, 0.0, 12.0, 0.0, 10.0, 12.0,
+    ],
 ];
 
-// Mournful, heroic Vangelis / Blade Runner CS-80 brass melody intervals (above system root)
-const BRASS_MELODY_POOL: [f32; 8] = [12.0, 14.0, 15.0, 19.0, 20.0, 22.0, 24.0, 26.0];
+/// Drum and bass style for one 4-bar combat section. Masks hold one bit per 16th step.
+#[derive(Clone, Copy)]
+struct CombatGroove {
+    /// Index into the bass accent and interval tables.
+    bass: usize,
+    kick: u16,
+    /// Extra kicks once the fight heats up.
+    kick_hot: u16,
+    snare: u16,
+    /// Half-time feel: a single fill snare on bar 4, no kick fill.
+    half_time: bool,
+    hats: bool,
+    /// Rotating tension arpeggio on top.
+    arp: bool,
+}
+
+const fn steps(list: &[usize]) -> u16 {
+    let mut mask = 0u16;
+    let mut i = 0;
+    while i < list.len() {
+        mask |= 1 << list[i];
+        i += 1;
+    }
+    mask
+}
+
+const COMBAT_GROOVES: [CombatGroove; 6] = [
+    // 0 Build: syncopated bass + light kick
+    CombatGroove {
+        bass: 0,
+        kick: steps(&[0, 8]),
+        kick_hot: steps(&[14]),
+        snare: steps(&[4, 12]),
+        half_time: false,
+        hats: true,
+        arp: false,
+    },
+    // 1 Drive: cyber-gallop + industrial snare + sparse arp
+    CombatGroove {
+        bass: 1,
+        kick: steps(&[0, 8]),
+        kick_hot: steps(&[6, 10]),
+        snare: steps(&[4, 12]),
+        half_time: false,
+        hats: true,
+        arp: true,
+    },
+    // 2 Half-time: brooding bass, room for the brass
+    CombatGroove {
+        bass: 2,
+        kick: steps(&[0, 10]),
+        kick_hot: 0,
+        snare: steps(&[8]),
+        half_time: true,
+        hats: false,
+        arp: false,
+    },
+    // 3 Climax: full octave drive
+    CombatGroove {
+        bass: 3,
+        kick: steps(&[0, 8]),
+        kick_hot: steps(&[6, 10]),
+        snare: steps(&[4, 12]),
+        half_time: false,
+        hats: true,
+        arp: true,
+    },
+    // 4 Broken beat: off-grid kicks and stabs
+    CombatGroove {
+        bass: 4,
+        kick: steps(&[0, 7, 10]),
+        kick_hot: steps(&[13]),
+        snare: steps(&[4, 12]),
+        half_time: false,
+        hats: true,
+        arp: true,
+    },
+    // 5 Pulse: four-on-the-floor march
+    CombatGroove {
+        bass: 5,
+        kick: steps(&[0, 4, 8, 12]),
+        kick_hot: steps(&[14]),
+        snare: steps(&[4, 12]),
+        half_time: false,
+        hats: true,
+        arp: false,
+    },
+];
+
+// Section orders for a 16-bar combat cycle (indexes into COMBAT_GROOVES). Each
+// fight picks one, and a long fight moves to another every cycle.
+const COMBAT_ARRANGEMENTS: [[usize; 4]; 6] = [
+    [0, 1, 2, 3], // build, drive, half-time, climax
+    [0, 4, 2, 3], // build, broken beat, half-time, climax
+    [5, 1, 2, 4], // march, drive, half-time, broken beat
+    [2, 0, 1, 3], // tense half-time opening
+    [0, 2, 1, 5], // build, half-time, drive, march
+    [4, 1, 2, 3], // broken-beat opening
+];
+
+// CS-80 brass melody pools (above system root): heroic, lament, Phrygian menace
+const BRASS_MELODY_POOLS: [[f32; 8]; 3] = [
+    [12.0, 14.0, 15.0, 19.0, 20.0, 22.0, 24.0, 26.0],
+    [12.0, 15.0, 17.0, 19.0, 20.0, 22.0, 24.0, 27.0],
+    [12.0, 13.0, 15.0, 19.0, 20.0, 24.0, 25.0, 27.0],
+];
 
 // Rotating high-register combat arpeggio figures (used sparingly in Drive/Climax)
-const COMBAT_ARP_PATTERNS: [[f32; 8]; 4] = [
+const COMBAT_ARP_PATTERNS: [[f32; 8]; 8] = [
     [12.0, 15.0, 19.0, 24.0, 22.0, 19.0, 15.0, 14.0],
     [19.0, 24.0, 22.0, 19.0, 15.0, 19.0, 20.0, 19.0],
     [12.0, 19.0, 24.0, 26.0, 24.0, 19.0, 15.0, 19.0],
     [15.0, 19.0, 22.0, 24.0, 19.0, 20.0, 19.0, 14.0],
+    [24.0, 22.0, 19.0, 15.0, 12.0, 15.0, 19.0, 22.0],
+    [12.0, 24.0, 12.0, 22.0, 12.0, 19.0, 12.0, 15.0],
+    [19.0, 15.0, 12.0, 15.0, 19.0, 22.0, 24.0, 27.0],
+    [12.0, 14.0, 15.0, 19.0, 15.0, 14.0, 12.0, 10.0],
 ];
 
-// Industrial / gritty docked station 8-step ostinato (low, brooding, cyberpunk hangar)
-const DOCK_BASS_NOTES: [[f32; 8]; 2] = [
+// Low, brooding 8-step station ostinatos (semitones above the root)
+const DOCK_BASS_NOTES: [[f32; 8]; 6] = [
     [0.0, 0.0, 1.0, 0.0, 7.0, 0.0, 3.0, 1.0], // Phrygian industrial grind
     [0.0, 0.0, 7.0, 0.0, 8.0, 7.0, 0.0, 10.0], // Heavy steel bulkhead groove
+    [0.0, 0.0, 3.0, 0.0, 5.0, 0.0, 3.0, 7.0], // Lounge minor walk
+    [0.0, 12.0, 0.0, 10.0, 0.0, 7.0, 0.0, 5.0], // Maintenance octave bounce
+    [0.0, 0.0, 0.0, 0.0, 7.0, 0.0, 5.0, 0.0], // Night-cycle pedal
+    [0.0, 0.0, 3.0, 0.0, 0.0, 7.0, 0.0, 10.0], // Freight tresillo
+];
+
+// Soft electric-piano chords for the quieter station grooves (semitones above root + 12)
+const DOCK_KEYS_CHORDS: [[f32; 3]; 4] = [
+    [15.0, 19.0, 22.0], // i m7 colour
+    [12.0, 15.0, 19.0], // i
+    [10.0, 14.0, 17.0], // bVII
+    [8.0, 12.0, 15.0],  // bVI
+];
+
+/// One station groove. Masks hold one bit per 8th step. Grooves rotate every 8 bars.
+#[derive(Clone, Copy)]
+struct DockGroove {
+    bpm_offset: f32,
+    thud: u8,
+    /// Softer thuds that sound about two times in three.
+    ghost: u8,
+    clank: u8,
+    clank_prob: f32,
+    /// Index into DOCK_BASS_NOTES.
+    bass: usize,
+    /// Chance of a bass note on an odd step (even steps always sound).
+    bass_density: f32,
+    keys: u8,
+}
+
+const DOCK_GROOVES: [DockGroove; 6] = [
+    // Grind: the original hangar groove
+    DockGroove {
+        bpm_offset: 0.0,
+        thud: 0b0000_0001,
+        ghost: 0b0010_0000,
+        clank: 0b0100_1000,
+        clank_prob: 0.55,
+        bass: 0,
+        bass_density: 0.45,
+        keys: 0,
+    },
+    // Bulkhead: heavier offbeat thuds
+    DockGroove {
+        bpm_offset: 2.0,
+        thud: 0b0000_0001,
+        ghost: 0b1010_0000,
+        clank: 0b0100_1000,
+        clank_prob: 0.45,
+        bass: 1,
+        bass_density: 0.45,
+        keys: 0,
+    },
+    // Lounge: slower, keys over a walking bass, few clanks
+    DockGroove {
+        bpm_offset: -6.0,
+        thud: 0b0000_0001,
+        ghost: 0,
+        clank: 0b0100_0000,
+        clank_prob: 0.15,
+        bass: 2,
+        bass_density: 0.25,
+        keys: 0b0000_1001,
+    },
+    // Maintenance shift: busy machinery
+    DockGroove {
+        bpm_offset: -2.0,
+        thud: 0b0001_0001,
+        ghost: 0b0100_0000,
+        clank: 0b1100_1100,
+        clank_prob: 0.7,
+        bass: 3,
+        bass_density: 0.3,
+        keys: 0,
+    },
+    // Night cycle: sparse pedal and a single chord per bar
+    DockGroove {
+        bpm_offset: -10.0,
+        thud: 0b0000_0001,
+        ghost: 0,
+        clank: 0b0001_0000,
+        clank_prob: 0.3,
+        bass: 4,
+        bass_density: 0.0,
+        keys: 0b0000_0001,
+    },
+    // Freight: tresillo thuds and a pushier bass
+    DockGroove {
+        bpm_offset: 4.0,
+        thud: 0b0100_1001,
+        ghost: 0,
+        clank: 0b1000_0100,
+        clank_prob: 0.45,
+        bass: 5,
+        bass_density: 0.55,
+        keys: 0,
+    },
 ];
 
 /// Real-time procedural space soundtrack synthesizer.
@@ -650,6 +983,7 @@ struct ProceduralMusicSound {
     amb_arp_pan: f32,
     amb_arp_vel: f32,
     amb_arp_filter: SvFilter,
+    explore_movement: usize,
 
     // Sparse distant starlight bell plucks
     pluck_timer: f32,
@@ -659,6 +993,9 @@ struct ProceduralMusicSound {
     pluck_phase: f32,
     pluck_mod_phase: f32,
     pluck_pan: f32,
+    pluck_idx: usize,
+    pluck_motif_left: u8,
+    pluck_motif_up: bool,
 
     // Evolving Cyberpunk / Vangelis Combat Sequencer (multi-bar structure)
     step_timer: f32,
@@ -666,6 +1003,9 @@ struct ProceduralMusicSound {
     combat_bar: usize,
     combat_prog_idx: usize,
     combat_filter_lfo: f32,
+    combat_engaged: bool,
+    combat_arrangement: usize,
+    brass_pool: usize,
     pulse_env: f32,
     pulse_hz: f32,
     pulse_phase_a: f32,
@@ -715,10 +1055,29 @@ struct ProceduralMusicSound {
     dock_bass_filter: SvFilter,
     dock_clank_filter: SvFilter,
     dock_grit_filter: SvFilter,
+    dock_engaged: bool,
+    dock_groove: usize,
+    dock_keys_env: f32,
+    dock_keys_hz: [f32; 3],
+    dock_keys_phase: [f32; 3],
+    dock_keys_mod_phase: [f32; 3],
 
-    // Warp shimmer oscillators
+    // Warp: shared shimmer plus one style voice per engage
     warp_phase_a: f32,
     warp_phase_b: f32,
+    warp_engaged: bool,
+    warp_style: usize,
+    warp_step_timer: f32,
+    warp_step: usize,
+    warp_arp_env: f32,
+    warp_arp_hz: f32,
+    warp_arp_phase: f32,
+    warp_arp_pan: f32,
+    warp_voice_phase: [f32; 6],
+    warp_lfo: f32,
+    warp_gate_phase: f32,
+    warp_filter_l: SvFilter,
+    warp_filter_r: SvFilter,
 
     // Filters & spatial FX (granular cloud + filtered ping-pong delay + space reverb)
     pad_filter_l: SvFilter,
@@ -779,6 +1138,7 @@ impl ProceduralMusicSound {
             amb_arp_pan: 0.0,
             amb_arp_vel: 0.7,
             amb_arp_filter: SvFilter::new(),
+            explore_movement: 0,
             pluck_timer: 4.5,
             pluck_env: 0.0,
             pluck_attack: 0.0,
@@ -786,11 +1146,17 @@ impl ProceduralMusicSound {
             pluck_phase: 0.0,
             pluck_mod_phase: 0.0,
             pluck_pan: 0.0,
+            pluck_idx: 0,
+            pluck_motif_left: 0,
+            pluck_motif_up: true,
             step_timer: 0.0,
             step_index: 0,
             combat_bar: 0,
             combat_prog_idx: 0,
             combat_filter_lfo: 0.0,
+            combat_engaged: false,
+            combat_arrangement: 0,
+            brass_pool: 0,
             pulse_env: 0.0,
             pulse_hz: 65.41,
             pulse_phase_a: 0.0,
@@ -836,8 +1202,27 @@ impl ProceduralMusicSound {
             dock_bass_filter: SvFilter::new(),
             dock_clank_filter: SvFilter::new(),
             dock_grit_filter: SvFilter::new(),
+            dock_engaged: false,
+            dock_groove: 0,
+            dock_keys_env: 0.0,
+            dock_keys_hz: [220.0; 3],
+            dock_keys_phase: [0.0, 0.33, 0.67],
+            dock_keys_mod_phase: [0.0; 3],
             warp_phase_a: 0.0,
             warp_phase_b: 0.0,
+            warp_engaged: false,
+            warp_style: WARP_SHIMMER,
+            warp_step_timer: 0.0,
+            warp_step: 0,
+            warp_arp_env: 0.0,
+            warp_arp_hz: 440.0,
+            warp_arp_phase: 0.0,
+            warp_arp_pan: 0.0,
+            warp_voice_phase: [0.0, 0.17, 0.33, 0.5, 0.67, 0.83],
+            warp_lfo: 0.0,
+            warp_gate_phase: 0.0,
+            warp_filter_l: SvFilter::new(),
+            warp_filter_r: SvFilter::new(),
             pad_filter_l: SvFilter::new(),
             pad_filter_r: SvFilter::new(),
             pulse_filter: SvFilter::new(),
@@ -862,6 +1247,16 @@ impl ProceduralMusicSound {
     #[inline]
     fn next_white(&mut self) -> f32 {
         self.next_rand() * 2.0 - 1.0
+    }
+
+    /// A random index in `0..count` other than `current`, so a new variation
+    /// never repeats the one just heard.
+    fn pick_other(&mut self, count: usize, current: usize) -> usize {
+        if count < 2 {
+            return 0;
+        }
+        let offset = 1 + (self.next_rand() * (count - 1) as f32) as usize % (count - 1);
+        (current + offset) % count
     }
 
     #[inline]
@@ -897,10 +1292,14 @@ impl ProceduralMusicSound {
         self.chord_step = 0;
         self.chord_timer = 0.0;
         self.amb_arp_step = 0;
+        self.explore_movement = (seed as usize / 7) % EXPLORE_MOVEMENTS.len();
     }
 
     fn trigger_next_chord(&mut self) {
-        self.chord_step = (self.chord_step + 1) % 4;
+        // Usually the next harmony, now and then one further on, so the
+        // haze does not always cycle in the same order.
+        let stride = if self.next_rand() < 0.3 { 2 } else { 1 };
+        self.chord_step = (self.chord_step + stride) % 12;
         if self.ominous_chords_left > 0 {
             self.ominous_chords_left -= 1;
         } else {
@@ -1082,14 +1481,20 @@ impl ProceduralMusicSound {
         let tex_r = rumble * (1.0 - 0.35 * self.cur_docked) + dust_r;
 
         // 4a. Background Ambient High-Synth Arpeggiator (EVE Online exploration texture)
-        self.amb_arp_phrase_lfo = (self.amb_arp_phrase_lfo + dt_f * 0.0225) % 1.0; // ~44s breathing cycle
+        let phrase_next = self.amb_arp_phrase_lfo + dt_f * 0.0225; // ~44s breathing cycle
+        if phrase_next >= 1.0 && self.next_rand() < 0.55 {
+            // A new movement about every one or two phrases
+            self.explore_movement = self.pick_other(EXPLORE_MOVEMENTS.len(), self.explore_movement);
+        }
+        self.amb_arp_phrase_lfo = phrase_next % 1.0;
+        let movement = EXPLORE_MOVEMENTS[self.explore_movement];
         let phrase_raw = 0.5 + 0.5 * (self.amb_arp_phrase_lfo * TAU).sin();
         // Smooth swell that recedes gently for ~15s and blooms for ~29s
         let phrase_swell = ((phrase_raw - 0.18) / 0.82).clamp(0.0, 1.0);
         let phrase_level = phrase_swell * phrase_swell * (1.0 - 0.70 * self.cur_intensity);
 
         let amb_bpm = 74.0 + ((self.active_seed % 5) as f32) * 3.0;
-        let amb_step_dur = 60.0 / (amb_bpm * 2.0); // hypnotic 8th-note drift (~0.35..0.41s)
+        let amb_step_dur = 60.0 / (amb_bpm * movement.steps_per_beat);
         self.amb_arp_timer -= dt_f;
         if self.amb_arp_timer <= 0.0 {
             self.amb_arp_timer += amb_step_dur;
@@ -1097,7 +1502,7 @@ impl ProceduralMusicSound {
             self.amb_arp_step = (self.amb_arp_step + 1) % 8;
 
             // Subtle probabilistic rests on offbeats keep the arp organic & non-mechanical
-            let play_prob = if step % 2 == 0 { 0.88 } else { 0.68 };
+            let play_prob = if step % 2 == 0 { 0.88 } else { 0.68 } * movement.density;
             if phrase_level > 0.02 && self.cur_docked < 0.85 && self.next_rand() < play_prob {
                 let patterns = if self.ominous_chords_left > 0 {
                     &AMBIENT_ARP_OMINOUS
@@ -1106,16 +1511,21 @@ impl ProceduralMusicSound {
                 } else {
                     &AMBIENT_ARP_DARK
                 };
-                let pat =
-                    &patterns[((self.active_seed as usize) + self.chord_step) % patterns.len()];
+                let pat = &patterns[((self.active_seed as usize)
+                    + self.chord_step
+                    + self.explore_movement)
+                    % patterns.len()];
                 let semi = pat[step];
-                self.amb_arp_hz = midi_to_hz(self.root_midi() + semi);
-                self.amb_arp_env = 1.0;
-                self.amb_arp_attack = 0.0;
-                self.amb_arp_vel = 0.55 + 0.45 * self.next_rand();
-                // Gentle stereo drift across the background
-                let base_pan = if step % 2 == 0 { -0.45 } else { 0.45 };
-                self.amb_arp_pan = (base_pan + (self.next_rand() - 0.5) * 0.45).clamp(-0.85, 0.85);
+                if semi >= 0.0 {
+                    self.amb_arp_hz = midi_to_hz(self.root_midi() + semi + movement.octave);
+                    self.amb_arp_env = 1.0;
+                    self.amb_arp_attack = 0.0;
+                    self.amb_arp_vel = 0.55 + 0.45 * self.next_rand();
+                    // Gentle stereo drift across the background
+                    let base_pan = if step % 2 == 0 { -0.45 } else { 0.45 };
+                    self.amb_arp_pan =
+                        (base_pan + (self.next_rand() - 0.5) * 0.45).clamp(-0.85, 0.85);
+                }
             }
         }
 
@@ -1141,13 +1551,18 @@ impl ProceduralMusicSound {
             let pan_r = 0.5 * (1.0 + self.amb_arp_pan);
             amb_arp_l = sig * (1.0 - pan_r);
             amb_arp_r = sig * pan_r;
-            self.amb_arp_env *= (-dt_f * 2.6).exp();
+            self.amb_arp_env *= (-dt_f * movement.decay).exp();
         }
 
         // 4b. Sparse Distant Starlight Bell Plucks
         self.pluck_timer -= dt_f;
         if self.pluck_timer <= 0.0 {
-            self.pluck_timer = 5.5 + self.next_rand() * 6.5;
+            let continuing = self.pluck_motif_left > 0;
+            self.pluck_timer = if continuing {
+                0.55 + self.next_rand() * 0.2
+            } else {
+                movement.pluck_period * (0.63 + self.next_rand() * 0.74)
+            };
             if self.cur_intensity < 0.45 && self.cur_docked < 0.7 {
                 let scale = if self.ominous_chords_left > 0 {
                     &PLUCK_SCALE_OMINOUS
@@ -1156,11 +1571,34 @@ impl ProceduralMusicSound {
                 } else {
                     &PLUCK_SCALE_DARK
                 };
-                let idx = (self.next_rand() * scale.len() as f32) as usize % scale.len();
-                self.pluck_hz = midi_to_hz(self.root_midi() + scale[idx]);
+                let last = scale.len() - 1;
+                if continuing {
+                    // Step along the scale, turning back at either end
+                    self.pluck_motif_left -= 1;
+                    if self.pluck_motif_up && self.pluck_idx == last
+                        || !self.pluck_motif_up && self.pluck_idx == 0
+                    {
+                        self.pluck_motif_up = !self.pluck_motif_up;
+                    }
+                    self.pluck_idx = if self.pluck_motif_up {
+                        self.pluck_idx + 1
+                    } else {
+                        self.pluck_idx - 1
+                    };
+                } else {
+                    self.pluck_idx = (self.next_rand() * scale.len() as f32) as usize % scale.len();
+                    if movement.motifs && self.next_rand() < 0.6 {
+                        self.pluck_motif_left = 2;
+                        self.pluck_motif_up = self.next_rand() < 0.5;
+                        self.pluck_timer = 0.55 + self.next_rand() * 0.2;
+                    }
+                }
+                self.pluck_hz = midi_to_hz(self.root_midi() + scale[self.pluck_idx]);
                 self.pluck_env = 1.0;
                 self.pluck_attack = 0.0;
                 self.pluck_pan = self.next_rand() * 1.4 - 0.7;
+            } else {
+                self.pluck_motif_left = 0;
             }
         }
 
@@ -1197,6 +1635,18 @@ impl ProceduralMusicSound {
         let mut snare_rev = 0.0_f32;
 
         let combat_active = self.cur_intensity * (1.0 - self.cur_docked);
+        if combat_active > 0.01 && !self.combat_engaged {
+            // A new fight: pick its arrangement and brass mood, start from bar 1
+            self.combat_engaged = true;
+            self.combat_arrangement =
+                self.pick_other(COMBAT_ARRANGEMENTS.len(), self.combat_arrangement);
+            self.brass_pool = self.pick_other(BRASS_MELODY_POOLS.len(), self.brass_pool);
+            self.combat_bar = usize::MAX; // the first step wraps it to bar 0
+            self.step_index = 0;
+            self.step_timer = 0.0;
+        } else if combat_active < 0.005 {
+            self.combat_engaged = false;
+        }
         if combat_active > 0.01 {
             // Cyberpunk tempo (~106..118 BPM: heavier, groovier than frantic 128)
             let bpm = 106.0 + 12.0 * combat_active;
@@ -1214,13 +1664,23 @@ impl ProceduralMusicSound {
                     // Rotate chord progression every 8 bars so long fights keep evolving
                     if self.combat_bar % 8 == 0 {
                         self.combat_prog_idx =
-                            (self.combat_prog_idx + 1 + ((self.next_rand() * 2.0) as usize))
+                            (self.combat_prog_idx + 1 + ((self.next_rand() * 3.0) as usize))
                                 % COMBAT_PROGRESSIONS.len();
+                    }
+                    // A long fight moves to another arrangement every 16 bars
+                    if self.combat_bar > 0 && self.combat_bar % 16 == 0 {
+                        self.combat_arrangement =
+                            self.pick_other(COMBAT_ARRANGEMENTS.len(), self.combat_arrangement);
+                        if self.next_rand() < 0.5 {
+                            self.brass_pool =
+                                self.pick_other(BRASS_MELODY_POOLS.len(), self.brass_pool);
+                        }
                     }
                 }
 
                 let bar_in_phrase = self.combat_bar % 4;
                 let section = (self.combat_bar / 4) % 4;
+                let groove = COMBAT_GROOVES[COMBAT_ARRANGEMENTS[self.combat_arrangement][section]];
                 let is_fill_bar = bar_in_phrase == 3;
                 let prog = COMBAT_PROGRESSIONS[(self.combat_prog_idx
                     + (self.active_seed as usize))
@@ -1228,65 +1688,42 @@ impl ProceduralMusicSound {
                 let chord_offset = prog[bar_in_phrase];
                 let bass_root = self.root_midi() + chord_offset;
 
-                // Pick bass groove & interval contour by macro section (never static)
-                let pat_idx = match section {
-                    0 => 0, // Build: syncopated cyberpunk 16ths
-                    1 => 1, // Drive: cyber-gallop
-                    2 => 2, // Half-time tension: breathing room for CS-80 brass
-                    _ => 3, // Climax: octave-drive
-                };
-                let accent = COMBAT_BASS_ACCENTS[pat_idx][step];
+                let accent = COMBAT_BASS_ACCENTS[groove.bass][step];
                 if accent > 0.01 {
-                    let interval = COMBAT_BASS_INTERVALS[pat_idx][step];
+                    let interval = COMBAT_BASS_INTERVALS[groove.bass][step];
                     self.pulse_hz = midi_to_hz(bass_root + interval);
                     self.pulse_env = accent * (0.85 + 0.15 * self.next_rand());
                 }
 
-                // Dynamic kick pattern per section (half-time in section 2, fills on bar 4)
-                let trigger_kick = match section {
-                    2 => step == 0 || step == 10, // half-time cinematic thump
-                    0 => step == 0 || step == 8 || (combat_active > 0.65 && step == 14),
-                    _ => {
-                        step == 0
-                            || step == 6 && combat_active > 0.55
-                            || step == 8
-                            || (combat_active > 0.45 && step == 10)
-                            || (is_fill_bar && step == 14)
-                    }
-                };
+                // Section kick pattern, extra kicks when the fight heats up, bar-4 fill
+                let hit = |mask: u16| mask & (1 << step) != 0;
+                let trigger_kick = hit(groove.kick)
+                    || (combat_active > 0.5 && hit(groove.kick_hot))
+                    || (is_fill_bar && !groove.half_time && step == 14);
                 if trigger_kick {
                     self.kick_env = if step == 0 { 1.0 } else { 0.85 };
                     self.kick_phase = 0.0;
                 }
 
-                // Industrial gated-reverb snare on beats 2 & 4 (or beat 3 in half-time) + bar-4 fills
-                let trigger_snare = if section == 2 {
-                    step == 8 || (is_fill_bar && step == 14)
-                } else {
-                    step == 4
-                        || step == 12
-                        || (is_fill_bar && (step == 14 || step == 15) && self.next_rand() < 0.7)
-                };
-                if trigger_snare && combat_active > 0.28 {
-                    self.snare_env = if step == 4 || step == 12 || step == 8 {
-                        1.0
+                // Industrial gated-reverb snare on the section's backbeat + bar-4 fills
+                let trigger_snare = hit(groove.snare)
+                    || if groove.half_time {
+                        is_fill_bar && step == 14
                     } else {
-                        0.65
+                        is_fill_bar && (step == 14 || step == 15) && self.next_rand() < 0.7
                     };
+                if trigger_snare && combat_active > 0.28 {
+                    self.snare_env = if hit(groove.snare) { 1.0 } else { 0.65 };
                     self.snare_phase = 0.0;
                 }
 
-                // Syncopated hi-hat / industrial shaker (drops out on half-time section)
-                if section != 2 && step % 2 == 1 && self.next_rand() < 0.82 {
+                // Syncopated hi-hat / industrial shaker
+                if groove.hats && step % 2 == 1 && self.next_rand() < 0.82 {
                     self.hat_env = if step % 4 == 3 { 0.72 } else { 0.36 };
                 }
 
                 // Sparse rotating tension arpeggio (only in Drive & Climax, with rests)
-                if (section == 1 || section == 3)
-                    && combat_active > 0.40
-                    && step % 2 == 0
-                    && self.next_rand() < 0.72
-                {
+                if groove.arp && combat_active > 0.40 && step % 2 == 0 && self.next_rand() < 0.72 {
                     let arp_pat = COMBAT_ARP_PATTERNS[(self.combat_bar
                         + (self.active_seed as usize))
                         % COMBAT_ARP_PATTERNS.len()];
@@ -1365,9 +1802,9 @@ impl ProceduralMusicSound {
                     + (self.active_seed as usize))
                     % COMBAT_PROGRESSIONS.len()];
                 let chord_offset = prog[self.combat_bar % 4];
-                let idx = (self.next_rand() * BRASS_MELODY_POOL.len() as f32) as usize
-                    % BRASS_MELODY_POOL.len();
-                let next_hz = midi_to_hz(self.root_midi() + chord_offset + BRASS_MELODY_POOL[idx]);
+                let pool = &BRASS_MELODY_POOLS[self.brass_pool];
+                let idx = (self.next_rand() * pool.len() as f32) as usize % pool.len();
+                let next_hz = midi_to_hz(self.root_midi() + chord_offset + pool[idx]);
                 if self.brass_env < 0.05 {
                     self.brass_hz = next_hz;
                 }
@@ -1409,13 +1846,23 @@ impl ProceduralMusicSound {
         let mut dock_r = 0.0_f32;
         let mut dock_rev_l = 0.0_f32;
         let mut dock_rev_r = 0.0_f32;
+        if self.cur_docked > 0.01 && !self.dock_engaged {
+            // Docking: pick a groove for this visit
+            self.dock_engaged = true;
+            self.dock_groove = self.pick_other(DOCK_GROOVES.len(), self.dock_groove);
+            self.dock_bar = usize::MAX; // the first step wraps it to bar 0
+            self.dock_step = 0;
+        } else if self.cur_docked < 0.005 {
+            self.dock_engaged = false;
+        }
         if self.cur_docked > 0.01 {
             let d_lvl = self.cur_docked;
             self.dock_lfo = (self.dock_lfo + dt_f * 0.06) % 1.0;
             let d_sweep = 0.5 + 0.5 * (self.dock_lfo * TAU).sin();
 
-            // Heavy slow industrial groove (~80..86 BPM, 8th-note steps)
-            let dock_bpm = 80.0 + ((self.active_seed % 4) as f32) * 2.0;
+            // Slow station groove (~70..90 BPM, 8th-note steps)
+            let groove = DOCK_GROOVES[self.dock_groove];
+            let dock_bpm = 80.0 + ((self.active_seed % 4) as f32) * 2.0 + groove.bpm_offset;
             let dock_step_dur = 60.0 / (dock_bpm * 2.0);
             self.dock_step_timer += dt_f;
             if self.dock_step_timer >= dock_step_dur {
@@ -1424,28 +1871,46 @@ impl ProceduralMusicSound {
                 self.dock_step = (self.dock_step + 1) % 8;
                 if step == 0 {
                     self.dock_bar = self.dock_bar.wrapping_add(1);
+                    // A long stay moves to another groove every 8 bars
+                    if self.dock_bar > 0 && self.dock_bar % 8 == 0 {
+                        self.dock_groove = self.pick_other(DOCK_GROOVES.len(), self.dock_groove);
+                    }
                 }
+                let groove = DOCK_GROOVES[self.dock_groove];
+                let hit = |mask: u8| mask & (1 << step) != 0;
 
-                // Distant hydraulic bulkhead thud (beat 1 & syncopated offbeat)
-                if step == 0 || (step == 5 && self.next_rand() < 0.65) {
-                    self.dock_thud_env = if step == 0 { 1.0 } else { 0.68 };
+                // Distant hydraulic bulkhead thud (main beats + softer ghosts)
+                if hit(groove.thud) {
+                    self.dock_thud_env = if step == 0 { 1.0 } else { 0.85 };
+                    self.dock_thud_phase = 0.0;
+                } else if hit(groove.ghost) && self.next_rand() < 0.65 {
+                    self.dock_thud_env = 0.68;
                     self.dock_thud_phase = 0.0;
                 }
 
                 // Sparse metallic hangar clank / industrial machinery ping
-                if (step == 3 || step == 6) && self.next_rand() < 0.55 {
+                if hit(groove.clank) && self.next_rand() < groove.clank_prob {
                     self.dock_clank_env = 0.55 + 0.45 * self.next_rand();
                     self.dock_clank_phase_a = 0.0;
                     self.dock_clank_phase_b = 0.0;
                     self.dock_clank_pan = self.next_rand() * 1.4 - 0.7;
                 }
 
-                // Gritty low-register cyberpunk bass ostinato
-                if step % 2 == 0 || self.next_rand() < 0.45 {
-                    let pat = DOCK_BASS_NOTES[((self.dock_bar / 4) + (self.active_seed as usize))
-                        % DOCK_BASS_NOTES.len()];
+                // Gritty low-register bass ostinato
+                if step % 2 == 0 || self.next_rand() < groove.bass_density {
+                    let pat = DOCK_BASS_NOTES[groove.bass];
                     self.dock_bass_hz = midi_to_hz(self.root_midi() + pat[step]);
                     self.dock_bass_env = if step == 0 { 1.0 } else { 0.72 };
+                }
+
+                // Soft electric-piano chord, one chord per bar
+                if hit(groove.keys) {
+                    let chord = DOCK_KEYS_CHORDS[self.dock_bar % DOCK_KEYS_CHORDS.len()];
+                    let base = self.root_midi() + 12.0;
+                    for (hz, semi) in self.dock_keys_hz.iter_mut().zip(chord) {
+                        *hz = midi_to_hz(base + semi);
+                    }
+                    self.dock_keys_env = if step == 0 { 1.0 } else { 0.7 };
                 }
             }
 
@@ -1509,25 +1974,147 @@ impl ProceduralMusicSound {
                 self.dock_clank_env *= (-dt_f * 11.0).exp();
             }
 
-            dock_l = ind_drone + d_bass + d_thud + clank_l;
-            dock_r = ind_drone + d_bass + d_thud + clank_r;
-            dock_rev_l = clank_l * 1.2 + d_thud * 0.35 + ind_drone * 0.30;
-            dock_rev_r = clank_r * 1.2 + d_thud * 0.35 + ind_drone * 0.30;
+            // Electric-piano keys (FM sine, slow decay, voices spread across the field)
+            let mut keys_l = 0.0_f32;
+            let mut keys_r = 0.0_f32;
+            if self.dock_keys_env > 1e-4 {
+                const KEY_PANS: [f32; 3] = [0.35, 0.5, 0.65];
+                for i in 0..3 {
+                    let hz = self.dock_keys_hz[i];
+                    self.dock_keys_phase[i] = (self.dock_keys_phase[i] + hz * dt_f) % 1.0;
+                    self.dock_keys_mod_phase[i] =
+                        (self.dock_keys_mod_phase[i] + hz * 2.0 * dt_f) % 1.0;
+                    let fm = (self.dock_keys_mod_phase[i] * TAU).sin() * 0.9 * self.dock_keys_env;
+                    let v = ((self.dock_keys_phase[i] * TAU) + fm).sin()
+                        * self.dock_keys_env
+                        * 0.045
+                        * d_lvl;
+                    keys_l += v * (1.0 - KEY_PANS[i]);
+                    keys_r += v * KEY_PANS[i];
+                }
+                self.dock_keys_env *= (-dt_f * 1.6).exp();
+            }
+
+            dock_l = ind_drone + d_bass + d_thud + clank_l + keys_l;
+            dock_r = ind_drone + d_bass + d_thud + clank_r + keys_r;
+            dock_rev_l = clank_l * 1.2 + d_thud * 0.35 + ind_drone * 0.30 + keys_l * 1.1;
+            dock_rev_r = clank_r * 1.2 + d_thud * 0.35 + ind_drone * 0.30 + keys_r * 1.1;
         }
 
-        // 6. Warp Shimmer (pure octave + fifth harmonic swell)
+        // 6. Warp: the octave + fifth shimmer is the shared theme; each engage of the
+        //    drive also picks a style voice (ascending arp, choir, or gated pulse).
+        if target_warp > 0.3 && !self.warp_engaged {
+            self.warp_engaged = true;
+            self.warp_style = self.pick_other(WARP_STYLES, self.warp_style);
+            self.warp_step = 0;
+            self.warp_step_timer = 0.0;
+        } else if target_warp < 0.05 && self.cur_warp < 0.05 {
+            self.warp_engaged = false;
+        }
         let mut warp_l = 0.0_f32;
         let mut warp_r = 0.0_f32;
+        let mut warp_echo_l = 0.0_f32;
+        let mut warp_echo_r = 0.0_f32;
         if self.cur_warp > 0.01 {
-            let w_hz_a = midi_to_hz(self.root_midi() + 24.0);
-            let w_hz_b = midi_to_hz(self.root_midi() + 31.0);
+            let w = self.cur_warp;
+            let root = self.root_midi();
+            let w_hz_a = midi_to_hz(root + 24.0);
+            let w_hz_b = midi_to_hz(root + 31.0);
             self.warp_phase_a = (self.warp_phase_a + w_hz_a * dt_f) % 1.0;
             self.warp_phase_b = (self.warp_phase_b + w_hz_b * dt_f) % 1.0;
             let sa = (self.warp_phase_a * TAU).sin();
             let sb = (self.warp_phase_b * TAU).sin();
-            let g = 0.10 * self.cur_warp;
+            let core = if self.warp_style == WARP_SHIMMER {
+                1.0
+            } else {
+                0.5
+            };
+            let g = 0.10 * w * core;
             warp_l = (sa * 0.65 + sb * 0.35) * g;
             warp_r = (sb * 0.65 + sa * 0.35) * g;
+            self.warp_lfo = (self.warp_lfo + dt_f * 0.11) % 1.0;
+            let sweep = 0.5 + 0.5 * (self.warp_lfo * TAU).sin();
+            let minor = self.cur_hostility >= 0.45 || self.ominous_chords_left > 0;
+
+            match self.warp_style {
+                WARP_ASCENT => {
+                    // Rising 16th-note figure, an octave higher at full warp
+                    let step_dur = 60.0 / (132.0 * 4.0);
+                    self.warp_step_timer += dt_f;
+                    if self.warp_step_timer >= step_dur {
+                        self.warp_step_timer -= step_dur;
+                        let pat = if minor {
+                            &WARP_ARP_DARK
+                        } else {
+                            &WARP_ARP_BRIGHT
+                        };
+                        let step = self.warp_step % pat.len();
+                        self.warp_step = (self.warp_step + 1) % pat.len();
+                        let lift = if w > 0.9 { 12.0 } else { 0.0 };
+                        self.warp_arp_hz = midi_to_hz(root + pat[step] + lift);
+                        self.warp_arp_env = 0.75 + 0.25 * self.next_rand();
+                        self.warp_arp_pan = if step % 2 == 0 { -0.5 } else { 0.5 };
+                    }
+                    if self.warp_arp_env > 1e-4 {
+                        self.warp_arp_phase = (self.warp_arp_phase + self.warp_arp_hz * dt_f) % 1.0;
+                        let tone = (self.warp_arp_phase * TAU).sin() * 0.7
+                            + triangle(self.warp_arp_phase) * 0.3;
+                        let sig = tone * self.warp_arp_env * 0.06 * w;
+                        let pan_r = 0.5 * (1.0 + self.warp_arp_pan);
+                        warp_echo_l = sig * (1.0 - pan_r);
+                        warp_echo_r = sig * pan_r;
+                        self.warp_arp_env *= (-dt_f * 10.0).exp();
+                    }
+                }
+                WARP_CHOIR => {
+                    // Three detuned voices through a slowly moving vowel formant
+                    let third = if minor { 27.0 } else { 28.0 };
+                    let notes = [root + 19.0, root + 24.0, root + third];
+                    let mut raw_l = 0.0_f32;
+                    let mut raw_r = 0.0_f32;
+                    for (i, note) in notes.iter().enumerate() {
+                        let hz = midi_to_hz(*note);
+                        let pl = &mut self.warp_voice_phase[i * 2];
+                        *pl = (*pl + hz * 0.997 * dt_f) % 1.0;
+                        raw_l += triangle(*pl);
+                        let pr = &mut self.warp_voice_phase[i * 2 + 1];
+                        *pr = (*pr + hz * 1.003 * dt_f) % 1.0;
+                        raw_r += triangle(*pr);
+                    }
+                    let formant = 520.0 + 760.0 * sweep + 300.0 * w;
+                    let gain = 0.035 * w;
+                    warp_l += (self.warp_filter_l.bandpass(raw_l, formant, 1.8, sr) * 1.4
+                        + raw_l * 0.2)
+                        * gain;
+                    warp_r += (self.warp_filter_r.bandpass(raw_r, formant * 1.07, 1.8, sr) * 1.4
+                        + raw_r * 0.2)
+                        * gain;
+                }
+                WARP_PULSE => {
+                    // Stacked fifths gated on eighth notes, opening up with the drive
+                    self.warp_gate_phase = (self.warp_gate_phase + dt_f * 4.0) % 1.0;
+                    let gate = (-self.warp_gate_phase * 5.0).exp();
+                    let notes = [root + 12.0, root + 19.0, root + 24.0];
+                    let mut raw_l = 0.0_f32;
+                    let mut raw_r = 0.0_f32;
+                    for (i, note) in notes.iter().enumerate() {
+                        let hz = midi_to_hz(*note);
+                        let pl = &mut self.warp_voice_phase[i * 2];
+                        *pl = (*pl + hz * 0.998 * dt_f) % 1.0;
+                        raw_l += soft_saw(*pl);
+                        let pr = &mut self.warp_voice_phase[i * 2 + 1];
+                        *pr = (*pr + hz * 1.002 * dt_f) % 1.0;
+                        raw_r += soft_saw(*pr);
+                    }
+                    let cut = 280.0 + 1700.0 * w * gate + 300.0 * sweep;
+                    let gain = 0.045 * w * (0.25 + 0.75 * gate);
+                    warp_l += self.warp_filter_l.lowpass(raw_l, cut, 1.3, sr) * gain;
+                    warp_r += self.warp_filter_r.lowpass(raw_r, cut * 1.04, 1.3, sr) * gain;
+                }
+                _ => {}
+            }
+            warp_l += warp_echo_l;
+            warp_r += warp_echo_r;
         }
 
         // 7. Granular Shimmer Cloud + Filtered Stereo Tape Delay + Lush Space Reverb
@@ -1547,8 +2134,18 @@ impl ProceduralMusicSound {
         let delay_fb = 0.58 + 0.10 * evolve_b;
         let delay_damp = 0.42 + 0.22 * self.cur_docked;
         let (del_l, del_r) = self.delay.process(
-            amb_arp_l * 0.85 + pluck_l * 0.90 + gran_l * 0.25 + arp_send_l + brass_l * 0.45,
-            amb_arp_r * 0.85 + pluck_r * 0.90 + gran_r * 0.25 + arp_send_r + brass_r * 0.45,
+            amb_arp_l * 0.85
+                + pluck_l * 0.90
+                + gran_l * 0.25
+                + arp_send_l
+                + brass_l * 0.45
+                + warp_echo_l * 0.8,
+            amb_arp_r * 0.85
+                + pluck_r * 0.90
+                + gran_r * 0.25
+                + arp_send_r
+                + brass_r * 0.45
+                + warp_echo_r * 0.8,
             delay_fb,
             delay_damp,
         );
@@ -1679,5 +2276,186 @@ mod tests {
             }
         }
         assert!(sound.finished(), "expected sound to finish after stop");
+    }
+
+    /// Plays `seconds` of audio in the given state; returns the peak level.
+    fn play(sound: &mut ProceduralMusicSound, seconds: f32) -> f32 {
+        let dt = 1.0 / 44_100.0;
+        let mut peak = 0.0_f32;
+        for _ in 0..(seconds * 44_100.0) as usize {
+            let f = sound.process_sample(dt);
+            assert!(f.left.is_finite() && f.right.is_finite());
+            peak = peak.max(f.left.abs()).max(f.right.abs());
+        }
+        peak
+    }
+
+    fn sound_in(state: (f32, f32, f32, f32)) -> (ProceduralMusicSound, ProceduralMusicHandle) {
+        let (_data, handle) = ProceduralMusicData::new();
+        let sound = ProceduralMusicSound::new(Arc::clone(&handle.params));
+        handle.params.set_volume(0.8);
+        handle
+            .params
+            .set_state(state.0, state.1, state.2, state.3, 42);
+        (sound, handle)
+    }
+
+    #[test]
+    fn every_explore_movement_is_audible() {
+        for movement in 0..EXPLORE_MOVEMENTS.len() {
+            let (mut sound, _handle) = sound_in((0.0, 0.0, 0.0, 0.3));
+            sound.explore_movement = movement;
+            sound.amb_arp_phrase_lfo = 0.3; // mid-swell, no rotation during the test
+            let peak = play(&mut sound, 4.0);
+            assert!(
+                peak > 0.01 && peak <= 1.0,
+                "movement {movement}: peak {peak}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_warp_style_is_audible() {
+        for style in 0..WARP_STYLES {
+            let (mut sound, _handle) = sound_in((0.0, 1.0, 0.0, 0.3));
+            play(&mut sound, 0.05); // engages the drive and picks a style
+            sound.warp_style = style;
+            let peak = play(&mut sound, 4.0);
+            assert!(
+                peak > 0.02 && peak <= 1.0,
+                "warp style {style}: peak {peak}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_dock_groove_is_audible() {
+        for groove in 0..DOCK_GROOVES.len() {
+            let (mut sound, _handle) = sound_in((0.0, 0.0, 1.0, 0.3));
+            play(&mut sound, 0.05);
+            sound.dock_groove = groove;
+            let peak = play(&mut sound, 4.0);
+            assert!(
+                peak > 0.05 && peak <= 1.0,
+                "dock groove {groove}: peak {peak}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_combat_arrangement_is_audible() {
+        for arrangement in 0..COMBAT_ARRANGEMENTS.len() {
+            let (mut sound, _handle) = sound_in((1.0, 0.0, 0.0, 0.8));
+            play(&mut sound, 0.05);
+            sound.combat_arrangement = arrangement;
+            let peak = play(&mut sound, 4.0);
+            assert!(
+                peak > 0.05 && peak <= 1.0,
+                "arrangement {arrangement}: peak {peak}"
+            );
+        }
+    }
+
+    #[test]
+    fn variations_rotate_and_never_repeat_back_to_back() {
+        let (mut sound, handle) = sound_in((0.0, 0.0, 0.0, 0.3));
+        for _ in 0..50 {
+            let before = sound.warp_style;
+            let next = sound.pick_other(WARP_STYLES, before);
+            assert_ne!(next, before);
+            assert!(next < WARP_STYLES);
+        }
+
+        // Each new engage of the drive picks a new warp style
+        let mut styles = vec![];
+        for _ in 0..6 {
+            handle.params.set_state(0.0, 1.0, 0.0, 0.3, 42);
+            play(&mut sound, 0.5);
+            styles.push(sound.warp_style);
+            handle.params.set_state(0.0, 0.0, 0.0, 0.3, 42);
+            play(&mut sound, 6.0);
+        }
+        for pair in styles.windows(2) {
+            assert_ne!(pair[0], pair[1], "warp styles {styles:?}");
+        }
+
+        // Each docking picks a new groove
+        let mut grooves = vec![];
+        for _ in 0..4 {
+            handle.params.set_state(0.0, 0.0, 1.0, 0.3, 42);
+            play(&mut sound, 0.5);
+            grooves.push(sound.dock_groove);
+            handle.params.set_state(0.0, 0.0, 0.0, 0.3, 42);
+            play(&mut sound, 6.0);
+        }
+        for pair in grooves.windows(2) {
+            assert_ne!(pair[0], pair[1], "dock grooves {grooves:?}");
+        }
+    }
+
+    /// Writes a WAV of every variation for listening:
+    /// `LTR_MUSIC_WAV_DIR=/some/dir cargo test -p phx render_music_samples -- --ignored`
+    #[test]
+    #[ignore]
+    fn render_music_samples() {
+        let Ok(dir) = std::env::var("LTR_MUSIC_WAV_DIR") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        fn render(name: &str, dir: &std::path::Path, sound: &mut ProceduralMusicSound, secs: f32) {
+            let dt = 1.0 / 44_100.0;
+            let n = (secs * 44_100.0) as usize;
+            let mut data = Vec::with_capacity(n * 4);
+            for _ in 0..n {
+                let f = sound.process_sample(dt);
+                for v in [f.left, f.right] {
+                    data.extend_from_slice(&((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+                }
+            }
+            let mut wav = Vec::with_capacity(44 + data.len());
+            wav.extend_from_slice(b"RIFF");
+            wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+            wav.extend_from_slice(b"WAVEfmt ");
+            wav.extend_from_slice(&16u32.to_le_bytes());
+            wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+            wav.extend_from_slice(&2u16.to_le_bytes()); // stereo
+            wav.extend_from_slice(&44_100u32.to_le_bytes());
+            wav.extend_from_slice(&(44_100u32 * 4).to_le_bytes());
+            wav.extend_from_slice(&4u16.to_le_bytes());
+            wav.extend_from_slice(&16u16.to_le_bytes());
+            wav.extend_from_slice(b"data");
+            wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            wav.extend_from_slice(&data);
+            std::fs::write(dir.join(format!("{name}.wav")), wav).unwrap();
+        }
+
+        for movement in 0..EXPLORE_MOVEMENTS.len() {
+            let (mut sound, _h) = sound_in((0.0, 0.0, 0.0, 0.3));
+            sound.amb_arp_phrase_lfo = 0.25;
+            sound.explore_movement = movement;
+            play(&mut sound, 4.0); // let the drone settle
+            sound.explore_movement = movement;
+            render(&format!("freefly_{movement}"), &dir, &mut sound, 20.0);
+        }
+        for style in 0..WARP_STYLES {
+            let (mut sound, _h) = sound_in((0.0, 1.0, 0.0, 0.3));
+            play(&mut sound, 0.05);
+            sound.warp_style = style;
+            render(&format!("warp_{style}"), &dir, &mut sound, 12.0);
+        }
+        for groove in 0..DOCK_GROOVES.len() {
+            let (mut sound, _h) = sound_in((0.0, 0.0, 1.0, 0.3));
+            play(&mut sound, 0.05);
+            sound.dock_groove = groove;
+            render(&format!("docked_{groove}"), &dir, &mut sound, 16.0);
+        }
+        for arrangement in 0..COMBAT_ARRANGEMENTS.len() {
+            let (mut sound, _h) = sound_in((1.0, 0.0, 0.0, 0.8));
+            play(&mut sound, 0.05);
+            sound.combat_arrangement = arrangement;
+            render(&format!("combat_{arrangement}"), &dir, &mut sound, 36.0);
+        }
     }
 }
