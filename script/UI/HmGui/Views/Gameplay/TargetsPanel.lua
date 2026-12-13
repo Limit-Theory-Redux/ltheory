@@ -1,4 +1,5 @@
 local UIMouse = require("Input.UIMouse")
+local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
 local SystemOverview = require("Modules.Navigation.Systems.SystemOverview")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -22,13 +23,10 @@ local TargetsPanel = {}
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
-local MENU_BG = C.glass
 
 local CARD_W, CARD_H = 220, 50
 local BAR_W = (CARD_W - 4) / 2
 
---- The open menu: { entity, x, y }, or nil.
-local menu = nil
 
 ---@param value string
 ---@param limit integer
@@ -151,7 +149,10 @@ local function drawCard(game, entry)
     return clicked, hover or overX
 end
 
---- What can be done to a target, in menu order: { label, run }.
+--- What can be done to a target, in menu order.
+---@param game Meridian
+---@param entry table a target list entry (Meridian:targetList)
+---@return ContextMenuAction[]
 local function actionsFor(game, entry)
     local items = {}
     local function add(label, run) items[#items + 1] = { label = label, run = run } end
@@ -191,74 +192,20 @@ local function actionsFor(game, entry)
     return items
 end
 
---- The open menu. Returns whether the cursor is over it.
-local function drawMenu(game, s)
-    if not menu then return false end
-    local entry = game:findTarget(menu.entity)
-    if not entry or not entry.entity:isValid() then
-        menu = nil
-        return false
-    end
-    local items = actionsFor(game, entry)
-    Gui:beginLayerAtPos(Vec2f(menu.x, menu.y))
-    Gui:beginVerticalContainer()
-    Gui:setScale(s)
-    local over = Gui:isMouseOver(FocusType.Scroll)
-    Gui:setBackgroundColor(MENU_BG)
-    E.frost()
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(C.hair)
-    Gui:setPadding(4, 6)
-    Gui:setSpacing(1)
-    Gui:beginStackContainer()
-    Gui:setPadding(8, 4)
-    E.label(clip(entry.name or "target", 26), C.teal)
-    Gui:endContainer()
-    local clicked = nil
-    for _, item in ipairs(items) do
-        Gui:beginStackContainer()
-        Gui:setFixedSize(180, 24)
-        Gui:setPadding(8, 0)
-        local hover = Gui:isMouseOver(FocusType.Mouse)
-        Gui:setBackgroundColor(hover and C.tealWash or C.none)
-        Gui:text(item.label, E.font(13), hover and C.text or C.sub)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:endContainer()
-        if hover and Input:mouse():isPressed(MouseControl.Left) then clicked = item end
-    end
-    Gui:endContainer()
-    Gui:endLayer()
-
-    local mouse = Input:mouse()
-    if clicked then
-        menu = nil
-        clicked.run()
-    elseif not over and (mouse:isPressed(MouseControl.Left) or mouse:isPressed(MouseControl.Right)) then
-        -- A click anywhere else closes it (a right click on another card
-        -- opens that one's, below)
-        menu = nil
-    end
-    return over
-end
-
 --- Close the menu (Escape). Returns whether one was open.
 ---@return boolean
 function TargetsPanel.closeMenu()
-    local open = menu ~= nil
-    menu = nil
-    return open
+    return ContextMenu.close()
 end
 
 function TargetsPanel.render()
     local game = Meridian
     if not (game and game.playerShip and game.isTravelGame and game:isTravelGame())
         or game.docked or game.hudHidden or (game.mapMode or 0) ~= 0 or game.pauseMenuOpen then
-        menu = nil
         return
     end
     local list = game:targetList()
     if #list == 0 then
-        menu = nil
         return
     end
 
@@ -289,18 +236,20 @@ function TargetsPanel.render()
     Gui:endContainer()
     Gui:endContainer()
 
-    if drawMenu(game, s) then over = true end
 
     if action == "x" and actionEntry then
         game:releaseTarget(actionEntry.entity)
     elseif action == "card" and actionEntry then
         game:activateTarget(actionEntry)
     elseif action == "menu" and actionEntry then
-        local pos = Input:mouse():position()
-        menu = { entity = actionEntry.entity, x = pos.x, y = pos.y }
+        local entity = actionEntry.entity
+        ContextMenu.open(actionEntry.name or "target", function()
+            local entry = game:findTarget(entity)
+            return entry and actionsFor(game, entry) or {}
+        end, { alive = function() return game:findTarget(entity) ~= nil and entity:isValid() end })
     end
 
-    if over or menu then UIMouse.claim() end
+    if over then UIMouse.claim() end
 end
 
 return TargetsPanel

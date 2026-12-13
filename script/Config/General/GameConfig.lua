@@ -1273,7 +1273,7 @@ Config.game = {
             wagePerHour = 900,
             cycleSeconds = 180,
             unitsPerCycle = 18,
-            description = "Mines asteroid belts — deposits ore to hangar or auto-sells.",
+            description = "Mines asteroid belts — deposits ore to storage or auto-sells.",
         },
         trader = {
             role = "hiredTrader",

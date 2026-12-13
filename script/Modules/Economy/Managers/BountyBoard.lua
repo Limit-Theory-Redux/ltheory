@@ -595,8 +595,8 @@ end
 function BountyBoard:requisition(f, hangar)
     local price = BountyBoard.requisitionPrice(f)
     if self.commendations < price then return false, "not enough commendations" end
-    if not hangar then return false, "no hangar here" end
-    if hangar:add(f.itemId, 1) < 1 then return false, "no room in the hangar" end
+    if not hangar then return false, "no storage here" end
+    if hangar:add(f.itemId, 1) < 1 then return false, "no room in storage" end
     self.commendations = self.commendations - price
     return true
 end

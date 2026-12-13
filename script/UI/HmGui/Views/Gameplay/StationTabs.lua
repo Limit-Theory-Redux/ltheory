@@ -11,6 +11,7 @@ local px = StationFrame.px
 local StationTabs = {
     state     = Shared.state,
     hangar    = require("UI.HmGui.Views.Gameplay.StationTabs.Hangar"),
+    storage   = require("UI.HmGui.Views.Gameplay.StationTabs.Storage"),
     market    = require("UI.HmGui.Views.Gameplay.StationTabs.Market"),
     fitting   = require("UI.HmGui.Views.Gameplay.StationTabs.Fitting"),
     bounties  = require("UI.HmGui.Views.Gameplay.StationTabs.Bounties"),

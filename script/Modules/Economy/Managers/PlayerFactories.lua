@@ -420,7 +420,7 @@ function PlayerFactories:reprocess(station, key, itemId, units)
     local takenFromHangar = math.min(hangar:count(itemId), preview.consumed)
     local freedMass = takenFromHangar * ((Items:getDefinition(itemId) and Items:getDefinition(itemId).mass) or 1)
     if hangar:getFreeMass() + freedMass < addedMass then
-        return false, "not enough hangar space for refined minerals"
+        return false, "not enough storage space for refined minerals"
     end
 
     if preview.tax > 0 then
@@ -541,7 +541,7 @@ function PlayerFactories:update(station, key, dt)
                             if added < qty then
                                 StationTradeSystem:deliver(station, entry.item.id, qty - added)
                                 events[#events + 1] = {
-                                    text = string.format("Hangar full: %d %s went to the station",
+                                    text = string.format("Storage full: %d %s went to the station",
                                         qty - added, entry.item.displayName),
                                 }
                             end

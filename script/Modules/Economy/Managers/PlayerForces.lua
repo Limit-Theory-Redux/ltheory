@@ -450,7 +450,7 @@ function PlayerForces:catchUpSystem(systemId, now, hostility)
                                 unit.earned = (unit.earned or 0) + cr
                             end
                             events[#events + 1] = {
-                                text = string.format("%s mined %d %s into hangar.", unit.name, added, ore.displayName),
+                                text = string.format("%s mined %d %s into storage.", unit.name, added, ore.displayName),
                             }
                         else
                             local cr = units * unitPrice
@@ -478,7 +478,7 @@ function PlayerForces:catchUpSystem(systemId, now, hostility)
                                 unit.earned = (unit.earned or 0) + cr
                             end
                             events[#events + 1] = {
-                                text = string.format("%s harvested %d %s into hangar.", unit.name, added, item.displayName),
+                                text = string.format("%s harvested %d %s into storage.", unit.name, added, item.displayName),
                             }
                         else
                             local cr = units * unitPrice
@@ -517,7 +517,7 @@ function PlayerForces:catchUpSystem(systemId, now, hostility)
                         if boughtUnits > 0 then
                             unit.delivered = (unit.delivered or 0) + boughtUnits
                             events[#events + 1] = {
-                                text = string.format("%s stocked %d factory input unit(s) into hangar.", unit.name, boughtUnits),
+                                text = string.format("%s stocked %d factory input unit(s) into storage.", unit.name, boughtUnits),
                             }
                         else
                             -- Nothing needed by factories: earn baseline trade profit instead

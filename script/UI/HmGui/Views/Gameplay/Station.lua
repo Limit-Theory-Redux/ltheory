@@ -65,6 +65,7 @@ local function tabList()
         { id = "market", label = "Market" },
         { id = "refit", label = "Fitting" },
         { id = "hangar", label = "Hangar" },
+        { id = "storage", label = "Storage" },
     }
     -- The bounty/contract boards at NPC stations; hideouts offer jobs + fence
     local dock = Meridian.docked
@@ -99,6 +100,8 @@ local function drawTab(station, W, H)
     local owned = PlayerStations.isOwnedKey(stationKey())
     if Station.tab == "hangar" then
         StationTabs.hangar(station, W, H)
+    elseif Station.tab == "storage" then
+        StationTabs.storage(station, W, H)
     elseif Station.tab == "refit" then
         StationTabs.fitting(station, W, H)
     elseif Station.tab == "crew" or Station.tab == "forces" then
@@ -190,9 +193,9 @@ Station:addContent({ render = function() MessageLogPanel.render() end })
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 Station:addContent({ render = function() UIJuice.renderOverlay() end })
 
--- The right-click menu on a storage row
-local ItemMenu = require("UI.HmGui.Views.Gameplay.ItemMenu")
-Station:addContent({ render = function() ItemMenu.render() end })
+-- The right-click menu (ContextMenu), over everything
+local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
+Station:addContent({ render = function() ContextMenu.render() end })
 
 -- Floating WoW/EVE-style [Item] tooltip overlay over the station screen
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")

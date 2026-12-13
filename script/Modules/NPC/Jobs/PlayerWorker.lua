@@ -214,7 +214,7 @@ end
 --- Hired trader deposits purchased factory inputs into home hangar.
 ---@class PlayerDepositSupply: NpcAction
 local DepositSupply = Subclass("PlayerDepositSupply", Action)
-function DepositSupply:getName() return "Stocking hangar" end
+function DepositSupply:getName() return "Stocking storage" end
 function DepositSupply:onUpdate(npc, ctx, _dt)
     local unit = npc.unit
     local cargo = ensureCargo(npc)

@@ -101,7 +101,7 @@ function StationTabs.fitting(_station, W, H)
         else ok = ShipFittingSystem:unfitModule(ship, hangar, s.slot) end
         if ok then
             refresh()
-            notify(string.format("%s back in the hangar", s.fitted and s.fitted.displayName or "It"))
+            notify(string.format("%s back in storage", s.fitted and s.fitted.displayName or "It"))
         end
     end
 
@@ -390,7 +390,7 @@ function StationTabs.fitting(_station, W, H)
                 tostring(selected.size or "any"):upper()) or "Takes a module"), F.MONO, 13, C.SUB)
         if f then attributeRows(f, rightW - 40) end
         StationFrame.para(rightW - 40, f and (f.description or "") or
-            "Pick a part from the hangar on the left to fit it here.", 14, C.SUB)
+            "Pick a part from storage on the left to fit it here.", 14, C.SUB)
         if f then
             if button("UNFIT", { width = rightW - 40, height = 44, size = 14 }) then unfit(selected) end
         end

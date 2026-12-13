@@ -220,7 +220,7 @@ function PlayerFleet:strip(ship, store, entity)
             ShipFittingSystem:apply(entity)
         end
     end
-    if taken == 0 then return 0, "there was nothing in it, or no room in the hangar" end
+    if taken == 0 then return 0, "there was nothing in it, or no room in storage" end
     return taken
 end
 

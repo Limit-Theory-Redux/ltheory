@@ -111,7 +111,7 @@ local function factions(_station, W, H)
                     cell(130, "Owed", F.BODY_SEMI, 13, C.GREEN, RIGHT)
                 elseif button("BUY", { width = 130, height = 30, size = 12, enabled = can and hangar ~= nil }) then
                     local ok, reason = FactionRanks:buy(faction, f, hangar)
-                    notify(ok and string.format("%s bought: in your hangar here.", f.displayName)
+                    notify(ok and string.format("%s bought: in your storage here.", f.displayName)
                         or ("Cannot buy it: " .. (reason or "no")), ok, ok and "trade_buy" or nil)
                 end
             end

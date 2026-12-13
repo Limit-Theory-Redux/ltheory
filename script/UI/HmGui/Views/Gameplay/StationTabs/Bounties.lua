@@ -164,7 +164,7 @@ function StationTabs.bounties(_station, W, H)
         StationFrame.endRow()
         if click and hangar then
             local ok, why = BountyBoard:requisition(f, hangar)
-            notify(ok and string.format("%s requisitioned: in your hangar here.", f.displayName)
+            notify(ok and string.format("%s requisitioned: in your storage here.", f.displayName)
                 or ("Cannot requisition it: " .. (why or "no")), ok)
         end
     end

@@ -31,6 +31,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local OverviewPanel = {}
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
 local C = E.color
 local WHITE = C.text
 local GREY = C.sub
@@ -42,8 +43,6 @@ local ROW_SELECTED = Color(0.25, 0.82, 0.75, 0.16)
 local ROW_TARGET = Color(0.92, 0.80, 0.48, 0.12)
 local CHIP_ON = C.tealWash
 local CHIP_OFF = C.none
-local MENU_BG = C.glass
-local MENU_BORDER = C.hair
 local BAR_BG = C.hair
 local BAR_KNOB = Color(1.00, 1.00, 1.00, 0.30)
 local BAR_KNOB_HELD = C.teal
@@ -90,10 +89,6 @@ local function now()
     return clock:getElapsed()
 end
 
---- The open context menu: { entry, x, y (screen pixels), fresh }, or nil.
---- `fresh` the frame it was opened from the world's markers (InteractMarkers),
---- whose right click must not also count as a click outside it.
-local menu = nil
 --- The last left click, for spotting a double click.
 local lastClick = { entity = nil, time = -1 }
 --- The first row shown (0 = the top of the list).
@@ -173,7 +168,7 @@ end
 
 --- What can be done to an entry, in menu order: { label, enabled, run }.
 ---@param entry OverviewEntry
----@return table[]
+---@return ContextMenuAction[]
 local function actionsFor(entry)
     local game = Meridian
     local items = {}
@@ -356,56 +351,6 @@ local function actionsFor(entry)
 
     add("Show on map", function() game:showOnMap(entry.entity, entry.name) end)
     return items
-end
-
---- Draw the open menu, and run what is clicked in it.
----@param s number scale
----@return boolean over the cursor is over the menu
-local function drawMenu(s)
-    if not menu then return false end
-    local entry = menu.entry
-    if not entry.entity:isValid() then
-        menu = nil
-        return false
-    end
-
-    local items = actionsFor(entry)
-    Gui:beginLayerAtPos(Vec2f(menu.x, menu.y))
-    Gui:beginVerticalContainer()
-    Gui:setScale(s)
-    local over = Gui:isMouseOver(FocusType.Scroll)
-    Gui:setBackgroundColor(MENU_BG)
-    E.frost()
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(MENU_BORDER)
-    Gui:setPadding(4, 6)
-    Gui:setSpacing(1)
-
-    cell(clip(entry.name, 28), 190, ACCENT, 13, AlignHorizontal.Left)
-
-    local clicked = nil
-    for _, item in ipairs(items) do
-        Gui:beginStackContainer()
-        Gui:setFixedSize(190, 24)
-        Gui:setPadding(8, 0)
-        local hover = Gui:isMouseOver(FocusType.Mouse)
-        Gui:setBackgroundColor(hover and item.enabled and ROW_HOVER or NO_COLOR)
-        Gui:text(item.label, font(14), item.enabled and WHITE or DIM)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:endContainer()
-        if hover and item.enabled and Input:mouse():isPressed(MouseControl.Left) then
-            clicked = item
-        end
-    end
-
-    Gui:endContainer()
-    Gui:endLayer()
-
-    if clicked then
-        menu = nil
-        clicked.run()
-    end
-    return over
 end
 
 ------------------------------------------------------------------------------
@@ -654,49 +599,34 @@ end
 ---@param x number screen pixels
 ---@param y number
 function OverviewPanel.openMenu(entry, x, y)
-    menu = { entry = entry, x = x + 4, y = y + 4, fresh = true }
+    ContextMenu.open(entry.name, function() return actionsFor(entry) end, {
+        x = x, y = y,
+        alive = function() return entry.entity:isValid() and not (Meridian and Meridian.docked) end,
+    })
 end
 
 --- Whether the context menu is open.
 ---@return boolean
 function OverviewPanel.menuOpen()
-    return menu ~= nil
-end
-
---- The menu alone, with the panel shrunk: drawn over everything, closed by
---- a click outside it.
-local function drawLooseMenu()
-    if not menu then return end
-    local overMenu = drawMenu(hudScale())
-    if overMenu then UIMouse.claim() end
-    local mouse = Input:mouse()
-    if menu and menu.fresh then
-        menu.fresh = nil
-    elseif menu and not overMenu and (mouse:isPressed(MouseControl.Left) or mouse:isPressed(MouseControl.Right)) then
-        menu = nil
-    end
+    return ContextMenu.isOpen()
 end
 
 --- Close the context menu (Escape). Returns whether one was open.
 ---@return boolean
 function OverviewPanel.closeMenu()
-    local open = menu ~= nil
-    menu = nil
-    return open
+    return ContextMenu.close()
 end
 
 --- The whole panel, and the menu over it.
 function OverviewPanel.render()
     local game = Meridian
     if not (game and game.overviewAvailable and game:overviewAvailable() and game:isTravelGame()) then
-        menu = nil
         return
     end
     if not game:overviewShowing() then
         -- In brief: the nearest few, nothing to click (a menu opened from
         -- the world's markers still shows)
         drawBrief()
-        drawLooseMenu()
         return
     end
 
@@ -710,7 +640,7 @@ function OverviewPanel.render()
     if modal then drag = nil end
     -- The wheel scrolls the list while the cursor is over the panel (last
     -- frame's answer: the panel has not been laid out yet this frame)
-    if UIMouse.overPanel and not menu and not modal and not drag then
+    if UIMouse.overPanel and not ContextMenu.isOpen() and not modal and not drag then
         local wheel = Input:mouse():value(MouseControl.ScrollY)
         if math.abs(wheel) > 0.001 then
             -- Notches, rounded away from zero symmetrically (floor(x - 0.5)
@@ -800,8 +730,9 @@ function OverviewPanel.render()
     Gui:endContainer()
     Gui:endContainer()
 
-    -- The menu, over everything
-    local overMenu = drawMenu(s)
+    -- The menu is drawn over everything, later (ContextMenu): last frame's
+    -- answer to whether the cursor is on it
+    local overMenu = ContextMenu.over
     -- A drag holds the mouse wherever the cursor wanders: the left button is
     -- also the fire button, and the cameras have no business with it either
     if overPanel or overMenu or drag ~= nil then UIMouse.claim() end
@@ -809,16 +740,11 @@ function OverviewPanel.render()
     -- Clicks: a press outside an open menu closes it; on a row it selects,
     -- doubles to approach, or opens the menu there
     local mouse = Input:mouse()
-    if menu and menu.fresh then
-        menu.fresh = nil
-    elseif menu and not overMenu and (mouse:isPressed(MouseControl.Left) or mouse:isPressed(MouseControl.Right)) then
-        menu = nil
-    end
     if clickedEntry and not overMenu then
         SystemOverview.selected = clickedEntry.entity
         if clickKind == "right" then
             local pos = mouse:position()
-            menu = { entry = clickedEntry, x = pos.x + 4, y = pos.y + 4 }
+            OverviewPanel.openMenu(clickedEntry, pos.x, pos.y)
         else
             local t = now()
             if same(lastClick.entity, clickedEntry.entity) and t - lastClick.time < DOUBLE_CLICK then

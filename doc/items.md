@@ -316,8 +316,8 @@ it. Nothing has a price of its own any more.
   a credit and you are first in line.
 - **A trade happens at the resting order's price**, oldest first at the same price, so undercutting
   works and a big market order walks up the book instead of clearing it at the first price.
-- **Orders are backed by goods that are there.** The market trades out of the player's **hangar**
-  at that station, not the ship's hold; the Hangar tab moves goods between the two.
+- **Orders are backed by goods that are there.** The market trades out of the player's **storage**
+  at that station, not the ship's hold; the Storage tab moves goods between the two.
 - **Nothing is stranded.** Whatever nobody bids for, the station takes as scrap at `scrapFactor`
   of its valuation. A scrap sale is not a market price and is kept out of the book's history.
 
@@ -428,14 +428,14 @@ mostly mirror. Those Legacy files are gone now; the recipes above are the port.
 ## 6. The player's own industry
 
 Docked, the **Factory** tab shows the station's own lines and what it will rent out, and the
-**Hangar** tab what the player keeps there. `Modules/Economy/Managers/PlayerFactories.lua` holds
+**Storage** tab what the player keeps there (the **Hangar** tab: their ships and hulls). `Modules/Economy/Managers/PlayerFactories.lua` holds
 both, beside the wallet and the hold, because stations are destroyed and rebuilt when a system is
 generated again; everything is keyed by `system id:station index`, which is stable.
 
-- **A hangar at every station** used, `factory.hangarCapacity` of mass (20,000 t against the ship's
-  2,400). The Hangar tab moves goods either way between it and the ship, and sells from it; the
-  Market tab has a `trade with: ship hold | hangar` switch, so inputs can be bought straight into
-  the hangar.
+- **Storage at every station** used, `factory.hangarCapacity` of mass (25,000 t against the ship's
+  2,400). The Storage tab moves goods either way between it and the ship, sells from it, and
+  salvages what will not sell for parts (right-click a row: `Managers/ItemSalvage.lua`). Hulls wait
+  in berths beside it, as many as are needed, shown on the Hangar tab.
 - **Renting a line.** A station rents out `factory.rentableLines` of them, for
   `factory.rentChoices` recipes of the trades its own floor knows — *not* the ones it is running
   itself, because a renter fighting the station for the same ore buys dear and sells cheap. A

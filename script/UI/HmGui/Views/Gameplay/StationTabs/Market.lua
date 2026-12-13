@@ -22,7 +22,7 @@ local StationTabs = {}
 
 local MARKET_FILTERS = {
     { id = "all", label = "All" },
-    { id = "hangar", label = "In hangar" },
+    { id = "storage", label = "In storage" },
     { id = "cargo", label = "In cargo" },
 }
 
@@ -275,7 +275,7 @@ function StationTabs.market(station, W, H)
         end
         if not st.kinds[row.kind]
             and matchesSearch
-            and (st.filter == "all" or (st.filter == "hangar" and inH > 0) or (st.filter == "cargo" and inC > 0)) then
+            and (st.filter == "all" or (st.filter == "storage" and inH > 0) or (st.filter == "cargo" and inC > 0)) then
             shown[#shown + 1] = row
         end
     end
@@ -449,7 +449,7 @@ function StationTabs.market(station, W, H)
     Gui:setSpacing(px(6))
     StationFrame.label("Selected", C.AMBER)
     ItemTooltip.link(item, { font = F.BODY_SEMI, size = px(26), maxChars = 26 })
-    txt(string.format("%s  ·  %s t per unit  ·  hangar %s  ·  cargo %s", item.group or style.label,
+    txt(string.format("%s  ·  %s t per unit  ·  storage %s  ·  cargo %s", item.group or style.label,
         grouped(item.mass or 0), grouped(inH), grouped(inC)), F.BODY, 12, C.DIM)
     Gui:endContainer()
     Gui:beginHorizontalContainer()
@@ -655,8 +655,8 @@ function StationTabs.market(station, W, H)
     Gui:endContainer()
     st.qty = math.min(st.qty, buying and 1000000000 or math.max(1, inH))
     if not buying and inC > 0 then
-        if button(string.format("Move %s from cargo to hangar", grouped(inC)), { height = 30, size = 12 }) then
-            move(item, hold, store, inC, "to the hangar")
+        if button(string.format("Move %s from cargo to storage", grouped(inC)), { height = 30, size = 12 }) then
+            move(item, hold, store, inC, "to storage")
         end
     end
 
@@ -702,7 +702,7 @@ function StationTabs.market(station, W, H)
         else
             local cools = math.max(StolenGoods.coolsAt(store, item.id, now) or now, StolenGoods.coolsAt(hold, item.id, now) or now)
             local left = math.max(0, cools - now)
-            text = string.format("%d hot (stolen): %d in the hangar, %d in the hold. %s Cools in %d:%02d; a scan "
+            text = string.format("%d hot (stolen): %d in storage, %d in the hold. %s Cools in %d:%02d; a scan "
                 .. "confiscates it from your hold.", hot, StolenGoods.hot(store, item.id, now), StolenGoods.hot(hold, item.id, now),
                 (game().docked and game().docked.hideout) and "Sell it on the Fence tab." or "No market buys it; a pirate fence will.",
                 math.floor(left / 60), math.floor(left % 60))
@@ -710,8 +710,8 @@ function StationTabs.market(station, W, H)
         StationFrame.para(tradeW, text, 12, C.RED)
     else
         StationFrame.para(tradeW, buying
-            and "Bought goods go to your hangar here. Credits for an order are held until it fills, is cancelled or lapses."
-            or "You sell from your hangar here: move goods out of the hold first. Goods for an order are held until it fills.",
+            and "Bought goods go to your storage here. Credits for an order are held until it fills, is cancelled or lapses."
+            or "You sell from your storage here: move goods out of the hold first. Goods for an order are held until it fills.",
             11, C.DIM)
     end
     Gui:endContainer()

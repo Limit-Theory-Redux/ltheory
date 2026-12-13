@@ -74,7 +74,7 @@ function Meridian:dismissOpenUI()
     if require("UI.HmGui.Views.Gameplay.TargetsPanel").closeMenu() then
         return true
     end
-    if require("UI.HmGui.Views.Gameplay.ItemMenu").close() then
+    if require("UI.HmGui.Views.Gameplay.ContextMenu").close() then
         return true
     end
     local closed = false
@@ -427,7 +427,7 @@ function Meridian:kitSource(kind)
         local record = dock.key and PlayerFactories.stations[dock.key]
         if record and record.hangar:count(def.id) > 0 then
             return { kind = "hangar", stock = record.hangar, key = dock.key,
-                     label = "your hangar at " .. dock.label }
+                     label = "your storage at " .. dock.label }
         end
     end
     return nil
@@ -461,7 +461,7 @@ function Meridian:deployOutpost(kind, parent, parentName)
         return
     end
     if not self:kitSource(kind) then
-        self:notify(string.format("No %s here: carry one in your hold, or keep one in a hangar in this system.",
+        self:notify(string.format("No %s here: carry one in your hold, or keep one in storage in this system.",
             PlayerStations.kitOf(kind).name), { 1.0, 0.7, 0.3 })
         return
     end

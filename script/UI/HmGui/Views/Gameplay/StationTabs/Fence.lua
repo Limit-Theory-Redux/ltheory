@@ -81,7 +81,7 @@ function StationTabs.fence(_station, W, H)
     if #rows == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(px(20), px(14))
-        StationFrame.para(leftW - 40, "Nothing hot and no contraband in your hold or your hangar here. Take a trader's "
+        StationFrame.para(leftW - 40, "Nothing hot and no contraband in your hold or your storage here. Take a trader's "
             .. "cargo (H: hail it and demand it) or its wreck, and bring it here before it cools.", 14, C.DIM)
         Gui:endContainer()
     end
@@ -122,7 +122,7 @@ function StationTabs.fence(_station, W, H)
     end
     local buyH = math.max(220, math.floor(H * 0.5))
     StationFrame.panel(rightW, buyH)
-    StationFrame.titleBar("FOR SALE", "contraband into your hold  ·  fittings into your hangar", nil, 17)
+    StationFrame.titleBar("FOR SALE", "contraband into your hold  ·  fittings into your storage", nil, 17)
     Gui:beginVerticalContainer()
     Gui:setPadding(px(16), px(10))
     Gui:setSpacing(px(8))
@@ -156,12 +156,12 @@ function StationTabs.fence(_station, W, H)
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(px(10))
         StationFrame.itemTwoLine(rightW - 32 - 110 - 110 - 10, def,
-            string.format("a module  ·  in your hangar %d", hangar and hangar:count(def.id) or 0), 24)
+            string.format("a module  ·  in your storage %d", hangar and hangar:count(def.id) or 0), 24)
         cell(110, StationFrame.credits(price), F.MONO, 14, C.AMBER, RIGHT)
         if button("BUY", { height = 30, size = 12, pad = 8, enabled = hangar ~= nil and PlayerWallet:has(price) }) then
             if hangar and PlayerWallet:remove(price, def.displayName) then
                 hangar:add(def.id, 1)
-                notify(string.format("%s bought: in your hangar here. Fit it on the SHIP FITTING tab.", def.displayName),
+                notify(string.format("%s bought: in your storage here. Fit it on the SHIP FITTING tab.", def.displayName),
                     true, "trade_buy")
             end
         end

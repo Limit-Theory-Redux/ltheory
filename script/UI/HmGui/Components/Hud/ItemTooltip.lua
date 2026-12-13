@@ -28,7 +28,6 @@ local INNER_W = CARD_W - 26
 local hoveredItem = nil
 
 ---@type { item: ItemDefinition, x: number, y: number }|nil
-local contextMenu = nil
 
 -- Whether an `[Item]` link held the mouse this frame, and last frame. HmGui
 -- gives the hover to the innermost box only, so a link inside a clickable
@@ -86,9 +85,10 @@ function ItemTooltip.link(itemOrId, opts)
     if isOver then linkOver = true end
     if isOver and item then
         hoveredItem = item
+        -- The item's menu (ItemActions); a row the link sits in opens its
+        -- own after this, which replaces it: one menu, the row's
         if Input:mouse():isPressed(MouseControl.Right) then
-            local mp = Input:mouse():position()
-            contextMenu = { item = item, x = mp and mp.x or 0, y = mp and mp.y or 0 }
+            require("UI.HmGui.Views.Gameplay.ItemActions").open(item, "link")
         end
     end
 end
@@ -311,71 +311,17 @@ local function openItemOnMarket(item)
     end
 end
 
-local function renderContextMenu()
-    if not contextMenu then return false end
-    local item = contextMenu.item
-    local style = ItemTiers.styleOf(item)
-    local docked = Meridian and Meridian.docked ~= nil
-    local win = Window:size()
-    local winW, winH = win.x, win.y
-    local s = math.max(0.75, math.min(1.25, winH / 1080)) * (GameState and GameState.ui and GameState.ui.hudScale or 1)
-
-    local menuW, menuH = 196, 60
-    local mx = math.max(8, math.min(winW - menuW * s - 8, contextMenu.x + 4))
-    local my = math.max(8, math.min(winH - menuH * s - 8, contextMenu.y + 4))
-
-    Gui:beginLayerAtPos(Vec2f(mx, my))
-    Gui:beginVerticalContainer()
-    Gui:setScale(s)
-    Gui:setFixedWidth(menuW)
-    Gui:setBackgroundColor(CARD_BG)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(CARD_BORDER)
-    Gui:setPadding(8, 6)
-    Gui:setSpacing(4)
-    local overMenu = Gui:isMouseOver(FocusType.Mouse)
-
-    Gui:text(fitText(item.displayName or "Item", NAME_FONT, 12, menuW - 16), Cache.Font(NAME_FONT, 12), style.color)
-
-    Gui:beginStackContainer()
-    Gui:setFixedSize(menuW - 16, 1)
-    Gui:setBackgroundColor(RULE_COL)
-    Gui:endContainer()
-
-    Gui:beginStackContainer()
-    Gui:setFixedSize(menuW - 16, 26)
-    Gui:setPadding(6, 0)
-    local overBtn = docked and Gui:isMouseOver(FocusType.Mouse)
-    if overBtn then
-        Gui:setBackgroundColor(Color(0.25, 0.82, 0.75, 0.24))
-    end
-    Gui:text(docked and "View on Market" or "View on Market (docked)",
-        Cache.Font("TitilliumWebSemiBold", 12), docked and VALUE_COL or FOOTER_COL)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:endContainer()
-
-    Gui:endContainer()
-    Gui:endLayer()
-
-    local leftClick = Input:mouse():isPressed(MouseControl.Left)
-    local esc = Input:keyboard():isPressed(Button.KeyboardEscape)
-    if overBtn and leftClick then
-        require("Shared.Audio.Sfx").play("ui_click", 0.7)
-        openItemOnMarket(item)
-        contextMenu = nil
-        return true
-    end
-    if esc or (leftClick and not overMenu) then
-        contextMenu = nil
-    end
-    return true
+--- Show an item on the Market tab (docked).
+---@param item ItemDefinition
+function ItemTooltip.openOnMarket(item)
+    openItemOnMarket(item)
 end
 
 function ItemTooltip.renderOverlay()
     linkWasOver, linkOver = linkOver, false
     local target = hoveredItem
     hoveredItem = nil
-    if renderContextMenu() then return end
+    if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then return end
     if not target then return end
 
     local data = ItemTiers.describe(target)

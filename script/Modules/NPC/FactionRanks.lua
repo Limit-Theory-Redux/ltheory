@@ -183,10 +183,10 @@ end
 function FactionRanks:buy(faction, f, hangar)
     local ok, why = self:canBuy(faction, f)
     if not ok then return false, why end
-    if not hangar then return false, "no hangar here" end
+    if not hangar then return false, "no storage here" end
     local price = FactionRanks.price(f)
     if not PlayerWallet:has(price) then return false, "not enough credits" end
-    if hangar:add(f.itemId, 1) < 1 then return false, "no room in the hangar" end
+    if hangar:add(f.itemId, 1) < 1 then return false, "no room in storage" end
     PlayerWallet:remove(price, "Faction gear")
     return true
 end

@@ -744,7 +744,7 @@ function Meridian:createPlayerShip(position, shipType, hullIdx, seed, archetype)
         local returned, lost = PlayerFleet:restore(self.playerShip, gunship.turrets, spare)
         if returned > lost then
             self:notify(string.format("%d fitting(s) would not fit this hull; they are in %s.",
-                returned - lost, spare == PlayerCargo:get() and "the hold" or "the hangar"),
+                returned - lost, spare == PlayerCargo:get() and "the hold" or "storage"),
                 { 1.0, 0.7, 0.3 })
         end
         if lost > 0 then

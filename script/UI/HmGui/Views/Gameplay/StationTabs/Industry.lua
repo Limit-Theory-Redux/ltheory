@@ -143,7 +143,7 @@ function StationTabs.industry(station, W, H)
         if #ores == 0 then
             Gui:beginHorizontalContainer()
             Gui:setPadding(px(20), px(18))
-            txt("No raw ore in hangar or ship hold. Mine asteroid belts to gather ore.", F.BODY, 14, C.DIM)
+            txt("No raw ore in storage or ship hold. Mine asteroid belts to gather ore.", F.BODY, 14, C.DIM)
             Gui:endContainer()
         else
             for i = first, last do
@@ -476,7 +476,7 @@ function StationTabs.industry(station, W, H)
                     end
                     S.UIJuice.action(boughtAll and "buy" or "error",
                         boughtAll and ("-" .. StationFrame.credits(totalMissingCost)) or "PARTIAL FILL")
-                    notify(boughtAll and "Bought missing materials into hangar."
+                    notify(boughtAll and "Bought missing materials into storage."
                         or "Some materials were unavailable on this station's market.", boughtAll,
                         boughtAll and "trade_buy" or nil)
                 end
@@ -521,7 +521,7 @@ function StationTabs.industry(station, W, H)
                 statusStr = "Waiting: no station crew"
             elseif lease.hangarFull then
                 local store = PlayerFactories:hangar(key)
-                statusStr = string.format("Paused: storage full (%s / %s t), see Hangar tab",
+                statusStr = string.format("Paused: storage full (%s / %s t), see Storage tab",
                     grouped(store:getUsedMass()), grouped(store:getCapacity() or 0))
             else
                 statusStr = "Waiting: " .. (PlayerFactories:missingFor(key, lease.recipe) or "inputs")

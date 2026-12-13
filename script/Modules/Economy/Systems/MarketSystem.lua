@@ -249,7 +249,7 @@ local function settle(station, key, buy, sell, units, price)
             -- A fill is never more than the hangar has room for (`submit`)
             local added = hangar:add(buy.itemId, units)
             if added < units then
-                Log.Error("Market: a fill of %d did not fit the hangar (%d did)", units, added)
+                Log.Error("Market: a fill of %d did not fit storage (%d did)", units, added)
                 hangar:restore(buy.itemId, units - added)
             end
         end
@@ -321,13 +321,13 @@ function MarketSystem:submit(station, key, side, itemId, units, price, owner, re
     if owner == "player" then
         if side == "sell" then
             if not hangar then
-                result.reason = "no hangar here"
+                result.reason = "no storage here"
                 return result
             end
             local held = hangar:count(itemId)
             if held < units then units = held end
             if units <= 0 then
-                result.reason = "none of that in the hangar"
+                result.reason = "none of that in storage"
                 return result
             end
             incoming.units = units
@@ -376,7 +376,7 @@ function MarketSystem:submit(station, key, side, itemId, units, price, owner, re
         if (side == "buy" and owner == "player") or (resting.owner == "player" and resting.side == "buy") then
             fill = math.min(fill, roomFor())
             if fill <= 0 then
-                if owner == "player" then result.reason = "no room in the hangar" end
+                if owner == "player" then result.reason = "no room in storage" end
                 break
             end
         end

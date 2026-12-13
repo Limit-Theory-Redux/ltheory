@@ -53,7 +53,7 @@ local Shared = {
 
 -- What each tab has picked, kept while the screen is open
 Shared.state = {
-    hangar = {
+    storage = {
         where = nil, itemId = nil, qty = nil, filter = "all",
         sort = { key = "name", asc = true },
         holdSort = { key = "name", asc = true },
@@ -318,7 +318,7 @@ function Shared.ownerName(order)
     return tostring(order.owner or "-")
 end
 
---- A card on a station's ship list (Hangar tab, Fitting's hangar card).
+--- A card on a station's ship list (the Hangar tab, Fitting's Hangar card).
 ---@class StationShipCard
 ---@field name string
 ---@field sub string|nil under the name: the ship's class

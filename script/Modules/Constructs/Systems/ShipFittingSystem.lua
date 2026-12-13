@@ -310,8 +310,8 @@ function ShipFittingSystem:fitWeapon(ship, store, mountId, def)
     if not self:weaponFits(def, mount.sizeClass) then
         return false, string.format("a %s mount will not take it", tostring(mount.sizeClass))
     end
-    if not store or store:count(def.itemId) < 1 then return false, "none in the hangar" end
-    if store:remove(def.itemId, 1) < 1 then return false, "none in the hangar" end
+    if not store or store:count(def.itemId) < 1 then return false, "none in storage" end
+    if store:remove(def.itemId, 1) < 1 then return false, "none in storage" end
 
     local previous = loadout:getWeapon(mountId)
     loadout:setWeapon(mountId, def)
@@ -362,8 +362,8 @@ function ShipFittingSystem:fitModule(ship, store, slot, def)
         return false, string.format("a %s module needs a %s hull or bigger",
             def.moduleClass or "S", self.CLASS_NAMES[def.moduleClass or "S"] or "bigger")
     end
-    if not store or store:count(def.itemId) < 1 then return false, "none in the hangar" end
-    if store:remove(def.itemId, 1) < 1 then return false, "none in the hangar" end
+    if not store or store:count(def.itemId) < 1 then return false, "none in storage" end
+    if store:remove(def.itemId, 1) < 1 then return false, "none in storage" end
 
     local previous = loadout:getModule(slot)
     loadout:setModule(slot, def)

@@ -32,7 +32,7 @@ local KIND_COLOR = {
 local function orderSummary(unit, g)
     local O = PlayerForces.Order
     if unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester then
-        return unit.order == O.Deposit and "Deposit to hangar" or "Auto-sell for cr"
+        return unit.order == O.Deposit and "Deposit to storage" or "Auto-sell for cr"
     elseif unit.kind == PlayerForces.Kind.Trader then
         return unit.order == O.Deposit and "Supply home factory" or "Trade for profit"
     elseif unit.kind == PlayerForces.Kind.Worker then
@@ -116,8 +116,8 @@ local function drawCrew(_station, W, H)
         entries[#entries + 1] = {
             isDrone = true,
             label = "Assault Drone",
-            desc = string.format("Built, not hired (%d in this hangar). No hourly wage.", drones),
-            costTop = "FROM HANGAR",
+            desc = string.format("Built, not hired (%d in storage here). No hourly wage.", drones),
+            costTop = "FROM STORAGE",
             costSub = "0 cr/hr",
             canAct = drones > 0 and room > 0,
             color = C.AMBER,

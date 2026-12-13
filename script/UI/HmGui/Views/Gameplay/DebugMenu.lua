@@ -129,7 +129,7 @@ end
 local function itemsTab(game)
     local g = groups()
     DebugMenu.group = DebugMenu.group or g.order[1]
-    label(game.docked and "Into the station hangar (docked)" or "Into the ship's hold (room or not)",
+    label(game.docked and "Into station storage (docked)" or "Into the ship's hold (room or not)",
         WIDTH - 20, DIM, 11)
     for i = 1, #g.order, 4 do
         row(function()

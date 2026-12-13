@@ -34,11 +34,11 @@ function Meridian:handOverFactionGear()
     if not dock or dock.outpost or not dock.key then return end
     local given = FactionRanks:handOver(dock.faction, PlayerFactories:hangar(dock.key))
     for _, f in ipairs(given) do
-        self:notify(string.format("%s gives you a %s: in your hangar here.", Factions.name(dock.faction),
+        self:notify(string.format("%s gives you a %s: in your storage here.", Factions.name(dock.faction),
             f.displayName), { 0.45, 0.95, 0.6 })
     end
     if #FactionRanks:owed(dock.faction) > 0 then
-        self:notify("No room in the hangar here for the rest of your faction gear.", { 1.0, 0.75, 0.35 })
+        self:notify("No room in storage here for the rest of your faction gear.", { 1.0, 0.75, 0.35 })
     end
 end
 

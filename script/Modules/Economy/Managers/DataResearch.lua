@@ -138,7 +138,7 @@ function DataResearch.decode(game, stationKey, program)
                 local targetStore = hangar or PlayerCargo:get()
                 if targetStore then
                     targetStore:add(modDef.id, 1)
-                    rewards[#rewards + 1] = modDef.displayName .. " (in hangar)"
+                    rewards[#rewards + 1] = modDef.displayName .. " (in storage)"
                 end
             end
         end

@@ -631,7 +631,7 @@ function Meridian:launchDrone()
     local def, hangar, key = self:droneStock()
     if not def or not hangar or not key then return end
     if hangar:count(def.id) < 1 then
-        self:notify("No " .. def.displayName .. " in this hangar.", { 1.0, 0.7, 0.3 })
+        self:notify("No " .. def.displayName .. " in storage here.", { 1.0, 0.7, 0.3 })
         return
     end
     local unit, reason = PlayerForces:launchDrone(self.currentSystemId or 1, key)
@@ -734,10 +734,10 @@ function Meridian:releaseUnit(unit)
             return
         end
         if hangar:add(def.id, 1) < 1 then
-            self:notify("No room in the hangar for the drone.", { 1.0, 0.4, 0.3 })
+            self:notify("No room in storage for the drone.", { 1.0, 0.4, 0.3 })
             return
         end
-        self:notify(unit.name .. " recalled to the hangar.", { 0.6, 0.9, 1.0 })
+        self:notify(unit.name .. " recalled to storage.", { 0.6, 0.9, 1.0 })
     else
         self:notify(unit.name .. " dismissed from your service.", { 0.6, 0.9, 1.0 })
     end

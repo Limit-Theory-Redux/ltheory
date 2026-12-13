@@ -37,7 +37,7 @@ end
 function Meridian:debugGiveItem(def, n)
     local store = self.docked and self.docked.key and PlayerFactories:hangar(self.docked.key) or PlayerCargo:get()
     store:restore(def.id, n)
-    self:notify(string.format("Debug: +%d %s (%s)", n, def.displayName, self.docked and "hangar" or "hold"),
+    self:notify(string.format("Debug: +%d %s (%s)", n, def.displayName, self.docked and "storage" or "hold"),
         { 1.0, 0.6, 0.25 })
 end
 
@@ -203,7 +203,7 @@ function Meridian:stripShip(ship)
         return false
     end
     if ship.id == (PlayerFleet.activeId or -1) then self:applyFitToShip() end
-    self:notify(string.format("%s stripped: %d fitting(s) in the hangar.", ship.name, taken),
+    self:notify(string.format("%s stripped: %d fitting(s) in storage.", ship.name, taken),
         { 0.6, 0.9, 1.0 })
     return true
 end

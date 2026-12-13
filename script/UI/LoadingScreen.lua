@@ -34,7 +34,7 @@ local TIPS = {
     "A jump drive (a capital's C-class module) reaches systems with no gate between them. It burns Radioactive Isotopes.",
     "Modules come in S, M, L and C classes: a hull takes its own class and smaller.",
     "Press R for the overview; right-click a row for what you can do with it.",
-    "The factory's blueprints list what your hangar can make first.",
+    "The factory's blueprints list what your storage can make first.",
     "Stations in other systems keep trading while you are away: their prices move.",
     "Pirates lie in wait among the rocks of asteroid fields, where they are hard to hear.",
     "Bounty boards at stations post named pirates: their signatures show wherever they are.",
