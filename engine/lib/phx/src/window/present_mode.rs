@@ -45,9 +45,9 @@ impl PresentMode {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     use wgpu::PresentMode as W;
+
+    use super::*;
 
     #[test]
     fn vsync_is_fifo() {
