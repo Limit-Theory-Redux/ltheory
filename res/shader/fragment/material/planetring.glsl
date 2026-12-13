@@ -61,11 +61,12 @@ float ringOffset(int index) {
     return floor(ringRandom(index, 5) * 4096.0);
 }
 
-// Deterministic 3D integer hash -> [0, 1)
+// Deterministic 3D integer hash -> [0, 1). One round of ringHash over the
+// mixed lattice coordinates (three nested rounds cost 3x in every noise
+// tap, eight taps a sample, with no visible gain).
 float hash31(ivec3 p) {
-    uint h = ringHash(uint(p.x) * 73856093u
-                    ^ ringHash(uint(p.y) * 19349663u
-                    ^ ringHash(uint(p.z) * 83492791u ^ floatBitsToUint(seed))));
+    uint h = ringHash(uint(p.x) * 73856093u ^ uint(p.y) * 19349663u ^ uint(p.z) * 83492791u
+                    ^ floatBitsToUint(seed));
     return float(h >> 8u) * (1.0 / 16777216.0);
 }
 
@@ -286,6 +287,16 @@ void marchSegment(
 
     vec3 halfVec = normalize(sunLocal - rd);
 
+    // The band profile (gaps, ringlets, spokes, tint) depends on the radius
+    // alone, to within what a pixel shows: re-evaluated only once the march
+    // has moved radially by more than the finest ringlet resolves. Seen from
+    // outside, a ray crosses the thin sheet at almost one radius, so most of
+    // its steps reuse one evaluation.
+    float bandEps = 0.00025;
+    float cachedR = -1.0;
+    float tau = 0.0;
+    vec3 albedo = vec3(0.0);
+
     for (int i = 0; i < 48; i++) {
         if (i >= steps || trans < 0.012) break;
 
@@ -338,9 +349,10 @@ void marchSegment(
         float vertGauss = exp(-0.5 * ynWarped * ynWarped);
         float vertEdge = 1.0 - smoothstep(2.25, 3.15, absYn);
 
-        float tau;
-        vec3 albedo;
-        evalRingBand(rp, rNorm, dirRot, s, ringWidth, tau, albedo);
+        if (abs(rNorm - cachedR) > bandEps) {
+            evalRingBand(rp, rNorm, dirRot, s, ringWidth, tau, albedo);
+            cachedR = rNorm;
+        }
 
         // Local volumetric extinction coefficient:
         // `pathScale` keeps horizontal in-ring sightlines atmospheric (~15-30% clear
@@ -352,6 +364,7 @@ void marchSegment(
         // Soft camera near-fade so dust smoothly envelops the ship without clipping pops
         float camSoft = smoothstep(0.0, sigma * 0.14, s);
         float stepTau = density * ds * camSoft;
+        if (stepTau < 1e-4) continue;
         float stepAlpha = 1.0 - exp(-stepTau);
 
         if (enableDebug != 0) {
@@ -509,8 +522,13 @@ void main() {
     // Adaptive step budget: clean shadow edges afar, ultra-smooth up close & grazing
     float firstDist = (len0 > 0.0) ? seg0.x : seg1.x;
     float grazing = 1.0 - smoothstep(0.03, 0.36, abs(rd.y));
-    float nearCam = 1.0 - smoothstep(ringWidth * 0.08, ringWidth * 1.4, firstDist);
-    int totalSteps = int(mix(28.0, 46.0, max(grazing * 0.78, nearCam)) + 0.5);
+    // Steps follow how much structure the ray crosses, not how near the
+    // ring is: the sheet's vertical profile resolves in about two steps
+    // per sigma, the dust billows across it in one per ~4 sigma. A steep
+    // view, even from close by, crosses only the sheet's few sigma; a
+    // grazing one runs along it and takes the full budget.
+    float spanSigma = totalLen * (abs(rd.y) + 0.25 * length(rd.xz)) / sigma;
+    int totalSteps = clamp(int(spanSigma * 1.5 + 0.5), 12, 44);
 
     // Keep horizontal in-ring sightlines airy and translucent so nearby rocks,
     // distant asteroid silhouettes, stars, and the planet read cleanly through
