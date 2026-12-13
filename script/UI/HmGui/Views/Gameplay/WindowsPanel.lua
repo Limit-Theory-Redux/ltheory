@@ -117,7 +117,7 @@ end
 -- Inventory
 ------------------------------------------------------------------------------
 
-local invSortKey = "name" -- "name" | "mass" | "worth"
+local invSortKey = "name" -- "name" | "units" | "mass" | "worth"
 local invSortAsc = true
 
 ---@param label string
@@ -126,7 +126,7 @@ local invSortAsc = true
 ---@param align integer|nil
 local function invSortHeader(label, key, width, align)
     local active = invSortKey == key
-    local text = active and (label .. (invSortAsc and " ^" or " v")) or label
+    local text = active and (label .. (invSortAsc and " ▲" or " ▼")) or label
     Gui:beginStackContainer()
     Gui:setFixedWidth(width)
     Gui:setPadding(0, 2)
@@ -203,7 +203,10 @@ local function inventory(game)
 
     table.sort(rows, function(a, b)
         local va, vb
-        if invSortKey == "mass" then
+        if invSortKey == "units" then
+            va = a.units or 0
+            vb = b.units or 0
+        elseif invSortKey == "mass" then
             va = (a.item.mass or 0) * a.units
             vb = (b.item.mass or 0) * b.units
         elseif invSortKey == "worth" then
@@ -219,29 +222,35 @@ local function inventory(game)
         if invSortAsc then return va < vb else return va > vb end
     end)
 
-    Gui:beginVerticalContainer()
-    Gui:setSpacing(4)
-    E.label("Credits")
-    Gui:beginHorizontalContainer()
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
-    Gui:text(thousands(PlayerWallet:get()), E.mono(30), C.text)
-    Gui:text(" cr", E.mono(16), C.dim)
-    Gui:endContainer()
-    Gui:endContainer()
-
-    -- The hold: 24 cells, lit as it fills
+    -- Credits and Cargo hold folded onto one compact row, with the 24-cell bar underneath
     Gui:beginVerticalContainer()
     Gui:setSpacing(8)
     Gui:beginStackContainer()
     Gui:setFixedWidth(INNER)
-    E.label("Cargo hold")
+    Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setSpacing(2)
+    E.label("Credits")
     Gui:beginHorizontalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
+    Gui:text(thousands(PlayerWallet:get()), E.mono(20), C.text)
+    Gui:text(" cr", E.mono(12), C.dim)
+    Gui:endContainer()
+    Gui:endContainer()
+
+    Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:text(thousands(used), E.mono(12), C.text)
+    Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    Gui:setSpacing(2)
+    E.label("Cargo hold")
+    Gui:beginHorizontalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Bottom)
+    Gui:text(thousands(used), E.mono(15), C.text)
     Gui:text(" / " .. thousands(capacity) .. " t", E.mono(12), C.dim)
     Gui:endContainer()
     Gui:endContainer()
+    Gui:endContainer()
+
     local fraction = capacity > 0 and used / capacity or 0
     local lit = math.floor(fraction * 24 + 0.5)
     if used > 0 and lit == 0 then lit = 1 end
@@ -261,8 +270,9 @@ local function inventory(game)
 
     local nameW = INNER - 3 * 64
     Gui:beginHorizontalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     invSortHeader("ITEM", "name", nameW, AlignHorizontal.Left)
-    E.cell("UNITS", 64, E.font(10, "medium"), C.dim, AlignHorizontal.Right)
+    invSortHeader("UNITS", "units", 64, AlignHorizontal.Right)
     invSortHeader("MASS", "mass", 64, AlignHorizontal.Right)
     invSortHeader("WORTH", "worth", 64, AlignHorizontal.Right)
     Gui:endContainer()
@@ -298,10 +308,7 @@ local function inventory(game)
     if toDrop then
         jettisonCargo(game, toDrop.item, toDrop.units)
     end
-    if #rows > 0 then
-        Gui:text("Click ITEM / MASS / WORTH to sort  ·  Right-click item to jettison", E.font(10), C.dim)
-    end
-    row("Worth at base prices", PlayerWallet.format(worth), INNER, E.font(12), C.dim, E.mono(12), C.sub)
+    row("Estimated cargo value", PlayerWallet.format(worth), INNER, E.font(12), C.dim, E.mono(12), C.sub)
 end
 
 ------------------------------------------------------------------------------

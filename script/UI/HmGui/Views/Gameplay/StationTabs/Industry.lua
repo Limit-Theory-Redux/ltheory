@@ -4,6 +4,7 @@ local MarketSystem, StationTradeSystem = S.MarketSystem, S.StationTradeSystem
 local PlayerStations, PlayerFactories, PlayerBlueprints = S.PlayerStations, S.PlayerFactories, S.PlayerBlueprints
 local ProductionDefinition = S.ProductionDefinition
 local StationFrame, state = S.StationFrame, S.state
+local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
 local grouped, clip = StationFrame.grouped, StationFrame.clip
@@ -126,25 +127,17 @@ function StationTabs.industry(station, W, H)
         StationFrame.more(#programs, last, 20)
     elseif st.mode == "reprocess" then
         -- Direct Ore Reprocessing view
-        Gui:beginHorizontalContainer()
-        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
-        Gui:setPadding(px(20), px(10))
-        Gui:setSpacing(px(12))
-        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        txt(string.format("Yield: %d%%   ·   Tax: %d%%   ·   Draws from hangar + ship hold",
-            math.floor(yield * 100 + 0.5), math.floor(taxRate * 100 + 0.5)), F.BODY, 13, C.SUB)
-        Gui:endContainer()
-        rule()
-
-        local qtyW, actW = 86, 132
-        local oreW = leftW - 40 - 32 - qtyW - actW
+        local oreW, feeW, profitW, actW = 148, 74, 92, 108
+        local prodW = math.max(120, leftW - 28 - 64 - oreW - feeW - profitW - actW)
         StationFrame.columns({
-            { oreW, "ORE & YIELD PREVIEW" },
-            { qtyW, "ON HAND", RIGHT },
+            { oreW, "ORE" },
+            { prodW, "PRODUCT" },
+            { feeW, "FEE", RIGHT },
+            { profitW, "PROFIT", RIGHT },
             { actW, "ACTION", RIGHT },
         })
         local rowH = 56
-        local vis = math.max(3, math.floor((H - 180) / (rowH + 1)))
+        local vis = math.max(3, math.floor((H - 134) / (rowH + 1)))
         local first, last = StationFrame.list("indReprocess", #ores, vis, rowH + 1)
         if #ores == 0 then
             Gui:beginHorizontalContainer()
@@ -155,20 +148,51 @@ function StationTabs.industry(station, W, H)
             for i = first, last do
                 local row = ores[i]
                 local prev = row.preview
-                local outParts = {}
-                for _, o in ipairs(prev and prev.outputs or {}) do
-                    outParts[#outParts + 1] = string.format("%s x%d", o.item.displayName, o.count)
+                local outs = prev and prev.outputs or {}
+                local hasBatch = prev and prev.batches > 0
+                local fee = prev and prev.tax or 0
+                local profit = nil
+                if hasBatch then
+                    local oreUsed = prev.oreUsed or (prev.batches * (row.orePerBatch or 1))
+                    local inVal = recipeValue({ { item = row.item, count = oreUsed } }, station)
+                    local outVal = recipeValue(outs, station)
+                    profit = outVal - inVal - fee
                 end
-                local sub = #outParts > 0
-                    and ("-> " .. table.concat(outParts, ", ") .. (prev.tax > 0 and string.format("  (fee %s CR)", grouped(prev.tax)) or ""))
-                    or string.format("need %d for 1 batch", row.orePerBatch)
+
                 StationFrame.row(rowH)
-                StationFrame.twoLine(oreW, row.item.displayName, clip(sub, 44), C.TEXT, F.BODY_SEMI)
-                cell(qtyW, tostring(row.total), F.MONO, 14, C.AMBER, RIGHT)
-                Gui:beginStackContainer()
+                StationFrame.itemTwoLine(oreW, row.item, string.format("%s on hand", grouped(row.total)), 18)
+
+                -- Product column: hoverable primary product link + quantity/extra outputs
+                Gui:beginVerticalContainer()
+                Gui:setFixedWidth(px(prodW))
+                Gui:setSpacing(px(1))
+                if #outs > 0 then
+                    local firstOut = outs[1]
+                    ItemTooltip.link(firstOut.item, { font = F.BODY_SEMI, size = px(13), maxChars = 22 })
+                    local subParts = { "x" .. grouped(firstOut.count) }
+                    for j = 2, #outs do
+                        subParts[#subParts + 1] = string.format("%s x%s", outs[j].item.displayName, grouped(outs[j].count))
+                    end
+                    txt(clip(table.concat(subParts, "  ·  "), 30), F.BODY, 11, C.DIM)
+                else
+                    txt(string.format("Need %d for 1 batch", row.orePerBatch or 1), F.BODY, 12, C.DIM)
+                end
+                Gui:endContainer()
+
+                -- Fee column
+                local feeText = not hasBatch and "-" or (fee > 0 and (grouped(fee) .. " CR") or "FREE")
+                cell(feeW, feeText, F.MONO, 12, not hasBatch and C.DIM or (fee == 0 and C.GREEN or C.SUB), RIGHT)
+
+                -- Profit column
+                local profitText = profit ~= nil and ((profit >= 0 and "+" or "") .. grouped(profit) .. " CR") or "-"
+                local profitCol = profit == nil and C.DIM or (profit >= 0 and C.GREEN or C.RED)
+                cell(profitW, profitText, F.MONO, 12, profitCol, RIGHT)
+
+                -- Action column (right-aligned under ACTION header)
+                Gui:beginHorizontalContainer()
                 Gui:setFixedWidth(px(actW))
-                Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-                local canRep = prev and prev.batches > 0 and (prev.tax == 0 or PlayerWallet:has(prev.tax))
+                Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+                local canRep = hasBatch and (fee == 0 or PlayerWallet:has(fee))
                 if button("REPROCESS", { height = 30, size = 11, pad = 10, kind = canRep and "primary" or nil, enabled = canRep }) then
                     local ok, msg = PlayerFactories:reprocess(station, key, row.item.id, row.total)
                     notify(msg, ok)
@@ -211,10 +235,13 @@ function StationTabs.industry(station, W, H)
             end
         end
 
-        local statusW, readyW = 112, 74
-        local nameW = leftW - 40 - 32 - statusW - readyW
+        local statusW, readyW = 98, 58
+        local remW = math.max(220, leftW - 28 - 48 - statusW - readyW)
+        local bpW = math.floor(remW * 0.46)
+        local prodW = remW - bpW
         StationFrame.columns({
-            { nameW, "BLUEPRINT" },
+            { bpW, "BLUEPRINT" },
+            { prodW, "PRODUCT" },
             { statusW, "LICENSE", RIGHT },
             { readyW, "RUNS", RIGHT },
         })
@@ -237,7 +264,7 @@ function StationTabs.industry(station, W, H)
                 if outpost then
                     licLabel, licColor = "OUTPOST", C.CYAN
                 elseif bpcRuns > 0 and not owned then
-                    licLabel, licColor = string.format("BPC x%d", bpcRuns), C.AMBER
+                    licLabel, licColor = string.format("%dx Runs", bpcRuns), C.AMBER
                 elseif owned then
                     local m = PlayerBlueprints:mastery(r.id)
                     licLabel = m.tier:upper()
@@ -247,9 +274,19 @@ function StationTabs.industry(station, W, H)
                 end
                 local _, clicked = StationFrame.row(rowH, selected)
                 local outItem = r.outputs and r.outputs[1]
-                local sub = outItem and string.format("Makes %s x%d", outItem.item.displayName, outItem.count) or r.class
-                StationFrame.twoLine(nameW, clip(r.displayName, 28), clip(sub, 32),
-                    (owned or bpcRuns > 0) and C.TEXT or C.SUB, F.BODY_SEMI)
+                cell(bpW, clip(r.displayName, 24), F.BODY_SEMI, 13, (owned or bpcRuns > 0) and C.TEXT or C.SUB)
+                Gui:beginVerticalContainer()
+                Gui:setFixedWidth(px(prodW))
+                Gui:setSpacing(px(1))
+                if outItem and outItem.item then
+                    ItemTooltip.link(outItem.item, { font = F.BODY_SEMI, size = px(13), maxChars = 22 })
+                    if (outItem.count or 1) > 1 then
+                        txt("x" .. grouped(outItem.count), F.MONO, 11, C.DIM)
+                    end
+                else
+                    txt("-", F.BODY, 12, C.DIM)
+                end
+                Gui:endContainer()
                 cell(statusW, licLabel, F.MONO, 12, licColor, RIGHT)
                 cell(readyW, canRuns > 0 and ("x" .. tostring(canRuns)) or "-", F.MONO, 13,
                     canRuns > 0 and C.GREEN or C.DIM, RIGHT)
@@ -314,7 +351,7 @@ function StationTabs.industry(station, W, H)
         if outpost then
             badgeText, badgeColor = "OUTPOST LINE", C.CYAN
         elseif useCopy then
-            badgeText, badgeColor = string.format("OVERCLOCKED BPC · %d RUNS", bpcRuns), C.AMBER
+            badgeText, badgeColor = string.format("%dx Runs", bpcRuns), C.AMBER
         elseif owned then
             badgeText = string.format("%s (%d runs)", mastery.tier:upper(), mastery.runs)
             badgeColor = mastery.tier == "Master" and C.CYAN or (mastery.tier == "Skilled" and C.GREEN or C.SUB)
@@ -324,6 +361,20 @@ function StationTabs.industry(station, W, H)
         txt(badgeText, F.MONO, 12, badgeColor)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
+
+        -- Hoverable product preview
+        local chosenOut = chosen.outputs and chosen.outputs[1]
+        if chosenOut and chosenOut.item then
+            Gui:beginHorizontalContainer()
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:setSpacing(px(8))
+            txt("PRODUCES", F.BODY_SEMI, 11, C.DIM)
+            ItemTooltip.link(chosenOut.item, { font = F.BODY_SEMI, size = px(14), maxChars = 36 })
+            if (chosenOut.count or 1) > 1 then
+                txt("x" .. grouped(chosenOut.count), F.MONO, 13, C.SUB)
+            end
+            Gui:endContainer()
+        end
 
         -- Economics summary strip
         Gui:beginHorizontalContainer()
@@ -343,7 +394,7 @@ function StationTabs.industry(station, W, H)
         local runs = math.max(1, st.runs or 1)
         local missingItems = {}
         local totalMissingCost = 0
-        txt(string.format("MATERIALS FOR %d RUN%s (hangar + ship hold)", runs, runs == 1 and "" or "S"), F.BODY_SEMI, 12, C.DIM)
+        txt(string.format("MATERIALS FOR %d RUN%s", runs, runs == 1 and "" or "S"), F.BODY_SEMI, 12, C.DIM)
         for _, inp in ipairs(chosen.inputs) do
             local need = inp.count * runs
             local have = hangar:count(inp.item.id) + (hold and hold:count(inp.item.id) or 0)
@@ -354,11 +405,12 @@ function StationTabs.industry(station, W, H)
                 local unitP = (ask and ask.ask) or StationTradeSystem:basePrice(station, inp.item.id)
                 totalMissingCost = totalMissingCost + math.ceil(unitP * short)
             end
-            local label = inp.item.displayName
             Gui:beginStackContainer()
             Gui:setFixedWidth(px(rightW - 44))
-            txt(label, F.BODY, 14, short > 0 and C.TEXT or C.SUB)
+            Gui:beginHorizontalContainer()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            ItemTooltip.link(inp.item, { font = F.BODY, size = px(13), maxChars = 34 })
+            Gui:endContainer()
             txt(string.format("%d / %d", have, need), F.MONO, 13, short > 0 and C.RED or C.GREEN)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()

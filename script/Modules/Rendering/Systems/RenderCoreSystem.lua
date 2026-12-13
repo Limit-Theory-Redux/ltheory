@@ -18,10 +18,11 @@ local FullscreenState = { vertex = VertexLayout.Fullscreen }
 -- `updateAutoExposureTarget`); the latency is the frames in flight.
 local CAPTURE_DETERMINISTIC = os.getenv('MERIDIAN_CAPTURE') ~= nil
 local CAPTURE_READBACK_FRAMES = 3
--- Auto-exposure: the sample grid over the read mip, and how fast each read's
--- target is eased into the last (per second of the frame's time)
+-- Auto-exposure: the sample grid over the read mip, how fast each read's
+-- target is eased into the last, and the max log-exposure slew rate per second
 local GRID_COLS, GRID_ROWS = 64, 36
-local TARGET_EASE = 4.0
+local TARGET_EASE = 1.0
+local MAX_EXPOSURE_RATE = 0.15
 ---@type PipelineState
 local FullscreenAdditive = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
 
@@ -1151,14 +1152,18 @@ function RenderCoreSystem:tonemap(dt)
         self:updateAutoExposureTarget(settings, dt)
         local targetExposure     = self.autoExposure.target
 
-        -- Extremely slow adaptation
+        -- Extremely slow, slew-rate-capped adaptation in log-space
         local ae                 = self.autoExposure
         local speedUp            = settings.autoExpose.speedUp
         local speedDown          = settings.autoExpose.speedDown
         local speed              = (targetExposure > ae.current) and speedUp or speedDown
+        local safeDt             = Math.Clamp(dt or 0, 0, 0.05)
 
-        local lerpFactor         = dt * speed
-        ae.current               = ae.current + (targetExposure - ae.current) * math.min(lerpFactor, 1.0)
+        local curLog             = math.log(math.max(ae.current, 0.01))
+        local tgtLog             = math.log(math.max(targetExposure, 0.01))
+        local desiredDelta       = (tgtLog - curLog) * math.min(safeDt * speed, 1.0)
+        local maxDelta           = MAX_EXPOSURE_RATE * safeDt
+        ae.current               = math.exp(curLog + Math.Clamp(desiredDelta, -maxDelta, maxDelta))
 
         local minMultiplier      = 0.15 -- darkest allowed (relative to manual exposure setting)
         local maxMultiplier      = 5.0  -- brightest allowed

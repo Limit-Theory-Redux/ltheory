@@ -372,14 +372,42 @@ function StationFrame.titleBar(title, note, right, size)
     rule()
 end
 
---- A table's column heads. cols: { { width, label, align } }
-function StationFrame.columns(cols, padX)
+--- A table's column heads. cols: { { width, label, align, sortKey } }
+--- When `sortState` ({ key, asc }) is passed, columns with a 4th `sortKey`
+--- element are clickable and display ▲ / ▼ when active.
+function StationFrame.columns(cols, padX, sortState)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setPadding(px(padX or 14), px(8))
     Gui:setSpacing(px(16))
     for _, c in ipairs(cols) do
-        cell(c[1], tostring(c[2]):upper(), F.BODY_SEMI, 10, C.DIM, c[3])
+        local sortKey = sortState and c[4]
+        if sortKey then
+            local active = sortState.key == sortKey
+            local label = tostring(c[2]):upper() .. (active and (sortState.asc and " ▲" or " ▼") or "")
+            local align = c[3] or AlignHorizontal.Left
+            Gui:beginStackContainer()
+            Gui:setFixedWidth(px(c[1]))
+            Gui:setPadding(0, px(2))
+            Gui:setChildrenAlignment(align, AlignVertical.Center)
+            local hover = Gui:isMouseOver(FocusType.Mouse)
+            if hover then Gui:setBackgroundColor(C.HOVER) end
+            txt(label, F.BODY_SEMI, 10, active and C.CYAN or (hover and C.TEXT or C.DIM))
+            Gui:setAlignment(align, AlignVertical.Center)
+            Gui:endContainer()
+            if clicked(hover) then
+                Sfx.play("ui_click", 0.5)
+                if sortState.key == sortKey then
+                    sortState.asc = not sortState.asc
+                else
+                    sortState.key = sortKey
+                    sortState.asc = (sortKey == "name")
+                end
+            end
+        else
+            cell(c[1], tostring(c[2]):upper(), F.BODY_SEMI, 10, C.DIM, c[3])
+        end
     end
     Gui:endContainer()
     rule()
@@ -663,15 +691,42 @@ function StationFrame.activeShip(width, height, opts)
     Gui:endContainer()
     rule()
     local nameW = width - 40 - 44 - 90 - 80 - 48
-    StationFrame.columns({ { 36, "" }, { nameW, "ITEM" }, { 90, "QTY", AlignHorizontal.Right },
-        { 80, "MASS", AlignHorizontal.Right } })
+    local holdSort = opts.sort or StationFrame._holdSort
+    if not holdSort then
+        holdSort = { key = "name", asc = true }
+        StationFrame._holdSort = holdSort
+    end
+    StationFrame.columns({
+        { 36, "" },
+        { nameW, "ITEM", nil, "name" },
+        { 90, "QTY", AlignHorizontal.Right, "units" },
+        { 80, "MASS", AlignHorizontal.Right, "mass" },
+    }, nil, holdSort)
 
-    local rows = PlayerCargo:list()
+    local rawRows = PlayerCargo:list()
+    local rows = {}
     local value = 0
-    for _, row in ipairs(rows) do
+    for i, row in ipairs(rawRows) do
+        rows[i] = row
         local quote = opts.station and MarketSystem:quote(opts.station, row.item.id)
         value = value + (quote and (quote.bid or quote.last) or 0) * row.units
     end
+    table.sort(rows, function(a, b)
+        local va, vb
+        if holdSort.key == "units" then
+            va, vb = a.units or 0, b.units or 0
+        elseif holdSort.key == "mass" then
+            va = (a.item.mass or 0) * a.units
+            vb = (b.item.mass or 0) * b.units
+        else
+            va = string.lower(a.item.displayName or "")
+            vb = string.lower(b.item.displayName or "")
+        end
+        if va == vb then
+            return string.lower(a.item.displayName or "") < string.lower(b.item.displayName or "")
+        end
+        if holdSort.asc then return va < vb else return va > vb end
+    end)
     local visible = math.max(1, opts.rows or 6)
     local first, last = StationFrame.list("hold", #rows, visible, 56)
     if #rows == 0 then
@@ -684,7 +739,7 @@ function StationFrame.activeShip(width, height, opts)
         local row = rows[i]
         local _, click = StationFrame.row(56, opts.selected == row.item.id)
         badge(row.item, 36)
-        StationFrame.twoLine(nameW, StationFrame.clip(row.item.displayName, 26), row.item.group)
+        StationFrame.itemTwoLine(nameW, row.item, row.item.group, 26)
         cell(90, grouped(row.units), F.MONO, 14, C.TEXT, AlignHorizontal.Right)
         cell(80, grouped((row.item.mass or 0) * row.units) .. " t", F.MONO, 14, C.SUB, AlignHorizontal.Right)
         StationFrame.endRow()

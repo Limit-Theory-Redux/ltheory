@@ -51,7 +51,11 @@ local Shared = {
 
 -- What each tab has picked, kept while the screen is open
 Shared.state = {
-    hangar = { where = nil, itemId = nil, qty = nil, filter = "all" },
+    hangar = {
+        where = nil, itemId = nil, qty = nil, filter = "all",
+        sort = { key = "name", asc = true },
+        holdSort = { key = "name", asc = true },
+    },
     market = { itemId = nil, side = "buy", qty = 1, price = nil, filter = "all", view = "book", search = "" },
     fitting = { slot = nil, filter = "slot" },
     bounty = { index = 1 },

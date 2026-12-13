@@ -69,10 +69,33 @@ function StationTabs.hangar(station, W, H)
         if st.filter == "all" or hangarKind(row.item) == st.filter then rows[#rows + 1] = row end
     end
     local totalValue = 0
+    local priceById = {}
     for _, row in ipairs(all) do
         local q = station and MarketSystem:quote(station, row.item.id)
-        totalValue = totalValue + (q and (q.bid or q.last) or 0) * row.units
+        local p = q and (q.bid or q.last) or 0
+        priceById[row.item.id] = q and (q.bid or q.last) or nil
+        totalValue = totalValue + p * row.units
     end
+    st.sort = st.sort or { key = "name", asc = true }
+    table.sort(rows, function(a, b)
+        local va, vb
+        if st.sort.key == "units" then
+            va, vb = a.units or 0, b.units or 0
+        elseif st.sort.key == "mass" then
+            va = (a.item.mass or 0) * a.units
+            vb = (b.item.mass or 0) * b.units
+        elseif st.sort.key == "value" then
+            va = (priceById[a.item.id] or 0) * a.units
+            vb = (priceById[b.item.id] or 0) * b.units
+        else
+            va = string.lower(a.item.displayName or "")
+            vb = string.lower(b.item.displayName or "")
+        end
+        if va == vb then
+            return string.lower(a.item.displayName or "") < string.lower(b.item.displayName or "")
+        end
+        if st.sort.asc then return va < vb else return va > vb end
+    end)
 
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(px(leftW))
@@ -88,8 +111,13 @@ function StationTabs.hangar(station, W, H)
     Gui:endContainer()
     rule()
     local nameW = leftW - 40 - 36 - 110 - 110 - 150 - 64
-    StationFrame.columns({ { 36, "" }, { nameW, "ITEM" }, { 110, "QTY", RIGHT }, { 110, "MASS", RIGHT },
-        { 150, "EST. VALUE", RIGHT } })
+    StationFrame.columns({
+        { 36, "" },
+        { nameW, "ITEM", nil, "name" },
+        { 110, "QTY", RIGHT, "units" },
+        { 110, "MASS", RIGHT, "mass" },
+        { 150, "EST. VALUE", RIGHT, "value" },
+    }, nil, st.sort)
     local visible = math.max(1, math.floor((listH - 62 - 56 - 36 - 50 - 24) / 56))
     local first, last = StationFrame.list("hangar", #rows, visible, 56)
     if #rows == 0 then
@@ -100,8 +128,7 @@ function StationTabs.hangar(station, W, H)
     end
     for i = first, last do
         local row = rows[i]
-        local q = station and MarketSystem:quote(station, row.item.id)
-        local price = q and (q.bid or q.last)
+        local price = priceById[row.item.id]
         local _, click = StationFrame.row(56, st.where == "hangar" and st.itemId == row.item.id)
         StationFrame.badge(row.item, 36)
         StationFrame.itemTwoLine(nameW, row.item, row.item.group, 30)
@@ -224,6 +251,7 @@ function StationTabs.hangar(station, W, H)
         selected = st.where == "hold" and st.itemId or nil,
         onPick = function(id) st.where, st.itemId, st.qty = "hold", id, nil end,
         rows = math.floor((H - 380) / 56),
+        sort = st.holdSort,
     })
 end
 

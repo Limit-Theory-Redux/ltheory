@@ -17,6 +17,8 @@ local DEFAULT_COLOR = { 1.0, 0.9, 0.7 }
 local warnedNaN = false
 
 ---@class LensFlareSystem
+---@field _lastTime TimeStamp|nil
+---@field _smoothedIntensity number|nil
 local LensFlareSystem = {}
 
 ---@class LensFlareOptions
@@ -129,14 +131,30 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local lookAtFactor = Math.Clamp(1.0 - screenCenterDist * 1.45, 0.18, 1.0)
     lookAtFactor = lookAtFactor * lookAtFactor
 
-    local intensity = lookAtFactor * distFactor * 2.2 * occlusionVisibility
+    local rawIntensity = lookAtFactor * distFactor * 2.2 * occlusionVisibility
 
     -- Fade at screen edges
     local edgeFade = Math.Clamp(1.0 - math.max(
         math.max(0, math.abs(screenU - 0.5) - 0.45) * 10,
         math.max(0, math.abs(screenV - 0.5) - 0.45) * 10
     ), 0, 1)
-    intensity = intensity * edgeFade
+    rawIntensity = rawIntensity * edgeFade * (opts.intensity or 1.0)
+
+    -- Cap rate of change of flare brightness so grazing planets/rings or
+    -- panning across a star never causes rapid HDR brightness flickering.
+    local now = TimeStamp.Now()
+    local dt = self._lastTime and Math.Clamp(now:getDifference(self._lastTime), 0.001, 0.05) or 0.016
+    self._lastTime = now
+    local prev = self._smoothedIntensity
+    local intensity
+    if prev == nil then
+        intensity = rawIntensity
+    else
+        local maxDelta = 1.2 * dt
+        local eased = prev + (rawIntensity - prev) * math.min(1.0, dt * 3.0)
+        intensity = prev + Math.Clamp(eased - prev, -maxDelta, maxDelta)
+    end
+    self._smoothedIntensity = intensity
 
     if intensity < 0.01 then return end
 
@@ -150,7 +168,7 @@ function LensFlareSystem:drawAt(worldPos, opts)
     local p = pass:alloc(paramsType)
     p.lightPos.x, p.lightPos.y = screenU, screenV
     p.lightColor.x, p.lightColor.y, p.lightColor.z = tint[1], tint[2], tint[3]
-    p.intensity = intensity * (opts.intensity or 1.0)
+    p.intensity = intensity
     p.screenSize.x, p.screenSize.y = resX, resY
     p.xStreak = opts.xStreak or Math.Clamp((intensity - 0.2) * 1.6, 0.25, 1.0)
     p.ghosts = opts.ghosts or 1.0

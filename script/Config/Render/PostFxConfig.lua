@@ -24,8 +24,8 @@ Config.render.postFx = {
         exposure   = 1.2,
         autoExpose = {
             enable    = false,
-            speedUp   = 0.5,
-            speedDown = 0.3,
+            speedUp   = 0.18,
+            speedDown = 0.12,
             minTarget = 0.4,
             maxTarget = 2.5
         }
