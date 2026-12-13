@@ -512,7 +512,7 @@ function Meridian:mapNpcs()
             -- those stale coordinates and the target is gone, refresh the lead.
             local lead = self:bountyLead(contract, p)
             local ldx, ldy, ldz = here.x - lead.x, here.y - lead.y, here.z - lead.z
-            local sweepR = 5.0 -- 50 km sensor sweep clears stale last-known coordinates
+            local sweepR = 50.0 -- 500 km sensor sweep clears stale last-known coordinates
             if ldx * ldx + ldy * ldy + ldz * ldz < sweepR * sweepR then
                 lead.x, lead.y, lead.z = p.x, p.y, p.z
                 lead.t = now
