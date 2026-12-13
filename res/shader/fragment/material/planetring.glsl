@@ -523,12 +523,12 @@ void main() {
     float firstDist = (len0 > 0.0) ? seg0.x : seg1.x;
     float grazing = 1.0 - smoothstep(0.03, 0.36, abs(rd.y));
     // Steps follow how much structure the ray crosses, not how near the
-    // ring is: the sheet's vertical profile resolves in about two steps
-    // per sigma, the dust billows across it in one per ~4 sigma. A steep
-    // view, even from close by, crosses only the sheet's few sigma; a
-    // grazing one runs along it and takes the full budget.
+    // ring is: about one and a half steps per sigma of the sheet's height,
+    // one per ~4 sigma of dust along it (the jitter hides the spacing). A
+    // steep view, even from close by, crosses only the sheet's few sigma;
+    // a grazing one runs along it and takes the full budget of 28.
     float spanSigma = totalLen * (abs(rd.y) + 0.25 * length(rd.xz)) / sigma;
-    int totalSteps = clamp(int(spanSigma * 1.5 + 0.5), 12, 44);
+    int totalSteps = clamp(int(spanSigma * 1.0 + 0.5), 10, 28);
 
     // Keep horizontal in-ring sightlines airy and translucent so nearby rocks,
     // distant asteroid silhouettes, stars, and the planet read cleanly through
@@ -542,12 +542,11 @@ void main() {
     // Gentle grazing relief outside so edge-on stays sleek and translucent too
     pathScale *= mix(1.0, 0.48, grazing * (1.0 - insideRing));
 
-    // Inside the ring the whole screen is ring, every pixel on the near,
-    // grazing (most expensive) budget -- 46 steps of noise at full
-    // resolution, ~27 ms of GPU in a fight among the ring's asteroid
-    // fields. The dust there is thinned to a few percent (pathScale), so
-    // a short march looks the same; the jitter hides the coarser steps.
-    totalSteps = int(mix(float(totalSteps), 12.0, insideRing) + 0.5);
+    // Inside the ring the whole screen is ring, every pixel on the
+    // grazing (most expensive) budget. The dust there is thinned to a few
+    // percent (pathScale), so a short march looks the same; the jitter
+    // hides the coarser steps.
+    totalSteps = int(mix(float(totalSteps), 8.0, insideRing) + 0.5);
 
     int steps0 = 0;
     int steps1 = 0;
