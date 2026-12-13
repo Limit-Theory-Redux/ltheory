@@ -64,11 +64,19 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field mining table
 ---@field byEntity table<Entity, table>
 ---@field populating boolean|nil filling a new system (the loading screen is up)
+---@field shaping table[] ships whose collision shape is still being worked out (ShipGenerator)
+---@field flight NpcFlight moves the ships and paths them round planets and stations
+---@field contactIndex ContactIndex|nil where the contacts are (indexContacts)
+---@field contactList table[]|nil the contacts indexed this step
+---@field mostDetection number the widest any contact is seen (its detection), this step
 ---@overload fun(game: Meridian): NpcSystem
 local NpcSystem = Class("NpcSystem", function(self, game)
     ---@cast self NpcSystem
     self.game = game
     self.records = {}
+    self.shaping = {}
+    self.flight = NpcFlight.Create()
+    self.mostDetection = 1
     self.places = { stations = {}, gates = {}, pointsOfInterest = {} }
     self.rng = RNG.Create(1)
     self.player = nil
@@ -159,6 +167,46 @@ function NpcSystem:contacts()
     return list
 end
 
+-- The cubes of the contact index (ContactIndex) are about a sensor's reach
+local CONTACT_CELL = 5e5
+
+--- Index where every contact is (ContactIndex), for `contactsWithin`: once
+--- a step, so a search looks only at the ships near it.
+---@return ContactIndex index, table[] list
+function NpcSystem:indexContacts()
+    local list = self:contacts()
+    local index = self.contactIndex or ContactIndex.Create()
+    self.contactIndex = index
+    index:clear(CONTACT_CELL)
+    local most = 1
+    for i, contact in ipairs(list) do
+        local pos = self:positionOf(contact.entity)
+        if pos then index:add(i, pos.x, pos.y, pos.z) end
+        most = math.max(most, contact.detection or 1)
+    end
+    self.contactList, self.mostDetection = list, most
+    return index, list
+end
+
+--- The contacts (as `contacts` lists them at the start of the step) within
+--- `radius` of `pos`, nearest first, and how far each is.
+---@param pos NpcPoint
+---@param radius number
+---@return table[] contacts, number[] distances
+function NpcSystem:contactsWithin(pos, radius)
+    local index, list = self.contactIndex, self.contactList
+    if not index or not list then index, list = self:indexContacts() end
+    local found, distances = {}, {}
+    for k = 0, index:query(pos.x, pos.y, pos.z, radius) - 1 do
+        local contact = list[index:getFound(k)]
+        if contact and not contact.dead and contact.entity:isValid() then
+            found[#found + 1] = contact
+            distances[#found] = index:getFoundDistance(k)
+        end
+    end
+    return found, distances
+end
+
 --- Estimate cargo value aboard a contact (for cargo-aware pirate targeting).
 local function contactCargoValue(contact)
     local Manifests = package.loaded["Modules.Economy.Managers.Manifests"]
@@ -200,11 +248,12 @@ function NpcSystem:findShip(npc, range, factions, opts)
     -- Sensors (Legacy Elements/Components/Sensor): a better rating sees
     -- further; a cloaked contact is seen only a fraction as far
     local sensor = npc.pilot and npc.pilot.stats.sensor or 1
-    for _, contact in ipairs(self:contacts()) do
+    if not self.contactList then self:indexContacts() end
+    local near, distances = self:contactsWithin(npc.body:getPos(), range * sensor * self.mostDetection)
+    for k, contact in ipairs(near) do
         local r = rank[contact.faction] or rank[Factions.kind(contact.faction)]
         if r and contact.entity ~= npc.entity then
-            local pos = self:positionOf(contact.entity)
-            local d = pos and self:distance(npc, pos) or math.huge
+            local d = distances[k]
             local reach = range * sensor * (contact.detection or 1)
             if d <= reach then
                 local score = d
@@ -750,6 +799,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
     table.insert(game.labeledEntities, record.labelEntry)
     table.insert(self.records, record)
     self.byEntity[record.entity] = record
+    if deferShape and not record.body:updateDeferredShape() then table.insert(self.shaping, record) end
     return record
 end
 
@@ -786,6 +836,7 @@ function NpcSystem:remove(record, why)
     -- What NpcSystem destroys itself is not a loss to trace
     record.removing = true
     self.byEntity[record.entity] = nil
+    self.flight:forget(record.entity.id)
     for i, r in ipairs(self.records) do
         if r == record then table.remove(self.records, i) break end
     end
@@ -865,6 +916,8 @@ function NpcSystem:clear()
         self:remove(self.records[i], "the scene was cleared")
     end
     self.records = {}
+    self.shaping = {}
+    self.contactList = nil
     self.player = nil
 end
 
@@ -1055,64 +1108,26 @@ end
 -------------------------------------------------------------------------------
 -- Each frame
 
-local function length(x, y, z) return math.sqrt(x * x + y * y + z * z) end
 
---- Fly a ship toward its pilot's goal: accelerate up to top speed, brake to
---- stop at the goal, turn toward the way it is going.
+--- Fly a ship toward its pilot's goal (NpcFlight): accelerate up to top
+--- speed, brake to stop at the goal, round what is in the way, turn toward
+--- the way it is going.
+---@param flight NpcFlight
 ---@param record table
 ---@param dt number
----@param obstacles table[] what to steer around
-local function steer(record, dt, obstacles)
-    local pilot, body = record.pilot, record.body
-    local stats = pilot.stats
-    local v = pilot.velocity
-    local pos = body:getPos()
-
-    local wx, wy, wz = 0, 0, 0
-    local goal = pilot.goal
+local function steer(flight, record, dt)
+    local pilot = record.pilot
+    local stats, v, goal = pilot.stats, pilot.velocity, pilot.goal
     if goal then
-        local dx, dy, dz = goal.x - pos.x, goal.y - pos.y, goal.z - pos.z
-        local dist = length(dx, dy, dz)
-        if dist > goal.range and dist > 1e-9 then
-            local top = stats.maxSpeed * goal.speedFactor
-            -- Slow down so as to stop at the goal: v² = 2·a·d (the goal, not
-            -- the way round, so it does not brake at the turn)
-            local speed = math.min(top, math.sqrt(2 * stats.accel * (dist - goal.range)))
-            -- Round whatever is in the way
-            local way = obstacles and Avoidance.waypoint(record, pos, goal, obstacles)
-            if way then
-                dx, dy, dz = way.x - pos.x, way.y - pos.y, way.z - pos.z
-                local wd = length(dx, dy, dz)
-                if wd > 1e-9 then dist = wd end
-            end
-            wx, wy, wz = dx / dist * speed, dy / dist * speed, dz / dist * speed
-        end
+        flight:steer(record.entity.id, record.body, true, goal.x, goal.y, goal.z, goal.range,
+            stats.maxSpeed * goal.speedFactor, stats.accel, stats.turnRate, v.x, v.y, v.z, dt)
+    else
+        flight:steer(record.entity.id, record.body, false, 0, 0, 0, 0, 0, stats.accel, stats.turnRate,
+            v.x, v.y, v.z, dt)
     end
-
-    -- Change velocity toward the wanted one, at most accel·dt
-    local cx, cy, cz = wx - v.x, wy - v.y, wz - v.z
-    local change = length(cx, cy, cz)
-    local maxChange = stats.accel * dt
-    if change > maxChange then
-        local k = maxChange / change
-        cx, cy, cz = cx * k, cy * k, cz * k
-    end
-    v.x, v.y, v.z = v.x + cx, v.y + cy, v.z + cz
-
-    local newPos = Position(pos.x + v.x * dt, pos.y + v.y * dt, pos.z + v.z * dt)
-    body:setPos(newPos)
+    v.x, v.y, v.z = flight:getVelX(), flight:getVelY(), flight:getVelZ()
     local transform = record.entity:get(PhysicsComponents.Transform)
-    if transform then transform:setPos(newPos) end
-
-    -- Face the way it flies
-    local speed = length(v.x, v.y, v.z)
-    if speed > 0.01 then
-        local look = Vec3f(v.x / speed, v.y / speed, v.z / speed)
-        local up = math.abs(look.y) > 0.99 and Vec3f(1, 0, 0) or Vec3f(0, 1, 0)
-        local target = Quat.FromLookUp(look, up)
-        local f = 1 - math.exp(-stats.turnRate * dt)
-        body:setRot(body:getRot():slerp(target, f))
-    end
+    if transform then transform:setPos(record.body:getPos()) end
 end
 
 --- Before the physics step: jobs, actions, flying.
@@ -1122,7 +1137,9 @@ function NpcSystem:update(dt)
     self.mining:update(dt)
     Moons.update(dt)
     -- What the pilots path round this step (Avoidance)
-    self.obstacles = Avoidance.gather(self.places and self.places.docks)
+    Avoidance.gather(self.flight, self.places and self.places.docks)
+    -- Where every ship is, for the searches this step
+    self:indexContacts()
 
     for _, record in ipairs(self.records) do
         if not record.dead then
@@ -1188,7 +1205,7 @@ function NpcSystem:update(dt)
                 end
                 if not pilot.docked then
                     pilot.flown = (pilot.flown or 0) + dt
-                    if not NpcWarp.step(self, record, dt, self.obstacles) then steer(record, dt, self.obstacles) end
+                    if not NpcWarp.step(self, record, dt) then steer(self.flight, record, dt) end
                 end
                 -- Keep world labels clean (name / contract only; activity lives on the target/overview pane)
                 record.labelEntry.label = record.label
@@ -1216,6 +1233,15 @@ function NpcSystem:update(dt)
                     gate.destination and gate.destination.id, record.manifest)
             end
             self:remove(record, "left through a gate")
+        end
+    end
+
+    -- Ships that arrived with a stand-in collision shape take the real one
+    -- once a worker thread has it
+    for i = #self.shaping, 1, -1 do
+        local record = self.shaping[i]
+        if record.dead or record.removed or not record.entity:isValid() or record.body:updateDeferredShape() then
+            table.remove(self.shaping, i)
         end
     end
 

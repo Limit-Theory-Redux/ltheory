@@ -1,7 +1,6 @@
 local Factions = require("Modules.NPC.Factions")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local GravityWellSystem = require("Modules.Physics.Systems.GravityWellSystem")
-local Avoidance = require("Modules.NPC.Managers.Avoidance")
 local PhysicsComponents = require("Modules.Physics.Components")
 
 --- The travel drive as the NPCs fly it. A leg longer than
@@ -38,12 +37,9 @@ local function interdicted(system, record, pos)
     local cfg = Config.game.gravityWells.interdiction
     if GravityWellSystem:depthAt(pos) < cfg.minDepth then return false end
     local range = ScaleConfig:toGameUnits(cfg.range, "starSystem")
-    for _, contact in ipairs(system:contacts()) do
+    for _, contact in ipairs((system:contactsWithin(pos, range))) do
         local armed = contact.battery ~= nil or contact.faction == Factions.Player
-        if armed and contact ~= record and Factions.isHostile(contact.faction, record.faction) then
-            local q = system:positionOf(contact.entity)
-            if q and length(q.x - pos.x, q.y - pos.y, q.z - pos.z) <= range then return true end
-        end
+        if armed and contact ~= record and Factions.isHostile(contact.faction, record.faction) then return true end
     end
     return false
 end
@@ -68,9 +64,8 @@ end
 ---@param system NpcSystem
 ---@param record table
 ---@param dt number
----@param obstacles table[]|nil
 ---@return boolean moved
-function NpcWarp.step(system, record, dt, obstacles)
+function NpcWarp.step(system, record, dt)
     local cfg = Config.game.npc.warp
     local pilot, body = record.pilot, record.body
     local goal = pilot.goal
@@ -151,28 +146,14 @@ function NpcWarp.step(system, record, dt, obstacles)
         return false
     end
 
-    -- Round the bodies in the way, never past the turn in one step
-    local step = math.min(speed * dt, left)
-    local way = obstacles and Avoidance.waypoint(record, pos, goal, obstacles)
-    if way then
-        local wx, wy, wz = way.x - pos.x, way.y - pos.y, way.z - pos.z
-        local wd = length(wx, wy, wz)
-        if wd > 1e-9 then
-            dx, dy, dz, dist = wx, wy, wz, wd
-            step = math.min(step, wd)
-        end
-    end
-    local ux, uy, uz = dx / dist, dy / dist, dz / dist
+    -- Round the bodies in the way (NpcFlight), never past the turn in one step
+    local flight = system.flight
+    flight:glide(record.entity.id, body, goal.x, goal.y, goal.z, speed, math.min(speed * dt, left),
+        pilot.stats.turnRate, dt)
     local v = pilot.velocity
-    v.x, v.y, v.z = ux * speed, uy * speed, uz * speed
-    local newPos = Position(pos.x + ux * step, pos.y + uy * step, pos.z + uz * step)
-    body:setPos(newPos)
+    v.x, v.y, v.z = flight:getVelX(), flight:getVelY(), flight:getVelZ()
     local transform = record.entity:get(PhysicsComponents.Transform)
-    if transform then transform:setPos(newPos) end
-    local look = Vec3f(ux, uy, uz)
-    local up = math.abs(uy) > 0.99 and Vec3f(1, 0, 0) or Vec3f(0, 1, 0)
-    local f = 1 - math.exp(-pilot.stats.turnRate * dt)
-    body:setRot(body:getRot():slerp(Quat.FromLookUp(look, up), f))
+    if transform then transform:setPos(body:getPos()) end
     return true
 end
 

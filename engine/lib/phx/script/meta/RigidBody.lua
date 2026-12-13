@@ -31,11 +31,19 @@ function RigidBody.CreateConvexDecompositionFromMesh(mesh) end
 ---@param mesh Mesh
 function RigidBody.RequestConvexDecomposition(mesh) end
 
--- Whether CreateConvexDecompositionFromMesh would find the mesh's
--- decomposition worked out already, and so cost nothing now.
+-- A body of the mesh's convex decomposition that never waits for it:
+-- when it is not worked out yet, the work goes to a worker thread and
+-- the body has the mesh's convex hull meanwhile, until
+-- `updateDeferredShape` finds the decomposition done.
 ---@param mesh Mesh
+---@return RigidBody
+function RigidBody.CreateConvexDecompositionDeferred(mesh) end
+
+-- For a body made by `CreateConvexDecompositionDeferred`: takes its
+-- real shape once the worker has it. True when the body has its real
+-- shape (from now on there is nothing to do).
 ---@return boolean
-function RigidBody.ConvexDecompositionReady(mesh) end
+function RigidBody:updateDeferredShape() end
 
 ---@param mesh Mesh
 ---@return RigidBody

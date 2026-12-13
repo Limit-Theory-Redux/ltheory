@@ -25,7 +25,8 @@ function Loader.defineType()
             RigidBody*       RigidBody_CreateConvexHullFromMesh          (Mesh* mesh);
             RigidBody*       RigidBody_CreateConvexDecompositionFromMesh (Mesh* mesh);
             void             RigidBody_RequestConvexDecomposition        (Mesh* mesh);
-            bool             RigidBody_ConvexDecompositionReady          (Mesh* mesh);
+            RigidBody*       RigidBody_CreateConvexDecompositionDeferred (Mesh* mesh);
+            bool             RigidBody_UpdateDeferredShape               (RigidBody*);
             RigidBody*       RigidBody_CreateTrimeshFromMesh             (Mesh* mesh);
             RigidBody const* RigidBody_GetParentBody                     (RigidBody const*);
             void             RigidBody_ApplyForce                        (RigidBody*, Vec3f const* force);
@@ -99,7 +100,10 @@ function Loader.defineType()
                 return Core.ManagedObject(_instance, libphx.RigidBody_Free)
             end,
             RequestConvexDecomposition        = libphx.RigidBody_RequestConvexDecomposition,
-            ConvexDecompositionReady          = libphx.RigidBody_ConvexDecompositionReady,
+            CreateConvexDecompositionDeferred = function(mesh)
+                local _instance = libphx.RigidBody_CreateConvexDecompositionDeferred(mesh)
+                return Core.ManagedObject(_instance, libphx.RigidBody_Free)
+            end,
             CreateTrimeshFromMesh             = function(mesh)
                 local _instance = libphx.RigidBody_CreateTrimeshFromMesh(mesh)
                 return Core.ManagedObject(_instance, libphx.RigidBody_Free)
@@ -114,6 +118,7 @@ function Loader.defineType()
         local t  = ffi.typeof('RigidBody')
         local mt = {
             __index = {
+                updateDeferredShape         = libphx.RigidBody_UpdateDeferredShape,
                 getParentBody               = libphx.RigidBody_GetParentBody,
                 applyForce                  = libphx.RigidBody_ApplyForce,
                 applyTorque                 = libphx.RigidBody_ApplyTorque,

@@ -66,6 +66,9 @@ pub struct RigidBody {
     // Fields to allow us to reconstruct the collision shape object.
     shape_type: CollisionShapeType,
     shape_scale: f32,
+    /// The shape used meanwhile while `shape_type`'s is worked out on a
+    /// worker thread (`CreateConvexDecompositionDeferred`).
+    stand_in: Option<CollisionShapeType>,
 
     mass: f32,
 
@@ -92,6 +95,7 @@ impl RigidBody {
             triggers: vec![],
             shape_type,
             shape_scale,
+            stand_in: None,
             mass: 1.0,
             collidable: true,
             collision_group: rp::InteractionGroups::default(),
@@ -376,11 +380,48 @@ impl RigidBody {
         Self::shape_cache().request_convex_decomposition(mesh);
     }
 
-    /// Whether CreateConvexDecompositionFromMesh would find the mesh's
-    /// decomposition worked out already, and so cost nothing now.
-    #[bind(name = "ConvexDecompositionReady")]
-    pub fn convex_decomposition_ready(mesh: &mut Mesh) -> bool {
-        Self::shape_cache().convex_decomposition_ready(mesh)
+    /// A body of the mesh's convex decomposition that never waits for it:
+    /// when it is not worked out yet, the work goes to a worker thread and
+    /// the body has the mesh's convex hull meanwhile, until
+    /// `updateDeferredShape` finds the decomposition done.
+    #[bind(name = "CreateConvexDecompositionDeferred")]
+    pub fn new_convex_decomposition_deferred(mesh: &mut Mesh) -> Box<RigidBody> {
+        let shape_type = CollisionShapeType::ConvexDecomposition { mesh: mesh.clone() };
+        let mut cache = Self::shape_cache();
+        if cache.convex_decomposition_ready(mesh) {
+            let shape = cache.get(1.0, &shape_type);
+            drop(cache);
+            return Self::new(1.0, shape_type, shape);
+        }
+        cache.request_convex_decomposition(mesh);
+        let stand_in = CollisionShapeType::ConvexHull { mesh: mesh.clone() };
+        let shape = cache.get(1.0, &stand_in);
+        drop(cache);
+        let mut body = Self::new(1.0, shape_type, shape);
+        body.stand_in = Some(stand_in);
+        body
+    }
+
+    /// For a body made by `CreateConvexDecompositionDeferred`: takes its
+    /// real shape once the worker has it. True when the body has its real
+    /// shape (from now on there is nothing to do).
+    pub fn update_deferred_shape(&mut self) -> bool {
+        if self.stand_in.is_none() {
+            return true;
+        }
+        let CollisionShapeType::ConvexDecomposition { mesh } = &self.shape_type else {
+            self.stand_in = None;
+            return true;
+        };
+        let mut cache = Self::shape_cache();
+        if !cache.convex_decomposition_ready(mesh) {
+            return false;
+        }
+        let shape = cache.get(self.shape_scale, &self.shape_type);
+        drop(cache);
+        self.collider.as_mut().set_shape(shape);
+        self.stand_in = None;
+        true
     }
 
     #[bind(name = "CreateTrimeshFromMesh")]
@@ -846,11 +887,12 @@ impl RigidBody {
             1.0
         };
 
-        // Update shape.
+        // Update shape (the stand-in while the real one is worked out: never
+        // wait for it here).
         self.shape_scale = scale;
-        self.collider
-            .as_mut()
-            .set_shape(Self::shape_cache().get(scale, &self.shape_type));
+        let shape_type = self.stand_in.as_ref().unwrap_or(&self.shape_type);
+        let shape = Self::shape_cache().get(scale, shape_type);
+        self.collider.as_mut().set_shape(shape);
 
         // Children keep the same relative position.
         for child in self.children.iter_mut() {

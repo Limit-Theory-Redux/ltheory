@@ -160,17 +160,15 @@ end
 --- The ship's body. Its collision shape is the hull cut into convex pieces,
 --- which takes a few hundred milliseconds the first time a hull mesh is
 --- seen. With `deferShape` (a ship arriving mid-flight) that work goes to a
---- worker thread instead, and until it is done a ship of that hull gets the
---- hull's one convex hull (a little fuller round its hollows), costing no
---- frame.
+--- worker thread instead: until it is done the ship has the hull's one
+--- convex hull (a little fuller round its hollows), and its owner calls
+--- `body:updateDeferredShape()` until that says it has the real shape
+--- (NpcSystem does).
 ---@param mesh Mesh
 ---@param config table
 ---@return RigidBody
 local function shipBody(mesh, config)
-    if config.deferShape and not RigidBody.ConvexDecompositionReady(mesh) then
-        RigidBody.RequestConvexDecomposition(mesh)
-        return RigidBody.CreateConvexHullFromMesh(mesh)
-    end
+    if config.deferShape then return RigidBody.CreateConvexDecompositionDeferred(mesh) end
     return RigidBody.CreateConvexDecompositionFromMesh(mesh)
 end
 

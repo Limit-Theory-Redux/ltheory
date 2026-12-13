@@ -53,28 +53,12 @@ function Convoy:onUpdate(npc, ctx, dt)
         return
     end
     if c.hold or dt <= 0 then return end
-    -- Round planets and stations on the way (Avoidance): toward the way
-    -- round, by no more than is left to go
+    -- Round planets and stations on the way (Avoidance), by no more than is
+    -- left to go
     local step = math.min((c.speed or npc.pilot.stats.maxSpeed) * dt, dist - arriveAt * 0.5)
-    local way = ctx.obstacles and require("Modules.NPC.Managers.Avoidance").waypoint(npc, pos, goal, ctx.obstacles)
-    if way then
-        local wx, wy, wz = way.x - pos.x, way.y - pos.y, way.z - pos.z
-        local wd = length(wx, wy, wz)
-        if wd > 1e-9 then
-            dx, dy, dz, dist = wx, wy, wz, wd
-            -- At warp pace, never past the turn in one step
-            step = math.min(step, wd)
-        end
-    end
-    local k = step / dist
-    local p = Position(pos.x + dx * k, pos.y + dy * k, pos.z + dz * k)
-    npc.body:setPos(p)
+    ctx.flight:glide(npc.entity.id, npc.body, goal.x, goal.y, goal.z, 0, step, npc.pilot.stats.turnRate, dt)
     local transform = npc.entity:get(PhysicsComponents.Transform)
-    if transform then transform:setPos(p) end
-    local look = Vec3f(dx / dist, dy / dist, dz / dist)
-    local up = math.abs(look.y) > 0.99 and Vec3f(1, 0, 0) or Vec3f(0, 1, 0)
-    local f = 1 - math.exp(-npc.pilot.stats.turnRate * dt)
-    npc.body:setRot(npc.body:getRot():slerp(Quat.FromLookUp(look, up), f))
+    if transform then transform:setPos(npc.body:getPos()) end
 end
 
 return Convoy
