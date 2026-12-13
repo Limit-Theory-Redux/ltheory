@@ -439,6 +439,87 @@ function RadialFlightHud.render()
         Gui:endContainer()
     end
 
+    -- 6. Center HUD Weapon Range & Falloff Readout (shown when a targeted
+    -- enemy is close enough to matter: within 2.5x weapon envelope or 150 km).
+    if game.weaponMounts then
+        local mounts = game:weaponMounts()
+        local best = nil
+        for _, m in ipairs(mounts) do
+            if m.distance and (m.optimal or m.maxRange) then
+                if not best or (m.hitPct or 0) > (best.hitPct or 0)
+                    or ((m.hitPct or 0) == (best.hitPct or 0)
+                        and ((m.optimal or 0) + (m.falloff or 0)) > ((best.optimal or 0) + (best.falloff or 0))) then
+                    best = m
+                end
+            end
+        end
+        if best and best.distance then
+            local opt = best.optimal or best.maxRange or 1.0
+            local fall = best.falloff or 0
+            local envelope = math.max(opt + fall, best.maxRange or opt, 0.5)
+            local showLimit = math.max(envelope * 2.5, 15.0)
+            if best.distance <= showLimit then
+                local band = best.rangeBand or "OUT"
+                local bandCol = band == "OPTIMAL" and COL_SHIELD
+                    or (band == "FALLOFF" and COL_HULL_MID or COL_HULL_BAD)
+                local distStr = UniverseScaleConfig:formatDistance(best.distance)
+                local headline
+                if band == "OPTIMAL" or band == "FALLOFF" then
+                    headline = string.format("%s  ·  %s  %d%%", distStr, band, best.hitPct or 0)
+                else
+                    headline = string.format("%s  ·  OUT OF RANGE", distStr)
+                end
+
+                local ry = cy + (arcR * 0.54) * s
+                drawText(headline, cx, ry - 13 * s, 12, VALUE_FONT, bandCol, 0.96, "center", s)
+
+                -- Visual Optimal (teal) + Falloff (gold) range bar with target distance pip
+                local barW = math.floor(156 * s)
+                local barH = math.max(3, math.floor(4 * s))
+                local bx = math.floor(cx - barW * 0.5)
+                local by = math.floor(ry - barH * 0.5)
+                local barMax = envelope * 1.25
+                local optW = math.max(2, math.floor(barW * clamp(opt / barMax, 0, 1)))
+                local fallW = math.max(0, math.floor(barW * clamp((opt + fall) / barMax, 0, 1)) - optW)
+                local pipX = math.floor(barW * clamp(best.distance / barMax, 0, 1))
+
+                Gui:beginStackContainer()
+                Gui:setPosition(bx, by)
+                Gui:setFixedSize(barW, barH)
+                Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.12))
+                -- Optimal segment (teal)
+                Gui:beginStackContainer()
+                Gui:setPosition(0, 0)
+                Gui:setFixedSize(optW, barH)
+                Gui:setBackgroundColor(col(COL_SHIELD, 0.72))
+                Gui:endContainer()
+                -- Falloff segment (gold)
+                if fallW > 0 then
+                    Gui:beginStackContainer()
+                    Gui:setPosition(optW, 0)
+                    Gui:setFixedSize(fallW, barH)
+                    Gui:setBackgroundColor(col(COL_HULL_MID, 0.65))
+                    Gui:endContainer()
+                end
+                -- Target distance pip
+                local pipH = math.max(8, math.floor(10 * s))
+                Gui:beginStackContainer()
+                Gui:setPosition(math.max(0, math.min(barW - 2, pipX - 1)), math.floor((barH - pipH) * 0.5))
+                Gui:setFixedSize(math.max(2, math.floor(2.5 * s)), pipH)
+                Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.98))
+                Gui:endContainer()
+                Gui:endContainer()
+
+                local envTxt = fall > 0.01
+                    and string.format("OPT %s  ·  FALL +%s",
+                        UniverseScaleConfig:formatDistance(opt),
+                        UniverseScaleConfig:formatDistance(fall))
+                    or string.format("MAX RANGE %s", UniverseScaleConfig:formatDistance(opt))
+                drawText(envTxt, cx, ry + 13 * s, 10, VALUE_FONT, COL_HULL_OK, 0.80, "center", s)
+            end
+        end
+    end
+
     Gui:endContainer()
     Gui:setPosition(0, 0)
     Gui:setPercentSize(100, 100)

@@ -107,6 +107,7 @@ function ActionBarPanel.render()
 
     Gui:beginHorizontalContainer()
     over = Gui:isMouseOver(FocusType.Scroll)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(GAP)
     for i = 1, n do
         -- The slot a drag would land on is lit (last frame's hover)
@@ -116,14 +117,18 @@ function ActionBarPanel.render()
     local guns = WeaponsPanel.mounts()
     if guns then
         Gui:beginStackContainer()
-        Gui:setFixedSize(GUNS_GAP, H)
+        Gui:setFixedSize(GUNS_GAP, WeaponsPanel.SIZE)
         Gui:beginStackContainer()
-        Gui:setFixedSize(1, H - 16)
+        Gui:setFixedSize(1, H - 12)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setBackgroundColor(C.edge)
         Gui:endContainer()
         Gui:endContainer()
-        for _, info in ipairs(guns) do WeaponsPanel.drawSlot(info, W, H) end
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(6)
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        for _, info in ipairs(guns) do WeaponsPanel.drawSlot(info, WeaponsPanel.SIZE) end
+        Gui:endContainer()
     end
     Gui:endContainer()
     Gui:endContainer()

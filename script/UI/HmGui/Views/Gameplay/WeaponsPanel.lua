@@ -1,36 +1,44 @@
--- The guns, in the action bar's row (ActionBarPanel draws them after its
--- slots, in their look): one slot per gun in the ship's mounts
--- (Meridian:weaponMounts), each showing
---   * over its name, what it is doing in that state's colour (firing,
---     reloading, ready, aiming, no sight, out of range, no target, holding
---     fire), or with a target in range its band and hit chance
---   * the gun's name
---   * the reload, as a line filling along its foot, and the seconds left
--- A shot lights the slot. Looked at, not clicked: the mouse passes through.
+-- Circular radial weapon HUD dials (ActionBarPanel draws them after its
+-- slots): each fitted weapon mount is a crisp SDF circle with a clockwise
+-- growing & filling cycle arc (`Gui:arc`), inner dark backdrop, short weapon
+-- tag, and live cooldown / range-band status.
 
 local WeaponsPanel = {}
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
--- Each state's label and colour (the label, the reload line)
+WeaponsPanel.SIZE = 54 -- diameter in 1080p HUD pixels
+
 local STATE = {
-    ["firing"]       = { label = "Firing",       color = C.hostile },
-    ["reloading"]    = { label = "Reloading",    color = C.sub },
-    ["ready"]        = { label = "Ready",        color = C.teal },
-    ["aiming"]       = { label = "Aiming",       color = C.gold },
-    ["no sight"]     = { label = "No sight",     color = C.hostile },
-    ["out of range"] = { label = "Out of range", color = C.hostile },
-    ["no target"]    = { label = "No target",    color = C.sub },
-    ["holding"]      = { label = "Holding",      color = C.sub },
+    ["firing"]       = { label = "FIRE",  color = C.hostile },
+    ["reloading"]    = { label = "LOAD",  color = Color(0.55, 0.80, 0.96, 0.94) },
+    ["ready"]        = { label = "RDY",   color = C.teal },
+    ["aiming"]       = { label = "AIM",   color = C.gold },
+    ["no sight"]     = { label = "LOS",   color = C.hostile },
+    ["out of range"] = { label = "OUT",   color = C.hostile },
+    ["no target"]    = { label = "IDLE",  color = C.dim },
+    ["holding"]      = { label = "HOLD",  color = C.sub },
 }
 
----@param s string
----@param n integer
+local TRACK_COL = Color(1.0, 1.0, 1.0, 0.14)
+local DISC_BG   = Color(0.025, 0.042, 0.072, 0.84)
+
+--- Short 5-6 char weapon label that stays crisp inside the circular dial.
+---@param name string|nil
 ---@return string
-local function clip(s, n)
-    if #s <= n then return s end
-    return s:sub(1, n - 1) .. "."
+local function shortName(name)
+    if not name or #name == 0 then return "GUN" end
+    local low = name:lower()
+    if low:find("rail") then return "RAIL" end
+    if low:find("plasma") then return "PLSM" end
+    if low:find("missile") or low:find("torp") then return "MISL" end
+    if low:find("pulse") then return "PULS" end
+    if low:find("beam") or low:find("laser") then return "LASR" end
+    if low:find("cannon") or low:find("auto") then return "CANN" end
+    if low:find("flak") then return "FLAK" end
+    local first = name:match("^([%w]+)") or name
+    return first:sub(1, 5):upper()
 end
 
 --- The guns to show now, or nil (none, or no flight HUD).
@@ -42,46 +50,81 @@ function WeaponsPanel.mounts()
     return #mounts > 0 and mounts or nil
 end
 
---- One gun's slot, `w` x `h` HUD pixels.
+--- One circular weapon dial (`size` x `size` HUD pixels) with a clockwise
+--- filling radial cycle arc (`0 -> 360 deg`).
 ---@param info table a Meridian:weaponMounts entry
----@param w number
----@param h number
-function WeaponsPanel.drawSlot(info, w, h)
+---@param size number|nil diameter (defaults to WeaponsPanel.SIZE)
+function WeaponsPanel.drawSlot(info, size)
+    local d = size or WeaponsPanel.SIZE
     local st = STATE[info.state] or STATE["no target"]
-    Gui:beginStackContainer()
-    Gui:setFixedSize(w, h)
     local glow = info.glow or 0
-    Gui:setBackgroundColor(glow > 0 and Color(0.94, 0.54, 0.29, 0.16 * glow) or C.none)
+    local progress = math.max(0, math.min(1, info.progress or 1))
 
-    Gui:beginVerticalContainer()
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Top)
-    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Top)
-    Gui:setPaddingTop(6)
-    Gui:setSpacing(4)
-    if info.rangeBand and info.hitPct then
-        local bandCol = info.rangeBand == "OPTIMAL" and C.teal
-            or (info.rangeBand == "FALLOFF" and C.gold or C.hostile)
-        local tag = info.rangeBand == "OPTIMAL" and "OPT" or (info.rangeBand == "FALLOFF" and "FALL" or "OUT")
-        Gui:text(string.format("%s %d%%", tag, info.hitPct), E.mono(10, true), bandCol)
-    elseif info.state == "reloading" and (info.remaining or 0) > 0.1 then
-        Gui:text(string.format("%.1fs", info.remaining), E.mono(10, true), C.sub)
-    else
-        Gui:text(string.upper(st.label), E.font(10, "medium"), st.color)
+    -- Arc color: range-band tinted when targeting, state-colored otherwise
+    local arcCol = st.color
+    if info.firing then
+        arcCol = C.hostile
+    elseif info.rangeBand then
+        if info.rangeBand == "OPTIMAL" then
+            arcCol = C.teal
+        elseif info.rangeBand == "FALLOFF" then
+            arcCol = C.gold
+        else
+            arcCol = C.hostile
+        end
     end
-    Gui:text(clip(info.name or "Gun", 13), E.font(12, "medium"), C.text)
+
+    Gui:beginStackContainer()
+    Gui:setFixedSize(d, d)
+
+    -- Subtle dark circular backing disc (thick full-sweep SDF ring)
+    Gui:arc(DISC_BG, d * 0.44, 0, 360)
+    Gui:setFixedSize(d - 4, d - 4)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+
+    -- Firing flash halo inside the dial
+    if glow > 0.02 then
+        Gui:arc(Color(0.94, 0.54, 0.29, 0.28 * glow), d * 0.42, 0, 360)
+        Gui:setFixedSize(d - 6, d - 6)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    end
+
+    -- Outer circular trough track (360 deg)
+    Gui:arc(TRACK_COL, 2.6, 0, 360)
+    Gui:setFixedSize(d, d)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+
+    -- Clockwise growing & filling weapon cycle arc (0 -> 360 deg from 12 o'clock)
+    local sweep = progress * 360
+    if sweep > 1.0 then
+        local thick = (info.firing or glow > 0.1) and 4.0 or 3.2
+        Gui:arc(arcCol, thick, 0, sweep)
+        Gui:setFixedSize(d, d)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    end
+
+    -- Centered text inside the circle: short weapon tag + live cycle / band
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:setSpacing(1)
+    Gui:text(shortName(info.name), E.font(10, "medium"), C.text)
+
+    local subTxt, subCol
+    if info.state == "reloading" and (info.remaining or 0) > 0.08 then
+        subTxt = string.format("%.1fs", info.remaining)
+        subCol = arcCol
+    elseif info.rangeBand then
+        subTxt = info.rangeBand == "OPTIMAL" and "OPT"
+            or (info.rangeBand == "FALLOFF" and "FALL" or "OUT")
+        subCol = arcCol
+    else
+        subTxt = st.label
+        subCol = st.color
+    end
+    Gui:text(subTxt, E.mono(9, true), subCol)
     Gui:endContainer()
 
-    -- The reload, a line along the foot in the state's colour
-    Gui:beginStackContainer()
-    Gui:setFixedSize(w - 8, 2)
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
-    Gui:setBackgroundColor(C.edge)
-    Gui:beginStackContainer()
-    Gui:setFixedSize(math.max(1, math.floor((w - 8) * (info.progress or 1))), 2)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setBackgroundColor(st.color)
-    Gui:endContainer()
-    Gui:endContainer()
     Gui:endContainer()
 end
 
