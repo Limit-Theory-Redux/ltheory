@@ -342,11 +342,23 @@ function StationTabs.industry(station, W, H)
         local outVal = recipeValue(chosen.outputs, station)
         local profit = outVal - inCost - fee
 
-        -- Header
+        -- Header: hoverable [Product] link on the first line with license/mastery badge on the right
+        local chosenOut = chosen.outputs and chosen.outputs[1]
         Gui:beginStackContainer()
         Gui:setFixedWidth(px(rightW - 44))
-        txt(chosen.displayName:upper(), F.HEAD, 20, C.TEXT)
+        Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(px(8))
+        if chosenOut and chosenOut.item then
+            ItemTooltip.link(chosenOut.item, { font = F.HEAD, size = px(20), maxChars = 34 })
+            if (chosenOut.count or 1) > 1 then
+                txt("x" .. grouped(chosenOut.count), F.MONO, 14, C.SUB)
+            end
+        else
+            txt(chosen.displayName:upper(), F.HEAD, 20, C.TEXT)
+        end
+        Gui:endContainer()
         local badgeText, badgeColor
         if outpost then
             badgeText, badgeColor = "OUTPOST LINE", C.CYAN
@@ -361,20 +373,6 @@ function StationTabs.industry(station, W, H)
         txt(badgeText, F.MONO, 12, badgeColor)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
-
-        -- Hoverable product preview
-        local chosenOut = chosen.outputs and chosen.outputs[1]
-        if chosenOut and chosenOut.item then
-            Gui:beginHorizontalContainer()
-            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:setSpacing(px(8))
-            txt("PRODUCES", F.BODY_SEMI, 11, C.DIM)
-            ItemTooltip.link(chosenOut.item, { font = F.BODY_SEMI, size = px(14), maxChars = 36 })
-            if (chosenOut.count or 1) > 1 then
-                txt("x" .. grouped(chosenOut.count), F.MONO, 13, C.SUB)
-            end
-            Gui:endContainer()
-        end
 
         -- Economics summary strip
         Gui:beginHorizontalContainer()
