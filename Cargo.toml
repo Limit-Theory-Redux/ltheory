@@ -3,7 +3,7 @@ resolver = "2"
 members = ["engine/bin/*", "engine/lib/*"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.6.1"
 authors = ["Meridian Team"]
 edition = "2024"
 license = "MIT/Apache-2.0"
