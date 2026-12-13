@@ -698,12 +698,13 @@ end
 --- Deliver rolled drops into the player's hold (overflow dropped as a canister).
 function SalvageSites:grantDrops(game, pos, drops, bpc, prefix)
     local hold = PlayerCargo:get()
-    local gotNames, overflow = {}, {}
+    local gotNames, gotItems, overflow = {}, {}, {}
     for _, d in ipairs(drops) do
         local room = hold:getRoomFor(d.id)
         local take = math.min(d.units, room)
         if take > 0 then
             PlayerCargo:add(d.id, take)
+            gotItems[#gotItems + 1] = { id = d.id, units = take, name = d.name }
             gotNames[#gotNames + 1] = take > 1 and string.format("%s x%d", d.name, take) or d.name
         end
         if d.units > take then
@@ -713,11 +714,17 @@ function SalvageSites:grantDrops(game, pos, drops, bpc, prefix)
     if #overflow > 0 and pos then
         LootSystem:drop(pos, overflow, false)
     end
+    local bpcNote = nil
     if bpc then
-        gotNames[#gotNames + 1] = string.format("BPC: %s (%d runs)", bpc.name, bpc.runs)
+        bpcNote = string.format("BPC: %s (%dx Runs)", bpc.name, bpc.runs)
+        gotNames[#gotNames + 1] = bpcNote
     end
-    if game and #gotNames > 0 then
-        game:notify(string.format("%s: %s", prefix, table.concat(gotNames, ", ")), { 0.30, 0.95, 0.85 })
+    if game and (#gotItems > 0 or bpcNote) then
+        local col = { 0.30, 0.95, 0.85 }
+        require("UI.HmGui.Views.Gameplay.AckAlertsPanel").pushItems(
+            prefix or "SALVAGED", gotItems, bpcNote, col)
+        local msg = string.format("%s: %s", prefix, table.concat(gotNames, ", "))
+        if game.logMessage then game:logMessage(msg, col) else game:notify(msg, col) end
     elseif game and #overflow > 0 then
         game:notify(prefix .. ": hold full - salvage ejected in canister.", { 1.0, 0.7, 0.3 })
         ShipVoice.play("cargo_full")

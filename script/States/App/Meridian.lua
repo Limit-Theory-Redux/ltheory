@@ -556,7 +556,18 @@ function Meridian:currentHostility()
     return levels[index], index
 end
 
---- A line under the HUD for a few seconds (standing changes and the like).
+--- Record a line in the scrollable message log without pushing a fleeting
+--- bottom-of-screen alert (used for alerts routed to AckAlertsPanel).
+---@param text string
+---@param color table|nil {r, g, b}
+function Meridian:logMessage(text, color)
+    local c = color or { 0.9, 0.9, 0.9 }
+    self.messageLog = self.messageLog or {}
+    table.insert(self.messageLog, { text = text, color = c, at = self.simTime or 0 })
+    while #self.messageLog > 120 do table.remove(self.messageLog, 1) end
+end
+
+--- A line under the HUD for a few seconds (status notices and the like).
 ---@param text string
 ---@param color table|nil {r, g, b}
 function Meridian:notify(text, color)
@@ -564,21 +575,22 @@ function Meridian:notify(text, color)
     self.messages = self.messages or {}
     table.insert(self.messages, { text = text, color = c, time = 5.0 })
     while #self.messages > 4 do table.remove(self.messages, 1) end
-    self.messageLog = self.messageLog or {}
-    table.insert(self.messageLog, { text = text, color = c, at = self.simTime or 0 })
-    while #self.messageLog > 120 do table.remove(self.messageLog, 1) end
+    self:logMessage(text, c)
 end
 
---- A standing changed: who shoots whom changes with it, and the player hears
---- about it.
+--- A standing changed: who shoots whom changes with it, and the player gets a
+--- dismissible reputation alert (instead of a fleeting bottom notice).
 function Meridian:onReputationChanged(faction, old, new)
     self:refreshHostilities()
     -- A crime's few points with the pirates go unannounced
     if Wanted.quiet then return end
     local r, g, b = Factions.color(faction)
     local delta = new - old
-    self:notify(string.format("%s standing %s%.2f (%s)", Factions.name(faction),
-        delta >= 0 and "+" or "", delta, Reputation:describe(faction)), { r, g, b })
+    local name = Factions.name(faction)
+    local standing = Reputation:describe(faction)
+    require("UI.HmGui.Views.Gameplay.AckAlertsPanel").pushReputation(faction, name, delta, standing, { r, g, b })
+    self:logMessage(string.format("%s standing %s%.2f (%s)", name,
+        delta >= 0 and "+" or "", delta, standing), { r, g, b })
 end
 
 --- Wanted stars changed in a system: security turns on the player (or

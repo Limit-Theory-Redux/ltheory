@@ -171,6 +171,10 @@ Station:addContent({
     end
 })
 
+-- Dismissible item gain & reputation alerts (top-center)
+local AckAlertsPanel = require("UI.HmGui.Views.Gameplay.AckAlertsPanel")
+Station:addContent({ render = function() AckAlertsPanel.render() end })
+
 -- Subtle UI action feedback (pulses, floating deltas, milestone banners)
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 Station:addContent({ render = function() UIJuice.renderOverlay() end })

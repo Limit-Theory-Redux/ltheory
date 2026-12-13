@@ -570,7 +570,13 @@ function Meridian:updateLoot(dt)
             local hold = PlayerCargo:get()
             for _, t in ipairs(event.taken or {}) do StolenGoods.mark(hold, t.id, t.units, self.simTime or 0) end
         end
-        self:notify(event.text, event.color)
+        if event.taken and #event.taken > 0 then
+            require("UI.HmGui.Views.Gameplay.AckAlertsPanel").pushItems(
+                "LOOT COLLECTED", event.taken, event.hot and "Stolen goods (hot)" or nil, event.color)
+            if self.logMessage then self:logMessage(event.text, event.color) end
+        else
+            self:notify(event.text, event.color)
+        end
         if event.text and event.text:sub(1, 10) == "Hold full:" then
             ShipVoice.play("cargo_full")
         end

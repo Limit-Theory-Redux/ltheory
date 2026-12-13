@@ -179,6 +179,7 @@ function Meridian:resetGalaxy()
     self.course = nil
     self.jump = nil
     Reputation:reset()
+    require("UI.HmGui.Views.Gameplay.AckAlertsPanel").clear()
     BountyBoard:reset()
     ContractBoard:reset()
     require("Modules.NPC.FactionRanks"):reset()

@@ -527,6 +527,10 @@ InGame:addContent({
 local DeathPanel = require("UI.HmGui.Views.Gameplay.DeathPanel")
 InGame:addContent({ render = function() DeathPanel.render() end })
 
+-- Dismissible item gain & reputation alerts (top-center)
+local AckAlertsPanel = require("UI.HmGui.Views.Gameplay.AckAlertsPanel")
+InGame:addContent({ render = function() AckAlertsPanel.render() end })
+
 -- Subtle UI action feedback (pulses, floating deltas, milestone banners)
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 InGame:addContent({ render = function() UIJuice.renderOverlay() end })
