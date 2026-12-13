@@ -190,6 +190,10 @@ Station:addContent({ render = function() MessageLogPanel.render() end })
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 Station:addContent({ render = function() UIJuice.renderOverlay() end })
 
+-- The right-click menu on a storage row
+local ItemMenu = require("UI.HmGui.Views.Gameplay.ItemMenu")
+Station:addContent({ render = function() ItemMenu.render() end })
+
 -- Floating WoW/EVE-style [Item] tooltip overlay over the station screen
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 Station:addContent({ render = function() ItemTooltip.renderOverlay() end })

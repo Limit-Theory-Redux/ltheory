@@ -936,6 +936,9 @@ Config.game = {
             minimum        = 400,
         },
         hangarCapacity    = 25000, -- mass a hangar holds (the ship's hold is 2,400)
+        -- Salvaging an item for parts (Managers/ItemSalvage): a random share
+        -- of its recipe's inputs back, between these
+        salvage           = { minShare = 0.25, maxShare = 0.60 },
         offlineCatchUpMax = 3600,  -- seconds of production credited on coming back
         reprocessBaseYield = 0.72, -- base mineral recovery at NPC stations
         reprocessOutpostYield = 0.88, -- bonus yield at player-owned outposts

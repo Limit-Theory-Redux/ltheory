@@ -535,6 +535,10 @@ InGame:addContent({ render = function() AckAlertsPanel.render() end })
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 InGame:addContent({ render = function() UIJuice.renderOverlay() end })
 
+-- The right-click menu on an item row (the drawer, the station's storage)
+local ItemMenu = require("UI.HmGui.Views.Gameplay.ItemMenu")
+InGame:addContent({ render = function() ItemMenu.render() end })
+
 -- Floating WoW/EVE-style [Item] tooltip overlay over in-game HUD panels
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 InGame:addContent({ render = function() ItemTooltip.renderOverlay() end })

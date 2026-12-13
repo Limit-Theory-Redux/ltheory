@@ -1,3 +1,5 @@
+local ItemMenu = require("UI.HmGui.Views.Gameplay.ItemMenu")
+local ItemSalvage = require("Modules.Economy.Managers.ItemSalvage")
 local UIMouse = require("Input.UIMouse")
 local Sfx = require("Shared.Audio.Sfx")
 local E = require("UI.HmGui.Styles.EdgeStyle")
@@ -190,6 +192,23 @@ local function jettisonCargo(game, item, units)
     end
 end
 
+--- Break what is in the hold down for parts at the station docked at: the
+--- parts go back into the hold, what does not fit into the station's storage.
+---@param game Meridian
+---@param item ItemDefinition
+---@param units integer
+local function salvageCargo(game, item, units)
+    local key = game.docked and require("UI.HmGui.Views.Gameplay.StationTabs.Shared").stationKey()
+    if not key then return end
+    local storage = require("Modules.Economy.Managers.PlayerFactories"):hangar(key)
+    local parts = ItemSalvage.salvage(PlayerCargo:get(), item, units, storage)
+    if parts then
+        Sfx.play("ui_click", 0.6)
+        game:notify(string.format("Salvaged %s x%d: %s", item.displayName, units, ItemSalvage.describe(parts)),
+            { 0.55, 0.85, 0.80 })
+    end
+end
+
 ---@param game Meridian
 local function inventory(game)
     local used, capacity = PlayerCargo:getLoad()
@@ -279,7 +298,7 @@ local function inventory(game)
     if #rows == 0 then
         empty("The hold is empty", 120)
     end
-    local toDrop = nil
+    local menuFor = nil
     Gui:beginVerticalContainer()
     Gui:setSpacing(2)
     for _, r in ipairs(rows) do
@@ -291,7 +310,7 @@ local function inventory(game)
             Gui:setBackgroundColor(C.hover)
             ItemTooltip.hover(r.item)
             if Input:mouse():isPressed(MouseControl.Right) then
-                toDrop = r
+                menuFor = r
             end
         end
         local name = r.item.displayName
@@ -305,8 +324,17 @@ local function inventory(game)
         Gui:endContainer()
     end
     Gui:endContainer()
-    if toDrop then
-        jettisonCargo(game, toDrop.item, toDrop.units)
+    if menuFor then
+        local r = menuFor
+        local units = r.units
+        local docked = game.docked == true
+        ItemMenu.open(r.item.displayName, {
+            { label = units > 1 and ("Jettison x" .. units) or "Jettison", enabled = not docked,
+                run = function() jettisonCargo(game, r.item, units) end },
+            { label = docked and ((units > 1 and ("Salvage x" .. units) or "Salvage") .. " for parts")
+                or "Salvage (dock first)", enabled = docked and ItemSalvage.can(r.item),
+                run = function() salvageCargo(game, r.item, units) end },
+        })
     end
     row("Estimated cargo value", PlayerWallet.format(worth), INNER, E.font(12), C.dim, E.mono(12), C.sub)
 end

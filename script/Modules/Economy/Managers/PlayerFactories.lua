@@ -469,7 +469,8 @@ end
 ---@return boolean
 local function hasRoomForOutputs(hangar, recipe)
     for _, entry in ipairs(recipe.outputs) do
-        if hangar:getRoomFor(entry.item.id) < entry.count then return false end
+        -- (Waste never holds a run up: what does not fit goes to the station)
+        if entry.item.group ~= "Waste" and hangar:getRoomFor(entry.item.id) < entry.count then return false end
     end
     return true
 end

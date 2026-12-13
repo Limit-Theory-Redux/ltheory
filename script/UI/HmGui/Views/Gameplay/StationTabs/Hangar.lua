@@ -8,6 +8,8 @@ local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
 local grouped, clip = StationFrame.grouped, StationFrame.clip
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
+local ItemMenu = require("UI.HmGui.Views.Gameplay.ItemMenu")
+local ItemSalvage = require("Modules.Economy.Managers.ItemSalvage")
 local stationKey = S.stationKey
 local numberField = S.numberField
 local sellNow, move, moveAll = S.sellNow, S.move, S.moveAll
@@ -120,10 +122,11 @@ function StationTabs.hangar(station, W, H)
         txt(#all == 0 and "Nothing in your hangar here." or "Nothing of that kind.", F.BODY, 14, C.DIM)
         Gui:endContainer()
     end
+    local menuFor = nil
     for i = first, last do
         local row = rows[i]
         local price = priceById[row.item.id]
-        local _, click = StationFrame.row(56, st.where == "hangar" and st.itemId == row.item.id)
+        local hover, click = StationFrame.row(56, st.where == "hangar" and st.itemId == row.item.id)
         StationFrame.badge(row.item, 36)
         StationFrame.itemTwoLine(nameW, row.item, row.item.group, 30)
         cell(110, grouped(row.units), F.MONO, 14, C.TEXT, RIGHT)
@@ -131,6 +134,26 @@ function StationTabs.hangar(station, W, H)
         cell(150, price and grouped(price * row.units) or "-", F.MONO, 14, price and C.CYAN or C.DIM, RIGHT)
         StationFrame.endRow()
         if click then st.where, st.itemId, st.qty = "hangar", row.item.id, nil end
+        if hover and Input:mouse():isPressed(MouseControl.Right) then menuFor = row end
+    end
+    if menuFor then
+        local r = menuFor
+        local n = r.units
+        local times = n > 1 and (" x" .. grouped(n)) or ""
+        ItemMenu.open(r.item.displayName, {
+            { label = "Salvage" .. times .. " for parts", enabled = ItemSalvage.can(r.item),
+                run = function()
+                    local parts = ItemSalvage.salvage(store, r.item, n, nil)
+                    if parts then
+                        S.notify(string.format("Salvaged %s%s: %s", r.item.displayName, times,
+                            ItemSalvage.describe(parts)), { 0.55, 0.85, 0.80 })
+                    end
+                end },
+            { label = "Move" .. times .. " to the ship", enabled = true,
+                run = function() move(r.item, store, hold, n, "to the ship") end },
+            { label = "Sell" .. times, enabled = station ~= nil and priceById[r.item.id] ~= nil,
+                run = function() if station then sellNow(station, r.item.id, n) end end },
+        })
     end
     StationFrame.endList()
     StationFrame.more(#rows, last)

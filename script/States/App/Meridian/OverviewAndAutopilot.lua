@@ -74,6 +74,9 @@ function Meridian:dismissOpenUI()
     if require("UI.HmGui.Views.Gameplay.TargetsPanel").closeMenu() then
         return true
     end
+    if require("UI.HmGui.Views.Gameplay.ItemMenu").close() then
+        return true
+    end
     local closed = false
     if self:windowsShowing() then
         self.drawerTab = nil
