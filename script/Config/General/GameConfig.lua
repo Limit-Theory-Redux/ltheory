@@ -225,6 +225,12 @@ Config.game = {
             margin   = 0.25, -- clearance kept above the surface, in radii
             reaction = 0.4,  -- seconds of travel allowed on top of the coast
         },
+        -- While the drive is engaged the asteroid rocks are only drawn, not
+        -- there to hit (AsteroidFieldSystem), except within this many metres
+        -- of where the autopilot is taking the ship; none are put back
+        -- closer to the ship than `asteroidClearance` metres beyond its hull.
+        asteroidKeepRadius = 10000,
+        asteroidClearance  = 50,
     },
 
     -- The galaxy around the played star system: other systems as nodes, and

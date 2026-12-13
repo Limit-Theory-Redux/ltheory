@@ -10,10 +10,18 @@ local AsteroidMeshPool  = require("Modules.CelestialObjects.Systems.AsteroidMesh
 local EconomyComponents = require("Modules.Economy.Components")
 local AsteroidOre       = require("Shared.Helpers.AsteroidOre")
 local AsteroidMotion    = require("Modules.CelestialObjects.Systems.AsteroidMotion")
+local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
 --- Nearby asteroids become real entities (physics, selectable, mineable).
 --- Distant asteroids are batch-rendered by AsteroidBeltRenderer.
+---
+--- While the player's travel drive is engaged the rocks are only drawn:
+--- every entity goes but those within `travelDrive.asteroidKeepRadius` of
+--- where the autopilot is taking the ship, which are kept and spawned round
+--- the destination instead, so nothing on the way is there to hit or to
+--- steer round. Back at normal speed they spawn round the ship again, but
+--- never one overlapping it (`asteroidClearance` beyond its hull).
 ---@class AsteroidFieldSystem
 local AsteroidFieldSystem = {}
 
@@ -59,6 +67,7 @@ end
 
 local spawnedAsteroids = {}  -- [beltEntity] = { [asteroidIndex] = entity }
 local timeSinceUpdate = 0
+local wasWarping = false     -- the drive engaged at the last update
 local totalSpawned = 0       -- Global count across all belts/rings
 
 -- Reused across calls (and across belts within one `update()`, since each
@@ -92,10 +101,13 @@ local candidateDistSq = {}
 ---@param refY number
 ---@param refZ number
 ---@param spawned table
+---@param spawnRadius number
+---@param clear { x: number, y: number, z: number, r: number }|nil no rock within `r` of this point (beyond the rock's own size)
 ---@return integer n candidateIdx[1..n]/candidateDistSq[1..n] are valid, ascending by distance
-local function collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned)
+local function collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned,
+                                     spawnRadius, clear)
     local k = MAX_SPAWN_PER_UPDATE
-    local spawnDistSq = SPAWN_RADIUS * SPAWN_RADIUS
+    local spawnDistSq = spawnRadius * spawnRadius
     local n = 0
 
     for idx, a in ipairs(asteroids) do
@@ -104,7 +116,15 @@ local function collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, re
             local dy = beltPosY + a.py - refY
             local dz = beltPosZ + a.pz - refZ
             local distSq = dx * dx + dy * dy + dz * dz
-            if distSq < spawnDistSq and (n < k or distSq < candidateDistSq[n]) then
+            local blocked = false
+            if clear and distSq < spawnDistSq then
+                local cx = beltPosX + a.px - clear.x
+                local cy = beltPosY + a.py - clear.y
+                local cz = beltPosZ + a.pz - clear.z
+                local reach = clear.r + (a.scale or 0)
+                blocked = cx * cx + cy * cy + cz * cz < reach * reach
+            end
+            if not blocked and distSq < spawnDistSq and (n < k or distSq < candidateDistSq[n]) then
                 -- Insert into the sorted window, dropping the current
                 -- worst (position n) when it's already full.
                 local i = n < k and n + 1 or n
@@ -176,23 +196,46 @@ end
 function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
     if not beltEntities or #beltEntities == 0 then return end
 
+    -- The drive engaging clears the way at once; while engaged, the rocks
+    -- round the destination are kept up a little more often (the ship is
+    -- closing on it fast)
+    local warping, destination = TravelDriveSystem.warpOf(refEntity)
     timeSinceUpdate = timeSinceUpdate + dt
-    if timeSinceUpdate < UPDATE_INTERVAL then return end
+    local interval = warping and UPDATE_INTERVAL * 0.25 or UPDATE_INTERVAL
+    if timeSinceUpdate < interval and warping == wasWarping then return end
     timeSinceUpdate = 0
+    -- Just out of warp: a rock the ship came to rest in goes
+    local landed = wasWarping and not warping
+    wasWarping = warping
 
     local refX, refY, refZ
+    local clear
     if refEntity then
         local rbCmp = refEntity:get(PhysicsComponents.RigidBody)
         local rb = rbCmp and rbCmp:getRigidBody()
         if rb then
             local p = rb:getPos()
             refX, refY, refZ = p.x, p.y, p.z
+            -- Never a rock put down on the ship
+            clear = { x = p.x, y = p.y, z = p.z,
+                r = rb:getBoundingRadius() + (Config.game.travelDrive.asteroidClearance or 0) }
         end
     end
     if not refX then
         local eye = CameraManager:getEye()
         if not eye then return end
         refX, refY, refZ = eye.x, eye.y, eye.z
+    end
+    -- At warp: only round the destination (none without one)
+    local spawnRadius, despawnRadius = SPAWN_RADIUS, DESPAWN_RADIUS
+    if warping then
+        local keep = Config.game.travelDrive.asteroidKeepRadius or 0
+        spawnRadius, despawnRadius = keep, keep
+        if destination then
+            refX, refY, refZ = destination.x, destination.y, destination.z
+        else
+            spawnRadius, despawnRadius = 0, 0
+        end
     end
 
     for _, beltEntity in ipairs(beltEntities) do
@@ -218,7 +261,15 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
                 local dz = beltPosZ + a.pz - refZ
                 local distSq = dx*dx + dy*dy + dz*dz
 
-                if distSq > DESPAWN_RADIUS * DESPAWN_RADIUS then
+                local onShip = false
+                if landed and clear then
+                    local cx = beltPosX + a.px - clear.x
+                    local cy = beltPosY + a.py - clear.y
+                    local cz = beltPosZ + a.pz - clear.z
+                    local reach = clear.r + (a.scale or 0)
+                    onShip = cx * cx + cy * cy + cz * cz < reach * reach
+                end
+                if onShip or distSq > despawnRadius * despawnRadius then
                     despawnAsteroid(entity, physicsWorld)
                     spawned[idx] = nil
                     totalSpawned = totalSpawned - 1
@@ -240,7 +291,10 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
         -- full the farthest spawned rock is evicted (with a hysteresis gap)
         -- so the real-entity set tracks the player's near field instead of
         -- leaving close rocks rendered as fake instanced ones.
-        local candidateCount = collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned)
+        local candidateCount = spawnRadius > 0
+            and collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned,
+                spawnRadius, clear)
+            or 0
         local spawnedThisUpdate = 0
         for c = 1, candidateCount do
             if spawnedThisUpdate >= MAX_SPAWN_PER_UPDATE then break end

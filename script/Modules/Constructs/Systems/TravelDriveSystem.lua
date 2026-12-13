@@ -14,6 +14,30 @@ local TravelDriveSystem = {
     bodies = {},
 }
 
+--- Whether the ship's drive is engaged (at warp, or coasting down from
+--- it: the ship passes through things), and where the autopilot is taking
+--- it, if anywhere.
+---@param shipEntity Entity|nil
+---@return boolean engaged
+---@return Position|nil destination
+function TravelDriveSystem.warpOf(shipEntity)
+    if not shipEntity or not shipEntity:isValid() then return false, nil end
+    local drive = shipEntity:get(ConstructComponents.TravelDrive)
+    local state = drive and drive:getState()
+    if state ~= "active" and state ~= "decelerating" then return false, nil end
+    local ap = shipEntity:get(ConstructComponents.AutoPilot)
+    if not ap or not ap:isActive() then return true, nil end
+    local target = ap:getTargetEntity()
+    if target and target:isValid() then
+        local rbCmp = target:get(PhysicsComponents.RigidBody)
+        local body = rbCmp and rbCmp:getRigidBody()
+        if body then return true, body:getPos() end
+        local transform = target:get(PhysicsComponents.Transform)
+        if transform then return true, transform:getPos() end
+    end
+    return true, ap:getTargetPos()
+end
+
 --- The system's planets, moons and star, on loading a system.
 ---@param bodies { entity: Entity, kind: string }[]
 function TravelDriveSystem:setBodies(bodies)
