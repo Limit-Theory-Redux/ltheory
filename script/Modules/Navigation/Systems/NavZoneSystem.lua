@@ -6,18 +6,36 @@ local ZoneSphere        = require("Shared.Helpers.ZoneSphere")
 
 local ZONE_EVENTS = { entered = "NavZoneEntered", left = "NavZoneLeft" }
 
+-- Kept between updates and refilled in place: the zone list is rebuilt every update, so fresh tables
+-- would be garbage every frame. `zoneCount` entries of `zoneScratch` are the current ones.
+local zoneScratch, liveScratch, zoneCount = {}, {}, 0
+
+local function byZoneId(a, b) return a.zone.id < b.zone.id end
+
 ---The zones that are spheres, in id order so that events come in the same order for the same scene.
+---The tables are reused by the next call: valid until then.
 ---@return table<integer, { zone: Entity, radius: gameunit }> zones
 ---@return table<EntityId, true> live The ids of those zones
 local function sphereZones()
-    local zones, live = {}, {}
+    local previous = zoneCount
+    zoneCount = 0
     for zone in Registry:view(SpatialComponents.Zone) do
         local radius = ZoneSphere.radius(zone)
-        if radius then zones[#zones + 1] = { zone = zone, radius = radius } end
+        if radius then
+            zoneCount = zoneCount + 1
+            local entry = zoneScratch[zoneCount]
+            if entry then
+                entry.zone, entry.radius = zone, radius
+            else
+                zoneScratch[zoneCount] = { zone = zone, radius = radius }
+            end
+        end
     end
-    table.sort(zones, function(a, b) return a.zone.id < b.zone.id end)
-    for _, entry in ipairs(zones) do live[entry.zone.id] = true end
-    return zones, live
+    for i = zoneCount + 1, previous do zoneScratch[i] = nil end
+    table.sort(zoneScratch, byZoneId)
+    for id in pairs(liveScratch) do liveScratch[id] = nil end
+    for _, entry in ipairs(zoneScratch) do liveScratch[entry.zone.id] = true end
+    return zoneScratch, liveScratch
 end
 
 ---@param event string

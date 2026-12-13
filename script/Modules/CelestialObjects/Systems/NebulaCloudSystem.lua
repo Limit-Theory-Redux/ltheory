@@ -27,6 +27,12 @@ local NebulaCloudSystem = {
 
 local function lerp(range, t) return range[1] + (range[2] - range[1]) * t end
 
+--- Forgets the clouds' records, and with them the physics world they were made in. Their
+--- entities go with their scene.
+function NebulaCloudSystem:clear()
+    self.clouds = {}
+end
+
 --- Generate the clouds of every planet in the registry that has none yet (the
 --- star system's planets after SolarSystemVisualizer materialized them), each
 --- by its planet's seed.
