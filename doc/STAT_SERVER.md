@@ -103,6 +103,7 @@ the two back into a flat view after fetching. Keys:
 | `send_blocked_us` / `send_block_count` | Producer blocked pushing commands onto the channel |
 | `channel_high_water` | Peak command-queue depth this frame (buffering health) |
 | `frames_in_flight` | Current triple-buffer slot occupancy (0–3) |
+| `process_memory_bytes` / `process_virtual_bytes` | The whole process's resident memory (the working set on Windows, as Task Manager shows it) and its virtual size, read when `/stats.json` is requested (0 where the platform can't say). The dashboard graphs the resident size over the last 30 minutes and shows its growth per minute, to spot a leak outside the Lua heap |
 | `render.commands_processed` / `render.draw_calls_cumulative` / `render.state_changes_cumulative` | Cumulative totals since launch |
 | `render.commands` / `render.draw_calls` / `render.state_changes` | Per-frame values |
 | `render.draw_mesh_calls` | DrawMeshByResource calls (mesh entities) |

@@ -106,7 +106,7 @@
   .bad .value { color: var(--bad); }
   .good .value { color: var(--green); }
 
-  .graphs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .graphs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
   @media (max-width: 960px) { .graphs { grid-template-columns: 1fr; } }
   canvas.spark { width: 100%; height: 115px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; display: block; }
 
@@ -244,6 +244,7 @@
   <canvas class="spark" id="g-frame"></canvas>
   <canvas class="spark" id="g-commands"></canvas>
   <canvas class="spark" id="g-gcmem"></canvas>
+  <canvas class="spark" id="g-procmem"></canvas>
 </div>
 
 <!-- Key Metrics Cards -->
@@ -259,6 +260,7 @@
   <div class="card" id="c-shader"><div class="label">Shader Binds</div><div class="value">-</div><div class="sub">total / redundant / distinct</div></div>
   <div class="card" id="c-texbind"><div class="label">Texture Binds</div><div class="value">-</div><div class="sub">calls / skipped</div></div>
   <div class="card" id="c-uniform"><div class="label">Uniform Cache</div><div class="value">-</div><div class="sub">hits / misses</div></div>
+  <div class="card" id="c-procmem"><div class="label">Process Memory</div><div class="value">-</div><div class="sub">growth / virtual</div></div>
   <div class="card" id="c-gcmem"><div class="label">Lua GC Memory</div><div class="value">-</div><div class="sub">step / emergency</div></div>
   <div class="card" id="c-sendblock"><div class="label">Channel / Sync</div><div class="value">-</div><div class="sub">high-water / send block</div></div>
   <div class="card" id="c-mainwait"><div class="label">Main Thread Wait</div><div class="value">-</div><div class="sub">frame-end sync</div></div>
@@ -334,6 +336,9 @@
 <script>
 const POLL_MS = 500;
 const HISTORY = 240; // ~120 s at 2 Hz
+// Process memory keeps a long history, to see a leak: ~30 min at 2 Hz
+const PROC_HISTORY = 3600;
+const procMemHistory = [], procMemTimes = [];
 const frameTimes = [], commandCounts = [], gcMemHistory = [], samples = [];
 let last = null;
 let lastProfReport = null;
@@ -511,6 +516,10 @@ function drawGraphs() {
   ]);
   drawGraph($('g-commands'), commandCounts, '#d29922', 'Render commands / frame', v => Math.round(v).toLocaleString());
   drawGraph($('g-gcmem'), gcMemHistory, '#bc8cff', 'Lua GC memory (MB)', v => v.toFixed(1));
+  const minutes = procMemTimes.length > 1
+    ? (procMemTimes[procMemTimes.length - 1] - procMemTimes[0]) / 6e7 : 0;
+  drawGraph($('g-procmem'), procMemHistory, '#3fb950',
+    `Process memory (MB), last ${minutes.toFixed(1)} min`, v => v.toFixed(0));
 }
 
 // ---- Bottleneck diagnosis ----
@@ -1046,6 +1055,22 @@ async function poll() {
     $('c-sendblock').querySelector('.sub').textContent = `blocked ${fmt(s.send_blocked_us)} µs (${fmt(s.send_block_count)}x) · fif ${fmt(s.frames_in_flight)}`;
     $('c-sendblock').className = 'card ' + (s.channel_high_water >= 8000 ? 'bad' : s.channel_high_water >= 4000 ? 'warn' : 'good');
 
+    if (s.process_memory_bytes) {
+      const mb = s.process_memory_bytes / 1048576;
+      const t = s.server_time_us || Date.now() * 1000;
+      procMemHistory.push(mb); procMemTimes.push(t);
+      if (procMemHistory.length > PROC_HISTORY) { procMemHistory.shift(); procMemTimes.shift(); }
+      // Growth over the last minute (or as much as there is)
+      let i = procMemTimes.length - 1;
+      while (i > 0 && t - procMemTimes[i - 1] <= 60e6) i--;
+      const span = (t - procMemTimes[i]) / 6e7;
+      const rate = span > 0.05 ? (mb - procMemHistory[i]) / span : 0;
+      $('c-procmem').querySelector('.value').textContent = mb.toFixed(0) + ' MB';
+      $('c-procmem').querySelector('.sub').textContent =
+        `${rate >= 0 ? '+' : ''}${rate.toFixed(1)} MB/min · virtual ${(s.process_virtual_bytes / 1048576).toFixed(0)} MB`;
+      $('c-procmem').className = 'card ' + (rate > 50 ? 'bad' : rate > 5 ? 'warn' : 'good');
+    }
+
     $('c-mainwait').querySelector('.value').textContent = ((s.main_thread_wait_us || 0) / 1000).toFixed(2) + ' ms';
     $('c-mainwait').querySelector('.sub').textContent = fmt(s.main_thread_wait_us) + ' µs';
 
@@ -1155,6 +1180,7 @@ function buildExportBundle() {
     stats: last,
     profile: lastProfReport,
     memory: lastMemReport,
+    process_memory_mb: procMemHistory.map((mb, i) => ({ t_us: procMemTimes[i], mb: +mb.toFixed(1) })),
   };
 }
 
@@ -1183,6 +1209,12 @@ async function copyAISummary() {
   ];
   if (last) {
     lines.push(`- **Render Load:** commands=${last.commands}/f, draws=${last.draw_calls}/f (mesh=${last.draw_mesh_calls}, imm=${last.draw_immediate_calls}, inst=${last.draw_instanced_calls}), verts=${fmt(last.vertices_drawn)}, state=${last.state_changes}, shader_binds=${last.shader_bind_commands} (${last.shader_redundant_binds} redundant, ${last.shader_distinct_programs} distinct), uniform_misses=${last.uniform_cache_misses}, channel_hw=${last.channel_high_water}/8192`);
+  }
+  if (procMemHistory.length > 1) {
+    const n = procMemHistory.length;
+    const minutes = (procMemTimes[n - 1] - procMemTimes[0]) / 6e7;
+    const grown = procMemHistory[n - 1] - procMemHistory[0];
+    lines.push(`- **Process Memory:** ${procMemHistory[n - 1].toFixed(0)} MB, ${grown >= 0 ? '+' : ''}${grown.toFixed(0)} MB over ${minutes.toFixed(1)} min (${minutes > 0 ? (grown / minutes).toFixed(1) : '0'} MB/min)`);
   }
   if (lastProfReport && lastProfReport.values && lastProfReport.values.gcmem !== undefined) {
     const v = lastProfReport.values;

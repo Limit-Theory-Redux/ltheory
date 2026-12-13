@@ -127,6 +127,10 @@ fn gpu_to_json(g: &super::GpuTimings) -> String {
 /// Serialize a full snapshot to JSON. Render-thread fields nest under
 /// "render"; main-thread producer fields stay at the top level.
 fn snapshot_to_json(s: &StatsSnapshot) -> String {
+    // The whole process (engine, GPU driver, Lua): read when the dashboard
+    // asks, so frames pay nothing for it. Physical is the resident set (the
+    // working set on Windows); 0 where the platform can't say.
+    let memory = memory_stats::memory_stats();
     let mut json = format!(
         "{{\n\
          \x20 \"server_time_us\": {},\n\
@@ -134,13 +138,17 @@ fn snapshot_to_json(s: &StatsSnapshot) -> String {
          \x20 \"send_blocked_us\": {},\n\
          \x20 \"send_block_count\": {},\n\
          \x20 \"channel_high_water\": {},\n\
-         \x20 \"frames_in_flight\": {},\n",
+         \x20 \"frames_in_flight\": {},\n\
+         \x20 \"process_memory_bytes\": {},\n\
+         \x20 \"process_virtual_bytes\": {},\n",
         s.server_time_us,
         s.main_thread_wait_us,
         s.send_blocked_us,
         s.send_block_count,
         s.channel_high_water,
         s.frames_in_flight,
+        memory.map_or(0, |m| m.physical_mem),
+        memory.map_or(0, |m| m.virtual_mem),
     );
     // Embed the render-thread stats as a nested object, minus the trailing
     // newline so the closing brace of the outer object lines up.
