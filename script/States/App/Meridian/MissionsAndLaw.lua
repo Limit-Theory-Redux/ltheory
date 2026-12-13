@@ -173,6 +173,9 @@ function Meridian:spawnConvoy(offer, dock)
         maxShield = (base.maxShield or 0) * ec.traderHealth,
     })
     if not record then return nil end
+    -- Named for the contract while it runs; its own name again after
+    -- (ContractBoard.releaseConvoy)
+    record.plainLabel = record.label
     record.label = string.format("Convoy '%s'", offer.convoy)
     record.labelEntry.label = record.label
     -- Planned wave trigger points along the short route (2 or 3 structured waves)

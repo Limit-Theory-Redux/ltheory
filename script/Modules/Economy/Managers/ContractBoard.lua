@@ -569,10 +569,21 @@ end
 
 --- A contract over: off the list; done well, standing and merit
 --- (FactionRanks) with the issuer.
+--- An escort over (done, failed or void): its trader goes back to being an
+--- ordinary trader in the view and the overview, not one still to escort.
+---@param k table the contract
+function ContractBoard.releaseConvoy(k)
+    local r = k.kind == "escort" and k.record
+    if not r then return end
+    r.label = r.plainLabel or "Trader"
+    if r.labelEntry then r.labelEntry.label = r.label end
+end
+
 function ContractBoard:finish(contract, success, faction)
     for i, k in ipairs(self.contracts) do
         if k == contract then table.remove(self.contracts, i) break end
     end
+    ContractBoard.releaseConvoy(contract)
     if success then
         self.completed = self.completed + 1
         ShipVoice.play("contract_complete")
@@ -618,6 +629,7 @@ function ContractBoard:update(game, _dt)
                 out[#out + 1] = { text = string.format("Escort of '%s' ran out of time.", k.convoy or "?"),
                     color = { 1.0, 0.45, 0.35 } }
                 if k.record and k.record.convoy then k.record.convoy.abandoned = true end
+                ContractBoard.releaseConvoy(k)
             else
                 out[#out + 1] = { text = string.format("%s contract at %s lapsed.", KIND_NAMES[k.kind], k.issuerLabel or "?"),
                     color = { 0.75, 0.75, 0.75 } }
@@ -655,6 +667,7 @@ function ContractBoard:leaveSystem(_game)
         local k = self.contracts[i]
         if ofTheSystem(k.kind) then
             table.remove(self.contracts, i)
+            ContractBoard.releaseConvoy(k)
             out[#out + 1] = { text = k.kind == "escort"
                 and string.format("You left '%s' behind: the escort contract is void.", k.convoy or "?")
                 or string.format("You left the system: the %s on '%s' is off.", KIND_NAMES[k.kind]:lower(), k.markName or "?"),
