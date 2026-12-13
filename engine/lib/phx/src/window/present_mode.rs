@@ -21,15 +21,24 @@ impl From<internal::PresentMode> for PresentMode {
     }
 }
 
-impl From<PresentMode> for wgpu::PresentMode {
-    fn from(value: PresentMode) -> Self {
-        match value {
-            // Fifo waits for the display refresh and is supported everywhere.
-            // AutoNoVsync is Immediate where the surface supports it, else
-            // Mailbox, else Fifo: a surface may support Fifo only, and
-            // configuring an unsupported mode is an error.
-            PresentMode::Vsync => Self::Fifo,
-            PresentMode::NoVsync => Self::AutoNoVsync,
+impl PresentMode {
+    /// The wgpu mode for this one on a surface that supports `supported`.
+    ///
+    /// Vsync is Fifo: it waits for the display refresh and every surface has
+    /// it. NoVsync is Mailbox where the surface has it: frames as fast as the
+    /// GPU makes them, the newest shown at each refresh, never torn. Else
+    /// Immediate (which tears), else Fifo. Immediate first (wgpu's
+    /// AutoNoVsync) tore the picture wherever the window had the display to
+    /// itself: a focused borderless-fullscreen window on Windows flickered,
+    /// and stopped once another window had the focus and the desktop
+    /// composited it again.
+    pub fn to_wgpu(self, supported: &[wgpu::PresentMode]) -> wgpu::PresentMode {
+        match self {
+            PresentMode::Vsync => wgpu::PresentMode::Fifo,
+            PresentMode::NoVsync => [wgpu::PresentMode::Mailbox, wgpu::PresentMode::Immediate]
+                .into_iter()
+                .find(|mode| supported.contains(mode))
+                .unwrap_or(wgpu::PresentMode::Fifo),
         }
     }
 }
@@ -38,15 +47,21 @@ impl From<PresentMode> for wgpu::PresentMode {
 mod tests {
     use super::*;
 
+    use wgpu::PresentMode as W;
+
     #[test]
-    fn present_mode_maps_to_wgpu() {
+    fn vsync_is_fifo() {
+        assert_eq!(PresentMode::Vsync.to_wgpu(&[W::Fifo, W::Mailbox]), W::Fifo);
+    }
+
+    #[test]
+    fn no_vsync_prefers_mailbox_then_immediate_then_fifo() {
+        let all = [W::Fifo, W::Immediate, W::Mailbox];
+        assert_eq!(PresentMode::NoVsync.to_wgpu(&all), W::Mailbox);
         assert_eq!(
-            wgpu::PresentMode::from(PresentMode::Vsync),
-            wgpu::PresentMode::Fifo
+            PresentMode::NoVsync.to_wgpu(&[W::Fifo, W::Immediate]),
+            W::Immediate
         );
-        assert_eq!(
-            wgpu::PresentMode::from(PresentMode::NoVsync),
-            wgpu::PresentMode::AutoNoVsync
-        );
+        assert_eq!(PresentMode::NoVsync.to_wgpu(&[W::Fifo]), W::Fifo);
     }
 }

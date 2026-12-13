@@ -803,6 +803,7 @@ function Meridian:onRender(data)
     -- A build under way: the scene is half made (no player controller yet,
     -- say), so only the loading screen over it
     if self.buildTask then
+        -- (no clear: the loading screen fades in over the last frame)
         self:immediateUI(function()
             Gui:draw()
             self:drawDockFade(data:deltaTime())
@@ -817,6 +818,8 @@ function Meridian:onRender(data)
             self:updateMenuCamera(data:deltaTime())
             CelestialLightingSystem:update(self.starEntity)
             RenderCoreSystem:render(data)
+        else
+            self:clearBackbuffer()
         end
         self:immediateUI(function()
             Gui:draw()
@@ -849,6 +852,7 @@ function Meridian:onRender(data)
         -- world is drawn (the scene, its flares, the names over ships and
         -- planets, the navigation lines), so none of it shows through or
         -- pokes out over the screen; the world goes on underneath.
+        self:clearBackbuffer()
         self:immediateUI(function()
             Gui:draw()
             self:drawDockFade(data:deltaTime())

@@ -491,6 +491,18 @@ function Application:doExit()
     self:onExit()
 end
 
+--- Clear the window to black. A frame that draws no scene (a loading
+--- screen, the station screen) must, before its UI: the window's backbuffer
+--- is the engine's own texture and keeps whatever was last drawn into it,
+--- which showed through the UI's translucent panels (the title screen's star
+--- system under a station screen, after a game that started docked).
+function Application:clearBackbuffer()
+    local size = Window:size()
+    self.clearDesc = self.clearDesc or RenderPassDesc.Create('ClearBackbuffer')
+    self.clearDesc:backbuffer(math.floor(size.x), math.floor(size.y), LoadOp.Clear, 0, 0, 0, 1)
+    Renderer:beginPass(self.clearDesc):finish()
+end
+
 ---@param renderFn function render function for immediate ui
 function Application:immediateUI(renderFn)
     -- Re-open backbuffer for immediate UI

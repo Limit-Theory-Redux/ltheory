@@ -148,6 +148,8 @@ pub struct WgpuCommandExecutor {
     features: wgpu::Features,
     surface: Option<wgpu::Surface<'static>>,
     surface_config: Option<wgpu::SurfaceConfiguration>,
+    /// The present modes the surface supports (`PresentMode::to_wgpu`).
+    present_modes: Vec<wgpu::PresentMode>,
     surface_size: (u32, u32),
 
     // === Resources ===
@@ -260,6 +262,7 @@ impl WgpuCommandExecutor {
             features,
             surface: None,
             surface_config: None,
+            present_modes: Vec::new(),
             surface_size: (1, 1),
             resources: FxHashMap::default(),
             generations: FxHashMap::default(),
@@ -309,11 +312,13 @@ impl WgpuCommandExecutor {
         mut self,
         surface: wgpu::Surface<'static>,
         surface_config: wgpu::SurfaceConfiguration,
+        present_modes: Vec<wgpu::PresentMode>,
         width: u32,
         height: u32,
     ) -> Self {
         self.surface = Some(surface);
         self.surface_config = Some(surface_config);
+        self.present_modes = present_modes;
         self.surface_size = (width.max(1), height.max(1));
         self
     }

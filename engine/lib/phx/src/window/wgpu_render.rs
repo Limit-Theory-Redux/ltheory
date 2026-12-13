@@ -4,7 +4,7 @@
 //! `WgpuCommandExecutor` owns it.
 //!
 //! Present-mode mapping lives in [`crate::window::present_mode`]
-//! (`Vsync -> Fifo`, `NoVsync -> AutoNoVsync`).
+//! (`Vsync -> Fifo`, `NoVsync -> Mailbox`, else Immediate, else Fifo).
 
 use std::future::Future;
 use std::sync::Arc;
@@ -73,6 +73,8 @@ pub struct WgpuStartupBundle {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub surface_config: wgpu::SurfaceConfiguration,
+    /// The present modes the surface supports (`PresentMode::to_wgpu`).
+    pub present_modes: Vec<wgpu::PresentMode>,
 }
 
 /// The optional features the engine's executor uses when the adapter has them:
@@ -150,7 +152,7 @@ pub fn create_surface_bundle(
     if capabilities.formats.contains(&linear) {
         config.format = linear;
     }
-    config.present_mode = present_mode.into();
+    config.present_mode = present_mode.to_wgpu(&capabilities.present_modes);
     // The backbuffer can be read back (screenshots, captures) where the
     // surface allows copying from it.
     if surface
@@ -172,5 +174,6 @@ pub fn create_surface_bundle(
         device,
         queue,
         surface_config: config,
+        present_modes: capabilities.present_modes,
     })
 }

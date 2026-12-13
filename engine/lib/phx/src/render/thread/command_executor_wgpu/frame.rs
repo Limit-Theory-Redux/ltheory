@@ -208,13 +208,13 @@ impl WgpuCommandExecutor {
         let Some(config) = self.surface_config.as_mut() else {
             return;
         };
-        let present_mode: wgpu::PresentMode = mode.into();
+        let present_mode = mode.to_wgpu(&self.present_modes);
         if config.present_mode == present_mode {
             return;
         }
         config.present_mode = present_mode;
         self.reconfigure_surface();
-        tracing::info!("wgpu: present mode set to {mode:?}");
+        tracing::info!("wgpu: present mode set to {mode:?} ({present_mode:?})");
     }
 
     fn present_blit(&mut self, format: wgpu::TextureFormat) -> &PresentBlit {

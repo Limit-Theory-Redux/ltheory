@@ -100,8 +100,11 @@ calls `Renderer::start(bundle)` once. Frame end is driven by
 
 The surface lives on the render thread, so anything that reconfigures it
 goes through a `RenderCommand`: window resizes (`Resize`) and runtime vsync
-changes (`Window:setPresentMode` → `SetPresentMode`). `NoVsync` maps to
-`AutoNoVsync`, which falls back to the modes the surface supports.
+changes (`Window:setPresentMode` → `SetPresentMode`). `NoVsync` is
+Mailbox where the surface supports it (uncapped and never torn), else
+Immediate, else Fifo (`PresentMode::to_wgpu`). Immediate first tore a
+focused borderless-fullscreen window on Windows, which the desktop stops
+compositing while it has the focus.
 
 The surface holds an `Arc` of the winit window, so the window lives as long
 as the surface does, whatever the drop order. Dropping `Renderer` sends

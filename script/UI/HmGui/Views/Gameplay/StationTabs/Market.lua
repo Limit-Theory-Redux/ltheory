@@ -482,14 +482,13 @@ function StationTabs.market(station, W, H)
     local view = StationFrame.filters({ { id = "book", label = "Order book" }, { id = "history", label = "History" },
         { id = "details", label = "Details" }, { id = "mine", label = string.format("Your orders  %d", #mine) } }, st.view)
     if view then st.view = view end
+    Gui:endContainer()
+    -- On its own line: beside the tabs it ran into them on a narrow panel
     local news = MarketEvents:affecting(game().currentSystemId)
     if #news > 0 then
-        Gui:beginStackContainer()
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        txt(string.format("%d market event%s", #news, #news == 1 and "" or "s"), F.BODY_SEMI, 12, C.AMBER)
-        Gui:endContainer()
+        txt(string.format("%d market event%s in this system", #news, #news == 1 and "" or "s"),
+            F.BODY_SEMI, 12, C.AMBER)
     end
-    Gui:endContainer()
 
     local viewH = math.max(140, math.min(300, H - 530))
     Gui:beginVerticalContainer()
