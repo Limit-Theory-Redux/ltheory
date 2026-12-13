@@ -3,9 +3,12 @@ local Factions = require("Modules.NPC.Factions")
 local FactionRanks = require("Modules.NPC.FactionRanks")
 local Polities = require("Modules.NPC.Polities")
 local PlayerFaction = require("Modules.NPC.PlayerFaction")
+local PlayerArmy = require("Modules.NPC.PlayerArmy")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
+local Hulls = require("Shared.Registries.Hulls")
+local Items = require("Shared.Registries.Items")
 local PlayerFactories = S.PlayerFactories
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
@@ -15,17 +18,19 @@ local RIGHT = AlignHorizontal.Right
 local game, stationKey, notify = S.game, S.stationKey, S.notify
 
 ------------------------------------------------------------------------------
--- FACTIONS & SOVEREIGNTY
+-- FACTIONS, SOVEREIGNTY & FLEET COMMAND
 --
 -- Mode 1 ("galaxy"): Local faction gear & merit on the left; all galaxy
 --   polity standings on the right.
 -- Mode 2 ("empire"): Player-founded faction wizard (before founding) or
 --   sovereignty command (Economic Takeover, Military Siege, Fortification,
 --   and Controlled Systems ledger).
+-- Mode 3 ("army"): 4X / RTS Fleet Command — build fleets from Mercenary
+--   squadrons or commissioned crafted hulls, repair, and dispatch via Galaxy Map.
 ------------------------------------------------------------------------------
 
 local uiState = {
-    mode = "galaxy", ---@type "galaxy"|"empire"
+    mode = "galaxy", ---@type "galaxy"|"empire"|"army"
     draftName = "Vanguard Syndicate",
     draftTag = "VGD",
     draftColor = 1,
@@ -78,18 +83,25 @@ local function rankLine(width, faction, rank, size, color)
 end
 
 local function modeSwitcher()
-    if button("GALAXY FACTIONS", {
+    if button("FACTIONS", {
             height = 28, size = 12, pad = 10,
-            kind = uiState.mode ~= "empire" and "primary" or nil,
+            kind = uiState.mode == "galaxy" and "primary" or nil,
         }) then
         uiState.mode = "galaxy"
     end
-    local empireLbl = PlayerFaction.founded and ("YOUR FACTION (" .. PlayerFaction.tag .. ")") or "YOUR FACTION"
+    local empireLbl = PlayerFaction.founded and ("EMPIRE (" .. PlayerFaction.tag .. ")") or "YOUR FACTION"
     if button(empireLbl, {
             height = 28, size = 12, pad = 10,
             kind = uiState.mode == "empire" and "primary" or nil,
         }) then
         uiState.mode = "empire"
+    end
+    local armyLbl = string.format("FLEET COMMAND (%d)", #PlayerArmy.fleets)
+    if button(armyLbl, {
+            height = 28, size = 12, pad = 10,
+            kind = uiState.mode == "army" and "primary" or nil,
+        }) then
+        uiState.mode = "army"
     end
 end
 
@@ -358,12 +370,250 @@ local function renderEmpire(W, H)
     StationFrame.endPanel()
 end
 
+---@param W number
+---@param H number
+local function renderArmy(W, H)
+    local g = game()
+    local sysId = g.currentSystemId or 1
+    local galaxy = g.galaxy
+    local key = stationKey()
+    local hangar = key and PlayerFactories:hangar(key)
+    local sideW = 480
+    local mainW = W - sideW - 24
+    local fleet = PlayerArmy:selectedFleet()
+
+    -- LEFT PANEL: FLEET SELECTOR, STATUS, AND WARSHIP ROSTER
+    StationFrame.panel(mainW, H)
+    StationFrame.titleBar("FLEET COMMAND",
+        string.format("Upkeep %s/hr", StationFrame.credits(PlayerArmy:totalUpkeepPerHour())),
+        modeSwitcher)
+
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setPadding(px(20), px(14))
+    Gui:setSpacing(px(12))
+
+    -- Fleet selector tabs + New Fleet button
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(px(8))
+    for _, f in ipairs(PlayerArmy.fleets) do
+        local isSel = fleet ~= nil and f.id == fleet.id
+        if button(string.format("%s (%d)", f.name, #f.ships), {
+                height = 30, size = 11, pad = 10,
+                kind = isSel and "primary" or nil,
+            }) then
+            PlayerArmy.selectedFleetId = f.id
+            fleet = f
+        end
+    end
+    if #PlayerArmy.fleets < PlayerArmy.MAX_FLEETS then
+        if button("+ NEW FLEET", { height = 30, size = 11, pad = 10 }) then
+            local created, err = PlayerArmy:createFleet(nil, sysId)
+            if created then
+                fleet = created
+                notify("Created " .. created.name, true)
+            else
+                notify("Cannot create fleet: " .. tostring(err), false)
+            end
+        end
+    end
+    Gui:endContainer()
+
+    if not fleet then
+        StationFrame.para(mainW - 40,
+            "No fleets assembled yet. Recruit Mercenary Squadrons or Commission crafted ship hulls on the right to form your 1st Strike Fleet, then open the Galaxy Map (M) and right-click any star system to dispatch them!",
+            14, C.SUB)
+        Gui:endContainer()
+        StationFrame.endPanel()
+    else
+        local locName = galaxy and galaxy.systems[fleet.systemId] and galaxy.systems[fleet.systemId].name
+            or ("System " .. tostring(fleet.systemId))
+        local inTransit = fleet.route ~= nil and #fleet.route > 0
+        local statusTxt
+        if inTransit and fleet.route then
+            local destId = fleet.targetSystemId or fleet.route[#fleet.route]
+            local destName = galaxy and galaxy.systems[destId] and galaxy.systems[destId].name or ("System " .. tostring(destId))
+            statusTxt = string.format("IN TRANSIT -> %s (%d jump%s)  ·  %s",
+                destName, #fleet.route, #fleet.route == 1 and "" or "s", fleet.order:upper())
+        else
+            statusTxt = string.format("Stationed in %s  ·  Order: %s", locName, fleet.order:upper())
+        end
+
+        local power = PlayerArmy.fleetPower(fleet)
+        local hpPct = PlayerArmy.fleetHealthPct(fleet)
+        local upkeep = PlayerArmy.fleetUpkeep(fleet)
+
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(px(24))
+        Gui:beginVerticalContainer()
+        txt("COMBAT POWER", F.MONO, 10, C.DIM)
+        txt(tostring(power), F.HEAD, 22, C.CYAN)
+        Gui:endContainer()
+        Gui:beginVerticalContainer()
+        txt("FLEET HULL", F.MONO, 10, C.DIM)
+        txt(string.format("%d%%", hpPct), F.HEAD, 22, hpPct < 50 and C.RED or C.GREEN)
+        Gui:endContainer()
+        Gui:beginVerticalContainer()
+        txt("SHIPS", F.MONO, 10, C.DIM)
+        txt(string.format("%d / %d", #fleet.ships, PlayerArmy.MAX_SHIPS_PER_FLEET), F.HEAD, 22, C.TEXT)
+        Gui:endContainer()
+        Gui:beginVerticalContainer()
+        txt("UPKEEP", F.MONO, 10, C.DIM)
+        txt(StationFrame.credits(upkeep) .. "/hr", F.HEAD, 22, C.AMBER)
+        Gui:endContainer()
+        Gui:endContainer()
+
+        txt(statusTxt, F.MONO, 12, inTransit and C.AMBER or C.CYAN)
+        if fleet.lastReport then
+            txt("Last report: " .. fleet.lastReport, F.BODY, 13, C.SUB)
+        end
+
+        -- Fleet actions: Repair, Hold, Disband
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(px(10))
+        local repCost = PlayerArmy.repairCost(fleet)
+        if repCost > 0 then
+            local canRep = (not inTransit) and PlayerWallet.balance >= repCost
+            if button(string.format("REPAIR FLEET (%s)", StationFrame.credits(repCost)), {
+                    height = 30, size = 11, pad = 12,
+                    kind = canRep and "primary" or nil,
+                    enabled = canRep,
+                }) then
+                local ok, err = PlayerArmy:repairFleet(fleet.id)
+                notify(ok and (fleet.name .. " repaired to 100% hull.") or ("Repair failed: " .. tostring(err)), ok)
+            end
+        end
+        if fleet.order ~= "idle" and not inTransit then
+            if button("HOLD / IDLE", { height = 30, size = 11, pad = 12 }) then
+                fleet.order = "idle"
+                fleet.lastReport = "Holding position in " .. locName
+            end
+        end
+        if button("DISBAND FLEET", { height = 30, size = 11, pad = 12 }) then
+            local name = fleet.name
+            PlayerArmy:disbandFleet(fleet.id)
+            if g.syncArmyShips then g:syncArmyShips() end
+            notify(name .. " disbanded.", true)
+        end
+        Gui:endContainer()
+
+        txt("Tip: Open Galaxy Map (M) and right-click any star system to dispatch " .. fleet.name .. " (Garrison / Patrol / Raid / Invade).",
+            F.BODY, 12, C.DIM)
+        Gui:endContainer()
+
+        rule()
+        StationFrame.columns({
+            { mainW - 40 - 110 - 110 - 90, "WARSHIP" },
+            { 110, "POWER", RIGHT },
+            { 110, "HULL", RIGHT },
+            { 90, "UPKEEP", RIGHT },
+        })
+        local rH = 48
+        local vis = math.max(3, math.floor((H - 360) / (rH + 1)))
+        local first, last = StationFrame.list("armyShips", #fleet.ships, vis, rH + 1)
+        for i = first, last do
+            local s = fleet.ships[i]
+            local sPct = math.floor(100 * math.max(0, s.hp) / math.max(1, s.maxHp) + 0.5)
+            StationFrame.row(rH, false, 16, 8)
+            StationFrame.twoLine(mainW - 40 - 110 - 110 - 90, s.name,
+                s.commissioned and "Commissioned Navy" or "Mercenary Squadron",
+                s.commissioned and C.CYAN or C.TEXT, F.BODY_SEMI)
+            cell(110, tostring(s.power), F.MONO, 13, C.CYAN, RIGHT)
+            cell(110, string.format("%d%%", sPct), F.MONO, 13, sPct < 45 and C.RED or C.GREEN, RIGHT)
+            cell(90, StationFrame.credits(s.upkeep) .. "/h", F.MONO, 11, C.DIM, RIGHT)
+            StationFrame.endRow()
+        end
+        StationFrame.endList()
+        StationFrame.more(#fleet.ships, last, 16)
+        StationFrame.endPanel()
+    end
+
+    -- RIGHT PANEL: RECRUIT MERCENARIES + COMMISSION HULLS FROM STORAGE
+    StationFrame.panel(sideW, H)
+    StationFrame.titleBar("BUILD YOUR ARMY", "Mercenaries & Commissioned Hulls")
+
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setPadding(px(16), px(12))
+    Gui:setSpacing(px(8))
+    txt("RECRUIT MERCENARY SQUADRONS", F.MONO, 11, C.AMBER)
+    Gui:endContainer()
+
+    for _, cKey in ipairs(PlayerArmy.SQUADRON_ORDER) do
+        local spec = PlayerArmy.SQUADRONS[cKey]
+        local canHire = PlayerWallet.balance >= spec.cost
+        StationFrame.row(58, false, 16, 10)
+        StationFrame.twoLine(sideW - 196, spec.name,
+            string.format("Pwr %d  ·  %s/hr upkeep", spec.power, StationFrame.credits(spec.upkeep)),
+            C.TEXT, F.BODY_SEMI)
+        cell(76, StationFrame.credits(spec.cost), F.MONO, 12, canHire and C.AMBER or C.DIM, RIGHT)
+        if button("RECRUIT", { width = 88, height = 28, size = 11, kind = canHire and "primary" or nil, enabled = canHire }) then
+            local ok, err = PlayerArmy:recruitSquadron(fleet and fleet.id or nil, cKey, sysId)
+            if ok and g.syncArmyShips then g:syncArmyShips() end
+            notify(ok and (spec.name .. " joined your fleet!") or ("Cannot recruit: " .. tostring(err)), ok, ok and "trade_buy" or nil)
+        end
+        StationFrame.endRow()
+    end
+
+    rule()
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setPadding(px(16), px(12))
+    Gui:setSpacing(px(4))
+    txt("COMMISSION HULLS FROM STORAGE (LOW UPKEEP)", F.MONO, 11, C.CYAN)
+    Gui:endContainer()
+
+    local storedHulls = {}
+    if hangar then
+        for _, hull in ipairs(Hulls:getAll()) do
+            local qty = hull.itemId and hangar:count(hull.itemId) or 0
+            if qty > 0 then
+                storedHulls[#storedHulls + 1] = { hull = hull, qty = qty }
+            end
+        end
+    end
+    if #storedHulls == 0 then
+        Gui:beginHorizontalContainer()
+        Gui:setPadding(px(16), px(12))
+        StationFrame.para(sideW - 32,
+            "No spare ship hulls in storage here. Craft hulls at a Drydock or buy them on the Market to commission low-upkeep Navy warships.",
+            12, C.DIM)
+        Gui:endContainer()
+    else
+        local visH = math.max(2, math.floor((H - 390) / 56))
+        local firstH, lastH = StationFrame.list("armyHulls", #storedHulls, visH, 56)
+        for i = firstH, lastH do
+            local entry = storedHulls[i]
+            local hull = entry.hull
+            local item = hull.itemId and Items:getDefinition(hull.itemId)
+            local basePrice = (item and item.startEquilibriumPrice) or 12000
+            local crewFee = math.max(1500, math.floor(basePrice * 0.15 + 0.5))
+            local canCom = PlayerWallet.balance >= crewFee
+            StationFrame.row(54, false, 16, 10)
+            StationFrame.twoLine(sideW - 216, string.format("%s  (x%d)", hull.name, entry.qty),
+                string.format("Class %s  ·  Crew fee %s", hull.class or "S", StationFrame.credits(crewFee)),
+                C.CYAN, F.BODY_SEMI)
+            if button("COMMISSION", { width = 104, height = 28, size = 11, kind = canCom and "primary" or nil, enabled = canCom }) then
+                local ok, err = PlayerArmy:commissionHull(fleet and fleet.id or nil, hull, hangar, sysId)
+                if ok and g.syncArmyShips then g:syncArmyShips() end
+                notify(ok and (hull.name .. " commissioned into your fleet!") or ("Cannot commission: " .. tostring(err)), ok)
+            end
+            StationFrame.endRow()
+        end
+        StationFrame.endList()
+    end
+    StationFrame.endPanel()
+end
+
 ---@param _station Entity
 ---@param W number
 ---@param H number
 local function factions(_station, W, H)
     if uiState.mode == "empire" then
         renderEmpire(W, H)
+        return
+    elseif uiState.mode == "army" then
+        renderArmy(W, H)
         return
     end
 

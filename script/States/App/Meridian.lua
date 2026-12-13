@@ -1299,6 +1299,7 @@ function Meridian:onStateSim(data)
     if self.galaxy then
         Polities:update(dt, self.seed or 1)
         require("Modules.NPC.PlayerFaction"):update(self, dt)
+        require("Modules.NPC.PlayerArmy"):update(self, dt)
     end
     self:updateMining(dt)
     self:updateSalvage(dt)

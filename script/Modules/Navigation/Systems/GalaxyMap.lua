@@ -502,6 +502,49 @@ function GalaxyMap:draw(state, x, y, sx, sy)
             })
         end
     end
+    -- Live 4X/RTS PlayerArmy fleets (moving along jump lanes or stationed)
+    local PlayerArmy = require("Modules.NPC.PlayerArmy")
+    for _, fleet in ipairs(PlayerArmy.fleets) do
+        if #fleet.ships > 0 then
+            local fromSys = galaxy.systems[fleet.systemId]
+            if fromSys then
+                local isHostileOrder = (fleet.order == "invade" or fleet.order == "raid")
+                local fc = isHostileOrder and { 1.00, 0.48, 0.25 } or { 0.30, 0.92, 0.98 }
+                local fx, fy = toScreen(state, fromSys, cx, cy)
+                if fleet.route and #fleet.route > 0 then
+                    -- Draw full fleet transit route
+                    local prevX, prevY = fx, fy
+                    for _, rid in ipairs(fleet.route) do
+                        local rsys = galaxy.systems[rid]
+                        if rsys then
+                            local nx, ny = toScreen(state, rsys, cx, cy)
+                            DrawEx.Line(prevX, prevY, nx, ny, Color(fc[1], fc[2], fc[3], 0.72))
+                            prevX, prevY = nx, ny
+                        end
+                    end
+                    -- Interpolate fleet icon along current jump leg
+                    local nextSys = galaxy.systems[fleet.route[1]]
+                    if nextSys then
+                        local nx, ny = toScreen(state, nextSys, cx, cy)
+                        local t = Math.Clamp(fleet.legProgress or 0, 0, 1)
+                        fx = fx + (nx - fx) * t
+                        fy = fy + (ny - fy) * t
+                    end
+                else
+                    fx, fy = fx + 12, fy - 12
+                end
+                DrawEx.Circle(fx, fy, 5, Color(fc[1], fc[2], fc[3], 1.0))
+                DrawEx.Ring(fx, fy, 9, { r = fc[1], g = fc[2], b = fc[3], a = 0.85 }, true)
+                local tag = fleet.name .. " (" .. fleet.order:upper() .. ")"
+                MapLabels.add(labels, {
+                    text = tag, x = fx, y = fy, anchor = 10, size = 10,
+                    always = true, priority = 60,
+                    color = { fc[1], fc[2], fc[3], 1.0 },
+                })
+            end
+        end
+    end
+
     -- Where you are: the same cross as the system map, over everything
     if hereX then
         MapLabels.playerMarker(labels, hereX, hereY, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
@@ -873,7 +916,40 @@ function GalaxyMap:drawContextMenu(state)
         }
     end
 
-    local menuW = 200
+    -- 4X/RTS Fleet Dispatch orders for the active PlayerArmy fleet
+    local PlayerArmy = require("Modules.NPC.PlayerArmy")
+    local fleet = PlayerArmy:selectedFleet()
+    if fleet and #fleet.ships > 0 then
+        local orders = {
+            { key = "garrison", label = "Fleet: Garrison" },
+            { key = "patrol",   label = "Fleet: Patrol" },
+            { key = "raid",     label = "Fleet: Raid" },
+            { key = "invade",   label = "Fleet: Invade" },
+        }
+        for _, ord in ipairs(orders) do
+            entries[#entries + 1] = {
+                label = string.format("%s (%s)", ord.label, fleet.name),
+                enabled = true,
+                action = function()
+                    local ok, err = PlayerArmy:dispatch(fleet.id, id, ord.key, state.galaxy)
+                    if ok then
+                        Sfx.play("ui_confirm", 0.75)
+                        if game and game.notify then
+                            game:notify(string.format("%s dispatched to %s (%s).",
+                                fleet.name, system.name, ord.key:upper()), { 0.35, 0.90, 0.96 })
+                        end
+                        if game and game.syncArmyShips then game:syncArmyShips() end
+                    elseif game and game.notify then
+                        Sfx.play("ui_error", 0.7)
+                        game:notify("Dispatch failed: " .. tostring(err), { 1.0, 0.4, 0.3 })
+                    end
+                    state.contextMenu = nil
+                end,
+            }
+        end
+    end
+
+    local menuW = 248
     local headerH = 26
     local itemH = 26
     local pad = 6
