@@ -2,14 +2,13 @@ local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
 local Items, PlayerCargo = S.Items, S.PlayerCargo
 local MarketSystem = S.MarketSystem
 local PlayerFactories = S.PlayerFactories
-local PlayerFleet, Hulls = S.PlayerFleet, S.Hulls
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
 local grouped, clip = StationFrame.grouped, StationFrame.clip
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
-local game, stationKey = S.game, S.stationKey
+local stationKey = S.stationKey
 local numberField = S.numberField
 local sellNow, move, moveAll = S.sellNow, S.move, S.moveAll
 
@@ -48,15 +47,10 @@ function StationTabs.hangar(station, W, H)
     local leftW = math.floor((W - midW - 48) * 0.58)
     local rightW = W - midW - 48 - leftW
 
-    -- What the player's other ships and spare hulls here are
-    local parked = PlayerFleet:parkedAt(key)
-    local spareHulls = {}
-    for _, row in ipairs(store:list()) do
-        local itsHull = Hulls:forItem(row.item.id)
-        if itsHull then spareHulls[#spareHulls + 1] = { hull = itsHull, units = row.units } end
-    end
-    local shipCards = #parked + #spareHulls
-    local shipsH = shipCards > 0 and (70 + math.ceil(shipCards / 2) * 76) or 0
+    -- The player's other ships and spare hulls here
+    local shipCards = S.shipCards(key)
+    local shipRows = math.ceil(#shipCards / 2)
+    local shipsH = #shipCards > 0 and (70 + S.shipCardsHeight(shipRows)) or 0
     local listH = H - (shipsH > 0 and shipsH + 16 or 0)
 
     -- The station hangar (hulls are in the berths beside it: STORED SHIPS)
@@ -147,49 +141,7 @@ function StationTabs.hangar(station, W, H)
     if shipsH > 0 then
         StationFrame.panel(leftW, shipsH, { pad = 20, padY = 16, spacing = 12 })
         txt("STORED SHIPS", F.HEAD, 16, C.SUB)
-        local cards = {}
-        for _, other in ipairs(parked) do
-            local otherHull = PlayerFleet.hullOf(other)
-            cards[#cards + 1] = {
-                name = other.name,
-                line = string.format("%s  ·  %s", otherHull and otherHull.displayName or "?", PlayerFleet.describe(other)),
-                label = "BOARD",
-                act = function() game():flyShip(other) end,
-            }
-        end
-        for _, row in ipairs(spareHulls) do
-            cards[#cards + 1] = {
-                name = string.format("%s hull  x%d", row.hull.displayName, row.units),
-                line = "A new ship starts with nothing in it",
-                label = "FIT OUT",
-                act = function() game():commissionHull(row.hull) end,
-            }
-        end
-        local cardW = math.floor((leftW - 40 - 12) / 2)
-        for i = 1, #cards, 2 do
-            Gui:beginHorizontalContainer()
-            Gui:setSpacing(px(12))
-            for j = i, math.min(i + 1, #cards) do
-                local card = cards[j]
-                Gui:beginStackContainer()
-                Gui:setFixedSize(px(cardW), px(64))
-                Gui:setBackgroundColor(C.TILE)
-                Gui:setBorderWidth(1)
-                Gui:setBorderColor(C.RULE)
-                Gui:setPadding(px(16), 0)
-                Gui:beginVerticalContainer()
-                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                txt(clip(card.name, 30), F.HEAD_SEMI, 16, C.TEXT)
-                txt(clip(card.line, 46), F.BODY, 12, C.DIM)
-                Gui:endContainer()
-                Gui:beginStackContainer()
-                Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-                if button(card.label, { kind = "outline", height = 40, size = 14 }) then card.act() end
-                Gui:endContainer()
-                Gui:endContainer()
-            end
-            Gui:endContainer()
-        end
+        S.drawShipCards(shipCards, leftW - 40, 2)
         StationFrame.endPanel()
     end
     Gui:endContainer()

@@ -530,6 +530,13 @@ function PlayerFactories:update(station, key, dt)
                         for idx, entry in ipairs(recipe.outputs) do
                             local qty = entry.count + ((idx == 1 and bonusUnit) and 1 or 0)
                             local added = hangar:add(entry.item.id, qty)
+                            if added > 0 and hangar:isBerthed(entry.item.id) then
+                                events[#events + 1] = {
+                                    text = string.format("%s ready at the station that built it: Fitting > Hangar, FIT OUT",
+                                        entry.item.displayName),
+                                    good = true,
+                                }
+                            end
                             if added < qty then
                                 StationTradeSystem:deliver(station, entry.item.id, qty - added)
                                 events[#events + 1] = {

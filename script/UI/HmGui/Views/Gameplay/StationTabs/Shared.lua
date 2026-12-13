@@ -315,4 +315,111 @@ function Shared.ownerName(order)
     return tostring(order.owner or "-")
 end
 
+--- A card on a station's ship list (Hangar tab, Fitting's hangar card).
+---@class StationShipCard
+---@field name string
+---@field line string
+---@field label string|nil the button's label; nil for the ship being flown
+---@field act fun()|nil
+---@field current boolean|nil the ship being flown
+
+--- The player's ships at a station as cards: the one being flown (when
+--- `withActive`), the others parked here (BOARD) and the spare hulls in its
+--- berths (FIT OUT, which makes a new empty ship of one).
+---@param key string|nil the station key (nil: none)
+---@param withActive boolean|nil
+---@return StationShipCard[]
+function Shared.shipCards(key, withActive)
+    local cards = {}
+    if not key then return cards end
+    local flying = withActive and PlayerFleet:active() or nil
+    if flying then
+        local hull = PlayerFleet.hullOf(flying)
+        cards[#cards + 1] = {
+            name = flying.name,
+            line = string.format("%s  ·  %s", hull and hull.displayName or "?", PlayerFleet.describe(flying)),
+            current = true,
+        }
+    end
+    for _, other in ipairs(PlayerFleet:parkedAt(key)) do
+        local hull = PlayerFleet.hullOf(other)
+        cards[#cards + 1] = {
+            name = other.name,
+            line = string.format("%s  ·  %s", hull and hull.displayName or "?", PlayerFleet.describe(other)),
+            label = "BOARD",
+            act = function() Meridian:flyShip(other) end,
+        }
+    end
+    for _, row in ipairs(PlayerFactories:hangar(key):list()) do
+        local hull = Hulls:forItem(row.item.id)
+        if hull then
+            cards[#cards + 1] = {
+                name = string.format("%s hull  x%d", hull.displayName, row.units),
+                line = "New, empty: fit it out to fly it",
+                label = "FIT OUT",
+                act = function() Meridian:commissionHull(hull) end,
+            }
+        end
+    end
+    return cards
+end
+
+--- The height (design px) of `rows` rows of ship cards.
+---@param rows integer
+---@return integer
+function Shared.shipCardsHeight(rows)
+    return rows * 64 + math.max(0, rows - 1) * 12
+end
+
+--- Draw ship cards `perRow` to a row in `width` (design px), at most
+--- `maxRows` rows (default all). Returns how many were drawn.
+---@param cards StationShipCard[]
+---@param width number
+---@param perRow integer
+---@param maxRows integer|nil
+---@return integer drawn
+function Shared.drawShipCards(cards, width, perRow, maxRows)
+    local F = StationFrame.F
+    local txt, clip, button = StationFrame.txt, StationFrame.clip, StationFrame.button
+    local cardW = math.floor((width - (perRow - 1) * 12) / perRow)
+    -- The text has the card less its padding and button
+    local textW = math.max(80, cardW - 32 - 110)
+    local nameChars = math.floor(textW / 9)
+    local lineChars = math.floor(textW / 6)
+    local last = #cards
+    if maxRows then last = math.min(last, maxRows * perRow) end
+    Gui:beginVerticalContainer()
+    Gui:setSpacing(px(12))
+    for i = 1, last, perRow do
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(px(12))
+        for j = i, math.min(i + perRow - 1, last) do
+            local card = cards[j]
+            Gui:beginStackContainer()
+            Gui:setFixedSize(px(cardW), px(64))
+            Gui:setBackgroundColor(card.current and C.SELECT or C.TILE)
+            Gui:setBorderWidth(1)
+            Gui:setBorderColor(card.current and C.AMBER or C.RULE)
+            Gui:setPadding(px(16), 0)
+            Gui:beginVerticalContainer()
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            txt(clip(card.name, nameChars), F.HEAD_SEMI, 16, C.TEXT)
+            txt(clip(card.line, lineChars), F.BODY, 12, C.DIM)
+            Gui:endContainer()
+            Gui:beginStackContainer()
+            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+            if card.label then
+                if button(card.label, { kind = "outline", height = 40, size = 14 }) and card.act then card.act() end
+            else
+                txt("FLYING", F.BODY_SEMI, 12, C.AMBER)
+            end
+            Gui:endContainer()
+            Gui:endContainer()
+        end
+        Gui:endContainer()
+    end
+    Gui:endContainer()
+    return last
+end
+
 return Shared

@@ -288,6 +288,28 @@ function StationTabs.fitting(_station, W, H)
         Gui:endContainer()
     end
     Gui:endContainer()
+
+    -- The hangar: the player's ships here, to swap between
+    local shipCards = S.shipCards(key, true)
+    local perRow = midW >= 900 and 3 or 2
+    local spare = H - 96 - 16 - math.max(heights[1], heights[2], 0) - 16
+    local fitRows = math.floor((spare - 64 + 12) / (64 + 12))
+    local rows = math.min(math.ceil(#shipCards / perRow), fitRows)
+    if rows >= 1 then
+        StationFrame.panel(midW, 64 + S.shipCardsHeight(rows), { pad = 16, padY = 14, spacing = 10 })
+        Gui:beginStackContainer()
+        Gui:setFixedWidth(px(midW - 32))
+        txt("HANGAR", F.HEAD, 15, C.TEXT)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        txt(string.format("%d ship%s here", #shipCards, #shipCards == 1 and "" or "s"), F.MONO, 12, C.DIM)
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:endContainer()
+        local drawn = S.drawShipCards(shipCards, midW - 32, perRow, rows)
+        if drawn < #shipCards then
+            txt(string.format("+%d more on the Hangar tab", #shipCards - drawn), F.BODY, 12, C.DIM)
+        end
+        StationFrame.endPanel()
+    end
     Gui:endContainer()
 
     -- What the fit comes to, and the selected slot
