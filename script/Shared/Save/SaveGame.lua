@@ -231,6 +231,7 @@ function SaveGame.capture(game)
         schema = SaveGame.SCHEMA,
         game = {
             scenario = game.startScenarioId,
+            settings = copy(game.startSettings),
             seed = SaveGame.packSeed(game.seed),
             system = game.currentSystemId or 1,
             time = game.simTime or 0,

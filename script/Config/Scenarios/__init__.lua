@@ -1,5 +1,9 @@
--- Scenarios: how a game starts. New Game lists them (in this order) and the
--- game state (Meridian) builds and runs the one picked: a star system from
+-- Scenarios: how a game starts. New Game offers two: the Sandbox, and Custom
+-- (the sandbox with its common settings picked in the menu, Custom.lua). They
+-- are the only ones the game knows (New Game, saves, LTR_SCENARIO). The
+-- developer scenarios (testbeds and showcases) are not part of the game:
+-- their launch scripts start them (Developer.lua, tools/testbeds).
+-- The game state (Meridian) builds and runs the one picked: a star system from
 -- a ruleset, the player's ship, the stations, and whatever the scenario adds.
 -- After that it is the normal game: the player's ship and cameras, the HUD,
 -- the pause menu, the maps.
@@ -9,8 +13,8 @@
 --
 -- A scenario is a table; every field is optional except `name`:
 --
---   name         shown in the New Game list
---   description  one line under the list
+--   name         shown on New Game and the loading screen
+--   description  one line under the name
 --   ruleset      the star system (default: Rulesets.SinglePlanetWithBelt)
 --   orbits       planets and moons move along their orbits (default: false)
 --   stations     the stations near planets (default: true)
@@ -45,6 +49,11 @@
 --                { credits, hull (a hull name), weapons, modules (fitting
 --                names), homeLevel (the first system's hostility level; 0
 --                is Peaceful) }
+--   rules        how the whole game runs (Shared/GameRules), each field
+--                optional: { systemCount = { min, max } (the galaxy's size),
+--                pirateScale (x the pirate ships each system wants) }
+--   settings     the choices the scenario was made from (Custom), kept in
+--                saves so a load builds the same scenario
 --
 -- `game` is the game state. What a scenario uses of it:
 --   game.world, game.constructManager, game.seed, game.rng, game.universe,
@@ -67,11 +76,18 @@
 ---@field modules string[]|nil fitting names
 ---@field homeLevel integer|nil the home system's Config.game.hostility level
 
+--- How the whole game runs (Shared/GameRules).
+---@class ScenarioRules
+---@field systemCount { min: integer, max: integer }|nil the galaxy's size
+---@field pirateScale number|nil x the pirate ships each system wants
+
 ---@class Scenario
 ---@field id string the file name, set by this list
 ---@field name string
 ---@field description string|nil
 ---@field start ScenarioStart|nil
+---@field rules ScenarioRules|nil
+---@field settings CustomSettings|nil
 ---@field ruleset Ruleset|nil
 ---@field orbits boolean|nil
 ---@field stations boolean|nil
@@ -88,46 +104,31 @@
 ---@field controls { keys: string, action: string }[]|nil
 ---@field teardown fun(game: Meridian)|nil
 
-local ids = {
-    "Sandbox",
-    "SinglePlanetWithBelt",
-    "StandardSolarSystem",
-    "BinaryStarSystem",
-    "TrinaryStarSystem",
-    "WeaponTestbed",
-    "ExplosionShowcase",
-    "SensorTestbed",
-    "SpeedFeelTest",
-    "ShipShowcase",
-    "StationShowcase",
-    "JumpGateShowcase",
-    "MoonShowcase",
-    "PlanetShowcase",
-    "PhysicsTest",
-    "CameraTest",
-}
+local Custom = require("Config.Scenarios.Custom")
 
 ---@class Scenarios: Scenario[]
 ---@field default Scenario
----@field find fun(id: string|nil): Scenario|nil
 local Scenarios = {}
-for i, id in ipairs(ids) do
-    local scenario = require("Config.Scenarios." .. id)
-    scenario.id = id
-    Scenarios[i] = scenario
-end
+
+local sandbox = require("Config.Scenarios.Sandbox")
+sandbox.id = "Sandbox"
+Scenarios[1] = sandbox
+Scenarios[2] = Custom.build(Custom.defaults)
 
 ---The scenario New Game starts with, and the menu background's star system.
 Scenarios.default = Scenarios[1]
 
----The scenario with this id (its file name), or nil.
+---The scenario with this id (its file name), or nil. Custom is the one made
+---from `settings` (its defaults without).
 ---@param id string|nil
+---@param settings table|nil a Custom game's choices
 ---@return Scenario|nil
-function Scenarios.find(id)
+function Scenarios.find(id, settings)
+    if id == "Custom" then
+        return Custom.build(settings)
+    end
     for _, scenario in ipairs(Scenarios) do
-        if scenario.id == id then
-            return scenario
-        end
+        if scenario.id == id then return scenario end
     end
     return nil
 end

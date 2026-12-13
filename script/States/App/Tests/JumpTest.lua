@@ -1,17 +1,17 @@
 --[[
 Jump test: boots the real game (Meridian) and travels the gate network.
 
-1. Starts Single Planet With Belt and checks the galaxy and its gates.
+1. Starts a Custom game (Single Planet home) and checks the galaxy and its gates.
 2. Opens the Galaxy Map and plots a course to the farthest system (by jumps).
 3. Sets the course and jumps along it gate by gate, checking after each
    jump that the ship is in the right system, next to the gate it came
    through, and that the course carries on.
 4. Flies the ship through a gate (moved across the ring's plane, through
    its opening) and checks that this jumps too.
-5. Starts the Jump Gate Showcase.
+5. Starts a Custom game with a Small galaxy and checks its size.
 
 It takes screenshots on the way (./screenshot/): the galaxy map, each
-arrival, the showcase.
+arrival.
 
 Run it from the repository root after a build:
 
@@ -28,6 +28,13 @@ local GalaxyGenerator = require('Modules.Navigation.Managers.GalaxyGenerator')
 local GalaxyMap = require('Modules.Navigation.Systems.GalaxyMap')
 local JumpGateSystem = require('Modules.Navigation.Systems.JumpGateSystem')
 local PhysicsComponents = require('Modules.Physics.Components')
+local Custom = require('Config.Scenarios.Custom')
+local GameRules = require('Shared.GameRules')
+
+-- Custom's options (Config/Scenarios/Custom.lua)
+local SINGLE_PLANET, SMALL_GALAXY = 5, 1
+assert(Custom.systems[SINGLE_PLANET].ruleset == "SinglePlanetWithBelt")
+assert(Custom.galaxySizes[SMALL_GALAXY].name == "Small")
 local AutoPilotSystem = require('Modules.Constructs.Systems.AutoPilotSystem')
 local Screenshot = require('Render.ScreenCap')
 
@@ -100,14 +107,14 @@ end
 
 step("start", function()
     ---@async
-    local function build() Game:startGame(GAME_SEED, Scenarios.find("SinglePlanetWithBelt")) end
+    local function build() Game:startGame(GAME_SEED, Scenarios.find("Custom", { system = SINGLE_PLANET })) end
     Game:buildNow(build)
     return SETTLE_FRAMES
 end)
 
 step("galaxy", function()
     local galaxy = theGalaxy()
-    local cfg = Config.game.galaxy
+    local cfg = GameRules:galaxyConfig()
     check(#galaxy.systems >= cfg.systemCount.min and #galaxy.systems <= cfg.systemCount.max,
         "%d systems", #galaxy.systems)
     for _, system in ipairs(galaxy.systems) do
@@ -236,21 +243,23 @@ step("fly through", function()
     return 1
 end)
 
-step("showcase", function()
+step("small galaxy", function()
     Game:returnToMainMenu()
     return 3
 end)
 
-step("showcase start", function()
+step("small galaxy start", function()
     ---@async
-    local function build() Game:startGame(GAME_SEED, Scenarios.find("JumpGateShowcase")) end
+    local function build() Game:startGame(GAME_SEED, Scenarios.find("Custom", { galaxy = SMALL_GALAXY })) end
     Game:buildNow(build)
     return SETTLE_FRAMES
 end)
 
-step("showcase screenshot", function()
-    Screenshot()
-    return 2
+step("small galaxy size", function()
+    local size = Custom.galaxySizes[SMALL_GALAXY]
+    local count = #theGalaxy().systems
+    check(count >= size.min and count <= size.max, "a Small galaxy has %d systems", count)
+    return 1
 end)
 
 local current, waitFrames = 0, 0

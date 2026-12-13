@@ -3,7 +3,7 @@
 -- fighting target drones next to the player's ship in the normal game. The
 -- weapons run in the game loop (WeaponCombatSystem), like any armed ship's.
 --
--- Launch: ./bin/ltr.exe Testbeds/WeaponSystem
+-- Launch: tools/testbeds/run.sh weapons (Windows: tools\testbeds\run.ps1 weapons)
 --         (or: cargo run -- Testbeds/WeaponSystem)
 -- Camera: the orbit camera follows the capital; C switches to flying your
 --         own ship (and back round to the orbit camera).
@@ -12,7 +12,7 @@
 --         B regenerate (resets the drones too) | Escape pause menu
 local Game = require('States.App.Meridian')
 
-Game.autostartScenario = require('Config.Scenarios').find('WeaponTestbed')
+Game.autostartScenario = require('Config.Scenarios.Developer').get('WeaponTestbed')
 Game.autostartSeed = 1 -- the same scene every run (B for another)
 
 return Game

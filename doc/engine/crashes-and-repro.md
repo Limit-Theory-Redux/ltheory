@@ -42,7 +42,7 @@ hook itself.
 | Variable | |
 |---|---|
 | `LTR_AUTOSTART=1` | straight into a game, past the menu |
-| `LTR_SCENARIO=<id>` | its scenario (default: the default scenario) |
+| `LTR_SCENARIO=<id>` | its scenario, `Sandbox` or `Custom` (default: the Sandbox). A testbed's repro runs its launch state instead (`... ./meridian Testbeds/WeaponSystem`) |
 | `LTR_SEED=<decimal>` | its seed, the full 64 bits (`tonumber` would round past 2^53) |
 | `LTR_PROBE=<file.lua>` | the file returns `function(game, dt)`, run each sim frame: a test or diagnosis script's look at the game (`Engine:exit()` ends the run) |
 

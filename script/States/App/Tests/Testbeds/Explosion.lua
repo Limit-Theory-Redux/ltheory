@@ -2,7 +2,7 @@
 -- scenario (Config/Scenarios/ExplosionShowcase.lua), one volumetric
 -- explosion next to the player's ship to look at and tune.
 --
--- Launch: ./bin/ltr.exe Testbeds/Explosion
+-- Launch: tools/testbeds/run.sh explosion (Windows: tools\testbeds\run.ps1 explosion)
 --         (or: cargo run -- Testbeds/Explosion)
 -- Camera: the orbit camera circles the explosion; C switches to flying your
 --         own ship (and back round to the orbit camera).
@@ -12,7 +12,7 @@
 --         Escape pause menu
 local Game = require('States.App.Meridian')
 
-Game.autostartScenario = require('Config.Scenarios').find('ExplosionShowcase')
+Game.autostartScenario = require('Config.Scenarios.Developer').get('ExplosionShowcase')
 Game.autostartSeed = 1 -- the same scene every run (B for another)
 
 return Game

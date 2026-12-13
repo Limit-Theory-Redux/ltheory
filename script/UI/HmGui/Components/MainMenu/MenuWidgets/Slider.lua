@@ -5,8 +5,9 @@ local C = MenuStyle.color
 local makeToolTip, widget = Common.makeToolTip, Common.widget
 
 ---A slider with its label above and its value to the right of the bar. Drag
----anywhere on the bar; the value snaps to `increment`.
----@param args { x: number, y: number, label: string, min: number, max: number, increment: number|nil, get: function, set: function, format: function|nil, toolTip: string|function|nil }
+---anywhere on the bar; the value snaps to `increment`. While `enabled` says
+---no, it shows its value greyed and does not move.
+---@param args { x: number, y: number, label: string, min: number, max: number, increment: number|nil, get: function, set: function, format: function|nil, enabled: function|nil, toolTip: string|function|nil }
 ---@return MenuWidget
 local function Slider(args)
     local toolTip = makeToolTip(args.toolTip)
@@ -20,16 +21,17 @@ local function Slider(args)
     return widget(function(_self, ctx)
         local s = ctx.s
         local range = args.max - args.min
+        local enabled = not args.enabled or args.enabled()
         label:render(ctx)
 
         local barX, barY = args.x, args.y + 36
         MenuStyle.beginAt(ctx, barX, barY, BAR_W, BAR_H)
-        local hover = Gui:isMouseOver(FocusType.Mouse)
+        local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
         local pos = Gui:containerPos()
         local mouse = Input:mouse()
         if hover and mouse:isPressed(MouseControl.Left) then
             dragging = true
-        elseif not mouse:isDown(MouseControl.Left) then
+        elseif not enabled or not mouse:isDown(MouseControl.Left) then
             dragging = false
         end
         if dragging and range > 0 then
@@ -56,14 +58,14 @@ local function Slider(args)
             Gui:rect()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
             Gui:setFixedWidth(frac * (BAR_W - 4))
-            Gui:setBackgroundColor((hover or dragging) and C.fillHover or C.fill)
+            Gui:setBackgroundColor(not enabled and C.disabled or (hover or dragging) and C.fillHover or C.fill)
         end
         Gui:endContainer()
         if toolTip then toolTip:render() end
 
         -- the thumb, on top of the bar and sticking out of it
         MenuStyle.beginAt(ctx, barX + frac * BAR_W - 4.5, barY - 3, 9, BAR_H + 6)
-        Gui:setBackgroundColor(C.thumb)
+        Gui:setBackgroundColor(enabled and C.thumb or C.disabled)
         Gui:endContainer()
 
         valueLabel:render(ctx)

@@ -8,6 +8,7 @@ return function(MeridianClass, D)
     ---@class Meridian
     local Meridian = MeridianClass
     local Repro = require('Shared.Tools.Repro')
+    local GameRules = require('Shared.GameRules')
     local ShipFlightSystem = require('Modules.Constructs.Systems.ShipFlightSystem')
     local ShipVoice = D.ShipVoice
     local UIViewInGame = D.UIViewInGame
@@ -45,7 +46,7 @@ function Meridian:ensureGalaxy()
     -- A seed of its own, next to the game seed (RNG.Create mixes the
     -- seed, so neighbouring seeds give unrelated streams)
     self.galaxy = GalaxyGenerator:generate(self.seed + 1, { position = self.systemOrigin },
-        UniverseScaleConfig.universe, Config.game.galaxy)
+        UniverseScaleConfig.universe, GameRules:galaxyConfig())
     self:assignRulesets()
     for _, line in ipairs(GalaxyGenerator:describe(self.galaxy)) do
         Log.Info("Galaxy: %s", line)
@@ -475,6 +476,9 @@ function Meridian:finishJump()
         name = self.scenario.name,
         ruleset = self.scenario.ruleset,
         orbits = self.scenario.orbits,
+        start = self.scenario.start,
+        rules = self.scenario.rules,
+        settings = self.scenario.settings,
     }
     UIViewInGame:setOverlayLines(nil)
 

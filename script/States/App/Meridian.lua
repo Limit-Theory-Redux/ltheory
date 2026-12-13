@@ -119,6 +119,7 @@ local ShipVoice = require('Shared.Audio.ShipVoice')
 local InitFiles = require('Core.Util.InitFiles')
 local UserSettings = require('Shared.UserSettings')
 local Repro = require('Shared.Tools.Repro')
+local GameRules = require('Shared.GameRules')
 
 -- UI pages (HmGui): the Main_Menu page before a game, the Gameplay page in
 -- game (In_Game view with the HUD text, Paused and Controls views for the pause
@@ -530,6 +531,8 @@ function Meridian:endGame()
     end
 
     self.scenario = nil
+    self.startSettings = nil
+    GameRules:set(nil)
     self.rebuildInFrames = nil
     UIViewInGame:setPlayer(nil)
     UIViewInGame:setOverlayLines(nil)

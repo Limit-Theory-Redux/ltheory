@@ -22,12 +22,12 @@ It needs a GPU and a window, so CI does not run it.
 
 ---@class SensorSetupsTestGame : Meridian
 local Game = require('States.App.Meridian')
-local Scenarios = require('Config.Scenarios')
+local Developer = require('Config.Scenarios.Developer')
 local Setups = require('Config.Scenarios.SensorTestbedSetups')
 local SensorComponents = require('Modules.Sensors.Components')
 local SensorModel = require('Modules.Sensors.SensorModel')
 
-Game.autostartScenario = Scenarios.find('SensorTestbed')
+Game.autostartScenario = Developer.get('SensorTestbed')
 Game.autostartSeed = 1
 
 local SETTLE_FRAMES = 3      -- after a change, before reading

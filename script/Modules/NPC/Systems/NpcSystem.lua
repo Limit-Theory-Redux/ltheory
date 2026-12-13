@@ -1,4 +1,5 @@
 local PhysicsComponents = require("Modules.Physics.Components")
+local GameRules = require("Shared.GameRules")
 local CoreComponents = require("Modules.Core.Components")
 local Actions = require("Modules.NPC.Actions")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -1032,13 +1033,13 @@ function NpcSystem:populate(level, seed)
     self.level = level
     self.replenish = Config.game.npc.replenishInterval
     local totalWanted = 0
-    for _, role in ipairs(ROLES) do totalWanted = totalWanted + (level.npcs[role] or 0) end
+    for _, role in ipairs(ROLES) do totalWanted = totalWanted + GameRules:npcCount(role, level.npcs[role] or 0) end
     local spawned = 0
     local ls = package.loaded["UI.LoadingScreen"]
     self.populating = true
     self:prebuildHulls()
     for _, role in ipairs(ROLES) do
-        for _ = 1, level.npcs[role] or 0 do
+        for _ = 1, GameRules:npcCount(role, level.npcs[role] or 0) do
             local spot = self:startingSpot(role)
             if spot then self:spawnWithEscorts(role, spot) end
             spawned = spawned + 1
@@ -1091,7 +1092,7 @@ function NpcSystem:replenishOne()
     for _, role in ipairs({ "pirate", "pirateScout", "pirateMerchant", "pirateMiner", "blockadeRunner", "trader", "miner", "security" }) do
         local building = needsParts and Attrition:open(role) or 0
         local eventBonus = (MarketEvents and MarketEvents.liveRoleBonus) and MarketEvents:liveRoleBonus(role) or 0
-        local desired = (level.npcs[role] or 0) + eventBonus
+        local desired = GameRules:npcCount(role, level.npcs[role] or 0) + eventBonus
         desiredOf[role] = desired
         local have = self:count(role) + building
         local spawnAs = role

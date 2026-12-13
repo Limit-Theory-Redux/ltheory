@@ -5,11 +5,11 @@
 -- menu; after that it is the normal game (C cycles the cameras, Escape opens
 -- the pause menu, Back to Main Menu leads to the menu).
 --
--- Run: ./bin/ltr.exe MoonTest
+-- Run: tools/testbeds/run.sh moon (Windows: tools\testbeds\run.ps1 moon)
 
 local Game = require('States.App.Meridian')
 
-Game.autostartScenario = require('Config.Scenarios').find('MoonShowcase')
+Game.autostartScenario = require('Config.Scenarios.Developer').get('MoonShowcase')
 Game.autostartSeed = 1 -- the same scene every run (B for another)
 
 return Game

@@ -138,8 +138,14 @@ fn push_tail(line: &str) {
 /// The command that starts the same game again, from the facts.
 fn repro_command(facts: &BTreeMap<String, String>) -> Option<String> {
     let seed = facts.get("seed")?;
-    let mut cmd = format!("LTR_AUTOSTART=1 LTR_SEED={seed}");
-    if let Some(scenario) = facts.get("scenario") {
+    // A launch state (a testbed: its scenario is not one the game knows)
+    // starts its own scenario; the game's own are picked by LTR_SCENARIO.
+    let app = facts.get("app");
+    let mut cmd = match app {
+        Some(_) => format!("LTR_SEED={seed}"),
+        None => format!("LTR_AUTOSTART=1 LTR_SEED={seed}"),
+    };
+    if let (None, Some(scenario)) = (app, facts.get("scenario")) {
         cmd.push_str(&format!(" LTR_SCENARIO={scenario}"));
     }
     // The binary this run is, as started from the working directory
@@ -153,6 +159,9 @@ fn repro_command(facts: &BTreeMap<String, String>) -> Option<String> {
         _ => "./meridian".to_string(),
     };
     cmd.push_str(&format!(" {program}"));
+    if let Some(app) = app {
+        cmd.push_str(&format!(" {app}"));
+    }
     Some(cmd)
 }
 
@@ -317,5 +326,17 @@ mod tests {
         let cmd = repro_command(&f).expect("a command");
         assert!(cmd.contains("LTR_SEED=9115519868236009547"));
         assert!(cmd.contains("LTR_SCENARIO=sandbox"));
+    }
+
+    #[test]
+    fn repro_of_a_launch_state_runs_it() {
+        let mut f = BTreeMap::new();
+        f.insert("seed".to_string(), "1".to_string());
+        f.insert("scenario".to_string(), "WeaponTestbed".to_string());
+        f.insert("app".to_string(), "Testbeds/WeaponSystem".to_string());
+        let cmd = repro_command(&f).expect("a command");
+        assert!(!cmd.contains("LTR_SCENARIO"));
+        assert!(!cmd.contains("LTR_AUTOSTART"));
+        assert!(cmd.ends_with(" Testbeds/WeaponSystem"));
     }
 }

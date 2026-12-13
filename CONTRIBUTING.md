@@ -154,16 +154,25 @@ To launch the default script ('Meridian'), you can run the launcher directly fro
 
 To launch a specific script, add its name to the end:
 
-- Windows: `./bin/ltr.exe <script name without extension>` (i.e. `./bin/ltr.exe PhysicsTest`)
-- macOS/Linux: `./bin/ltr <script name without extension>` (i.e. `./bin/ltr PhysicsTest`)
+- Windows: `./bin/ltr.exe <script name without extension>` (i.e. `./bin/ltr.exe MenuSmokeTest`)
+- macOS/Linux: `./bin/ltr <script name without extension>` (i.e. `./bin/ltr MenuSmokeTest`)
 
 All top-level scripts are in the `script/States/App` directory.
 
 ### Scenarios
 
-New Game's Scenario list picks how a game starts: a star system (Single Planet With Belt, Standard Solar System, Binary, Trinary) or a test setup (the Weapon Testbed, the Ship, Station, Moon and Planet showcases, the Physics Test and the Camera Test). A scenario is a file in `script/Config/Scenarios` (the list and what a scenario can do are in its `__init__.lua`); the game builds it and runs it as a normal game, so the HUD, the cameras (C), the pause menu and the maps work in all of them.
+New Game offers two: the **Sandbox**, and **Custom** (the sandbox with its common settings picked in the menu: home system, galaxy size, pirate activity, home danger, starting ship and credits). They are the game's only scenarios (`script/Config/Scenarios`; the list and what a scenario can do are in its `__init__.lua`).
 
-To start straight into one, skipping the menu: `LTR_AUTOSTART=1 LTR_SCENARIO=<file name> ./bin/ltr.exe` (Windows) or `./bin/ltr` (macOS/Linux). The former test states (`Testbeds/WeaponSystem`, `PlanetTest`, `MoonTest`, `ShipTest`, `StationTest`, `PhysicsTest`, `CameraTest`, `SolarSystemPlayable`) are now shortcuts into their scenario: `./bin/ltr.exe PlanetTest` still works.
+To start straight into one, skipping the menu: `LTR_AUTOSTART=1 LTR_SCENARIO=Sandbox ./bin/ltr.exe` (Windows) or `./bin/ltr` (macOS/Linux).
+
+### Testbeds
+
+The developer scenarios (the Weapon Testbed, the Explosion Showcase, the Sensor Testbed, the Planet and Moon showcases) are not part of the game: New Game, saves and `LTR_SCENARIO` do not know them. Their launch script starts them:
+
+- macOS/Linux: `tools/testbeds/run.sh <testbed>`
+- Windows: `tools\testbeds\run.ps1 <testbed>`
+
+where `<testbed>` is `weapons`, `explosion`, `sensors`, `planet` or `moon` (no argument lists them). Each runs its launch state in `script/States/App/Tests` with the first binary it finds (`bin/`, then `target/release-fast`, `release`, `debug`; `MERIDIAN_BIN` overrides it). `LTR_SEED=<seed>` in front picks another seed; options after the testbed go to the engine (e.g. `--headless`).
 
 ### Menu smoke test
 

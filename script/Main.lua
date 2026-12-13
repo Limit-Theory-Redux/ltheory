@@ -123,6 +123,9 @@ function InitSystem()
         -- io.write(Inspect(_G))
         -- io.close(logG)
 
+        -- A launch state (a testbed, a test) is what a crash report's repro starts again
+        if app ~= 'Meridian' then require('Shared.Tools.Repro').fact("app", app) end
+
         -- check for / and replace with . to allow for subdirectory calls (e.g. ECS/UniverseCreationTest)
         if app:find("/") then app = app:gsub("/", ".") end
 

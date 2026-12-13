@@ -7,11 +7,11 @@
 -- menu; after that it is the normal game (C cycles the cameras, Escape opens
 -- the pause menu, Back to Main Menu leads to the menu).
 --
--- Run: ./bin/ltr.exe PlanetTest
+-- Run: tools/testbeds/run.sh planet (Windows: tools\testbeds\run.ps1 planet)
 
 local Game = require('States.App.Meridian')
 
-Game.autostartScenario = require('Config.Scenarios').find('PlanetShowcase')
+Game.autostartScenario = require('Config.Scenarios.Developer').get('PlanetShowcase')
 Game.autostartSeed = 27 -- the same planet every run, one without a ring (B for another)
 
 return Game

@@ -46,7 +46,8 @@ python tools/render_validation/run_all.py wgpu              # supervisors + capt
 The committed `baseline/` was recorded with the former OpenGL backend on
 Windows, except PlanetTest, PlanetTestRing, MoonTest, SolarSystemPlayable and
 WeaponSystem: those states became shortcuts into scenarios of the game (the
-Planet Showcase, Moon Showcase, Standard Solar System and Weapon Testbed, with
+Planet Showcase, Moon Showcase, a Custom game with the Standard home system
+and the Weapon Testbed, with
 the player's ship, the HUD and the game's lighting), and their baselines were
 recorded again with wgpu on Windows (RTX 3070) when they did. Benchmark keeps
 its own planet scene (`Tests/PlanetScene.lua`, the former PlanetTest), so its

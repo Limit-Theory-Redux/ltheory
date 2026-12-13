@@ -21,20 +21,13 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 --- The game enables it for every game (Meridian:setupScenario) and
 --- disables it when the game ends (destroyScene). Which cues run and how
 --- strong comes from Settings > Graphics > Speed Effects (GameState.render,
---- see SETTING_KEYS), read every frame; the Speed Feel Test scenario puts a
---- test override on top (`beginTest` / `endTest`) that its numpad keys
---- switch, so trying things never changes the player's settings. It writes
+--- see SETTING_KEYS), read every frame. It writes
 --- only to the camera manager (field of view offset, shake) and to
 --- RenderCoreSystem.motionFx, and puts everything back on `disable()`.
 ---@class SpeedFeelSystem
----@field cueNames string[]
 ---@field settingsCues table
 local SpeedFeelSystem = Class("SpeedFeelSystem", function(self)
-    self.cueNames = { "fov", "shake", "radialBlur", "aberration", "vignette", "travelDrive", "dust" }
-    self.test = nil        -- the Speed Feel Test's override: { cues = { name = bool }, intensity }
     self.settingsCues = {} -- reused: the cues as Settings has them this frame
-    self.dustWidth = 1.0   -- scales the dust's streak width (the scenario's keys)
-    self.exitStyle = nil   -- leaving travel mode: "expand" / "collapse" (nil: the config's)
     self.game = nil
     self.subscription = nil
     self:resetState()
@@ -48,7 +41,7 @@ function SpeedFeelSystem:resetState()
     self.lastDriveState = "idle"
     self.exitT = nil       -- seconds since the travel drive dropped out (its exit effect), nil when none
     self.exitOverlay = 0   -- the overlay's strength when it dropped out
-    -- What drives the cues, for the scenario's text
+    -- What drives the cues this frame (see Config.render.speedFeel)
     self.drive = { speed = 0, maxSpeed = 1, flight = 0, boost = 0, boosting = 0, charge = 0,
         travel = 0, well = 0, state = "idle", multiplier = 1 }
 end
@@ -82,86 +75,23 @@ local SETTING_KEYS = {
     travelDrive = "speedTravelDrive", dust = "speedDust",
 }
 
----Start trying cues without touching the settings: every cue on, strength
----1, until `endTest` (the Speed Feel Test scenario).
-function SpeedFeelSystem:beginTest()
-    local cues = {}
-    for _, name in ipairs(self.cueNames) do cues[name] = true end
-    self.test = { cues = cues, intensity = 1.0 }
-    self.exitStyle = nil
-    self.dustWidth = 1.0
-end
-
----Back to the settings.
-function SpeedFeelSystem:endTest()
-    self.test = nil
-    self.exitStyle = nil
-    self.dustWidth = 1.0
-end
-
----Switch a cue for the test (starts one if none is running).
----@param name string one of `cueNames`
----@param on boolean
-function SpeedFeelSystem:setCue(name, on)
-    assert(SETTING_KEYS[name], "SpeedFeelSystem: no cue " .. tostring(name))
-    if not self.test then self:beginTest() end
-    self.test.cues[name] = on
-end
-
----@param name string
----@return boolean on in the test, or else in the settings
-function SpeedFeelSystem:isCueOn(name)
-    if self.test then return self.test.cues[name] == true end
-    return GameState.render[SETTING_KEYS[name]] == true
-end
-
----@param intensity number scales every cue for the test (1 = as configured)
-function SpeedFeelSystem:setIntensity(intensity)
-    if not self.test then self:beginTest() end
-    self.test.intensity = math.max(0, intensity)
-end
-
----@return number the test's strength, or else the settings'
+---@return number every cue's strength (1 = as configured), from Settings
 function SpeedFeelSystem:getIntensity()
-    if self.test then return self.test.intensity end
     return GameState.render.speedIntensity or 1.0
 end
 
 ---@private
 ---@return table<string, boolean> the cues on this frame
 function SpeedFeelSystem:currentCues()
-    if self.test then return self.test.cues end
     local cues = self.settingsCues
     for name, key in pairs(SETTING_KEYS) do cues[name] = GameState.render[key] == true end
     return cues
 end
 
----@param scale number the dust's streak width, x the configured
-function SpeedFeelSystem:setDustWidth(scale)
-    self.dustWidth = math.max(0.1, scale)
-end
-
----@return number
-function SpeedFeelSystem:getDustWidth()
-    return self.dustWidth
-end
-
----@param style string|nil leaving travel mode: "expand" (the ring and bubble
----grow and fade, a blink as it drops) or "collapse" (they shrink to a point,
----then a blink); nil = Config.render.speedFeel.travelExit.style
-function SpeedFeelSystem:setExitStyle(style)
-    self.exitStyle = style
-end
-
----@return string
+---@return string leaving travel mode: "expand" (the ring and bubble grow and
+---fade, a blink as it drops) or "collapse" (they shrink to a point, then a blink)
 function SpeedFeelSystem:getExitStyle()
-    return self.exitStyle or Config.render.speedFeel.travelExit.style
-end
-
----What drives the cues this frame (see Config.render.speedFeel).
----@return table { speed, maxSpeed, flight, boost, boosting, charge, travel, state, multiplier }
-function SpeedFeelSystem:getDrive()
-    return self.drive
+    return Config.render.speedFeel.travelExit.style
 end
 
 ---@private
@@ -504,7 +434,7 @@ function SpeedFeelSystem:updateDust(dc, d, travel, v, headU, headV, srcU, srcV, 
     if speed > 1e-9 then dirX, dirY, dirZ = v.x / speed, v.y / speed, v.z / speed end
     local rel = speed / d.maxSpeed
     local brightness = self:getIntensity() * (1 + (tc.brightness - 1) * travel)
-    local widthScale = (1 + (tc.width - 1) * travel) * self.dustWidth
+    local widthScale = (1 + (tc.width - 1) * travel)
 
     for i, layer in ipairs(self.dust.layers) do
         local lc = dc.layers[i]

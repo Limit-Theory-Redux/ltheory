@@ -8,6 +8,7 @@ return function(MeridianClass, D)
     ---@class Meridian
     local Meridian = MeridianClass
     local Repro = require('Shared.Tools.Repro')
+    local GameRules = require('Shared.GameRules')
     local MusicDirector = D.MusicDirector
     local UIRouter = D.UIRouter
     local UIPageGameplay = D.UIPageGameplay
@@ -105,7 +106,8 @@ function Meridian:loadGame(slot)
     self.pendingLoad = {
         state = state,
         seed = SaveGame.unpackSeed(state.game.seed),
-        scenario = Scenarios.find(state.game and state.game.scenario) or Scenarios.default,
+        scenario = Scenarios.find(state.game and state.game.scenario, state.game and state.game.settings)
+            or Scenarios.default,
         slot = slot,
         fromBackup = fromBackup,
         frames = REBUILD_DELAY_FRAMES,
@@ -265,6 +267,8 @@ function Meridian:startGame(seed, scenario, load)
     -- The scenario the game began as: a jump replaces self.scenario with a
     -- plain description, and a save has to name the scenario it came from
     self.startScenarioId = self.scenario.id
+    self.startSettings = self.scenario.settings
+    GameRules:set(self.scenario.rules)
     -- Bodies stay at their generated positions unless the scenario has
     -- orbits (see onStateSim)
     self.staticStarSystem = not self.scenario.orbits
