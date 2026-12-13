@@ -504,6 +504,9 @@ function ResourceZones:scoopCycle(game, zone, units)
     local take = math.min(units or 2, math.floor(zone.remaining), room)
     if take < 1 then return false end
     PlayerCargo:add(def.id, take)
+    local survey = require("Modules.Exploration.Managers.SystemSurveyLog")
+    local sysId = game and game.currentSystemId or 1
+    survey:recordResource(sysId, def.id, "gas", take, game)
     zone.remaining = math.max(0, zone.remaining - take)
     if spent(zone) then self:beginFade(zone, game) end
 
@@ -513,6 +516,7 @@ function ResourceZones:scoopCycle(game, zone, units)
         local sec = itemByName(zone.secondaryItem)
         if sec and hold:getRoomFor(sec.id) >= 1 then
             PlayerCargo:add(sec.id, 1)
+            survey:recordResource(sysId, sec.id, "gas", 1, game)
             extraMsg = string.format(", +1 %s", sec.displayName)
         end
     end
@@ -541,6 +545,9 @@ function ResourceZones:collectCycle(game, zone, units, intensity)
     local take = math.min(scaled, math.floor(zone.remaining), room)
     if take < 1 then return false end
     PlayerCargo:add(def.id, take)
+    local survey = require("Modules.Exploration.Managers.SystemSurveyLog")
+    local sysId = game and game.currentSystemId or 1
+    survey:recordResource(sysId, def.id, "solar", take, game)
     zone.remaining = math.max(0, zone.remaining - take)
     if spent(zone) then self:beginFade(zone, game) end
 
@@ -549,6 +556,7 @@ function ResourceZones:collectCycle(game, zone, units, intensity)
         local sec = itemByName(zone.secondaryItem)
         if sec and hold:getRoomFor(sec.id) >= 1 then
             PlayerCargo:add(sec.id, 1)
+            survey:recordResource(sysId, sec.id, "solar", 1, game)
             extraMsg = string.format(", +1 %s", sec.displayName)
         end
     end

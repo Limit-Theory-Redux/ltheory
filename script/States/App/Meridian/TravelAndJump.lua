@@ -589,6 +589,7 @@ function Meridian:finishJump()
     self.jumpFade = nil -- the loading screen fades out over the arrival
     self.systemBanner = SYSTEM_BANNER_TIME
     self:resetShipVoiceState(false)
+    require("Modules.Exploration.Managers.SystemSurveyLog"):recordSystemVisit(self)
     if jump.arrival then
         self:dockFromSave(jump.arrival)
     else

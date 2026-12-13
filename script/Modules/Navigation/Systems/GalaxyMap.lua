@@ -6,12 +6,17 @@ local MapFrame = require("UI.MapFrame")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 local Polities = require("Modules.NPC.Polities")
+local Factions = require("Modules.NPC.Factions")
+local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
+local ItemTiers = require("Shared.Definitions.ItemTiers")
+local Sfx = require("Shared.Audio.Sfx")
 
 --- Galaxy Map: the galaxy's star systems from above (universe X/Z) and the
 --- jump-gate links between them. Each system sits in a disc of its owner's
 --- colour (a realm's or a pirate clan's, Modules/NPC/Polities.lua), the
---- links inside one territory in that colour too. Click a system to plot the shortest route
---- to it; the game sets course along it (see Meridian).
+--- links inside one territory in that colour too. Click or hover a system to
+--- inspect its factions, stations, and logged resources; right-click for
+--- navigation actions (Set Destination, Jump Drive, Clear Course).
 ---@class GalaxyMap
 local GalaxyMap = {}
 
@@ -26,28 +31,36 @@ local COLORS = {
     current    = { 0.3, 1.0, 0.4 },
     route      = { 1.0, 0.8, 0.3 },
     selected   = { r = 1.0, g = 0.3, b = 0.3, a = 1.0 },
+    hovered    = { r = 0.25, g = 0.82, b = 0.75, a = 0.92 },
 }
 
 ---@return table state
 function GalaxyMap:create()
     return {
-        enabled    = false,
-        galaxy     = nil,   ---@type Galaxy|nil
-        currentId  = 1,
-        visited    = {},    ---@type table<integer, boolean>
-        selectedId = nil,   ---@type integer|nil
-        route      = nil,   ---@type integer[]|nil route to the selection (systems after the current one)
-        course     = nil,   ---@type integer[]|nil the route the ship is following
-        centerX    = 0,
-        centerZ    = 0,
-        panX       = 0,
-        panY       = 0,
-        zoom       = 1,
-        zoomTarget = 1,
-        zoomSpeed  = 0.15,
-        dragging   = false,
-        lastMouseX = 0,
-        lastMouseY = 0,
+        enabled     = false,
+        galaxy      = nil,   ---@type Galaxy|nil
+        currentId   = 1,
+        visited     = {},    ---@type table<integer, boolean>
+        selectedId  = nil,   ---@type integer|nil
+        hoveredId   = nil,   ---@type integer|nil
+        route       = nil,   ---@type integer[]|nil route to the selection (systems after the current one)
+        course      = nil,   ---@type integer[]|nil the route the ship is following
+        contextMenu = nil,   ---@type table|nil { systemId, x, y }
+        menuItems   = nil,   ---@type table[]|nil hit rects from drawContextMenu
+        destBtnRect = nil,   ---@type table|nil hit rect for SET DESTINATION button on info card
+        centerX     = 0,
+        centerZ     = 0,
+        panX        = 0,
+        panY        = 0,
+        zoom        = 1,
+        zoomTarget  = 1,
+        zoomSpeed   = 0.15,
+        dragging    = false,
+        rDownX      = nil,
+        rDownY      = nil,
+        rDragged    = false,
+        lastMouseX  = 0,
+        lastMouseY  = 0,
     }
 end
 
@@ -62,7 +75,13 @@ function GalaxyMap:open(state, galaxy, currentId, course)
     state.visited[currentId] = true
     state.course = course
     state.selectedId = nil
+    state.hoveredId = nil
     state.route = nil
+    state.contextMenu = nil
+    state.menuItems = nil
+    state.destBtnRect = nil
+    state.rDownX, state.rDownY, state.rDragged = nil, nil, false
+    if Meridian then SystemSurveyLog:recordSystemVisit(Meridian) end
 
     local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
     for _, system in ipairs(galaxy.systems) do
@@ -84,6 +103,7 @@ end
 function GalaxyMap:reset(state)
     state.visited = {}
     state.course = nil
+    state.contextMenu = nil
 end
 
 ---@param state table
@@ -100,6 +120,34 @@ end
 --- A system's hostility level (Config.game.hostility.levels), or nil.
 local function hostilityOf(system)
     return system.hostility and Config.game.hostility.levels[system.hostility] or nil
+end
+
+local function pickSystem(state, mx, my)
+    local cx, cy = Window:width() / 2, Window:height() / 2
+    local best, bestDist = nil, PICK_RADIUS
+    for _, system in ipairs(state.galaxy.systems) do
+        local sx, sy = toScreen(state, system, cx, cy)
+        local d = math.sqrt((sx - mx) ^ 2 + (sy - my) ^ 2)
+        if d < bestDist then best, bestDist = system, d end
+    end
+    return best
+end
+
+local function inRect(mx, my, r)
+    return r and mx >= r.x and mx <= r.x + r.w and my >= r.y and my <= r.y + r.h
+end
+
+local function setDestination(state, route)
+    if not route or #route == 0 then return end
+    local game = Meridian
+    if not game then return end
+    Sfx.play("ui_confirm", 0.75)
+    game:setCourse(route)
+    state.course = route
+    state.contextMenu = nil
+    game.mapMode = 0
+    state.enabled = false
+    game.mapClosedFrame = true
 end
 
 ---@param state table
@@ -125,8 +173,18 @@ function GalaxyMap:updateInput(state, dt)
         state.zoom = state.zoomTarget
     end
 
-    local mp = Input:mouse():position()
+    local mouse = Input:mouse()
+    local mp = mouse:position()
+
+    -- Track right-click vs right-drag pan
+    if mouse:isPressed(MouseControl.Right) then
+        state.rDownX, state.rDownY, state.rDragged = mp.x, mp.y, false
+    end
     if MapActions.Pan:isDown() or MapActions.Drag:isDown() then
+        if state.rDownX and ((mp.x - state.rDownX) ^ 2 + (mp.y - state.rDownY) ^ 2) > 36 then
+            state.rDragged = true
+            state.contextMenu = nil
+        end
         if state.dragging then
             state.panX = state.panX + (mp.x - state.lastMouseX) / state.zoom
             state.panY = state.panY + (mp.y - state.lastMouseY) / state.zoom
@@ -137,16 +195,50 @@ function GalaxyMap:updateInput(state, dt)
     end
     state.lastMouseX, state.lastMouseY = mp.x, mp.y
 
-    if MapActions.Select:isPressed() then
-        local cx, cy = Window:width() / 2, Window:height() / 2
-        local best, bestDist = nil, PICK_RADIUS
-        for _, system in ipairs(state.galaxy.systems) do
-            local sx, sy = toScreen(state, system, cx, cy)
-            local d = math.sqrt((sx - mp.x) ^ 2 + (sy - mp.y) ^ 2)
-            if d < bestDist then best, bestDist = system, d end
+    -- Quick right-click (not a pan drag): open system context menu
+    if mouse:isReleased(MouseControl.Right) then
+        if not state.rDragged then
+            local best = pickSystem(state, mp.x, mp.y)
+            if best then
+                Sfx.play("ui_click", 0.65)
+                state.selectedId = best.id
+                state.route = GalaxyGenerator:route(state.galaxy, state.currentId, best.id)
+                state.contextMenu = { systemId = best.id, x = mp.x, y = mp.y }
+            else
+                state.contextMenu = nil
+            end
         end
+        state.rDownX, state.rDownY, state.rDragged = nil, nil, false
+    end
+
+    -- Hover preview (suppressed while dragging or over an open context menu)
+    if state.contextMenu or state.dragging then
+        state.hoveredId = nil
+    else
+        local hov = pickSystem(state, mp.x, mp.y)
+        state.hoveredId = hov and hov.id or nil
+    end
+
+    -- Left-click: handle context menu items first, then info-card Set Destination button, then system pick
+    if MapActions.Select:isPressed() then
+        if state.contextMenu and state.menuItems then
+            for _, mi in ipairs(state.menuItems) do
+                if mi.enabled and inRect(mp.x, mp.y, mi) then
+                    mi.action()
+                    return
+                end
+            end
+            state.contextMenu = nil
+            return
+        end
+        if state.destBtnRect and inRect(mp.x, mp.y, state.destBtnRect) then
+            setDestination(state, state.destBtnRect.route)
+            return
+        end
+        local best = pickSystem(state, mp.x, mp.y)
         state.selectedId = best and best.id or nil
         state.route = best and GalaxyGenerator:route(state.galaxy, state.currentId, best.id) or nil
+        if best then Sfx.play("ui_click", 0.6) end
     end
 end
 
@@ -251,6 +343,8 @@ function GalaxyMap:draw(state, x, y, sx, sy)
             end
             if system.id == state.selectedId then
                 DrawEx.Ring(px, py, size + 9, COLORS.selected, true)
+            elseif system.id == state.hoveredId then
+                DrawEx.Ring(px, py, size + 9, COLORS.hovered, true)
             end
             -- A bounty contract's target is here: a ring in its difficulty's colour
             local hunted = bountyIn[system.id]
@@ -265,10 +359,10 @@ function GalaxyMap:draw(state, x, y, sx, sy)
                 DrawEx.Ring(px, py, size + 19, { r = kc[1], g = kc[2], b = kc[3], a = 0.8 }, false)
             end
             local label = system.name
-                        MapLabels.add(labels, {
+            MapLabels.add(labels, {
                 text = label, x = px, y = py, anchor = size / 2 + 2, size = 11,
-                -- The selection and where you are always; then the route
-                always = system.id == state.selectedId or system.id == state.currentId,
+                -- The selection, hover, and where you are always; then the route
+                always = system.id == state.selectedId or system.id == state.hoveredId or system.id == state.currentId,
                 priority = onRoute[system.id] and 50 or (state.visited[system.id] and 20 or 10),
                 color = { c[1], c[2], c[3], 0.95 },
             })
@@ -282,6 +376,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
 
     self:drawLegend(x + 44, y + MapFrame.barHeight + 40, state)
     self:drawInfo(state, x + sx, y + MapFrame.barHeight + 40)
+    self:drawContextMenu(state)
 end
 
 local TEXT = { 0.89, 0.91, 0.93 }
@@ -332,20 +427,62 @@ function GalaxyMap:drawLegend(x, y, state)
     end
 end
 
---- The selected system (or the course), against the right edge.
+local ARCHETYPE_LABEL = {
+    tradeHub = "Trade Hub",
+    refinery = "Refinery",
+    shipyard = "Shipyard",
+    outpost  = "Outpost",
+    hideout  = "Hideout",
+}
+
+local KIND_LABEL = {
+    ore     = "Ore",
+    gas     = "Gas",
+    solar   = "Solar",
+    salvage = "Salvage",
+}
+
+--- The highlighted, selected, or course-destination system card against the right edge.
 ---@param state table
 ---@param right number the map's right edge
 ---@param y number
 function GalaxyMap:drawInfo(state, right, y)
+    state.destBtnRect = nil
     local galaxy = state.galaxy
-    local id = state.selectedId or (state.course and state.course[#state.course])
+    local previewing = state.hoveredId ~= nil and state.hoveredId ~= state.selectedId
+    local id = state.hoveredId or state.selectedId or (state.course and state.course[#state.course])
     if not id then return end
 
     local system = galaxy.systems[id]
-    local route = state.selectedId and state.route or state.course
-    local x, w = MapFrame.sidePanel(right, y - 24, 420)
+    if not system then return end
+    local route
+    if previewing then
+        route = id ~= state.currentId and GalaxyGenerator:route(galaxy, state.currentId, id) or nil
+    elseif state.selectedId then
+        route = state.route
+    else
+        route = state.course
+    end
+
+    local survey = SystemSurveyLog:get(id)
+    local isVisited = state.visited[id] or (survey and survey.visited) or (id == state.currentId)
+    local stations = SystemSurveyLog:stationsIn(id)
+    local resources = SystemSurveyLog:resourcesIn(id)
+    local obsFactions = SystemSurveyLog:factionsIn(id)
+
+    -- Dynamic card height so stations and logged resources fit cleanly
+    local estH = 290
+        + math.max(1, math.min(5, #stations)) * 20 + 30
+        + math.max(1, math.min(8, #resources)) * 20 + 36
+        + (#obsFactions > 0 and 22 or 0)
+        + ((route and id ~= state.currentId) and 48 or 0)
+    local maxH = math.max(360, Window:height() - y - 24)
+    local x, w = MapFrame.sidePanel(right, y - 24, math.min(maxH, estH))
     local ty = y
-    text('RobotoMedium', state.selectedId and "SELECTED" or "COURSE", 10, x, ty, w, 14, TEAL)
+
+    local kicker = previewing and "SYSTEM" or (state.selectedId and "SELECTED" or "COURSE")
+    text('RobotoMedium', kicker, 10, x, ty, w, 14, TEAL)
+    text('FiraMono', isVisited and "VISITED" or "UNCHARTED", 10, x, ty, w, 14, isVisited and TEAL or DIM, 1)
     ty = ty + 20
     text('RobotoMedium', system.name, 24, x, ty, w, 32, TEXT)
     ty = ty + 34
@@ -359,16 +496,25 @@ function GalaxyMap:drawInfo(state, right, y)
     local held, heldColor = Polities:describe(id)
     if held then
         text('Roboto', held, 12, x, ty, w, 18, heldColor or DIM)
-        ty = ty + 22
+        ty = ty + 20
     end
-    ty = ty + 6
+    if #obsFactions > 0 then
+        local fnames = {}
+        for _, fid in ipairs(obsFactions) do
+            fnames[#fnames + 1] = Factions.name(fid)
+        end
+        text('Roboto', "Factions: " .. table.concat(fnames, ", "), 11, x, ty, w, 18, SUB)
+        ty = ty + 20
+    end
+
+    ty = ty + 4
     DrawEx.SimpleRect(x, ty, w, 1, Color(1, 1, 1, 0.08))
-    ty = ty + 12
+    ty = ty + 10
 
     local function row(label, value, color)
-        text('Roboto', label, 13, x, ty, w, 22, SUB)
-        text('FiraMono', value, 13, x, ty, w, 22, color or TEXT, 1)
-        ty = ty + 26
+        text('Roboto', label, 12, x, ty, w, 20, SUB)
+        text('FiraMono', value, 12, x, ty, w, 20, color or TEXT, 1)
+        ty = ty + 22
     end
     local function note(s, color)
         text('Roboto', s, 12, x, ty, w, 18, color or DIM)
@@ -377,9 +523,9 @@ function GalaxyMap:drawInfo(state, right, y)
 
     local here = galaxy.systems[state.currentId]
     if id == state.currentId then
-        note("You are here")
+        note("You are here", TEAL)
     elseif not route then
-        note("No route")
+        note("No gate route")
     else
         local dx, dy, dz = system.position.x - here.position.x, system.position.y - here.position.y,
             system.position.z - here.position.z
@@ -401,16 +547,162 @@ function GalaxyMap:drawInfo(state, right, y)
     if game and game.jumpDriveLine then driveText, driveColor = game:jumpDriveLine(id) end
     if driveText then note(driveText, driveColor) end
 
-    if route and id ~= state.currentId then
-        ty = ty + 8
-        if state.selectedId then
-            DrawEx.SimpleBorder(1, x, ty, 20, 18, Color(1, 1, 1, 0.16))
-            text('FiraMono', "N", 11, x, ty, 20, 18, DIM, 0.5)
-            text('Roboto', "set course", 12, x + 28, ty, 120, 18, DIM)
-        else
-            text('Roboto', "Course set", 12, x, ty, w, 18, TEAL)
+    -- Stations section
+    ty = ty + 6
+    DrawEx.SimpleRect(x, ty, w, 1, Color(1, 1, 1, 0.08))
+    ty = ty + 10
+    text('RobotoMedium', "STATIONS", 10, x, ty, w, 14, DIM)
+    ty = ty + 18
+    if not isVisited and #stations == 0 then
+        note("Uncharted — visit system to scan")
+    elseif #stations == 0 then
+        note("No stations recorded")
+    else
+        local shown = math.min(5, #stations)
+        for i = 1, shown do
+            local st = stations[i]
+            local tag = st.archetype and ARCHETYPE_LABEL[st.archetype] or (st.hideout and "Hideout" or "Station")
+            text('Roboto', st.name or "Station", 12, x, ty, w - 76, 18, TEXT)
+            text('FiraMono', tag, 10, x, ty, w, 18, DIM, 1)
+            ty = ty + 20
+        end
+        if #stations > shown then
+            note(string.format("+%d more stations", #stations - shown))
         end
     end
+
+    -- Logged Resources section
+    ty = ty + 6
+    DrawEx.SimpleRect(x, ty, w, 1, Color(1, 1, 1, 0.08))
+    ty = ty + 10
+    text('RobotoMedium', "LOGGED RESOURCES", 10, x, ty, w, 14, DIM)
+    ty = ty + 18
+    if #resources == 0 then
+        note(isVisited and "No resources logged yet" or "Uncharted — harvest to log")
+    else
+        local shown = math.min(8, #resources)
+        for i = 1, shown do
+            local r = resources[i]
+            local col = ItemTiers.colorOf(r.item)
+            local rgb = col and { col.r, col.g, col.b } or TEXT
+            local tag = KIND_LABEL[r.kind] or r.kind
+            local rightTxt = r.count > 0 and string.format("%s · %d", tag, r.count) or tag
+            text('RobotoMedium', r.item.displayName, 12, x, ty, w - 80, 18, rgb)
+            text('FiraMono', rightTxt, 10, x, ty, w, 18, SUB, 1)
+            ty = ty + 20
+        end
+        if #resources > shown then
+            note(string.format("+%d more resources", #resources - shown))
+        end
+    end
+
+    -- Clickable Set Destination button + hint
+    if route and id ~= state.currentId then
+        ty = ty + 10
+        local mp = Input:mouse():position()
+        local btn = { x = x, y = ty, w = w, h = 28, route = route, id = id }
+        local hover = inRect(mp.x, mp.y, btn)
+        DrawEx.SimpleRect(btn.x, btn.y, btn.w, btn.h,
+            Color(0.25, 0.82, 0.75, hover and 0.34 or 0.20))
+        DrawEx.SimpleBorder(1, btn.x, btn.y, btn.w, btn.h,
+            Color(0.25, 0.82, 0.75, hover and 1.0 or 0.85))
+        text('RobotoMedium', "SET DESTINATION  (N)", 12, btn.x, btn.y, btn.w, btn.h, TEXT, 0.5)
+        state.destBtnRect = btn
+    end
+end
+
+--- Right-click context menu on a star system.
+---@param state table
+function GalaxyMap:drawContextMenu(state)
+    state.menuItems = nil
+    local menu = state.contextMenu
+    if not menu or not state.galaxy then return end
+    local system = state.galaxy.systems[menu.systemId]
+    if not system then
+        state.contextMenu = nil
+        return
+    end
+
+    local id = menu.systemId
+    local route = id ~= state.currentId and GalaxyGenerator:route(state.galaxy, state.currentId, id) or nil
+    local game = Meridian
+    local canJump = false
+    if game and game.canDriveJump then
+        local ok = game:canDriveJump(id)
+        canJump = ok == true
+    end
+
+    local entries = {}
+    entries[#entries + 1] = {
+        label = id == state.currentId and "Set Destination (here)" or (route and "Set Destination" or "Set Destination (no route)"),
+        enabled = route ~= nil and #route > 0,
+        action = function() setDestination(state, route) end,
+    }
+    if canJump then
+        entries[#entries + 1] = {
+            label = "Jump Drive Here",
+            enabled = true,
+            action = function()
+                Sfx.play("ui_confirm", 0.75)
+                state.contextMenu = nil
+                game:engageJumpDrive(id)
+            end,
+        }
+    end
+    entries[#entries + 1] = {
+        label = "Inspect System",
+        enabled = true,
+        action = function()
+            Sfx.play("ui_click", 0.65)
+            state.selectedId = id
+            state.route = route
+            state.contextMenu = nil
+        end,
+    }
+    if game and game.course and #game.course > 0 then
+        entries[#entries + 1] = {
+            label = "Clear Course",
+            enabled = true,
+            action = function()
+                Sfx.play("ui_click", 0.65)
+                game:setCourse({})
+                state.course = nil
+                state.contextMenu = nil
+            end,
+        }
+    end
+
+    local menuW = 200
+    local headerH = 26
+    local itemH = 26
+    local pad = 6
+    local menuH = pad * 2 + headerH + 6 + #entries * itemH
+    local winW, winH = Window:width(), Window:height()
+    local mx = math.max(8, math.min(winW - menuW - 8, menu.x + 4))
+    local my = math.max(8, math.min(winH - menuH - 8, menu.y + 4))
+
+    DrawEx.SimpleRect(mx, my, menuW, menuH, Color(0.025, 0.045, 0.080, 0.96))
+    DrawEx.SimpleBorder(1, mx, my, menuW, menuH, Color(0.38, 0.56, 0.74, 0.45))
+
+    local cy = my + pad
+    text('RobotoMedium', system.name, 13, mx + 10, cy, menuW - 20, headerH, TEAL)
+    cy = cy + headerH
+    DrawEx.SimpleRect(mx + 8, cy + 2, menuW - 16, 1, Color(1, 1, 1, 0.10))
+    cy = cy + 6
+
+    local mp = Input:mouse():position()
+    local hitList = {}
+    for _, e in ipairs(entries) do
+        local r = { x = mx + 4, y = cy, w = menuW - 8, h = itemH, enabled = e.enabled, action = e.action }
+        local hover = e.enabled and inRect(mp.x, mp.y, r)
+        if hover then
+            DrawEx.SimpleRect(r.x, r.y, r.w, r.h, Color(0.25, 0.82, 0.75, 0.24))
+        end
+        text('RobotoMedium', e.label, 12, r.x + 8, r.y, r.w - 16, r.h, e.enabled and TEXT or DIM)
+        hitList[#hitList + 1] = r
+        cy = cy + itemH
+    end
+    state.menuItems = hitList
 end
 
 return GalaxyMap

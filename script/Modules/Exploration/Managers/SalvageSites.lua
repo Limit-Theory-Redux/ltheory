@@ -704,6 +704,10 @@ function SalvageSites:grantDrops(game, pos, drops, bpc, prefix)
         local take = math.min(d.units, room)
         if take > 0 then
             PlayerCargo:add(d.id, take)
+            if game then
+                require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(
+                    game.currentSystemId or 1, d.id, "salvage", take, game)
+            end
             gotItems[#gotItems + 1] = { id = d.id, units = take, name = d.name }
             gotNames[#gotNames + 1] = take > 1 and string.format("%s x%d", d.name, take) or d.name
         end

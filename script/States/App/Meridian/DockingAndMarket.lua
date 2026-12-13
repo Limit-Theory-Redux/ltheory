@@ -295,6 +295,7 @@ end
 --- What the player knows of this system's books, written down so the markets
 --- of nearby systems can be read from the station screen later.
 function Meridian:recordMarketIntel()
+    require("Modules.Exploration.Managers.SystemSurveyLog"):recordSystemVisit(self)
     local places = self.npcs and self.npcs.places
     for _, dock in ipairs(places and places.docks or {}) do
         if dock.key and dock.entity:isValid() then

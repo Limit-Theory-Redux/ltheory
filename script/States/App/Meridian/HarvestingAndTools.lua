@@ -231,6 +231,8 @@ function Meridian:updateMining(dt)
     if got > 0 then
         -- A unit in the hold is the rock identified, whatever the scanner said
         if not self:knowsRock(info) then self:markSurveyed(info) end
+        require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(
+            self.currentSystemId or 1, info.rock.itemId, "ore", got, self)
         require("Modules.Progression.ProfessionTracks"):addXp("prospector", got * 2, self)
         self:notify(string.format("+%d %s  ·  hold %s", got, info.rock.item, PlayerCargo:describeLoad()),
             { 0.5, 1.0, 0.7 })
