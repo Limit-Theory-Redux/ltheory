@@ -46,11 +46,23 @@ local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 ---@field entity Entity|nil while streamed in
 ---@field body RigidBody|nil while streamed in
 ---@field inWorld boolean
+---@field site table|nil parent salvage site (or transient ship wreck site)
+---@field vx number|nil drift velocity x
+---@field vy number|nil drift velocity y
+---@field vz number|nil drift velocity z
+---@field spinBoost number|nil extra angular speed from collisions
+---@field hitCooldown number|nil seconds until next collision damage
+---@field age number|nil seconds alive (transient combat wrecks)
+---@field lifetime number|nil max seconds before vanishing (transient combat wrecks)
 
 ---@class SalvageSites
 local SalvageSites = {
     ---@type table[] sites in the current star system
     sites = {},
+    ---@type SalvageHulk[] transient combat ship wrecks in the current system
+    shipWrecks = {},
+    ---@type integer
+    wreckSeq = 0,
     ---@type table<string, table> persisted per-site state keyed by "sysId:siteId"
     persisted = {},
     ---@type integer|nil
@@ -322,6 +334,12 @@ function SalvageSites:clear(game)
             site.anchorBody = nil
         end
     end
+    for _, h in ipairs(self.shipWrecks or {}) do
+        removeLabel(game, h.entity)
+        destroyEntity(self, h.entity, h.body, h.inWorld)
+        h.entity, h.body, h.inWorld = nil, nil, false
+    end
+    self.shipWrecks = {}
     self.sites = {}
     self.world = nil
 end
@@ -442,6 +460,7 @@ function SalvageSites:enterSystem(game)
 end
 
 function SalvageSites:syncPersisted(site)
+    if not site or site.transient then return end
     local hulkCharges = {}
     for i, h in ipairs(site.hulks) do hulkCharges[i] = h.charges end
     local openedCaches = {}
@@ -715,6 +734,7 @@ function SalvageSites:checkCleared(site, game)
         if not c.opened then return false end
     end
     site.cleared = true
+    if site.transient then return true end
     self:syncPersisted(site)
     -- Gone from the HUD, the overview and the map
     if site.anchorEntity then removeLabel(game, site.anchorEntity) end
@@ -723,6 +743,133 @@ function SalvageSites:checkCleared(site, game)
         ShipVoice.play("salvage_cleared")
     end
     return true
+end
+
+--- Spawn a transient salvageable ship wreck where an NPC ship was destroyed.
+--- Requires a salvage tool (Tractor Beam Mk I / Mk II) to strip.
+---@param game table
+---@param pos table { x, y, z }
+---@param record table destroyed NPC record
+---@param rng table|nil
+---@return SalvageHulk|nil
+function SalvageSites:spawnShipWreck(game, pos, record, rng)
+    if not game or not pos then return nil end
+    self.world = self.world or game.physics
+    self.wreckSeq = (self.wreckSeq or 0) + 1
+
+    -- Cap active transient wrecks per system so large skirmishes don't pile up
+    local MAX_SHIP_WRECKS = 12
+    while #(self.shipWrecks or {}) >= MAX_SHIP_WRECKS do
+        local old = table.remove(self.shipWrecks, 1)
+        if old then
+            removeLabel(game, old.entity)
+            if game.releaseTarget and old.entity then game:releaseTarget(old.entity, true) end
+            destroyEntity(self, old.entity, old.body, old.inWorld)
+            old.entity, old.body, old.inWorld = nil, nil, false
+        end
+    end
+
+    local sizeClass = "medium"
+    if record and record.entity and record.entity.get then
+        local targetable = record.entity:get(require("Modules.Constructs.Components").Targetable)
+        if targetable and targetable.getSizeClass then
+            sizeClass = targetable:getSizeClass() or sizeClass
+        end
+    end
+
+    local function rand01()
+        return rng and rng:getUniform() or math.random()
+    end
+    local function randInt(lo, hi)
+        return rng and rng:getInt(lo, hi) or math.random(lo, hi)
+    end
+
+    local scale = 0.036
+    local charges = randInt(2, 3)
+    local tier = 2
+    if sizeClass == "small" then
+        scale = 0.028
+        charges = randInt(1, 2)
+        tier = 1
+    elseif sizeClass == "large" then
+        scale = 0.055
+        charges = randInt(3, 4)
+        tier = 3
+    elseif sizeClass == "capital" then
+        scale = 0.075
+        charges = randInt(3, 5)
+        tier = 3
+    end
+    if record and record.bountyTier then
+        tier = math.max(tier, math.min(3, record.bountyTier + 1))
+        charges = math.max(charges, 2 + math.min(2, record.bountyTier))
+    end
+
+    local shipLabel = (record and (record.label or record.role)) or "Ship"
+    local seed = (self.currentSystemId or 1) * 10007 + self.wreckSeq * 313 + math.floor((game.simTime or 0) * 10)
+    local meshes = buildHulkMesh("wreck", seed)
+    local wreckPos = { x = pos.x, y = pos.y, z = pos.z }
+    local entity, body = createStaticEntity(
+        "SalvageHulk",
+        seed,
+        wreckPos,
+        scale,
+        meshes,
+        nil, nil, nil,
+        true
+    )
+    local inWorld = false
+    if self.world and body then
+        pcall(function() self.world:addRigidBody(body) end)
+        inWorld = true
+    end
+
+    local site = {
+        transient = true,
+        archetype = "wreck",
+        archetypeLabel = shipLabel,
+        tier = tier,
+        name = shipLabel .. " Wreck",
+        hulks = {},
+        caches = {},
+    }
+
+    local driftSpeed = 0.012 + rand01() * 0.018
+    local theta = rand01() * math.pi * 2
+    local phi = (rand01() * 2 - 1) * 0.5
+    local hulk = {
+        index = self.wreckSeq,
+        seed = seed,
+        offset = { x = 0, y = 0, z = 0 },
+        pos = wreckPos,
+        scale = scale,
+        maxCharges = charges,
+        charges = charges,
+        tumbleAxis = {
+            x = rand01() * 2 - 1,
+            y = rand01() * 2 - 1,
+            z = rand01() * 2 - 1,
+        },
+        tumbleSpeed = 0.08 + rand01() * 0.14,
+        tumbleAngle = rand01() * math.pi * 2,
+        vx = math.cos(theta) * math.cos(phi) * driftSpeed,
+        vy = math.sin(phi) * driftSpeed,
+        vz = math.sin(theta) * math.cos(phi) * driftSpeed,
+        age = 0,
+        lifetime = 600,
+        entity = entity,
+        body = body,
+        inWorld = inWorld,
+        site = site,
+    }
+    site.hulks[1] = hulk
+
+    addLabel(game, entity, string.format("%s Wreck (%d)", shipLabel, charges),
+        { 0.30, 0.92, 0.85 }, "salvage_hulk")
+
+    self.shipWrecks = self.shipWrecks or {}
+    self.shipWrecks[#self.shipWrecks + 1] = hulk
+    return hulk
 end
 
 --- Execute one Tractor Beam Mk I cycle on a hulk.
@@ -754,9 +901,11 @@ function SalvageSites:salvageCycle(game, hulk, units)
     self:checkCleared(site, game)
 
     -- Notify ContractBoard if a salvage contract targets this site
-    local ContractBoard = require("Modules.Economy.Managers.ContractBoard")
-    if ContractBoard.onSalvageProgress then
-        ContractBoard:onSalvageProgress(game, site, take)
+    if not site.transient then
+        local ContractBoard = require("Modules.Economy.Managers.ContractBoard")
+        if ContractBoard.onSalvageProgress then
+            ContractBoard:onSalvageProgress(game, site, take)
+        end
     end
     return true
 end
@@ -784,6 +933,8 @@ function SalvageSites:openCache(cache, game)
 end
 
 --- Find the hulk record for a targeted entity.
+---@param entity Entity|nil
+---@return SalvageHulk|nil
 function SalvageSites:hulkInfoFor(entity)
     if not entity then return nil end
     for _, site in ipairs(self.sites) do
@@ -793,6 +944,11 @@ function SalvageSites:hulkInfoFor(entity)
                     return h
                 end
             end
+        end
+    end
+    for _, h in ipairs(self.shipWrecks or {}) do
+        if h.entity and h.entity.id == entity.id then
+            return h
         end
     end
     return nil
@@ -806,6 +962,9 @@ function SalvageSites:hulkInReach(shipPos, hulk, extraScale)
 end
 
 --- Nearest salvageable hulk within reach.
+---@param shipPos table|nil
+---@param extraScale number|nil
+---@return SalvageHulk|nil
 function SalvageSites:nearestHulk(shipPos, extraScale)
     if not shipPos then return nil end
     local best, bestD = nil, math.huge
@@ -821,6 +980,14 @@ function SalvageSites:nearestHulk(shipPos, extraScale)
             end
         end
     end
+    for _, h in ipairs(self.shipWrecks or {}) do
+        if h.charges > 0 and h.entity and h.entity:isValid() and self:hulkInReach(shipPos, h, extraScale) then
+            local d = distance3(shipPos, h.pos)
+            if d < bestD then
+                best, bestD = h, d
+            end
+        end
+    end
     return best
 end
 
@@ -828,7 +995,7 @@ end
 --- cargo cache scanning, and slow derelict tumble.
 function SalvageSites:update(game, dt)
     self:updateVanishing(dt or 0)
-    if not game or not game:isTravelGame() or #self.sites == 0 then return end
+    if not game or not game:isTravelGame() or (#self.sites == 0 and #(self.shipWrecks or {}) == 0) then return end
     local shipPos = game:shipPosition()
     if not shipPos then return end
 
@@ -847,83 +1014,104 @@ function SalvageSites:update(game, dt)
     local drag = math.exp(-0.55 * math.max(dt, 0))
     local spinDrag = math.exp(-0.40 * math.max(dt, 0))
 
-    for _, site in ipairs(self.sites) do
-        if site.streamed then
-            for _, h in ipairs(site.hulks) do
-                if h.body and h.charges > 0 then
-                    -- Integrate pushed drift & spin decay
-                    local vx, vy, vz = h.vx or 0, h.vy or 0, h.vz or 0
-                    if vx * vx + vy * vy + vz * vz > 1e-10 then
-                        h.pos.x = h.pos.x + vx * dt
-                        h.pos.y = h.pos.y + vy * dt
-                        h.pos.z = h.pos.z + vz * dt
-                        h.vx, h.vy, h.vz = vx * drag, vy * drag, vz * drag
-                        h.body:setPos(Position(h.pos.x, h.pos.y, h.pos.z))
-                    end
-                    if h.hitCooldown and h.hitCooldown > 0 then
-                        h.hitCooldown = math.max(0, h.hitCooldown - dt)
-                    end
-                    local spinBoost = h.spinBoost or 0
-                    if spinBoost > 1e-4 then
-                        h.spinBoost = spinBoost * spinDrag
-                    else
-                        h.spinBoost = 0
-                    end
+    local function updateHulkBody(h)
+        if not (h.body and h.charges > 0) then return end
+        -- Integrate pushed drift & spin decay
+        local vx, vy, vz = h.vx or 0, h.vy or 0, h.vz or 0
+        if vx * vx + vy * vy + vz * vz > 1e-10 then
+            h.pos.x = h.pos.x + vx * dt
+            h.pos.y = h.pos.y + vy * dt
+            h.pos.z = h.pos.z + vz * dt
+            h.vx, h.vy, h.vz = vx * drag, vy * drag, vz * drag
+            h.body:setPos(Position(h.pos.x, h.pos.y, h.pos.z))
+        end
+        if h.hitCooldown and h.hitCooldown > 0 then
+            h.hitCooldown = math.max(0, h.hitCooldown - dt)
+        end
+        local spinBoost = h.spinBoost or 0
+        if spinBoost > 1e-4 then
+            h.spinBoost = spinBoost * spinDrag
+        else
+            h.spinBoost = 0
+        end
 
-                    -- Check ship-hulk contact (player ship)
-                    if shipRb and not game.docked and not game.jump then
-                        local hulkRadius = (h.scale or 0.04) * 1.15
-                        local dx = h.pos.x - shipPos.x
-                        local dy = h.pos.y - shipPos.y
-                        local dz = h.pos.z - shipPos.z
-                        local distSq = dx * dx + dy * dy + dz * dz
-                        local minDist = shipRadius + hulkRadius
-                        if distSq < minDist * minDist and distSq > 1e-10 then
-                            local dist = math.sqrt(distSq)
-                            local nx, ny, nz = dx / dist, dy / dist, dz / dist
-                            local overlap = minDist - dist
-                            -- Push hulk clear of ship hull
-                            h.pos.x = h.pos.x + nx * overlap
-                            h.pos.y = h.pos.y + ny * overlap
-                            h.pos.z = h.pos.z + nz * overlap
-                            h.body:setPos(Position(h.pos.x, h.pos.y, h.pos.z))
+        -- Check ship-hulk contact (player ship)
+        if shipRb and not game.docked and not game.jump then
+            local hulkRadius = (h.scale or 0.04) * 1.15
+            local dx = h.pos.x - shipPos.x
+            local dy = h.pos.y - shipPos.y
+            local dz = h.pos.z - shipPos.z
+            local distSq = dx * dx + dy * dy + dz * dz
+            local minDist = shipRadius + hulkRadius
+            if distSq < minDist * minDist and distSq > 1e-10 then
+                local dist = math.sqrt(distSq)
+                local nx, ny, nz = dx / dist, dy / dist, dz / dist
+                local overlap = minDist - dist
+                -- Push hulk clear of ship hull
+                h.pos.x = h.pos.x + nx * overlap
+                h.pos.y = h.pos.y + ny * overlap
+                h.pos.z = h.pos.z + nz * overlap
+                h.body:setPos(Position(h.pos.x, h.pos.y, h.pos.z))
 
-                            -- Relative closing speed along impact normal
-                            local relVx = shipVel.x - (h.vx or 0)
-                            local relVy = shipVel.y - (h.vy or 0)
-                            local relVz = shipVel.z - (h.vz or 0)
-                            local closing = relVx * nx + relVy * ny + relVz * nz
-                            if closing > 0 then
-                                local push = math.max(closing * 1.25, 0.025)
-                                h.vx = (h.vx or 0) + nx * push
-                                h.vy = (h.vy or 0) + ny * push
-                                h.vz = (h.vz or 0) + nz * push
-                                h.spinBoost = math.min(2.8, (h.spinBoost or 0) + closing * 4.0 + 0.35)
-                                if (h.hitCooldown or 0) <= 0 and closing > 0.04 then
-                                    h.hitCooldown = 0.45
-                                    local speedMps = closing * 1000.0
-                                    local radiusM = hulkRadius * 1000.0
-                                    local dmg = DebrisImpact.damage(DEBRIS_IMPACT_CFG, radiusM, speedMps)
-                                    local contactPos = Position(
-                                        shipPos.x + nx * shipRadius,
-                                        shipPos.y + ny * shipRadius,
-                                        shipPos.z + nz * shipRadius)
-                                    DebrisImpact.strike(shipEntity, dmg, contactPos, DEBRIS_SPARK)
-                                end
-                            end
-                        end
-                    end
-
-                    -- Tumble rotation
-                    h.tumbleAngle = h.tumbleAngle + (h.tumbleSpeed + (h.spinBoost or 0)) * dt
-                    local ax, ay, az = h.tumbleAxis.x, h.tumbleAxis.y, h.tumbleAxis.z
-                    local l = math.sqrt(ax * ax + ay * ay + az * az)
-                    if l > 1e-5 then
-                        local q = Quat.FromAxisAngle(Vec3f(ax / l, ay / l, az / l), h.tumbleAngle)
-                        h.body:setRot(q)
+                -- Relative closing speed along impact normal
+                local relVx = shipVel.x - (h.vx or 0)
+                local relVy = shipVel.y - (h.vy or 0)
+                local relVz = shipVel.z - (h.vz or 0)
+                local closing = relVx * nx + relVy * ny + relVz * nz
+                if closing > 0 then
+                    local push = math.max(closing * 1.25, 0.025)
+                    h.vx = (h.vx or 0) + nx * push
+                    h.vy = (h.vy or 0) + ny * push
+                    h.vz = (h.vz or 0) + nz * push
+                    h.spinBoost = math.min(2.8, (h.spinBoost or 0) + closing * 4.0 + 0.35)
+                    if (h.hitCooldown or 0) <= 0 and closing > 0.04 then
+                        h.hitCooldown = 0.45
+                        local speedMps = closing * 1000.0
+                        local radiusM = hulkRadius * 1000.0
+                        local dmg = DebrisImpact.damage(DEBRIS_IMPACT_CFG, radiusM, speedMps)
+                        local contactPos = Position(
+                            shipPos.x + nx * shipRadius,
+                            shipPos.y + ny * shipRadius,
+                            shipPos.z + nz * shipRadius)
+                        DebrisImpact.strike(shipEntity, dmg, contactPos, DEBRIS_SPARK)
                     end
                 end
             end
+        end
+
+        -- Tumble rotation
+        h.tumbleAngle = h.tumbleAngle + (h.tumbleSpeed + (h.spinBoost or 0)) * dt
+        local ax, ay, az = h.tumbleAxis.x, h.tumbleAxis.y, h.tumbleAxis.z
+        local l = math.sqrt(ax * ax + ay * ay + az * az)
+        if l > 1e-5 then
+            local q = Quat.FromAxisAngle(Vec3f(ax / l, ay / l, az / l), h.tumbleAngle)
+            h.body:setRot(q)
+        end
+    end
+
+    for _, site in ipairs(self.sites) do
+        if site.streamed then
+            for _, h in ipairs(site.hulks) do
+                updateHulkBody(h)
+            end
+        end
+    end
+
+    -- Transient combat ship wrecks: drift, tumble, and expire after lifetime
+    local wrecks = self.shipWrecks or {}
+    for i = #wrecks, 1, -1 do
+        local h = wrecks[i]
+        h.age = (h.age or 0) + dt
+        if h.charges <= 0 or not (h.entity and h.entity:isValid()) then
+            table.remove(wrecks, i)
+        elseif h.age >= (h.lifetime or 600) then
+            removeLabel(game, h.entity)
+            if game.releaseTarget then game:releaseTarget(h.entity, true) end
+            self:vanish(h.entity, h.body, h.inWorld, h.scale or 0.04)
+            h.entity, h.body, h.inWorld = nil, nil, false
+            table.remove(wrecks, i)
+        else
+            updateHulkBody(h)
         end
     end
 
@@ -1098,6 +1286,22 @@ function SalvageSites:overviewEntries(shipPos)
                     end
                 end
             end
+        end
+    end
+    for _, h in ipairs(self.shipWrecks or {}) do
+        if h.charges > 0 and h.entity and h.entity:isValid() then
+            local hd = distance3(shipPos, h.pos)
+            local label = (h.site and h.site.archetypeLabel) or "Ship"
+            out[#out + 1] = {
+                entity = h.entity,
+                name = string.format("%s Wreck (%d)", label, h.charges),
+                kind = "Ship Wreck",
+                category = "salvage",
+                distance = math.max(0, hd - (h.scale or 0.04)),
+                radius = h.scale or 0.04,
+                color = { 0.30, 0.94, 0.86 },
+                salvageHulk = h,
+            }
         end
     end
     return out

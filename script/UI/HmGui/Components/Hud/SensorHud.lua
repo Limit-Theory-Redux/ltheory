@@ -126,14 +126,14 @@ local SHIP_DOT = { 2.3, 3, 3.8 } -- a ship's dot on the radar by its class (I, I
 local RADAR_BLOB, MERGED_RADAR_BLOB = 8, 11
 -- In the view: icons; none once the object itself is this big on screen
 -- (1080p pixels, radius); on screen means this far inside the window's edge
-local MARKER_ICON, MARKER_BLOB, MARKER_MAX_SIZE, ON_SCREEN_MARGIN = 18, 12, 24, 20
+local MARKER_ICON, MARKER_BLOB, MARKER_MAX_SIZE, ON_SCREEN_MARGIN = 24, 14, 44, 20
 --- Hostile ships within this (metres) always show in the view, classed,
 --- however faint their signal: a threat is never a surprise at this range
 local HOSTILE_SHOW = 1.0e6
 local BRACKET = { half = 30, arm = 10 }
 -- Off screen: the edge glow's length along the edge (each way), and how far
 -- inside the edge the edge markers and the target arrow sit
-local EDGE = { glow = 210, marker = 34, arrow = 64, icon = 14 }
+local EDGE = { glow = 210, marker = 34, arrow = 64, icon = 18 }
 local PANEL_ICON, PANEL_BLOB, MERGED_PANEL_BLOB = 84, 36, 46
 local ECHO_METER = { from = 158.4, sweep = 43.2, gap = 16 } -- the echo meter's arc under the panel (degrees, 0 = up)
 local FONT, FONT_MIN = "UbuntuBold", 9
@@ -908,8 +908,8 @@ local function new(_, args)
                                 end
                             end
                             if shown >= 3 and o.name then
-                                mapIcon(iconName(o), px - half + 5, py - half - 15, 11, col, 0.95 * alpha, 0.5)
-                                text(o.name, px - half + 15, py - half - 10, 12, style.pale, 0.95 * alpha, "left")
+                                mapIcon(iconName(o), px - half + 8, py - half - 17, 18, col, 0.95 * alpha, 0.5)
+                                text(o.name, px - half + 21, py - half - 11, 12, style.pale, 0.95 * alpha, "left")
                             end
                             text(SensorText.distance(c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
                         elseif small and not ((o.kind == "station" or o.labelled) and placeLabels) then

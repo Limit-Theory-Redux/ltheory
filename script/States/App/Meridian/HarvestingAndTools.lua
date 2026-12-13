@@ -459,6 +459,7 @@ function Meridian:toggleSalvage(mountId)
     local shipPos = self:shipPosition()
     local scan = self:fitStat("scanRange", 1)
 
+    ---@type SalvageHulk|nil
     local hulk = self.salvageTarget
     if hulk and (not hulk.entity or not hulk.entity:isValid() or hulk.charges < 1) then
         if hulk.entity then self:releaseTarget(hulk.entity, true) end

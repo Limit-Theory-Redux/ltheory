@@ -10,7 +10,11 @@ local Reputation = require("Modules.NPC.Reputation")
 local Factions = require("Modules.NPC.Factions")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local PhysicsComponents = require("Modules.Physics.Components")
 local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
+local LootSystem = require("Modules.Economy.Systems.LootSystem")
+local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
+local ItemTiers = require("Shared.Definitions.ItemTiers")
 
 -- The drawer: one window on the left edge of the screen, its tabs opened
 -- and closed by key (Meridian:toggleWindow):
@@ -113,11 +117,107 @@ end
 -- Inventory
 ------------------------------------------------------------------------------
 
-local function inventory(_game)
+local invSortKey = "name" -- "name" | "mass" | "worth"
+local invSortAsc = true
+
+---@param label string
+---@param key string
+---@param width number
+---@param align integer|nil
+local function invSortHeader(label, key, width, align)
+    local active = invSortKey == key
+    local text = active and (label .. (invSortAsc and " ^" or " v")) or label
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(width)
+    Gui:setPadding(0, 2)
+    Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
+    local hover = Gui:isMouseOver(FocusType.Mouse)
+    if hover then Gui:setBackgroundColor(C.hover) end
+    local col = active and C.teal or (hover and C.text or C.dim)
+    Gui:text(text, E.font(10, "medium"), col)
+    Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+    if hover and Input:mouse():isPressed(MouseControl.Left) then
+        Sfx.play("ui_click", 0.5)
+        if invSortKey == key then
+            invSortAsc = not invSortAsc
+        else
+            invSortKey = key
+            invSortAsc = (key == "name")
+        end
+    end
+end
+
+---@param game Meridian
+---@param item table
+---@param units integer
+local function jettisonCargo(game, item, units)
+    if not item or units <= 0 then return end
+    if not (game and not game.docked and not game.jump and game.playerShip and game.playerShip:isValid()) then
+        if game and game.notify then
+            game:notify("Undock to jettison cargo into space.", { 1.0, 0.72, 0.32 })
+        end
+        return
+    end
+    local rbCmp = game.playerShip:get(PhysicsComponents.RigidBody)
+    local body = rbCmp and rbCmp:getRigidBody()
+    if not body then return end
+    local pos = body:getPos()
+    if not pos then return end
+
+    local removed = PlayerCargo:remove(item.id, units)
+    if removed <= 0 then return end
+
+    -- Drop canister slightly behind/below the ship with a pickup delay so it isn't immediately re-collected
+    local dropPos = { x = pos.x, y = pos.y, z = pos.z }
+    local rot = body:getRot()
+    if rot then
+        local fwd = rot:getForward()
+        local up = rot:getUp()
+        dropPos.x = pos.x - fwd.x * 0.08 - up.x * 0.03
+        dropPos.y = pos.y - fwd.y * 0.08 - up.y * 0.03
+        dropPos.z = pos.z - fwd.z * 0.08 - up.z * 0.03
+    else
+        dropPos.y = pos.y - 0.08
+    end
+
+    LootSystem:attach(game.world, game)
+    LootSystem:drop(dropPos, { { id = item.id, units = removed } }, false, 6.0)
+    Sfx.play("ui_click", 0.6)
+    if game.notify then
+        local label = removed > 1 and string.format("%s x%d", item.displayName, removed) or item.displayName
+        game:notify("Jettisoned: " .. label, { 0.85, 0.78, 0.45 })
+    end
+end
+
+---@param game Meridian
+local function inventory(game)
     local used, capacity = PlayerCargo:getLoad()
-    local rows = PlayerCargo:list()
+    local rawRows = PlayerCargo:list()
+    local rows = {}
     local worth = 0
-    for _, r in ipairs(rows) do worth = worth + (r.item.startEquilibriumPrice or 0) * r.units end
+    for i, r in ipairs(rawRows) do
+        rows[i] = r
+        worth = worth + (r.item.startEquilibriumPrice or 0) * r.units
+    end
+
+    table.sort(rows, function(a, b)
+        local va, vb
+        if invSortKey == "mass" then
+            va = (a.item.mass or 0) * a.units
+            vb = (b.item.mass or 0) * b.units
+        elseif invSortKey == "worth" then
+            va = (a.item.startEquilibriumPrice or 0) * a.units
+            vb = (b.item.startEquilibriumPrice or 0) * b.units
+        else
+            va = string.lower(a.item.displayName or "")
+            vb = string.lower(b.item.displayName or "")
+        end
+        if va == vb then
+            return string.lower(a.item.displayName or "") < string.lower(b.item.displayName or "")
+        end
+        if invSortAsc then return va < vb else return va > vb end
+    end)
 
     Gui:beginVerticalContainer()
     Gui:setSpacing(4)
@@ -161,21 +261,33 @@ local function inventory(_game)
 
     local nameW = INNER - 3 * 64
     Gui:beginHorizontalContainer()
-    E.cell("ITEM", nameW, E.font(10, "medium"), C.dim)
+    invSortHeader("ITEM", "name", nameW, AlignHorizontal.Left)
     E.cell("UNITS", 64, E.font(10, "medium"), C.dim, AlignHorizontal.Right)
-    E.cell("MASS", 64, E.font(10, "medium"), C.dim, AlignHorizontal.Right)
-    E.cell("WORTH", 64, E.font(10, "medium"), C.dim, AlignHorizontal.Right)
+    invSortHeader("MASS", "mass", 64, AlignHorizontal.Right)
+    invSortHeader("WORTH", "worth", 64, AlignHorizontal.Right)
     Gui:endContainer()
     if #rows == 0 then
         empty("The hold is empty", 120)
     end
+    local toDrop = nil
     Gui:beginVerticalContainer()
-    Gui:setSpacing(6)
+    Gui:setSpacing(2)
     for _, r in ipairs(rows) do
         Gui:beginHorizontalContainer()
+        Gui:setFixedWidth(INNER)
+        Gui:setPadding(0, 3)
+        local hover = Gui:isMouseOver(FocusType.Mouse)
+        if hover then
+            Gui:setBackgroundColor(C.hover)
+            ItemTooltip.hover(r.item)
+            if Input:mouse():isPressed(MouseControl.Right) then
+                toDrop = r
+            end
+        end
         local name = r.item.displayName
         if #name > 26 then name = name:sub(1, 24) .. ".." end
-        E.cell(name, nameW, E.font(13), C.text)
+        local tierCol = ItemTiers.colorOf(r.item) or C.text
+        E.cell(name, nameW, E.font(13), tierCol)
         E.cell(thousands(r.units), 64, E.mono(12), C.sub, AlignHorizontal.Right)
         E.cell(thousands(r.item.mass * r.units) .. " t", 64, E.mono(12), C.sub, AlignHorizontal.Right)
         E.cell(thousands((r.item.startEquilibriumPrice or 0) * r.units), 64, E.mono(12), C.sub,
@@ -183,6 +295,12 @@ local function inventory(_game)
         Gui:endContainer()
     end
     Gui:endContainer()
+    if toDrop then
+        jettisonCargo(game, toDrop.item, toDrop.units)
+    end
+    if #rows > 0 then
+        Gui:text("Click ITEM / MASS / WORTH to sort  ·  Right-click item to jettison", E.font(10), C.dim)
+    end
     row("Worth at base prices", PlayerWallet.format(worth), INNER, E.font(12), C.dim, E.mono(12), C.sub)
 end
 

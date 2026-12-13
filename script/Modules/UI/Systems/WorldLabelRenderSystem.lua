@@ -185,12 +185,12 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
     -- the order (station, then planet or star, then moon; nearer first)
     -- keeps its icon and name, and the places it covers show neither. Ships
     -- always show theirs.
-    local iconR = WorldMarker.iconR(s)
     local places = {}
-    local gap = iconR * 0.6
     for i = 1, #candidates do
         local c = candidates[i]
         if c.icon then
+            local iconR = WorldMarker.iconR(s, c.icon)
+            local gap = iconR * 0.6
             local box = { c.px - iconR, c.py - iconR, c.px + iconR, c.py + iconR }
             if not c.ship and overlapsAny(places, box[1] - gap, box[2] - gap, box[3] + gap, box[4] + gap) then
                 c.covered = true
@@ -198,19 +198,19 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
                 if not c.ship then places[#places + 1] = box end
                 occupied[#occupied + 1] = box
                 local col = c.entry.color
-                local tint = (c.ship or c.icon == "planet" or c.icon == "moon") and WorldMarker.soften(col) or nil
-                WorldMarker.icon(c.icon, c.px, c.py, s, tint, 0.95)
+                local tint = c.ship and col or ((c.icon == "planet" or c.icon == "moon") and WorldMarker.soften(col) or nil)
+                WorldMarker.icon(c.icon, c.px, c.py, s, tint, 0.98)
             end
         end
     end
 
     local lineH = WorldMarker.lineH(s)
-    local clearance = WorldMarker.clearance(s)
     for i = 1, #candidates do
         local item = candidates[i]
         if item.covered then goto next_text end
         local entry = item.entry
         local textW = item.width
+        local clearance = WorldMarker.clearance(s, item.icon)
 
         -- To the right of the icon; to the left near the right screen edge
         local baseX = item.px + clearance

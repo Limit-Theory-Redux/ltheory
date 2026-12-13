@@ -105,9 +105,10 @@ end
 --- Drop a canister of `contents` at `position`. Nothing to drop, no canister.
 ---@param position table {x, y, z}
 ---@param contents table[] { {id, units} }
----@return table|nil canister
 ---@param hot boolean|nil stolen goods: hot once in the hold (StolenGoods)
-function LootSystem:drop(position, contents, hot)
+---@param pickupDelay number|nil seconds before the player's tractor beam pulls this canister in
+---@return table|nil canister
+function LootSystem:drop(position, contents, hot, pickupDelay)
     local any = false
     for _, entry in ipairs(contents) do
         if entry.units > 0 then any = true end
@@ -115,7 +116,14 @@ function LootSystem:drop(position, contents, hot)
     if not any then return nil end
     self.count = self.count + 1
     local entity, body = LootSystem.createEntity(position, 104729 * self.count + 7)
-    local canister = { entity = entity, body = body, contents = contents, age = 0, hot = hot or nil }
+    local canister = {
+        entity = entity,
+        body = body,
+        contents = contents,
+        age = 0,
+        hot = hot or nil,
+        pickupDelay = pickupDelay or nil,
+    }
     if self.world and body then
         self.world:addRigidBody(body)
         canister.inWorld = true
@@ -160,7 +168,7 @@ function LootSystem:update(dt, shipPos, hold, now)
         canister.age = canister.age + dt
         if canister.age > c.lifetime or not (canister.entity and canister.entity:isValid()) then
             self:removeAt(i)
-        elseif shipPos and hold then
+        elseif shipPos and hold and (not canister.pickupDelay or canister.age >= canister.pickupDelay) then
             local p = canister.body:getPos()
             local dx, dy, dz = shipPos.x - p.x, shipPos.y - p.y, shipPos.z - p.z
             local dist = math.sqrt(dx * dx + dy * dy + dz * dz)

@@ -20,6 +20,7 @@ return function(MeridianClass, D)
     local StolenGoods = D.StolenGoods
     local PlayerForces = D.PlayerForces
     local LootSystem = D.LootSystem
+    local SalvageSites = D.SalvageSites
     local LootData = D.LootData
     local Items = D.Items
     local PlayerWallet = D.PlayerWallet
@@ -457,6 +458,38 @@ function Meridian:onNpcDestroyed(record)
     LootSystem:attach(self.world, self)
     -- The wreck of a lawful ship the player destroyed: its cargo is stolen
     LootSystem:drop({ x = p.x, y = p.y, z = p.z }, contents, record.killedByPlayer and Wanted.isLawful(record.faction))
+
+    -- Chance to leave a physical salvageable hulk requiring a Tractor Beam (salvage tool)
+    if SalvageSites and SalvageSites.spawnShipWreck and self:isTravelGame() then
+        local shipPos = self:shipPosition()
+        local distSq = math.huge
+        if shipPos then
+            local dx, dy, dz = p.x - shipPos.x, p.y - shipPos.y, p.z - shipPos.z
+            distSq = dx * dx + dy * dy + dz * dz
+        end
+        if record.killedByPlayer or distSq <= 25 * 25 then
+            local wreckChance = 0.50
+            if record.bountyTier then
+                wreckChance = 0.80
+            elseif record.entity and record.entity.get then
+                local targetable = record.entity:get(ConstructComponents.Targetable)
+                local sizeClass = targetable and targetable.getSizeClass and targetable:getSizeClass()
+                if sizeClass == "large" or sizeClass == "capital" then
+                    wreckChance = 0.65
+                end
+            end
+            local roll = self.lootRng and self.lootRng:getUniform() or math.random()
+            if roll < wreckChance then
+                local ang = (self.lootRng and self.lootRng:getUniform() or math.random()) * math.pi * 2
+                local wreckPos = { x = p.x + math.cos(ang) * 0.04, y = p.y, z = p.z + math.sin(ang) * 0.04 }
+                local hulk = SalvageSites:spawnShipWreck(self, wreckPos, record, self.lootRng)
+                if hulk and (record.killedByPlayer or distSq <= 6 * 6) then
+                    self:notify(string.format("%s left a salvageable wreck (requires salvage beam).",
+                        record.label or "Destroyed ship"), { 0.30, 0.92, 0.85 })
+                end
+            end
+        end
+    end
 end
 
 --- A pirate shot down a lawful hauler: it takes what came through the wreck

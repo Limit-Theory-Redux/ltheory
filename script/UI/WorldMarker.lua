@@ -16,15 +16,22 @@ local PoiIcons = require("UI.PoiIcons")
 local WorldMarker = {}
 
 WorldMarker.FONT = "RobotoMedium"
-WorldMarker.ICON_R = 8     -- the icon, centre to edge
+WorldMarker.ICON_R = 8       -- non-ship icon, centre to edge
+WorldMarker.SHIP_ICON_R = 12 -- ship icon, centre to edge (matches SensorHud MARKER_ICON)
 local NAME_SIZE = 12
 local DIST_SIZE = 11
 local HINT_SIZE = 11
-local GAP = 6              -- between the name and the distance
-local LINE = 16            -- a line's height
+local GAP = 6                -- between the name and the distance
+local LINE = 16              -- a line's height
 local NAME = { 0.89, 0.91, 0.93 }
 local DIM = { 0.58, 0.62, 0.67 }
 local HINT = { 0.76, 0.80, 0.85 }
+
+---@param kind string|nil
+---@return boolean
+local function isShipKind(kind)
+    return type(kind) == "string" and kind:sub(1, 5) == "ship-"
+end
 
 ---@param size number
 ---@param s number
@@ -51,13 +58,21 @@ end
 
 --- How far right of the icon's centre the text starts.
 ---@param s number
+---@param kind string|nil
 ---@return number
-function WorldMarker.clearance(s) return (WorldMarker.ICON_R + 6) * s end
+function WorldMarker.clearance(s, kind)
+    local r = isShipKind(kind) and WorldMarker.SHIP_ICON_R or WorldMarker.ICON_R
+    return (r + 6) * s
+end
 
 --- The icon's radius at this scale.
 ---@param s number
+---@param kind string|nil
 ---@return number
-function WorldMarker.iconR(s) return WorldMarker.ICON_R * s end
+function WorldMarker.iconR(s, kind)
+    local r = isShipKind(kind) and WorldMarker.SHIP_ICON_R or WorldMarker.ICON_R
+    return r * s
+end
 
 --- A line's height at this scale.
 ---@param s number
@@ -89,7 +104,7 @@ function WorldMarker.hintWidth(hint, s) return measure(hint, px(HINT_SIZE, s)) e
 ---@param rgb table|nil its tint (nil: the kind's colour)
 ---@param alpha number
 function WorldMarker.icon(kind, x, y, s, rgb, alpha)
-    PoiIcons.draw(kind, x, y, WorldMarker.ICON_R * s, rgb, alpha)
+    PoiIcons.draw(kind, x, y, WorldMarker.iconR(s, kind), rgb, alpha)
 end
 
 --- The name and distance, from `x`, centred on `y`.
