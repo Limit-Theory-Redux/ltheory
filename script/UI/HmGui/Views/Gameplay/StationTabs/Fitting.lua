@@ -148,12 +148,16 @@ function StationTabs.fitting(_station, W, H)
         local good = selected and fits(row.fitting, selected)
         local _, click = StationFrame.row(58, false, 16, 12)
         StationFrame.letter(KIND_LETTER[kind], KIND_COLOR[kind], 32)
-        local sub = kind == "module" and string.format("class %s  ·  %s", row.fitting.moduleClass or "S",
-                clip(row.fitting:describeEffects(), 34))
-            or string.format("%s mount", tostring(row.fitting.sizeClass or "any"):upper())
-        if selected and not good then sub = "won't fit the selected slot  ·  " .. sub end
-        StationFrame.itemTwoLine(leftW - 32 - 32 - 60 - 24, row.fitting, sub, 24)
-        cell(60, "x" .. grouped(row.units), F.MONO, 14, C.SUB, RIGHT)
+        local classBadge = kind == "module"
+            and ("MOD · " .. tostring(row.fitting.moduleClass or "S"):upper())
+            or ((kind == "tool" and "TOOL · " or "WPN · ") .. tostring(row.fitting.sizeClass or "S"):upper())
+        local sub = kind == "module" and clip(row.fitting:describeEffects(), 32)
+            or clip(row.fitting.description or "", 32)
+        if selected and not good then sub = "won't fit slot · " .. sub end
+        local classW = 74
+        StationFrame.itemTwoLine(leftW - 32 - 32 - classW - 56 - 32, row.fitting, sub, 22)
+        cell(classW, classBadge, F.MONO, 12, KIND_COLOR[kind], RIGHT)
+        cell(56, "x" .. grouped(row.units), F.MONO, 14, C.SUB, RIGHT)
         StationFrame.endRow()
         if click then
             -- Into the selected slot if it takes it, else the first free one that does

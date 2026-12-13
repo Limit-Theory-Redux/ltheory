@@ -405,6 +405,37 @@ function RadialFlightHud.render()
             10, LABEL_FONT, COL_CLOAK, cloak.active and 0.95 or 0.65, "center", s)
     end
 
+    -- 4c. Top-Center Alert Banner: prominent red interdiction warning near the
+    -- gravity well arc so it is immediately readable in combat.
+    local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem")
+    local interdict = TravelDriveSystem.activeInterdiction()
+    if interdict then
+        local alertPulse = 0.72 + 0.28 * math.sin((Engine:getTime() or 0) * 8.0)
+        local bw = math.floor(310 * s)
+        local bh = math.floor(46 * s)
+        local bx = math.floor(cx - bw * 0.5)
+        local by = math.floor(cy - (arcR + 74) * s)
+        Gui:beginStackContainer()
+        Gui:setPosition(bx, by)
+        Gui:setFixedSize(bw, bh)
+        Gui:setBackgroundColor(Color(0.28, 0.03, 0.04, 0.86 * alertPulse))
+        Gui:setBorderWidth(math.max(1, math.floor(2 * s)))
+        Gui:setBorderColor(Color(1.0, 0.22, 0.20, 0.95 * alertPulse))
+        Gui:setPadding(math.floor(10 * s), math.floor(5 * s))
+        Gui:beginVerticalContainer()
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:setSpacing(math.floor(2 * s))
+        local title = interdict.pulledOut and "PULLED OUT OF WARP" or "WARP INTERDICTED"
+        Gui:text(title, Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))),
+            Color(1.0, 0.30, 0.26, 1.0))
+        Gui:text(string.format("Held by %s — climb out of well or engage", interdict.who or "hostile"),
+            Cache.Font(VALUE_FONT, math.max(10, math.floor(11 * s))),
+            Color(1.0, 0.82, 0.78, 0.95))
+        Gui:endContainer()
+        Gui:endContainer()
+    end
+
     Gui:endContainer()
     Gui:setPosition(0, 0)
     Gui:setPercentSize(100, 100)

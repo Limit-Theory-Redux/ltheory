@@ -491,8 +491,20 @@ function Meridian:mapNpcs()
                 bounty = contract ~= nil,
             }
         elseif p and contract then
-            -- Out of earshot: only where it was last seen
+            -- Out of earshot: only where it was last seen. If the player reaches
+            -- those stale coordinates and the target is gone, refresh the lead.
             local lead = self:bountyLead(contract, p)
+            local ldx, ldy, ldz = here.x - lead.x, here.y - lead.y, here.z - lead.z
+            if ldx * ldx + ldy * ldy + ldz * ldz < 0.35 * 0.35 then
+                lead.x, lead.y, lead.z = p.x, p.y, p.z
+                lead.t = now
+                lead.source = "updated sweep"
+                if self.notify and (not contract._lastLeadRefresh or now - contract._lastLeadRefresh > 6) then
+                    contract._lastLeadRefresh = now
+                    self:notify(string.format("Bounty '%s' not at last sighting — sensors updating coordinates.",
+                        contract.callsign), { 1.0, 0.82, 0.3 })
+                end
+            end
             local offset = { x = lead.x - p.x, y = lead.y - p.y, z = lead.z - p.z }
             contract.shownOffset = offset
             local age = math.max(0, now - lead.t)

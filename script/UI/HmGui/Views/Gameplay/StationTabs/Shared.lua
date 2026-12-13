@@ -52,7 +52,7 @@ local Shared = {
 -- What each tab has picked, kept while the screen is open
 Shared.state = {
     hangar = { where = nil, itemId = nil, qty = nil, filter = "all" },
-    market = { itemId = nil, side = "buy", qty = 1, price = nil, filter = "all", view = "book" },
+    market = { itemId = nil, side = "buy", qty = 1, price = nil, filter = "all", view = "book", search = "" },
     fitting = { slot = nil, filter = "slot" },
     bounty = { index = 1 },
     contracts = { index = 1 },
@@ -125,6 +125,45 @@ function Shared.numberField(id, value, onTyped)
         n = math.min(n, 1000000000)
         f.value = n
         onTyped(n)
+    end
+    return f.view
+end
+
+local textFields = {}
+---@param id string
+---@param value string
+---@param width number
+---@param onTyped fun(s: string)
+---@return table UIComponent
+function Shared.textField(id, value, width, onTyped)
+    local str = value or ""
+    local f = textFields[id]
+    if f and f.value ~= str then f = nil end
+    if not f then
+        f = {
+            value = str,
+            view = UIComponent.TextView {
+                text = str,
+                editable = true,
+                multiline = false,
+                style = {
+                    font = { size = px(13), family = "Roboto" },
+                    brush = C.TEXT,
+                    selectionBrush = C.SELECT,
+                    cursorBrush = C.TEXT,
+                },
+                width = px(width),
+                backgroundColor = C.TILE,
+                align = { AlignHorizontal.Left, AlignVertical.Center },
+                callback = function() end,
+            },
+        }
+        textFields[id] = f
+    end
+    local ok, typed = pcall(function() return require("ffi").string(f.view.state.textData():text()) end)
+    if ok and typed and typed ~= f.value then
+        f.value = typed
+        onTyped(typed)
     end
     return f.view
 end

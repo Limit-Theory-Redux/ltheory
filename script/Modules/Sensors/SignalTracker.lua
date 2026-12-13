@@ -225,6 +225,17 @@ function SignalTracker:observe(o)
     t.distance = distance(o.here, o.pos)
     t.passive = o.noise
     t.sigma = math.min(t.passive, t.refined or math.huge)
+    -- If the player has flown right to the estimated point and the target isn't
+    -- there (not yet identified), rule out that empty spot and pull the estimate
+    -- closer to the real position instead of letting the marker jitter on the nose.
+    if not t.identified and t.sigma > 0.04 then
+        local off = SignalTracker.offsetOf(t)
+        local est = { x = t.truth.x + off.x, y = t.truth.y + off.y, z = t.truth.z + off.z }
+        if distance(o.here, est) < math.max(0.25, t.sigma * 0.45) then
+            t.refined = math.min(t.refined or t.passive, math.max(0.03, t.sigma * 0.30))
+            t.sigma = math.min(t.passive, t.refined)
+        end
+    end
     t.seenAt = o.now
     return SignalTracker.offsetOf(t), t
 end

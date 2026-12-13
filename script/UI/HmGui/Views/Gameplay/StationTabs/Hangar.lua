@@ -19,14 +19,14 @@ local StationTabs = {}
 
 local HANGAR_FILTERS = {
     { id = "all", label = "ALL" },
-    { id = "ore", label = "ORE & METALS" },
+    { id = "ore", label = "RESOURCES" },
     { id = "equip", label = "EQUIPMENT" },
     { id = "cons", label = "CONSUMABLES" },
     { id = "other", label = "OTHER" },
 }
 local function hangarKind(item)
     local g = item.group or ""
-    if g == "Raw Materials" or g == "Refined Materials" or g == "Gases" then return "ore" end
+    if g == "Raw Materials" or g == "Refined Materials" or g == "Gases" or g == "Compressed Ores" then return "ore" end
     if g == "Equipment" or g == "Constructs" then return "equip" end
     if g == "Consumables" or g == "Data" then return "cons" end
     return "other"

@@ -1171,28 +1171,28 @@ price = 920
 [[item]]
 id = 149
 name = "Compressed Siderite"
-group = "Refined Materials"
+group = "Compressed Ores"
 mass = 4
 price = 165
 
 [[item]]
 id = 150
 name = "Compressed Pyrite"
-group = "Refined Materials"
+group = "Compressed Ores"
 mass = 5
 price = 190
 
 [[item]]
 id = 151
 name = "Compressed Moralite"
-group = "Refined Materials"
+group = "Compressed Ores"
 mass = 5
 price = 460
 
 [[item]]
 id = 152
 name = "Compressed Iridite"
-group = "Refined Materials"
+group = "Compressed Ores"
 mass = 6
 price = 690
 

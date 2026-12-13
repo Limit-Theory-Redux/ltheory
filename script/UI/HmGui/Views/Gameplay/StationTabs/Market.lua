@@ -28,7 +28,7 @@ local MARKET_FILTERS = {
 --- The broad kinds of goods, in the order the list shows them; each can be
 --- switched off. Inside each, the goods are in sections (`sectionOf`).
 local MARKET_KINDS = {
-    { id = "ore", label = "Ore" },
+    { id = "ore", label = "Resources" },
     { id = "refined", label = "Refined" },
     { id = "equipment", label = "Equipment" },
     { id = "goods", label = "Goods" },
@@ -49,10 +49,27 @@ local function sectionOf(item)
         return "equipment", "Modules"
     end
     local g = tostring(item.group or "Other")
+    if g == "Compressed Ores" then return "ore", "Compressed Ores" end
     if g == "Raw Materials" or g == "Gases" then return "ore", g end
     if g == "Refined Materials" then return "refined", g end
-    if g == "Equipment" then return "equipment", "Other Equipment" end
+    -- Fold non-fittable legacy equipment parts into Components instead of a random bucket.
+    if g == "Equipment" then return "goods", "Components" end
     return "goods", g
+end
+
+--- Short class tag for the market's Class column (module/weapon/tool + size class).
+---@param item ItemDefinition
+---@return string label, boolean isFit
+local function fitClassLabel(item)
+    local fit = ItemTiers.fittingOf(item)
+    if not fit then return "-", false end
+    if fit.slot == "weapon" then
+        local kind = (fit.tool and fit.tool.kind) and "Tool" or "Wpn"
+        local sz = tostring(fit.sizeClass or "S"):upper()
+        return kind .. " · " .. sz, true
+    end
+    local cls = tostring(fit.moduleClass or "S"):upper()
+    return "Mod · " .. cls, true
 end
 
 --- The price history of a good here: an area chart, a column a sample, with
@@ -247,11 +264,21 @@ function StationTabs.market(station, W, H)
     st.kinds = st.kinds or {}       -- kind id -> true when switched off
     st.collapsed = st.collapsed or {} -- section -> true when folded
     local shown = {}
+    local query = (st.search or ""):match("^%s*(.-)%s*$"):lower()
     for _, row in ipairs(rows) do
         local inH = store and store:count(row.item.id) or 0
         local inC = hold:count(row.item.id)
         row.kind, row.section = sectionOf(row.item)
+        row.classLabel, row.isFit = fitClassLabel(row.item)
+        local matchesSearch = true
+        if query ~= "" then
+            local hay = (tostring(row.item.displayName or "")
+                .. " " .. tostring(row.section or "")
+                .. " " .. tostring(row.classLabel or "")):lower()
+            matchesSearch = hay:find(query, 1, true) ~= nil
+        end
         if not st.kinds[row.kind]
+            and matchesSearch
             and (st.filter == "all" or (st.filter == "hangar" and inH > 0) or (st.filter == "cargo" and inC > 0)) then
             shown[#shown + 1] = row
         end
@@ -271,7 +298,8 @@ function StationTabs.market(station, W, H)
             lastSection = row.section
             lines[#lines + 1] = { header = row.section, count = counts[row.section] }
         end
-        if not st.collapsed[row.section] then lines[#lines + 1] = row end
+        -- Auto-expand sections while actively searching
+        if query ~= "" or not st.collapsed[row.section] then lines[#lines + 1] = row end
     end
     if not st.itemId or not seen[st.itemId] then st.itemId = rows[1] and rows[1].item.id or nil end
 
@@ -284,10 +312,10 @@ function StationTabs.market(station, W, H)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setPaddingEx(0, 0, 0, px(12))
+    Gui:setPaddingEx(0, 0, 0, px(10))
     local pick = StationFrame.filters(MARKET_FILTERS, st.filter)
     if pick then st.filter = pick end
-    StationFrame.gap(32, 1)
+    StationFrame.gap(16, 1)
     -- The kinds of goods, each switched on or off
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(6))
@@ -297,19 +325,44 @@ function StationTabs.market(station, W, H)
         end
     end
     Gui:endContainer()
+    StationFrame.gap(16, 1)
+    -- Text search box for filtering commodities
+    Gui:beginHorizontalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setSpacing(px(4))
+    txt("Search", F.BODY_SEMI, 11, C.DIM)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(160), px(28))
+    Gui:setBackgroundColor(C.TILE)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(query ~= "" and C.CYAN or C.RULE)
+    Gui:setPaddingEx(px(6), px(4), px(6), px(4))
+    local searchView = S.textField("marketSearch", st.search or "", 148, function(typed)
+        st.search = typed
+    end)
+    searchView:render()
     Gui:endContainer()
-    local COL = 110
-    local nameW = listW - 28 - 4 * COL - 4 * 16
-    StationFrame.columns({ { nameW, "Commodity" }, { COL, "Buy at", RIGHT }, { COL, "Sell at", RIGHT },
-        { COL, "You have", RIGHT }, { COL, "Mass", RIGHT } })
+    if query ~= "" then
+        if button("x", { height = 28, size = 12, pad = 8 }) then
+            st.search = ""
+        end
+    end
+    Gui:endContainer()
+    Gui:endContainer()
+    local CLASS_W = 86
+    local COL = 96
+    local nameW = listW - 28 - CLASS_W - 4 * COL - 5 * 16
+    StationFrame.columns({ { nameW, "Commodity" }, { CLASS_W, "Class", RIGHT }, { COL, "Buy at", RIGHT },
+        { COL, "Sell at", RIGHT }, { COL, "You have", RIGHT }, { COL, "Mass", RIGHT } })
     local ROW_H, HEAD_H = 44, 32
     local listH = H - 40 - 30 - 30
     local first = StationFrame.list("market", #lines, math.max(1, math.floor(listH / ROW_H)), ROW_H)
     if #lines == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(px(14), px(14))
-        txt(next(st.kinds) and "Nothing here. Switch a kind of goods back on above." or "Nothing here.",
-            F.BODY, 14, C.DIM)
+        local emptyMsg = query ~= "" and string.format("No items matching '%s'.", query)
+            or (next(st.kinds) and "Nothing here. Switch a kind of goods back on above." or "Nothing here.")
+        txt(emptyMsg, F.BODY, 14, C.DIM)
         Gui:endContainer()
     end
     -- As many lines as fit: headers are shorter than goods
@@ -339,8 +392,9 @@ function StationTabs.market(station, W, H)
         else
             local row = line
             local _, click = StationFrame.row(ROW_H, st.itemId == row.item.id)
-            StationFrame.itemTwoLine(nameW, row.item, nil, 40)
+            StationFrame.itemTwoLine(nameW, row.item, nil, 34)
             local have = (store and store:count(row.item.id) or 0) + hold:count(row.item.id)
+            cell(CLASS_W, row.classLabel or "-", F.MONO, 12, row.isFit and C.CYAN or C.DIM, RIGHT)
             cell(COL, row.ask and grouped(row.ask) or "-", F.MONO, 13, C.TEXT, RIGHT)
             cell(COL, row.bid and grouped(row.bid) or "-", F.MONO, 13, C.SUB, RIGHT)
             cell(COL, have > 0 and grouped(have) or "-", F.MONO, 13, have > 0 and C.AMBER or C.DIM, RIGHT)

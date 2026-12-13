@@ -75,13 +75,20 @@ function TravelDriveSystem:bodyAhead(rb, reach, margin)
 end
 
 local interdictSaid = -math.huge
+TravelDriveSystem.interdictBanner = nil
 
---- Tell the player the drive was interdicted (at most every few seconds).
+--- Tell the player the drive was interdicted (at most every few seconds) and
+--- raise the prominent top-center HUD interdiction banner.
 ---@param who string the interdicting ship
 ---@param pulledOut boolean pulled out of warp, not stopped charging
 function TravelDriveSystem.sayInterdicted(who, pulledOut)
     if not (Meridian and Meridian.notify) then return end
     local now = Meridian.simTime or 0
+    TravelDriveSystem.interdictBanner = {
+        who = who,
+        pulledOut = pulledOut == true,
+        untilTime = now + (pulledOut and 5.5 or 4.0),
+    }
     if now - interdictSaid < 3 and not pulledOut then return end
     interdictSaid = now
     local zone = GravityWellSystem.deepZone
@@ -89,6 +96,21 @@ function TravelDriveSystem.sayInterdicted(who, pulledOut)
     Meridian:notify(string.format(pulledOut and "Pulled out of warp: %s interdicted you in %s."
         or "Drive interdicted: %s holds you in %s. Climb out of the well, or deal with it.",
         who, where), { 1.0, 0.5, 0.3 })
+end
+
+--- Active interdiction banner info for the HUD, or nil when clear.
+---@return { who: string, pulledOut: boolean }|nil
+function TravelDriveSystem.activeInterdiction()
+    local now = Meridian and Meridian.simTime or 0
+    local b = TravelDriveSystem.interdictBanner
+    if b and now <= b.untilTime then
+        return b
+    end
+    local live = Meridian and GravityWellSystem:interdictorLabel(Meridian)
+    if live then
+        return { who = live, pulledOut = false }
+    end
+    return nil
 end
 
 --- Engaged, the ship passes through everything (the big bodies it is kept

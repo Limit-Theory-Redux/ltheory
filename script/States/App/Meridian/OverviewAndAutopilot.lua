@@ -133,7 +133,7 @@ function Meridian:updateOverview(dt)
             self:lookAtShip()
         end
     end
-    self:processArrivalAction()
+    self:processArrivalAction(dt)
     self:updateTargeting()
 end
 
@@ -265,7 +265,8 @@ end
 --- What the overview asked to happen on arrival: dock or jump the moment
 --- the ship is in range, and let it go if the autopilot stops short (it
 --- arrived somewhere else, or the player took the controls).
-function Meridian:processArrivalAction()
+---@param dt number|nil
+function Meridian:processArrivalAction(dt)
     local action = self.arrivalAction
     if not action then return end
     if self.docked or self.jump or not action.entity:isValid() or not self.playerShip then
@@ -275,10 +276,34 @@ function Meridian:processArrivalAction()
     if action.kind == "dock" then
         local dock, refused = self:dockInRange()
         if dock and SystemOverview.same(dock.entity, action.entity) then
+            if not action.dockTimer then
+                -- Let the player enjoy a brief slow final approach to the station
+                -- instead of snapping straight to the docked menu on range entry.
+                action.dockTimer = 2.5
+                AutoPilotSystem:disengage(self.playerShip)
+                self:notify(string.format("Approaching %s — docking clamps engaging...", dock.label),
+                    AUTOPILOT_MESSAGE_COLOR)
+                return
+            end
+            -- Gently damp velocity during the final approach coast
+            local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
+            local rb = rbCmp and rbCmp:getRigidBody()
+            if rb and rb.getVelocity and rb.setVelocity then
+                local v = rb:getVelocity()
+                local damp = math.exp(-1.8 * math.max(dt or 0, 0))
+                rb:setVelocity(Vec3f(v.x * damp, v.y * damp, v.z * damp))
+            end
+            action.dockTimer = action.dockTimer - (dt or 0)
+            if action.dockTimer <= 0 then
+                self.arrivalAction = nil
+                self:dockPlayer(dock)
+                self:autosave()
+            end
+            return
+        elseif action.dockTimer then
+            -- Player flew back out of docking range during the approach delay
             self.arrivalAction = nil
-            AutoPilotSystem:disengage(self.playerShip)
-            self:dockPlayer(dock)
-            self:autosave()
+            self:notify("Docking approach cancelled.", { 0.85, 0.75, 0.55 })
             return
         end
         if refused and SystemOverview.same(refused.entity, action.entity) then
