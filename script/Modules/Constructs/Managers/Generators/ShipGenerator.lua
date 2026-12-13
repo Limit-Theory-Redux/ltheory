@@ -17,16 +17,21 @@ local Materials = require("Shared.Registries.Materials")
 
 ---@class ShipGenerator
 ---@overload fun(): ShipGenerator
+---@class ShipGenerator
+---@field meshVariants integer how many cached meshes each kind of ship has
 local ShipGenerator = Class("ShipGenerator", function()
     -- hello world
 end)
 
--- Variant mesh cache keyed by (shipType, archetype, faction, hull, variant).
+-- Variant mesh cache keyed by (shipType, archetype, faction, hull, variant);
+-- a layered capital hull by its recipe's `variantKey` and variant (the NPC
+-- gunships: GunshipRecipe), none without one.
 -- Reusing the same Mesh object per variant also hits Rust's physics ShapeCache
 -- inside RigidBody.CreateConvexDecompositionFromMesh, eliminating 10-100+ ms
 -- mid-flight spawn hitches while preserving 6 distinct silhouettes per hull class.
 local SHIP_MESH_VARIANTS = 6
 local shipMeshCache = {}
+ShipGenerator.meshVariants = SHIP_MESH_VARIANTS
 
 ---Generate mesh/model bundle based on ship type
 ---@param seed integer
@@ -42,7 +47,14 @@ local function generateShipMesh(seed, shipType, hull, config)
 
     local cacheKey
     local effectiveSeed = seed
-    if not isLayeredCapital and not config.material then
+    local variantKey = isLayeredCapital and config.generation.variantKey
+    if variantKey and not config.material then
+        local variant = math.abs(math.floor(tonumber(seed) or 0)) % SHIP_MESH_VARIANTS
+        cacheKey = string.format("layered|%s|%d", variantKey, variant)
+        local cached = shipMeshCache[cacheKey]
+        if cached then return cached end
+        effectiveSeed = variant * 7919 + 17
+    elseif not isLayeredCapital and not config.material then
         local archetype
         if shipType == Enums.ShipType.Fighter then
             archetype = config.archetype or "fighter"
@@ -85,16 +97,16 @@ local function generateShipMesh(seed, shipType, hull, config)
                 copy.material = config.material
                 genRecipe = copy
             end
-            result = CapitalHullGenerator:generate(seed, genRecipe)
+            result = CapitalHullGenerator:generate(effectiveSeed, genRecipe)
             Profiler.End()
-            return result
+        else
+            Profiler.Begin('Gen.ShipCapital.Placeholder')
+            result = ShipModels.build(effectiveSeed, config.archetype or "capital", {
+                faction = config.faction,
+                material = config.material,
+            })
+            Profiler.End()
         end
-        Profiler.Begin('Gen.ShipCapital.Placeholder')
-        result = ShipModels.build(effectiveSeed, config.archetype or "capital", {
-            faction = config.faction,
-            material = config.material,
-        })
-        Profiler.End()
     elseif shipType == Enums.ShipType.Basic then
         Log.Debug("@@@ ShipGenerator.Basic:(create) - hull = %s", hull)
         Profiler.Begin('Gen.ShipBasic.Placeholder')
@@ -266,6 +278,17 @@ function ShipGenerator:createBasic(seed, config, stats)
     applyGeneratedShipData(entity, shipType, config, record, mesh, meshes)
 
     return entity
+end
+
+--- Build a ship's hull mesh ahead of time (the loading screen): the cached
+--- variant `seed` picks, its collision shape started on a worker thread, so
+--- a ship of it arriving mid-flight builds neither.
+---@param seed integer
+---@param shipType ShipType
+---@param config table|nil
+function ShipGenerator:prebuild(seed, shipType, config)
+    local generated = generateShipMesh(seed, shipType, config and config.hull, config)
+    if generated and generated.mesh then RigidBody.RequestConvexDecomposition(generated.mesh) end
 end
 
 ---Create a ship using the reusable ship-type registry.

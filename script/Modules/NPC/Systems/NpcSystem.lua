@@ -689,6 +689,24 @@ function NpcSystem:clearSpawnPosition(position)
     return { x = px, y = py, z = pz }
 end
 
+--- The ArmedShipBuilder recipe of a `role`'s gunship.
+---@param seed integer
+---@param role string
+---@param stats table the role's (Config.game.npc.roles)
+---@return table
+local function gunshipRecipe(seed, role, stats)
+    ---@type GunshipStats
+    local recipeStats = {
+        maxHealth = stats.maxHealth,
+        maxShield = stats.maxShield,
+        shieldRegen = stats.shieldRegen,
+        sizeClass = stats.sizeClass,
+        archetype = stats.archetype,
+        role = role,
+    }
+    return GunshipRecipe.build(seed, Factions.kind(stats.faction), recipeStats)
+end
+
 ---@param role string
 ---@param position table {x, y, z}
 ---@param seed integer
@@ -722,16 +740,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
     local ok, result = pcall(function()
         local record = { faction = faction, role = role }
         if stats.gunship then
-            ---@type GunshipStats
-            local recipeStats = {
-                maxHealth = stats.maxHealth,
-                maxShield = stats.maxShield,
-                shieldRegen = stats.shieldRegen,
-                sizeClass = stats.sizeClass,
-                archetype = stats.archetype,
-                role = role,
-            }
-            local construction = ArmedShipBuilder:build(GunshipRecipe.build(seed, kind, recipeStats), {
+            local construction = ArmedShipBuilder:build(gunshipRecipe(seed, role, stats), {
                 constructManager = game.constructManager,
                 shipConfig = {
                     position = Position(position.x, position.y, position.z),
@@ -1027,6 +1036,7 @@ function NpcSystem:populate(level, seed)
     local spawned = 0
     local ls = package.loaded["UI.LoadingScreen"]
     self.populating = true
+    self:prebuildHulls()
     for _, role in ipairs(ROLES) do
         for _ = 1, level.npcs[role] or 0 do
             local spot = self:startingSpot(role)
@@ -1046,6 +1056,25 @@ function NpcSystem:populate(level, seed)
     for role, n in pairs(counts) do parts[#parts + 1] = string.format("%d %s", n, role) end
     table.sort(parts)
     Log.Info("NPC: %s system: %s", level.name, table.concat(parts, ", "))
+end
+
+--- Every gunship hull variant the roles can spawn (GunshipRecipe,
+--- ShipGenerator's cache), built now with their collision shapes started on
+--- worker threads: a gunship arriving later builds neither.
+function NpcSystem:prebuildHulls()
+    local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+    local roles = {}
+    for role in pairs(Config.game.npc.roles) do roles[#roles + 1] = role end
+    table.sort(roles)
+    for _, role in ipairs(roles) do
+        local stats = Config.game.npc.roles[role]
+        if stats.gunship then
+            for variant = 0, ShipGenerator.meshVariants - 1 do
+                local ship = gunshipRecipe(variant, role, stats).ship
+                ShipGenerator:prebuild(variant, ship.shipType, ship.config)
+            end
+        end
+    end
 end
 
 --- One missing ship (below the level's count) arrives through a gate, with

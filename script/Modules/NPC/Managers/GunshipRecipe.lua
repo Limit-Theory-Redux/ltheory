@@ -187,6 +187,9 @@ function GunshipRecipe.build(seed, faction, stats, hull)
                     id = Enums.ShipGeneration.LayeredCapital,
                     archetype = archetype,
                     faction = faction,
+                    -- The NPCs' hulls: a few cached variants (ShipGenerator)
+                    variantKey = not hull and string.format("%s|%s|%s", faction, archetype,
+                        tostring(stats and stats.sizeClass)) or nil,
                     mountDecks = {
                         sockets = sockets,
                     },
