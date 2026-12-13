@@ -1261,7 +1261,7 @@ Config.game = {
             label = "Mercenary Escort",
             hireCost = 8000,       -- credits, once
             wagePerHour = 1500,    -- credits per hour of game time
-            description = "Armed gunship: guards home base, patrols outposts, or escorts your ship across systems.",
+            description = "Armed gunship — guards base, patrols outposts, or escorts you.",
         },
         miner = {
             role = "hiredMiner",
@@ -1270,7 +1270,7 @@ Config.game = {
             wagePerHour = 900,
             cycleSeconds = 180,
             unitsPerCycle = 18,
-            description = "Mines local asteroid belts: deposits ore into home hangar or auto-sells for credits.",
+            description = "Mines asteroid belts — deposits ore to hangar or auto-sells.",
         },
         trader = {
             role = "hiredTrader",
@@ -1280,14 +1280,14 @@ Config.game = {
             cycleSeconds = 200,
             profitPerCycle = 2400,
             supplyBudget = 4500,
-            description = "Arbitrages local markets for credits, or buys missing inputs for your active factory jobs.",
+            description = "Trades local markets for profit or supplies your factory jobs.",
         },
         worker = {
             role = "hiredWorker",
             label = "Station Crew",
             hireCost = 3500,
             wagePerHour = 500,
-            description = "Flies work shifts at home station: adds +1 Workforce hand so rented lines stay crewed.",
+            description = "Staffs home station — adds +1 Workforce for rented industry lines.",
         },
         harvester = {
             role = "hiredHarvester",
@@ -1296,7 +1296,7 @@ Config.game = {
             wagePerHour = 1050,
             cycleSeconds = 210,
             unitsPerCycle = 6,
-            description = "Strips local salvage sites & gas/radiation zones: deposits into hangar or auto-sells.",
+            description = "Strips wrecks & gas/solar zones — deposits or auto-sells loot.",
         },
     },
 

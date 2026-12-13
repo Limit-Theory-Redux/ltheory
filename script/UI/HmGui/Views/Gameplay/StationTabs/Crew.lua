@@ -146,10 +146,11 @@ local function drawCrew(_station, W, H)
     local rowH = 66
     local visL = math.max(4, math.floor((H - 180) / (rowH + 1)))
     local firstL, lastL = StationFrame.list("crewRecruit", #entries, visL, rowH + 1)
+    local descMax = math.max(76, math.floor(roleW / 6.2))
     for i = firstL, lastL do
         local e = entries[i]
         StationFrame.row(rowH, false)
-        StationFrame.twoLine(roleW, e.label, clip(e.desc, 52), e.color, F.BODY_SEMI)
+        StationFrame.twoLine(roleW, e.label, clip(e.desc, descMax), e.color, F.BODY_SEMI)
         Gui:beginVerticalContainer()
         Gui:setFixedWidth(px(costW))
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -248,7 +249,8 @@ local function drawCrew(_station, W, H)
             end
 
             StationFrame.row(uRowH, false)
-            StationFrame.twoLine(infoW, clip(unit.name, 26), clip(subLine, 42),
+            local subMax = math.max(54, math.floor(infoW / 6.2))
+            StationFrame.twoLine(infoW, clip(unit.name, 30), clip(subLine, subMax),
                 KIND_COLOR[unit.kind] or C.TEXT, F.BODY_SEMI)
 
             Gui:beginVerticalContainer()
