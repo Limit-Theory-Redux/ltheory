@@ -236,13 +236,13 @@ function ItemTiers.describe(itemOrId)
 
     ---@type ItemTooltipStat[]
     local stats = {}
-    local badge = string.upper(tostring(item.group or "ITEM")):sub(1, 12)
+    local badge = ""
     local abilityText = nil
     local desc = nil
     local origin = "Station Market"
 
     if fit then
-        desc = fit.description
+        -- No prose description on modules/weapons: pure WoW-style stat & combat rows.
         if fit.slot == "weapon" then
             local size = string.upper(tostring(fit.sizeClass or "M"))
             if fit.tool and fit.tool.kind then
@@ -252,6 +252,79 @@ function ItemTiers.describe(itemOrId)
                 local typeName = fit.weaponId and weaponName(fit.weaponId)
                 if typeName then
                     stats[#stats + 1] = { label = "Weapon Class", value = typeName, tone = "normal" }
+                end
+                local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+                local WeaponClassData = require("Shared.Data.WeaponClassData")
+                local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+                local w = fit.weaponId and WeaponRegistry:has(fit.weaponId) and WeaponRegistry:get(fit.weaponId) or nil
+                if w then
+                    local isBeam = w.damagePerSecond and w.damagePerSecond > 0 and (not w.damage or w.damage <= 0)
+                    if isBeam then
+                        local dps = WeaponRegistry:getDamagePerSecond(w)
+                        stats[#stats + 1] = {
+                            label = "Beam DPS",
+                            value = string.format("%.0f /s", dps),
+                            tone = "good",
+                        }
+                    else
+                        local dmg = w.damage or 0
+                        local cd = w.cooldown or 0
+                        if dmg > 0 then
+                            stats[#stats + 1] = {
+                                label = "Damage",
+                                value = string.format("%.0f", dmg),
+                                tone = "good",
+                            }
+                        end
+                        if dmg > 0 and cd > 0 then
+                            stats[#stats + 1] = {
+                                label = "DPS",
+                                value = string.format("%.1f /s", dmg / cd),
+                                tone = "good",
+                            }
+                            stats[#stats + 1] = {
+                                label = "Fire Rate",
+                                value = string.format("%.2fs (%.1f/s)", cd, 1 / cd),
+                                tone = "normal",
+                            }
+                        end
+                    end
+                    if w.range and w.range > 0 then
+                        stats[#stats + 1] = {
+                            label = "Range",
+                            value = UniverseScaleConfig:formatDistance(w.range),
+                            tone = "normal",
+                        }
+                    end
+                    local profile = WeaponClassData.forWeaponId(fit.weaponId)
+                    if profile then
+                        if profile.shieldMult and math.abs(profile.shieldMult - 1.0) > 0.01 then
+                            local pct = math.floor((profile.shieldMult - 1.0) * 100 + (profile.shieldMult >= 1 and 0.5 or -0.5))
+                            stats[#stats + 1] = {
+                                label = "vs Shield",
+                                value = string.format("%+d%%", pct),
+                                tone = pct > 0 and "good" or "warn",
+                            }
+                        end
+                        if profile.armorMult and math.abs(profile.armorMult - 1.0) > 0.01 then
+                            local pct = math.floor((profile.armorMult - 1.0) * 100 + (profile.armorMult >= 1 and 0.5 or -0.5))
+                            stats[#stats + 1] = {
+                                label = "vs Armor",
+                                value = string.format("%+d%%", pct),
+                                tone = pct > 0 and "good" or "warn",
+                            }
+                        end
+                        if profile.guided then
+                            stats[#stats + 1] = { label = "Guidance", value = "Homing", tone = "good" }
+                        end
+                    end
+                    if w.capacitorCost and w.capacitorCost > 0 then
+                        stats[#stats + 1] = {
+                            label = "Capacitor",
+                            value = string.format("%g / %s", w.capacitorCost, isBeam and "s" or "shot"),
+                            tone = "normal",
+                        }
+                    end
                 end
             end
         else
@@ -283,10 +356,14 @@ function ItemTiers.describe(itemOrId)
         if string.lower(g):find("contraband") then
             stats[#stats + 1] = { label = "Legality", value = "Contraband (Scanned)", tone = "warn" }
             origin = "Pirate Fence · Illicit"
+        elseif string.lower(g):find("compressed") then
+            origin = "Compressed Ore Concentrate"
         elseif string.lower(g):find("raw") then
             origin = "Mined / Harvested"
         elseif string.lower(g):find("refined") then
             origin = "Refinery Production"
+        elseif string.lower(g):find("component") then
+            origin = "Factory Sub-Component"
         elseif string.lower(g):find("salvage") then
             origin = "Wrecks & Salvage Sites"
         end

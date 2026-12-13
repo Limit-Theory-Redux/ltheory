@@ -203,10 +203,12 @@ local function layout(data, style)
     -- Name and tier pill: the pill is measured, the name gets the rest
     local pillW = textWidth(PILL_FONT, PILL_SIZE, style.label) + 12
     L.name = fitText(data.name, NAME_FONT, NAME_SIZE, INNER_W - pillW - COLUMN_GAP)
-    -- Group and slot badge
-    local badgeW = textWidth(MONO_FONT, 10, data.badge)
-    L.badge = data.badge
-    L.group = fitText(data.group, SMALL_FONT, SMALL_SIZE, INNER_W - badgeW - COLUMN_GAP)
+    -- Group and optional slot/class badge (omitted for plain commodities)
+    local hasBadge = data.badge and data.badge ~= ""
+    local badgeW = hasBadge and textWidth(MONO_FONT, 10, data.badge) or 0
+    L.badge = hasBadge and data.badge or nil
+    L.group = fitText(data.group, SMALL_FONT, SMALL_SIZE,
+        hasBadge and (INNER_W - badgeW - COLUMN_GAP) or INNER_W)
     -- Stats: the value is measured first; a value too wide to share the row
     -- with its label goes on a line of its own under it
     L.stats = {}
@@ -362,13 +364,15 @@ function ItemTooltip.renderOverlay()
     Gui:endContainer()
     Gui:endContainer()
 
-    -- Row 2: Group + Slot/Class Badge
+    -- Row 2: Group + optional Slot/Class Badge
     Gui:beginStackContainer()
     Gui:setFixedWidth(INNER_W)
     Gui:text(L.group, Cache.Font(SMALL_FONT, SMALL_SIZE), LABEL_COL)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(L.badge, Cache.Font(MONO_FONT, 10), LABEL_COL)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    if L.badge then
+        Gui:text(L.badge, Cache.Font(MONO_FONT, 10), LABEL_COL)
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    end
     Gui:endContainer()
 
     Gui:endContainer() -- header
