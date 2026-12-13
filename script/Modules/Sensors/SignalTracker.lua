@@ -57,6 +57,7 @@ local SignalTracker = {
 
 --- What the sensors make of one thing.
 ---@class SignalTrack
+---@field stageFsm StateMachine|nil
 ---@field key string
 ---@field kind SignalKind
 ---@field entity Entity what it is: its true place
@@ -456,14 +457,57 @@ function SignalTracker.locatedSigma(t)
     return math.max(t.distance * sc.locatedShare, sc.locatedFloor)
 end
 
+--- Signal discovery lifecycle:
+---
+---   SIGNAL ---> LOCATED ---> IDENTIFIED ---> ANALYSED
+---      '------------------>'
+---@enum SignalStage
+SignalTracker.Stage = {
+    Signal     = "SIGNAL",
+    Located    = "LOCATED",
+    Identified = "IDENTIFIED",
+    Analysed   = "ANALYSED",
+}
+
+local STAGE_TRANSITIONS = {
+    [SignalTracker.Stage.Signal]     = { [SignalTracker.Stage.Located] = true, [SignalTracker.Stage.Identified] = true },
+    [SignalTracker.Stage.Located]    = { [SignalTracker.Stage.Identified] = true },
+    [SignalTracker.Stage.Identified] = { [SignalTracker.Stage.Analysed] = true },
+    [SignalTracker.Stage.Analysed]   = {},
+}
+
+---@param t SignalTrack
+---@return StateMachine
+local function stageFsmOf(t)
+    if not t.stageFsm then
+        local StateMachine = require("Shared.Helpers.StateMachine")
+        local init = t.analysed and SignalTracker.Stage.Analysed
+            or (t.identified and SignalTracker.Stage.Identified)
+            or (t.sigma <= SignalTracker.locatedSigma(t) and SignalTracker.Stage.Located)
+            or SignalTracker.Stage.Signal
+        t.stageFsm = StateMachine.new("SignalTrack", init, STAGE_TRANSITIONS)
+    end
+    return t.stageFsm
+end
+
 --- What the panel says the scan is up to: the stage and its progress.
 ---@param t SignalTrack
 ---@return string stage, number progress
 function SignalTracker.stageOf(t)
-    if t.analysed then return "ANALYSED", 1 end
-    if t.identified then return "IDENTIFIED", t.analysis end
-    if t.sigma <= SignalTracker.locatedSigma(t) then return "LOCATED", t.progress end
-    return "SIGNAL", 0
+    local fsm = stageFsmOf(t)
+    if t.analysed then
+        if not fsm:is(SignalTracker.Stage.Analysed) then fsm:reset(SignalTracker.Stage.Analysed) end
+        return SignalTracker.Stage.Analysed, 1
+    end
+    if t.identified then
+        if not fsm:is(SignalTracker.Stage.Identified) then fsm:to(SignalTracker.Stage.Identified, "identified") end
+        return SignalTracker.Stage.Identified, t.analysis
+    end
+    if t.sigma <= SignalTracker.locatedSigma(t) then
+        if fsm:is(SignalTracker.Stage.Signal) then fsm:to(SignalTracker.Stage.Located, "sigma threshold") end
+        return SignalTracker.Stage.Located, t.progress
+    end
+    return SignalTracker.Stage.Signal, 0
 end
 
 ---@param game Meridian
@@ -582,6 +626,7 @@ end
 ---@param game Meridian
 ---@param t SignalTrack
 function SignalTracker:identify(game, t)
+    if not stageFsmOf(t):to(SignalTracker.Stage.Identified, t.key) then return end
     t.identified = true
     t.progress = 1
     local subject = t.subject
@@ -610,6 +655,7 @@ end
 ---@param game Meridian
 ---@param t SignalTrack
 function SignalTracker:analyse(game, t)
+    if not stageFsmOf(t):to(SignalTracker.Stage.Analysed, t.key) then return end
     t.analysed = true
     t.analysis = 1
     local lines = {}

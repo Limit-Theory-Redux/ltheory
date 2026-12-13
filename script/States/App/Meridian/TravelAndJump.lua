@@ -172,6 +172,51 @@ function Meridian:slowEnoughForGate()
     return rb:getSpeed() <= Config.game.shipFlight.maxSpeedGame * (cfg.entrySpeed or 1.6)
 end
 
+local StateMachine = require("Shared.Helpers.StateMachine")
+
+--- System jump lifecycle:
+---
+---   idle ---> gate_spool  ---> departing ---> transit ---> arriving ---> idle
+---     |-----> drive_spool --->   ^                            |
+---     '------------------------->'                            '---> gate/drive/departing
+---@enum JumpPhase
+local JumpPhase = {
+    Idle       = "idle",
+    GateSpool  = "gate_spool",
+    DriveSpool = "drive_spool",
+    Departing  = "departing",
+    Transit    = "transit",
+    Arriving   = "arriving",
+}
+
+local JUMP_TRANSITIONS = {
+    [JumpPhase.Idle]       = { [JumpPhase.GateSpool] = true, [JumpPhase.DriveSpool] = true, [JumpPhase.Departing] = true },
+    [JumpPhase.GateSpool]  = { [JumpPhase.Departing] = true, [JumpPhase.Idle] = true },
+    [JumpPhase.DriveSpool] = { [JumpPhase.Departing] = true, [JumpPhase.Idle] = true },
+    [JumpPhase.Departing]  = { [JumpPhase.Transit] = true, [JumpPhase.Idle] = true },
+    [JumpPhase.Transit]    = { [JumpPhase.Arriving] = true, [JumpPhase.Idle] = true },
+    [JumpPhase.Arriving]   = { [JumpPhase.Idle] = true, [JumpPhase.GateSpool] = true, [JumpPhase.DriveSpool] = true, [JumpPhase.Departing] = true },
+}
+
+---@param self Meridian
+---@return StateMachine
+local function jumpFsm(self)
+    if not self._jumpFsm then
+        self._jumpFsm = StateMachine.new("JumpSequence", JumpPhase.Idle, JUMP_TRANSITIONS)
+    end
+    return self._jumpFsm
+end
+
+--- Clear all jump sequence sub-states and reset the jump FSM to idle.
+function Meridian:resetJumpState()
+    jumpFsm(self):reset(JumpPhase.Idle)
+    self.gateSpool = nil
+    self.driveJump = nil
+    self.jumpDepart = nil
+    self.jump = nil
+    self.arrivalGrace = nil
+end
+
 --- Each simulation step: a jump when the ship flew through a gate, or when
 --- the course's autopilot brought it to the gate it heads for. Either way
 --- only out of warp and at flight speed: at warp the ring is flown through
@@ -180,7 +225,12 @@ end
 --- before the jump, rather than cutting from warp to the loading screen.
 ---@param dt number|nil
 function Meridian:updateJumps(dt)
-    if self.jump or self.jumpDepart or not self.gateWatch or #self.gateWatch.gates == 0 then return end
+    local fsm = jumpFsm(self)
+    local phase = fsm:get()
+    if phase == JumpPhase.Departing or phase == JumpPhase.Transit or phase == JumpPhase.DriveSpool then
+        return
+    end
+    if not self.gateWatch or #self.gateWatch.gates == 0 then return end
     local rb = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
     local pos = rb:getPos()
     local cfg = Config.game.jumpGates
@@ -192,6 +242,7 @@ function Meridian:updateJumps(dt)
         local dx, dy, dz = pos.x - c.x, pos.y - c.y, pos.z - c.z
         if dx * dx + dy * dy + dz * dz > (cfg.activationRange * 1.6) ^ 2 then
             self.gateSpool = nil
+            fsm:to(JumpPhase.Idle, "left gate field")
             self:notify("Left the gate's field: jump cancelled.", { 1.0, 0.75, 0.35 })
             ShipVoice.play("jump_aborted")
         else
@@ -225,14 +276,18 @@ end
 --- The gate takes the ship: a moment's spool-up, then the jump.
 ---@param gate JumpGatePlacement
 function Meridian:spoolGate(gate)
+    local fsm = jumpFsm(self)
+    if not fsm:can(JumpPhase.GateSpool) then return end
     local spoolScale = math.max(0.25, self:fitStat("warpSpool", 1))
     local time = (Config.game.jumpGates.spoolTime or 1.5) / spoolScale
     if time <= 0 then
         self:startJump(gate)
         return
     end
-    self.gateSpool = { gate = gate, left = time, total = time }
-    ShipVoice.play("jump_initiating")
+    if fsm:to(JumpPhase.GateSpool, gate.destination and gate.destination.name) then
+        self.gateSpool = { gate = gate, left = time, total = time }
+        ShipVoice.play("jump_initiating")
+    end
 end
 
 --- The nearest gate, if it is close enough to jump through with F (interact).
@@ -289,7 +344,8 @@ function Meridian:canDriveJump(targetId)
     if self.flow and not self.flow:is(Phase.InSystem) then return false, "not now" end
     if not targetId or targetId == self.currentSystemId then return false, "you are in that system" end
     if self.docked then return false, "undock first" end
-    if self.jump then return false, "already jumping" end
+    local phase = jumpFsm(self):get()
+    if phase ~= JumpPhase.Idle and phase ~= JumpPhase.Arriving then return false, "already jumping" end
     local d = self:galaxyDistance(targetId)
     if not d then return false, "no such system" end
     if d > reach then
@@ -323,8 +379,10 @@ end
 --- Start the drive's charge toward a system.
 ---@param targetId integer
 function Meridian:engageJumpDrive(targetId)
+    local fsm = jumpFsm(self)
     if self.driveJump then
         self.driveJump = nil
+        fsm:to(JumpPhase.Idle, "jump drive cancelled")
         self:notify("Jump drive charge cancelled.", { 0.75, 0.8, 0.85 })
         ShipVoice.play("jump_aborted")
         return
@@ -336,10 +394,12 @@ function Meridian:engageJumpDrive(targetId)
     end
     local spoolScale = math.max(0.25, self:fitStat("warpSpool", 1))
     local spoolTime = Config.game.jumpDrive.spoolTime / spoolScale
-    self.driveJump = { to = targetId, time = spoolTime }
-    self:notify(string.format("Jump drive charging for %s: %.1fs", self.galaxy.systems[targetId].name,
-        spoolTime), { 0.6, 0.9, 1.0 })
-    ShipVoice.play("jump_initiating")
+    if fsm:to(JumpPhase.DriveSpool, self.galaxy.systems[targetId].name) then
+        self.driveJump = { to = targetId, time = spoolTime }
+        self:notify(string.format("Jump drive charging for %s: %.1fs", self.galaxy.systems[targetId].name,
+            spoolTime), { 0.6, 0.9, 1.0 })
+        ShipVoice.play("jump_initiating")
+    end
 end
 
 --- Each frame: the charge runs down, and at its end the ship jumps.
@@ -347,13 +407,16 @@ end
 function Meridian:updateJumpDrive(dt)
     local charge = self.driveJump
     if not charge then return end
-    if self.docked or self.jump or not self.playerShip then
+    local fsm = jumpFsm(self)
+    if self.docked or self.jump or self.jumpDepart or not self.playerShip then
         self.driveJump = nil
+        if fsm:is(JumpPhase.DriveSpool) then fsm:to(JumpPhase.Idle, "drive jump aborted") end
         return
     end
     charge.time = charge.time - dt
     if charge.time > 0 then return end
     self.driveJump = nil
+    if fsm:is(JumpPhase.DriveSpool) then fsm:to(JumpPhase.Idle, "drive charge ready") end
     -- Checked again: the hold or the fit may have changed while it charged
     local ok, reason = self:canDriveJump(charge.to)
     if not ok then
@@ -373,9 +436,12 @@ end
 ---@param gate JumpGatePlacement|{ destination: table } (the jump drive: no gate)
 ---@param drive boolean|nil by the jump drive: the ship arrives in open space
 function Meridian:startJump(gate, drive)
-    if self.jumpDepart or self.jump then return end
+    local fsm = jumpFsm(self)
+    if self.jumpDepart or self.jump or not fsm:can(JumpPhase.Departing) then return end
     self.gateSpool = nil
+    self.driveJump = nil
     if not self.flow:to(Phase.Jumping, gate.destination and gate.destination.name) then return end
+    fsm:to(JumpPhase.Departing, gate.destination and gate.destination.name)
     ShipVoice.play("jump_initiating")
     local from = assert(self.currentSystemId, "a jump starts from a system")
     local to = gate.destination.id
@@ -453,6 +519,7 @@ function Meridian:leaveSystem(depart)
     -- with the scene (destroyScene runs its teardown), and from the next
     -- system on it is plain travel (finishJump).
     self.jump = { from = from, to = to, name = gate.destination.name, frames = REBUILD_DELAY_FRAMES, drive = depart.drive }
+    jumpFsm(self):to(JumpPhase.Transit, gate.destination.name)
     self:destroyScene(true)
     if self.skybox then
         Registry:destroyEntity(self.skybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
@@ -538,6 +605,7 @@ function Meridian:startArrivalGrace()
     local cfg = Config.game.jumpGates
     if (cfg.arrivalGrace or 0) <= 0 then return end
     self.arrivalGrace = { left = cfg.arrivalGrace }
+    jumpFsm(self):to(JumpPhase.Arriving, "arrival grace started")
     self:setPlayerTargetable(false)
     self:updatePlayerVisibility()
 end
@@ -571,6 +639,9 @@ function Meridian:updateArrivalGrace(dt)
     grace.left = grace.left - dt
     if grace.left <= 0 or moved or fired or self.docked or self.playerDead then
         self.arrivalGrace = nil
+        if jumpFsm(self):is(JumpPhase.Arriving) then
+            jumpFsm(self):to(JumpPhase.Idle, "arrival grace ended")
+        end
         self:setPlayerTargetable(not (self.cloak and self.cloak.active))
         if not self.docked and not self.playerDead then
             self:notify(grace.left <= 0 and "Arrival cover gone: you can be seen."
@@ -653,14 +724,16 @@ function Meridian:enterDeath()
     end
 
     -- What it was doing stops
+    if self.flow then self.flow:to(Phase.Dead, "ship destroyed") end
     AutoPilotSystem:disengage(ship)
     require("Modules.Constructs.Systems.TravelDriveSystem"):reset(ship)
     if self.miningJob then self:stopMining() end
     MiningBeam:stop()
     if self.cloak then self.cloak.active = false end
     self.course = nil
-    self.driveJump = nil
-    self.gateSpool = nil
+    self:resetJumpState()
+    self:cancelDockFade()
+    self:clearArrivalAction()
     self.debugMenuOpen = false
     self:dismissOpenUI()
 
@@ -699,6 +772,9 @@ function Meridian:leaveDeath()
     local dead = self.playerDead
     if not dead then return end
     self.playerDead = nil
+    if self.flow and self.flow:is(Phase.Dead) then
+        self.flow:to(Phase.InSystem, "leave death")
+    end
     self.hudHidden = dead.hudWasHidden or false
     if self.player then
         self.player.dead = false

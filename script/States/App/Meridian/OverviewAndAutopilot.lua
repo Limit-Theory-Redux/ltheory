@@ -221,6 +221,11 @@ function Meridian:approachPoint(pos, name, arrivalRange)
     return true
 end
 
+--- Cancel any pending arrival action (docking coast or jump gate approach).
+function Meridian:clearArrivalAction()
+    self.arrivalAction = nil
+end
+
 --- Dock at a station: now, if it is in range; otherwise fly there and dock
 --- on arrival.
 ---@param dock StationDock the station's dock (npcs.places.docks)

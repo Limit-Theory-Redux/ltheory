@@ -21,6 +21,7 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public stations table|nil
 ---@field public gates table|nil
 ---@field public docked StationDock|nil the station the player is docked at
+---@field public _jumpFsm StateMachine|nil formal jump sequence state machine
 ---@field public jump MeridianJump|nil a jump under way
 ---@field public jumpDepart { gate: table, drive: boolean|nil, from: integer, to: integer, left: number }|nil the view fading into a jump's loading screen
 ---@field public arrivalGrace { left: number }|nil just arrived and unseen while holding still
@@ -1115,7 +1116,7 @@ function Meridian:onInput(data)
             self:notify("Orbit disengaged.", { 0.75, 0.85, 1.0 })
         elseif self.target and self.target:isValid() then
             self.course = nil
-            self.pendingDock = nil
+            self:clearArrivalAction()
             local opt = AutoPilotSystem:optimalOrbitRange(self.playerShip, self.target, self.playerBattery)
             AutoPilotSystem:engageOrbit(self.playerShip, self.target, opt)
             self:notify(string.format("Orbiting target at %s (O to cancel).",
@@ -1147,7 +1148,7 @@ function Meridian:onInput(data)
                 if not self.holdOrbitActive or not AutoPilotSystem:isOrbiting(self.playerShip)
                     or (ap and ap:getTargetEntity() ~= self.target) then
                     self.course = nil
-                    self.pendingDock = nil
+                    self:clearArrivalAction()
                     local opt = AutoPilotSystem:optimalOrbitRange(self.playerShip, self.target, self.playerBattery)
                     AutoPilotSystem:engageOrbit(self.playerShip, self.target, opt)
                     self.holdOrbitActive = true

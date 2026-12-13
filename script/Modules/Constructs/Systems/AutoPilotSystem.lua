@@ -42,26 +42,12 @@ function AutoPilotSystem:engageEntity(shipEntity, targetEntity, arrivalRange)
 
     local cfg = Config.game.autoPilot or {}
     ap:setActive(true)
+    ap:clearFlightState()
+    ap:setMode("approach", "engageEntity")
     ap:setTargetEntity(targetEntity)
-    ap:setTargetPos(nil)
     ap:setArrivalRange(arrivalRange or cfg.arrivalRange or 500)
     -- A range the caller asked for (docking, deploying) is where it stops
     ap._requestedArrival = arrivalRange
-    ap._mode = nil
-    ap._orbitRange = nil
-    ap._orbitNormal = nil
-    ap._parentEntity = nil
-    ap._localOffsetX = nil
-    ap._localOffsetZ = nil
-    ap._prevTargetPos = nil
-    ap._detourBody = nil
-    ap._detourAxis = nil
-    ap._detourStall = 0
-    ap._detourBestDist = nil
-    ap.targetVelX = 0
-    ap.targetVelY = 0
-    ap.targetVelZ = 0
-    ap:setElapsed(0)
     Log.Info("AutoPilot: engaged to %s", tostring(targetEntity))
 end
 
@@ -77,26 +63,14 @@ function AutoPilotSystem:engagePosition(shipEntity, pos, arrivalRange, parentEnt
     if not ap then return end
 
     local cfg = Config.game.autoPilot or {}
-    ap:setActive(true)
-    ap:setTargetEntity(nil)
+    ap:clearFlightState()
+    ap:setMode("approach", "engagePosition")
     ap:setTargetPos(pos)
     ap:setArrivalRange(arrivalRange or cfg.arrivalRange or 500)
     ap._requestedArrival = arrivalRange
-    ap._mode = nil
-    ap._orbitRange = nil
-    ap._orbitNormal = nil
-    ap:setElapsed(0)
     ap._parentEntity = parentEntity
     ap._localOffsetX = localOffsetX
     ap._localOffsetZ = localOffsetZ
-    ap._prevTargetPos = nil
-    ap._detourBody = nil
-    ap._detourAxis = nil
-    ap._detourStall = 0
-    ap._detourBestDist = nil
-    ap.targetVelX = 0
-    ap.targetVelY = 0
-    ap.targetVelZ = 0
     Log.Info("AutoPilot: engaged to position")
 end
 
@@ -112,43 +86,21 @@ end
 
 --- Disengage autopilot
 ---@param shipEntity Entity
-function AutoPilotSystem:disengage(shipEntity)
+---@param opts table|nil { preserveWarp = boolean }
+function AutoPilotSystem:disengage(shipEntity, opts)
     local ap = shipEntity:get(ConstructComponents.AutoPilot)
     if not ap then return end
 
     if ap:isActive() then
         Log.Info("AutoPilot: disengaged")
     end
-    ap:setActive(false)
-    ap:setTargetEntity(nil)
-    ap:setTargetPos(nil)
-    ap._requestedArrival = nil
-    ap._mode = nil
-    ap._orbitRange = nil
-    ap._orbitNormal = nil
-    ap._parentEntity = nil
-    ap._localOffsetX = nil
-    ap._localOffsetZ = nil
-    ap._prevTargetPos = nil
-    ap._etaAge = nil
-    ap.eta = 0
-    ap._avoidTime = nil
-    ap._avoidX, ap._avoidY, ap._avoidZ = nil, nil, nil
-    ap._detourBody = nil
-    ap._detourAxis = nil
-    ap._detourStall = 0
-    ap._detourBestDist = nil
-    ap.targetVelX = 0
-    ap.targetVelY = 0
-    ap.targetVelZ = 0
-    ap:setElapsed(0)
+    ap:clearFlightState()
+    ap:setMode("idle", "disengage")
 
-    -- Reset travel drive through component
-    local drive = shipEntity:get(ConstructComponents.TravelDrive)
-    if drive then
-        drive:setState("idle")
-        drive:setCurrentMult(1.0)
-        drive:setChargeTime(0)
+    -- Reset travel drive and restore collision phasing unless the caller is
+    -- smoothly transitioning active warp into deceleration.
+    if not (opts and opts.preserveWarp) then
+        require("Modules.Constructs.Systems.TravelDriveSystem"):reset(shipEntity)
     end
 end
 
@@ -200,26 +152,12 @@ end
 function AutoPilotSystem:engageOrbit(shipEntity, targetEntity, orbitRange)
     local ap = shipEntity:get(ConstructComponents.AutoPilot)
     if not ap then return end
-    ap:setActive(true)
+    ap:clearFlightState()
+    ap:setMode("orbit", "engageOrbit")
     ap:setTargetEntity(targetEntity)
-    ap:setTargetPos(nil)
     ap:setArrivalRange(0)
-    ap._requestedArrival = nil
-    ap._mode = "orbit"
     ap._orbitRange = orbitRange
     ap._orbitNormal = { x = 0, y = 1, z = 0 }
-    ap._parentEntity = nil
-    ap._localOffsetX = nil
-    ap._localOffsetZ = nil
-    ap._prevTargetPos = nil
-    ap._detourBody = nil
-    ap._detourAxis = nil
-    ap._detourStall = 0
-    ap._detourBestDist = nil
-    ap.targetVelX = 0
-    ap.targetVelY = 0
-    ap.targetVelZ = 0
-    ap:setElapsed(0)
     Log.Info("AutoPilot: orbiting %s", tostring(targetEntity))
 end
 
@@ -228,7 +166,7 @@ end
 ---@return boolean
 function AutoPilotSystem:isOrbiting(shipEntity)
     local ap = shipEntity and shipEntity:get(ConstructComponents.AutoPilot)
-    return ap ~= nil and ap:isActive() and ap._mode == "orbit"
+    return ap ~= nil and ap:getMode() == "orbit"
 end
 
 --- Is autopilot currently active for this ship?
@@ -741,7 +679,7 @@ function AutoPilotSystem:update(dt, shipEntity)
                         self:disengage(shipEntity)
                         if Meridian then
                             Meridian.course = nil
-                            Meridian.pendingDock = nil
+                            if Meridian.clearArrivalAction then Meridian:clearArrivalAction() end
                             if Meridian.notify then
                                 Meridian:notify("Unable to navigate toward target", { 1.0, 0.4, 0.3 })
                             end
@@ -836,7 +774,7 @@ function AutoPilotSystem:update(dt, shipEntity)
                 self:disengage(shipEntity)
                 if Meridian then
                     Meridian.course = nil
-                    Meridian.pendingDock = nil
+                    if Meridian.clearArrivalAction then Meridian:clearArrivalAction() end
                     if Meridian.notify then
                         Meridian:notify("Unable to navigate toward target", { 1.0, 0.4, 0.3 })
                     end

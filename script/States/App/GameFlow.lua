@@ -36,6 +36,7 @@ GameFlow.Phase = {
     InSystem = "InSystem",
     Docked = "Docked",
     Jumping = "Jumping",
+    Dead = "Dead",
 }
 local P = GameFlow.Phase
 
@@ -44,10 +45,11 @@ local MOVES = {
     [P.Starting] = { [P.InSystem] = true, [P.Menu] = true },
     [P.Loading] = { [P.InSystem] = true, [P.Menu] = true },
     [P.InSystem] = { [P.Docked] = true, [P.Jumping] = true, [P.Rebuilding] = true,
-                     [P.Loading] = true, [P.Menu] = true },
+                     [P.Dead] = true, [P.Loading] = true, [P.Menu] = true },
     [P.Docked] = { [P.InSystem] = true, [P.Loading] = true, [P.Menu] = true },
     [P.Jumping] = { [P.InSystem] = true, [P.Menu] = true },
     [P.Rebuilding] = { [P.InSystem] = true, [P.Menu] = true },
+    [P.Dead] = { [P.InSystem] = true, [P.Loading] = true, [P.Rebuilding] = true, [P.Menu] = true },
 }
 GameFlow.MOVES = MOVES
 
@@ -97,6 +99,7 @@ function GameFlow.fromFlags(game)
     if game.pendingLoad then return P.Loading end
     if game.rebuildInFrames then return P.Rebuilding end
     if game.jump or game.jumpDepart then return P.Jumping end
+    if game.playerDead then return P.Dead end
     if not game.playerShip then return P.Menu end
     if game.docked then return P.Docked end
     return P.InSystem

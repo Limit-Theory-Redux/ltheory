@@ -417,9 +417,15 @@ function Meridian:destroyScene(keepShip)
     -- beam, a jump drive's charge
     if self.miningJob then self:stopMining() end
     MiningBeam:stop()
-    self.driveJump = nil
-    self.gateSpool = nil
-    self.lookingAt, self.arrivalAction = nil, nil
+    self:cancelDockFade()
+    if not self.jump then
+        self:resetJumpState()
+    else
+        self.driveJump = nil
+        self.gateSpool = nil
+    end
+    self.lookingAt = nil
+    self:clearArrivalAction()
     self:clearAllTargets()
     self.confirmation = nil
     if self.scenario and self.scenario.teardown then

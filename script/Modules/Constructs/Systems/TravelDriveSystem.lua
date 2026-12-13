@@ -156,8 +156,9 @@ function TravelDriveSystem:reset(shipEntity)
     local drive = shipEntity:get(ConstructComponents.TravelDrive)
     if not drive then return end
     ---@cast drive TravelDriveComponent
-    drive:setState("idle")
+    drive:resetState()
     drive:setCurrentMult(1.0)
+    drive:setChargeTime(0)
     local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
     if rb then setPhased(drive, rb, false) end
@@ -181,22 +182,25 @@ function TravelDriveSystem:update(dt, shipEntity)
     local state = drive:getState()
 
     -- Toggle travel drive with dedicated key (T). If autopilot/approach is
-    -- active, pressing T cancels approach & warp cleanly.
+    -- active, pressing T cancels approach & warp cleanly without snapping
+    -- active warp to idle before decelerating.
     if ShipActions.TravelDrive:isPressed() then
         local AutoPilotSystem = require("Modules.Constructs.Systems.AutoPilotSystem")
         if AutoPilotSystem:isActive(shipEntity) then
-            local wasWarp = (state == "active" or state == "charging")
-            AutoPilotSystem:disengage(shipEntity)
+            local wasActive = (state == "active")
+            local wasCharging = (state == "charging")
+            local wasWarp = wasActive or wasCharging
+            AutoPilotSystem:disengage(shipEntity, { preserveWarp = wasActive })
             if Meridian then
                 Meridian.course = nil
-                Meridian.pendingDock = nil
+                if Meridian.clearArrivalAction then Meridian:clearArrivalAction() end
                 if Meridian.notify then
                     Meridian:notify(wasWarp and "Warp & approach cancelled." or "Approach cancelled.",
                         { 0.75, 0.85, 1.0 })
                 end
             end
-            if wasWarp then
-                drive:setState("decelerating")
+            if wasActive then
+                drive:transition("decelerating", "player cancelled autopilot warp")
             end
             return
         end

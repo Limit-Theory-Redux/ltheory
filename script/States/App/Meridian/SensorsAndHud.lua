@@ -197,6 +197,12 @@ function Meridian:stationScreenOpen()
     return self.docked ~= nil and not self.pauseMenuOpen
 end
 
+local DOCK_FADE_TRANSITIONS = {
+    out  = { hold = true },
+    hold = { ["in"] = true },
+    ["in"] = { done = true },
+}
+
 --- Start a smooth fade-to-black -> switch -> fade-from-black transition for
 --- docking and undocking.
 ---@param kind "dock"|"undock"
@@ -204,9 +210,11 @@ end
 ---@param onBlack fun()
 function Meridian:startDockFade(kind, label, onBlack)
     if self.dockFade then return end
+    local StateMachine = require("Shared.Helpers.StateMachine")
     self.dockFade = {
         kind = kind,
         label = label or "Station",
+        fsm = StateMachine.new("DockFade", "out", DOCK_FADE_TRANSITIONS),
         phase = "out",
         elapsed = 0,
         outDur = 0.36,
@@ -214,6 +222,11 @@ function Meridian:startDockFade(kind, label, onBlack)
         inDur = 0.46,
         onBlack = onBlack,
     }
+end
+
+--- Abort any in-flight dock/undock fade (called on ship destruction / endGame).
+function Meridian:cancelDockFade()
+    self.dockFade = nil
 end
 
 --- Draw and advance the full-screen dock/undock fade transition on top of both
@@ -226,25 +239,29 @@ function Meridian:drawDockFade(dt)
     f.elapsed = f.elapsed + step
 
     local alpha
-    if f.phase == "out" then
+    local phase = f.fsm:get()
+    if phase == "out" then
         alpha = math.min(1.0, f.elapsed / f.outDur)
         if f.elapsed >= f.outDur then
-            f.phase = "hold"
+            f.fsm:to("hold", "fade-out complete")
+            f.phase = f.fsm:get()
             f.elapsed = 0
             local cb = f.onBlack
             f.onBlack = nil
             if cb then cb() end
             alpha = 1.0
         end
-    elseif f.phase == "hold" then
+    elseif phase == "hold" then
         alpha = 1.0
         if f.elapsed >= f.holdDur then
-            f.phase = "in"
+            f.fsm:to("in", "hold complete")
+            f.phase = f.fsm:get()
             f.elapsed = 0
         end
     else
         alpha = math.max(0.0, 1.0 - (f.elapsed / f.inDur))
         if f.elapsed >= f.inDur then
+            f.fsm:to("done", "fade-in complete")
             self.dockFade = nil
             return
         end
