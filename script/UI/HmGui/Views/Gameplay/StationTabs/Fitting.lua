@@ -300,7 +300,7 @@ function StationTabs.fitting(_station, W, H)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         local store = key and PlayerFactories:hangar(key)
         local used, cap = store and store:getUsedMass() or 0, store and store:getCapacity() or 0
-        txt(string.format("%d ship%s · berths: no limit · storage %s / %s t", #shipCards,
+        txt(string.format("%d ship%s · storage %s / %s t", #shipCards,
             #shipCards == 1 and "" or "s", grouped(used), grouped(cap)), F.MONO, 12,
             (cap > 0 and used >= cap * 0.9) and C.AMBER or C.DIM)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
