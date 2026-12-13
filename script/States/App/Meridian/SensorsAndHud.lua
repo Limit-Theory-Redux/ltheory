@@ -512,7 +512,8 @@ function Meridian:mapNpcs()
             -- those stale coordinates and the target is gone, refresh the lead.
             local lead = self:bountyLead(contract, p)
             local ldx, ldy, ldz = here.x - lead.x, here.y - lead.y, here.z - lead.z
-            if ldx * ldx + ldy * ldy + ldz * ldz < 0.35 * 0.35 then
+            local sweepR = 5.0 -- 50 km sensor sweep clears stale last-known coordinates
+            if ldx * ldx + ldy * ldy + ldz * ldz < sweepR * sweepR then
                 lead.x, lead.y, lead.z = p.x, p.y, p.z
                 lead.t = now
                 lead.source = "updated sweep"
@@ -634,10 +635,10 @@ function Meridian:drawSignatureMarkers(w, h, font)
                 DrawEx.TextAlpha(font, text, 11, px - 160, py + 10, 320, 14,
                     color.r, color.g, color.b, color.a, 0.5, 0.5)
             end
-        else
+        elseif m.d >= 5.0 then
             -- Off screen (or behind): an arrow at the edge, pointing the way
+            -- (suppressed within 50 km so close/overlapping points never whip around the edge)
             local dx, dy = sx, -sy
-            if depth <= 0 then dx, dy = -dx, -dy end
             local len = math.sqrt(dx * dx + dy * dy)
             if len < 1e-6 then dx, dy, len = 0, 1, 1 end
             dx, dy = dx / len, dy / len
@@ -736,51 +737,58 @@ function Meridian:drawRadialGuides(w, h, font)
     -- target (its ON_SCREEN_MARGIN, 1080p pixels)
     local BRACKET_MARGIN = 20 * h / 1080
 
-    DrawEx.Ring(cx, cy, R, { r = 0.7, g = 0.85, b = 1.0, a = 0.10 }, false)
+    local ringDrawn = false
     for _, it in ipairs(items) do
         local rbCmp = it.entity:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then
             local p = body:getPos()
             if it.offset then p = Position(p.x + it.offset.x, p.y + it.offset.y, p.z + it.offset.z) end
-            local rx, ry, rz = p.x - cam.x, p.y - cam.y, p.z - cam.z
-            local depth = rx * fwd.x + ry * fwd.y + rz * fwd.z
-            local sx = rx * rt.x + ry * rt.y + rz * rt.z
-            local sy = rx * up.x + ry * up.y + rz * up.z
-            local dx, dy, onAxis
-            local bracketed = false
-            if depth > 0 then
-                -- Where it is on screen, from the centre
-                dx = sx / (depth * tanHalf * aspect) * cx
-                dy = -sy / (depth * tanHalf) * cy
-                onAxis = math.sqrt(dx * dx + dy * dy)
-                -- The active target on screen is in the sensor HUD's
-                -- brackets already: no guide to it as well
-                bracketed = it.entity == self.target
-                    and math.abs(dx) < cx - BRACKET_MARGIN and math.abs(dy) < cy - BRACKET_MARGIN
-            else
-                -- Behind: the way round
-                dx, dy = sx, -sy
-                onAxis = math.huge
-            end
-            local len = math.sqrt(dx * dx + dy * dy)
-            if len < 1e-6 then dx, dy, len = 0, -1, 1 end
-            dx, dy = dx / len, dy / len
-            -- On it (near the crosshair): the guide fades away
-            local fade = math.min(1, math.max(0, (onAxis - R * 0.5) / (R * 0.6)))
-            if fade > 0.02 and not bracketed then
-                local c = it.color
-                local col = { r = c.r, g = c.g, b = c.b, a = c.a * fade }
-                local s = 9 * it.size
-                local ex, ey = cx + dx * R, cy + dy * R
-                local nx, ny = -dy, dx
-                -- A triangle pointing out
-                DrawEx.Tri(ex + dx * s * 1.6, ey + dy * s * 1.6, ex + nx * s, ey + ny * s, ex - nx * s, ey - ny * s, col)
-                local d = math.sqrt((p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2)
-                local text = string.format("%s  %s", it.label, UniverseScaleConfig:formatDistance(d))
-                -- Beside the chevron, on its outer side
-                local tx, ty = ex + dx * (s * 1.6 + 16), ey + dy * (s * 1.6 + 12)
-                DrawEx.TextAlpha(font, text, 11, tx - 130, ty - 7, 260, 14, c.r, c.g, c.b, 0.9 * fade, 0.5, 0.5)
+            local d = math.sqrt((p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2)
+            -- Don't render erratic radial arrows when within 50 km of an estimated/lead location
+            if not (it.offset and d < 5.0) then
+                local rx, ry, rz = p.x - cam.x, p.y - cam.y, p.z - cam.z
+                local depth = rx * fwd.x + ry * fwd.y + rz * fwd.z
+                local sx = rx * rt.x + ry * rt.y + rz * rt.z
+                local sy = rx * up.x + ry * up.y + rz * up.z
+                local dx, dy, onAxis
+                local bracketed = false
+                if depth > 0 then
+                    -- Where it is on screen, from the centre
+                    dx = sx / (depth * tanHalf * aspect) * cx
+                    dy = -sy / (depth * tanHalf) * cy
+                    onAxis = math.sqrt(dx * dx + dy * dy)
+                    -- The active target on screen is in the sensor HUD's
+                    -- brackets already: no guide to it as well
+                    bracketed = it.entity == self.target
+                        and math.abs(dx) < cx - BRACKET_MARGIN and math.abs(dy) < cy - BRACKET_MARGIN
+                else
+                    -- Behind: the way round
+                    dx, dy = sx, -sy
+                    onAxis = math.huge
+                end
+                local len = math.sqrt(dx * dx + dy * dy)
+                if len < 1e-6 then dx, dy, len = 0, -1, 1 end
+                dx, dy = dx / len, dy / len
+                -- On it (near the crosshair): the guide fades away
+                local fade = math.min(1, math.max(0, (onAxis - R * 0.5) / (R * 0.6)))
+                if fade > 0.02 and not bracketed then
+                    if not ringDrawn then
+                        DrawEx.Ring(cx, cy, R, { r = 0.7, g = 0.85, b = 1.0, a = 0.10 }, false)
+                        ringDrawn = true
+                    end
+                    local c = it.color
+                    local col = { r = c.r, g = c.g, b = c.b, a = c.a * fade }
+                    local s = 9 * it.size
+                    local ex, ey = cx + dx * R, cy + dy * R
+                    local nx, ny = -dy, dx
+                    -- A triangle pointing out
+                    DrawEx.Tri(ex + dx * s * 1.6, ey + dy * s * 1.6, ex + nx * s, ey + ny * s, ex - nx * s, ey - ny * s, col)
+                    local text = string.format("%s  %s", it.label, UniverseScaleConfig:formatDistance(d))
+                    -- Beside the chevron, on its outer side
+                    local tx, ty = ex + dx * (s * 1.6 + 16), ey + dy * (s * 1.6 + 12)
+                    DrawEx.TextAlpha(font, text, 11, tx - 130, ty - 7, 260, 14, c.r, c.g, c.b, 0.9 * fade, 0.5, 0.5)
+                end
             end
         end
     end
