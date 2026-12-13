@@ -172,10 +172,36 @@ function StatusPanel.render()
             E.font(12), E.color.dim)
     end
 
+    -- Quick navigate & dock to home station (top-left, clear of action bar)
+    local homeClicked, homeHover = false, false
+    if game.homeStation and game.homeStation.name then
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(6)
+        Gui:setPadding(6, 2)
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        homeHover = Gui:isMouseOver(FocusType.Mouse)
+        if homeHover or game.pendingHomeDock then
+            Gui:setBackgroundColor(Color(0.25, 0.82, 0.75, homeHover and 0.22 or 0.12))
+        end
+        Gui:text("Home", E.mono(10, true), (homeHover or game.pendingHomeDock) and E.color.teal or E.color.sub)
+        Gui:text(tostring(game.homeStation.name), E.font(12, "medium"),
+            (homeHover or game.pendingHomeDock) and E.color.text or E.color.sub)
+        Gui:endContainer()
+        if homeHover and Input:mouse():isPressed(MouseControl.Left) then
+            homeClicked = true
+        end
+    end
+
     Gui:endContainer()
     renderContracts(game)
     Gui:endContainer()
     Gui:endContainer()
+
+    if homeHover then require("Input.UIMouse").claim() end
+    if homeClicked then
+        require("Shared.Audio.Sfx").play("ui_click", 0.7)
+        game:navigateHome()
+    end
 end
 
 return StatusPanel

@@ -77,8 +77,6 @@ function MenuBarPanel.render()
     items[#items + 1] = { key = "M", label = "Map", active = false, fn = function() game:setMapMode(1) end }
     items[#items + 1] = { key = "L", label = "Log", active = MessageLogPanel.shown,
         fn = function() MessageLogPanel.toggle() end }
-    items[#items + 1] = { key = "Home", label = "Home", active = game.pendingHomeDock == true,
-        fn = function() game:navigateHome() end }
 
     for _, it in ipairs(items) do
         local h, clicked = item(it.key, it.label, it.active)
