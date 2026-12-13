@@ -91,7 +91,7 @@ function MessageLogPanel.render()
     if not MessageLogPanel.shown then return end
     local game = Meridian
     if not (game and game.playerShip and game.isTravelGame and game:isTravelGame())
-        or game.docked or game.hudHidden or (game.mapMode or 0) ~= 0 or game.pauseMenuOpen then
+        or game.hudHidden or (game.mapMode or 0) ~= 0 or game.pauseMenuOpen then
         return
     end
 
@@ -115,11 +115,17 @@ function MessageLogPanel.render()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
-    Gui:setPaddingEx(32, 0, 0, BOTTOM)
+    Gui:setPaddingEx(32, 0, 0, game.docked and 20 or BOTTOM)
 
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(WIDTH)
     Gui:setSpacing(4)
+    if game.docked then
+        Gui:setPadding(12, 10)
+        Gui:setBackgroundColor(Color(0.025, 0.038, 0.062, 0.94))
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(Color(0.38, 0.56, 0.74, 0.35))
+    end
     local over = Gui:isMouseOver(FocusType.Scroll)
 
     -- Mouse wheel scrolling while cursor is over the log

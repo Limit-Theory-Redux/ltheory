@@ -1180,7 +1180,7 @@ function Meridian:onInput(data)
         self:setOverview(not self.overviewShown)
     end
 
-    if GeneralActions.MessageLog:isPressed() and not self.docked and self.mapMode == 0 and self:isTravelGame() then
+    if GeneralActions.MessageLog:isPressed() and self.mapMode == 0 and self:isTravelGame() then
         require("UI.HmGui.Views.Gameplay.MessageLogPanel").toggle()
     end
 

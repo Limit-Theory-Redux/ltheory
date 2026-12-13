@@ -377,49 +377,64 @@ impl ProceduralSfxSound {
                 (c1 * e1 + c2 * e2 + c3 * e3 + tick) * 0.42
             }
             SfxKind::IndustryCraft => {
-                // Electronic drill/rivet motor spin-up followed by a crisp pneumatic latch lock
-                let spin = (t / 0.26).min(1.0);
-                let motor_hz = 165.0 + 390.0 * spin * spin;
-                self.phase_a = (self.phase_a + motor_hz * dt_f) % 1.0;
-                self.phase_b = (self.phase_b + motor_hz * 2.02 * dt_f) % 1.0;
-                let motor_env = if t < 0.28 {
-                    (t / 0.03).min(1.0) * (1.0 - (t / 0.28).powi(3) * 0.5)
-                } else {
-                    (-(t - 0.28) * 32.0).exp() * 0.5
-                };
-                // Sawtooth-ish electric motor buzz
-                let saw = 2.0 * self.phase_a - 1.0;
-                let whir = (saw * 0.42 + (self.phase_b * TAU).sin() * 0.28) * motor_env;
-                // Rivet/latch thump at t = 0.27s
-                let tl = (t - 0.27).max(0.0);
-                let latch_env = if t >= 0.27 { (-tl * 38.0).exp() } else { 0.0 };
-                let latch =
-                    ((tl * 180.0 * TAU).sin() * 0.6 + (tl * 940.0 * TAU).sin() * 0.25) * latch_env;
-                let n = self.white();
-                let alpha = (dt_f * 2400.0 * TAU).min(0.85);
-                self.lp_state += (n - self.lp_state) * alpha;
-                let grit = self.lp_state * (motor_env * 0.22 + latch_env * 0.30);
-                (whir + latch + grit) * 0.45
+                // Grounded sci-fi fabricator / data-relay engage: warm low hydraulic swell,
+                // softly filtered pneumatic air, and a heavy damped magnetic lock thump.
+                let swell = (t / 0.06).min(1.0) * (-(t - 0.14).max(0.0) * 6.5).exp();
+                let hum_hz = 68.0 + 26.0 * (t / 0.24).min(1.0);
+                self.phase_a = (self.phase_a + hum_hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + hum_hz * 1.5 * dt_f) % 1.0;
+                let hum =
+                    ((self.phase_a * TAU).sin() * 0.55 + (self.phase_b * TAU).sin() * 0.16) * swell;
+
+                // Soft stereo-filtered pneumatic air hiss
+                let nl = self.white();
+                let nr = self.white_r();
+                let cut = 520.0 + 820.0 * (t / 0.22).min(1.0) * (1.0 - norm * 0.5);
+                let alpha = (dt_f * cut * TAU).min(0.45);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * alpha;
+                let air_env = (t / 0.04).min(1.0) * (1.0 - norm).powf(1.6) * 0.30;
+
+                // Heavy damped magnetic latch thump at t = 0.22s
+                let tl = (t - 0.22).max(0.0);
+                let latch_env = if t >= 0.22 { (-tl * 20.0).exp() } else { 0.0 };
+                let thump_hz = 96.0 - 48.0 * (tl / 0.14).min(1.0);
+                let thump = ((tl * thump_hz * TAU).sin() * 0.72
+                    + (tl * thump_hz * 2.0 * TAU).sin() * 0.18)
+                    * latch_env;
+
+                let left = (hum + thump + self.lp_state * air_env) * 0.52;
+                let right = (hum + thump + self.lp_state_r * air_env) * 0.52;
+                return self.apply_bus(left, right, dt_f);
             }
             SfxKind::IndustryReprocess => {
-                // Heavy ore crusher / servo whir ramping down + metallic sifting hiss
-                let motor_hz = 240.0 - 110.0 * norm + 35.0 * (t * 28.0 * TAU).sin();
-                self.phase_a = (self.phase_a + motor_hz * dt_f) % 1.0;
-                self.phase_b = (self.phase_b + 82.0 * dt_f) % 1.0;
-                let env = (t / 0.025).min(1.0) * (1.0 - norm).powf(1.2);
-                let grind = (2.0 * self.phase_a - 1.0) * 0.34 + (self.phase_b * TAU).sin() * 0.32;
-                let n = self.white();
-                let cut = 1400.0 + 1800.0 * (1.0 - norm);
-                let alpha = (dt_f * cut * TAU).min(0.88);
-                self.lp_state += (n - self.lp_state) * alpha;
-                // Pneumatic exhaust / metallic chime settle at tail
-                let ts = (t - 0.30).max(0.0);
-                let chime = if t >= 0.30 {
-                    (-ts * 22.0).exp() * (ts * 1046.0 * TAU).sin() * 0.26
-                } else {
-                    0.0
-                };
-                ((grind + self.lp_state * 0.42) * env + chime) * 0.46
+                // Deep industrial ore crusher / smelter press: warm sub-bass hydraulic thrum,
+                // low-pass filtered metallic crunch, and a soft pneumatic pressure vent tail.
+                let press_env = (t / 0.035).min(1.0) * (1.0 - norm).powf(1.35);
+                let sub_hz = 56.0 - 18.0 * norm;
+                self.phase_a = (self.phase_a + sub_hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + 112.0 * (1.0 - 0.25 * norm) * dt_f) % 1.0;
+                let body = ((self.phase_a * TAU).sin() * 0.68 + (self.phase_b * TAU).sin() * 0.22)
+                    * press_env;
+
+                // Low-pass filtered granular crush + gentle stereo pressure release tail
+                let nl = self.white();
+                let nr = self.white_r();
+                let crush_cut = 460.0 + 480.0 * (1.0 - norm).powi(2);
+                let alpha = (dt_f * crush_cut * TAU).min(0.42);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * alpha;
+                let pulse = 0.72 + 0.28 * (t * 14.0 * TAU).sin();
+                let crunch_env = press_env * pulse * 0.52;
+
+                // Soft hydraulic settle thud near t = 0.26s
+                let ts = (t - 0.26).max(0.0);
+                let settle_env = if t >= 0.26 { (-ts * 16.0).exp() } else { 0.0 };
+                let settle = (ts * 64.0 * TAU).sin() * settle_env * 0.48;
+
+                let left = (body + settle + self.lp_state * crunch_env) * 0.54;
+                let right = (body + settle + self.lp_state_r * crunch_env) * 0.54;
+                return self.apply_bus(left, right, dt_f);
             }
         };
 

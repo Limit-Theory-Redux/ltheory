@@ -148,6 +148,11 @@ local function screen()
         onTab = function(id) Station.tab = id end,
         actions = {
             {
+                label = require("UI.HmGui.Views.Gameplay.MessageLogPanel").shown and "Hide log (L)" or "Log (L)",
+                enabled = true,
+                callback = function() require("UI.HmGui.Views.Gameplay.MessageLogPanel").toggle() end,
+            },
+            {
                 label = missing > 0 and string.format("Repair hull  %s", PlayerWallet.format(repairCost))
                     or "Hull intact",
                 enabled = missing > 0,
@@ -176,6 +181,10 @@ Station:addContent({
 -- Dismissible item gain & reputation alerts (top-center)
 local AckAlertsPanel = require("UI.HmGui.Views.Gameplay.AckAlertsPanel")
 Station:addContent({ render = function() AckAlertsPanel.render() end })
+
+-- Message log drawer bottom-left (toggled with L while docked)
+local MessageLogPanel = require("UI.HmGui.Views.Gameplay.MessageLogPanel")
+Station:addContent({ render = function() MessageLogPanel.render() end })
 
 -- Subtle UI action feedback (pulses, floating deltas, milestone banners)
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")

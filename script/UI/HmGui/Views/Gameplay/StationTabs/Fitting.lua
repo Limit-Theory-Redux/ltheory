@@ -387,15 +387,9 @@ function StationTabs.fitting(_station, W, H)
         if f then attributeRows(f, rightW - 40) end
         StationFrame.para(rightW - 40, f and (f.description or "") or
             "Pick a part from the hangar on the left to fit it here.", 14, C.SUB)
-        Gui:beginHorizontalContainer()
-        Gui:setSpacing(px(8))
         if f then
-            if button("UNFIT", { width = (rightW - 48) / 2, height = 44, size = 14 }) then unfit(selected) end
+            if button("UNFIT", { width = rightW - 40, height = 44, size = 14 }) then unfit(selected) end
         end
-        if button("BUY PARTS", { kind = "primary", width = (rightW - 48) / 2, height = 44, size = 14 }) then
-            if StationTabs.goTo then StationTabs.goTo("market") end
-        end
-        Gui:endContainer()
     else
         txt("This hull has no slots.", F.BODY, 14, C.DIM)
     end
