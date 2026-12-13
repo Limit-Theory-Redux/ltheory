@@ -345,6 +345,16 @@ function GalaxyMap:updateInput(state, dt)
                 end
             end
         end
+        if state.fleetRects then
+            local PlayerArmy = require("Modules.NPC.PlayerArmy")
+            for _, fr in ipairs(state.fleetRects) do
+                if inRect(mp.x, mp.y, fr) then
+                    Sfx.play("ui_click", 0.65)
+                    PlayerArmy.selectedFleetId = fr.fleetId
+                    return
+                end
+            end
+        end
         if state.destBtnRect and inRect(mp.x, mp.y, state.destBtnRect) then
             setDestination(state, state.destBtnRect.route)
             return
@@ -362,6 +372,23 @@ local function shownRoute(state)
     return state.course
 end
 
+local BG_STARS = nil
+local function ensureBgStars()
+    if BG_STARS then return BG_STARS end
+    BG_STARS = {}
+    local v = 13371
+    for i = 1, 95 do
+        v = (v * 1103515245 + 12345) % 2147483648
+        local nx = (v % 10000) / 10000
+        v = (v * 1103515245 + 12345) % 2147483648
+        local ny = (v % 10000) / 10000
+        v = (v * 1103515245 + 12345) % 2147483648
+        local a = 0.08 + ((v % 22) / 100)
+        BG_STARS[i] = { nx = nx, ny = ny, a = a, sz = (i % 5 == 0) and 2.0 or 1.2 }
+    end
+    return BG_STARS
+end
+
 ---@param state table
 ---@param x number
 ---@param y number
@@ -373,7 +400,34 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     local cx, cy = x + sx / 2, y + sy / 2
 
     DrawEx.SimpleRect(x, y, sx, sy, COLORS.background)
-    -- (Title, controls: MapFrame, drawn over the map by the game state)
+
+    -- Faint background starfield
+    local topY = y + MapFrame.barHeight
+    for _, st in ipairs(ensureBgStars()) do
+        local bx = x + st.nx * sx
+        local by = topY + st.ny * (sy - MapFrame.barHeight)
+        DrawEx.SimpleRect(bx, by, st.sz, st.sz, Color(0.75, 0.88, 1.0, st.a))
+    end
+
+    -- Subtle holographic blueprint sector grid + edge coordinates (A..L / 01..08)
+    local gridStep = 120
+    local gridCol = Color(0.25, 0.72, 0.82, 0.055)
+    local colIdx = 1
+    for gx = x + gridStep, x + sx - 40, gridStep do
+        DrawEx.SimpleLine(gx, topY, gx, y + sy, gridCol, 1)
+        if colIdx <= 26 then
+            DrawEx.TextAlpha('FiraMono', string.char(64 + colIdx), 9, gx + 5, topY + 4, 24, 14,
+                0.35, 0.72, 0.82, 0.28, 0, 0.5)
+        end
+        colIdx = colIdx + 1
+    end
+    local rowIdx = 1
+    for gy = topY + 100, y + sy - 40, 100 do
+        DrawEx.SimpleLine(x, gy, x + sx, gy, gridCol, 1)
+        DrawEx.TextAlpha('FiraMono', string.format("%02d", rowIdx), 9, x + 8, gy - 14, 24, 14,
+            0.35, 0.72, 0.82, 0.28, 0, 0.5)
+        rowIdx = rowIdx + 1
+    end
 
     -- Which systems and links are on the shown route
     local route = shownRoute(state)
@@ -388,14 +442,16 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         end
     end
 
-    -- Territories: a disc in the owner's colour round each system, as
-    -- strong as its hold
+    -- Territories: soft disc + crisp outer sovereignty ring in the owner's colour
     for _, system in ipairs(galaxy.systems) do
         local owner = Polities:ownerOf(system.id)
         if owner then
             local px, py = toScreen(state, system, cx, cy)
             local c = owner.color
-            DrawEx.Circle(px, py, 26, Color(c[1], c[2], c[3], 0.08 + 0.14 * Polities:controlOf(system.id)))
+            local ctrl = Polities:controlOf(system.id)
+            local rad = (owner.capital == system.id) and 34 or 28
+            DrawEx.Circle(px, py, rad, Color(c[1], c[2], c[3], 0.07 + 0.11 * ctrl))
+            DrawEx.Ring(px, py, rad, { r = c[1], g = c[2], b = c[3], a = 0.22 + 0.16 * ctrl }, false)
         end
     end
 
@@ -418,7 +474,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         local hx, hy = toScreen(state, galaxy.systems[state.currentId], cx, cy)
         local r = reach * galaxy.radius * state.zoom
         if r > 4 and r < math.max(sx, sy) * 4 then
-            DrawEx.Ring(hx, hy, r, { r = 0.4, g = 1.0, b = 0.6, a = 0.35 }, false)
+            DrawEx.Ring(hx, hy, r, { r = 0.25, g = 0.85, b = 0.78, a = 0.38 }, false)
         end
     end
 
@@ -451,21 +507,36 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         end
     end
 
-    -- Systems; their names are placed after the loop, clear of each other
+    -- Systems; geometric markers: diamond for capitals, square for visited, hollow ring for uncharted
     local labels = MapLabels.begin()
     local hereX, hereY
     for _, system in ipairs(galaxy.systems) do
         local px, py = toScreen(state, system, cx, cy)
         if px > x - 50 and px < x + sx + 50 and py > y - 50 and py < y + sy + 50 then
-            -- Coloured by hostility; visited systems bigger, where you
-            -- are biggest with a green ring, the route ringed in yellow
             local isMatch = not filterActive or matchedById[system.id] == true
             local alpha = isMatch and 1.0 or 0.22
             local level = hostilityOf(system)
             local c = level and level.color or COLORS.system
-            local size = state.visited[system.id] and 8 or 6
+            local owner = Polities:ownerOf(system.id)
+            local isCapital = owner ~= nil and owner.capital == system.id
+            local isVisited = state.visited[system.id] == true or system.id == state.currentId
+            local size = isVisited and 8 or 6
             if system.id == state.currentId then size = 10 end
-            DrawEx.Rect(px - size / 2, py - size / 2, size, size, Color(c[1], c[2], c[3], alpha))
+
+            if isCapital then
+                local r = size * 0.85
+                DrawEx.PointGlow(px, py, r * 2.2, Color(c[1], c[2], c[3], 0.35 * alpha))
+                DrawEx.SimpleTri(px, py - r, px + r, py, px, py + r, Color(c[1], c[2], c[3], alpha))
+                DrawEx.SimpleTri(px, py - r, px - r, py, px, py + r, Color(c[1], c[2], c[3], alpha))
+                DrawEx.SimpleRect(px - 2, py - 2, 4, 4, Color(1, 1, 1, 0.9 * alpha))
+            elseif isVisited then
+                DrawEx.PointGlow(px, py, size * 1.6, Color(c[1], c[2], c[3], 0.25 * alpha))
+                DrawEx.Rect(px - size / 2, py - size / 2, size, size, Color(c[1], c[2], c[3], alpha))
+                DrawEx.SimpleBorder(1, px - size / 2, py - size / 2, size, size, Color(0.92, 0.96, 1.0, 0.55 * alpha))
+            else
+                DrawEx.Circle(px, py, size * 0.65, Color(0.02, 0.04, 0.08, alpha))
+                DrawEx.Ring(px, py, size * 0.72, { r = c[1], g = c[2], b = c[3], a = 0.9 * alpha }, false)
+            end
             if filterActive and isMatch then
                 DrawEx.Ring(px, py, size + 6, { r = 1.0, g = 0.85, b = 0.30, a = 0.95 }, true)
             end
@@ -551,8 +622,9 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
     MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
 
-    self:drawLegend(x + 44, y + MapFrame.barHeight + 40, state)
-    self:drawSearchAndFilters(state, x + 44, y + sy - 86, filterActive, matchCount, #galaxy.systems)
+    self:drawLegend(x + 28, y + MapFrame.barHeight + 24, state)
+    self:drawFleetTelemetry(state, x, y + MapFrame.barHeight + 16, sx)
+    self:drawSearchAndFilters(state, x + 28, y + sy - 86, filterActive, matchCount, #galaxy.systems)
     self:drawInfo(state, x + sx, y + MapFrame.barHeight + 40)
     self:drawContextMenu(state)
 end
@@ -566,42 +638,109 @@ local function text(font, s, size, x, y, w, h, rgb, alignX)
     DrawEx.TextAlpha(font, s, size, x, y, w, h, rgb[1], rgb[2], rgb[3], 1, alignX or 0, 0.5)
 end
 
+local function drawGlassPanel(px, py, pw, ph)
+    DrawEx.SimpleRect(px, py, pw, ph, Color(0.022, 0.038, 0.068, 0.88))
+    DrawEx.SimpleBorder(1, px, py, pw, ph, Color(0.38, 0.56, 0.74, 0.34))
+    DrawEx.SimpleRect(px, py, pw, 2, Color(0.25, 0.82, 0.75, 0.82))
+end
+
+--- Top-center live fleet telemetry strip: shows active PlayerArmy fleets, orders,
+--- and transit ETA; click a pill to select that fleet for right-click RTS dispatch.
+---@param state table
+---@param x number
+---@param y number
+---@param sx number
+function GalaxyMap:drawFleetTelemetry(state, x, y, sx)
+    state.fleetRects = nil
+    local PlayerArmy = require("Modules.NPC.PlayerArmy")
+    local active = {}
+    for _, f in ipairs(PlayerArmy.fleets) do
+        if #f.ships > 0 then active[#active + 1] = f end
+    end
+    if #active == 0 then return end
+
+    local galaxy = state.galaxy
+    local selected = PlayerArmy:selectedFleet()
+    local mp = Input:mouse():position()
+    local shown = math.min(3, #active)
+    local pillW, pillH, gap = 236, 28, 10
+    local totalW = shown * pillW + (shown - 1) * gap
+    local startX = x + (sx - totalW) / 2
+    local rects = {}
+
+    for i = 1, shown do
+        local f = active[i]
+        local px = startX + (i - 1) * (pillW + gap)
+        local r = { x = px, y = y, w = pillW, h = pillH, fleetId = f.id }
+        local isSel = selected ~= nil and selected.id == f.id
+        local isHov = inRect(mp.x, mp.y, r)
+        local hostile = (f.order == "invade" or f.order == "raid")
+        local ac = hostile and { 1.0, 0.48, 0.25 } or TEAL
+
+        DrawEx.SimpleRect(r.x, r.y, r.w, r.h,
+            isSel and Color(ac[1], ac[2], ac[3], 0.20)
+            or (isHov and Color(ac[1], ac[2], ac[3], 0.12) or Color(0.022, 0.038, 0.068, 0.90)))
+        DrawEx.SimpleBorder(1, r.x, r.y, r.w, r.h,
+            isSel and Color(ac[1], ac[2], ac[3], 0.95) or Color(ac[1], ac[2], ac[3], 0.42))
+
+        local destId = (f.route and #f.route > 0) and (f.targetSystemId or f.route[#f.route]) or f.systemId
+        local sName = galaxy and galaxy.systems[destId] and galaxy.systems[destId].name or ("Sys " .. tostring(destId))
+        local eta = ""
+        if f.route and #f.route > 0 then
+            local secs = math.max(1, math.floor((#f.route - (f.legProgress or 0)) * PlayerArmy.JUMP_TIME + 0.5))
+            eta = string.format(" (%ds)", secs)
+        end
+        local lbl = string.format("%s · %s %s%s", f.name, f.order:upper(), sName, eta)
+        if #lbl > 34 then lbl = lbl:sub(1, 33) .. "…" end
+        text('FiraMono', lbl, 10, r.x + 8, r.y, r.w - 16, r.h, isSel and TEXT or ac, 0.5)
+        rects[#rects + 1] = r
+    end
+    state.fleetRects = rects
+end
+
 --- What the colours mean, top left: who holds what, then the hostility key.
 function GalaxyMap:drawLegend(x, y, state)
-    local ty = y
     local powers = {}
     for _, p in ipairs(Polities.list) do
         if Polities:heldBy(p.id) > 0 then powers[#powers + 1] = p end
     end
-    if #powers > 0 then
-        text('RobotoMedium', "TERRITORY", 10, x, ty, 200, 14, DIM)
-        ty = ty + 24
-        for _, p in ipairs(powers) do
-            local c = p.color
-            DrawEx.Circle(x + 4, ty + 10, 4, Color(c[1], c[2], c[3], 1))
-            text('Roboto', p.short, 13, x + 16, ty, 150, 20, SUB)
-            text('FiraMono', tostring(Polities:heldBy(p.id)), 13, x + 16, ty, 160, 20, TEXT, 1)
-            ty = ty + 24
-        end
-        ty = ty + 16
-    end
-
     local levels = Config.game.hostility.levels
-    -- Level 0 (Peaceful) only where a start put it: list it then
     local first = 1
     if levels[0] and state and state.galaxy then
         for _, system in ipairs(state.galaxy.systems) do
             if system.hostility == 0 then first = 0 break end
         end
     end
-    text('RobotoMedium', "HOSTILITY", 10, x, ty, 200, 14, DIM)
-    ty = ty + 24
+    local hostCount = #levels - first + 1
+    local panelW = 204
+    local panelH = 22
+        + (#powers > 0 and (20 + #powers * 22 + 12) or 0)
+        + (20 + hostCount * 22)
+    drawGlassPanel(x, y, panelW, panelH)
+
+    local ix, ty = x + 14, y + 12
+    if #powers > 0 then
+        text('RobotoMedium', "TERRITORY", 10, ix, ty, panelW - 28, 14, TEAL)
+        ty = ty + 20
+        for _, p in ipairs(powers) do
+            local c = p.color
+            DrawEx.Circle(ix + 4, ty + 10, 4, Color(c[1], c[2], c[3], 1))
+            text('Roboto', p.short, 12, ix + 15, ty, 120, 20, SUB)
+            text('FiraMono', tostring(Polities:heldBy(p.id)), 12, ix + 15, ty, panelW - 44, 20, TEXT, 1)
+            ty = ty + 22
+        end
+        ty = ty + 10
+        DrawEx.SimpleRect(ix, ty - 5, panelW - 28, 1, Color(1, 1, 1, 0.08))
+    end
+
+    text('RobotoMedium', "HOSTILITY", 10, ix, ty, panelW - 28, 14, DIM)
+    ty = ty + 20
     for i = first, #levels do
         local level = levels[i]
         local c = level.color
-        DrawEx.SimpleRect(x, ty + 6, 8, 8, Color(c[1], c[2], c[3], 1))
-        text('Roboto', level.name, 13, x + 16, ty, 160, 20, SUB)
-        ty = ty + 24
+        DrawEx.SimpleRect(ix, ty + 6, 8, 8, Color(c[1], c[2], c[3], 1))
+        text('Roboto', level.name, 12, ix + 15, ty, 150, 20, SUB)
+        ty = ty + 22
     end
 end
 
@@ -614,6 +753,10 @@ end
 ---@param totalSystems integer
 function GalaxyMap:drawSearchAndFilters(state, x, y, filterActive, matchCount, totalSystems)
     local mp = Input:mouse():position()
+    local panelW, panelH = 446, 76
+    drawGlassPanel(x, y - 10, panelW, panelH)
+    x = x + 12
+
     local boxW, boxH = 246, 26
     local boxRect = { x = x, y = y, w = boxW, h = boxH }
     state.searchRect = boxRect
