@@ -72,6 +72,35 @@ function AckAlertsPanel.pushItems(kicker, items, extra, color)
         end
     end
     if #list == 0 and (not extra or extra == "") then return end
+    local upper = string.upper(kicker or "ITEMS RECEIVED")
+
+    -- One loot card until it is dismissed: later gains (the next hulk of a
+    -- salvage site, the next canister) add to its counts or its list
+    -- instead of opening another card
+    for i = #alerts, 1, -1 do
+        local a = alerts[i]
+        if a.kind == "loot" then
+            for _, entry in ipairs(list) do
+                local found = nil
+                for _, have in ipairs(a.items or {}) do
+                    if have.id == entry.id then found = have break end
+                end
+                if found then
+                    found.units = found.units + entry.units
+                else
+                    a.items = a.items or {}
+                    a.items[#a.items + 1] = entry
+                end
+            end
+            if extra and extra ~= "" and not (a.extra or ""):find(extra, 1, true) then
+                a.extra = (a.extra and a.extra ~= "") and (a.extra .. "  ·  " .. extra) or extra
+            end
+            if a.kicker ~= upper then a.kicker = "ITEMS RECEIVED" end
+            a.color = color or a.color
+            a.age = 0
+            return
+        end
+    end
 
     while #alerts >= MAX_QUEUED do
         table.remove(alerts, 1)
@@ -80,7 +109,7 @@ function AckAlertsPanel.pushItems(kicker, items, extra, color)
     alerts[#alerts + 1] = {
         id = nextId,
         kind = "loot",
-        kicker = string.upper(kicker or "ITEMS RECEIVED"),
+        kicker = upper,
         color = color or { 0.30, 0.92, 0.85 },
         items = list,
         extra = extra,
