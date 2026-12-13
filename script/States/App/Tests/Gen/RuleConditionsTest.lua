@@ -38,8 +38,8 @@ function RuleConditionsTest:onInit()
 
     local belts = Rulesets.StandardSolarSystem.asteroidBelts.aspects.orbitRadius
     local context = GenerationContext()
-    context:set("starType", Enums.Gen.StarTypes.MainSequence)
-    self:check(self:spans(belts, context, 1, 15, 300), "a main-sequence star's belt lies 1 to 15 AU out")
+    context:set("starType", Enums.Gen.StarTypes.G)
+    self:check(self:spans(belts, context, 1, 15, 300), "a G star's belt lies 1 to 15 AU out")
 
     local function ranged(condition)
         return { type = Enums.Gen.Rule.Range, min = 2, max = 3, condition = condition }

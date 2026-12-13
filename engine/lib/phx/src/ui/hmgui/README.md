@@ -195,6 +195,36 @@ Gui:setFixedWidth(25)
 Gui:endContainer()
 ```
 
+## Rotating and tilting
+
+Any widget can be drawn turned: `Gui:setRotation(degrees)` turns it clockwise,
+and `Gui:setTilt(back, turn)` tilts it away in perspective, like a panel seen
+at an angle (`back` tips its top away from you, `turn` takes its right side
+away). Everything in the widget turns with it. It turns round its centre, or
+the point `Gui:setTransformOrigin(x, y)` gives (design pixels from its top
+left corner), and a tilt is seen from `Gui:setPerspective(distance)` design
+pixels, 1100 by default. Like the other setters, they apply to the last widget.
+
+```lua
+Gui:beginStackContainer()
+Gui:setFixedSize(240, 130)
+Gui:text("Speed 167 m/s", font, color)
+Gui:endContainer()
+Gui:setRotation(15)
+Gui:setTilt(30, 0)
+```
+
+Layout doesn't follow a turn: the widget keeps its place and size and moves
+nothing else, as CSS `transform` does. The mouse does follow it
+(`Gui:isMouseOver` finds a turned widget where it is drawn), but the positions
+HmGui reports back (`containerPos`, the mouse position) stay upright. Inside a
+turned widget nothing is clipped, since a clip rect is upright on screen;
+texts and images are sampled smoothly and rects get smooth edges, so they
+stay clean at any angle. Layers begun inside it (dropdown lists, tooltips)
+are not turned. In Lua components, `UIComponent.Container` takes the same as
+its `rotation`, `tilt` and `transformOrigin` state. The `HmGuiTransforms` test
+app shows each case.
+
 ## Images
 
 `Gui:image(tex)` draws a texture stretched over its widget. By default it is

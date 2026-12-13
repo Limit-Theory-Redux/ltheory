@@ -246,7 +246,7 @@ their outcome.
 5. **Tutorials** (`TutorialMissions`). Handed the first time a dock, a wreck examined or a contract
    taken happens: each step is an action to use or a screen to open (`PlayerUsed`: a docked
    screen, undock, salvage, the map, the Missions panel). No reward, no way to fail, skipped from
-   the Missions panel; on by default, off in Settings > HUD > Tutorials.
+   the Missions panel; on by default, off in Settings > Interface > Tutorials.
 6. **What the player finds** (`DiscoveryMissions`). A find offers what to do with it: chart the
    system after the first find (scan, then locate two signals), investigate a heard signal (pinpoint,
    then survey it), survey a located body (and sell the data at a known station's cartographic
@@ -262,7 +262,7 @@ As Gemberkoekje's mock, drawn immediately in the docked screens' style (`Mission
 
 - **The tracker**, top right in flight: the tracked mission's source and title, its step with the
   distance to its mark, a bar for a step done bit by bit, how many steps are still hidden, and the
-  key to the Missions panel. Settings > HUD > Missions turns it and the flight marker off.
+  key to the Missions panel. Settings > Interface > Mission Tracker turns it and the flight marker off.
 - **The mark** (violet), in space and on the map: a diamond with the thing's name and distance, a
   flag on the screen's edge pointing at a mark off the screen, a dashed ring round an area to
   search. The map shows every active mission's mark, the tracked one brightest.

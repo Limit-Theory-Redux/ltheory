@@ -6,9 +6,9 @@ local RenderCoreSystem    = require("Modules.Rendering.Systems.RenderCoreSystem"
 --- A camera that takes over the view for a while and gives it back: photo mode's
 --- and the cinematic camera's. `take` makes it the active camera, remembering the
 --- one before, with a steady view (no speed shake); `release` turns the photo look
---- (RenderCoreSystem's `photoFx`) and the field of view override off and makes the
---- camera before active again. The camera entity is made on the first `take` and
---- goes with `reset` (or with the scene).
+--- (RenderCoreSystem's `photoFx`) off and back to its defaults, turns the field of
+--- view override off and makes the camera before active again. The camera entity
+--- is made on the first `take` and goes with `reset` (or with the scene).
 ---@class FilmCamera
 ---@field name string the name it is registered under
 ---@field entity Entity|nil
@@ -42,12 +42,11 @@ function FilmCamera:take()
     self.held = true
 end
 
----Gives the view back: the photo look and the field of view override off, the camera before active.
+---Gives the view back: the photo look reset and off, the field of view override off, the camera before active.
 function FilmCamera:release()
     if not self.held then return end
     self.held = false
-    local fx = RenderCoreSystem:getPhotoFx()
-    fx.active, fx.dof = false, false
+    RenderCoreSystem:resetPhotoFx()
     CameraManager:setFovOverride(nil)
     CameraManager:setSteady(false)
     if self.previous and CameraManager:hasCamera(self.previous) then

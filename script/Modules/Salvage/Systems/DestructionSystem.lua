@@ -19,6 +19,7 @@ local Items = require("Shared.Registries.Items")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local SimClock = require("Shared.Helpers.SimClock")
+local MeshIndexData = require("Shared.Helpers.MeshIndexData")
 
 ---How a hull dies, in stages. When its health runs out (`begin`, called by whoever sees it die) it
 ---does not just vanish in one fireball:
@@ -30,6 +31,11 @@ local SimClock = require("Shared.Helpers.SimClock")
 ---  3. how it ends: it breaks into pieces of its own hull that tumble apart and cool (a debris field,
 ---     `DebrisFieldSystem`, kept by its wreck), or its hull stays whole, burnt out (burning a while or
 ---     dark; its wreck's hulk). A station burns out; it does not break up.
+---A station dies at its own scale (`STATION`): its last seconds last longer the larger it is, its
+---explosions go off on its plates (points on its own hull, not its box: a station's box is mostly the
+---space round its spire), growing as it goes, each setting a fire there and blowing plates and girders
+---off it (`DebrisSystem:spray`); its final blast tears it at several places at once, and its hulk
+---burns on for minutes.
 ---Whoever removes the hull waits while it is dying (`isDying`) and takes its field for its wreck
 ---(`takeField`). Runs at PreRender (stages and gas shells).
 ---@class DestructionSystem
@@ -50,6 +56,21 @@ local STAGES = {
     large   = { lastS = { 1.8, 2.6 }, secondaries = { 5, 7 }, breakShare = 0.5, shell = 3.6, shellS = 0.7 },
     capital = { lastS = { 2.8, 4.0 }, secondaries = { 8, 12 }, breakShare = 0.45, shell = 4.0, shellS = 0.8 },
 }
+-- A station's death, by its radius in kilometres (`km`): its last seconds (`lastS` + `lastPerKm`
+-- per km, at most `lastMax`), its secondary explosions (likewise), their size in its radius (from
+-- `secondary` at the first to `secondaryEnd` at the last), its final blast's size and its sectional
+-- blasts with it, its fires (at most `fires`, each `fireLength` of its radius long), the seconds its
+-- hulk burns after (`burnS` + `burnPerKm` per km, at most `burnMax`), and the wreckage shed (shards a
+-- secondary explosion, of `shardSize` of its radius; `blastShards` at each sectional blast).
+local STATION = {
+    lastS = 7, lastPerKm = 3.5, lastMax = 20,
+    secondaries = 12, secondariesPerKm = 10, secondariesMax = 48,
+    secondary = { 0.05, 0.09 }, secondaryEnd = { 0.09, 0.16 },
+    blast = 1.6, sections = 4, sectionSize = 0.3,
+    fires = 16, fireLength = 0.06, burnS = 90, burnPerKm = 60, burnMax = 300,
+    sites = 32, shards = { 1, 3 }, shardSize = 0.012, blastShards = 5,
+}
+
 -- Size classes in order, and the hull radius (metres) from which a hull counts as each.
 local RANK = { small = 1, medium = 2, large = 3, capital = 4 }
 local CLASS_FROM_M = { { "capital", 450 }, { "large", 180 }, { "medium", 80 } }
@@ -149,6 +170,72 @@ local function bodyOf(hull)
     return rbc and rbc:getRigidBody()
 end
 
+---The hull's mesh (its first).
+---@param hull Entity
+---@return Mesh|nil mesh, Material|nil material
+local function meshOf(hull)
+    local render = hull:get(Rendering.Render)
+    local meshes = render and render:getMeshes()
+    local first = meshes and meshes[1]
+    return first and first.mesh, first and first.material
+end
+
+---Points on a hull's plates where its explosions and fires break out (`DyingComponent.sites`): of a
+---few hundred of its mesh's triangles drawn at random, the largest (its decks' and rings' plates, not
+---its greebles), `count` of them in a random order, each at its triangle's middle facing out.
+---@param hull Entity
+---@param body RigidBody
+---@param rng RNG
+---@param count integer
+---@return table[]|nil sites
+local function sitesOf(hull, body, rng, count)
+    local mesh = meshOf(hull)
+    if not mesh then return nil end
+    local triangles = math.floor(mesh:getIndexCount() / 3)
+    if triangles == 0 then return nil end
+    local scale = body:getScale()
+    local drawn = {}
+    MeshIndexData.read(mesh, function(indices)
+        for _ = 1, math.min(triangles, count * 12) do
+            local t = rng:getInt(0, triangles - 1) * 3
+            local a = mesh:getVertex(tonumber(indices[t]))
+            local b = mesh:getVertex(tonumber(indices[t + 1]))
+            local c = mesh:getVertex(tonumber(indices[t + 2]))
+            local ux, uy, uz = b.px - a.px, b.py - a.py, b.pz - a.pz
+            local wx, wy, wz = c.px - a.px, c.py - a.py, c.pz - a.pz
+            local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+            local area = math.sqrt(nx * nx + ny * ny + nz * nz)
+            if area > 0 then
+                drawn[#drawn + 1] = {
+                    area = area,
+                    offset = Vec3f((a.px + b.px + c.px) / 3 * scale, (a.py + b.py + c.py) / 3 * scale,
+                        (a.pz + b.pz + c.pz) / 3 * scale),
+                    normal = Vec3f(nx / area, ny / area, nz / area),
+                }
+            end
+        end
+    end)
+    table.sort(drawn, function(p, q) return p.area > q.area end)
+    local sites = {}
+    for i = 1, math.min(count, #drawn) do sites[i] = drawn[i] end
+    -- In a random order: the largest plates are not all the first to go.
+    for i = #sites, 2, -1 do
+        local j = rng:getInt(1, i)
+        sites[i], sites[j] = sites[j], sites[i]
+    end
+    return #sites > 0 and sites or nil
+end
+
+---A site's place and its normal in the world.
+---@param body RigidBody
+---@param site table
+---@return Position at, Vec3f normal
+local function siteInWorld(body, site)
+    local rot, p = body:getRot(), body:getPos()
+    local o, n = rot:mulV(site.offset), rot:mulV(site.normal)
+    return Position(p.x + o.x, p.y + o.y, p.z + o.z), n
+end
+
 ---Starts a hull's death: its last seconds, then its final blast.
 ---@param hull Entity
 ---@param sizeClass string|nil Its death explosion's class (`Config.weapons.deathExplosion`)
@@ -166,13 +253,26 @@ function DestructionSystem:begin(hull, sizeClass)
     local rng = self.rng
     self.serial = self.serial + 1
     local now = SimClock:now()
+    local lastS = rng:getUniformRange(stage.lastS[1], stage.lastS[2])
+    local secondaries = rng:getInt(stage.secondaries[1], stage.secondaries[2])
+    local sites, burnUntil
+    if station and body then
+        -- At its own scale: longer and more of them the larger it is, on its plates.
+        local km = body:getBoundingRadius() / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1000, "starSystem")
+        lastS = math.min(STATION.lastMax, STATION.lastS + STATION.lastPerKm * km) * rng:getUniformRange(0.9, 1.1)
+        secondaries = math.min(STATION.secondariesMax, math.floor(STATION.secondaries + STATION.secondariesPerKm * km))
+        sites = sitesOf(hull, body, rng, STATION.sites)
+        burnUntil = now + lastS + math.min(STATION.burnMax, STATION.burnS + STATION.burnPerKm * km)
+    end
     local dying = Salvage.Dying({
         sizeClass = sizeClass,
         startedAt = now,
-        blastAt = now + rng:getUniformRange(stage.lastS[1], stage.lastS[2]),
-        secondaries = rng:getInt(stage.secondaries[1], stage.secondaries[2]),
+        blastAt = now + lastS,
+        secondaries = secondaries,
         breaksUp = not station and rng:getUniform() < stage.breakShare,
         seed = self.serial * 7919 + rng:getInt(0, 7918),
+        sites = sites,
+        burnUntil = burnUntil,
     })
     Log.Debug("[Destruction] a hull dies: %s (%.0f m), %d secondaries over %.1f s, %s", dying.sizeClass,
         body and body:getBoundingRadius() / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem") or 0,
@@ -224,6 +324,7 @@ end
 ---@param body RigidBody
 ---@param now number
 function DestructionSystem:secondary(hull, dying, body, now)
+    if dying.sites then return self:stationSecondary(hull, dying, body, now) end
     local rng = self.rng
     local preset = Config.weapons.deathExplosion[dying.sizeClass]
     local radius = body:getBoundingRadius()
@@ -244,12 +345,126 @@ function DestructionSystem:secondary(hull, dying, body, now)
     if rng:getUniform() < 0.5 then FireSystem:ignite(hull, dying.blastAt + 0.5, { count = 1, size = 0.7 }) end
 end
 
+---How many fires burn on a hull.
+---@param hull Entity
+---@return integer
+function DestructionSystem:firesOn(hull)
+    local n = 0
+    for _, fire in ipairs(FireSystem.fires) do
+        local data = Registry:hasEntity(fire) and fire:get(Salvage.Fire)
+        if data and data.anchorId == hull.id then n = n + 1 end
+    end
+    return n
+end
+
+---An explosion on a station's plates (one of its `sites`), larger the nearer its end: it lights the
+---hull round it, may set a fire there (burning on after the final blast) and blows wreckage off.
+---@param hull Entity
+---@param dying DyingComponent
+---@param body RigidBody
+---@param now number
+function DestructionSystem:stationSecondary(hull, dying, body, now)
+    local rng = self.rng
+    local preset = Config.weapons.deathExplosion[dying.sizeClass]
+    local radius = body:getBoundingRadius()
+    local along = 1 - dying.secondaries / math.max(1, dying.total)
+    local lo = STATION.secondary[1] + (STATION.secondaryEnd[1] - STATION.secondary[1]) * along
+    local hi = STATION.secondary[2] + (STATION.secondaryEnd[2] - STATION.secondary[2]) * along
+    local size = radius * rng:getUniformRange(lo, hi)
+    local site = dying.sites[rng:getInt(1, #dying.sites)]
+    local at, normal = siteInWorld(body, site)
+    local v = body:getVelocity()
+    self.serial = self.serial + 1
+    ExplosionEffectEntity(self.serial * 7919, {
+        position = at,
+        size = size,
+        duration = rng:getUniformRange(1.0, 1.8),
+        lightIntensity = preset.lightIntensity * 0.35,
+        lightRadius = size * 3,
+        velocity = { x = v.x, y = v.y, z = v.z },
+    })
+    local damage = hull:get(Salvage.HullDamage)
+    if damage then damage.lastHitAt = now end
+    if rng:getUniform() < 0.5 and self:firesOn(hull) < STATION.fires then
+        FireSystem:ignite(hull, dying.burnUntil, { sites = { site }, length = radius * STATION.fireLength })
+    end
+    local _, material = meshOf(hull)
+    DebrisSystem:spray(at, normal, v, radius * STATION.shardSize, rng:getInt(STATION.shards[1], STATION.shards[2]),
+        material)
+end
+
+---A station's final blast: the fireball at its middle and sectional blasts across its plates at once,
+---the flash, the camera's kick, wreckage from every blast; its hulk stays, burnt, its fires (all it
+---can carry) burning for minutes.
+---@param hull Entity
+---@param dying DyingComponent
+---@param body RigidBody
+function DestructionSystem:stationBlast(hull, dying, body)
+    local rng = RNG.Create(dying.seed)
+    local preset = Config.weapons.deathExplosion[dying.sizeClass]
+    local p, v = body:getPos(), body:getVelocity()
+    local radius = body:getBoundingRadius()
+    local size = radius * STATION.blast
+    local velocity = { x = v.x, y = v.y, z = v.z }
+    ExplosionEffectEntity(dying.seed, {
+        position = Position(p.x, p.y, p.z),
+        size = size,
+        duration = preset.duration * 1.5,
+        lightIntensity = preset.lightIntensity,
+        lightRadius = size * 1.5,
+        velocity = velocity,
+    })
+    PointLightEffectEntity(dying.seed + 1, {
+        position = Position(p.x, p.y, p.z),
+        color = Color(1.0, 0.85, 0.65, 1.0),
+        radius = size * 1.5 * FLASH_REACH,
+        intensity = preset.lightIntensity * FLASH_STRENGTH,
+        duration = FLASH_S * 2,
+        fadeOutDuration = FLASH_S * 2,
+    })
+    local _, material = meshOf(hull)
+    for i = 1, STATION.sections do
+        local site = dying.sites[rng:getInt(1, #dying.sites)]
+        local at, normal = siteInWorld(body, site)
+        local sectionSize = radius * STATION.sectionSize * rng:getUniformRange(0.7, 1.2)
+        ExplosionEffectEntity(dying.seed + 1 + i, {
+            position = at,
+            size = sectionSize,
+            duration = preset.duration * rng:getUniformRange(1.0, 1.4),
+            lightIntensity = preset.lightIntensity * 0.5,
+            lightRadius = sectionSize * 2,
+            velocity = velocity,
+        })
+        DebrisSystem:spray(at, normal, v, radius * STATION.shardSize * 1.5, STATION.blastShards, material)
+    end
+    local eye = CameraManager:getEye()
+    if eye then
+        local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
+        local near = 1 - math.sqrt(dx * dx + dy * dy + dz * dz) / (size * SHAKE_SIZES)
+        if near > 0 then CameraManager:getShake():addTrauma(SHAKE_MAX * near) end
+    end
+    -- It burns on: as many fires as it carries, at places not yet burning (another site each).
+    hull:add(Salvage.Burnt(SimClock:now()))
+    hull:add(Salvage.Burning(dying.burnUntil))
+    local more = STATION.fires - self:firesOn(hull)
+    if more > 0 then
+        local sites = {}
+        for i = 1, math.min(more, #dying.sites) do sites[i] = dying.sites[i] end
+        FireSystem:ignite(hull, dying.burnUntil, { sites = sites, length = radius * STATION.fireLength })
+    end
+end
+
 ---The final blast: flash, gas shell, fireball, shrapnel, and how the hull ends.
 ---@param hull Entity
 ---@param dying DyingComponent
 ---@param body RigidBody
 function DestructionSystem:blast(hull, dying, body)
     dying.blasted = true
+    if dying.sites then
+        self:stationBlast(hull, dying, body)
+        hull:remove(Salvage.HullDamage)
+        return
+    end
     local rng = RNG.Create(dying.seed)
     local preset = Config.weapons.deathExplosion[dying.sizeClass]
     local stage = STAGES[dying.sizeClass]

@@ -113,7 +113,7 @@ end
 ---follows or circles comes into the scene: the world tracks bodies in it.
 ---@param entity Entity|nil
 local function inScene(entity)
-    if entity and entity:get(require("Modules.Presence.Components").Dormant) then
+    if entity and require("Modules.Presence").DormantShips:isDormant(entity) then
         require("Modules.Presence").DormantShips:wake(entity)
     end
 end

@@ -17,6 +17,7 @@ return {
     AsteroidProfile = require("Modules.CelestialObjects.Components.AsteroidProfileComponent"),
     AsteroidDebris = require("Modules.CelestialObjects.Components.AsteroidDebrisComponent"),
     AsteroidRubble = require("Modules.CelestialObjects.Components.AsteroidRubbleComponent"),
+    FieldRock = require("Modules.CelestialObjects.Components.FieldRockComponent"),
     Spin = require("Modules.CelestialObjects.Components.SpinComponent"),
     NebulaCloud = require("Modules.CelestialObjects.Components.NebulaCloudComponent"),
 
@@ -32,7 +33,8 @@ return {
     Gen = {
         Planet = require("Modules.CelestialObjects.Components.Gen.PlanetGenComponent"),
         PlanetRing = require("Modules.CelestialObjects.Components.Gen.PlanetRingGenComponent"),
-        Moon = require("Modules.CelestialObjects.Components.Gen.MoonGenComponent")
+        Moon = require("Modules.CelestialObjects.Components.Gen.MoonGenComponent"),
+        Star = require("Modules.CelestialObjects.Components.Gen.StarGenComponent"),
     },
 
     Simulation = {

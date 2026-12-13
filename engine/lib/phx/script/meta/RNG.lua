@@ -17,6 +17,11 @@ function RNG.FromTime() end
 
 function RNG:rewind() end
 
+-- Starts the generator over from `seed`: the sequence `Create(seed)` gives, without making
+-- one.
+---@param seed integer
+function RNG:reseed(seed) end
+
 -- The generator's whole state (its seed and position) as 48 hex digits, for a
 -- save: `set_state` continues the sequence exactly where it was.
 ---@return string

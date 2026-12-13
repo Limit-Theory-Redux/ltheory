@@ -12,6 +12,7 @@ local HullField = require("Shared.Helpers.HullField")
 local DriveTraceSystem = require("Modules.Constructs.Systems.DriveTraceSystem")
 local HullFieldAtlas = require("Shared.Helpers.HullFieldAtlas")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
+local NebulaCloudComponent = require("Modules.CelestialObjects.Components.NebulaCloudComponent")
 local ffi = require("ffi")
 
 ---The sheath of a ship under its travel drive (Config.render.travelFx.sheath): its own hull drawn
@@ -138,12 +139,6 @@ local function envelope(s)
     return 1, stretch, 0, 0, ball * ball
 end
 
----The volume style of this run (Config.render.travelFx.sheath.volume.style, or LTHEORY_SHEATH_STYLE).
----@return integer
-local function volumeStyle()
-    return tonumber(os.getenv('LTHEORY_SHEATH_STYLE')) or Config.render.travelFx.sheath.volume.style
-end
-
 ---The distance field of `ship`'s hull (its first mesh; Shared/Helpers/HullField), baked now if the
 ---ship generator didn't already; nil for a ship with no meshes.
 ---@param ship Entity
@@ -159,19 +154,12 @@ end
 ---largest on screen first, up to the quality's `maxVolumes`, none smaller than its `minPixels`
 ---(too small to see), each with as many steps as its size on screen needs; then the drive traces.
 function TravelSheathSystem:fillVolumes()
-    local volumes = RenderCoreSystem.travelVolumes
+    local volumes, trails = RenderCoreSystem.travelVolumes, RenderCoreSystem.travelTrails
     for i = #volumes, 1, -1 do volumes[i] = nil end
-    local style = volumeStyle()
-    RenderCoreSystem.travelVolumeStyle = style
-    RenderCoreSystem.travelVolumeFields.low = HullField.LOW
-    RenderCoreSystem.travelVolumeFields.span = HullField.SPAN
-    if style <= 0 then
-        if self.trailVolume then for t in pairs(self.trailVolume) do self.trailVolume[t] = nil end end
-        return
-    end
+    for i = #trails, 1, -1 do trails[i] = nil end
     if not next(self.sheaths) then
         -- No ship under way: only the trails near the eye.
-        self:trailVolumes(volumes, RenderCoreSystem:travelVolumeQuality(), CameraManager:getEye())
+        self:trailVolumes(trails, RenderCoreSystem:travelVolumeQuality(), CameraManager:getEye())
         return
     end
     local cfg = Config.render.travelFx.sheath
@@ -231,22 +219,22 @@ function TravelSheathSystem:fillVolumes()
             }
         end
     end
-    self:trailVolumes(volumes, q, eye)
+    self:trailVolumes(trails, q, eye)
 end
 
----Adds the drive trails nearest the eye to `volumes` as gas (`paths.near` of their ship's radii at
+---Adds the drive trails nearest the eye to `trails` (RenderCoreSystem.travelTrails) as gas (`paths.near` of their ship's radii at
 ---most, `q.maxTrails` of them, nearest first), each its stretch round its point nearest the eye
 ---(`paths.nearWindow` radii each way); `self.trailVolume` keeps how much of each trail they draw
 ---(fading to none toward `paths.near`), its ribbon the rest.
----@param volumes table[]
+---@param trails table[]
 ---@param q table The gas's quality
 ---@param eye Position
-function TravelSheathSystem:trailVolumes(volumes, q, eye)
+function TravelSheathSystem:trailVolumes(trails, q, eye)
     local weight = self.trailVolume or {}
     self.trailVolume = weight
     for t in pairs(weight) do weight[t] = nil end
     local most = q.maxTrails or 0
-    if most <= 0 or volumeStyle() <= 0 then return end
+    if most <= 0 then return end
     local cfg = Config.render.travelFx.sheath.paths
     local lifeS = Config.game.travelDrive.traces.lifeS
     local near, dists = {}, {}
@@ -259,7 +247,7 @@ function TravelSheathSystem:trailVolumes(volumes, q, eye)
     end
     table.sort(near, function(a, b) return dists[a] < dists[b] end)
     for i = 1, math.min(#near, most) do
-        if #volumes >= 12 then break end
+        if #trails >= 12 then break end
         local t = near[i]
         local r = t.radius
         local bx, by, bz = DriveTraceSystem.head(t)
@@ -278,14 +266,14 @@ function TravelSheathSystem:trailVolumes(volumes, q, eye)
             local ageA, ageB = math.min(1, t.ageA / lifeS), math.min(1, t.age / lifeS)
             local share = 1 - math.max(0, math.min(1, (dists[t] / (cfg.near * r) - 0.7) / 0.3))
             weight[t] = share
-            volumes[#volumes + 1] = {
+            trails[#trails + 1] = {
                 -- Placed at its point nearest the eye (world; the renderer makes it eye-relative).
                 x = eye.x + dx, y = eye.y + dy, z = eye.z + dz, scale = 1,
                 fx = fx, fy = fy, fz = fz, ux = ux / ul, uy = uy / ul, uz = uz / ul,
                 seed = (t.shipId % 97) * 0.731,
-                -- A trail (nz -1): its ship's radius; its stretch along it from there (lo, hi), how
-                -- far that point is from where the drive engaged, and the path's length.
-                middle = 0, length = 0, radius = r, nz = -1,
+                -- Its ship's radius; its stretch along it from there (lo, hi), how far that point is
+                -- from where the drive engaged, and the path's length.
+                middle = 0, length = 0, radius = r, nz = 0,
                 lo = { -back, on, k * l }, hi = { l, 0, 0 }, centerX = 0, centerY = 0,
                 slotX = 0, slotY = 0, nx = 1, ny = 1,
                 steps = cfg.nearSteps,
@@ -302,7 +290,8 @@ local shader, DrawBlock
 local pathMesh, pathShader, PathBlock
 
 -- The nebula's density and colour at camera-relative (x, y, z): the local clouds' blobs near the
--- eye (RenderCoreSystem.nebulaBlobs), soft ellipsoids, the carving ones taking theirs away.
+-- eye (RenderCoreSystem.nebulaBlobs), each with its cloud's soft profile
+-- (NebulaCloudComponent.blobProfile), the carving ones taking theirs away.
 ---@return number r, number g, number b, number density
 local function nebulaAt(x, y, z)
     local blobs = RenderCoreSystem.nebulaBlobs
@@ -310,10 +299,8 @@ local function nebulaAt(x, y, z)
     local sum, r, g, b, keep = 0, 0, 0, 0, 1
     for i = 1, #blobs do
         local o = blobs[i]
-        local qx, qy, qz = (x - o.x) / o.radii.x, (y - o.y) / o.radii.y, (z - o.z) / o.radii.z
-        local r2 = qx * qx + qy * qy + qz * qz
-        if r2 < 1 then
-            local w = (1 - r2) * (1 - r2)
+        local w = NebulaCloudComponent.blobProfile(x - o.x, y - o.y, z - o.z, o.radii)
+        if w > 0 then
             if o.density > 0 then
                 local d = w * o.density
                 sum, r, g, b = sum + d, r + o.color.x * d, g + o.color.y * d, b + o.color.z * d
@@ -450,7 +437,7 @@ function TravelSheathSystem:render(blendMode)
     pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
     local now = Engine:getTime() % 1000
     -- Beneath the glowing gas, the hull's own streams are fainter.
-    local lanes = volumeStyle() > 0 and cfg.volume.lanes or 1
+    local lanes = cfg.volume.lanes
     local world = self.world
     for i = 1, n do
         local id = order[i]

@@ -10,7 +10,7 @@ use crate::IDENT;
 
 const LUAJIT_FFI_GEN_DIR_ENV: &str = "LUAJIT_FFI_GEN_DIR";
 const LUAJIT_FFI_GEN_DIR: &str = "../phx/script/ffi_gen";
-const LUAJIT_FFI_META_DIR_ENV: &str = "LUAJIT_FFI_GEN_DIR";
+const LUAJIT_FFI_META_DIR_ENV: &str = "LUAJIT_FFI_META_DIR";
 const LUAJIT_FFI_META_DIR: &str = "../phx/script/meta";
 
 /// FFI type declaration type.
@@ -195,7 +195,13 @@ impl FFIGenerator {
                 LUAJIT_FFI_GEN_DIR,
             ));
 
-        let cargo_manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        // The crate being compiled (rustc runs the macro with its manifest folder set), not this
+        // macro crate: `env!` would bake in the folder the macro was first built from, and with a
+        // target folder shared by several checkouts every build would write into that one.
+        let cargo_manifest_dir = PathBuf::from(
+            std::env::var("CARGO_MANIFEST_DIR")
+                .expect("CARGO_MANIFEST_DIR is set while a crate is compiled"),
+        );
 
         let ffi_gen_dir_path = cargo_manifest_dir.join(ffi_gen_dir);
         assert!(

@@ -1,0 +1,49 @@
+# The element's declaration: what Edit HUD shows and checks (see the mod's
+# README.md).
+name = "Bar speedometer"
+kind = "speed"             # Edit HUD's Add and Replace group elements by kind
+about = "Your speed as a bar, left of the reticle."
+feeds = 1                  # the HUD feeds' version it's written for
+reads = ["flight"]         # the feeds element.lua gets
+news = ["speed"]           # the events that pop it up, when it shows as a popup
+text = true                # it draws text of its own (this describes it)
+
+# Its default place: anchored to the middle of the screen, 700 px from the left
+# of a 1920 x 1080 screen (left of the reticle), and where it draws round that
+# point at size 1.
+anchor = "mc"
+home = [700, 540]
+box = [-60, -190, 60, 190]
+
+# What the player sets in Edit HUD; each option's type picks its control.
+[[options]]
+key = "ticks"
+name = "Tick marks"
+type = "boolean"
+default = true
+
+[[options]]
+key = "width"
+name = "Width"
+type = "number"
+min = 8
+max = 32
+step = 1
+default = 18
+
+[[options]]
+key = "color"
+name = "Colour"
+type = "color"
+default = "#33d1ff"
+
+[[options]]
+key = "label"
+name = "Label"
+type = "choice"
+choices = [
+    { value = "speed", name = "Speed" },
+    { value = "percent", name = "% of top" },
+    { value = "none", name = "None" },
+]
+default = "speed"

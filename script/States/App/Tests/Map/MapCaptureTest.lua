@@ -14,6 +14,8 @@
 --   LTHEORY_MAP_ECONOMY    the scenario's economy density (its ships), e.g. 1
 --   LTHEORY_MAP_KNOWLEDGE  what the player knows at the start (`DiscoveryDefs.StartKnowledge`), e.g.
 --                          home: the map shows only that (default: everything, discovery off)
+--   LTHEORY_MAP_HISTORY    years of the universe's history to run first (default none), for the
+--                          history's holders and measures; needs an economy (LTHEORY_MAP_ECONOMY)
 --
 --   ./target/release/ltr Map/MapCaptureTest
 local Scenarios = require('Config.Scenarios')
@@ -31,6 +33,7 @@ local scenario = {}
 for key, value in pairs(Scenarios.find(os.getenv('LTHEORY_MAP_SCENARIO') or "Galaxy")) do scenario[key] = value end
 scenario.economyDensity = tonumber(os.getenv('LTHEORY_MAP_ECONOMY') or '') or scenario.economyDensity
 scenario.knowledge = os.getenv('LTHEORY_MAP_KNOWLEDGE') or scenario.knowledge
+scenario.historyYears = tonumber(os.getenv('LTHEORY_MAP_HISTORY') or '') or scenario.historyYears
 do
     local count = tonumber(os.getenv('LTHEORY_GALAXY_COUNT') or '')
     local dims = tonumber(os.getenv('LTHEORY_GALAXY_DIMS') or '')

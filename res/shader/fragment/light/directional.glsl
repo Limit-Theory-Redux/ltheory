@@ -21,6 +21,10 @@ layout(std140) uniform Params {
     vec4 shadowF;            // xyz: along the light, toward the scene
     vec4 shadowCascades[3];  // x, y: centre along R, U; z: half extent; w: world units per texel
     vec4 shadowInfo;         // x: cascades (0: off), y: texels per cascade side, z: normal offset, w: depth bias (texels)
+    // The star's specular reflection per lit material (Diffuse, Metal, Ice, Paint lanes; SpaceLightConfig
+    // `starSpecular`): its strength, and the surface's reflectance looking straight at it
+    vec4 specular;
+    vec4 specularF0;
 };
 
 // How much of the light reaches p past the occluding spheres (planets, moons):
@@ -68,6 +72,7 @@ vec3 planetshine(vec3 p, vec3 N, vec3 L) {
 }
 
 #group 3
+uniform sampler2D texAlbedo;    // what each surface scatters (its light is radiance: albedo times light)
 uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
 uniform sampler2D texAO;        // light/ssao: the share of the sky each point sees
@@ -135,13 +140,21 @@ void main () {
   float vis = lightVisibility(p, L);
   vec3 tintedLight = lightColor * nebulaLightTint(L, spaceLightTint);
 
-  if (mat == Material_Diffuse || mat == Material_Metal) {
-    // (metal: simple diffuse for now, cookTorrance can be added later)
+  if (mat != Material_NoShade) {
     float NdotL = max(0.0, dot(N, L));
     // The ships', rocks' and stations' shadows (only where the light falls)
     if (NdotL * vis > 0.0) vis *= starShadow(p, N, L);
-    // Planetshine is light from a large part of the sky: occluded like the ambient
-    light += tintedLight * (NdotL * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth));
+    // The diffuse light, and the star's highlight (a glint on smooth plating, a broad sheen on rough)
+    float spec = materialLane(specular, mat);
+    float glint = 0.0;
+    if (spec > 0.0 && NdotL * vis > 0.0) {
+      glint = spec * ggxSpecular(N, normalize(eye - p), L, clamp(rough, 0.04, 1.0), materialLane(specularF0, mat));
+    }
+    // Planetshine is light from a large part of the sky: occluded like the ambient. The highlight is
+    // in the surface's specular colour (a metal's own, white off paint, rock and ice).
+    vec3 albedo = texture(texAlbedo, uv).xyz;
+    light += tintedLight * (albedo * (NdotL * vis + planetshine(p, N, L) * ambientOcclusion(uv, depth))
+      + specularColor(albedo, mat) * glint * vis);
   }
 
   outColor = vec4(light, 1.0);

@@ -58,3 +58,12 @@ impl PayloadTable {
         self.table.insert(name.into(), value);
     }
 }
+
+impl PayloadTable {
+    /// The elements' names and payloads, in insertion order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Payload)> {
+        self.table
+            .iter()
+            .map(|(name, payload)| (name.as_str(), payload))
+    }
+}

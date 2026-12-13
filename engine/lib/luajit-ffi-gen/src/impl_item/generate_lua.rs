@@ -134,7 +134,7 @@ impl ImplInfo {
                     });
 
                     if let Some(ret) = &method.ret {
-                        if method.bind_args.gen_out_param() {
+                        if method.bind_args.gen_out_param() && !allocates_out(method, module_name) {
                             ffi_gen.add_class_definition(format!(
                                 "---@param result {} [out]",
                                 ret.get_luals_annotation(module_name)
@@ -371,6 +371,15 @@ impl ImplInfo {
     }
 }
 
+/// Whether the Lua wrapper allocates a method's out parameter itself: an out parameter of the module's own type.
+/// The Lua API then stays `local q = Quat.FromEuler(...)` while C returns nothing by value: LuaJIT doesn't compile
+/// calls of C functions that return a struct, and the value stays a Lua allocation, freed without a finalizer.
+fn allocates_out(method: &super::MethodInfo, module_name: &str) -> bool {
+    method.bind_args.gen_out_param()
+        && matches!(&method.ret, Some(TypeInfo::Plain { is_ref: TypeRef::Value, ty: TypeVariant::Custom(name) })
+            if name == "Self" || name == module_name)
+}
+
 fn write_method_map<F: FnMut(String)>(
     ident: &str,
     mapped_method: &str,
@@ -415,11 +424,26 @@ fn write_method_map<F: FnMut(String)>(
         }
     });
 
+    let alloc_out = allocates_out(method, module_name);
+    let params_str = args.join(", ");
+
     if method.bind_args.gen_out_param() {
         args.push("out".into());
     }
 
     let args_str = args.join(", ");
+
+    if alloc_out {
+        writer(format!("{ident}{mapped_method} = function({params_str})"));
+        writer(format!("{ident}{IDENT}local out = {module_name}_t()"));
+        writer(format!(
+            "{ident}{IDENT}libphx.{module_name}_{}({args_str})",
+            method.as_ffi_name(),
+        ));
+        writer(format!("{ident}{IDENT}return out"));
+        writer(format!("{ident}end,"));
+        return;
+    }
 
     // TODO: refactor these nested ifs
     // Here, we want to package the return type in ffi.gc if we're returning a managed type by value.
@@ -443,7 +467,9 @@ fn write_method_map<F: FnMut(String)>(
                 TypeInfo::Box { inner_ty } => Some(inner_ty),
                 _ => None,
             };
+            // A copy type (`Self` included) comes back by value: no free function to attach.
             ret_custom
+                .filter(|ty| !ty.is_copyable(module_name))
                 .and_then(|ty| ty.get_managed_type())
                 .map(|gc_type| {
                     if gc_type == "Self" {

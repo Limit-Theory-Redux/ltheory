@@ -1,11 +1,49 @@
 local MapMode = require("Modules.Map.MapMode")
+local SystemMarks = require("Modules.Map.Modes.SystemMarks")
+local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- Who holds the galaxy (the history's holdings as the game began), as a strategy map draws it: each
 -- faction's space a territory on the galactic plane (a muted wash, a bright border, its name across it,
 -- and in 3D a volume of tinted glass), the systems over it in light, capitals marked, contested systems
 -- ringed in the rival's colour, war fronts burning red. A faction from the legend (or a click on its
 -- space) stands out and the rest step back. Stations and ships of the player's system in their
--- faction's colour.
+-- faction's colour, each station's guard range round it (where its security answers an attack;
+-- brighter with more of its faction's ships inside, dashed and pulsing while an enemy is inside:
+-- contested), with the factions present in the legend.
+
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
+
+-- The key a body is filtered by: its faction's history id, else its faction's name.
+local function factionKey(entry)
+    return entry.factionId or entry.factionName
+end
+
+-- What each station's guard range holds, made once a scan: its own ships and its enemies' inside.
+local holds = { view = nil, stamp = nil, list = {} }
+
+local function holdsOf(view)
+    if holds.view == view and holds.stamp == view.scanStamp then return holds.list end
+    local list, reach = {}, SystemMarks.guardRange()
+    for _, st in ipairs(view.entries or {}) do
+        if st.kind == "station" and st.factionColor and SystemMarks.alive(st.entity) then
+            local mine, enemies = 0, 0
+            local faction = FactionManager:factionOf(st.entity)
+            for _, e in ipairs(view.entries) do
+                if (e.kind == "ship" or e.kind == "player") and SystemMarks.alive(e.entity)
+                    and SystemMarks.distance(st, e) <= reach then
+                    if factionKey(e) ~= nil and factionKey(e) == factionKey(st) then
+                        mine = mine + 1
+                    elseif faction and FactionManager:isHostile(faction, FactionManager:factionOf(e.entity)) then
+                        enemies = enemies + 1
+                    end
+                end
+            end
+            list[#list + 1] = { station = st, mine = mine, enemies = enemies }
+        end
+    end
+    holds.view, holds.stamp, holds.list = view, view.scanStamp, list
+    return list
+end
 
 -- The docked screens' Down.
 local WAR = { 0.878, 0.282, 0.31 }
@@ -84,7 +122,51 @@ return MapMode {
         return false
     end,
     bodyMatches = function(data, entry, key)
-        return entry.factionId == key
+        return factionKey(entry) ~= nil and factionKey(entry) == key
+    end,
+    zones = function(view, add)
+        local reach = SystemMarks.guardRange()
+        for _, h in ipairs(holdsOf(view)) do
+            local st, c = h.station, h.station.factionColor
+            local contested = h.enemies > 0
+            add({ at = st, radius = reach, color = { c[1], c[2], c[3], math.min(0.95, 0.45 + 0.12 * math.sqrt(h.mine)) },
+                minPx = 16, width = 1.4 + 0.5 * math.sqrt(h.mine), dash = contested and 14 or 0, flow = contested and 12 or 0,
+                pulse = contested and 0.7 or 0, key = factionKey(st) })
+            -- The station's own space, faint: half its guard range.
+            add({ at = st, radius = reach * 0.5, minPx = 9, color = { c[1], c[2], c[3], 0.22 }, width = 1, key = factionKey(st) })
+        end
+    end,
+    systemLegend = function(view)
+        local stations = SystemMarks.count(view, function(e) return e.kind == "station" and factionKey(e) or nil end)
+        local ships, order, first = SystemMarks.count(view, function(e)
+            return (e.kind == "station" or e.kind == "ship") and factionKey(e) or nil
+        end)
+        local list = {}
+        for _, key in ipairs(order) do
+            local e = first[key]
+            local c = e.factionColor or NONE
+            local st = stations[key] or 0
+            list[#list + 1] = { c[1], c[2], c[3], (e.factionName or "?"):gsub("^the ", ""), key = key,
+                count = ships[key], stations = st }
+        end
+        table.sort(list, function(a, b)
+            if a.stations ~= b.stations then return a.stations > b.stations end
+            return a[4] < b[4]
+        end)
+        return list
+    end,
+    bodyInfo = function(view, entry)
+        if entry.kind ~= "station" then return nil end
+        for _, h in ipairs(holdsOf(view)) do
+            if h.station == entry then
+                return {
+                    { "Guards", UniverseScaleConfig:formatDistance(SystemMarks.guardRange()) .. " round it" },
+                    { "Own ships in it", tostring(h.mine), color = entry.factionColor },
+                    { "Enemies in it", h.enemies > 0 and (tostring(h.enemies) .. " · contested") or "none", color = h.enemies > 0 and WAR or nil },
+                }
+            end
+        end
+        return nil
     end,
     -- The territories' names, over their space.
     regions = function(data)

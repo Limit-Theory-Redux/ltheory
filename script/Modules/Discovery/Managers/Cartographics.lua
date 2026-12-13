@@ -4,6 +4,7 @@ local WorldEvents = require("Shared.Helpers.WorldEvents")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 
 local Level, Prices = DiscoveryDefs.Level, DiscoveryDefs.Prices
@@ -11,15 +12,17 @@ local Level, Prices = DiscoveryDefs.Level, DiscoveryDefs.Prices
 -- Design: doc/script/discovery.md
 
 ---A station's cartographic agency: it buys the data the player gathered (surveyed and mapped things,
----not data bought or told, each level once, a first discovery for more) and sells charts of the live
----system (its bodies and stations located, or surveyed) and the outlines of the systems linked to one
----the player knows.
+---not data bought or told, each level once, a first discovery for more), in the live system and in
+---the others the atlas keeps, and sells charts of the live system (its bodies and stations located,
+---or surveyed), the outlines of the systems linked to one the player knows, and star charts of the
+---systems linked to the live one (`Atlas:chart`: their bodies and stations known before arriving).
 ---@class Cartographics
 local Cartographics = {}
 
 ---@class CartographicsRow
----@field space KnowledgeSpace
----@field key integer
+---@field space KnowledgeSpace|"atlas"
+---@field key integer|string
+---@field record KnowledgeRecord
 ---@field what string
 ---@field name string
 ---@field level integer The level whose data it is
@@ -44,12 +47,14 @@ function Cartographics.priceOf(record)
     return record.first and math.floor(price * DiscoveryDefs.FirstBonus) or price
 end
 
+local function systemName(id)
+    local Genesis = require("Modules.History").Genesis.last
+    local civ = Genesis and Genesis.model and Genesis.model.systems[id]
+    return civ and civ.name or ("System " .. id)
+end
+
 local function nameOf(space, key, record)
-    if space == "system" then
-        local Genesis = require("Modules.History").Genesis.last
-        local civ = Genesis and Genesis.model and Genesis.model.systems[key]
-        return civ and civ.name or ("System " .. key)
-    end
+    if space == "system" then return systemName(key) end
     if space == "field" then return "Ore field " .. key end
     local entity = Entity(key)
     if not Registry:hasEntity(entity) then return DiscoveryThings.kindName(record.what) end
@@ -57,22 +62,36 @@ local function nameOf(space, key, record)
         or DiscoveryThings.kindName(record.what, entity)
 end
 
+---Every record the player holds, as (space, key, record, name): the live system's and the galaxy's
+---(`Knowledge`), and the other systems' the atlas keeps (space "atlas", named by kind and system).
+---@param each fun(space: string, key: any, record: KnowledgeRecord, name: fun(): string)
+local function eachRecord(each)
+    for _, space in ipairs({ "entity", "field", "system" }) do
+        for key, record in pairs(Knowledge:all(space)) do
+            each(space, key, record, function() return nameOf(space, key, record) end)
+        end
+    end
+    for _, e in ipairs(Atlas:elsewhere()) do
+        each("atlas", e.key, e.record, function()
+            return string.format("%s, %s", DiscoveryThings.kindName(e.record.what), systemName(e.system))
+        end)
+    end
+end
+
 ---The data the player can sell, the best paying first.
 ---@return CartographicsRow[]
 function Cartographics.sellable()
     local rows = {}
     if not Knowledge:enabled() then return rows end
-    for _, space in ipairs({ "entity", "field", "system" }) do
-        for key, record in pairs(Knowledge:all(space)) do
-            local price = Cartographics.priceOf(record)
-            if price > 0 then
-                rows[#rows + 1] = {
-                    space = space, key = key, what = record.what, name = nameOf(space, key, record), level = record.level,
-                    first = record.first == true, price = price,
-                }
-            end
+    eachRecord(function(space, key, record, name)
+        local price = Cartographics.priceOf(record)
+        if price > 0 then
+            rows[#rows + 1] = {
+                space = space, key = key, record = record, what = record.what, name = name(), level = record.level,
+                first = record.first == true, price = price,
+            }
         end
-    end
+    end)
     table.sort(rows, function(a, b)
         if a.price ~= b.price then return a.price > b.price end
         return a.name < b.name
@@ -94,7 +113,7 @@ function Cartographics.sellAll(station)
     local total = 0
     for _, row in ipairs(rows) do
         total = total + row.price
-        Knowledge:recordOf(row.space, row.key).sold = row.level
+        row.record.sold = row.level
     end
     if total <= 0 then return 0, 0 end
     local accounts, acct = account()
@@ -105,11 +124,23 @@ function Cartographics.sellAll(station)
 end
 
 ---What a chart of `kind` would teach: the things it raises, as { space, key, what, level } (none when
----the player knows it all already).
----@param kind "chart"|"survey"|"outlines"
+---the player knows it all already); for star charts, the systems as { space = "atlas", key = id }.
+---@param kind "chart"|"survey"|"outlines"|"starcharts"
 ---@return table[]
 function Cartographics.chartOf(kind)
     local out = {}
+    if kind == "starcharts" then
+        local graph = require("Modules.Discovery.Systems.DiscoverySystem").galaxy
+        local here = Atlas.here
+        local system = graph and here and graph.systems[here]
+        for _, id in ipairs(system and system.links or {}) do
+            local state, charted = Atlas:stateOf(id)
+            if state == "unvisited" and not charted then
+                out[#out + 1] = { space = "atlas", key = id, what = "system", level = Level.Located }
+            end
+        end
+        return out
+    end
     if kind == "outlines" then
         local graph = require("Modules.Discovery.Systems.DiscoverySystem").galaxy
         if not graph then return out end
@@ -144,14 +175,20 @@ end
 
 ---Buys a chart: its price taken from the player's account, what it teaches learned as "bought" (data
 ---that never sells). False when there is nothing to learn or the player lacks the credits.
----@param kind "chart"|"survey"|"outlines"
+---@param kind "chart"|"survey"|"outlines"|"starcharts"
 ---@return boolean bought, integer learned
 function Cartographics.buy(kind)
     local teaches = Cartographics.chartOf(kind)
     if #teaches == 0 then return false, 0 end
     local accounts, acct = account()
     if not accounts:withdraw(acct, Cartographics.chartPrice(kind), "exploration") then return false, 0 end
-    for _, t in ipairs(teaches) do Knowledge:learn(t.space, t.key, t.level, "bought", t.what, { entity = t.entity }) end
+    for _, t in ipairs(teaches) do
+        if t.space == "atlas" then
+            Atlas:chart(t.key, "bought")
+        else
+            Knowledge:learn(t.space, t.key, t.level, "bought", t.what, { entity = t.entity })
+        end
+    end
     return true, #teaches
 end
 
@@ -159,12 +196,13 @@ end
 ---@return table[]
 function Cartographics.firsts()
     local out = {}
-    for _, space in ipairs({ "entity", "field", "system" }) do
-        for key, record in pairs(Knowledge:all(space)) do
-            if record.first then out[#out + 1] = { name = nameOf(space, key, record), what = record.what, at = record.at } end
-        end
-    end
-    table.sort(out, function(a, b) return a.at > b.at end)
+    eachRecord(function(_, _, record, name)
+        if record.first then out[#out + 1] = { name = name(), what = record.what, at = record.at } end
+    end)
+    table.sort(out, function(a, b)
+        if a.at ~= b.at then return a.at > b.at end
+        return a.name < b.name
+    end)
     return out
 end
 

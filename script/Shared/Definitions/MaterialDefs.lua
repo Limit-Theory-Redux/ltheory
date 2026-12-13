@@ -66,11 +66,16 @@ MaterialType {
     },
 }
 
+-- What the hull's per-draw reads, resolved on its first draw (they load after the materials), so no
+-- draw goes through `require`.
+local Salvage, HullMaterials
+
 ---@class Materials
 ---@field ShipHull MaterialType
 -- A generated hull, procedural over the metal: plating, paint, accent stripes, lit windows and
 -- engine glow (res/shader/fragment/material/shiphull.glsl). Per design: the hull style's colours
--- and the design's seed (`panel.w`), see ShipGenerator; per ship: whether it is burnt out.
+-- and the design's seed (`panel.w`), see ShipGenerator; per ship: whether it is burnt out, its
+-- damage, and its age and upkeep (its wear).
 MaterialType {
     name     = "ShipHull",
     shader   = { "wvp", "material/shiphull" },
@@ -84,6 +89,8 @@ MaterialType {
         engine      = Vec4f(0.4, 0.7, 1.0, 3.5),
         features    = Vec4f(1.0, 1.0, 0.0, 0.3),
         pattern     = Vec4f(0.0, 0.25, 0.0, 0.0),
+        livery      = Vec4f(0.0, 10.0, 0.0, 0.0),
+        liveryColor = Vec4f(0.3, 0.3, 0.3, 0.0),
     },
     textures = {
         texDiffuse = { tex = Cache.Texture('metal/01_d') },
@@ -92,10 +99,15 @@ MaterialType {
     },
     -- drawUser[0]: x 1 for a burnt-out hull (a wreck's hulk), y seconds since it burnt (its embers
     -- cool), 0 for a ship in service. drawUser[1]: x its damage (0..1), y seconds since it was last
-    -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull.
+    -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull. drawUser[2]: x its
+    -- age (0..1), y its upkeep (0..1), z where its patches and chips lie, w 1 for a turret (its
+    -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`).
     perDraw  = function(entity, user)
         ---@cast entity Entity
-        local Salvage = require("Modules.Salvage.Components")
+        if not Salvage then
+            Salvage = require("Modules.Salvage.Components")
+            HullMaterials = require("Shared.Helpers.HullMaterials")
+        end
         local burnt = entity:get(Salvage.Burnt)
         if burnt then
             user[0].x, user[0].y = 1, SimClock:now() - burnt:getSince()
@@ -108,6 +120,7 @@ MaterialType {
         else
             user[1].x, user[1].y, user[1].z = 0, 1e4, 0
         end
+        user[2].x, user[2].y, user[2].z, user[2].w = HullMaterials.wearOf(entity)
     end,
 }
 
@@ -122,8 +135,8 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetSurface MaterialType
--- Per instance: color1..4, oceanLevel and atmoScale (from the planet's gen options;
--- the shaders derive rPlanet/rAtmo from the draw's scale, so a rescaled body stays right).
+-- Per instance: a planet's or a moon's look (`PlanetMaterials.planet`: palette, sea, ice, lava,
+-- clouds, air, style); the shaders derive rPlanet/rAtmo from the draw's scale, so a rescaled body stays right.
 MaterialType {
     name     = "PlanetSurface",
     shader   = { "wvp", "material/planet" },
@@ -135,13 +148,14 @@ MaterialType {
     -- drawUser[0].x: the time of the cloud motion
     perDraw  = function(entity, user)
         ---@cast entity Entity
-        user[0].x = entity:get(CelestialComponents.Simulation.CloudMotion):getTime()
+        local motion = entity:get(CelestialComponents.Simulation.CloudMotion)
+        user[0].x = motion and motion:getTime() or 0
     end,
 }
 
 ---@class Materials
 ---@field PlanetAtmosphere MaterialType
--- Per instance: atmoScale.
+-- Per instance: atmoScale, and the air's sky, haze and thickness (air).
 MaterialType {
     name   = "PlanetAtmosphere",
     shader = { "wvp", "material/atmosphere" },
@@ -170,46 +184,44 @@ MaterialType {
 }
 
 ---@class Materials
----@field MoonSurface MaterialType
--- Per instance: highlandColor and mariaColor.
-MaterialType {
-    name     = "MoonSurface",
-    shader   = { "wvp", "material/moon" },
-    state    = { blend = BlendMode.Disabled },
-    defaults = { heightMult = 0.03, enableAtmosphere = 0.0 },
-    textures = {
-        surface = { sampler = Samplers.LinearMipClamp }, -- set per moon
-    },
-}
-
----@class Materials
 ---@field Star MaterialType
+-- Per instance: the star's look (`PlanetMaterials.star`: its black body's colour, glow, granules,
+-- spots, activity, limb darkening, style).
 MaterialType {
     name     = "Star",
     shader   = { "wvp", "material/star" },
     state    = { blend = BlendMode.Disabled },
-    textures = {
-        sunTex = { tex = Cache.Texture('surface/2k_sun') },
-    },
-    -- drawUser[0].x: time, [0].y: starTemp, [1].xyz: starTint
-    perDraw  = function(entity, user)
-        ---@cast entity Entity
-        local CoreComponents = require("Modules.Core.Components")
+    -- drawUser[0].x: time
+    perDraw  = function(_, user)
         user[0].x = Engine:getTime()
+    end,
+}
 
-        local lumCmp = entity:get(CelestialComponents.Luminosity)
-        local luminosity = lumCmp and lumCmp:getLuminosity() or 1.0
-        user[0].y = 1.0 + math.log(math.max(0.1, luminosity)) * 0.3
+---@class Materials
+---@field StarCorona MaterialType
+-- Per instance: the star's colour, its corona, beams, flares, wind and disc, and the shell's size
+-- (`PlanetMaterials.star`); drawn on a shell round the star, added to what is behind it.
+MaterialType {
+    name     = "StarCorona",
+    shader   = { "wvp", "material/starcorona" },
+    state    = { blend = BlendMode.Additive },
+    -- drawUser[0].x: time
+    perDraw  = function(_, user)
+        user[0].x = Engine:getTime()
+    end,
+}
 
-        local typeCmp = entity:get(CoreComponents.Type)
-        local starType = typeCmp and typeCmp:getSubtype() or "MainSequence"
-        if starType == "RedGiant" then
-            user[1].x, user[1].y, user[1].z = 1.0, 0.3, 0.1
-        elseif starType == "WhiteDwarf" then
-            user[1].x, user[1].y, user[1].z = 0.8, 0.85, 1.0
-        else
-            user[1].x, user[1].y, user[1].z = 1.0, 0.85, 0.6
-        end
+---@class Materials
+---@field BlackHole MaterialType
+-- Per instance: its disc's colour, brightness and tilt and the shell's size (`PlanetMaterials.star`);
+-- its horizon, disc and the sky bent round it, drawn on a shell round it over what is behind it.
+MaterialType {
+    name     = "BlackHole",
+    shader   = { "wvp", "material/blackhole" },
+    state    = { blend = BlendMode.Alpha },
+    -- drawUser[0].x: time
+    perDraw  = function(_, user)
+        user[0].x = Engine:getTime()
     end,
 }
 

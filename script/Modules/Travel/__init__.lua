@@ -3,4 +3,5 @@ return {
     Components = require("Modules.Travel.Components"),
     GateManager = require("Modules.Travel.Managers.GateManager"),
     EntrySystem = require("Modules.Travel.Systems.GateEntrySystem"),
+    GuideSystem = require("Modules.Travel.Systems.GateGuideSystem"),
 }

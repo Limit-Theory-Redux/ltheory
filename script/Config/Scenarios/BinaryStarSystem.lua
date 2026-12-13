@@ -4,6 +4,6 @@ local Rulesets = require("Config.Gen.Rulesets")
 
 return {
     name = "Binary Star System",
-    description = "Two stars and their planets (the stars aren't drawn yet).",
+    description = "Two stars and their planets.",
     ruleset = Rulesets.StandardBinarySolarSystem,
 }

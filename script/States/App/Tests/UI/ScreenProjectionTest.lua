@@ -60,7 +60,7 @@ function ScreenProjectionTest:axisProjection(pos)
     local rel = Vec3f(pos.x - self.eye.x, pos.y - self.eye.y, pos.z - self.eye.z)
     local fwd, rgt, upv = self.rot:getForward(), self.rot:getRight(), self.rot:getUp()
     local depth = rel.x * fwd.x + rel.y * fwd.y + rel.z * fwd.z
-    local tanHalfFov = math.tan(math.rad(Config.render.camera.fov) / 2)
+    local tanHalfFov = math.tan(math.rad(CameraManager:getFov()) / 2)
     local w, h = Window:width(), Window:height()
     local sx = (rel.x * rgt.x + rel.y * rgt.y + rel.z * rgt.z) / (depth * tanHalfFov * (w / h))
     local sy = (rel.x * upv.x + rel.y * upv.y + rel.z * upv.z) / (depth * tanHalfFov)
@@ -69,7 +69,9 @@ end
 
 function ScreenProjectionTest:checkAxes(eye, rot, what)
     self:placeCamera(eye, rot)
+    -- The plain perspective: the Panini projection (on by default) moves points off it.
     local projector = ScreenProjection.active()
+    projector.panini = nil
     local cx, cy = Window:width() / 2, Window:height() / 2
 
     local px, py = ScreenProjection.toScreen(projector, self:pointAt(AHEAD, 0, 0))
@@ -81,7 +83,7 @@ function ScreenProjectionTest:checkAxes(eye, rot, what)
     local ux, uy = ScreenProjection.toScreen(projector, self:pointAt(AHEAD, 0, SIDE))
     self:check(uy and uy < cy and near(ux, cx), what .. ": up is -y", tostring(uy))
 
-    local tanHalfFov = math.tan(math.rad(Config.render.camera.fov) / 2)
+    local tanHalfFov = math.tan(math.rad(CameraManager:getFov()) / 2)
     local ex, ey = ScreenProjection.toScreen(projector, self:pointAt(AHEAD, 0, AHEAD * tanHalfFov))
     self:check(near(ex, cx) and near(ey, 0), what .. ": half the field of view is at the top edge",
         string.format("%s, %s", tostring(ex), tostring(ey)))
@@ -105,7 +107,9 @@ end
 ---Points around the view axis project as the camera-axes formula says.
 function ScreenProjectionTest:checkAgainstAxes(eye, rot, what)
     self:placeCamera(eye, rot)
+    -- The plain perspective: the Panini projection (on by default) moves points off it.
     local projector = ScreenProjection.active()
+    projector.panini = nil
     for _, offset in ipairs({ { 50, 3, 2 }, { 400, -60, 25 }, { 20, 5, -4 }, { 1000, 250, -90 } }) do
         local pos = self:pointAt(offset[1], offset[2], offset[3])
         local px, py = ScreenProjection.toScreen(projector, pos)

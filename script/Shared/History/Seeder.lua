@@ -275,7 +275,10 @@ function Seeder.seed(model, layout, systemId)
         plan.credits = math.floor(math.max(20000,
             math.min(1, full) * math.max(p.stations, 1) * CivRates.stationTax / 365 * CivRates.seedTreasuryDays))
         seeded.factions[i] = plan
-        taken.factions[i] = { faction = f, stations = n, haulers = plan.haulers, miners = plan.miners, fighters = plan.fighters }
+        -- What it held in the history, for the live game to write its own counts back in the history's
+        -- terms (`Modules/Strategy`).
+        taken.factions[i] = { faction = f, stations = n, haulers = plan.haulers, miners = plan.miners, fighters = plan.fighters,
+            heldStations = p.stations, heldFleet = p.fleet }
     end
     -- Their relations, by plan index.
     seeded.relations = {}

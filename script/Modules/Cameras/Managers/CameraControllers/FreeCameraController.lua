@@ -15,6 +15,17 @@ local FreeCameraController = Subclass("FreeCameraController", CameraController, 
     self.slowMultiplier = config.slowMultiplier or 0.1
     self.mouseSensitivity = config.mouseSensitivity or 1
     self.rollSpeed = config.rollSpeed or 2.0
+    -- The speed binding (Ctrl + wheel) multiplies `moveSpeed` by `speedStep` per notch, within
+    -- `minSpeed` and `maxSpeed` (world units per second)
+    self.speedStep = config.speedStep or math.sqrt(2)
+    self.minSpeed = config.minSpeed or 1e-6
+    self.maxSpeed = config.maxSpeed or 1e12
+    -- While the speed binding's modifier is held: how long, and whether the wheel turned meanwhile
+    -- (the modifier also flies down: see `verticalInput`)
+    self.modifierHeld = 0
+    self.speedChanged = false
+    -- Set by the owner while the wheel is someone else's (a panel under the mouse)
+    self.wheelBlocked = false
 
     self.yaw = 0.0
     self.pitch = 0.0
@@ -48,6 +59,7 @@ function FreeCameraController:onInput(dt)
     CameraActions.TranslateZ:update(dt)
     CameraActions.FastMove:update(dt)
     CameraActions.SlowMove:update(dt)
+    CameraActions.Speed:update(dt)
 
     local invertX = -1
     local invertY = GameState.input.invertPitch and 1 or -1 -- Invert Vertical Look setting
@@ -80,9 +92,16 @@ function FreeCameraController:onInput(dt)
         end
     end
 
+    -- Flying speed (Ctrl + wheel)
+    local notches = CameraActions.Speed:get()
+    if math.abs(notches) > 0.01 and not self.wheelBlocked then
+        self:changeSpeed(notches)
+        self.speedChanged = true
+    end
+
     -- Movement
     local moveX = CameraActions.TranslateX:get()
-    local moveY = CameraActions.TranslateY:get()
+    local moveY = self:verticalInput(dt)
     local moveZ = CameraActions.TranslateZ:get()
     local moveDir = Vec3f(moveX, moveY, moveZ)
 
@@ -102,6 +121,38 @@ function FreeCameraController:onInput(dt)
         pos = pos + Position(self.velocity.x * dt, self.velocity.y * dt, self.velocity.z * dt)
         self:setPosition(pos)
     end
+end
+
+-- Seconds the speed binding's modifier (Ctrl) is held before it flies the camera down: a turn of
+-- the wheel in that time makes it the speed's modifier for the rest of the hold instead.
+local MODIFIER_GRACE = 0.2
+
+--- The up / down input. The left Ctrl both flies down and is the speed binding's modifier: held for
+--- the speed (the wheel turned while it is down, or not yet `MODIFIER_GRACE` seconds down) it
+--- doesn't fly down, so Ctrl + wheel changes the speed without the camera sinking.
+---@param dt number
+---@return number
+function FreeCameraController:verticalInput(dt)
+    local moveY = CameraActions.TranslateY:get()
+    if CameraActions.Speed:modifiersDown() then
+        self.modifierHeld = self.modifierHeld + dt
+        if moveY < 0 and (self.speedChanged or self.modifierHeld < MODIFIER_GRACE) then moveY = 0 end
+    else
+        self.modifierHeld, self.speedChanged = 0, false
+    end
+    return moveY
+end
+
+--- Whether the speed binding's modifier (Ctrl) is held: the wheel is the speed's then.
+---@return boolean
+function FreeCameraController:speedModifierDown()
+    return CameraActions.Speed:modifiersDown()
+end
+
+--- Multiplies the flying speed by `speedStep` per notch (negative: slower).
+---@param notches number
+function FreeCameraController:changeSpeed(notches)
+    self.moveSpeed = Math.Clamp(self.moveSpeed * self.speedStep ^ notches, self.minSpeed, self.maxSpeed)
 end
 
 function FreeCameraController:rotate(yawDelta, pitchDelta, rollDelta)
@@ -168,6 +219,25 @@ function FreeCameraController:level()
     self:setRotation(Quat.FromLook(forward, Vec3f(0, 1, 0)))
     local euler = self:getRotation():toEuler()
     self.yaw, self.pitch, self.roll = euler.y, euler.x, euler.z
+end
+
+--- The roll from level, radians: how far the camera's up is turned about its forward from the up
+--- `level` would give it (0 when looking straight up or down).
+---@return number
+function FreeCameraController:getRoll()
+    local rot = self:getRotation()
+    local forward = rot:getForward()
+    if math.abs(forward.y) > 0.999 then return 0 end
+    local level = Quat.FromLook(forward, Vec3f(0, 1, 0))
+    local up, levelUp, levelRight = rot:getUp(), level:getUp(), level:getRight()
+    return math.atan2(up:dot(levelRight), up:dot(levelUp))
+end
+
+--- Rolls the camera to `angle` radians from level (see `getRoll`), keeping its heading.
+---@param angle number
+function FreeCameraController:setRoll(angle)
+    self:level()
+    if angle ~= 0 then self:rotate(0, 0, angle) end
 end
 
 function FreeCameraController:setAngles(yaw, pitch, roll)

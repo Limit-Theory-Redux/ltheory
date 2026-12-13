@@ -60,6 +60,11 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     -- live as long as their contact, so the weapon systems can compare them
     -- across frames.
     self.targets = {}
+    -- The live contacts in id order, kept from frame to frame (`refreshTargets`).
+    self.live = {}
+    -- Every ship's team this frame by its entity id (false: none), the contacts' and the batteries'
+    -- own ships' (the player's has no Targetable): what a mount's line of fire must not cross.
+    self.shipTeams = {}
     self.frame = 0
 end)
 
@@ -118,60 +123,105 @@ function WeaponCombatSystem:getBatteries()
     return self.batteries
 end
 
----The live contacts this frame, as stable candidate records.
+-- New contacts are looked for in the registry every `SCAN_FRAMES` frames, and at once when one
+-- drops out; the contacts known are brought up to date every frame.
+local SCAN_FRAMES = 8
+
+---Whether a contact's entity can still be targeted, and its body (nil when it can't).
+---@return userdata|nil body
+local function liveBody(entity, targetable)
+    if not entity:isValid() or not targetable:isEnabled() then return nil end
+    local health = entity:get(CoreComponents.Health)
+    if health and health:isDestroyed() then return nil end
+    local bodyComponent = entity:get(PhysicsComponents.RigidBody)
+    return bodyComponent and bodyComponent:getRigidBody()
+end
+
+---@param record table
+---@param dt number
+local function updateRecord(record, frame, dt)
+    local targetable, health = record.targetable, record.health
+    if not health then
+        -- A contact given its health after it was first seen.
+        health = record.entity:get(CoreComponents.Health)
+        record.health = health
+    end
+    local position = record.body:getPos()
+    local previous, velocity = record.position, record.velocity
+    if previous and dt > 0 then
+        velocity.x = (position.x - previous.x) / dt
+        velocity.y = (position.y - previous.y) / dt
+        velocity.z = (position.z - previous.z) / dt
+    else
+        velocity.x, velocity.y, velocity.z = 0, 0, 0
+    end
+    record.position = position
+    record.team = targetable:getTeam()
+    record.sizeClass = targetable:getSizeClass()
+    local maxHealth = health and health:getMaxHealth() or 0
+    -- Weakened contacts are attractive finishes (WeaponSystem:chooseBestTarget)
+    record.healthFraction = maxHealth > 0 and health:getCurrentHealth() / maxHealth or 1.0
+    record.frame = frame
+end
+
+local function byId(a, b) return a.id < b.id end
+
+---The live contacts this frame, as stable candidate records, in id order. The list is the system's
+---own and changes every frame: read it, don't keep it.
 ---@param dt number
 ---@return table[]
 function WeaponCombatSystem:refreshTargets(dt)
     self.frame = self.frame + 1
     local frame = self.frame
-    local live = {}
-    for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
-        local health = entity:get(CoreComponents.Health)
-        local bodyComponent = entity:get(PhysicsComponents.RigidBody)
-        local body = bodyComponent and bodyComponent:getRigidBody()
-        if targetable:isEnabled() and body and not (health and health:isDestroyed()) then
-            local record = self.targets[entity.id]
-            if not record or record.body ~= body then
-                record = {
-                    id = entity.id,
-                    entity = entity,
-                    body = body,
-                    enabled = true,
-                    team = targetable:getTeam(),
-                    sizeClass = targetable:getSizeClass(),
-                    label = targetable:getTeam() .. ":" .. targetable:getSizeClass(),
-                    armed = entity:get(ConstructComponents.WeaponControl) ~= nil,
-                }
-                self.targets[entity.id] = record
-            end
-            local position = body:getPos()
-            local previous = record.position
-            if previous and dt > 0 then
-                record.velocity = Vec3f(
-                    (position.x - previous.x) / dt,
-                    (position.y - previous.y) / dt,
-                    (position.z - previous.z) / dt)
-            else
-                record.velocity = Vec3f()
-            end
-            record.position = position
-            record.team = targetable:getTeam()
-            record.sizeClass = targetable:getSizeClass()
-            local maxHealth = health and health:getMaxHealth() or 0
-            -- Weakened contacts are attractive finishes (WeaponSystem:chooseBestTarget)
-            record.healthFraction = maxHealth > 0 and health:getCurrentHealth() / maxHealth or 1.0
-            record.frame = frame
-            record.exploded = nil -- alive (again): it explodes when it dies
-            live[#live + 1] = record
+    local live, targets = self.live, self.targets
+    -- The contacts known: brought up to date, or dropped when gone (or on another body).
+    local kept, dropped = 0, false
+    for i = 1, #live do
+        local record = live[i]
+        local body = liveBody(record.entity, record.targetable)
+        live[i] = nil
+        if body and body == record.body then
+            updateRecord(record, frame, dt)
+            kept = kept + 1
+            live[kept] = record
+        else
+            dropped = true
+            if targets[record.id] == record then targets[record.id] = nil end
         end
     end
-    for id, record in pairs(self.targets) do
-        if record.frame ~= frame then
-            self.targets[id] = nil
+    -- New contacts (and ones back from a drop) from the registry, now and then.
+    if dropped or frame % SCAN_FRAMES == 0 or kept == 0 then
+        local added = false
+        for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
+            local record = targets[entity.id]
+            if not record or record.frame ~= frame then
+                local body = liveBody(entity, targetable)
+                if body then
+                    record = {
+                        id = entity.id,
+                        entity = entity,
+                        targetable = targetable,
+                        health = entity:get(CoreComponents.Health),
+                        body = body,
+                        enabled = true,
+                        team = targetable:getTeam(),
+                        sizeClass = targetable:getSizeClass(),
+                        label = targetable:getTeam() .. ":" .. targetable:getSizeClass(),
+                        armed = entity:get(ConstructComponents.WeaponControl) ~= nil,
+                        velocity = Vec3f(),
+                    }
+                    targets[entity.id] = record
+                    updateRecord(record, frame, 0)
+                    record.exploded = nil -- alive (again): it explodes when it dies
+                    kept = kept + 1
+                    live[kept] = record
+                    added = true
+                end
+            end
         end
+        -- Registry iteration order is a hash order: sorted for repeatable choices.
+        if added then table.sort(live, byId) end
     end
-    -- Registry iteration order is a hash order: sort for repeatable choices
-    table.sort(live, function(a, b) return a.id < b.id end)
     return live
 end
 
@@ -296,6 +346,9 @@ function WeaponCombatSystem:holdsLostTarget(battery)
     return false
 end
 
+-- Seconds a frame given to building the hulls' target surfaces (`WeaponSystem:pumpTargetSurfaces`).
+local SURFACE_BUILD_S = 0.001
+
 ---Before the physics step: target candidates and per-mount targets. (The turrets are put on their
 ---ships after the step, `update`, which is what aiming and drawing read; target choice reads the
 ---mounts where the last step left them.)
@@ -312,10 +365,22 @@ function WeaponCombatSystem:preUpdate(dt)
             battery:destroy()
         end
     end
-        local t = clock()
+    local t = clock()
+    -- Hull target surfaces waiting to be built get a slice of the frame.
+    WeaponSystem:pumpTargetSurfaces(SURFACE_BUILD_S)
+    SubscriberProfile:mark("weapons: target surfaces", t) t = clock()
     local live = self:refreshTargets(dt)
     SubscriberProfile:mark("weapons: refresh targets", t)
     hostileMemo = {}
+    local teams = self.shipTeams
+    for id in pairs(teams) do teams[id] = nil end
+    for _, record in ipairs(live) do teams[record.id] = record.team or false end
+    -- A ship that is a contact goes by its contact's team (what the batteries target it as); the
+    -- others (the player's) by their battery's.
+    for _, battery in ipairs(self.batteries) do
+        if teams[battery.ship.id] == nil then teams[battery.ship.id] = battery.team or false end
+        battery.shipTeams, battery.isHostileTeam = teams, hostileTeams
+    end
     -- The live targets in a grid of the longest engagement range, built when a battery chooses.
     local grid, size = nil, 0
     for _, battery in ipairs(self.batteries) do size = math.max(size, battery.engagementRange) end
@@ -354,11 +419,13 @@ function WeaponCombatSystem:update(dt)
     -- over, and a Sequence may fire a turret for each frame of the turn (`WeaponSystem`), so the fire
     -- rate is the weapons', and the cost is spread. Its turrets follow its ship every frame.
     self.weaponFrame = (self.weaponFrame or 0) + 1
+    WeaponTrackingSystem:advance(dt)
     local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
     local seenRange = ScaleConfig:toGameUnits(TURRET_SEEN_M, "starSystem")
     for index, battery in ipairs(self.batteries) do
         local t = clock()
-        local turn = (self.weaponFrame + index) % WEAPON_STRIDE == 0
+        -- A battery aimed by hand (the player's) thinks every frame: its aim follows the cursor.
+        local turn = battery.everyFrame or (self.weaponFrame + index) % WEAPON_STRIDE == 0
         -- Turrets follow their ship every frame where they can be seen, else on the battery's turns
         -- (where its shots leave from them).
         local body = battery.shipBody
@@ -389,15 +456,18 @@ function WeaponCombatSystem:update(dt)
     SubscriberProfile:mark("weapons: explosions", t)
 end
 
----Post-sim step: shots in flight, beams, expired effect lights.
+---Post-sim step: shots in flight (one batch for all batteries), beams, expired effect lights.
 ---@param dt number
 function WeaponCombatSystem:postUpdate(dt)
     if dt <= 0 then
         return
     end
+    local t = clock()
     ProjectileSystem:refreshContacts()
+    ProjectileSystem:step(dt)
+    SubscriberProfile:mark("weapons: shot step", t)
     for _, battery in ipairs(self.batteries) do
-        local t = clock()
+        t = clock()
         ProjectileSystem:update(battery, dt)
         SubscriberProfile:mark("weapons: projectiles", t) t = clock()
         BeamSystem:update(battery, dt)
@@ -413,9 +483,9 @@ end
 ---is still there: whoever owns the contact removes it later, after its death). Each contact dies once.
 function WeaponCombatSystem:explodeDestroyedTargets()
     local dead
-    for _, record in pairs(self.targets) do
+    for _, record in ipairs(self.live) do
         if not record.exploded and record.entity:isValid() then
-            local health = record.entity:get(CoreComponents.Health)
+            local health = record.health
             if health and health:isDestroyed() then
                 record.exploded = true
                 dead = dead or {}
@@ -443,6 +513,8 @@ function WeaponCombatSystem:clear()
         self.batteries[index] = nil
     end
     self.targets = {}
+    self.live = {}
+    WeaponTrackingSystem:clear()
 end
 
 return WeaponCombatSystem

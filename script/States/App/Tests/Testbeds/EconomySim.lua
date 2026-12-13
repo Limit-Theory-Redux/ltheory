@@ -169,7 +169,7 @@ function EconomySim:reportStuck(now)
                 docking and tostring(docking.duration) or "-",
                 order and tostring(Nav.status(order)) or "-",
                 tostring(rb and rb:getRigidBody() ~= nil),
-                tostring(ship:get(require('Modules.Presence').Components.Dormant) ~= nil))
+                tostring(require('Modules.Presence').DormantShips:isDormant(ship)))
         end
     end
 end

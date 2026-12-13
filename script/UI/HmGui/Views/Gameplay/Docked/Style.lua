@@ -166,6 +166,19 @@ function Style.wrapped(text, size, color, face, width)
     Gui:setTextAlign(AlignHorizontal.Left)
 end
 
+---Adds what an empty list or choice shows in its place: dim text, broken into lines no wider than
+---`width` when one is given.
+---@param text string
+---@param width number|nil
+---@param size number|nil 13 by default
+function Style.placeholder(text, width, size)
+    if width then
+        Style.wrapped(text, size or 13, Style.Color.Ink3, Style.Font.Regular, width)
+    else
+        Style.text(text, size or 13, Style.Color.Ink3, Style.Font.Regular)
+    end
+end
+
 ---Adds an icon (a `Style.Icon`).
 ---@param icon string
 ---@param size number
@@ -180,8 +193,11 @@ end
 ---@param color Color
 function Style.rect(width, height, color)
     Gui:rect()
-    if width then Gui:setFixedWidth(width) else Gui:setHorizontalAlignment(AlignHorizontal.Stretch) end
-    if height then Gui:setFixedHeight(height) else Gui:setVerticalAlignment(AlignVertical.Stretch) end
+    -- A rect has no content to measure, so HmGui gives it a minimum of 20 pixels a side unless its size
+    -- is fixed. A stretching side is fixed at 0, which stretching overrides, so it asks for no room.
+    Gui:setFixedSize(width or 0, height or 0)
+    if not width then Gui:setHorizontalAlignment(AlignHorizontal.Stretch) end
+    if not height then Gui:setVerticalAlignment(AlignVertical.Stretch) end
     Gui:setBackgroundColor(color)
 end
 
@@ -200,9 +216,11 @@ function Style.gap(width, height)
     Gui:setBackgroundColor(Style.Color.Clear)
 end
 
----Adds space that takes what the parent's other children leave along its layout's direction.
+---Adds space that takes what the parent's other children leave along its layout's direction. It asks
+---for no room of its own (see `Style.rect`), so it never widens its parent.
 function Style.fill()
     Gui:rect()
+    Gui:setFixedSize(0, 0)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setBackgroundColor(Style.Color.Clear)
 end

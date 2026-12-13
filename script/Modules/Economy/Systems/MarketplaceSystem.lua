@@ -490,10 +490,8 @@ function MarketplaceSystem:levyTax(marketplace, trader, value)
     local stationId = marketplace:getEntityId()
     if not stationId or trader.id == stationId then return end
     local station = Registry:getEntityById(stationId)
-    local from, to = AccountManager:accountOf(trader), AccountManager:accountOf(station)
-    if not station or not from or not to or from == to then return end
-    local tax = math.floor(math.min(value * self:taxPercentFor(marketplace, trader) / 100, AccountManager:balanceOf(trader)))
-    if tax > 0 then AccountManager:transfer(from, to, tax, "taxes") end
+    if not station then return end
+    AccountManager:payUpTo(trader, station, value * self:taxPercentFor(marketplace, trader) / 100, "taxes")
 end
 
 ---The market tax a trader pays on its trades at a market, in percent: the market's tax (`tax`, else

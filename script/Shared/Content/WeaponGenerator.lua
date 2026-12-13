@@ -173,6 +173,8 @@ function WeaponGenerator:generate(args)
         },
         family = args.family,
         variant = args.variant,
+        -- The weapon it was generated from (an `Enums.Weapon.Type`): what its turret looks like.
+        baseWeaponId = args.baseWeaponId,
         market = {
             canonicalKey = identity.canonicalKey,
             tier = clamp(math.floor(args.tier or 1), 1, 10),

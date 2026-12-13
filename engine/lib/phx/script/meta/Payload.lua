@@ -216,5 +216,12 @@ function Payload.FromTable(value) end
 ---@return PayloadTable
 function Payload:getTable() end
 
+---@param value PayloadArray
+---@return Payload
+function Payload.FromArray(value) end
+
+---@return PayloadArray
+function Payload:getArray() end
+
 ---@return PayloadType
 function Payload:getType() end

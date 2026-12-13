@@ -5,6 +5,7 @@ local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local GpuTimingLog = require("Shared.Tools.GpuTimingLog")
+local FrameTimeLog = require("Shared.Tools.FrameTimeLog")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- The frame stages a fixed step (`Application.fixedSimStepS`) applies to and runs again (made on first
@@ -114,6 +115,7 @@ function Application:eventLoop()
     EventBus:startEventIteration()
     SubscriberProfile:frame()
     GpuTimingLog:frame()
+    FrameTimeLog:frame()
     self:jitProfileFrame()
 
     -- With a fixed step (`fixedSimStepS`), the simulation's stages see that step instead of the
@@ -281,15 +283,13 @@ function Application:onPreRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPreRender')
 
-    self.timeScale = 1.0
-
     if GameState.paused then
         self.timeScale = 0.0
     else
-        self.timeScale = 1.0
+        self.timeScale = GameState.timeScale
     end
 
-    if Input:isDown(Bindings.TimeAccel) and not self:capturesText() then
+    if Bindings.timeAccelDown() and not self:capturesText() then
         self.timeScale = GameState.debug.timeAccelFactor
     end
 
@@ -327,6 +327,13 @@ function Application:onRender(data)
     Profiler.End()
 end
 
+-- GC headroom above the baseline: half the heap, at least 8 MB. A fixed 8 MB on a heap of 100 MB or more
+-- started a new cycle almost at once after each one ended, so the whole heap was marked over and over.
+local GC_MARGIN_KB = 8192
+local function marginFor(heapKB)
+    return math.max(GC_MARGIN_KB, heapKB * 0.5)
+end
+
 function Application:onPostRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPostRender')
@@ -345,9 +352,8 @@ function Application:onPostRender(data)
     -- to currentMem + margin, so the heap is always BELOW it, cleaning
     -- never starts, GC.Step never runs, and the Lua heap grows unbounded
     -- (measured ~30 MB/s -> 3 GB in minutes).
-    local GC_MARGIN_KB = 8192 -- 8 MB of headroom above the baseline
     if self.gcAdaptive and self.gcThresholdKB == 0 then
-        self.gcThresholdKB = currentMem + GC_MARGIN_KB
+        self.gcThresholdKB = currentMem + marginFor(currentMem)
     end
 
     -- Start cleaning if memory exceeds threshold
@@ -359,39 +365,43 @@ function Application:onPostRender(data)
     if self.cleaning then
         Profiler.Begin('GC.Step')
 
-        -- Adaptive step size (KB of GC work per frame).
+        -- GC work a frame is bounded by time (`GC.StepFor`), not by an amount of memory. Steps sized in KB
+        -- became long pauses on a large heap: LuaJIT does GC work in proportion to the KB asked, in one go.
         --
-        -- Old policy: stepSize = max(1000, ceil(growth/10)) capped at
-        -- 10000 - only ~10% of the allocation rate, so the heap climbed
-        -- past the threshold until the 5x-emergency fired a synchronous
-        -- full collect (measured 303 ms pause in-game). That emergency
-        -- full GC is the frame-killing spike.
+        -- A cycle must still end within a few frames. Its last step (LuaJIT's atomic phase) can't be split, and
+        -- it re-scans every table written while the cycle ran, so a cycle spread over dozens of frames ends in
+        -- one long pause. So the budget grows with each frame the cycle has run
+        -- (`spreadFrames`), and with the overshoot above the threshold for a heap that allocates fast. A small
+        -- heap finishes its cycle inside the base budget and pays no more.
         --
-        -- v2 (overshoot/4) drained too hard: with a large overshoot it
-        -- stepped ~32 MB/frame, a constant ~35 ms tax every frame.
-        --
-        -- v3: drain a FRACTION of the overshoot per frame (1/16, capped
-        -- at 10 MB/frame). The heap pins near the threshold, the drain is
-        -- spread over many frames at a bounded per-frame cost, and the
-        -- synchronous full collect is gone entirely.
-        local overshoot = currentMem - self.gcThresholdKB
-        local stepSize
-        if overshoot > 0 then
-            stepSize = math.ceil(overshoot / 16)
-        else
-            stepSize = 1000
+        -- Past one margin of overshoot the cap gives way: the budget grows with the overshoot without limit. If
+        -- the game allocates faster than the capped budget collects, the heap would otherwise grow for good (and
+        -- with it the Rust memory that finalizers free). Longer frames are the price; the heap stays bounded.
+        local GC_BUDGET_MS, GC_BUDGET_MAX_MS, GC_BUDGET_GROWTH_MS, GC_CHUNK_KB = 2, 16, 2, 32
+        local overshoot = math.max(0, currentMem - self.gcThresholdKB)
+        local pressure = overshoot / marginFor(self.gcThresholdKB)
+        local budgetMs = math.min(GC_BUDGET_MAX_MS, GC_BUDGET_MS + GC_BUDGET_GROWTH_MS * GC.debug.spreadFrames
+            + (GC_BUDGET_MAX_MS - GC_BUDGET_MS) * math.min(1, pressure))
+        if pressure > 1 then
+            budgetMs = GC_BUDGET_MAX_MS * pressure
+            if not self.gcBehindWarned then
+                self.gcBehindWarned = true
+                Log.Warn("GC is behind the allocation rate: heap %.0f MB, %.1fx its margin over the threshold; "
+                    .. "stepping %.0f ms a frame until it catches up", currentMem / 1024, pressure, budgetMs)
+            end
         end
-        stepSize = math.min(stepSize, 10000)
 
-        local done = GC.Step(stepSize)
+        local done = GC.StepFor(budgetMs, GC_CHUNK_KB)
         if done then
             self.cleaning = false
+            self.gcBehindWarned = false
             -- Re-baseline the adaptive threshold after a completed
             -- collect: memory now sits at the post-collect level; the
             -- next drain should only fire when the heap GROWS beyond
             -- it again (by the margin), not on the very next frame.
             if self.gcAdaptive then
-                self.gcThresholdKB = GC.GetMemory() + GC_MARGIN_KB
+                local heap = GC.GetMemory()
+                self.gcThresholdKB = heap + marginFor(heap)
             end
         end
 
@@ -453,7 +463,10 @@ function Application:captureTick()
     local half = math.max(1, math.floor(self.captureFrame / 2))
     if self.frameCount == half then
         self.captureStart = TimeStamp.Now()
-        self.captureAcc = { lastFrame = -1, recv = {}, present = {}, busy = {}, commands = {}, draws = {}, mainWait = {}, gpu = {}, gpuFrame = -1 }
+        self.captureAcc = {
+            lastFrame = -1, recv = {}, present = {}, busy = {}, commands = {}, draws = {}, mainWait = {}, gpu = {},
+            gpuFrame = -1,
+        }
     elseif self.frameCount > half and self.captureAcc then
         -- Per-frame render-thread stats (of the previous completed frame), averaged below
         local acc = self.captureAcc
@@ -510,7 +523,9 @@ function Application:captureTick()
         gpuTop = ffi.string(Renderer:statsGpuSummary(3))
         if gpuTop == '' then gpuTop = 'none' end
     end
-    Log.Info('CAPTURE frame=%d fps=%.1f frametime_ms=%.2f render_thread_ms=%.2f render_recv_wait_ms=%.2f render_idle_pct=%.1f render_exec_ms=%.2f render_present_ms=%.2f main_wait_ms=%.2f commands_per_frame=%d draw_calls=%.0f vertices=%d bound=%s gpu_ms=%.2f gpu_top=%s path=%s',
+    Log.Info('CAPTURE frame=%d fps=%.1f frametime_ms=%.2f render_thread_ms=%.2f render_recv_wait_ms=%.2f'
+        .. ' render_idle_pct=%.1f render_exec_ms=%.2f render_present_ms=%.2f main_wait_ms=%.2f'
+        .. ' commands_per_frame=%d draw_calls=%.0f vertices=%d bound=%s gpu_ms=%.2f gpu_top=%s path=%s',
         self.frameCount, fps, ft, tonumber(Renderer:statsFrameTimeUs()) / 1000,
         recvMs, idlePct, execMs, presentMs, mainWaitMs, median(acc.commands), median(acc.draws),
         tonumber(Renderer:statsVertices()), idlePct >= 15 and 'producer' or 'consumer', gpuMs, gpuTop, self.capturePath)
@@ -535,7 +550,8 @@ function Application:captureSave(path)
     local ok, rcs = pcall(require, 'Modules.Rendering.Systems.RenderCoreSystem')
     local cs = ok and rcs.getCullStats and rcs:getCullStats()
     if cs then
-        Log.Info('CAPTURE_CULL frame=%d submitted=%d culled=%d visible=%d window=%dx%d physical=%dx%d scale=%.2f path=%s',
+        Log.Info('CAPTURE_CULL frame=%d submitted=%d culled=%d visible=%d'
+            .. ' window=%dx%d physical=%dx%d scale=%.2f path=%s',
             self.frameCount, cs.submitted or -1, cs.culled or -1, cs.visible or -1, Window:width(), Window:height(),
             Window:physicalWidth(), Window:physicalHeight(), Window:scaleFactor(), path)
     end
@@ -585,7 +601,8 @@ function Application:handleAppInput()
             GameState.debug.metricsEnabled = not GameState.debug.metricsEnabled
         end
 
-        if Input:isPressed(Bindings.ToggleHUD) then self:toggleHUD() end
+        GeneralActions.ToggleHUD:update(0)
+        if GeneralActions.ToggleHUD:isPressed() then self:toggleHUD() end
     end
 
     if GameState.render.uiCanvas ~= nil then
@@ -622,13 +639,14 @@ function Application:immediateUI(renderFn)
     Window:beginDraw()
     ClipRect.PushDisabled()
 
-    do
-        renderFn()
-    end
+    -- An error in the drawing is reported and passed on, after the backbuffer's pass is closed:
+    -- a pass left open would end the frame in an engine panic in place of the error.
+    local ok = xpcall(renderFn, ErrorHandler)
 
     -- Close again
     ClipRect.Pop()
     Window:endDraw()
+    if not ok then error("the immediate UI's drawing failed (reported above)", 0) end
 end
 
 return Application

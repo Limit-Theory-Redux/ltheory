@@ -45,7 +45,8 @@ local SCENE_SPACING = 1e6
 local THRUST        = 1.0
 local YAW_TO_ROCK   = 0.012
 
--- Free flight (before the hull touches the rock) matches a still rock to this distance.
+-- Free flight (before the solver sees the rock: the hull farther from it than its soft-CCD
+-- prediction) matches a still rock to this distance.
 local TOLERANCE = 1e-6
 -- In contact the solver sees the carried velocity and not the rock's own, so the flights differ a
 -- little. The closest gaps next to the moving and the still rock may differ by this fraction of the
@@ -57,7 +58,8 @@ function BeltFlightTest:check(ok, what, detail)
         self.passed = self.passed + 1
     else
         self.failed = self.failed + 1
-        Log.Error("PhysicsBeltFlightTest: %s failed%s", what, detail and (": " .. detail) or "")
+        -- A warning, so every check runs and the summary is logged.
+        Log.Warn("PhysicsBeltFlightTest: %s failed%s", what, detail and (": " .. detail) or "")
     end
 end
 
@@ -173,10 +175,11 @@ function BeltFlightTest:run(scenes)
     return paths, closest
 end
 
----The first step at which the hull touches the rock's surface along `path`, nil if it never does.
-local function firstContactStep(path)
+---The first step at which the hull comes within `reach` of the rock's surface along `path` (0: touches
+---it), nil if it never does.
+local function firstStepWithin(path, reach)
     for i, rel in ipairs(path) do
-        if math.sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z) - ROCK_RADIUS - SHIP_RADIUS <= 0 then
+        if math.sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z) - ROCK_RADIUS - SHIP_RADIUS <= reach then
             return i
         end
     end
@@ -220,16 +223,20 @@ function BeltFlightTest:onInit()
     local paths, closest = self:run({ moving, still })
     local endX = moving.planet:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
     local travelled = math.sqrt((endX.x - startX) ^ 2 + endX.y ^ 2 + endX.z ^ 2)
-    -- Free flight ends at the first contact in either scene (the rock isn't round: one may touch first).
-    local contactStep = firstContactStep(paths[2])
-    local movingContact = firstContactStep(paths[1])
-    local firstContact = math.min(contactStep or math.huge, movingContact or math.huge)
-    local deviation, at = largestDeviation(paths[1], paths[2], firstContact < math.huge and firstContact - 1 or #paths[1])
+    -- Free flight ends where the solver may see the rock in either scene (the rock isn't round: one
+    -- may come near first): within the ship's soft-CCD prediction of it, where contacts are made
+    -- ahead of the touch.
+    local reach = Config.game.physics.softCcdDistance(FlightProfileRegistry:get(Enums.FlightProfile.Solo).maxSpeed)
+    local contactStep = firstStepWithin(paths[2], 0)
+    local seen = math.min(firstStepWithin(paths[1], reach) or math.huge, firstStepWithin(paths[2], reach) or math.huge)
+    local deviation, at = largestDeviation(paths[1], paths[2], seen < math.huge and seen - 1 or #paths[1])
     local gapDifference = math.abs(closest[1] - closest[2])
     local contactBound = CONTACT_BOUND_FRACTION * SHIP_RADIUS
 
-    Log.Info("PhysicsBeltFlightTest: planet moved %.3f, closest gap moving %.6f, still %.6f, first contact at step %s, free-flight deviation %.6g at step %d",
-        travelled, closest[1], closest[2], tostring(contactStep), deviation, at)
+    Log.Info("PhysicsBeltFlightTest: planet moved %.3f, closest gap moving %.6f, still %.6f, first contact at step %s, "
+        .. "within the soft-CCD reach (%.6g) at step %s, free-flight deviation %.6g at step %d",
+        travelled, closest[1], closest[2], tostring(contactStep), reach, tostring(seen < math.huge and seen or nil),
+        deviation, at)
 
     self:check(travelled > ROCK_RADIUS, "the planet moves far enough to matter", tostring(travelled))
     self:check(contactStep ~= nil, "the ship comes to the rock, so contacts are tested", tostring(closest[2]))

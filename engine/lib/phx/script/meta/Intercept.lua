@@ -1,0 +1,85 @@
+-- AUTO GENERATED. DO NOT MODIFY!
+---@meta
+
+---@class Intercept
+Intercept = {}
+
+-- Solves a shot's intercept (see the module docs). The shot leaves `origin` (`ox..oz`, moving
+-- at `ovx..ovz`) at `shot_speed`; the target's track is at `p`, with velocity `v` and
+-- acceleration `a`; the aimed point is `offset` from its centre (world axes), and it spins at
+-- `w` (radians a second about its axis). `horizon` is the least time looked ahead (also 1.5
+-- times the time to the target now, and `range / shot_speed`; `range` 0 for none). The turn
+-- model holds for turn rates within `turn_floor`..`turn_limit`, else acceleration is damped by
+-- `damping`. `warm` is the mount's last intercept time (0 for none).
+--
+-- Writes the time, the point (x, y, z) and the next warm time (0 for none) into `out` (5) and
+-- returns `INTERCEPT_FOUND`, `INTERCEPT_CLOSEST` (no intercept: the closest approach) or
+-- `INTERCEPT_NONE` (no shot speed).
+---@param ox number
+---@param oy number
+---@param oz number
+---@param ovx number
+---@param ovy number
+---@param ovz number
+---@param px number
+---@param py number
+---@param pz number
+---@param vx number
+---@param vy number
+---@param vz number
+---@param ax number
+---@param ay number
+---@param az number
+---@param offx number
+---@param offy number
+---@param offz number
+---@param wx number
+---@param wy number
+---@param wz number
+---@param shotSpeed number
+---@param horizon number
+---@param range number
+---@param turnFloor number
+---@param turnLimit number
+---@param damping number
+---@param warm number
+---@param out number[]
+---@param out_size integer
+---@return integer
+function Intercept.Solve(ox, oy, oz, ovx, ovy, ovz, px, py, pz, vx, vy, vz, ax, ay, az, offx, offy, offz, wx, wy, wz, shotSpeed, horizon, range, turnFloor, turnLimit, damping, warm, out, out_size) end
+
+-- Steps a contact's motion track over `dt` (seconds since its last step): the track was at
+-- `p`, with velocity `v`, acceleration `a` and `confidence`; the contact is now at `c` and
+-- measured moving at `m` (used when `dt` is too short to difference). The velocity is the
+-- finite difference filtered by `velocity_response`, the acceleration likewise by
+-- `acceleration_response` (both a sample at `sample_rate`); the confidence rises when the
+-- contact is where the track's motion model (see `solve`) put it and falls when not.
+--
+-- Writes the position, velocity and acceleration (x, y, z each) and the confidence into `out`
+-- (10).
+---@param px number
+---@param py number
+---@param pz number
+---@param vx number
+---@param vy number
+---@param vz number
+---@param ax number
+---@param ay number
+---@param az number
+---@param confidence number
+---@param cx number
+---@param cy number
+---@param cz number
+---@param mx number
+---@param my number
+---@param mz number
+---@param dt number
+---@param velocityResponse number
+---@param accelerationResponse number
+---@param sampleRate number
+---@param turnFloor number
+---@param turnLimit number
+---@param damping number
+---@param out number[]
+---@param out_size integer
+function Intercept.StepTrack(px, py, pz, vx, vy, vz, ax, ay, az, confidence, cx, cy, cz, mx, my, mz, dt, velocityResponse, accelerationResponse, sampleRate, turnFloor, turnLimit, damping, out, out_size) end

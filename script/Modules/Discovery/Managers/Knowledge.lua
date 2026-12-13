@@ -6,10 +6,13 @@ local Level = DiscoveryDefs.Level
 -- Design: doc/script/discovery.md
 
 ---What the player knows of the world: a record per lasting thing the player has found (a body,
----station, zone or signal by its entity id, an ore field by its index, a galaxy system by its id),
----with its level, when and how it was learned and whether the player found it first. Ships are not
----kept: they are contacts that come and go. One table per key space, so a lookup is one index; none
----of it grows with the ship count.
+---station, zone or signal of the live system by its entity id, an ore field by its index, a galaxy
+---system by its id), with its level, when and how it was learned and whether the player found it
+---first. Ships are not kept: they are contacts that come and go. One table per key space, so a lookup
+---is one index; none of it grows with the ship count.
+---
+---The live system's records of its lasting things are its `Atlas` entry's too, by keys a revisit
+---gives them again: what was learned of a system outlives its entity ids.
 ---
 ---With discovery off (`mode` "everything", the default until a game begins it) every thing reads as
 ---mapped and nothing is recorded. A level that rises reports `Discovered`.
@@ -40,6 +43,7 @@ function Knowledge:clear()
     self.mode = "everything"
     ---@type table<KnowledgeSpace, table<integer, KnowledgeRecord>>
     self.records = { entity = {}, field = {}, system = {} }
+    require("Modules.Discovery.Managers.Atlas"):clear()
     ---@type { at: number, counts: table<string, integer> }|nil What the last system scan counted
     self.scan = nil
     -- Whether the signals of the live system were placed (`Signals:place`); a save keeps it.
@@ -138,6 +142,7 @@ function Knowledge:learn(space, key, level, how, what, extra)
     if not record then
         record = { what = what or "thing", level = Level.Unknown }
         records[key] = record
+        require("Modules.Discovery.Managers.Atlas"):adopt(space, key, record)
     end
     record.level, record.at, record.how = level, now(), how
     record.fuzz = level == Level.Detected and extra and extra.fuzz or nil
@@ -153,10 +158,12 @@ function Knowledge:learn(space, key, level, how, what, extra)
     return true
 end
 
----Forgets what is known of the live system alone, as the player leaves it: its ore fields (keyed by
----their index in it), its last scan, and that its signals were placed. Things kept by their entity id
----and the galaxy's systems stay known.
+---Lets go of the live system as the player leaves it: its things' records by entity id and its ore
+---fields' by index (the atlas keeps them, by keys a revisit gives them again), its last scan, and
+---that its signals were placed. The galaxy's systems stay known.
 function Knowledge:leaveSystem()
+    require("Modules.Discovery.Managers.Atlas"):leave()
+    self.records.entity = {}
     self.records.field = {}
     self.scan = nil
     self.signalsPlaced = false

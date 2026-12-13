@@ -173,6 +173,16 @@ function RigidBody:setSleepThreshold(linear, angular) end
 ---@param distance number
 function RigidBody:setSoftCcdPrediction(distance) end
 
+-- How far along a ray, in its own shape's space (its pose left out), the body's shape is first
+-- met: from `origin` along `dir`, as a share of `dir` up to `max_share`; -1 when it is not. Hollow:
+-- a ray from inside the shape meets it where it leaves. A body need not be in a world for this
+-- (a trimesh of a hull, kept to test lines against the hull as it is drawn).
+---@param origin Vec3f
+---@param dir Vec3f
+---@param maxShare number
+---@return number
+function RigidBody:castLocalRay(origin, dir, maxShare) end
+
 -- The id physics queries report for this body; 0 means none.
 ---@return integer
 function RigidBody:getUserId() end

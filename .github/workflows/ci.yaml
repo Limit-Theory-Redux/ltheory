@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# One run per pull request: a newer push cancels the runs still going for an
+# older one, so the runners build only the latest commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   run-linters:
     name: Run linters

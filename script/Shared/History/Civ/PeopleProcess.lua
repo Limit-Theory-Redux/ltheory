@@ -21,23 +21,22 @@ end)
 ---@param model CivModel
 ---@param years number
 function CivPeopleProcess:step(model, years)
-    local rng = model.rng
     local alive = model:territory()
     for _, faction in ipairs(alive) do
         local ruler = model.figures[faction.ruler]
         if ruler then
             local age = model.year - ruler.born
-            local deathChance = (self.deathBase + math.max(0, age - self.oldAge) * self.deathPerYear) * years
+            local deathRate = self.deathBase + math.max(0, age - self.oldAge) * self.deathPerYear
             local rival = ruler.rival and model.figures[ruler.rival]
             local enemy = rival and model:living(rival) and model.factions[rival.faction]
             local murdered = enemy and enemy.alive and model:relation(faction.id, enemy.id).war
-                and rng:getUniform() < self.assassinationChance * years
+                and model:happens(ruler, "murder", self.assassinationChance, years)
             if murdered then
                 local event = model:record(model.Kind.Assassination, { actors = { faction.id, enemy.id }, figures = { ruler.id, rival.id },
                     magnitude = 2 + ruler.fame / 10, cause = faction.lastWar })
                 model:retire(ruler, "assassinated")
                 self:succeed(model, faction, ruler, event)
-            elseif rng:getUniform() < deathChance then
+            elseif model:happens(ruler, "death", deathRate, years) then
                 model:retire(ruler, "died")
                 self:succeed(model, faction, ruler, nil)
             end
@@ -52,8 +51,7 @@ end
 ---@param ruler CivFigure The ruler who is gone
 ---@param cause integer|nil
 function CivPeopleProcess:succeed(model, faction, ruler, cause)
-    local rng = model.rng
-    local heir = rng:getUniform() < self.heirChance
+    local heir = model:draw(faction) < self.heirChance
     local hard = faction.wars > 0 or faction.brokeYears > 0 or model:hasTrait(ruler, "cruel")
     local next
     if heir then

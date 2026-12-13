@@ -16,8 +16,8 @@ use crate::render::ResourceId;
 
 /// Commands recorded between flushes.
 pub const PASS_FLUSH_LIMIT: usize = 512;
-/// Pass-input slots (group 3 texture units 12..15).
-pub const MAX_INPUTS: usize = 4;
+/// Pass-input slots: the samplers group 3 can declare (`GROUP_UNIT_COUNT`).
+pub const MAX_INPUTS: usize = super::GROUP_UNIT_COUNT[super::GROUP_INPUTS as usize] as usize;
 
 pub type PassInputs = [Option<(TexView, SamplerId)>; MAX_INPUTS];
 

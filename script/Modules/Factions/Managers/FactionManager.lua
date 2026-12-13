@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local Words = require("Shared.Generation.Words")
 local Economy = require("Modules.Economy.Components")
 local CoreEntities = require("Modules.Core.Entities")
@@ -35,14 +34,6 @@ local FactionManager = Class("FactionManager", function(self) end)
 -- The weapons' team of everything owned outside the factions (a constant of the class, so code in
 -- this file and the instance's users read the same).
 FactionManager.INDEPENDENT_TEAM = "independent"
-
----@param entityOrId Entity|integer|nil
----@return Entity|nil
-local function alive(entityOrId)
-    if entityOrId == nil then return nil end
-    local entity = rawtype(entityOrId) == "number" and Entity(entityOrId) or entityOrId
-    return Registry:hasEntity(entity) and entity or nil
-end
 
 ---@return Entity[] factions Every faction there is
 function FactionManager:all()
@@ -101,14 +92,14 @@ end
 ---@param entityOrId Entity|integer|nil
 ---@return Entity|nil faction
 function FactionManager:factionOf(entityOrId)
-    local entity = alive(entityOrId)
+    local entity = Registry:alive(entityOrId)
     for _ = 1, 3 do
         if not entity then return nil end
         if entity:get(Factions.Faction) then return entity end
         local membership = entity:get(Factions.FactionMembership)
-        if membership then return alive(membership:getFaction()) end
+        if membership then return Registry:alive(membership:getFaction()) end
         local ownership = entity:get(Economy.Ownership)
-        entity = ownership and alive(ownership:getOwner()) or nil
+        entity = ownership and Registry:alive(ownership:getOwner()) or nil
     end
     return nil
 end
@@ -173,9 +164,9 @@ end
 function FactionManager:teamOf(entityOrId)
     local faction = FactionManager:factionOf(entityOrId)
     if faction then return faction:get(Factions.Faction):getTeam() end
-    local entity = alive(entityOrId)
+    local entity = Registry:alive(entityOrId)
     local ownership = entity and entity:get(Economy.Ownership)
-    if ownership and alive(ownership:getOwner()) then return FactionManager.INDEPENDENT_TEAM end
+    if ownership and Registry:alive(ownership:getOwner()) then return FactionManager.INDEPENDENT_TEAM end
     return nil
 end
 
@@ -197,12 +188,12 @@ end
 function FactionManager:teamsHostile(own, other)
     local ownId = own and tonumber(own:match("^faction:(%d+)$"))
     local otherId = other and tonumber(other:match("^faction:(%d+)$"))
-    if ownId and otherId then return FactionManager:isHostile(alive(ownId), alive(otherId)) end
+    if ownId and otherId then return FactionManager:isHostile(Registry:alive(ownId), Registry:alive(otherId)) end
     local independent = FactionManager.INDEPENDENT_TEAM
     if own == independent or other == independent then
         if own == other then return false end
         local factionId = ownId or otherId
-        return factionId ~= nil and FactionManager:isMarauders(alive(factionId))
+        return factionId ~= nil and FactionManager:isMarauders(Registry:alive(factionId))
     end
     return own == nil or other ~= own
 end

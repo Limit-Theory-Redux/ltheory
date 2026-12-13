@@ -7,7 +7,7 @@ Ships, rocks and stations shadow the star's light: a ship's wing shades its own 
 
 ## What casts
 
-`RenderCoreSystem:buildPassLists` walks the scene once per frame. Alongside the draw lists, it keeps every opaque rigid body up to `casterMaxRadius` (5 world units) across:
+`RenderCoreSystem:buildPassLists` walks the scene once per frame. Alongside the draw lists, it keeps every opaque rigid body up to `casterMaxRadius` (50 km) across:
 - its meshes (hull, turrets, thrusters);
 - its camera-relative world matrix, copied per caster, because the scene's transform pointers don't outlive the next `addTransform`;
 - its centre and radius.
@@ -27,8 +27,9 @@ The map is an atlas of square cascades, each centred on the eye:
 
 | Cascade | Half extent | Texel at 2048 per side | For |
 |---|---|---|---|
-| near | 0.12 world units (1.2 km) | about 1.2 m | a ship and what touches it |
-| far | 3 world units (30 km) | about 30 m | stations, rocks, ships round the player |
+| near | 1.2 km | about 1.2 m | a ship and what touches it |
+| middle | 30 km | about 30 m | stations, rocks, ships round the player |
+| far | 400 km | about 390 m | the rocks of asteroid fields |
 
 **Holding still.** Each cascade's centre is snapped to whole texels in absolute (double-precision) coordinates, so shadows don't crawl or shimmer as the camera moves.
 

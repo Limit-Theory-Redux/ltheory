@@ -2,50 +2,97 @@
 ---Resolves the mount's weapon identity through WeaponRegistry, builds the
 ---turret mesh/presentation for it, attaches the entity to the parent ship
 ---and returns the mount/turret records (position, arc, tracking refs) that
----the weapon systems tick each frame. Mounts are lifted off the hull surface
----by ShipArmamentManager before this runs.
+---the weapon systems tick each frame. A mount is a point on the hull's
+---surface; its turret is seated on it, its base ring half sunk in the hull.
+---Its mesh is its weapon type's look in its hull style's form (`TurretLooks`).
 local Registry = require("Core.ECS.Registry")
 local Materials = require("Shared.Registries.Materials")
+local Rendering = require("Modules.Rendering.Components")
+local HullMaterials = require("Shared.Helpers.HullMaterials")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local ConstructEntities = require("Modules.Constructs.Entities")
+local PhysicsComponents = require("Modules.Physics.Components")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local TurretLooks = require("Shared.Generation.Hulls.TurretLooks")
+
+-- The turret's base ring, its widest part: its half-width in the mesh's space.
+local RING = TurretLooks.RING
+-- A turret's ring's half-width by its mount's size class, in metres: a fighter's few metres of gun, a
+-- frigate's heavy mount twice and four times that. A station's are scaled up as its recipe asks.
+local CLASS_M = { sm = 0.5, m = 0.9, l = 1.8, xl = 3.6 }
+-- At most this share of its hull's radius: a fitting on the hull, not one of its shapes.
+local HULL_SHARE = 0.05
+-- How far past its mount's pad a turret's ring may reach, in pad radii: never larger than the hull
+-- has room for.
+local PAD_REACH = 1.5
+-- The base ring's middle, below the turret's origin in the mesh's space: seated there on the hull, the
+-- ring is half sunk in it and no curve of the hull shows a gap under it.
+local SEAT = TurretLooks.SEAT
 
 ---@class TurretLoadoutGenerator
 ---@overload fun(): TurretLoadoutGenerator
 local TurretLoadoutGenerator = Class("TurretLoadoutGenerator", function() end)
 
----A box of half-extents (x, y, z) centred at (cx, cy, cz).
----@return Mesh
-local function block(x, y, z, cx, cy, cz)
-    local mesh = Mesh.Box(1)
-    mesh:scale(x, y, z)
-    mesh:translate(cx, cy, cz)
-    return mesh
+-- A look's mesh in a form at each hull albedo (`meshAt`).
+local turretMeshes = {}
+
+---How far ahead of its middle a weapon's turret's muzzles are, in the turret's scale: where its
+---shots' flashes burst.
+---@param weapon WeaponDefinition|nil
+---@return number
+function TurretLoadoutGenerator:muzzleReachOf(weapon)
+    return TurretLooks:muzzleReach(TurretLooks:lookOf(weapon))
 end
 
-local turretMesh = nil
-
----The turret's body, in the space the mount scales (about -1 to 1, forward -Z, up +Y): a ring that
----sits on the hull, a housing and twin barrels reaching forward, so where a turret aims shows. One
----mesh, shared by every turret.
+---A look's turret mesh in a form, darkened as its hull is (`HullMaterials.scaleAlbedo`: the metal
+---shader reads the albedo with the occlusion), so a turret shades as the hull round it. One a look,
+---form and hull albedo, shared.
+---@param look string
+---@param form string
+---@param albedo number
 ---@return Mesh
-local function getTurretMesh()
-    if turretMesh then return turretMesh end
-    local mesh = block(0.95, 0.18, 0.95, 0, -0.62, 0)
-    mesh:addMesh(block(0.6, 0.38, 0.7, 0, -0.06, 0.08))
-    for _, side in ipairs({ -1, 1 }) do
-        mesh:addMesh(block(0.09, 0.09, 0.85, side * 0.27, 0.02, -1.35))
-        mesh:addMesh(block(0.14, 0.14, 0.12, side * 0.27, 0.02, -2.18))
-    end
-    turretMesh = mesh
-    return mesh
+function TurretLoadoutGenerator:meshAt(look, form, albedo)
+    local mesh = TurretLooks:mesh(look, form)
+    if albedo == 1 then return mesh end
+    local key = string.format("%s/%s/%.4f", look, form, albedo)
+    local darkened = turretMeshes[key]
+    if darkened then return darkened end
+    -- A copy of its own (`Mesh:clone` shares the mesh's data: darkening it would darken every turret).
+    darkened = Mesh.Create()
+    darkened:addMesh(mesh)
+    HullMaterials.scaleAlbedo(darkened, albedo)
+    turretMeshes[key] = darkened
+    return darkened
+end
+
+---A turret's scale on a mount of `sizeClass` (an `Enums.Weapon.MountSizeClass`; medium when
+---unknown), before its recipe's `turretScale` and its hull's and pad's limits.
+---@param sizeClass string|nil
+---@return number
+function TurretLoadoutGenerator:classScale(sizeClass)
+    local metres = CLASS_M[sizeClass] or CLASS_M.m
+    return ScaleConfig:toGameUnits(metres, "starSystem") / RING
 end
 
 ---@param parent Entity
 ---@param mounts table[]
+---@param options { style: string|nil }|nil `style`: the hull's style (a `HullStyleDefs` style's name),
+---whose form its turrets are built in
 ---@return table[]
-function TurretLoadoutGenerator:create(parent, mounts)
+function TurretLoadoutGenerator:create(parent, mounts, options)
     assert(parent and mounts)
+    local form = TurretLooks:formOf(options and options.style)
 
+    local parentBody = parent:get(PhysicsComponents.RigidBody)
+    local hullBody = parentBody and parentBody:getRigidBody()
+    local parentScale = hullBody and hullBody:getScale()
+    local hullRadius = hullBody and hullBody:getBoundingRadius()
+    -- The hull's material (its render's first mesh's), which its turrets share.
+    local render = parent:get(Rendering.Render)
+    local meshes = render and render:getMeshes()
+    local hullMaterial = type(meshes) == "table" and meshes[1] and meshes[1].material or nil
+    local hullAlbedo = type(meshes) == "table" and meshes[1] and meshes[1].mesh
+        and HullMaterials.albedoOf(meshes[1].mesh) or 1
     local turrets = {}
     for index, mount in ipairs(mounts) do
         assert(type(mount.mountId) == "string")
@@ -56,19 +103,36 @@ function TurretLoadoutGenerator:create(parent, mounts)
             mount.weaponId,
             mount.weaponRef)
         assert(mountWeapon, "missing weapon definition for mount " .. mount.mountId)
-        -- Lit like the hull it sits on.
-        local mesh = getTurretMesh()
-        local material = Materials.Metal:instance()
-        local bodyLocalPosition = mount.bodyLocalPosition or mount.localPosition
+        -- Lit like the hull it sits on: its hull's own material (its style's metal and colours).
+        local mesh = self:meshAt(TurretLooks:lookOf(mountWeapon), form, hullAlbedo)
+        local material = hullMaterial or Materials.Metal:instance()
+        -- Its mount's size class's turret, scaled as its recipe asks (a station's are larger), no
+        -- larger than its share of the hull nor than its pad.
+        local scale = self:classScale(mount.mountSizeClass or mountWeapon.mountSizeClass)
+            * (mount.turretScale or 1)
+        if hullRadius then scale = math.min(scale, hullRadius * HULL_SHARE / RING) end
+        if mount.footprintRadius and parentScale then
+            scale = math.min(scale, mount.footprintRadius * parentScale * PAD_REACH / RING)
+        end
+        -- Seated on the hull: lifted off its surface point along its normal by its base's depth (in the
+        -- hull's own space, before its scale).
+        local bodyLocalPosition, position = mount.localPosition, mount.position
+        local n = mount.surfaceNormal
+        if n and parentScale and parentScale > 0 then
+            local lift = SEAT * scale / parentScale
+            local at = mount.localPosition
+            bodyLocalPosition = Position(at.x + n.x * lift, at.y + n.y * lift, at.z + n.z * lift)
+            position = parentBody:toWorldScaled(bodyLocalPosition)
+        end
         local turret = ConstructEntities.Turret(
             mount.mountId,
             bodyLocalPosition,
             { { mesh = mesh, material = material } },
             {
                 bodyMesh = mesh,
-                position = mount.position,
+                position = position,
                 localRotation = mount.localRotation,
-                scale = mountWeapon.turretScale,
+                scale = scale,
                 weaponId = mount.weaponId,
                 weaponRef = mount.weaponRef or mountWeapon.weaponRef,
                 pairId = mount.pairId,

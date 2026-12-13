@@ -78,8 +78,10 @@ DiscoveryDefs.Prices = {
 DiscoveryDefs.FirstBonus = 1.5
 
 ---What a cartographic agency asks for its charts: the live system's bodies and stations, located
----(`chart`) or surveyed (`survey`), and the outlines of the systems linked to one the player knows.
-DiscoveryDefs.ChartPrices = { chart = 1200, survey = 4000, outlines = 800 }
+---(`chart`) or surveyed (`survey`), the outlines of the systems linked to one the player knows, and
+---star charts of the unvisited systems linked to the live one (`starcharts`: their bodies and
+---stations located on arrival).
+DiscoveryDefs.ChartPrices = { chart = 1200, survey = 4000, outlines = 800, starcharts = 2500 }
 
 ---The name of a level.
 ---@param level integer

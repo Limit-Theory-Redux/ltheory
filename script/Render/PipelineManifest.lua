@@ -53,15 +53,29 @@ function PipelineManifest.record(where, shader, state)
     dirty = true
 end
 
+-- Whether a shader's source is in this build's files, by kind ("vertex" or "fragment"), known once.
+local present = {}
+local function hasShader(kind, name)
+    local key = kind .. "/" .. name
+    if present[key] == nil then
+        local f = io.open('./res/shader/' .. key .. '.glsl', "r")
+        present[key] = f ~= nil
+        if f then f:close() end
+    end
+    return present[key]
+end
+
 ---Reads the list in `file` into `list` (each new kind once); with `own`, its lines are the user's
----(written back by `saveIfDue`), else the shipped list's.
+---(written back by `saveIfDue`), else the shipped list's. A line whose shaders this build lacks (one
+---another build learned) is dropped, and is not written back.
 local function read(file, list, own)
     local f = io.open(file, "r")
     if not f then return end
     for line in f:lines() do
         local parts = {}
         for part in line:gmatch("[^\t]+") do parts[#parts + 1] = part end
-        if #parts == 3 + #FIELDS and not known[line] then
+        if #parts == 3 + #FIELDS and not known[line]
+            and hasShader("vertex", parts[2]) and hasShader("fragment", parts[3]) then
             known[line] = true
             if own then lines[#lines + 1] = line end
             local state = {}

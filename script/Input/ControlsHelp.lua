@@ -24,10 +24,10 @@ local GROUP_ORDER = { "Flight", "Camera", "Map", "Photo", "General", "Debug" }
 local LEGACY_KEYS = {
     { label = "Pause menu (in a map: pause)", group = "General", buttons = { ApplicationBindings.Escape } },
     { label = "Pause",      group = "General", buttons = { ApplicationBindings.Pause } },
-    { label = "Toggle HUD", group = "General", buttons = { ApplicationBindings.ToggleHUD } },
     { label = "Screenshot", group = "General", buttons = { ApplicationBindings.Screenshot } },
     { label = "Fullscreen", group = "General", buttons = { ApplicationBindings.ToggleFullscreen } },
     { label = "Quit",       group = "General", text = "Alt + Q" }, -- hard-coded in Application:handleAppInput
+    { label = "Speed up time (hold)", group = "Debug", text = "Ctrl + H" }, -- ApplicationBindings.timeAccelDown
 }
 
 --- Names that read better than the split-up enum name.

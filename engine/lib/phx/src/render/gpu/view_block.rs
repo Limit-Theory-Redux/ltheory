@@ -18,6 +18,10 @@ pub struct CameraState {
     /// that light themselves with it (the haze's glow on rings and
     /// atmospheres). Goes to the xyz of `ubo_starLight`.
     pub star_light: Vec3,
+    /// Seconds of simulated time (`Renderer:setShaderTime`), for what the
+    /// shaders animate (a station's blinking lights). Goes to the w of
+    /// `ubo_starLight`.
+    pub shader_time: f32,
 }
 
 impl Default for CameraState {
@@ -28,6 +32,7 @@ impl Default for CameraState {
             star_dir: Vec3::Y,
             space_haze: 1.0,
             star_light: vec3(1.5, 1.425, 1.2),
+            shader_time: 0.0,
         }
     }
 }
@@ -57,7 +62,8 @@ pub struct ViewBlock {
     pub m_world_view_ui: [f32; 16],
     /// x, y, w, h in pixels.
     pub viewport: [f32; 4],
-    /// xyz = the star's light colour (`CameraState::star_light`), w unused.
+    /// xyz = the star's light colour (`CameraState::star_light`), w the
+    /// shaders' time (`CameraState::shader_time`).
     pub star_light: [f32; 4],
 }
 
@@ -125,7 +131,7 @@ impl ViewBlock {
                 camera.star_light.x,
                 camera.star_light.y,
                 camera.star_light.z,
-                0.0,
+                camera.shader_time,
             ],
         };
         block.set_viewport(viewport, is_window);

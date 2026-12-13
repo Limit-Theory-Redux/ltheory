@@ -187,3 +187,5 @@ Besides formatting, every pull request runs these checks. Run them locally befor
 - **Clippy**: `cargo clippy --all-targets -- -D warnings`, run by `./build.sh --run-tests` on every platform, for pull requests and pushes to `main`. Any warning fails the build, in tests and benches too. Where a lint is wrong for one item, put `#[allow(clippy::<lint>)]` on that item with a comment saying why.
 - **Spelling**: [typos](https://github.com/crate-ci/typos) checks code, comments and docs. Run `typos` to check and `typos -w` to fix. Words and short variable names it wrongly flags go in `_typos.toml`. Install it with `cargo install typos-cli` or from its releases.
 - **Generated bindings**: building `phx` regenerates the Lua bindings in `engine/lib/phx/script/ffi_gen/` and `engine/lib/phx/script/meta/`. Commit them with the Rust change that caused them; the check fails when the build changes them.
+
+A new push to a pull request cancels its runs that are still going, so only the latest commit is built. A cancelled run is not a failure: look at the newest one.

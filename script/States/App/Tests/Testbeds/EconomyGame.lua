@@ -28,6 +28,7 @@ local Factions        = require('Modules.Factions.Components')
 local FactionManager  = require('Modules.Factions.Managers.FactionManager')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local Game            = require('States.App.LTheoryRedux')
+local SubscriberProfile = require('Shared.Tools.SubscriberProfile')
 
 ---@class EconomyGameTestbed: LimitTheoryRedux
 local EconomyGame = Subclass("EconomyGameTestbed", Game)
@@ -94,8 +95,11 @@ end
 
 ---@param data EventData
 function EconomyGame:onPreSim(data)
+    local t = Engine:getTime()
     Game.onPreSim(self, data)
+    SubscriberProfile:mark("testbed: game pre-sim", t)
     if not self.playerShip then return end
+    t = Engine:getTime()
     self.directorFrames = (self.directorFrames or 0) + 1
     local frame = self.directorFrames
 
@@ -114,11 +118,14 @@ function EconomyGame:onPreSim(data)
         self.directorTarget = target
         Log.Info("EconomyGame: frame %d, camera on %s", frame, nameOf(target))
     end
+    SubscriberProfile:mark("testbed: camera visits", t)
+    t = Engine:getTime()
     if frame % LOG_FRAMES == 0 then
         Log.Info("EconomyGame: frame %d, %.0f s simulated", frame, MarketplaceSystem:now())
         self:logCamera()
         for _, line in ipairs(EconomyGame.overlay()) do Log.Info("EconomyGame: %s", line) end
     end
+    SubscriberProfile:mark("testbed: status log", t)
 end
 
 ---Spawns `EXTRA_SHIPS` agents, dealt round the trading factions and their stations.

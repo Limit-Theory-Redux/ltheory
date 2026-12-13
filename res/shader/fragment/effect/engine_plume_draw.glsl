@@ -2,15 +2,22 @@
 #include fog
 #include math
 #include noise
+#include dither
 #include draw_block
 
-// An engine's exhaust plume, on an axis billboard (vertex/billboard/axis_draw): uv.x across it,
-// uv.y along it (-1 at the nozzle, 1 at the tip). Its look follows its drive's type
-// (`Enums.PlumeType`); its length and brightness follow the throttle (the caller sizes it;
-// `throttle` dims it). Drawn additively.
+// An engine's exhaust plume as a glowing volume: drawn on a box round it (vertex/wvp, the box
+// -1..1 in its own axes: x, y across the plume in half widths, z along it from the nozzle at -1 to
+// the tip at 1), each pixel marches the eye's ray through the box and adds up the light of the gas
+// it passes, so the plume looks round from every side and deep when looked down from behind. The
+// light is that of the drive's type (`Enums.PlumeType`), round the plume's axis; its length and
+// brightness follow the throttle (the caller sizes the box; `throttle` dims it). Drawn additively.
+// Both the box's faces draw: the one the ray enters by marches through the box, the far one only
+// when the eye is inside it (from the eye on).
 //   drawUser[0]: rgb the engine's colour, w throttle (0 .. 1)
-//   drawUser[1]: xy size (half width, half length) for the vertex shader, z seconds (wrapped)
-//   drawUser[2]: x plume type, y the ship's seed (its own flicker and pulse phase)
+//   drawUser[1]: xy size (half width, half length), z seconds (wrapped)
+//   drawUser[2]: x plume type, y the ship's seed (its own flicker and pulse phase), z steps
+
+in vec3 objPos;
 
 #define engineColor (drawUser[0].xyz)
 #define throttle (drawUser[0].w)
@@ -18,6 +25,7 @@
 #define time (drawUser[1].z)
 #define plumeType (drawUser[2].x)
 #define seed (drawUser[2].y)
+#define steps (drawUser[2].z)
 
 #define TYPE_CHEMICAL 0.0
 #define TYPE_ION 1.0
@@ -25,6 +33,11 @@
 #define TYPE_BIO 3.0
 #define TYPE_AFTERBURNER 4.0
 #define TYPE_PULSE 5.0
+#define MAX_STEPS 16
+// The ceiling a plume's brightest channel eases towards.
+#define PEAK 1.6
+// The gas's light per half width of path, against the strengths below.
+#define GAIN 2.0
 
 bool isType(float k) { return abs(plumeType - k) < 0.5; }
 
@@ -33,66 +46,109 @@ vec3 hot(vec3 c, float whiteness) {
   return h * (h / max(avg(h), 1e-3));
 }
 
-void main() {
-  float t = uv.y * 0.5 + 0.5;  // 0 at the nozzle, 1 at the tip
-  float x = uv.x;
-  // Distance from the nozzle in half widths, for patterns that keep their pitch at any length.
-  float along = t * size.y * 2.0 / max(size.x, 1e-6);
-  vec3 c = vec3(0.0);
+// A gaussian round the axis of width w, scaled so that a ray across the axis gathers about 1 from
+// it (a plume seen side on is as bright as its strengths say, whatever its widths).
+float tube(float r2, float w) { return exp(-r2 / (w * w)) / (1.7725 * w); }
 
+// The light the gas gives at a point (per half width of path): `p` in the box's axes, `t` 0 at
+// the nozzle to 1 at the tip, `along` the distance from the nozzle in half widths.
+vec3 glow(vec3 p, float t, float along, float flicker) {
+  float r2 = dot(p.xy, p.xy);
+  float rest = max(1.0 - t, 0.0);
+  vec3 c;
   if (isType(TYPE_ION)) {
-    // An ion drive: a long, thin, steady blue beam, with faint motes streaming out.
-    float coreWidth = mix(0.18, 0.08, t);
-    float core = exp(-(x * x) / (coreWidth * coreWidth)) * pow(max(1.0 - t, 0.0), 0.9);
-    float sheath = exp(-(x * x) / 0.16) * pow(max(1.0 - t, 0.0), 1.6);
+    // A long, thin, steady blue beam in a faint sheath, motes streaming out along it.
+    float core = tube(r2, mix(0.16, 0.07, t)) * pow(rest, 0.9);
+    float sheath = tube(r2, 0.38) * pow(rest, 1.6);
     float cell = along * 0.6 - time * 40.0 - seed;
-    float mote = step(0.75, noise(floor(cell))) * exp(-pow2((fract(cell) - 0.5) * 5.0))
-               * exp(-pow2((x - 0.5 * (noise(floor(cell) * 3.1) - 0.5)) * 10.0)) * (1.0 - t);
-    c = hot(engineColor, 0.55) * core * 3.5 + engineColor * sheath * 1.2 + hot(engineColor, 0.7) * mote * 1.5;
+    float id = floor(cell);
+    vec2 at = 0.45 * vec2(noise(id * 3.1) - 0.5, noise(id * 7.3) - 0.5);
+    float mote = step(0.75, noise(id)) * exp(-pow2((fract(cell) - 0.5) * 5.0))
+               * exp(-dot(p.xy - at, p.xy - at) * 120.0) * rest;
+    c = hot(engineColor, 0.55) * core * 1.3 + engineColor * sheath * 0.8 + hot(engineColor, 0.7) * mote * 3.0;
   } else if (isType(TYPE_FUSION)) {
-    // A fusion torch: a blinding narrow jet held in a magnetic nozzle (a bright ring at its root),
-    // with a broad faint halo of the drive's colour.
-    float coreWidth = mix(0.12, 0.05, t);
-    float core = exp(-(x * x) / (coreWidth * coreWidth)) * pow(max(1.0 - t, 0.0), 0.7);
-    float halo = exp(-(x * x) / 0.45) * pow(max(1.0 - t, 0.0), 3.0);
-    float ring = exp(-pow2((t - 0.03) * 60.0)) * exp(-pow2((abs(x) - 0.55) * 8.0));
+    // A blinding narrow jet held in a magnetic nozzle (a bright ring round its root), in a broad
+    // faint halo of the drive's colour.
+    float core = tube(r2, mix(0.11, 0.05, t)) * pow(rest, 0.7);
+    float halo = tube(r2, 0.6) * pow(rest, 3.0);
+    float ring = exp(-pow2((t - 0.03) * 60.0)) * exp(-pow2((sqrt(r2) - 0.55) * 10.0)) * 4.0;
     float shimmer = 0.92 + 0.08 * sin(along * 2.0 - time * 60.0 + seed);
-    c = vec3(1.0, 0.95, 0.85) * core * 5.0 * shimmer + engineColor * halo * 1.4 + hot(engineColor, 0.5) * ring * 2.5;
+    c = vec3(1.0, 0.95, 0.85) * core * 1.1 * shimmer + engineColor * halo * 1.5 + hot(engineColor, 0.5) * ring;
   } else if (isType(TYPE_BIO)) {
-    // A grown drive: plasma pushed out in pulses, bulbs that swell and fade as they drift back.
-    float phase = along * 0.35 - time * 9.0 + seed;
-    float bulb = 0.5 + 0.5 * sin(phase);
-    float width = mix(0.35, 0.75, t) * (0.7 + 0.5 * bulb);
-    float body = exp(-(x * x) / (width * width)) * pow(max(1.0 - t, 0.0), 1.8);
-    float veins = 0.75 + 0.25 * valueNoise(vec2(along * 0.8 - time * 6.0, x * 4.0 + seed));
-    c = engineColor * body * (1.2 + 2.2 * bulb) * veins
-      + hot(engineColor, 0.6) * exp(-pow2(x * 6.0)) * pow(1.0 - t, 3.0) * 2.0;
+    // Plasma pushed out in pulses: bulbs that swell and fade as they drift back.
+    float bulb = 0.5 + 0.5 * sin(along * 0.35 - time * 9.0 + seed);
+    float width = mix(0.3, 0.6, t) * (0.7 + 0.5 * bulb);
+    float veins = 0.75 + 0.25 * valueNoise(vec2(along * 0.8 - time * 6.0, (p.x + p.y) * 4.0 + seed));
+    c = engineColor * tube(r2, width) * pow(rest, 1.8) * (0.6 + 1.2 * bulb) * veins
+      + hot(engineColor, 0.6) * tube(r2, 0.12) * pow(rest, 3.0) * 0.5;
   } else if (isType(TYPE_AFTERBURNER)) {
-    // An afterburner: a short, wide, ragged flame, orange where it leaves the hot core.
-    float turbulence = valueNoise(vec2(along * 0.9 - time * 35.0, x * 3.0 + seed));
-    float width = mix(0.5, 0.95, t) * (0.85 + 0.3 * turbulence);
-    float flame = exp(-(x * x) / (width * width)) * pow(max(1.0 - t, 0.0), 1.4);
+    // A short, wide, ragged flame, orange where it leaves the hot core, with shock diamonds.
+    float turbulence = valueNoise(vec2(along * 0.9 - time * 35.0, (p.x - p.y) * 3.0 + seed));
+    float width = mix(0.4, 0.7, t) * (0.85 + 0.3 * turbulence);
     vec3 fire = mix(hot(engineColor, 0.7), vec3(1.6, 0.55, 0.12), smoothstep(0.1, 0.6, t));
-    float core = exp(-(x * x) / 0.03) * pow(max(1.0 - t, 0.0), 3.0);
-    c = fire * flame * (2.0 + 1.5 * turbulence) + vec3(1.0, 0.9, 0.8) * core * 3.0;
+    float diamonds = 1.0 + 2.0 * pow(max(0.0, cos(along * 1.4)), 8.0) * step(t, 0.5);
+    c = fire * tube(r2, width) * pow(rest, 1.4) * (1.2 + 0.9 * turbulence)
+      + vec3(1.0, 0.9, 0.8) * tube(r2, 0.12) * pow(rest, 3.0) * diamonds * 0.8;
   } else if (isType(TYPE_PULSE)) {
-    // A pulse drive: bright rings fired back down a faint column, a few a second.
-    float column = exp(-(x * x) / 0.12) * pow(max(1.0 - t, 0.0), 2.0);
+    // Bright rings fired back down a faint column, a few a second.
     float rings = pow(max(0.0, sin(along * 0.5 - time * 18.0 + seed)), 12.0)
-                * exp(-pow2((abs(x) - mix(0.2, 0.6, t)) * 6.0)) * pow(max(1.0 - t, 0.0), 1.2);
-    c = engineColor * column * 1.2 + hot(engineColor, 0.6) * rings * 3.0;
+                * exp(-pow2((sqrt(r2) - mix(0.2, 0.55, t)) * 9.0)) * pow(rest, 1.2) * 4.0;
+    c = engineColor * tube(r2, 0.3) * pow(rest, 2.0) * 0.6 + hot(engineColor, 0.6) * rings;
   } else {
-    // Chemical (the default): a white-hot core that narrows away from the nozzle inside a softer
-    // envelope, faint shock diamonds in the core and a little flicker.
-    float flicker = 0.9 + 0.1 * noise(vec2(floor(time * 30.0) + seed, floor(t * 6.0)));
-    float coreWidth = mix(0.32, 0.06, t);
-    float core = exp(-(x * x) / (coreWidth * coreWidth)) * pow(max(1.0 - t, 0.0), 1.6);
-    float envelopeWidth = mix(0.75, 0.35, t);
-    float envelope = exp(-(x * x) / (envelopeWidth * envelopeWidth)) * pow(max(1.0 - t, 0.0), 2.4);
-    float diamonds = 1.0 + 0.35 * max(0.0, sin(t * 28.0 - time * 3.0)) * step(t, 0.6);
-    c = (engineColor * envelope * 2.5 + mix(engineColor, vec3(1.0), 0.65) * core * diamonds * 4.0) * flicker;
+    // Chemical (the default): a white-hot core narrowing away from the nozzle, bright shock
+    // diamonds along it, inside a softer envelope that cools towards the tip.
+    float core = tube(r2, mix(0.2, 0.05, t)) * pow(rest, 1.8);
+    float envelope = tube(r2, mix(0.55, 0.32, t)) * pow(rest, 2.4);
+    float diamonds = 1.0 + 1.6 * pow(max(0.0, cos(along * 1.1 - time * 2.0)), 10.0) * step(t, 0.55);
+    vec3 cool = mix(engineColor, engineColor * vec3(1.15, 0.8, 0.7), smoothstep(0.2, 0.9, t));
+    c = cool * envelope * 1.6 + mix(engineColor, vec3(1.0), 0.65) * core * diamonds * 1.4;
+    c *= flicker;
   }
+  // The gas fades out before the box's sides and its tip, so its edges never show.
+  return c * (1.0 - smoothstep(0.75, 1.0, sqrt(r2))) * (1.0 - smoothstep(0.9, 1.0, t));
+}
 
+void main() {
+  // The eye in the box's axes: mWorld's columns are its axes, scaled by the box's half sizes.
+  vec3 centre = mWorld[3].xyz;
+  vec3 ax = mWorld[0].xyz, ay = mWorld[1].xyz, az = mWorld[2].xyz;
+  vec3 e = eye - centre;
+  vec3 ro = vec3(dot(e, ax) / dot(ax, ax), dot(e, ay) / dot(ay, ay), dot(e, az) / dot(az, az));
+  // The ray from the eye to this pixel's point of the box: s 0 at the eye, 1 at the point.
+  vec3 rd = objPos - ro;
+  vec3 inv = 1.0 / (rd + vec3(1e-9));
+  vec3 a = (-1.0 - ro) * inv, b = (1.0 - ro) * inv;
+  vec3 lo = min(a, b), hi = max(a, b);
+  float s0 = max(max(lo.x, lo.y), lo.z);
+  float s1 = min(min(hi.x, hi.y), hi.z);
+  // On the far face with the eye outside the box, the near face has drawn this ray.
+  bool near = abs(s0 - 1.0) < abs(s1 - 1.0);
+  if (!near && s0 > 0.0) discard;
+  s0 = max(s0, 0.0);
+  if (s1 <= s0) discard;
+
+  // The march: path length in half widths (the gas's light is per half width), a dithered start
+  // so the few steps blend into a smooth gradient.
+  float n = clamp(steps, 1.0, float(MAX_STEPS));
+  float ds = (s1 - s0) / n;
+  vec3 rdw = rd * vec3(1.0, 1.0, size.y / max(size.x, 1e-6));
+  float dl = ds * length(rdw);
+  float j = ditherAt(gl_FragCoord.xy);
+  float flicker = 0.9 + 0.1 * noise(vec2(floor(time * 30.0) + seed, 0.0));
+  float lengthInWidths = size.y / max(size.x, 1e-6);
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < MAX_STEPS; i++) {
+    if (float(i) >= n) break;
+    vec3 p = ro + rd * (s0 + (float(i) + j) * ds);
+    float t = p.z * 0.5 + 0.5;
+    c += glow(p, t, t * 2.0 * lengthInWidths, flicker);
+  }
+  c *= dl * GAIN;
+  // Looking down the plume gathers its whole length: its brightest channel eases towards a ceiling,
+  // the others with it, so a plume seen end on is a hot centre fading out through its colour
+  // rather than a disc burnt white.
+  float peak = max(max(c.r, c.g), c.b);
+  c *= 1.0 / (1.0 + peak / PEAK);
   c *= 0.25 + 0.75 * throttle;
   outColor = vec4(applyFogLight(c, pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;

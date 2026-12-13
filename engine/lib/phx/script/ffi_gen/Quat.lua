@@ -23,39 +23,39 @@ function Loader.defineType()
     do -- C Definitions
         ffi.cdef [[
             void   Quat_Free               (Quat*);
-            Quat*  Quat_Create             (float x, float y, float z, float w);
-            Quat*  Quat_Identity           ();
+            void   Quat_Create             (float x, float y, float z, float w, Quat* out);
+            void   Quat_Identity           (Quat* out);
             void   Quat_GetAxisX           (Quat const*, Vec3f* out);
             void   Quat_GetAxisY           (Quat const*, Vec3f* out);
             void   Quat_GetAxisZ           (Quat const*, Vec3f* out);
             void   Quat_GetForward         (Quat const*, Vec3f* out);
             void   Quat_GetRight           (Quat const*, Vec3f* out);
             void   Quat_GetUp              (Quat const*, Vec3f* out);
-            Quat*  Quat_Canonicalize       (Quat const*);
+            void   Quat_Canonicalize       (Quat const*, Quat* out);
             void   Quat_ICanonicalize      (Quat*);
             float  Quat_Dot                (Quat const*, Quat const* p);
             bool   Quat_Equal              (Quat const*, Quat const* p);
             bool   Quat_ApproximatelyEqual (Quat const*, Quat const* p);
-            Quat*  Quat_Inverse            (Quat const*);
+            void   Quat_Inverse            (Quat const*, Quat* out);
             void   Quat_IInverse           (Quat*);
-            Quat*  Quat_Lerp               (Quat const*, Quat const* p, float t);
+            void   Quat_Lerp               (Quat const*, Quat const* p, float t, Quat* out);
             void   Quat_ILerp              (Quat*, Quat const* p, float t);
-            Quat*  Quat_Mul                (Quat const*, Quat const* p);
+            void   Quat_Mul                (Quat const*, Quat const* p, Quat* out);
             void   Quat_IMul               (Quat*, Quat const* p);
             void   Quat_MulV               (Quat const*, Vec3f const* v, Vec3f* out);
-            Quat*  Quat_Normalize          (Quat const*);
+            void   Quat_Normalize          (Quat const*, Quat* out);
             void   Quat_INormalize         (Quat*);
-            Quat*  Quat_Scale              (Quat const*, float scale);
+            void   Quat_Scale              (Quat const*, float scale, Quat* out);
             void   Quat_IScale             (Quat*, float scale);
-            Quat*  Quat_Slerp              (Quat const*, Quat const* p, float t);
+            void   Quat_Slerp              (Quat const*, Quat const* p, float t, Quat* out);
             void   Quat_ISlerp             (Quat*, Quat const* p, float t);
             Vec3f  Quat_ToEuler            (Quat const*);
-            Quat*  Quat_FromAxisAngle      (Vec3f const* axis, float radians);
-            Quat*  Quat_FromEuler          (float yaw, float pitch, float roll);
-            Quat*  Quat_FromLook           (Vec3f const* forward, Vec3f const* up);
-            Quat*  Quat_FromLookUp         (Vec3f const* look, Vec3f const* up);
-            Quat*  Quat_LookAt             (Vec3f const* eye, Vec3f const* target, Vec3f const* up);
-            Quat*  Quat_FromRotateTo       (Vec3f const* from, Vec3f const* to);
+            void   Quat_FromAxisAngle      (Vec3f const* axis, float radians, Quat* out);
+            void   Quat_FromEuler          (float yaw, float pitch, float roll, Quat* out);
+            void   Quat_FromLook           (Vec3f const* forward, Vec3f const* up, Quat* out);
+            void   Quat_FromLookUp         (Vec3f const* look, Vec3f const* up, Quat* out);
+            void   Quat_LookAt             (Vec3f const* eye, Vec3f const* target, Vec3f const* up, Quat* out);
+            void   Quat_FromRotateTo       (Vec3f const* from, Vec3f const* to, Quat* out);
             cstr   Quat_ToString           (Quat const*);
             Error* Quat_Validate           (Quat const*);
         ]]
@@ -64,36 +64,44 @@ function Loader.defineType()
     do -- Global Symbol Table
         Quat = {
             Create             = function(x, y, z, w)
-                local _instance = libphx.Quat_Create(x, y, z, w)
-                return Core.ManagedObject(_instance, libphx.Quat_Free)
+                local out = Quat_t()
+                libphx.Quat_Create(x, y, z, w, out)
+                return out
             end,
             Identity           = function()
-                local _instance = libphx.Quat_Identity()
-                return Core.ManagedObject(_instance, libphx.Quat_Free)
+                local out = Quat_t()
+                libphx.Quat_Identity(out)
+                return out
             end,
             FromAxisAngle      = function(axis, radians)
-                local _instance = libphx.Quat_FromAxisAngle(axis, radians)
-                return Core.ManagedObject(_instance, libphx.Quat_Free)
+                local out = Quat_t()
+                libphx.Quat_FromAxisAngle(axis, radians, out)
+                return out
             end,
             FromEuler          = function(yaw, pitch, roll)
-                local _instance = libphx.Quat_FromEuler(yaw, pitch, roll)
-                return Core.ManagedObject(_instance, libphx.Quat_Free)
+                local out = Quat_t()
+                libphx.Quat_FromEuler(yaw, pitch, roll, out)
+                return out
             end,
             FromLook           = function(forward, up)
-                local _instance = libphx.Quat_FromLook(forward, up)
-                return Core.ManagedObject(_instance, libphx.Quat_Free)
+                local out = Quat_t()
+                libphx.Quat_FromLook(forward, up, out)
+                return out
             end,
             FromLookUp         = function(look, up)
-                local _instance = libphx.Quat_FromLookUp(look, up)
-                return Core.ManagedObject(_instance, libphx.Quat_Free)
+                local out = Quat_t()
+                libphx.Quat_FromLookUp(look, up, out)
+                return out
             end,
             LookAt             = function(eye, target, up)
-                local _instance = libphx.Quat_LookAt(eye, target, up)
-                return Core.ManagedObject(_instance, libphx.Quat_Free)
+                local out = Quat_t()
+                libphx.Quat_LookAt(eye, target, up, out)
+                return out
             end,
             FromRotateTo       = function(from, to)
-                local _instance = libphx.Quat_FromRotateTo(from, to)
-                return Core.ManagedObject(_instance, libphx.Quat_Free)
+                local out = Quat_t()
+                libphx.Quat_FromRotateTo(from, to, out)
+                return out
             end,
         }
 
@@ -118,42 +126,49 @@ function Loader.defineType()
                 getRight           = libphx.Quat_GetRight,
                 getUp              = libphx.Quat_GetUp,
                 canonicalize       = function(self)
-                    local _instance = libphx.Quat_Canonicalize(self)
-                    return Core.ManagedObject(_instance, libphx.Quat_Free)
+                    local out = Quat_t()
+                    libphx.Quat_Canonicalize(self, out)
+                    return out
                 end,
                 iCanonicalize      = libphx.Quat_ICanonicalize,
                 dot                = libphx.Quat_Dot,
                 equal              = libphx.Quat_Equal,
                 approximatelyEqual = libphx.Quat_ApproximatelyEqual,
                 inverse            = function(self)
-                    local _instance = libphx.Quat_Inverse(self)
-                    return Core.ManagedObject(_instance, libphx.Quat_Free)
+                    local out = Quat_t()
+                    libphx.Quat_Inverse(self, out)
+                    return out
                 end,
                 iInverse           = libphx.Quat_IInverse,
                 lerp               = function(self, p, t)
-                    local _instance = libphx.Quat_Lerp(self, p, t)
-                    return Core.ManagedObject(_instance, libphx.Quat_Free)
+                    local out = Quat_t()
+                    libphx.Quat_Lerp(self, p, t, out)
+                    return out
                 end,
                 iLerp              = libphx.Quat_ILerp,
                 mul                = function(self, p)
-                    local _instance = libphx.Quat_Mul(self, p)
-                    return Core.ManagedObject(_instance, libphx.Quat_Free)
+                    local out = Quat_t()
+                    libphx.Quat_Mul(self, p, out)
+                    return out
                 end,
                 iMul               = libphx.Quat_IMul,
                 mulV               = libphx.Quat_MulV,
                 normalize          = function(self)
-                    local _instance = libphx.Quat_Normalize(self)
-                    return Core.ManagedObject(_instance, libphx.Quat_Free)
+                    local out = Quat_t()
+                    libphx.Quat_Normalize(self, out)
+                    return out
                 end,
                 iNormalize         = libphx.Quat_INormalize,
                 scale              = function(self, scale)
-                    local _instance = libphx.Quat_Scale(self, scale)
-                    return Core.ManagedObject(_instance, libphx.Quat_Free)
+                    local out = Quat_t()
+                    libphx.Quat_Scale(self, scale, out)
+                    return out
                 end,
                 iScale             = libphx.Quat_IScale,
                 slerp              = function(self, p, t)
-                    local _instance = libphx.Quat_Slerp(self, p, t)
-                    return Core.ManagedObject(_instance, libphx.Quat_Free)
+                    local out = Quat_t()
+                    libphx.Quat_Slerp(self, p, t, out)
+                    return out
                 end,
                 iSlerp             = libphx.Quat_ISlerp,
                 toEuler            = libphx.Quat_ToEuler,

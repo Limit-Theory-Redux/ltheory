@@ -32,7 +32,8 @@
    as the camera flies: where the eye sits in each tiling is worked out on the
    CPU in double precision (hazeOrigin, nebulaOrigin).
 
-   Each frame samples a froxel at another depth in its slice (grid.z) and blends
+   Each frame samples a froxel at another depth in its slice (grid.z, offset per
+   froxel so that neighbours sample different depths) and blends
    it with what the froxel held the frame before (reprojected: the same point
    in space, where the previous frame's grid had it), so over a few frames each
    froxel holds the media averaged along its slice: no banding between slices,
@@ -228,7 +229,13 @@ void main() {
     return;
   }
 
-  float t = mix(t0, t1, grid.z);
+  // Each froxel at its own offset from the frame's (interleaved gradient noise over
+  // its place in the atlas): with one offset for all, neighbouring froxels sample
+  // the same part of their slices, and a whole patch of the cloud brightens and
+  // dims from frame to frame; apart, the froxels' errors are grain the history and
+  // the grid's filtering average out
+  float own = fract(52.9829189 * fract(dot(texel, vec2(0.06711056, 0.00583715))));
+  float t = mix(t0, t1, fract(grid.z + own));
   vec3 p = V * t;
   // The froxel's size across (one froxel of the screen at t): finer noise is its
   // mean. Along its slice the jitter and the history average it.

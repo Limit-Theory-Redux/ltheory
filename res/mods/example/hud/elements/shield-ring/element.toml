@@ -1,0 +1,21 @@
+name = "Shield ring"
+kind = "ship"
+about = "Your shield as a ring, the hull round it."
+reads = ["ship"]
+news = ["hit"]
+text = true
+anchor = "bl"
+home = [420, 960]
+box = [-56, -56, 56, 56]
+
+[[options]]
+key = "hull"
+name = "Hull ring"
+type = "boolean"
+default = true
+
+[[options]]
+key = "color"
+name = "Colour"
+type = "color"
+default = "#33e6ff"

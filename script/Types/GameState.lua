@@ -2,6 +2,7 @@
 GameState = {
     state           = Enums.GameStates.Splashscreen, -- previously gamemode
     paused          = false,
+    timeScale       = 1.0,                           -- the sim's speed while not paused (photo mode's slow motion)
     panelActive     = false,                         -- indicates whether MasterControl panel is enabled or not
     skipTitleScreen = false,
 }
@@ -13,6 +14,9 @@ GameState.input = {
     steeringSensitivity = Config.game.playerFlight.steeringSensitivity, -- 0-1, 0.5 = 1x
     steeringCurve       = Config.game.playerFlight.steeringCurve,       -- 0 linear .. 1 cube
     rollSensitivity     = Config.game.playerFlight.rollSensitivity,     -- 0-1, 0.5 = 1x
+    -- The Aim Assist settings (Modules/Player/Managers/PlayerAim.lua)
+    aimAssist           = Config.game.playerAim.assist,  -- 0 off .. 1 full
+    aimAssistCone       = Config.game.playerAim.coneDeg, -- degrees
 }
 
 GameState.debug = {
@@ -91,10 +95,11 @@ GameState.ui = {
 
     drawHud                          = Config.ui.general.drawHud,
     showIndicatorNames               = Config.ui.general.showIndicatorNames,
-    hudShipPanel                     = Config.ui.general.hudShipPanel,
     hudPopupTime                     = Config.ui.general.hudPopupTime,
+    hudPreset                        = Config.ui.general.hudPreset,
     hudMissions                      = Config.ui.general.hudMissions,
     tutorials                        = Config.ui.general.tutorials,
+    devTools                         = Config.ui.general.devTools,
 
     -- Trackers
     showTrackers                     = Config.ui.general.showTrackers,

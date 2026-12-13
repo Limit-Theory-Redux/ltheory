@@ -33,9 +33,13 @@ When working with files in this repository:
 3. If neither exists, determine if the content originates from the original Limit Theory (Unlicense) or is a new contribution (Apache 2.0/MIT)
 4. For questions about specific file licensing, please open an issue in the repository
 
+Note on `engine/lib/phx/LICENSE`: this file carries the Unlicense from Josh Parnell's original libphx engine. It applies to the material in that directory that derives from the original libphx. Code written for Limit Theory Redux in that directory follows the origin rule above and the Previous Contributions section below.
+
 ## Previous Contributions
 
 Code contributed to this project before the establishment of the dual Apache 2.0/MIT licensing remains under the copyright of the original contributors and under the original license terms that were in effect at the time of contribution.
+
+For reference: from 24 July 2022, when Josh Parnell added the Unlicense to the repository, until 14 July 2023, when the Apache 2.0 and MIT license files replaced it, the repository was distributed under The Unlicense.
 
 No attempt is made by this NOTICE to change or modify the licensing terms of these previous contributions without explicit consent from the copyright holders.
 
@@ -46,6 +50,46 @@ This project is a community continuation of Limit Theory, originally developed b
 ## License Selection for Dual-Licensed Content
 
 For the dual-licensed portions (new contributions and substantial modifications), you may choose either the Apache License 2.0 or MIT License at your option.
+
+## Third-Party Content
+
+The repository and its releases include third-party material that is not covered by the licenses above. Each item stays under its own license:
+
+| Material | Location | License |
+|---|---|---|
+| Fonts: Abel, Dosis, Exo 2, Fira Mono, Iceland, Nova, Oswald, Play, Rajdhani, Share, Share Tech, Titillium Web, Unageo | `res/font/` | SIL Open Font License 1.1 (`res/font/OFL.txt`, `res/font/Unageo_OFL.txt`) |
+| Font Awesome Free solid font (`fa-solid-900.ttf`) | `res/font/` | SIL Open Font License 1.1 |
+| Roboto fonts | `res/font/` | Apache License 2.0 (`res/font/LICENSE.txt`) |
+| Ubuntu fonts | `res/font/` | Ubuntu Font Licence 1.0 (`res/font/UFL.txt`) |
+| DejaVu fonts | `res/font/` | Bitstream Vera Fonts and Arev Fonts licenses; DejaVu changes are in the public domain |
+| Planet textures `2k_mercury.jpg`, `2k_moon.jpg` by Solar System Scope (https://www.solarsystemscope.com/textures/) | `res/tex2d/surface/` | Creative Commons Attribution 4.0 (`res/tex2d/surface/SOLARSYSTEMSCOPE_LICENSE`) |
+| LuaJIT scripts, Copyright (C) 2005-2023 Mike Pall | `script/jit/` | MIT License (see the file headers) |
+| inspect.lua, Copyright (c) 2022 Enrique García Cota | `script/Core/Util/Inspect.lua` | MIT License (see the file header) |
+| Rust crates and the bundled LuaJIT runtime | fetched by Cargo, compiled into release binaries | Their own licenses, as declared by each crate |
+
+## Official Releases and Project Identity
+
+Limit Theory Redux is a community project. The official game is free of charge and is published through the official repository:
+
+https://github.com/Limit-Theory-Redux/ltheory
+
+If you are asked to pay for a copy that claims to be the official Limit Theory Redux, it did not come from this project.
+
+## Forks and Redistribution
+
+Forks, mods and redistributions are welcome under the licenses described above. When you distribute one:
+
+- Keep all copyright and license notices, including this NOTICE file.
+- Use your own name and branding for your distribution, and say that it is based on Limit Theory Redux.
+- Do not present your distribution as the official Limit Theory Redux release, and do not imply that the project endorses, sponsors or is affiliated with it unless it does.
+
+The software licenses do not grant rights to the Limit Theory Redux name, logos or other branding, beyond the customary use of describing where a work comes from. This NOTICE claims no rights in the name of the original Limit Theory, which belongs to its own rights holders.
+
+Nothing in this section restricts or changes the permissions granted by the Apache License 2.0, the MIT License, The Unlicense or any third-party license.
+
+## Fan Content
+
+Videos, streams, screenshots, mods, fan art and other fan content about Limit Theory Redux are welcome. You do not need to ask for permission, and you may monetize your videos and streams. Please do not present fan content as official project material.
 
 ## Copyright Notice
 

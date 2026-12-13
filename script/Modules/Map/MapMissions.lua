@@ -1,14 +1,16 @@
 local DrawEx = require("UI.DrawEx")
 local MapStyle = require("Modules.Map.MapStyle")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local MissionManager = require("Modules.Missions.Managers.MissionManager")
 local MissionHud = require("Modules.Missions.Managers.MissionHud")
 local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 
 -- The map's Missions panel (doc/script/missions.md), at its left under the title: closed, a button
--- with the count of active missions; open (Y, or the button), every active mission with its step and
--- the buttons to track it and to drop it (a tutorial is skipped), then the missions that ended, the
--- newest first, with how they ended. Drawn immediately in the docked screens' style; its buttons go
+-- with the count of active missions; open (the button; its cross closes it), every active mission with
+-- its step and the buttons to track it and to drop it (a tutorial is skipped), then the missions that
+-- ended, the newest first, with how they ended. The game menu's Missions screen draws it open too. Drawn immediately in the docked screens' style; its buttons go
 -- into the overlay's (`MapOverlay`) list, which the map's input reads.
 
 local MapMissions = {}
@@ -42,8 +44,9 @@ end
 ---@param y number
 ---@param w number
 ---@param measure boolean|nil
+---@param inScreen boolean|nil Drawn as the game menu's Missions screen: no cross, and its key closes it
 ---@return number
-function MapMissions.draw(overlay, x, y, w, measure)
+function MapMissions.draw(overlay, x, y, w, measure, inScreen)
     local k = MapStyle.scale
     local active = MissionManager:active()
     if not overlay.missionsOpen then
@@ -52,7 +55,6 @@ function MapMissions.draw(overlay, x, y, w, measure)
         DrawEx.SimpleRect(x, y, w * 0.6, bh, MapStyle.color(C.Void, 0.75))
         button(overlay, x, y, w * 0.6, bh, string.format("MISSIONS  %d", #active), MapStyle.Button.Plain,
             function() MapMissions.setOpen(overlay, true) end)
-        MapStyle.text("Y", 10, x + w * 0.6 + 8 * k, y, 20 * k, bh, C.Ink3, 1, F.Number)
         return bh
     end
     local ended = MissionManager:all(false)
@@ -61,11 +63,19 @@ function MapMissions.draw(overlay, x, y, w, measure)
     end)
     local nActive, nEnded = math.min(#active, MAX_ACTIVE), math.min(#ended, MAX_ENDED)
     local rowH, endH = 74 * k, 22 * k
-    local hgt = 40 * k + math.max(nActive, 1) * rowH + (nEnded > 0 and (26 * k + nEnded * endH) or 0) + 30 * k
+    local hgt = 40 * k + math.max(nActive, 1) * rowH + (nEnded > 0 and (26 * k + nEnded * endH) or 0) + (inScreen and 30 or 8) * k
     if measure then return hgt end
 
     MapStyle.panel(x, y, w, hgt, 0.92)
     local ly = MapStyle.head(x, y, w - 14 * k, "Missions", string.format("%d active", #active), C.Mission)
+    -- On the map its keys open the game menu's tab, so the panel closes with its cross.
+    if not inScreen then
+        local s = math.floor(22 * k)
+        local cx, cy = x + w - s - 8 * k, y + math.floor((34 * k - s) * 0.5)
+        MapStyle.close(cx, cy, s)
+        overlay.ui.buttons[#overlay.ui.buttons + 1] = { x = cx, y = cy, w = s, h = s, close = "missions",
+            action = function() MapMissions.setOpen(overlay, false) end }
+    end
     local ix, iw = x + 14 * k, w - 28 * k
     local tracked = MissionSystem:tracked()
     if #active == 0 then
@@ -109,7 +119,10 @@ function MapMissions.draw(overlay, x, y, w, measure)
             ly = ly + endH
         end
     end
-    MapStyle.text("Y  CLOSE", 10, ix, y + hgt - 24 * k, iw, 18 * k, C.Ink3, 1, F.Number, 1)
+    if inScreen then
+        MapStyle.text(ControlsHelp.keysOf(GeneralActions.Missions) .. "  CLOSE", 10, ix, y + hgt - 24 * k, iw, 18 * k,
+            C.Ink3, 1, F.Number, 1)
+    end
     return hgt
 end
 

@@ -1,6 +1,5 @@
 local Registry = require("Core.ECS.Registry")
 local TraitDefs = require("Shared.Definitions.TraitDefs")
-local Entity = require("Core.ECS.Entity")
 local Words = require("Shared.Generation.Words")
 local CrewRoles = require("Shared.Definitions.CrewRoleDefs")
 local LifeEvents = require("Shared.Definitions.LifeEventDefs")
@@ -27,14 +26,6 @@ local PeopleManager = Class("PeopleManager", function(self) end)
 
 ---@type table[] Component types that ride on a post's commander
 local commandComponents = {}
-
----@param id integer|Entity|nil
----@return Entity|nil
-local function alive(id)
-    if id == nil then return nil end
-    local entity = rawtype(id) == "number" and Entity(id) or id
-    return Registry:hasEntity(entity) and entity or nil
-end
 
 ---Simulated seconds, for careers and memories.
 ---@return number
@@ -91,7 +82,7 @@ end
 function PeopleManager:experience(person, eventId, subjectId)
     if not Config.game.people.morale then return end
     local event = LifeEvents[eventId]
-    if not event or not alive(person) then return end
+    if not event or not Registry:alive(person) then return end
     local persona = person:get(People.Person)
     if persona then persona:setMorale(persona:getMorale() + event.morale) end
     local memory = person:get(People.Memory)
@@ -117,11 +108,11 @@ end
 ---@param post Entity
 ---@return { person: Entity, role: string }[] members Highest rank first
 function PeopleManager:membersOf(post)
-    local crew = post and alive(post) and post:get(People.Crew)
+    local crew = post and Registry:alive(post) and post:get(People.Crew)
     local list = {}
     if not crew then return list end
     for id, role in pairs(crew:getMembers()) do
-        local person = alive(id)
+        local person = Registry:alive(id)
         if person then list[#list + 1] = { person = person, role = role } end
     end
     table.sort(list, function(a, b)
@@ -135,8 +126,8 @@ end
 ---@param post Entity|nil
 ---@return Entity|nil commander
 function PeopleManager:commanderOf(post)
-    local crew = post and alive(post) and post:get(People.Crew)
-    return crew and alive(crew:getCommander()) or nil
+    local crew = post and Registry:alive(post) and post:get(People.Crew)
+    return crew and Registry:alive(crew:getCommander()) or nil
 end
 
 ---A component of the post's commander: the decision-making the post runs on.
@@ -151,15 +142,8 @@ end
 ---@param person Entity
 ---@return Entity|nil post
 function PeopleManager:postOf(person)
-    local assignment = alive(person) and person:get(People.Assignment)
-    return assignment and alive(assignment:getPost()) or nil
-end
-
----@param person Entity
----@return string|nil role
-function PeopleManager:roleOf(person)
-    local assignment = alive(person) and person:get(People.Assignment)
-    return assignment and assignment:getRole() or nil
+    local assignment = Registry:alive(person) and person:get(People.Assignment)
+    return assignment and Registry:alive(assignment:getPost()) or nil
 end
 
 ---Puts a person on a post in a role. A commanding role takes command when the post has no commander.
@@ -187,7 +171,7 @@ end
 function PeopleManager:unassign(person)
     local assignment = person:get(People.Assignment)
     if not assignment then return end
-    local post = alive(assignment:getPost())
+    local post = Registry:alive(assignment:getPost())
     local career = person:get(People.Career)
     local current = career and career:getCurrent()
     if current then current.to = now() end
@@ -217,7 +201,7 @@ end
 ---@param from Entity|nil
 function PeopleManager:setCommander(post, person, from)
     local crew = post:get(People.Crew) or post:add(People.Crew())
-    local before = from or alive(crew:getCommander())
+    local before = from or Registry:alive(crew:getCommander())
     if before and person and before.id == person.id then return end
     crew:setCommander(person and person.id or nil)
     for _, componentType in ipairs(commandComponents) do
@@ -281,8 +265,8 @@ end
 ---@param person Entity
 ---@return Entity|nil employer
 function PeopleManager:employerOf(person)
-    local career = alive(person) and person:get(People.Career)
-    return career and alive(career:getEmployer()) or nil
+    local career = Registry:alive(person) and person:get(People.Career)
+    return career and Registry:alive(career:getEmployer()) or nil
 end
 
 ---People an employer has on its books but on no post.
@@ -301,7 +285,7 @@ end
 ---member gets their role's share, paid by the post's owner when it can (while `Config.game.people.wages`
 ---is on). A self-employed member (an owner-captain) keeps what the post earns in their own account already.
 ---@param post Entity
----@param activity string "trade", "mining", "patrol"...
+---@param activity string "trade", "mining", "patrol", "bounty"...
 ---@param credits number
 function PeopleManager:reportEarnings(post, activity, credits)
     local ownerAccount = AccountManager:accountOf(post)

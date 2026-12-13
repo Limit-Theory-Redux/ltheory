@@ -160,7 +160,8 @@ function ThreatSystem:lastAttacker(spot)
     return last
 end
 
----The danger at a point: the hotspots' within `hotspotRadius` of it.
+---The danger at a point: the hotspots' within `hotspotRadius` of it (Command's Threat mode rings the
+---assets in danger).
 ---@param at Position
 ---@return number
 function ThreatSystem:dangerAt(at)
@@ -233,11 +234,6 @@ end
 ---@return number threat
 function ThreatSystem:threatOf(station)
     return self.threat[station.id] or 0
-end
-
----@return table<integer, number> threat Station id -> threat, for the threatened stations
-function ThreatSystem:getThreats()
-    return self.threat
 end
 
 return ThreatSystem()

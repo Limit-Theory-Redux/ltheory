@@ -37,15 +37,25 @@ key and the station's name.
   Mouse movement moves it across the screen (`PlayerController:moveCursor`, scaled by the Mouse
   Sensitivity setting); the system cursor is hidden and locked, so the cursor works whatever grab
   the platform allows (macOS has no confined cursor). It starts at the centre when the mode starts.
-  The HUD draws the aim marker there in the same frame as the view (`PlayerController:aimMarker`), as
-  legacy did; a faint line from the centre shows how hard the ship turns, and a fainter ring round
-  the centre the dead zone, where the cursor doesn't turn it.
+  The aiming reticle (a HUD element, see Aiming below) draws it in the same frame as the view
+  (`PlayerController:aimMarker`); a faint line from the centre shows how hard the ship turns, and a
+  faint dashed ring round the centre the dead zone, where the cursor doesn't turn it.
   It stays where the mouse put it, so the ship keeps turning toward it until the mouse brings it
-  back. In first person the HUD also draws legacy's crosshair in the centre (three ticks, the ship's
-  nose, where the guns point).
+  back. A small dot marks where the ship's nose points.
+- **The free cursor** (right click, the gamepad's Select): the cursor lets go of the steering where
+  the aim marker was (`PlayerController:freeCursor`), to point at things and use the HUD
+  (`FlightPointer`). The ship holds its heading; thrust, strafe, the travel drive and the autopilot
+  keep working, and the trigger rests. The marker gives way to the nose's dot, the HUD draws a
+  small pointer, and a faint frame runs round the screen's edge. The ship or station under the
+  pointer gets thin brackets and its name; a click targets it, a right click opens its menu
+  (autopilot to it or cancel, dock when in reach, target it, an own ship's standing orders). A click
+  on the mission tracker, the assets panel or the exploration strip does what its key does (Y, K,
+  the system scan). A right click on empty space, or Esc, steers again from the screen's middle,
+  so the ship doesn't turn toward where the pointer was. The gamepad's right stick moves the
+  pointer and South clicks. `Tests/Player/FlightPointerTest` checks it.
 - **The travel drive** in every camera mode: mouse movement moves an aim target (`ShipFlightControl`)
-  that drifts back to centre, so a steady movement holds a steady turn. The HUD draws legacy's
-  crosshair in the centre and the aim marker where the target points.
+  that drifts back to centre, so a steady movement holds a steady turn. The reticle's cursor marks
+  where the target points.
 - **Steering response** (`Input/SteeringResponse.lua`), the same in every mode: no turn within a
   dead zone, then a curve that keeps small offsets gentle (the Steering Curve setting, a blend of
   linear and cubic) and the Steering Sensitivity setting's gain. The result follows its target at a
@@ -64,6 +74,44 @@ key and the station's name.
   raw motion too. The Mouse Sensitivity setting scales the aim's movement (not the chase cursor's
   steering, which the Steering settings shape). The orbit and free cameras' sensitivities are
   radians a point of motion (the free camera's times the Mouse Sensitivity setting).
+
+## Aiming
+
+The player's guns are turrets on gimbals (`PlayerArmament`); `PlayerAim` aims them each frame,
+right after the controller has moved the cursor, and the player's battery fires whenever the
+trigger is held, at a target or at nothing (`WeaponBattery:setManualAim`, which makes it think
+every frame).
+
+- **The aim ray** runs from the camera's eye through the flight's cursor (chase and first person),
+  else along the nose. The guns converge on its point at the target's depth; with no target, on
+  what the ray meets (a rock, a hull), else `freeConvergenceM` ahead. Each turret turns toward that
+  point at its own traverse rate within its arcs, and fires along where it points once it is
+  within `fireToleranceDeg` of it (`WeaponTrackingSystem:updateManual`): the reticle's gun pip
+  shows where that is.
+- **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
+  one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
+  whose lead lies nearest the aim ray within its cone.
+- **The lead**: for each kind of weapon on the ship, where its shot meets the target, on the target's
+  motion track (`WeaponTrackingSystem:solveIntercept`, the AI's intercept solver). A projectile's
+  lead depends on its speed; a beam's is the target itself; a missile's is its launch intercept.
+- **Aim Assist** (Settings > Interface): its strength (0 off .. 1 full) and its cone. Within the
+  cone a gun's aim is pulled from the ray's point to its lead (`PlayerAim.weightOf`): at full
+  strength within half the cone it aims at the lead itself, fading to the player's own aim at the
+  cone's edge. The cone is scaled per kind of weapon (`coneScale`: a beam's is narrower, a
+  missile's wider).
+- **Beams**: a beam takes the target only when its line passes the target; otherwise it is a free
+  beam that lasts its duration along where its mount points and burns the first contact on its line
+  (`BeamSystem:updateFreeBeam`).
+- **Missiles**: a target kept within the seeker cone (`missile.seekerConeDeg` round the aim ray)
+  for the lock time (`missile.lockS`, or the weapon's `guidance.lockTime`) is locked. A locked
+  missile homes on it; one fired without a lock flies where it was aimed.
+- **The mining laser**, fired by hand (R), points along the aim ray within `mining.gimbalDeg` of the
+  nose, or with the assist on at the rock with ore in its cone (`MiningComponent.aimDirection`).
+
+The numbers are `Config.game.playerAim`. `Tests/Player/AimAssistTest` checks the lead against the
+intercept, that shots at a crossing ship miss with the assist off and hit on its lead or with the
+assist full, free fire, assisted and free beams, the missile lock and the mining laser's gimbal
+(`LTHEORY_AIM_SHOTS=<dir>` saves a screenshot of each phase).
 
 ## Trading
 
@@ -98,7 +146,8 @@ what it sells at once.
 
 The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
 (R) turns it on and off. While it is on it fires along the ship's nose, and the player flies and aims
-the ship. It takes ore from the mineable rock it meets within its reach, the most where it hits one
+the ship. It takes ore from the mineable rock it meets within its reach (an ore field's, or a belt's
+or ring's: [Mining belts and rings](asteroids.md#mining-belts-and-rings)), the most where it hits one
 of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
 it fires again. A full hold turns it off.
 
@@ -131,7 +180,7 @@ refineries, ore works and power plants.
   asking price, when it has one in stock (`SpawnerSystem:sellShip`); in a system with no shipyard
   every market sells them at `shipCost`. The ship is crewed by the player's employees, owned by the
   player, and joins the economy as an AI captain's: what it earns goes to the player's account.
-- **Standing orders** (`setOrders`, `cycleOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
+- **Standing orders** (`setOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
   (sales and trade routes), `mine` (mining, salvage, sales), `security` (patrols, sweeps, escorts), or
   `escort`: a fighter escorts the ship the player flies for as long as the orders stand, unpaid. The
   job planner keeps a captain to the kinds its orders allow.
@@ -145,6 +194,80 @@ refineries, ore works and power plants.
 - **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo. Docked, the
   HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
   button that cycles them.
+
+## What the player leaves in other systems
+
+A jump tears down the system the player leaves (`LimitTheoryRedux:leaveSystem`), but not what they
+own there. `FarAssets` first writes their ships (all but the one they fly) and stations, with their
+parts, cargo and crews, into a record of that system, as a save writes the world
+(`EntitySerializer` of that part alone). When the player comes back, everything returns after the
+system is built (`FarAssets:enter`): where it was, with what it held and the orders it had. While
+the player is away it stays where it was, and each ship goes on earning and may be lost. Each ship
+and station is a record of its own (with its parts, cargo and crew), so each can take orders on its
+own.
+
+- **Earning away.** A ship earns at its own rate (`FarAssets:rateOf`): what its books show it made
+  for the player (`EconomyAgentComponent`: earned less its crew's wage shares and its purchases) over
+  its time at work since it `joined`. A ship with less than `minAge` of work is judged by the
+  system's ships of its kind that have worked longer; an escort earns nothing. `FarAssetsSystem`
+  pays the records' rates into the player's account (category `far fleet`) every `settleS` of game
+  time. When the player is back, each ship's books get what it made away, counted before wages so its
+  rate holds.
+- **Losses away.** A far ship is lost at the rate the live economy loses its ships (`lossPerS`: ships
+  lost a day over the fleet, from `CivRates.measured`), times the system's `danger` from the history:
+  3 where the system is contested, 2 where no faction holds it. Each ship draws its hazard threshold
+  when the player leaves and sums its hazard at every payment. Past the threshold, the ship earns no
+  more, the loss waits in `FarAssets.losses` for the player's views (`takeLosses`), and the ship and
+  its crew are gone when the player comes back.
+
+- **References.** A record names the player and the ship they fly (`game:player`, `game:ship`), so
+  ownership, wages and an escort's ward hold. A reference to anything else outside it (a station of
+  the system, a ship it was following) is let go, as a save lets go of what it doesn't hold; the log
+  counts them.
+- **Orders away.** A far ship can be sent to another system (`FarAssets:order`); the map's RECALL
+  sends a system's ships to the player's (`recall`). The order goes by data link through the gates
+  and reaches the ship `linkS` seconds a jump after it is given (20 s a jump), counted on the routes
+  the player knows. Then the ship flies there (`GalaxyRoute.plan`), `jumpS` seconds a jump (180 s:
+  flying to the gate and the lane), earning nothing on the way and at a peaceful system's risk.
+  It arrives in the player's system out of the gate from where it came (at the edge toward it
+  without one). Elsewhere it joins that system's records. A station stays where it is. The HUD
+  tells of each order carried out and each arrival (`takeNotices`).
+- **Saving.** The records are saved as they are (`player.farAssets`), those on their way too. Their sections keep their
+  versions, so they migrate as a save's do when they come back.
+- **Testing.** `Core/SystemSwitchTest` buys a hauler with cargo aboard before the first jump. It
+  checks that the ship waits in the home system's record while the player is away, and that the
+  record goes through a save file. Back home, the ship is in the fleet again, where it was when they
+  left, with its cargo, crew and owner. Given books of a ship that has earned a while, it pays
+  the player while away and its books show it. A second ship bought with it, its threshold set to
+  0 while away, is lost: it is gone on the return, and the loss is listed. With
+  `LTHEORY_SWITCH_RECALL=1` the test instead recalls the ship while away (short delays) and checks
+  that it arrives after the link's delay and the jump, out of the gate from home, with its cargo and
+  crew.
+
+## Your assets, anywhere
+
+`PlayerAssets` is everything the player owns in the live system as one list: the ship they fly, the
+fleet (`PlayerFleet`) and any station whose owner is the player. Each row has what the views show
+(class, activity, orders, earnings, cargo, hull, distance from the player's ship) and the entity.
+The list is rebuilt at most twice a second, so the HUD and the map can ask for it every frame.
+
+- **Flight HUD** (`AssetsRenderSystem`): while the player owns anything beside their ship, a compact
+  panel at the right under the mission tracker lists it: hull bar, name, distance, orders and
+  activity. Under the rows, a line counts what they have in other systems (`FarAssets:counts`), and
+  each ship lost there gets a red line for `alertS` seconds (the panel takes `FarAssets.losses`). It
+  only reads.
+- **The map's Assets panel** (`MapAssets`, the Assets key, K, or its button under Missions): every
+  asset with its hull, activity and distance; a click on a name selects it and flies the view there;
+  a fleet ship's standing orders are toggles (any, trade, mine, patrol, escort; those its kit cannot
+  carry out are dimmed); GO TO sends the autopilot. Under them, ELSEWHERE: a row for each other
+  system the player has ships or stations in (`FarAssets:summary`), with the system's name, what is
+  there, what it makes a minute, what it made since the player left, how many ships were lost, and
+  RECALL (or, once ordered, when the order reaches them); then the ships on their way and when they
+  arrive (`FarAssets:journeys`). Pressed in flight, the key opens the map with the
+  panel open, as the Missions key does.
+- **On the map** the player's own ships and stations are drawn in their own colour and named where
+  there is room; own ships show wherever they are (other ships only in contact range), and their
+  right-click menu gives standing orders besides the autopilot.
 
 ## Contracts and projects
 
@@ -238,6 +361,15 @@ and measures any owner's project for listings (`projectName`, `ownerName`, `prog
 `needsAttention`, `contractText`, `describeCondition`). A new player starts with an empty library;
 `PlayerOperationsSystem` seeds it once with a Supply task and an operation (`seed`), so a library the
 player empties stays empty. The screens only read and ask; they don't seed.
+
+## Dropping and venting cargo
+
+On the game menu's Ship tab (`doc/script/map.md`) every item in the hold can be dropped or vented, a
+unit or all of it (`PlayerCargo`). A drop leaves the goods in a canister (`CanisterSystem`) thrown
+clear of the ship to its side, drifting on as the ship moved and tumbling slowly; the player's ship
+takes the goods back when it comes within 60 m of the canister, as much as its hold has room for.
+A canister is gone after half an hour, and with its system. Venting destroys the goods. Neither
+works docked.
 
 ## Testing
 

@@ -5,6 +5,8 @@ local Component = require("Core.ECS.Component")
 ---@field material Material
 
 ---@class RenderComponent: Component
+---@field materialState table|nil what its material's `perDraw` keeps for this entity between draws,
+---made on its first draw (a hull's wear, `HullMaterials.wearOf`); goes with the entity
 ---@overload fun(self: RenderComponent, meshesOrRenderFn: MeshWithMaterial[]|function): RenderComponent subclass internal
 ---@overload fun(meshesOrRenderFn: MeshWithMaterial[]|function): RenderComponent subclass external
 local RenderComponent = Subclass("RenderComponent", Component, function(self, meshesOrRenderFn)
@@ -76,6 +78,20 @@ end
 ---@return boolean # Returns if Mesh is Visible
 function RenderComponent:isVisible()
     return self.visibleMesh
+end
+
+---Shows the meshes at once when they are first drawn, without fading in (`Config.render.fade`): for an
+---entity that takes the place of something already drawn (a field's rock, a ship's wreck).
+function RenderComponent:appearAtOnce()
+    self.atOnce = true
+end
+
+---Whether the meshes are to show at once (`appearAtOnce`); asking clears it.
+---@return boolean
+function RenderComponent:takeAppearAtOnce()
+    local atOnce = self.atOnce == true
+    self.atOnce = nil
+    return atOnce
 end
 
 return RenderComponent

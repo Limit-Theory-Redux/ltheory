@@ -3,7 +3,11 @@
 local MapActions = require("Input.ActionBindings.MapActions")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ShipActions = require("Input.ActionBindings.ShipActions")
+local TravelComponents = require("Modules.Travel.Components")
+local DevTools = require("Shared.Tools.DevTools")
 local MapStyle = require("Modules.Map.MapStyle")
+local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
+local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 
 local DOUBLE_CLICK_SECONDS = 0.35
 
@@ -12,7 +16,7 @@ local DOUBLE_CLICK_SECONDS = 0.35
 return function(MapView)
     local VIEWS, sameTarget = MapView.VIEWS, MapView.sameTarget
 
-    local MODE_KEYS = { "Mode1", "Mode2", "Mode3", "Mode4", "Mode5", "Mode6" }
+    local MODE_KEYS = { "Mode1", "Mode2", "Mode3", "Mode4", "Mode5", "Mode6", "Mode7", "Mode8" }
 
     -- Keys that type into the search, and what they type.
     local TYPED = { [Button.KeyboardSpace] = " ", [Button.KeyboardMinus] = "-" }
@@ -135,16 +139,58 @@ return function(MapView)
             end
             local action = self:pilotAction()
             if action then
-                local engage = self:pilotJumps() and (self.selected.system and "Jump there through its gate" or "Jump through it")
-                    or "Autopilot to it"
+                local route = self.selected.system and self:selectedRoute()
+                local engage = self:pilotJumps() and (self.selected.system
+                    and (route and #route > 2 and string.format("Jump there: %d jumps", #route - 1) or "Jump there through its gate")
+                    or "Jump through it") or "Autopilot to it"
                 items[#items + 1] = { action == "engage" and engage or "Cancel autopilot",
                     function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
             end
         end
+        -- One of the player's own ships: its standing orders, those it can carry out and has not now.
+        local sel = self.selected and self.selected.entry
+        local asset = sel and sel.own and sel.kind == "ship" and PlayerAssets:rowOf(sel.entity)
+        if asset then
+            for _, o in ipairs(PlayerAssets.ordersFor(asset)) do
+                if o[3] and o[1] ~= asset.orders then
+                    local name = AssetsRenderSystem.OrderNames[o[1]] or o[2]
+                    items[#items + 1] = { "Orders: " .. name:sub(1, 1) .. name:sub(2):lower(),
+                        function() PlayerAssets:setOrders(asset.entity, o[1]) end }
+                end
+            end
+        end
+        -- Command: the active plane to the selection's height.
+        if self:planeShown() and sel then
+            items[#items + 1] = { "Set the plane to its height", function() self:planeAt(sel) end }
+        end
         if self.selected then
             items[#items + 1] = { "Fly the view to it", function() self:flyTo(self.selected) end, MapActions.Focus }
         end
+        if DevTools.enabled() then self:devMenuItems(items, entity) end
         return items
+    end
+
+    ---The developer tools' rows for the selection (`DevTools`): teleporting next to a body or ship, or
+    ---to a discovery mark's place, and for a gate (one selected, or the one to a selected system)
+    ---teleporting in front of it and jumping through it. They have no key.
+    ---@param items table The menu's rows, added to
+    ---@param entity Entity|nil `pilotTarget()`
+    function MapView:devMenuItems(items, entity)
+        local point = self:pilotPoint()
+        if entity and entity:get(TravelComponents.Gate) then
+            items[#items + 1] = { "Dev: Teleport to the gate", function() DevTools:teleportToGate(entity) end }
+            items[#items + 1] = { "Dev: Jump through the gate", function() DevTools:jumpThrough(entity) end }
+        elseif entity and entity.id ~= (self.playerShip and self.playerShip.id) then
+            items[#items + 1] = { "Dev: Teleport here", function() DevTools:teleportTo(entity) end }
+        elseif point then
+            items[#items + 1] = { "Dev: Teleport here", function() DevTools:teleportToPoint(point) end }
+        end
+        -- Any other galaxy system: there at once, without a gate.
+        local s = self.selected
+        if s and s.system and s.system ~= self.here then
+            local id = s.system
+            items[#items + 1] = { "Dev: Jump there (no gate)", function() DevTools:jumpTo(id) end }
+        end
     end
 
     ---Opens the menu at the cursor for what is under it (selected with it), or closes it over nothing.
@@ -165,6 +211,19 @@ return function(MapView)
             MapActions[name]:update(dt)
         end
         for _, name in ipairs(MODE_KEYS) do MapActions[name]:update(dt) end
+        -- On a tab of the game menu other than the map, its screen has the clicks; Q and E step the tabs.
+        local GameMenu = require("Modules.Map.GameMenu")
+        if not GameMenu.onMap() then
+            self.menu, self.dragging, self.rightClick = nil, false, nil
+            if MapActions.PrevMode:isPressed() then GameMenu.step(-1) end
+            if MapActions.NextMode:isPressed() then GameMenu.step(1) end
+            if MapActions.Select:isPressed() then
+                local mp = Input:mouse():position()
+                local button = self:overControls(mp.x, mp.y)
+                if button then button.action() end
+            end
+            return
+        end
         -- While the search has the keys, they type; the mouse still works.
         local keys = not self.filter.searching
         if self.filter.searching then
@@ -180,7 +239,13 @@ return function(MapView)
         end
         local cam = self.camera
         local scroll = MapActions.Zoom:get()
-        if math.abs(scroll) > 0.001 then
+        local kb = Input:keyboard()
+        local shift = kb:isDown(KeyboardButton.ShiftLeft) or kb:isDown(KeyboardButton.ShiftRight)
+        if math.abs(scroll) > 0.001 and shift and self:planeShown() then
+            -- Shift + wheel: the active plane up and down (with Ctrl, finer).
+            local fine = kb:isDown(KeyboardButton.ControlLeft) or kb:isDown(KeyboardButton.ControlRight)
+            self:stepPlane(scroll > 0 and 1 or -1, fine)
+        elseif math.abs(scroll) > 0.001 then
             cam:zoom(scroll, 0.25)
             -- Zooming out of a followed body lets it go once the view is wider than its neighbourhood.
         end
@@ -192,7 +257,9 @@ return function(MapView)
         local mp = Input:mouse():position()
         local px, py = mp.x, mp.y
         if MapActions.Drag:isDown() then
-            if self.dragging then cam:turn((px - self.lastX) * 0.006, self.flat and 0 or (py - self.lastY) * 0.006) end
+            -- The 2D map and the tactical camera only turn round the vertical.
+            local tilt = (self.flat or self.cameraMode == "tactical") and 0 or (py - self.lastY) * 0.006
+            if self.dragging then cam:turn((px - self.lastX) * 0.006, tilt) end
             self.dragging = true
         elseif MapActions.Pan:isDown() then
             if self.dragging then
@@ -218,10 +285,10 @@ return function(MapView)
 
         if keys then
             if MapActions.ToggleScale:isPressed() then self:toggleScale() end
-            if MapActions.View:isPressed() then self:setView(self.view % #VIEWS + 1) end
-            if MapActions.Flat:isPressed() then self:setFlat(not self.flat) end
-            if MapActions.PrevMode:isPressed() then self:setMode((self.mode - 2) % #self.modes + 1) end
-            if MapActions.NextMode:isPressed() then self:setMode(self.mode % #self.modes + 1) end
+            if MapActions.View:isPressed() then self:nextView() end
+            if MapActions.Flat:isPressed() then self:cycleCamera() end
+            if MapActions.PrevMode:isPressed() then GameMenu.step(-1) end
+            if MapActions.NextMode:isPressed() then GameMenu.step(1) end
             if MapActions.Overview:isPressed() then self:overview() end
             if MapActions.Focus:isPressed() then self:flyTo(self.selected) end
         end

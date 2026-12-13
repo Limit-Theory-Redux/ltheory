@@ -4,8 +4,10 @@
 ---@class MeshBakeJob
 MeshBakeJob = {}
 
--- Bakes for about `seconds` (at least one band), then returns: true once
--- the mesh has its result. Call it again (on a later frame) until then.
+-- Hands the GPU the next part of the bake, sized to take about `seconds`
+-- on it, and returns without waiting: true once the mesh has its result.
+-- Call it again on a later frame until then. The first bake of a run
+-- measures the GPU first, which stalls that one frame briefly.
 ---@param r Renderer
 ---@param seconds number
 ---@return boolean

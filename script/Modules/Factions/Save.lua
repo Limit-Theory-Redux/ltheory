@@ -26,7 +26,8 @@ SaveSchema.component(Factions.FactionRelations, {
 SaveSchema.component(Factions.CombatAgent, {
     version = 1,
     fields = {
-        task = "any", patrol = { list = "position" }, postId = "entityId", ward = "entityId", raids = "number",
+        task = "any", patrol = { list = "position" }, postId = "entityId", wingKey = "string", ward = "entityId",
+        raids = "number",
     },
 })
 

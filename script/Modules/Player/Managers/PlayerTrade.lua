@@ -1,12 +1,11 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local Items = require("Shared.Registries.Items")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md
 
@@ -26,6 +25,8 @@ local PlayerTrade = Class("PlayerTrade", function(self)
     self.nextOrderId = 1
     ---@type table<integer, { quantity: integer, cost: number }> What the player paid for what the ship carries, by item
     self.paid = {}
+    ---@type integer|nil The ship `paid` is of: another ship (or another game's) starts it over
+    self.paidShipId = nil
     MarketplaceSystem:onSettle(function(buyer, seller, itemType, quantity, price) self:noteTrade(buyer, seller, itemType, quantity, price) end)
 end)
 
@@ -45,6 +46,7 @@ PlayerTrade.orderTtls = { { 3600, "1 h" }, { 6 * 3600, "6 h" }, { 24 * 3600, "1 
 function PlayerTrade:noteTrade(buyer, seller, itemType, quantity, price)
     local ship = PlayerManager:getShip()
     if not ship then return end
+    if ship.id ~= self.paidShipId then self.paid, self.paidShipId = {}, ship.id end
     if buyer == ship or buyer.id == ship.id then
         local paid = self.paid[itemType] or { quantity = 0, cost = 0 }
         paid.quantity, paid.cost = paid.quantity + quantity, paid.cost + price * quantity
@@ -59,10 +61,12 @@ function PlayerTrade:noteTrade(buyer, seller, itemType, quantity, price)
 end
 
 ---What the player paid a unit, on average, for the item the ship carries (before tax), or nil when
----the ship carries none it bought here or elsewhere since the game started.
+---the ship carries none it bought here or elsewhere since the player took it.
 ---@param itemId integer
 ---@return number|nil price, integer quantity
 function PlayerTrade:averagePaid(itemId)
+    local ship = PlayerManager:getShip()
+    if not ship or ship.id ~= self.paidShipId then return nil, 0 end
     local paid = self.paid[itemId]
     if not paid or paid.quantity <= 0 then return nil, 0 end
     return paid.cost / paid.quantity, paid.quantity
@@ -142,9 +146,7 @@ end
 ---@param id integer|nil
 ---@return string
 local function nameOf(id)
-    local entity = id and Entity(id)
-    local name = entity and Registry:hasEntity(entity) and entity:get(NameComponent)
-    return name and name:getName() or "Unknown"
+    return EntityName.of(id, "Unknown")
 end
 
 ---@param orders Entity[] An item's orders, sorted

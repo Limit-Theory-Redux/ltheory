@@ -85,7 +85,8 @@ end
 function ChaseCameraController:onInput(dt)
     if not self.enabled or not Window:isFocused() then return end
 
-    -- Zoom with mouse wheel
+    -- Zoom with mouse wheel, unless something else has it (the travel drive's throttle, `wheelTaken`)
+    if self.wheelTaken then return end
     local scroll = Input:mouse():value(MouseControl.ScrollY)
     if math.abs(scroll) > 0.001 then
         self:modRadius(scroll)

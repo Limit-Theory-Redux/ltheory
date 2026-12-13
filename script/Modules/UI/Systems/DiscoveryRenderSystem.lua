@@ -8,6 +8,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local DiscoverySystem = require("Modules.Discovery.Systems.DiscoverySystem")
+local Atlas = require("Modules.Discovery.Managers.Atlas")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local ControlsHelp = require("Input.ControlsHelp")
 
@@ -18,7 +19,8 @@ local C, F = MapStyle.Color, MapStyle.Font
 
 ---Draws discovery over the flight view, immediately (Imm), in the docked screens' style (`MapStyle`):
 --- - the strip at the bottom left: the system scan's key and charge, the system's things found of
----   those the last scan counted, and the resolve or survey under way;
+---   those the last scan counted, the resolve or survey under way, and how far the system is
+---   explored (`Atlas`);
 --- - a ring round each detected thing where it may be, "Unknown signal", and a mark on each located
 ---   signal with its kind or name;
 --- - a card for each first discovery and each examined signal's log.
@@ -48,7 +50,15 @@ function DiscoveryRenderSystem:listen()
         self.cards[#self.cards + 1] = { eyebrow = "SYSTEM SCAN", title = string.format("%d new signal%s", e.found,
             e.found == 1 and "" or "s"), text = self:countsText() or "" }
     end)
-    self.unsubscribe = function() offDiscovered() offExamined() offScanned() end
+    -- A war front's strike wing coming through its gate (`WarFrontSystem`).
+    local offWar = WorldEvents:subscribe("WarStrike", function(e)
+        local Factions = require("Modules.Factions.Components")
+        local faction = e.attacker:get(Factions.Faction)
+        local name = e.target:get(require("Modules.Core.Components.NameComponent"))
+        self.cards[#self.cards + 1] = { eyebrow = "WAR FRONT", title = string.format("%s %s", faction and faction:getName() or "Enemy", e.wave:lower()),
+            text = string.format("%d ships through the gate, attacking %s", e.ships, name and name:getName() or "a station") }
+    end)
+    self.unsubscribe = function() offDiscovered() offExamined() offScanned() offWar() end
 end
 
 ---Forgets the cards and stops listening (the game ended).
@@ -223,14 +233,19 @@ local function bar(x, y, w, h, f, a)
     DrawEx.SimpleRect(x, y, w * Math.Clamp(f, 0, 1), h, color(SIGNAL, a))
 end
 
----Draws the strip at the bottom left of a `w` x `h` screen.
+---Draws the strip at the bottom left of a `w` x `h` screen. Returns its box in window pixels (nil
+---while discovery is off).
 ---@param w number
 ---@param h number
+---@return number|nil x
+---@return number|nil y
+---@return number|nil width
+---@return number|nil height
 function DiscoveryRenderSystem:drawStrip(w, h)
     if not Knowledge:enabled() then return end
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
-    local sw, sh = math.floor(380 * k), math.floor(78 * k)
+    local sw, sh = math.floor(380 * k), math.floor(98 * k)
     local x, y = math.floor(24 * k), h - sh - math.floor(120 * k)
     MapStyle.panel(x, y, sw, sh, 0.8)
     DrawEx.SimpleRect(x + 1, y + 12 * k, 2, sh - 24 * k, color(SIGNAL))
@@ -261,6 +276,24 @@ function DiscoveryRenderSystem:drawStrip(w, h)
         MapStyle.text("Point at a signal to resolve it · fly close to survey", 11, ix, y + 50 * k, iw, 14 * k, C.Ink3, 1,
             F.Italic)
     end
+    self:drawProgressLine(ix, y + 74 * k, iw)
+    return x, y, sw, sh
+end
+
+---The live system's exploration line: its atlas tag, the things known of all it holds and a bar.
+---@param x number
+---@param y number
+---@param w number
+function DiscoveryRenderSystem:drawProgressLine(x, y, w)
+    local here = Atlas.here
+    local tag = here and Atlas:tagOf(here)
+    if not tag then return end
+    local k = MapStyle.scale
+    local known, total = Atlas:countsOf(here)
+    local progress = Atlas:progressOf(here) or 0
+    MapStyle.text(tag:upper(), 10, x, y, w, 14 * k, progress >= 0.999 and C.Gold or SIGNAL, 1, F.Semibold)
+    MapStyle.text(string.format("%d of %d known", known, total), 10, x, y, w, 14 * k, C.Ink3, 1, F.Number, 1)
+    bar(x, y + 16 * k, w, 2 * k, progress, 0.8)
 end
 
 -- Cards ------------------------------------------------------------------------------------------------

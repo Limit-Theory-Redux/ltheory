@@ -256,7 +256,7 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Refresh** (order) — a replan that swaps the plan while the ship flies the old one. [Replanning](navigation.md#replanning).
 
-**Release** (order) — `Nav.release` destroys an ended order. [Lifetime](navigation.md#lifetime).
+**Release** (order) — `Nav.release` destroys an ended order; `Nav.cancelAndRelease` cancels one that hasn't ended and destroys it once it has. [Lifetime](navigation.md#lifetime).
 
 **Release** (drive) — the end of a drive leg: the drive is released `HANDOVER_MULT · braking time · speed` before the end. [Drive](system-planner.md#drive).
 

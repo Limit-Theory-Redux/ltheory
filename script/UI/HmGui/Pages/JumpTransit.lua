@@ -97,13 +97,16 @@ local function population(millions)
     return format("%.1f billion", millions / 1000)
 end
 
----A star's class from its surface temperature (kelvin), as the card says it.
+---A star's class, as the card says it: by its type and surface temperature ("G2 yellow dwarf",
+---`Config/UI/StarTypes`), or by its temperature alone ("G-type").
 ---@param kelvin number|nil
+---@param starType string|nil
 ---@return string|nil
-function JumpTransit.starClass(kelvin)
+function JumpTransit.starClass(kelvin, starType)
+    if starType then return require("Config.UI.StarTypes").label(starType, kelvin) end
     if not kelvin or kelvin <= 0 then return nil end
     local class = kelvin >= 30000 and "O" or kelvin >= 10000 and "B" or kelvin >= 7500 and "A"
-        or kelvin >= 6000 and "F" or kelvin >= 5200 and "G" or kelvin >= 3700 and "K" or "M"
+        or kelvin >= 6000 and "F" or kelvin >= 5300 and "G" or kelvin >= 3900 and "K" or "M"
     return class .. "-type"
 end
 

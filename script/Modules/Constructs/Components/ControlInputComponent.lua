@@ -20,6 +20,9 @@ local ControlInputComponent = Subclass("ControlInputComponent", Component, funct
 
     self._driveRequest  = Enums.TravelDriveRequest.None
     self._driveSpeedCap = nil -- speed multiplier >= 1 the drive may reach, nil for no cap
+    -- The share of the drive's local top multiplier the pilot asks for, on a log scale (0: the ship's
+    -- own top speed, 1: the drive's full speed where it is); nil for full speed.
+    self._driveThrottle = nil
 end)
 
 -- GETTERS
@@ -41,6 +44,8 @@ function ControlInputComponent:getBoost() return self._boost end
 function ControlInputComponent:getDriveRequest() return self._driveRequest end
 ---@return number|nil
 function ControlInputComponent:getDriveSpeedCap() return self._driveSpeedCap end
+---@return number|nil
+function ControlInputComponent:getDriveThrottle() return self._driveThrottle end
 
 -- SETTERS
 ---@param v ControlAxis
@@ -61,6 +66,8 @@ function ControlInputComponent:setBoost(v) self._boost = v end
 function ControlInputComponent:setDriveRequest(v) self._driveRequest = v end
 ---@param v number|nil
 function ControlInputComponent:setDriveSpeedCap(v) self._driveSpeedCap = v end
+---@param v number|nil 0..1, nil for full speed
+function ControlInputComponent:setDriveThrottle(v) self._driveThrottle = v end
 
 --- Zero every axis; the drive request and cap are left alone.
 function ControlInputComponent:clearAxes()

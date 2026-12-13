@@ -167,6 +167,9 @@ pub struct WgpuCommandExecutor {
     defaults: Option<Defaults>,
     quad: Option<Quad>,
     warned: std::collections::HashSet<String>,
+    /// `LTHEORY_WGPU_FATAL`: an error the executor captures itself (a bind
+    /// group it could not make) panics too, as the uncaptured ones do.
+    fatal_errors: bool,
 
     // === Frame state (frame.rs) ===
     encoder: Option<wgpu::CommandEncoder>,
@@ -227,6 +230,7 @@ impl WgpuCommandExecutor {
     /// validation runs use, so nothing is silently ignored).
     pub fn with_device(device: wgpu::Device, queue: wgpu::Queue) -> Self {
         let fatal = std::env::var("LTHEORY_WGPU_FATAL").is_ok_and(|v| v != "0" && !v.is_empty());
+        let fatal_errors = fatal;
         device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
             if fatal {
                 panic!("wgpu error (LTHEORY_WGPU_FATAL): {error}");
@@ -267,6 +271,7 @@ impl WgpuCommandExecutor {
             defaults: None,
             quad: None,
             warned: Default::default(),
+            fatal_errors,
             encoder: None,
             recorded: false,
             pass: None,

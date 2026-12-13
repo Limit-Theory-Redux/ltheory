@@ -1,7 +1,7 @@
 #include common
 #include map_params
 
-/* Stars, planets, moons, stations and ships of the map's star system (`Modules/Map/Render/MapRenderer`):
+/* Stars, planets, moons, stations, ships, gates and ore fields of the map's star system (`Modules/Map/Render/MapRenderer`):
    a unit quad each, instanced by index, its data from the system's texture (texels i*4 .. i*4+3: the
    position relative to the eye and the radius; colour and intensity; kind, smallest size in pixels,
    seed, highlight; the direction to the star). A body is as large as it is on screen, but never
@@ -47,8 +47,9 @@ void main() {
   vec3 v = (mapView * vec4(pr.xyz, 1.0)).xyz;
   float dist = -v.z;
   bool sphere = kind.x < 2.5;
+  bool footprint = kind.x > 6.5 && kind.x < 7.5;
   // How far past the body the quad reaches: a star's corona, a planet's atmosphere, a glyph's glow.
-  float reach = kind.x < 0.5 ? 4.0 : (sphere ? 1.6 : (kind.x > 6.5 ? 1.3 : 2.6));
+  float reach = kind.x < 0.5 ? 4.0 : (sphere ? 1.6 : (footprint ? 1.3 : 2.6));
   float pixelsPerUnit = mapProj[1][1] * 0.5 * mapScreen.y;
   // A sphere whose centre is at or behind the eye's plane fills the screen: as large as it gets.
   float projected = dist > 0.0 ? pr.w * pixelsPerUnit / dist : mapScreen.y;
@@ -78,7 +79,7 @@ void main() {
   } else {
     vec4 c = mapClip(v);
     // A footprint lies on the plane: squashed as the plane is seen (light.w, 0 edge-on .. 1 from above).
-    vec2 stretch = kind.x > 6.5 ? vec2(1.0, max(light.w, 0.08)) : vec2(1.0);
+    vec2 stretch = footprint ? vec2(1.0, max(light.w, 0.08)) : vec2(1.0);
     c.xy += corner * stretch * px * reach * 2.0 * mapScreen.zw * c.w;
     gl_Position = c;
     vQuad = corner * reach;

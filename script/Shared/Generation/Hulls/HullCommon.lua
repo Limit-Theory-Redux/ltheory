@@ -1,23 +1,11 @@
--- What the hull generators share: picking a preset from the seed when the params name none, a
--- generator record for the ship data, and mount sockets from descriptors.
+-- What the hull generators share: a generator record for the ship data, and mount sockets from
+-- descriptors.
 -- Design: doc/script/ship-generators.md
-
-local FlameProfile = require("Shared.Generation.Hulls.FlameProfile")
 
 ---@class HullCommon
 ---@overload fun(self: HullCommon): HullCommon class internal
 ---@overload fun(): HullCommon class external
 local HullCommon = Class("HullCommon", function() end)
-
----The params' flame preset, or one drawn from the seed's RNG.
----@param rng RNG
----@param params table
----@return string
-function HullCommon:preset(rng, params)
-    if params.preset then return params.preset end
-    local names = FlameProfile.presetNames
-    return names[math.floor(rng:getUniform() * #names) + 1]
-end
 
 ---@param id string
 ---@param seed integer
@@ -78,7 +66,10 @@ end
 ---A pair of sockets (port and starboard) from a descriptor, at `x` either side, `y` up, `z` along, its
 ---surface facing `normal` (mirrored in x for the port side).
 ---@param builder HullBuilder
----@param descriptor table {pairId, zone, surfaceBand, mountSizeClass, mountRole}
+---@param descriptor table {pairId, zone, surfaceBand, mountSizeClass, mountRole, facing}: `facing` {x, y, z}
+---(mirrored like `normal`) where its turret rests, at right angles to `normal`; `alternatives`
+---{localPosition, surfaceNormal}[] (the starboard side's) its other places, should the hull stand in
+---its way where it is
 ---@param x number The starboard side's x (positive)
 ---@param y number
 ---@param z number
@@ -100,10 +91,14 @@ function HullCommon:socketPair(builder, descriptor, x, y, z, normal, footprint, 
             mountRole = descriptor.mountRole or Weapon.MountRole.Line,
             localPosition = { sign * x, y, z },
             surfaceNormal = { sign * normal[1], normal[2], normal[3] },
+            -- Where its turret rests (discovery's default, +z, unless given): never along its normal.
+            facing = descriptor.facing and Vec3f(sign * descriptor.facing[1], descriptor.facing[2], descriptor.facing[3]),
             footprintRadius = footprint,
             forwardClearance = footprint * 4,
             clearanceHeight = footprint * 0.5,
             onTag = onTag,
+            -- Its other places, starboard (`HullBuilder:finish` takes the first in the open).
+            alternatives = descriptor.alternatives,
         })
     end
 end

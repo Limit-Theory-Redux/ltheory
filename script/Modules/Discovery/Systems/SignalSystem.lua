@@ -6,6 +6,7 @@ local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local Discovery = require("Modules.Discovery.Components")
 
@@ -18,7 +19,9 @@ local Level = DiscoveryDefs.Level
 ---   battlefields), a hidden cache or two, a beacon, and a faction's founding site;
 --- - while the game runs, a distress call where a ship is lost, which ends after a while.
 ---When the player maps a signal (`Discovered` at mapped) it is examined: what it holds is given (its
----credits paid, a place it points at told) and `Examined` is reported. A save keeps the signals.
+---credits paid, a place it points at told) and `Examined` is reported. A lasting signal is placed
+---again on every visit, in the same order: its placement index (`place`) is its key in the atlas,
+---which keeps whether it was examined, so it gives what it holds once. A save keeps the signals.
 ---@class SignalSystem
 local SignalSystem = Class("SignalSystem", function(self)
     self:registerVars()
@@ -63,6 +66,8 @@ function SignalSystem:start(game, model)
     end
     self.unsubscribe[#self.unsubscribe + 1] = WorldEvents:subscribe("ShipLost", function(e) self:onShipLost(e) end)
     self.unsubscribe[#self.unsubscribe + 1] = WorldEvents:subscribe("Discovered", function(e) self:onDiscovered(e) end)
+    -- What is physically at the signals is made as the player comes near (`SiteSystem`).
+    require("Modules.Sites.Systems.SiteSystem")
 end
 
 function SignalSystem:stopListening()
@@ -73,6 +78,8 @@ end
 ---Destroys every signal and stops listening (the game ended).
 function SignalSystem:clear()
     self:stopListening()
+    local sites = package.loaded["Modules.Sites.Systems.SiteSystem"]
+    if sites then sites:clear() end
     local list = {}
     for entity in Registry:view(Discovery.Signal) do list[#list + 1] = entity end
     for _, entity in ipairs(list) do Registry:destroyEntity(entity) end
@@ -111,6 +118,16 @@ local function factionName(model, id)
     return f and (f.name:gsub("^the ", "")) or nil
 end
 
+---A side of a signal's site (`SiteSystem`): a history faction's name and the hull style its live
+---faction kind builds in (`HullStyleDefs`).
+local function sideOf(model, id)
+    local f = id and model and model.factions[id]
+    if not f then return nil end
+    local Seeder = require("Shared.History.Seeder")
+    local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
+    return { name = (f.name:gsub("^the ", "")), style = HullStyleDefs.forFactionType(Seeder.kindOf(f)).name }
+end
+
 ---Places the live system's lasting signals: deterministic from the seed, the system and the history.
 ---@param seed integer
 ---@param here integer|nil
@@ -125,6 +142,8 @@ function SignalSystem:place(seed, here, model)
     local year = model and model.year or 0
     local placed = {}
     local function put(name, spec)
+        spec.place = #placed + 1
+        spec.examined = Atlas:wasExamined(here, spec.place)
         placed[#placed + 1] = self:make(name, spec)
         return placed[#placed]
     end
@@ -151,6 +170,7 @@ function SignalSystem:place(seed, here, model)
             put(string.format("%s of %s", KIND_NAMES[rem.kind] or "Remains", who), {
                 kind = rem.kind, x = x, y = y, z = z, radius = reach * 0.002, strength = strength, year = rem.year,
                 faction = who, holds = { credits = credits, log = log },
+                site = { age = age, amount = rem.amount, sides = { sideOf(model, rem.faction), sideOf(model, rem.other) } },
             })
         end
     end
@@ -162,6 +182,7 @@ function SignalSystem:place(seed, here, model)
             put("Cradle of " .. who, {
                 kind = "cradle", x = x, y = y, z = z, radius = reach * 0.002, strength = 0.8, faction = who,
                 holds = { credits = 400, log = string.format("Where %s first rose.", who) },
+                site = { age = math.max(0, year - (f.founded or year)), sides = { sideOf(model, f.id) } },
             })
         end
     end
@@ -246,6 +267,7 @@ function SignalSystem:examine(entity)
     local signal = Registry:hasEntity(entity) and entity:get(Discovery.Signal)
     if not signal or signal.examined then return end
     signal.examined = true
+    Atlas:noteExamined(Atlas.here, signal.place)
     local holds = signal.holds or {}
     if (holds.credits or 0) > 0 then
         local AccountManager = require("Modules.Economy.Managers.AccountManager")

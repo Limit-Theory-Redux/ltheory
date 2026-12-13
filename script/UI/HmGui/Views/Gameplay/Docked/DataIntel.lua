@@ -2,24 +2,23 @@
 -- market's owner, distance from the player's ship, threat and how many items it trades (the nearest
 -- first, hostile owners marked), and the danger hotspots (where ships were attacked), the most
 -- dangerous first, with whom they hurt and how far they are. Data: `PlayerIntel:stations` and
--- `:hotspots`, read again every `REFRESH_FRAMES` draws (doc/script/player.md).
+-- `:hotspots`, through the docked screens' cache (`DockedCache`; doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlayerIntel = require("Modules.Player.Managers.PlayerIntel")
+local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 
 local C = Style.Color
 local F = Style.Font
 
 local DataIntel = {}
 
-local REFRESH_FRAMES = 30
 local STATION_COLUMNS = { { "Station", nil }, { "Owner", 260 }, { "Distance", 130, AlignHorizontal.Right },
     { "Threat", 100, AlignHorizontal.Right }, { "Items", 80, AlignHorizontal.Right } }
 local SPOT_COLUMNS = { { "Hotspot", 110 }, { "Hurt", nil }, { "Danger", 90, AlignHorizontal.Right },
     { "Attacks", 90, AlignHorizontal.Right }, { "Distance", 130, AlignHorizontal.Right } }
 
-local cache = { stations = {}, spots = {}, left = 0 }
 
 ---Game units as real distance: "850 km", "12,300 km".
 ---@param units number
@@ -39,11 +38,11 @@ local function threatColor(threat)
     return C.Ink2
 end
 
-local function drawStations()
+local function drawStations(stations)
     Style.beginPanel(nil, nil)
-    Style.panelHead("Stations", string.format("%d markets, the nearest first", #cache.stations))
+    Style.panelHead("Stations", string.format("%d markets, the nearest first", #stations))
     Style.columnHeads(STATION_COLUMNS)
-    for _, s in ipairs(cache.stations) do
+    for _, s in ipairs(stations) do
         Gui:beginHorizontalContainer()
         Gui:setFixedHeight(38)
         Gui:setPadding(16, 0)
@@ -61,17 +60,17 @@ local function drawStations()
     Style.endPanel()
 end
 
-local function drawHotspots()
+local function drawHotspots(spots)
     Style.beginPanel(720, nil)
-    Style.panelHead("Danger hotspots", string.format("%d", #cache.spots))
-    if #cache.spots == 0 then
+    Style.panelHead("Danger hotspots", string.format("%d", #spots))
+    if #spots == 0 then
         Gui:beginVerticalContainer()
         Gui:setPadding(20, 18)
         Style.wrapped("No attacks reported: the system is quiet.", 14, C.Ink2, F.Regular, 640)
         Gui:endContainer()
     else
         Style.columnHeads(SPOT_COLUMNS)
-        for _, spot in ipairs(cache.spots) do
+        for _, spot in ipairs(spots) do
             Gui:beginHorizontalContainer()
             Gui:setFixedHeight(38)
             Gui:setPadding(16, 0)
@@ -98,10 +97,8 @@ end
 ---Draws the Data & intel screen into the content area.
 ---@param ctx DockedContext
 function DataIntel.draw(ctx)
-    cache.left = cache.left - 1
-    if cache.left <= 0 then
-        cache.stations, cache.spots, cache.left = PlayerIntel:stations(), PlayerIntel:hotspots(), REFRESH_FRAMES
-    end
+    local stations = Cache.get("intel.stations", PlayerIntel.stations, PlayerIntel)
+    local spots = Cache.get("intel.hotspots", PlayerIntel.hotspots, PlayerIntel)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)
@@ -109,8 +106,8 @@ function DataIntel.draw(ctx)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)
-    drawStations()
-    drawHotspots()
+    drawStations(stations)
+    drawHotspots(spots)
     Gui:endContainer()
     Gui:endContainer()
 end

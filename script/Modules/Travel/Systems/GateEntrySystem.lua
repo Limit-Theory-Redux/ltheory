@@ -114,7 +114,7 @@ function GateEntrySystem:enter(toward)
     if why then return self:tellClosed(toward, why) end
     -- The jump flies the ship from here: an autopilot that flew it through lets go.
     AutoPilotSystem:disengage(self.game.playerShip)
-    local ok, err = self.game:switchSystem(toward)
+    local ok, err = self.game:switchSystem(toward, true)
     if not ok then tell("Can't jump to %s: %s", self:systemName(toward), tostring(err)) end
 end
 

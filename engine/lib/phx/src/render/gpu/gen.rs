@@ -12,7 +12,7 @@
 //!
 //! followed by its own parameters, which `GenDesc:params` fills from the
 //! `shader:blockType('Params')` cdata (the face members stay zero there). Its
-//! samplers are pass inputs (group 3, up to four, `GenDesc:input`).
+//! samplers are pass inputs (group 3, up to six, `GenDesc:input`).
 
 use std::sync::Arc;
 
@@ -66,7 +66,7 @@ impl GenDesc {
         self.params = bytes.to_vec();
     }
 
-    /// Sampler input `slot` (0..3, group 3).
+    /// Sampler input `slot` (0..5, group 3).
     pub fn input(&mut self, slot: i32, view: &TexView, sampler: u32) {
         assert!(
             (0..MAX_INPUTS as i32).contains(&slot),

@@ -88,10 +88,35 @@ function CinematicDirector:start(attract)
 
     self.film:take()
     self.active = true
+    self.startedAt = Engine:getTime()
     self.shot = nil
     self.scanTimer = 0
     self:applyLook()
     Log.Info("CinematicDirector: on%s", self.attract and " (attract)" or "")
+end
+
+-- Seconds the keys' hint shows in full after filming starts, then fades over `HINT_FADE`.
+local HINT_SECONDS, HINT_FADE = 4, 1.5
+
+--- The keys that leave it and cut, in the lower letterbox bar for a few seconds after filming starts:
+--- the camera takes over the screen, and nothing else says how to get back. Not behind the menu.
+---@param w number
+---@param h number
+function CinematicDirector:drawHint(w, h)
+    if not self.active or self.attract or not self.startedAt then return end
+    local age = Engine:getTime() - self.startedAt
+    local alpha = 1 - math.max(0, math.min(1, (age - HINT_SECONDS) / HINT_FADE))
+    if alpha <= 0 then return end
+    local MapStyle = require("Modules.Map.MapStyle")
+    local ControlsHelp = require("Input.ControlsHelp")
+    local PhotoActions = require("Input.ActionBindings.PhotoActions")
+    local ratio = Config.render.cinematic.look.letterbox or 0
+    local bar = ratio > 0 and math.max(0, (h - w / ratio) * 0.5) or 0
+    local lineH = 22 * MapStyle.scale
+    local y = bar >= lineH and h - bar * 0.5 - lineH * 0.5 or h - lineH * 2
+    local text = string.format("CINEMATIC CAMERA     %s / Esc  back to flight     %s  next shot",
+        ControlsHelp.keysOf(PhotoActions.Cinematic), ControlsHelp.keysOf(PhotoActions.NextShot))
+    MapStyle.text(text, 13, 0, y, w, lineH, MapStyle.Color.Ink2, alpha, MapStyle.Font.Medium, 0.5)
 end
 
 --- Stops filming: back to the camera that was active.

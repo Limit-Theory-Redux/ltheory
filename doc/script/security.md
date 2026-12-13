@@ -54,10 +54,12 @@ A faction protects its assets with a fleet of its own, sized by what it can pay:
 - **Patrol fleet**: ships flying the lanes and fields its traffic uses most, sweeping hotspots.
 - The faction buys fighters for the fleet while the budget allows, and stops replacing losses when
   it no longer does. Hired security jobs fill the gaps the fleet leaves.
+- **Battle group**: a budget that pays for one keeps a capital ship with its escorts and fighters
+  at the best earning station, as one wing ([projects](projects.md#battle-groups)).
 
 ## Steps
 
-1. Hotspots in `ThreatSystem` (incidents, danger, decay, attackers; `getHotspots`, `dangerAt`), listed
+1. Hotspots in `ThreatSystem` (incidents, danger, decay, attackers; `getHotspots`, `dangerAlong`), listed
    in the economy sim's summary. Done.
 2. Defense and Sweep jobs on the board (`getSweeps`), planned (`JobPlanner.Kind.Sweep`, the hotspot a
    place among the rocks) and flown as a patrol round the hotspot or the attacker's last sighting,

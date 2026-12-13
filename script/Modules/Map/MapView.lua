@@ -4,6 +4,8 @@ local SpatialComponents = require("Modules.Spatial.Components")
 local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
+local PlanetTypes = require("Config.UI.PlanetTypes")
+local StarTypes = require("Config.UI.StarTypes")
 local ConstructsComponents = require("Modules.Constructs.Components")
 local TravelComponents = require("Modules.Travel.Components")
 local GateManager = require("Modules.Travel.Managers.GateManager")
@@ -17,12 +19,18 @@ local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryThings = require("Modules.Discovery.Managers.DiscoveryThings")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
+local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
+local CommandModes = require("Modules.Map.Command")
+local GameMenu = require("Modules.Map.GameMenu")
 local MapStyle = require("Modules.Map.MapStyle")
 local MapOverlay = require("Modules.Map.MapOverlay")
 local CameraEntity = require("Modules.Cameras.Entities").Camera
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local Economy = require("Modules.Economy.Components")
+local Items = require("Shared.Registries.Items")
+local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 
 -- The in-game map (doc/script/map.md): the star system the player is in and the galaxy round it as
 -- one instrument, one camera from a moon's orbit out to the whole galaxy, recoloured by map modes.
@@ -47,10 +55,21 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 
 
 -- Smallest size of each kind, pixels.
-local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2 }
+local MIN_PX = { star = 7, planet = 4.5, moon = 2.6, station = 3.6, ship = 3.2, player = 5, gate = 4.2, field = 9 }
 local NATURAL = {
     star = { 1.0, 0.86, 0.62 }, planet = { 0.42, 0.66, 1.0 }, moon = { 0.66, 0.7, 0.78 },
     station = { 1.0, 0.64, 0.28 }, ship = { 0.45, 0.82, 1.0 }, player = { 0.4, 1.0, 0.62 },
+    field = { 0.86, 0.72, 0.5 },
+}
+-- The player's own ships and stations (`PlayerAssets`), whatever their faction's colour.
+local OWN = { 0.31, 0.84, 0.72 }
+
+-- What the layer toggles show or hide in the system: ore fields and belts, the player's own ships and
+-- stations, and everyone else's ships.
+local LAYERS = {
+    { key = "asteroids", name = "Asteroids" },
+    { key = "own", name = "Your assets" },
+    { key = "traffic", name = "Other ships" },
 }
 
 -- The views: how strong the hologram's backdrop, grid, bodies and orbits are over the rendered scene.
@@ -75,23 +94,21 @@ local function smoothstep(a, b, x)
     return t * t * (3 - 2 * t)
 end
 
----A star's colour from its surface temperature (a rough black body), or nil.
+---A star's colour: its type's (a black hole's), else its black body's at its surface temperature
+---(`Config/UI/StarTypes`), or nil.
 local function starColor(entity)
     local t = entity:get(CelestialComponents.Temperature)
-    local k = t and t:getTemperature()
-    if not k or k <= 0 then return nil end
-    local x = Math.Clamp((k - 3000) / 9000, 0, 1)
-    return { 1.0, 0.62 + 0.33 * x, 0.38 + 0.62 * x }
+    local typeCmp = entity:get(CoreComponents.Type)
+    return StarTypes.colorOf(typeCmp and typeCmp:getSubtype(), t and t:getTemperature())
 end
 
-local function planetColor(entity)
-    local gen = entity:get(CelestialComponents.Gen.Planet)
-    local c1, c2 = gen and gen.color1, gen and gen.color2
-    if not c1 or not c2 then return nil end
-    local r, g, b = (c1.x + c2.x) * 0.5, (c1.y + c2.y) * 0.5, (c1.z + c2.z) * 0.5
-    local m = math.max(r, g, b, 0.05)
-    -- Bright enough to read as light.
-    return { 0.35 + 0.65 * r / m, 0.35 + 0.65 * g / m, 0.35 + 0.65 * b / m }
+---A planet's or a moon's colour by its type (`Config/UI/PlanetTypes`), or nil.
+local function planetColor(entity, moon)
+    local t = entity:get(CoreComponents.Type)
+    local kind = t and t:getSubtype()
+    if not kind then return nil end
+    local c = (moon and PlanetTypes.moonOf(kind) or PlanetTypes.of(kind)).color
+    return { c[1], c[2], c[3] }
 end
 
 ---What the map flies the player's ship with (the game's autopilot and travel drive).
@@ -116,13 +133,23 @@ local MapView = Class("MapView", function(self, options)
     self.camera = MapCamera()
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
+    -- The sets of modes the game menu's map tabs show (`GameMenu` tab `modes`): the Map's world
+    -- knowledge and Command's own assets, each keeping the mode it showed last.
+    self.modeSets = { map = { modes = Modes, mode = self.mode }, command = { modes = CommandModes, mode = 1 } }
+    self.modeSet = "map"
     -- Its text and controls: labels, panels, the mode bar, the legend.
     self.overlay = MapOverlay(self)
     self.view = 1
     -- The legend's filter (a key of the mode's) and the search's text.
     self.filter = { key = nil, query = "", searching = false }
-    -- 3D (1) or flat (0): heights above the plane, eased between.
+    -- The system's layers (`LAYERS`), each shown or hidden.
+    self.layers = { asteroids = true, own = true, traffic = true }
+    -- The camera ("2d", "3d" or "tactical", `MapTactical`); 3D (1) or flat (0): heights above the
+    -- plane, eased between.
+    self.cameraMode = "3d"
     self.flat, self.heightScale = false, 1
+    -- Command's active plane: its height above the system's plane, game units.
+    self.plane = 0
     self.isOpen = false
     self.time = 0
     self.entries = {}
@@ -150,6 +177,9 @@ end
 
 ---Opens the map on the player's system, framing it.
 function MapView:open()
+    -- What the modes cached of the system's ships (their weapons' reach, their heat) is made again.
+    require("Modules.Map.Modes.SystemMarks").reset()
+    require("Modules.Map.Command.CommandMarks").reset()
     self.isOpen = true
     self.labelsDirty = true
     self:renderer()
@@ -189,9 +219,57 @@ function MapView:destroy()
     self.cameraEntity = nil
 end
 
----Sets the view (1 hologram, 2 overlay, 3 rendered).
+-- How long the sweep takes between the Map and Command, and between Command's modes.
+local SWEEP_SECONDS, MODE_SWEEP_SECONDS = 0.7, 0.25
+
+-- The views each set of modes offers: Command is a hologram over the scene at most, never the scene.
+local SET_VIEWS = { map = { 1, 2, 3 }, command = { 1, 2 } }
+
+---The views (indices into `VIEWS`) the shown set of modes offers.
+---@return integer[]
+function MapView:views()
+    return SET_VIEWS[self.modeSet] or SET_VIEWS.map
+end
+
+---Sets the view (1 hologram, 2 overlay, 3 rendered), when the shown set of modes offers it.
 function MapView:setView(index)
-    self.view = Math.Clamp(index, 1, #VIEWS)
+    for _, i in ipairs(self:views()) do
+        if i == index then self.view = index end
+    end
+end
+
+---The next view the shown set of modes offers, round.
+function MapView:nextView()
+    local views = self:views()
+    for k, i in ipairs(views) do
+        if i == self.view then return self:setView(views[k % #views + 1]) end
+    end
+    self:setView(views[1])
+end
+
+---Shows the set of modes `name` ("map" or "command"), at the mode it showed last; a filter is its
+---legend's and goes. Command opens on the hologram and its assets list; leaving it gives back the view
+---and the list as they were.
+---@param name string
+function MapView:useModeSet(name)
+    if name == self.modeSet or not self.modeSets[name] then return end
+    self.modeSets[self.modeSet].mode = self.mode
+    local set = self.modeSets[name]
+    self.modeSet, self.modes, self.mode = name, set.modes, set.mode
+    self.filter.key = nil
+    self:startSweep(SWEEP_SECONDS, true)
+    if name == "command" then
+        self.viewOutside, self.assetsOutside = self.view, self.overlay.assetsOpen
+        local allowed = false
+        for _, i in ipairs(self:views()) do allowed = allowed or i == self.view end
+        if not allowed then self.view = 1 end
+        self.overlay.assetsOpen = true
+    else
+        if self.viewOutside then self.view = self.viewOutside end
+        if self.assetsOutside ~= nil then self.overlay.assetsOpen = self.assetsOutside end
+        self.viewOutside, self.assetsOutside = nil, nil
+    end
+    if self.data.count > 0 then self.stylesDirty = "fade" end
 end
 
 ---How much of the rendered scene shows under the map now (0: none, the hologram alone).
@@ -276,6 +354,7 @@ function MapView:scanBodies()
     local stars, planets = 0, 0
     local playerFaction = self.playerShip and FactionManager:factionOf(self.playerShip)
     local historyColor, historyId = self:historyFactionColors()
+    local layers = self.layers
 
     local function add(e)
         if not e then return end
@@ -294,11 +373,15 @@ function MapView:scanBodies()
     end
     for entity in Registry:view(CelestialComponents.Moon) do
         local e = add(entryOf(entity, "moon", "Moon"))
-        if e then e.color = NATURAL.moon end
+        if e then e.color = planetColor(entity, true) or NATURAL.moon end
     end
     for entity in Registry:view(ConstructsComponents.SpaceStation) do
-        local e = add(entryOf(entity, "station", nameOf(entity) or "Station"))
-        if e then e.color = NATURAL.station end
+        local own = PlayerAssets:owns(entity)
+        local e = (layers.own or not own) and add(entryOf(entity, "station", nameOf(entity) or "Station"))
+        if e then
+            e.color = own and OWN or NATURAL.station
+            e.own = own or nil
+        end
     end
     -- The gates, charted with the system: where each leads, and its state.
     local gateByToward = {}
@@ -317,8 +400,30 @@ function MapView:scanBodies()
         local rb = entity:get(PhysicsComponents.RigidBody)
         if rb and rb:getRigidBody() then
             local kind = same(entity, self.playerShip) and "player" or "ship"
-            local e = add(entryOf(entity, kind, kind == "player" and "You" or (nameOf(entity) or "Ship")))
-            if e then e.color = NATURAL[kind] end
+            local own = kind == "ship" and PlayerAssets:owns(entity)
+            local show = kind == "player" or (own and layers.own) or (not own and layers.traffic)
+            local e = show and add(entryOf(entity, kind, kind == "player" and "You" or (nameOf(entity) or "Ship")))
+            if e then
+                e.color = own and OWN or NATURAL[kind]
+                e.own = own or nil
+            end
+        end
+    end
+    -- The ore fields (`SpawnerSystem.fields`): a mark at the middle of each, its extent a dashed ring,
+    -- and what its rocks hold.
+    if layers.asteroids then
+        local spawner = require("Modules.Spawning.Systems.SpawnerSystem")
+        for index, spec in ipairs(spawner.fields or {}) do
+            local c = spec.centre
+            local def = Items:getDefinition(spec.item)
+            -- "IronOre" reads "Iron Ore".
+            local name = def and def.name and def.name:gsub("(%l)(%u)", "%1 %2") or "Ore"
+            local e = add({
+                kind = "field", fieldIndex = index, pos = Position(c[1], c[2], c[3]), radius = spec.halfExtent or 1,
+                label = name .. " field", itemName = name, color = NATURAL.field,
+                entity = { id = -index }, rocks = 0, ore = 0, oreMax = 0,
+            })
+            e.reach2 = (e.radius * 1.6) ^ 2
         end
     end
 
@@ -346,6 +451,31 @@ function MapView:scanBodies()
         st.markLabel = count > 0 and string.format("%s · %d ship%s", st.label, count, count == 1 and "" or "s") or nil
     end
 
+    -- What each ore field's rocks hold now: the rocks near its middle.
+    local fields = {}
+    for _, e in ipairs(entries) do
+        if e.kind == "field" then fields[#fields + 1] = e end
+    end
+    if #fields > 0 then
+        for _, rock in ipairs(require("Modules.Spawning.Systems.SpawnerSystem").rocks or {}) do
+            local quantity = Registry:hasEntity(rock) and rock:get(Economy.Quantity)
+            local transform = quantity and rock:get(PhysicsComponents.Transform)
+            if transform then
+                local p = transform:getPos()
+                for _, f in ipairs(fields) do
+                    local q = f.pos
+                    if (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 + (p.z - q.z) ^ 2 <= f.reach2 then
+                        local yield = rock:get(Economy.Yield)
+                        f.rocks = f.rocks + 1
+                        f.ore = f.ore + quantity:getQuantity()
+                        f.oreMax = f.oreMax + (yield and yield:getMaxQuantity() or quantity:getQuantity())
+                        break
+                    end
+                end
+            end
+        end
+    end
+
     -- Factions and stances of stations and ships.
     for _, e in ipairs(entries) do
         if e.kind == "station" or e.kind == "ship" or e.kind == "player" then
@@ -363,7 +493,7 @@ function MapView:scanBodies()
                 end
                 e.factionName = name
             end
-            if e.kind == "player" or (playerFaction and faction and faction.id == playerFaction.id) then
+            if e.kind == "player" or e.own or (playerFaction and faction and faction.id == playerFaction.id) then
                 e.stance = "own"
             elseif FactionManager:isHostile(playerFaction, faction) then
                 e.stance = "hostile"
@@ -394,7 +524,7 @@ function MapView:scanBodies()
             end
         end
     end
-    for _, marker in ipairs({ CelestialComponents.AsteroidBelt, CelestialComponents.AsteroidRing }) do
+    for _, marker in ipairs(layers.asteroids and { CelestialComponents.AsteroidBelt, CelestialComponents.AsteroidRing } or {}) do
         for entity in Registry:view(marker) do
             local beltData = entity:get(CelestialComponents.AsteroidBeltData)
             local parent = entity:get(CoreComponents.Parent)
@@ -413,6 +543,17 @@ function MapView:scanBodies()
     local origin = nil
     for _, e in ipairs(entries) do
         if e.kind == "star" then origin = e; break end
+    end
+    -- An ore field's extent: a dashed ring round its middle, on the system's plane (round the star).
+    local star0 = origin and posOf(origin) or Position(0, 0, 0)
+    for _, e in ipairs(entries) do
+        if e.kind == "field" then
+            local p = e.pos
+            orbits[#orbits + 1] = {
+                kind = "field", parent = nil, radius = e.radius, body = e,
+                centre = { p.x - star0.x, p.y - star0.y, p.z - star0.z }, u = { 1, 0, 0 }, v = { 0, 0, 1 },
+            }
+        end
     end
     self.originEntry = origin
     -- How far the system reaches from its star: its farthest body (not ships, which roam, nor the
@@ -440,6 +581,8 @@ function MapView:scanBodies()
     Log.Debug("MapView: %d bodies (%d stations, %d ships, player %s), %d orbits, reach %.4g, system radius %.4g ly",
         #entries, counts.station or 0, counts.ship or 0, counts.player and "yes" or "no", #orbits, reach, self.sysRadius)
     self.entries, self.orbits = entries, orbits
+    -- Counts the scans: what is made from the entries (the system's legend) is made again.
+    self.scanStamp = (self.scanStamp or 0) + 1
     ---@type table<integer, table> The system's gates' entries, by the galaxy system each leads to
     self.gateByToward = gateByToward
     self.labelsDirty = true
@@ -472,10 +615,20 @@ function MapView:knownOnly(entries, orbits, reach)
     local kept, keep = {}, {}
     for _, e in ipairs(entries) do
         local ok
-        if e.kind == "ship" then
+        if e.kind == "ship" and e.own then
+            -- The player's own ships report in wherever they are.
+            ok = true
+        elseif e.kind == "ship" then
             local p = posOf(e)
             ok = here ~= nil and (p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2 <= contact * contact
-        elseif e.kind == "player" or e.kind == "gate" then
+        elseif e.kind == "field" then
+            local level = Knowledge:levelOf("field", e.fieldIndex)
+            ok = level >= DiscoveryDefs.Level.Located
+            e.knownLevel = level
+            if ok and level < DiscoveryDefs.Level.Surveyed then
+                e.label, e.itemName = DiscoveryThings.kindName("field"), nil
+            end
+        elseif e.kind == "player" or e.kind == "gate" or e.own then
             -- The gates are charted: every traveller knows where they are.
             ok = true
         else
@@ -540,18 +693,6 @@ end
 
 ---Flattens the map into 2D (seen from above) or raises it back into 3D.
 ---@param flat boolean
-function MapView:setFlat(flat)
-    if flat == self.flat then return end
-    self.flat = flat
-    local cam = self.camera
-    if flat then
-        self.pitch3d = cam.pitchTarget
-        cam.pitchTarget = 1.45
-    else
-        cam.pitchTarget = self.pitch3d or 0.75
-    end
-end
-
 ---Which systems the filter and the search keep in front, by id, or nil when nothing is filtered.
 ---@return table<integer, boolean>|nil
 function MapView:matchSystems()
@@ -596,13 +737,51 @@ function MapView:setFilter(key)
     self.stylesDirty = self.stylesDirty or "fade"
 end
 
----Switches to mode `index`, fading from the last.
+---Starts the sweep (`map_params.glsl`): a front out from the screen's centre that re-lays the
+---hologram in the shown set's palette, the chrome sliding in and the labels typing on behind it.
+---@param seconds number
+---@param chrome boolean|nil The panels slide in and the labels type on too (a switch of the set)
+function MapView:startSweep(seconds, chrome)
+    self.sweep = { at = self.time or 0, seconds = seconds, chrome = chrome or false }
+end
+
+---How far the chrome has come in behind the sweep, 0 to 1 (1: in place, also at rest): it starts once
+---the front is a quarter out.
+---@return number
+function MapView:chromeIn()
+    local s = self.sweep
+    if not (s and s.chrome) then return 1 end
+    return smoothstep(0.2, 1, self:sweepProgress())
+end
+
+---How far the sweep has run, 0 to 1 (1: at rest).
+---@return number
+function MapView:sweepProgress()
+    local s = self.sweep
+    if not s then return 1 end
+    local t = ((self.time or 0) - s.at) / s.seconds
+    if t >= 1 then
+        self.sweep = nil
+        return 1
+    end
+    return math.max(0, t)
+end
+
+---Switches to mode `index`, fading from the last (in Command, with a short sweep).
 function MapView:setMode(index)
     if index < 1 or index > #self.modes or index == self.mode then return end
     self.mode = index
+    if self.modeSet == "command" then self:startSweep(MODE_SWEEP_SECONDS) end
     -- A filter belongs to its mode's legend.
     self.filter.key = nil
     if self.data.count > 0 then self.stylesDirty = "fade" end
+end
+
+---Shows or hides a layer of the system (`LAYERS`), at once.
+---@param key string
+function MapView:toggleLayer(key)
+    self.layers[key] = not self.layers[key]
+    self:scanBodies()
 end
 
 -- Selection -----------------------------------------------------------------------------------
@@ -624,7 +803,7 @@ end
 ---@return Entity|nil
 function MapView:selectedEntity()
     local s = self.selected
-    if s and s.entry and s.entry.mark then return nil end
+    if s and s.entry and (s.entry.mark or s.entry.kind == "field") then return nil end
     return s and s.entry and s.entry.entity or nil
 end
 
@@ -635,14 +814,27 @@ function MapView:gateToward(id)
     return self.gateByToward and self.gateByToward[id] or nil
 end
 
+---The route of jumps to the selected galaxy system through systems the player knows
+---(`GalaxyRoute.plan`), the player's system first, or nil.
+---@return integer[]|nil
+function MapView:selectedRoute()
+    local s = self.selected
+    if not (s and s.system and self.here and self.data.graph) or s.system == self.here then return nil end
+    return GalaxyRoute.plan(self.data.graph, self.here, s.system)
+end
+
 ---What the autopilot flies to for the selection: the selected body or ship, or for a galaxy system
----the gate of the player's system that leads there.
+---the gate of the player's system that leads there, or toward it on the route through known systems.
 ---@return Entity|nil
 function MapView:pilotTarget()
     local entity = self:selectedEntity()
     if entity then return entity end
     local s = self.selected
     local gate = s and s.system and self:gateToward(s.system)
+    if not gate and s and s.system then
+        local route = self:selectedRoute()
+        gate = route and self:gateToward(route[2])
+    end
     return gate and gate.entity or nil
 end
 
@@ -652,6 +844,7 @@ end
 ---@return Position|nil
 function MapView:pilotPoint()
     local s = self.selected
+    if s and s.entry and s.entry.kind == "field" then return s.entry.pos end
     local mark = s and s.entry and s.entry.mark
     mark = mark and DiscoveryRenderSystem.markOf(mark.thing)
     return mark and mark.pos or nil
@@ -697,6 +890,12 @@ function MapView:runPilotAction()
     if action == "engage" and point then
         self.pilot.engagePoint(point)
     elseif action == "engage" then
+        -- A system beyond the next: the journey, gate after gate.
+        local route = self:selectedRoute()
+        if route and #route > 2 then
+            GalaxyRoute:begin(route)
+            return
+        end
         self.pilot.engage(self:pilotTarget())
     elseif action == "cancel" then
         self.pilot.cancel()
@@ -826,6 +1025,8 @@ end
 function MapView:prepare(dt)
     if not self.isOpen then return end
     self.time = self.time + dt
+    -- The game menu's tab picks the set of modes: the Map's or Command's.
+    self:useModeSet(GameMenu.modeSet())
     local r = self:renderer()
     self.rescanIn = (self.rescanIn or 0) - dt
     -- What the player knows changed: the system's bodies and the galaxy's styles again.
@@ -858,6 +1059,7 @@ function MapView:prepare(dt)
     local w, h = Window:width(), Window:height()
     -- The game's field of view, so the hologram lies on the rendered scene.
     self.camera.fovY = math.rad(CameraManager:getFov())
+    self:updateTactical(dt)
     self.camera:update(dt, w, h)
     self.sysAlpha = self:systemAlpha()
     self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = 0, 0, 0, 0
@@ -987,6 +1189,18 @@ function MapView:draw(w, h)
     local frame = self.frame or {}
     self.frame = frame
     frame.view, frame.proj, frame.w, frame.h, frame.time = cam.view, cam.proj, w, h, self.time
+    -- The sweep between the Map and Command: its front eases out past the screen's corners.
+    local sweep = self:sweepProgress()
+    frame.palette = self.modeSet == "command" and 1 or 0
+    if sweep < 1 then
+        local eased = 1 - (1 - sweep) ^ 3
+        local reach = 0.5 * math.sqrt(w * w + h * h) * 1.08
+        frame.sweepRadius = eased * reach
+        frame.sweepWidth = h * 0.04
+        frame.sweepStrength = 1 - smoothstep(0.75, 1, sweep)
+    else
+        frame.sweepRadius, frame.sweepWidth, frame.sweepStrength = nil, nil, 0
+    end
     frame.focusDist = cam.dist
     frame.planeY = d.planeY or 0
     frame.hazeRadius = (d.medianLink or 1) * 0.95
@@ -1034,6 +1248,7 @@ end
 
 -- What the overlay (`MapOverlay`) reads of the map's own.
 MapView.VIEWS = VIEWS
+MapView.LAYERS = LAYERS
 MapView.MIN_PX = MIN_PX
 MapView.same = same
 MapView.sameTarget = sameTarget
@@ -1042,5 +1257,6 @@ MapView.smoothstep = smoothstep
 
 require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
+require("Modules.Map.MapTactical")(MapView)
 
 return MapView

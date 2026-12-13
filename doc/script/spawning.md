@@ -29,9 +29,9 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   New Game **Economy** setting (`Config.gen.economyDensities`: Off, Light, Normal, Busy).
 - Direct calls for scenarios, testbeds and debugging: `spawnFaction`, `spawnStation`,
   `spawnOreField`, `spawnAgent({ kind, position, owner })`, `spawnAgentsAround`.
-- A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser) or a
+- A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser), a
   fighter (turrets, built through `ArmedShipBuilder` and run by the scene's weapons when it has
-  them). It becomes an agent after the next physics step; its AI chooses its jobs by its equipment.
+  them), a frigate or a battleship (a large hull in its builder's frigate style, `style`). It becomes an agent after the next physics step; its AI chooses its jobs by its equipment.
 - **Fleets.** Every `fleetIntervalS` each faction buys the kind of ship the most valuable unfilled work
   on the job board calls for (trade: a hauler, mining: a miner, security: a fighter), when that work
   is worth `fleetDemand`, it has fewer than `maxFleetPerKind`, and its leader can pay `shipCost`.

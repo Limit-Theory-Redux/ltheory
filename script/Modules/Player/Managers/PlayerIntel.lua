@@ -1,11 +1,11 @@
 local Registry = require("Core.ECS.Registry")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Factions = require("Modules.Factions.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md
 
@@ -51,8 +51,7 @@ local PlayerIntel = Class("PlayerIntel", function(self) end)
 ---@param entity Entity|nil
 ---@return string
 local function nameOf(entity)
-    local name = entity and entity:get(NameComponent)
-    return name and name:getName() or "?"
+    return EntityName.of(entity, "?")
 end
 
 ---@param entity Entity

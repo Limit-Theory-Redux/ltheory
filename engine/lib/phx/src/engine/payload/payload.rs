@@ -1,4 +1,4 @@
-use super::{PayloadTable, PayloadType};
+use super::{PayloadArray, PayloadTable, PayloadType};
 
 /// Payload value.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,6 +33,8 @@ pub enum Payload {
     StringArray(Vec<String>),
 
     Table(Box<PayloadTable>),
+    /// List of payloads of any types: tables, arrays or a mix of values.
+    Array(Box<PayloadArray>),
 }
 
 /// Payload value.
@@ -352,6 +354,7 @@ impl Payload {
             Self::F32Array(v) => v.len(),
             Self::F64Array(v) => v.len(),
             Self::StringArray(v) => v.len(),
+            Self::Array(v) => v.len(),
             _ => 0,
         }
     }
@@ -363,6 +366,17 @@ impl Payload {
     pub fn get_table(&self) -> &PayloadTable {
         let Self::Table(value) = self else {
             self.type_panic("Table");
+        };
+        value.as_ref()
+    }
+
+    pub fn from_array(value: PayloadArray) -> Self {
+        Self::Array(Box::new(value))
+    }
+
+    pub fn get_array(&self) -> &PayloadArray {
+        let Self::Array(value) = self else {
+            self.type_panic("Array");
         };
         value.as_ref()
     }
@@ -395,6 +409,7 @@ impl Payload {
             Self::F64Array(_) => PayloadType::F64Array,
             Self::StringArray(_) => PayloadType::StringArray,
             Self::Table(_) => PayloadType::Table,
+            Self::Array(_) => PayloadType::Array,
         }
     }
 }

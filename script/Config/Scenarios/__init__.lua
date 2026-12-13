@@ -69,11 +69,11 @@
 ---@field teardown fun(game: table)|nil
 
 local ids = {
+    "Galaxy",
     "SinglePlanetWithBelt",
     "StandardSolarSystem",
     "BinaryStarSystem",
     "TrinaryStarSystem",
-    "Galaxy",
     "Economy",
     "WeaponTestbed",
     "ExplosionShowcase",
@@ -96,9 +96,6 @@ for i, id in ipairs(ids) do
     Scenarios[i] = scenario
 end
 
----The scenario New Game starts with, and the menu background's star system.
-Scenarios.default = Scenarios[1]
-
 ---The scenario with this id (its file name), or nil.
 ---@param id string|nil
 ---@return Scenario|nil
@@ -107,6 +104,23 @@ function Scenarios.find(id)
         if scenario.id == id then
             return scenario
         end
+    end
+    return nil
+end
+
+---The plain single-system scenario: the menu background's star system, the base the testbeds
+---build on, and what a save without a known scenario loads into.
+Scenarios.default = Scenarios.find("SinglePlanetWithBelt")
+
+---The scenario New Game selects first, and LTR_AUTOSTART's when it names none.
+Scenarios.newGame = Scenarios.find("Galaxy")
+
+---The index of `scenario` in this list, or nil.
+---@param scenario Scenario
+---@return integer|nil
+function Scenarios.indexOf(scenario)
+    for i, s in ipairs(Scenarios) do
+        if s == scenario then return i end
     end
     return nil
 end

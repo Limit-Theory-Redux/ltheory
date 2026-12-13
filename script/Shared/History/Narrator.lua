@@ -107,6 +107,31 @@ local TEMPLATES = {
             factionName(m, e.actors[1]), figureName(m, e.figures[2]))
     end,
     plague = function(m, e) return string.format("plague strikes %s", systemName(m, e.place)) end,
+    -- Written by the live game (`Modules/Strategy`).
+    battle = function(m, e)
+        local lost = math.floor((e.magnitude or 0) + 0.5)
+        if e.actors[2] then
+            return string.format("%s and %s fight at %s; %d ships are lost", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), systemName(m, e.place), lost)
+        end
+        return string.format("%s loses %d ships at %s", factionName(m, e.actors[1]), lost, systemName(m, e.place))
+    end,
+    stationLost = function(m, e)
+        if e.actors[2] then
+            return string.format("%s destroys a station of %s at %s", factionName(m, e.actors[2]), factionName(m, e.actors[1]),
+                systemName(m, e.place))
+        end
+        return string.format("a station of %s is destroyed at %s", factionName(m, e.actors[1]), systemName(m, e.place))
+    end,
+    deed = function(m, e)
+        local who = e.who or "a lone captain"
+        local n = math.floor((e.magnitude or 1) + 0.5)
+        if e.outcome == "station" then
+            return string.format("%s destroys a station of %s at %s", who, factionName(m, e.actors[1]), systemName(m, e.place))
+        end
+        return string.format("%s destroys %d %s of %s at %s", who, n, n == 1 and "ship" or "ships",
+            factionName(m, e.actors[1]), systemName(m, e.place))
+    end,
 }
 
 -- How a side tells the kinds it took part in: the teller is the first actor (`us`) or the second
@@ -140,9 +165,9 @@ local TOLD = {
 
 -- How each voice frames a line: plain annals, grand, terse.
 local VOICES = {
-    annals = function(year, text) return string.format("In the year %d, %s.", year, text) end,
-    grand = function(year, text) return string.format("Year %d. Let it be remembered: %s!", year, text) end,
-    terse = function(year, text) return string.format("%d: %s.", year, text) end,
+    annals = function(year, text) return string.format("In the year %d, %s.", math.floor(year), text) end,
+    grand = function(year, text) return string.format("Year %d. Let it be remembered: %s!", math.floor(year), text) end,
+    terse = function(year, text) return string.format("%d: %s.", math.floor(year), text) end,
 }
 
 local function capitalise(text) return text:sub(1, 1):upper() .. text:sub(2) end
@@ -167,7 +192,7 @@ function Narrator.line(model, event, teller)
     local faction = teller and model.factions[teller]
     local voice = faction and faction.culture and VOICES[faction.culture.voice]
     if voice then return voice(event.year, text) end
-    return string.format("Year %d: %s", event.year, capitalise(text))
+    return string.format("Year %d: %s", math.floor(event.year), capitalise(text))
 end
 
 return Narrator

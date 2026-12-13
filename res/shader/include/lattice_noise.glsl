@@ -10,6 +10,7 @@
    Usage: #include lattice_noise
      latticeValue(cell, salt)       0..1, one value per cell
      valueNoise3(base, q, salt)     0..1, smooth between the cells
+     smoothValueNoise3(base, q, salt)  0..1, smoother still (quintic: no grid shows)
 ----------------------------------------------------------------------------- */
 
 // One integer hash of the cell's combined key.
@@ -23,16 +24,27 @@ float latticeValue(ivec3 c, uint salt) {
     return float(x >> 8u) * (1.0 / 16777216.0);
 }
 
-float valueNoise3(ivec3 base, vec3 q, uint salt) {
-    vec3 fl = floor(q);
-    vec3 f = q - fl;
-    f = f * f * (3.0 - 2.0 * f);
-    ivec3 c = base + ivec3(fl);
+// The cell `c`'s eight corners blended by the weights `f` (0..1 along each axis).
+float latticeBlend(ivec3 c, vec3 f, uint salt) {
     float a = mix(latticeValue(c, salt),                   latticeValue(c + ivec3(1, 0, 0), salt), f.x);
     float b = mix(latticeValue(c + ivec3(0, 1, 0), salt),  latticeValue(c + ivec3(1, 1, 0), salt), f.x);
     float d = mix(latticeValue(c + ivec3(0, 0, 1), salt),  latticeValue(c + ivec3(1, 0, 1), salt), f.x);
     float e = mix(latticeValue(c + ivec3(0, 1, 1), salt),  latticeValue(c + ivec3(1, 1, 1), salt), f.x);
     return mix(mix(a, b, f.y), mix(d, e, f.y), f.z);
+}
+
+float valueNoise3(ivec3 base, vec3 q, uint salt) {
+    vec3 fl = floor(q);
+    vec3 f = q - fl;
+    return latticeBlend(base + ivec3(fl), f * f * (3.0 - 2.0 * f), salt);
+}
+
+// As valueNoise3, smoothed with the quintic: its slope and curve both continuous across the
+// cells, so no grid shows in soft media seen up close.
+float smoothValueNoise3(ivec3 base, vec3 q, uint salt) {
+    vec3 fl = floor(q);
+    vec3 f = q - fl;
+    return latticeBlend(base + ivec3(fl), f * f * f * (f * (f * 6.0 - 15.0) + 10.0), salt);
 }
 
 #endif

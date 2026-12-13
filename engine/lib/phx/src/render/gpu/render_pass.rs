@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glam::{IVec2, Vec3};
+use glam::{IVec2, Mat4, Vec3};
 use tracing::warn;
 
 use super::{
@@ -9,6 +9,8 @@ use super::{
 use crate::math::Matrix;
 use crate::render::{InstanceData, Mesh, Renderer, ScissorUpdate};
 use crate::system::{Metric, Profiler};
+
+mod ui_transform;
 
 pub const MAX_COLOR_ATTACHMENTS: usize = 4;
 
@@ -273,7 +275,7 @@ impl RenderPass {
         );
     }
 
-    /// Stage pass input `slot` (0..3, group 3: texture units 12..15). All
+    /// Stage pass input `slot` (0..5, group 3's samplers). All
     /// staged inputs are bound together before the next draw.
     pub fn set_input(&self, r: &mut Renderer, slot: i32, view: &TexView, sampler: u32) {
         self.check(r, "setInput");
@@ -409,7 +411,7 @@ impl RenderPass {
     /// the draws that follow.
     pub fn set_ui_transform(&self, r: &mut Renderer, transform: &Matrix) {
         self.check(r, "setUiTransform");
-        r.pass_set_ui_transform(transform.to_cols_array());
+        r.set_ui_transform(Mat4::from_cols_array(&transform.to_cols_array()));
     }
 }
 
@@ -661,13 +663,6 @@ impl Renderer {
         self.pass_emit_view();
     }
 
-    fn pass_set_ui_transform(&mut self, m: [f32; 16]) {
-        self.pass_require_open("setUiTransform");
-        self.imm_flush();
-        self.data.pass.view.m_world_view_ui = m;
-        self.pass_emit_view();
-    }
-
     /// Set the camera every pass that begins from now on (and the open pass)
     /// renders with: view and projection matrices and the direction to the
     /// primary light. Rendering is camera-relative, so the eye stays at the
@@ -691,6 +686,13 @@ impl Renderer {
     /// passes that begin from now on and the open pass.
     pub fn set_star_light_intern(&mut self, color: Vec3) {
         self.data.camera.star_light = color;
+        self.rebuild_open_view();
+    }
+
+    /// Set the time the shaders animate by (`ubo_starLight.w`) for the passes
+    /// that begin from now on and the open pass.
+    pub fn set_shader_time_intern(&mut self, seconds: f32) {
+        self.data.camera.shader_time = seconds;
         self.rebuild_open_view();
     }
 

@@ -69,6 +69,27 @@ function GC.Step(size)
     return done
 end
 
+-- Incremental GC work bounded by time: steps of `chunkKB` until the cycle finishes or `budgetMs` has passed.
+-- `collectgarbage('step', n)` does GC work in proportion to n (about 2 KB of marking or sweeping for each KB
+-- asked, at the default step multiplier) in one go, so a large n is one long pause. Small chunks against a
+-- clock keep each frame's share of GC work bounded instead. Returns true when a cycle finished.
+---@param budgetMs number
+---@param chunkKB integer
+---@return boolean
+function GC.StepFor(budgetMs, chunkKB)
+    local deadline = Engine:getTime() + budgetMs / 1000
+    local done, chunks = false, 0
+    repeat
+        done = collectgarbage('step', chunkKB)
+        chunks = chunks + 1
+    until done or Engine:getTime() >= deadline
+    GC.debug.stepSize = chunks * chunkKB
+    GC.debug.emergencyTriggered = false
+    GC.debug.lastMem = GC.GetMemory()
+    GC.debug.spreadFrames = GC.debug.spreadFrames + 1
+    return done
+end
+
 function GC.UnregisterCallback(fn)
     for i = 1, #callbacks do
         if callbacks[i] == fn then table.remove(callbacks, i) end

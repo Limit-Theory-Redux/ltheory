@@ -1,7 +1,7 @@
 # Ship generators: plan
 
-How ship hulls are made: a registry of hull generators, picked by id, the old ones kept beside new
-ones learned from three prototype pages (flame profiles, industrial fighters, fractal extrusions).
+How ship hulls are made: a registry of hull generators, picked by id, the old ones kept beside the
+new ones (hard-surface, organic, ancient).
 
 ## What there is now
 
@@ -16,9 +16,8 @@ every ship, and a fighter's mount sockets are dropped.
 
 | Prototype | Technique | Taken as |
 |---|---|---|
-| Hull constructor (`gen4.html`) | An IFS "flame" profile (two affine maps, presets: bifurcated, classic, serrated, bulbous, plasma; noise, taper) gives radius along the length; revolved into a spindle or extruded flat | `FlameProfile` (seeded, binned into a smooth radius curve), the revolve and the bevelled extrusion cross-sections |
-| Industrial fighter (`Initial Fighters…`) | The flame profile revolved with prism sides (3, 4, 6, 8), chamfer steps (radius quantised), clamped mid-body cylinders, an angled cut, swept wings; hardpoints on the wing tips | Cross-section kinds and modifiers; wings as lofted panels; hardpoints as mount sockets |
-| Fractal flame engine (`satellite-beacon…`) | Flame variations (linear, sinusoidal, spherical, swirl, horseshoe, polar) bend a base curve into a mirrored outline, extruded with a bevel, then a modifier stack (wedge taper, armour ribs, flat belly and dorsal ridge, "Mandelbrot" thickening, 3-axis scale) | `FractalOutline`, and the modifier stack |
+| Hull constructor (`gen4.html`) | An IFS "flame" profile (two affine maps, presets: bifurcated, classic, serrated, bulbous, plasma; noise, taper) gives radius along the length | `FlameProfile` (seeded, binned into a smooth radius curve): the planform of a blended wing-body |
+| Industrial fighter (`Initial Fighters…`) | Swept wings; hardpoints on the wing tips | Wings as lofted panels; hardpoints as mount sockets |
 
 The prototypes draw point clouds and strut lattices (two of them) or a three.js extrusion; the game
 needs closed triangle meshes, for drawing and for the collision shape. So every generator builds a
@@ -29,22 +28,34 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
 
 - `HullGenerators` (registry): id → generator `{ id, generate(seed, params) → { mesh, sockets, generator } }`.
   Registered: the old ones under their own ids (`legacy-fighter`, `legacy-basic`, `legacy-capital`,
-  `layered-capital`) and the new ones (`flame-revolve`, `flame-extrude`, `industrial`,
-  `fractal-extrude`, `hard-surface`, `organic`, `ancient`).
+  `layered-capital`) and the new ones (`hard-surface`, `organic`, `ancient`), and the stations'
+  (`station`, `legacy-station`).
 - `ShipGenerator` builds from `config.generation.id` through the registry; without one it picks by
   ship type as before, so every existing caller keeps its hull.
 - One create path for every type: meshes cached per (generator, seed, params), the sockets kept.
-- Building blocks in `Shared/Generation/Hulls`: `FlameProfile`, `FractalOutline`, `HullLoft` (rings
-  of circles, prisms, bevelled slabs or outlines → closed mesh), `HullModifiers` (taper, ribs, dorsal
-  and ventral scale, thickening, chamfer, cylinder clamp, cut), wings, and sockets from hardpoints.
-- The new generators follow the prototypes' maths and defaults (every flame point a ring of its own,
-  radius u × 8, the outline about 7 by 10), lengthened to the prototypes' longest (40) so the hulls are
-  slender; the mesh is faceted (every triangle its own normal), as the prototypes draw it.
+- Building blocks in `Shared/Generation/Hulls`: `FlameProfile` (a blended wing-body's planform),
+  `HullShapes` (the bevelled slab cross-section), `HullBuilder` (rings → closed mesh, tags), `HullParts`
+  and `HullCommon` (the generator record, deck points and mount sockets from descriptors).
 - Meshes come out the size of the legacy fighter (a radius of 1, length along z, nose at −z, the
   engine's forward), so the hull scales (`Config.game.shipHulls.scale`) mean what they did.
-- `Testbeds/ShipGenerators`: a gallery of every generator and preset side by side, or of the styles
+- `Testbeds/ShipGenerators`: a gallery of every generator side by side, or of the styles
   (`LTHEORY_GALLERY_STYLES=1`), each kind at its size in the game; `LTHEORY_GALLERY_ZOOM`, `_PITCH`,
   `_YAW` and `_TURN` show a hull from every side.
+
+## Built while the frames go on
+
+A new hull design is built in a `FrameScheduler` task, so the game keeps drawing while it is built.
+No step of it holds a frame for long:
+
+- **The hull.** `HullBuilder` lets the frame go on every few thousand faces as it lays them into
+  meshes.
+- **Occlusion.** `GenUtil.ComputeAO` hands the GPU the bake a band a frame and never waits for it
+  (`Mesh:aoJob`). Each band is sized to take a share of `STEP_SECONDS` on the GPU, at the rate
+  measured by the run's first bake. The result is read back without waiting, a few frames later.
+- **The collision shape.** A new design's convex decomposition is built on a thread of its own
+  (`Mesh:collisionJob`). The ship's body is made once it is done; the designs built before have
+  theirs already. Stations do the same.
+- **Outside a task** (`Mesh:computeAO`, a body made at once), these wait as before.
 
 ## Ship classes and styles
 
@@ -76,6 +87,34 @@ paint in the style's colours, markings, rust and scratches, windows, bridge glaz
 inlays and engine glow. Every size is in metres (the draw scale times 10 km), so a detail keeps its
 size on a small hull and a large one.
 
+Under the paint is the metal texture (`res/tex2d/metal/01_*`: colour, gloss and relief), at its true
+size too: 3 m a tile (`METAL_TILE_M`; on a station, times its detail scale), its plates about a metre
+across and its rivets a few centimetres. Its colour shows through the paint at 40% (`METAL_WEAR`): in
+full, its plates, smaller than the hull's, would read as a second plating. Where a tile is only a few
+pixels across it fades to its mean, so no mosaic of its plates' tones covers a hull seen from afar.
+The legacy `Metal` material (a hull without a generated style, turrets) tiles it the same way.
+
+A ship's paint has its style's livery over it, a second colour in a pattern (`livery`,
+`liveryColor`): countershading for the Industrial style, splinter for the Ancient, dazzle bands for
+the Crystalline, mottle for the Alien.
+
+Every hull has an age and an upkeep (`HullMaterials.wearOf`, per draw in `drawUser[2]`), from its
+name (the same hull always looks as old) and its owner's faction kind (the Empire keeps its hulls
+up, Marauders hardly at all; independents poorly). Nothing of it is saved: it is worked out on a
+hull's first draw (plain arithmetic on its name's hash) and kept on its render component
+(`materialState`), so it goes with the entity. The years left unmended
+fade the paint (most on the upper side), chip it to the metal along plate edges, darken the seams,
+wear and pit the forward faces, soot the hull toward its engines, add rust and scratches, and leave
+fewer windows lit. The years mended show as replaced plates, in fresh paint or bare primer. The tail
+is tinted by heat however a ship is kept, and every hull, the newest too, has large faint patches
+of tone. Rust streaks run aft, the way the thrust runs, not down. A turret shares its hull's material
+and wears as its ship does (`wearOf` follows its `Parent`), but its barrels' ends are sooted and
+heat-tinted by its shots in place of the engine soot and the forward wear.
+
+`Testbeds/HullCloseups` saves close-ups of a fighter and a frigate (`LTHEORY_HULL_KINDS`, `_SHOTS`),
+in other styles (`_STYLES`), at given ages and upkeeps (`_WEARS`, `age:upkeep` pairs) and distances
+(`_DISTANCES`).
+
 Which of these a design has is rolled from a ship-generation ruleset (`Config/Gen/ShipRulesets`), in
 the rule format of the system rulesets: defaults, then the style's rules, then the kind's (windows and
 how many are lit, decks, bridge windows, canopy, markings, weathering, scratches).
@@ -83,16 +122,37 @@ how many are lit, decks, bridge windows, canopy, markings, weathering, scratches
 Generators tag what they build in the vertices' second texture coordinate (`HullBuilder.Tag`): the
 main body (windows go there and nowhere else), a bridge, a canopy, inlays and engine nozzles.
 
+## Turrets
+
+A turret is its weapon type's look built in its hull style's form (`Shared/Generation/Hulls/TurretLooks`),
+from the hull builder's lofts:
+
+- **Looks.** Laser emitters (one shape for every laser colour), a ringed bolt barrel, a long charge
+  lance, a plasma chamber and nozzle, ion coils, a particle accelerator, railgun rails, an autocannon's
+  barrels and drum, a flak bore, arc prongs, a disruptor dish, and rocket, torpedo and swarm launchers.
+  A generated weapon looks like the weapon it was generated from (`baseWeaponId`).
+- **Forms.** The form is the style's stations' form: an industrial octagon on a boxy housing, a
+  crystalline hexagon on a faceted spire, an ancient round on a dome, a grown lobe that swells along
+  its tubes.
+- **Accents.** Lenses, coils and emitters are tagged as inlays, so they take the style's accent colour.
+- **Sharing.** One mesh is built for each look and form, and every turret shares it. Its base ring and
+  its seat on the hull are the same for every look. Its muzzles are `muzzleReach` ahead, where its
+  flashes burst.
+- **Built ahead.** A look takes a few milliseconds to build, so `TurretLooks:warm` builds them all in a
+  `FrameScheduler` task from startup, within the scheduler's budget, before any ship flies.
+- **Occlusion.** Each vertex's occlusion is shaded from the way it faces and its height above the ring,
+  not baked with `Mesh:computeAO`, which waits on the GPU for a frame.
+- **Checks.** `Tests/Constructs/TurretLooksTest` checks every look in every form. To see them all,
+  run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`.
+
 ## Phases
 
 1. **Built.** Registry with the old generators, one create path with the cache, building blocks, the
-   four new generators, the gallery testbed (`LTHEORY_GALLERY_ONLY` picks generators).
+   gallery testbed (`LTHEORY_GALLERY_ONLY` picks generators).
 2. Ship kinds use them; fighters' guns on their wing hardpoints; frigates' mounts on their decks.
-3. Stations from `flame-revolve` (later).
-
 ## Sizes
 
-A hull's radius is `Config.game.shipHulls.scale`, by hull class, in game units (one shows as 10 km):
+A hull's radius is `Config.game.shipHulls.scale`, by hull class, authored in metres and converted to game units:
 Solo 15 m (the player's ship and fighters, some 30 m long), Small 25 m (haulers, miners, bombers),
 Compact 45 m, Medium 90 m (frigates), Large 400 m and VeryLarge 1 km (capital ships, 800 m to 2 km
 long). A station's radius comes from its kind's `radiusM` range (`StationEconomyDefs`), drawn by its

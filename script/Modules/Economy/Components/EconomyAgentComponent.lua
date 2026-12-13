@@ -26,6 +26,7 @@ local Component = require("Core.ECS.Component")
 ---@field waitUntil number|nil Simulated seconds, while waiting, docked or fighting
 ---@field resume boolean Whether the job goes on after an undocking or a wait
 ---@field trips integer Jobs finished
+---@field joined number|nil Economy seconds it first worked at (`EconomyAgentSystem`): its rates are over the time since
 ---@field earned number Credits earned, all told
 ---@field spent number Credits spent on purchases, all told
 ---@field earnedBy table<string, number> Credits earned per job kind
@@ -53,6 +54,10 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     ---@type integer|nil The project its owner assigned it to: while that project is open, its captain
     ---takes the project's contracts only (`JobPlanner`), whatever the standing orders
     self.projectId = nil
+    ---@type integer|nil Its turn among the agents `EconomyAgentSystem` steps in turn
+    self.stepSlot = nil
+    ---@type number|nil When it was last stepped, in simulated seconds
+    self.steppedAt = nil
 end)
 
 ---@return string kind

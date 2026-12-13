@@ -5,20 +5,34 @@ local analogBiasThreshold = 0.001
 -- Threshold time for considering a digital input as "held"
 local digitalHoldThreshold = 0.3
 
-local digitalBindTypes = {
-    Single = true,
-    Combo = true,
-}
-
+-- Control types whose value is a signed amount (a pair of keys, an axis, the mouse), by their
+-- Enums.ControlType name: an action bound to one is analog, so its negative half is down and pressed too.
 local analogBindTypes = {
     Pair = true,
-    Axis = true,
+    GamepadAxis = true,
     MouseX = true,
     MouseY = true,
     MouseDX = true,
     MouseDY = true,
     MouseWheel = true,
 }
+-- The same, keyed by the Enums.ControlType values (built on first use: the enums load at boot)
+local analogTypeIds = nil
+
+---@param bind number|table a raw key or a Control table
+---@return boolean
+local function isAnalog(bind)
+    if type(bind) ~= "table" then return false end
+    if bind.type == Enums.ControlType.Combo then
+        -- A combo reads its last key: held modifiers and an amount ("Ctrl + wheel") are analog
+        return isAnalog(bind.keys[#bind.keys])
+    end
+    if not analogTypeIds then
+        analogTypeIds = {}
+        for name in pairs(analogBindTypes) do analogTypeIds[Enums.ControlType[name]] = true end
+    end
+    return analogTypeIds[bind.type] == true
+end
 
 ---@param def DeviceBindings
 ---@return ControlCategory
@@ -27,11 +41,8 @@ local function getCategory(def)
     for _, deviceBinds in pairs(def) do
         if type(deviceBinds) == "table" then
             for _, bind in ipairs(deviceBinds) do
-                if type(bind) == "number" then
-                elseif type(bind) == "table" and bind.type then
-                    if analogBindTypes[bind.type] then
-                        return Enums.ControlCategory.Analog
-                    end
+                if isAnalog(bind) then
+                    return Enums.ControlCategory.Analog
                 end
             end
         end
@@ -225,6 +236,29 @@ function ActionBinding:update(dt)
     end
     
     self.value = value
+end
+
+--- Whether every key but the last of one of its combos is down (Ctrl of "Ctrl + wheel"): the
+--- binding's modifiers are held, whether or not its last key moves. False for a binding without combos.
+---@return boolean
+function ActionBinding:modifiersDown()
+    for _, deviceBinds in pairs(self.deviceBindings) do
+        if type(deviceBinds) == "table" then
+            for _, bind in ipairs(deviceBinds) do
+                if type(bind) == "table" and bind.type == Enums.ControlType.Combo and #bind.keys > 1 then
+                    local all = true
+                    for i = 1, #bind.keys - 1 do
+                        if self:readBind(bind.keys[i]) == 0 then
+                            all = false
+                            break
+                        end
+                    end
+                    if all then return true end
+                end
+            end
+        end
+    end
+    return false
 end
 
 function ActionBinding:clear()

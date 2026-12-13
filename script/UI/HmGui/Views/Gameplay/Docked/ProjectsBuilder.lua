@@ -11,7 +11,6 @@
 -- The data and the runs are `PlayerOperations`'; the ships `PlayerFleet`'s. Lists that walk the economy
 -- and the checks built on them are read through `DockedCache`, not every frame.
 
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerOperations = require("Modules.Player.Managers.PlayerOperations")
@@ -20,6 +19,7 @@ local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local Look = require("UI.HmGui.Views.Gameplay.Docked.ProjectsLook")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Slow reads, through the cache (see `DockedCache`).
 local function stations() return Cache.get("stations", PlayerOperations.stations, PlayerOperations) end
@@ -65,8 +65,7 @@ local CONTROL_W = 330
 function Builder.select(opId, taskId)
     state.opId, state.taskId, state.slot, state.ticked = opId, taskId, nil, {}
     if opId then
-        local op = nil
-        for _, o in ipairs(PlayerOperations.operations) do if o.id == opId then op = o end end
+        local op = PlayerOperations:operation(opId)
         for i, id in ipairs(op and op.steps or {}) do
             if id == taskId then state.slot = i end
         end
@@ -76,9 +75,8 @@ end
 
 ---@return PlayerOperation|nil
 local function chosenOperation()
-    for _, op in ipairs(PlayerOperations.operations) do
-        if op.id == state.opId then return op end
-    end
+    local chosen = PlayerOperations:operation(state.opId)
+    if chosen then return chosen end
     for _, op in ipairs(PlayerOperations.operations) do
         if not op.draft then
             state.opId = op.id
@@ -264,7 +262,7 @@ local function drawTemplates(ctx)
         Gui:beginStackContainer()
         Gui:setFixedHeight(40)
         Gui:setPadding(16, 0)
-        Style.text("Nothing here.", 12, C.Ink3, F.Regular)
+        Style.placeholder("Nothing here.", nil, 12)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()
     end
@@ -438,8 +436,8 @@ local function drawCombine(ctx, nav)
     if not op then
         Gui:beginStackContainer()
         Gui:setPadding(18, 18)
-        Style.wrapped("No project chosen. Pick one under Templates › Projects, or start a new chain with + New project.",
-            13, C.Ink3, F.Regular, COMBINE_W - 40)
+        Style.placeholder("No project chosen. Pick one under Templates › Projects, or start a new chain with + New project.",
+            COMBINE_W - 40)
         Gui:endContainer()
         Style.fill()
         Style.endPanel()
@@ -530,8 +528,8 @@ local function drawShipsColumn(ctx, nav)
     if #rows == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(16, 16)
-        Style.wrapped("No ships besides the one you fly. Buy one at a Shipyard, then assign projects to it here.",
-            13, C.Ink3, F.Regular, SHIPS_W - 32)
+        Style.placeholder("No ships besides the one you fly. Buy one at a Shipyard, then assign projects to it here.",
+            SHIPS_W - 32)
         Gui:endContainer()
     end
     Gui:beginVerticalContainer()
@@ -659,8 +657,7 @@ local function drawTarget(task)
             for _, station in ipairs(stations()) do
                 local why = nil
                 if kind == "Supply" and #itemsWanted(station.id) == 0 then why = "buys nothing now" end
-                local name = station:get(NameComponent)
-                choices[#choices + 1] = { station.id, name and name:getName() or "?", why }
+                choices[#choices + 1] = { station.id, EntityName.of(station, "?"), why }
             end
             local current = "Choose a station"
             for _, c in ipairs(choices) do if c[1] == task.station then current = c[2] end end
@@ -690,8 +687,7 @@ local function drawTarget(task)
         Look.field("Target", function()
             local choices = {}
             for _, ship in ipairs(hostileShips()) do
-                local name = ship:get(NameComponent)
-                choices[#choices + 1] = { ship.id, name and name:getName() or "?" }
+                choices[#choices + 1] = { ship.id, EntityName.of(ship, "?") }
             end
             local current = "Choose a target"
             if task.entity then current = (PlayerOperations:taskName(task):gsub("^Bounty on ", "")) end

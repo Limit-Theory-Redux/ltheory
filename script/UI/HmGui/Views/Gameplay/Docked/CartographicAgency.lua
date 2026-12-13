@@ -1,7 +1,8 @@
 -- The Cartographic Agency screen of the docked station screens (doc/script/discovery.md): the exploration
 -- data the player can sell here (surveyed and mapped things, a first discovery for more), with a
 -- button that sells it all; the charts the agency sells (the system's bodies and stations located or
--- surveyed, the outlines of the systems round the ones the player knows); and the player's first
+-- surveyed, the outlines of the systems round the ones the player knows, star charts of the unvisited
+-- systems linked to this one); and the player's first
 -- discoveries. Data: `Cartographics`, read again every `REFRESH_FRAMES` draws. With discovery off
 -- there is nothing to find, and it says so.
 
@@ -26,6 +27,7 @@ local CHARTS = {
     { kind = "chart", title = "System chart", text = "Where every body and station of this system is." },
     { kind = "survey", title = "System survey", text = "Every body and station of this system, surveyed." },
     { kind = "outlines", title = "Neighbouring systems", text = "Where the systems linked to those you know lie." },
+    { kind = "starcharts", title = "Star charts", text = "The bodies and stations of the unvisited systems linked to this one." },
 }
 
 local function refresh()

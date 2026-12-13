@@ -26,6 +26,7 @@ if Nav.status(order) == Enums.NavOrderStatus.Done then Nav.release(order) end
 | `Nav.route(order, out)` | The path the order has left to fly, as `Position`s now; fills `out` (a new table when `nil`) and returns it. Empty when there is none. |
 | `Nav.routeFlown(order, out)` | The path the ship has flown under the order's current plan: where it was when the plan was asked for, then the corners it has passed. Fills `out` like `Nav.route`; empty when there is none. |
 | `Nav.release(order)` | Destroys an order that has ended. It is an error to release one that has not. |
+| `Nav.cancelAndRelease(order)` | Gives an order up: destroyed at once when it has ended, else cancelled and destroyed at the order system's next update. The issuer forgets it. |
 | `Nav.complete(order)` | Ends an order `Done` that something other than the navigation world flew: a virtual ship's mover ([Presence](../presence.md)) when the ship has arrived. It sends the flight's arrival event first, as a flown arrival does. |
 | `Nav.estimate(from, to, flightProfile, costProfile)` | What a flight would cost, without moving anything ([estimates](#estimates)). Runs on the calling thread. |
 | `Nav.estimateMany(from, targets, flightProfile, costProfile)`, `Nav.takeEstimates(request)`, `Nav.discardEstimates(request)` | The same for many targets on a worker: the first returns a request id, the second the results in the targets' order, `nil` until they have come (and once only), the third drops a request nobody waits for. |

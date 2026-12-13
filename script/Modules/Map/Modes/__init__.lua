@@ -7,4 +7,6 @@ return {
     require("Modules.Map.Modes.Security"),
     require("Modules.Map.Modes.Resources"),
     require("Modules.Map.Modes.History"),
+    require("Modules.Map.Modes.Exploration"),
+    require("Modules.Map.Modes.Stars"),
 }

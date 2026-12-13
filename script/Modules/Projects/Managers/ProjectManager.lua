@@ -7,14 +7,6 @@ local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
 
 -- Design: doc/script/projects.md
 
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
-end
-
 ---Makes projects, holds their budgets in escrow, pays out of them and ends them. A project's budget
 ---comes out of its owner's account (or its parent's escrow, for a sub-project) when it is made, is
 ---paid out to whoever does its work, and what is left goes back when it ends: to the account that
@@ -44,7 +36,7 @@ end)
 ---@return Entity|nil
 function ProjectManager:create(spec)
     local def = ProjectDefs.get(spec.kind)
-    local owner = alive(spec.ownerId)
+    local owner = Registry:alive(spec.ownerId)
     if not def or not owner then return nil end
     local now = MarketplaceSystem:now()
     local target = {}
@@ -57,7 +49,7 @@ function ProjectManager:create(spec)
     }))
     local data = project:get(ProjectComponent)
     data.fundFromOwner = spec.fundFromOwner
-    local parent = spec.parentId and self:dataOf(alive(spec.parentId))
+    local parent = spec.parentId and self:dataOf(Registry:alive(spec.parentId))
     if parent then parent.children[#parent.children + 1] = project.id end
     if parent and not spec.fundFromOwner then
         local amount = math.min(spec.budget or 0, parent.escrow)
@@ -99,6 +91,20 @@ function ProjectManager:pay(project, payee, amount, category)
     return paid
 end
 
+---Pays a contract's `amount`: out of the project's escrow while the project is open (`pay`), else
+---out of `payer`'s account, as far as it holds (`AccountManager:payUpTo`).
+---@param project Entity|nil
+---@param payee Entity
+---@param amount number
+---@param category string|nil
+---@param payer Entity|nil Who pays when the project can't
+---@return number paid
+function ProjectManager:payContract(project, payee, amount, category, payer)
+    local data = project and self:dataOf(project)
+    if data and data:isOpen() then return self:pay(project, payee, amount, category) end
+    return payer and AccountManager:payUpTo(payer, payee, amount, category) or 0
+end
+
 ---Moves up to `amount` more from the owner's account into a project's escrow (a standing project
 ---topping itself up). Returns what was moved.
 ---@param project Entity
@@ -106,7 +112,7 @@ end
 ---@return number
 function ProjectManager:fund(project, amount)
     local data = self:dataOf(project)
-    local owner = data and alive(data.ownerId)
+    local owner = data and Registry:alive(data.ownerId)
     if not owner then return 0 end
     local payer = AccountManager:payerOf(owner)
     local moved = math.floor(math.min(amount, AccountManager:balanceOf(owner)))
@@ -139,10 +145,10 @@ function ProjectManager:finish(project, status)
     data.status, data.endedAt = status, MarketplaceSystem:now()
     require("Shared.Helpers.WorldEvents"):report("ProjectEnded", { project = project, status = status })
     for _, childId in ipairs(data.children) do
-        local child = alive(childId)
+        local child = Registry:alive(childId)
         if child and self:dataOf(child):isOpen() then self:finish(child, "cancelled") end
     end
-    local parent = data.parentId and alive(data.parentId)
+    local parent = data.parentId and Registry:alive(data.parentId)
     local parentData = self:dataOf(parent)
     if data.escrow > 0 then
         if parentData and not data.fundFromOwner then
@@ -161,7 +167,7 @@ function ProjectManager:finish(project, status)
     end
     Log.Debug("[Projects] %s for %d %s (spent %d)", data.kind, data.ownerId, status, data.spent)
     if parent and parentData and parentData:isOpen() and self.childEnded then self.childEnded(parent, project, status) end
-    if status == "done" and data.nextSpec and alive(data.ownerId) then self:create(data.nextSpec) end
+    if status == "done" and data.nextSpec and Registry:alive(data.ownerId) then self:create(data.nextSpec) end
 end
 
 ---Every project, open or ended (ended ones stay listed until `forget`).

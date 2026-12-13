@@ -28,37 +28,44 @@ local CivConflictProcess = Class("CivConflictProcess", function(self)
     self.drivenOut = 1
     -- Weariness a station lost adds to the war.
     self.wearinessPerStation = 0.03
+    -- The longest part of a step a battle is fought in (`step`).
+    self.battleStep = 1 / 12
 end)
 
 ---@param model CivModel
 ---@param years number
 function CivConflictProcess:step(model, years)
     if next(model.activeWars) == nil then return end
+    -- A battle's sides wear each other down through the year, so a long step is fought in parts of at
+    -- most `battleStep` years: a year's step loses what twelve months' steps lose.
+    local parts = math.max(1, math.ceil(years / self.battleStep - 1e-9))
+    -- The pairs at war, system by system, in order (a battle changes the holdings it is fought over,
+    -- but not who is in it).
+    local battles = nil
     for _, s in ipairs(model.systems) do
         local list = s.holdings
         if #list > 1 then
-            -- The pairs at war in it, in order (a battle changes the holdings it is fought over).
-            local pairs_ = nil
             for i = 1, #list - 1 do
                 for j = i + 1, #list do
                     if model:atWar(list[i].faction, list[j].faction) then
-                        pairs_ = pairs_ or {}
-                        pairs_[#pairs_ + 1] = { list[i], list[j] }
+                        battles = battles or {}
+                        battles[#battles + 1] = { s, list[i], list[j] }
                     end
                 end
             end
-            for _, pair in ipairs(pairs_ or {}) do self:battle(model, s, pair[1], pair[2], years) end
         end
+    end
+    if not battles then return end
+    for _ = 1, parts do
+        for _, b in ipairs(battles) do self:battle(model, b[1], b[2], b[3], years / parts) end
     end
 end
 
----@param h CivHolding
----@return number
 function CivConflictProcess:strength(h)
     return h.fleet + h.stations * self.stationDefence
 end
 
----One year's battle in the system between two holdings of factions at war.
+---A battle over `years` (a part of a step) in the system between two holdings of factions at war.
 ---@param model CivModel
 ---@param s CivSystem
 ---@param a CivHolding
@@ -86,7 +93,9 @@ function CivConflictProcess:battle(model, s, a, b, years)
     if weak.stations <= 0 or ratio <= 1 then return end
     local before = weak.stations
     if ratio > rates.conquestRatio then
-        local take = math.max(self.minTake, math.min(self.maxTake, (ratio - rates.conquestRatio) / 2)) * years
+        -- The year's share taken, compounded over the part (two halves take what the whole does).
+        local rate = math.max(self.minTake, math.min(self.maxTake, (ratio - rates.conquestRatio) / 2))
+        local take = 1 - (1 - rate) ^ years
         if weak.stations - weak.stations * take < self.drivenOut then take = 1 end
         local moved = model:shift(s, weak, strong.faction, math.min(1, take), self.kept)
         model:remnant(model.Remnant.Wreckage, s, weak.faction, moved * (1 - self.kept), r.warEvent, strong.faction)
@@ -97,10 +106,10 @@ function CivConflictProcess:battle(model, s, a, b, years)
                 place = s.id, magnitude = 0.5 + before / 5, cause = r.warEvent })
         end
     else
-        local wrecked = weak.stations * self.raidShare * years
+        local wrecked = weak.stations * (1 - (1 - self.raidShare) ^ years)
         weak.stations = weak.stations - wrecked
         model:remnant(model.Remnant.Wreckage, s, weak.faction, wrecked, r.warEvent, strong.faction)
-        weak.pop = weak.pop * (1 - self.raidShare * 0.5 * years)
+        weak.pop = weak.pop * (1 - self.raidShare * 0.5) ^ years
         -- The chronicle tells of the first station a war wrecks in a system.
         if math.floor(before) > math.floor(weak.stations) and weak.raided ~= r.warEvent then
             weak.raided = r.warEvent

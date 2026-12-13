@@ -5,12 +5,14 @@
 -- from.
 --
 -- What belongs to the game and what to its system: the player, the ship they fly and its crew are
--- the game's and travel with it, and so are their missions and what they know; everything else the
--- system made (its bodies, stations, ships, factions, fields, wrecks, signals, orders and projects) is
--- the system's, and goes with it.
+-- the game's and travel with it, and so are their missions and what they know; the player's other
+-- ships and their stations stay in the system, kept in its record until the player comes back
+-- (`FarAssets`); everything else the system made (its bodies, stations, ships, factions, fields,
+-- wrecks, signals, orders and projects) is the system's, and goes with it.
 --
 -- Design: ai/inter-system-travel.md
 local UIRouter = require('UI.HmGui.UICore.UIRouter')
+local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
 local UIPageGameplay = require('UI.HmGui.Pages.Gameplay')
 local UIViewInGame = require('UI.HmGui.Views.Gameplay.InGame')
 local UIPageJumpTransit = require('UI.HmGui.Pages.JumpTransit')
@@ -28,9 +30,14 @@ local EngineExhaustSystem = require('Modules.Constructs.Systems.EngineExhaustSys
 local JumpEffectSystem = require('Modules.Constructs.Systems.JumpEffectSystem')
 local TravelSheathSystem = require('Modules.Constructs.Systems.TravelSheathSystem')
 local ProjectileRenderSystem = require('Modules.Constructs.Systems.ProjectileRenderSystem')
+local ProjectileSystem = require('Modules.Constructs.Systems.ProjectileSystem')
 local WeatherSystem = require('Modules.Weather.Systems.WeatherSystem')
 local MissionComponent = require('Modules.Missions').Components.Mission
 local Discovery = require('Modules.Discovery')
+local WarFrontSystem = require('Modules.Factions.Systems.WarFrontSystem')
+local LiveHistorySystem = require('Modules.Strategy.Systems.LiveHistorySystem')
+local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
+local FarAssets = require('Modules.Player.Managers.FarAssets')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local LaneScene = require('Modules.Travel.Managers.LaneScene')
@@ -72,6 +79,8 @@ return function(LimitTheoryRedux)
         if running then return false, running .. " is under way" end
         local here = self.galaxy.systems[self.galaxySystem]
         if not self.galaxy.systems[systemId] then return false, "the galaxy has no system " .. tostring(systemId) end
+        -- The developer tools' jump goes anywhere (`DevTools:jumpTo`).
+        if self.devJumpAnywhere == systemId and systemId ~= self.galaxySystem then return true end
         for _, id in ipairs(here.links) do
             if id == systemId then return true end
         end
@@ -87,17 +96,20 @@ return function(LimitTheoryRedux)
     ---   approach  once it is built and the crossing has lasted as long as its link asks, the ship
     ---             closes in;
     ---   plunge    the throat swallows the view, and the ship comes out of the arrival gate.
-    --- Returns at once; false and why when it can't (`canSwitchSystem`).
+    --- Through a gate (`throughGate`: the ship flew into its horizon) there is no spool: the lane
+    --- opens at once. Returns at once; false and why when it can't (`canSwitchSystem`).
     ---@param systemId integer
+    ---@param throughGate boolean|nil
     ---@return boolean ok
     ---@return string|nil why
-    function LimitTheoryRedux:switchSystem(systemId)
+    function LimitTheoryRedux:switchSystem(systemId, throughGate)
         local ok, why = self:canSwitchSystem(systemId)
         if not ok then return false, why end
         local from = self.galaxySystem
         local target = self.galaxy.systems[systemId]
         local job = { kind = "jump", title = "JUMP", name = target.name or ("System " .. systemId),
-            label = "Spooling the drive", fraction = 0, done = false, started = false,
+            label = throughGate and "Through the gate" or "Spooling the drive", fraction = 0, done = false, started = false,
+            throughGate = throughGate == true,
             holdingSim = false, holdingScene = false,
             budget = FrameScheduler.budgetMs, from = from, to = systemId }
         job.describe = UIPageJumpTransit.describe(self.galaxy, systemId, from)
@@ -123,6 +135,8 @@ return function(LimitTheoryRedux)
                 Log.Info("Jump: %s to %s in %.0f ms", tostring(from), tostring(systemId), clock:getElapsed() * 1000)
                 UIRouter:setCurrentPage("Gameplay")
                 UIPageGameplay:setView("In_Game")
+                -- A journey of several jumps flies on to its next gate.
+                GalaxyRoute:arrived(systemId)
             else
                 job.error = tostring(err)
                 Log.Warn("Jump to system %s failed: %s", tostring(systemId), job.error)
@@ -140,17 +154,20 @@ return function(LimitTheoryRedux)
     ---@param job table
     function LimitTheoryRedux:runSystemSwitch(job)
         -- Spool: the drive charges in the live system, its engines flaring (the game runs on).
+        -- Through a gate, the gate is the drive: straight into the lane.
         local ship = self.playerShip
         local drive = ship:get(require('Modules.Constructs.Components').TravelDrive)
-        if drive and drive:getState() == "idle" then
-            drive:setState("charging")
-            drive:setChargeTime(0)
-            local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
-            require('Shared.Helpers.JumpEvents'):report("spool", ship, rb:getPos(), rb:getRot():getForward(), false)
+        if not job.throughGate then
+            if drive and drive:getState() == "idle" then
+                drive:setState("charging")
+                drive:setChargeTime(0)
+                local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+                require('Shared.Helpers.JumpEvents'):report("spool", ship, rb:getPos(), rb:getRot():getForward(), false)
+            end
+            local spoolAt = Engine:getTime()
+            repeat FrameScheduler:nextFrame()
+            until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
         end
-        local spoolAt = Engine:getTime()
-        repeat FrameScheduler:nextFrame()
-        until Engine:getTime() - spoolAt >= SPOOL_SECONDS or (drive and drive:getState() == "active")
 
         -- Into the lane: the world holds still, the lane is drawn alone in the same sky.
         job.started, job.holdingSim, job.holdingScene = true, true, true
@@ -195,8 +212,11 @@ return function(LimitTheoryRedux)
         if not ok then error(err, 0) end
         job.fraction, job.label = 1, "Ready"
         -- What the crossing charted of the new system, for the overlay's card.
-        local temperature = self.starEntity and self.starEntity:get(require('Modules.CelestialObjects.Components').Temperature)
-        job.charted = { star = UIPageJumpTransit.starClass(temperature and temperature:getTemperature()),
+        local star = self.starEntity
+        local temperature = star and star:get(require('Modules.CelestialObjects.Components').Temperature)
+        local starType = star and star:get(require('Modules.Core.Components').Type)
+        job.charted = { star = UIPageJumpTransit.starClass(temperature and temperature:getTemperature(),
+            starType and starType:getSubtype()),
             planets = #(self.planets or {}), belts = #(self.beltEntities or {}) }
         -- The throat opens onto the new system, through its arrival gate, once the system has been
         -- drawn once behind the lane; the scene runs again (the world still holds still).
@@ -355,11 +375,13 @@ return function(LimitTheoryRedux)
     end
 
     --- The entities that are the game's, not the system's: the player, the ship they fly with its
-    --- parts, its crew, the player's missions (running and done; one whose roles stay behind ends as
-    --- its kind says when they are checked again), and the cameras the camera manager holds (the
-    --- player's views and the map's, which their owners keep across systems). A jump keeps them.
+    --- parts and its cargo, its crew, the player's missions (running and done; one whose roles stay
+    --- behind ends as its kind says when they are checked again), and the cameras the camera manager
+    --- holds (the player's views and the map's, which their owners keep across systems). A jump keeps
+    --- them.
     ---@return table<integer, boolean> ids
     function LimitTheoryRedux:gameEntities()
+        local Economy = require('Modules.Economy.Components')
         local keep = {}
         local function withChildren(entity)
             if not entity or keep[entity.id] or not Registry:hasEntity(entity) then return end
@@ -367,6 +389,14 @@ return function(LimitTheoryRedux)
             local children = entity:get(CoreComponents.Children)
             if children then
                 for child in children:iterChildren() do withChildren(child) end
+            end
+            -- Its cargo: the stacks are entities of their own, not its children (cargo taken on in
+            -- the system, ore mined there, is younger than the system).
+            local inventory = entity:get(Economy.Inventory)
+            if inventory then
+                for _, stacks in pairs(inventory:getInventory()) do
+                    for _, stack in pairs(stacks) do withChildren(stack) end
+                end
             end
         end
         withChildren(PlayerManager:getPlayer())
@@ -401,6 +431,10 @@ return function(LimitTheoryRedux)
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
+        -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
+        FarAssets:leave(self.galaxySystem, self)
+        -- The system's last facts go into the history before its stations and ships go.
+        LiveHistorySystem:leave()
 
         self:destroyScene(true)
         -- The old sky is kept, unseen, until the new system has its own: its maps light the ship in
@@ -414,9 +448,12 @@ return function(LimitTheoryRedux)
         FormationSystem:clear()
         EngineExhaustSystem:clear()
         JumpEffectSystem:clear()
+        require('Modules.Travel.Systems.GateGuideSystem'):clear()
         TravelSheathSystem:clear()
+        ProjectileSystem:clear()
         ProjectileRenderSystem:clear()
         WeatherSystem:clear()
+        PlayerAssets:clear()
         Discovery.System:leaveSystem()
         self:sweepSystem()
     end
@@ -478,6 +515,8 @@ return function(LimitTheoryRedux)
         self:attachNavigation()
         if job then job.label, job.fraction = "Reading the traffic", 0.75 end
         self:populateScene()
+        -- What the player left here comes back where it was (`FarAssets`).
+        FarAssets:enter(systemId, self)
         -- The player's weapons in this system's weapon system (the teardown destroyed their battery).
         require('Modules.Player.Managers.PlayerArmament'):rearm(self.weaponCombat)
         FrameScheduler:checkpoint()
@@ -497,11 +536,16 @@ return function(LimitTheoryRedux)
 
     --- Builds the gates of the system the player is in (`GateManager`), from the galaxy's gate records
     --- and the game's history, at its edge: `gates`, by the system each leads to. None without a galaxy.
+    --- Then finds the war fronts through them (`WarFrontSystem`).
     function LimitTheoryRedux:materializeGates()
         self.gates = {}
-        if not self.galaxy or not self.galaxySystem then return end
-        local last = require("Modules.History").Genesis.last
-        self.gates = GateManager:materialize(self, self.galaxySystem, last and last.model)
+        if self.galaxy and self.galaxySystem then
+            local last = require("Modules.History").Genesis.last
+            self.gates = GateManager:materialize(self, self.galaxySystem, last and last.model)
+        end
+        WarFrontSystem:enter(self)
+        -- The system's live factions, linked to the history's (`LiveHistorySystem`).
+        LiveHistorySystem:enter(self)
     end
 
     --- The point at the edge of the system the player is in (`galaxySystem`), toward the galaxy's

@@ -13,14 +13,14 @@ jit = require('jit')
 lfs = require('lfs_ffi')
 
 --[[
-    Disable JIT on macOS ARM64, as it has significant performance issues.
+    The JIT is on everywhere. LTHEORY_JIT=0 turns it off, to compare against the interpreter or to rule out a
+    JIT bug: both modes must work. On macOS ARM64 the JIT needs LuaJIT 210.7.5 or later, which places machine
+    code anywhere in memory instead of next to its interpreter (see doc/script/luajit.md).
 
     Relevant context:
     * https://github.com/LuaJIT/LuaJIT/issues/285
-    * https://github.com/minetest/minetest/issues/14611
-    * https://love2d.org/forums/viewtopic.php?t=94760
 ]]
-if jit and ffi.os == "OSX" and ffi.arch == "arm64" then
+if jit and os.getenv("LTHEORY_JIT") == "0" then
     jit.off()
 end
 

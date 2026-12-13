@@ -6,6 +6,7 @@ local Component = require("Core.ECS.Component")
 ---@field task CombatTask
 ---@field patrol Position[] The points it patrols when it engages nothing
 ---@field postId integer|nil The station a patrol guards: the ships guarding one fly as a wing
+---@field wingKey string|nil The wing it flies in instead of its post's (a battle group's own)
 ---@field ward integer|nil Entity id of the ship an escort flies with
 ---@field target integer|nil Entity id of the ship it engages
 ---@field order Entity|nil Its navigation order
@@ -21,6 +22,7 @@ local CombatAgentComponent = Subclass("CombatAgentComponent", Component, functio
     self.task = task
     self.patrol = patrol or {}
     self.postId = postId
+    self.wingKey = nil
     self.ward = nil
     self.target = nil
     self.order = nil

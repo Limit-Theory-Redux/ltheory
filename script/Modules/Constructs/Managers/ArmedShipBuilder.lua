@@ -13,7 +13,7 @@
 ---  ship               { shipType (required), config, stats } for createShip;
 ---                     config.generation picks the hull generator
 ---  mountDiscovery     { specifications, options } for HullMountDiscovery
----  mountPlacement     { clearanceMultiplier, minimumClearanceFraction }
+---  turretScale        its turrets' size against their mounts' size class's (1 by default)
 ---  proceduralWeapons  { { key, args }, ... } WeaponGenerator recipes; a
 ---                     loadout entry refers to one with `generatedKey = key`
 ---  tracking           TrackingModuleGenerator args (false: no module)
@@ -192,12 +192,14 @@ function ArmedShipBuilder:build(recipe, options)
             loadoutPlan,
             {
                 trackingModule = content.trackingModule,
-                mountPlacement = recipe.mountPlacement,
                 control = recipe.control,
                 capacitors = recipe.capacitors,
                 trackingComponent = recipe.trackingComponent,
                 targeting = recipe.targeting,
                 defaultWeapon = defaultWeapon,
+                turretScale = recipe.turretScale,
+                -- Its turrets built in its hull style's form.
+                style = shipSpec.config.generation and shipSpec.config.generation.style,
             })
         return {
             seed = seed,

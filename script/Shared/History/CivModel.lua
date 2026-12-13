@@ -57,6 +57,9 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field cradle integer|nil The system it rose in: a founder's first capital, a breakaway's own system
 ---@field origin string[] What its cradle made it (`CivModel.Origin`): traits that bend what it does
 
+-- The modulus of the subjects' random streams (`CivModel:draw`): the prime 2^31 - 1.
+local STREAM_M = 2147483647
+
 ---A galaxy's civilizations over centuries, coarsely (doc/script/history.md): star systems with their
 ---population, stations and credits, factions with their treasury, fleet, research and era, and the
 ---tension, wars and treaties between them, stepped a year at a time by its processes
@@ -68,6 +71,11 @@ local CivModel = Class("CivModel", function(self, options)
     options = options or {}
     self.rates = options.rates or CivRates
     self.rng = options.rng or RNG.Create(options.seed or 1)
+    -- The seed of every subject's own random streams (`draw`, `happens`), so what befalls one faction
+    -- or ruler doesn't hang on how often the others drew: the history comes out alike at any step.
+    self.streamSeed = self.rng:getInt(1, STREAM_M - 1)
+    -- The galaxy's own chances (plagues): a subject of `happens` like a faction.
+    self.galaxy = { id = 0 }
     self.year = 0
     ---@type CivSystem[]
     self.systems = {}
@@ -102,12 +110,106 @@ local CivModel = Class("CivModel", function(self, options)
     self.cache = {}
 end)
 
+-- A subject's random streams: Lehmer's generator (`x · 48271 mod 2^31 - 1`), exact in doubles, kept
+-- as one number a stream on the subject (plain data, saved with it).
+local STREAM_A = 48271
+
+---A stream's first state, from the model's seed, the subject's id and the stream's tag.
+---@param seed number
+---@param id number
+---@param tag number
+---@return number
+local function streamStart(seed, id, tag)
+    local x = (seed + id * 104729 + tag * 1299709) % STREAM_M
+    if x == 0 then x = 1 end
+    for _ = 1, 4 do x = (x * STREAM_A) % STREAM_M end
+    return x
+end
+
+-- A small number for a kind of event, for its stream's tag.
+local function kindTag(kind)
+    local h = 0
+    for i = 1, #kind do h = (h * 31 + kind:byte(i)) % 1000003 end
+    return h + 1
+end
+
+---A number in (0, 1) from `subject`'s own stream (a faction, a figure or `galaxy`): what an event
+---of the subject picks at random (a name, a successor, a system).
+---@param subject { id: integer, rs: number|nil, role: string|nil }
+---@return number
+function CivModel:draw(subject)
+    local x = subject.rs or streamStart(self.streamSeed or 1, subject.id or 0, subject.role and 2 or 1)
+    x = (x * STREAM_A) % STREAM_M
+    subject.rs = x
+    return x / STREAM_M
+end
+
+local Stream = {}
+Stream.__index = Stream
+function Stream:getUniform() return self.model:draw(self.subject) end
+function Stream:getInt(lo, hi) return lo + math.floor(self.model:draw(self.subject) * (hi - lo + 1)) end
+
+---`subject`'s own stream as a generator (`getUniform`, `getInt`), for code that takes one.
+---@param subject table
+---@return { getUniform: fun(self): number, getInt: fun(self, lo: integer, hi: integer): integer }
+function CivModel:streamOf(subject)
+    return setmetatable({ model = self, subject = subject }, Stream)
+end
+
+---Whether an event of `kind` befalls `subject` over `years`, at `rate` a year: a hazard. The subject
+---keeps a sum of the rate over time and, for each kind, a threshold drawn from a stream of the kind's
+---own; the event happens when the sum passes it, and the threshold is drawn again. Over any steps,
+---the same rates give the same events at the same times (within a step), however the steps fall. At
+---most one a call: what passes the threshold beyond it carries to the next call (one of `years` 0
+---checks it).
+---@param subject table
+---@param kind string
+---@param rate number
+---@param years number
+---@return boolean
+function CivModel:happens(subject, kind, rate, years)
+    local hz = subject.hz
+    if not hz then
+        hz = { sum = {}, at = {}, rs = {} }
+        subject.hz = hz
+    end
+    local add = rate * years
+    local sum = (hz.sum[kind] or 0) + (add > 0 and add or 0)
+    local at = hz.at[kind]
+    if not at then
+        at = -math.log(self:drawKind(subject, kind))
+        hz.at[kind] = at
+    end
+    if sum < at then
+        hz.sum[kind] = sum
+        return false
+    end
+    hz.sum[kind] = sum - at
+    hz.at[kind] = -math.log(self:drawKind(subject, kind))
+    return true
+end
+
+---A number in (0, 1) from `subject`'s stream for `kind` (its thresholds in `happens`).
+---@param subject table
+---@param kind string
+---@return number
+function CivModel:drawKind(subject, kind)
+    local rs = subject.hz.rs
+    local x = rs[kind] or streamStart(self.streamSeed or 1, subject.id or 0, kindTag(kind) * (subject.role and 2 or 1))
+    x = (x * STREAM_A) % STREAM_M
+    rs[kind] = x
+    return x / STREAM_M
+end
+
 ---Marks the holdings, owners or living factions changed (`territory`, `holdingsByFaction`).
 function CivModel:changed()
     self.version = self.version + 1
 end
 
----@param process { name: string, step: fun(self: table, model: CivModel, years: number) }
+---A process steps with the model's years (`run`). A `continuous` one also takes steps of a fraction of
+---a year: the live game steps it on each of its ticks, and `run` passes it over when told to
+---(`skipContinuous`), so it is not stepped twice.
+---@param process { name: string, continuous: boolean|nil, step: fun(self: table, model: CivModel, years: number) }
 function CivModel:register(process)
     self.processes[#self.processes + 1] = process
 end
@@ -122,6 +224,9 @@ CivModel.Kind = {
     -- A system's own events: a station founded in another's system, stations raided or seized in a
     -- war, and a system coming under another faction without a war.
     Foothold = "foothold", Raid = "raid", Seizure = "seizure", Dominance = "dominance",
+    -- What the live game wrote into the history (`Modules/Strategy`): a battle fought in a system, a
+    -- station lost in one, and the player's deeds.
+    Battle = "battle", StationLost = "stationLost", Deed = "deed",
 }
 
 ---@class CivFigure
@@ -154,7 +259,7 @@ CivModel.Kind = {
 
 ---Records an event at the current year and returns its id. Data only: `Narrator` tells it when shown.
 ---@param kind string A `CivModel.Kind`
----@param fields { actors: integer[], figures: integer[]|nil, place: integer|nil, outcome: string|nil, magnitude: number|nil, cause: integer|nil }
+---@param fields { actors: integer[], figures: integer[]|nil, place: integer|nil, outcome: string|nil, magnitude: number|nil, cause: integer|nil, who: string|nil }
 ---@return integer id
 function CivModel:record(kind, fields)
     local id = #self.events + 1
@@ -162,7 +267,7 @@ function CivModel:record(kind, fields)
     local figures = fields.figures or {}
     self.events[id] = {
         id = id, year = self.year, kind = kind, actors = fields.actors, figures = figures, place = fields.place,
-        outcome = fields.outcome, magnitude = magnitude, cause = fields.cause,
+        outcome = fields.outcome, magnitude = magnitude, cause = fields.cause, who = fields.who,
     }
     for _, figureId in ipairs(figures) do
         local figure = self.figures[figureId]
@@ -180,7 +285,7 @@ end
 ---@return CivFigure
 function CivModel:newFigure(faction, role, opts)
     opts = opts or {}
-    local rng = self.rng
+    local rng = self:streamOf(faction)
     local given, family = faction.culture:personName(rng, opts.family)
     local traits, used = {}, {}
     for _ = 1, rng:getInt(2, 3) do
@@ -391,11 +496,13 @@ end
 function CivModel:found(parent)
     local id = self.nextFactionId
     self.nextFactionId = id + 1
-    local culture = NameCulture(self.rng, parent and parent.culture)
+    -- A faction broken away draws from its parent's stream (its schism is an event of the parent's).
+    local rng = parent and self:streamOf(parent) or self.rng
+    local culture = NameCulture(rng, parent and parent.culture)
     local faction = {
-        id = id, culture = culture, name = culture:factionName(self.rng), treasury = 0, fleet = 0,
+        id = id, culture = culture, name = culture:factionName(rng), treasury = 0, fleet = 0,
         research = parent and parent.research * 0.5 or 0, era = parent and parent.era or 1,
-        aggression = self.rng:getUniform(), alive = true, brokeYears = 0, founded = self.year,
+        aggression = rng:getUniform(), alive = true, brokeYears = 0, founded = self.year,
         wars = 0,
     }
     self.factions[id] = faction
@@ -425,7 +532,7 @@ function CivModel:settle(system, faction, stations)
         end
     end
     system.freeStations, system.freePop = 0, 0
-    system.name = system.name or faction.culture:placeName(self.rng)
+    system.name = system.name or faction.culture:placeName(self:streamOf(faction))
     if not system.owner then
         system.owner = faction.id
         self:changed()
@@ -741,10 +848,22 @@ function CivModel:relation(a, b)
     return r
 end
 
----Runs `years` years, a step of `stepYears` at a time.
+---The registered process of a name, or nil.
+---@param name string
+---@return table|nil
+function CivModel:process(name)
+    for _, process in ipairs(self.processes) do
+        if process.name == name then return process end
+    end
+    return nil
+end
+
+---Runs `years` years, a step of `stepYears` at a time; with `skipContinuous`, the continuous processes
+---are left to their caller (`register`).
 ---@param years number
 ---@param stepYears number|nil
-function CivModel:run(years, stepYears)
+---@param skipContinuous boolean|nil
+function CivModel:run(years, stepYears, skipContinuous)
     -- `onStep(model)`, when set, runs after each step: a caller spreading a long history over frames
     -- yields there.
     stepYears = stepYears or 1
@@ -756,12 +875,16 @@ function CivModel:run(years, stepYears)
         local timings = self.timings
         if timings then
             for _, process in ipairs(self.processes) do
-                local t = os.clock()
-                process:step(self, step)
-                timings[process.name] = (timings[process.name] or 0) + os.clock() - t
+                if not (skipContinuous and process.continuous) then
+                    local t = os.clock()
+                    process:step(self, step)
+                    timings[process.name] = (timings[process.name] or 0) + os.clock() - t
+                end
             end
         else
-            for _, process in ipairs(self.processes) do process:step(self, step) end
+            for _, process in ipairs(self.processes) do
+                if not (skipContinuous and process.continuous) then process:step(self, step) end
+            end
         end
         self.year = self.year + step
         if self.onStep then self.onStep(self) end

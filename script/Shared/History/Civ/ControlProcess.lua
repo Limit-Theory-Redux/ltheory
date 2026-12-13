@@ -73,7 +73,7 @@ function CivControlProcess:capitalLost(model, loser, cause, byForce)
             if h and (not best or h.stations > bestStations) then best, bestStations = s, h.stations end
         end
     end
-    if best and not (byForce and model.rng:getUniform() < self.collapseOnCapital) then
+    if best and not (byForce and model:draw(loser) < self.collapseOnCapital) then
         best.capital = true
         return
     end

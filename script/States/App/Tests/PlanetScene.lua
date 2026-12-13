@@ -8,6 +8,8 @@
 local Application         = require('States.Application')
 
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
+local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
+local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local Backdrop = require("Render.Backdrop")
 ---@class PlanetScene: Application
 local PlanetScene          = Subclass("PlanetScene", Application)
@@ -207,33 +209,12 @@ function PlanetScene:createPlanet(seed)
     meshAtmo:computeNormals()
     meshAtmo:invert()
 
-    local genColor = function(rng)
-        local h = rng:getUniformRange(0, 0.5)
-        local l = Math.Saturate(rng:getUniformRange(0.2, 0.3) + 0.05 * rng:getExp())
-        local s = rng:getUniformRange(0.1, 0.3)
-        local c = Color.FromHSL(h, s, l)
-        return Vec3f(c.r, c.g, c.b)
-    end
-
-    self.genOptions = {
-        surfaceFreq  = 4 + planetRNG:getExp(),
-        surfacePower = 1 + 0.5 * planetRNG:getExp(),
-        surfaceCoef  = (planetRNG:getVec4(0.05, 1.00) ^ Vec4f(2, 2, 2, 2)):normalize(),
-        color1       = genColor(planetRNG),
-        color2       = genColor(planetRNG),
-        color3       = genColor(planetRNG),
-        color4       = genColor(planetRNG),
-        oceanLevel   = planetRNG:getUniform() ^ 1.5,
-        cloudLevel   = planetRNG:getUniformRange(-0.2, 0.15),
-        atmoScale    = 1.1,
-    }
-
-    local texSurface = GenUtil.ShaderToTexCube(2048, TexFormat.RGBA16F, 'gen/planet', {
-        seed = planetRNG:getUniform(),
-        freq = self.genOptions.surfaceFreq,
-        power = self.genOptions.surfacePower,
-        coef = self.genOptions.surfaceCoef
-    })
+    -- A rocky world's look, by the shared planet rules (`PlanetLook`).
+    local context = GenerationContext()
+    context:set("planetType", Enums.Gen.PlanetTypes.Rocky)
+    context:set("temperature", 288)
+    self.look = PlanetLook.draw(planetRNG, PlanetLook.body(nil, Enums.Gen.PlanetTypes.Rocky).look, context)
+    local texSurface = PlanetLook.bake(self.look, 2048)
 
     self.matPlanet = Materials.PlanetSurface:instance()
     self.matAtmo = Materials.PlanetAtmosphere:instance()
@@ -243,7 +224,7 @@ function PlanetScene:createPlanet(seed)
         { mesh = meshAtmo, material = self.matAtmo },
     })
 
-    local planetCmp = CelestialComponents.Gen.Planet(self.genOptions)
+    local planetCmp = CelestialComponents.Gen.Planet(self.look)
     self.planet:add(planetCmp)
     self.matPlanet:setTexture("surface", texSurface)
 
@@ -253,7 +234,7 @@ function PlanetScene:createPlanet(seed)
     rb:setKinematic(true)
     rb:setPos(Position(self.planetPos.x, self.planetPos.y, self.planetPos.z))
     rb:setScale(planetRNG:getInt(100, 200))
-    PlanetMaterials.planet(self.matPlanet, self.matAtmo, self.genOptions)
+    PlanetMaterials.planet(self.matPlanet, self.matAtmo, self.look)
 
     -- add rb to physics world
     self.world:addRigidBody(rb)
@@ -363,68 +344,21 @@ function PlanetScene:createMoons(seed, numMoons)
         local phase = moonRNG:getUniformRange(0, 2 * math.pi)
         local inclination = math.rad(moonRNG:getUniformRange(0, 180))
 
-        -- Moon
+        -- Moon: a rocky moon's look, by the shared rules (`Shared/MoonBodies`).
         local mesh = Primitive.IcoSphere(5)
-        local meshAtmo = Primitive.IcoSphere(5, 1.5)
-        meshAtmo:computeNormals()
-        meshAtmo:invert()
-
-        local bodies = {
-            { highland = Vec3f(0.72, 0.72, 0.72), maria = Vec3f(0.25, 0.25, 0.25) }, -- Moon
-            { highland = Vec3f(0.74, 0.72, 0.68), maria = Vec3f(0.28, 0.27, 0.24) }, -- Mercury
-            { highland = Vec3f(0.76, 0.74, 0.70), maria = Vec3f(0.30, 0.28, 0.25) }  -- Ceres
-        }
-
-        local body = moonRNG:choose(bodies)
-
-        -- Slight randomization
-        local function perturbColor(color, rng, amount)
-            return Vec3f(
-                Math.Clamp(color.x + rng:getUniformRange(-amount, amount), 0, 1),
-                Math.Clamp(color.y + rng:getUniformRange(-amount, amount), 0, 1),
-                Math.Clamp(color.z + rng:getUniformRange(-amount, amount), 0, 1)
-            )
-        end
-
-        local moonOptions = {
-            craterDensity     = 0.1,
-            craterSharpness   = 0.47,
-            mariaAmount       = 0.45,
-            mountainHeight    = 1.0,
-            mountainScale     = 1.0,
-            proceduralBlend   = 0.85,
-            brightRayStrength = 0.40,
-
-            highlandColor     = perturbColor(body.highland, moonRNG, moonRNG:getUniformRange(0.002, 0.04)),
-            mariaColor        = perturbColor(body.maria, moonRNG, moonRNG:getUniformRange(0.002, 0.06)),
-            heightMult        = 0.045,
-            enableAtmosphere  = false
-        }
-
-        local texSurface = GenUtil.ShaderToTexCube(2048, TexFormat.RGBA16F, 'gen/moon', {
-            seed              = moonRNG:getUniform(),
-            craterDensity     = moonOptions.craterDensity,
-            craterSharpness   = moonOptions.craterSharpness,
-            mariaAmount       = moonOptions.mariaAmount,
-            mountainHeight    = moonOptions.mountainHeight,
-            mountainScale     = moonOptions.mountainScale,
-            proceduralBlend   = moonOptions.proceduralBlend,
-            rayCraterStrength = moonOptions.rayCraterStrength,
-            brightRayStrength = moonOptions.brightRayStrength,
-        })
-
-        texSurface:genMipmap()
-
-        local matPlanet = Materials.MoonSurface:instance()
-        matPlanet:setTexture("surface", texSurface)
-        PlanetMaterials.moon(matPlanet, moonOptions)
+        local moonContext = GenerationContext()
+        moonContext:set("moonType", Enums.Gen.MoonTypes.Rocky)
+        local look = PlanetLook.draw(RNG.Create(moonSeed), PlanetLook.moonBody(nil, Enums.Gen.MoonTypes.Rocky).look,
+            moonContext)
+        PlanetLook.withoutAir(look)
+        local matMoon = Materials.PlanetSurface:instance()
+        matMoon:setTexture("surface", PlanetLook.bake(look, 1024))
+        PlanetMaterials.planet(matMoon, nil, look)
 
         local moon = MoonEntity(moonSeed, {
-            { mesh = mesh, material = matPlanet },
+            { mesh = mesh, material = matMoon },
         })
-
-        local moonCmp = CelestialComponents.Gen.Moon(moonOptions)
-        moon:add(moonCmp)
+        moon:add(CelestialComponents.Gen.Moon(look))
 
         local rbCmp = PhysicsComponents.RigidBody()
         local rb = RigidBody.CreateSphereFromMesh(mesh)
@@ -628,12 +562,7 @@ function PlanetScene:onRender(data)
             string.format("Camera: (%.1f, %.1f, %.1f)", camPos.x, camPos.y, camPos.z),
             string.format("Orbit: Angle=%.1f° Pitch=%.1f° Radius=%.1f",
                 math.deg(self.orbitAngle), math.deg(self.orbitPitch), self.orbitRadius),
-            string.format("Freq: %.2f | Power: %.2f",
-                self.genOptions.surfaceFreq, self.genOptions.surfacePower
-            ),
-            string.format("Ocean: %.2f | Clouds: %.2f",
-                self.genOptions.oceanLevel, self.genOptions.cloudLevel
-            ),
+            string.format("Ocean: %.2f | Clouds: %.2f | Ice: %.2f", self.look.ocean, self.look.clouds, self.look.ice),
             string.format("Lua Memory: %.2f KB", mem),
             -- GC debug info
             string.format("GC Step Size: %d", GC.debug.stepSize),

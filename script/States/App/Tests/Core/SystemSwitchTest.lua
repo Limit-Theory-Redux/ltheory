@@ -5,11 +5,16 @@
 -- system left nothing behind (`sweepSystem`: not its signals, and the player's missions are kept); no
 -- frame of the jump took too long; the player knows the system they came to, and its signals are
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
--- first visit.
+-- first visit. A ship the player bought there before the first jump waits there while they are away
+-- (`FarAssets`) and is back on their return, where it was, with its cargo and crew;
+-- given books that earn, it pays the player while away and its books show it when they are back. A
+-- second ship bought with it is lost while the player is away: it is gone on their return.
 --
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
 --   LTHEORY_SWITCH_SHOTS    a folder: screenshots of the first jump's overlay (2.5 s and 6 s into it)
 --   LTHEORY_SWITCH_CAMERA   the camera mode the jumps are flown in (an Enums.CameraMode number)
+--   LTHEORY_SWITCH_RECALL   1: away, recall the ship bought at home (`FarAssets:recall`) and check it
+--                           arrives at the gate from home, with its cargo; then end
 --   LTHEORY_SWITCH_ONE      1: quit after the first jump's arrival
 --                           and of the arrival
 local Scenarios = require('Config.Scenarios')
@@ -19,7 +24,16 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local Discovery = require('Modules.Discovery')
 local Level = require('Shared.Definitions.DiscoveryDefs').Level
+local Economy = require('Modules.Economy.Components')
+local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
+local PlayerManager = require('Modules.Player.Managers.PlayerManager')
+local Items = require('Shared.Registries.Items')
 local Game      = require('States.App.LTheoryRedux')
+local PlayerFleet = require('Modules.Player.Managers.PlayerFleet')
+local FarAssets = require('Modules.Player.Managers.FarAssets')
+local PeopleManager = require('Modules.People.Managers.PeopleManager')
+local NameComponent = require('Modules.Core.Components.NameComponent')
+local PlayerFinances = require('Modules.Player.Systems.PlayerFinancesSystem')
 
 ---@class SystemSwitchTest: LimitTheoryRedux
 local SystemSwitchTest = Subclass("SystemSwitchTest", Game)
@@ -116,12 +130,225 @@ function SystemSwitchTest:measure()
         stations = #SpawnerSystem:getStations() }
 end
 
+---Cargo taken on in the system (a stack younger than it): the ship carries it through the jump.
+function SystemSwitchTest:loadCargo()
+    local inventory = self.playerShip:get(Economy.Inventory)
+    if not inventory then return end
+    for id = 1, Items:getItemCount() do
+        local def = Items:getDefinition(id)
+        if def and def.group ~= "Virtual" and InventoryManager:getRoomFor(inventory, id) >= 3 then
+            local before = InventoryManager:count(inventory, id)
+            if InventoryManager:add(inventory, id, 3) then
+                self.cargo = { id = id, count = before + 3 }
+                return
+            end
+        end
+    end
+end
+
+---The cargo loaded before the jump is still aboard and counts.
+function SystemSwitchTest:checkCargo()
+    if not self.cargo then return end
+    local inventory = self.playerShip:get(Economy.Inventory)
+    local ok, count = pcall(InventoryManager.count, InventoryManager, inventory, self.cargo.id)
+    self:check(ok and count == self.cargo.count, "the cargo taken on before the jump is aboard (%s of %d)", tostring(count), self.cargo.count)
+    local listed, cargo = pcall(PlayerManager.cargo, PlayerManager)
+    self:check(listed and cargo[self.cargo.id] == self.cargo.count, "and the player's cargo lists it (%s)", tostring(listed and cargo[self.cargo.id] or cargo))
+end
+
+---Buys the player a hauler at a station of the home system that sells ships, with cargo aboard:
+---what the player owns there, for the jumps to keep (`FarAssets`).
+function SystemSwitchTest:buyFleetShip()
+    PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1e6)
+    local hull = Items.Constructs["ShipHull,Solo"].id
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local yard = station.entity
+        if Registry:hasEntity(yard) and #PlayerFleet:offers(yard) > 0 then
+            InventoryManager:add(yard:get(Economy.Inventory), hull, 1)
+            local ship = PlayerFleet:buy(yard, "Hauler")
+            if ship then
+                local inventory = ship:get(Economy.Inventory)
+                local item
+                for id = 1, Items:getItemCount() do
+                    local def = Items:getDefinition(id)
+                    if not item and def and def.group ~= "Virtual" and InventoryManager:getRoomFor(inventory, id) >= 5
+                        and InventoryManager:add(inventory, id, 5) then
+                        item = id
+                    end
+                end
+                local at = yard:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+                self.fleet = { name = ship:get(NameComponent):getName(), item = item, count = item and InventoryManager:count(inventory, item),
+                    crew = #PeopleManager:membersOf(ship), yard = Position(at.x, at.y, at.z) }
+                Log.Info("SystemSwitchTest: bought %s at %s (%d crew)", self.fleet.name, station.kind, self.fleet.crew)
+                InventoryManager:add(yard:get(Economy.Inventory), hull, 1)
+                local doomed = PlayerFleet:buy(yard, "Hauler")
+                self:check(doomed ~= nil, "a second ship is bought")
+                self.fleet.doomed = doomed and doomed:get(NameComponent):getName()
+                return
+            end
+        end
+    end
+    self:check(false, "a ship can be bought in the home system")
+end
+
+---Gives the bought ship books of a ship that has earned a while (`FarAssets:rateOf`), so it earns away.
+function SystemSwitchTest:fleetBooks()
+    local f = self.fleet
+    if not f then return end
+    for _, row in ipairs(PlayerFleet:ships()) do
+        if row.name == f.name then
+            local agent = PeopleManager:commandOf(row.ship, Economy.EconomyAgent)
+            if agent then
+                local now = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+                agent.joined, agent.earned, agent.spent = now - 2000, 20000, 0
+                f.agentEarned = agent.earned
+                f.rate = FarAssets:rateOf(row.ship, now)
+                -- Where it is when the player leaves, as its record is written: the game runs on while
+                -- the drive spools, and the ship may fly far meanwhile.
+                local ship, write = row.ship, FarAssets.write
+                FarAssets.write = function(assets, systemId, root, only, at)
+                    if root == ship and Registry:hasEntity(ship) then
+                        local p = ship:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+                        f.yard = Position(p.x, p.y, p.z)
+                    end
+                    return write(assets, systemId, root, only, at)
+                end
+            end
+        end
+    end
+    self:check(f.rate ~= nil and f.rate > 0, "the bought ship has an earning rate (%s)", tostring(f.rate))
+    f.book = PlayerFinances.book[FarAssets.category] or 0
+end
+
+---The bought ship: kept in the home system's record while the player is away, back on their return.
+function SystemSwitchTest:checkFleet()
+    local f = self.fleet
+    if not f then return end
+    local here
+    for _, row in ipairs(PlayerFleet:ships()) do
+        if row.name == f.name then here = row.ship end
+    end
+    if self.target ~= self.home then
+        local records = FarAssets.bySystem[self.home] or {}
+        local work, doomed
+        for _, record in ipairs(records) do
+            for _, w in ipairs(record.work or {}) do
+                if w.name == f.name then work = w end
+                if w.name == f.doomed then doomed = w end
+            end
+        end
+        self:check(here == nil and work ~= nil, "away, the bought ship waits in the home system's records (%d)", #records)
+        self:check(work ~= nil and f.rate ~= nil and math.abs(work.rate - f.rate) < 0.02 * f.rate, "earning %.2f credits a second (%.2f)",
+            work and work.rate or 0, f.rate or 0)
+        self:check(work ~= nil and work.threshold > 0 and work.hazard >= 0, "with a loss threshold (%s)", work and work.threshold or "none")
+        -- The second ship's luck runs out: it is lost at the next payment.
+        self:check(doomed ~= nil, "the second ship waits there too")
+        if doomed then doomed.threshold = 0 end
+        -- The record goes through a save file and back: the trip home brings the ship from that.
+        local SaveGame = require('Core.Save.SaveGame')
+        local path = Config.paths.files .. "test-far-assets" .. SaveGame.EXTENSION
+        local ok, err = pcall(SaveGame.save, path, {})
+        local save = ok and SaveGame.read(path)
+        local data = save and SaveGame.sectionData(save, "player.farAssets")
+        self:check(data ~= nil and data.systems ~= nil and #data.systems == 1, "the record is in a save (%s)", tostring(err or (data and "read") or "missing"))
+        if data then SaveGame.sections["player.farAssets"].load(data, nil) end
+        os.remove(path)
+        return
+    end
+    self:check(here ~= nil and FarAssets.bySystem[self.home] == nil, "back home, the bought ship is in the player's fleet again")
+    if f.doomed then
+        local gone = true
+        for _, row in ipairs(PlayerFleet:ships()) do
+            if row.name == f.doomed then gone = false end
+        end
+        -- Told on the flight HUD (`AssetsRenderSystem`), which takes the losses, or still waiting for it.
+        local told = false
+        for _, loss in ipairs(FarAssets.losses) do
+            if loss.name == f.doomed and loss.system == self.home then told = true end
+        end
+        for _, alert in ipairs(require('Modules.UI.Systems.AssetsRenderSystem').alerts) do
+            if alert.text:find(f.doomed:upper(), 1, true) then told = true end
+        end
+        self:check(gone and told, "the ship lost away is gone, and the player was told (%s, %s)", tostring(gone), tostring(told))
+    end
+    if not here then return end
+    local inventory = here:get(Economy.Inventory)
+    local count = f.item and InventoryManager:count(inventory, f.item)
+    self:check(count == f.count, "with its cargo (%s of %s)", tostring(count), tostring(f.count))
+    local book = (PlayerFinances.book[FarAssets.category] or 0) - (f.book or 0)
+    local agent = PeopleManager:commandOf(here, Economy.EconomyAgent)
+    local onBooks = agent and f.agentEarned and agent.earned - f.agentEarned or 0
+    Log.Info("SystemSwitchTest: the bought ship made %.0f credits away (%.0f on its books before wages)", book, onBooks)
+    -- The second ship, new, earned at the rate of its kind (this one's) until it was lost.
+    self:check(book > 0, "the far ships paid the player while away (%.1f)", book)
+    self:check(onBooks > 0 and onBooks <= book + 1e-6, "and this one's books show its share (%.1f before wages)", onBooks)
+    local crew = #PeopleManager:membersOf(here)
+    self:check(crew == f.crew and crew > 0, "and its crew (%d of %d)", crew, f.crew)
+    local owner = here:get(Economy.Ownership)
+    self:check(owner and owner:getOwner() == PlayerManager:getPlayer().id, "and still the player's")
+    local p = here:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    self:check(f.yard ~= nil, "its place was taken as it was kept")
+    if not f.yard then return end
+    local off = math.sqrt((p.x - f.yard.x) ^ 2 + (p.y - f.yard.y) ^ 2 + (p.z - f.yard.z) ^ 2)
+    local near = require('Config.Gen.UniverseScaleConfig'):toGameUnits(50e3, "starSystem")
+    self:check(off < near, "where it was when the player left (%.0f off, within %.0f)", off, near)
+end
+
+---Away (`LTHEORY_SWITCH_RECALL`): orders the home system's ships here, then waits for the bought one
+---to come out at the gate from home. Returns true while it runs.
+function SystemSwitchTest:recallStep()
+    local f = self.fleet
+    if not f or self.phase ~= "away" then return false end
+    local now = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+    if not self.recall then
+        -- Short delays, for the test: the order and the jump take seconds.
+        FarAssets.linkS, FarAssets.jumpS = 2, 6
+        require('Modules.Player.Systems.FarAssetsSystem').settleS = 0.5
+        local count, reachAt = FarAssets:recall(self.home)
+        -- The second ship may be ordered too: its loss is only found at the next payment.
+        self:check(count >= 1 and reachAt ~= nil, "the bought ship is recalled (%d ordered)", count)
+        self.recall = { at = now, reachAt = reachAt or now, deadline = now + 60 }
+        return true
+    end
+    local here
+    for _, row in ipairs(PlayerFleet:ships()) do
+        if row.name == f.name then here = row.ship end
+    end
+    if not here then
+        if now > self.recall.deadline then
+            self:check(false, "the recalled ship arrives within a minute")
+            self:finish()
+        end
+        return true
+    end
+    local took = now - self.recall.at
+    Log.Info("SystemSwitchTest: the recalled ship arrived after %.1f s (the order reached it after %.1f s)", took,
+        self.recall.reachAt - self.recall.at)
+    self:check(took >= FarAssets.linkS + FarAssets.jumpS - 0.01, "it came after the data link's delay and a jump (%.1f s)", took)
+    local inventory = here:get(Economy.Inventory)
+    local count = f.item and InventoryManager:count(inventory, f.item)
+    self:check(count == f.count, "with its cargo (%s of %s)", tostring(count), tostring(f.count))
+    self:check(#PeopleManager:membersOf(here) == f.crew, "and its crew")
+    local gate = self.gates and self.gates[self.home]
+    local p = here:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+    if gate then
+        local mouth, mouthR = GateManager:mouthOf(gate)
+        local off = math.sqrt((p.x - mouth.x) ^ 2 + (p.y - mouth.y) ^ 2 + (p.z - mouth.z) ^ 2)
+        self:check(off < mouthR * 4, "out of the gate from home (%.0f from its mouth, %.0f across)", off, mouthR)
+    end
+    self:check(FarAssets.bySystem[self.home] == nil or #FarAssets:journeys() == 0, "and no longer on its way")
+    self:finish()
+    return true
+end
+
 function SystemSwitchTest:jump(to)
     self.shipId = self.playerShip.id
+    self:loadCargo()
     self.longest = 0
     -- The camera the jump is flown in (an `Enums.CameraMode`), when working on how each mode sees it.
     local mode = tonumber(os.getenv('LTHEORY_SWITCH_CAMERA'))
     if mode and self.player then self.player:setMode(mode) end
+    if self.jumps == nil then self:fleetBooks() end
     local ok, why = self:switchSystem(to)
     self:check(ok, "the jump to system %d starts (%s)", to, tostring(why))
     if not ok then return self:finish() end
@@ -141,6 +368,8 @@ function SystemSwitchTest:checkArrival()
     self:check(self.playerShip ~= nil and self.playerShip.id == self.shipId and Registry:hasEntity(self.playerShip),
         "the player flies the same ship")
     self:check(self.lastSystemSweep == 0, "the old system left nothing behind (%s)", tostring(self.lastSystemSweep))
+    self:checkCargo()
+    self:checkFleet()
     self:check(self.longest < LONGEST_FRAME_MS, "no frame of the jump took %d ms or more (%.0f)", LONGEST_FRAME_MS, self.longest)
     local Knowledge = Discovery.Knowledge
     self:check(Knowledge:levelOf("system", self.target) >= Level.Located, "the player knows system %d", self.target)
@@ -220,6 +449,9 @@ function SystemSwitchTest:onInput(data)
     if os.getenv('LTHEORY_SWITCH_ONE') == '1' and self.phase == "away" and self.frames == 100 then
         return self:quit(Core.ExitCode.Success)
     end
+    -- The ship bought at home joins the economy a step after it is bought, well before the jump.
+    if not self.phase and self.frames == math.floor(FRAMES / 2) then self:buyFleetShip() end
+    if os.getenv('LTHEORY_SWITCH_RECALL') == '1' and self.frames >= 10 and self:recallStep() then return end
     if self.frames < FRAMES then return end
 
     if not self.phase then

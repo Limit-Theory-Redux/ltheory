@@ -416,6 +416,12 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
             for i = 1, #byLod do lodMeshes[i] = byLod[math.min(map[i] or i, #byLod)] end
         end
         libphx.InstanceField_SetLodCount(field, #lodMeshes)
+        -- Level switches that change the mesh cross-fade (Config.render.belt.lodBlend).
+        local mask = 0
+        for li = 1, #lodMeshes - 1 do
+            if lodMeshes[li] ~= lodMeshes[li + 1] then mask = mask + 2 ^ (li - 1) end
+        end
+        libphx.InstanceField_SetLodBlend(field, Config.render.belt.lodBlend or 1, mask)
         groups[#groups + 1] = {
             variant = v,
             matBindGroup = Renderer:createBindGroup(matGroup),

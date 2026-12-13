@@ -1,4 +1,4 @@
-use glam::Vec2;
+use glam::{Mat3, Vec2};
 
 use super::UIRendererLayerId;
 use super::image::UIRendererImage;
@@ -69,7 +69,7 @@ impl UIRenderer {
             texts: &self.texts,
         };
 
-        root.draw(r, &all);
+        root.draw(r, &all, false);
     }
 
     /// Begin a nested layer (clipped to `pos`, `size` if `clip`). It is drawn
@@ -92,6 +92,17 @@ impl UIRenderer {
         }
 
         self.current_layer_id = Some(layer_id);
+    }
+
+    /// Begin a nested layer drawn through homography `h` (a rotated or tilted
+    /// widget, see `HmGuiTransform`), on top of the transforms around it. It
+    /// doesn't clip, nor do the layers in it. End it with `end_layer`.
+    pub fn begin_transform(&mut self, h: Mat3) {
+        self.begin_layer(Vec2::ZERO, Vec2::ZERO, false);
+        let Some(id) = self.current_layer_id else {
+            unreachable!();
+        };
+        self.layers[*id].transform = Some(h);
     }
 
     pub fn end_layer(&mut self) {
@@ -243,5 +254,20 @@ mod tests {
 
         ui.end_layer();
         assert_eq!(ui.current_layer_id, None);
+    }
+
+    #[test]
+    fn a_transform_is_a_layer_that_does_not_clip() {
+        let mut ui = UIRenderer::empty();
+        ui.begin_layer(Vec2::ZERO, Vec2::new(100.0, 100.0), true);
+        let h = Mat3::from_translation(Vec2::new(5.0, 0.0));
+        ui.begin_transform(h);
+        ui.rect(Vec2::ZERO, Vec2::splat(5.0), Color::WHITE, None);
+        ui.end_layer();
+
+        assert_eq!(ui.current_layer_items(), &[UIRendererItem::Layer(1.into())]);
+        assert_eq!(ui.layers[1].transform, Some(h));
+        assert!(!ui.layers[1].clip);
+        assert!(ui.layers[0].transform.is_none());
     }
 }

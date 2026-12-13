@@ -31,8 +31,10 @@ local TurretComponent = Subclass("TurretComponent", Component, function(self, mo
     self.desiredPitch = 0
     self.yawMin = config and config.yawMin or -math.pi
     self.yawMax = config and config.yawMax or math.pi
+    -- Elevation off its deck (its mount's plane): down 45 degrees over an edge, up to near straight
+    -- off it (its line of fire across its own hull is held apart, `WeaponSystem:lineOfFireBlock`).
     self.pitchMin = config and config.pitchMin or -math.pi / 4
-    self.pitchMax = config and config.pitchMax or math.pi / 4
+    self.pitchMax = config and config.pitchMax or math.rad(85)
     self.traverseRate = config and config.traverseRate or math.pi
     self.cooldown = 0
     self.ready = false

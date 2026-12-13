@@ -25,29 +25,74 @@ end)
 ---@field galaxy GalaxyGraph|nil The game's galaxy (`Shared/Galaxy`): the history runs on it
 ---@field systems integer|nil The stand-in galaxy's size, when there is no `galaxy` (200)
 ---@field record number|nil Years between the frames kept for a timelapse; nil keeps none
+---@field frames table[]|nil The list the frames go into as they are taken (`record`)
+---@field onModel fun(model: CivModel)|nil Called with the model once it is made, before it runs
 ---@field settleDifficulty number|nil How hard new systems are to settle (`CivModel.settleDifficulty`, 1 by default)
 
----Runs the history and seeds the system's layout. False when the system has no planned economy.
+---@class GenesisRun
+---@field done boolean
+---@field model CivModel|nil
+---@field frames table[]|nil
+---@field annals table|nil
+---@field years integer
+---@field seconds number|nil
+---@field error string|nil
+
+---Starts the history: from inside a task (New Game behind its loading screen) as a task of its own, a
+---year at a time between frames, so it runs beside the start's other work (the star system's bodies)
+---and its frames can be played as they come (`frames`); outside one, at once. `seedFrom` then seeds the
+---system from it.
 ---@param opts GenesisOptions
----@return boolean seeded
-function Genesis:seed(opts)
-    local seed, years, galaxy = opts.seed, opts.years, opts.galaxy
+---@return GenesisRun run
+function Genesis:begin(opts)
     self.last = nil
+    local run = { done = false, frames = opts.frames, years = opts.years }
+    local function history()
+        local clock = TimeStamp.Now()
+        local model, frames, annals = History.runOnGalaxy(opts.galaxy, opts.seed, opts.years, {
+            systems = opts.systems, record = opts.record, frames = opts.frames, onModel = opts.onModel,
+            model = { settleDifficulty = opts.settleDifficulty }, onStep = function() FrameScheduler:checkpoint() end })
+        run.model, run.frames, run.annals, run.seconds = model, frames, annals, clock:getElapsed()
+    end
+    if FrameScheduler:inTask() then
+        FrameScheduler:spawn("history", function()
+            local ok, err = xpcall(history, debug.traceback)
+            if not ok then run.error = tostring(err) end
+            run.done = true
+        end)
+    else
+        history()
+        run.done = true
+    end
+    return run
+end
+
+---Waits (from a task, over frames) for a run `begin` started to end, and returns it. Raises its error.
+---@param run GenesisRun
+---@return GenesisRun
+function Genesis:finish(run)
+    while not run.done do FrameScheduler:nextFrame() end
+    if run.error then error(run.error, 0) end
+    return run
+end
+
+---Seeds the star system's planned economy (`EconomyLayoutComponent`) from a finished run and keeps it
+---(`last`). False when the system has no planned economy.
+---@param run GenesisRun
+---@param galaxy GalaxyGraph|nil
+---@return boolean seeded
+function Genesis:seedFrom(run, galaxy)
     local layoutCmp
     for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layoutCmp = cmp break end
-    if not layoutCmp or years <= 0 then return false end
-    local clock = TimeStamp.Now()
-    -- In a task (New Game behind its loading screen), a year at a time between frames: a large
-    -- galaxy's history takes seconds.
-    local model, frames, annals = History.runOnGalaxy(galaxy, seed, years, { systems = opts.systems, record = opts.record,
-        model = { settleDifficulty = opts.settleDifficulty }, onStep = function() FrameScheduler:checkpoint() end })
+    if not layoutCmp then return false end
+    local model, years = run.model, run.years
     local systems = #model.systems
     -- In a galaxy, the game's star system is the galaxy's start: the history's system of that id.
     local layout, taken = History.Seeder.seed(model, layoutCmp:getLayout(), galaxy and galaxy.start)
     layoutCmp:setLayout(layout)
-    local seconds = clock:getElapsed()
+    local seconds = run.seconds
     self.last = { years = years, seconds = seconds, events = model.events, model = model, taken = taken,
-        frames = frames, annals = annals }
+        frames = run.frames, annals = run.annals }
     if taken then
         Log.Info("Genesis: %d years of %d systems in %.2f s; the system is %s (history system %d)%s, %.1f times the planned stations; %d factions:",
             years, systems, seconds, taken.system.name or "unnamed", taken.system.id, taken.settled and ", settled by its neighbours" or "",
@@ -63,6 +108,18 @@ function Genesis:seed(opts)
         end
     end
     return true
+end
+
+---Runs the history and seeds the system's layout (`begin`, `finish`, `seedFrom`), from a task over
+---frames. False when the system has no planned economy.
+---@param opts GenesisOptions
+---@return boolean seeded
+function Genesis:seed(opts)
+    self.last = nil
+    local layoutCmp
+    for _, cmp in Registry:view(SpawningComponents.EconomyLayout) do layoutCmp = cmp break end
+    if not layoutCmp or opts.years <= 0 then return false end
+    return self:seedFrom(self:finish(self:begin(opts)), opts.galaxy)
 end
 
 ---Seeds the planned economy of the star system just generated (`EconomyLayoutComponent`) from the

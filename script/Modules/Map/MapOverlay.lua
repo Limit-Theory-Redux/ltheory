@@ -5,19 +5,25 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local RouteOverlayRenderSystem = require("Modules.UI.Systems.RouteOverlayRenderSystem")
 local MapStyle = require("Modules.Map.MapStyle")
 local MapMissions = require("Modules.Map.MapMissions")
+local MapAssets = require("Modules.Map.MapAssets")
+local MapSystemInfo = require("Modules.Map.MapSystemInfo")
 local MissionRenderSystem = require("Modules.UI.Systems.MissionRenderSystem")
 local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
+local Atlas = require("Modules.Discovery.Managers.Atlas")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local GateEntrySystem = require("Modules.Travel.Systems.GateEntrySystem")
+local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
+local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
+local GameMenu = require("Modules.Map.GameMenu")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
--- their anchors), the reticles, the mode bar and the view buttons, the title, the selection's panel,
--- the legend with its search, the Missions panel and the missions' marks (`MapMissions`), and the
+-- their anchors), the reticles, the mode bar and the view buttons, the title, the selection's panel
+-- (the system's overview, `MapSystemInfo`, while nothing is selected in the system), the legend with its search, the Missions panel and the missions' marks (`MapMissions`), and the
 -- scale. It reads the map (`MapView`) it belongs to; it keeps only its own state: where labels went,
 -- the label list, the legend's cache, the buttons, whether the Missions panel is open.
 
@@ -34,8 +40,9 @@ local LABEL_CELL = 96
 local MapOverlay = Class("MapOverlay", function(self, view)
     self.view = view
     self.ui = { buttons = {} }
-    -- Whether the Missions panel is open (`MapMissions`).
+    -- Whether the Missions panel is open (`MapMissions`), and the Assets panel (`MapAssets`).
     self.missionsOpen = false
+    self.assetsOpen = false
     self.labels = { placed = {}, count = 0, grid = {}, frame = 0 }
 end)
 
@@ -130,13 +137,31 @@ function MapOverlay:addLabel(kind, ref, text, size, ax, ay, lx, ly, w, h, color,
     local l = list[n] or {}
     l.kind, l.ref, l.text, l.size, l.dx, l.dy, l.w, l.h = kind, ref, text, size, lx - ax, ly - ay, w, h
     l.color, l.alpha, l.face = color, alpha, face
+    l.tag = nil
     list[n] = l
 end
 
----Draws the labels of the last layout at their anchors' places this frame.
+-- An exploration tag's colour, by its system's state (`Atlas:stateOf`).
+local TAG_COLOR = { unvisited = C.Ink3, visited = C.Cyan, scanned = C.Cyan, surveyed = C.Gold }
+
+---Gives the label just added an exploration tag after its text: "Unexplored", "Explored 64%"...
+---@param system integer
+---@param textW number The label text's width
+function MapOverlay:tagLastLabel(system, textW)
+    local tag = Atlas:tagOf(system)
+    if not tag then return end
+    local l = self.labelList[#self.labelList]
+    local state, charted = Atlas:stateOf(system)
+    l.tag, l.tagDx = tag, textW + 8 * MapStyle.scale
+    l.tagColor = (state == "unvisited" and charted) and C.Warn or TAG_COLOR[state]
+end
+
+---Draws the labels of the last layout at their anchors' places this frame; behind the sweep between
+---the Map and Command they type on.
 function MapOverlay:drawLabels()
     local view = self.view
     local cam, plane, hs = view.camera, view.data.planeY or 0, view.heightScale
+    local typed = view:chromeIn()
     for _, l in ipairs(self.labelList) do
         local x, y
         if l.kind == "system" then
@@ -148,7 +173,17 @@ function MapOverlay:drawLabels()
             local r = l.ref
             x, y = cam:project(r.x, plane + (r.y - plane) * hs, r.z)
         end
-        if x then MapStyle.text(l.text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, l.alpha, l.face) end
+        if x then
+            local text = l.text
+            if typed < 1 then
+                local n = math.floor(#text * typed + 0.5)
+                text = n < #text and (text:sub(1, n) .. "_") or text
+            end
+            MapStyle.text(text, l.size, x + l.dx, y + l.dy, l.w, l.h, l.color, l.alpha, l.face)
+            if l.tag and typed >= 1 then
+                MapStyle.text(l.tag, l.size - 2, x + l.dx + l.tagDx, y + l.dy + 1, l.w, l.h, l.tagColor, l.alpha, F.Medium)
+            end
+        end
     end
 end
 
@@ -166,23 +201,45 @@ function MapOverlay:draw(w, h)
         for i = #self.labelList, 1, -1 do self.labelList[i] = nil end
     end
     self.ui.buttons = {}
+    -- On a tab of the game menu other than the map: its screen over the dimmed map, and the bar.
+    if not GameMenu.onMap() then
+        self.layingOut = false
+        GameMenu.drawScreen(self, w, h)
+        GameMenu.drawBar(self, w)
+        return
+    end
     local sysA = view.sysAlpha or 1
+    -- Behind the sweep between the Map and Command, the panels slide in from the screen's sides.
+    local slide = math.floor((1 - view:chromeIn()) ^ 2 * 220 * k)
+    self.slideX = slide
     -- The fixed pieces first, so the labels keep out of them.
-    self:drawModeBar(w, h)
+    GameMenu.drawBar(self, w)
+    local railW = self:drawModeBar(w, h)
     self:drawTitle(w, h)
     local panelW = math.floor(320 * k)
-    local px, py = w - panelW - math.floor(24 * k), math.floor(96 * k)
+    local px, py = w - panelW - math.floor(24 * k) + slide, math.floor(96 * k)
     local panelH = self:drawPanel(px, py, panelW, true)
-    if panelH > 0 then self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, panelH + 12 * k) end
-    local mx, my, mw = math.floor(20 * k), math.floor(96 * k), math.floor(380 * k)
+    -- Nothing selected in the system: the system's overview in the panel's place.
+    local overviewH = (panelH == 0 and sysA > 0.5) and MapSystemInfo.draw(self, px, py, panelW, true) or 0
+    if panelH > 0 or overviewH > 0 then
+        self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, math.max(panelH, overviewH) + 12 * k)
+    end
+    local mx, my, mw = math.floor(20 * k) + railW - slide, math.floor(96 * k), math.floor(380 * k)
     local missionsH = MapMissions.draw(self, mx, my, mw, true)
     self:place(mx - 6 * k, my - 6 * k, mw + 12 * k, missionsH + 12 * k)
+    local ay = my + missionsH + math.floor(10 * k)
+    local assetsH = MapAssets.draw(self, mx, ay, mw, true)
+    self:place(mx - 6 * k, ay - 6 * k, mw + 12 * k, assetsH + 12 * k)
     local fw, fh = math.floor(300 * k), self:drawFlight(0, 0, 0, true)
-    local fx, fy = w - fw - math.floor(24 * k), h - fh - math.floor(80 * k)
+    local fx, fy = w - fw - math.floor(24 * k) + slide, h - fh - math.floor(80 * k)
     if fh > 0 then self:place(fx - 6 * k, fy - 6 * k, fw + 12 * k, fh + 12 * k) end
-    local lx, lb = math.floor(20 * k), h - math.floor(44 * k)
+    local lx, lb = math.floor(20 * k) - slide, h - math.floor(44 * k)
     local legendH = self:drawLegend(lx, lb, true)
     if legendH > 0 then self:place(lx - 6 * k, lb - legendH - 6 * k, 290 * k, legendH + 12 * k) end
+    -- The system's layers, over the legend, while the system shows.
+    local layersY = lb - legendH - math.floor((legendH > 0 and 40 or 30) * k)
+    if sysA > 0.3 then self:place(lx - 6 * k, layersY - 6 * k, 420 * k, 36 * k) end
+    if view:planeShown() then self:place(lx - 6 * k, layersY - 40 * k, 272 * k, 36 * k) end
 
     -- The player's system's chip keeps its space.
     if layout and view.here and view.data.count > 0 and sysA < 0.6 and view.screen.x[view.here] then
@@ -207,74 +264,106 @@ function MapOverlay:draw(w, h)
     end
     self:drawReticles()
     if panelH > 0 then self:drawPanel(px, py, panelW) end
+    if overviewH > 0 then MapSystemInfo.draw(self, px, py, panelW) end
     if legendH > 0 then self:drawLegend(lx, lb) end
+    if sysA > 0.3 then self:drawLayers(lx, layersY) end
+    self:drawPlane(lx, layersY - math.floor(34 * k))
     MapMissions.draw(self, mx, my, mw)
+    MapAssets.draw(self, mx, ay, mw)
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
     self:drawMenu(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-6 or Q / E modes    / search    X 2D / 3D    R view    Y missions"
+    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-8 modes    Q / E tabs    / search    X camera    R view"
         .. (view.pilot and string.format("    %s autopilot    %s travel drive", ControlsHelp.keysOf(GeneralActions.AutoPilotToggle),
             ControlsHelp.keysOf(ShipActions.TravelDrive)) or ""),
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
 end
 
+---Words of `text` in lines no wider than `w` pixels at `size` (an estimate from the size: the map's
+---faces run about half their size a character).
+---@return string[]
+local function wrapText(text, size, w)
+    local perLine = math.max(8, math.floor(w / (size * 0.52 * MapStyle.scale)))
+    local lines, line = {}, ""
+    for word in text:gmatch("%S+") do
+        if line ~= "" and #line + 1 + #word > perLine then
+            lines[#lines + 1] = line
+            line = word
+        else
+            line = line == "" and word or (line .. " " .. word)
+        end
+    end
+    if line ~= "" then lines[#lines + 1] = line end
+    return lines
+end
+
+---The map's modes, a rail of buttons down the left side under the title (1-6 choose one), its
+---hint under it; and the views and 2D or 3D at the top right. Returns the rail's width with its gap.
+---@return number
 function MapOverlay:drawModeBar(w)
     local view = self.view
     local k = MapStyle.scale
     local modes = view.modes
-    local bw, bh, gap = math.floor(124 * k), math.floor(32 * k), math.floor(6 * k)
-    local total = #modes * bw + (#modes - 1) * gap
-    local x0, y = math.floor((w - total) * 0.5), math.floor(20 * k)
+    local bw, bh, gap = math.floor(132 * k), math.floor(28 * k), math.floor(4 * k)
+    local x0, y0 = math.floor(20 * k) - (self.slideX or 0), math.floor(96 * k)
     local mp = Input:mouse():position()
+    -- The shown tab's accent: the Map's cyan, Command's amber.
+    local accent, selected = GameMenu.accent(), GameMenu.selectedLook()
+    MapStyle.text(view.modeSet == "command" and "COMMAND" or "MODE", 10, x0, y0 - 18 * k, bw, 16 * k, C.Ink3, 1, F.Semibold)
     for i, m in ipairs(modes) do
-        local x = x0 + (i - 1) * (bw + gap)
+        local y = y0 + (i - 1) * (bh + gap)
         local active = i == view.mode
-        local over = mp.x >= x and mp.x <= x + bw and mp.y >= y and mp.y <= y + bh
-        local look = active and MapStyle.Button.Selected or MapStyle.Button.Plain
-        DrawEx.SimpleRect(x, y, bw, bh, MapStyle.color(C.Void, 0.75))
-        MapStyle.button(x, y, bw, bh, m.name:upper(), look, over)
-        MapStyle.text(tostring(i), 11, x + 8 * k, y, 14 * k, bh, active and C.Cyan or C.Ink3, 1, F.Number)
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = bw, h = bh, action = function() view:setMode(i) end }
+        local over = mp.x >= x0 and mp.x <= x0 + bw and mp.y >= y and mp.y <= y + bh
+        local look = active and selected or MapStyle.Button.Plain
+        DrawEx.SimpleRect(x0, y, bw, bh, MapStyle.color(C.Void, 0.75))
+        MapStyle.button(x0, y, bw, bh, m.name:upper(), look, over, 11)
+        MapStyle.text(tostring(i), 11, x0 + 8 * k, y, 14 * k, bh, active and accent or C.Ink3, 1, F.Number)
+        if active then DrawEx.SimpleRect(x0, y + 1, 2 * k, bh - 2, MapStyle.color(accent)) end
+        self.ui.buttons[#self.ui.buttons + 1] = { x = x0, y = y, w = bw, h = bh, action = function() view:setMode(i) end }
     end
-    -- Q and E step through the modes: their key caps either side of the bar.
-    local capW = math.floor(26 * k)
-    for side, key in ipairs({ "Q", "E" }) do
-        local x = side == 1 and (x0 - gap - capW) or (x0 + total + gap)
-        local over = mp.x >= x and mp.x <= x + capW and mp.y >= y and mp.y <= y + bh
-        DrawEx.SimpleRect(x, y, capW, bh, MapStyle.color(C.Void, 0.75))
-        MapStyle.button(x, y, capW, bh, key, MapStyle.Button.Plain, over, 12)
-        local step = side == 1 and -1 or 1
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = capW, h = bh,
-            action = function() view:setMode((view.mode - 1 + step) % #view.modes + 1) end }
+    local railH = #modes * (bh + gap) - gap
+    local mode = modes[view.mode]
+    -- The hint under the rail, as wide as the rail where a panel opens beside it (the Assets panel).
+    local hintLines = 0
+    if mode.hint then
+        local hw = self.assetsOpen and bw or bw * 2.4
+        for i, line in ipairs(wrapText(mode.hint, 11, hw)) do
+            MapStyle.text(line, 11, x0, y0 + railH + (6 + 15 * (i - 1)) * k, hw, 16 * k, C.Ink3, 1, F.Regular)
+            hintLines = i
+        end
     end
-    -- The views, at the right of the bar.
+    self:place(x0 - 4, y0 - 22 * k, bw + 8, railH + (33 + 15 * math.max(1, hintLines)) * k)
+    local y = math.floor(18 * k)
+    bh = math.floor(32 * k)
+    -- The views, at the top right.
     local vw = math.floor(96 * k)
-    local vx = w - math.floor(24 * k) - #view.VIEWS * vw
-    for i, v in ipairs(view.VIEWS) do
-        local x = vx + (i - 1) * vw
+    local views = view:views()
+    local vx = w - math.floor(24 * k) - #views * vw
+    for slot, i in ipairs(views) do
+        local v = view.VIEWS[i]
+        local x = vx + (slot - 1) * vw
         local active = i == view.view
         local over = mp.x >= x and mp.x <= x + vw and mp.y >= y and mp.y <= y + bh
         DrawEx.SimpleRect(x, y, vw, bh, MapStyle.color(C.Void, 0.75))
-        MapStyle.button(x, y, vw, bh, v.name:upper(), active and MapStyle.Button.Selected or MapStyle.Button.Plain, over, 12)
+        MapStyle.button(x, y, vw, bh, v.name:upper(), active and selected or MapStyle.Button.Plain, over, 12)
         self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = vw, h = bh, action = function() view:setView(i) end }
     end
-    MapStyle.text("R  VIEW", 10, vx, y + bh + 4 * k, #view.VIEWS * vw, 16 * k, C.Ink3, 1, F.Number, 1)
-    -- 2D or 3D, left of the views.
+    MapStyle.text("R  VIEW", 10, vx, y + bh + 4 * k, #views * vw, 16 * k, C.Ink3, 1, F.Number, 1)
+    -- The cameras (2D, 3D, tactical), left of the views.
     local dw = math.floor(44 * k)
-    local dx0 = vx - math.floor(12 * k) - 2 * dw
-    for i, label in ipairs({ "2D", "3D" }) do
+    local cams = view.CAMERAS
+    local dx0 = vx - math.floor(12 * k) - #cams * dw
+    for i, mode in ipairs(cams) do
         local x = dx0 + (i - 1) * dw
-        local active = (i == 1) == view.flat
+        local active = mode == view.cameraMode
         local over = mp.x >= x and mp.x <= x + dw and mp.y >= y and mp.y <= y + bh
         DrawEx.SimpleRect(x, y, dw, bh, MapStyle.color(C.Void, 0.75))
-        MapStyle.button(x, y, dw, bh, label, active and MapStyle.Button.Selected or MapStyle.Button.Plain, over, 12)
-        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = dw, h = bh, action = function() view:setFlat(i == 1) end }
+        MapStyle.button(x, y, dw, bh, view.CAMERA_NAMES[mode], active and selected or MapStyle.Button.Plain, over, 12)
+        self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = dw, h = bh, action = function() view:setCameraMode(mode) end }
     end
-    MapStyle.text("X", 10, dx0, y + bh + 4 * k, 2 * dw, 16 * k, C.Ink3, 1, F.Number, 1)
-    self:place(dx0 - 4, 10, vx - dx0 + #view.VIEWS * vw + 8, bh + 30 * k)
-    local mode = modes[view.mode]
-    if mode.hint then MapStyle.text(mode.hint, 12, 0, y + bh + 6 * k, w, 18 * k, C.Ink3, 1, F.Regular, 0.5) end
-    self:place(x0 - capW - gap - 4, 10, total + 2 * (capW + gap) + 8, bh + 36 * k)
+    MapStyle.text("X", 10, dx0, y + bh + 4 * k, #cams * dw, 16 * k, C.Ink3, 1, F.Number, 1)
+    self:place(dx0 - 4, 10, vx - dx0 + #views * vw + 8, bh + 30 * k)
+    return bw + math.floor(14 * k)
 end
 
 function MapOverlay:drawTitle(w, h)
@@ -323,12 +412,16 @@ function MapOverlay:drawGalaxyLabels(alpha)
         local face = strong and F.Semibold or F.Medium
         local lw, lh = widthOf(name, size, face) + 4, (size + 4) * k
         local lx, ly = x + 15 * k, y - lh * 0.5
-        if not self:place(lx, ly, lw, lh) and not strong then return false end
+        -- The hovered and the selected system's tag, after its name: how far it is explored.
+        local tagged = known and (i == hov or i == sel)
+        local tagW = tagged and widthOf(Atlas:tagOf(i) or "", size - 2, F.Medium) + 8 * k or 0
+        if not self:place(lx, ly, lw + tagW, lh) and not strong then return false end
         local depthA = Math.Clamp(1.25 - 0.3 * math.log(math.max(sc.d[i] / view.camera.dist, 1), 2), 0.35, 1)
         local p = (view.priority[i] or 1)
         local a = alpha * depthA * (strong and 1 or Math.Clamp(0.5 + p * 0.3, 0.5, 0.95))
         local c = (i == sel) and C.Cyan or (strong and C.Ink or C.Ink2)
         self:addLabel("system", i, name, size, x, y, lx, ly, lw + 40, lh, c, a, face)
+        if tagged then self:tagLastLabel(i, lw) end
         return true
     end
     -- The selection, the hovered, the player's system first, then by priority.
@@ -346,7 +439,7 @@ function MapOverlay:drawGalaxyLabels(alpha)
     end
 end
 
-local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, ship = 6 }
+local BODY_RANK = { star = 1, planet = 2, player = 2, station = 3, moon = 4, field = 4, ship = 6 }
 
 function MapOverlay:drawBodyLabels(alpha)
     local view = self.view
@@ -361,10 +454,12 @@ function MapOverlay:drawBodyLabels(alpha)
     local n = 0
     for _, e in ipairs(view.entries) do
         local rank = BODY_RANK[e.kind] or 5
+        -- The player's own ships are named like stations, where there is room.
+        if e.own and e.kind == "ship" then rank = 3 end
         if e.kind == "player" or (sel and view.same(e.entity, sel.entity)) or (hov and view.same(e.entity, hov.entity)) then
             rank = 0
         end
-        if e.kind ~= "ship" or rank == 0 then
+        if e.kind ~= "ship" or rank <= 3 then
             n = n + 1
             local item = order[n] or {}
             item[1], item[2] = e, rank
@@ -391,7 +486,7 @@ function MapOverlay:drawBodyLabels(alpha)
                 local left = e.kind == "player" and not isSel
                 local lx, ly = left and (x - px - 6 * k - lw) or (x + px + 6 * k), y - lh * 0.5
                 if self:place(lx, ly, lw, lh) or rank == 0 then
-                    local c = isSel and C.Cyan or (e.kind == "player" and e.color) or (rank <= 2 and C.Ink or C.Ink2)
+                    local c = isSel and C.Cyan or ((e.kind == "player" or e.own) and e.color) or (rank <= 2 and C.Ink or C.Ink2)
                     self:addLabel("body", e, text, size, x, y, lx, ly, lw + 40, lh, c, alpha * math.min(1, e.shown or 1), face)
                 end
             end
@@ -442,6 +537,22 @@ function MapOverlay:drawReticles()
     if sx then brackets(sx, sy, ss + 4 * k, C.Cyan, 0.95, t) end
 end
 
+---The system's layer toggles (`MapView.LAYERS`) in a row at `x`, `y`: each shows or hides its things.
+function MapOverlay:drawLayers(x, y)
+    local view, k = self.view, MapStyle.scale
+    local bw, bh, gap = math.floor(128 * k), math.floor(24 * k), math.floor(6 * k)
+    local mp = Input:mouse():position()
+    for i, layer in ipairs(view.LAYERS) do
+        local bx = x + (i - 1) * (bw + gap)
+        local on = view.layers[layer.key]
+        local over = mp.x >= bx and mp.x <= bx + bw and mp.y >= y and mp.y <= y + bh
+        DrawEx.SimpleRect(bx, y, bw, bh, MapStyle.color(C.Void, 0.75))
+        MapStyle.button(bx, y, bw, bh, layer.name:upper(), on and GameMenu.selectedLook() or MapStyle.Button.Off, over, 11)
+        self.ui.buttons[#self.ui.buttons + 1] = { x = bx, y = y, w = bw, h = bh,
+            action = function() view:toggleLayer(layer.key) end }
+    end
+end
+
 ---The selection's panel: drawn, or with `measure` only its height returned.
 function MapOverlay:drawPanel(x, y, w, measure)
     local view = self.view
@@ -480,7 +591,8 @@ function MapOverlay:drawPanel(x, y, w, measure)
     elseif s.entry then
         local e = s.entry
         title = e.label
-        note = e.kind == "player" and "Your ship" or (e.kind:gsub("^%l", string.upper))
+        note = e.kind == "player" and "Your ship" or (e.kind == "field" and "Asteroids")
+            or (e.own and ("Your " .. e.kind)) or (e.kind:gsub("^%l", string.upper))
         accent = C.Cyan
         if e.kind == "player" then
             -- Your ship: what it is, where it is, whose it is.
@@ -502,6 +614,16 @@ function MapOverlay:drawPanel(x, y, w, measure)
             local _, closed = GateEntrySystem:describe(e.entity)
             lines[#lines + 1] = closed and { "Crossing", "No: " .. closed, color = C.DownInk }
                 or { "Crossing", "Open: fly through the ring", color = C.UpInk }
+        elseif e.kind == "field" and (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
+            -- An ore field: what it yields, how many rocks, how much of their ore is left.
+            lines[#lines + 1] = { "Ore", e.itemName or "Unknown", color = e.color }
+            lines[#lines + 1] = { "Rocks", tostring(e.rocks) }
+            if e.oreMax > 0 then
+                lines[#lines + 1] = { "Ore left", string.format("%d%%", math.floor(100 * e.ore / e.oreMax + 0.5)) }
+            end
+            lines[#lines + 1] = { "Extent", UniverseScaleConfig:formatDistance((e.radius or 0) * 2) }
+        elseif e.kind == "field" then
+            lines[#lines + 1] = { "Known", "Located · fly close to survey" }
         elseif (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
             lines[#lines + 1] = { "Radius", UniverseScaleConfig:formatDistance(e.radius or 0) }
         elseif e.mark and e.knownLevel == DiscoveryDefs.Level.Detected then
@@ -519,6 +641,16 @@ function MapOverlay:drawPanel(x, y, w, measure)
             end
         end
         if e.orbitRadius then lines[#lines + 1] = { "Orbit", UniverseScaleConfig:formatDistance(e.orbitRadius) } end
+        local asset = e.own and PlayerAssets:rowOf(e.entity)
+        if asset then
+            -- One of the player's: what it does, under which orders, its hull.
+            lines[#lines + 1] = { "Doing", asset.activity or "" }
+            if asset.orders then
+                lines[#lines + 1] = { "Orders", AssetsRenderSystem.OrderNames[asset.orders] or asset.orders, color = C.UpInk }
+            end
+            lines[#lines + 1] = { "Hull", string.format("%d%%", math.floor(asset.hull * 100 + 0.5)),
+                color = AssetsRenderSystem.hullColor(asset.hull) }
+        end
         if e.shipsHere then
             -- The ships at a station: how many, and the first few by name.
             local names = {}
@@ -530,6 +662,10 @@ function MapOverlay:drawPanel(x, y, w, measure)
         if e.stance and e.kind ~= "player" then
             local stanceColor = ({ hostile = C.DownInk, friendly = C.UpInk, own = C.Cyan, neutral = C.Warn })[e.stance]
             lines[#lines + 1] = { "Stance", (e.stance:gsub("^%l", string.upper)), color = stanceColor }
+        end
+        -- What the mode tells of it.
+        if mode.bodyInfo then
+            for _, l in ipairs(mode.bodyInfo(view, e) or {}) do lines[#lines + 1] = l end
         end
     end
     local rowH = math.floor(22 * k)
@@ -559,15 +695,35 @@ function MapOverlay:drawPanel(x, y, w, measure)
     return hgt
 end
 
+---Whether the legend is the system's (`MapMode.systemLegend`): the mode has one and the view is in
+---the system more than out at the galaxy.
+function MapOverlay:systemLegendShown()
+    local view = self.view
+    local mode = view.modes[view.mode]
+    return mode.systemLegend ~= nil and view.entries ~= nil and (view.data.count == 0 or view:systemAlpha() > 0.5)
+end
+
 ---The legend's entries the search leaves (all without a search).
 function MapOverlay:legendEntries()
     local view = self.view
-    -- Made once a style write and search: a mode's legend can list hundreds of factions.
+    -- Made once a style write, system scan and search: a mode's legend can list hundreds of factions.
     local cache = self.legendCache
     local q = view.filter.query:lower()
-    if cache and cache.mode == view.mode and cache.query == q then return cache.list end
+    local inSystem = self:systemLegendShown()
+    -- A filter's key is its legend's: the system's and the galaxy's keys mean different things.
+    if self.legendInSystem ~= nil and self.legendInSystem ~= inSystem and view.filter.key ~= nil then
+        view:setFilter(nil)
+    end
+    self.legendInSystem = inSystem
+    local stamp = inSystem and view.scanStamp or 0
+    if cache and cache.mode == view.mode and cache.query == q and cache.stamp == stamp then return cache.list end
     local mode = view.modes[view.mode]
-    local list = (mode.legend and view.data.count > 0) and mode.legend(view.data) or {}
+    local list
+    if inSystem then
+        list = mode.systemLegend(view) or {}
+    else
+        list = (mode.legend and view.data.count > 0) and mode.legend(view.data) or {}
+    end
     if q ~= "" then
         local kept = {}
         for _, item in ipairs(list) do
@@ -575,7 +731,7 @@ function MapOverlay:legendEntries()
         end
         list = kept
     end
-    self.legendCache = { mode = view.mode, query = q, list = list }
+    self.legendCache = { mode = view.mode, query = q, stamp = stamp, list = list }
     return list
 end
 
@@ -586,7 +742,8 @@ local LEGEND_ROWS = 14
 function MapOverlay:drawLegend(x, bottom, measure)
     local view = self.view
     local mode, k = view.modes[view.mode], MapStyle.scale
-    if view.data.count == 0 or not mode.legend then return 0 end
+    local inSystem = self:systemLegendShown()
+    if not inSystem and (view.data.count == 0 or not mode.legend) then return 0 end
     local list = self:legendEntries()
     local shown = math.min(#list, LEGEND_ROWS)
     local rowH = math.floor(20 * k)
@@ -597,7 +754,8 @@ function MapOverlay:drawLegend(x, bottom, measure)
     if measure then return hgt end
     local y = bottom - hgt
     MapStyle.panel(x, y, w, hgt, 0.88)
-    local ly = MapStyle.head(x, y, w - 14 * k, mode.name, view.filter.key ~= nil and "Filtered · click again to clear" or "Click to filter")
+    local title = inSystem and (mode.name .. " · " .. (view.here and view.data.names[view.here] or "this system")) or mode.name
+    local ly = MapStyle.head(x, y, w - 14 * k, title, view.filter.key ~= nil and "Filtered · click again to clear" or "Click to filter")
     -- The search field.
     local sx, sw = x + 12 * k, w - 24 * k
     local f = view.filter
@@ -638,7 +796,10 @@ function MapOverlay:drawLegend(x, bottom, measure)
         end
         ly = ly + rowH
     end
-    if shown == 0 then MapStyle.text("Nothing matches", 12, x + 16 * k, ly, w, rowH, C.Ink3, 1, F.Regular) end
+    if shown == 0 then
+        local empty = (f.query == "" and inSystem) and "Nothing of this in the system" or "Nothing matches"
+        MapStyle.text(empty, 12, x + 16 * k, ly, w, rowH, C.Ink3, 1, F.Regular)
+    end
     if more > 0 then
         MapStyle.text(string.format("+%d more: search to narrow", #list - shown), 11, x + 16 * k, ly + (shown == 0 and rowH or 0), w, rowH, C.Ink3, 1, F.Regular)
     end
@@ -703,6 +864,62 @@ function MapOverlay:pilotButton(x, y, w, h, title, binding, action, primary)
     self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = y, w = w, h = h, action = action }
 end
 
+---Command's active plane (`MapTactical`), in the player's system: a patch of its grid round the
+---cursor where the cursor's ray meets it, a drop line to the system's plane under that point, and the
+---plane's height beside it and in a chip over the legend.
+---@param lx number The chip's left
+---@param y number The chip's top
+function MapOverlay:drawPlane(lx, y)
+    local view = self.view
+    if not view:planeShown() then return end
+    local k, cam = MapStyle.scale, view.camera
+    local accent = GameMenu.accent()
+    -- The chip.
+    local text = "PLANE  " .. view:planeText()
+    local cw = math.floor(260 * k)
+    DrawEx.SimpleRect(lx, y, cw, 24 * k, MapStyle.color(C.Void, 0.75))
+    MapStyle.text(text, 12, lx + 10 * k, y, cw, 24 * k, accent, 1, F.Semibold)
+    MapStyle.text("SHIFT+WHEEL", 10, lx, y, cw - 10 * k, 24 * k, C.Ink3, 1, F.Number, 1)
+    -- The patch, while the cursor is over the map and not over a control (`view.planeProbe`: a fixed
+    -- point of the screen in its place, for captures).
+    local mp = view.planeProbe or Input:mouse():position()
+    if not view.planeProbe and (view.hovered or view:overControls(mp.x, mp.y)) then return end
+    local x, py, z = view:cursorOnPlane(mp.x, mp.y)
+    if not x then return end
+    local _, _, d = cam:project(x, py, z)
+    if not d then return end
+    -- A round cell of about 56 px at the cursor.
+    local cell = 56 * k * d / math.max(cam:pixels(1, d), 1e-30)
+    local p = 10 ^ math.floor(math.log10(cell))
+    cell = (cell / p < 2.5 and 2 or cell / p < 5 and 5 or 10) * p
+    local gx, gz = math.floor(x / cell + 0.5) * cell, math.floor(z / cell + 0.5) * cell
+    local n = 4
+    for i = -n, n do
+        local fade = 1 - math.abs(i) / (n + 1)
+        local col = MapStyle.color(accent, 0.6 * fade)
+        local ax, ay = cam:project(gx + i * cell, py, gz - n * cell)
+        local bx, by = cam:project(gx + i * cell, py, gz + n * cell)
+        if ax and bx then DrawEx.SimpleLine(ax, ay, bx, by, col, 1) end
+        ax, ay = cam:project(gx - n * cell, py, gz + i * cell)
+        bx, by = cam:project(gx + n * cell, py, gz + i * cell)
+        if ax and bx then DrawEx.SimpleLine(ax, ay, bx, by, col, 1) end
+    end
+    -- The drop line to the system's plane, when the active plane is off it.
+    local _, eclY = view:systemCenter()
+    local hx, hy = cam:project(x, py, z)
+    if math.abs(view:planeHeight()) > 0 then
+        local ex, ey = cam:project(x, eclY, z)
+        if hx and ex then
+            DrawEx.SimpleLine(hx, hy, ex, ey, MapStyle.color(accent, 0.5), 1)
+            DrawEx.SimpleRect(ex - 2 * k, ey - 1, 4 * k, 2, MapStyle.color(accent, 0.6))
+        end
+    end
+    if hx then
+        DrawEx.SimpleRect(hx - 3 * k, hy - 3 * k, 6 * k, 6 * k, MapStyle.color(accent, 0.9))
+        MapStyle.text(view:planeText(), 10, hx + 10 * k, hy - 18 * k, 160 * k, 16 * k, accent, 0.9, F.Number)
+    end
+end
+
 ---The menu a right click opened (`view.menu`), at the cursor, over everything: what the selection
 ---is, then a row for each thing to do with it and its key. Closes itself when the selection changes.
 function MapOverlay:drawMenu(sw, sh)
@@ -731,7 +948,9 @@ function MapOverlay:drawMenu(sw, sh)
         local over = mp.x >= x and mp.x <= x + w and mp.y >= iy and mp.y < iy + rowH
         if over then DrawEx.SimpleRect(x + 1, iy, w - 2, rowH, MapStyle.color(C.Raise)) end
         MapStyle.text(item[1], 13, x + 12 * k, iy, w - 24 * k, rowH, over and C.Cyan or C.Ink, 1, F.Medium)
-        MapStyle.text(ControlsHelp.keysOf(item[3]), 11, x + 12 * k, iy, w - 24 * k, rowH, C.Ink3, 1, F.Semibold, 1)
+        if item[3] then
+            MapStyle.text(ControlsHelp.keysOf(item[3]), 11, x + 12 * k, iy, w - 24 * k, rowH, C.Ink3, 1, F.Semibold, 1)
+        end
         self.ui.buttons[#self.ui.buttons + 1] = { x = x, y = iy, w = w, h = rowH, action = item[2] }
     end
 end

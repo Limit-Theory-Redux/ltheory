@@ -28,6 +28,7 @@
 ---@field F64Array integer
 ---@field StringArray integer
 ---@field Table integer
+---@field Array integer List of payloads of any types.
 PayloadType = {
     -- Lua object pointer/index to communicate inside scripts only
     Lua = 0,
@@ -56,4 +57,6 @@ PayloadType = {
     F64Array = 23,
     StringArray = 24,
     Table = 25,
+    -- List of payloads of any types.
+    Array = 26,
 }

@@ -3,6 +3,7 @@ local Registry = require("Core.ECS.Registry")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local PhysicsComponents = require("Modules.Physics.Components")
 local Economy = require("Modules.Economy.Components")
+local FieldRock = require("Modules.CelestialObjects.Components").FieldRock
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 
 -- Design: doc/script/economy.md
@@ -15,9 +16,7 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---@field sellPrice integer The destination's best bid
 ---@field supply integer What the source asks at that price
 ---@field demand integer What the destination bids for in all
----@field fee integer What the destination pays a unit delivered on top, under a freight contract, on a route
 ---@field contract table|nil A Supply project's haul contract on the route's destination and item: { project, data, fee }
----the spread alone doesn't pay (0: none)
 
 ---@class MiningOffer
 ---@field rock Entity
@@ -53,7 +52,6 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---@field itemId integer
 ---@field price integer
 ---@field demand integer
----@field fee integer The station's freight fee a unit delivered (0: none)
 
 ---The work a star system offers, gathered every `refreshS` seconds instead of by every agent on every
 ---decision: trade routes (an item asked for at one station for less than another bids, with the fee
@@ -155,10 +153,12 @@ function JobBoardSystem:refresh()
         end
     end
 
+    -- The economy mines its ore fields; a belt's or ring's rocks are entities only while the player
+    -- is near them (`FieldRock`), so they are the player's to mine.
     local mining = {}
     for rock, _, item, quantity in Registry:iterEntities(Economy.Yield, Economy.Item, Economy.Quantity) do
         local left = quantity:getQuantity()
-        if left > 0 then
+        if left > 0 and not rock:get(FieldRock) then
             for _, bid in ipairs(bids[item:getItem()] or {}) do
                 local production = bid.station:get(Economy.Production)
                 local useRate = production and production:getRates()[item:getItem()] or 0

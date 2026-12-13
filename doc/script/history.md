@@ -1,9 +1,13 @@
-# History: a universe's past at generation
+# History: a universe's past, and its present
 
 A new universe should start with a past: factions founded, grown, warring and fallen, and a star
 system that shows it. A new game runs that history before the star system is populated, within a
 budget of five minutes on an M1 Air for thousands of years. The live economy is far too slow for
 that, so the history runs a coarse model of its own, calibrated against the live economy.
+
+The history does not stop when the game starts. It is the galaxy's one record of every system, and
+keeps running while the game is played, linked both ways to the system the player is in: see
+[strategy.md](strategy.md).
 
 ## The civilization model
 
@@ -30,8 +34,71 @@ work at the galaxy's scale, the next three at the systems':
 | `Control` | Tallies each system: it passes to the faction that holds the most stations, a conquest when taken from an enemy. An owner that loses its capital moves it, or falls apart. |
 | `Events` | Eras reached by research, secession of far systems and of cut-off local branches, the collapse of a broke faction, plague. |
 | `People`, `Stats` | Rulers' lives, successions and coups; a census every 25 years for the annals. |
+| `Market` | Each system's goods: made, used, stocked, priced, and carried along the links (below). |
 
 Every turning point goes into the model's chronicle.
+
+A process may be **continuous** (`continuous = true`): it can step any span of years, not only a
+whole one. The live history steps those every tick and the rest a year at a time;
+`CivModel:run(years, step, skipContinuous)` leaves them out for a caller that steps them itself.
+### At any step
+
+The same start gives the same history stepped by a year, a tick or less ([scale.md](scale.md), step
+8): `Strategy/StrategyModelTest` (`stepping`) runs one start on by a year, a tick (1/48 year) and a
+tenth of a tick, and holds the histories to the same owners in nine systems of ten and their amounts
+and counts within a tolerance. What makes it so:
+
+- **Chance as hazard.** A chance event (a colony, a foothold, a secession, a branch breaking away, a
+  plague, a ruler's death or murder) befalls its subject (a faction, a ruler, the galaxy for plagues)
+  when the sum of its rate over time passes a threshold drawn from a random stream of the subject's
+  and the kind's own (`CivModel:happens`), which is then drawn again. What an event picks at random
+  (a name, a successor, a branch, a system) comes from the subject's stream (`CivModel:draw`). The
+  streams are plain numbers on their subjects, seeded from `streamSeed`, so what befalls one faction
+  doesn't hang on how often the others drew, and a save keeps them. The model's own generator makes
+  the galaxy and its founders only.
+- **Rates in closed form, calibrated by the year.** An amount a year's step changes by a law (a
+  pair's tension decays and builds, people close a share of the gap to what their stations support,
+  a battle takes or wrecks a share of the weaker's stations) changes over any span by the same law
+  compounded: a step of a year gives what it always did, and twelve of a month give the same.
+- **Allowances.** A holding builds a station a year at most: its allowance grows by the years it
+  waits, so fine steps build what a year's step does.
+- **Battles in parts.** A battle's sides wear each other down through the year, so a step longer
+  than a month is fought in parts of a month at most (`battleStep`).
+- **Thresholds every step.** A war at `warAt`, a treaty, an era, a collapse, a system changing hands:
+  checked after every step, so a fine step finds them within the step and a year's at the year's end.
+  That, and the order of the processes within a step, is what still parts a year's step from a fine
+  one: a war a month sooner or later.
+
+### The market
+
+`CivMarketProcess` (continuous) is the galaxy's economy where no live economy runs. Six coarse goods
+(ore, metals, fuel, food, goods, arms), each with a base price; each system has a stock and a price
+of each, in flat arrays in `model.market` (system `id`'s good `g` at `(id - 1) * 6 + g`), so a step
+makes no tables and costs a few operations per system, good and link.
+
+- **Made:** ore, fuel, goods and arms by the system's stations (ore and fuel by its richness, arms
+  doubled when contested); metals smelted from ore on hand; food by its people and habitability.
+- **Used:** metals and fuel by its stations, food and goods by its people, fuel and arms by the
+  ships kept there (arms tripled when contested).
+- **Stock and price:** what is made less what is used, of which a share is lost each year (spoiled,
+  worn, sold beyond the model). The price answers the stock against a buffer of a quarter-year's
+  use, within 0.25 to 5 times the base. A good sells at its base where a system makes 1.25 times
+  what it uses, and the outputs are tuned so that the galaxy as a whole does about that.
+- **Prosperity:** the share of what its people and stations needed that the system had. It scales
+  its stations' output (`CivEconomyProcess`, from 85 % to 103 %).
+- **Trade:** along each link, a good goes from the cheaper end to the dearer while the gap pays for
+  carrying it; each unit earns both systems a margin.
+
+At 5,000 systems a market step takes about 11 ms on an M1 Air, whatever the span; a whole year of
+every process, about 10 ms more (`Strategy/StrategyModelTest` measures both). The map's overview of
+a system shows the goods furthest from their usual price.
+
+### The chronicle
+
+`Shared.History.Chronicle` indexes the model's events by the system they happened at, newest first,
+and `Chronicle.lines` tells them (`Narrator`). The index is rebuilt from the events, so it is not
+saved. Events the live game writes (battles, lost stations, the player's deeds) go in beside the
+history's own; the map's overview of a system shows its last few.
 
 ### Calibration
 
@@ -164,19 +231,29 @@ economy testbeds run one when `LTHEORY_GENESIS_YEARS` asks.
 
 ### The timelapse
 
-New Game shows the history as its loading view. `Genesis` runs the history through
-`Shared.History.Recorder`, which keeps a frame every `historyTimelapseEvery` years (5): each system's
-owner, its rival and whether it is contested, the capitals, each system's stations and the wars on.
-`UI/HistoryTimelapse` plays the frames over `historyTimelapseSeconds` (30) on a `GalaxyMap` of the
-game's galaxy. Systems take their owner's colour, blended between frames. A contested system is
-ringed wide in its rival's colour, and the legend counts them. Capitals are ringed and war fronts
-drawn red. The year, the leading faction's era (from the annals), the largest factions and a ticker of
-the notable events go round the map. A click, Space, Enter or Escape skips to the present, and a
-second one ends it.
+New Game's loading screen is the history's timelapse, playing while the game is built. As soon as the
+galaxy is generated, `LTheoryRedux:beginHistory` starts the history (`Genesis:begin`) as a task of its
+own (`FrameScheduler`), beside the start's task that generates the star system's bodies: the two share
+the frame's budget, and neither stalls a frame. `Shared.History.Recorder` takes a frame every
+`historyTimelapseEvery` years (5) into a list the timelapse plays from as it fills: each system's owner,
+its rival and whether it is contested, the capitals, each system's stations and the wars on.
+`buildScene` waits for the history to end (`Genesis:finish`) before it seeds the system
+(`Genesis:seedFrom`) and the stations are placed.
 
-`LTheoryRedux:startGame` builds the galaxy, the star system, the player's ship and the history, then
-plays the timelapse while the game is paused and its handlers wait. The stations, the player's
-controller, the maps and the scenario (`finishStartGame`) follow when it is done. It plays only for
-a galaxy scenario started from New Game or `LTR_AUTOSTART`, with `historyTimelapse` on; test
-states and captures start straight away. `Testbeds/HistoryTimelapse` plays it on its own, and
-captures it.
+`UI/HistoryTimelapse` plays the frames over `historyTimelapseSeconds` (30) on the galaxy in the map's
+look: turning, hazy, its systems glowing in their owner's colour (blended between frames), a
+territory's links in its colour, contested systems ringed in their rival's, capitals marked, war fronts
+pulsing red. The map's panels go round it: the year and the leading faction's era over a timeline of
+the whole history (how much of it is written, how much has played), the largest factions, and the
+chronicle of the last decades' notable events. It never plays past the last frame written; until the
+annals are compiled at the end, the chronicle tells the turning points by their kind. A drag turns and
+tilts the galaxy; a click, Space, Enter or Escape skips to the present, and a second one begins.
+
+The loading page (`LoadingGame`) draws it in place of its still galaxy, under the page's own progress
+panel. At the present the view moves in on the start system and names it. Once the world is built, the
+page says it is ready and the timelapse plays on to the present (or until it is skipped); then the
+game begins (`finishStartGame`). New Game from the menu and `LTR_AUTOSTART` start this way; test states
+and captures start straight away, without one. `Testbeds/HistoryTimelapse` plays it on its own, its
+history written as it plays, and captures it (`LTHEORY_TIMELAPSE_SHOTS`). `Core/NewGameTest` with
+`LTHEORY_NEWGAME_TIMELAPSE=1` checks it plays while the system is generated and begins the game when
+skipped.

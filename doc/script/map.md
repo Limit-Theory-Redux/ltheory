@@ -116,7 +116,9 @@ Glow and haze weaken as a galaxy grows (with the square root of its size), so a 
 screen add up to light, not to white.
 
 Costs: one draw call per layer, a few KB uploaded per frame, no per-system work in Lua except the
-labels' projections (one pass over the systems a frame, for hover and labels). The galaxy's texture
+labels' projections (one pass over the systems a frame, for hover and labels). In the player's
+system, writing the bodies and the mode's marks is a pass over them a frame; the marks themselves
+are made once a scan. The galaxy's texture
 is built once when the map opens; the territory's textures when the style changes. Labels are placed
 in a grid of screen cells, so placing them stays about linear in their number.
 
@@ -148,12 +150,35 @@ The modes:
 
 | Mode | Systems | Links | Bodies |
 |---|---|---|---|
-| Physical | by region, brightness by density, binary and trinary stars | by kind (tree, extra, wild) | true colours |
+| Physical | by region, brightness by density, binary and trinary stars | by kind (tree, extra, wild) | planets by kind (rocky, desert, icy, gas giant) |
 | Factions | light over their owner's territory, capitals marked, contested ringed in the rival's colour | faint, war fronts red | stations and ships in their faction's colour |
 | Economy | wealth (stations, people, credits) as size and heat | trade lanes by a gravity model of the two ends' wealth over the link's length, flowing | stations by market, haulers and miners |
 | Security | safe green to lawless red, from danger, contest, war and the holder's fleet | war fronts pulsing | hostile ships red, friendly green |
-| Resources | the richest resource's colour, richness as size | dim | asteroid belts and fields by ore |
-| History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | stations by age |
+| Resources | the richest resource's colour, richness as size | dim | ore fields by ore |
+| History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | dim |
+| Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
+| Stars | its first star's colour and class, sized by type; protostars, Wolf-Rayet stars, pulsars, magnetars and black holes ringed, pulsars and magnetars pulsing | dim | its stars in their colours, the rest dim; the legend its stars by type |
+
+### In the player's system
+
+Zoomed into the player's system, a mode draws its own layer over the bodies (`zones`: rings on the
+system's plane; `lanes`: straight lines between two points), its legend lists what is in this system
+(`systemLegend`: a click filters the bodies and the marks by it), and a selected body's panel gains the
+mode's lines (`bodyInfo`). Marks are written into the system texture after the orbits and drawn as
+orbits are: a ring round a point, or a straight line with its dashes flowing from one end to the other.
+A ring is in game units, its radius kept at least `minPx` on screen where it shows a range seen from
+afar, or a radius in pixels (`px`) where it only marks a thing. The marks are made once a body scan
+(about a second) or a mode change; a mark at an entry follows it every frame.
+
+| Mode | Marks | Legend | Panel |
+|---|---|---|---|
+| Physical | the star's habitable zone, from its luminosity | planets by kind | kind, temperature, year, in the habitable zone |
+| Factions | each station's guard range (`CombatAgentSystem.guardRange`), brighter with its faction's ships in it; dashed and pulsing while an enemy is inside | the factions present, by stations | own ships and enemies in its guard range |
+| Economy | each working ship's leg now (to its job's source or destination) flowing, the leg after it faint; patrols ring the station they guard | ships by job | a station's cheapest offer and best bid; a ship's job, goods and margin |
+| Security | hostile ships' weapon reach, friendly stations' guard range, the danger hotspots of lately attacked ships (`ThreatSystem`) pulsing by danger | ships and stations by stance, danger zones | a hostile ship's weapon reach, a station's threat |
+| Resources | each ore field ringed in its ore's colour, a ring inside it as large as the share of its ore left | the ores, with what is left of each | the ore left in its rocks |
+| History | the sites the history left that the player knows (lasting discovery signals), wrecks of ships lost lately fading as they cool | sites by kind | |
+| Exploration | a dashed ring on what is located but not surveyed, the circle where a detected signal may be, what is being surveyed now | things by what is known, the survey under way | what is known of it and what to do next |
 
 ## What the player knows
 
@@ -171,27 +196,130 @@ there:
   panel says how well it is known and that flying close surveys it. The title line counts what the
   last scan found against what is known.
 
+- **Exploration**: a ring round each system shows how far it is explored (`Atlas`): a faint track,
+  the explored share drawn over it from the top, clockwise, in cyan; dashed amber when a star chart
+  of an unvisited system is owned; whole and gold once surveyed. The Exploration mode (`exploration`
+  flag) shows every known system's ring, an unvisited one's an empty track; the other modes show
+  the visited and charted ones', faint. The ring rides on the point's marker in the style texture
+  (`MapBuffer`). The hovered and the selected system's label carries its tag ("Unexplored",
+  "Charted", "Explored 64%", "Surveyed").
+
 The map scans its bodies again when the player's knowledge changes (`Knowledge.version`).
+
+## Asteroids, assets and layers
+
+- **Ore fields** (`SpawnerSystem.fields`) are entries of their own: a scatter-of-rocks glyph at the
+  field's middle and its extent as a dashed ring on its plane. Selected, the panel gives the ore,
+  the rocks counted round it, how much of their ore is left and the extent; the autopilot flies to
+  its middle. A field shows once located, like the bodies.
+- **Belts and rings** stay soft bands round their parents.
+- **The player's own ships and stations** (`PlayerAssets`) are drawn in their own colour (`OWN`),
+  named where there is room and shown wherever they are. Their panel adds what they do, their
+  orders and their hull; a fleet ship's right-click menu sets its standing orders. The Assets panel
+  (`MapAssets`) under Missions lists them all (`doc/script/player.md`).
+- **Layers**: three toggles over the legend (bottom left) show or hide the asteroids (fields and
+  belts), the player's assets and everyone else's ships (`MapView:toggleLayer`).
+
+## The game menu
+
+The map is one tab of the game menu (`Modules/Map/GameMenu.lua`), whose bar runs across the top of
+the screen in the map's style. Each tab is its own screen; on all but the map, the map dims behind
+it and its controls rest:
+
+| Tab | Key | What it shows | Drawn by |
+|---|---|---|---|
+| Ship | I | the ship's condition and flight, its hold (an item a row: drop or vent a unit or all of it) and its loadout | `Screens/ShipScreen.lua` |
+| Map | M | the galaxy and system map | `MapOverlay` |
+| Command | K | the same map turned to what the player commands: its own modes (below), Hologram and Overlay only, the Assets panel open | `MapOverlay`, `Modules/Map/Command/` |
+| Missions | Y | the active missions (track, drop) and those that ended | `Screens/MissionsScreen.lua` |
+| Codex | L | what the player knows, by kind and level, the galaxy's systems known and the latest discoveries, the first ones marked | `Screens/CodexScreen.lua` |
+
+A tab's key opens the menu on that tab from flight, shows it from any other tab and closes the menu
+from its own. Q and E step through the tabs. Escape opens the pause menu over any tab, and closing
+the pause menu goes back to it. A screen is drawn immediately, its buttons in the overlay's list
+like the map's own (`Screens/ScreenKit.lua` has the pieces). On the map tab, the modes are a rail
+down the left side, the Missions and Assets panels beside it.
+
+### Command
+
+Command is the map with another set of modes (`Modules/Map/Command/`, `MapView:useModeSet`, picked by
+the tab's `modes`): the same camera, galaxy to system, the same panels, but every mode about the
+player's assets, in the tab's amber. Each set keeps the mode it showed last, and a filter is dropped
+on the switch (the legends differ). Command offers the Hologram and Overlay views, not Rendered; it
+opens the Assets panel, and leaving it gives back the view and the panel as they were.
+
+| Mode | In the player's system | Legend | Panel | At the galaxy |
+|---|---|---|---|---|
+| Assets | the player's ship, fleet and stations in amber, the rest stepped back; each asset ringed, an armed one with its weapons' reach, a working one with its leg now | assets by standing orders | orders, what it does, hull, cargo, earnings | the system the player is in |
+| Sensors | round each asset the ranges at which its array hears, classes and identifies a frigate; every other ship and station by how well the best asset senses it | ships by tier (unseen, heard, classed, identified) | an asset's array and ranges; another's tier and who senses it | the system the player is in |
+| Heat | every ship from cold to white hot; round each asset how far a heat sensor hears it now, and how far anyone hears its power draw | ships by heat (cold, warm, hot) | heat, and how far it is heard | the system the player is in |
+| Threat | hostiles and their weapons' reach, a line from each to what it fights, danger hotspots, war fronts' gates, assets at risk ringed red | assets at risk, hostiles, danger zones, fronts | an asset's danger and attackers; a hostile's reach and target | Security's |
+| Logistics | the fleet's legs by job, the stations it works with, each asset's ring as bright as its hold is full | the fleet by job | job, goods, margin, hold, earnings | Economy's |
+
+The sensor and heat figures are the sensor model's (`Modules/Sensors/SensorModel.lua`) for stand-in
+inputs (`Command/CommandMarks.lua`): no ship carries a live sensor in play yet, so a sensor is its
+hull's preset by size, a power draw its hull's, and a ship's heat steps up while its travel drive or
+weapons are on or it speeds up or slows down hard, and cools otherwise, as the model heats a ship.
+
+#### Cameras and the active plane
+
+The map has three cameras (`Modules/Map/MapTactical.lua`), stepped through with X or picked with the
+2D / 3D / TAC buttons: 2D looks down with the heights flattened, 3D orbits freely, and Tactical is a
+strategy camera. Tactical holds its pitch (about 55 degrees in a system, steepening as it zooms out
+until it looks almost straight down at the galaxy), turns only round the vertical, rides the active
+plane's height in the player's system, and pans at the screen's edges while the window has the focus.
+
+In Command, in the player's system, orders and the cursor work on an active plane: a height above or
+below the system's plane. Shift + wheel steps it by a round tenth of what the view spans (with Ctrl,
+a hundredth), stopping at the ecliptic and at any body's or ship's height on the way; a body's menu
+sets it to that body's height. A chip over the layers shows its height, and a patch of its grid
+under the cursor shows where the cursor meets it, with a drop line to the ecliptic.
+`MapView:cursorOnPlane` gives that point in the system's world.
+
+Dropping cargo puts it in a canister thrown clear of the ship (`CanisterSystem`, doc/script/player.md);
+venting it destroys it, and venting all of an item asks for a second click.
+
+## The system's overview
+
+While the system shows and nothing is selected, the selection panel's place holds the system's
+overview (`MapSystemInfo`), in sections, each a few rows, bars or swatches in the panel's style:
+
+| Section | What it shows | From |
+|---|---|---|
+| Bodies | the star (its type and luminosity), planets and moons, belts and ore fields (how many not yet surveyed), stations and gates | the map's entries and orbits |
+| Control | the history's owner (and a rival that contests it), then the stations by holder in the history's colours | the history (`MapData:civ`); the entries' factions |
+| Economy | wealth, people and credits | the history (`MapData.wealth`, `civ`) |
+| Security | security, danger, a war front | `MapData.security`, `atWar` |
+| Resources | the galaxy's richness by kind, then each surveyed ore with what its fields' rocks hold now over the most they hold | the galaxy (`resources`, the Resources mode's kinds); `SpawnerSystem.fields` and `.rocks` |
+| Traffic | the ships in contact by stance, as a bar and counts | the entries' stances |
+
+The live sections come from the map's entries, so they hold only what the player knows; the
+galaxy's sections show only in a galaxy (economy only with its history). The facts are gathered
+again when the map scans its bodies, not every frame.
 
 ## Controls
 
 | Input | What |
 |---|---|
-| M | open and close the map |
+| M | open and close the map (the game menu's Map tab) |
+| I, K, Y, L | the game menu's Ship, Command, Missions and Codex tabs |
+| Q / E, or the tab bar | the game menu's previous and next tab |
 | scroll | zoom, towards the focus (down to just outside the body the view follows) |
 | right drag | turn and tilt |
 | middle drag, WASD | pan |
 | left click | select; double click flies to it (into the system if it is the player's) |
-| 1–6, Q / E, or the mode bar | map mode |
+| 1–8, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
-| X, or 2D / 3D | flatten the map, or raise it into 3D |
+| X, or 2D / 3D / TAC | the camera: flat, free 3D, or tactical |
+| Shift + wheel (Command, in a system) | the active plane up or down (with Ctrl, finer) |
 | R, or the view buttons | Hologram, Overlay, Rendered |
 | (typing in the search) | the app's hotkeys (pause, HUD, metrics, wireframe, time) and the travel drive leave the letters to it |
 | Tab | fly between the system and the galaxy |
 | Home | the whole galaxy |
-| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), fly the view to it |
-| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open |
+| right click | the menu of what is under the cursor (selecting it): autopilot to it or cancel, the travel drive (on your ship), a fleet ship's standing orders, fly the view to it |
+| the Assets button | the Assets panel beside the mode rail: your ships and stations, their orders, GO TO; under them, what you have in other systems, with RECALL, and the ships on their way |
+| N (autopilot), or the panel's button | fly the ship to the selection; on the autopilot's target, or with nothing to fly to, cancel. The map stays open. A system several jumps away is flown to gate after gate through systems you know (`GalaxyRoute`, ai/inter-system-travel.md) |
 | T (travel drive), or the flight strip's button | engage or stop the travel drive while you fly the ship; the autopilot runs its own |
 
 The flight strip (bottom right) shows the autopilot's target, or Off, with a button that cancels it,
@@ -206,5 +334,11 @@ script of views over the frames (`LTHEORY_MAP`), with the map's clock stepped ev
 show the same views every run. It also logs the map's CPU time (`LTHEORY_MAP_STATS`) and takes the
 galaxy's size from the environment (`LTHEORY_GALAXY_COUNT`, `LTHEORY_GALAXY_DIMS`), and another
 scenario and its economy (`LTHEORY_MAP_SCENARIO`, `LTHEORY_MAP_ECONOMY`, e.g. `SinglePlanetWithBelt`
-and 1 for a system with stations and ships). Its script presses the map's own buttons too
+and 1 for a system with stations and ships), the years of history to run first
+(`LTHEORY_MAP_HISTORY`, for the history's holders and measures in a galaxy) and what the player knows
+(`LTHEORY_MAP_KNOWLEDGE`). Its script presses the map's own buttons too
 (`autopilot`, `drive`, `menu`). Its header lists the script's actions.
+
+`Testbeds/PlayerAssets` buys the player a hauler, a miner and a fighter, gives them orders and checks
+the assets HUD, the Assets panel, the own ships and ore fields on the map, the orders menu and the
+layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
