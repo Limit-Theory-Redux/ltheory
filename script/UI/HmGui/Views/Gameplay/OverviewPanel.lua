@@ -753,8 +753,6 @@ function OverviewPanel.render()
     Gui:text("OVERVIEW", E.font(13, "medium"), WHITE)
     Gui:text("R", E.mono(10), DIM)
     Gui:endContainer()
-    Gui:text("right click for actions", E.font(11), DIM)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:endContainer()
 
     drawFilters(modal)

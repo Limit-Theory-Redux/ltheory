@@ -240,7 +240,7 @@ function InteractMarkers.draw(game, w, h)
     end
     if #shown == 0 then return end
 
-    -- The one nearest the crosshair teaches the right click (cursor hidden)
+    -- The one nearest the crosshair shows what to do with it (cursor hidden)
     local teach
     if not cursor then
         local best = (h * 0.18) ^ 2
@@ -270,13 +270,10 @@ function InteractMarkers.draw(game, w, h)
         local sensed = SystemOverview.same(game.target, e.entity) and e.entity:get(SensorComponents.SensorSignature)
 
         -- What to do with it: only for the one looked at, or one being worked
+        -- (no key help for its options: the Controls screen has them)
         local hint = item.hint
         local working = hint:find("%.%.%.$") ~= nil or hint:find("%%$") ~= nil
-        if hot then
-            hint = hint .. "  ·  right-click: options"
-        elseif item == teach then
-            hint = hint .. "  ·  Space, right-click: options"
-        elseif not working then
+        if not (hot or item == teach or working) then
             hint = nil
         end
 
