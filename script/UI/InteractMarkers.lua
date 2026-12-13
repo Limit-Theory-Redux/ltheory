@@ -12,8 +12,11 @@
 ---
 --- What is near comes from the overview's list (SystemOverview.entries,
 --- refreshed a few times a second), so the markers and the list agree.
---- Text never overlaps: a marker whose line would land on text already
---- placed (the world's labels, then nearer markers) shows its icon alone.
+--- One out of view is held on the screen's edge, its icon with an arrow the
+--- way to turn and its distance. Text never overlaps: a marker whose line
+--- would land on text already placed (the world's labels, then nearer
+--- markers) shows its icon alone -- except the one hovered, targeted or
+--- being worked, which always keeps its name and bar.
 ---
 --- Drawn by Meridian's HUD (SensorsAndHud), in window pixels.
 local PoiIcons = require("UI.PoiIcons")
@@ -23,12 +26,12 @@ local UIMouse = require("Input.UIMouse")
 local CursorManager = require("Input.CursorManager")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PhysicsComponents = require("Modules.Physics.Components")
-local SensorComponents = require("Modules.Sensors.Components")
 local SystemOverview = require("Modules.Navigation.Systems.SystemOverview")
 local ActionBar = require("Modules.Constructs.Managers.ActionBar")
 local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 local ExplorationData = require("Shared.Data.ExplorationData")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local DrawEx = require("UI.DrawEx")
 
 ---@class InteractMarkers
 local InteractMarkers = {}
@@ -43,6 +46,9 @@ local ROCK_REACH = 2 -- rocks within this many times the laser's reach
 -- How far from its centre the cursor is over a marker at most, 1080p pixels
 -- (a big wreck close up: up to this)
 local HOVER_MAX = 90
+
+-- How far inside the window's edge a marker out of view is held, 1080p pixels
+local margin = 40
 
 local TEAL = { 0.30, 0.94, 0.86 }
 local ROCK = { 0.85, 0.72, 0.55 }
@@ -220,21 +226,38 @@ function InteractMarkers.draw(game, w, h)
         if p then
             local rx, ry, rz = p.x - cam.x, p.y - cam.y, p.z - cam.z
             local depth = rx * fwd.x + ry * fwd.y + rz * fwd.z
+            local sx = rx * rt.x + ry * rt.y + rz * rt.z
+            local sy = rx * up.x + ry * up.y + rz * up.z
+            local px, py, k
             if depth > 0 then
-                local k = cy / (depth * tanHalf)
-                local px = cx + (rx * rt.x + ry * rt.y + rz * rt.z) * k
-                local py = cy - (rx * up.x + ry * up.y + rz * up.z) * k
-                if px > 0 and px < w and py > 0 and py < h then
-                    -- What the cursor can be over: the icon, or the thing
-                    -- itself when it is bigger on the screen (a cloud: its heart)
-                    local size = e.resourceZone and 0 or (e.radius or 0) * k
-                    item.px, item.py = px, py
-                    item.reach = math.max(iconR + 6 * s, math.min(HOVER_MAX * s, size))
-                    shown[#shown + 1] = item
-                    if mx and not hovered and math.abs(mx - px) <= item.reach and math.abs(my - py) <= item.reach then
-                        hovered = item
-                    end
-                end
+                k = cy / (depth * tanHalf)
+                px, py = cx + sx * k, cy - sy * k
+            end
+            local edge = margin * s
+            if px and px > edge and px < w - edge and py > edge and py < h - edge then
+                -- What the cursor can be over: the icon, or the thing
+                -- itself when it is bigger on the screen (a cloud: its heart)
+                local size = e.resourceZone and 0 or (e.radius or 0) * k
+                item.px, item.py = px, py
+                item.reach = math.max(iconR + 6 * s, math.min(HOVER_MAX * s, size))
+            else
+                -- Out of view (or behind): held on the screen's edge, in the
+                -- direction to turn to it
+                local dx, dy = sx, -sy
+                if depth <= 0 then dx, dy = -dx, -dy end
+                local len = math.sqrt(dx * dx + dy * dy)
+                if len < 1e-6 then dx, dy, len = 0, 1, 1 end
+                dx, dy = dx / len, dy / len
+                local tx = dx ~= 0 and (cx - edge) / math.abs(dx) or math.huge
+                local ty = dy ~= 0 and (cy - edge) / math.abs(dy) or math.huge
+                local t = math.min(tx, ty)
+                item.px, item.py = cx + dx * t, cy + dy * t
+                item.edge = { dx = dx, dy = dy }
+                item.reach = iconR + 6 * s
+            end
+            shown[#shown + 1] = item
+            if mx and not hovered and math.abs(mx - item.px) <= item.reach and math.abs(my - item.py) <= item.reach then
+                hovered = item
             end
         end
     end
@@ -246,16 +269,27 @@ function InteractMarkers.draw(game, w, h)
         local best = (h * 0.18) ^ 2
         for _, item in ipairs(shown) do
             local d2 = (item.px - cx) ^ 2 + (item.py - cy) ^ 2
-            if d2 < best then teach, best = item, d2 end
+            if not item.edge and d2 < best then teach, best = item, d2 end
         end
     end
 
     -- Text goes on in order: the hovered marker's first, then nearest first.
     -- It keeps off the world's other labels (WorldLabelRenderSystem).
+    -- What is targeted or being worked always keeps its name and bar, so it
+    -- goes on next.
+    local job = game.salvageJob
+    for _, item in ipairs(shown) do
+        local e = item.e
+        item.pinned = SystemOverview.same(game.target, e.entity) or game:isTarget(e.entity)
+            or (job ~= nil and e.salvageHulk ~= nil and job.hulk == e.salvageHulk)
+    end
     local order = {}
     if hovered then order[1] = hovered end
     for _, item in ipairs(shown) do
-        if item ~= hovered then order[#order + 1] = item end
+        if item ~= hovered and item.pinned then order[#order + 1] = item end
+    end
+    for _, item in ipairs(shown) do
+        if item ~= hovered and not item.pinned then order[#order + 1] = item end
     end
 
     local placed = {}
@@ -264,23 +298,39 @@ function InteractMarkers.draw(game, w, h)
     for _, item in ipairs(order) do
         local e, px, py = item.e, item.px, item.py
         local hot = item == hovered
-        local alpha = hot and 1 or 0.85
-        -- The sensor HUD already brackets and names a target it carries (a
-        -- site): only what to do, under its brackets
-        local sensed = SystemOverview.same(game.target, e.entity) and e.entity:get(SensorComponents.SensorSignature)
-
-        -- What to do with it: only for the one looked at, or one being worked
-        -- (no key help for its options: the Controls screen has them)
+        local keep = hot or item.pinned
+        local alpha = keep and 1 or 0.85
         local hint = item.hint
         local working = hint:find("%.%.%.$") ~= nil or hint:find("%%$") ~= nil
         if not (hot or item == teach or working) then
             hint = nil
         end
 
-        if sensed then
-            if hint then
-                local hw = WorldMarker.hintWidth(hint, s)
-                WorldMarker.hint(px - hw / 2, py + 44 * s, hint, s, alpha)
+        if item.edge then
+            -- On the edge: its icon, an arrow the way to it, the distance
+            local dx, dy = item.edge.dx, item.edge.dy
+            local kind = e.category == "asteroid" and "asteroid" or PoiIcons.kindOfEntry(e)
+            local tint = WorldMarker.soften(item.color)
+            WorldMarker.icon(kind, px, py, s, tint, 0.9 * alpha)
+            local ax, ay = px + dx * (iconR + 6 * s), py + dy * (iconR + 6 * s)
+            local nx, ny = -dy, dx
+            local c = item.color
+            DrawEx.Tri(ax + dx * 7 * s, ay + dy * 7 * s, ax + nx * 5 * s, ay + ny * 5 * s, ax - nx * 5 * s,
+                ay - ny * 5 * s, { r = c[1], g = c[2], b = c[3], a = 0.9 * alpha })
+            local dist = far(e.distance)
+            local dw = WorldMarker.width(dist, nil, s)
+            -- (inward of the icon, away from the arrow)
+            local off = iconR + 8 * s
+            local tx = px - dx * (off + dw / 2) - dw / 2
+            local ty = py - dy * (off + lineH / 2)
+            tx = math.max(4, math.min(w - dw - 4, tx))
+            ty = math.max(lineH / 2, math.min(h - lineH * 1.5, ty))
+            if keep or clear(placed, tx - 2, ty - lineH / 2, tx + dw + 2, ty + lineH / 2) then
+                placed[#placed + 1] = { tx - 2, ty - lineH / 2, tx + dw + 2, ty + lineH / 2 }
+                WorldMarker.text(tx, ty, dist, nil, s, nil, alpha)
+                if keep then
+                    WorldMarker.text(tx, ty + lineH, e.name, nil, s, nil, alpha)
+                end
             end
         else
             local kind = e.category == "asteroid" and "asteroid" or PoiIcons.kindOfEntry(e)
@@ -311,7 +361,7 @@ function InteractMarkers.draw(game, w, h)
             local rows = hint and 2 or 1
             local box = { x - 4, py - lineH / 2 - 2, x + math.max(textW, hint and WorldMarker.hintWidth(hint, s) or 0) + 4,
                 py - lineH / 2 + rows * lineH + barExtra + 2 }
-            if hot or clear(placed, box[1], box[2], box[3], box[4]) then
+            if keep or clear(placed, box[1], box[2], box[3], box[4]) then
                 placed[#placed + 1] = box
                 WorldMarker.text(x, py, name, dist, s, nil, alpha)
                 if harvestFrac then
