@@ -2,7 +2,7 @@
 # Pre-push gate: verify Rust formatting/clippy and Lua static/type analysis
 # before pushing to GitHub.
 #
-# Installed via: git config core.hooksPath .githooks
+# Installed via: git config core.hooksPath .githooks (CONTRIBUTING.md, "Git hooks")
 # Bypass in an emergency only: git push --no-verify
 
 set -euo pipefail
@@ -29,7 +29,17 @@ if [ -n "$BASE_REF" ]; then
 fi
 
 echo "==> [pre-push] Checking Rust formatting (cargo +nightly fmt --check)..."
-cargo +nightly fmt --check
+# CI formats with nightly rustfmt, which orders imports differently from
+# stable: stable's fmt can pass where CI fails.
+if ! cargo +nightly fmt --version >/dev/null 2>&1; then
+    echo "error: nightly rustfmt is not installed (CI checks formatting with it). Install it:" >&2
+    echo "    rustup toolchain install nightly --component rustfmt" >&2
+    exit 1
+fi
+if ! cargo +nightly fmt --check; then
+    echo "error: Rust formatting differs from nightly rustfmt. Fix it with ./format.sh and commit." >&2
+    exit 1
+fi
 
 if echo "$CHANGED_FILES" | grep -qE '(\.rs$|Cargo\.toml$|Cargo\.lock$)'; then
     echo "==> [pre-push] Rust files changed; running cargo clippy..."

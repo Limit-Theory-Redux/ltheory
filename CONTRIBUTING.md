@@ -234,4 +234,14 @@ To silence a lint at one place, use `#[allow(clippy::name)]` with a comment on w
 
 ## Formatting
 
-Engine code uses `cargo +nightly fmt` to format its code. If you get a linting error in CI, you'll need to run this first to ensure your changes are formatted correctly. The script `./format.sh` is provided for convenience.
+Engine code uses `cargo +nightly fmt` to format its code. If you get a linting error in CI, you'll need to run this first to ensure your changes are formatted correctly. The script `./format.sh` is provided for convenience. Stable `cargo fmt` is not enough: CI checks with nightly rustfmt, which orders imports differently. Install it with `rustup toolchain install nightly --component rustfmt`.
+
+## Git hooks
+
+`.githooks/pre-push` runs CI's checks before a push leaves your machine: nightly rustfmt always, clippy when Rust changed, and the Lua static and type analysis when Lua changed. Turn it on once per clone:
+
+```
+git config core.hooksPath .githooks
+```
+
+`git push --no-verify` skips it, in an emergency only.
