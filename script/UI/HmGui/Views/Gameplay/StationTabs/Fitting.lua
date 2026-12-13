@@ -148,13 +148,13 @@ function StationTabs.fitting(_station, W, H)
         local good = selected and fits(row.fitting, selected)
         local _, click = StationFrame.row(58, false, 16, 12)
         StationFrame.letter(KIND_LETTER[kind], KIND_COLOR[kind], 32)
-        local classBadge = kind == "module"
-            and ("MOD · " .. tostring(row.fitting.moduleClass or "S"):upper())
-            or ((kind == "tool" and "TOOL · " or "WPN · ") .. tostring(row.fitting.sizeClass or "S"):upper())
+        local ItemTiers = require("Shared.Definitions.ItemTiers")
+        local rawClass = kind == "module" and (row.fitting.moduleClass or "S") or (row.fitting.sizeClass or "S")
+        local classBadge = ItemTiers.classLabel(rawClass)
         local sub = kind == "module" and clip(row.fitting:describeEffects(), 32)
             or clip(row.fitting.description or "", 32)
         if selected and not good then sub = "won't fit slot · " .. sub end
-        local classW = 74
+        local classW = 68
         StationFrame.itemTwoLine(leftW - 32 - 32 - classW - 56 - 32, row.fitting, sub, 22)
         cell(classW, classBadge, F.MONO, 12, KIND_COLOR[kind], RIGHT)
         cell(56, "x" .. grouped(row.units), F.MONO, 14, C.SUB, RIGHT)

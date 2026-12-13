@@ -203,6 +203,28 @@ function ItemTiers.colorOf(itemOrId)
     return ItemTiers.styleOf(itemOrId).color
 end
 
+local CLASS_LABELS = {
+    S = "Small",
+    SMALL = "Small",
+    M = "Mid",
+    MID = "Mid",
+    MEDIUM = "Mid",
+    L = "Large",
+    LARGE = "Large",
+    XL = "Capital",
+    C = "Capital",
+    CAPITAL = "Capital",
+}
+
+--- Convert raw size/module class codes ("S", "M", "L", "XL", "C") into
+--- clean display labels ("Small", "Mid", "Large", "Capital").
+---@param raw string|nil
+---@return string
+function ItemTiers.classLabel(raw)
+    local key = string.upper(tostring(raw or "S"))
+    return CLASS_LABELS[key] or tostring(raw or "Small")
+end
+
 --- Weapon type id -> a readable name ("MissileTorpedo" -> "Missile Torpedo"),
 --- built on first use (the enums load after this file can be required)
 local weaponNames = nil
@@ -210,7 +232,7 @@ local function weaponName(id)
     if not weaponNames then
         weaponNames = {}
         for name, typeId in pairs(Enums.Weapon.Type) do
-            weaponNames[typeId] = (name:gsub("(%l)(%u)", "%1 %2"):gsub("^XL", "XL "))
+            weaponNames[typeId] = (name:gsub("(%l)(%u)", "%1 %2"):gsub("^XL", "Capital "))
         end
     end
     return weaponNames[id]
@@ -244,7 +266,7 @@ function ItemTiers.describe(itemOrId)
     if fit then
         -- No prose description on modules/weapons: pure WoW-style stat & combat rows.
         if fit.slot == "weapon" then
-            local size = string.upper(tostring(fit.sizeClass or "M"))
+            local size = string.upper(ItemTiers.classLabel(fit.sizeClass or "M"))
             if fit.tool and fit.tool.kind then
                 badge = string.format("%s · TOOL", size)
             else
@@ -328,7 +350,7 @@ function ItemTiers.describe(itemOrId)
                 end
             end
         else
-            badge = string.format("CLASS %s · MODULE", tostring(fit.moduleClass or "S"))
+            badge = string.format("%s · MODULE", string.upper(ItemTiers.classLabel(fit.moduleClass or "S")))
         end
 
         -- What it does: the same attributes the refit screen lists. An
