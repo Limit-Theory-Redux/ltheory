@@ -1,12 +1,14 @@
 local libphx = require('libphx').lib
 local PayloadConverter = require('Core.Util.PayloadConverter')
 
--- Convert a TaskResult pointer into (taskId, value, errorMessage).
----@param taskResult TaskResult|nil
+-- Convert a TaskResult pointer into (taskId, value, errorMessage). It is
+-- freed by the GC once the values are read out.
+---@param result TaskResult|nil
 ---@return integer|nil taskId
 ---@return any value the task's result: any Lua value a worker returns
 ---@return string|nil errorMessage
-local function unpackTaskResult(taskResult)
+local function unpackTaskResult(result)
+    local taskResult = Core.ManagedObject(result, libphx.TaskResult_Free)
     if taskResult == nil then
         return nil, nil, nil
     end

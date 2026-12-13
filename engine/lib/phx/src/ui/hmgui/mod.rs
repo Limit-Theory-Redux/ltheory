@@ -2154,4 +2154,31 @@ mod tests {
         assert_eq!(sizes[1], Vec2::new(one_two.max(three), line_box + between));
         assert_eq!(sizes[2], Vec2::new(one_two + 1.0, line_box));
     }
+
+    /// Each frame's widget tree must be freed when the next frame begins.
+    /// Children hold their parent weakly; a strong parent link made a cycle
+    /// that leaked every frame's tree.
+    #[test]
+    fn test_hmgui_frame_tree_is_freed() {
+        let (mut gui, input, mut r) = init_test();
+
+        gui.begin_gui(300.0, 200.0);
+        gui.begin_stack_container();
+        gui.begin_horizontal_container();
+        gui.rect();
+        gui.end_container();
+        gui.end_container();
+        gui.end_gui(&mut r, &input);
+
+        let root = gui.root().downgrade();
+        let stack = gui.root().as_ref().get_container_item().children[0].downgrade();
+        assert!(root.upgrade().is_some());
+
+        gui.begin_gui(300.0, 200.0);
+        assert!(root.upgrade().is_none(), "last frame's root still alive");
+        assert!(
+            stack.upgrade().is_none(),
+            "last frame's container still alive"
+        );
+    }
 }
