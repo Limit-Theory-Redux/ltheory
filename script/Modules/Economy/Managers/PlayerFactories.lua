@@ -123,8 +123,12 @@ function PlayerFactories:offered(station, key)
     local offers = {}
     local Class = ProductionDefinition.Class
     for _, recipe in ipairs(Productions:getAll()) do
+        local isWasteRecycle = recipe.class == Class.Powerplant
+            and #recipe.inputs == 1
+            and recipe.inputs[1].item
+            and recipe.inputs[1].item.group == "Waste"
         if (recipe.class == Class.Factory or recipe.class == Class.Drydock or recipe.class == Class.Powerplant)
-            and #recipe.inputs > 0 then
+            and #recipe.inputs > 0 and not isWasteRecycle then
             offers[#offers + 1] = recipe
         end
     end
@@ -298,6 +302,25 @@ local function reprocessTable()
                 reprocessCache[oreEntry.item.id] = {
                     oreItem = oreEntry.item,
                     orePerBatch = oreEntry.count,
+                    outputs = outs,
+                }
+            end
+        end
+    end
+    -- Also include waste-recycling Powerplant recipes (e.g. Waste Recycler: Waste -> Energy Cell)
+    for _, recipe in ipairs(Productions:ofClass(ProductionDefinition.Class.Powerplant)) do
+        if #recipe.inputs == 1 and recipe.inputs[1].item and recipe.inputs[1].item.group == "Waste" then
+            local inp = recipe.inputs[1]
+            local outs = {}
+            for _, out in ipairs(recipe.outputs) do
+                if out.item.group ~= "Waste" then
+                    outs[#outs + 1] = { item = out.item, count = out.count }
+                end
+            end
+            if #outs > 0 then
+                reprocessCache[inp.item.id] = {
+                    oreItem = inp.item,
+                    orePerBatch = inp.count,
                     outputs = outs,
                 }
             end

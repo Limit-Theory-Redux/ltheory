@@ -131,7 +131,7 @@ function StationTabs.industry(station, W, H)
         local oreW, feeW, profitW, actW = 148, 74, 92, 108
         local prodW = math.max(120, leftW - 28 - 64 - oreW - feeW - profitW - actW)
         StationFrame.columns({
-            { oreW, "ORE" },
+            { oreW, "MATERIAL" },
             { prodW, "PRODUCT" },
             { feeW, "FEE", RIGHT },
             { profitW, "PROFIT", RIGHT },
@@ -143,7 +143,7 @@ function StationTabs.industry(station, W, H)
         if #ores == 0 then
             Gui:beginHorizontalContainer()
             Gui:setPadding(px(20), px(18))
-            txt("No raw ore in storage or ship hold. Mine asteroid belts to gather ore.", F.BODY, 14, C.DIM)
+            txt("No raw ore, salvage, or waste in storage or ship hold.", F.BODY, 14, C.DIM)
             Gui:endContainer()
         else
             for i = first, last do
