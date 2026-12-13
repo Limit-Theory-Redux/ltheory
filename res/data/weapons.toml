@@ -10,8 +10,8 @@
 [classes.laser]
 label       = "LASER"
 description = "Precision beam weapon. High tracking and shreds shields, weak against thick armor."
-optimal_m   = 22000
-falloff_m   = 14000
+optimal_m   = 40000
+falloff_m   = 24000
 tracking    = 1.55
 shield_mult = 1.35
 armor_mult  = 0.75
@@ -21,8 +21,8 @@ anti_swarm  = false
 [classes.pulse_rifle]
 label       = "PULSE"
 description = "Rapid close-range plasma brawler. High angular tracking, balanced damage, short reach."
-optimal_m   = 9000
-falloff_m   = 9000
+optimal_m   = 20000
+falloff_m   = 16000
 tracking    = 2.15
 shield_mult = 1.05
 armor_mult  = 1.05
@@ -32,8 +32,8 @@ anti_swarm  = false
 [classes.railgun]
 label       = "RAIL"
 description = "Long-range hyper-velocity sniper. Pierces armor & hull, poor close-range tracking."
-optimal_m   = 28000
-falloff_m   = 18000
+optimal_m   = 58000
+falloff_m   = 30000
 tracking    = 0.62
 shield_mult = 0.75
 armor_mult  = 1.45
@@ -43,8 +43,8 @@ anti_swarm  = false
 [classes.missile]
 label       = "MISSILE"
 description = "Guided standoff ordnance. Ignores angular velocity, deals heavy explosive damage to medium/large hulls."
-optimal_m   = 26000
-falloff_m   = 10000
+optimal_m   = 52000
+falloff_m   = 20000
 tracking    = 1.00
 shield_mult = 1.00
 armor_mult  = 1.25
@@ -54,8 +54,8 @@ anti_swarm  = false
 [classes.flak]
 label       = "FLAK"
 description = "Short-range point-defense screen. Blistering tracking with bonus damage against small scouts & drones."
-optimal_m   = 7500
-falloff_m   = 6500
+optimal_m   = 16000
+falloff_m   = 14000
 tracking    = 2.20
 shield_mult = 0.90
 armor_mult  = 0.85

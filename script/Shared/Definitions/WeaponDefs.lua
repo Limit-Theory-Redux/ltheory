@@ -33,7 +33,7 @@ local function laserDefinition(id, name, profileId)
         id = id,
         name = name,
         category = Enums.Weapon.Category.Turret,
-        range = range(36000), -- 36 km
+        range = range(68000), -- 68 km
         damage = 0,
         damagePerSecond = profile.damagePerSecond,
         cooldown = 0.08,
@@ -102,7 +102,7 @@ WeaponDefinition {
     id = Enums.Weapon.Type.Plasma,
     name = "Plasma Turret",
     category = Enums.Weapon.Category.Turret,
-    range = range(30000), -- 30 km
+    range = range(60000), -- 60 km
     damage = 28,
     cooldown = 0.90,
     interShotGap = 0.12,
@@ -148,7 +148,7 @@ WeaponDefinition {
     id = Enums.Weapon.Type.LaserBolt,
     name = "Laser Bolt Turret",
     category = Enums.Weapon.Category.Turret,
-    range = range(35000), -- 35 km
+    range = range(64000), -- 64 km
     damage = 9,
     -- Point defense: rapid, near-continuous cycling.
     cooldown = 0.12,
@@ -194,7 +194,7 @@ WeaponDefinition {
     id = Enums.Weapon.Type.XLLongChargeLaser,
     name = "XL Long-Charge Laser",
     category = Enums.Weapon.Category.Turret,
-    range = range(60000), -- 60 km
+    range = range(95000), -- 95 km
     damage = 0,
     damagePerSecond = 240,
     cooldown = 2.8,
@@ -241,7 +241,7 @@ local function missileDefinition(id, name, mountSizeClass, capacitorCost, damage
         id = id,
         name = name,
         category = Enums.Weapon.Category.Turret,
-        range = range(45000), -- 45 km
+        range = range(95000), -- 95 km
         damage = damage,
         cooldown = cooldown,
         interShotGap = 0.12,
@@ -297,7 +297,7 @@ WeaponDefinition {
     category = Enums.Weapon.Category.Turret,
     -- Anti-fighter screen: fast cycling + high per-shot damage so the
     -- fighter's small health pool evaporates on contact.
-    range = range(28000), -- 28 km
+    range = range(48000), -- 48 km
     damage = 14,
     cooldown = 0.20,
     interShotGap = 0.03,
@@ -343,7 +343,7 @@ WeaponDefinition {
     name = "Assault Railgun",
     category = Enums.Weapon.Category.Turret,
     -- Anti-medium/hull: heavy hypervelocity slug, moderate cycle.
-    range = range(40000), -- 40 km
+    range = range(85000), -- 85 km
     damage = 55,
     cooldown = 1.6,
     interShotGap = 0.10,

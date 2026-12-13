@@ -47,8 +47,8 @@ end
 ProjectileDefinition {
     id = Enums.Weapon.Projectile.Plasma,
     name = "Plasma Bolt",
-    speed = speed(20000.0), -- 20 km/s
-    lifetime = 4.0,
+    speed = speed(28000.0), -- 28 km/s
+    lifetime = 3.5,
     scale = 0.005,
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
@@ -112,7 +112,7 @@ ProjectileDefinition {
     id = Enums.Weapon.Projectile.Flak,
     name = "Flak Round",
     speed = speed(16000.0), -- 16 km/s: fast enough to catch fighters
-    lifetime = 3.0,
+    lifetime = 4.0,
     scale = 0.0018,
     visual = {
         kind = Enums.Weapon.Visual.Pulse,
