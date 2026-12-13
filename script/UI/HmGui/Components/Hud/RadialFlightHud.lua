@@ -390,6 +390,9 @@ function RadialFlightHud.render()
         if fill > line then
             drawArc(cx, cy, arcR, lineAt, wellSpan * (fill - line), ARC_WIDTH, COL_WELL_DEEP, 0.92, "arc", s)
         end
+        local wellCol = fill > line and COL_WELL_DEEP or COL_WELL
+        drawText(string.format("%d%%", math.floor(fill * 100 + 0.5)),
+            cx, cy - (arcR + 16) * s, 11, VALUE_FONT, wellCol, 0.92, "center", s)
     end
 
     -- 5. Top Micro-Arc: CLOAK charge (only shown when cloaked or recharging)

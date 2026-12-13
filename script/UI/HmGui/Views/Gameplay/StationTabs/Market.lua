@@ -214,7 +214,7 @@ local function historyPanel(_station, item, W, H)
     Gui:setSpacing(px(10))
     local chartH = H - 62 - 24 - eventsH - 30
     local value, ago = priceChart(W - 32, chartH, samples, at, C.AMBER)
-    txt(value and string.format("%s CR  ·  %s", grouped(math.floor(value + 0.5)),
+    txt(value and string.format("%s  ·  %s", PlayerWallet.format(math.floor(value + 0.5)),
             ago == 0 and "the latest" or string.format("%d min ago", math.floor(ago / 60)))
         or "Point at the chart to read a price. Mid price between the best bid and ask, a sample a minute.",
         F.BODY, 12, value and C.TEXT or C.DIM)
@@ -536,7 +536,7 @@ function StationTabs.market(station, W, H)
             cell(sideW, "SIDE", F.BODY_SEMI, 10, C.DIM)
             cell(itemW, "ITEM", F.BODY_SEMI, 10, C.DIM)
             cell(unitsW, "UNITS", F.BODY_SEMI, 10, C.DIM, RIGHT)
-            cell(priceW, "CR", F.BODY_SEMI, 10, C.DIM, RIGHT)
+            cell(priceW, "cr", F.BODY_SEMI, 10, C.DIM, RIGHT)
             cell(actW, "", F.BODY_SEMI, 10, C.DIM, RIGHT)
             Gui:endContainer()
             local fit = math.max(1, math.floor((viewH - 22) / 34))
@@ -552,7 +552,7 @@ function StationTabs.market(station, W, H)
                 cell(sideW, order.side == "buy" and "Buy" or "Sell", F.BODY_SEMI, 13, order.side == "buy" and C.AMBER or C.SUB)
                 cell(itemW, clip(def and def.displayName or "?", 24), F.BODY, 13, C.TEXT)
                 cell(unitsW, grouped(order.units), F.MONO, 13, C.SUB, RIGHT)
-                cell(priceW, grouped(order.price), F.MONO, 13, C.TEXT, RIGHT)
+                cell(priceW, PlayerWallet.formatNumber(order.price), F.MONO, 13, C.TEXT, RIGHT)
                 if button("Cancel", { width = actW, height = 28, size = 12, pad = 8 }) and key then
                     MarketSystem:cancel(station, key, order)
                     notify("Order cancelled; the broker keeps the fee.")
@@ -584,7 +584,7 @@ function StationTabs.market(station, W, H)
             Gui:setSpacing(px(6))
             cell(ownerW, side == "sell" and "SELLERS" or "BUYERS", F.BODY_SEMI, 10, C.DIM)
             cell(unitsW, "UNITS", F.BODY_SEMI, 10, C.DIM, RIGHT)
-            cell(priceW, "CR", F.BODY_SEMI, 10, C.DIM, RIGHT)
+            cell(priceW, "cr", F.BODY_SEMI, 10, C.DIM, RIGHT)
             Gui:endContainer()
             if #orders == 0 then txt("None.", F.BODY, 13, C.DIM) end
             for i, o in ipairs(orders) do
@@ -597,7 +597,7 @@ function StationTabs.market(station, W, H)
                 if hover then Gui:setBackgroundColor(C.HOVER) end
                 cell(ownerW, clip(ownerName(o), 16), F.BODY, 13, o.owner == "player" and C.AMBER or C.SUB)
                 cell(unitsW, grouped(o.units), F.MONO, 13, C.SUB, RIGHT)
-                cell(priceW, grouped(o.price), F.MONO, 13, C.TEXT, RIGHT)
+                cell(priceW, PlayerWallet.formatNumber(o.price), F.MONO, 13, C.TEXT, RIGHT)
                 Gui:endContainer()
                 if hover and Input:mouse():isPressed(MouseControl.Left) then
                     st.side = side == "sell" and "buy" or "sell"
@@ -630,8 +630,9 @@ function StationTabs.market(station, W, H)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(px(10))
     labelled("Quantity")
+    local qtyField = numberField("marketQty", st.qty, function(n) st.qty = n end)
     st.qty = math.max(1, StationFrame.stepper(st.qty, { { "-10", -10 }, { "-1", -1 }, { "+1", 1 }, { "+10", 10 } },
-        numberField("marketQty", st.qty, function(n) st.qty = n end)))
+        qtyField))
     if shortcut("Max") then
         if buying then
             local unitPrice = quote.ask or st.price
@@ -645,10 +646,11 @@ function StationTabs.market(station, W, H)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(px(10))
     labelled("Order price")
+    local priceField = numberField("marketPrice", st.price, function(n) st.price = n end)
     local stepPrice = math.max(1, math.floor(st.price * 0.1))
     st.price = math.max(1, StationFrame.stepper(st.price,
         { { "-10%", -stepPrice }, { "-1", -1 }, { "+1", 1 }, { "+10%", stepPrice } },
-        numberField("marketPrice", st.price, function(n) st.price = n end)))
+        priceField))
     if shortcut("Best") and best then st.price = math.max(1, math.floor(best)) end
     Gui:endContainer()
     st.qty = math.min(st.qty, buying and 1000000000 or math.max(1, inH))

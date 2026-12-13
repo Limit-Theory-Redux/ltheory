@@ -46,15 +46,37 @@ function PlayerWallet:remove(amount, reason)
     return true
 end
 
---- "12,500 cr"
+--- Compact number string: "9,500", "12.5k", "102k", "1.25M", "2.4B"
+---@param amount number
+---@return string
+function PlayerWallet.formatNumber(amount)
+    local n = tonumber(amount) or 0
+    local sign = n < 0 and "-" or ""
+    local a = math.abs(n)
+    if a >= 1e9 then
+        local v = a / 1e9
+        local s = v >= 100 and string.format("%.0f", v) or string.format("%.2f", v):gsub("%.?0+$", "")
+        return sign .. s .. "B"
+    elseif a >= 1e6 then
+        local v = a / 1e6
+        local s = v >= 100 and string.format("%.0f", v) or (v >= 10 and string.format("%.1f", v) or string.format("%.2f", v))
+        s = s:gsub("%.?0+$", "")
+        return sign .. s .. "M"
+    elseif a >= 1e4 then
+        local v = a / 1e3
+        local s = v >= 100 and string.format("%.0f", v) or string.format("%.1f", v):gsub("%.?0+$", "")
+        return sign .. s .. "k"
+    end
+    local s = tostring(math.floor(a + 0.5))
+    s = s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+    return sign .. s
+end
+
+--- "9,500 cr", "102k cr", "1.25M cr"
 ---@param amount number
 ---@return string
 function PlayerWallet.format(amount)
-    local s = tostring(math.floor(amount + 0.5))
-    local sign = s:sub(1, 1) == "-" and "-" or ""
-    s = s:gsub("^-", "")
-    s = s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-    return sign .. s .. " cr"
+    return PlayerWallet.formatNumber(amount) .. " cr"
 end
 
 return PlayerWallet

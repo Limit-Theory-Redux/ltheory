@@ -134,7 +134,7 @@ function StationTabs.hangar(station, W, H)
     end
     StationFrame.endList()
     StationFrame.more(#rows, last)
-    StationFrame.footer("HANGAR TOTAL", grouped(totalValue) .. " CR")
+    StationFrame.footer("HANGAR TOTAL", StationFrame.credits(totalValue))
     StationFrame.endPanel()
 
     -- Stored ships and hulls

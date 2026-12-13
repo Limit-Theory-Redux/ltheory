@@ -503,7 +503,22 @@ function SystemOverview:refresh(game)
                     lead = npc.lead }, pos)
             else
                 local hostile = npc.faction and Factions.isHostile(npc.faction, Factions.Player) or false
-                add({ entity = npc.entity, name = npc.label or "Ship", kind = hostile and "HOSTILE" or "Ship",
+                local kind = hostile and "HOSTILE" or "Ship"
+                local rec = npc.record
+                if rec and (rec.playerUnit or npc.faction == Factions.Player) then
+                    local role = rec.role or ""
+                    local uKind = rec.playerUnit and rec.playerUnit.kind or ""
+                    if role == "hiredMiner" or uKind == "miner" then
+                        kind = "Your Miner"
+                    elseif role == "hiredWorker" or uKind == "worker" then
+                        kind = "Your Worker"
+                    elseif role == "hiredTrader" or role == "hiredHauler" or uKind == "trader" or uKind == "hauler" then
+                        kind = "Your Hauler"
+                    else
+                        kind = "Your Ship"
+                    end
+                end
+                add({ entity = npc.entity, name = npc.label or "Ship", kind = kind,
                     category = "ship", radius = radius, color = npc.color, hostile = hostile,
                     faction = npc.faction }, pos)
             end

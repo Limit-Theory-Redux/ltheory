@@ -19,6 +19,10 @@ pub enum SfxKind {
     WellEnter,
     WellExit,
     WellThrum,
+    TradeBuy,
+    TradeSell,
+    IndustryCraft,
+    IndustryReprocess,
 }
 
 impl SfxKind {
@@ -35,6 +39,10 @@ impl SfxKind {
             "well_enter" => Some(Self::WellEnter),
             "well_exit" => Some(Self::WellExit),
             "well_thrum" => Some(Self::WellThrum),
+            "trade_buy" => Some(Self::TradeBuy),
+            "trade_sell" => Some(Self::TradeSell),
+            "industry_craft" => Some(Self::IndustryCraft),
+            "industry_reprocess" => Some(Self::IndustryReprocess),
             _ => None,
         }
     }
@@ -52,6 +60,10 @@ impl SfxKind {
             Self::WellEnter => 1.80,
             Self::WellExit => 1.40,
             Self::WellThrum => 2.60,
+            Self::TradeBuy => 0.24,
+            Self::TradeSell => 0.30,
+            Self::IndustryCraft => 0.42,
+            Self::IndustryReprocess => 0.46,
         }
     }
 
@@ -61,6 +73,8 @@ impl SfxKind {
     fn bus_profile(self) -> (f32, f32, f32, f32) {
         match self {
             Self::UiClick | Self::UiConfirm | Self::UiError => (1.12, 0.55, 2.0, 1.05),
+            Self::TradeBuy | Self::TradeSell => (1.15, 0.45, 2.2, 1.08),
+            Self::IndustryCraft | Self::IndustryReprocess => (1.42, 0.30, 3.0, 1.18),
             Self::ShieldHit | Self::HullHit | Self::PlayerHitRumble => (1.75, 0.24, 4.2, 1.30),
             Self::WarpCharge | Self::WarpEngage => (1.38, 0.32, 3.2, 1.18),
             // Soft and clean: felt more than heard
@@ -333,6 +347,80 @@ impl ProceduralSfxSound {
                     * beat
                     * 0.40
             }
+            SfxKind::TradeBuy => {
+                // Crisp metallic coin/credit debit clink: two-step chime + bright metallic ping
+                let n1 = (-t * 28.0).exp();
+                let t2 = (t - 0.055).max(0.0);
+                let n2 = if t >= 0.055 { (-t2 * 18.0).exp() } else { 0.0 };
+                let clink = (t * 1480.0 * TAU).sin() * 0.45
+                    + (t * 2960.0 * TAU).sin() * 0.22
+                    + (t * 4440.0 * TAU).sin() * 0.10;
+                let settle = (t2 * 1175.0 * TAU).sin() * 0.48
+                    + (t2 * 2350.0 * TAU).sin() * 0.20
+                    + (t2 * 3525.0 * TAU).sin() * 0.08;
+                let transient = self.white() * (-t * 160.0).exp() * 0.18;
+                (clink * n1 + settle * n2 + transient) * 0.44
+            }
+            SfxKind::TradeSell => {
+                // Bright three-coin credit cascade jingle (ascending metallic chimes)
+                let e1 = (-t * 24.0).exp();
+                let t2 = (t - 0.055).max(0.0);
+                let e2 = if t >= 0.055 { (-t2 * 22.0).exp() } else { 0.0 };
+                let t3 = (t - 0.115).max(0.0);
+                let e3 = if t >= 0.115 { (-t3 * 13.0).exp() } else { 0.0 };
+                let c1 = (t * 1318.5 * TAU).sin() * 0.42 + (t * 2637.0 * TAU).sin() * 0.18;
+                let c2 = (t2 * 1568.0 * TAU).sin() * 0.44 + (t2 * 3136.0 * TAU).sin() * 0.18;
+                let c3 = (t3 * 2093.0 * TAU).sin() * 0.50
+                    + (t3 * 4186.0 * TAU).sin() * 0.22
+                    + (t3 * 6279.0 * TAU).sin() * 0.08;
+                let tick = self.white() * ((-t * 150.0).exp() + (-t2 * 150.0).exp()) * 0.12;
+                (c1 * e1 + c2 * e2 + c3 * e3 + tick) * 0.42
+            }
+            SfxKind::IndustryCraft => {
+                // Electronic drill/rivet motor spin-up followed by a crisp pneumatic latch lock
+                let spin = (t / 0.26).min(1.0);
+                let motor_hz = 165.0 + 390.0 * spin * spin;
+                self.phase_a = (self.phase_a + motor_hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + motor_hz * 2.02 * dt_f) % 1.0;
+                let motor_env = if t < 0.28 {
+                    (t / 0.03).min(1.0) * (1.0 - (t / 0.28).powi(3) * 0.5)
+                } else {
+                    (-(t - 0.28) * 32.0).exp() * 0.5
+                };
+                // Sawtooth-ish electric motor buzz
+                let saw = 2.0 * self.phase_a - 1.0;
+                let whir = (saw * 0.42 + (self.phase_b * TAU).sin() * 0.28) * motor_env;
+                // Rivet/latch thump at t = 0.27s
+                let tl = (t - 0.27).max(0.0);
+                let latch_env = if t >= 0.27 { (-tl * 38.0).exp() } else { 0.0 };
+                let latch =
+                    ((tl * 180.0 * TAU).sin() * 0.6 + (tl * 940.0 * TAU).sin() * 0.25) * latch_env;
+                let n = self.white();
+                let alpha = (dt_f * 2400.0 * TAU).min(0.85);
+                self.lp_state += (n - self.lp_state) * alpha;
+                let grit = self.lp_state * (motor_env * 0.22 + latch_env * 0.30);
+                (whir + latch + grit) * 0.45
+            }
+            SfxKind::IndustryReprocess => {
+                // Heavy ore crusher / servo whir ramping down + metallic sifting hiss
+                let motor_hz = 240.0 - 110.0 * norm + 35.0 * (t * 28.0 * TAU).sin();
+                self.phase_a = (self.phase_a + motor_hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + 82.0 * dt_f) % 1.0;
+                let env = (t / 0.025).min(1.0) * (1.0 - norm).powf(1.2);
+                let grind = (2.0 * self.phase_a - 1.0) * 0.34 + (self.phase_b * TAU).sin() * 0.32;
+                let n = self.white();
+                let cut = 1400.0 + 1800.0 * (1.0 - norm);
+                let alpha = (dt_f * cut * TAU).min(0.88);
+                self.lp_state += (n - self.lp_state) * alpha;
+                // Pneumatic exhaust / metallic chime settle at tail
+                let ts = (t - 0.30).max(0.0);
+                let chime = if t >= 0.30 {
+                    (-ts * 22.0).exp() * (ts * 1046.0 * TAU).sin() * 0.26
+                } else {
+                    0.0
+                };
+                ((grind + self.lp_state * 0.42) * env + chime) * 0.46
+            }
         };
 
         self.apply_bus(sig, sig, dt_f)
@@ -370,6 +458,10 @@ mod tests {
             "well_enter",
             "well_exit",
             "well_thrum",
+            "trade_buy",
+            "trade_sell",
+            "industry_craft",
+            "industry_reprocess",
         ] {
             let kind = SfxKind::from_name(name).expect("known sfx kind");
             let mut sfx = ProceduralSfxSound::new(kind, 0.8);

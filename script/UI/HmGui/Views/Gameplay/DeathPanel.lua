@@ -75,8 +75,9 @@ function DeathPanel.render()
         Gui:beginHorizontalContainer()
         Gui:setSpacing(12)
         over = Gui:isMouseOver(FocusType.Mouse)
-        if dead.canLoad and button("LOAD LAST SAVE", true) then game:loadLastSave() end
-        if button("MAIN MENU", not dead.canLoad) then game:returnToMainMenu() end
+        if E.button("RESPAWN AT STATION", 240, true) then game:respawnAtNearestStation() end
+        if dead.canLoad and button("LOAD LAST SAVE", false) then game:loadLastSave() end
+        if button("MAIN MENU", false) then game:returnToMainMenu() end
         Gui:endContainer()
     end
     Gui:endContainer()

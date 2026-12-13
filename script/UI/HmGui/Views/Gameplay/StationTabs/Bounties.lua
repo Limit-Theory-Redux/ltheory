@@ -47,7 +47,7 @@ function StationTabs.bounties(_station, W, H)
     local count, owed, _ = BountyBoard:voucherTotal()
     StationFrame.panel(leftW, tableH)
     StationFrame.titleBar("OPEN BOUNTIES", string.format("%d posted  ·  in this system", #offers), function()
-        txt(string.format("VOUCHERS %d (%s)", count, grouped(owed) .. " CR"), F.MONO, 13,
+        txt(string.format("VOUCHERS %d (%s)", count, StationFrame.credits(owed)), F.MONO, 13,
             count > 0 and C.AMBER or C.DIM)
         txt(string.format("COMMENDATIONS %d", BountyBoard.commendations), F.MONO, 13, C.CYAN)
         txt(string.format("NOTORIETY %d", BountyBoard.notoriety), F.MONO, 13, C.SUB)
@@ -179,10 +179,10 @@ function StationTabs.bounties(_station, W, H)
     StationFrame.panel(detailW, H, { pad = 24, padY = 22, spacing = 14 })
     -- Word on the pirates' hideout, for a price (Modules/Sensors/PirateIntel)
     local tipPrice = Config.game.hideouts.tipPrice
-    if button(string.format("BUY HIDEOUT TIP  (%s CR)", grouped(tipPrice)), { width = detailW - 48, height = 34,
+    if button(string.format("BUY HIDEOUT TIP  (%s)", StationFrame.credits(tipPrice)), { width = detailW - 48, height = 34,
             size = 13, enabled = g.docked ~= nil and not g.docked.hideout }) then
         local ok, msg = require("Modules.Sensors.PirateIntel"):buyTip(g, g.docked)
-        notify(msg, ok)
+        notify(msg, ok, ok and "trade_buy" or nil)
     end
     if not o then
         txt("Nothing selected.", F.BODY, 15, C.DIM)
@@ -219,7 +219,7 @@ function StationTabs.bounties(_station, W, H)
     txt("REWARD  ·  paid when you cash the voucher", F.BODY_SEMI, 12, C.DIM)
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(6))
-    pair("Credits", grouped(t.credits) .. " CR", C.AMBER)
+    pair("Credits", StationFrame.credits(t.credits), C.AMBER)
     pair("Security standing", string.format("+%.2f", t.standing), C.GREEN)
     pair("Commendations", string.format("+%d", t.commendations), C.CYAN)
     local prize = t.prize or 0
@@ -256,7 +256,7 @@ function StationTabs.bounties(_station, W, H)
         if ok then
             S.Sfx.play("ui_confirm", 0.75)
             S.UIJuice.action("bounty", "BOUNTY TRACKED", "BOUNTY ACCEPTED",
-                string.format("%s '%s'  ·  %s CR", t.name, o.callsign, grouped(o.reward or 0)))
+                string.format("%s '%s'  ·  %s", t.name, o.callsign, StationFrame.credits(o.reward or 0)))
         else
             S.Sfx.play("ui_error", 0.7)
             S.UIJuice.pulse("error")

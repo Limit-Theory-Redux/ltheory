@@ -240,9 +240,23 @@ end
 
 local function formatCredits(n)
     if not n or n <= 0 then return "—" end
-    local s = tostring(math.floor(n + 0.5))
-    local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-    return out .. " cr"
+    local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+    return PlayerWallet.format(n)
+end
+
+local function hullMountSummary(hull)
+    local sizes = {}
+    for _, socket in ipairs(hull.sockets or {}) do
+        local label = ItemTiers.classLabel(socket.mountSizeClass or "S")
+        sizes[label] = (sizes[label] or 0) + 2
+    end
+    local parts = {}
+    for _, label in ipairs({ "Capital", "Large", "Mid", "Small" }) do
+        if sizes[label] then
+            parts[#parts + 1] = string.format("%dx %s", sizes[label], label)
+        end
+    end
+    return #parts > 0 and table.concat(parts, ", ") or "None"
 end
 
 --- Build complete Meridian Hybrid tooltip data for an item, id, or fitting.
@@ -374,20 +388,48 @@ function ItemTiers.describe(itemOrId)
             origin = "Manufactured · Station Market"
         end
     else
-        local g = tostring(item.group or "Goods")
-        if string.lower(g):find("contraband") then
-            stats[#stats + 1] = { label = "Legality", value = "Contraband (Scanned)", tone = "warn" }
-            origin = "Pirate Fence · Illicit"
-        elseif string.lower(g):find("compressed") then
-            origin = "Compressed Ore Concentrate"
-        elseif string.lower(g):find("raw") then
-            origin = "Mined / Harvested"
-        elseif string.lower(g):find("refined") then
-            origin = "Refinery Production"
-        elseif string.lower(g):find("component") then
-            origin = "Factory Sub-Component"
-        elseif string.lower(g):find("salvage") then
-            origin = "Wrecks & Salvage Sites"
+        local Hulls = require("Shared.Registries.Hulls")
+        local hull = Hulls:forItem(item.id)
+        if hull then
+            local cls = ItemTiers.classLabel(hull.class or "S")
+            badge = string.format("%s · SHIP HULL", string.upper(cls))
+            stats[#stats + 1] = { label = "Hull Class", value = cls, tone = "normal" }
+            stats[#stats + 1] = { label = "Weapon Slots", value = hullMountSummary(hull), tone = "good" }
+            stats[#stats + 1] = { label = "Module Slots", value = tostring(hull.moduleSlots or 0), tone = "good" }
+            if hull.stats then
+                stats[#stats + 1] = { label = "Hull HP", value = tostring(hull.stats.maxHealth or 0), tone = "normal" }
+                stats[#stats + 1] = {
+                    label = "Shield HP",
+                    value = string.format("%d (+%d/s)", hull.stats.maxShield or 0, hull.stats.shieldRegen or 0),
+                    tone = "normal",
+                }
+            end
+            if hull.capacitor then
+                stats[#stats + 1] = {
+                    label = "Capacitor",
+                    value = string.format("%.0f (+%.0f/s)", hull.capacitor.maxCharge or 0, hull.capacitor.chargeRate or 0),
+                    tone = "normal",
+                }
+            end
+            local baseCargo = (Config.game and Config.game.cargo and Config.game.cargo.baseCapacity) or 100
+            stats[#stats + 1] = { label = "Base Cargo", value = string.format("%d t", baseCargo), tone = "normal" }
+            origin = "Shipyard · Drydock"
+        else
+            local g = tostring(item.group or "Goods")
+            if string.lower(g):find("contraband") then
+                stats[#stats + 1] = { label = "Legality", value = "Contraband (Scanned)", tone = "warn" }
+                origin = "Pirate Fence · Illicit"
+            elseif string.lower(g):find("compressed") then
+                origin = "Compressed Ore Concentrate"
+            elseif string.lower(g):find("raw") then
+                origin = "Mined / Harvested"
+            elseif string.lower(g):find("refined") then
+                origin = "Refinery Production"
+            elseif string.lower(g):find("component") then
+                origin = "Factory Sub-Component"
+            elseif string.lower(g):find("salvage") then
+                origin = "Wrecks & Salvage Sites"
+            end
         end
     end
 

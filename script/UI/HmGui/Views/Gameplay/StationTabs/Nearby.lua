@@ -5,7 +5,7 @@ local MarketEvents, MarketIntel = S.MarketEvents, S.MarketIntel
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local grouped, clip = StationFrame.grouped, StationFrame.clip
+local clip = StationFrame.clip
 local RIGHT = AlignHorizontal.Right
 local game = S.game
 
@@ -104,7 +104,7 @@ function StationTabs.nearby(_station, W, H)
     -- Top: Best spreads
     StationFrame.panel(rightW, spreadH)
     StationFrame.titleBar("BEST SPREADS",
-        #spreads > 0 and string.format("%d item%s · %s CR budget", #spreads, #spreads == 1 and "" or "s", grouped(wallet))
+        #spreads > 0 and string.format("%d item%s · %s budget", #spreads, #spreads == 1 and "" or "s", StationFrame.credits(wallet))
             or "none")
     Gui:beginHorizontalContainer()
     Gui:setPadding(px(20), px(6))
@@ -139,18 +139,18 @@ function StationTabs.nearby(_station, W, H)
             local roiPct = math.floor((sp.roi or 0) * 100 + 0.5)
             StationFrame.row(spRowH)
             cell(itemW, clip(sp.item.displayName, 22), F.BODY_SEMI, 14, C.TEXT)
-            StationFrame.twoLine(legW, grouped(sp.buyPrice) .. " CR",
+            StationFrame.twoLine(legW, StationFrame.credits(sp.buyPrice),
                 clip(sp.buyAt.label .. " · " .. sp.buyAt.systemName, 28), C.AMBER, F.MONO)
-            StationFrame.twoLine(legW, grouped(sp.sellPrice) .. " CR",
+            StationFrame.twoLine(legW, StationFrame.credits(sp.sellPrice),
                 clip(sp.sellAt.label .. " · " .. sp.sellAt.systemName, 28), C.GREEN, F.MONO)
             if spreadMode == "affordable" then
-                StationFrame.twoLine(marginW, "+" .. grouped(sp.tripProfit) .. " CR",
+                StationFrame.twoLine(marginW, StationFrame.creditsSigned(sp.tripProfit),
                     string.format("x%d  (+%d%%)", sp.units, roiPct), C.CYAN, F.MONO_MED, RIGHT)
             elseif spreadMode == "roi" then
                 StationFrame.twoLine(marginW, string.format("+%d%%", roiPct),
-                    "+" .. grouped(sp.margin) .. " CR/u", C.GREEN, F.MONO_MED, RIGHT)
+                    StationFrame.creditsSigned(sp.margin) .. "/u", C.GREEN, F.MONO_MED, RIGHT)
             else
-                StationFrame.twoLine(marginW, "+" .. grouped(sp.margin) .. " CR",
+                StationFrame.twoLine(marginW, StationFrame.creditsSigned(sp.margin),
                     string.format("+%d%% ROI", roiPct), C.TEXT, F.MONO_MED, RIGHT)
             end
             StationFrame.endRow()

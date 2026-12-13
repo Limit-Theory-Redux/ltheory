@@ -20,18 +20,43 @@ local PALETTES = {
 -------------------------------------------------------------------------------
 -- 1. TRADE HUB (dual habitat wheel rings + central octagonal docking spire)
 -------------------------------------------------------------------------------
-local function buildTradeHub(hull, _glow, beacon, trim, rng, parts)
+local function buildTradeHub(hull, glow, beacon, trim, rng, parts)
     -- Central armored docking spire (Y axis vertical)
     hull:addPrism({ 0, 0, 0 }, 11.5, { radiusA = 1.9, radiusB = 2.1, sides = 8, axis = "y", ao = 0.88 })
+    -- Vertical armored spine buttress ribs & illuminated spire viewport bands
+    for i = 0, 7 do
+        local ang = (i / 8) * math.pi * 2
+        local ca, sa = math.cos(ang), math.sin(ang)
+        trim:addBox({ ca * 2.12, 0, sa * 2.12 }, { 0.24, 5.4, 0.22 }, { ao = 0.72, yaw = -ang })
+        if i % 2 == 0 then
+            glow:addBox({ ca * 2.02, 4.4, sa * 2.02 }, { 0.08, 0.20, 0.90 }, { yaw = -ang })
+            glow:addBox({ ca * 2.02, -4.4, sa * 2.02 }, { 0.08, 0.20, 0.90 }, { yaw = -ang })
+        end
+    end
     -- Wide midship docking collar & hangar bay deck + structural collar bands
     hull:addPrism({ 0, 0, 0 }, 3.0, { radiusA = 3.2, radiusB = 3.2, sides = 8, axis = "y", ao = 0.92 })
     for _, oy in ipairs({ -1.55, 1.55 }) do
         trim:addPrism({ 0, oy, 0 }, 0.38, { radiusA = 3.40, radiusB = 3.40, sides = 8, axis = "y", ao = 0.72 })
     end
-    -- Upper & lower tapered spire caps
+    -- 4 cantilevered external docking bay fingers with approach strips
+    for i = 0, 3 do
+        local ang = (i / 4) * math.pi * 2 + math.pi * 0.25
+        local ca, sa = math.cos(ang), math.sin(ang)
+        trim:addBox({ ca * 4.1, -1.7, sa * 4.1 }, { 1.15, 0.32, 0.78 }, { ao = 0.76, yaw = -ang })
+        hull:addBeveledBox({ ca * 4.7, -1.7, sa * 4.7 }, { 0.55, 0.44, 0.92 }, 0.12, { ao = 0.92, yaw = -ang })
+        glow:addBox({ ca * 4.1, -1.36, sa * 4.1 }, { 0.95, 0.06, 0.14 }, { yaw = -ang })
+    end
+    -- Upper & lower tapered spire caps + observation deck collar
     hull:addPrism({ 0, 6.8, 0 }, 2.6, { radiusA = 1.8, radiusB = 0.7, sides = 8, axis = "y", ao = 0.94 })
     hull:addPrism({ 0, -6.8, 0 }, 2.6, { radiusA = 0.7, radiusB = 1.8, sides = 8, axis = "y", ao = 0.78 })
-    -- Tall comms needle masts with crossbar dipole arms
+    trim:addPrism({ 0, 5.6, 0 }, 0.45, { radiusA = 2.35, radiusB = 2.35, sides = 8, axis = "y", ao = 0.78 })
+    glow:addTorus({ 0, 5.6, 0 }, 2.38, 0.06, { minorRy = 0.10, ringSegs = 16, tubeSegs = 4, axis = "y" })
+    -- Lower thermal radiator fins & comms needle masts with crossbar dipole arms
+    for i = 0, 3 do
+        local ang = (i / 4) * math.pi * 2
+        local ca, sa = math.cos(ang), math.sin(ang)
+        trim:addBox({ ca * 2.9, -6.4, sa * 2.9 }, { 1.1, 1.8, 0.10 }, { ao = 0.68, yaw = -ang })
+    end
     trim:addSensorMast({ 0, 8.0, 0 }, 3.4, 0.20, { ao = 0.84 })
     trim:addPrism({ 0, -9.2, 0 }, 2.6, { radiusA = 0.08, radiusB = 0.18, sides = 6, axis = "y", ao = 0.74 })
 
@@ -41,18 +66,21 @@ local function buildTradeHub(hull, _glow, beacon, trim, rng, parts)
     r1Hull:addTorus({ 0, 0, 0 }, mainR, 0.92, { minorRy = 0.72, ringSegs = 24, tubeSegs = 6, axis = "y", ao = 0.90 })
     r1Glow:addTorus({ 0, 0, 0 }, mainR + 0.86, 0.10, { minorRy = 0.16, ringSegs = 24, tubeSegs = 4, axis = "y" })
     r1Glow:addTorus({ 0, 0, 0 }, mainR - 0.86, 0.08, { minorRy = 0.14, ringSegs = 24, tubeSegs = 4, axis = "y" })
-    for i = 0, 7 do
-        local ang = (i / 8) * math.pi * 2
+    for i = 0, 11 do
+        local ang = (i / 12) * math.pi * 2
         local ca, sa = math.cos(ang), math.sin(ang)
-        if i % 2 == 0 then
+        if i % 3 == 0 then
             r1Trim:addStrut({ ca * 2.2, 0, sa * 2.2 }, { ca * (mainR - 0.6), 0, sa * (mainR - 0.6) },
                 0.46, { sides = 6, ao = 0.76 })
             r1Trim:addStrut({ ca * 2.1, -2.2, sa * 2.1 }, { ca * (mainR - 1.2), -0.1, sa * (mainR - 1.2) },
                 0.22, { sides = 4, ao = 0.68 })
+            r1Trim:addStrut({ ca * 2.1, 2.2, sa * 2.1 }, { ca * (mainR - 1.2), 0.1, sa * (mainR - 1.2) },
+                0.18, { sides = 4, ao = 0.72 })
             r1Hull:addBox({ ca * mainR, 0, sa * mainR }, { 1.15, 0.95, 1.15 }, { ao = 0.94, yaw = -ang })
             r1Beacon:addBox({ ca * (mainR + 1.2), 0, sa * (mainR + 1.2) }, { 0.16, 0.55, 0.16 }, { yaw = -ang })
         else
             r1Trim:addBox({ ca * mainR, 0, sa * mainR }, { 1.04, 0.84, 0.36 }, { ao = 0.74, yaw = -ang })
+            r1Hull:addBox({ ca * (mainR + 0.55), 0.55, sa * (mainR + 0.55) }, { 0.42, 0.24, 0.58 }, { ao = 0.88, yaw = -ang })
         end
     end
     parts[#parts + 1] = {
@@ -71,6 +99,7 @@ local function buildTradeHub(hull, _glow, beacon, trim, rng, parts)
         local ca, sa = math.cos(ang), math.sin(ang)
         r2Trim:addStrut({ ca * 1.6, 0, sa * 1.6 }, { ca * (subR - 0.3), 0, sa * (subR - 0.3) },
             0.28, { sides = 4, ao = 0.76 })
+        r2Hull:addBox({ ca * subR, 0, sa * subR }, { 0.72, 0.64, 0.72 }, { ao = 0.92, yaw = -ang })
     end
     parts[#parts + 1] = {
         hull = r2Hull, trim = r2Trim, glow = r2Glow,
@@ -106,24 +135,32 @@ local function buildRefinery(hull, glow, beacon, trim, _rng)
     -- 4 massive cylindrical vertical ore processing silos surrounding the core
     for i = 0, 3 do
         local ang = (i / 4) * math.pi * 2
+        local nextAng = ((i + 1) / 4) * math.pi * 2
         local ca, sa = math.cos(ang), math.sin(ang)
         local sx, sz = ca * 4.6, sa * 4.6
+        local nx, nz = math.cos(nextAng) * 4.6, math.sin(nextAng) * 4.6
         local h = 7.4 + (i % 2) * 1.4
         hull:addPrism({ sx, 0.4, sz }, h, { radiusA = 1.45, radiusB = 1.45, sides = 10, axis = "y", ao = 0.90 })
         -- Top/mid/bottom reinforcement collars on dark trim
         for _, cy in ipairs({ -h * 0.35, 0.4, h * 0.35 }) do
             trim:addPrism({ sx, cy, sz }, 0.45, { radiusA = 1.62, radiusB = 1.62, sides = 10, axis = "y", ao = 0.70 })
         end
+        -- Perimeter catwalk & transfer pipe linking adjacent silos
+        trim:addStrut({ sx, 1.8, sz }, { nx, 1.8, nz }, 0.24, { sides = 4, ao = 0.70 })
+        trim:addStrut({ sx, -1.8, sz }, { nx, -1.8, nz }, 0.24, { sides = 4, ao = 0.68 })
         -- Bridge trusses into the central smelter
         trim:addStrut({ ca * 2.0, 2.4, sa * 2.0 }, { sx, 2.4, sz }, 0.36, { sides = 4, ao = 0.72 })
         trim:addStrut({ ca * 2.0, -2.2, sa * 2.0 }, { sx, -2.2, sz }, 0.36, { sides = 4, ao = 0.70 })
+        -- Glowing furnace exhaust vents on outer silo faces
+        glow:addBox({ ca * 6.08, 0.4, sa * 6.08 }, { 0.08, 1.4, 0.26 }, { yaw = -ang })
         beacon:addPrism({ sx, 0.4 + h * 0.54, sz }, 0.30, { radiusA = 0.28, radiusB = 0.28, sides = 6, axis = "y" })
     end
 
-    -- Twin long horizontal freighter docking gantry arms with storage tanks
+    -- Twin long horizontal freighter docking gantry arms with storage tanks & crane jibs
     for _, side in ipairs({ -1, 1 }) do
         local gx = side * 6.8
         trim:addBox({ gx, -1.2, 0 }, { 2.6, 0.55, 0.95 }, { ao = 0.78 })
+        trim:addStrut({ side * 4.8, 2.2, 0 }, { gx + side * 1.8, -0.8, 0 }, 0.22, { sides = 4, ao = 0.74 })
         -- Twin fuel/gas storage spheres (faceted octa-pods)
         hull:addBeveledBox({ gx + side * 0.8, 0.3,  1.2 }, { 1.0, 1.0, 1.0 }, 0.38, { ao = 0.92 })
         hull:addBeveledBox({ gx + side * 0.8, 0.3, -1.2 }, { 1.0, 1.0, 1.0 }, 0.38, { ao = 0.92 })
@@ -131,9 +168,11 @@ local function buildRefinery(hull, glow, beacon, trim, _rng)
         beacon:addBox({ gx + side * 2.5, -1.2, 0 }, { 0.14, 0.24, 0.85 })
     end
 
-    -- Upper control tower & vertical thermal radiator fins
+    -- Upper control tower & tiered vertical thermal radiator fins
     hull:addBeveledBox({ 0, 7.2, 0 }, { 1.7, 1.2, 1.7 }, 0.28, { ao = 0.94 })
-    trim:addBox({ 2.4, 7.2, 0 }, { 0.85, 0.95, 0.14 }, { ao = 0.72, mirror = true })
+    for _, fy in ipairs({ 5.4, 7.2 }) do
+        trim:addBox({ 2.4, fy, 0 }, { 0.95, 0.75, 0.14 }, { ao = 0.72, mirror = true })
+    end
     trim:addSensorMast({ 0, 8.4, 0 }, 2.2, 0.16, { ao = 0.80 })
     beacon:addBox({ 0, 7.3, -1.72 }, { 1.0, 0.24, 0.08 })
     beacon:addBox({ 0, 7.3,  1.72 }, { 1.0, 0.24, 0.08 })
@@ -149,12 +188,19 @@ local function buildShipyard(hull, glow, beacon, trim, _rng)
     -- Twin lateral crane walls framing the open drydock slipway
     hull:addBeveledBox({ 4.6, 0.2, 0 }, { 1.0, 3.4, 8.2 }, 0.28, { ao = 0.88, mirror = true })
     trim:addHullRibs({ 5.62, 0.2, 0 }, { 0.18, 2.8, 7.2 }, 5, { ao = 0.70, mirror = true })
+    -- External hull viewport strips along outer lateral crane walls
+    glow:addBox({ 5.64, 1.8, 0 }, { 0.06, 0.18, 6.2 }, { mirror = true })
 
     -- 5 towering arched gantry ribs spanning across the open construction bay
     for i = -2, 2 do
         local rz = i * 3.4
         trim:addBox({ 0, 3.8, rz }, { 5.4, 0.55, 0.65 }, { ao = 0.82 })
         trim:addStrut({ -4.6, 3.6, rz }, { -3.6, 2.2, rz }, 0.26, { sides = 4, ao = 0.72, mirror = true })
+        -- Suspended manipulator crane arms hanging into the construction bay on alternating ribs
+        if i % 2 == 0 then
+            trim:addBox({ 1.6, 2.7, rz }, { 0.24, 0.85, 0.24 }, { ao = 0.76, mirror = true })
+            beacon:addBox({ 1.6, 1.82, rz }, { 0.16, 0.16, 0.16 }, { mirror = true })
+        end
         -- Overhead bay floodlight strips illuminating the slipway
         glow:addBox({ 0, 3.46, rz }, { 2.8, 0.10, 0.22 })
         -- Outer rib hazard beacons
@@ -174,9 +220,10 @@ local function buildShipyard(hull, glow, beacon, trim, _rng)
         glow:addBox({ 3.55, yOff, 0 }, { 0.08, 0.16, 7.4 }, { mirror = true })
     end
 
-    -- Aft logistics & power plant module
+    -- Aft logistics & power plant module + twin external propellant pods
     hull:addPrism({ 0, -0.4, 9.2 }, 2.6, { radiusA = 2.6, radiusB = 2.2, sides = 8, axis = "z", ao = 0.82 })
     trim:addPrism({ 0, -0.4, 9.2 }, 0.55, { radiusA = 2.82, radiusB = 2.82, sides = 8, axis = "z", ao = 0.70 })
+    hull:addBeveledBox({ 3.2, -0.4, 9.2 }, { 0.95, 0.95, 1.4 }, 0.32, { ao = 0.88, mirror = true })
     beacon:addPrism({ 0, -0.4, 10.55 }, 0.25, { radiusA = 1.4, radiusB = 1.4, sides = 8, axis = "z" })
 end
 
@@ -207,14 +254,17 @@ local function buildOutpost(hull, glow, beacon, trim, rng, parts)
     trim:addPrism({ 0, -3.4, 0 }, 3.2, { radiusA = 1.6, radiusB = 2.4, sides = 8, axis = "y", ao = 0.74 })
     glow:addPrism({ 0, -5.05, 0 }, 0.30, { radiusA = 1.1, radiusB = 1.1, sides = 8, axis = "y" })
 
-    -- 4 symmetrical radial booms with wide solar/radiator array wings & docking arms
+    -- 4 symmetrical radial booms with wide solar/radiator array wings, truss braces & cargo pods
     for i = 0, 3 do
         local ang = (i / 4) * math.pi * 2
         local ca, sa = math.cos(ang), math.sin(ang)
-        -- Radial structural truss boom
+        -- Radial structural truss boom + upper/lower diagonal tension braces
         trim:addStrut({ ca * 3.0, 0, sa * 3.0 }, { ca * 8.4, 0, sa * 8.4 }, 0.32, { sides = 6, ao = 0.76 })
-        -- Docking/module pod midway along boom
+        trim:addStrut({ ca * 2.2, 2.2, sa * 2.2 }, { ca * 5.2, 0.2, sa * 5.2 }, 0.16, { sides = 4, ao = 0.74 })
+        trim:addStrut({ ca * 2.2, -2.4, sa * 2.2 }, { ca * 5.2, -0.2, sa * 5.2 }, 0.16, { sides = 4, ao = 0.68 })
+        -- Docking/module pod midway along boom + ventral cargo canister
         hull:addBeveledBox({ ca * 4.8, 0, sa * 4.8 }, { 1.1, 0.85, 1.1 }, 0.22, { ao = 0.90, yaw = -ang })
+        hull:addPrism({ ca * 4.8, -1.25, sa * 4.8 }, 1.0, { radiusA = 0.52, radiusB = 0.52, sides = 8, axis = "y", ao = 0.82 })
         -- Twin wide radiator/solar array panels flanking outer boom + structural rib spine
         trim:addBox({ ca * 7.2, 0, sa * 7.2 }, { 1.6, 0.12, 3.0 }, { ao = 0.70, yaw = -ang })
         hull:addBox({ ca * 7.2, 0.14, sa * 7.2 }, { 0.18, 0.08, 3.0 }, { ao = 0.88, yaw = -ang })

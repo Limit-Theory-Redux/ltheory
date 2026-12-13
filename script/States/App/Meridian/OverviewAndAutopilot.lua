@@ -249,6 +249,54 @@ function Meridian:dockAt(dock)
     end
 end
 
+--- Designate a station as the player's home station for quick navigate & dock.
+---@param dock StationDock
+function Meridian:setHomeStation(dock)
+    if not dock or not dock.key then return end
+    self.homeStation = {
+        key = dock.key,
+        systemId = self.currentSystemId or 1,
+        name = dock.label or "Station",
+    }
+    self:notify(string.format("Home station set: %s", self.homeStation.name), { 0.45, 0.92, 0.85 })
+end
+
+--- Autopilot to the player's home station and dock there (routing across jump
+--- gates if the home station is in another system).
+function Meridian:navigateHome()
+    if self.docked then
+        self:notify("Undock first.", { 1.0, 0.7, 0.3 })
+        return
+    end
+    local home = self.homeStation
+    if not home or not home.key then
+        self:notify("No home station set. Dock at a station and click SET HOME.", { 1.0, 0.75, 0.35 })
+        return
+    end
+    if home.systemId == (self.currentSystemId or 1) then
+        self.pendingHomeDock = false
+        local places = self.npcs and self.npcs.places
+        for _, dock in ipairs(places and places.docks or {}) do
+            if dock.key == home.key and dock.entity and dock.entity:isValid() then
+                self:dockAt(dock)
+                return
+            end
+        end
+        self:notify("Home station not found in this system.", { 1.0, 0.45, 0.35 })
+        return
+    end
+    local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
+    local route = self.galaxy and GalaxyGenerator:route(self.galaxy, self.currentSystemId, home.systemId)
+    if not route or #route == 0 then
+        self:notify("No jump route to home station.", { 1.0, 0.45, 0.35 })
+        return
+    end
+    self.pendingHomeDock = true
+    self:setCourse(route)
+    self:notify(string.format("Autopilot: routing home to %s (%d jump%s)",
+        home.name or "Home", #route, #route == 1 and "" or "s"), AUTOPILOT_MESSAGE_COLOR)
+end
+
 --- Jump through a gate: now, if it is in range; otherwise fly there and
 --- jump on arrival.
 ---@param gate JumpGatePlacement

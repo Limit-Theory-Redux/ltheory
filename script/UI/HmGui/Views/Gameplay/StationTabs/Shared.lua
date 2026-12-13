@@ -73,8 +73,8 @@ function Shared.stationKey()
     return dock and dock.key or nil
 end
 
-function Shared.notify(text, ok)
-    Sfx.play(ok == false and "ui_error" or "ui_confirm", 0.75)
+function Shared.notify(text, ok, sfxName)
+    Sfx.play(sfxName or (ok == false and "ui_error" or "ui_confirm"), 0.75)
     Shared.game():notify(text, ok == false and { 1.0, 0.4, 0.3 } or { 0.6, 0.9, 1.0 })
 end
 
@@ -181,11 +181,11 @@ function Shared.buyNow(station, itemId, units)
     local result = MarketSystem:buyAtMarket(station, key, itemId, units)
     if result.filled > 0 then
         UIJuice.action("buy", "-" .. PlayerWallet.format(result.credits))
-        Shared.notify(string.format("Bought %d %s for %s (%.0f a unit)", result.filled, def and def.displayName or "?",
-            PlayerWallet.format(result.credits), result.average or 0))
+        Shared.notify(string.format("Bought %d %s for %s (%s/u)", result.filled, def and def.displayName or "?",
+            PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0)), true, "trade_buy")
     elseif result.reason == "Insufficient CR" then
         UIJuice.pulse("error")
-        Shared.notify("Insufficient CR", false)
+        Shared.notify("Insufficient cr", false)
     else
         UIJuice.pulse("error")
         Shared.notify("Nothing on offer: " .. (result.reason or "no sellers"), false)
@@ -211,8 +211,8 @@ function Shared.sellNow(station, itemId, units)
         require("Modules.Progression.ProfessionTracks"):addXp("industrialist", math.max(1, math.floor((result.credits or 0) / 500)), Shared.game())
         local note = (result.scrapped or 0) > 0
             and string.format(" (%d of it as scrap: nobody was bidding)", result.scrapped) or ""
-        Shared.notify(string.format("Sold %d %s for %s, %.0f a unit%s", sold, def and def.displayName or "?",
-            PlayerWallet.format(result.credits), result.average or 0, note))
+        Shared.notify(string.format("Sold %d %s for %s, %s/u%s", sold, def and def.displayName or "?",
+            PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0), note), true, "trade_sell")
     else
         UIJuice.pulse("error")
         Shared.notify("Could not sell: " .. (result.reason or "nothing to sell"), false)
@@ -232,21 +232,24 @@ function Shared.placeOrder(station, side, itemId, units, price)
         end
     end
     local result = MarketSystem:placeOrder(station, key, side, itemId, units, price)
+    local tradeSfx = side == "sell" and "trade_sell" or "trade_buy"
     if result.filled > 0 and result.resting then
         UIJuice.action(side == "sell" and "sell" or "buy",
             string.format("%d FILLED · %d LISTED", result.filled, result.resting.units))
-        Shared.notify(string.format("%d filled at once, %d standing at %d", result.filled, result.resting.units, price))
+        Shared.notify(string.format("%d filled at once, %d standing at %s", result.filled, result.resting.units,
+            PlayerWallet.format(price)), true, tradeSfx)
     elseif result.filled > 0 then
         UIJuice.action(side == "sell" and "sell" or "buy",
             string.format("%d FILLED", result.filled))
-        Shared.notify(string.format("Filled %d at an average of %.0f", result.filled, result.average or 0))
+        Shared.notify(string.format("Filled %d at an average of %s", result.filled,
+            PlayerWallet.format(result.average or 0)), true, tradeSfx)
     elseif result.resting then
         UIJuice.action("craft", (side == "buy" and "BUY" or "SELL") .. " ORDER POSTED")
-        Shared.notify(string.format("%s order standing: %d at %d", side == "buy" and "Buy" or "Sell",
-            result.resting.units, price))
+        Shared.notify(string.format("%s order standing: %d at %s", side == "buy" and "Buy" or "Sell",
+            result.resting.units, PlayerWallet.format(price)))
     elseif result.reason == "Insufficient CR" then
         UIJuice.pulse("error")
-        Shared.notify("Insufficient CR", false)
+        Shared.notify("Insufficient cr", false)
     else
         UIJuice.pulse("error")
         Shared.notify("Order refused: " .. (result.reason or "no"), false)

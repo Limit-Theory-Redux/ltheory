@@ -169,15 +169,45 @@ return function(MeridianClass, D)
             st.driveState = driveState
         end
 
-        -- 5. Autopilot engaged / disengaged. Getting there says so, once,
-        -- unless a dock or a jump follows (which have their own lines).
+        -- 5. Autopilot engaged / disengaged. Suppress voice for short local
+        -- hops (< 1000 km, no warp) so quick approaches stay quiet.
+        if apActive and driveState == "active" then
+            st.apUsedWarp = true
+        end
         if apActive ~= st.apActive then
             if apActive then
-                ShipVoice.play("autopilot_engaged")
+                local ap = ship:get(ConstructComponents.AutoPilot)
+                local dist = ap and ap.distance or 0
+                if dist <= 0 and ap then
+                    local shipPos = self:shipPosition()
+                    local tEnt = ap:getTargetEntity()
+                    local tPos = ap:getTargetPos()
+                    if not tPos and tEnt and tEnt:isValid() then
+                        local trb = tEnt:get(PhysicsComponents.RigidBody)
+                        tPos = trb and trb:getRigidBody() and trb:getRigidBody():getPos()
+                    end
+                    if shipPos and tPos then
+                        local dx, dy, dz = tPos.x - shipPos.x, tPos.y - shipPos.y, tPos.z - shipPos.z
+                        dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                    end
+                end
+                st.apLongNav = dist >= 1000
+                st.apUsedWarp = false
+                if st.apLongNav then
+                    ShipVoice.play("autopilot_engaged")
+                end
             elseif AutoPilotSystem:takeArrival(ship) then
-                if not self.arrivalAction then ShipVoice.play("destination_reached") end
+                if not self.arrivalAction and (st.apLongNav or st.apUsedWarp) then
+                    ShipVoice.play("destination_reached")
+                end
+                st.apLongNav = false
+                st.apUsedWarp = false
             else
-                ShipVoice.play("autopilot_disengaged")
+                if st.apLongNav or st.apUsedWarp then
+                    ShipVoice.play("autopilot_disengaged")
+                end
+                st.apLongNav = false
+                st.apUsedWarp = false
             end
             st.apActive = apActive
         end

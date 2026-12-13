@@ -908,8 +908,7 @@ local function new(_, args)
                                 end
                             end
                             if shown >= 3 and o.name then
-                                mapIcon(iconName(o), px - half + 8, py - half - 17, 18, col, 0.95 * alpha, 0.5)
-                                text(o.name, px - half + 21, py - half - 11, 12, style.pale, 0.95 * alpha, "left")
+                                text(o.name, px - half, py - half - 11, 12, style.pale, 0.95 * alpha, "left")
                             end
                             text(SensorText.distance(c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
                         elseif small and not ((o.kind == "station" or o.labelled) and placeLabels) then

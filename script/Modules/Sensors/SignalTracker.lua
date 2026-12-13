@@ -285,7 +285,7 @@ function SignalTracker:trackOf(game, entity)
         if same(a.anchorEntity, entity) then
             local t = self:ensure("anomaly:" .. a.key, "anomaly", entity, a.seed)
             t.subject = a
-            t.label = "Anomaly -> " .. a.destName
+            t.label = "Unstable wormhole to " .. a.destName
             t.identifyAt = UnstableAnomalies.IDENTIFY_RANGE
             t.identified = a.discovered
             t.analysed = t.analysed or a.analysed == true
@@ -634,7 +634,7 @@ function SignalTracker:identify(game, t)
         game:lockTarget(t.entity, subject.label, subject.faction)
     elseif t.kind == "anomaly" then
         require("Modules.Exploration.Managers.UnstableAnomalies"):discover(subject, game, false)
-        t.label = "Anomaly -> " .. subject.destName
+        t.label = "Unstable wormhole to " .. subject.destName
     elseif t.kind == "salvage" then
         require("Modules.Exploration.Managers.SalvageSites"):discoverSite(subject, game, false)
         t.label = subject.name

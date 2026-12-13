@@ -595,6 +595,9 @@ function Meridian:finishJump()
         ShipVoice.play("jump_complete")
         self:announceSystemSecurity()
         self:continueCourse()
+        if self.pendingHomeDock and self.homeStation and self.homeStation.systemId == (self.currentSystemId or 1) then
+            self:navigateHome()
+        end
     end
 end
 
@@ -790,6 +793,80 @@ function Meridian:loadLastSave()
         return
     end
     self:loadGame(slot)
+end
+
+--- EVE-style clone respawn: dock the player at the closest station in a fresh
+--- smallest starter ship (Imp) fitted with a basic Mining Laser Mk I and
+--- Ember Repeater turret. Lost ship and cargo stay lost; wallet, blueprints,
+--- and station hangars are preserved.
+function Meridian:respawnAtNearestStation()
+    local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
+    local Hulls = require("Shared.Registries.Hulls")
+    local Fittings = require("Shared.Registries.Fittings")
+
+    -- Find closest station in this system (prefer lawful stations over pirate hideouts)
+    local shipPos = self:shipPosition()
+    local places = self.npcs and self.npcs.places
+    local docks = places and places.docks or {}
+    local bestLawful, bestLawfulD = nil, math.huge
+    local bestAny, bestAnyD = nil, math.huge
+    for _, dock in ipairs(docks) do
+        if dock.entity and dock.entity:isValid() then
+            local rbCmp = dock.entity:get(PhysicsComponents.RigidBody)
+            local rb = rbCmp and rbCmp:getRigidBody()
+            local dp = rb and rb:getPos()
+            local d = 0
+            if shipPos and dp then
+                local dx, dy, dz = dp.x - shipPos.x, dp.y - shipPos.y, dp.z - shipPos.z
+                d = math.sqrt(dx * dx + dy * dy + dz * dz)
+            end
+            if d < bestAnyD then bestAny, bestAnyD = dock, d end
+            if not dock.hideout and d < bestLawfulD then bestLawful, bestLawfulD = dock, d end
+        end
+    end
+    local dock = bestLawful or bestAny
+
+    -- Remove destroyed ship from fleet and empty its cargo hold
+    local lost = PlayerFleet:active()
+    if lost then
+        for i, s in ipairs(PlayerFleet.ships) do
+            if s.id == lost.id then
+                table.remove(PlayerFleet.ships, i)
+                break
+            end
+        end
+        PlayerFleet.activeId = nil
+    end
+    PlayerCargo:reset()
+
+    -- Commission a fresh smallest starter hull (Imp) with a mining laser and turret gun
+    local starterHull = Hulls:get(1) or Hulls:getAll()[1]
+    local fresh = PlayerFleet:commission(starterHull, dock and dock.key or nil)
+    if fresh then
+        PlayerFleet:setActive(fresh, dock and dock.key or nil)
+        local gun = Fittings:getByName("Ember Repeater")
+        local laser = Fittings:getByName("Mining Laser Mk I")
+        if gun then PlayerFleet:grantWeapon(gun) end
+        if laser then PlayerFleet:grantWeapon(laser) end
+    end
+
+    if dock then
+        local rbCmp = dock.entity:get(PhysicsComponents.RigidBody)
+        local rb = rbCmp and rbCmp:getRigidBody()
+        local dp = rb and rb:getPos() or Position(0, 0, 0)
+        local offset = (dock.radius or 0.5) * 1.4 + 0.1
+        self:respawnPlayerShip(Position(dp.x + offset, dp.y, dp.z))
+        self:dockPlayer(dock, true)
+        self:autosave()
+        self:notify(string.format("Cloned at %s in a starter %s (Mining Laser Mk I + Ember Repeater).",
+            dock.label or "Station", starterHull and starterHull.displayName or "Imp"), { 0.45, 0.92, 0.85 })
+    else
+        -- No station in this system: respawn in open space at origin
+        self:respawnPlayerShip(Position(0, 0, 0))
+        self:autosave()
+        self:notify(string.format("Cloned in a starter %s (no stations in this system).",
+            starterHull and starterHull.displayName or "Imp"), { 0.45, 0.92, 0.85 })
+    end
 end
 
 --- Replace the player's ship with a new one of the same kind (at rest,

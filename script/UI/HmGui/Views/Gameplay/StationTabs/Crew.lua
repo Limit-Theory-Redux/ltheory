@@ -5,7 +5,7 @@ local PlayerForces = S.PlayerForces
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt = StationFrame.px, StationFrame.txt
-local grouped, clip = StationFrame.grouped, StationFrame.clip
+local clip = StationFrame.clip
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
 local game, stationKey = S.game, S.stationKey
@@ -32,7 +32,7 @@ local KIND_COLOR = {
 local function orderSummary(unit, g)
     local O = PlayerForces.Order
     if unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester then
-        return unit.order == O.Deposit and "Deposit to hangar" or "Auto-sell for CR"
+        return unit.order == O.Deposit and "Deposit to hangar" or "Auto-sell for cr"
     elseif unit.kind == PlayerForces.Kind.Trader then
         return unit.order == O.Deposit and "Supply home factory" or "Trade for profit"
     elseif unit.kind == PlayerForces.Kind.Worker then
@@ -118,7 +118,7 @@ local function drawCrew(_station, W, H)
             label = "Assault Drone",
             desc = string.format("Built, not hired (%d in this hangar). No hourly wage.", drones),
             costTop = "FROM HANGAR",
-            costSub = "0 CR/hr",
+            costSub = "0 cr/hr",
             canAct = drones > 0 and room > 0,
             color = C.AMBER,
             actionLabel = "LAUNCH",
@@ -134,8 +134,8 @@ local function drawCrew(_station, W, H)
             kind = kind,
             label = kc.label or kind,
             desc = kc.description or "",
-            costTop = grouped(fee) .. " CR",
-            costSub = grouped(wage) .. " CR/hr",
+            costTop = StationFrame.credits(fee),
+            costSub = StationFrame.credits(wage) .. "/hr",
             canAct = canHire,
             color = KIND_COLOR[kind] or C.TEXT,
             actionLabel = "HIRE",
@@ -170,7 +170,7 @@ local function drawCrew(_station, W, H)
     StationFrame.more(#entries, lastL, 20)
 
     StationFrame.footer("TOTAL PAYROLL",
-        wageBill > 0 and (PlayerWallet.format(wageBill) .. " / hr") or "0 CR / hr",
+        wageBill > 0 and (PlayerWallet.format(wageBill) .. "/hr") or "0 cr/hr",
         wageBill > 0 and C.AMBER or C.DIM)
     StationFrame.endPanel()
 
@@ -236,12 +236,12 @@ local function drawCrew(_station, W, H)
                 or "In another system"
             local statBot
             if PlayerForces.isCombat(unit.kind) then
-                statBot = wage > 0 and (grouped(wage) .. " CR/hr") or "No upkeep"
+                statBot = wage > 0 and (StationFrame.credits(wage) .. "/hr") or "No upkeep"
             elseif unit.kind == PlayerForces.Kind.Worker then
-                statBot = string.format("%d shift(s)  ·  %s CR/hr", unit.cycles or 0, grouped(wage))
+                statBot = string.format("%d shift(s)  ·  %s/hr", unit.cycles or 0, StationFrame.credits(wage))
             else
                 local parts = {}
-                if (unit.earned or 0) > 0 then parts[#parts + 1] = "+" .. grouped(math.floor(unit.earned)) .. " CR" end
+                if (unit.earned or 0) > 0 then parts[#parts + 1] = StationFrame.creditsSigned(math.floor(unit.earned)) end
                 if (unit.delivered or 0) > 0 then parts[#parts + 1] = tostring(unit.delivered) .. "u stocked" end
                 if #parts == 0 then parts[1] = "Ready" end
                 statBot = table.concat(parts, "  ·  ")

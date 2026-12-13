@@ -238,6 +238,7 @@ function SaveGame.capture(game)
             course = copy(game.course),
             hostilityAccepted = copy(game.hostilityAccepted) or {},
             revealedHideouts = copy(game.revealedHideouts) or {},
+            homeStation = copy(game.homeStation),
         },
         player = playerOut(game),
         wallet = { balance = PlayerWallet.balance },
@@ -321,6 +322,7 @@ function SaveGame.restoreManagers(game, state)
     game.course = copy(g.course)
     game.hostilityAccepted = copy(g.hostilityAccepted)
     game.revealedHideouts = copy(g.revealedHideouts)
+    game.homeStation = copy(g.homeStation)
 
     -- Who holds which system
     require("Modules.NPC.Polities"):restore(state.polities)

@@ -117,12 +117,8 @@ function StationTabs.industry(station, W, H)
                 Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
                 if button("DECODE", { height = 28, size = 12, pad = 12, kind = canRun and "primary" or nil, enabled = canRun }) then
                     local ok, msg = DataResearch.decode(g, key, row.program)
-                    if ok then
-                        S.UIJuice.action("research", "DECODED", "DATA DECODED", row.def.displayName)
-                    else
-                        S.UIJuice.pulse("error")
-                    end
-                    notify(msg, ok)
+                    S.UIJuice.pulse(ok and "research" or "error")
+                    notify(msg, ok, ok and "industry_craft" or nil)
                 end
                 Gui:endContainer()
                 StationFrame.endRow()
@@ -185,11 +181,11 @@ function StationTabs.industry(station, W, H)
                 Gui:endContainer()
 
                 -- Fee column
-                local feeText = not hasBatch and "-" or (fee > 0 and (grouped(fee) .. " CR") or "FREE")
+                local feeText = not hasBatch and "-" or (fee > 0 and StationFrame.credits(fee) or "FREE")
                 cell(feeW, feeText, F.MONO, 12, not hasBatch and C.DIM or (fee == 0 and C.GREEN or C.SUB), RIGHT)
 
                 -- Profit column
-                local profitText = profit ~= nil and ((profit >= 0 and "+" or "") .. grouped(profit) .. " CR") or "-"
+                local profitText = profit ~= nil and StationFrame.creditsSigned(profit) or "-"
                 local profitCol = profit == nil and C.DIM or (profit >= 0 and C.GREEN or C.RED)
                 cell(profitW, profitText, F.MONO, 12, profitCol, RIGHT)
 
@@ -198,17 +194,10 @@ function StationTabs.industry(station, W, H)
                 Gui:setFixedWidth(px(actW))
                 Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
                 local canRep = hasBatch and (fee == 0 or PlayerWallet:has(fee))
-                if button("REPROCESS", { height = 30, size = 11, pad = 10, kind = canRep and "primary" or nil, enabled = canRep }) then
+                if button("REPROCESS", { height = 30, size = 12, pad = 10, kind = canRep and "primary" or nil, enabled = canRep }) then
                     local ok, msg = PlayerFactories:reprocess(station, key, row.item.id, row.total)
-                    if ok then
-                        local firstOut = outs[1]
-                        local detail = firstOut and string.format("%s x%s", firstOut.item.displayName,
-                            grouped(firstOut.count)) or row.item.displayName
-                        S.UIJuice.action("craft", "REPROCESSED", "ORE REPROCESSED", detail)
-                    else
-                        S.UIJuice.pulse("error")
-                    end
-                    notify(msg, ok)
+                    S.UIJuice.pulse(ok and "craft" or "error")
+                    notify(msg, ok, ok and "industry_reprocess" or nil)
                 end
                 Gui:endContainer()
                 StationFrame.endRow()
@@ -217,7 +206,7 @@ function StationTabs.industry(station, W, H)
         StationFrame.endList()
         StationFrame.more(#ores, last, 20)
     else
-        -- Blueprint filter bar
+        -- Blueprint filter bar + Buildable now checkbox toggle
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
         Gui:setPadding(px(20), px(9))
@@ -229,10 +218,15 @@ function StationTabs.industry(station, W, H)
             { id = "gear", label = "GEAR" },
             { id = "ships", label = "SHIPS" },
         }) do
-            if button(f.label, { height = 26, size = 11, pad = 10,
+            if button(f.label, { height = 26, size = 12, pad = 10,
                     kind = st.filter == f.id and "primary" or nil }) then
                 st.filter = f.id
             end
+        end
+        local buildLabel = (st.buildableOnly and "☑ " or "☐ ") .. "BUILDABLE"
+        if button(buildLabel, { height = 26, size = 12, pad = 10,
+                kind = st.buildableOnly and "on" or nil }) then
+            st.buildableOnly = not st.buildableOnly
         end
         Gui:endContainer()
         rule()
@@ -241,20 +235,22 @@ function StationTabs.industry(station, W, H)
         for _, r in ipairs(allRecipes) do
             local owned = outpost or PlayerBlueprints:canBuild(r.id)
             local cat = recipeCategory(r)
-            if st.filter == "all"
+            local catOk = st.filter == "all"
                 or (st.filter == "owned" and owned)
-                or st.filter == cat then
-                filtered[#filtered + 1] = r
+                or st.filter == cat
+            if catOk then
+                local canRuns = PlayerFactories:runsPossible(key, r, true)
+                if not st.buildableOnly or canRuns >= 1 then
+                    filtered[#filtered + 1] = { recipe = r, canRuns = canRuns }
+                end
             end
         end
 
-        local statusW, readyW = 98, 58
-        local remW = math.max(220, leftW - 28 - 48 - statusW - readyW)
-        local bpW = math.floor(remW * 0.46)
-        local prodW = remW - bpW
+        local profitW, statusW, readyW = 84, 92, 54
+        local bpW = math.max(180, leftW - 28 - 48 - profitW - statusW - readyW)
         StationFrame.columns({
             { bpW, "BLUEPRINT" },
-            { prodW, "PRODUCT" },
+            { profitW, "PROFIT", RIGHT },
             { statusW, "LICENSE", RIGHT },
             { readyW, "RUNS", RIGHT },
         })
@@ -268,38 +264,45 @@ function StationTabs.industry(station, W, H)
             Gui:endContainer()
         else
             for i = first, last do
-                local r = filtered[i]
+                local entry = filtered[i]
+                local r, canRuns = entry.recipe, entry.canRuns
                 local owned = outpost or PlayerBlueprints:owns(r.id)
                 local bpcRuns = PlayerBlueprints:copyRuns(r.id)
-                local canRuns = PlayerFactories:runsPossible(key, r, true)
+                local useCopyRow = (not owned and bpcRuns > 0)
                 local selected = st.recipeId == r.id
                 local licLabel, licColor
                 if outpost then
                     licLabel, licColor = "OUTPOST", C.CYAN
-                elseif bpcRuns > 0 and not owned then
-                    licLabel, licColor = string.format("%dx Runs", bpcRuns), C.AMBER
+                elseif useCopyRow then
+                    licLabel, licColor = string.format("%d runs", bpcRuns), C.AMBER
                 elseif owned then
                     local m = PlayerBlueprints:mastery(r.id)
                     licLabel = m.tier:upper()
                     licColor = m.tier == "Master" and C.CYAN or (m.tier == "Skilled" and C.GREEN or C.SUB)
                 else
-                    licLabel, licColor = grouped(PlayerBlueprints.licenseCost(r)) .. " CR", C.DIM
+                    licLabel, licColor = StationFrame.credits(PlayerBlueprints.licenseCost(r)), C.DIM
                 end
+                local rowFee = PlayerFactories:feeFor(r, key, useCopyRow)
+                local rowProfit = recipeValue(r.outputs, station) - recipeValue(r.inputs, station) - rowFee
+
                 local _, clicked = StationFrame.row(rowH, selected)
                 local outItem = r.outputs and r.outputs[1]
-                cell(bpW, clip(r.displayName, 24), F.BODY_SEMI, 13, (owned or bpcRuns > 0) and C.TEXT or C.SUB)
-                Gui:beginVerticalContainer()
-                Gui:setFixedWidth(px(prodW))
-                Gui:setSpacing(px(1))
+                Gui:beginHorizontalContainer()
+                Gui:setFixedWidth(px(bpW))
+                Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                Gui:setSpacing(px(4))
                 if outItem and outItem.item then
-                    ItemTooltip.link(outItem.item, { font = F.BODY_SEMI, size = px(13), maxChars = 22 })
+                    txt("Blueprint:", F.BODY, 12, C.DIM)
+                    ItemTooltip.link(outItem.item, { font = F.BODY_SEMI, size = px(13), maxChars = 24 })
                     if (outItem.count or 1) > 1 then
                         txt("x" .. grouped(outItem.count), F.MONO, 11, C.DIM)
                     end
                 else
-                    txt("-", F.BODY, 12, C.DIM)
+                    txt(clip(r.displayName, 26), F.BODY_SEMI, 13, (owned or bpcRuns > 0) and C.TEXT or C.SUB)
                 end
                 Gui:endContainer()
+                cell(profitW, StationFrame.creditsSigned(rowProfit), F.MONO, 12,
+                    rowProfit >= 0 and C.GREEN or C.RED, RIGHT)
                 cell(statusW, licLabel, F.MONO, 12, licColor, RIGHT)
                 cell(readyW, canRuns > 0 and ("x" .. tostring(canRuns)) or "-", F.MONO, 13,
                     canRuns > 0 and C.GREEN or C.DIM, RIGHT)
@@ -357,6 +360,7 @@ function StationTabs.industry(station, W, H)
 
         -- Header: hoverable [Product] link on the first line with license/mastery badge on the right
         local chosenOut = chosen.outputs and chosen.outputs[1]
+        local chosenLabel = (chosenOut and chosenOut.item and chosenOut.item.displayName) or chosen.displayName
         Gui:beginStackContainer()
         Gui:setFixedWidth(px(rightW - 44))
         Gui:beginHorizontalContainer()
@@ -369,14 +373,14 @@ function StationTabs.industry(station, W, H)
                 txt("x" .. grouped(chosenOut.count), F.MONO, 14, C.SUB)
             end
         else
-            txt(chosen.displayName:upper(), F.HEAD, 20, C.TEXT)
+            txt(chosenLabel:upper(), F.HEAD, 20, C.TEXT)
         end
         Gui:endContainer()
         local badgeText, badgeColor
         if outpost then
             badgeText, badgeColor = "OUTPOST LINE", C.CYAN
         elseif useCopy then
-            badgeText, badgeColor = string.format("%dx Runs", bpcRuns), C.AMBER
+            badgeText, badgeColor = string.format("%d runs", bpcRuns), C.AMBER
         elseif owned then
             badgeText = string.format("%s (%d runs)", mastery.tier:upper(), mastery.runs)
             badgeColor = mastery.tier == "Master" and C.CYAN or (mastery.tier == "Skilled" and C.GREEN or C.SUB)
@@ -390,12 +394,12 @@ function StationTabs.industry(station, W, H)
         -- Economics summary strip
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(22))
-        StationFrame.stat("INPUT COST", grouped(inCost) .. " CR", C.SUB, nil, 15)
-        StationFrame.stat("OUTPUT VALUE", grouped(outVal) .. " CR", C.TEXT, nil, 15)
-        StationFrame.stat("EST. PROFIT", (profit >= 0 and "+" or "") .. grouped(profit) .. " CR",
+        StationFrame.stat("INPUT COST", StationFrame.credits(inCost), C.SUB, nil, 15)
+        StationFrame.stat("OUTPUT VALUE", StationFrame.credits(outVal), C.TEXT, nil, 15)
+        StationFrame.stat("EST. PROFIT", StationFrame.creditsSigned(profit),
             profit >= 0 and C.GREEN or C.RED, nil, 15)
         StationFrame.stat("RUN TIME", runSecs .. "s", C.CYAN, nil, 15)
-        StationFrame.stat("STATION FEE", fee > 0 and (grouped(fee) .. " CR") or "FREE",
+        StationFrame.stat("STATION FEE", fee > 0 and StationFrame.credits(fee) or "FREE",
             fee == 0 and C.GREEN or C.SUB, nil, 15)
         Gui:endContainer()
         rule()
@@ -436,15 +440,12 @@ function StationTabs.industry(station, W, H)
             Gui:beginHorizontalContainer()
             Gui:setSpacing(px(14))
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            if button(string.format("UNLOCK SCHEMATIC  ·  %s CR", grouped(licCost)), {
+            if button(string.format("UNLOCK SCHEMATIC  ·  %s", StationFrame.credits(licCost)), {
                     kind = "primary", height = 40, size = 14, pad = 18, enabled = canBuy }) then
                 local ok, why = PlayerBlueprints:buyLicense(chosen)
-                if ok then
-                    S.UIJuice.action("research", "UNLOCKED", "SCHEMATIC UNLOCKED", chosen.displayName)
-                else
-                    S.UIJuice.pulse("error")
-                end
-                notify(ok and ("Unlocked schematic: " .. chosen.displayName) or ("Cannot unlock: " .. (why or "no")), ok)
+                S.UIJuice.pulse(ok and "research" or "error")
+                notify(ok and ("Unlocked blueprint: " .. chosenLabel) or ("Cannot unlock: " .. (why or "no")),
+                    ok, ok and "trade_buy" or nil)
             end
             txt("Permanent license · builds Mastery as you craft", F.BODY, 13, C.DIM)
             Gui:endContainer()
@@ -467,7 +468,7 @@ function StationTabs.industry(station, W, H)
             end
 
             if #missingItems > 0 then
-                local buyLabel = string.format("BUY MISSING (~%s CR)", grouped(totalMissingCost))
+                local buyLabel = string.format("BUY MISSING (~%s)", StationFrame.credits(totalMissingCost))
                 if button(buyLabel, { height = 34, size = 12, pad = 12, enabled = PlayerWallet:has(totalMissingCost) }) then
                     local boughtAll = true
                     for _, m in ipairs(missingItems) do
@@ -475,9 +476,10 @@ function StationTabs.industry(station, W, H)
                         if not res or (res.filled or 0) < m.short then boughtAll = false end
                     end
                     S.UIJuice.action(boughtAll and "buy" or "error",
-                        boughtAll and ("-" .. grouped(totalMissingCost) .. " CR") or "PARTIAL FILL")
+                        boughtAll and ("-" .. StationFrame.credits(totalMissingCost)) or "PARTIAL FILL")
                     notify(boughtAll and "Bought missing materials into hangar."
-                        or "Some materials were unavailable on this station's market.", boughtAll)
+                        or "Some materials were unavailable on this station's market.", boughtAll,
+                        boughtAll and "trade_buy" or nil)
                 end
             end
 
@@ -486,14 +488,9 @@ function StationTabs.industry(station, W, H)
                 or (useCopy and "START BPC JOB" or "START JOB")
             if button(startLabel, { kind = "primary", height = 36, size = 13, pad = 16, enabled = canStart }) then
                 local ok, why = PlayerFactories:lease(key, chosen.id, runs, useCopy, true)
-                if ok then
-                    S.UIJuice.action("craft", string.format("%dx RUN%s", runs, runs == 1 and "" or "S"),
-                        "JOB STARTED", string.format("%s (%dx)", chosen.displayName, runs))
-                else
-                    S.UIJuice.pulse("error")
-                end
-                notify(ok and string.format("Started %s (%d run%s).", chosen.displayName, runs, runs == 1 and "" or "s")
-                    or ("Cannot start job: " .. (why or "no")), ok)
+                S.UIJuice.pulse(ok and "craft" or "error")
+                notify(ok and string.format("Started %s (%d run%s).", chosenLabel, runs, runs == 1 and "" or "s")
+                    or ("Cannot start job: " .. (why or "no")), ok, ok and "industry_craft" or nil)
             end
             Gui:endContainer()
         end

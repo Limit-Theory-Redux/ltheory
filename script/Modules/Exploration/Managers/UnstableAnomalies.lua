@@ -255,7 +255,7 @@ end
 
 function UnstableAnomalies:updateLabel(anom, game)
     if not anom.discovered or not anom.anchorEntity or anom.collapsed then return end
-    local text = string.format("Unstable Anomaly -> %s (%s · %s)",
+    local text = string.format("Unstable wormhole to %s (%s · %s)",
         anom.destName, anom.destHostilityName, stabilityWord(anom.remaining))
     addLabel(game, anom.anchorEntity, text, { 0.65, 0.48, 1.00 })
 end
@@ -471,7 +471,7 @@ function UnstableAnomalies:mapEntries(game)
                 out[#out + 1] = {
                     entity = a.anchorEntity,
                     position = a.position,
-                    label = "Anomaly -> " .. a.destName,
+                    label = "Unstable wormhole to " .. a.destName,
                     color = { 0.65, 0.48, 1.00 },
                     anomaly = true,
                     discovered = true,
@@ -518,7 +518,7 @@ function UnstableAnomalies:overviewEntries(shipPos)
             local d = distance3(shipPos, a.position)
             out[#out + 1] = {
                 entity = a.anchorEntity,
-                name = string.format("Unstable Anomaly -> %s", a.destName),
+                name = string.format("Unstable wormhole to %s", a.destName),
                 kind = "Wormhole",
                 category = "gate",
                 distance = math.max(0, d - 0.35),

@@ -15,11 +15,8 @@ local StationTabs = {}
 -- SHIP FITTING
 
 local FIT_FILTERS = {
-    { id = "slot", label = "FITS" }, -- what the selected slot takes
+    { id = "slot", label = "COMPATIBLE" }, -- what the selected slot takes
     { id = "all", label = "ALL" },
-    { id = "weapon", label = "GUNS" },
-    { id = "tool", label = "TOOLS" },
-    { id = "module", label = "MODULES" },
 }
 local function fitKind(def)
     if def.slot ~= "weapon" then return "module" end
@@ -128,8 +125,9 @@ function StationTabs.fitting(_station, W, H)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setPadding(px(16), px(16))
     Gui:setSpacing(px(12))
-    txt("IN THE HANGAR", F.HEAD, 19, C.TEXT)
-    local pick = StationFrame.filters(FIT_FILTERS, st.filter, 62)
+    txt("Inventory", F.HEAD, 19, C.TEXT)
+    if st.filter ~= "slot" and st.filter ~= "all" then st.filter = "slot" end
+    local pick = StationFrame.filters(FIT_FILTERS, st.filter)
     if pick then st.filter = pick end
     Gui:endContainer()
     rule()
@@ -138,7 +136,7 @@ function StationTabs.fitting(_station, W, H)
     if #avail == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(px(16), px(14))
-        txt(st.filter == "slot" and "Nothing in the hangar fits this slot. Buy parts on the market."
+        txt(st.filter == "slot" and "Nothing in inventory fits this slot. Buy parts on the market."
             or "Nothing here to fit. Buy parts on the market.", F.BODY, 14, C.DIM)
         Gui:endContainer()
     end
@@ -178,7 +176,7 @@ function StationTabs.fitting(_station, W, H)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
     Gui:setPadding(px(16), px(12))
-    StationFrame.para(leftW - 32, "FITS lists what the selected slot takes. Click a part to fit it there "
+    StationFrame.para(leftW - 32, "COMPATIBLE lists what the selected slot takes. Click a part to fit it there "
         .. "(or into the first free slot that takes it).",
         13, C.DIM)
     Gui:endContainer()

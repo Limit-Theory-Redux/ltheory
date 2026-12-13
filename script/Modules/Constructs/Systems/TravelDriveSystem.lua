@@ -348,11 +348,15 @@ function TravelDriveSystem:update(dt, shipEntity)
     ---@cast drive TravelDriveComponent
     setPhased(drive, rb, state == "active" or state == "decelerating")
 
-    -- Weapon fire cancels the drive (a click on a panel is not fire)
+    -- Weapon fire cancels manual travel drive (a click on a panel is not fire,
+    -- and left-clicking while autopilot is charging should not cancel autopilot's warp)
     if ShipActions.Fire and ShipActions.Fire:get() > 0.5 and not UIMouse.overPanel then
-        state = drive:getState()
-        if state == "active" or state == "charging" then
-            drive:setState("decelerating")
+        local AutoPilotSystem = require("Modules.Constructs.Systems.AutoPilotSystem")
+        if not AutoPilotSystem:isActive(shipEntity) then
+            state = drive:getState()
+            if state == "active" or state == "charging" then
+                drive:setState("decelerating")
+            end
         end
     end
 end

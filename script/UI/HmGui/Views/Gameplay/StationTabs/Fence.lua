@@ -35,7 +35,7 @@ local function fenceSell(itemId, price, contraband, key, now)
     S.UIJuice.action("sell", "+" .. PlayerWallet.format(credits))
     local def = Items:getDefinition(itemId)
     notify(string.format("The fence takes %d %s: +%s, no questions asked.", taken, def and def.displayName or "?",
-        PlayerWallet.format(credits)))
+        PlayerWallet.format(credits)), true, "trade_sell")
 end
 
 function StationTabs.fence(_station, W, H)
@@ -133,17 +133,17 @@ function StationTabs.fence(_station, W, H)
         Gui:setSpacing(px(10))
         StationFrame.itemTwoLine(rightW - 32 - 110 - 150 - 20, def,
             string.format("%s t a unit  ·  you hold %d", grouped(def.mass or 1), hold:count(def.id)), 22)
-        cell(110, grouped(price) .. " CR", F.MONO, 14, C.AMBER, RIGHT)
+        cell(110, StationFrame.credits(price), F.MONO, 14, C.AMBER, RIGHT)
         for _, n in ipairs({ 1, 5 }) do
-            if button("BUY " .. n, { height = 30, size = 11, pad = 8 }) then
+            if button("BUY " .. n, { height = 30, size = 12, pad = 8 }) then
                 if not PlayerWallet:has(price * n) then
-                    notify("Insufficient CR", false)
+                    notify("Insufficient cr", false)
                 elseif hold:getFreeMass() < n * (def.mass or 1) then
                     notify("No room in the hold.", false)
                 else
                     PlayerWallet:remove(price * n, "Contraband")
                     hold:add(def.id, n)
-                    notify(string.format("Bought %d [%s]: in your hold.", n, def.displayName))
+                    notify(string.format("Bought %d [%s]: in your hold.", n, def.displayName), true, "trade_buy")
                 end
             end
         end
@@ -157,11 +157,12 @@ function StationTabs.fence(_station, W, H)
         Gui:setSpacing(px(10))
         StationFrame.itemTwoLine(rightW - 32 - 110 - 110 - 10, def,
             string.format("a module  ·  in your hangar %d", hangar and hangar:count(def.id) or 0), 24)
-        cell(110, grouped(price) .. " CR", F.MONO, 14, C.AMBER, RIGHT)
-        if button("BUY", { height = 30, size = 11, pad = 8, enabled = hangar ~= nil and PlayerWallet:has(price) }) then
+        cell(110, StationFrame.credits(price), F.MONO, 14, C.AMBER, RIGHT)
+        if button("BUY", { height = 30, size = 12, pad = 8, enabled = hangar ~= nil and PlayerWallet:has(price) }) then
             if hangar and PlayerWallet:remove(price, def.displayName) then
                 hangar:add(def.id, 1)
-                notify(string.format("%s bought: in your hangar here. Fit it on the SHIP FITTING tab.", def.displayName))
+                notify(string.format("%s bought: in your hangar here. Fit it on the SHIP FITTING tab.", def.displayName),
+                    true, "trade_buy")
             end
         end
         Gui:endContainer()
@@ -193,17 +194,17 @@ function StationTabs.fence(_station, W, H)
             Gui:setFixedWidth(px(rightW - 40))
             txt(string.format("%s  %s", r.name, string.rep("*", r.stars)), F.BODY_SEMI, 13, C.RED)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            txt("fine " .. grouped(r.fine), F.MONO, 13, C.SUB)
+            txt("fine " .. StationFrame.credits(r.fine), F.MONO, 13, C.SUB)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
         end
         StationFrame.para(rightW - 40, string.format("The pirates know people: for %s they make every record of you "
-            .. "go away, everywhere (%.0fx the fines).", grouped(bribe) .. " CR", cfgH.bribeFactor), 13, C.DIM)
-        if button(string.format("BRIBE  %s", grouped(bribe) .. " CR"), { kind = "primary", width = rightW - 40,
+            .. "go away, everywhere (%.0fx the fines).", StationFrame.credits(bribe), cfgH.bribeFactor), 13, C.DIM)
+        if button(string.format("BRIBE  %s", StationFrame.credits(bribe)), { kind = "primary", width = rightW - 40,
                 height = 44, size = 15, enabled = PlayerWallet:has(bribe) }) then
             if PlayerWallet:remove(bribe, "Bribe") then
                 for systemId in pairs(Wanted.heat) do Wanted:clear(systemId) end
-                notify("Paid. Somewhere, records vanish: you are wanted nowhere.")
+                notify("Paid. Somewhere, records vanish: you are wanted nowhere.", true, "trade_buy")
             end
         end
     end

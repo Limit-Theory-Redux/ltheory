@@ -127,7 +127,7 @@ local Deps = {
         shipSpawnOffset  = 1.3,
         starSpawnOffset  = 3.0,
         maxStations      = 2,
-        stationScale     = 0.3,
+        stationScale     = 0.55,
         stationOrbitMult = 2.5,
     },
 }

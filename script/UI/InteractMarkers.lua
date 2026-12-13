@@ -290,17 +290,38 @@ function InteractMarkers.draw(game, w, h)
             local tint = WorldMarker.soften(item.color)
             WorldMarker.icon(kind, px, py, s, tint, 0.95 * alpha)
             local name = e.category == "asteroid" and (e.name:match("^Asteroid: (.+)$") or e.name) or e.name
+            -- Compute live remaining harvest fraction (0..1) for wrecks, asteroids, and resource zones
+            local harvestFrac = nil
+            if e.salvageHulk then
+                local hulk = e.salvageHulk
+                harvestFrac = (hulk.charges or 0) / math.max(1, hulk.maxCharges or 1)
+            elseif e.resourceZone then
+                local z = e.resourceZone
+                harvestFrac = (z.remaining or 0) / math.max(1, z.capacity or 1)
+            elseif e.category == "asteroid" and not e.asteroidField then
+                local AsteroidOre = require("Shared.Helpers.AsteroidOre")
+                local _, units = AsteroidOre.ofEntity(e.entity)
+                local cap = AsteroidOre.units({ scale = e.radius or 0 })
+                if cap > 0 then
+                    harvestFrac = math.max(0, math.min(1, units / cap))
+                end
+            end
             local dist = far(e.distance)
             local textW = WorldMarker.width(name, dist, s)
             local x = px + clearance
             if x + textW > w - 8 then x = px - clearance - textW end
+            local barExtra = harvestFrac and (8 * s) or 0
             local rows = hint and 2 or 1
             local box = { x - 4, py - lineH / 2 - 2, x + math.max(textW, hint and WorldMarker.hintWidth(hint, s) or 0) + 4,
-                py - lineH / 2 + rows * lineH + 2 }
+                py - lineH / 2 + rows * lineH + barExtra + 2 }
             if hot or clear(placed, box[1], box[2], box[3], box[4]) then
                 placed[#placed + 1] = box
                 WorldMarker.text(x, py, name, dist, s, nil, alpha)
-                if hint then WorldMarker.hint(x, py, hint, s, alpha) end
+                if harvestFrac then
+                    local barW = math.max(76 * s, math.min(textW, 140 * s))
+                    WorldMarker.bar(x, py + lineH * 0.45, barW, harvestFrac, item.color, alpha, s)
+                end
+                if hint then WorldMarker.hint(x, py + barExtra, hint, s, alpha) end
             end
         end
     end

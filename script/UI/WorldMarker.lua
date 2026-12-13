@@ -142,4 +142,23 @@ function WorldMarker.hint(x, y, hint, s, alpha)
         HINT[1], HINT[2], HINT[3], 0.85 * alpha, 0.0, 0.5)
 end
 
+--- A slim harvest/health progress bar starting at `(x, y)` (below the name line).
+---@param x number
+---@param y number
+---@param width number
+---@param frac number 0..1 remaining
+---@param color table|nil { r, g, b }
+---@param alpha number
+---@param s number
+function WorldMarker.bar(x, y, width, frac, color, alpha, s)
+    local w = math.max(40 * s, width)
+    local h = math.max(3, math.floor(4 * s + 0.5))
+    local f = math.max(0, math.min(1, frac or 0))
+    local c = color or { 0.30, 0.92, 0.85 }
+    DrawEx.SimpleRect(x, y, w, h, Color(0.05, 0.07, 0.10, 0.72 * alpha))
+    if f > 0.005 then
+        DrawEx.SimpleRect(x, y, w * f, h, Color(c[1], c[2], c[3], 0.92 * alpha))
+    end
+end
+
 return WorldMarker

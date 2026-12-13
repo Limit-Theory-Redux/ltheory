@@ -5,7 +5,7 @@ local PlayerFactories = S.PlayerFactories
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local grouped, button = StationFrame.grouped, StationFrame.button
+local button = StationFrame.button
 local RIGHT = AlignHorizontal.Right
 local game, stationKey, notify = S.game, S.stationKey, S.notify
 
@@ -102,17 +102,17 @@ local function factions(_station, W, H)
             local can, why = FactionRanks:canBuy(faction, f)
             if rank < need then
                 -- Locked: what it will cost, and the rank it needs
-                cell(140, grouped(FactionRanks.price(f)) .. " CR", F.MONO, 14, C.DIM, RIGHT)
+                cell(140, StationFrame.credits(FactionRanks.price(f)), F.MONO, 14, C.DIM, RIGHT)
                 cell(130, FactionRanks:title(faction, need) or "", F.BODY_SEMI, 13, C.DIM, RIGHT)
             else
                 local price = FactionRanks.price(f)
-                cell(140, grouped(price) .. " CR", F.MONO, 14, can and C.AMBER or C.DIM, RIGHT)
+                cell(140, StationFrame.credits(price), F.MONO, 14, can and C.AMBER or C.DIM, RIGHT)
                 if need > given then
                     cell(130, "Owed", F.BODY_SEMI, 13, C.GREEN, RIGHT)
                 elseif button("BUY", { width = 130, height = 30, size = 12, enabled = can and hangar ~= nil }) then
                     local ok, reason = FactionRanks:buy(faction, f, hangar)
                     notify(ok and string.format("%s bought: in your hangar here.", f.displayName)
-                        or ("Cannot buy it: " .. (reason or "no")), ok)
+                        or ("Cannot buy it: " .. (reason or "no")), ok, ok and "trade_buy" or nil)
                 end
             end
             StationFrame.endRow()

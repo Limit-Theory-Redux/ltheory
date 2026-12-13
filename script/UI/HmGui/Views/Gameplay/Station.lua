@@ -154,6 +154,8 @@ local function screen()
                 callback = function() game:repairHull() end,
             },
         },
+        isHome = game.homeStation ~= nil and dock ~= nil and game.homeStation.key == dock.key,
+        onSetHome = dock and function() game:setHomeStation(dock) end or nil,
         onUndock = function() game:undockPlayer() end,
         body = function(W, H) drawTab(station, W, H) end,
     })

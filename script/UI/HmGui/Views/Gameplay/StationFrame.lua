@@ -97,6 +97,21 @@ local function grouped(n)
 end
 StationFrame.grouped = grouped
 
+--- Compact credit formatting ("9,500 cr", "102k cr", "1.25M cr")
+---@param n number
+---@return string
+function StationFrame.credits(n)
+    return PlayerWallet.format(n or 0)
+end
+
+--- Signed compact credit formatting ("+102k cr", "-12.5k cr")
+---@param n number
+---@return string
+function StationFrame.creditsSigned(n)
+    n = tonumber(n) or 0
+    return (n >= 0 and "+" or "") .. PlayerWallet.format(n)
+end
+
 --- Cut a name to fit
 function StationFrame.clip(s, n)
     s = tostring(s or "")
@@ -193,8 +208,12 @@ function StationFrame.button(label, opts)
     local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
     local color
     if opts.kind == "primary" then
-        Gui:setBackgroundColor(enabled and (hover and C.AMBER_HI or C.AMBER) or C.SELECT)
-        color = enabled and C.BG or C.DIM
+        Gui:setBackgroundColor(enabled
+            and (hover and Color(0.25, 0.82, 0.75, 0.34) or Color(0.25, 0.82, 0.75, 0.20))
+            or C.SELECT)
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(enabled and (hover and C.AMBER_HI or C.AMBER) or C.RULE)
+        color = enabled and C.TEXT or C.DIM
     else
         local on = opts.kind == "on"
         Gui:setBackgroundColor((on or hover) and C.SELECT or C.NONE)
@@ -202,7 +221,7 @@ function StationFrame.button(label, opts)
         Gui:setBorderColor((on and enabled) and C.AMBER or C.DASH)
         color = not enabled and C.DIM or (on and C.AMBER or C.TEXT)
     end
-    txt(label, opts.font or F.BODY_SEMI, opts.size or 13, color)
+    txt(label, opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     local wasClicked = clicked(hover)
@@ -747,7 +766,7 @@ function StationFrame.activeShip(width, height, opts)
     end
     StationFrame.endList()
     StationFrame.more(#rows, last)
-    StationFrame.footer("CARGO VALUE HERE", grouped(value) .. " CR")
+    StationFrame.footer("CARGO VALUE HERE", PlayerWallet.format(value))
 
     StationFrame.endPanel()
 end
@@ -797,7 +816,7 @@ local function header(args)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:setSpacing(px(36))
+    Gui:setSpacing(px(28))
     local dispCredits, creditTint, deltaText, deltaCol = UIJuice.walletDisplay(PlayerWallet:get())
     Gui:beginVerticalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -810,7 +829,7 @@ local function header(args)
     end
     kicker("Credits")
     Gui:endContainer()
-    txt(grouped(dispCredits) .. " cr", F.MONO, 18, creditTint or C.TEXT)
+    txt(PlayerWallet.format(dispCredits), F.MONO, 18, creditTint or C.TEXT)
     Gui:endContainer()
     local used, capacity = PlayerCargo:getLoad()
     Gui:beginVerticalContainer()
@@ -829,6 +848,12 @@ local function header(args)
     kicker("Ship")
     txt(ship and ship.name or "-", F.BODY, 14, C.SUB)
     Gui:endContainer()
+    if args.onSetHome then
+        local homeLabel = args.isHome and "HOME STATION" or "SET HOME"
+        if button(homeLabel, { height = 44, size = 12, pad = 16, kind = args.isHome and "on" or nil }) then
+            args.onSetHome()
+        end
+    end
     if button("UNDOCK", { height = 44, size = 13, pad = 26 }) and args.onUndock then
         args.onUndock()
     end

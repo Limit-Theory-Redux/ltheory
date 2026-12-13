@@ -1051,67 +1051,11 @@ function Meridian:drawNavigation(dt)
         end
     end
 
-    -- Transient notifications: strictly inside [notifMinTop, top - 8*s],
-    -- auto-sized and word-wrapped so text never overflows the background box.
-    local notifMaxBottom = top - 8 * hudScale
-    local availNotifH = notifMaxBottom - notifMinTop
-    if #centre > 0 and availNotifH >= notifStep then
-        local notifFont = Cache.Font(font, 14)
-        local padX = math.floor(18 * hudScale)
-        local minBoxW = math.min(w * 0.32, 340 * hudScale)
-        local maxBoxW = math.min(w * 0.72, 760 * hudScale)
-        local maxTextW = math.max(120, maxBoxW - padX * 2)
-
-        local wrapped = {}
-        for _, item in ipairs(centre) do
-            local raw = tostring(item.text or "")
-            local bound = notifFont and notifFont:getSize(raw)
-            if not bound or bound.z <= maxTextW then
-                wrapped[#wrapped + 1] = { text = raw, color = item.color, alpha = item.alpha, w = bound and bound.z or 0 }
-            else
-                local cur = ""
-                for word in raw:gmatch("%S+") do
-                    local cand = cur == "" and word or (cur .. " " .. word)
-                    local cb = notifFont:getSize(cand)
-                    if cur ~= "" and cb.z > maxTextW then
-                        wrapped[#wrapped + 1] = {
-                            text = cur, color = item.color, alpha = item.alpha,
-                            w = notifFont:getSize(cur).z,
-                        }
-                        cur = word
-                    else
-                        cur = cand
-                    end
-                end
-                if cur ~= "" then
-                    wrapped[#wrapped + 1] = {
-                        text = cur, color = item.color, alpha = item.alpha,
-                        w = notifFont:getSize(cur).z,
-                    }
-                end
-            end
-        end
-
-        local maxNotifs = math.max(1, math.min(#wrapped, math.floor(availNotifH / math.max(1, notifStep))))
-        local notifStart = #wrapped - maxNotifs + 1
-        local widest = 0
-        for i = 1, maxNotifs do
-            local line = wrapped[notifStart + i - 1]
-            if line.w > widest then widest = line.w end
-        end
-
-        local boxH = maxNotifs * notifStep + math.floor(10 * hudScale)
-        local boxW = math.max(minBoxW, math.min(maxBoxW, widest + padX * 2))
-        local boxX = (w - boxW) * 0.5
-        local boxY = notifMinTop
-        DrawEx.SimpleRect(boxX, boxY, boxW, boxH, Color(0.03, 0.04, 0.055, 0.55))
-        for i = 1, maxNotifs do
-            local line = wrapped[notifStart + i - 1]
-            DrawEx.TextAlpha(font, line.text, 14, boxX + padX, boxY + 5 * hudScale + (i - 1) * notifStep,
-                boxW - padX * 2, notifStep - 2, line.color[1], line.color[2], line.color[3],
-                0.95 * (line.alpha or 1), 0.5, 0.5)
-        end
-    end
+    -- Transient bottom-center notifications are no longer duplicated here:
+    -- all notifications are recorded in MessageLogPanel (and item/reputation
+    -- alerts appear in AckAlertsPanel).
+    local _ = centre
+    local _ = notifStep
 
     -- Legacy signature markers only when live SensorHud is not drawing crisp vector icons
     if self:isTravelGame() and not self.docked and not liveSensorHud then

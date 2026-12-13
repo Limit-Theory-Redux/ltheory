@@ -1184,6 +1184,10 @@ function Meridian:onInput(data)
         require("UI.HmGui.Views.Gameplay.MessageLogPanel").toggle()
     end
 
+    if Input:isPressed(Button.KeyboardHome) and not self.docked and self.mapMode == 0 and self:isTravelGame() then
+        self:navigateHome()
+    end
+
     if GeneralActions.TargetNearest:isPressed() and self:isTravelGame() and not self.docked then
         if Input:isDown(Button.KeyboardShiftLeft) or Input:isDown(Button.KeyboardShiftRight) then
             require("Modules.Sensors.SignalTracker"):cycle(self)

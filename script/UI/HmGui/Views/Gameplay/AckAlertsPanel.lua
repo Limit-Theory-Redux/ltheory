@@ -141,7 +141,8 @@ function AckAlertsPanel.render()
     end
 
     local s = E.hudScale()
-    local topY = game.docked and 146 or TOP_PAD
+    local hasTargets = (not game.docked) and game.targetList and #game:targetList() > 0
+    local topY = game.docked and 146 or (hasTargets and 88 or TOP_PAD)
     local mousePressed = Input:mouse():isPressed(MouseControl.Left)
     local anyOver = false
     local dismissId = nil

@@ -567,7 +567,7 @@ function SalvageSites:spawnSiteContents(site, game)
             h.entity = entity
             h.body = body
             h.site = site
-            addLabel(game, entity, string.format("%s Wreck (%d)", site.archetypeLabel, h.charges),
+            addLabel(game, entity, string.format("%s Wreck", site.archetypeLabel),
                 { 0.30, 0.92, 0.85 }, "salvage_hulk")
         end
     end
@@ -871,7 +871,7 @@ function SalvageSites:spawnShipWreck(game, pos, record, rng)
     }
     site.hulks[1] = hulk
 
-    addLabel(game, entity, string.format("%s Wreck (%d)", shipLabel, charges),
+    addLabel(game, entity, string.format("%s Wreck", shipLabel),
         { 0.30, 0.92, 0.85 }, "salvage_hulk")
 
     self.shipWrecks = self.shipWrecks or {}
@@ -895,7 +895,7 @@ function SalvageSites:salvageCycle(game, hulk, units)
     require("Modules.Progression.ProfessionTracks"):addXp("salvager", take * 8, game)
 
     if hulk.entity and hulk.charges > 0 then
-        addLabel(game, hulk.entity, string.format("%s Wreck (%d)", site.archetypeLabel, hulk.charges),
+        addLabel(game, hulk.entity, string.format("%s Wreck", site.archetypeLabel),
             { 0.30, 0.92, 0.85 }, "salvage_hulk")
     elseif hulk.entity then
         -- Stripped: it's no longer a target, and it shrinks away
@@ -1267,7 +1267,7 @@ function SalvageSites:overviewEntries(shipPos)
                         local hd = distance3(shipPos, h.pos)
                         out[#out + 1] = {
                             entity = h.entity,
-                            name = string.format("%s Wreck #%d (%d)", site.archetypeLabel, h.index, h.charges),
+                            name = string.format("%s Wreck #%d", site.archetypeLabel, h.index),
                             kind = "Salvage Hulk",
                             category = "salvage",
                             distance = math.max(0, hd - (h.scale or 0.04)),
@@ -1301,7 +1301,7 @@ function SalvageSites:overviewEntries(shipPos)
             local label = (h.site and h.site.archetypeLabel) or "Ship"
             out[#out + 1] = {
                 entity = h.entity,
-                name = string.format("%s Wreck (%d)", label, h.charges),
+                name = string.format("%s Wreck", label),
                 kind = "Ship Wreck",
                 category = "salvage",
                 distance = math.max(0, hd - (h.scale or 0.04)),
