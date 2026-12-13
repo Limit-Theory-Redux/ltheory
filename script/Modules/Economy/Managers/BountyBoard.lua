@@ -50,10 +50,11 @@ local ADJECTIVES = { "Grim", "Rusty", "Silent", "Crooked", "Black", "Hollow", "R
 local NOUNS = { "Kestrel", "Jackal", "Magpie", "Viper", "Hound", "Crow", "Moth", "Lamprey",
     "Shrike", "Weasel", "Gull", "Stoat", "Pike", "Wasp", "Rook", "Eel" }
 
---- The tiers' colours, Petty (dim) to Kingpin (hot)
+--- The tiers' colours, Petty (dim) to Dreadnought (mythic)
 local TIER_COLORS = {
     { 0.70, 0.74, 0.80 }, { 0.55, 0.85, 0.55 }, { 0.40, 0.75, 1.00 },
     { 1.00, 0.80, 0.30 }, { 1.00, 0.50, 0.25 }, { 1.00, 0.30, 0.45 },
+    { 0.88, 0.25, 0.95 },
 }
 
 ---@return table

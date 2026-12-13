@@ -81,6 +81,10 @@ local HULL_ARCHETYPE_BY_ID = {
     [4] = "medium",
     [5] = "large",
     [6] = "capital",
+    [7] = "compact",
+    [8] = "large",
+    [9] = "small",
+    [10] = "capital",
 }
 
 --- What a gunship is built to: its durability, and what picks its look.

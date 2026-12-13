@@ -112,8 +112,12 @@ function Meridian:applyFitToShip()
     if not self.playerShip or not self.playerShip:isValid() then return end
     local loadout = self.playerShip:get(ConstructComponents.Loadout)
     if not loadout then return end
+    local Hulls = require("Shared.Registries.Hulls")
+    local active = PlayerFleet:active()
+    local hull = active and Hulls:get(active.hullId)
+    local baseCap = (hull and hull.cargoCapacity) or Config.game.cargo.holdCapacity
     local added = loadout:getStat("cargoMass", 0)
-    PlayerCargo:setCapacity(Config.game.cargo.holdCapacity + added)
+    PlayerCargo:setCapacity(baseCap + added)
     -- How far out the order books can be read is a fitted thing too: a
     -- datalink in a module slot buys a wider view of the market
     MarketIntel:setRange(math.floor(loadout:getStat("marketReach",
@@ -128,6 +132,12 @@ function Meridian:fitStat(stat, fallback)
     local loadout = self.playerShip and self.playerShip:isValid()
         and self.playerShip:get(ConstructComponents.Loadout)
     local val = loadout and loadout:getStat(stat, fallback) or fallback
+    local Hulls = require("Shared.Registries.Hulls")
+    local active = PlayerFleet:active()
+    local hull = active and Hulls:get(active.hullId)
+    if hull and hull.bonuses and hull.bonuses[stat] and val then
+        val = val * hull.bonuses[stat]
+    end
     if stat == "scanRange" and val then
         val = val * require("Modules.Progression.ProfessionTracks"):multiplier("explorer")
     elseif stat == "miningRate" and val then

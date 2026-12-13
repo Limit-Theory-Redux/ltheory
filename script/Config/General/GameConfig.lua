@@ -941,7 +941,7 @@ Config.game = {
         salvage           = { minShare = 0.25, maxShare = 0.60 },
         offlineCatchUpMax = 3600,  -- seconds of production credited on coming back
         reprocessBaseYield = 0.72, -- base mineral recovery at NPC stations
-        reprocessOutpostYield = 0.88, -- bonus yield at player-owned outposts
+        reprocessOutpostYield = 0.92, -- bonus yield at player-owned outposts (0% tax)
         reprocessTax      = 0.05,  -- station reprocessing fee share of output value
     },
 
@@ -1007,6 +1007,13 @@ Config.game = {
         minerMinPrice = 0.6,
         traderMaxMarkup = 1.3,
         traderBudget = 20000,
+        -- Passive NPC docking & brokerage fees earned per interval (seconds)
+        passiveIncome = {
+            interval      = 60,
+            trading       = 850,
+            manufacturing = 550,
+            refinery      = 450,
+        },
         -- An outpost's size, as a share of a generated station's
         scale = 0.8,
         -- Its defences: an armed platform beside it, in the player's colours,

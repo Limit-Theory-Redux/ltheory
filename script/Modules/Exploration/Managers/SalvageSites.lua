@@ -883,6 +883,70 @@ function SalvageSites:spawnShipWreck(game, pos, record, rng)
     return hulk
 end
 
+--- Spawn a recoverable wreck of the player's own destroyed ship holding
+--- surviving cargo and ~50% of fitted modules (stays in space for 30 min).
+---@param game table
+---@param pos table { x, y, z }
+---@param shipName string
+---@param drops table[] list of { id, units, name }
+---@return table|nil hulk
+function SalvageSites:spawnPlayerWreck(game, pos, shipName, drops)
+    if not game or not pos or not drops or #drops == 0 then return nil end
+    self.world = self.world or game.physics
+    self.wreckSeq = (self.wreckSeq or 0) + 1
+
+    local seed = (self.currentSystemId or 1) * 13337 + self.wreckSeq * 419 + math.floor((game.simTime or 0) * 10)
+    local meshes = buildHulkMesh("wreck", seed)
+    local wreckPos = { x = pos.x, y = pos.y, z = pos.z }
+    local scale = 0.042
+    local entity, body = createStaticEntity(
+        "SalvageHulk", seed, wreckPos, scale, meshes, nil, nil, nil, true)
+    local inWorld = false
+    if self.world and body then
+        pcall(function() self.world:addRigidBody(body) end)
+        inWorld = true
+    end
+
+    local labelName = string.format("Your Wreck (%s)", shipName or "Ship")
+    local site = {
+        transient = true,
+        archetype = "wreck",
+        archetypeLabel = labelName,
+        tier = 2,
+        name = labelName,
+        hulks = {},
+        caches = {},
+    }
+
+    local hulk = {
+        index = self.wreckSeq,
+        seed = seed,
+        offset = { x = 0, y = 0, z = 0 },
+        pos = wreckPos,
+        scale = scale,
+        maxCharges = 1,
+        charges = 1,
+        playerDrops = drops,
+        tumbleAxis = { x = 0.3, y = 0.8, z = 0.5 },
+        tumbleSpeed = 0.06,
+        tumbleAngle = 0,
+        vx = 0, vy = 0, vz = 0,
+        age = 0,
+        lifetime = 1800,
+        entity = entity,
+        body = body,
+        inWorld = inWorld,
+        site = site,
+    }
+    site.hulks[1] = hulk
+
+    addLabel(game, entity, labelName, { 1.00, 0.84, 0.28 }, "salvage_hulk")
+
+    self.shipWrecks = self.shipWrecks or {}
+    self.shipWrecks[#self.shipWrecks + 1] = hulk
+    return hulk
+end
+
 --- Execute one Tractor Beam Mk I cycle on a hulk.
 ---@param game table
 ---@param hulk table
@@ -893,10 +957,15 @@ function SalvageSites:salvageCycle(game, hulk, units)
     local site = hulk.site
     local take = math.min(hulk.charges, math.max(1, units or 1))
     hulk.charges = hulk.charges - take
-    local rng = RNG.Create(hulk.seed + (hulk.maxCharges - hulk.charges) * 97 + math.floor((game.simTime or 0) * 10))
-    local drops, bpc = self:rollLoot(site, rng, take, false)
-    self:grantDrops(game, hulk.pos, drops, bpc, "Salvaged")
-    require("Modules.Progression.ProfessionTracks"):addXp("salvager", take * 8, game)
+    if hulk.playerDrops then
+        self:grantDrops(game, hulk.pos, hulk.playerDrops, nil, "Recovered")
+        hulk.playerDrops = nil
+    else
+        local rng = RNG.Create(hulk.seed + (hulk.maxCharges - hulk.charges) * 97 + math.floor((game.simTime or 0) * 10))
+        local drops, bpc = self:rollLoot(site, rng, take, false)
+        self:grantDrops(game, hulk.pos, drops, bpc, "Salvaged")
+        require("Modules.Progression.ProfessionTracks"):addXp("salvager", take * 8, game)
+    end
 
     if hulk.entity and hulk.charges > 0 then
         addLabel(game, hulk.entity, string.format("%s Wreck", site.archetypeLabel),

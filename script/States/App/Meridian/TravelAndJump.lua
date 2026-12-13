@@ -727,6 +727,50 @@ function Meridian:enterDeath()
             BountyBoard.tier(n.tier).name)
     end
 
+    -- Claim hull insurance policy if active on the destroyed ship
+    local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
+    local ShipInsurance = require("Modules.Economy.Managers.ShipInsurance")
+    local lostShip = PlayerFleet:active()
+    if lostShip then
+        local payout, tierName = ShipInsurance:claim(lostShip)
+        if payout and payout > 0 then
+            dead.insurancePayout = payout
+            dead.insuranceTier = tierName
+        end
+    end
+
+    -- Spawn a recoverable wreck containing ~60% of cargo and ~50% of fitted modules
+    local deathPos = self:shipPosition()
+    if deathPos then
+        local drops = {}
+        for _, entry in ipairs(PlayerCargo:list()) do
+            local survive = math.max(1, math.floor((entry.units or 0) * 0.6))
+            if entry.item and survive > 0 then
+                drops[#drops + 1] = { id = entry.item.id, units = survive, name = entry.item.displayName }
+            end
+        end
+        if lostShip then
+            local Fittings = require("Shared.Registries.Fittings")
+            local allFit = {}
+            for _, id in pairs(lostShip.weapons or {}) do allFit[#allFit + 1] = id end
+            for _, id in pairs(lostShip.modules or {}) do allFit[#allFit + 1] = id end
+            for i, fitId in ipairs(allFit) do
+                if (i % 2 == 1) then
+                    local fit = Fittings:get(fitId)
+                    local def = fit and fit.itemId and Items:getDefinition(fit.itemId)
+                    if def then
+                        drops[#drops + 1] = { id = def.id, units = 1, name = def.displayName }
+                    end
+                end
+            end
+        end
+        if #drops > 0 then
+            require("Modules.Exploration.Managers.SalvageSites"):spawnPlayerWreck(
+                self, deathPos, lostShip and lostShip.name or "Ship", drops)
+            dead.wreckItems = #drops
+        end
+    end
+
     -- What it was doing stops
     if self.flow then self.flow:to(Phase.Dead, "ship destroyed") end
     AutoPilotSystem:disengage(ship)

@@ -69,6 +69,17 @@ function DeathPanel.render()
     if dead.nemesis then
         Gui:text(dead.nemesis, E.font(14), faded(C.hostile, fade))
     end
+    if (dead.insurancePayout or 0) > 0 then
+        local StationFrame = require("UI.HmGui.Styles.StationFrame")
+        Gui:text(string.format("Insurance payout (%s): +%s credited to wallet",
+            dead.insuranceTier or "Cover", StationFrame.credits(dead.insurancePayout)),
+            E.font(15, "medium"), faded(Color(0.30, 0.90, 0.72, 1.0), fade))
+    end
+    if (dead.wreckItems or 0) > 0 then
+        Gui:text(string.format("Your wreck remains in space with %d recoverable item stack%s",
+            dead.wreckItems, dead.wreckItems == 1 and "" or "s"),
+            E.font(14), faded(Color(1.0, 0.84, 0.30, 1.0), fade))
+    end
     local over = false
     if t >= BUTTONS_AT then
         E.gap(1, 40)

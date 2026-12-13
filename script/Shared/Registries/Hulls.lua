@@ -27,6 +27,9 @@ Hulls.all = {}
 ---@field stats table { maxHealth, maxShield, shieldRegen }
 ---@field capacitor table { maxCharge, chargeRate }
 ---@field sockets table[] the mirrored weapon socket pairs the hull carries
+---@field role? string specialization role label ("Mining Barge", "Bulk Freighter", etc.)
+---@field cargoCapacity? integer base cargo hold capacity in tonnes (overrides default)
+---@field bonuses? table<string, number> built-in role multipliers (miningRate, scanRange, warpSpool, etc.)
 
 --- A registered hull.
 ---@class HullDefinition: HullSpec

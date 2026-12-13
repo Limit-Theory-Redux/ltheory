@@ -83,6 +83,9 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field hudWasHidden boolean|nil
 ---@field lostVouchers integer|nil
 ---@field nemesis string|nil the bounty target that did it, and what it became
+---@field insurancePayout number|nil credits paid out by hull insurance on death
+---@field insuranceTier string|nil insurance tier name paid out
+---@field wreckItems integer|nil number of recoverable item stacks left in player wreck
 
 --- One of the player's outposts in the scene: its station and its record.
 ---@class OutpostEntry
@@ -1033,17 +1036,18 @@ function Meridian:onInput(data)
     GeneralActions.TargetNearest:update(dt)
     GeneralActions.QuickSave:update(dt)
     GeneralActions.QuickLoad:update(dt)
+    local mapTyping = (self.mapMode == 2 and self.galaxyMapState and self.galaxyMapState.searchFocused)
     for slot, binding in ipairs({ GeneralActions.Module1, GeneralActions.Module2,
                                   GeneralActions.Module3, GeneralActions.Module4,
                                   GeneralActions.Module5, GeneralActions.Module6,
                                   GeneralActions.Module7, GeneralActions.Module8 }) do
         binding:update(dt)
-        if binding:isPressed() and not self.docked then
+        if binding:isPressed() and not self.docked and not mapTyping then
             self:useAction(slot)
         end
     end
 
-    if GeneralActions.CycleMapMode:isPressed() then
+    if GeneralActions.CycleMapMode:isPressed() and not mapTyping then
         -- 2D map, 3D map, then the galaxy map when there is a galaxy
         self:setMapMode((self.mapMode + 1) % (self.galaxy and 3 or 2))
     elseif self.mapMode ~= 0 and Input:mouse():isPressed(MouseControl.Left) then
@@ -1069,16 +1073,18 @@ function Meridian:onInput(data)
         if self.mapMode == 2 then
             GalaxyMap:updateInput(self.galaxyMapState, dt)
 
-            -- J: the jump drive to the selected system
-            if GeneralActions.Jump:isPressed() and self.galaxyMapState.selectedId then
-                self:engageJumpDrive(self.galaxyMapState.selectedId)
-            end
-            local route = self.galaxyMapState.route
-            if GeneralActions.AutoPilotToggle:isPressed() and route and #route > 0 then
-                self:setCourse(route)
-                self.mapMode = 0
-                self.galaxyMapState.enabled = false
-                self.mapClosedFrame = true
+            if not mapTyping then
+                -- J: the jump drive to the selected system
+                if GeneralActions.Jump:isPressed() and self.galaxyMapState.selectedId then
+                    self:engageJumpDrive(self.galaxyMapState.selectedId)
+                end
+                local route = self.galaxyMapState.route
+                if GeneralActions.AutoPilotToggle:isPressed() and route and #route > 0 then
+                    self:setCourse(route)
+                    self.mapMode = 0
+                    self.galaxyMapState.enabled = false
+                    self.mapClosedFrame = true
+                end
             end
         elseif self.mapMode == 1 then
             SystemMap:updateInput(self.mapState, dt)

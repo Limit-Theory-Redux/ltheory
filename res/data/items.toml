@@ -1333,4 +1333,36 @@ group = "Equipment"
 mass = 60
 price = 5400
 
-# The next free item id: 172
+# --------------------------------------------------------------------------
+# Role-Specialized Ship Hulls
+# --------------------------------------------------------------------------
+
+[[item]]
+id = 172
+name = "Prospector Hull"
+group = "Constructs"
+mass = 420
+price = 28000
+
+[[item]]
+id = 173
+name = "Galleon Hull"
+group = "Constructs"
+mass = 950
+price = 64000
+
+[[item]]
+id = 174
+name = "Spectre Hull"
+group = "Constructs"
+mass = 240
+price = 34000
+
+[[item]]
+id = 175
+name = "Bastion Hull"
+group = "Constructs"
+mass = 1150
+price = 115000
+
+# The next free item id: 176

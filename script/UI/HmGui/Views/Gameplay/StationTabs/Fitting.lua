@@ -205,6 +205,59 @@ function StationTabs.fitting(_station, W, H)
     Gui:endContainer()
     StationFrame.endPanel()
 
+    -- Hull Insurance strip
+    if flying then
+        local ShipInsurance = require("Modules.Economy.Managers.ShipInsurance")
+        local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+        local policy = ShipInsurance:policyFor(flying.id)
+        local stdCost, stdPay = ShipInsurance:quote(flying, "standard")
+        local pltCost, pltPay = ShipInsurance:quote(flying, "platinum")
+        local hasStd = policy ~= nil
+        local hasPlt = policy ~= nil and policy.tier == "platinum"
+        StationFrame.panel(midW, 48)
+        Gui:beginStackContainer()
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+        Gui:setPadding(px(20), px(8))
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(px(12))
+        txt("INSURANCE", F.MONO, 11, C.DIM)
+        if policy and hasPlt then
+            txt(string.format("PLATINUM · 85%% (+%s)", StationFrame.credits(policy.payout)), F.MONO, 13, C.AMBER)
+        elseif policy then
+            txt(string.format("STANDARD · 65%% (+%s)", StationFrame.credits(policy.payout)), F.MONO, 13, C.CYAN)
+        else
+            txt("UNINSURED", F.MONO, 13, C.DIM)
+        end
+        Gui:endContainer()
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:setSpacing(px(8))
+        if not hasStd then
+            local canStd = PlayerWallet.balance >= stdCost
+            if button(string.format("STD 65%% (%s)", StationFrame.credits(stdCost)),
+                { height = 30, size = 11, enabled = canStd }) then
+                local ok, err = ShipInsurance:buy(flying, "standard")
+                notify(ok and string.format("Standard cover active (+%s payout)", StationFrame.credits(stdPay))
+                    or ("Insurance failed: " .. (err or "no")), ok)
+            end
+        end
+        if not hasPlt then
+            local canPlt = PlayerWallet.balance >= pltCost
+            local lbl = hasStd
+                and string.format("UPGRADE 85%% (%s)", StationFrame.credits(pltCost))
+                or string.format("PLAT 85%% (%s)", StationFrame.credits(pltCost))
+            if button(lbl, { height = 30, size = 11, enabled = canPlt }) then
+                local ok, err = ShipInsurance:buy(flying, "platinum")
+                notify(ok and string.format("Platinum cover active (+%s payout)", StationFrame.credits(pltPay))
+                    or ("Insurance failed: " .. (err or "no")), ok)
+            end
+        end
+        Gui:endContainer()
+        Gui:endContainer()
+        StationFrame.endPanel()
+    end
+
     -- Groups: mounts by size, then modules
     local groups, byKey = {}, {}
     for _, s in ipairs(slots) do

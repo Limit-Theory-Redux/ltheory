@@ -33,6 +33,8 @@ local PlayerForces = {
 ---@field hull number|nil last seen hull
 ---@field shield number|nil last seen shield
 ---@field earned number|nil lifetime credits earned for player
+---@field wagesPaid number|nil lifetime wages deducted for this unit
+---@field hiredAt number|nil simTime when unit was hired
 ---@field delivered number|nil lifetime cargo units deposited into home hangar
 ---@field cycles integer|nil lifetime completed work cycles
 ---@field lastTick number|nil simTime of last credited cycle / live presence
@@ -217,12 +219,41 @@ local function newUnit(self, kind, systemId, homeKey, now)
         homeKey = homeKey,
         order = PlayerForces.defaultOrder(kind),
         earned = 0,
+        wagesPaid = 0,
+        hiredAt = now or 0,
         delivered = 0,
         cycles = 0,
         lastTick = now or 0,
     }
     self.units[id] = unit
     return unit
+end
+
+--- Estimated net credits/hr for one unit (earnings minus wages over tenure).
+---@param unit PlayerUnit
+---@param now number current simTime (seconds)
+---@return number
+function PlayerForces.unitNetPerHour(unit, now)
+    local wage = PlayerForces.unitWage(unit)
+    local earned = unit.earned or 0
+    local paid = unit.wagesPaid or 0
+    local elapsedSec = math.max(0, (now or 0) - (unit.hiredAt or 0))
+    if earned <= 0 and paid <= 0 then
+        return -wage
+    end
+    local hours = math.max(0.08, elapsedSec / 3600)
+    return (earned - paid) / hours
+end
+
+--- Fleet-wide net credits/hr across all hired units.
+---@param now number current simTime (seconds)
+---@return number
+function PlayerForces:fleetNetPerHour(now)
+    local total = 0
+    for _, unit in pairs(self.units) do
+        total = total + PlayerForces.unitNetPerHour(unit, now)
+    end
+    return total
 end
 
 --- Launch a drone at an outpost. The caller has taken the drone item out of
@@ -341,6 +372,9 @@ function PlayerForces:payWages(now)
     local due = math.floor(self.owed)
     if due <= 0 then return events, left end
     if PlayerWallet:remove(due, "Crew & mercenary wages") then
+        for _, entry in ipairs(earners) do
+            entry.unit.wagesPaid = (entry.unit.wagesPaid or 0) + due * (entry.wage / totalPerHour)
+        end
         self.owed = self.owed - due
         return events, left
     end
@@ -582,6 +616,8 @@ function PlayerForces:snapshot()
             hull = unit.hull,
             shield = unit.shield,
             earned = unit.earned or 0,
+            wagesPaid = unit.wagesPaid or 0,
+            hiredAt = unit.hiredAt or 0,
             delivered = unit.delivered or 0,
             cycles = unit.cycles or 0,
             lastTick = unit.lastTick or 0,

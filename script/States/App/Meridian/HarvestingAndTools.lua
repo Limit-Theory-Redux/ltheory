@@ -185,8 +185,17 @@ function Meridian:updateMining(dt)
         end
     end
 
+    -- Cool mining laser heat whenever not actively cutting
+    if not self.miningJob then
+        if (self.miningVentLeft or 0) > 0 then
+            self.miningVentLeft = math.max(0, self.miningVentLeft - dt)
+        end
+        if (self.miningBeamHeat or 0) > 0 then
+            self.miningBeamHeat = math.max(0, self.miningBeamHeat - 0.22 * dt)
+        end
+        return
+    end
     local job = self.miningJob
-    if not job then return end
     MiningBeam:update(dt)
     -- The laser has to still be there, and the rock still in reach with
     -- something left in it
@@ -212,10 +221,24 @@ function Meridian:updateMining(dt)
         return
     end
 
+    -- Thermal sweet spot: 55%..85% heat grants +50% cutting speed; hitting 100% vents for 3s
+    if (self.miningVentLeft or 0) > 0 then
+        self.miningVentLeft = math.max(0, self.miningVentLeft - dt)
+        self.miningBeamHeat = math.max(0.25, (self.miningBeamHeat or 1.0) - 0.25 * dt)
+        return
+    end
+    self.miningBeamHeat = math.min(1.0, (self.miningBeamHeat or 0) + 0.085 * dt)
+    if self.miningBeamHeat >= 1.0 then
+        self.miningVentLeft = 3.0
+        self:notify("Mining laser overheating — venting thermal coils (3s)", { 1.0, 0.65, 0.25 })
+        return
+    end
+    local heatMult = (self.miningBeamHeat >= 0.55 and self.miningBeamHeat <= 0.85) and 1.5 or 1.0
+
     -- A cycle at a time: at the end of each the cut ore goes into the hold,
     -- and the next cycle starts on its own
     local cycle = self:miningCycle(def)
-    job.progress = job.progress + dt
+    job.progress = job.progress + dt * heatMult
     if job.progress < cycle then return end
     job.progress = 0
     local want = math.min(def.tool.units, math.floor(info.rock.yield), hold:getRoomFor(info.rock.itemId))

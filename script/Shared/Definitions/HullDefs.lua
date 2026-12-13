@@ -162,6 +162,106 @@ Hulls:add({
     },
 })
 
+Hulls:add({
+    id = 7,
+    name = "Prospector",
+    class = "M",
+    role = "Mining Barge",
+    description = "Industrial extraction rig: oversized ore hold and boosted beam/scoop throughput.",
+    item = Items.Constructs.ProspectorHull,
+    moduleSlots = 5,
+    cargoCapacity = 280,
+    bonuses = { miningRate = 1.35, scanRange = 1.20 },
+    scale = 0.022,
+    stats = { maxHealth = 1350, maxShield = 280, shieldRegen = 8 },
+    capacitor = { maxCharge = 54.0, chargeRate = 32.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeOuter, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.M, mountRole = Role.Line, z = 0.72, xFactor = 0.52,
+        },
+        {
+            pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.S, mountRole = Role.PointDefense, z = -0.45, xFactor = 0.58,
+        },
+    },
+})
+
+Hulls:add({
+    id = 8,
+    name = "Galleon",
+    class = "L",
+    role = "Bulk Freighter",
+    description = "Deep-space cargo hauler: massive 520 t hold and fast warp spool, light self-defense.",
+    item = Items.Constructs.GalleonHull,
+    moduleSlots = 6,
+    cargoCapacity = 520,
+    bonuses = { warpSpool = 0.80 },
+    scale = 0.032,
+    stats = { maxHealth = 2600, maxShield = 520, shieldRegen = 12 },
+    capacitor = { maxCharge = 60.0, chargeRate = 34.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeOuter, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.M, mountRole = Role.Line, z = 0.78, xFactor = 0.50,
+        },
+        {
+            pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.S, mountRole = Role.PointDefense, z = -0.52, xFactor = 0.60,
+        },
+    },
+})
+
+Hulls:add({
+    id = 9,
+    name = "Spectre",
+    class = "S",
+    role = "Recon & Salvage",
+    description = "Long-range survey and salvage corvette: extended sensor sweep and rapid warp spool.",
+    item = Items.Constructs.SpectreHull,
+    moduleSlots = 5,
+    cargoCapacity = 140,
+    bonuses = { scanRange = 1.45, miningRate = 1.25, warpSpool = 0.82 },
+    scale = 0.015,
+    stats = { maxHealth = 780, maxShield = 240, shieldRegen = 10 },
+    capacitor = { maxCharge = 42.0, chargeRate = 26.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeOuter, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.M, mountRole = Role.Line, z = 0.70, xFactor = 0.48,
+        },
+        {
+            pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.S, mountRole = Role.PointDefense, z = -0.42, xFactor = 0.54,
+        },
+    },
+})
+
+Hulls:add({
+    id = 10,
+    name = "Bastion",
+    class = "L",
+    role = "Command Carrier",
+    description = "Heavy shield command cruiser: deep capacitor bank, long-range sensors, and broadside bays.",
+    item = Items.Constructs.BastionHull,
+    moduleSlots = 7,
+    cargoCapacity = 220,
+    bonuses = { scanRange = 1.25 },
+    scale = 0.036,
+    stats = { maxHealth = 4600, maxShield = 1850, shieldRegen = 34 },
+    capacitor = { maxCharge = 135.0, chargeRate = 64.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeHeavy, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.L, mountRole = Role.Heavy, z = 0.90, xFactor = 0.46,
+        },
+        {
+            pairId = Pair.MidOuter, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.M, mountRole = Role.Line, z = -0.48, xFactor = 0.58,
+        },
+    },
+})
+
 return Hulls
 
--- The next free hull id: 7
+-- The next free hull id: 11

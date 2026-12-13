@@ -269,6 +269,7 @@ function SaveGame.capture(game)
         unstableAnomalies = require("Modules.Exploration.Managers.UnstableAnomalies"):save(),
         professions = require("Modules.Progression.ProfessionTracks"):save(),
         systemSurvey = require("Modules.Exploration.Managers.SystemSurveyLog"):snapshot(),
+        shipInsurance = require("Modules.Economy.Managers.ShipInsurance"):snapshot(),
     }
 end
 
@@ -368,6 +369,7 @@ function SaveGame.restoreManagers(game, state)
     PlayerStations:restore(state.structures)
     PlayerForces:restore(state.forces)
     require("Modules.Exploration.Managers.SystemSurveyLog"):restore(state.systemSurvey)
+    require("Modules.Economy.Managers.ShipInsurance"):restore(state.shipInsurance)
 end
 
 ------------------------------------------------------------------------------

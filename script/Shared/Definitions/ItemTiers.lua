@@ -392,8 +392,11 @@ function ItemTiers.describe(itemOrId)
         local hull = Hulls:forItem(item.id)
         if hull then
             local cls = ItemTiers.classLabel(hull.class or "S")
-            badge = string.format("%s · SHIP HULL", string.upper(cls))
+            badge = string.format("%s · %s", string.upper(cls), hull.role and string.upper(hull.role) or "SHIP HULL")
             stats[#stats + 1] = { label = "Hull Class", value = cls, tone = "normal" }
+            if hull.role then
+                stats[#stats + 1] = { label = "Role", value = hull.role, tone = "good" }
+            end
             stats[#stats + 1] = { label = "Weapon Slots", value = hullMountSummary(hull), tone = "good" }
             stats[#stats + 1] = { label = "Module Slots", value = tostring(hull.moduleSlots or 0), tone = "good" }
             if hull.stats then
@@ -411,8 +414,24 @@ function ItemTiers.describe(itemOrId)
                     tone = "normal",
                 }
             end
-            local baseCargo = (Config.game and Config.game.cargo and Config.game.cargo.baseCapacity) or 100
-            stats[#stats + 1] = { label = "Base Cargo", value = string.format("%d t", baseCargo), tone = "normal" }
+            local baseCargo = hull.cargoCapacity
+                or (Config.game and Config.game.cargo and Config.game.cargo.holdCapacity) or 100
+            stats[#stats + 1] = { label = "Cargo Hold", value = string.format("%d t", baseCargo),
+                tone = hull.cargoCapacity and hull.cargoCapacity > 150 and "good" or "normal" }
+            if hull.bonuses then
+                if hull.bonuses.miningRate and hull.bonuses.miningRate ~= 1 then
+                    stats[#stats + 1] = { label = "Harvest Speed",
+                        value = string.format("+%d%%", math.floor((hull.bonuses.miningRate - 1) * 100 + 0.5)), tone = "good" }
+                end
+                if hull.bonuses.scanRange and hull.bonuses.scanRange ~= 1 then
+                    stats[#stats + 1] = { label = "Sensor Range",
+                        value = string.format("+%d%%", math.floor((hull.bonuses.scanRange - 1) * 100 + 0.5)), tone = "good" }
+                end
+                if hull.bonuses.warpSpool and hull.bonuses.warpSpool < 1 then
+                    stats[#stats + 1] = { label = "Warp Charge",
+                        value = string.format("-%d%%", math.floor((1 - hull.bonuses.warpSpool) * 100 + 0.5)), tone = "good" }
+                end
+            end
             origin = "Shipyard · Drydock"
         else
             local g = tostring(item.group or "Goods")

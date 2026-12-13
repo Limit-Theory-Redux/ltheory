@@ -144,7 +144,18 @@ end
 ---@return string, table
 local function describeRock(game, e, reach)
     local job = game.miningJob
-    if job and job.rock and SystemOverview.same(job.rock.entity, e.entity) then return "Mining...", ROCK end
+    if job and job.rock and SystemOverview.same(job.rock.entity, e.entity) then
+        local vent = game.miningVentLeft or 0
+        if vent > 0 then
+            return string.format("Venting heat (%.1fs)...", vent), { 1.0, 0.55, 0.25 }
+        end
+        local heat = game.miningBeamHeat or 0
+        local pct = math.floor(heat * 100 + 0.5)
+        if heat >= 0.55 and heat <= 0.85 then
+            return string.format("Mining · OPTIMAL +50%% (%d%%)", pct), { 1.0, 0.85, 0.25 }
+        end
+        return string.format("Mining... (%d%%)", pct), ROCK
+    end
     local def, mount = game:miningMount()
     if not def then return "Needs a Mining Laser Mk I", ROCK end
     if e.distance > reach then return "Fly closer to mine", ROCK end

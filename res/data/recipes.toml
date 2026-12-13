@@ -1778,4 +1778,88 @@ outputs = [
     { item = "Drone Control Unit", count = 1 },
 ]
 
-# The next free recipe id: 111
+# --------------------------------------------------------------------------
+# Role-Specialized Ship Hull Drydocks
+# --------------------------------------------------------------------------
+
+[[recipe]]
+id = 111
+name = "Prospector Hull Drydock"
+class = "Drydock"
+duration = 210
+inputs = [
+    { item = "Glassiron", count = 36 },
+    { item = "Steel", count = 18 },
+    { item = "Micronite", count = 8 },
+    { item = "Superconductor Coil", count = 4 },
+    { item = "Cogitator Core", count = 1 },
+    { item = "CMT-20 Drive", count = 2 },
+    { item = "Energy Cell", count = 12 },
+]
+outputs = [
+    { item = "Prospector Hull", count = 1 },
+    { item = "Waste", count = 1100 },
+]
+
+[[recipe]]
+id = 112
+name = "Galleon Hull Drydock"
+class = "Drydock"
+duration = 320
+inputs = [
+    { item = "Glassiron", count = 78 },
+    { item = "Steel", count = 34 },
+    { item = "Micronite", count = 16 },
+    { item = "Gold", count = 3 },
+    { item = "Cryo-Propellant", count = 8 },
+    { item = "Cogitator Core", count = 2 },
+    { item = "CMT-20 Drive", count = 3 },
+    { item = "Energy Cell", count = 20 },
+]
+outputs = [
+    { item = "Galleon Hull", count = 1 },
+    { item = "Waste", count = 2400 },
+]
+
+[[recipe]]
+id = 113
+name = "Spectre Hull Drydock"
+class = "Drydock"
+duration = 220
+inputs = [
+    { item = "Glassiron", count = 30 },
+    { item = "Steel", count = 14 },
+    { item = "Optics Matrix", count = 6 },
+    { item = "Encrypted Field Array", count = 4 },
+    { item = "Plasma Injector", count = 4 },
+    { item = "Quantum Entangler", count = 3 },
+    { item = "CMT-20 Drive", count = 2 },
+    { item = "Energy Cell", count = 14 },
+]
+outputs = [
+    { item = "Spectre Hull", count = 1 },
+    { item = "Waste", count = 950 },
+]
+
+[[recipe]]
+id = 114
+name = "Bastion Hull Drydock"
+class = "Drydock"
+duration = 420
+inputs = [
+    { item = "Glassiron", count = 110 },
+    { item = "Steel", count = 44 },
+    { item = "Micronite", count = 22 },
+    { item = "Platinum", count = 4 },
+    { item = "Thorium", count = 4 },
+    { item = "Encrypted Field Array", count = 6 },
+    { item = "Cogitator Core", count = 3 },
+    { item = "Quantum Entangler", count = 6 },
+    { item = "Energy Cell", count = 30 },
+]
+outputs = [
+    { item = "Bastion Hull", count = 1 },
+    { item = "Waste", count = 3600 },
+]
+
+# The next free recipe id: 115

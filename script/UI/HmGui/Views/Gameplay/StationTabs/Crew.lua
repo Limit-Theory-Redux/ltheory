@@ -170,9 +170,13 @@ local function drawCrew(_station, W, H)
     StationFrame.endList()
     StationFrame.more(#entries, lastL, 20)
 
-    StationFrame.footer("TOTAL PAYROLL",
-        wageBill > 0 and (PlayerWallet.format(wageBill) .. "/hr") or "0 cr/hr",
-        wageBill > 0 and C.AMBER or C.DIM)
+    local simNow = g.simTime or 0
+    local netHr = math.floor(PlayerForces:fleetNetPerHour(simNow) + 0.5)
+    local footerVal = wageBill > 0
+        and string.format("%s/hr  ·  NET %s/hr", PlayerWallet.format(wageBill), StationFrame.creditsSigned(netHr))
+        or "0 cr/hr"
+    local footerCol = netHr > 0 and C.GREEN or (wageBill > 0 and C.AMBER or C.DIM)
+    StationFrame.footer("PAYROLL · P&L", footerVal, footerCol)
     StationFrame.endPanel()
 
     --------------------------------------------------------------------------
@@ -196,11 +200,11 @@ local function drawCrew(_station, W, H)
             end
         end)
 
-    local statW, ctrlW = 190, 290
+    local statW, ctrlW = 210, 290
     local infoW = rightW - 40 - 32 - statW - ctrlW
     StationFrame.columns({
         { infoW, "UNIT & ASSIGNMENT" },
-        { statW, "STATUS / LIFETIME", RIGHT },
+        { statW, "STATUS / P&L", RIGHT },
         { ctrlW, "ORDERS", RIGHT },
     })
 
@@ -235,17 +239,21 @@ local function drawCrew(_station, W, H)
             local statTop = status.here
                 and string.format("H %d%%  S %d%%  ·  %s", hullPct, shdPct, clip(liveTag, 18))
                 or "In another system"
-            local statBot
+            local unitNet = math.floor(PlayerForces.unitNetPerHour(unit, simNow) + 0.5)
+            local statBot, statBotCol
             if PlayerForces.isCombat(unit.kind) then
-                statBot = wage > 0 and (StationFrame.credits(wage) .. "/hr") or "No upkeep"
+                statBot = wage > 0 and (StationFrame.creditsSigned(-wage) .. "/hr") or "No upkeep"
+                statBotCol = wage > 0 and C.AMBER or C.DIM
             elseif unit.kind == PlayerForces.Kind.Worker then
-                statBot = string.format("%d shift(s)  ·  %s/hr", unit.cycles or 0, StationFrame.credits(wage))
+                statBot = string.format("%d shift(s)  ·  %s/hr", unit.cycles or 0, StationFrame.creditsSigned(-wage))
+                statBotCol = C.SUB
             else
                 local parts = {}
                 if (unit.earned or 0) > 0 then parts[#parts + 1] = StationFrame.creditsSigned(math.floor(unit.earned)) end
-                if (unit.delivered or 0) > 0 then parts[#parts + 1] = tostring(unit.delivered) .. "u stocked" end
-                if #parts == 0 then parts[1] = "Ready" end
+                if (unit.delivered or 0) > 0 then parts[#parts + 1] = tostring(unit.delivered) .. "u" end
+                parts[#parts + 1] = StationFrame.creditsSigned(unitNet) .. "/hr"
                 statBot = table.concat(parts, "  ·  ")
+                statBotCol = unitNet > 0 and C.GREEN or (unitNet < 0 and C.AMBER or C.DIM)
             end
 
             StationFrame.row(uRowH, false)
@@ -257,7 +265,7 @@ local function drawCrew(_station, W, H)
             Gui:setFixedWidth(px(statW))
             Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
             txt(clip(statTop, 28), F.MONO, 11, hullPct < 45 and C.RED or (status.here and C.TEXT or C.SUB))
-            txt(clip(statBot, 28), F.MONO, 11, (unit.earned or 0) > 0 and C.GREEN or C.DIM)
+            txt(clip(statBot, 30), F.MONO, 11, statBotCol)
             Gui:endContainer()
 
             Gui:beginHorizontalContainer()

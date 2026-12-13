@@ -143,6 +143,10 @@ end
 ---@field ManticoreHull ItemDefinition
 ---@field HydraHull ItemDefinition
 ---@field LeviathanHull ItemDefinition
+---@field ProspectorHull ItemDefinition
+---@field GalleonHull ItemDefinition
+---@field SpectreHull ItemDefinition
+---@field BastionHull ItemDefinition
 ---@field StarbaseFabricator ItemDefinition
 ---@field RefineryOutpostKit ItemDefinition
 ---@field ManufacturingOutpostKit ItemDefinition

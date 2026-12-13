@@ -47,20 +47,26 @@ function GalaxyMap:create()
         course      = nil,   ---@type integer[]|nil the route the ship is following
         contextMenu = nil,   ---@type table|nil { systemId, x, y }
         menuItems   = nil,   ---@type table[]|nil hit rects from drawContextMenu
-        destBtnRect = nil,   ---@type table|nil hit rect for SET DESTINATION button on info card
-        centerX     = 0,
-        centerZ     = 0,
-        panX        = 0,
-        panY        = 0,
-        zoom        = 1,
-        zoomTarget  = 1,
-        zoomSpeed   = 0.15,
-        dragging    = false,
-        rDownX      = nil,
-        rDownY      = nil,
-        rDragged    = false,
-        lastMouseX  = 0,
-        lastMouseY  = 0,
+        destBtnRect   = nil,   ---@type table|nil hit rect for SET DESTINATION button on info card
+        search        = "",    ---@type string resource/system search query
+        searchFocused = false, ---@type boolean whether typing into the search bar
+        filter        = "all", ---@type string active filter pill id
+        searchRect    = nil,   ---@type table|nil hit rect for search box
+        clearRect     = nil,   ---@type table|nil hit rect for clear-search button
+        filterRects   = nil,   ---@type table[]|nil hit rects for filter pills
+        centerX       = 0,
+        centerZ       = 0,
+        panX          = 0,
+        panY          = 0,
+        zoom          = 1,
+        zoomTarget    = 1,
+        zoomSpeed     = 0.15,
+        dragging      = false,
+        rDownX        = nil,
+        rDownY        = nil,
+        rDragged      = false,
+        lastMouseX    = 0,
+        lastMouseY    = 0,
     }
 end
 
@@ -80,6 +86,7 @@ function GalaxyMap:open(state, galaxy, currentId, course)
     state.contextMenu = nil
     state.menuItems = nil
     state.destBtnRect = nil
+    state.searchFocused = false
     state.rDownX, state.rDownY, state.rDragged = nil, nil, false
     if Meridian then SystemSurveyLog:recordSystemVisit(Meridian) end
 
@@ -104,6 +111,9 @@ function GalaxyMap:reset(state)
     state.visited = {}
     state.course = nil
     state.contextMenu = nil
+    state.search = ""
+    state.searchFocused = false
+    state.filter = "all"
 end
 
 ---@param state table
@@ -150,10 +160,93 @@ local function setDestination(state, route)
     game.mapClosedFrame = true
 end
 
+local SEARCH_KEYS = {
+    { Button.KeyboardA, "a" }, { Button.KeyboardB, "b" }, { Button.KeyboardC, "c" },
+    { Button.KeyboardD, "d" }, { Button.KeyboardE, "e" }, { Button.KeyboardF, "f" },
+    { Button.KeyboardG, "g" }, { Button.KeyboardH, "h" }, { Button.KeyboardI, "i" },
+    { Button.KeyboardJ, "j" }, { Button.KeyboardK, "k" }, { Button.KeyboardL, "l" },
+    { Button.KeyboardM, "m" }, { Button.KeyboardN, "n" }, { Button.KeyboardO, "o" },
+    { Button.KeyboardP, "p" }, { Button.KeyboardQ, "q" }, { Button.KeyboardR, "r" },
+    { Button.KeyboardS, "s" }, { Button.KeyboardT, "t" }, { Button.KeyboardU, "u" },
+    { Button.KeyboardV, "v" }, { Button.KeyboardW, "w" }, { Button.KeyboardX, "x" },
+    { Button.KeyboardY, "y" }, { Button.KeyboardZ, "z" },
+    { Button.KeyboardKey0, "0" }, { Button.KeyboardKey1, "1" }, { Button.KeyboardKey2, "2" },
+    { Button.KeyboardKey3, "3" }, { Button.KeyboardKey4, "4" }, { Button.KeyboardKey5, "5" },
+    { Button.KeyboardKey6, "6" }, { Button.KeyboardKey7, "7" }, { Button.KeyboardKey8, "8" },
+    { Button.KeyboardKey9, "9" },
+    { Button.KeyboardSpace, " " }, { Button.KeyboardMinus, "-" },
+}
+
+local FILTER_PILLS = {
+    { id = "all",       label = "ALL" },
+    { id = "visited",   label = "VISITED" },
+    { id = "resources", label = "RESOURCES" },
+    { id = "stations",  label = "STATIONS" },
+    { id = "safe",      label = "SAFE" },
+    { id = "lawless",   label = "LAWLESS" },
+}
+
+local function systemMatchesFilter(state, system, query)
+    local id = system.id
+    local f = state.filter or "all"
+    if f == "visited" then
+        local survey = SystemSurveyLog:get(id)
+        if not (state.visited[id] or (survey and survey.visited) or id == state.currentId) then
+            return false
+        end
+    elseif f == "resources" then
+        if #SystemSurveyLog:resourcesIn(id) == 0 then return false end
+    elseif f == "stations" then
+        if #SystemSurveyLog:stationsIn(id) == 0 then return false end
+    elseif f == "safe" then
+        if system.hostility and system.hostility > 2 then return false end
+    elseif f == "lawless" then
+        if not system.hostility or system.hostility < 4 then return false end
+    end
+
+    if query ~= "" then
+        if system.name and system.name:lower():find(query, 1, true) then
+            return true
+        end
+        local resources = SystemSurveyLog:resourcesIn(id)
+        for _, r in ipairs(resources) do
+            if r.item and r.item.displayName and r.item.displayName:lower():find(query, 1, true) then
+                return true
+            end
+            if r.kind and r.kind:lower():find(query, 1, true) then
+                return true
+            end
+        end
+        return false
+    end
+
+    return true
+end
+
 ---@param state table
 ---@param dt number
 function GalaxyMap:updateInput(state, dt)
     if not state.enabled or not state.galaxy then return end
+
+    -- Keyboard typing into the Galaxy Map search box
+    if state.searchFocused then
+        if Input:isPressed(Button.KeyboardEscape) or Input:isPressed(Button.KeyboardEnter) then
+            state.searchFocused = false
+        elseif Input:isPressed(Button.KeyboardBackspace) then
+            local s = state.search or ""
+            if #s > 0 then state.search = s:sub(1, #s - 1) end
+        else
+            local s = state.search or ""
+            if #s < 28 then
+                for _, entry in ipairs(SEARCH_KEYS) do
+                    if Input:isPressed(entry[1]) then
+                        state.search = s .. entry[2]
+                        break
+                    end
+                end
+            end
+        end
+    end
 
     local MapActions = require("Input.ActionBindings.MapActions")
     MapActions.Zoom:update(dt)
@@ -219,7 +312,7 @@ function GalaxyMap:updateInput(state, dt)
         state.hoveredId = hov and hov.id or nil
     end
 
-    -- Left-click: handle context menu items first, then info-card Set Destination button, then system pick
+    -- Left-click: handle context menu, search/filter controls, info-card button, then system pick
     if MapActions.Select:isPressed() then
         if state.contextMenu and state.menuItems then
             for _, mi in ipairs(state.menuItems) do
@@ -230,6 +323,27 @@ function GalaxyMap:updateInput(state, dt)
             end
             state.contextMenu = nil
             return
+        end
+        if state.clearRect and inRect(mp.x, mp.y, state.clearRect) then
+            Sfx.play("ui_click", 0.55)
+            state.search = ""
+            state.searchFocused = false
+            return
+        end
+        if state.searchRect and inRect(mp.x, mp.y, state.searchRect) then
+            Sfx.play("ui_click", 0.55)
+            state.searchFocused = true
+            return
+        end
+        state.searchFocused = false
+        if state.filterRects then
+            for _, fr in ipairs(state.filterRects) do
+                if inRect(mp.x, mp.y, fr) then
+                    Sfx.play("ui_click", 0.6)
+                    state.filter = fr.id
+                    return
+                end
+            end
         end
         if state.destBtnRect and inRect(mp.x, mp.y, state.destBtnRect) then
             setDestination(state, state.destBtnRect.route)
@@ -323,6 +437,20 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         if system and not contractIn[system] then contractIn[system] = k end
     end
 
+    -- Active search / filter matching
+    local query = (state.search or ""):match("^%s*(.-)%s*$"):lower()
+    local filterActive = (query ~= "") or ((state.filter or "all") ~= "all")
+    local matchedById = {}
+    local matchCount = 0
+    if filterActive then
+        for _, system in ipairs(galaxy.systems) do
+            if systemMatchesFilter(state, system, query) then
+                matchedById[system.id] = true
+                matchCount = matchCount + 1
+            end
+        end
+    end
+
     -- Systems; their names are placed after the loop, clear of each other
     local labels = MapLabels.begin()
     local hereX, hereY
@@ -331,11 +459,16 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         if px > x - 50 and px < x + sx + 50 and py > y - 50 and py < y + sy + 50 then
             -- Coloured by hostility; visited systems bigger, where you
             -- are biggest with a green ring, the route ringed in yellow
+            local isMatch = not filterActive or matchedById[system.id] == true
+            local alpha = isMatch and 1.0 or 0.22
             local level = hostilityOf(system)
             local c = level and level.color or COLORS.system
             local size = state.visited[system.id] and 8 or 6
             if system.id == state.currentId then size = 10 end
-            DrawEx.Rect(px - size / 2, py - size / 2, size, size, Color(c[1], c[2], c[3], 1.0))
+            DrawEx.Rect(px - size / 2, py - size / 2, size, size, Color(c[1], c[2], c[3], alpha))
+            if filterActive and isMatch then
+                DrawEx.Ring(px, py, size + 6, { r = 1.0, g = 0.85, b = 0.30, a = 0.95 }, true)
+            end
             if system.id == state.currentId then
                 hereX, hereY = px, py
             elseif onRoute[system.id] then
@@ -350,21 +483,22 @@ function GalaxyMap:draw(state, x, y, sx, sy)
             local hunted = bountyIn[system.id]
             if hunted then
                 local tc = BountyBoard.tierColor(hunted.tier)
-                DrawEx.Ring(px, py, size + 14, { r = tc[1], g = tc[2], b = tc[3], a = 0.9 }, false)
+                DrawEx.Ring(px, py, size + 14, { r = tc[1], g = tc[2], b = tc[3], a = 0.9 * alpha }, false)
             end
             -- A station contract is handed in here: a ring in its kind's colour
             local job = contractIn[system.id]
             if job then
                 local kc = ContractBoard.kindColor(job.kind)
-                DrawEx.Ring(px, py, size + 19, { r = kc[1], g = kc[2], b = kc[3], a = 0.8 }, false)
+                DrawEx.Ring(px, py, size + 19, { r = kc[1], g = kc[2], b = kc[3], a = 0.8 * alpha }, false)
             end
             local label = system.name
             MapLabels.add(labels, {
                 text = label, x = px, y = py, anchor = size / 2 + 2, size = 11,
-                -- The selection, hover, and where you are always; then the route
+                -- The selection, hover, and where you are always; then matches & route
                 always = system.id == state.selectedId or system.id == state.hoveredId or system.id == state.currentId,
-                priority = onRoute[system.id] and 50 or (state.visited[system.id] and 20 or 10),
-                color = { c[1], c[2], c[3], 0.95 },
+                priority = (filterActive and isMatch) and 40
+                    or (onRoute[system.id] and 50 or (state.visited[system.id] and 20 or 10)),
+                color = { c[1], c[2], c[3], 0.95 * alpha },
             })
         end
     end
@@ -375,6 +509,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
 
     self:drawLegend(x + 44, y + MapFrame.barHeight + 40, state)
+    self:drawSearchAndFilters(state, x + 44, y + sy - 86, filterActive, matchCount, #galaxy.systems)
     self:drawInfo(state, x + sx, y + MapFrame.barHeight + 40)
     self:drawContextMenu(state)
 end
@@ -425,6 +560,72 @@ function GalaxyMap:drawLegend(x, y, state)
         text('Roboto', level.name, 13, x + 16, ty, 160, 20, SUB)
         ty = ty + 24
     end
+end
+
+--- Resource / system search bar and quick filter pills at bottom-left of the Galaxy Map.
+---@param state table
+---@param x number
+---@param y number
+---@param filterActive boolean
+---@param matchCount integer
+---@param totalSystems integer
+function GalaxyMap:drawSearchAndFilters(state, x, y, filterActive, matchCount, totalSystems)
+    local mp = Input:mouse():position()
+    local boxW, boxH = 246, 26
+    local boxRect = { x = x, y = y, w = boxW, h = boxH }
+    state.searchRect = boxRect
+    state.clearRect = nil
+
+    local focused = state.searchFocused == true
+    local hoverBox = inRect(mp.x, mp.y, boxRect)
+    DrawEx.SimpleRect(x, y, boxW, boxH, Color(0.025, 0.045, 0.080, 0.92))
+    DrawEx.SimpleBorder(1, x, y, boxW, boxH,
+        focused and Color(0.25, 0.82, 0.75, 0.95)
+        or (hoverBox and Color(0.45, 0.65, 0.82, 0.65) or Color(0.38, 0.56, 0.74, 0.38)))
+
+    local q = state.search or ""
+    if q == "" and not focused then
+        text('Roboto', "Search resource or system...", 12, x + 10, y, boxW - 20, boxH, DIM)
+    else
+        local cursor = (focused and (math.floor(os.clock() * 2) % 2 == 0)) and "_" or ""
+        text('FiraMono', q .. cursor, 12, x + 10, y, boxW - 34, boxH, TEXT)
+    end
+
+    if q ~= "" then
+        local cr = { x = x + boxW - 22, y = y + 3, w = 18, h = boxH - 6 }
+        state.clearRect = cr
+        local hoverClear = inRect(mp.x, mp.y, cr)
+        text('RobotoMedium', "x", 12, cr.x, cr.y, cr.w, cr.h, hoverClear and TEXT or SUB, 0.5)
+    end
+
+    if filterActive then
+        local countTxt = string.format("%d / %d systems", matchCount, totalSystems)
+        local countCol = matchCount > 0 and { 1.0, 0.85, 0.30 } or { 0.90, 0.42, 0.38 }
+        text('FiraMono', countTxt, 11, x + boxW + 12, y, 160, boxH, countCol)
+    end
+
+    -- Filter pills row below the search box
+    local py = y + boxH + 8
+    local px = x
+    local pillH = 22
+    local rects = {}
+    local active = state.filter or "all"
+    for _, pill in ipairs(FILTER_PILLS) do
+        local pw = math.max(46, #pill.label * 7 + 18)
+        local r = { x = px, y = py, w = pw, h = pillH, id = pill.id }
+        local isSel = (active == pill.id)
+        local isHov = inRect(mp.x, mp.y, r)
+        DrawEx.SimpleRect(r.x, r.y, r.w, r.h,
+            isSel and Color(0.25, 0.82, 0.75, 0.28)
+            or (isHov and Color(0.25, 0.82, 0.75, 0.14) or Color(0.025, 0.045, 0.080, 0.86)))
+        DrawEx.SimpleBorder(1, r.x, r.y, r.w, r.h,
+            isSel and Color(0.25, 0.82, 0.75, 0.95)
+            or (isHov and Color(0.45, 0.65, 0.82, 0.6) or Color(0.38, 0.56, 0.74, 0.32)))
+        text('RobotoMedium', pill.label, 10, r.x, r.y, r.w, r.h, isSel and TEXT or SUB, 0.5)
+        rects[#rects + 1] = r
+        px = px + pw + 6
+    end
+    state.filterRects = rects
 end
 
 local ARCHETYPE_LABEL = {

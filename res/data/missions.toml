@@ -25,7 +25,7 @@ distance     = 4.5
 "1" = [1, 2]
 "2" = [1, 3]
 "3" = [2, 5]
-"4" = [3, 6]
+"4" = [3, 7]
 
 [[bounties.tiers]]
 name = "Petty"
@@ -107,6 +107,20 @@ commendations = 12
 prize = 2.20
 weaponShare = 0.7
 flee = 0.20
+
+[[bounties.tiers]]
+name = "Dreadnought"
+role = "pirate"
+health = 10.5
+shield = 8.5
+escorts = 5
+scale = 2.1
+credits = 125000
+standing = 0.30
+commendations = 25
+prize = 3.20
+weaponShare = 0.85
+flee = 0.00
 
 # --------------------------------------------------------------------------
 # Station Contracts
