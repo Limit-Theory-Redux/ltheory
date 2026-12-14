@@ -463,18 +463,14 @@ function RadialFlightHud.render()
                 local bandCol = band == "OPTIMAL" and COL_SHIELD
                     or (band == "FALLOFF" and COL_HULL_MID or COL_HULL_BAD)
                 local distStr = UniverseScaleConfig:formatDistance(best.distance)
-                local headline
-                if band == "OPTIMAL" or band == "FALLOFF" then
-                    headline = string.format("%s  ·  %s  %d%%", distStr, band, best.hitPct or 0)
-                else
-                    headline = string.format("%s  ·  OUT OF RANGE", distStr)
-                end
+                local readout = (band == "OPTIMAL" or band == "FALLOFF")
+                    and string.format("%s  ·  %d%%", distStr, best.hitPct or 0)
+                    or (distStr .. "  ·  OUT")
 
-                local ry = cy + (arcR + SPEED_TEXT_GAP + 36) * s
-                drawText(headline, cx, ry - 13 * s, 12, VALUE_FONT, bandCol, 0.96, "center", s)
+                local ry = cy + (arcR + SPEED_TEXT_GAP + 22) * s
 
-                -- Visual Optimal (teal) + Falloff (gold) range bar with target distance pip
-                local barW = math.floor(156 * s)
+                -- Clean 2-zone Optimal (teal) + Falloff (gold) bar with target distance pip
+                local barW = math.floor(144 * s)
                 local barH = math.max(3, math.floor(4 * s))
                 local bx = math.floor(cx - barW * 0.5)
                 local by = math.floor(ry - barH * 0.5)
@@ -486,19 +482,19 @@ function RadialFlightHud.render()
                 Gui:beginStackContainer()
                 Gui:setPosition(bx, by)
                 Gui:setFixedSize(barW, barH)
-                Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.12))
+                Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.14))
                 -- Optimal segment (teal)
                 Gui:beginStackContainer()
                 Gui:setPosition(0, 0)
                 Gui:setFixedSize(optW, barH)
-                Gui:setBackgroundColor(col(COL_SHIELD, 0.72))
+                Gui:setBackgroundColor(col(COL_SHIELD, 0.80))
                 Gui:endContainer()
                 -- Falloff segment (gold)
                 if fallW > 0 then
                     Gui:beginStackContainer()
                     Gui:setPosition(optW, 0)
                     Gui:setFixedSize(fallW, barH)
-                    Gui:setBackgroundColor(col(COL_HULL_MID, 0.65))
+                    Gui:setBackgroundColor(col(COL_HULL_MID, 0.72))
                     Gui:endContainer()
                 end
                 -- Target distance pip
@@ -510,12 +506,7 @@ function RadialFlightHud.render()
                 Gui:endContainer()
                 Gui:endContainer()
 
-                local envTxt = fall > 0.01
-                    and string.format("OPT %s  ·  FALL +%s",
-                        UniverseScaleConfig:formatDistance(opt),
-                        UniverseScaleConfig:formatDistance(fall))
-                    or string.format("MAX RANGE %s", UniverseScaleConfig:formatDistance(opt))
-                drawText(envTxt, cx, ry + 13 * s, 10, VALUE_FONT, COL_HULL_OK, 0.80, "center", s)
+                drawText(readout, cx, ry + 15 * s, 12, VALUE_FONT, bandCol, 0.96, "center", s)
             end
         end
     end
