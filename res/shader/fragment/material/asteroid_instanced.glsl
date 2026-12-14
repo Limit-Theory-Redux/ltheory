@@ -15,6 +15,7 @@ uniform sampler2D texDiffuse;
 in float vertScale;
 flat in float vertFade;
 flat in float vertSeed;
+flat in vec3 vertTint;
 
 void main() {
   if (vertFade != 0.0) {
@@ -35,8 +36,9 @@ void main() {
   c *= uv.x;
   c *= c;
   c = asteroidTint(vertSeed, vertPos.xyz, c);
-  // c *= textureLod(envMap, N, 9.0).xyz;
-  // c = applyFog(c, V);
+  float ao = clamp(uv.x, 0.0, 1.0);
+  c *= mix(vertTint * 0.68, vertTint, ao);
+  float rough = clamp(1.08 - max(vertTint.b, vertTint.r * 0.6) * 0.22, 0.68, 1.0);
 
   FRAGMENT_CORRECT_DEPTH;
 
@@ -44,6 +46,6 @@ void main() {
   setAlpha(1.0);
   setDepth();
   setNormal(N);
-  setRoughness(1.0);
+  setRoughness(rough);
   setMaterial(Material_Diffuse);
 }

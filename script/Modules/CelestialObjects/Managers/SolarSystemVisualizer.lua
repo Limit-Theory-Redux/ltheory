@@ -586,7 +586,7 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, _physicsWorld)
         renderCmp = RenderComp()
         entity:add(renderCmp)
     end
-    renderCmp:setRenderFn(AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh))
+    renderCmp:setRenderFn(AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh, entity))
     renderCmp:setVisible(true)
 end
 
@@ -690,14 +690,14 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
         maxScale = 5.0,  -- ~50km rock
     })
     beltEntity:add(CelestialComponents.AsteroidBelt(asteroids, orbitRadius, width, lodMesh))
+    Registry:attachEntity(entity, beltEntity)
     local beltRenderCmp = beltEntity:get(RenderComp)
     if not beltRenderCmp then
         beltRenderCmp = RenderComp()
         beltEntity:add(beltRenderCmp)
     end
-    beltRenderCmp:setRenderFn(AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh))
+    beltRenderCmp:setRenderFn(AsteroidBeltRenderer.createRenderFn(asteroids, lodMesh, beltEntity))
     beltRenderCmp:setVisible(true)
-    Registry:attachEntity(entity, beltEntity)
 
     Log.Info("Materialized planet ring: orbit=%.0f, width=%.0f, tilt=%.1f deg, %d rocks",
         orbitRadius, width, inclination, beltCount)

@@ -33,8 +33,23 @@ void main() {
   c *= uv.x;
   c *= c;
   c = asteroidTint(tintSeed, vertPos.xyz, c);
-  // c *= textureLod(envMap, N, 9.0).xyz;
-  // c = applyFog(c, V);
+
+  // Per-asteroid mineral tint (drawUser[0].xyz) and roughness (drawUser[0].w),
+  // defaulting to neutral rock if unset (legacy/testbed callers).
+  vec3 tint = drawUser[0].xyz;
+  if (dot(tint, tint) < 0.0001) {
+    tint = vec3(1.0);
+  }
+  float rough = drawUser[0].w > 0.01 ? drawUser[0].w : 1.0;
+  float ao = clamp(uv.x, 0.0, 1.0);
+  c *= mix(tint * 0.68, tint, ao);
+
+  // Brief warm fissure glow along rock crevices during mining fracture bursts.
+  float crackGlow = drawUser[1].w;
+  if (crackGlow > 0.001) {
+    float crevice = pow(1.0 - ao, 1.55);
+    c += vec3(2.6, 1.05, 0.32) * crackGlow * crevice;
+  }
 
   FRAGMENT_CORRECT_DEPTH;
 
@@ -42,6 +57,6 @@ void main() {
   setAlpha(1.0);
   setDepth();
   setNormal(N);
-  setRoughness(1.0);
+  setRoughness(rough);
   setMaterial(Material_Diffuse);
 }

@@ -286,6 +286,11 @@ function Meridian:updateMining(dt)
         got = got + 1
     end
     if got > 0 then
+        -- Immediate fracture / shrink check on the mined asteroid
+        if not info.moon and info.field and info.asteroid then
+            AsteroidFieldSystem:onAsteroidMined(info.field, info.asteroid, info.entity, self:shipPosition())
+            info.scale = info.asteroid.scale * (info.asteroid.mineScale or 1.0)
+        end
         -- A unit in the hold is the rock identified, whatever the scanner said
         if not self:knowsRock(info) then self:markSurveyed(info) end
         require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(
@@ -296,6 +301,10 @@ function Meridian:updateMining(dt)
         if info.moon then Academy:note("moon", got) end
         -- What came up shows on the harvest readout (HarvestReadout), not the log
         job.gained = (job.gained or 0) + got
+        if not info.moon and info.rock.yield < 1 then
+            self:stopMining("Asteroid shattered — ore deposit depleted.")
+            ShipVoice.play("asteroid_depleted")
+        end
     end
 end
 

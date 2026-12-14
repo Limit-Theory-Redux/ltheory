@@ -193,39 +193,30 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
     return asteroids, fields
 end
 
---- Create a render function for a belt entity.
---- Partition asteroids into angular chunks at generation time; per frame
---- cull chunks by centroid, collect survivors into LOD-keyed index
---- groups, flush one instanced draw per group.
----@param asteroidData table
----@param lodMesh LodMesh
----@return function renderFn
-function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
-    local inst_shader = Cache.Shader('wvp_instanced_tex', 'material/asteroid_instanced')
-    local asteroid_tex = Cache.Texture('rock')
-    asteroid_tex:genMipmap() -- sampled with `Samplers.LinearMipRepeatAniso`
+local AsteroidVisuals = require("Shared.Helpers.AsteroidVisuals")
 
-    -- Texture-fetch instancing: precompute each asteroid's static data ONCE
-    -- (rotation*scale mat3 + world position + scale) into a flat float
-    -- texture, 4 RGBA32F texels per asteroid (3 rotScale columns + pos/scale
-    -- texel). The per-frame producer only writes 4-byte u32 INDICES into the
-    -- static texture; the vertex shader texelFetches the transform and
-    -- composes wp = rotScale*v + (worldPos - eye) itself. This is what lets
-    -- 100k+ asteroids run on the main thread (4 B/instance vs 84 B).
-    -- NOTE: cdata arrays are 0-indexed; texel base = (i-1)*4 for 1-based i.
-    local nAst = #asteroidData
-    local staticTexData = ffi.new('float[?]', nAst * 16)
+--- Build one instanced draw bucket (static texture + Rust InstanceField +
+--- cached LOD meshes) for a subset of a belt's asteroids sharing one LodMesh.
+---@param subset table[] array of asteroid records
+---@param beltEntity Entity|nil belt/ring entity for ore-matched mineral tints
+---@param bucketLodMesh LodMesh
+---@param inst_shader Shader
+---@param libphx table
+---@return table bucket
+local function buildBucket(subset, beltEntity, bucketLodMesh, inst_shader, libphx)
+    local nAst = #subset
+    local staticTexData = ffi.new('float[?]', math.max(1, nAst) * 16)
     for i = 1, nAst do
-        local a = asteroidData[i]
+        local a = subset[i]
         local motion = AsteroidMotion.of(a)
         local m = Matrix.FromPosRotScale(Vec3f(0, 0, 0), motion.rot, a.scale)
+        local r, g, b, _, sx, sy, sz = AsteroidVisuals.forAsteroid(beltEntity, a)
         -- Pack 4 texels per asteroid (each RGBA32F texel = 4 floats):
-        --   texel 0 = rotScale column 0 (m.m is column-major: m[0..2])
-        --   texel 1 = rotScale column 1 (m[4..6])
-        --   texel 2 = rotScale column 2 (m[8..10])
-        --   texel 3 = world pos xyz + scale
-        -- and in the first three's w: its spin, phase and drift (AsteroidMotion)
-        local tbase = (i - 1) * 4 * 4  -- float index of texel (i-1)*4
+        --   texel 0 = rotScale column 0, w = spin
+        --   texel 1 = rotScale column 1, w = phase
+        --   texel 2 = rotScale column 2, w = drift
+        --   texel 3 = packed (tintRGB, shapeXYZ) in xyz, w = uniform scale
+        local tbase = (i - 1) * 16
         staticTexData[tbase + 0] = m.m[0]
         staticTexData[tbase + 1] = m.m[1]
         staticTexData[tbase + 2] = m.m[2]
@@ -238,76 +229,42 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
         staticTexData[tbase + 9] = m.m[9]
         staticTexData[tbase + 10] = m.m[10]
         staticTexData[tbase + 11] = motion.drift
-        staticTexData[tbase + 12] = a.px
-        staticTexData[tbase + 13] = a.py
-        staticTexData[tbase + 14] = a.pz
+        staticTexData[tbase + 12] = AsteroidVisuals.packTintShape(r, sx)
+        staticTexData[tbase + 13] = AsteroidVisuals.packTintShape(g, sy)
+        staticTexData[tbase + 14] = AsteroidVisuals.packTintShape(b, sz)
         staticTexData[tbase + 15] = a.scale
     end
-    -- Upload: Bytes.FromData's generated Lua wrapper drops the size arg
-    -- (slice bind bug), so call the raw C symbol directly with the byte
-    -- view of the float buffer. One copy at generation time.
-    --
-    -- 2D layout: GL max texture width is 32k; 4 texels * 100k asteroids =
-    -- 400k texels would be clamped to a 1D row. Use W x H with W = 4096
-    -- (multiple of 4, so an asteroid's 4 texels never straddle a row) and
-    -- texel index t -> (t % W, t / W). The shader computes the same via
-    -- textureSize(). The byte buffer is zero-padded to W*H*16 so the GL
-    -- upload never reads past it (400k texels vs 401,408 allocated).
-    local STATIC_TEX_W = 4096
-    local staticTexH = math.max(1, math.ceil(nAst * 4 / STATIC_TEX_W))
+
+    -- 2D layout: W is a multiple of 4 so an asteroid's 4 texels never straddle a row.
+    local STATIC_TEX_W = nAst > 4096 and 4096 or 1024
+    local staticTexH = math.max(1, math.ceil(math.max(1, nAst) * 4 / STATIC_TEX_W))
     local staticTexBytes = ffi.new('uint8_t[?]', STATIC_TEX_W * staticTexH * 16)
-    ffi.copy(staticTexBytes, staticTexData, nAst * 64)
-    local libphx = require('libphx').lib
-    -- Data usage: only read with texelFetch, so the floats stay 32-bit even
-    -- on adapters that cannot filter 32-bit float textures (16-bit would
-    -- turn positions beyond 65504 into infinity).
+    if nAst > 0 then
+        ffi.copy(staticTexBytes, staticTexData, nAst * 64)
+    end
     local staticTex = Tex2D.Create(STATIC_TEX_W, staticTexH, TexFormat.RGBA32F,
         { usage = bit.bor(TexUsage.Data, TexUsage.CopyDst) })
     staticTex:setDataBytes(
         Bytes.FromData(staticTexBytes, STATIC_TEX_W * staticTexH * 16),
         PixelFormat.RGBA, DataFormat.Float)
 
-    -- Bind groups, created once: group 1 has the rock texture, group 2 the
-    -- instance data texture (`texelFetch` ignores filtering). The per-draw
-    -- block (`InstanceParams`) is allocated from the pass every frame.
-    local InstanceParams = inst_shader:blockType('InstanceParams')
-    local materialGroup = BindGroupDesc.Create(inst_shader, 1)
-    materialGroup:texture('texDiffuse', asteroid_tex:view(), Samplers.LinearMipRepeatAniso)
-    local materialBindGroup = Renderer:createBindGroup(materialGroup)
     local instanceGroup = BindGroupDesc.Create(inst_shader, 2)
     instanceGroup:texture('instanceDataTex', staticTex:view(), Samplers.Point)
     local instanceBindGroup = Renderer:createBindGroup(instanceGroup)
 
-    -- Render distance proportional to belt spread (capped), or the
-    -- benchmark override when set (camera orbits far outside the belt)
-    local renderDistSq = benchRenderDistSq
-    if not renderDistSq then
-        local maxOrbitR = 0
-        for i = 1, math.min(100, #asteroidData) do
-            local a = asteroidData[i]
-            local r = math.sqrt(a.px * a.px + a.pz * a.pz)
-            if r > maxOrbitR then maxOrbitR = r end
-        end
-        renderDistSq = math.min(MAX_RENDER_DIST_SQ, (maxOrbitR * 3) ^ 2)
-    end
-
-    -- Generation-time chunks: angular sectors. Structure-of-arrays for the
-    -- hot loop: chunk membership as a flat int32 index array + prefix-sum
-    -- offsets (no per-asteroid Lua table in the per-frame loop), centroids
-    -- as flat float arrays.
+    -- Angular chunking for bulk Rust culling
     local chunkCounts = ffi.new('int32_t[?]', CHUNK_COUNT + 1)
     local chunkSize = (math.pi * 2) / CHUNK_COUNT
     local chunkOf = ffi.new('int32_t[?]', nAst + 1)
     for i = 1, nAst do
-        local a = asteroidData[i]
-        local ang = math.atan2(a.pz, a.px) -- -pi..pi
+        local a = subset[i]
+        local ang = math.atan2(a.pz, a.px)
         local c = math.floor((ang + math.pi) / chunkSize) + 1
         c = math.max(1, math.min(CHUNK_COUNT, c))
         chunkOf[i] = c
         chunkCounts[c] = chunkCounts[c] + 1
     end
 
-    -- Prefix-sum offsets into a flat index array, plus centroids
     local chunkOffsets = ffi.new('int32_t[?]', CHUNK_COUNT + 2)
     local chunkCx = ffi.new('double[?]', CHUNK_COUNT + 1)
     local chunkCy = ffi.new('double[?]', CHUNK_COUNT + 1)
@@ -324,7 +281,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
     local chunkSumY = ffi.new('double[?]', CHUNK_COUNT + 1)
     local chunkSumZ = ffi.new('double[?]', CHUNK_COUNT + 1)
     for i = 1, nAst do
-        local a = asteroidData[i]
+        local a = subset[i]
         local c = chunkOf[i]
         local p = chunkOffsets[c] + chunkFill[c]
         chunkIndices[p] = i
@@ -342,18 +299,10 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
         end
     end
 
-    -- Hand the flat per-asteroid data to the Rust bulk culler (InstanceField,
-    -- engine/lib/phx/src/render/instance_field.rs). It copies the arrays
-    -- once; the per-frame chunk cull, screen-size LOD selection, sub-pixel
-    -- culling and draw cap all run there (optionally on worker threads).
-    -- Asteroid and chunk indices are 0-based on the Rust side.
-    -- (Positions and centroids in double: a belt round a star is ~1e7 units
-    -- out, where a float steps by a whole unit; Rust hands each drawn rock
-    -- to the GPU relative to the eye, worked out in double.)
-    local fPos = ffi.new('double[?]', nAst * 3 + 1)
-    local fScales = ffi.new('float[?]', nAst + 1)
+    local fPos = ffi.new('double[?]', math.max(1, nAst) * 3 + 1)
+    local fScales = ffi.new('float[?]', math.max(1, nAst) + 1)
     for i = 1, nAst do
-        local a = asteroidData[i]
+        local a = subset[i]
         fPos[(i - 1) * 3 + 0] = a.px
         fPos[(i - 1) * 3 + 1] = a.py
         fPos[(i - 1) * 3 + 2] = a.pz
@@ -371,24 +320,13 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
     end
     local field = InstanceField.Create(fPos, nAst * 3, fScales, nAst, fOffsets, CHUNK_COUNT + 1,
         fIndices, total, fCentroids, CHUNK_COUNT * 3)
-    -- 0-based spawned indices, refilled each frame
-    local spawnedBuf = ffi.new('uint32_t[?]', 64)
-    local spawnedCap = 64
 
-    -- groupOrder: LOD indices (0-based) in the order they first had instances.
-    local groupOrder = {}
-    -- Mesh per LOD index, fetched once per level (LodMesh:get clones; cache
-    -- the clone per level instead of per asteroid). Query at the RANGE
-    -- MIDPOINT, never at a boundary: LodMesh:get() is inclusive at both
-    -- bounds and ranges share boundaries (e.g. LOD0 max 2000^2 == LOD1 min),
-    -- so a boundary query would resolve to the PREVIOUS level's mesh.
     local lodMeshes = {}
-    -- Screen-size LOD thresholds live in Rust (instance_field.rs): geometric
-    -- bands (32, 16, 8, 4, 2, 1, 0.5, 0.25 px), sub-pixel rocks are culled.
-    for i = 1, #AsteroidMeshPool.getLodRanges() do
-        local r = AsteroidMeshPool.getLodRanges()[i]
+    local ranges = AsteroidMeshPool.getLodRanges()
+    for i = 1, #ranges do
+        local r = ranges[i]
         local midRaw = (r[1] + r[2]) * 0.5
-        lodMeshes[i] = lodMesh:get(midRaw * midRaw)
+        lodMeshes[i] = bucketLodMesh:get(midRaw * midRaw)
     end
     libphx.InstanceField_SetLodCount(field, #lodMeshes)
     local blendMask = 0
@@ -398,7 +336,80 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
         end
     end
     libphx.InstanceField_SetLodBlend(field, Config.render.belt.lodBlend or 1, blendMask)
-    local seenLod = {}
+
+    return {
+        count = nAst,
+        field = field,
+        staticTex = staticTex,
+        instanceBindGroup = instanceBindGroup,
+        lodMeshes = lodMeshes,
+        spawnedBuf = ffi.new('uint32_t[?]', 32),
+        spawnedCap = 32,
+        spawnedLen = 0,
+        groupOrder = {},
+        seenLod = {},
+    }
+end
+
+--- Create a render function for a belt entity.
+--- Partition asteroids across mesh variants and angular chunks at generation
+--- time; per frame cull chunks by centroid, collect survivors into LOD-keyed
+--- index groups, flush one instanced draw per (mesh variant, LOD) group.
+---@param asteroidData table
+---@param lodMesh LodMesh
+---@param beltEntity Entity|nil optional belt/ring entity for ore colors & multi-mesh diversity
+---@return function renderFn
+function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh, beltEntity)
+    local inst_shader = Cache.Shader('wvp_instanced_tex', 'material/asteroid_instanced')
+    local asteroid_tex = Cache.Texture('rock')
+    asteroid_tex:genMipmap() -- sampled with `Samplers.LinearMipRepeatAniso`
+
+    local libphx = require('libphx').lib
+    local InstanceParams = inst_shader:blockType('InstanceParams')
+    local materialGroup = BindGroupDesc.Create(inst_shader, 1)
+    materialGroup:texture('texDiffuse', asteroid_tex:view(), Samplers.LinearMipRepeatAniso)
+    local materialBindGroup = Renderer:createBindGroup(materialGroup)
+
+    local nAst = #asteroidData
+    local poolSize = beltEntity and math.floor(AsteroidMeshPool:getSize()) or 0
+    local useMultiMesh = beltEntity ~= nil and poolSize >= 2 and nAst >= 16
+    ---@type integer
+    local numBuckets = useMultiMesh and poolSize or 1
+
+    -- Map each global asteroid index -> (bucket index, 0-based local index)
+    local bucketOf = ffi.new('uint8_t[?]', nAst + 1)
+    local localIdxOf = ffi.new('uint32_t[?]', nAst + 1)
+    local subsets = {}
+    for b = 1, numBuckets do subsets[b] = {} end
+    for i = 1, nAst do
+        local a = asteroidData[i]
+        local b = useMultiMesh and AsteroidVisuals.meshIndexOf(a.rotSeed, numBuckets) or 1
+        local sub = subsets[b]
+        sub[#sub + 1] = a
+        bucketOf[i] = b
+        localIdxOf[i] = #sub - 1
+    end
+
+    local buckets = {}
+    for b = 1, numBuckets do
+        if #subsets[b] > 0 then
+            local bLodMesh = useMultiMesh and AsteroidMeshPool:get(b) or lodMesh
+            buckets[b] = buildBucket(subsets[b], beltEntity, bLodMesh, inst_shader, libphx)
+        end
+    end
+
+    -- Render distance proportional to belt spread (capped), or the
+    -- benchmark override when set (camera orbits far outside the belt)
+    local renderDistSq = benchRenderDistSq
+    if not renderDistSq then
+        local maxOrbitR = 0
+        for i = 1, math.min(100, nAst) do
+            local a = asteroidData[i]
+            local r = math.sqrt(a.px * a.px + a.pz * a.pz)
+            if r > maxOrbitR then maxOrbitR = r end
+        end
+        renderDistSq = math.min(MAX_RENDER_DIST_SQ, (maxOrbitR * 3) ^ 2)
+    end
 
     local PhysicsComponents = require("Modules.Physics.Components")
 
@@ -410,25 +421,10 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
         if not eye then return end
         local eyeX, eyeY, eyeZ = eye.x, eye.y, eye.z
 
-        -- Angular-size LOD factor: projected pixels per game-unit at
-        -- distance 1, computed at a FIXED reference height (720p). LOD
-        -- selection is then a pure function of the object's angular size
-        -- (scale/dist), independent of the actual window resolution -
-        -- rendering at 1080p does NOT push every asteroid one LOD band
-        -- higher (2.3x more verts each) and does not let more rocks pass
-        -- the sub-pixel cull. This keeps GPU vertex load ~constant across
-        -- resolutions (same technique as GPU-driven LOD selection, done
-        -- on CPU since we're GL 3.3). Squared: no sqrt/div in the loop.
         local fovRad = CameraManager:getFov() * 0.5 * (math.pi / 180)
         local REF_H = 720
         local pxPerUnitSq = (REF_H / (2 * math.tan(fovRad))) ^ 2
 
-        -- Origin = entity world position. Rings/belts attach to a parent
-        -- body (planet) that ORBITS, so the render origin must track the
-        -- parent's CURRENT transform every frame - the entity's own
-        -- transform was set once at generation and goes stale as the
-        -- parent moves (a static origin visibly detaches the ring from a
-        -- moving planet). Standalone belts (no parent) use their own.
         local entPosX, entPosY, entPosZ = 0, 0, 0
         local originEntity = entity
         local parentCmp = entity:get(CoreComponents.Parent)
@@ -444,63 +440,78 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh)
             entPosX, entPosY, entPosZ = p.x, p.y, p.z
         end
 
-        -- Spawned asteroids are real entities, not drawn here (0-based
-        -- indices into the field). O(spawned) per frame.
-        local spawnedIdx = AsteroidFieldSystem:getSpawnedIndices(entity)
-        local nSpawned = #spawnedIdx
-        if nSpawned > spawnedCap then
-            while spawnedCap < nSpawned do spawnedCap = spawnedCap * 2 end
-            spawnedBuf = ffi.new('uint32_t[?]', spawnedCap)
+        -- Scatter spawned + depleted global asteroid indices into each bucket's skip buffer
+        for b = 1, numBuckets do
+            local bk = buckets[b]
+            if bk then bk.spawnedLen = 0 end
         end
-        for s = 1, nSpawned do
-            spawnedBuf[s - 1] = spawnedIdx[s] - 1
+        local spawnedIdx = AsteroidFieldSystem:getSpawnedIndices(entity)
+        for s = 1, #spawnedIdx do
+            local gIdx = spawnedIdx[s]
+            if gIdx >= 1 and gIdx <= nAst then
+                local bk = buckets[bucketOf[gIdx]]
+                if bk then
+                    local len = bk.spawnedLen
+                    if len >= bk.spawnedCap then
+                        bk.spawnedCap = bk.spawnedCap * 2
+                        local nb = ffi.new('uint32_t[?]', bk.spawnedCap)
+                        ffi.copy(nb, bk.spawnedBuf, len * 4)
+                        bk.spawnedBuf = nb
+                    end
+                    bk.spawnedBuf[len] = localIdxOf[gIdx]
+                    bk.spawnedLen = len + 1
+                end
+            end
         end
 
         local fwdX, fwdY, fwdZ = 0, 0, -1
         local camForward = CameraManager:getForward()
         if camForward then fwdX, fwdY, fwdZ = camForward.x, camForward.y, camForward.z end
 
-        -- Chunk cull (distance + view cone), screen-size LOD, draw cap:
-        -- all in Rust, in f64, in chunk order. Worker threads fill their
-        -- own lists; the join happens inside this call.
-        libphx.InstanceField_SetWorkers(field, beltWorkers())
-        libphx.InstanceField_SetSpawned(field, spawnedBuf, nSpawned)
-        libphx.InstanceField_Cull(field, eyeX, eyeY, eyeZ, fwdX, fwdY, fwdZ,
-            entPosX, entPosY, entPosZ, pxPerUnitSq, renderDistSq, MAX_DRAWN_PER_FRAME)
+        local workers = beltWorkers()
+        local capPerBucket = math.max(64, math.ceil(MAX_DRAWN_PER_FRAME / numBuckets))
+        local pass = nil
+        local relX, relY, relZ = entPosX - eyeX, entPosY - eyeY, entPosZ - eyeZ
+        local clock = AsteroidMotion.clock
 
-        -- Groups keep the order in which a LOD first produced instances.
-        for k = 0, libphx.InstanceField_GetLodOrderLen(field) - 1 do
-            local lod = libphx.InstanceField_GetLodOrder(field, k)
-            if not seenLod[lod] then
-                seenLod[lod] = true
-                groupOrder[#groupOrder + 1] = lod
-            end
-        end
+        for b = 1, numBuckets do
+            local bk = buckets[b]
+            if bk then
+                local field = bk.field
+                libphx.InstanceField_SetWorkers(field, workers)
+                libphx.InstanceField_SetSpawned(field, bk.spawnedBuf, bk.spawnedLen)
+                libphx.InstanceField_Cull(field, eyeX, eyeY, eyeZ, fwdX, fwdY, fwdZ,
+                    entPosX, entPosY, entPosZ, pxPerUnitSq, renderDistSq, capPerBucket)
 
-        -- Flush: one instanced draw per (mesh variant, LOD level), all
-        -- instances pulled from the static data texture by index
-        if #groupOrder > 0 then
-            local pass = Renderer:currentPass()
-            pass:setPipeline(Pipelines.get(inst_shader, Pipelines.Opaque))
-            pass:setBindGroup(1, materialBindGroup)
-            pass:setBindGroup(2, instanceBindGroup)
-            -- Camera-relative origin, subtracted in DOUBLE precision here
-            -- (Lua numbers are f64): at AU-scale coordinates the origin
-            -- and eye are ~1e7 GU, and float32 cannot represent
-            -- (1e7 - 1e7 + 1000) - the ULP at 1e7 is ~1 GU, so the shader
-            -- doing origin - eye itself would jitter every asteroid by up
-            -- to a GU per frame (larger than a 1 GU rock). The shader
-            -- receives ONE small-magnitude vec3 and adds the baked
-            -- position on top - no cancellation.
-            local params = pass:alloc(InstanceParams)
-            params.originRelEye.x = entPosX - eyeX
-            params.originRelEye.y = entPosY - eyeY
-            params.originRelEye.z = entPosZ - eyeZ
-            params.time = AsteroidMotion.clock
-            for i = 1, #groupOrder do
-                local lod = groupOrder[i]
-                if libphx.InstanceField_GetCount(field, lod) > 0 then
-                    libphx.InstanceField_Draw(field, pass, Renderer, lod, lodMeshes[lod + 1])
+                local groupOrder = bk.groupOrder
+                local seenLod = bk.seenLod
+                for k = 0, libphx.InstanceField_GetLodOrderLen(field) - 1 do
+                    local lod = libphx.InstanceField_GetLodOrder(field, k)
+                    if not seenLod[lod] then
+                        seenLod[lod] = true
+                        groupOrder[#groupOrder + 1] = lod
+                    end
+                end
+
+                if #groupOrder > 0 then
+                    if not pass then
+                        pass = Renderer:currentPass()
+                        pass:setPipeline(Pipelines.get(inst_shader, Pipelines.Opaque))
+                        pass:setBindGroup(1, materialBindGroup)
+                    end
+                    pass:setBindGroup(2, bk.instanceBindGroup)
+                    local params = pass:alloc(InstanceParams)
+                    params.originRelEye.x = relX
+                    params.originRelEye.y = relY
+                    params.originRelEye.z = relZ
+                    params.time = clock
+                    local lodMeshes = bk.lodMeshes
+                    for i = 1, #groupOrder do
+                        local lod = groupOrder[i]
+                        if libphx.InstanceField_GetCount(field, lod) > 0 then
+                            libphx.InstanceField_Draw(field, pass, Renderer, lod, lodMeshes[lod + 1])
+                        end
+                    end
                 end
             end
         end

@@ -34,11 +34,25 @@ end
 ---@field Asteroid MaterialType
 MaterialType {
     name     = "Asteroid",
-    shader   = { "wvp", "material/asteroid" },
+    shader   = { "wvp_asteroid", "material/asteroid" },
     state    = { blend = BlendMode.Disabled },
     textures = {
         texDiffuse = { tex = Cache.Texture('rock') },
     },
+    -- drawUser[0]: xyz = mineral albedo tint, w = roughness
+    -- drawUser[1]: xyz = non-uniform local shape scale, w = fracture crevice glow
+    perDraw  = function(entity, user)
+        ---@cast entity Entity
+        local AsteroidVisuals = require("Shared.Helpers.AsteroidVisuals")
+        local st = AsteroidVisuals.getEntityState(entity)
+        if st then
+            user[0].x, user[0].y, user[0].z, user[0].w = st.r, st.g, st.b, st.roughness
+            user[1].x, user[1].y, user[1].z, user[1].w = st.sx, st.sy, st.sz, st.crackGlow or 0.0
+        else
+            user[0].x, user[0].y, user[0].z, user[0].w = 1.0, 1.0, 1.0, 1.0
+            user[1].x, user[1].y, user[1].z, user[1].w = 1.0, 1.0, 1.0, 0.0
+        end
+    end,
 }
 
 ---@class Materials

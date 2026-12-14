@@ -110,8 +110,30 @@ function AsteroidMeshPool:getFromSeed(seed)
     return pool[idx]
 end
 
+local lodCache = {}
+
+--- Get a cached Mesh for a pool variant at a specific 0-based LOD level
+--- (0 = highest detail, 2..3 = lightweight chunk for flying fragments).
+---@param index integer 1-based pool index (wraps)
+---@param lodLevel integer|nil 0-based LOD index (default 0)
+---@return Mesh|nil
+function AsteroidMeshPool:getLod(index, lodLevel)
+    if poolSize == 0 then self:init() end
+    local vIdx = ((math.floor(index or 1) - 1) % poolSize) + 1
+    local lod = math.max(0, math.min(LOD_COUNT - 1, math.floor(lodLevel or 0)))
+    local key = vIdx * 16 + lod
+    if lodCache[key] then return lodCache[key] end
+    local lm = pool[vIdx]
+    if not lm then return nil end
+    local r = LOD_RANGES[lod + 1]
+    local mid = (r[1] + r[2]) * 0.5
+    local m = lm:get(mid * mid)
+    lodCache[key] = m
+    return m
+end
+
 --- Get pool size
----@return number
+---@return integer
 function AsteroidMeshPool:getSize()
     return poolSize
 end
@@ -119,6 +141,7 @@ end
 --- Clear the pool
 function AsteroidMeshPool:clear()
     pool = {}
+    lodCache = {}
     poolSize = 0
 end
 
