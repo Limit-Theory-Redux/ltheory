@@ -22,6 +22,7 @@ local RenderComp = require("Modules.Rendering.Components").Render
 local AsteroidMeshPool = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local Materials = require("Shared.Registries.Materials")
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+local Registry = require("Core.ECS.Registry")
 
 local ASTEROID_SEED = 1
 local TURN_STEP = math.pi / 10
@@ -34,6 +35,12 @@ end
 
 local function shipBody(game)
     return game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+end
+
+---A body's entity as `Name(id)`, or `body <user id>` for a body without one.
+local function bodyName(body)
+    local entity = Registry:getEntityById(body:getUserId())
+    return entity and tostring(entity) or string.format("body %d", tonumber(body:getUserId()))
 end
 
 ---A position `x, y, z` test units from the player's ship.
@@ -198,7 +205,7 @@ return {
         while game.world:getNextCollision(collision) do
             if #data.collisions < 8 then
                 data.collisions[#data.collisions + 1] = string.format("Collision %d between %s and %s",
-                    collision.index, tostring(collision.body0), tostring(collision.body1))
+                    collision.index, bodyName(collision.body0), bodyName(collision.body1))
             end
         end
         data.collisionCount = collision.count
