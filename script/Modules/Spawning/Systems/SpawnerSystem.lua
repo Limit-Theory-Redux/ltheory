@@ -143,6 +143,9 @@ function SpawnerSystem:reset()
     self.known = {}
     -- The hull design of each faction's ships of a kind: a seed, keyed "<faction leader id>:<kind>".
     self.designs = {}
+    -- Their hulls, made ahead of their first ship and held while the scene lasts (`prepareDesigns`),
+    -- by the same key.
+    self.designHulls = {}
 end
 
 ---The seed of the hull a faction builds a ship of a kind on: one of its few designs of the kind (drawn
@@ -166,6 +169,42 @@ function SpawnerSystem:designSeed(owner, kind, rng)
         self.designs[key] = designs
     end
     return designs[math.floor(rng:getUniform() * #designs) + 1]
+end
+
+---Makes the hulls of a faction's designs of a kind (`designSeed`) ahead of their first ships, as a
+---task over frames, and holds them while the scene lasts. Made when its first ship of a design is
+---built, a hull's generation, occlusion bake and collision shape stalled that frame for most of a
+---second, mid-fight; and with its last ship gone the hull went too, and the next of the design
+---made it again. Each design's hull is made as its ship's would be (the kind's armament recipe gives
+---its ship type and config, under the ship's own config), so the ship finds it made.
+---@param owner Entity
+---@param kind ShipKindDefinition
+---@param config table The hull config of a ship of the kind (`buildHull`'s)
+function SpawnerSystem:prepareDesigns(owner, kind, config)
+    local key = owner.id .. ":" .. kind.name
+    local seeds = self.designs[key]
+    if not seeds or self.designHulls[key] then return end
+    local held = {}
+    self.designHulls[key] = held
+    local recipe = kind.armed and ArmamentRecipes[kind.armament or "Fighter"]
+    local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+    FrameScheduler:spawn("ship designs", function()
+        for i, seed in ipairs(seeds) do
+            local shipType, hullConfig = Enums.ShipType.Fighter, config
+            local ok, made = pcall(function() return recipe and recipe(seed, config, 0) end)
+            if ok and made and made.ship then
+                shipType, hullConfig = made.ship.shipType, {}
+                for k, v in pairs(made.ship.config or {}) do hullConfig[k] = v end
+                for k, v in pairs(config) do hullConfig[k] = v end
+            end
+            local mesh = ShipGenerator:hull(seed, shipType, hullConfig)
+            held[i] = mesh
+            -- Its collision shape too, on a thread of its own
+            local job = mesh:collisionJob()
+            while not job:poll() do FrameScheduler:nextFrame() end
+            FrameScheduler:checkpoint()
+        end
+    end)
 end
 
 function SpawnerSystem:registerEvents()
@@ -511,6 +550,7 @@ function SpawnerSystem:buildHull(kind, spec, name)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
     config.generation = HullStyles.generationOf(style, kind.style or kind.name)
     local seed = spec.seed or self:designSeed(spec.owner, kind)
+    if spec.owner and not spec.seed then self:prepareDesigns(spec.owner, kind, config) end
     local team = spec.owner and FactionManager:teamOf(spec.owner) or FactionManager.INDEPENDENT_TEAM
     local handle, battery = self:constructHull(kind, config, seed, name, team)
     return handle, battery, seed, config
