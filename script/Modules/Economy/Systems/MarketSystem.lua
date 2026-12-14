@@ -198,6 +198,46 @@ function MarketSystem:listing(station)
 end
 
 ------------------------------------------------------------------------------
+-- The player's rates
+------------------------------------------------------------------------------
+
+--- Who runs a station's market: the polity holding its system (a station
+--- key is "system:index").
+---@param key string
+---@return string|nil
+function MarketSystem.factionOf(key)
+    local digits = key:match("^(%d+):")
+    local owner = digits and require("Modules.NPC.Polities"):ownerOf(math.floor(tonumber(digits) or 0))
+    return owner and owner.id or nil
+end
+
+--- What the player pays at a station's market: sales tax and broker fee
+--- (none at their own outpost, nor where they hold the majority stake),
+--- times the tariff its polity charges for the share the player has taken
+--- from it lately; and whether it trades with the player at all.
+---@param key string
+---@return {tax: number, fee: number, tariff: number, embargo: boolean, faction: string|nil}
+function MarketSystem.playerRates(key)
+    local cfg = Config.game.market
+    local free = PlayerStations.isOwnedKey(key)
+    if not free then
+        local ok, StationEquity = pcall(require, "Modules.Economy.Managers.StationEquity")
+        free = ok and StationEquity:isMajority(key) or false
+    end
+    if free then return { tax = 0, fee = 0, tariff = 1, embargo = false } end
+    local faction = MarketSystem.factionOf(key)
+    local ic = Config.game.influence
+    local tariff, embargo = 1, false
+    if faction then
+        local Polities = require("Modules.NPC.Polities")
+        tariff = math.min(ic.tariff.max, 1 + ic.tariff.perTaken * (Polities.taken[faction] or 0))
+        embargo = require("Modules.NPC.Reputation"):get(faction) < ic.embargoBelow
+    end
+    return { tax = cfg.salesTax * tariff, fee = cfg.brokerFee * tariff, tariff = tariff, embargo = embargo,
+        faction = faction }
+end
+
+------------------------------------------------------------------------------
 -- Settlement
 ------------------------------------------------------------------------------
 
@@ -244,7 +284,7 @@ local function settle(station, key, buy, sell, units, price)
     else
         -- A player's sell order holds its goods already (escrowUnits)
         sell.escrowUnits = math.max(0, (sell.escrowUnits or units) - units)
-        local tax = owned and 0 or math.floor(gross * cfg.salesTax)
+        local tax = math.floor(gross * MarketSystem.playerRates(key).tax)
         PlayerWallet:add(gross - tax, "Market sale")
         walletChange = walletChange + (gross - tax)
         if owned then PlayerStations:recordIncome(key, "sales", gross) end
@@ -316,6 +356,10 @@ function MarketSystem:submit(station, key, side, itemId, units, price, owner, re
     local def = Items:getDefinition(itemId)
     if not def then
         result.reason = "no such item"
+        return result
+    end
+    if owner == "player" and MarketSystem.playerRates(key).embargo then
+        result.reason = "embargo: this market will not trade with you"
         return result
     end
 
@@ -429,8 +473,8 @@ function MarketSystem:submit(station, key, side, itemId, units, price, owner, re
     if rest and incoming.units > 0 and price then
         if owner == "player" then
             local value = price * incoming.units
-            -- No broker at the player's own outpost
-            local fee = PlayerStations.isOwnedKey(key) and 0 or math.ceil(value * cfg.brokerFee)
+            -- No broker at the player's own outpost; a tariff where they are resented
+            local fee = math.ceil(value * MarketSystem.playerRates(key).fee)
             local needed = side == "buy" and value + fee or fee
             if not PlayerWallet:remove(needed, side == "buy"
                     and "Market order and broker fee" or "Broker fee") then
@@ -503,7 +547,7 @@ function MarketSystem:sellAtMarket(station, key, itemId, units)
     if taken <= 0 then return result end
     StationTradeSystem:deliver(station, itemId, taken)
     local gross = price * taken
-    local tax = math.floor(gross * cfg.salesTax)
+    local tax = math.floor(gross * MarketSystem.playerRates(key).tax)
     PlayerWallet:add(gross - tax, "Sold as scrap")
     result.scrapped = taken
     result.scrapCredits = gross - tax

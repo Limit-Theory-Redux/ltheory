@@ -1,7 +1,7 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
 local Items, PlayerWallet, PlayerCargo = S.Items, S.PlayerWallet, S.PlayerCargo
 local MarketSystem = S.MarketSystem
-local PlayerStations, PlayerFactories = S.PlayerStations, S.PlayerFactories
+local PlayerFactories = S.PlayerFactories
 local MarketEvents, PriceHistory, StolenGoods = S.MarketEvents, S.PriceHistory, S.StolenGoods
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
@@ -15,6 +15,7 @@ local buyNow, sellNow, placeOrder, move = S.buyNow, S.sellNow, S.placeOrder, S.m
 local marketFill, ownerName = S.marketFill, S.ownerName
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
+local Factions = require("Modules.NPC.Factions")
 
 local StationTabs = {}
 ------------------------------------------------------------------------------
@@ -248,8 +249,6 @@ function StationTabs.market(station, W, H)
     local key = stationKey()
     local store = key and PlayerFactories:hangar(key)
     local hold = PlayerCargo:get()
-    local cfg = Config.game.market
-    local owned = PlayerStations.isOwnedKey(key)
 
     -- Everything traded here (what the market here doesn't trade isn't listed)
     local rows, seen = {}, {}
@@ -663,8 +662,9 @@ function StationTabs.market(station, W, H)
     -- What it comes to
     local now, nowUnits = marketFill(station, st.side, item.id, st.qty)
     local orderValue = st.price * st.qty
-    local fee = owned and 0 or math.ceil(orderValue * cfg.brokerFee)
-    local tax = (buying or owned) and 0 or math.ceil(orderValue * cfg.salesTax)
+    local rates = MarketSystem.playerRates(key or "")
+    local fee = math.ceil(orderValue * rates.fee)
+    local tax = buying and 0 or math.ceil(orderValue * rates.tax)
     local total = buying and (orderValue + fee) or (orderValue - fee - tax)
     rule()
     local function line(name, value, color, size)
@@ -678,8 +678,14 @@ function StationTabs.market(station, W, H)
     end
     line("Market now", nowUnits > 0 and string.format("%s for %s", grouped(nowUnits), grouped(now)) or "no one",
         nowUnits > 0 and C.TEXT or C.DIM)
-    line(string.format("Order %s  ·  fee %.1f%%%s", grouped(orderValue), owned and 0 or cfg.brokerFee * 100,
-        buying and "" or string.format("  ·  tax %.1f%%", owned and 0 or cfg.salesTax * 100)), grouped(fee + tax), C.DIM)
+    line(string.format("Order %s  ·  fee %.1f%%%s", grouped(orderValue), rates.fee * 100,
+        buying and "" or string.format("  ·  tax %.1f%%", rates.tax * 100)), grouped(fee + tax), C.DIM)
+    if rates.embargo then
+        line("EMBARGO", (Factions.name(rates.faction or "")) .. " won't trade with you", C.RED)
+    elseif rates.tariff > 1.005 then
+        line(string.format("%s tariff", Factions.name(rates.faction or "")),
+            string.format("+%d%%", math.floor((rates.tariff - 1) * 100 + 0.5)), C.AMBER)
+    end
     line(buying and "Order total" or "Order nets", grouped(total) .. " cr", C.TEXT, 16)
 
     -- Do it

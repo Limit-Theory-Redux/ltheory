@@ -413,6 +413,14 @@ Config.game = {
         ledgerKeep = 0.8,             -- the ledger of recent gains keeps this each round
         claimRounds = 2,              -- rounds your share must lead before you can claim
         claim = { base = 30000, tariffHours = 1.5, standingPerShare = 0.25 },
+        -- A polity you take share from charges you more at its markets:
+        -- tax and fees times 1 + perTaken x the share taken lately (at most
+        -- `max`); `takenKeep` of it stays each round. Below `embargoBelow`
+        -- standing its markets will not trade with you (docking still does,
+        -- until hostile)
+        tariff = { perTaken = 2.0, max = 3.0 },
+        takenKeep = 0.9,
+        embargoBelow = -0.15,
     },
 
     -- The player's standing with each faction (Modules/NPC/Reputation.lua),

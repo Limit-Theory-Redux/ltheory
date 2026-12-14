@@ -65,6 +65,8 @@ local Polities = {
     ledger = {},
     ---@type fun(systemId: integer)|nil told when the player's share first leads a system
     onPlayerLead = nil,
+    ---@type table<string, number> share the player took from each polity lately (fading each round)
+    taken = {},
 }
 
 --- The guild's key in a system's shares.
@@ -110,7 +112,7 @@ function Polities:reset()
     self.guild, self.galaxy = nil, nil
     self.currentId, self.clock, self.rounds, self.cache, self.capitalDist = 1, 0, 0, {}, {}
     self.pending, self.homeLevel, self.seeds = nil, nil, nil
-    self.activeRound, self.ledger = {}, {}
+    self.activeRound, self.ledger, self.taken = {}, {}, {}
 end
 
 --- Jumps from `from` to every system.
@@ -199,6 +201,7 @@ function Polities:claimForPlayer(systemId, share)
     local h = self.hold[systemId]
     if not player or not h then return false end
     local prev = self.byId[h.owner]
+    if prev and not prev.isPlayer then self.taken[prev.id] = (self.taken[prev.id] or 0) + (h.shares[prev.id] or 0) end
     local want = share or cfg().flipTo
     local have = h.shares[PLAYER_POLITY_ID] or 0
     if have < want then self:influence(systemId, PLAYER_POLITY_ID, want - have) end
@@ -584,7 +587,14 @@ function Polities:gain(systemId, amount, why)
     local ic = Config.game.influence
     local function one(id, a)
         a = a * self:resist(id)
+        local h = self.hold[id]
+        local before = {}
+        for k, s in pairs(h.shares) do if self.byId[k] and k ~= PLAYER_POLITY_ID then before[k] = s end end
         local moved = self:influence(id, PLAYER_POLITY_ID, a)
+        for k, s in pairs(before) do
+            local lost = s - (h.shares[k] or 0)
+            if lost > 0 then self.taken[k] = (self.taken[k] or 0) + lost end
+        end
         self.activeRound[id] = self.rounds
         local l = self.ledger[id] or {}
         l[why] = (l[why] or 0) + moved
@@ -855,6 +865,11 @@ function Polities:tick(rng)
                 if math.abs(l[k]) < 1e-4 then l[k] = nil end
             end
         end
+    end
+
+    for k, v in pairs(self.taken) do
+        self.taken[k] = v * ic.takenKeep
+        if self.taken[k] < 1e-4 then self.taken[k] = nil end
     end
 
     -- Campaigns: a strike on one system across the border
