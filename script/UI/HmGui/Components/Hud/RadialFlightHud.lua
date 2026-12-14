@@ -414,8 +414,8 @@ function RadialFlightHud.render()
     local interdict = TravelDriveSystem.activeInterdiction()
     if interdict then
         local alertPulse = 0.72 + 0.28 * math.sin((Engine:getTime() or 0) * 8.0)
-        local bw = math.floor(310 * s)
-        local bh = math.floor(46 * s)
+        local bw = math.floor(230 * s)
+        local bh = math.floor(44 * s)
         local bx = math.floor(cx - bw * 0.5)
         local by = math.floor(cy - (arcR + 74) * s)
         Gui:beginStackContainer()
@@ -429,12 +429,11 @@ function RadialFlightHud.render()
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setSpacing(math.floor(2 * s))
-        local title = interdict.pulledOut and "PULLED OUT OF WARP" or "WARP INTERDICTED"
-        Gui:text(title, Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))),
+        Gui:text("Warp Interdicted", Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))),
             Color(1.0, 0.30, 0.26, 1.0))
-        Gui:text(string.format("Held by %s — climb out of well or engage", interdict.who or "hostile"),
-            Cache.Font(VALUE_FONT, math.max(10, math.floor(11 * s))),
-            Color(1.0, 0.82, 0.78, 0.95))
+        Gui:text(tostring(interdict.who or "Hostile"),
+            Cache.Font(VALUE_FONT, math.max(10, math.floor(12 * s))),
+            Color(1.0, 0.84, 0.80, 0.96))
         Gui:endContainer()
         Gui:endContainer()
     end
