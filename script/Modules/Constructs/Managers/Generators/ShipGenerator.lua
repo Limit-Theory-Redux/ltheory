@@ -1,10 +1,10 @@
 ---Makes ships: the hull from a hull generator (`HullGenerators`) by `config.generation.id`, or by the
 ---ship type's legacy generator when the config names none (a fighter's, a basic ship's, a capital's;
 ---a capital whose generation is `layered-capital` the layered hull's). Every path returns a ShipEntity
----with ShipData (the generated mesh, its mount sockets and generator record) and, when placement config
----is given, a rigid body (a convex decomposition of the mesh) placed and scaled accordingly. A hull is
----made once per design (generator, seed, params, hull size): ships of one design share the mesh, its
----collision shape (cached by mesh) and its sockets.
+---with ShipData (the generated mesh, its mount sockets and generator record), its slots (`SlotLayout`)
+---and, when placement config is given, a rigid body (a convex decomposition of the mesh) placed and
+---scaled accordingly. A hull is made once per design (generator, seed, params, hull size): ships of one
+---design share the mesh, its collision shape (cached by mesh) and its sockets.
 ---Design: doc/script/ship-generators.md
 
 local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
@@ -21,6 +21,8 @@ local Materials             = require("Shared.Registries.Materials")
 local HullMaterials         = require("Shared.Helpers.HullMaterials")
 local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
+local FittingComponents     = require("Modules.Fitting.Components")
+local SlotLayout            = require("Modules.Fitting.SlotLayout")
 
 -- The hulls made so far, by design, while a ship still uses one (weak: a mesh goes with its last
 -- ship), and what each mesh came with (its sockets and generator record).
@@ -67,7 +69,8 @@ end
 ---@return Mesh mesh, table result {sockets, generator}
 local function hullOf(seed, shipType, config)
     local id, params = generationOf(shipType, config)
-    local key = table.concat({ id, tostring(seed), tostring(config.hull), tostring(config.res), signature(config.generation) }, "|")
+    local key = table.concat({ id, tostring(seed), tostring(config.hull), tostring(config.res),
+        signature(config.generation) }, "|")
     local mesh = hullMeshes[key]
     if mesh then return mesh, hullResults[mesh] end
     local result = HullGenerators:generate(id, seed, params)
@@ -187,6 +190,8 @@ local function build(seed, shipType, config, stats)
         end
     end
     applyGeneratedShipData(entity, shipType, config, generated, mesh)
+    -- Its slots, from its hull's sockets and nozzles, at its size.
+    entity:add(FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, true)))
     applyFlightProfile(entity, config.flightProfile)
     return entity
 end

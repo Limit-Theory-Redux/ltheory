@@ -32,6 +32,7 @@
 1. [Spawning](spawning.md)
 1. [Weapons and engine plumes](weapons.md)
 1. [Drones](drones.md)
+1. [Ship modules and slots](fitting.md)
 1. [Asteroids](asteroids.md)
 1. [Asteroid debris](asteroid-debris.md)
 1. [HmGui](../../script/UI/HmGui/README.md)
