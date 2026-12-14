@@ -1,0 +1,196 @@
+local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local StationEquity = require("Modules.Economy.Managers.StationEquity")
+local Polities = require("Modules.NPC.Polities")
+local PlayerWallet = S.PlayerWallet
+local StationFrame = S.StationFrame
+local C, F = StationFrame.C, StationFrame.F
+local px, txt, cell, rule = StationFrame.px, StationFrame.txt, StationFrame.cell, StationFrame.rule
+local button, clip = StationFrame.button, StationFrame.clip
+local RIGHT = AlignHorizontal.Right
+local game, stationKey, notify = S.game, S.stationKey, S.notify
+
+------------------------------------------------------------------------------
+-- EQUITY: shares in this station on the left (buy, sell, fund its growth);
+-- every stake the player holds on the right, to buy more of or sell from
+-- anywhere (Modules/Economy/Managers/StationEquity.lua).
+
+---@param width number
+---@param height number
+---@param frac number
+---@param color Color
+local function stakeBar(width, height, frac, color)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(width), px(height))
+    Gui:setBackgroundColor(C.TILE)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(math.max(0, math.floor(width * frac + 0.5))), px(height))
+    Gui:setBackgroundColor(color)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+    -- The majority line
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(2), px(height + 6))
+    Gui:setBackgroundColor(C.AMBER)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:endContainer()
+    Gui:endContainer()
+end
+
+---@param g Meridian
+---@param key string
+---@param label string
+---@param n integer
+local function buy(g, key, label, n)
+    local ok, why = StationEquity:buy(g, key, label, n)
+    if ok then S.Sfx.play("trade_buy", 0.75) end
+    notify(ok and string.format("Bought %d share%s of %s.", n, n == 1 and "" or "s", label)
+        or ("Cannot buy: " .. (why or "no")), ok)
+end
+
+---@param _station Entity
+---@param W number
+---@param H number
+return function(_station, W, H)
+    local g = game()
+    local dock = g.docked
+    local key = stationKey()
+    if not key then return end
+    local label = dock and dock.label or "Station"
+    local leftW = math.floor((W - 24) * 0.5)
+    local rightW = W - leftW - 24
+    local held = StationEquity:sharesIn(key)
+    local value = StationEquity:value(g, key)
+    local left, why = StationEquity:canBuy(g, key)
+    local c = Config.game.equity
+    local gains = Config.game.influence.gains
+
+    -- This station
+    StationFrame.panel(leftW, H, { pad = 24, padY = 22, spacing = 14 })
+    txt("SHARES IN " .. label:upper(), F.HEAD, 16, C.AMBER)
+    local owner = Polities:ownerOf(g.currentSystemId)
+    StationFrame.para(leftW - 48, string.format("100 shares, held by %s but for yours. A majority (51) "
+        .. "flies your colours: no market fees here, it pays your faction's tariffs, and it weighs heavily "
+        .. "in the system's contest.", owner and owner.name or "its owner"), 13, C.SUB)
+    rule()
+    local function pair(l, v, color)
+        Gui:beginStackContainer()
+        Gui:setFixedWidth(px(leftW - 48))
+        txt(l, F.BODY_SEMI, 12, C.DIM)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        txt(v, F.BODY_SEMI, 14, color or C.TEXT)
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:endContainer()
+    end
+    pair("STATION WORTH", value and StationFrame.credits(math.floor(value)) or "unknown")
+    local price = StationEquity:price(g, key)
+    pair("NEXT SHARE", price and StationFrame.credits(math.ceil(price)) or "-", C.AMBER)
+    pair("YOUR STAKE", string.format("%.1f of 100%s", held, StationEquity:isMajority(key) and "  ·  MAJORITY" or ""),
+        StationEquity:isMajority(key) and C.AMBER or C.TEXT)
+    stakeBar(leftW - 48, 10, held / 100, StationEquity:isMajority(key) and C.AMBER or C.GREEN)
+    if value then
+        pair("DIVIDENDS", string.format("%s an hour", StationFrame.credits(math.floor(value * c.yieldPerHour * held / 100))),
+            C.GREEN)
+    end
+    pair("INFLUENCE", string.format("+%.2f%% share a round here", (gains.equityPer10 * held / 10
+        + (StationEquity:isMajority(key) and gains.majority or 0)) * Polities:resist(g.currentSystemId) * 100), C.GREEN)
+    rule()
+
+    -- Buy and sell
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(px(10))
+    local bw = math.floor((leftW - 48 - 20) / 3)
+    -- As many as are left to buy, each count once
+    local shown = {}
+    for _, want in ipairs({ 1, 5, 10 }) do
+        local n = math.max(1, math.min(want, left))
+        if not shown[n] then
+            shown[n] = true
+            local cost = StationEquity:cost(g, key, n)
+            local can = left > 0 and cost ~= nil and PlayerWallet:has(cost)
+            if button(string.format("BUY %d  ·  %s", n, cost and StationFrame.credits(cost) or "-"),
+                    { width = bw, height = 40, size = 12, kind = n == 1 and "primary" or nil, enabled = can }) then
+                buy(g, key, label, n)
+            end
+        end
+    end
+    Gui:endContainer()
+    if left <= 0 and why then txt(why, F.BODY, 12, C.DIM) end
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(px(10))
+    for _, n in ipairs({ 1, 5 }) do
+        if button(string.format("SELL %d  ·  %s", n, StationFrame.credits(StationEquity:proceeds(g, key, math.min(n, held)))),
+                { width = bw, height = 36, size = 12, kind = "outline", enabled = held >= 1 }) then
+            local got = StationEquity:sell(g, key, n)
+            notify(string.format("Sold shares of %s: +%s.", label, PlayerWallet.format(got)), true)
+        end
+    end
+    if button("SELL ALL", { width = bw, height = 36, size = 12, kind = "outline", enabled = held > 0 }) then
+        local got = StationEquity:sell(g, key, held)
+        notify(string.format("Sold your stake in %s: +%s.", label, PlayerWallet.format(got)), true)
+    end
+    Gui:endContainer()
+    rule()
+
+    -- Fund its growth
+    txt("FUND AN EXPANSION", F.HEAD, 14, C.AMBER)
+    local q, qwhy = StationEquity:investQuote(g, key)
+    if q then
+        StationFrame.para(leftW - 48, string.format("Pay the labour of a %s: new shares are minted for you "
+            .. "(+%.1f), and the station grows once its materials come in (it will ask for them).",
+            q.plan.name, q.shares), 13, C.SUB)
+        if button(string.format("INVEST  ·  %s", StationFrame.credits(q.cost)), { width = leftW - 48, height = 42,
+                size = 13, enabled = PlayerWallet:has(q.cost) }) then
+            local ok, err = StationEquity:invest(g, key, label)
+            notify(ok and string.format("Investment made: %s at %s.", q.plan.name, label)
+                or ("Cannot invest: " .. (err or "no")), ok)
+        end
+    else
+        txt(qwhy or "Not now.", F.BODY, 12, C.DIM)
+    end
+    StationFrame.endPanel()
+
+    -- Every stake
+    StationFrame.panel(rightW, H)
+    local list = StationEquity:list()
+    local worth = 0
+    for _, e in ipairs(list) do worth = worth + (e.stake.value or 0) * e.stake.shares / 100 end
+    StationFrame.titleBar("YOUR HOLDINGS", string.format("%d station%s  ·  %s", #list, #list == 1 and "" or "s",
+        StationFrame.credits(math.floor(worth))))
+    local nameW = rightW - 40 - 90 - 120 - 190 - 36
+    StationFrame.columns({ { nameW, "STATION" }, { 90, "SHARES", RIGHT }, { 120, "DIVIDENDS", RIGHT }, { 190, "", RIGHT } })
+    local rowH = 56
+    local first, last = StationFrame.list("equity", #list, math.max(1, math.floor((H - 62 - 36 - 20) / rowH)), rowH)
+    if #list == 0 then
+        Gui:beginStackContainer()
+        Gui:setPadding(px(20), px(14))
+        StationFrame.para(rightW - 40, "No stakes yet. Buy into the stations you trade with: they pay "
+            .. "dividends and pull their systems your way.", 14, C.DIM)
+        Gui:endContainer()
+    end
+    for i = first, last do
+        local e = list[i]
+        local s = e.stake
+        StationFrame.row(rowH)
+        local system = g.galaxy and g.galaxy.systems[s.systemId]
+        StationFrame.twoLine(nameW, clip(s.label, 34), (system and system.name or "?")
+            .. (e.key == key and "  ·  here" or ""), StationEquity:isMajority(e.key) and C.AMBER or C.TEXT, F.HEAD_SEMI)
+        cell(90, string.format("%.1f", s.shares), F.MONO, 14, StationEquity:isMajority(e.key) and C.AMBER or C.TEXT, RIGHT)
+        cell(120, StationFrame.credits(math.floor(s.earned)), F.MONO, 13, C.GREEN, RIGHT)
+        Gui:beginHorizontalContainer()
+        Gui:setFixedWidth(px(190))
+        Gui:setSpacing(px(8))
+        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        if button("+1", { width = 56, height = 30, size = 11, enabled = (StationEquity:canBuy(g, e.key)) > 0 }) then
+            buy(g, e.key, s.label, 1)
+        end
+        if button("SELL ALL", { width = 110, height = 30, size = 11, kind = "outline" }) then
+            local got = StationEquity:sell(g, e.key, s.shares)
+            notify(string.format("Sold your stake in %s: +%s.", s.label, PlayerWallet.format(got)), true)
+        end
+        Gui:endContainer()
+        StationFrame.endRow()
+    end
+    StationFrame.endList()
+    StationFrame.more(#list, last)
+    StationFrame.endPanel()
+end

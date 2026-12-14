@@ -220,12 +220,12 @@ end
 function MarketSystem.playerRates(key)
     local cfg = Config.game.market
     local free = PlayerStations.isOwnedKey(key)
-    if not free then
-        local ok, StationEquity = pcall(require, "Modules.Economy.Managers.StationEquity")
-        free = ok and StationEquity:isMajority(key) or false
-    end
+    -- A majority's perks hold while the system's owner is not hostile
+    local holder = MarketSystem.factionOf(key)
+    free = free or (require("Modules.Economy.Managers.StationEquity"):isMajority(key)
+        and not (holder and require("Modules.NPC.Reputation"):isHostile(holder)))
     if free then return { tax = 0, fee = 0, tariff = 1, embargo = false } end
-    local faction = MarketSystem.factionOf(key)
+    local faction = holder
     local ic = Config.game.influence
     local tariff, embargo = 1, false
     if faction then

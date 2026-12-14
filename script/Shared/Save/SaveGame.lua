@@ -273,6 +273,7 @@ function SaveGame.capture(game)
         playerFaction = require("Modules.NPC.PlayerFaction"):snapshot(),
         playerArmy = require("Modules.NPC.PlayerArmy"):snapshot(),
         relief = require("Modules.Economy.Managers.Relief"):snapshot(),
+        equity = require("Modules.Economy.Managers.StationEquity"):snapshot(),
     }
 end
 
@@ -376,6 +377,7 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.NPC.PlayerFaction"):restore(state.playerFaction)
     require("Modules.NPC.PlayerArmy"):restore(state.playerArmy)
     require("Modules.Economy.Managers.Relief"):restore(state.relief)
+    require("Modules.Economy.Managers.StationEquity"):restore(state.equity)
 end
 
 ------------------------------------------------------------------------------

@@ -294,6 +294,20 @@ local function startProject(self, stations, rng)
     StationTradeSystem:invalidate(best)
 end
 
+--- An expansion the player paid for (StationEquity:invest) at a live
+--- station: built like any other, once its materials come in.
+---@param station StationEntity
+---@param name string
+---@param needs table<integer, integer>
+---@param room number of the station's base people
+function Demand:fund(station, name, needs, room)
+    local total = 0
+    for _, units in pairs(needs) do total = total + units end
+    self.projects[#self.projects + 1] = { name = name, station = station, needs = needs, total = total,
+                                          room = self:site(station).base * room }
+    require("Modules.Economy.Systems.StationTradeSystem"):invalidate(station)
+end
+
 --- A station's people for `hours`: they use their basket, then come or go.
 ---@param self Demand
 ---@param station StationEntity

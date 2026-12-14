@@ -90,6 +90,7 @@ function PlayerFaction:systemTariffPerMin(systemId)
     if not self:ownsSystem(systemId) then return 0 end
     local ctrl = Polities:shareOf(systemId, self.POLITY_ID)
     local outposts = #PlayerStations:inSystem(systemId)
+        + require("Modules.Economy.Managers.StationEquity"):majoritiesIn(systemId)
     return math.floor(1200 * math.max(0.25, ctrl) + 400 * outposts + 0.5)
 end
 

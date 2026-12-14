@@ -929,6 +929,16 @@ local function build(sys, ledgers, dt)
     best.project = { name = plan.name, needs = needs, room = peopleOf(best).base * plan.room }
 end
 
+--- An expansion the player paid for (StationEquity:invest) at a station
+--- off-screen.
+---@param ledger GalaxyLedger
+---@param name string
+---@param needs table<integer, number>
+---@param room number of the station's base people
+function GalaxyEconomy:fund(ledger, name, needs, room)
+    ledger.project = { name = name, needs = needs, room = peopleOf(ledger).base * room }
+end
+
 ---@class GalaxyHaulPlan
 ---@field own GalaxyLedger[] its lawful stations
 ---@field npcs table<string, integer> its level's ships by role

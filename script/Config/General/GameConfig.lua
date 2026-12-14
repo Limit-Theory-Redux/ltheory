@@ -440,6 +440,27 @@ Config.game = {
     -- it all, and what they met is theirs. A met appeal leaves the system
     -- `grateful` for `gratitude` seconds: your share there does not fade
     -- and your contracts there count `gratefulContracts` times.
+    -- Station equity (Modules/Economy/Managers/StationEquity.lua): a
+    -- station's worth is what it keeps and holds at base prices, times
+    -- `valueMult`, over 100 shares; each share held adds `premium` to the
+    -- next one's price; selling back loses `sellCut`. A realm sells at most
+    -- `capitalMax` shares of a station in its capital; past `takenFrom`
+    -- shares, each share bought counts `takenWeight` / 100 as share taken
+    -- from the owner. Dividends: `yieldPerHour` of the worth, paid every
+    -- `dividendEvery` seconds. Investing pays `investLabour` times the
+    -- materials of an expansion (Config.game.demand.construction).
+    equity = {
+        valueMult = 0.08,
+        premium = 0.01,
+        sellCut = 0.1,
+        capitalMax = 49,
+        takenFrom = 25,
+        takenWeight = 0.5,
+        yieldPerHour = 0.02,
+        dividendEvery = 600,
+        investLabour = 0.6,
+    },
+
     relief = {
         scan = 120,
         maxAppeals = 6,

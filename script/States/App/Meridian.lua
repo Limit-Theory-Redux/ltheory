@@ -1302,6 +1302,7 @@ function Meridian:onStateSim(data)
         require("Modules.NPC.PlayerFaction"):update(self, dt)
         require("Modules.NPC.PlayerArmy"):update(self, dt)
         require("Modules.Economy.Managers.Relief"):update(self, dt)
+        require("Modules.Economy.Managers.StationEquity"):update(self, dt)
     end
     self:updateMining(dt)
     self:updateSalvage(dt)
