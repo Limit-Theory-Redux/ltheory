@@ -91,7 +91,8 @@ local Ruleset = {
                 type = Enums.Gen.Rule.Weighted,
                 values = {
                     { value = Enums.Gen.AsteroidRingTypes.None,  weight = 0.65 },
-                    { value = Enums.Gen.AsteroidRingTypes.Rocky, weight = 0.35 },  -- (the composition below only has rocky rings)
+                    -- (the composition below only has rocky rings)
+                    { value = Enums.Gen.AsteroidRingTypes.Rocky, weight = 0.35 },
                 }
             },
             density = { type = Enums.Gen.Rule.Fixed, value = 0.5 },

@@ -336,7 +336,10 @@ local Ruleset = {
             type = Enums.Gen.Rule.Range,
             min = 0,
             max = 3,
-            condition = { type = Enums.Gen.Condition.PlanetCount, ranges = { { min = 0, max = 4 }, { min = 5, max = 8 }, { min = 9, max = 12 } } }
+            condition = {
+                type = Enums.Gen.Condition.PlanetCount,
+                ranges = { { min = 0, max = 4 }, { min = 5, max = 8 }, { min = 9, max = 12 } },
+            }
         },
         aspects = {
             -- By its planet: giants hold icy, volcanic (their tides heat them) and hazy moons; small

@@ -48,19 +48,23 @@ function AsteroidFieldGenerator.belt(scaleConfig, rng, cfg, context)
         return nil
     end
 
-    local beltOrbitRadius = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.orbitRadius, context, "asteroidBelts.aspects.orbitRadius")
+    local beltOrbitRadius = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.orbitRadius, context,
+        "asteroidBelts.aspects.orbitRadius")
     if not beltOrbitRadius or beltOrbitRadius < 0.1 then
         beltOrbitRadius = 2.0 + bRNG:getUniform() * 8.0  -- 2-10 AU fallback
     end
     context:set("beltOrbit", beltOrbitRadius)
 
-    local inclination = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.inclination, context, "asteroidBelts.aspects.inclination") or 0
+    local inclination = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.inclination, context,
+        "asteroidBelts.aspects.inclination") or 0
     context:set("beltInclination", inclination)
 
-    local density = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.density, context, "asteroidBelts.aspects.density") or 0.5
+    local density = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.density, context,
+        "asteroidBelts.aspects.density") or 0.5
     context:set("beltDensity", density)
 
-    local widthAU = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.width, context, "asteroidBelts.aspects.width") or 1.0
+    local widthAU = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.width, context,
+        "asteroidBelts.aspects.width") or 1.0
     context:set("beltWidth", widthAU)
 
     local parentPos = context:get("parentPosition") or Position(0, 0, 0)
@@ -110,7 +114,8 @@ function AsteroidFieldGenerator.ring(scaleConfig, rng, cfg, context, ringType)
     local orbitRadius = context:get("orbitRadius") or 1.0
     context:set("ringOrbit", orbitRadius)
 
-    local density = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.density, context, "asteroidRings.aspects.density") or 0.5
+    local density = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.density, context,
+        "asteroidRings.aspects.density") or 0.5
     context:set("ringDensity", density)
 
     -- The `composition` rule's list of { id, weight } for its type
@@ -119,7 +124,8 @@ function AsteroidFieldGenerator.ring(scaleConfig, rng, cfg, context, ringType)
         "asteroidRings.aspects.composition")
     context:set("ringComposition", composition)
 
-    local widthAU = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.width, context, "asteroidRings.aspects.width") or 0.1
+    local widthAU = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.width, context,
+        "asteroidRings.aspects.width") or 0.1
     context:set("ringWidth", widthAU)
 
     local parentIncl = context:get("inclination") or 0

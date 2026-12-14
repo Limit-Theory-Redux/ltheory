@@ -37,8 +37,29 @@ return {
 
 ---@class Condition
 ---@field type GenCondition
----@field ranges? { min: number, max: number, minSize?: number, maxSize?: number, minTemp?: number, maxTemp?: number, minGravity?: number, maxGravity?: number, minWidth?: number, maxWidth?: number, minDensity?: number, maxDensity?: number, minDistance?: number, maxDistance?: number, minLuminosity?: number, maxLuminosity?: number, weights?: table<integer, number>, itemWeights?: table<integer, table<string, number>>, value?: any }[]
+---@field ranges? ConditionRange[]
 ---@field types? table<integer, { min?: number, max?: number, chance?: number, weights?: table<integer, number> }>
+
+---@class ConditionRange
+---@field min number
+---@field max number
+---@field minSize? number
+---@field maxSize? number
+---@field minTemp? number
+---@field maxTemp? number
+---@field minGravity? number
+---@field maxGravity? number
+---@field minWidth? number
+---@field maxWidth? number
+---@field minDensity? number
+---@field maxDensity? number
+---@field minDistance? number
+---@field maxDistance? number
+---@field minLuminosity? number
+---@field maxLuminosity? number
+---@field weights? table<integer, number>
+---@field itemWeights? table<integer, table<string, number>>
+---@field value? any
 
 ---@class Ruleset
 ---@field name string
@@ -69,8 +90,21 @@ return {
 
 ---@class PlanetRules
 ---@field count Rule
----@field aspects { orbitRadius: Rule, size: Rule, type: Rule, atmosphere: Rule, asteroidRing: Rule, temperature: Rule, gravity: Rule, rotationPeriod: Rule, eccentricity: Rule, magneticField: Rule, inclination: Rule }
+---@field aspects PlanetAspects
 ---@field bodies? table<string, table> each type's body and look rules (default `Shared/PlanetBodies`)
+
+---@class PlanetAspects
+---@field orbitRadius Rule
+---@field size Rule
+---@field type Rule
+---@field atmosphere Rule
+---@field asteroidRing Rule
+---@field temperature Rule
+---@field gravity Rule
+---@field rotationPeriod Rule
+---@field eccentricity Rule
+---@field magneticField Rule
+---@field inclination Rule
 
 ---@class MoonRules
 ---@field count Rule
@@ -79,8 +113,8 @@ return {
 
 ---@class RingRules
 ---@field count Rule
----@field aspects { composition: Rule, thickness: Rule }
+---@field aspects { type: Rule, composition: Rule, density?: Rule, width?: Rule, profile?: Rule }
 
 ---@class AsteroidBeltRules
 ---@field count Rule
----@field aspects { density: Rule, composition: Rule, width: Rule }
+---@field aspects { orbitRadius: Rule, type?: Rule, density: Rule, composition: Rule, width: Rule, profile?: Rule }

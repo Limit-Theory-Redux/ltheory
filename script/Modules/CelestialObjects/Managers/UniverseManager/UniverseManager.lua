@@ -14,7 +14,6 @@ local AsteroidFieldGenerator = require("Modules.CelestialObjects.Managers.Univer
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
 local StarLook = require("Modules.CelestialObjects.StarLook")
-local Items = require("Shared.Registries.Items")
 
 ---@class UniverseManager
 ---@field profiler QuickProfiler
@@ -609,7 +608,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     end
 
     local moonCount = RuleEvaluator.evaluate(pRNG, cfg.moons.count, context) or 0
-    for i = 1, moonCount do
+    for _ = 1, moonCount do
         local moonContext = GenerationContext()
         moonContext:set("parentPosition", planetAbsPos)
         moonContext:set("planetType", planetType)
@@ -647,8 +646,6 @@ function UniverseManager:_generateMoon(rng, cfg, context)
         return nil
     end
 
-    local planetType = context:get("planetType")
-    local planetSize = context:get("planetSize")
     local planetGravity = context:get("gravity")
     local planetRotation = context:get("rotationPeriod")
     local parentPos = context:get("parentPosition")
