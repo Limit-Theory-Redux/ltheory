@@ -10,7 +10,9 @@ with two modes:
 - **Active**: the aimed scan reads T3 and then T4 from its echo (it takes the
   scan time per tier, heats the ship up and the target hears it); the
   all-round pulse finds whatever echoes back strongly enough, for a while, and
-  every ship and station in earshot hears where you are.
+  every ship and station in earshot hears where you are. A bigger object
+  echoes more, by (size / 20 m)², so a scan reads a 150 m ship from 7.5 times
+  as far as a 20 m one, and an 8 m fighter only from 0.4 times as far.
 
 Every object comes down to three facts: what it gives off (EM from its power
 draw, and heat), what it reflects (light, and a share of a scan or pulse) and
@@ -236,11 +238,13 @@ key or setup.
 The constants (`SensorModel.constants`), object kinds and hull presets are at
 the top of `SensorModel.lua`. They are tuned so a frigate against a 20 m ship
 drawing 50 MW, in open space, hears it at 50 km (T1), classes it at 10 km (T2),
-sees who it is at 2 km (T3) and reads it with a scan at 200 m (T4); the other
-values are placeholders.
+sees who it is at 2 km (T3) and reads it with a scan at 2 km (T3) and 200 m
+(T4); a scan's distances grow in step with the target's size. The other values
+are placeholders.
 
-`SensorModelTest` checks the model against those distances and against
-reference readings of a fixed scene for every hull and surrounding:
+`SensorModelTest` checks the model against those distances (and a scan's for
+other sizes) and against reference readings of a fixed scene for every hull
+and surrounding:
 
 ```sh
 cargo run -p ltr -- SensorModelTest

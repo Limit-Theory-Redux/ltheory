@@ -5,8 +5,9 @@
 -- classed (T2) once it fills one resolution cell, and identified by sight (T3)
 -- once it fills five cells and its reflected light alone beats the noise.
 -- Active sensing shouts: the aimed scan reads T3 and then T4 from its echo,
--- and the all-round pulse finds whatever echoes back strongly enough. Both are
--- heard by everyone in range.
+-- and the all-round pulse finds whatever echoes back strongly enough; a bigger
+-- object echoes more, so both reach it from farther away. Both are heard by
+-- everyone in range.
 --
 -- An object comes down to three facts: what it gives off (EM from its power
 -- draw, and heat), what it reflects (light, and a share of a scan or a pulse)
@@ -30,7 +31,7 @@ local DEG = math.pi / 180
 local M = {
     noise = 0.2,            -- the noise floor: a signal is heard once it beats this (SNR 1)
     reference = 1e4,        -- strengths are given at this distance (10 km)
-    sizeReference = 20,     -- light, pulse echoes and background are reckoned per 20 m
+    sizeReference = 20,     -- light, echoes and background are reckoned per 20 m
     emPerMw = 0.1,          -- EM given off = 0.1 x power draw
     heatPerMw = 0.05,       -- heat given off = 0.05 x power draw x (1 + 3 x how hot it runs)
     hotHeat = 3,
@@ -87,7 +88,9 @@ SensorModel.hullNames = { fighter = "Fighter", frigate = "Frigate", capital = "C
 
 --- What surrounds the sensor: open space, or something that smears signals.
 SensorModel.surroundingsOrder = { "open", "nebula", "debris", "radiation" }
-SensorModel.surroundingsNames = { open = "Open space", nebula = "Nebula", debris = "Debris field", radiation = "Radiation belt" }
+SensorModel.surroundingsNames = {
+    open = "Open space", nebula = "Nebula", debris = "Debris field", radiation = "Radiation belt",
+}
 
 --- Resolution rules. "background": resolution decides how much background
 --- shares the target's cell (a coarse sensor loses small ships in clutter
@@ -345,6 +348,7 @@ end
 ---@field emissions SensorEmissions
 ---@field surroundings SensorSurroundings
 ---@field distance number metres (at least 1)
+---@field radius number the object's, metres
 ---@field cell number metres across one resolution cell at that distance
 ---@field cells number how many cells the object fills
 ---@field near number (10 km / distance)^2
@@ -393,6 +397,7 @@ function SensorModel.passive(state, o, dials, open)
         emissions = g,
         surroundings = e,
         distance = d,
+        radius = o.radius,
         cell = cell,
         cells = cells,
         near = near,
@@ -416,7 +421,9 @@ end
 
 --- The aimed scan: a beam with the sensor's own angular width. All of it lands
 --- while the target fills the beam, so the echo falls with distance squared;
---- before that, with distance to the fourth. A scan is radar, so whatever
+--- before that, with distance to the fourth. A bigger target echoes more, by
+--- (size / 20 m)^2 as a pulse's does: while it fills the beam, a scan reads it
+--- from as much farther away as it is bigger. A scan is radar, so whatever
 --- blocks EM blocks it too.
 ---@param state SensorState
 ---@param p SensorPassive the target's passive reading
@@ -425,8 +432,8 @@ end
 function SensorModel.scanEcho(state, p, dials)
     dials = dials or state.dials
     local fit = math.min(1, p.cells) ^ 2
-    local echo = M.scanFactor * dials.power * p.emissions.reflects * dials.sensitivity * fit
-        * (M.reference / p.distance) ^ 2 * p.surroundings.em
+    local echo = M.scanFactor * dials.power * p.emissions.reflects * (p.radius / M.sizeReference) ^ 2
+        * dials.sensitivity * fit * (M.reference / p.distance) ^ 2 * p.surroundings.em
     local snr = echo / p.noise
     local level = 0
     if snr >= M.scanT4Snr then level = 4 elseif snr >= M.scanT3Snr then level = 3 end
