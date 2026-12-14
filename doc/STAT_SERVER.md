@@ -13,7 +13,7 @@ built with the feature, the dashboard starts **automatically** on port
 `8777`:
 
 ```bash
-cargo run -p ltr --features stats-server
+cargo run -p meridian --features stats-server
 ```
 
 The build scripts do the same with an optimized (`release-fast`) build:
@@ -22,49 +22,24 @@ The build scripts do the same with an optimized (`release-fast`) build:
 Use `--stats-server <port>` to serve on a different port instead:
 
 ```bash
-cargo run -p ltr --features stats-server -- --stats-server 9000
+cargo run -p meridian --features stats-server -- --stats-server 9000
 ```
 
 There is no way to build with the feature and have the server stay off
 for a given run — the feature gate is the on/off switch; the flag only
 picks the port. `EngineSettings::stats_port` (cfg-gated on `stats-server`)
-carries the port from the `ltr` CLI into `EngineSettings`, which the
-launcher builds once and passes to `Engine_Entry`; `Engine::new` reads
-it at startup and spawns the server on it (see
-`engine/lib/phx/src/engine/engine.rs`). The
-server is `start_stats_server(port)` in
-`engine/lib/phx/src/render/thread/stats_server.rs` — it returns the
-shared snapshot sink (`Arc<Mutex<StatsSnapshot>>`) that the render
-thread publishes into each frame end.
+carries the port from the `meridian` CLI (`engine/bin/meridian/src/main.rs`)
+into `EngineSettings`; `Engine::new` reads it at startup and spawns the
+server on it (see `engine/lib/phx/src/engine/engine.rs`). The server is
+`start_stats_server(port)` in `engine/lib/phx/src/render/thread/stats_server.rs`
+— it returns the shared snapshot sink (`Arc<Mutex<StatsSnapshot>>`) that
+the render thread publishes into each frame end.
 
 **Building without the feature** (release builds):
 
 ```bash
-cargo build -p ltr --release
+cargo build -p meridian --release
 ```
-
-### Immediate mode
-
-The renderer has two compile-time backends, selected by the `immediate`
-cargo feature: the default **threaded** backend (a dedicated render
-thread fed over a command channel) and the **immediate** backend (the
-same executor driven inline on the main thread, no channel/thread).
-`stats-server` works identically with either — combine both features to
-get the dashboard under immediate mode:
-
-```bash
-cargo run -p ltr --features immediate,stats-server -- --stats-server 8777
-```
-
-Every per-command counter under `render.*` (commands, draws, category
-breakdown, texture/shader/uniform cache stats, etc.) is collected inside
-the shared `cmd_*` methods in `command_executor_gl.rs`, so both backends
-report identical, real values regardless of which one is running. Only
-the channel/thread-pacing fields are backend-specific and legitimately
-stay `0` under immediate mode, since there's no second thread or command
-queue to measure: `main_thread_wait_us`, `send_blocked_us`,
-`send_block_count`, `channel_high_water`, `frames_in_flight`,
-`render.recv_wait_us`, `render.recv_wait_count`.
 
 ## Endpoints
 
@@ -89,38 +64,99 @@ disabling mid-scope could panic the stack unwinder.
 
 All times are microseconds (`*_us`). "Last frame" means the frame the
 render thread most recently finished executing. The JSON nests the
-render-thread counters under a `"render"` object (the executor's
-`RenderStats` verbatim); main-thread producer fields and
-`server_time_us` sit at the top level. The bundled dashboard merges
-the two back into a flat view after fetching. Keys:
+render-thread counters under a `"render"` object (the wgpu executor's
+`RenderStats`, filled in `command_executor_wgpu/frame.rs`); main-thread
+producer fields and `server_time_us` sit at the top level. The bundled
+dashboard merges the two back into a flat view after fetching. Keys:
 
 | Key | Meaning |
 |-----|---------|
-| `render.last_frame_time_us` | Render-thread recv + execute time for the last frame. **Excludes** the blocking buffer swap - that's `present_wait_us`, reported separately; the true frame period is the sum of the two |
-| `render.present_wait_us` | Time blocked in the GL buffer swap (vsync/vblank wait) |
+| `render.last_frame_time_us` | Render-thread recv + execute time for the last frame. **Excludes** the blocking present - that's `present_wait_us`, reported separately; the true frame period is the sum of the two |
+| `render.present_wait_us` | Time blocked presenting the frame (vsync/vblank wait) |
 | `render.recv_wait_us` / `render.recv_wait_count` | Producer starvation: render thread blocked waiting for commands |
-| `main_thread_wait_us` | Time the producer blocked in `end_frame_triple_buffered` (fence throttling) |
+| `main_thread_wait_us` | Time the producer blocked at the frame end (frames-in-flight throttling) |
 | `send_blocked_us` / `send_block_count` | Producer blocked pushing commands onto the channel |
 | `channel_high_water` | Peak command-queue depth this frame (buffering health) |
-| `frames_in_flight` | Current triple-buffer slot occupancy (0–3) |
+| `frames_in_flight` | Current frames-in-flight occupancy (0–3) |
 | `process_memory_bytes` / `process_virtual_bytes` | The whole process's resident memory (the working set on Windows, as Task Manager shows it) and its virtual size, read when `/stats.json` is requested (0 where the platform can't say). The dashboard graphs the resident size over the last 30 minutes and shows its growth per minute, to spot a leak outside the Lua heap |
 | `render.commands_processed` / `render.draw_calls_cumulative` / `render.state_changes_cumulative` | Cumulative totals since launch |
 | `render.commands` / `render.draw_calls` / `render.state_changes` | Per-frame values |
-| `render.draw_mesh_calls` | DrawMeshByResource calls (mesh entities) |
-| `render.draw_immediate_calls` | `DrawImm` calls (batched UI/overlay/debug vertices) and fullscreen quads |
-| `render.draw_instanced_calls` | DrawInstancedWithData calls (asteroid groups) |
-| `render.immediate_vertices` | Vertices submitted via `DrawImm` |
-| `render.instanced_data_items` | Per-instance matrix/scale entries submitted |
-| `render.texture_bind_calls` / `render.texture_binds_skipped` | Texture binds vs deduped (same texture already bound) |
-| `render.texture_cache_invalidations` | Cached texture evicted (by shader bind/unbind) |
-| `render.texture_binds_skipped_cumulative` | Cumulative deduped texture binds |
-| `render.uniform_cache_hits` / `render.uniform_cache_misses` | Uniform-location cache: hits avoid driver round-trips |
-| `render.shader_bind_commands` | BindShader commands executed |
-| `render.shader_redundant_binds` | Binds where the program was already current (deduped) |
-| `render.shader_distinct_programs` | Distinct GL programs used this frame |
-| `render.category_counts` | Command counts per category (`[u64; 12]`, `CommandCategory` order) |
-| `render.category_time_us` | Executor time per category (µs; all zero unless the dashboard is open — timing is opt-in). The present/vsync wait inside `SwapBuffers` is **not** in any category (not even `sync`) - see `present_wait_us` |
+| `render.draw_mesh_calls` | Scene mesh draws (`SceneList` items) |
+| `render.draw_immediate_calls` | Immediate draws (batched UI/overlay/debug vertices) and fullscreen quads |
+| `render.draw_instanced_calls` | Instanced draws (asteroid groups) |
+| `render.immediate_vertices` / `render.vertices_drawn` | Vertices submitted immediately / drawn in all |
+| `render.instanced_data_items` | Per-instance entries submitted |
+| `render.shader_bind_commands` | Pipeline sets, including redundant ones |
+| `render.shader_redundant_binds` | Pipeline sets where it was already set |
+| `render.shader_distinct_programs` | Pipeline switches this frame |
+| `render.gpu` | GPU time per render pass (see below) |
+| `render.categories` | Command counts (and, while the dashboard is open, executor time) per `CommandCategory` |
+| `render.texture_bind_calls`, `render.texture_binds_skipped*`, `render.texture_cache_invalidations`, `render.uniform_cache_*` | Left from the OpenGL executor: the wgpu executor binds whole bind groups, so these stay 0 |
 | `server_time_us` | Publication timestamp (µs since the UNIX epoch), used by the dashboard for wall-clock FPS averaging |
+
+### `render.gpu` — GPU time per pass
+
+The executor writes a GPU timestamp at the start and end of every render
+pass (wgpu `Features::TIMESTAMP_QUERY`; most desktop GPUs have it) and
+reads them back a few frames later without waiting
+(`command_executor_wgpu/gpu_timing.rs`, `render/thread/gpu_timing.rs`;
+details in `doc/engine/render-api-v2.md`, "GPU timing per pass").
+
+```json
+"gpu": { "available": true, "total_us": 9120, "total_smooth_us": 9045, "busy_us": 8710,
+         "passes": [ { "label": "Alpha.PlanetRing", "us": 3310, "smooth_us": 3260 }, ... ] }
+```
+
+| Field | Meaning |
+|-------|---------|
+| `available` | The adapter can time passes and timing is on (`MERIDIAN_GPU_TIMING=0` turns it off). When false the rest is 0 |
+| `total_us` / `total_smooth_us` | First pass start to last pass end (includes gaps between passes), and its exponential average |
+| `busy_us` | Sum of the pass times (without the gaps: copies, uploads, mip generation) |
+| `passes` | Up to 32 pass labels, heaviest first: `us` (last measured frame) and `smooth_us` (exponential average, 8% per frame) |
+
+A pass is reported under the label of its `RenderPassDesc`: the scene
+passes as `Opaque`, `Additive`, `Alpha` and `UI`, the post effects as
+`Post.<effect>`, the deferred lighting as `Lighting` and
+`Lighting.composite`. The dashboard's GPU table lists them, and the game
+overlay (Ctrl+Shift+F3) shows the five heaviest. The numbers describe a
+frame two or three frames older than the rest of the snapshot.
+
+## Profiling a shader
+
+The GPU table times whole passes, and a scene pass holds every material
+of its bucket: the planet rings share `Alpha` with the atmospheres and
+every other blended draw. To see what one heavy material costs, turn on
+**timed passes**:
+
+```bash
+MERIDIAN_TIMED_PASSES=1 ./meridian        # or Config.render.debug.timedPasses = true
+```
+
+The draws of every material type that names a `timedPass`
+(`MaterialType { ..., timedPass = "PlanetRing" }` in
+`script/Shared/Definitions/MaterialDefs.lua`) then go in a scene pass of
+their own, right after their bucket's pass, labelled
+`<bucket pass>.<timedPass>`. Tagged today:
+
+| Label | Material type |
+|-------|---------------|
+| `Opaque.Planet` | `PlanetSurface` |
+| `Alpha.Atmosphere` | `PlanetAtmosphere` |
+| `Alpha.PlanetRing` | `PlanetRing` |
+| `Alpha.StarCorona` | `StarCorona` |
+
+Their time leaves the bucket's own row, so `Alpha` then shows only the
+rest of the blended draws. This works on any adapter that times passes
+(no in-pass timestamps needed) and costs an extra pass per tagged type
+while on, nothing while off. It draws the tagged materials after the
+rest of their bucket, which changes the order of blended draws, so keep
+it for profiling. To time another material, add `timedPass` to its type.
+
+Per-pixel cost inside a pass (which part of the ring, how many raymarch
+steps) is not measured: compare a shader change by its timed pass, with
+the camera held still (`LTR_PROBE` scripts hold a view and read
+`Renderer:statsGpuSummary(n)`), and expect a software rasteriser such as
+lavapipe to rank shaders differently from a real GPU.
 
 **Reading the frame-time budget:** the true frame period is
 `last_frame_time_us + present_wait_us` - the first is `recv_wait + execute`,
@@ -210,15 +246,16 @@ change won't reach the served page.
 | File | Role |
 |------|------|
 | `engine/lib/phx/src/render/thread/stats_server.rs` | tiny_http server: endpoints, JSON serialization |
-| `engine/lib/phx/src/render/thread/stats_snapshot.rs` | `StatsSnapshot` struct + sink attachment (per-backend `attach_stats_sink`/`publish_stats_snapshot`) |
+| `engine/lib/phx/src/render/thread/stats_snapshot.rs` | `StatsSnapshot` struct + sink attachment (`attach_stats_sink`/`publish_stats_snapshot`) |
 | `engine/lib/phx/src/render/thread/stats_dashboard.html` | Embedded dashboard + flame graph |
-| `engine/lib/phx/src/render/thread/command_executor.rs` | `record_command`/`StatsAggregator` - the shared per-command bookkeeping both backends go through |
-| `engine/lib/phx/src/render/thread/command_executor_gl.rs` | Per-frame counter collection (one `record_command` call per `cmd_*` method, shared by both backends) |
-| `engine/lib/phx/src/render/thread/renderer_threaded.rs` | Threaded backend: `end_frame_triple_buffered`, fence throttling, `main_thread_wait_us` |
-| `engine/lib/phx/src/render/thread/renderer_immediate.rs` | Immediate backend: `end_frame_triple_buffered` publishes directly, no channel/thread-pacing fields |
+| `engine/lib/phx/src/render/thread/renderer_stats.rs` | `RenderStats`, the render-thread counters |
+| `engine/lib/phx/src/render/thread/command_executor_wgpu/frame.rs` | Fills `RenderStats` at each frame end |
+| `engine/lib/phx/src/render/thread/command_executor_wgpu/gpu_timing.rs` | Pass timestamps: query sets, resolve, readback |
+| `engine/lib/phx/src/render/thread/gpu_timing.rs` | Sums them per pass label, smooths, publishes `GpuTimings` |
+| `engine/lib/phx/src/render/thread/renderer_threaded.rs` | Frame end, frames-in-flight throttling, `main_thread_wait_us` |
 | `engine/lib/phx/src/system/profiler.rs` | Scope stack, parent tracking, snapshot |
 | `script/States/Application.lua` | Lua `Profiler.Begin/End` for frame systems (onPreRender/onRender/onPostRender) |
-| `script/Legacy/Systems/Overlay/GameView.lua` | `Opaque.BuildLists`, `DrawScene.ECS`, `DrawScene.Recursive` scopes |
+| `script/Modules/Rendering/Systems/RenderCoreSystem.lua` | Scene passes and their labels, `Render.*` scopes, timed passes |
 
 ## Adding a new scope
 

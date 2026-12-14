@@ -1688,6 +1688,9 @@ Every render pass is timed on the GPU, keyed by its `RenderPassDesc` label, plus
 - **Capture**: the `CAPTURE` line (and the JSON of `capture.py`) has `gpu_ms` (median of the measured frames, `-1` if
   n/a) and `gpu_top=label=ms,...` (the three heaviest, smoothed). Timing does not change any pixel.
 - **Opt out**: `MERIDIAN_GPU_TIMING=0` (no queries are issued; the getters report n/a).
+- **One material's cost**: the scene passes are labelled `Opaque`, `Additive`, `Alpha`; with
+  `MERIDIAN_TIMED_PASSES=1` (`Config.render.debug.timedPasses`) material types that name a `timedPass` draw in a
+  pass of their own, `<bucket pass>.<timedPass>` (e.g. `Alpha.PlanetRing`). See `doc/STAT_SERVER.md`, "Profiling a shader".
 - **Caveat**: the GPU clock covers the passes only; copies, mip generation and uploads between passes show up in
   `total_us - busy_us`. Time-slicing with other GPU users (the compositor) is included in the passes.
 

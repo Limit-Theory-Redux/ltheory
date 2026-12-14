@@ -70,6 +70,7 @@ MaterialType {
 -- planet types: a material that sets none of the type's fields looks as it always did.
 MaterialType {
     name     = "PlanetSurface",
+    timedPass = "Planet",
     shader   = { "wvp", "material/planet" },
     state    = { blend = BlendMode.Disabled },
     defaults = {
@@ -94,6 +95,7 @@ MaterialType {
 -- Per instance: atmoScale.
 MaterialType {
     name   = "PlanetAtmosphere",
+    timedPass = "Atmosphere",
     shader = { "wvp", "material/atmosphere" },
     state  = { blend = BlendMode.Alpha },
 }
@@ -103,6 +105,7 @@ MaterialType {
 -- Per instance: rMin, rMax, ringHeight, planetRadius, seed; sceneDepth bound automatically.
 MaterialType {
     name     = "PlanetRing",
+    timedPass = "PlanetRing",
     shader   = { "wvp", "material/planetring" },
     state    = {
         blend      = BlendMode.Alpha,
@@ -179,6 +182,7 @@ MaterialType {
 -- drawn additively on an inward-facing shell (`starcorona.glsl`).
 MaterialType {
     name     = "StarCorona",
+    timedPass = "StarCorona",
     shader   = { "wvp", "material/starcorona" },
     state    = { blend = BlendMode.Additive, cull = CullFace.Front, depthWrite = false },
     defaults = {

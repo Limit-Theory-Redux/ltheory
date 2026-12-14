@@ -32,6 +32,12 @@ Both showBuffers and cullFace potentially Depricated
 ]]                               --
 Config.render.debug = {
     showBuffers = false,         -- Used Once in Rendering Pipeline, "Show Deferred Buffers"
+    -- Draw the material types that name a `timedPass` (the planet rings, the
+    -- atmospheres) in scene passes of their own, right after their bucket's
+    -- pass, so the GPU timings (stats server) show what each costs. Changes
+    -- the order of blended draws, so it is for profiling only. Env
+    -- MERIDIAN_TIMED_PASSES=1 turns it on (0 off) whatever this says.
+    timedPasses = false,
 }
 Config.render.renderState = {
     cullFace = false,            -- Used Once in Rendering Pipeline, "Backface Culling"

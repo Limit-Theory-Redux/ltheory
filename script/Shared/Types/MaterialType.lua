@@ -23,6 +23,8 @@ local Pipelines = require("Render.Pipelines")
 ---@field textures table<string, MaterialTextureSpec>|nil
 ---@field perDraw fun(entity: Entity, user: ffi.cdata*)|nil
 ---                  fills `drawUser` (a `Vec4f[7]`) of each drawn mesh; called for the meshes that survive culling
+---@field timedPass string|nil  profiling: with `Config.render.debug.timedPasses` on, its draws go in a
+---                  scene pass of their own, labelled `<bucket pass>.<timedPass>`, so its GPU time shows apart
 
 ---@class MaterialType
 ---@field name string
@@ -31,6 +33,7 @@ local Pipelines = require("Render.Pipelines")
 ---@field defaults table<string, MaterialParamValue>
 ---@field textures table<string, MaterialTextureSpec>
 ---@field perDraw fun(entity: Entity, user: ffi.cdata*)|nil
+---@field timedPass string|nil
 ---@field paramsType ffi.ctype*|nil  the LuaJIT type of the shader's `MaterialParams` block (see `regenerate`)
 ---@field paramsHash integer         `shader:blockHash('MaterialParams')` the type was made from
 ---@overload fun(args: MaterialTypeConstructor): MaterialType
@@ -78,6 +81,7 @@ function MaterialType.new(args)
         defaults = args.defaults or {},
         textures = args.textures or {},
         perDraw = args.perDraw,
+        timedPass = args.timedPass,
     }, MaterialType --[[@as table]])
 
     self:regenerate()

@@ -68,6 +68,7 @@ local allMaterials = setmetatable({}, { __mode = "k" })
 ---@field handle Material       the Rust material (bind group, parameter slice, pipeline)
 ---@field blend BlendMode     the scene bucket it draws in
 ---@field perDraw fun(entity: Entity, user: ffi.cdata*)|nil   fills `drawUser` of each drawn mesh
+---@field timedPass string|nil  the type's `timedPass` (profiling: a scene pass of its own)
 ---@field textures table<string, Tex1D|Tex2D|Tex3D|TexCube>   keeps the textures alive
 ---@field paramsPtr ffi.cdata*|nil  the typed `MaterialParams` struct
 ---@overload fun(self: MaterialInstance, matType: MaterialType): MaterialInstance class internal
@@ -77,6 +78,7 @@ local Material = Class("Material", function(self, matType)
     self.type = matType
     self.blend = state.blend
     self.perDraw = matType.perDraw
+    self.timedPass = matType.timedPass
     self.textures = {}
     self.handle = GpuMaterial.Create(matType.shader, state.blend, state.cull, state.depthTest, state.depthWrite)
 

@@ -40,6 +40,55 @@ local MAX_TEXTURE_DIMENSION = 8192
 -- reused across entities and frames to avoid per-entity allocation.
 local scratchPos = Position()
 
+-- Scene pass labels (the GPU timings report passes by label): the names of
+-- `Enums.RenderingPasses`, filled by `registerPasses`
+---@type table<integer, string>
+local PASS_NAMES = {}
+
+--- Profiling: draw the material types with a `timedPass` in passes of their
+--- own (`Config.render.debug.timedPasses`, env MERIDIAN_TIMED_PASSES).
+---@return boolean
+local function timedPassesOn()
+    local env = os.getenv('MERIDIAN_TIMED_PASSES')
+    if env then return env ~= '0' end
+    return Config.render.debug.timedPasses == true
+end
+
+--- A scene pass of its own for one material type's draws (profiling).
+---@class RenderCoreTimedList
+---@field list SceneList
+---@field blend BlendMode   the bucket it draws in
+---@field spec table        its scene pass spec (the bucket pass's attachments, kept contents)
+---@field used boolean      it has draws this frame
+---@field entity Entity|nil the entity of its last transform
+---@field index integer     that transform
+
+--- One transform of `list` for the entity with the rigid body `rb` of scale
+--- `scale` (nil: no bounds, never culled): the body's camera-relative
+--- to-world matrix, its cull sphere centre and its scale, and the fade.
+---@param list SceneList
+---@param rb RigidBody|nil
+---@param scale number
+---@param eye Position
+---@param fade number
+---@return integer index
+local function fillTransform(list, rb, scale, eye, fade)
+    local t = list:addTransform()
+    if rb then
+        rb:getPos(scratchPos)
+        t.cx, t.cy, t.cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
+        t.scale = scale
+        rb:getToWorldMatrixInto(eye, t.world)
+    else
+        t.cx, t.cy, t.cz = 0, 0, 0
+        t.scale = -1
+        local m = t.world.m
+        m[0], m[5], m[10], m[15] = 1, 1, 1, 1
+    end
+    t.fade = fade
+    return t.index
+end
+
 -- What the speed effects (`motionFx`) do to the post filters, per 1.0 of
 -- extra: the filters' own looks are subtle constants (radial blur ~24 px at
 -- the edges, aberration a 3 px colour smear), so extra strength alone barely
@@ -89,6 +138,10 @@ function RenderCoreSystem:registerVars()
     -- table can have stale entries past the current frame's count).
     self.scene         = SceneList.Create()
     self.passRenderFns = { n = 0 }
+    -- Profiling (`Config.render.debug.timedPasses`): the draws of material
+    -- types with a `timedPass`, in scene passes of their own, by pass label
+    ---@type table<string, RenderCoreTimedList>
+    self.timedLists = {}
     self.cullStats = { submitted = 0, visible = 0, culled = 0 }
 
     self.postSettings    = {
@@ -239,6 +292,7 @@ function RenderCoreSystem:initializeBuffers()
 end
 
 function RenderCoreSystem:registerPasses()
+    for name, id in pairs(Enums.RenderingPasses) do PASS_NAMES[id] = tostring(name) end
     -- Fixed-function state (blend, culling, depth) is not part of a pass: every
     -- scene draw brings its pipeline (see `Render.Pipelines` for the state of
     -- each pass), so a pass is only its attachments and load ops.
@@ -246,7 +300,7 @@ function RenderCoreSystem:registerPasses()
     ---@param name RenderingPassName
     ---@param bufs BufferName[] the buffers it draws to, in order
     local function pass(name, bufs, clear)
-        self.passes[name] = { name = tostring(name), bufferOrder = bufs, clear = clear or {}, descs = {} }
+        self.passes[name] = { name = PASS_NAMES[name], bufferOrder = bufs, clear = clear or {}, descs = {} }
     end
 
     pass(Enums.RenderingPasses.Opaque,
@@ -357,6 +411,7 @@ function RenderCoreSystem:render(data)
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Disabled)
         pass:finish()
+        self:renderTimed(BlendMode.Disabled)
     end
     Profiler.End() -- Render.Opaque
 
@@ -374,6 +429,7 @@ function RenderCoreSystem:render(data)
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Additive)
         pass:finish()
+        self:renderTimed(BlendMode.Additive)
     end
     Profiler.End() -- Render.Additive
 
@@ -384,6 +440,7 @@ function RenderCoreSystem:render(data)
         local pass = self:beginScenePass(self.currentPass)
         self:renderInOrder(pass, BlendMode.Alpha)
         pass:finish()
+        self:renderTimed(BlendMode.Alpha)
     end
     Profiler.End() -- Render.Alpha
 
@@ -552,6 +609,44 @@ function RenderCoreSystem:fittingSuperSampleRate(rx, ry)
     return rate
 end
 
+--- The timed list of a material's type (profiling), made on first use: a
+--- scene pass labelled `<bucket pass>.<timedPass>` on the attachments of its
+--- bucket's pass, keeping their contents.
+---@param material MaterialInstance
+---@return RenderCoreTimedList
+function RenderCoreSystem:timedList(material)
+    local bucketPass = (material.blend == BlendMode.Disabled and Enums.RenderingPasses.Opaque)
+        or (material.blend == BlendMode.Additive and Enums.RenderingPasses.Additive)
+        or Enums.RenderingPasses.Alpha
+    local label = PASS_NAMES[bucketPass] .. "." .. material.timedPass
+    local entry = self.timedLists[label]
+    if not entry then
+        local base = self.passes[bucketPass]
+        entry = {
+            list = SceneList.Create(),
+            blend = material.blend,
+            spec = { name = label, bufferOrder = base.bufferOrder, clear = {}, descs = {} },
+            used = false,
+            index = 0,
+        }
+        self.timedLists[label] = entry
+    end
+    return entry
+end
+
+--- Profiling: the timed lists of the bucket `blend`, each in its own pass,
+--- after the bucket's pass.
+---@param blend BlendMode
+function RenderCoreSystem:renderTimed(blend)
+    for _, entry in pairs(self.timedLists) do
+        if entry.used and entry.blend == blend then
+            local pass = Renderer:beginPass(self:scenePassDesc(entry.spec))
+            entry.list:submit(pass, blend, self.settings.frustumCulling)
+            pass:finish()
+        end
+    end
+end
+
 --- Draw one scene pass: the custom render fns, then the scene list's bucket
 --- of the pass's blend mode.
 ---@param pass RenderPass the open pass
@@ -594,6 +689,11 @@ function RenderCoreSystem:buildPassLists(dt)
 
     scene:reset()
     passRenderFns.n = 0
+    local timed = timedPassesOn()
+    for _, entry in pairs(self.timedLists) do
+        entry.list:reset()
+        entry.used = false
+    end
 
     local eye = CameraManager:getEye()
     local fadeCfg = Config.render.fade
@@ -631,21 +731,6 @@ function RenderCoreSystem:buildPassLists(dt)
             -- multiplies by get_scale), so mesh-local extents are scaled by it
             -- to get world extents. No rigid body -> `scale = -1`, the "never
             -- cull" sentinel, and an identity transform.
-            local t = scene:addTransform()
-            local rbc = entity:get(RigidBodyComponent)
-            if rbc then
-                local rb = rbc:getRigidBody()
-                rb:getPos(scratchPos)
-                t.cx, t.cy, t.cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
-                t.scale = rbc:getScale()
-                rb:getToWorldMatrixInto(eye, t.world)
-            else
-                t.cx, t.cy, t.cz = 0, 0, 0
-                t.scale = -1
-                local m = t.world.m
-                m[0], m[5], m[10], m[15] = 1, 1, 1, 1
-            end
-
             local fadeVal = 0.0
             if nextFade then
                 if rend.atOnce and rend:takeAppearAtOnce() then
@@ -660,13 +745,28 @@ function RenderCoreSystem:buildPassLists(dt)
                 end
                 nextFade[entity.id] = fadeVal
             end
-            t.fade = fadeVal
 
-            local index = t.index
+            local rbc = entity:get(RigidBodyComponent)
+            local rb = rbc and rbc:getRigidBody() or nil
+            local scale = rbc and rbc:getScale() or -1
+            local index = fillTransform(scene, rb, scale, eye, fadeVal)
             local meshes = rend:getMeshes()
             for mi = 1, #meshes do
                 local meshmat = meshes[mi]
-                scene:addItem(index, meshmat.mesh, meshmat.material, entity)
+                local material = meshmat.material
+                if timed and material.timedPass then
+                    -- Its own list and transform (an entity's meshes share
+                    -- one transform per list)
+                    local entry = self:timedList(material)
+                    if entry.entity ~= entity or not entry.used then
+                        entry.index = fillTransform(entry.list, rb, scale, eye, fadeVal)
+                        entry.entity = entity
+                    end
+                    entry.used = true
+                    entry.list:addItem(entry.index, meshmat.mesh, material, entity)
+                else
+                    scene:addItem(index, meshmat.mesh, material, entity)
+                end
             end
         end
         ::next_entity::
