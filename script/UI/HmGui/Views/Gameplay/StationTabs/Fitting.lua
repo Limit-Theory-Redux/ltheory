@@ -404,12 +404,17 @@ function StationTabs.fitting(_station, W, H)
     StationFrame.endPanel()
 
     local stats = loadout.stats or {}
+    local cargoDelta = stats.cargoMass or 0
+    local cargoText = string.format("%s%s t", cargoDelta < 0 and "-" or "+", grouped(math.abs(cargoDelta)))
     StationFrame.panel(rightW, nil)
     for _, grp in ipairs({
         { "DEFENCE", { { grouped(stats.maxShield or 0), "Shield" }, { grouped(stats.armor or 0), "Armour" },
             { grouped(stats.maxHealth or 0), "Hull" } } },
+        { "GUNNERY", { { string.format("x%.2f", stats.weaponDamage or 1), "Damage" },
+            { string.format("x%.2f", stats.weaponRange or 1), "Range" },
+            { string.format("x%.2f", stats.weaponTracking or 1), "Tracking" } } },
         { "FLIGHT", { { string.format("x%.2f", stats.thrust or 1), "Thrust" }, { string.format("x%.2f", stats.turn or 1), "Turn" },
-            { string.format("+%s t", grouped(stats.cargoMass or 0)), "Hold" } } },
+            { cargoText, "Hold" } } },
     }) do
         Gui:beginVerticalContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)

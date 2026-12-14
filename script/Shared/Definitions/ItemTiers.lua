@@ -415,9 +415,9 @@ function ItemTiers.describe(itemOrId)
                 }
             end
             local baseCargo = hull.cargoCapacity
-                or (Config.game and Config.game.cargo and Config.game.cargo.holdCapacity) or 100
+                or (Config.game and Config.game.cargo and Config.game.cargo.holdCapacity) or 2400
             stats[#stats + 1] = { label = "Cargo Hold", value = string.format("%d t", baseCargo),
-                tone = hull.cargoCapacity and hull.cargoCapacity > 150 and "good" or "normal" }
+                tone = hull.cargoCapacity and hull.cargoCapacity > 2400 and "good" or "normal" }
             if hull.bonuses then
                 if hull.bonuses.miningRate and hull.bonuses.miningRate ~= 1 then
                     stats[#stats + 1] = { label = "Harvest Speed",
@@ -427,9 +427,9 @@ function ItemTiers.describe(itemOrId)
                     stats[#stats + 1] = { label = "Sensor Range",
                         value = string.format("+%d%%", math.floor((hull.bonuses.scanRange - 1) * 100 + 0.5)), tone = "good" }
                 end
-                if hull.bonuses.warpSpool and hull.bonuses.warpSpool < 1 then
-                    stats[#stats + 1] = { label = "Warp Charge",
-                        value = string.format("-%d%%", math.floor((1 - hull.bonuses.warpSpool) * 100 + 0.5)), tone = "good" }
+                if hull.bonuses.warpSpool and hull.bonuses.warpSpool > 1 then
+                    stats[#stats + 1] = { label = "Warp Spool",
+                        value = string.format("+%d%%", math.floor((hull.bonuses.warpSpool - 1) * 100 + 0.5)), tone = "good" }
                 end
             end
             origin = "Shipyard · Drydock"

@@ -83,6 +83,7 @@ function ShipFittingSystem:computeStats(ship)
         [Stat.JumpRange] = 0,
         -- Smuggler's hold: tonnes a security scan cannot see
         [Stat.HiddenCargo] = 0,
+        [Stat.WeaponDamage] = 1,
         [Stat.WeaponTracking] = 1,
         [Stat.WeaponRange] = 1,
         [Stat.ShieldResist] = 0,

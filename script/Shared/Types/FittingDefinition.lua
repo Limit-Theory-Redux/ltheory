@@ -63,6 +63,7 @@ FittingDefinition.Stat = {
     SignatureAccuracy = "signatureAccuracy", -- scale: how closely a signature is placed (sensors)
     JumpRange = "jumpRange", -- add: how far the jump drive reaches, in shares of the galaxy's radius
     HiddenCargo = "hiddenCargo", -- add: tonnes of illegal cargo a security scan cannot see (smuggler's hold)
+    WeaponDamage = "weaponDamage",     -- scale: weapon damage multiplier (beams & projectiles)
     WeaponTracking = "weaponTracking", -- scale: turret tracking speed multiplier
     WeaponRange = "weaponRange",       -- scale: weapon optimal & falloff range multiplier
     ShieldResist = "shieldResist",     -- add: flat shield damage resistance (0..0.65)
@@ -125,6 +126,7 @@ FittingDefinition.STATS = {
     { key = "shieldResist",      label = "Shield Resist",  percent = true },
     { key = "maxHealth",         label = "Hull Integrity" },
     { key = "armor",             label = "Armor" },
+    { key = "weaponDamage",      label = "Weapon Damage" },
     { key = "weaponTracking",    label = "Turret Tracking" },
     { key = "weaponRange",       label = "Weapon Range" },
     { key = "thrust",            label = "Thrust" },

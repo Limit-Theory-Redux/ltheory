@@ -120,7 +120,7 @@ function Meridian:applyFitToShip()
     local hull = active and Hulls:get(active.hullId)
     local baseCap = (hull and hull.cargoCapacity) or Config.game.cargo.holdCapacity
     local added = loadout:getStat("cargoMass", 0)
-    PlayerCargo:setCapacity(baseCap + added)
+    PlayerCargo:setCapacity(math.max(200, baseCap + added))
     -- How far out the order books can be read is a fitted thing too: a
     -- datalink in a module slot buys a wider view of the market
     MarketIntel:setRange(math.floor(loadout:getStat("marketReach",

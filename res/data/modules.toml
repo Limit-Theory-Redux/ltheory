@@ -30,13 +30,10 @@
 # Modules:
 #   effects.add    stats added over the whole fit
 #   effects.scale  stats multiplied over the whole fit (after the adds)
-#                  Stats: maxShield, shieldRegen, armor, maxHealth, cargoMass,
-#                  thrust, turn, scanRange, miningRate, marketReach,
-#                  signatureRange, signatureAccuracy (hunting: how far off a
-#                  ship's signature shows, and how closely it is placed),
-#                  jumpRange (add: the jump drive's reach, in shares of the
-#                  galaxy's radius), hiddenCargo (add: tonnes of the hold a
-#                  security scan cannot see)
+#                  Stats: maxShield, shieldRegen, shieldResist, armor, maxHealth,
+#                  cargoMass, hiddenCargo, weaponDamage, weaponTracking,
+#                  weaponRange, thrust, turn, warpSpool, scanRange, miningRate,
+#                  marketReach, signatureRange, signatureAccuracy, jumpRange
 #   blackMarket    true for a fitting only the pirate hideouts' fences sell,
 #                  made by no recipe (Config.game.hideouts.fittings)
 #   line, rank     faction gear: the gear line (Config.game.factionGear.lines)
@@ -48,7 +45,7 @@
 #   ability        an active module, on the number keys:
 #                  { key = "<ability>", cooldown = <s>, duration = <s>,
 #                    magnitude = <how much> }; key is one of shieldBoost,
-#                  afterburner, repairPulse, surveyScan (code in
+#                  afterburner, repairPulse, surveyScan, chaff (code in
 #                  Modules/Constructs/Systems/AbilitySystem.lua)
 
 [[module]]
@@ -101,59 +98,59 @@ id = 6
 name = "Aegis Cell"
 item = "Aegis Cell"
 slot = "module"
-description = "More shield to lose before the hull starts taking it."
-effects.add = { maxShield = 60 }
-effects.scale = { shieldRegen = 1.1 }
+description = "Capacitor bank that deepens shields and speeds recovery at a slight thrust penalty."
+effects.add = { maxShield = 65 }
+effects.scale = { shieldRegen = 1.12, thrust = 0.94 }
 
 [[module]]
 id = 7
 name = "Drakescale Plating"
 item = "Drakescale Plating"
 slot = "module"
-description = "Plate over the hull: tougher, heavier, slower."
-effects.add = { armor = 4, maxHealth = 150 }
-effects.scale = { thrust = 0.92, turn = 0.9 }
+description = "Composite armor plates bolted over the hull: tougher, heavier, slower."
+effects.add = { armor = 5, maxHealth = 180 }
+effects.scale = { thrust = 0.92, turn = 0.90 }
 
 [[module]]
 id = 8
 name = "Vault Pod"
 item = "Vault Pod"
 slot = "module"
-description = "Hold space, bolted on outside. Nothing else fits where it goes."
+description = "External cargo pod adding 1,200 t of hold space at the cost of agility."
 effects.add = { cargoMass = 1200 }
-effects.scale = { thrust = 0.95, turn = 0.93 }
+effects.scale = { thrust = 0.94, turn = 0.92 }
 
 [[module]]
 id = 9
 name = "Wingbeat Thruster"
 item = "Wingbeat Thruster"
 slot = "module"
-description = "Turns the ship harder. Costs nothing but the slot."
-effects.scale = { turn = 1.3 }
+description = "Stripped-down RCS verniers: sharper turning at the cost of hull bracing."
+effects.scale = { turn = 1.30, maxHealth = 0.92 }
 
 [[module]]
 id = 10
 name = "Oracle's Eye"
 item = "Oracle's Eye"
 slot = "module"
-description = "Sees further: labels, scans and the prospecting range."
-effects.scale = { scanRange = 1.5 }
+description = "Long-baseline sensor dish: sees much further, drawing power from shield recharge."
+effects.scale = { scanRange = 1.50, shieldRegen = 0.92 }
 
 [[module]]
 id = 11
 name = "Cogitator Core"
 item = "Cogitator Core"
 slot = "module"
-description = "Runs the guns: steadier tracking and a shade more shield."
-effects.scale = { shieldRegen = 1.2 }
+description = "Fire-control and shield routing bus: faster regen and tracking, heavier draw on thrusters."
+effects.scale = { shieldRegen = 1.20, weaponTracking = 1.12, thrust = 0.92 }
 
 [[module]]
 id = 12
 name = "CMT-20 Drive"
 item = "CMT-20 Drive"
 slot = "module"
-description = "More push, everywhere."
-effects.scale = { thrust = 1.25 }
+description = "High-output sublight thruster: strong straight-line push at the cost of turn and shield."
+effects.scale = { thrust = 1.25, turn = 0.92, maxShield = 0.94 }
 
 [[module]]
 id = 13
@@ -161,16 +158,17 @@ name = "Riftwing Impeller"
 class = "M"
 item = "Riftwing Impeller"
 slot = "module"
-description = "A heavy drive: a lot more push, at the cost of turning."
-effects.scale = { thrust = 1.6, turn = 0.85 }
+description = "Heavy cruiser impeller: huge forward push at the cost of turning and shield capacity."
+effects.scale = { thrust = 1.60, turn = 0.84, maxShield = 0.92 }
 
 [[module]]
 id = 14
 name = "Ward Surge"
 item = "Ward Surge"
 slot = "module"
-description = "Slams the shield back up. Nothing for a while after."
-effects.add = { maxShield = 20 }
+description = "Emergency shield injector: snaps shields back up on command; bulky capacitor slows thrust."
+effects.add = { maxShield = 25 }
+effects.scale = { thrust = 0.95 }
 ability = { key = "shieldBoost", cooldown = 25, magnitude = 0.6 }
 
 [[module]]
@@ -178,7 +176,8 @@ id = 15
 name = "Wyrmfire Burner"
 item = "Wyrmfire Burner"
 slot = "module"
-description = "A hard burn for a few seconds. Turns worse while it runs."
+description = "Overdrive plasma burn for rapid repositioning; vents shield power to feed the injectors."
+effects.scale = { maxShield = 0.94 }
 ability = { key = "afterburner", cooldown = 18, duration = 6, magnitude = 2.2 }
 
 [[module]]
@@ -187,7 +186,8 @@ name = "Shield Projector"
 class = "M"
 item = "Shield Projector"
 slot = "module"
-description = "Welds the hull back together, once in a while, for free."
+description = "Nanite weld emitter that patches hull breaches on cooldown; adds rotational mass."
+effects.scale = { turn = 0.94 }
 ability = { key = "repairPulse", cooldown = 60, magnitude = 0.25 }
 
 # A tool, not a gun: it goes on a weapon mount (it has to be aimed at the
@@ -206,8 +206,8 @@ id = 18
 name = "Lodestar Scanner"
 item = "Lodestar Scanner"
 slot = "module"
-description = "Reads what a rock holds, and how much is left of it."
-effects.scale = { scanRange = 1.25 }
+description = "Mineral survey array with active pulse scan; draws modest power from shield regen."
+effects.scale = { scanRange = 1.25, shieldRegen = 0.94 }
 ability = { key = "surveyScan", cooldown = 8, magnitude = 2.5 }
 
 [[module]]
@@ -215,8 +215,9 @@ id = 19
 name = "Tradewind Datalink"
 item = "Tradewind Datalink"
 slot = "module"
-description = "Reads the order books of systems further out than a ship's own feed reaches."
+description = "Wide-band market relay that reads distant order books at the expense of local scan range."
 effects.add = { marketReach = 2 }
+effects.scale = { scanRange = 0.92 }
 
 
 # Hunting sensors: passive, and they stack with the Oracle's Eye (scanRange,
@@ -227,8 +228,8 @@ name = "Farseer Array"
 class = "M"
 item = "Farseer Array"
 slot = "module"
-description = "Hears ships further off: signatures show at half as far again."
-effects.scale = { signatureRange = 1.5, scanRange = 1.1 }
+description = "Long-range wake detector: extends ship signatures far out, draining shield capacity."
+effects.scale = { signatureRange = 1.5, scanRange = 1.1, maxShield = 0.90 }
 
 [[module]]
 id = 21
@@ -236,8 +237,8 @@ name = "Huntsman Triangulator"
 class = "M"
 item = "Huntsman Triangulator"
 slot = "module"
-description = "Pins a signature down: it is placed twice as closely."
-effects.scale = { signatureAccuracy = 2 }
+description = "Precision signal triangulator: halves signature scatter, heavy dorsal mast slows thrust."
+effects.scale = { signatureAccuracy = 2, thrust = 0.90 }
 
 [[module]]
 id = 22
@@ -245,8 +246,9 @@ name = "Starfold Drive"
 class = "C"
 item = "Starfold Drive"
 slot = "module"
-description = "Folds space to another star system within reach, no gate needed. Burns Radioactive Isotopes."
+description = "Capital jump drive: folds space without a gate (burns Isotopes); bulky coils slow turning."
 effects.add = { jumpRange = 0.55 }
+effects.scale = { turn = 0.90 }
 
 # Bounty prizes: the Mk II of a weapon or module, a step better than the
 # original. Won from bounty targets' wrecks or bought with commendations
@@ -308,9 +310,9 @@ name = "Aegis Cell Mk II"
 item = "Aegis Cell Mk II"
 prize = true
 slot = "module"
-description = "More shield still, and it comes back faster."
-effects.add = { maxShield = 85 }
-effects.scale = { shieldRegen = 1.18 }
+description = "Tuned shield capacitor bank: deeper buffer and faster recovery with minimal mass drag."
+effects.add = { maxShield = 95 }
+effects.scale = { shieldRegen = 1.20, thrust = 0.97 }
 
 [[module]]
 id = 29
@@ -318,9 +320,9 @@ name = "Drakescale Plating Mk II"
 item = "Drakescale Plating Mk II"
 prize = true
 slot = "module"
-description = "Better plate: tougher, and less of a drag on the ship."
-effects.add = { armor = 6, maxHealth = 210 }
-effects.scale = { thrust = 0.95, turn = 0.93 }
+description = "Refined composite plate: heavier armor with half the handling drag of standard plating."
+effects.add = { armor = 7, maxHealth = 240 }
+effects.scale = { thrust = 0.96, turn = 0.95 }
 
 [[module]]
 id = 30
@@ -328,8 +330,8 @@ name = "Wingbeat Thruster Mk II"
 item = "Wingbeat Thruster Mk II"
 prize = true
 slot = "module"
-description = "Turns the ship harder still."
-effects.scale = { turn = 1.42 }
+description = "Precision vernier thrusters: razor-sharp turn rate with minimal structural loss."
+effects.scale = { turn = 1.42, maxHealth = 0.96 }
 
 [[module]]
 id = 31
@@ -337,8 +339,8 @@ name = "Oracle's Eye Mk II"
 item = "Oracle's Eye Mk II"
 prize = true
 slot = "module"
-description = "Sees further yet: labels, scans and prospecting."
-effects.scale = { scanRange = 1.75 }
+description = "Extended long-baseline array: wide sensor sweep with light shield regen draw."
+effects.scale = { scanRange = 1.75, shieldRegen = 0.96 }
 
 [[module]]
 id = 32
@@ -346,8 +348,8 @@ name = "Cogitator Core Mk II"
 item = "Cogitator Core Mk II"
 prize = true
 slot = "module"
-description = "A faster gun computer: steadier still, and more shield."
-effects.scale = { shieldRegen = 1.32 }
+description = "Tuned combat bus: rapid shield recharge and turret tracking with minimal thrust draw."
+effects.scale = { shieldRegen = 1.32, weaponTracking = 1.20, thrust = 0.96 }
 
 [[module]]
 id = 33
@@ -355,8 +357,8 @@ name = "CMT-20 Drive Mk II"
 item = "CMT-20 Drive Mk II"
 prize = true
 slot = "module"
-description = "More push again, everywhere."
-effects.scale = { thrust = 1.34 }
+description = "Overclocked sublight drive: strong push with only a light turn penalty."
+effects.scale = { thrust = 1.35, turn = 0.96 }
 
 [[module]]
 id = 34
@@ -505,9 +507,9 @@ line = "bulwark"
 rank = 2
 slot = "module"
 class = "M"
-description = "A capacitor lattice: a deeper shield that refills quickly."
-effects.add = { maxShield = 110 }
-effects.scale = { shieldRegen = 1.25 }
+description = "Fleet capacitor lattice: deeper shields, damage resistance, and rapid recharge."
+effects.add = { maxShield = 120, shieldResist = 0.12 }
+effects.scale = { shieldRegen = 1.25, thrust = 0.97 }
 
 [[module]]
 id = 49
@@ -539,7 +541,7 @@ line = "lance"
 rank = 1
 slot = "module"
 description = "Long-baseline optics: sees much further."
-effects.scale = { scanRange = 1.9 }
+effects.scale = { scanRange = 1.9, weaponRange = 1.12 }
 
 [[module]]
 id = 52
@@ -570,8 +572,8 @@ item = "Lance Fire Computer"
 line = "lance"
 rank = 4
 slot = "module"
-description = "Fire control and power routing: the shield refills much faster."
-effects.scale = { shieldRegen = 1.45, scanRange = 1.15 }
+description = "Fleet fire-control computer: boosts weapon damage, shield recharge, and sensor sweep."
+effects.scale = { weaponDamage = 1.14, shieldRegen = 1.40, scanRange = 1.15 }
 
 [[module]]
 id = 55
@@ -752,8 +754,8 @@ id = 71
 name = "Ore Stripper Co-Processor"
 item = "Ore Stripper Co-Processor"
 slot = "module"
-description = "Tuned beam modulation that cuts ore, gas, and salvage cycles shorter."
-effects.scale = { miningRate = 1.20 }
+description = "Tuned beam modulation that speeds harvesting by diverting shield capacitor power."
+effects.scale = { miningRate = 1.22, maxShield = 0.90 }
 
 [[module]]
 id = 72
@@ -761,17 +763,17 @@ name = "Ore Stripper Co-Processor Mk II"
 item = "Ore Stripper Co-Processor Mk II"
 prize = true
 slot = "module"
-description = "Overclocked industrial co-processor: faster harvesting and extended sensor sweep."
-effects.scale = { miningRate = 1.35, scanRange = 1.10 }
+description = "Overclocked industrial co-processor: rapid extraction and wider scan with light shield draw."
+effects.scale = { miningRate = 1.35, scanRange = 1.10, maxShield = 0.95 }
 
 [[module]]
 id = 73
 name = "Harvester Flow Regulator"
 item = "Harvester Flow Regulator"
 slot = "module"
-description = "Compressor manifold for prospectors: quicker extraction and extra hold space."
-effects.scale = { miningRate = 1.15 }
-effects.add = { cargoMass = 120 }
+description = "Compressor manifold for prospectors: faster extraction and 600 t extra hold, heavier turn."
+effects.scale = { miningRate = 1.18, turn = 0.92 }
+effects.add = { cargoMass = 600 }
 
 # --------------------------------------------------------------------------
 # Craftable Mk II Utility Modules
@@ -782,16 +784,17 @@ id = 74
 name = "Vault Pod Mk II"
 item = "Vault Pod Mk II"
 slot = "module"
-description = "Reinforced high-volume cargo pod built for dedicated freighters."
-effects.add = { cargoMass = 500 }
+description = "Composite high-volume cargo pod: adds 1,800 t hold capacity with minimal handling drag."
+effects.add = { cargoMass = 1800 }
+effects.scale = { thrust = 0.97, turn = 0.97 }
 
 [[module]]
 id = 75
 name = "Lodestar Scanner Mk II"
 item = "Lodestar Scanner Mk II"
 slot = "module"
-description = "Deep-band optical array: wider passive sweep and faster long-range survey scans."
-effects.scale = { scanRange = 1.60 }
+description = "Deep-band optical array: wide passive sweep and rapid survey pulses with light shield draw."
+effects.scale = { scanRange = 1.60, shieldRegen = 0.97 }
 ability = { key = "surveyScan", cooldown = 5, magnitude = 4.0 }
 
 [[module]]
@@ -800,8 +803,9 @@ name = "Shield Projector Mk II"
 item = "Shield Projector Mk II"
 class = "M"
 slot = "module"
-description = "Heavy nanite-field emitter: adds shield capacity and fires a stronger hull repair pulse."
+description = "Heavy nanite-field emitter: bolsters shields and fires a stronger repair pulse with light turn drag."
 effects.add = { maxShield = 60 }
+effects.scale = { turn = 0.97 }
 ability = { key = "repairPulse", cooldown = 42, magnitude = 0.35 }
 
 [[module]]
@@ -810,18 +814,18 @@ name = "Starfold Drive Mk II"
 item = "Starfold Drive Mk II"
 class = "C"
 slot = "module"
-description = "Stabilized capital jump drive: longer reach across the galaxy and faster spool-up."
-effects.add = { jumpRange = 0.42 }
-effects.scale = { warpSpool = 1.25 }
+description = "Stabilized capital jump drive: long galactic reach and rapid spool with light turn drag."
+effects.add = { jumpRange = 0.72 }
+effects.scale = { warpSpool = 1.25, turn = 0.95 }
 
 [[module]]
 id = 78
 name = "Tradewind Datalink Mk II"
 item = "Tradewind Datalink Mk II"
 slot = "module"
-description = "Encrypted relay transceiver: reads distant station order books and widens sensors."
+description = "Encrypted relay transceiver: reads distant order books and widens sensors with light shield draw."
 effects.add = { marketReach = 4 }
-effects.scale = { scanRange = 1.15 }
+effects.scale = { scanRange = 1.15, maxShield = 0.96 }
 
 # --------------------------------------------------------------------------
 # Trade-Off / Dual-Stat Fitting Modules
@@ -833,7 +837,7 @@ name = "Overclocked Thruster Manifold"
 item = "Overclocked Thruster Manifold"
 slot = "module"
 description = "Straight-line interceptor burn: big thrust gain at the cost of slower turning."
-effects.scale = { thrust = 1.25, turn = 0.90 }
+effects.scale = { thrust = 1.28, turn = 0.88 }
 
 [[module]]
 id = 80
@@ -841,9 +845,9 @@ name = "Bulkhead Cargo Racks"
 item = "Bulkhead Cargo Racks"
 class = "M"
 slot = "module"
-description = "Heavy structural cargo racks: massive hold expansion that weighs the hull down."
-effects.add = { cargoMass = 420 }
-effects.scale = { thrust = 0.88, turn = 0.88 }
+description = "Heavy structural cargo racks: 1,800 t hold expansion that weighs the hull down."
+effects.add = { cargoMass = 1800 }
+effects.scale = { thrust = 0.90, turn = 0.88 }
 
 [[module]]
 id = 81
@@ -851,17 +855,17 @@ name = "Reactive Armor Membrane"
 item = "Reactive Armor Membrane"
 class = "M"
 slot = "module"
-description = "Layered reactive hull plating: heavy armor and integrity for a slight turn penalty."
-effects.add = { armor = 8, maxHealth = 240 }
-effects.scale = { turn = 0.92 }
+description = "Layered reactive hull plating: heavy armor and integrity at the cost of speed and turn."
+effects.add = { armor = 8, maxHealth = 260 }
+effects.scale = { thrust = 0.93, turn = 0.90 }
 
 [[module]]
 id = 82
 name = "Capacitor Shield Relay"
 item = "Capacitor Shield Relay"
 slot = "module"
-description = "Reroutes buffer capacitance into continuous regen: faster recovery, lower peak shield."
-effects.scale = { shieldRegen = 1.45, maxShield = 0.90 }
+description = "Reroutes buffer capacitance into continuous regen: rapid recovery, lower peak shield."
+effects.scale = { shieldRegen = 1.45, maxShield = 0.88 }
 
 # --------------------------------------------------------------------------
 # Combat Computers, Shield Hardeners, ECM Chaff, Warp Spool & Drone Control
@@ -872,39 +876,42 @@ id = 83
 name = "Tracking Computer"
 item = "Tracking Computer"
 slot = "module"
-description = "Fire-control co-processor: improves turret tracking and extends weapon range."
-effects.scale = { weaponTracking = 1.25, weaponRange = 1.15 }
+description = "Fire-control co-processor: boosts turret tracking and range by tapping shield regen."
+effects.scale = { weaponTracking = 1.25, weaponRange = 1.15, shieldRegen = 0.90 }
 
 [[module]]
 id = 84
 name = "Tracking Computer Mk II"
 item = "Tracking Computer Mk II"
 slot = "module"
-description = "Precision optical fire-control suite: superior turret tracking and long-range lock."
-effects.scale = { weaponTracking = 1.40, weaponRange = 1.25 }
+description = "Precision optical fire-control suite: superior tracking and reach with light shield regen draw."
+effects.scale = { weaponTracking = 1.40, weaponRange = 1.25, shieldRegen = 0.95 }
 
 [[module]]
 id = 85
 name = "Adaptive Shield Hardener"
 item = "Adaptive Shield Hardener"
 slot = "module"
-description = "Frequency-tuned shield lattice: cuts incoming shield damage by 20% and adds capacity."
-effects.add = { shieldResist = 0.20, maxShield = 40 }
+description = "Frequency-tuned shield lattice: cuts shield damage by 20% and adds buffer; bulky coils slow thrust."
+effects.add = { shieldResist = 0.20, maxShield = 45 }
+effects.scale = { thrust = 0.90 }
 
 [[module]]
 id = 86
 name = "Adaptive Shield Hardener Mk II"
 item = "Adaptive Shield Hardener Mk II"
 slot = "module"
-description = "Exotic-stabilized shield hardener: cuts incoming shield damage by 32% with extra buffer."
-effects.add = { shieldResist = 0.32, maxShield = 90 }
+description = "Exotic-stabilized shield hardener: cuts shield damage by 32% with extra buffer and light drag."
+effects.add = { shieldResist = 0.32, maxShield = 95 }
+effects.scale = { thrust = 0.95 }
 
 [[module]]
 id = 87
 name = "ECM Chaff Pod"
 item = "ECM Chaff Pod"
 slot = "module"
-description = "Active electronic countermeasures: floods enemy sensors, cutting incoming accuracy."
+description = "Active chaff launcher that slashes enemy accuracy; chaff housing slightly reduces sensor sweep."
+effects.scale = { scanRange = 0.92 }
 ability = { key = "chaff", cooldown = 24, duration = 8, magnitude = 0.45 }
 
 [[module]]
@@ -912,8 +919,8 @@ id = 88
 name = "Warp Core Stabilizer"
 item = "Warp Core Stabilizer"
 slot = "module"
-description = "Accelerates jump-gate and jump-drive spooling with a modest sublight thrust boost."
-effects.scale = { warpSpool = 1.45, thrust = 1.08 }
+description = "Accelerates warp spool and adds sublight push at the cost of shield buffer and weapon range."
+effects.scale = { warpSpool = 1.45, thrust = 1.08, maxShield = 0.88, weaponRange = 0.90 }
 
 [[module]]
 id = 89
@@ -921,7 +928,165 @@ name = "Drone Control Unit"
 item = "Drone Control Unit"
 class = "M"
 slot = "module"
-description = "Dedicated telemetry link: widens scan and signature reach while sharpening fire control."
-effects.scale = { scanRange = 1.25, signatureRange = 1.20, weaponTracking = 1.15 }
+description = "Dedicated telemetry link: widens sensors and sharpens tracking at a sublight thrust cost."
+effects.scale = { scanRange = 1.25, signatureRange = 1.20, weaponTracking = 1.15, thrust = 0.90 }
 
-# The next free module id: 90
+# --------------------------------------------------------------------------
+# Variable-Build Specialization Modules: Gunnery & Sniper
+# --------------------------------------------------------------------------
+
+[[module]]
+id = 90
+name = "Ballistic Overcharger"
+item = "Ballistic Overcharger"
+slot = "module"
+description = "Overvolts weapon power conduits for +20% damage at the cost of shield buffer and turn rate."
+effects.scale = { weaponDamage = 1.20, maxShield = 0.90, turn = 0.94 }
+
+[[module]]
+id = 91
+name = "Heavy Gyrostabilizer"
+item = "Heavy Gyrostabilizer"
+class = "M"
+slot = "module"
+description = "Cruiser-grade recoil dampener: big weapon damage and tracking boost, heavy thrust and shield draw."
+effects.scale = { weaponDamage = 1.28, weaponTracking = 1.15, thrust = 0.88, maxShield = 0.90 }
+
+[[module]]
+id = 92
+name = "Long-Sight Optics Array"
+item = "Long-Sight Optics Array"
+slot = "module"
+description = "Sniper rangefinder: pushes optimal weapon range and sensors far out, penalizing close tracking."
+effects.scale = { weaponRange = 1.32, scanRange = 1.20, weaponTracking = 0.85, turn = 0.92 }
+
+[[module]]
+id = 93
+name = "Overclocked Target Painter"
+item = "Overclocked Target Painter"
+class = "M"
+slot = "module"
+description = "High-energy lock illuminator: huge turret tracking and range bonus, sapping shield recharge."
+effects.scale = { weaponTracking = 1.35, weaponRange = 1.15, shieldRegen = 0.88 }
+
+# --------------------------------------------------------------------------
+# Variable-Build Specialization Modules: Mobility & Kiting
+# --------------------------------------------------------------------------
+
+[[module]]
+id = 94
+name = "Inertial Stabilizer"
+item = "Inertial Stabilizer"
+slot = "module"
+description = "Stripped agile gyro array: sharp turn and thrust gains by sacrificing hull bracing and hold space."
+effects.add = { cargoMass = -300 }
+effects.scale = { turn = 1.32, thrust = 1.10, maxHealth = 0.88 }
+
+[[module]]
+id = 95
+name = "Microwarp Accelerator"
+item = "Microwarp Accelerator"
+class = "M"
+slot = "module"
+description = "High-energy kiting drive: surges thrust and warp spool while draining shields and turning."
+effects.scale = { thrust = 1.38, warpSpool = 1.20, maxShield = 0.84, turn = 0.88 }
+
+[[module]]
+id = 96
+name = "Slipstream Spool Coils"
+item = "Slipstream Spool Coils"
+slot = "module"
+description = "Fast-escape warp capacitor: slashes warp charge time at the expense of shield and hull integrity."
+effects.scale = { warpSpool = 1.40, maxShield = 0.88, maxHealth = 0.92 }
+
+[[module]]
+id = 97
+name = "Featherweight Composite Frame"
+item = "Featherweight Composite Frame"
+class = "M"
+slot = "module"
+description = "Hollowed-out nanoweave ribs: major thrust and turn agility for fragile glass-cannon defenses."
+effects.scale = { thrust = 1.24, turn = 1.24, maxHealth = 0.80, maxShield = 0.90 }
+
+# --------------------------------------------------------------------------
+# Variable-Build Specialization Modules: Tanking & Brawling
+# --------------------------------------------------------------------------
+
+[[module]]
+id = 98
+name = "Aegis Bastion Field"
+item = "Aegis Bastion Field"
+class = "M"
+slot = "module"
+description = "Heavy fortress shield emitter: deep shield buffer and 18% resistance at a steep mobility cost."
+effects.add = { maxShield = 180, shieldResist = 0.18 }
+effects.scale = { thrust = 0.86, turn = 0.88 }
+
+[[module]]
+id = 99
+name = "Ablative Hull Bulkheads"
+item = "Ablative Hull Bulkheads"
+class = "M"
+slot = "module"
+description = "Thick internal armor ribs: massive hull and armor boost that eats cargo space and agility."
+effects.add = { maxHealth = 420, armor = 10, cargoMass = -400 }
+effects.scale = { thrust = 0.86, turn = 0.88 }
+
+[[module]]
+id = 100
+name = "Shield-to-Armor Converter"
+item = "Shield-to-Armor Converter"
+slot = "module"
+description = "Hardens hull plating and structural bracing by cutting 25% of peak shield capacity."
+effects.add = { armor = 8, maxHealth = 220 }
+effects.scale = { maxShield = 0.75 }
+
+[[module]]
+id = 101
+name = "Overcharged Shield Capacitor"
+item = "Overcharged Shield Capacitor"
+slot = "module"
+description = "Active-tank shield battery: +50% shield regeneration at the cost of hull strength and sensors."
+effects.scale = { shieldRegen = 1.50, maxHealth = 0.86, scanRange = 0.90 }
+
+# --------------------------------------------------------------------------
+# Variable-Build Specialization Modules: Industry, Exploration & Smuggling
+# --------------------------------------------------------------------------
+
+[[module]]
+id = 102
+name = "Strip-Mining Overcharger"
+item = "Strip-Mining Overcharger"
+class = "M"
+slot = "module"
+description = "Industrial beam overdrive: +40% mining and harvest speed by starving shields and thrusters."
+effects.scale = { miningRate = 1.40, maxShield = 0.82, thrust = 0.88 }
+
+[[module]]
+id = 103
+name = "Deep-Core Survey Suite"
+item = "Deep-Core Survey Suite"
+slot = "module"
+description = "Explorer telemetry array: massive scan and signature reach at the cost of weapon output and shields."
+effects.scale = { scanRange = 1.60, signatureRange = 1.35, weaponDamage = 0.88, maxShield = 0.90 }
+
+[[module]]
+id = 104
+name = "Baffled Smuggler Compartments"
+item = "Baffled Smuggler Compartments"
+slot = "module"
+description = "Craftable shielded hold baffles: 140 t hidden space and faster warp spool, costing open hold and hull."
+effects.add = { hiddenCargo = 140, cargoMass = -400 }
+effects.scale = { warpSpool = 1.25, maxHealth = 0.90 }
+
+[[module]]
+id = 105
+name = "Expanded Freight Frame"
+item = "Expanded Freight Frame"
+class = "L"
+slot = "module"
+description = "Heavy freighter gantry: adds 3,600 t cargo capacity with severe thrust, turn, and shield penalties."
+effects.add = { cargoMass = 3600 }
+effects.scale = { thrust = 0.84, turn = 0.84, maxShield = 0.88 }
+
+# The next free module id: 106

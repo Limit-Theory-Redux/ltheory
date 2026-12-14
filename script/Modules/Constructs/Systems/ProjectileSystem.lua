@@ -263,7 +263,10 @@ local function strikeContact(self, field, eventIndex, record, entity)
         ---@cast impactHealth HealthComponent
         local profile = WeaponClassData.forWeaponId(record.weaponId)
         local defense = entity:get(constructComps.Defense)
-        local totalDamage = component:getDamage() * (component._rpgMult or 1.0)
+        local srcShip = component.sourceShip
+        local srcLoadout = srcShip and srcShip.get and srcShip:get(constructComps.Loadout)
+        local dmgScale = srcLoadout and srcLoadout:getStat("weaponDamage", 1.0) or 1.0
+        local totalDamage = component:getDamage() * (component._rpgMult or 1.0) * dmgScale
         local hullDamage = totalDamage
         local absorbed = 0
         local wasAlive = not impactHealth:isDestroyed()

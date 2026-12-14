@@ -1246,8 +1246,8 @@ price = 6800
 id = 159
 name = "Starfold Drive Mk II"
 group = "Equipment"
-mass = 180
-price = 12500
+mass = 2600
+price = 485000
 
 [[item]]
 id = 160
@@ -1393,4 +1393,205 @@ group = "Constructs"
 mass = 640
 price = 56000
 
-# The next free item id: 180
+# --------------------------------------------------------------------------
+# Stage 2 Advanced Alloys (World-Harvestable Ship & Module Feedstock)
+# --------------------------------------------------------------------------
+
+[[item]]
+id = 180
+name = "Carbon-Titanium Alloy"
+group = "Refined Materials"
+mass = 8
+price = 620
+
+[[item]]
+id = 181
+name = "Fullerene Nanoweave"
+group = "Refined Materials"
+mass = 4
+price = 480
+
+[[item]]
+id = 182
+name = "Quantum Core Lattice"
+group = "Refined Materials"
+mass = 9
+price = 3150
+
+# --------------------------------------------------------------------------
+# Stage 3 Purpose-Built Ship & Outpost Sub-Assemblies
+# --------------------------------------------------------------------------
+
+[[item]]
+id = 183
+name = "Structural Hull Frame"
+group = "Components"
+mass = 28
+price = 1850
+
+[[item]]
+id = 184
+name = "Sublight Thruster Assembly"
+group = "Components"
+mass = 18
+price = 1480
+
+[[item]]
+id = 185
+name = "Fusion Reactor Core"
+group = "Components"
+mass = 24
+price = 2050
+
+[[item]]
+id = 186
+name = "Avionics & Sensor Suite"
+group = "Components"
+mass = 12
+price = 1720
+
+[[item]]
+id = 187
+name = "Armored Keel Section"
+group = "Components"
+mass = 40
+price = 2650
+
+[[item]]
+id = 188
+name = "Shield Emitter Matrix"
+group = "Components"
+mass = 16
+price = 2280
+
+[[item]]
+id = 189
+name = "Modular Cargo Bay"
+group = "Components"
+mass = 30
+price = 1480
+
+[[item]]
+id = 190
+name = "Capital Drive Core"
+group = "Components"
+mass = 65
+price = 9800
+
+# --------------------------------------------------------------------------
+# Variable-Build Ship Modules (Gunnery, Mobility, Tanking, Industry/Stealth)
+# --------------------------------------------------------------------------
+
+[[item]]
+id = 191
+name = "Ballistic Overcharger"
+group = "Equipment"
+mass = 40
+price = 4200
+
+[[item]]
+id = 192
+name = "Heavy Gyrostabilizer"
+group = "Equipment"
+mass = 75
+price = 7400
+
+[[item]]
+id = 193
+name = "Long-Sight Optics Array"
+group = "Equipment"
+mass = 35
+price = 4600
+
+[[item]]
+id = 194
+name = "Overclocked Target Painter"
+group = "Equipment"
+mass = 50
+price = 6200
+
+[[item]]
+id = 195
+name = "Inertial Stabilizer"
+group = "Equipment"
+mass = 35
+price = 3800
+
+[[item]]
+id = 196
+name = "Microwarp Accelerator"
+group = "Equipment"
+mass = 70
+price = 6600
+
+[[item]]
+id = 197
+name = "Slipstream Spool Coils"
+group = "Equipment"
+mass = 40
+price = 4800
+
+[[item]]
+id = 198
+name = "Featherweight Composite Frame"
+group = "Equipment"
+mass = 45
+price = 5800
+
+[[item]]
+id = 199
+name = "Aegis Bastion Field"
+group = "Equipment"
+mass = 95
+price = 7200
+
+[[item]]
+id = 200
+name = "Ablative Hull Bulkheads"
+group = "Equipment"
+mass = 120
+price = 6400
+
+[[item]]
+id = 201
+name = "Shield-to-Armor Converter"
+group = "Equipment"
+mass = 55
+price = 4400
+
+[[item]]
+id = 202
+name = "Overcharged Shield Capacitor"
+group = "Equipment"
+mass = 45
+price = 4600
+
+[[item]]
+id = 203
+name = "Strip-Mining Overcharger"
+group = "Equipment"
+mass = 65
+price = 5400
+
+[[item]]
+id = 204
+name = "Deep-Core Survey Suite"
+group = "Equipment"
+mass = 40
+price = 5200
+
+[[item]]
+id = 205
+name = "Baffled Smuggler Compartments"
+group = "Equipment"
+mass = 45
+price = 5600
+
+[[item]]
+id = 206
+name = "Expanded Freight Frame"
+group = "Equipment"
+mass = 220
+price = 9200
+
+# The next free item id: 207

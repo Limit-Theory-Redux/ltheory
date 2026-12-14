@@ -314,7 +314,10 @@ function BeamSystem:update(state, dt)
             -- Defense shields absorb beam damage first; armor mitigates hull damage.
             local profile = WeaponClassData.forWeaponId(beam.weaponId) or WeaponClassData.class("laser")
             local defense = target and target:get(ConstructComponents.Defense) or nil
-            local rawDamage = component.damagePerSecond * damageDuration * (component._rpgMult or 1.0)
+            local sourceShip = component:getSource()
+            local srcLoadout = sourceShip and sourceShip.get and sourceShip:get(ConstructComponents.Loadout)
+            local dmgScale = srcLoadout and srcLoadout:getStat("weaponDamage", 1.0) or 1.0
+            local rawDamage = component.damagePerSecond * damageDuration * (component._rpgMult or 1.0) * dmgScale
             local hullDamage = rawDamage
             local absorbed = 0
             if defense then

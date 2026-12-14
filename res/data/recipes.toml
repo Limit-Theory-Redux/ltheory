@@ -418,17 +418,12 @@ name = "Imp Hull Drydock"
 class = "Drydock"
 duration = 1800
 inputs = [
-    { item = "Energy Cell", count = 4 },
-    { item = "Glassiron", count = 21 },
-    { item = "Micronite", count = 3 },
-    { item = "Steel", count = 5 },
-    { item = "Gold", count = 1 },
-    { item = "Platinum", count = 1 },
-    { item = "Quantum Entangler", count = 1 },
-    { item = "Thorium", count = 1 },
-    { item = "Oracle's Eye", count = 1 },
-    { item = "Cogitator Core", count = 1 },
-    { item = "CMT-20 Drive", count = 1 },
+    { item = "Structural Hull Frame", count = 4 },
+    { item = "Sublight Thruster Assembly", count = 3 },
+    { item = "Fusion Reactor Core", count = 2 },
+    { item = "Avionics & Sensor Suite", count = 2 },
+    { item = "Modular Cargo Bay", count = 1 },
+    { item = "Energy Cell", count = 10 },
 ]
 outputs = [
     { item = "Imp Hull", count = 1 },
@@ -441,16 +436,14 @@ name = "Space Station Fabricator"
 class = "Drydock"
 duration = 14400
 inputs = [
-    { item = "Energy Cell", count = 716 },
-    { item = "Glassiron", count = 2046 },
-    { item = "Micronite", count = 369 },
-    { item = "Steel", count = 809 },
-    { item = "Gold", count = 116 },
-    { item = "Platinum", count = 19 },
-    { item = "Quantum Entangler", count = 18 },
-    { item = "Oracle's Eye", count = 1 },
-    { item = "Cogitator Core", count = 1 },
-    { item = "Thorium", count = 1 },
+    { item = "Structural Hull Frame", count = 110 },
+    { item = "Fusion Reactor Core", count = 75 },
+    { item = "Avionics & Sensor Suite", count = 45 },
+    { item = "Armored Keel Section", count = 75 },
+    { item = "Shield Emitter Matrix", count = 60 },
+    { item = "Modular Cargo Bay", count = 60 },
+    { item = "Capital Drive Core", count = 10 },
+    { item = "Energy Cell", count = 800 },
 ]
 outputs = [
     { item = "Starbase Fabricator", count = 1 },
@@ -685,17 +678,11 @@ name = "Harpy Hull Drydock"
 class = "Drydock"
 duration = 4200
 inputs = [
-    { item = "Energy Cell", count = 6 },
-    { item = "Glassiron", count = 27 },
-    { item = "Micronite", count = 4 },
-    { item = "Steel", count = 7 },
-    { item = "Gold", count = 1 },
-    { item = "Platinum", count = 1 },
-    { item = "Quantum Entangler", count = 2 },
-    { item = "Thorium", count = 1 },
-    { item = "Oracle's Eye", count = 1 },
-    { item = "Cogitator Core", count = 1 },
-    { item = "CMT-20 Drive", count = 1 },
+    { item = "Structural Hull Frame", count = 5 },
+    { item = "Sublight Thruster Assembly", count = 3 },
+    { item = "Fusion Reactor Core", count = 2 },
+    { item = "Avionics & Sensor Suite", count = 3 },
+    { item = "Energy Cell", count = 12 },
 ]
 outputs = [
     { item = "Harpy Hull", count = 1 },
@@ -708,17 +695,13 @@ name = "Griffin Hull Drydock"
 class = "Drydock"
 duration = 9000
 inputs = [
-    { item = "Energy Cell", count = 14 },
-    { item = "Glassiron", count = 60 },
-    { item = "Micronite", count = 10 },
-    { item = "Steel", count = 18 },
-    { item = "Gold", count = 2 },
-    { item = "Platinum", count = 2 },
-    { item = "Quantum Entangler", count = 4 },
-    { item = "Thorium", count = 3 },
-    { item = "Oracle's Eye", count = 1 },
-    { item = "Cogitator Core", count = 2 },
-    { item = "CMT-20 Drive", count = 3 },
+    { item = "Structural Hull Frame", count = 8 },
+    { item = "Sublight Thruster Assembly", count = 5 },
+    { item = "Fusion Reactor Core", count = 4 },
+    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Armored Keel Section", count = 4 },
+    { item = "Shield Emitter Matrix", count = 4 },
+    { item = "Energy Cell", count = 25 },
 ]
 outputs = [
     { item = "Griffin Hull", count = 1 },
@@ -731,17 +714,13 @@ name = "Manticore Hull Drydock"
 class = "Drydock"
 duration = 14400
 inputs = [
-    { item = "Energy Cell", count = 22 },
-    { item = "Glassiron", count = 90 },
-    { item = "Micronite", count = 16 },
-    { item = "Steel", count = 28 },
-    { item = "Gold", count = 3 },
-    { item = "Platinum", count = 3 },
-    { item = "Quantum Entangler", count = 6 },
-    { item = "Thorium", count = 5 },
-    { item = "Oracle's Eye", count = 2 },
-    { item = "Cogitator Core", count = 2 },
-    { item = "CMT-20 Drive", count = 4 },
+    { item = "Structural Hull Frame", count = 11 },
+    { item = "Sublight Thruster Assembly", count = 7 },
+    { item = "Fusion Reactor Core", count = 6 },
+    { item = "Avionics & Sensor Suite", count = 5 },
+    { item = "Armored Keel Section", count = 7 },
+    { item = "Shield Emitter Matrix", count = 6 },
+    { item = "Energy Cell", count = 35 },
 ]
 outputs = [
     { item = "Manticore Hull", count = 1 },
@@ -788,13 +767,13 @@ name = "Refinery Outpost Kit Drydock"
 class = "Drydock"
 duration = 7200
 inputs = [
+    { item = "Structural Hull Frame", count = 45 },
+    { item = "Fusion Reactor Core", count = 30 },
+    { item = "Avionics & Sensor Suite", count = 15 },
+    { item = "Armored Keel Section", count = 35 },
+    { item = "Modular Cargo Bay", count = 45 },
+    { item = "Capital Drive Core", count = 5 },
     { item = "Energy Cell", count = 500 },
-    { item = "Glassiron", count = 400 },
-    { item = "Micronite", count = 300 },
-    { item = "Steel", count = 600 },
-    { item = "Thorium", count = 80 },
-    { item = "Oracle's Eye", count = 5 },
-    { item = "Cogitator Core", count = 10 },
 ]
 outputs = [
     { item = "Refinery Outpost Kit", count = 1 },
@@ -807,14 +786,14 @@ name = "Manufacturing Outpost Kit Drydock"
 class = "Drydock"
 duration = 9000
 inputs = [
-    { item = "Energy Cell", count = 300 },
-    { item = "Glassiron", count = 600 },
-    { item = "Micronite", count = 400 },
-    { item = "Steel", count = 900 },
-    { item = "Thorium", count = 100 },
-    { item = "Quantum Entangler", count = 20 },
-    { item = "Oracle's Eye", count = 8 },
-    { item = "Cogitator Core", count = 15 },
+    { item = "Structural Hull Frame", count = 65 },
+    { item = "Fusion Reactor Core", count = 45 },
+    { item = "Avionics & Sensor Suite", count = 30 },
+    { item = "Armored Keel Section", count = 45 },
+    { item = "Shield Emitter Matrix", count = 35 },
+    { item = "Modular Cargo Bay", count = 40 },
+    { item = "Capital Drive Core", count = 6 },
+    { item = "Energy Cell", count = 500 },
 ]
 outputs = [
     { item = "Manufacturing Outpost Kit", count = 1 },
@@ -843,9 +822,10 @@ class = "Factory"
 duration = 900
 inputs = [
     { item = "Quantum Entangler", count = 4 },
+    { item = "Guidance Chip", count = 4 },
+    { item = "Optics Matrix", count = 2 },
     { item = "Iridium", count = 4 },
     { item = "Radioactive Isotopes", count = 2 },
-    { item = "Cogitator Core", count = 1 },
     { item = "Energy Cell", count = 50 },
 ]
 outputs = [
@@ -860,10 +840,11 @@ class = "Drydock"
 duration = 3600
 inputs = [
     { item = "Familiar Core", count = 1 },
-    { item = "Iridium", count = 10 },
-    { item = "Steel", count = 60 },
-    { item = "Ember Repeater", count = 1 },
-    { item = "Oracle's Eye", count = 1 },
+    { item = "Structural Hull Frame", count = 6 },
+    { item = "Sublight Thruster Assembly", count = 4 },
+    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Shield Emitter Matrix", count = 4 },
+    { item = "Plasma Injector", count = 6 },
     { item = "Energy Cell", count = 200 },
 ]
 outputs = [
@@ -912,7 +893,8 @@ name = "Farseer Array Factory"
 class = "Factory"
 duration = 420
 inputs = [
-    { item = "Oracle's Eye", count = 1 },
+    { item = "Optics Matrix", count = 4 },
+    { item = "Guidance Chip", count = 3 },
     { item = "Quantum Entangler", count = 2 },
     { item = "Copper", count = 6 },
     { item = "Energy Cell", count = 30 },
@@ -944,17 +926,14 @@ name = "Hydra Hull Drydock"
 class = "Drydock"
 duration = 21600
 inputs = [
-    { item = "Energy Cell", count = 40 },
-    { item = "Glassiron", count = 180 },
-    { item = "Micronite", count = 32 },
-    { item = "Steel", count = 70 },
-    { item = "Gold", count = 6 },
-    { item = "Platinum", count = 6 },
-    { item = "Quantum Entangler", count = 12 },
-    { item = "Thorium", count = 10 },
-    { item = "Oracle's Eye", count = 3 },
-    { item = "Cogitator Core", count = 3 },
-    { item = "CMT-20 Drive", count = 6 },
+    { item = "Structural Hull Frame", count = 20 },
+    { item = "Sublight Thruster Assembly", count = 12 },
+    { item = "Fusion Reactor Core", count = 10 },
+    { item = "Avionics & Sensor Suite", count = 8 },
+    { item = "Armored Keel Section", count = 14 },
+    { item = "Shield Emitter Matrix", count = 12 },
+    { item = "Capital Drive Core", count = 2 },
+    { item = "Energy Cell", count = 60 },
 ]
 outputs = [
     { item = "Hydra Hull", count = 1 },
@@ -967,18 +946,14 @@ name = "Leviathan Hull Drydock"
 class = "Drydock"
 duration = 43200
 inputs = [
-    { item = "Energy Cell", count = 90 },
-    { item = "Glassiron", count = 420 },
-    { item = "Micronite", count = 80 },
-    { item = "Steel", count = 180 },
-    { item = "Gold", count = 14 },
-    { item = "Platinum", count = 14 },
-    { item = "Iridium", count = 20 },
-    { item = "Quantum Entangler", count = 30 },
-    { item = "Thorium", count = 24 },
-    { item = "Oracle's Eye", count = 6 },
-    { item = "Cogitator Core", count = 6 },
-    { item = "Riftwing Impeller", count = 6 },
+    { item = "Structural Hull Frame", count = 45 },
+    { item = "Sublight Thruster Assembly", count = 25 },
+    { item = "Fusion Reactor Core", count = 24 },
+    { item = "Avionics & Sensor Suite", count = 18 },
+    { item = "Armored Keel Section", count = 32 },
+    { item = "Shield Emitter Matrix", count = 28 },
+    { item = "Capital Drive Core", count = 8 },
+    { item = "Energy Cell", count = 120 },
 ]
 outputs = [
     { item = "Leviathan Hull", count = 1 },
@@ -991,14 +966,12 @@ name = "Starfold Drive Factory"
 class = "Factory"
 duration = 28800
 inputs = [
-    { item = "Iridium", count = 40 },
-    { item = "Platinum", count = 20 },
-    { item = "Thorium", count = 30 },
+    { item = "Capital Drive Core", count = 18 },
+    { item = "Quantum Core Lattice", count = 20 },
+    { item = "Superconductor Coil", count = 24 },
     { item = "Radioactive Isotopes", count = 60 },
-    { item = "Quantum Entangler", count = 40 },
-    { item = "Micronite", count = 30 },
+    { item = "Quantum Entangler", count = 30 },
     { item = "Familiar Core", count = 2 },
-    { item = "Cogitator Core", count = 4 },
 ]
 outputs = [
     { item = "Starfold Drive", count = 1 },
@@ -1465,7 +1438,7 @@ duration = 26
 inputs = [
     { item = "Gold", count = 1 },
     { item = "Silicon", count = 2 },
-    { item = "Salvaged Electronics", count = 2 },
+    { item = "Copper", count = 2 },
     { item = "Energy Cell", count = 2 },
 ]
 outputs = [
@@ -1788,13 +1761,13 @@ name = "Scarab Hull Drydock"
 class = "Drydock"
 duration = 210
 inputs = [
-    { item = "Glassiron", count = 36 },
-    { item = "Steel", count = 18 },
-    { item = "Micronite", count = 8 },
-    { item = "Superconductor Coil", count = 4 },
-    { item = "Cogitator Core", count = 1 },
-    { item = "CMT-20 Drive", count = 2 },
-    { item = "Energy Cell", count = 12 },
+    { item = "Structural Hull Frame", count = 3 },
+    { item = "Sublight Thruster Assembly", count = 2 },
+    { item = "Fusion Reactor Core", count = 2 },
+    { item = "Avionics & Sensor Suite", count = 1 },
+    { item = "Armored Keel Section", count = 1 },
+    { item = "Modular Cargo Bay", count = 3 },
+    { item = "Energy Cell", count = 14 },
 ]
 outputs = [
     { item = "Scarab Hull", count = 1 },
@@ -1807,13 +1780,13 @@ name = "Behemoth Hull Drydock"
 class = "Drydock"
 duration = 320
 inputs = [
-    { item = "Glassiron", count = 78 },
-    { item = "Steel", count = 34 },
-    { item = "Micronite", count = 16 },
-    { item = "Gold", count = 3 },
-    { item = "Cryo-Propellant", count = 8 },
-    { item = "Cogitator Core", count = 2 },
-    { item = "CMT-20 Drive", count = 3 },
+    { item = "Structural Hull Frame", count = 7 },
+    { item = "Sublight Thruster Assembly", count = 4 },
+    { item = "Fusion Reactor Core", count = 3 },
+    { item = "Avionics & Sensor Suite", count = 2 },
+    { item = "Armored Keel Section", count = 3 },
+    { item = "Modular Cargo Bay", count = 8 },
+    { item = "Capital Drive Core", count = 1 },
     { item = "Energy Cell", count = 20 },
 ]
 outputs = [
@@ -1827,13 +1800,11 @@ name = "Sphinx Hull Drydock"
 class = "Drydock"
 duration = 220
 inputs = [
-    { item = "Glassiron", count = 30 },
-    { item = "Steel", count = 14 },
-    { item = "Optics Matrix", count = 6 },
-    { item = "Encrypted Field Array", count = 4 },
-    { item = "Plasma Injector", count = 4 },
-    { item = "Quantum Entangler", count = 3 },
-    { item = "CMT-20 Drive", count = 2 },
+    { item = "Structural Hull Frame", count = 4 },
+    { item = "Sublight Thruster Assembly", count = 3 },
+    { item = "Fusion Reactor Core", count = 2 },
+    { item = "Avionics & Sensor Suite", count = 5 },
+    { item = "Optics Matrix", count = 4 },
     { item = "Energy Cell", count = 14 },
 ]
 outputs = [
@@ -1847,14 +1818,14 @@ name = "Titan Hull Drydock"
 class = "Drydock"
 duration = 460
 inputs = [
-    { item = "Glassiron", count = 120 },
-    { item = "Steel", count = 48 },
-    { item = "Micronite", count = 24 },
-    { item = "Platinum", count = 5 },
-    { item = "Thorium", count = 5 },
-    { item = "Encrypted Field Array", count = 6 },
-    { item = "Cogitator Core", count = 3 },
-    { item = "Quantum Entangler", count = 6 },
+    { item = "Structural Hull Frame", count = 12 },
+    { item = "Sublight Thruster Assembly", count = 6 },
+    { item = "Fusion Reactor Core", count = 6 },
+    { item = "Avionics & Sensor Suite", count = 6 },
+    { item = "Armored Keel Section", count = 6 },
+    { item = "Shield Emitter Matrix", count = 10 },
+    { item = "Modular Cargo Bay", count = 4 },
+    { item = "Capital Drive Core", count = 2 },
     { item = "Energy Cell", count = 34 },
 ]
 outputs = [
@@ -1868,12 +1839,12 @@ name = "Phoenix Hull Drydock"
 class = "Drydock"
 duration = 230
 inputs = [
-    { item = "Glassiron", count = 42 },
-    { item = "Steel", count = 20 },
-    { item = "Cryo-Propellant", count = 6 },
-    { item = "Superconductor Coil", count = 5 },
-    { item = "Plasma Injector", count = 3 },
-    { item = "CMT-20 Drive", count = 2 },
+    { item = "Structural Hull Frame", count = 4 },
+    { item = "Sublight Thruster Assembly", count = 3 },
+    { item = "Fusion Reactor Core", count = 2 },
+    { item = "Avionics & Sensor Suite", count = 2 },
+    { item = "Shield Emitter Matrix", count = 2 },
+    { item = "Modular Cargo Bay", count = 3 },
     { item = "Energy Cell", count = 16 },
 ]
 outputs = [
@@ -1887,12 +1858,11 @@ name = "Wraith Hull Drydock"
 class = "Drydock"
 duration = 210
 inputs = [
-    { item = "Glassiron", count = 28 },
-    { item = "Steel", count = 14 },
-    { item = "Carbon", count = 24 },
-    { item = "Encrypted Field Array", count = 5 },
-    { item = "Cryo-Propellant", count = 6 },
-    { item = "CMT-20 Drive", count = 2 },
+    { item = "Structural Hull Frame", count = 4 },
+    { item = "Sublight Thruster Assembly", count = 4 },
+    { item = "Fusion Reactor Core", count = 2 },
+    { item = "Avionics & Sensor Suite", count = 3 },
+    { item = "Fullerene Nanoweave", count = 5 },
     { item = "Energy Cell", count = 14 },
 ]
 outputs = [
@@ -1906,14 +1876,13 @@ name = "Basilisk Hull Drydock"
 class = "Drydock"
 duration = 280
 inputs = [
-    { item = "Glassiron", count = 56 },
-    { item = "Steel", count = 26 },
-    { item = "Micronite", count = 12 },
-    { item = "Superconductor Coil", count = 8 },
-    { item = "Optics Matrix", count = 5 },
-    { item = "Cogitator Core", count = 2 },
-    { item = "CMT-20 Drive", count = 2 },
-    { item = "Energy Cell", count = 22 },
+    { item = "Structural Hull Frame", count = 6 },
+    { item = "Sublight Thruster Assembly", count = 4 },
+    { item = "Fusion Reactor Core", count = 4 },
+    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Armored Keel Section", count = 2 },
+    { item = "Shield Emitter Matrix", count = 2 },
+    { item = "Energy Cell", count = 20 },
 ]
 outputs = [
     { item = "Basilisk Hull", count = 1 },
@@ -1926,18 +1895,487 @@ name = "Minotaur Hull Drydock"
 class = "Drydock"
 duration = 290
 inputs = [
-    { item = "Glassiron", count = 68 },
-    { item = "Steel", count = 34 },
-    { item = "Micronite", count = 16 },
-    { item = "Plasma Injector", count = 6 },
-    { item = "Gold", count = 2 },
-    { item = "Cogitator Core", count = 2 },
-    { item = "CMT-20 Drive", count = 3 },
-    { item = "Energy Cell", count = 24 },
+    { item = "Structural Hull Frame", count = 6 },
+    { item = "Sublight Thruster Assembly", count = 4 },
+    { item = "Fusion Reactor Core", count = 4 },
+    { item = "Avionics & Sensor Suite", count = 2 },
+    { item = "Armored Keel Section", count = 5 },
+    { item = "Shield Emitter Matrix", count = 2 },
+    { item = "Energy Cell", count = 22 },
 ]
 outputs = [
     { item = "Minotaur Hull", count = 1 },
     { item = "Waste", count = 2100 },
 ]
 
-# The next free recipe id: 119
+# --------------------------------------------------------------------------
+# Stage 2 Advanced Alloys & World-Craftable Data Circuits
+# --------------------------------------------------------------------------
+
+[[recipe]]
+id = 119
+name = "Carbon-Titanium Alloy Foundry"
+class = "Refinery"
+duration = 32
+inputs = [
+    { item = "Steel", count = 2 },
+    { item = "Carbon", count = 2 },
+    { item = "Boron", count = 2 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Carbon-Titanium Alloy", count = 1 },
+    { item = "Waste", count = 6 },
+]
+
+[[recipe]]
+id = 120
+name = "Fullerene Nanoweave Loom"
+class = "Factory"
+duration = 30
+inputs = [
+    { item = "Polymer Composite", count = 2 },
+    { item = "Hydrocarbons", count = 2 },
+    { item = "Beryllium", count = 2 },
+    { item = "Silicon", count = 1 },
+    { item = "Energy Cell", count = 2 },
+]
+outputs = [
+    { item = "Fullerene Nanoweave", count = 1 },
+    { item = "Waste", count = 4 },
+]
+
+[[recipe]]
+id = 121
+name = "Quantum Core Lattice Synthesis"
+class = "Factory"
+duration = 60
+inputs = [
+    { item = "Iridium", count = 1 },
+    { item = "Platinum", count = 2 },
+    { item = "Thorium", count = 2 },
+    { item = "Superconductor Coil", count = 1 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Quantum Core Lattice", count = 1 },
+    { item = "Waste", count = 6 },
+]
+
+[[recipe]]
+id = 122
+name = "Volatile Circuit Fabrication"
+class = "Factory"
+duration = 20
+inputs = [
+    { item = "Silicon", count = 1 },
+    { item = "Copper", count = 1 },
+    { item = "Polymer Composite", count = 1 },
+    { item = "Energy Cell", count = 2 },
+]
+outputs = [
+    { item = "Volatile Circuit", count = 5 },
+]
+
+[[recipe]]
+id = 123
+name = "Encrypted Field Array Synthesis"
+class = "Factory"
+duration = 30
+inputs = [
+    { item = "Optics Matrix", count = 1 },
+    { item = "Silicon", count = 2 },
+    { item = "Gold", count = 1 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Encrypted Field Array", count = 10 },
+]
+
+# --------------------------------------------------------------------------
+# Stage 3 Purpose-Built Ship & Outpost Sub-Assemblies
+# --------------------------------------------------------------------------
+
+[[recipe]]
+id = 124
+name = "Structural Hull Frame Assembly"
+class = "Factory"
+duration = 55
+inputs = [
+    { item = "Glassiron", count = 3 },
+    { item = "Steel", count = 3 },
+    { item = "Reinforced Bulkhead", count = 1 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Structural Hull Frame", count = 1 },
+    { item = "Waste", count = 12 },
+]
+
+[[recipe]]
+id = 125
+name = "Sublight Thruster Assembly"
+class = "Factory"
+duration = 50
+inputs = [
+    { item = "Steel", count = 2 },
+    { item = "Cryo-Propellant", count = 3 },
+    { item = "Plasma Injector", count = 1 },
+    { item = "Micronite", count = 1 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Sublight Thruster Assembly", count = 1 },
+    { item = "Waste", count = 8 },
+]
+
+[[recipe]]
+id = 126
+name = "Fusion Reactor Core Assembly"
+class = "Factory"
+duration = 65
+inputs = [
+    { item = "Thorium", count = 2 },
+    { item = "Capacitor Cell", count = 3 },
+    { item = "Superconductor Coil", count = 1 },
+    { item = "Glassiron", count = 1 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Fusion Reactor Core", count = 1 },
+    { item = "Waste", count = 10 },
+]
+
+[[recipe]]
+id = 127
+name = "Avionics & Sensor Suite Assembly"
+class = "Factory"
+duration = 55
+inputs = [
+    { item = "Optics Matrix", count = 1 },
+    { item = "Guidance Chip", count = 2 },
+    { item = "Quantum Entangler", count = 1 },
+    { item = "Silicon", count = 2 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Avionics & Sensor Suite", count = 1 },
+    { item = "Waste", count = 6 },
+]
+
+[[recipe]]
+id = 128
+name = "Armored Keel Section Forging"
+class = "Factory"
+duration = 75
+inputs = [
+    { item = "Carbon-Titanium Alloy", count = 2 },
+    { item = "Reinforced Bulkhead", count = 2 },
+    { item = "Micronite", count = 2 },
+    { item = "Energy Cell", count = 5 },
+]
+outputs = [
+    { item = "Armored Keel Section", count = 1 },
+    { item = "Waste", count = 16 },
+]
+
+[[recipe]]
+id = 129
+name = "Shield Emitter Matrix Assembly"
+class = "Factory"
+duration = 70
+inputs = [
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Superconductor Coil", count = 2 },
+    { item = "Capacitor Cell", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Shield Emitter Matrix", count = 1 },
+    { item = "Waste", count = 8 },
+]
+
+[[recipe]]
+id = 130
+name = "Modular Cargo Bay Fabrication"
+class = "Factory"
+duration = 50
+inputs = [
+    { item = "Steel", count = 4 },
+    { item = "Polymer Composite", count = 4 },
+    { item = "Reinforced Bulkhead", count = 1 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Modular Cargo Bay", count = 1 },
+    { item = "Waste", count = 10 },
+]
+
+[[recipe]]
+id = 131
+name = "Capital Drive Core Assembly"
+class = "Factory"
+duration = 140
+inputs = [
+    { item = "Quantum Core Lattice", count = 2 },
+    { item = "Exotic Stabilizer", count = 2 },
+    { item = "Plasma Injector", count = 2 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Capital Drive Core", count = 1 },
+    { item = "Radioactive Waste", count = 4 },
+]
+
+# --------------------------------------------------------------------------
+# Variable-Build Specialization Module Manufacturing
+# --------------------------------------------------------------------------
+
+[[recipe]]
+id = 132
+name = "Ballistic Overcharger Assembly"
+class = "Factory"
+duration = 90
+inputs = [
+    { item = "Plasma Injector", count = 3 },
+    { item = "Capacitor Cell", count = 4 },
+    { item = "Superconductor Coil", count = 2 },
+    { item = "Carbon-Titanium Alloy", count = 1 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Ballistic Overcharger", count = 1 },
+]
+
+[[recipe]]
+id = 133
+name = "Heavy Gyrostabilizer Assembly"
+class = "Factory"
+duration = 120
+inputs = [
+    { item = "Plasma Injector", count = 4 },
+    { item = "Guidance Chip", count = 4 },
+    { item = "Superconductor Coil", count = 4 },
+    { item = "Carbon-Titanium Alloy", count = 2 },
+    { item = "Energy Cell", count = 14 },
+]
+outputs = [
+    { item = "Heavy Gyrostabilizer", count = 1 },
+]
+
+[[recipe]]
+id = 134
+name = "Long-Sight Optics Array Assembly"
+class = "Factory"
+duration = 95
+inputs = [
+    { item = "Optics Matrix", count = 4 },
+    { item = "Guidance Chip", count = 3 },
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Long-Sight Optics Array", count = 1 },
+]
+
+[[recipe]]
+id = 135
+name = "Overclocked Target Painter Assembly"
+class = "Factory"
+duration = 110
+inputs = [
+    { item = "Optics Matrix", count = 4 },
+    { item = "Guidance Chip", count = 5 },
+    { item = "Superconductor Coil", count = 3 },
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Energy Cell", count = 12 },
+]
+outputs = [
+    { item = "Overclocked Target Painter", count = 1 },
+]
+
+[[recipe]]
+id = 136
+name = "Inertial Stabilizer Assembly"
+class = "Factory"
+duration = 85
+inputs = [
+    { item = "Cryo-Propellant", count = 4 },
+    { item = "Guidance Chip", count = 3 },
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Steel", count = 2 },
+    { item = "Energy Cell", count = 8 },
+]
+outputs = [
+    { item = "Inertial Stabilizer", count = 1 },
+]
+
+[[recipe]]
+id = 137
+name = "Microwarp Accelerator Assembly"
+class = "Factory"
+duration = 115
+inputs = [
+    { item = "Plasma Injector", count = 4 },
+    { item = "Cryo-Propellant", count = 6 },
+    { item = "Superconductor Coil", count = 4 },
+    { item = "Carbon-Titanium Alloy", count = 2 },
+    { item = "Energy Cell", count = 14 },
+]
+outputs = [
+    { item = "Microwarp Accelerator", count = 1 },
+]
+
+[[recipe]]
+id = 138
+name = "Slipstream Spool Coils Assembly"
+class = "Factory"
+duration = 95
+inputs = [
+    { item = "Superconductor Coil", count = 4 },
+    { item = "Capacitor Cell", count = 4 },
+    { item = "Fullerene Nanoweave", count = 3 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Slipstream Spool Coils", count = 1 },
+]
+
+[[recipe]]
+id = 139
+name = "Featherweight Composite Frame Assembly"
+class = "Factory"
+duration = 105
+inputs = [
+    { item = "Fullerene Nanoweave", count = 5 },
+    { item = "Carbon-Titanium Alloy", count = 2 },
+    { item = "Cryo-Propellant", count = 4 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Featherweight Composite Frame", count = 1 },
+]
+
+[[recipe]]
+id = 140
+name = "Aegis Bastion Field Assembly"
+class = "Factory"
+duration = 120
+inputs = [
+    { item = "Shield Emitter Matrix", count = 1 },
+    { item = "Superconductor Coil", count = 4 },
+    { item = "Capacitor Cell", count = 5 },
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Energy Cell", count = 14 },
+]
+outputs = [
+    { item = "Aegis Bastion Field", count = 1 },
+]
+
+[[recipe]]
+id = 141
+name = "Ablative Hull Bulkheads Assembly"
+class = "Factory"
+duration = 115
+inputs = [
+    { item = "Armored Keel Section", count = 1 },
+    { item = "Reinforced Bulkhead", count = 4 },
+    { item = "Carbon-Titanium Alloy", count = 2 },
+    { item = "Energy Cell", count = 12 },
+]
+outputs = [
+    { item = "Ablative Hull Bulkheads", count = 1 },
+]
+
+[[recipe]]
+id = 142
+name = "Shield-to-Armor Converter Assembly"
+class = "Factory"
+duration = 90
+inputs = [
+    { item = "Reinforced Bulkhead", count = 3 },
+    { item = "Carbon-Titanium Alloy", count = 2 },
+    { item = "Capacitor Cell", count = 4 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Shield-to-Armor Converter", count = 1 },
+]
+
+[[recipe]]
+id = 143
+name = "Overcharged Shield Capacitor Assembly"
+class = "Factory"
+duration = 95
+inputs = [
+    { item = "Capacitor Cell", count = 6 },
+    { item = "Superconductor Coil", count = 4 },
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Energy Cell", count = 12 },
+]
+outputs = [
+    { item = "Overcharged Shield Capacitor", count = 1 },
+]
+
+[[recipe]]
+id = 144
+name = "Strip-Mining Overcharger Assembly"
+class = "Factory"
+duration = 105
+inputs = [
+    { item = "Optics Matrix", count = 4 },
+    { item = "Plasma Injector", count = 3 },
+    { item = "Superconductor Coil", count = 3 },
+    { item = "Capacitor Cell", count = 4 },
+    { item = "Energy Cell", count = 12 },
+]
+outputs = [
+    { item = "Strip-Mining Overcharger", count = 1 },
+]
+
+[[recipe]]
+id = 145
+name = "Deep-Core Survey Suite Assembly"
+class = "Factory"
+duration = 100
+inputs = [
+    { item = "Optics Matrix", count = 5 },
+    { item = "Guidance Chip", count = 4 },
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Deep-Core Survey Suite", count = 1 },
+]
+
+[[recipe]]
+id = 146
+name = "Baffled Smuggler Compartments Assembly"
+class = "Factory"
+duration = 105
+inputs = [
+    { item = "Fullerene Nanoweave", count = 4 },
+    { item = "Reinforced Bulkhead", count = 3 },
+    { item = "Guidance Chip", count = 3 },
+    { item = "Energy Cell", count = 10 },
+]
+outputs = [
+    { item = "Baffled Smuggler Compartments", count = 1 },
+]
+
+[[recipe]]
+id = 147
+name = "Expanded Freight Frame Assembly"
+class = "Factory"
+duration = 135
+inputs = [
+    { item = "Modular Cargo Bay", count = 3 },
+    { item = "Reinforced Bulkhead", count = 5 },
+    { item = "Carbon-Titanium Alloy", count = 2 },
+    { item = "Energy Cell", count = 16 },
+]
+outputs = [
+    { item = "Expanded Freight Frame", count = 1 },
+]
+
+# The next free recipe id: 148
