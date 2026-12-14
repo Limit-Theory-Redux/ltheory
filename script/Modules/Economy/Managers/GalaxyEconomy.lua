@@ -377,6 +377,7 @@ local function targetOf(ledger, itemId)
     if ledger.project then extra = extra + (ledger.project.needs[itemId] or 0) end
     return base + extra
 end
+GalaxyEconomy.keepOf = targetOf
 
 --- Live scarcity + frontier risk + MarketEvents valuation of an item on a ledger.
 ---@param ledger GalaxyLedger

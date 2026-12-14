@@ -22,6 +22,7 @@ local StationTabs = {
     nearby    = require("UI.HmGui.Views.Gameplay.StationTabs.Nearby"),
     career    = require("UI.HmGui.Views.Gameplay.StationTabs.Career"),
     factions  = require("UI.HmGui.Views.Gameplay.StationTabs.Factions"),
+    relief    = require("UI.HmGui.Views.Gameplay.StationTabs.Relief"),
 }
 
 ------------------------------------------------------------------------------

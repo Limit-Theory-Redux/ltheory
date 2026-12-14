@@ -551,6 +551,11 @@ end
 --- hangar.
 --- With `clean`, stolen (hot) units do not count: a lawful station's
 --- procurement takes no stolen goods (and the clean ones go first).
+---@param dock StationDock|nil
+---@param itemId integer
+---@param clean boolean|nil
+---@param now number|nil
+---@return integer units, StockComponent|nil hangar
 local function onHand(dock, itemId, clean, now)
     local hangar = dock and dock.key and PlayerFactories:hangar(dock.key)
     local function n(store)
@@ -559,6 +564,7 @@ local function onHand(dock, itemId, clean, now)
     end
     return n(PlayerCargo:get()) + n(hangar), hangar
 end
+ContractBoard.onHand = onHand
 
 --- Whether a contract can be handed in at this station.
 ---@return boolean, string|nil why not

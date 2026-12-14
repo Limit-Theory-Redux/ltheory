@@ -26,8 +26,13 @@ end
 ---@param contract table
 function Influence.contract(contract)
     local g = gains()
+    local systemId = contract.issuerSystem or Polities.currentId
     local amount = g.contract * (contract.shortage and g.shortage or 1)
-    Polities:gain(contract.issuerSystem or Polities.currentId, amount, "contracts")
+    -- A system the player brought relief to counts their work for more
+    if require("Modules.Economy.Managers.Relief"):isGrateful(systemId) then
+        amount = amount * Config.game.relief.gratefulContracts
+    end
+    Polities:gain(systemId, amount, "contracts")
 end
 
 --- Bounty vouchers cashed here, of targets `tiers` tiers in all.

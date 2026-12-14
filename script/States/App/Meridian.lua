@@ -719,6 +719,7 @@ function Meridian:onCombatKill(event)
     Reputation:playerDestroyed(record.faction)
     -- Pirates down firm the realm's hold here; its navy down, the clan's
     Polities:onPlayerKill(record.faction)
+    require("Modules.Economy.Managers.Relief"):onKill(self, record)
     require("Modules.NPC.PlayerFaction"):onNpcKilled(self, record)
     -- Killing a lawful ship is a crime; security's own the worst
     if Wanted.isLawful(record.faction) then
@@ -1300,6 +1301,7 @@ function Meridian:onStateSim(data)
         Polities:update(dt, self.seed or 1)
         require("Modules.NPC.PlayerFaction"):update(self, dt)
         require("Modules.NPC.PlayerArmy"):update(self, dt)
+        require("Modules.Economy.Managers.Relief"):update(self, dt)
     end
     self:updateMining(dt)
     self:updateSalvage(dt)

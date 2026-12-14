@@ -423,6 +423,48 @@ Config.game = {
         embargoBelow = -0.15,
     },
 
+    -- Relief appeals (Modules/Economy/Managers/Relief.lua): every `scan`
+    -- seconds the galaxy's crises post appeals, at most `maxAppeals` open,
+    -- each for `deadline` seconds (a range). A shortage is a basket good
+    -- below `shortageBelow` of what a station keeps (asking enough to bring
+    -- it to `fillTo`, `units` at most); a rebuild is a station of the system
+    -- being played with `rebuildOrders` or more ships' parts awaited; a
+    -- blockade is a realm's system whose clans' share rose `blockadeRise` in
+    -- `blockadeRounds` rounds (meet it with `kills` pirate kills there).
+    -- Goods handed in pay `payMult` times their base price. A funded convoy
+    -- costs `convoyMult` times the goods (`mercPerKill` a kill for a
+    -- blockade) plus `convoyPerJump` a jump, arrives after `convoyTime` +
+    -- `convoyJumpTime` a jump, is lost at `convoyLoss` by the system's
+    -- hostility (refunding `convoyRefund`), and counts `convoyWeight`.
+    -- The owner and guild answer too: by the deadline they would have met
+    -- it all, and what they met is theirs. A met appeal leaves the system
+    -- `grateful` for `gratitude` seconds: your share there does not fade
+    -- and your contracts there count `gratefulContracts` times.
+    relief = {
+        scan = 120,
+        maxAppeals = 6,
+        deadline = { 2700, 5400 },
+        shortageBelow = 0.25,
+        fillTo = 0.6,
+        units = { 20, 300 },
+        rebuildOrders = 2,
+        blockadeRise = 0.1,
+        blockadeRounds = 3,
+        kills = { 4, 8 },
+        payMult = 1.3,
+        convoyMult = 1.6,
+        mercPerKill = 2500,
+        convoyPerJump = 400,
+        convoyTime = 240,
+        convoyJumpTime = 300,
+        convoyLoss = { 0.02, 0.05, 0.15, 0.3, 0.45 },
+        convoyRefund = 0.5,
+        convoyWeight = 0.6,
+        gratitude = 86400,
+        gratefulContracts = 1.5,
+        standing = 0.06,
+    },
+
     -- The player's standing with each faction (Modules/NPC/Reputation.lua),
     -- on Legacy's disposition scale (dispoMin..dispoMax, thresholds below).
     reputation = {

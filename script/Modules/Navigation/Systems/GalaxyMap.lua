@@ -6,6 +6,7 @@ local MapFrame = require("UI.MapFrame")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 local Polities = require("Modules.NPC.Polities")
+local Relief = require("Modules.Economy.Managers.Relief")
 local Factions = require("Modules.NPC.Factions")
 local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
@@ -240,7 +241,11 @@ local function systemMatchesFilter(state, system, query)
     elseif f == "lawless" then
         if not system.hostility or system.hostility < 4 then return false end
     elseif f == "influence" then
-        if Polities:shareOf(id, Polities.PLAYER) < 0.005 and not claimable(id) then return false end
+        local appealed = false
+        for _, appeal in ipairs(Relief.appeals) do
+            if appeal.systemId == id then appealed = true end
+        end
+        if Polities:shareOf(id, Polities.PLAYER) < 0.005 and not claimable(id) and not appealed then return false end
     end
 
     if query ~= "" then
@@ -506,6 +511,23 @@ function GalaxyMap:draw(state, x, y, sx, sy)
                 local pulse = 0.55 + 0.45 * math.sin((Meridian and Meridian.simTime or 0) * 3)
                 DrawEx.Ring(px, py, rad + 5, { r = 1.0, g = 0.82, b = 0.22, a = 0.5 + 0.4 * pulse }, true)
             end
+        end
+    end
+
+    -- Relief appeals: a diamond in the crisis's colour above the system
+    for _, appeal in ipairs(Relief.appeals) do
+        local system = galaxy.systems[appeal.systemId]
+        if system then
+            local px, py = toScreen(state, system, cx, cy)
+            local k = Relief.KIND_COLORS[appeal.kind]
+            local col = Color(k[1], k[2], k[3], 0.95)
+            local dx, dy = px + 26, py - 26
+            local r = 6
+            DrawEx.Line(dx, dy - r, dx + r, dy, col)
+            DrawEx.Line(dx + r, dy, dx, dy + r, col)
+            DrawEx.Line(dx, dy + r, dx - r, dy, col)
+            DrawEx.Line(dx - r, dy, dx, dy - r, col)
+            DrawEx.Line(dx, dy - 3, dx, dy + 1, col)
         end
     end
 

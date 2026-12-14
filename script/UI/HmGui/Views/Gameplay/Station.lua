@@ -76,6 +76,7 @@ local function tabList()
         else
             list[#list + 1] = { id = "contracts", label = "Contracts" }
             list[#list + 1] = { id = "bounties", label = "Bounties" }
+            list[#list + 1] = { id = "relief", label = "Relief" }
         end
     end
     list[#list + 1] = { id = "factory", label = "Industry" }
@@ -113,6 +114,8 @@ local function drawTab(station, W, H)
         StationTabs.fence(station, W, H)
     elseif Station.tab == "bounties" and not owned and not (Meridian.docked and Meridian.docked.hideout) then
         StationTabs.bounties(station, W, H)
+    elseif Station.tab == "relief" and not owned and not (Meridian.docked and Meridian.docked.hideout) then
+        StationTabs.relief(station, W, H)
     elseif Station.tab == "factions" and not owned then
         StationTabs.factions(station, W, H)
     elseif Station.tab == "factory" then
