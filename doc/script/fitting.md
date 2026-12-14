@@ -6,8 +6,8 @@ capacitor, a sensor array, cargo pods and so on. Each module sits in a slot on i
 ([Modules](modules.md)).
 
 Every ship and station is given its slots when it is built, and a ship its default loadout: the
-modules it starts with. No system reads their stats yet: ships still fly and fight on their kind's
-numbers (`ShipKindDefs`, `FlightProfileDefs`).
+modules it starts with. The player sees them docked, on the Loadout screen. No system reads their
+stats yet: ships still fly and fight on their kind's numbers (`ShipKindDefs`, `FlightProfileDefs`).
 
 ## The data
 
@@ -108,6 +108,10 @@ loaded.
 
 ## Seeing it
 
+- Docked, the **Loadout** screen shows the player's ship from above as a hologram, with a pin on
+  each weapon mount and engine, and lists every slot by section (hardpoints, engines, systems) with
+  its module's size pips and health; the card under it gives the selected module's numbers
+  ([Docked screens](docked-screens.md)).
 - `Fitting/FittingTest` checks the data, broken data, the rules, the loadouts, and the slots and
   modules of every style's ship kinds, a drone, a station and a legacy hull.
 - `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a

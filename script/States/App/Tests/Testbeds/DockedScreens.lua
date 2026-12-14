@@ -3,10 +3,11 @@
 -- the yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo
 -- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
 -- market, Data & intel, Cartographic Agency), drawing each for a while, and
--- checks that each draws (no Lua error ends the run) and shows what it should; an operation whose step
--- names the hauler assigns it while it runs, and the ledger books the ships bought; an Escort task fails
--- when the ship is lost, and an emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
--- screenshot of each screen there.
+-- checks that each draws (no Lua error ends the run) and shows what it should; the Loadout screen
+-- draws a mount's card, the reactor's and the mining laser's. An operation whose step names the
+-- hauler assigns it while it runs, and the ledger books the ships bought; an Escort task fails when
+-- the ship is lost, and an emptied operations library isn't seeded again. With
+-- LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the reactor's card).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -28,6 +29,7 @@ local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem
 local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local Loadout             = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DockedScreensTestbed: LimitTheoryRedux
@@ -55,6 +57,16 @@ function DockedScreensTest:check(ok, what)
         self.failed = self.failed + 1
         Log.Warn("DockedScreens: %s failed", what)
     end
+end
+
+---The Loadout screen's cards, in turn: the first row's (a mount's), the reactor's, then the mining
+---laser's with its models; each selected only when the screen lists its row.
+function DockedScreensTest:loadoutCards(frame)
+    if frame == 12 then Loadout.select("internal.1") end
+    if frame == 22 and SHOTS then self.shotPending = "Loadout module" end
+    if frame == 23 then self:check(Loadout.selected() == "internal.1", "the loadout lists the reactor") end
+    if frame == 24 then Loadout.select("mining-laser") end
+    if frame == 34 then self:check(Loadout.selected() == "mining-laser", "the loadout lists the mining laser") end
 end
 
 function DockedScreensTest:finishTest()
@@ -134,6 +146,7 @@ function DockedScreensTest:onPreSim(data)
         self.screenIndex = 0
         self:go("screens")
     elseif step == "screens" then
+        if SCREENS[self.screenIndex] == "Loadout" then self:loadoutCards(self.stepFrames % SCREEN_FRAMES) end
         if self.stepFrames % SCREEN_FRAMES ~= 1 then
             if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then self.shotPending = SCREENS[self.screenIndex] end
             return
