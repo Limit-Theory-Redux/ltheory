@@ -34,6 +34,14 @@ local PALETTES = {
     hiredWorker     = { paint = { 0.30, 0.86, 0.66, 0.60 }, glow = { 0.35, 1.00, 0.82 }, trim = { 0.95, 0.76, 0.24 }, hullTex = "02_gray",  trimTex = "03" },
     hiredHarvester  = { paint = { 0.22, 0.76, 0.84, 0.62 }, glow = { 0.32, 0.96, 1.00 }, trim = { 0.38, 0.98, 0.72 }, hullTex = "02_gray",  trimTex = "03" },
     defensePlatform = { paint = { 0.32, 0.76, 0.62, 0.62 }, glow = { 0.32, 0.98, 0.65 }, trim = { 0.40, 0.88, 1.00 }, hullTex = "02_green", trimTex = "03" },
+    scarab          = { paint = { 0.94, 0.72, 0.16, 0.72 }, glow = { 1.00, 0.78, 0.24 }, trim = { 1.00, 0.62, 0.12 }, hullTex = "02_tan",   trimTex = "03" },
+    phoenix         = { paint = { 0.22, 0.76, 0.82, 0.62 }, glow = { 0.28, 0.96, 1.00 }, trim = { 0.96, 0.74, 0.22 }, hullTex = "02_gray",  trimTex = "03" },
+    behemoth        = { paint = { 0.68, 0.72, 0.58, 0.54 }, glow = { 0.95, 0.82, 0.35 }, trim = { 0.95, 0.78, 0.32 }, hullTex = "02_tan",   trimTex = "03" },
+    wraith          = { paint = { 0.22, 0.26, 0.36, 0.72 }, glow = { 0.96, 0.30, 0.42 }, trim = { 0.96, 0.30, 0.42 }, hullTex = "03",       trimTex = "01" },
+    sphinx          = { paint = { 0.30, 0.78, 0.86, 0.60 }, glow = { 0.30, 0.96, 0.90 }, trim = { 0.35, 0.95, 1.00 }, hullTex = "02_gray",  trimTex = "03" },
+    basilisk        = { paint = { 0.34, 0.58, 0.94, 0.64 }, glow = { 0.35, 0.88, 1.00 }, trim = { 0.45, 0.85, 1.00 }, hullTex = "01",       trimTex = "03" },
+    minotaur        = { paint = { 0.84, 0.36, 0.22, 0.68 }, glow = { 1.00, 0.58, 0.22 }, trim = { 1.00, 0.50, 0.20 }, hullTex = "01",       trimTex = "03" },
+    titan           = { paint = { 0.32, 0.56, 0.78, 0.58 }, glow = { 0.32, 0.90, 1.00 }, trim = { 0.40, 0.88, 1.00 }, hullTex = "01",       trimTex = "03" },
     default         = { paint = { 0.48, 0.64, 0.82, 0.45 }, glow = { 0.40, 0.85, 1.00 }, trim = { 0.45, 0.88, 1.00 }, hullTex = "01",       trimTex = "03" },
 }
 
@@ -61,6 +69,14 @@ local ARCHETYPE_TEX = {
     pirateScout     = "03",
     pirateMerchant  = "03",
     pirateMiner     = "03",
+    scarab          = "02_tan",
+    phoenix         = "02_gray",
+    behemoth        = "02_tan",
+    wraith          = "03",
+    sphinx          = "02_gray",
+    basilisk        = "01",
+    minotaur        = "01",
+    titan           = "01",
 }
 
 local function paletteFor(archetype, faction)
@@ -676,6 +692,239 @@ end
 -- Dispatchers
 -------------------------------------------------------------------------------
 
+-------------------------------------------------------------------------------
+-- 10. SCARAB (Twin-Prong Industrial Mining Barge)
+-------------------------------------------------------------------------------
+local function buildScarabGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    hull:addBeveledBox({ 0, 0, hL * 0.12 }, { hB * 0.42, hH * 0.46, hL * 0.68 }, 0.08, { ao = 0.88 })
+    hull:addBeveledBox({ hB * 0.54, -hH * 0.04, -hL * 0.54 }, { hB * 0.16, hH * 0.28, hL * 0.48 }, 0.06, {
+        ao = 0.90, foreScale = 0.72, mirror = true,
+    })
+    trim:addBox({ 0, hH * 0.12, -hL * 0.24 }, { hB * 0.62, hH * 0.08, hL * 0.08 }, { ao = 0.70 })
+    glow:addBox({ hB * 0.54, -hH * 0.04, -hL * 1.02 }, { hB * 0.08, hH * 0.12, hL * 0.04 }, { mirror = true })
+    trim:addHullRibs({ hB * 0.54, -hH * 0.04, -hL * 0.52 }, { hB * 0.19, hH * 0.31, hL * 0.34 }, 3, { ao = 0.68, mirror = true })
+    for _, zOff in ipairs({ -hL * 0.02, hL * 0.40 }) do
+        hull:addPrism({ hB * 0.72, 0.0, zOff }, L * 0.18, {
+            radiusA = hH * 0.36, radiusB = hH * 0.36, sides = 10, axis = "z", ao = 0.86, mirror = true,
+        })
+        trim:addHullRibs({ hB * 0.72, 0.0, zOff }, { hH * 0.40, hH * 0.40, L * 0.07 }, 2, { ao = 0.66, mirror = true })
+    end
+    hull:addBeveledBox({ 0, hH * 0.68, hL * 0.22 }, { hB * 0.30, hH * 0.28, hL * 0.24 }, 0.07, { ao = 0.92, foreScale = 0.76 })
+    glow:addBox({ 0, hH * 0.72, -hL * 0.02 }, { hB * 0.22, hH * 0.08, hL * 0.03 })
+    trim:addSensorMast({ hB * 0.16, hH * 0.94, hL * 0.28 }, hH * 0.45, hB * 0.03, { ao = 0.75 })
+    addEngine(engines, trim, glow, hB * 0.34,  hH * 0.18, hL * 0.84, hH * 0.20, hH * 0.24, L * 0.12, true)
+    addEngine(engines, trim, glow, hB * 0.34, -hH * 0.20, hL * 0.84, hH * 0.20, hH * 0.24, L * 0.12, true)
+    return engines
+end
+
+-------------------------------------------------------------------------------
+-- 11. PHOENIX (Nebula Gas & Solar Harvester — forward ramscoop wings + sails)
+-------------------------------------------------------------------------------
+local function buildPhoenixGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    hull:addChinedLoft({
+        { z = -hL * 0.96, x = hB * 0.14, y = hH * 0.20, ao = 0.92 },
+        { z = -hL * 0.38, x = hB * 0.34, y = hH * 0.42, ao = 0.90 },
+        { z =  hL * 0.42, x = hB * 0.36, y = hH * 0.40, ao = 0.86 },
+        { z =  hL * 0.90, x = hB * 0.26, y = hH * 0.30, ao = 0.78 },
+    })
+    hull:addWing({
+        rootX = hB * 0.28, rootY = 0, rootZ = hL * 0.08,
+        span = hB * 0.78, rootChord = L * 0.34, tipChord = L * 0.22,
+        rootThick = H * 0.18, tipThick = H * 0.08,
+        sweepZ = -hL * 0.42, dihedralY = hH * 0.12, ao = 0.90, mirror = true,
+    })
+    trim:addBeveledBox({ hB * 1.02, hH * 0.10, -hL * 0.38 }, { hB * 0.14, hH * 0.22, hL * 0.24 }, 0.05, { ao = 0.74, mirror = true })
+    glow:addBox({ hB * 1.02, hH * 0.10, -hL * 0.62 }, { hB * 0.10, hH * 0.14, hL * 0.03 }, { mirror = true })
+    for _, zOff in ipairs({ hL * 0.12, hL * 0.50 }) do
+        hull:addPrism({ hB * 0.52, -hH * 0.08, zOff }, L * 0.16, {
+            radiusA = hH * 0.32, radiusB = hH * 0.32, sides = 12, axis = "z", ao = 0.88, mirror = true,
+        })
+        glow:addBox({ hB * 0.76, -hH * 0.08, zOff }, { hB * 0.02, hH * 0.06, L * 0.12 }, { mirror = true })
+    end
+    trim:addWing({
+        rootX = hB * 0.10, rootY = hH * 0.40, rootZ = hL * 0.34,
+        span = hB * 0.48, rootChord = L * 0.30, tipChord = L * 0.18,
+        rootThick = H * 0.05, tipThick = H * 0.03,
+        sweepZ = hL * 0.12, dihedralY = hH * 0.52, ao = 0.80, mirror = true,
+    })
+    hull:addWedge({ 0, hH * 0.44, -hL * 0.36 }, { hB * 0.18, hH * 0.16, hL * 0.22 }, "fore", { ao = 0.92 })
+    glow:addBox({ 0, hH * 0.46, -hL * 0.54 }, { hB * 0.12, hH * 0.06, hL * 0.04 })
+    addEngine(engines, trim, glow, 0, 0, hL * 0.92, hH * 0.24, hH * 0.28, L * 0.12, false)
+    addEngine(engines, trim, glow, hB * 0.52, -hH * 0.08, hL * 0.82, hH * 0.16, hH * 0.20, L * 0.10, true)
+    return engines
+end
+
+-------------------------------------------------------------------------------
+-- 12. BEHEMOTH (Modular Container Spine Bulk Freighter)
+-------------------------------------------------------------------------------
+local function buildBehemothGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    trim:addBox({ 0, -hH * 0.10, 0 }, { hB * 0.22, hH * 0.20, hL * 0.90 }, { ao = 0.72 })
+    hull:addBeveledBox({ 0, 0, -hL * 0.88 }, { hB * 0.52, hH * 0.36, hL * 0.14 }, 0.08, { ao = 0.90, foreScale = 0.80 })
+    glow:addBox({ 0, hH * 0.04, -hL * 1.02 }, { hB * 0.34, hH * 0.06, hL * 0.02 })
+    for _, zOff in ipairs({ -hL * 0.48, -hL * 0.06, hL * 0.36 }) do
+        hull:addBeveledBox({ hB * 0.54, 0, zOff }, { hB * 0.30, hH * 0.38, hL * 0.17 }, 0.06, { ao = 0.88, mirror = true })
+        trim:addHullRibs({ hB * 0.54, 0, zOff }, { hB * 0.33, hH * 0.41, hL * 0.13 }, 2, { ao = 0.66, mirror = true })
+        trim:addBox({ hB * 0.26, 0, zOff }, { hB * 0.12, hH * 0.12, hL * 0.06 }, { ao = 0.68, mirror = true })
+    end
+    hull:addBeveledBox({ 0, hH * 0.36, hL * 0.72 }, { hB * 0.46, hH * 0.52, hL * 0.20 }, 0.08, { ao = 0.92, foreScale = 0.82 })
+    hull:addBeveledBox({ 0, hH * 0.92, hL * 0.74 }, { hB * 0.56, hH * 0.18, hL * 0.14 }, 0.05, { ao = 0.94 })
+    glow:addBox({ 0, hH * 0.92, hL * 0.60 }, { hB * 0.44, hH * 0.07, hL * 0.03 })
+    addEngine(engines, trim, glow, 0, -hH * 0.04, hL * 0.94, hH * 0.28, hH * 0.34, L * 0.12, false)
+    addEngine(engines, trim, glow, hB * 0.50, -hH * 0.04, hL * 0.92, hH * 0.22, hH * 0.26, L * 0.11, true)
+    return engines
+end
+
+-------------------------------------------------------------------------------
+-- 13. WRAITH (Stealth Blockade Runner / Smuggler — razor delta dart)
+-------------------------------------------------------------------------------
+local function buildWraithGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    hull:addChinedLoft({
+        { z = -hL * 1.08, x = hB * 0.06, y = hH * 0.10, ao = 0.92 },
+        { z = -hL * 0.52, x = hB * 0.38, y = hH * 0.34, ao = 0.90 },
+        { z =  hL * 0.10, x = hB * 0.68, y = hH * 0.46, ao = 0.86 },
+        { z =  hL * 0.78, x = hB * 0.50, y = hH * 0.36, ao = 0.78 },
+    })
+    hull:addWing({
+        rootX = hB * 0.36, rootY = -hH * 0.04, rootZ = -hL * 0.06,
+        span = hB * 0.72, rootChord = L * 0.56, tipChord = L * 0.14,
+        rootThick = H * 0.18, tipThick = H * 0.04,
+        sweepZ = hL * 0.32, dihedralY = -hH * 0.16, ao = 0.88, mirror = true,
+    })
+    trim:addWedge({ 0, hH * 0.42, -hL * 0.22 }, { hB * 0.22, hH * 0.18, hL * 0.26 }, "fore", { ao = 0.70 })
+    glow:addBox({ 0, hH * 0.44, -hL * 0.32 }, { hB * 0.16, hH * 0.05, hL * 0.06 })
+    trim:addBeveledBox({ hB * 0.62, hH * 0.06, hL * 0.44 }, { hB * 0.14, hH * 0.26, hL * 0.44 }, 0.05, {
+        ao = 0.74, foreScale = 0.62, mirror = true,
+    })
+    glow:addBox({ hB * 0.76, hH * 0.06, hL * 0.36 }, { hB * 0.02, hH * 0.06, hL * 0.28 }, { mirror = true })
+    hull:addBox({ hB * 0.46, hH * 0.46, hL * 0.56 }, { hB * 0.04, hH * 0.36, hL * 0.22 }, {
+        ao = 0.84, foreScaleY = 0.45, mirror = true,
+    })
+    addEngine(engines, trim, glow, hB * 0.62, hH * 0.06, hL * 0.90, hH * 0.24, hH * 0.28, L * 0.12, true)
+    addEngine(engines, trim, glow, 0, 0, hL * 0.84, hH * 0.18, hH * 0.22, L * 0.10, false)
+    return engines
+end
+
+-------------------------------------------------------------------------------
+-- 14. SPHINX (Ring-Drive Recon & Salvage Corvette)
+-------------------------------------------------------------------------------
+local function buildSphinxGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    hull:addChinedLoft({
+        { z = -hL * 1.04, x = hB * 0.10, y = hH * 0.12, ao = 0.94 },
+        { z = -hL * 0.50, x = hB * 0.34, y = hH * 0.30, ao = 0.92 },
+        { z =  hL * 0.16, x = hB * 0.42, y = hH * 0.34, ao = 0.88 },
+        { z =  hL * 0.84, x = hB * 0.28, y = hH * 0.24, ao = 0.80 },
+    })
+    hull:addTorus({ 0, 0, hL * 0.26 }, hB * 0.82, hB * 0.11, {
+        axis = "z", majorSegs = 24, minorSegs = 8, ao = 0.90,
+    })
+    glow:addTorus({ 0, 0, hL * 0.26 }, hB * 0.72, hB * 0.035, {
+        axis = "z", majorSegs = 24, minorSegs = 6,
+    })
+    trim:addBox({ 0, 0, hL * 0.26 }, { hB * 0.78, hH * 0.06, hL * 0.07 }, { ao = 0.72 })
+    trim:addBox({ 0, 0, hL * 0.26 }, { hB * 0.06, hB * 0.78, hL * 0.07 }, { ao = 0.72 })
+    trim:addStrut({ hB * 0.32, hH * 0.10, -hL * 0.30 }, { hB * 0.68, hH * 0.30, -hL * 0.42 }, 0.05, { ao = 0.72 })
+    trim:addDish({ hB * 0.72, hH * 0.32, -hL * 0.46 }, hB * 0.24, hB * 0.10, { axis = "-z", segs = 12, ao = 0.84 })
+    glow:addBox({ hB * 0.72, hH * 0.32, -hL * 0.56 }, { 0.04, 0.04, 0.04 })
+    glow:addWedge({ 0, hH * 0.34, -hL * 0.44 }, { hB * 0.16, hH * 0.12, hL * 0.18 }, "fore")
+    trim:addPrism({ -hB * 0.36, -hH * 0.06, -hL * 0.58 }, L * 0.36, {
+        radiusA = 0.05, radiusB = 0.08, sides = 6, axis = "z", ao = 0.74,
+    })
+    addEngine(engines, trim, glow, 0, 0, hL * 0.88, hH * 0.20, hH * 0.25, L * 0.12, false)
+    return engines
+end
+
+-------------------------------------------------------------------------------
+-- 15. BASILISK (Twin-Boom Railgun Sniper Destroyer)
+-------------------------------------------------------------------------------
+local function buildBasiliskGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    hull:addChinedLoft({
+        { z = -hL * 0.15, x = hB * 0.62, y = hH * 0.48, ao = 0.90 },
+        { z =  hL * 0.42, x = hB * 0.76, y = hH * 0.56, ao = 0.88 },
+        { z =  hL * 0.92, x = hB * 0.52, y = hH * 0.42, ao = 0.78 },
+    })
+    hull:addBeveledBox({ hB * 0.28, 0, -hL * 0.42 }, { hB * 0.15, hH * 0.24, hL * 0.62 }, 0.05, {
+        ao = 0.92, foreScale = 0.74, mirror = true,
+    })
+    for _, zOff in ipairs({ -hL * 0.88, -hL * 0.64, -hL * 0.40, -hL * 0.18 }) do
+        trim:addBox({ 0, -hH * 0.16, zOff }, { hB * 0.24, hH * 0.06, hL * 0.04 }, { ao = 0.70 })
+        glow:addBox({ hB * 0.12, 0, zOff }, { hB * 0.025, hH * 0.14, hL * 0.06 }, { mirror = true })
+    end
+    hull:addBeveledBox({ 0, hH * 0.66, hL * 0.36 }, { hB * 0.32, hH * 0.24, hL * 0.24 }, 0.06, { ao = 0.94, foreScale = 0.72 })
+    glow:addBox({ 0, hH * 0.68, hL * 0.12 }, { hB * 0.22, hH * 0.07, hL * 0.03 })
+    hull:addWing({
+        rootX = hB * 0.68, rootY = 0, rootZ = hL * 0.52,
+        span = hB * 0.52, rootChord = L * 0.26, tipChord = L * 0.12,
+        rootThick = H * 0.16, tipThick = H * 0.05,
+        sweepZ = hL * 0.18, dihedralY = -hH * 0.14, ao = 0.86, mirror = true,
+    })
+    addEngine(engines, trim, glow, hB * 0.34, 0, hL * 0.94, hH * 0.24, hH * 0.28, L * 0.12, true)
+    return engines
+end
+
+-------------------------------------------------------------------------------
+-- 16. MINOTAUR (Heavy Twin-Hull Armored Catamaran Brawler)
+-------------------------------------------------------------------------------
+local function buildMinotaurGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    hull:addBeveledBox({ hB * 0.66, 0, hL * 0.10 }, { hB * 0.28, hH * 0.42, hL * 0.74 }, 0.07, {
+        ao = 0.90, foreScale = 0.84, mirror = true,
+    })
+    hull:addWedge({ hB * 0.66, -hH * 0.04, -hL * 0.80 }, { hB * 0.24, hH * 0.34, hL * 0.20 }, "fore", {
+        ao = 0.94, mirror = true,
+    })
+    trim:addHullRibs({ hB * 0.66, 0, hL * 0.08 }, { hB * 0.31, hH * 0.45, hL * 0.52 }, 4, { ao = 0.68, mirror = true })
+    hull:addBeveledBox({ 0, hH * 0.16, hL * 0.24 }, { hB * 0.44, hH * 0.30, hL * 0.38 }, 0.07, { ao = 0.92, foreScale = 0.82 })
+    trim:addVentGrille({ 0, hH * 0.47, hL * 0.38 }, { hB * 0.28, hH * 0.05, hL * 0.18 }, 4, { ao = 0.66 })
+    trim:addBox({ 0, -hH * 0.10, -hL * 0.34 }, { hB * 0.44, hH * 0.10, hL * 0.08 }, { ao = 0.70 })
+    glow:addBox({ 0, hH * 0.22, -hL * 0.14 }, { hB * 0.28, hH * 0.08, hL * 0.03 })
+    glow:addBox({ hB * 0.96, 0, -hL * 0.06 }, { hB * 0.03, hH * 0.06, hL * 0.34 }, { mirror = true })
+    addEngine(engines, trim, glow, hB * 0.66,  hH * 0.16, hL * 0.88, hH * 0.18, hH * 0.22, L * 0.12, true)
+    addEngine(engines, trim, glow, hB * 0.66, -hH * 0.16, hL * 0.88, hH * 0.18, hH * 0.22, L * 0.12, true)
+    return engines
+end
+
+-------------------------------------------------------------------------------
+-- 17. TITAN (Flat-Top Dual-Runway Command Carrier)
+-------------------------------------------------------------------------------
+local function buildTitanGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    hull:addBeveledBox({ 0, -hH * 0.08, 0 }, { hB * 0.84, hH * 0.34, hL * 0.92 }, 0.10, { ao = 0.90, foreScale = 0.78 })
+    hull:addBeveledBox({ 0, -hH * 0.44, hL * 0.10 }, { hB * 0.52, hH * 0.26, hL * 0.74 }, 0.08, { ao = 0.82, foreScale = 0.76 })
+    trim:addBox({ -hB * 0.26, hH * 0.26, -hL * 0.04 }, { hB * 0.24, hH * 0.04, hL * 0.78 }, { ao = 0.64 })
+    glow:addBox({ -hB * 0.48, hH * 0.29, -hL * 0.04 }, { hB * 0.02, hH * 0.03, hL * 0.74 })
+    glow:addBox({ -hB * 0.04, hH * 0.29, -hL * 0.04 }, { hB * 0.02, hH * 0.03, hL * 0.74 })
+    hull:addBeveledBox({ hB * 0.54, hH * 0.54, hL * 0.24 }, { hB * 0.22, hH * 0.36, hL * 0.36 }, 0.07, { ao = 0.94, foreScale = 0.80 })
+    hull:addBeveledBox({ hB * 0.54, hH * 0.94, hL * 0.28 }, { hB * 0.26, hH * 0.14, hL * 0.20 }, 0.05, { ao = 0.95 })
+    glow:addBox({ hB * 0.54, hH * 0.94, hL * 0.08 }, { hB * 0.18, hH * 0.06, hL * 0.03 })
+    trim:addSensorMast({ hB * 0.58, hH * 1.08, hL * 0.32 }, hH * 0.55, hB * 0.035, { ao = 0.78 })
+    trim:addBeveledBox({ hB * 0.94, -hH * 0.06, hL * 0.16 }, { hB * 0.14, hH * 0.20, hL * 0.54 }, 0.05, { ao = 0.74, mirror = true })
+    addEngine(engines, trim, glow, hB * 0.28, -hH * 0.14, hL * 0.94, hH * 0.24, hH * 0.30, L * 0.12, true)
+    addEngine(engines, trim, glow, hB * 0.66, -hH * 0.10, hL * 0.92, hH * 0.20, hH * 0.24, L * 0.11, true)
+    return engines
+end
+
 --- Build hull + glow (+ optional dark trim) geometry into existing MeshBuilders
 --- for any named archetype (called by `CapitalHullGenerator` as well as
 --- standalone ship builders).
@@ -710,6 +959,22 @@ function ShipModels.emitArchetype(archetype, hull, glow, dims, rng, trim)
         return buildTraderGeometry(hull, glow, t, dims, true)
     elseif archetype == "worker" or archetype == "hiredWorker" then
         return buildWorkerGeometry(hull, glow, t, dims)
+    elseif archetype == "scarab" then
+        return buildScarabGeometry(hull, glow, t, dims)
+    elseif archetype == "phoenix" then
+        return buildPhoenixGeometry(hull, glow, t, dims)
+    elseif archetype == "behemoth" then
+        return buildBehemothGeometry(hull, glow, t, dims)
+    elseif archetype == "wraith" then
+        return buildWraithGeometry(hull, glow, t, dims)
+    elseif archetype == "sphinx" then
+        return buildSphinxGeometry(hull, glow, t, dims)
+    elseif archetype == "basilisk" then
+        return buildBasiliskGeometry(hull, glow, t, dims)
+    elseif archetype == "minotaur" then
+        return buildMinotaurGeometry(hull, glow, t, dims)
+    elseif archetype == "titan" then
+        return buildTitanGeometry(hull, glow, t, dims)
     else
         -- Default armed gunship / mercenary / small hull
         return buildSmallGunshipGeometry(hull, glow, t, dims, rng)
@@ -749,6 +1014,22 @@ function ShipModels.defaultDimensions(archetype)
         return { length = 5.6, beam = 2.5, height = 1.55 }
     elseif archetype == "capital" then
         return { length = 5.8, beam = 2.4, height = 1.55 }
+    elseif archetype == "scarab" then
+        return { length = 5.4, beam = 3.0, height = 1.65 }
+    elseif archetype == "phoenix" then
+        return { length = 5.2, beam = 3.6, height = 1.50 }
+    elseif archetype == "behemoth" then
+        return { length = 6.6, beam = 2.8, height = 1.65 }
+    elseif archetype == "wraith" then
+        return { length = 5.0, beam = 3.2, height = 0.95 }
+    elseif archetype == "sphinx" then
+        return { length = 5.2, beam = 2.8, height = 1.80 }
+    elseif archetype == "basilisk" then
+        return { length = 6.8, beam = 2.5, height = 1.35 }
+    elseif archetype == "minotaur" then
+        return { length = 5.4, beam = 3.4, height = 1.50 }
+    elseif archetype == "titan" then
+        return { length = 6.6, beam = 3.6, height = 1.65 }
     end
     return { length = 5.0, beam = 2.2, height = 1.3 }
 end

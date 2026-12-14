@@ -75,16 +75,20 @@ local function addHeavyArmament(recipe)
 end
 
 local HULL_ARCHETYPE_BY_ID = {
-    [1] = "solo",
-    [2] = "small",
-    [3] = "compact",
-    [4] = "medium",
-    [5] = "large",
-    [6] = "capital",
-    [7] = "compact",
-    [8] = "large",
-    [9] = "small",
-    [10] = "capital",
+    [1]  = "solo",
+    [2]  = "small",
+    [3]  = "compact",
+    [4]  = "medium",
+    [5]  = "large",
+    [6]  = "capital",
+    [7]  = "scarab",
+    [8]  = "behemoth",
+    [9]  = "sphinx",
+    [10] = "titan",
+    [11] = "phoenix",
+    [12] = "wraith",
+    [13] = "basilisk",
+    [14] = "minotaur",
 }
 
 --- What a gunship is built to: its durability, and what picks its look.

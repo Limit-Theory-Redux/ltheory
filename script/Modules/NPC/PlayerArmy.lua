@@ -104,6 +104,13 @@ local HULL_CLASS_STATS = {
     M  = { power = 78,  maxHp = 1250, upkeep = 580,  archetype = "medium",  sizeClass = "medium" },
     L  = { power = 180, maxHp = 2800, upkeep = 1250, archetype = "large",   sizeClass = "large" },
     XL = { power = 390, maxHp = 5800, upkeep = 2400, archetype = "capital", sizeClass = "capital" },
+    C  = { power = 390, maxHp = 5800, upkeep = 2400, archetype = "capital", sizeClass = "capital" },
+}
+
+local HULL_ARCHETYPE = {
+    [1] = "solo", [2] = "small", [3] = "compact", [4] = "medium", [5] = "large", [6] = "capital",
+    [7] = "scarab", [8] = "behemoth", [9] = "sphinx", [10] = "titan",
+    [11] = "phoenix", [12] = "wraith", [13] = "basilisk", [14] = "minotaur",
 }
 
 local ORDINALS = { "1st", "2nd", "3rd", "4th", "5th", "6th" }
@@ -336,7 +343,7 @@ function PlayerArmy:commissionHull(fleetId, hull, hangar, systemId)
         hp = st.maxHp,
         maxHp = st.maxHp,
         upkeep = st.upkeep,
-        archetype = st.archetype,
+        archetype = HULL_ARCHETYPE[hull.id] or st.archetype,
         sizeClass = st.sizeClass,
         commissioned = true,
     }

@@ -1779,12 +1779,12 @@ outputs = [
 ]
 
 # --------------------------------------------------------------------------
-# Role-Specialized Ship Hull Drydocks
+# Role-Specialized Mythological Ship Hull Drydocks
 # --------------------------------------------------------------------------
 
 [[recipe]]
 id = 111
-name = "Prospector Hull Drydock"
+name = "Scarab Hull Drydock"
 class = "Drydock"
 duration = 210
 inputs = [
@@ -1797,13 +1797,13 @@ inputs = [
     { item = "Energy Cell", count = 12 },
 ]
 outputs = [
-    { item = "Prospector Hull", count = 1 },
+    { item = "Scarab Hull", count = 1 },
     { item = "Waste", count = 1100 },
 ]
 
 [[recipe]]
 id = 112
-name = "Galleon Hull Drydock"
+name = "Behemoth Hull Drydock"
 class = "Drydock"
 duration = 320
 inputs = [
@@ -1817,13 +1817,13 @@ inputs = [
     { item = "Energy Cell", count = 20 },
 ]
 outputs = [
-    { item = "Galleon Hull", count = 1 },
+    { item = "Behemoth Hull", count = 1 },
     { item = "Waste", count = 2400 },
 ]
 
 [[recipe]]
 id = 113
-name = "Spectre Hull Drydock"
+name = "Sphinx Hull Drydock"
 class = "Drydock"
 duration = 220
 inputs = [
@@ -1837,29 +1837,107 @@ inputs = [
     { item = "Energy Cell", count = 14 },
 ]
 outputs = [
-    { item = "Spectre Hull", count = 1 },
+    { item = "Sphinx Hull", count = 1 },
     { item = "Waste", count = 950 },
 ]
 
 [[recipe]]
 id = 114
-name = "Bastion Hull Drydock"
+name = "Titan Hull Drydock"
 class = "Drydock"
-duration = 420
+duration = 460
 inputs = [
-    { item = "Glassiron", count = 110 },
-    { item = "Steel", count = 44 },
-    { item = "Micronite", count = 22 },
-    { item = "Platinum", count = 4 },
-    { item = "Thorium", count = 4 },
+    { item = "Glassiron", count = 120 },
+    { item = "Steel", count = 48 },
+    { item = "Micronite", count = 24 },
+    { item = "Platinum", count = 5 },
+    { item = "Thorium", count = 5 },
     { item = "Encrypted Field Array", count = 6 },
     { item = "Cogitator Core", count = 3 },
     { item = "Quantum Entangler", count = 6 },
-    { item = "Energy Cell", count = 30 },
+    { item = "Energy Cell", count = 34 },
 ]
 outputs = [
-    { item = "Bastion Hull", count = 1 },
-    { item = "Waste", count = 3600 },
+    { item = "Titan Hull", count = 1 },
+    { item = "Waste", count = 3900 },
 ]
 
-# The next free recipe id: 115
+[[recipe]]
+id = 115
+name = "Phoenix Hull Drydock"
+class = "Drydock"
+duration = 230
+inputs = [
+    { item = "Glassiron", count = 42 },
+    { item = "Steel", count = 20 },
+    { item = "Cryo-Propellant", count = 6 },
+    { item = "Superconductor Coil", count = 5 },
+    { item = "Plasma Injector", count = 3 },
+    { item = "CMT-20 Drive", count = 2 },
+    { item = "Energy Cell", count = 16 },
+]
+outputs = [
+    { item = "Phoenix Hull", count = 1 },
+    { item = "Waste", count = 1250 },
+]
+
+[[recipe]]
+id = 116
+name = "Wraith Hull Drydock"
+class = "Drydock"
+duration = 210
+inputs = [
+    { item = "Glassiron", count = 28 },
+    { item = "Steel", count = 14 },
+    { item = "Carbon", count = 24 },
+    { item = "Encrypted Field Array", count = 5 },
+    { item = "Cryo-Propellant", count = 6 },
+    { item = "CMT-20 Drive", count = 2 },
+    { item = "Energy Cell", count = 14 },
+]
+outputs = [
+    { item = "Wraith Hull", count = 1 },
+    { item = "Waste", count = 880 },
+]
+
+[[recipe]]
+id = 117
+name = "Basilisk Hull Drydock"
+class = "Drydock"
+duration = 280
+inputs = [
+    { item = "Glassiron", count = 56 },
+    { item = "Steel", count = 26 },
+    { item = "Micronite", count = 12 },
+    { item = "Superconductor Coil", count = 8 },
+    { item = "Optics Matrix", count = 5 },
+    { item = "Cogitator Core", count = 2 },
+    { item = "CMT-20 Drive", count = 2 },
+    { item = "Energy Cell", count = 22 },
+]
+outputs = [
+    { item = "Basilisk Hull", count = 1 },
+    { item = "Waste", count = 1850 },
+]
+
+[[recipe]]
+id = 118
+name = "Minotaur Hull Drydock"
+class = "Drydock"
+duration = 290
+inputs = [
+    { item = "Glassiron", count = 68 },
+    { item = "Steel", count = 34 },
+    { item = "Micronite", count = 16 },
+    { item = "Plasma Injector", count = 6 },
+    { item = "Gold", count = 2 },
+    { item = "Cogitator Core", count = 2 },
+    { item = "CMT-20 Drive", count = 3 },
+    { item = "Energy Cell", count = 24 },
+]
+outputs = [
+    { item = "Minotaur Hull", count = 1 },
+    { item = "Waste", count = 2100 },
+]
+
+# The next free recipe id: 119

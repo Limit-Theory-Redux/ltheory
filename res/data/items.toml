@@ -1334,35 +1334,63 @@ mass = 60
 price = 5400
 
 # --------------------------------------------------------------------------
-# Role-Specialized Ship Hulls
+# Role-Specialized Mythological Ship Hulls
 # --------------------------------------------------------------------------
 
 [[item]]
 id = 172
-name = "Prospector Hull"
+name = "Scarab Hull"
 group = "Constructs"
 mass = 420
 price = 28000
 
 [[item]]
 id = 173
-name = "Galleon Hull"
+name = "Behemoth Hull"
 group = "Constructs"
 mass = 950
 price = 64000
 
 [[item]]
 id = 174
-name = "Spectre Hull"
+name = "Sphinx Hull"
 group = "Constructs"
 mass = 240
 price = 34000
 
 [[item]]
 id = 175
-name = "Bastion Hull"
+name = "Titan Hull"
 group = "Constructs"
-mass = 1150
-price = 115000
+mass = 1280
+price = 135000
 
-# The next free item id: 176
+[[item]]
+id = 176
+name = "Phoenix Hull"
+group = "Constructs"
+mass = 440
+price = 36000
+
+[[item]]
+id = 177
+name = "Wraith Hull"
+group = "Constructs"
+mass = 210
+price = 32000
+
+[[item]]
+id = 178
+name = "Basilisk Hull"
+group = "Constructs"
+mass = 520
+price = 52000
+
+[[item]]
+id = 179
+name = "Minotaur Hull"
+group = "Constructs"
+mass = 640
+price = 56000
+
+# The next free item id: 180

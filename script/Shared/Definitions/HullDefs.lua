@@ -164,11 +164,11 @@ Hulls:add({
 
 Hulls:add({
     id = 7,
-    name = "Prospector",
+    name = "Scarab",
     class = "M",
     role = "Mining Barge",
-    description = "Industrial extraction rig: oversized ore hold and boosted beam/scoop throughput.",
-    item = Items.Constructs.ProspectorHull,
+    description = "Twin-prong industrial extraction rig: oversized ore hold and boosted beam throughput.",
+    item = Items.Constructs.ScarabHull,
     moduleSlots = 5,
     cargoCapacity = 280,
     bonuses = { miningRate = 1.35, scanRange = 1.20 },
@@ -189,11 +189,11 @@ Hulls:add({
 
 Hulls:add({
     id = 8,
-    name = "Galleon",
+    name = "Behemoth",
     class = "L",
     role = "Bulk Freighter",
-    description = "Deep-space cargo hauler: massive 520 t hold and fast warp spool, light self-defense.",
-    item = Items.Constructs.GalleonHull,
+    description = "Modular spine deep-space hauler: massive 520 t hold and fast warp spool.",
+    item = Items.Constructs.BehemothHull,
     moduleSlots = 6,
     cargoCapacity = 520,
     bonuses = { warpSpool = 0.80 },
@@ -214,11 +214,11 @@ Hulls:add({
 
 Hulls:add({
     id = 9,
-    name = "Spectre",
+    name = "Sphinx",
     class = "S",
     role = "Recon & Salvage",
-    description = "Long-range survey and salvage corvette: extended sensor sweep and rapid warp spool.",
-    item = Items.Constructs.SpectreHull,
+    description = "Ring-drive deep-space survey and salvage corvette: extended sensor sweep and rapid warp.",
+    item = Items.Constructs.SphinxHull,
     moduleSlots = 5,
     cargoCapacity = 140,
     bonuses = { scanRange = 1.45, miningRate = 1.25, warpSpool = 0.82 },
@@ -239,17 +239,17 @@ Hulls:add({
 
 Hulls:add({
     id = 10,
-    name = "Bastion",
-    class = "L",
+    name = "Titan",
+    class = "C",
     role = "Command Carrier",
-    description = "Heavy shield command cruiser: deep capacitor bank, long-range sensors, and broadside bays.",
-    item = Items.Constructs.BastionHull,
-    moduleSlots = 7,
+    description = "Flat-top dual-runway command carrier: massive shield bank, broadside bays, and jump drive.",
+    item = Items.Constructs.TitanHull,
+    moduleSlots = 8,
     cargoCapacity = 220,
     bonuses = { scanRange = 1.25 },
-    scale = 0.036,
-    stats = { maxHealth = 4600, maxShield = 1850, shieldRegen = 34 },
-    capacitor = { maxCharge = 135.0, chargeRate = 64.0 },
+    scale = 0.046,
+    stats = { maxHealth = 7800, maxShield = 3100, shieldRegen = 48 },
+    capacitor = { maxCharge = 160.0, chargeRate = 76.0 },
     sockets = {
         {
             pairId = Pair.ForeHeavy, zone = Zone.Fore, surfaceBand = Band.Top,
@@ -262,6 +262,105 @@ Hulls:add({
     },
 })
 
+Hulls:add({
+    id = 11,
+    name = "Phoenix",
+    class = "M",
+    role = "Gas & Solar Harvester",
+    description = "Forward-swept nebula ramscoop harvester with pressurized cryo tanks and solar sails.",
+    item = Items.Constructs.PhoenixHull,
+    moduleSlots = 5,
+    cargoCapacity = 260,
+    bonuses = { miningRate = 1.45, scanRange = 1.15 },
+    scale = 0.021,
+    stats = { maxHealth = 1280, maxShield = 420, shieldRegen = 14 },
+    capacitor = { maxCharge = 72.0, chargeRate = 46.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeOuter, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.M, mountRole = Role.Line, z = 0.68, xFactor = 0.48,
+        },
+        {
+            pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.S, mountRole = Role.PointDefense, z = -0.46, xFactor = 0.56,
+        },
+    },
+})
+
+Hulls:add({
+    id = 12,
+    name = "Wraith",
+    class = "S",
+    role = "Stealth Smuggler",
+    description = "Razor-flat delta blockade runner: rapid warp spool, hidden hold, and agile stealth frame.",
+    item = Items.Constructs.WraithHull,
+    moduleSlots = 5,
+    cargoCapacity = 190,
+    bonuses = { warpSpool = 0.65, scanRange = 1.15 },
+    scale = 0.015,
+    stats = { maxHealth = 680, maxShield = 260, shieldRegen = 11 },
+    capacitor = { maxCharge = 52.0, chargeRate = 34.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeOuter, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.M, mountRole = Role.Line, z = 0.65, xFactor = 0.44,
+        },
+        {
+            pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.S, mountRole = Role.PointDefense, z = -0.40, xFactor = 0.52,
+        },
+    },
+})
+
+Hulls:add({
+    id = 13,
+    name = "Basilisk",
+    class = "M",
+    role = "Railgun Destroyer",
+    description = "Twin-boom long-range sniper hull: heavy spinal bays, deep capacitor, and long sensors.",
+    item = Items.Constructs.BasiliskHull,
+    moduleSlots = 6,
+    cargoCapacity = 110,
+    bonuses = { scanRange = 1.30 },
+    scale = 0.025,
+    stats = { maxHealth = 1850, maxShield = 560, shieldRegen = 15 },
+    capacitor = { maxCharge = 92.0, chargeRate = 48.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeHeavy, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.L, mountRole = Role.Heavy, z = 0.92, xFactor = 0.36,
+        },
+        {
+            pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.S, mountRole = Role.PointDefense, z = -0.50, xFactor = 0.54,
+        },
+    },
+})
+
+Hulls:add({
+    id = 14,
+    name = "Minotaur",
+    class = "M",
+    role = "Armored Brawler",
+    description = "Twin-hull armored catamaran gunboat built to absorb heavy fire and shatter escorts.",
+    item = Items.Constructs.MinotaurHull,
+    moduleSlots = 6,
+    cargoCapacity = 130,
+    scale = 0.026,
+    stats = { maxHealth = 2950, maxShield = 920, shieldRegen = 20 },
+    capacitor = { maxCharge = 76.0, chargeRate = 42.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeHeavy, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.L, mountRole = Role.Heavy, z = 0.80, xFactor = 0.58,
+        },
+        {
+            pairId = Pair.MidOuter, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.M, mountRole = Role.Line, z = -0.35, xFactor = 0.62,
+        },
+    },
+})
+
 return Hulls
 
--- The next free hull id: 11
+-- The next free hull id: 15
