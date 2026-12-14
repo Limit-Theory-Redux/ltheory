@@ -344,19 +344,24 @@ Config.game = {
             borderPenalty = 0.08,     -- per clan system next door
             clan = { 0.55, 0.85 },
         },
-        -- Control to hostility: a realm's system is Secure from `secureFrom`,
-        -- Guarded from `guardedFrom`, else Contested; a clan's is Lawless
-        -- from `lawlessFrom`, else Contested
-        levels = { secureFrom = 0.8, guardedFrom = 0.45, lawlessFrom = 0.45 },
+        -- Of the rest of a generated system's hold, the share the guild
+        -- holds (the remainder goes to the strongest neighbour of the other side)
+        guildCut = 0.5,
+        -- The owner's share to hostility: a realm's system is Secure from
+        -- `secureFrom`, Guarded from `guardedFrom`, else Contested; a clan's
+        -- is Lawless from `lawlessFrom`, else Contested. Either way only
+        -- while it leads its strongest rival by `margin`; a close race is
+        -- Contested
+        levels = { secureFrom = 0.7, guardedFrom = 0.4, lawlessFrom = 0.4, margin = 0.15 },
         -- The border war, a round every `tick` seconds (the system being
         -- played sits out; it is decided when the player leaves). Tuned with
         -- a headless run over random galaxies: about one system changes
-        -- hands per hour, realms holding about two thirds.
+        -- hands per hour, realms holding about two thirds (tools/polity-sim.lua).
         tick = 720,
         regen = 0.3,                  -- toward the owner's target, per round
         realmTarget = { perJump = 0.12, min = 0.55 }, -- 1 at the capital, less per jump from it
         clanTarget = 0.8,
-        raid = 0.08,                  -- a realm system loses, per clan system's control next door
+        raid = 0.06,                  -- a realm system loses, per clan system's control next door
         patrol = 0.045,               -- a clan system loses, per realm system's control next door
         support = 0.02,               -- a realm system gains, per realm system's control next door
         noise = 0.06,
@@ -366,8 +371,9 @@ Config.game = {
         -- `focus` of the time on the weakest there (a campaign follows through)
         raids  = { chance = 0.55, hit = { 0.25, 0.45 }, focus = 0.5 },
         purges = { chance = 0.3, hit = { 0.25, 0.4 }, focus = 0.5 },
-        flipBelow = 0.12,             -- control under which a system changes hands
-        flipTo = 0.5,                 -- the new owner's control
+        flipMargin = 0.12,            -- a rival's share past the owner's by this...
+        flipRounds = 3,               -- ...this many rounds in a row takes the system
+        flipTo = 0.5,                 -- the new owner's share at least
         grace = 2,                    -- rounds a system just taken is left alone
         capitalFloor = 0.5,
         minClanSystems = 1,           -- below this, a clan rises in the weakest realm system
@@ -375,6 +381,38 @@ Config.game = {
         killShift = 0.012,            -- a pirate destroyed: toward the realm
         securityKillShift = 0.02,     -- a security ship destroyed: toward the clans
         hideoutShift = 0.1,           -- a hideout found out
+    },
+
+    -- The player's influence: their share of each system's contest
+    -- (Modules/NPC/Polities.lua `gain`), how they win a system without a
+    -- fleet. Every gain is times the system's `resist` (1 on the fringe, less
+    -- toward a realm's capital), and `spill` of it goes to each system next
+    -- door. Tuned with tools/polity-sim.lua: a border system in 2-4 hours of
+    -- steady work.
+    influence = {
+        gains = {
+            contract = 0.03,          -- a station contract done
+            shortage = 1.5,           -- ...times this when it filled a real shortage
+            bountyPerTier = 0.01,     -- a bounty voucher cashed, per tier
+            tradePer10k = 0.005,      -- per 10k cr bought or sold at a station
+            tradeWanted = 2.0,        -- ...times this for goods the station is short of
+            outpost = 0.004,           -- each of your outposts in the system, per minute
+            chart = 0.0075,            -- a signal or anomaly resolved, a site found
+            intel = 0.01,             -- a lead or a chart sold
+            hideout = 0.06,           -- a pirate hideout revealed
+            relief = 0.15,            -- a relief appeal met (times its severity)
+            equityPer10 = 0.005,      -- per round, per 10% stake in a station there
+            majority = 0.05,          -- per round, per station you hold the majority of
+        },
+        spill = 0.25,                 -- of a gain, to each system next door
+        resist = { perJump = 0.18, fringe = 4, min = 0.3, clan = 0.8 },
+        decay = 0.04,                 -- of your share, each round you did nothing there
+        guildTarget = 0.12,           -- the guild's share drifts toward this...
+        guildRegen = 0.15,            -- ...by this much of the gap each round
+        guildFromTrade = 0.25,        -- the guild's cut of your trade's influence
+        ledgerKeep = 0.8,             -- the ledger of recent gains keeps this each round
+        claimRounds = 2,              -- rounds your share must lead before you can claim
+        claim = { base = 30000, tariffHours = 1.5, standingPerShare = 0.25 },
     },
 
     -- The player's standing with each faction (Modules/NPC/Reputation.lua),

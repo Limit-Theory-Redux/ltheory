@@ -1,0 +1,74 @@
+local Polities = require("Modules.NPC.Polities")
+
+--- The player's influence: what they do, turned into their share of a
+--- system's contest (Polities `gain`, Config.game.influence). Every hook
+--- here is a single call from where the thing happens, so the amounts live
+--- in one place.
+---
+---   contracts   a station contract done (more when it filled a shortage)
+---   bounties    vouchers cashed, by the tiers of the targets
+---   trade       market fills, by value (more for goods a station is short
+---               of); the guild takes a cut of trade's influence too
+---   outposts    each outpost of the player's, every minute
+---   charting    a signal named by a scan (an anomaly, a site, a zone)
+---   intel       data decoded at a station (leads, coordinates)
+---   relief      a relief appeal met (Modules/Economy/Managers/Relief.lua)
+---   equity      stakes in the system's stations (StationEquity.lua)
+---@class Influence
+local Influence = {}
+
+---@return table
+local function gains()
+    return Config.game.influence.gains
+end
+
+--- A contract done in the system being played.
+---@param contract table
+function Influence.contract(contract)
+    local g = gains()
+    local amount = g.contract * (contract.shortage and g.shortage or 1)
+    Polities:gain(contract.issuerSystem or Polities.currentId, amount, "contracts")
+end
+
+--- Bounty vouchers cashed here, of targets `tiers` tiers in all.
+---@param tiers integer
+function Influence.bounties(tiers)
+    if tiers <= 0 then return end
+    Polities:gain(Polities.currentId, gains().bountyPerTier * tiers, "bounties")
+end
+
+--- A market fill the player was party to, worth `gross` credits; `wanted`
+--- when it brought the station something it is short of.
+---@param gross number
+---@param wanted boolean
+function Influence.trade(gross, wanted)
+    if gross <= 0 then return end
+    local g = gains()
+    local amount = g.tradePer10k * gross / 10000 * (wanted and g.tradeWanted or 1)
+    local here = Polities.currentId
+    local moved = Polities:gain(here, amount, "trade")
+    if moved > 0 then
+        Polities:influence(here, Polities.GUILD, moved * Config.game.influence.guildFromTrade, Polities.PLAYER)
+    end
+end
+
+--- Each outpost of the player's, for `minutes` minutes.
+---@param systemIds integer[] the system of each outpost
+---@param minutes number
+function Influence.outposts(systemIds, minutes)
+    for _, id in ipairs(systemIds) do
+        Polities:gain(id, gains().outpost * minutes, "outposts")
+    end
+end
+
+--- A signal named by a scan in the system being played.
+function Influence.chart()
+    Polities:gain(Polities.currentId, gains().chart, "charting")
+end
+
+--- Intel (decoded data, leads) handed over at a station here.
+function Influence.intel()
+    Polities:gain(Polities.currentId, gains().intel, "intel")
+end
+
+return Influence

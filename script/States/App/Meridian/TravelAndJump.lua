@@ -119,6 +119,18 @@ end
 function Meridian:assignHostility()
     local start = self.scenario and self.scenario.start
     Polities.announce = function(text, color) self:notify(text, color) end
+    Polities.onPlayerLead = function(systemId)
+        local PlayerFaction = require("Modules.NPC.PlayerFaction")
+        local system = self.galaxy and self.galaxy.systems[systemId]
+        local name = system and system.name or ("System " .. systemId)
+        if PlayerFaction.founded then
+            self:notify(string.format("CHARTER OFFER: %s's council will accept %s's charter (%s). Claim it from the galaxy map or the Factions tab.",
+                name, PlayerFaction.name, require("Modules.Economy.Managers.PlayerWallet").format(PlayerFaction:claimCost(systemId))),
+                PlayerFaction:color())
+        else
+            self:notify(string.format("Your goodwill now leads in %s. Found a faction to claim it.", name), { 1.0, 0.82, 0.3 })
+        end
+    end
     Polities:generate(self.galaxy, assert(self.seed, "the galaxy is taken on after the game's seed is set") + 11,
         start and start.homeLevel or nil, self.currentSystemId or 1)
     for _, polity in ipairs(Polities.list) do

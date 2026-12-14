@@ -643,6 +643,7 @@ function SignalTracker:identify(game, t)
         t.label = subject.name
     end
     require("Modules.Progression.ProfessionTracks"):addXp("explorer", 5, game)
+    if t.kind ~= "ship" then require("Modules.NPC.Influence").chart() end
     self.status = "Identified: " .. t.label
     -- Flying to where it was thought to be: on to where it is
     if self.approaching == t.key and game.playerShip then

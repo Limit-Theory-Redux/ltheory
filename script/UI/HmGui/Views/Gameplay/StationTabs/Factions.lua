@@ -159,6 +159,127 @@ local function modeSwitcher()
     end
 end
 
+--- A system's shares as one bar of segments in each holder's colour.
+---@param width number
+---@param height number
+---@param systemId integer
+local function sharesBar(width, height, systemId)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedSize(px(width), px(height))
+    Gui:setSpacing(0)
+    local used = 0
+    local list = Polities:sharesOf(systemId)
+    for i, s in ipairs(list) do
+        local w = i == #list and (width - used) or math.floor(width * s.share + 0.5)
+        if w > 0 then
+            local _, col = Polities:holderName(s.id)
+            Gui:beginStackContainer()
+            Gui:setFixedSize(px(w), px(height))
+            Gui:setBackgroundColor(Color(col[1], col[2], col[3], s.id == Polities.PLAYER and 1 or 0.7))
+            Gui:endContainer()
+            used = used + w
+        end
+    end
+    Gui:endContainer()
+end
+
+--- "You 34%  ·  Elalan 41%  ·  Vorarion 12%" (the top three).
+---@param systemId integer
+---@return string
+local function sharesText(systemId)
+    return Polities:sharesLine(systemId, 3)
+end
+
+--- What has moved the player's share in a system lately ("contracts +3.1%").
+---@param systemId integer
+---@return string
+local function ledgerText(systemId)
+    local l = Polities.ledger[systemId]
+    local list = {}
+    for why, v in pairs(l or {}) do
+        if v >= 0.001 then list[#list + 1] = { why = why, v = v } end
+    end
+    table.sort(list, function(a, b) return a.v > b.v end)
+    local parts = {}
+    for i, e in ipairs(list) do
+        if i > 3 then break end
+        parts[#parts + 1] = string.format("%s +%.1f%%", e.why, e.v * 100)
+    end
+    return #parts > 0 and table.concat(parts, "  ·  ") or "nothing lately: your share fades"
+end
+
+--- The systems where the player holds a share (held ones first), each with
+--- its shares, and CLAIM or COURSE.
+---@param width number
+---@param height number
+---@param here integer
+local function influenceList(width, height, here)
+    local g = game()
+    local galaxy = g.galaxy
+    local list = {}
+    for id in pairs(Polities.hold) do
+        local mine = Polities:shareOf(id, Polities.PLAYER)
+        if mine >= 0.005 or PlayerFaction:ownsSystem(id) then list[#list + 1] = { id = id, mine = mine } end
+    end
+    table.sort(list, function(a, b)
+        local ao, bo = PlayerFaction:ownsSystem(a.id), PlayerFaction:ownsSystem(b.id)
+        if ao ~= bo then return ao end
+        return a.mine > b.mine
+    end)
+    local rowH = 78
+    local vis = math.max(3, math.floor((height - 120) / (rowH + 1)))
+    local first, last = StationFrame.list("influence", #list, vis, rowH + 1)
+    if #list == 0 then
+        Gui:beginVerticalContainer()
+        Gui:setPadding(px(20), px(18))
+        Gui:setSpacing(px(8))
+        StationFrame.para(width - 40,
+            "Contracts, trade, bounties, charting and your outposts all win you a share of a system. "
+            .. "Lead its contest and its council will take your charter.", 13, C.SUB)
+        Gui:endContainer()
+    end
+    for i = first, last do
+        local e = list[i]
+        local sys = galaxy and galaxy.systems[e.id]
+        local name = sys and sys.name or ("System " .. e.id)
+        local held = PlayerFaction:ownsSystem(e.id)
+        StationFrame.row(rowH, e.id == here, 16, 10)
+        Gui:beginVerticalContainer()
+        Gui:setFixedWidth(px(width - 160))
+        Gui:setSpacing(px(5))
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(px(8))
+        txt(name, F.BODY_SEMI, 14, held and rgbColor(PlayerFaction:color()) or C.TEXT)
+        if held then txt("HELD", F.BODY_SEMI, 10, C.GREEN) end
+        if e.id == here then txt("HERE", F.BODY_SEMI, 10, C.CYAN) end
+        Gui:endContainer()
+        sharesBar(width - 170, 6, e.id)
+        txt(sharesText(e.id), F.BODY, 12, C.SUB)
+        txt(ledgerText(e.id), F.BODY, 11, C.DIM)
+        Gui:endContainer()
+        local can = PlayerFaction:canClaim(e.id)
+        if can then
+            local cost = PlayerFaction:claimCost(e.id)
+            if button("CLAIM " .. StationFrame.credits(cost), { width = 120, height = 30, size = 11, pad = 6,
+                    kind = "primary", enabled = PlayerWallet.balance >= cost }) then
+                local ok, err = PlayerFaction:claim(e.id)
+                notify(ok and (name .. " joins " .. PlayerFaction.name .. "!") or ("Cannot claim: " .. (err or "no")), ok)
+            end
+        elseif e.id ~= here and galaxy then
+            if button("COURSE", { width = 120, height = 30, size = 11 }) then
+                local route = GalaxyGenerator:route(galaxy, here, e.id)
+                if route and #route > 0 then
+                    g:setCourse(route)
+                    notify("Course plotted to " .. name, true)
+                end
+            end
+        end
+        StationFrame.endRow()
+    end
+    StationFrame.endList()
+    StationFrame.more(#list, last, 16)
+end
+
 ---@param W number
 ---@param H number
 local function renderEmpire(W, H)
@@ -245,26 +366,10 @@ local function renderEmpire(W, H)
         Gui:endContainer()
         StationFrame.endPanel()
 
-        -- RIGHT PANEL: HOW SOVEREIGNTY WORKS
+        -- RIGHT PANEL: YOUR GOODWILL (influence before founding)
         StationFrame.panel(sideW, H)
-        StationFrame.titleBar("CONQUEST & BENEFITS")
-        Gui:beginVerticalContainer()
-        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
-        Gui:setPadding(px(20), px(18))
-        Gui:setSpacing(px(14))
-        txt("1. ECONOMIC TAKEOVER", F.BODY_SEMI, 14, C.CYAN)
-        StationFrame.para(sideW - 40,
-            "Deploy an outpost in any system and purchase a Sovereignty Charter. Cheaper when rival control is low.",
-            13, C.SUB)
-        txt("2. MILITARY SIEGE", F.BODY_SEMI, 14, C.AMBER)
-        StationFrame.para(sideW - 40,
-            "Launch a siege in any rival system, undock, and destroy the Capital Defence Fleet to seize control for 0 cr.",
-            13, C.SUB)
-        txt("3. SYSTEM TARIFFS & DEFENCE", F.BODY_SEMI, 14, C.GREEN)
-        StationFrame.para(sideW - 40,
-            "Owned systems pay passive traffic tariffs every minute. Station outposts and combat crew to reinforce control against neighbouring border raids.",
-            13, C.SUB)
-        Gui:endContainer()
+        StationFrame.titleBar("GOODWILL", "Claimable once founded")
+        influenceList(sideW, H, sysId)
         StationFrame.endPanel()
         return
     end
@@ -307,50 +412,54 @@ local function renderEmpire(W, H)
 
     rule()
 
-    -- Current system sovereignty card
-    txt("CURRENT SYSTEM: " .. sysName:upper(), F.MONO, 12, C.CYAN)
+    -- Current system: its contest
+    StationFrame.label("Current system: " .. sysName)
     local ownerLabel = ownerHere and ownerHere.name or "Unclaimed"
     local ownerCol = ownerHere and rgbColor(ownerHere.color) or C.DIM
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(12))
-    txt("Held by:", F.BODY, 14, C.SUB)
-    txt(string.format("%s (%d%% control)", ownerLabel, math.floor(ctrlHere * 100 + 0.5)), F.BODY_SEMI, 14, ownerCol)
+    txt("Held by", F.BODY, 14, C.SUB)
+    txt(string.format("%s (%d%%)", ownerLabel, math.floor(ctrlHere * 100 + 0.5)), F.BODY_SEMI, 14, ownerCol)
+    txt(string.format("your share %d%%", math.floor(Polities:shareOf(sysId, Polities.PLAYER) * 100 + 0.5)),
+        F.BODY_SEMI, 14, fCol)
     Gui:endContainer()
-    StationFrame.bar(mainW - 48, 8, ctrlHere, ownerCol)
+    sharesBar(mainW - 48, 10, sysId)
+    txt(sharesText(sysId), F.BODY, 13, C.SUB)
+    txt("Lately: " .. ledgerText(sysId), F.BODY, 12, C.DIM)
     txt(string.format("Your presence here: %d outpost%s  ·  %d combat garrison%s",
         outpostsHere, outpostsHere == 1 and "" or "s",
-        garrisonHere, garrisonHere == 1 and "" or "s"), F.MONO, 12, C.SUB)
+        garrisonHere, garrisonHere == 1 and "" or "s"), F.BODY, 13, C.SUB)
 
     if isYoursHere then
         local tariffHr = PlayerFaction:systemTariffPerMin(sysId) * 60
-        txt(string.format("System tariff yield: +%s/hr", StationFrame.credits(tariffHr)), F.MONO, 13, C.GREEN)
+        txt(string.format("System tariff yield: +%s/hr", StationFrame.credits(tariffHr)), F.BODY_SEMI, 14, C.GREEN)
         local canFort = ctrlHere < 0.99 and PlayerWallet.balance >= PlayerFaction.FORTIFY_COST
-        if button(string.format("FORTIFY CONTROL +15%% (%s)", StationFrame.credits(PlayerFaction.FORTIFY_COST)), {
-                width = 300, height = 38, size = 13,
+        if button(string.format("FORTIFY  +15%% SHARE  (%s)", StationFrame.credits(PlayerFaction.FORTIFY_COST)), {
+                width = 320, height = 38, size = 13,
                 kind = canFort and "primary" or nil,
                 enabled = canFort,
             }) then
             local ok, err = PlayerFaction:fortify(sysId)
-            notify(ok and string.format("%s control fortified (+15%%).", sysName)
+            notify(ok and string.format("%s fortified (+15%% share).", sysName)
                 or ("Cannot fortify: " .. (err or "no")), ok)
         end
     else
-        -- Hybrid Conquest Options
-        local econCost = PlayerFaction:economicTakeoverCost(sysId)
-        local canEcon = outpostsHere >= 1 and PlayerWallet.balance >= econCost
+        local canClaim, why = PlayerFaction:canClaim(sysId)
+        local claimCost = canClaim and PlayerFaction:claimCost(sysId) or 0
         local siegeScheduled = (PlayerFaction.pendingSiegeSystemId == sysId)
         local siegeActive = (PlayerFaction.activeSiege and PlayerFaction.activeSiege.systemId == sysId)
 
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(14))
-        if button(string.format("ECONOMIC TAKEOVER (%s)", StationFrame.credits(econCost)), {
+        local affordable = canClaim and PlayerWallet.balance >= claimCost
+        if button(canClaim and string.format("CLAIM SYSTEM  (%s)", StationFrame.credits(claimCost)) or "CLAIM SYSTEM", {
                 width = 270, height = 40, size = 13,
-                kind = canEcon and "primary" or nil,
-                enabled = canEcon,
+                kind = affordable and "primary" or nil,
+                enabled = affordable,
             }) then
-            local ok, err = PlayerFaction:economicTakeover(sysId)
-            notify(ok and string.format("%s claimed via Economic Takeover!", sysName)
-                or ("Takeover failed: " .. (err or "no")), ok)
+            local ok, err = PlayerFaction:claim(sysId)
+            notify(ok and string.format("%s joins %s!", sysName, PlayerFaction.name)
+                or ("Cannot claim: " .. (err or "no")), ok)
         end
 
         local siegeLbl = siegeActive and "SIEGE IN PROGRESS"
@@ -364,53 +473,19 @@ local function renderEmpire(W, H)
                 or ("Cannot siege: " .. (err or "no")), ok)
         end
         Gui:endContainer()
-
-        if outpostsHere < 1 then
-            txt("Economic Takeover requires deploying at least 1 outpost in " .. sysName .. ".", F.BODY, 12, C.DIM)
+        if not canClaim then
+            txt("Claim: " .. (why or "not yet") .. ". Work the system (contracts, trade, relief) until your share leads.",
+                F.BODY, 12, C.DIM)
         end
     end
 
     Gui:endContainer()
     StationFrame.endPanel()
 
-    -- RIGHT PANEL: CONTROLLED SYSTEMS LEDGER
+    -- RIGHT PANEL: INFLUENCE (held systems first, then where you have a share)
     StationFrame.panel(sideW, H)
-    StationFrame.titleBar("CONTROLLED SYSTEMS", string.format("%d held", #owned))
-    local rowH = 62
-    local vis = math.max(4, math.floor((H - 120) / (rowH + 1)))
-    local first, last = StationFrame.list("empireSystems", #owned, vis, rowH + 1)
-    if #owned == 0 then
-        Gui:beginHorizontalContainer()
-        Gui:setPadding(px(20), px(20))
-        txt("No systems currently held. Claim one on the left!", F.BODY, 14, C.DIM)
-        Gui:endContainer()
-    else
-        for i = first, last do
-            local oid = owned[i]
-            local sName = galaxy and galaxy.systems[oid] and galaxy.systems[oid].name or ("System " .. oid)
-            local ctrl = math.floor(Polities:controlOf(oid) * 100 + 0.5)
-            local rateHr = PlayerFaction:systemTariffPerMin(oid) * 60
-            local ops = #PlayerStations:inSystem(oid)
-            local sub = string.format("%d%% ctrl  ·  +%s/hr  ·  %d outpost%s",
-                ctrl, StationFrame.credits(rateHr), ops, ops == 1 and "" or "s")
-            StationFrame.row(rowH, false, 16, 10)
-            StationFrame.twoLine(sideW - 140, sName, sub, fCol, F.BODY_SEMI)
-            if oid == sysId then
-                cell(96, "HERE", F.MONO, 11, C.CYAN, RIGHT)
-            elseif galaxy then
-                if button("COURSE", { width = 96, height = 28, size = 11 }) then
-                    local route = GalaxyGenerator:route(galaxy, sysId, oid)
-                    if route and #route > 0 then
-                        g:setCourse(route)
-                        notify("Course plotted to " .. sName, true)
-                    end
-                end
-            end
-            StationFrame.endRow()
-        end
-    end
-    StationFrame.endList()
-    StationFrame.more(#owned, last, 16)
+    StationFrame.titleBar("INFLUENCE", string.format("%d held  ·  %d claimable", #owned, #PlayerFaction:claimable()))
+    influenceList(sideW, H, sysId)
     StationFrame.endPanel()
 end
 

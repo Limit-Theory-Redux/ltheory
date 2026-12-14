@@ -564,6 +564,7 @@ function BountyBoard:cash()
     local issuer = Factions.here(Config.game.economy.bountyIssuer or Factions.Security)
     Reputation:modify(issuer, paid.standing)
     require("Modules.NPC.FactionRanks"):bountiesCashed(issuer, tiers)
+    require("Modules.NPC.Influence").bounties(tiers)
     self.commendations = self.commendations + paid.commendations
     self.vouchers = {}
     return paid

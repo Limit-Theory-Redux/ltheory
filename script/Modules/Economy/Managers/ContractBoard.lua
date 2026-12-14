@@ -224,6 +224,7 @@ function ContractBoard:draw(game, dock, kind)
             units = math.max(1, math.min(want.units, math.floor(c.procure.value[2] / math.max(1, price))))
             premium = want.rebuild and between(r, c.procure.rebuildPremium) or between(r, c.procure.premium)
             offer.rebuild = want.rebuild and true or nil
+            offer.shortage = true
             offer.title = want.rebuild
                 and string.format("Rebuilding a lost %s: bring %d %s here",
                     Config.game.npc.roles[want.rebuild.role] and Config.game.npc.roles[want.rebuild.role].label
@@ -291,6 +292,7 @@ function ContractBoard:draw(game, dock, kind)
             end
         end
         offer.itemId, offer.units, offer.rare = item.id, units, rare
+        offer.shortage = cap ~= nil or nil
         offer.reward = roundTo(units * price * between(r, rare and c.mining.rarePremium or c.mining.localPremium), 50)
         offer.duration = between(r, c.mining.time)
         offer.title = string.format("Bring %d %s here%s", units, item.displayName,
@@ -667,6 +669,7 @@ function ContractBoard:finish(contract, success, faction)
     end
     ContractBoard.releaseConvoy(contract)
     if success then
+        require("Modules.NPC.Influence").contract(contract)
         self.completed = self.completed + 1
         ShipVoice.play("contract_complete")
         faction = faction or contract.issuerFaction

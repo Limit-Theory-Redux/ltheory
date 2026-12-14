@@ -453,12 +453,12 @@ local function resolveFleetOrder(fleet, game)
     if fleet.order == "raid" then
         local ratio = power / math.max(40, enemyPower)
         local drain = math.min(0.22, 0.06 + 0.08 * ratio)
-        Polities:fortify(sysId, -drain)
+        Polities:move(sysId, owner and owner.id or "", Polities.PLAYER, drain)
         local loot = math.floor(power * 34 * math.min(1.5, ratio) + 0.5)
         PlayerWallet:add(loot, fleet.name .. " raid spoils")
         local lost = applyAttrition(fleet, math.min(0.28, 0.08 / math.max(0.35, ratio)))
         local lostTxt = lost > 0 and string.format(", %d lost", lost) or ""
-        fleet.lastReport = string.format("Raided %s: -%d%% ctrl, +%d cr%s",
+        fleet.lastReport = string.format("Raided %s: -%d%% share, +%d cr%s",
             sysName, math.floor(drain * 100 + 0.5), loot, lostTxt)
         if lost > 0 then
             game:notify(string.format("%s raid in %s: %d ship%s lost (+%d cr).",
@@ -468,7 +468,7 @@ local function resolveFleetOrder(fleet, game)
         local ratio = power / math.max(50, enemyPower)
         if ratio >= 0.72 then
             local drain = math.min(0.60, 0.25 + 0.22 * math.min(2.0, ratio))
-            Polities:fortify(sysId, -drain)
+            Polities:move(sysId, owner and owner.id or "", Polities.PLAYER, drain)
             local lost = applyAttrition(fleet, math.min(0.35, 0.14 / math.max(0.45, ratio)))
             local newCtrl = Polities:controlOf(sysId)
             if newCtrl <= 0.18 then

@@ -161,6 +161,32 @@ function StatusPanel.render()
     if level then E.label(level.name) end
     Gui:endContainer()
 
+    -- The system's contest: a thin bar of its shares, the player's brightest
+    local Polities = require("Modules.NPC.Polities")
+    local shares = Polities:sharesOf(game.currentSystemId or 1)
+    if #shares > 0 then
+        local barW, used = 220, 0
+        Gui:beginHorizontalContainer()
+        Gui:setFixedSize(barW, 3)
+        Gui:setSpacing(0)
+        for i, sh in ipairs(shares) do
+            local sw = i == #shares and (barW - used) or math.floor(barW * sh.share + 0.5)
+            if sw > 0 then
+                local _, col = Polities:holderName(sh.id)
+                Gui:beginStackContainer()
+                Gui:setFixedSize(sw, 3)
+                Gui:setBackgroundColor(Color(col[1], col[2], col[3], sh.id == Polities.PLAYER and 1 or 0.6))
+                Gui:endContainer()
+                used = used + sw
+            end
+        end
+        Gui:endContainer()
+        local mine = Polities:shareOf(game.currentSystemId or 1, Polities.PLAYER)
+        if mine >= 0.005 then
+            Gui:text(string.format("Your share %d%%", math.floor(mine * 100 + 0.5)), E.font(11), E.color.dim)
+        end
+    end
+
     -- The law: stars here, and the fine that clears them
     local Wanted = require("Modules.NPC.Wanted")
     local stars = Wanted:stars()

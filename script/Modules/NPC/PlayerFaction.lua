@@ -10,13 +10,14 @@ local Reputation = require("Modules.NPC.Reputation")
 --- can found their own faction (custom name, tag, and Galaxy Map color) as a
 --- real Polity in `Polities.lua`. Any system in the galaxy can then be claimed
 --- via two complementary paths:
----   1. Economic / Outpost Takeover: deploy an outpost in the system and buy
----      out local sovereignty (cheaper when rival control is low).
+---   1. Influence: the player's share of a system's contest (Polities,
+---      Influence.lua) grows with what they do there; once it leads, the
+---      system can be claimed from anywhere for a fee (`claim`).
 ---   2. Military Siege: trigger a Sovereignty Siege in-system and defeat the
 ---      current owner's Capital Defence Fleet to flip the system for free.
 ---
---- Owned systems pay passive sovereignty tariffs every 60s, scaled by control
---- and deployed outposts, and neighbouring NPC polities push back with border
+--- Owned systems pay passive sovereignty tariffs every 60s, scaled by the
+--- player's share and deployed outposts, and neighbouring NPC polities push back with border
 --- raids when you encroach on their space.
 ---@class PlayerFaction
 local PlayerFaction = {
@@ -26,6 +27,7 @@ local PlayerFaction = {
     colorIndex = 1,
     capitalSystemId = nil, ---@type integer|nil
     taxTimer = 0,
+    influenceTimer = 0,
     totalTaxEarned = 0,
     pendingSiegeSystemId = nil, ---@type integer|nil
     ---@type { systemId: integer, ownerId: string, ownerName: string, records: table[], total: integer }|nil
@@ -55,6 +57,7 @@ function PlayerFaction:reset()
     self.colorIndex = 1
     self.capitalSystemId = nil
     self.taxTimer = 0
+    self.influenceTimer = 0
     self.totalTaxEarned = 0
     self.pendingSiegeSystemId = nil
     self.activeSiege = nil
@@ -85,7 +88,7 @@ end
 ---@return number
 function PlayerFaction:systemTariffPerMin(systemId)
     if not self:ownsSystem(systemId) then return 0 end
-    local ctrl = Polities:controlOf(systemId)
+    local ctrl = Polities:shareOf(systemId, self.POLITY_ID)
     local outposts = #PlayerStations:inSystem(systemId)
     return math.floor(1200 * math.max(0.25, ctrl) + 400 * outposts + 0.5)
 end
@@ -160,32 +163,65 @@ function PlayerFaction:found(name, tag, colorIndex, preferredSystemId)
     return true, nil
 end
 
---- Economic takeover cost for a non-owned system (cheaper when rival control is low).
+--- What claiming a system costs: a base plus its tariffs for
+--- `claim.tariffHours` hours, less the wider the player's lead.
 ---@param systemId integer
 ---@return number
-function PlayerFaction:economicTakeoverCost(systemId)
-    local ctrl = Polities:controlOf(systemId)
-    return 80000 + math.floor(ctrl * 220000 + 0.5)
+function PlayerFaction:claimCost(systemId)
+    local cc = Config.game.influence.claim
+    local mine = Polities:shareOf(systemId, Polities.PLAYER)
+    local _, next = 0, 0
+    for _, s in ipairs(Polities:sharesOf(systemId)) do
+        if s.id ~= Polities.PLAYER then next = s.share break end
+    end
+    local lead = math.max(0, mine - next)
+    local perHour = (1200 * math.max(0.25, mine) + 400 * #PlayerStations:inSystem(systemId)) * 60
+    return math.floor((cc.base + perHour * cc.tariffHours * (1 - math.min(1, lead))) / 500 + 0.5) * 500
 end
 
---- Economic / Outpost Takeover of `systemId` (requires >= 1 outpost in `systemId`).
+--- Whether the player may claim a system now, and if not why.
 ---@param systemId integer
----@return boolean ok, string|nil reason
-function PlayerFaction:economicTakeover(systemId)
+---@return boolean, string|nil reason
+function PlayerFaction:canClaim(systemId)
     if not self.founded then return false, "found your faction first" end
     if self:ownsSystem(systemId) then return false, "already under your sovereignty" end
-    if #PlayerStations:inSystem(systemId) < 1 then
-        return false, "deploy an outpost in this system first"
+    local owner = Polities:ownerOf(systemId)
+    if owner and owner.capital == systemId then return false, "a capital is never given up" end
+    local leads, rounds = Polities:playerLeads(systemId)
+    if not leads then return false, "your share does not lead there" end
+    if rounds < Config.game.influence.claimRounds then
+        return false, "your lead is too new (a few more minutes)"
     end
-    local cost = self:economicTakeoverCost(systemId)
+    return true, nil
+end
+
+--- The systems the player may claim now, sorted.
+---@return integer[]
+function PlayerFaction:claimable()
+    local out = {}
+    if not self.founded then return out end
+    for id in pairs(Polities.hold) do
+        if self:canClaim(id) then out[#out + 1] = id end
+    end
+    table.sort(out)
+    return out
+end
+
+--- Claim a system the player's share leads: its council takes the charter
+--- for the fee, and the old owner remembers it.
+---@param systemId integer
+---@return boolean ok, string|nil reason
+function PlayerFaction:claim(systemId)
+    local ok, why = self:canClaim(systemId)
+    if not ok then return false, why end
+    local cost = self:claimCost(systemId)
     local prev = Polities:ownerOf(systemId)
-    if not PlayerWallet:remove(cost, "Sovereignty Charter") then
-        return false, "insufficient credits"
+    local prevShare = Polities:controlOf(systemId)
+    if not PlayerWallet:remove(cost, "Sovereignty claim") then return false, "insufficient credits" end
+    if prev and not prev.isPlayer then
+        Reputation:modify(prev.id, -Config.game.influence.claim.standingPerShare * prevShare)
     end
-    if prev and prev.id ~= self.POLITY_ID then
-        Reputation:modify(prev.id, -0.18)
-    end
-    Polities:claimForPlayer(systemId, 0.65)
+    Polities:claimForPlayer(systemId, Polities:shareOf(systemId, Polities.PLAYER))
     return true, nil
 end
 
@@ -315,6 +351,15 @@ end
 ---@param game Meridian
 ---@param dt number
 function PlayerFaction:update(game, dt)
+    -- Outposts build influence (goodwill before founding) every minute
+    self.influenceTimer = (self.influenceTimer or 0) + dt
+    if self.influenceTimer >= self.TAX_INTERVAL then
+        local minutes = self.influenceTimer / 60
+        self.influenceTimer = 0
+        local where = {}
+        for _, st in ipairs(PlayerStations:all()) do where[#where + 1] = st.systemId end
+        require("Modules.NPC.Influence").outposts(where, minutes)
+    end
     if not self.founded then return end
 
     -- Launch pending Military Siege once the player is in space in the target system

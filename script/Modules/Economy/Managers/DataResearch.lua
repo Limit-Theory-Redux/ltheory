@@ -162,6 +162,7 @@ function DataResearch.decode(game, stationKey, program)
     end
 
     ProfessionTracks:addXp("explorer", program.xp, game)
+    require("Modules.NPC.Influence").intel()
     if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.75) end
     local msg = string.format("Decoded %s -> %s", def.displayName,
         #rewards > 0 and table.concat(rewards, "  ·  ") or "data logged")

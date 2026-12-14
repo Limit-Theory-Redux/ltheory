@@ -3,6 +3,7 @@ local Economy = require("Modules.Economy.Components")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
+local Influence = require("Modules.NPC.Influence")
 
 --- The market: every station has an order book, and what a thing is worth
 --- there is what someone will pay for it.
@@ -218,6 +219,16 @@ local function settle(station, key, buy, sell, units, price)
     -- At the player's own outpost the owner pays no tax, and the tax anyone
     -- else pays is the owner's
     local owned = PlayerStations.isOwnedKey(key)
+    -- The player's part in it is influence here: more for bringing the
+    -- station something it is short of
+    if buy.owner == "player" or sell.owner == "player" then
+        local wanted = false
+        if sell.owner == "player" and stock and StationTradeSystem:trades(station, sell.itemId) then
+            wanted = stock:count(sell.itemId)
+                < StationTradeSystem:targetStock(station, sell.itemId) * Config.game.freight.importBelow
+        end
+        Influence.trade(gross, wanted)
+    end
 
     -- The seller hands over the goods
     if sell.owner == "station" then

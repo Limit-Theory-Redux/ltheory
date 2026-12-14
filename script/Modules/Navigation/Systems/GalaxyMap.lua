@@ -48,6 +48,7 @@ function GalaxyMap:create()
         contextMenu = nil,   ---@type table|nil { systemId, x, y }
         menuItems   = nil,   ---@type table[]|nil hit rects from drawContextMenu
         destBtnRect   = nil,   ---@type table|nil hit rect for SET DESTINATION button on info card
+        claimBtnRect  = nil,   ---@type table|nil hit rect for CLAIM SYSTEM on info card
         search        = "",    ---@type string resource/system search query
         searchFocused = false, ---@type boolean whether typing into the search bar
         filter        = "all", ---@type string active filter pill id
@@ -184,7 +185,43 @@ local FILTER_PILLS = {
     { id = "stations",  label = "STATIONS" },
     { id = "safe",      label = "SAFE" },
     { id = "lawless",   label = "LAWLESS" },
+    { id = "influence", label = "INFLUENCE" },
 }
+
+--- Whether the player may claim a system now (their share leads there).
+---@param id integer
+---@return boolean
+local function claimable(id)
+    local PlayerFaction = require("Modules.NPC.PlayerFaction")
+    return PlayerFaction.founded and (PlayerFaction:canClaim(id)) or false
+end
+
+--- A system's shares as a ring of arcs round it, each in its holder's
+--- colour (the player's brightest).
+---@param px number
+---@param py number
+---@param rad number
+---@param systemId integer
+---@param alpha number
+local function shareArcs(px, py, rad, systemId, alpha)
+    local segs = 40
+    local a0 = -math.pi / 2
+    local done = 0
+    local list = Polities:sharesOf(systemId)
+    for i, sh in ipairs(list) do
+        local n = i == #list and (segs - done) or math.floor(sh.share * segs + 0.5)
+        if n > 0 then
+            local _, c = Polities:holderName(sh.id)
+            local a = (sh.id == Polities.PLAYER and 0.95 or 0.55) * alpha
+            for k = done, done + n - 1 do
+                local t1, t2 = a0 + k / segs * 2 * math.pi, a0 + (k + 0.8) / segs * 2 * math.pi
+                DrawEx.Line(px + math.cos(t1) * rad, py + math.sin(t1) * rad,
+                    px + math.cos(t2) * rad, py + math.sin(t2) * rad, Color(c[1], c[2], c[3], a))
+            end
+            done = done + n
+        end
+    end
+end
 
 local function systemMatchesFilter(state, system, query)
     local id = system.id
@@ -202,6 +239,8 @@ local function systemMatchesFilter(state, system, query)
         if system.hostility and system.hostility > 2 then return false end
     elseif f == "lawless" then
         if not system.hostility or system.hostility < 4 then return false end
+    elseif f == "influence" then
+        if Polities:shareOf(id, Polities.PLAYER) < 0.005 and not claimable(id) then return false end
     end
 
     if query ~= "" then
@@ -355,6 +394,17 @@ function GalaxyMap:updateInput(state, dt)
                 end
             end
         end
+        if state.claimBtnRect and inRect(mp.x, mp.y, state.claimBtnRect) then
+            local PlayerFaction = require("Modules.NPC.PlayerFaction")
+            local id = state.claimBtnRect.id
+            local ok, err = PlayerFaction:claim(id)
+            Sfx.play(ok and "ui_confirm" or "ui_error", 0.75)
+            if Meridian and Meridian.notify then
+                Meridian:notify(ok and (state.galaxy.systems[id].name .. " joins " .. PlayerFaction.name .. "!")
+                    or ("Cannot claim: " .. tostring(err)), ok and PlayerFaction:color() or { 1.0, 0.4, 0.3 })
+            end
+            return
+        end
         if state.destBtnRect and inRect(mp.x, mp.y, state.destBtnRect) then
             setDestination(state, state.destBtnRect.route)
             return
@@ -451,7 +501,11 @@ function GalaxyMap:draw(state, x, y, sx, sy)
             local ctrl = Polities:controlOf(system.id)
             local rad = (owner.capital == system.id) and 34 or 28
             DrawEx.Circle(px, py, rad, Color(c[1], c[2], c[3], 0.07 + 0.11 * ctrl))
-            DrawEx.Ring(px, py, rad, { r = c[1], g = c[2], b = c[3], a = 0.22 + 0.16 * ctrl }, false)
+            shareArcs(px, py, rad, system.id, 1)
+            if claimable(system.id) then
+                local pulse = 0.55 + 0.45 * math.sin((Meridian and Meridian.simTime or 0) * 3)
+                DrawEx.Ring(px, py, rad + 5, { r = 1.0, g = 0.82, b = 0.22, a = 0.5 + 0.4 * pulse }, true)
+            end
         end
     end
 
@@ -862,7 +916,7 @@ function GalaxyMap:drawInfo(state, right, y)
         + math.max(1, math.min(5, #stations)) * 20 + 30
         + math.max(1, math.min(8, #resources)) * 20 + 36
         + (#obsFactions > 0 and 22 or 0)
-        + ((route and id ~= state.currentId) and 48 or 0)
+        + ((route and id ~= state.currentId) and 48 or 0) + 32 + (claimable(id) and 40 or 0)
     local maxH = math.max(360, Window:height() - y - 24)
     local x, w = MapFrame.sidePanel(right, y - 24, math.min(maxH, estH))
     local ty = y
@@ -883,6 +937,20 @@ function GalaxyMap:drawInfo(state, right, y)
     local held, heldColor = Polities:describe(id)
     if held then
         text('Roboto', held, 12, x, ty, w, 18, heldColor or DIM)
+        ty = ty + 20
+    end
+    -- The contest: a bar of the shares, and the top three
+    do
+        local bx, used = x, 0
+        local list = Polities:sharesOf(id)
+        for i, sh in ipairs(list) do
+            local sw = i == #list and (w - used) or math.floor(w * sh.share + 0.5)
+            local _, c = Polities:holderName(sh.id)
+            if sw > 0 then DrawEx.SimpleRect(bx, ty + 2, sw, 5, Color(c[1], c[2], c[3], sh.id == Polities.PLAYER and 1 or 0.7)) end
+            bx, used = bx + sw, used + sw
+        end
+        ty = ty + 12
+        text('Roboto', Polities:sharesLine(id, 3), 11, x, ty, w, 18, SUB)
         ty = ty + 20
     end
     if #obsFactions > 0 then
@@ -981,6 +1049,23 @@ function GalaxyMap:drawInfo(state, right, y)
         if #resources > shown then
             note(string.format("+%d more resources", #resources - shown))
         end
+    end
+
+    -- Claim: the player's share leads here
+    state.claimBtnRect = nil
+    if claimable(id) then
+        local PlayerFaction = require("Modules.NPC.PlayerFaction")
+        ty = ty + 10
+        local mp = Input:mouse():position()
+        local btn = { x = x, y = ty, w = w, h = 28, id = id }
+        local hover = inRect(mp.x, mp.y, btn)
+        DrawEx.SimpleRect(btn.x, btn.y, btn.w, btn.h, Color(1.0, 0.82, 0.22, hover and 0.34 or 0.2))
+        DrawEx.SimpleBorder(1, btn.x, btn.y, btn.w, btn.h, Color(1.0, 0.82, 0.22, hover and 1.0 or 0.85))
+        text('RobotoMedium', string.format("CLAIM SYSTEM  (%s)",
+            require("Modules.Economy.Managers.PlayerWallet").format(PlayerFaction:claimCost(id))),
+            12, btn.x, btn.y, btn.w, btn.h, TEXT, 0.5)
+        state.claimBtnRect = btn
+        ty = ty + 30
     end
 
     -- Clickable Set Destination button + hint
