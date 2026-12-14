@@ -117,7 +117,7 @@ end
 function BountyBoard:resetSystem()
     self.offers = {}
     self.drawnSystem = nil
-    self.drawnAt = nil
+    self.checkedAt = nil
 end
 
 ------------------------------------------------------------------------------
@@ -196,19 +196,40 @@ BountyBoard.systemName = systemName
 ------------------------------------------------------------------------------
 -- The board
 
---- Bring the board up to `maxOffers`: a nemesis now and then, the rest new
---- targets of the tiers this system posts.
+--- Whether a posted offer still stands: not older than `refresh`, and its
+--- nemesis (if one) still about.
 ---@param game table Meridian
-function BountyBoard:refresh(game)
-    if not game.npcs or not game.npcs.places then return end
+---@param offer table
+---@return boolean
+function BountyBoard:offerValid(game, offer)
+    local now = game.simTime or 0
+    if now - (offer.postedAt or now) > (cfg().refresh or 300) then return false end
+    if offer.nemesis and self.nemeses[offer.callsign] ~= offer.nemesis then return false end
+    return true
+end
+
+--- How often the board looks over its offers, seconds.
+local CHECK_EVERY = 5
+
+--- Take the offers that no longer stand off the board (a nemesis taken off
+--- may be posted again), then bring it up to `maxOffers`: a nemesis now and
+--- then, the rest new targets of the tiers this system posts. Returns how
+--- many went.
+---@param game table Meridian
+---@return integer
+function BountyBoard:prune(game)
+    local gone = 0
+    for i = #self.offers, 1, -1 do
+        local o = self.offers[i]
+        if not self:offerValid(game, o) then
+            if o.nemesis then o.nemesis.posted = nil end
+            table.remove(self.offers, i)
+            gone = gone + 1
+        end
+    end
+    self.checkedAt = game.simTime or 0
     local c = cfg()
     local here = game.currentSystemId
-    local now = game.simTime or 0
-    if self.drawnSystem == here and self.drawnAt and (now - self.drawnAt) < (c.refresh or 300) then
-        return
-    end
-    self.drawnSystem = here
-    self.drawnAt = now
 
     -- A nemesis, if one is not already posted or hunted here
     if #self.offers < c.maxOffers and random():getUniform() < (c.nemesisPostChance or 0.5) then
@@ -245,18 +266,39 @@ function BountyBoard:refresh(game)
         local range = c.tiersByHostility[hostility or 1] or { 1, 2 }
         self:post(game, random():getInt(range[1], range[2]), newCallsign(self), nil, where)
     end
+    return gone
 end
 
---- Clear the board and post fresh offers now (the station's REFRESH): a
---- nemesis taken off the board may be posted again.
+--- Keep the board up: offers that no longer stand are replaced as they go.
+---@param game table Meridian
+function BountyBoard:refresh(game)
+    if not game.npcs or not game.npcs.places then return end
+    local here = game.currentSystemId
+    local now = game.simTime or 0
+    if self.drawnSystem == here and self.checkedAt and (now - self.checkedAt) < CHECK_EVERY then return end
+    self.drawnSystem = here
+    self:prune(game)
+end
+
+--- The station's REFRESH: only the offers that no longer stand are replaced.
 ---@param game Meridian
+---@return integer replaced
 function BountyBoard:redraw(game)
+    if not game.npcs or not game.npcs.places then return 0 end
+    self.drawnSystem = game.currentSystemId
+    return self:prune(game)
+end
+
+--- When the next offer on the board goes stale, seconds from now.
+---@param game Meridian
+---@return number|nil
+function BountyBoard:nextStale(game)
+    local now, soonest = game.simTime or 0, nil
     for _, o in ipairs(self.offers) do
-        if o.nemesis then o.nemesis.posted = nil end
+        local left = (o.postedAt or now) + (cfg().refresh or 300) - now
+        if not soonest or left < soonest then soonest = left end
     end
-    self.offers = {}
-    self.drawnAt = nil
-    self:refresh(game)
+    return soonest
 end
 
 --- Put an offer up: where the target lurks (here, or another system: it is
@@ -290,6 +332,7 @@ function BountyBoard:post(game, tierIndex, callsign, nemesis, where)
         area = area,
         systemId = where,
         nemesis = nemesis,
+        postedAt = game.simTime or 0,
     }
     self.offers[#self.offers + 1] = offer
     return offer

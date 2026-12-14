@@ -52,7 +52,9 @@ function StationTabs.bounties(_station, W, H)
         txt(string.format("COMMENDATIONS %d", BountyBoard.commendations), F.MONO, 13, C.CYAN)
         txt(string.format("NOTORIETY %d", BountyBoard.notoriety), F.MONO, 13, C.SUB)
         if button("REFRESH", { kind = "outline", height = 30, size = 11, pad = 10 }) then
-            BountyBoard:redraw(g)
+            local n = BountyBoard:redraw(g)
+            notify(n > 0 and string.format("%d lapsed bount%s replaced.", n, n == 1 and "y" or "ies")
+                or "Every bounty still stands.")
             st.index = 1
         end
     end)

@@ -159,7 +159,7 @@ function Shared.textField(id, value, width, onTyped)
                     cursorBrush = C.TEXT,
                 },
                 width = px(width),
-                backgroundColor = C.TILE,
+                backgroundColor = C.NONE,
                 align = { AlignHorizontal.Left, AlignVertical.Center },
                 callback = function() end,
             },

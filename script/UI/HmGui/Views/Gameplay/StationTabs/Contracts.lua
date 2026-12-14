@@ -8,7 +8,7 @@ local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
 local clip = StationFrame.clip
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
-local game, stationKey = S.game, S.stationKey
+local game, stationKey, notify = S.game, S.stationKey, S.notify
 
 local StationTabs = {}
 ------------------------------------------------------------------------------
@@ -69,14 +69,15 @@ function StationTabs.contracts(_station, W, H)
     Gui:setSpacing(px(16))
 
     -- What the station asks for
-    local board = dock and ContractBoard.boards[dock.key]
-    local drawnAt = board and board.drawnAt or 0
+    local stale = dock and ContractBoard:nextStale(g, dock)
     StationFrame.panel(leftW, tableH)
-    StationFrame.titleBar("STATION REQUESTS", string.format("%d posted  ·  new ones in %s", #offers,
-        clock(Config.game.contracts.refresh - ((g.simTime or 0) - drawnAt))), function()
+    StationFrame.titleBar("STATION REQUESTS", string.format("%d posted%s", #offers,
+        stale and ("  ·  next lapses in " .. clock(math.max(0, stale))) or ""), function()
         txt(string.format("DONE %d", ContractBoard.completed), F.MONO, 13, C.SUB)
         if dock and button("REFRESH", { kind = "outline", height = 30, size = 11, pad = 10 }) then
-            ContractBoard:redraw(g, dock)
+            local n = ContractBoard:redraw(g, dock)
+            notify(n > 0 and string.format("%d lapsed request%s replaced.", n, n == 1 and "" or "s")
+                or "Every request still stands.")
             st.index = 1
         end
     end)

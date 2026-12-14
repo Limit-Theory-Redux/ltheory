@@ -379,44 +379,126 @@ function ContractBoard:draw(game, dock, kind)
     return offer
 end
 
---- A station's board (drawn afresh when old).
----@param game table
----@param dock table the dock record
+--- Whether an offer on a board can still be taken up: not older than
+--- `refresh`, and what it asks still makes sense (the station still short of
+--- what it wants, the salvage site not yet stripped, its station still there).
+---@param game Meridian
+---@param dock StationDock
+---@param offer table
+---@return boolean
+function ContractBoard:offerValid(game, dock, offer)
+    local now = game.simTime or 0
+    if now - (offer.postedAt or now) > cfg().refresh then return false end
+    if not dock.entity or not dock.entity:isValid() then return false end
+    if offer.kind == "procure" then
+        for _, w in ipairs(stationWants(dock.entity)) do
+            if w.item.id == offer.itemId then return true end
+        end
+        -- An offer not drawn from a want stands while the lines use it
+        if offer.rebuild then return false end
+        for _, item in ipairs(stationNeeds(dock.entity)) do
+            if item.id == offer.itemId then return true end
+        end
+        return false
+    elseif offer.kind == "mining" and not offer.rare then
+        local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
+        local Economy = require("Modules.Economy.Components")
+        local stock = dock.entity:get(Economy.Stock)
+        if not stock or not StationTradeSystem:trades(dock.entity, offer.itemId) then return false end
+        local missing = StationTradeSystem:targetStock(dock.entity, offer.itemId) - stock:count(offer.itemId)
+        return missing >= cfg().mining.units[1]
+    elseif offer.kind == "salvage" then
+        local SalvageSites = require("Modules.Exploration.Managers.SalvageSites")
+        for _, site in ipairs(SalvageSites.sites or {}) do
+            if site.id == offer.siteId and site.systemId == offer.siteSystem then return not site.cleared end
+        end
+        return false
+    end
+    return true
+end
+
+--- Take the offers that no longer stand off a board, and draw new ones in
+--- their place. Returns how many went.
+---@param game Meridian
+---@param dock StationDock
+---@param b table the board
+---@return integer
+function ContractBoard:prune(game, dock, b)
+    local gone = 0
+    for i = #b.offers, 1, -1 do
+        if not self:offerValid(game, dock, b.offers[i]) then
+            table.remove(b.offers, i)
+            gone = gone + 1
+        end
+    end
+    b.checkedAt = game.simTime or 0
+    -- A hideout posts pirate work
+    local weights = dock.hideout and Config.game.hideouts.weights or cfg().weights
+    local kinds, total = {}, 0
+    for kind, w in pairs(weights) do kinds[#kinds + 1] = { kind = kind, w = w }; total = total + w end
+    table.sort(kinds, function(a, c) return a.kind < c.kind end)
+    local tries = 0
+    while #b.offers < cfg().offersPerStation and tries < 20 do
+        tries = tries + 1
+        local roll, acc, kind = random():getUniform() * total, 0, kinds[1].kind
+        for _, k in ipairs(kinds) do
+            acc = acc + k.w
+            if roll <= acc then kind = k.kind break end
+        end
+        local offer = self:draw(game, dock, kind)
+        if offer then b.offers[#b.offers + 1] = offer end
+    end
+    return gone
+end
+
+--- How often a board looks over its offers, seconds.
+local CHECK_EVERY = 5
+
+--- A station's board: offers that no longer stand are replaced as they go.
+---@param game Meridian
+---@param dock StationDock the dock record
 ---@return table[] offers
 function ContractBoard:board(game, dock)
     if not dock or not dock.key then return {} end
     local now = game.simTime or 0
     local b = self.boards[dock.key]
-    if not b or now - b.drawnAt > cfg().refresh then
-        b = { offers = {}, drawnAt = now }
+    if not b then
+        b = { offers = {} }
         self.boards[dock.key] = b
-        -- A hideout posts pirate work
-        local weights = dock.hideout and Config.game.hideouts.weights or cfg().weights
-        local kinds, total = {}, 0
-        for kind, w in pairs(weights) do kinds[#kinds + 1] = { kind = kind, w = w }; total = total + w end
-        table.sort(kinds, function(a, c) return a.kind < c.kind end)
-        local tries = 0
-        while #b.offers < cfg().offersPerStation and tries < 20 do
-            tries = tries + 1
-            local roll, acc, kind = random():getUniform() * total, 0, kinds[1].kind
-            for _, k in ipairs(kinds) do
-                acc = acc + k.w
-                if roll <= acc then kind = k.kind break end
-            end
-            local offer = self:draw(game, dock, kind)
-            if offer then b.offers[#b.offers + 1] = offer end
-        end
+        self:prune(game, dock, b)
+    elseif now - (b.checkedAt or 0) > CHECK_EVERY then
+        self:prune(game, dock, b)
     end
     return b.offers
 end
 
---- Clear a station's board and draw fresh offers now (its REFRESH).
+--- When the next offer on a station's board goes stale, seconds from now.
 ---@param game Meridian
 ---@param dock StationDock
----@return table[] offers
+---@return number|nil
+function ContractBoard:nextStale(game, dock)
+    local b = dock and self.boards[dock.key]
+    local now, soonest = game.simTime or 0, nil
+    for _, o in ipairs(b and b.offers or {}) do
+        local left = (o.postedAt or now) + cfg().refresh - now
+        if not soonest or left < soonest then soonest = left end
+    end
+    return soonest
+end
+
+--- A station's REFRESH: only the offers that no longer stand (stale, or
+--- no longer possible) are replaced; the rest stay.
+---@param game Meridian
+---@param dock StationDock
+---@return integer replaced
 function ContractBoard:redraw(game, dock)
-    if dock and dock.key then self.boards[dock.key] = nil end
-    return self:board(game, dock)
+    if not dock or not dock.key then return 0 end
+    local b = self.boards[dock.key]
+    if not b then
+        self:board(game, dock)
+        return 0
+    end
+    return self:prune(game, dock, b)
 end
 
 ------------------------------------------------------------------------------

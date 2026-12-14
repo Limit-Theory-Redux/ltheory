@@ -82,6 +82,60 @@ local function rankLine(width, faction, rank, size, color)
     Gui:endContainer()
 end
 
+---@type table<string, boolean>
+local fieldFocus = {}
+
+--- A labelled text input that reads as one: a lit box with a hairline edge,
+--- teal when hovered or typing in.
+---@param id string
+---@param label string
+---@param value string
+---@param width number
+---@param onTyped fun(s: string)
+local function editField(id, label, value, width, onTyped)
+    Gui:beginVerticalContainer()
+    Gui:setSpacing(px(6))
+    StationFrame.label(label)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(width), px(38))
+    local hover = Gui:isMouseOver(FocusType.Mouse)
+    local focus = fieldFocus[id]
+    Gui:setBackgroundColor(focus and Color(1, 1, 1, 0.08) or Color(1, 1, 1, hover and 0.07 or 0.045))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(focus and C.AMBER or (hover and C.AMBER_HI or C.DASH))
+    Gui:setPaddingEx(px(10), px(6), px(10), px(6))
+    S.textField(id, value, width - 20, onTyped):render()
+    fieldFocus[id] = Gui:hasFocus()
+    Gui:endContainer()
+    Gui:endContainer()
+end
+
+--- A requirement: a box, ticked (filled) when met, then what it asks and
+--- where the player stands.
+---@param met boolean
+---@param text string
+---@param note string|nil
+local function checkLine(met, text, note)
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(px(10))
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(16), px(16))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(met and C.AMBER or C.DASH)
+    if met then
+        Gui:beginStackContainer()
+        Gui:setFixedSize(px(8), px(8))
+        Gui:setBackgroundColor(C.AMBER)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:endContainer()
+    end
+    Gui:endContainer()
+    txt(text, F.BODY, 14, met and C.TEXT or C.SUB)
+    if note then txt(note, F.BODY, 13, C.DIM) end
+    Gui:endContainer()
+end
+
 local function modeSwitcher()
     if button("FACTIONS", {
             height = 28, size = 12, pad = 10,
@@ -135,27 +189,19 @@ local function renderEmpire(W, H)
         -- Name & Tag inputs
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(20))
-        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:beginVerticalContainer()
-        Gui:setSpacing(px(6))
-        txt("FACTION NAME", F.MONO, 11, C.DIM)
-        S.textField("factionName", uiState.draftName, 280, function(typed)
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+        editField("factionName", "Faction name", uiState.draftName, 300, function(typed)
             uiState.draftName = typed
-        end):render()
-        Gui:endContainer()
-        Gui:beginVerticalContainer()
-        Gui:setSpacing(px(6))
-        txt("TAG (2-4 CHARS)", F.MONO, 11, C.DIM)
-        S.textField("factionTag", uiState.draftTag, 110, function(typed)
+        end)
+        editField("factionTag", "Tag (2-4 characters)", uiState.draftTag, 140, function(typed)
             uiState.draftTag = typed:upper():sub(1, 4)
-        end):render()
-        Gui:endContainer()
+        end)
         Gui:endContainer()
 
         -- Territory color picker
         Gui:beginVerticalContainer()
         Gui:setSpacing(px(8))
-        txt("TERRITORY COLOR (GALAXY MAP)", F.MONO, 11, C.DIM)
+        StationFrame.label("Territory color")
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(8))
         for idx, swatch in ipairs(PlayerFaction.COLORS) do
@@ -177,14 +223,12 @@ local function renderEmpire(W, H)
         local hasOutpost = #outposts >= 1
         local hasCredits = PlayerWallet.balance >= PlayerFaction.CHARTER_COST
         Gui:beginVerticalContainer()
-        Gui:setSpacing(px(6))
-        txt("CHARTER REQUIREMENTS", F.MONO, 11, C.DIM)
-        txt(string.format("%s  Deploy at least 1 player outpost (%d deployed)",
-            hasOutpost and "[OK]" or "[  ]", #outposts), F.MONO, 13, hasOutpost and C.GREEN or C.AMBER)
-        txt(string.format("%s  Charter fee: %s (wallet: %s)",
-            hasCredits and "[OK]" or "[  ]",
-            StationFrame.credits(PlayerFaction.CHARTER_COST),
-            StationFrame.credits(PlayerWallet.balance)), F.MONO, 13, hasCredits and C.GREEN or C.AMBER)
+        Gui:setSpacing(px(10))
+        StationFrame.label("Charter requirements")
+        checkLine(hasOutpost, "Deploy at least one player outpost",
+            string.format("%d deployed", #outposts))
+        checkLine(hasCredits, "Charter fee of " .. StationFrame.credits(PlayerFaction.CHARTER_COST),
+            "wallet " .. StationFrame.credits(PlayerWallet.balance))
         Gui:endContainer()
 
         local canFound = hasOutpost and hasCredits
@@ -536,18 +580,18 @@ local function renderArmy(W, H)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setPadding(px(16), px(12))
     Gui:setSpacing(px(8))
-    txt("RECRUIT MERCENARY SQUADRONS", F.MONO, 11, C.AMBER)
+    StationFrame.label("Recruit mercenary squadrons", C.AMBER)
     Gui:endContainer()
 
     for _, cKey in ipairs(PlayerArmy.SQUADRON_ORDER) do
         local spec = PlayerArmy.SQUADRONS[cKey]
         local canHire = PlayerWallet.balance >= spec.cost
         StationFrame.row(58, false, 16, 10)
-        StationFrame.twoLine(sideW - 196, spec.name,
+        StationFrame.twoLine(sideW - 32 - 20 - 72 - 80 - 8, spec.name,
             string.format("Pwr %d  ·  %s/hr upkeep", spec.power, StationFrame.credits(spec.upkeep)),
             C.TEXT, F.BODY_SEMI)
-        cell(76, StationFrame.credits(spec.cost), F.MONO, 12, canHire and C.AMBER or C.DIM, RIGHT)
-        if button("RECRUIT", { width = 88, height = 28, size = 11, kind = canHire and "primary" or nil, enabled = canHire }) then
+        cell(72, StationFrame.credits(spec.cost), F.MONO, 12, canHire and C.AMBER or C.DIM, RIGHT)
+        if button("RECRUIT", { width = 80, pad = 8, height = 28, size = 11, kind = canHire and "primary" or nil, enabled = canHire }) then
             local ok, err = PlayerArmy:recruitSquadron(fleet and fleet.id or nil, cKey, sysId)
             if ok and g.syncArmyShips then g:syncArmyShips() end
             notify(ok and (spec.name .. " joined your fleet!") or ("Cannot recruit: " .. tostring(err)), ok, ok and "trade_buy" or nil)
@@ -560,7 +604,7 @@ local function renderArmy(W, H)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setPadding(px(16), px(12))
     Gui:setSpacing(px(4))
-    txt("COMMISSION HULLS FROM STORAGE (LOW UPKEEP)", F.MONO, 11, C.CYAN)
+    StationFrame.label("Commission hulls from storage (low upkeep)", C.CYAN)
     Gui:endContainer()
 
     local storedHulls = {}
