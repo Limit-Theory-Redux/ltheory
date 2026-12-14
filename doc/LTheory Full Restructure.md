@@ -1,5 +1,10 @@
 # Limit Theory Completed Restructure Status
 
+> **History.** This is the restructure plan of 2022-2023, kept for history. The app status and the
+> `script/` layout it describes have since changed. For the current layout see the
+> [documentation index](README.md), the [scripting docs](script/README.md) and
+> [Modules](script/modules.md).
+
 ## Status of all Legacy "Apps"
 
 - BSPTest.lua

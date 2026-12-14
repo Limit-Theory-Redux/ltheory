@@ -14,7 +14,7 @@ Ships, rocks and stations shadow the star's light: a ship's wing shades its own 
 
 Bigger bodies are planets and moons, which cast analytically.
 
-Casters are collected whether or not they are on screen, so a ship behind the camera still shadows what is in view. Asteroid belt and ring rocks drawn through a render function (texture-fetch instancing) aren't on the scene list. They receive shadows but don't cast them here.
+Casters are collected whether or not they are on screen, so a ship behind the camera still shadows what is in view. Asteroid belt and ring rocks drawn through a render function (texture-fetch instancing) aren't on the scene list. Their field's `RenderComponent` carries a `shadowFn` that draws them into each cascade instead (see [Light shafts through ring and belt dust](ring-dust-shafts.md#belt-and-ring-rocks-as-shadow-casters)).
 
 ## The map
 
@@ -29,11 +29,11 @@ The map is an atlas of square cascades, each centred on the eye:
 |---|---|---|---|
 | near | 1.2 km | about 1.2 m | a ship and what touches it |
 | middle | 30 km | about 30 m | stations, rocks, ships round the player |
-| far | 400 km | about 390 m | the rocks of asteroid fields |
+| far | 400 km | about 390 m | whole field rocks (up to 7 km across) and their shafts |
 
 **Holding still.** Each cascade's centre is snapped to whole texels in absolute (double-precision) coordinates, so shadows don't crawl or shimmer as the camera moves.
 
-**Depth range.** Casters are kept within `depthRange` (40 units) either way along the light.
+**Depth range.** Casters are kept within `depthRange` (1500 km) either way along the light.
 
 **What the map stores.** The distance along `F`, in world units, of the nearest caster: an R32F texture, with a Depth32F attachment that keeps the nearest.
 

@@ -13,8 +13,10 @@ roles, command, careers and traits.
 
 A person is an entity (`NpcEntity`) of its own, apart from any ship:
 
-- `PersonComponent`: their name, their traits (values by trait id, for the personality that will
-  decide how they choose; none are read yet) and their morale (0 to 1).
+- `PersonComponent`: their name, their traits (values by trait id, `TraitDefs`) and their morale
+  (0 to 1). A captain's caution weighs danger in the job planner (`JobPlanner`) and makes an owner
+  hire before risking its own ships (`ProjectMethods`); aggression, caution, discipline and morale
+  shift how a captain fights (`CombatTacticsSystem`).
 - `CareerComponent`: who employs them (an entity with an account, such as a faction's leader; none
   for a self-employed owner), the posts they held (`history`), their experience by activity
   ("trade", "mining", "patrol", "raid") and what they were paid.
@@ -65,8 +67,9 @@ opinion of the event's subject, and the ones that count are remembered.
 - a vacant command: the highest rank aboard takes it.
 
 Pay (`Paid`, toward the employer), finished jobs (`JobDone`, toward the commander), hiring and
-promotion are reported where they happen. Nothing reads morale, opinions or memories yet: they are
-what traits, careers, crews' loyalty and mutiny will decide by.
+promotion are reported where they happen. Low morale makes a captain break off a fight sooner
+(`CombatTacticsSystem`), and a badly demoralised crew member who dislikes their employer walks off
+(`ProvisionsSystem`, under Provisions). Nothing reads the remembered events yet.
 
 ## Provisions
 
@@ -81,5 +84,5 @@ cost, and the crew's wages stay their own. A post that runs out is short until i
 goes hungry but nobody dies. Colonies grow rations from water ice (hydroponics), so the galley's price
 is a ceiling the chain undercuts. Under a quarter of full stores a crew eats half rations: each hour
 of it lowers its morale and its opinion of its employer (`Hungry`, `Starving` with the stores empty),
-and at a station a badly demoralized member who dislikes their employer walks off (`WalkedOff`); the
+and at a station a badly demoralised member who dislikes their employer walks off (`WalkedOff`); the
 commander stays, so a ship goes short-handed, never abandoned. Never a dead crew or a dead economy. Crews spend their own savings on living at the system's settlements (`CrewSystem`).

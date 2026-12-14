@@ -3,14 +3,13 @@
 How ship hulls are made: a registry of hull generators, picked by id, the old ones kept beside the
 new ones (hard-surface, organic, ancient).
 
-## What there is now
+## What there is
 
-`ShipGenerator` picks a generator by ship type: `ShipFighter.Standard` for a fighter,
-`ShipBasic.Tube` for a basic ship, and for a capital `ShipCapital.Sausage` or, when
-`config.generation.id` is `layered-capital`, `CapitalHullGenerator`. Three near-identical create
-functions build the entity, the rigid body (a convex decomposition of the mesh) and the ship data.
-Only fighters cache their mesh per design; a capital's mesh and collision shape are made again for
-every ship, and a fighter's mount sockets are dropped.
+Every hull comes through the registry below: the old generators under their own ids beside the new
+ones, and one create path for every ship type that builds the entity, the rigid body (a convex
+decomposition of the mesh) and the ship data. A design's mesh, collision shape and mount sockets are
+made once and shared by its ships. Ship kinds are built in their faction's style (`HullStyleDefs`),
+and their weapons go on the hull's sockets (`HullMountDiscovery`).
 
 ## The prototypes, and what is taken from them
 
@@ -28,14 +27,15 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
 
 - `HullGenerators` (registry): id → generator `{ id, generate(seed, params) → { mesh, sockets, generator } }`.
   Registered: the old ones under their own ids (`legacy-fighter`, `legacy-basic`, `legacy-capital`,
-  `layered-capital`) and the new ones (`hard-surface`, `organic`, `ancient`), and the stations'
-  (`station`, `legacy-station`).
-- `ShipGenerator` builds from `config.generation.id` through the registry; without one it picks by
-  ship type as before, so every existing caller keeps its hull.
+  `layered-capital`) and the new ones (`hard-surface`, `organic`, `ancient`, `drone`), beside the
+  station and gate generators (`station`, `legacy-station`, `gate`).
+- `ShipGenerator` builds from `config.generation.id` through the registry; without one it uses the
+  ship type's legacy generator (`legacy-fighter`, `legacy-basic`, `legacy-capital`).
 - One create path for every type: meshes cached per (generator, seed, params), the sockets kept.
 - Building blocks in `Shared/Generation/Hulls`: `FlameProfile` (a blended wing-body's planform),
-  `HullShapes` (the bevelled slab cross-section), `HullBuilder` (rings → closed mesh, tags), `HullParts`
-  and `HullCommon` (the generator record, deck points and mount sockets from descriptors).
+  `HullShapes` (the bevelled slab cross-section), `HullBuilder` (rings → closed lofts, wings and pads
+  as boxes, sockets, tags), `HullParts` (engines, canopy or bridge, fin, greebles) and `HullCommon`
+  (the generator record, deck points and mount sockets from descriptors).
 - Meshes come out the size of the legacy fighter (a radius of 1, length along z, nose at −z, the
   engine's forward), so the hull scales (`Config.game.shipHulls.scale`) mean what they did.
 - `Testbeds/ShipGenerators`: a gallery of every generator side by side, or of the styles
@@ -149,7 +149,12 @@ from the hull builder's lofts:
 
 1. **Built.** Registry with the old generators, one create path with the cache, building blocks, the
    gallery testbed (`LTHEORY_GALLERY_ONLY` picks generators).
-2. Ship kinds use them; fighters' guns on their wing hardpoints; frigates' mounts on their decks.
+2. **Built.** Ship kinds use them through the styles (`HullStyleDefs`); fighters' guns on their wing
+   hardpoints (on the fore body without wings); frigates' mounts on their decks; the mounts placed on
+   the hull's sockets (`HullMountDiscovery`).
+3. **Built.** Stations, from a station generator of their own (`station`, `StationHull`): see
+   [Station generators](station-generators.md).
+
 ## Sizes
 
 A hull's radius is `Config.game.shipHulls.scale`, by hull class, authored in metres and converted to game units:

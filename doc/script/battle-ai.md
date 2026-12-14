@@ -3,22 +3,26 @@
 How ships fight: which maneuvers they fly, chosen by what they are and what they carry. This is the
 plan the work follows; the sections are marked as they are built.
 
-## What there is now
+## What there is
 
-A ship on a fighting job (`CombatAgentSystem`) picks a hostile (spread over the enemy) and flies a
-Follow order 1.5 km behind it; its turrets aim and fire on their own (`WeaponCombatSystem`). Two
-fighters that follow each other circle at low speed and turn in place: there is no maneuver, no
-reaction to being hit, and a large ship would do exactly what a fighter does. Legacy's `Attack` flew
-to a random point round the target every 5–10 s; no roles either.
+A ship on a fighting job (`CombatAgentSystem`) picks a hostile (spread over the enemy); when it has a
+doctrine, `CombatTacticsSystem` flies it. Every 0.35 s (the ships staggered) the doctrine's
+behaviour tree picks a maneuver, flown as a Seek order through the maneuver's point. Armed small
+hulls dogfight, free dogfighters form wings of up to four, bombers make runs on larger ships, and
+armed medium and larger hulls hold range as gunships. A captain's traits and morale shift how each
+fights, and a ship that broke off patches its hull out of fire and comes back. A ship's turrets aim
+and fire on their own, on the captain's target first (`WeaponCombatSystem`). Phases 1–5 below are built;
+the Capital and Evader doctrines, choosing a doctrine by weapon role, and running the tactics on a
+worker are still open.
 
 ## Layers
 
 | Layer | Decides | How often | Where |
 |---|---|---|---|
 | Strategy | fight or not, whom (target spread), retreat | every 2 s | `CombatAgentSystem` (captain) |
-| Tactics | the maneuver now (attack run, extend, evade, hold range...) | every 0.25–0.5 s, staggered | `CombatTacticsSystem` (new) |
+| Tactics | the maneuver now (attack run, extend, evade, hold range...) | every 0.25–0.5 s, staggered | `CombatTacticsSystem` |
 | Maneuver | where to fly and where to point the nose | when the maneuver changes or its point is spent | a Seek order through a point, with a facing, its point moved in place (`Nav.retarget`); the nose on the course (`Nav.setNoseOnCourse`) and the doctrine's combat speed (`Nav.setMaxSpeed`) |
-| Guns | aim and fire, on the captain's target first | every frame | `WeaponCombatSystem` (as now) |
+| Guns | aim and fire, on the captain's target first | every frame | `WeaponCombatSystem` |
 
 The tactics layer never steers: it gives navigation a point and a facing, and changes them when the
 maneuver says so. Navigation already flies to a moving point with the nose on another target
@@ -58,7 +62,7 @@ Seek order, at speed:
 | Immelmann | just past a head-on pass | half loop up, back toward the enemy |
 | High yo-yo | closing fast on a target that faces away | climb out of its plane, drop back in behind it |
 
-Group maneuvers (pincer, bracket, a wingman's cover) come with the wings (phase 4).
+Group maneuvers (pincer, bracket, a wingman's cover) belong to the wings (phase 4).
 
 ## Behaviour trees
 
@@ -97,18 +101,19 @@ selector
 2. **Built.** Doctrine by hull size (small hulls dogfight, larger ones fight as gunships); the
    gunship doctrine (hold range circling the target, back off, close, retreat); a Frigate ship kind
    (medium layered hull, lasers, plasma, point defence; `ArmamentRecipeDefs`) that the battle
-   testbed fields behind the fighters. Weapon roles don't choose yet; the bomber will need them.
+   testbed fields behind the fighters. Weapon roles don't choose the doctrine.
 3. **Built.** Bomber doctrine (`bombRun` straight in, nose on, `egress` inside release range out
    to stand-off, then the next run; defends against one on its tail, retreats at low hull) and a
    Bomber kind (small hull, a pair of M rocket launchers, a plasma bank; its doctrine named by its
    kind). A doctrine may prefer target sizes: bombers pick medium and larger ships first. The battle
    testbed fields bombers (`LTHEORY_BATTLE_BOMBERS`).
-4. **Built (pairs).** Every 3 s the free dogfighters of a side pair up with the nearest free partner
-   within 3 km: the lead fights by its doctrine and notes an enemy on its tail; the wingman flies the
-   Wingman doctrine on the lead's target: it covers the lead (attacks the enemy on its tail),
-   brackets the lead's target from the other side during the lead's run (a pincer), and else holds a
-   slot beside and behind the lead. A pair comes apart when either ship is gone. Larger wings (a
-   formation's leader choosing for several) are still to come.
+4. **Built.** Every 3 s the free dogfighters of a side form wings within 3 km: a lead and up to three
+   wingmen (a lead short of wingmen takes on the nearest free one; the free ones left pair up). The
+   lead fights by its doctrine and notes an enemy on its tail; its wingmen fly the Wingman doctrine on
+   the lead's target: they cover the lead (attack the enemy on its tail), bracket the lead's target
+   during the lead's run (a pincer: two from either side, the third from above), and else hold slots
+   beside and behind the lead (the third above and behind). A wingman whose lead is gone is free
+   again.
 5. **Built.** People are born with traits (`TraitDefs`: aggression, caution, discipline). A captain's
    traits and morale shift the doctrine: aggressive captains start runs from wider angles and stay in
    longer, cautious ones jink sooner and break off earlier, low morale breaks off earlier still, an
