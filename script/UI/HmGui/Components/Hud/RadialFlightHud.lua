@@ -470,7 +470,7 @@ function RadialFlightHud.render()
                     headline = string.format("%s  ·  OUT OF RANGE", distStr)
                 end
 
-                local ry = cy + (arcR * 0.54) * s
+                local ry = cy + (arcR + SPEED_TEXT_GAP + 36) * s
                 drawText(headline, cx, ry - 13 * s, 12, VALUE_FONT, bandCol, 0.96, "center", s)
 
                 -- Visual Optimal (teal) + Falloff (gold) range bar with target distance pip

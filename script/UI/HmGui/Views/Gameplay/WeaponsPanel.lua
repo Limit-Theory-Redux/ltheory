@@ -8,7 +8,7 @@ local WeaponsPanel = {}
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
-WeaponsPanel.SIZE = 54 -- diameter in 1080p HUD pixels
+WeaponsPanel.SIZE = 48 -- slot size in 1080p HUD pixels (arc inset inside to prevent edge clipping)
 
 local STATE = {
     ["firing"]       = { label = "FIRE",  color = C.hostile },
@@ -53,9 +53,10 @@ end
 --- One circular weapon dial (`size` x `size` HUD pixels) with a clockwise
 --- filling radial cycle arc (`0 -> 360 deg`).
 ---@param info table a Meridian:weaponMounts entry
----@param size number|nil diameter (defaults to WeaponsPanel.SIZE)
+---@param size number|nil outer slot size (defaults to WeaponsPanel.SIZE)
 function WeaponsPanel.drawSlot(info, size)
     local d = size or WeaponsPanel.SIZE
+    local arcD = d - 10
     local st = STATE[info.state] or STATE["no target"]
     local glow = info.glow or 0
     local progress = math.max(0, math.min(1, info.progress or 1))
@@ -75,31 +76,32 @@ function WeaponsPanel.drawSlot(info, size)
     end
 
     Gui:beginStackContainer()
+    Gui:setClipping(false)
     Gui:setFixedSize(d, d)
 
-    -- Subtle dark circular backing disc (thick full-sweep SDF ring)
-    Gui:arc(DISC_BG, d * 0.44, 0, 360)
-    Gui:setFixedSize(d - 4, d - 4)
+    -- Subtle dark circular backing disc inset cleanly inside the arc
+    Gui:arc(DISC_BG, arcD * 0.42, 0, 360)
+    Gui:setFixedSize(arcD - 4, arcD - 4)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
     -- Firing flash halo inside the dial
     if glow > 0.02 then
-        Gui:arc(Color(0.94, 0.54, 0.29, 0.28 * glow), d * 0.42, 0, 360)
-        Gui:setFixedSize(d - 6, d - 6)
+        Gui:arc(Color(0.94, 0.54, 0.29, 0.28 * glow), arcD * 0.40, 0, 360)
+        Gui:setFixedSize(arcD - 6, arcD - 6)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
 
-    -- Outer circular trough track (360 deg)
-    Gui:arc(TRACK_COL, 2.6, 0, 360)
-    Gui:setFixedSize(d, d)
+    -- Outer circular trough track (360 deg), inset so stroke & AA never clip
+    Gui:arc(TRACK_COL, 2.2, 0, 360)
+    Gui:setFixedSize(arcD, arcD)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
     -- Clockwise growing & filling weapon cycle arc (0 -> 360 deg from 12 o'clock)
     local sweep = progress * 360
     if sweep > 1.0 then
-        local thick = (info.firing or glow > 0.1) and 4.0 or 3.2
+        local thick = (info.firing or glow > 0.1) and 3.4 or 2.8
         Gui:arc(arcCol, thick, 0, sweep)
-        Gui:setFixedSize(d, d)
+        Gui:setFixedSize(arcD, arcD)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
 
