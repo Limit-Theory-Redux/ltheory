@@ -182,8 +182,9 @@ items in the [HUD profile](hud-profile.md) (the mode in use by default), and
 hides an element the mode doesn't list. It sets them again only when the
 profile, the mode or an item changed, so it can run every frame.
 
-The In_Game view hosts the flight elements this way, `UIComponent.SensorHud`
-the sensor's, and the HUD layout editor its own, kept on the mode it edits.
+The In_Game view hosts the flight elements this way and the sensor's through
+`UIComponent.SensorHud`, which keeps them the same way; the HUD layout editor
+hosts its own, kept on the mode it edits.
 
 ## Checks
 

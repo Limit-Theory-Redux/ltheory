@@ -12,13 +12,12 @@
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
--- Once `setPlayer` has a player, every feed but the sensor refreshes each frame
--- before rendering (PreRender), after every simulation stage, so the feeds
--- hold the state the frame renders. They are game data: they refresh whether
--- or not any HUD is on screen, and menus or screens over the HUD don't stop
--- them. While the game is paused the time step is 0. The sensor feed is
--- refreshed with `updateSensor` right after the sensor system has updated, so
--- the picture never lags the sensor by a frame.
+-- Once `setPlayer` has a player, every feed refreshes each frame before
+-- rendering (PreRender), after every simulation stage, so the feeds hold the
+-- state the frame renders; the sensor system updates after the simulation
+-- step (PostSim), so the sensor's picture never lags it. They are game data:
+-- they refresh whether or not any HUD is on screen, and menus or screens over
+-- the HUD don't stop them. While the game is paused the time step is 0.
 --
 -- Events: what just happened, each with the time it last happened, on the
 -- feeds' clock (`time`: simulated seconds; it stands still while the game is
@@ -427,9 +426,10 @@ function HudFeeds:setPlayer(player)
     end
 end
 
---- Refreshes every feed but the sensor from the player's ship: flight,
---- navigation and view together, ship while it has meshes; moves the clock on
---- and notes the events. Without a ship it empties every feed, as `clear` does.
+--- Refreshes every feed from the player's ship: flight, navigation and view
+--- together, ship while it has meshes, the sensor while it has one; moves the
+--- clock on and notes the events. Without a ship it empties every feed, as
+--- `clear` does.
 ---@param player PlayerController
 ---@param dt number simulated seconds since the last refresh (0 while paused)
 function HudFeeds:update(player, dt)
@@ -459,11 +459,12 @@ function HudFeeds:update(player, dt)
     self.aim = aimOf(player, rb)
     if self.aim.firing and self.aim.armed then happened(self, "fire") end
     self:noteEvents(before)
+    self:updateSensor(ship)
 end
 
 --- Refreshes the sensor feed from the ship's sensor and notes its events: nil
---- without a sensor, or without a rigid body to point it. Call it right after
---- the sensor system has updated.
+--- without a sensor, or without a rigid body to point it. `update` calls it
+--- after the other feeds.
 ---@param ship Entity|nil
 function HudFeeds:updateSensor(ship)
     local sensor = ship and ship:get(SensorComponents.Sensor)

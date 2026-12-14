@@ -19,8 +19,39 @@ scan time, and the ship's own power draw. Hull presets: fighter, frigate,
 capital ship. Planets, asteroids, a star's glare, nebulae, debris fields and
 radiation belts block or smear signals.
 
-The code is in `script/Modules/Sensors/`. The sensor model only runs in the
-Sensor Testbed so far; ships in the normal game have no sensors yet.
+The code is in `script/Modules/Sensors/`. In a normal game the player's ship
+has a sensor, but nothing has a signature yet, so it hears nothing; the Sensor
+Testbed shows the model at work.
+
+## In the game
+
+While a game runs, `SensorSystem` updates after every simulation step
+(`PostSim`), once physics has moved everything. The game turns it on when it
+sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
+(`disable`).
+
+- The player's ship gets a sensor whenever it has none: a new game, a load
+  (sensors aren't saved, see `Save.lua`), a regenerate, a new ship.
+  `SensorSystem:dialsFor(ship)` picks its dials: the frigate's preset, whatever
+  the hull.
+- A sensor works the model out once per its interval
+  (`SensorComponent:setInterval`, 1 second by default), stepping it by the
+  time since it last did, and at once for a requested pulse. Where its objects
+  are follows every update in between, so contacts move smoothly on the HUD
+  while their readings change at the sensor's pace.
+- The signature table gives things their signatures by kind: star, planet,
+  moon, station, ship and belt rock (belt rocks once they are spawned near the
+  ship). An entry is a signature's arguments, or a function that makes them
+  for each entity (`SensorSignatures.lua`). The game's table lists no kind, so
+  nothing in a normal game has a signature. A scenario can bring its own
+  (`signatures`, see `script/Config/Scenarios/__init__.lua`).
+- The HUD feeds refresh the sensor picture with their other feeds (see
+  [HUD feeds](hud-feeds.md)), and the game's HUD draws the sensor's elements
+  (below). With nothing signed, that is an empty radar with your own heard ring
+  and heat arc.
+
+There are no sensor keys in normal play: scanning, pulses, picking a target and
+focusing the radar are the Sensor Testbed's.
 
 ## Trying it: the Sensor Testbed
 
@@ -35,10 +66,12 @@ for the capital ship. Its inertia is set with its mass when the ship is built,
 and resizing leaves it as it is, so it turns at every size as in the normal
 game.
 Around it is one setup at a time, each showing one thing; B builds the next
-one around the ship, R the same one again. The star system's star, planet and
-moon have signatures, and belt rocks that come close get one too. The sensor
-HUD (below) shows what the sensor makes of it all; the text in the top left
-shows the setup's name, what to try, the settings and the keys.
+one around the ship, R the same one again. The testbed's signature table gives
+the star system's star, planet and moon signatures, and belt rocks that come
+close one too. Every sensor here works its model out at every update, so
+contacts, scans and pulses read at once. The sensor HUD (below) shows what the
+sensor makes of it all; the text in the top left shows the setup's name, what
+to try, the settings and the keys.
 
 | Setup | What it shows |
 |---|---|
@@ -148,22 +181,24 @@ dashed ring) stays where it was last seen, fading for a ship, and the target
 panel shows the memory grey with scan lines. Objects it has classed don't
 merge into anonymous blobs.
 
-Feed it the sensor feed (a `SensorPicture`, see [HUD feeds](hud-feeds.md))
-every frame, right after the sensor system has updated:
+The game's HUD (the In_Game view) hosts one and feeds it the sensor feed (a
+`SensorPicture`, see [HUD feeds](hud-feeds.md)) every frame:
 
 ```lua
 local hud = UIComponent.SensorHud {}
--- every frame
-SensorSystem:update(dt)
-HudFeeds:updateSensor(ship)
+-- every frame, after the HUD feeds have refreshed
 hud:update(HudFeeds.sensor, dt)
 ```
 
 Each of its parts is a HUD element (see [HUD elements](hud-elements.md)) and
-shows as the [HUD profile](hud-profile.md) says, at the place it gives. Only the
-Sensor Testbed scenario hosts it so far. In the Limited preset the radar, the target panel and the contacts in view pop up
-with news (something heard or known better, a new target, a scan, a pulse),
-and the radar shows while it's focused.
+shows as the [HUD profile](hud-profile.md) says, at the place it gives. In the
+Full preset they always show. In the Limited preset the radar shows in Scanning
+and Combat; in Roaming the radar, the target panel and the contacts in view pop
+up with news (something heard or known better, a new target, a scan, a pulse),
+and the radar shows while it's focused. A scenario with keys of its own for it
+gets it from the view (`InGame:sensorHud()`): the Sensor Testbed focuses the
+radar with the key above Tab, and names that key on the radar's button
+(`setFocusKey`).
 
 A scenario shows its own HUD components by listing them in its `hud` field
 (see `script/Config/Scenarios/__init__.lua`); the In_Game view draws them
@@ -187,12 +222,15 @@ with the game's HUD while the scenario runs.
   activity, standing (the HUD shows it from T2), and what a T3 read (name,
   shields) and a T4 read show.
 - `Components/SensorComponent.lua`: on a ship: the dials and the sensor's
-  state (scan target and progress, reads, pulse echoes, its own heat), and the
-  last readings.
-- `Systems/SensorSystem.lua`: `SensorSystem:update(dt)` places every signature
-  relative to every sensor (in real metres), fires requested pulses, evaluates
-  the model, moves each sensor's state on, and keeps where each contact was
-  last seen.
+  state (scan target and progress, reads, pulse echoes, its own heat), the
+  last readings, and how often it works the model out.
+- `SensorSignatures.lua`: the signature table by kind, and `sign`, which gives
+  every entity of a kind the table lists its signature.
+- `Systems/SensorSystem.lua`: runs in the game (see [In the game](#in-the-game)).
+  `SensorSystem:update(dt)` places every signature relative to every sensor (in
+  real metres) and keeps where each contact was last seen; when a sensor is
+  due, it fires a requested pulse, evaluates the model and moves the sensor's
+  state on.
 
 Giving an entity a signature and a ship a sensor:
 
@@ -203,11 +241,10 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 station:add(SensorComponents.SensorSignature { kind = "station", label = "Station", mw = 500 })
 ship:add(SensorComponents.Sensor(SensorModel.hulls.frigate))
 
--- each simulation step
-SensorSystem:update(dt)
+-- the sensor system updates them after every simulation step
 local sensor = ship:get(SensorComponents.Sensor)
 for _, o in ipairs(sensor:getObjects()) do
-    local reading = sensor:getReadings()[o] -- tier, why, count
+    local reading = sensor:getReadings()[o] -- tier, why, count; nil until the model ran since o came
 end
 ```
 

@@ -4,14 +4,16 @@
 -- scans). Around it, one setup at a time (SensorTestbedSetups): small scenes
 -- that each show one thing, such as how the hulls differ, how ships hide, what
 -- passive and active sensing give, how resolution merges signals and who hears
--- you. The star system's star, planet and moon have signatures, and belt rocks
--- that come close get one too.
+-- you. Its signature table gives the star system's star, planet and moon
+-- signatures, and belt rocks that come close one too.
 --
--- Passive contacts update all the time; X (held) scans the target, Z sends a
--- pulse. The sensor HUD (UIComponent.SensorHud) shows the radar and the
--- target, and the key above Tab focuses the radar (bigger, contacts as icons);
--- the text shows the setup, the settings and the keys, which change the hull,
--- the surroundings, a ship's activity and the model's rules.
+-- The sensor system runs with the game; here every sensor works its model out
+-- at every update, so passive contacts, scans and pulses read at once. X
+-- (held) scans the target, Z sends a pulse. The game's sensor HUD shows the
+-- radar and the target, and the key above Tab focuses the radar (bigger,
+-- contacts as icons); the text shows the setup, the settings and the keys,
+-- which change the hull, the surroundings, a ship's activity and the model's
+-- rules.
 -- Regenerate (B) builds the next setup around the ship as it is now, R the same
 -- one again; both clear what the sensor learned.
 --
@@ -25,14 +27,13 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local RenderComp = require("Modules.Rendering.Components").Render
 local Materials = require("Shared.Registries.Materials")
 local AsteroidMeshPool = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
-local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local StationGenerator = require("Modules.Constructs.Managers.Generators.StationGenerator")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SensorComponents = require("Modules.Sensors.Components")
 local SensorSystem = require("Modules.Sensors.Systems.SensorSystem")
 local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
-local HudFeeds = require("Modules.UI.HudFeeds")
+local InGame = require("UI.HmGui.Views.Gameplay.InGame")
 local Setups = require("Config.Scenarios.SensorTestbedSetups")
 
 -- A star is seen across its whole system: its signature is scaled so that at
@@ -59,8 +60,15 @@ local function hudScale() return Window:height() / 1080 * GameState.ui.hudScale 
 -- The radar's focus toggles on the key above Tab (a physical key: the same
 -- place on every layout)
 local FOCUS_KEY, FOCUS_KEY_NAME = Button.KeyboardBackquote, "`"
-local sensorHud = UIComponent.SensorHud { scale = hudScale, focusKey = FOCUS_KEY_NAME }
 local tuningPanel = UIComponent.SensorTuningPanel { scale = hudScale }
+
+--- Every sensor here works its model out at every update.
+---@param sensor SensorComponent
+---@return SensorComponent
+local function everyUpdate(sensor)
+    sensor:setInterval(0)
+    return sensor
+end
 
 ---@param game table
 ---@return SensorComponent|nil
@@ -216,44 +224,32 @@ local function placeObject(game, spec, pos, forward, right, up)
     return Position(pos.x + dx * d, pos.y + dy * d, pos.z + dz * d), dist
 end
 
---- Signatures for the star system's own bodies.
-local function signCelestials(game)
-    local shipPos = SensorSystem:positionOf(game.playerShip)
-    if game.starEntity then
-        local k = (distanceBetween(shipPos, SensorSystem:positionOf(game.starEntity)) / G / STAR_REFERENCE.dist) ^ 2
-        game.starEntity:add(SensorComponents.SensorSignature {
+--- The signature table (SensorSignatures): the star system's own bodies, and
+--- the belt rocks spawned near the ship as it moves.
+---@type SensorSignatureTable
+local SIGNATURES = {
+    star = function(star, _, game)
+        local dist = distanceBetween(SensorSystem:positionOf(game.playerShip), SensorSystem:positionOf(star)) / G
+        local k = (dist / STAR_REFERENCE.dist) ^ 2
+        return {
             kind = "star", label = "Star",
             fixedEm = STAR_REFERENCE.em * k, fixedHeat = STAR_REFERENCE.heat * k, glow = STAR_REFERENCE.glow * k,
             name = "STAR, CLASS G", contents = { "FLARE ACTIVITY: LOW" },
-        })
-    end
-    for i, planet in ipairs(game.planets or {}) do
-        planet:add(SensorComponents.SensorSignature {
+        }
+    end,
+    planet = function(_, index)
+        return {
             kind = "planet", label = "Planet", fixedHeat = PLANET_HEAT,
-            name = string.format("PLANET %d", i), details = "ATMOSPHERE: THIN",
+            name = string.format("PLANET %d", index), details = "ATMOSPHERE: THIN",
             contents = { "SURFACE: 2 COLONIES", "ORBIT: 1 STATION" },
-        })
-    end
-    for _, labeled in ipairs(game.labeledEntities or {}) do
-        if tostring(labeled.entity):find("MoonEntity") and not labeled.entity:get(SensorComponents.SensorSignature) then
-            labeled.entity:add(SensorComponents.SensorSignature {
-                kind = "planet", label = "Moon", fixedHeat = PLANET_HEAT, name = "MOON",
-                contents = { "SURFACE: BARREN" },
-            })
-        end
-    end
-end
-
---- Belt rocks near the ship are spawned and removed as it moves; each new
---- one gets a signature (removed with it).
-local function signBeltRocks()
-    for _, info in ipairs(AsteroidFieldSystem:getSpawnedEntities()) do
-        local entity = info.entity
-        if entity and entity:isValid() and not entity:get(SensorComponents.SensorSignature) then
-            entity:add(SensorComponents.SensorSignature { kind = "asteroid", label = "Belt rock" })
-        end
-    end
-end
+        }
+    end,
+    moon = {
+        kind = "planet", label = "Moon", fixedHeat = PLANET_HEAT, name = "MOON",
+        contents = { "SURFACE: BARREN" },
+    },
+    beltRock = { kind = "asteroid", label = "Belt rock" },
+}
 
 local function clearSetup(game)
     local function remove(entity, handle)
@@ -301,7 +297,7 @@ local function buildSetup(game, index)
         signature:getObject().hot = spec.hot or 0
         entity:add(signature)
         if spec.listener then
-            entity:add(SensorComponents.Sensor(SensorModel.hulls.frigate))
+            entity:add(everyUpdate(SensorComponents.Sensor(SensorModel.hulls.frigate)))
         end
         data.objects[#data.objects + 1] = { entity = entity, handle = handle, marker = marker, spec = spec }
         if spec.label == setup.target and not data.wantTarget then data.wantTarget = entity end
@@ -458,24 +454,23 @@ return {
         return Position(p.x + dx * at, p.y + dy * at, p.z + dz * at)
     end,
 
+    signatures = SIGNATURES,
+
     setup = function(game)
-        signCelestials(game)
-        game.playerShip:add(SensorComponents.Sensor(SensorModel.hulls.frigate))
+        game.playerShip:add(everyUpdate(SensorComponents.Sensor(SensorModel.hulls.frigate)))
         game.playerShip:add(SensorComponents.SensorSignature { kind = "ship", label = "You" })
         game.scenarioData.tuning = { shown = false, selected = 1, repeatIn = 0 }
         buildSetup(game, 1)
-        sensorHud:update(nil)
+        InGame:sensorHud():setFocusKey(FOCUS_KEY_NAME)
         tuningPanel:update(nil)
     end,
 
-    update = function(game, dt)
+    update = function(game)
         local data = game.scenarioData
         local sensor = sensorOf(game)
         if not sensor then return end
-        signBeltRocks()
         growModels(game)
         updateOwnSignature(game, sensor)
-        SensorSystem:update(dt)
         -- The target is an object of the sensor's: pick the wanted entity's
         -- once the sensor has seen it
         if data.wantTarget then
@@ -487,14 +482,11 @@ return {
                 end
             end
         end
-        -- the sensor feed follows the sensor update at once, so the HUD never lags it
-        HudFeeds:updateSensor(game.playerShip)
-        sensorHud:update(HudFeeds.sensor, dt)
         tuningPanel:update(data.tuning.shown
             and { sensor = sensor, hull = data.hull, selected = data.tuning.selected } or nil)
     end,
 
-    hud = { sensorHud, tuningPanel },
+    hud = { tuningPanel },
 
     regenerate = function(game)
         buildSetup(game, game.scenarioData.setupIndex % #Setups + 1)
@@ -508,7 +500,7 @@ return {
         sensor:setScanning(Input:isDown(Button.KeyboardX))
         if Input:isPressed(Button.KeyboardZ) then sensor:requestPulse() end
         if Input:isPressed(Button.KeyboardTab) then nextTarget(sensor) end
-        if Input:isPressed(FOCUS_KEY) then sensorHud:toggleFocus() end
+        if Input:isPressed(FOCUS_KEY) then InGame:sensorHud():toggleFocus() end
         if Input:isPressed(Button.KeyboardR) then buildSetup(game, data.setupIndex) end
 
         hullInput(game, sensor)

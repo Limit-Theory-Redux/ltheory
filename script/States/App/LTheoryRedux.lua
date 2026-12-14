@@ -63,7 +63,6 @@ local PhotoActions             = require('Input.ActionBindings.PhotoActions')
 local PhotoModeSystem          = require('Modules.Cameras.Systems.PhotoModeSystem')
 local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirector')
 local CursorManager            = require('Input.CursorManager')
-local Rulesets                 = require('Config.Gen.Rulesets')
 local UniverseManager          = require('Modules.CelestialObjects.Managers.UniverseManager')
 local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
 local CoordinateRebaser        = require('Modules.CelestialObjects.Managers.CoordinateRebaser')
@@ -867,6 +866,7 @@ function LimitTheoryRedux:setupScenario()
     require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):enable(self)
     -- Wrecks' pieces hit the player's ship, and the nearest are pushed aside
     require('Modules.Salvage.Systems.DebrisContactSystem'):enable(self)
+    require('Modules.Sensors.Systems.SensorSystem'):enable(self) -- ships' sensors, the player's ship's too
     if self.scenario.setup then
         self.scenario.setup(self)
     end
@@ -1078,6 +1078,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):disable()
     require('Modules.Salvage.Systems.DebrisContactSystem'):disable()
     require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):disable()
+    require('Modules.Sensors.Systems.SensorSystem'):disable()
     if self.scenario and self.scenario.teardown then
         self.scenario.teardown(self)
     end
@@ -1539,7 +1540,7 @@ function LimitTheoryRedux:onRender(data)
                 WorldLabelRenderSystem:draw(asteroidLabels, 20000, reserved)
             end
 
-            SubscriberProfile:mark("hud: asteroid labels", th) th = Engine:getTime()
+            SubscriberProfile:mark("hud: asteroid labels", th)
             if overlay and showHud and overlay.route and #overlay.route > 0 then
                 -- Flight view: a marker on the next waypoint
                 RouteOverlayRenderSystem:drawNextMarker(
@@ -1988,10 +1989,9 @@ function LimitTheoryRedux:onSim(data)
     if not self.playerShip or self.historyTimelapse then return end
     local dt = data:deltaTime()
 
-    -- Static star system: skip orbital motion so bodies stay at their
-    -- generated positions (deterministic scene while orbital mechanics
-    -- are still being developed). Asteroid fields still follow parents.
-        local t = Engine:getTime()
+    local t = Engine:getTime()
+    -- A static star system's bodies stay at their generated places (no orbital motion); asteroid
+    -- fields still follow their parents.
     if not self.staticStarSystem then
         OrbitalSystem:update(self.orbiters, dt, self.followers)
     end
