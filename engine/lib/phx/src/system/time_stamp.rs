@@ -25,6 +25,11 @@ impl TimeStamp {
     pub const fn zero() -> Self {
         Self { value: UNIX_EPOCH }
     }
+
+    /// Time since this timestamp, or zero while the system clock is behind it.
+    fn elapsed(&self) -> Duration {
+        self.value.elapsed().unwrap_or(Duration::ZERO)
+    }
 }
 
 #[luajit_ffi_gen::luajit_ffi]
@@ -61,18 +66,15 @@ impl TimeStamp {
         }
     }
 
-    /// Number of seconds elapsed since this timestamp.
+    /// Number of seconds elapsed since this timestamp: 0 while it is still ahead of the clock, as it
+    /// is when the system clock is set back (a time sync can step it back a few milliseconds).
     pub fn get_elapsed(&self) -> f64 {
-        let elapsed = self.value.elapsed().expect("Cannot get elapsed time");
-
-        elapsed.as_secs_f64()
+        self.elapsed().as_secs_f64()
     }
 
-    /// Number of milliseconds elapsed since this timestamp.
+    /// Number of milliseconds elapsed since this timestamp (0 while it is still ahead of the clock).
     pub fn get_elapsed_ms(&self) -> f64 {
-        let elapsed = self.value.elapsed().expect("Cannot get elapsed time");
-
-        elapsed.as_secs_f64() * 1000.0
+        self.elapsed().as_secs_f64() * 1000.0
     }
 
     /// Get timestamp `seconds` in a future relative to current one.
@@ -121,5 +123,25 @@ impl TimeStamp {
 impl From<SystemTime> for TimeStamp {
     fn from(value: SystemTime) -> Self {
         Self { value }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn elapsed_is_zero_for_a_timestamp_ahead_of_the_clock() {
+        // As after the system clock steps back: the timestamp was taken "later" than now.
+        let ahead = TimeStamp::get_future(1.0);
+        assert_eq!(ahead.get_elapsed(), 0.0);
+        assert_eq!(ahead.get_elapsed_ms(), 0.0);
+    }
+
+    #[test]
+    fn elapsed_counts_up_from_a_past_timestamp() {
+        let past = TimeStamp::from(SystemTime::now() - Duration::from_millis(500));
+        assert!(past.get_elapsed() >= 0.5);
+        assert!(past.get_elapsed_ms() >= 500.0);
     }
 }

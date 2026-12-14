@@ -87,9 +87,12 @@ end
 
 ---Sets a hull burning until `untilTime`: a few plumes out of breaches round it (`count` of them, by
 ---default one to three; `style` a `FireSystem.Style`, by default fire; `size` scales their length).
+---With `sites` the plumes break out there instead, one a site, `length` long (game units): a hull
+---whose box is mostly empty space (a station's rings and piers round its spire) burns on its plates.
 ---@param hull Entity With a rigid body
 ---@param untilTime number `SimClock` when the fires go out
----@param opts { count: integer|nil, style: integer|nil, size: number|nil }|nil
+---@param opts { count: integer|nil, style: integer|nil, size: number|nil, sites: table[]|nil, length: number|nil }|nil
+---`sites` as `DyingComponent`'s: {offset, normal} in the body's axes
 ---@return Entity[] fires The plumes lit
 function FireSystem:ignite(hull, untilTime, opts)
     local rbc = hull:get(Physics.RigidBody)
@@ -107,6 +110,30 @@ function FireSystem:ignite(hull, untilTime, opts)
     body:getBoundingBoxLocal(box)
     local cx, cy, cz = (box.lowerx + box.upperx) / 2, (box.lowery + box.uppery) / 2, (box.lowerz + box.upperz) / 2
     local hx, hy, hz = (box.upperx - box.lowerx) / 2, (box.uppery - box.lowery) / 2, (box.upperz - box.lowerz) / 2
+    for _, site in ipairs(opts.sites or {}) do
+        local spread = rng:getDir3()
+        local n = site.normal
+        local dx, dy, dz = n.x + spread.x * 0.3, n.y + spread.y * 0.3, n.z + spread.z * 0.3
+        local dl = math.max(math.sqrt(dx * dx + dy * dy + dz * dz), 1e-6)
+        local length = (opts.length or radius * 0.1) * rng:getUniformRange(0.7, 1.2)
+        local fire = Entity.Create("Fire",
+            Physics.Transform(),
+            Rendering.PointLight(light.color, length * 1.5, light.intensity),
+            Salvage.Fire({
+                anchorId = hull.id,
+                offset = Vec3f(site.offset.x, site.offset.y, site.offset.z),
+                direction = Vec3f(dx / dl, dy / dl, dz / dl),
+                halfWidth = length * WIDTH_SHARE * 0.5,
+                halfLength = length * 0.5,
+                untilTime = untilTime - rng:getUniformRange(0, 6),
+                seed = rng:getUniformRange(0, 100),
+                style = style,
+            }),
+            Rendering.Render(render))
+        self.fires[#self.fires + 1] = fire
+        lit[#lit + 1] = fire
+    end
+    if opts.sites then return lit end
     for _ = 1, opts.count or rng:getInt(PLUMES_MIN, PLUMES_MAX) do
         local side = rng:getUniform() < 0.6
         local sign = rng:getUniform() < 0.5 and -1 or 1

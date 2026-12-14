@@ -40,6 +40,9 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
     -- and half-height (-1..1, y down). Mouse movement moves it (`moveCursor`), so it works whatever
     -- the system cursor's grab allows (a locked cursor stays put on every platform).
     self.cursorX, self.cursorY = 0, 0
+    -- Whether the cursor is free of the steering (`freeCursor`): the system cursor points at things and
+    -- the HUD, the ship holds its heading and the trigger doesn't fire.
+    self.cursorFree = false
     -- The travel drive's throttle, 0..1 (`ControlInputComponent:setDriveThrottle`), kept between
     -- engagements, and when the player last changed it (wall-clock seconds), for the HUD.
     self.driveThrottle = 1
@@ -196,6 +199,7 @@ function PlayerController:setMode(mode)
     end
 
     self.mode = mode
+    self.cursorFree = false
     newController:enable()
     CameraManager:setActiveCamera(modeToCamera[mode])
 
@@ -331,7 +335,7 @@ end
 --- Whether the player holds the fire key (not while input is blocked: a click on the map is not a shot).
 ---@return boolean
 function PlayerController:fireHeld()
-    return not self.inputBlocked and ShipActions.Fire:get() > FIRE_THRESHOLD
+    return not self.inputBlocked and not self.cursorFree and ShipActions.Fire:get() > FIRE_THRESHOLD
 end
 
 --- Request the travel drive: the toggle key engages an idle drive and stops a running
@@ -341,7 +345,7 @@ function PlayerController:requestDrive(input)
     if not self.ship:get(ConstructComponents.TravelDrive) then return end
 
     if ShipActions.TravelDrive:isPressed() then self:toggleDrive() end
-    if not self.inputBlocked and ShipActions.Fire:get() > FIRE_THRESHOLD then
+    if self:fireHeld() then
         input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
     end
 end
@@ -383,6 +387,8 @@ end
 ---@return number yaw, number pitch -1..1
 function PlayerController:steeringTargets(dt, flightCtrl)
     local cfg = Config.game.playerFlight
+    -- The cursor free of the steering, the ship holds its heading.
+    if self.cursorFree then return 0, 0 end
     local yaw, pitch
     if self:aimsByMovement() then
         local aimYaw, aimPitch = mouseAim(dt, flightCtrl)
@@ -466,14 +472,15 @@ function PlayerController:resetSteering()
 end
 
 --- Whether the player asks for the controls this frame: a thrust, roll, boost, fire or travel-drive
---- key. The cursor doesn't count, since its position steers.
+--- key. The cursor doesn't count, since its position steers; nor does a click while it is free.
+---@param cursorFree boolean
 ---@return boolean
-local function takesTheControls()
+local function takesTheControls(cursorFree)
     for _, action in ipairs({ ShipActions.ThrustX, ShipActions.ThrustY, ShipActions.ThrustZ,
                               ShipActions.Roll, ShipActions.Boost }) do
         if math.abs(action:get()) > TAKEOVER_THRESHOLD then return true end
     end
-    return ShipActions.Fire:get() > FIRE_THRESHOLD or ShipActions.TravelDrive:isPressed()
+    return (not cursorFree and ShipActions.Fire:get() > FIRE_THRESHOLD) or ShipActions.TravelDrive:isPressed()
 end
 
 --- Moves the flight's cursor by the mouse's movement this frame, as the system cursor would
@@ -508,7 +515,7 @@ end
 ---@return number|nil y
 ---@return "cursor"|"stick"|nil kind
 function PlayerController:aimMarker()
-    if self.inputBlocked or not self:isPiloting() then return nil end
+    if self.inputBlocked or self.cursorFree or not self:isPiloting() then return nil end
     if ControlOwnerSystem:ownerOf(self.ship) ~= Enums.ControlOwner.Manual then return nil end
     local hw, hh = Window:width() / 2, Window:height() / 2
     if self:aimsByMovement() then
@@ -518,6 +525,37 @@ function PlayerController:aimMarker()
     end
     if not self:steersByCursor() then return nil end
     return hw + self.cursorX * hw, hh + self.cursorY * hh, "cursor"
+end
+
+--- Frees the cursor from the steering, where the aim marker was (the chase and first-person flight,
+--- by hand): the system cursor shows there for pointing at things and the HUD (`FlightPointer`), the
+--- ship holds its heading and the trigger doesn't fire. Whether it is free now.
+---@return boolean
+function PlayerController:freeCursor()
+    if self.cursorFree then return true end
+    local x, y = self:aimMarker()
+    if not x or not self:steersByCursor() then return false end
+    self.cursorFree = true
+    -- Hidden, kept in the window: the HUD draws its own pointer where it is (`FlightPointer`).
+    CursorManager:hiddenConfined()
+    Window:setCursorPosition(Vec2f(x, y))
+    return true
+end
+
+--- The cursor steers again, from the screen's centre and the ship at rest, so it doesn't turn
+--- toward where the pointer was.
+function PlayerController:captureCursor()
+    if not self.cursorFree then return end
+    self.cursorFree = false
+    self.cursorX, self.cursorY = 0, 0
+    self:resetSteering()
+    CursorManager:locked()
+end
+
+--- Whether the cursor is free of the steering (`freeCursor`).
+---@return boolean
+function PlayerController:isCursorFree()
+    return self.cursorFree
 end
 
 --- The radius round the screen's centre within which the flight's cursor doesn't turn the
@@ -531,7 +569,7 @@ end
 --- frame: what calls off the autopilot, or a docking on its way in.
 ---@return boolean
 function PlayerController:takesTheControls()
-    return self:isPiloting() and not self.inputBlocked and takesTheControls()
+    return self:isPiloting() and not self.inputBlocked and takesTheControls(self.cursorFree)
 end
 
 --- Update the player controller: writes the ship's control input while the player owns it (call
@@ -541,7 +579,7 @@ function PlayerController:update(dt)
     for _, binding in pairs(ShipActions) do
         binding:update(dt)
     end
-    if self:steersByCursor() and not self.inputBlocked and not self:aimsByMovement() then
+    if self:steersByCursor() and not self.inputBlocked and not self:aimsByMovement() and not self.cursorFree then
         self:moveCursor()
     end
 
@@ -549,7 +587,7 @@ function PlayerController:update(dt)
     -- the player's keys cancel it, and then fly the ship in this same frame.
     AutoPilotSystem:update()
     if AutoPilotSystem:isActive(self.ship) and self:isPiloting() and not self.inputBlocked
-        and takesTheControls() then
+        and takesTheControls(self.cursorFree) then
         AutoPilotSystem:disengage(self.ship)
     end
     local input = self.ship:get(ConstructComponents.ControlInput)

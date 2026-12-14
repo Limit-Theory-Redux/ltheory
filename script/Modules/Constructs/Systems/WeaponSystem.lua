@@ -18,8 +18,9 @@ local PointLightEffectEntity = require("Modules.Constructs.Entities.PointLightEf
 local ProjectileRenderSystem = require("Modules.Constructs.Systems.ProjectileRenderSystem")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
+local TimedRayCheck = require("Shared.Helpers.TimedRayCheck")
+local HullRays = require("Shared.Helpers.HullRays")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
-local MeshIndexData = require("Shared.Helpers.MeshIndexData")
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local ROOT_EPSILON = 0.000001
@@ -110,41 +111,115 @@ local function triangleData(p0, p1, p2)
     }
 end
 
+-- A hull's target surface (its triangles, by area) is built a slice a frame and kept per mesh (ships
+-- of a design share their hull's mesh): reading a big hull at once would stall the frame its ship
+-- first becomes a target. Work is checked against the slice's deadline every this many steps.
+local SURFACE_CHECK_EVERY = 64
+local surfaceOfMesh = setmetatable({}, { __mode = "k" })
+local surfaceBuildOf = setmetatable({}, { __mode = "k" })
+local surfaceBuilds = {}
+
+local function newSurfaceBuild(mesh)
+    assert(mesh and mesh.getVertexCount and mesh.getIndexCount,
+        "target surface sampling requires a generated mesh")
+    return {
+        mesh = mesh, stage = 1, i = 0, vertices = {}, surface = {}, totalArea = 0,
+        vertexCount = mesh:getVertexCount(), indexCount = mesh:getIndexCount(),
+    }
+end
+
+---Advances a surface build (vertices, then indices, then triangles) until `deadline` (an
+---`Engine:getTime()`; nil: to the end). Returns whether it is done.
+local function advanceSurfaceBuild(b, deadline)
+    local mesh, n = b.mesh, 0
+    local function due()
+        n = n + 1
+        return deadline and n % SURFACE_CHECK_EVERY == 0 and Engine:getTime() > deadline
+    end
+    if b.stage == 1 then
+        local vertices = b.vertices
+        for index = b.i, b.vertexCount - 1 do
+            local vertex = mesh:getVertex(index)
+            vertices[index] = Vec3f(vertex.px, vertex.py, vertex.pz)
+            if due() then b.i = index + 1 return false end
+        end
+        b.stage, b.i = 2, 0
+        b.indices = ffi.new("int[?]", math.max(1, b.indexCount))
+    end
+    if b.stage == 2 then
+        local indices = b.indices
+        for index = b.i, b.indexCount - 1 do
+            indices[index] = mesh:getIndex(index)
+            if due() then b.i = index + 1 return false end
+        end
+        b.stage, b.i = 3, 0
+    end
+    local vertices, indices, surface = b.vertices, b.indices, b.surface
+    for index = b.i, b.indexCount - 3, 3 do
+        local p0 = vertices[tonumber(indices[index])]
+        local p1 = vertices[tonumber(indices[index + 1])]
+        local p2 = vertices[tonumber(indices[index + 2])]
+        if p0 and p1 and p2 then
+            local triangle = triangleData(p0, p1, p2)
+            if triangle then
+                triangle.index = #surface + 1
+                surface[#surface + 1] = triangle
+                b.totalArea = b.totalArea + triangle.area
+            end
+        end
+        if due() then b.i = index + 3 return false end
+    end
+    assert(#surface > 0 and b.totalArea > ROOT_EPSILON,
+        "target surface sampling requires non-degenerate mesh triangles")
+    surface.totalArea = b.totalArea
+    return true
+end
+
+local function finishSurfaceBuild(b, index)
+    surfaceOfMesh[b.mesh], surfaceBuildOf[b.mesh] = b.surface, nil
+    table.remove(surfaceBuilds, index)
+end
+
+---A hull's target surface, built at once (or the one already built).
 ---@param mesh Mesh
 ---@return table[] surface triangles
 function WeaponSystem:buildTargetSurface(mesh)
-    assert(mesh and mesh.getVertexCount and mesh.getIndexCount,
-        "target surface sampling requires a generated mesh")
-
-    local vertices = {}
-    for index = 0, mesh:getVertexCount() - 1 do
-        local vertex = mesh:getVertex(index)
-        vertices[index] = Vec3f(vertex.px, vertex.py, vertex.pz)
+    local surface = surfaceOfMesh[mesh]
+    if surface then return surface end
+    local b = surfaceBuildOf[mesh] or newSurfaceBuild(mesh)
+    advanceSurfaceBuild(b, nil)
+    for index = #surfaceBuilds, 1, -1 do
+        if surfaceBuilds[index] == b then table.remove(surfaceBuilds, index) end
     end
+    surfaceOfMesh[mesh], surfaceBuildOf[mesh] = b.surface, nil
+    return b.surface
+end
 
-    local surface = {}
-    local totalArea = 0
-    local indexCount = mesh:getIndexCount()
-    MeshIndexData.read(mesh, function(indices)
-        for index = 0, indexCount - 3, 3 do
-            local p0 = vertices[tonumber(indices[index])]
-            local p1 = vertices[tonumber(indices[index + 1])]
-            local p2 = vertices[tonumber(indices[index + 2])]
-            if p0 and p1 and p2 then
-                local triangle = triangleData(p0, p1, p2)
-                if triangle then
-                    triangle.index = #surface + 1
-                    table.insert(surface, triangle)
-                    totalArea = totalArea + triangle.area
-                end
-            end
-        end
-    end)
+---A hull's target surface if it is built; else nil, and it is built over the next frames
+---(`pumpTargetSurfaces`).
+---@param mesh Mesh
+---@return table[]|nil
+function WeaponSystem:targetSurfaceOf(mesh)
+    local surface = surfaceOfMesh[mesh]
+    if surface then return surface end
+    if not surfaceBuildOf[mesh] then
+        local b = newSurfaceBuild(mesh)
+        surfaceBuildOf[mesh] = b
+        surfaceBuilds[#surfaceBuilds + 1] = b
+    end
+    return nil
+end
 
-    assert(#surface > 0 and totalArea > ROOT_EPSILON,
-        "target surface sampling requires non-degenerate mesh triangles")
-    surface.totalArea = totalArea
-    return surface
+---Builds the waiting target surfaces for at most `seconds` of this frame.
+---@param seconds number
+function WeaponSystem:pumpTargetSurfaces(seconds)
+    if #surfaceBuilds == 0 then return end
+    local deadline = Engine:getTime() + seconds
+    while surfaceBuilds[1] do
+        if not advanceSurfaceBuild(surfaceBuilds[1], deadline) then return end
+        finishSurfaceBuild(surfaceBuilds[1], 1)
+        if Engine:getTime() > deadline then return end
+    end
 end
 
 -- A cached pick is kept while the shooter's view of the target turns by less than this (the cosine,
@@ -336,23 +411,71 @@ local START_INSIDE_SHARE = 0.02
 -- a ray a frame for every mount was a large share of firing.
 local LINE_OF_SIGHT_PERIOD_S = 0.15
 
----`hasLineOfSight` for a mount, kept on its turret component for `LINE_OF_SIGHT_PERIOD_S` while it
----aims at the same target.
+-- Its line of fire is tested against its own hull from this share of its turret's radius out
+-- (past its own barrels' roots, still short of the deck round it).
+local MOUNT_CLEAR_SHARE = 0.25
+
+---What its line of fire, from the mount to where its shots go (`aimPosition`), crosses that it must
+---not fire through: its own ship's hull ("hull") or a ship its battery does not engage, an ally's or
+---a neutral's ("friendly"). Nil when clear, as a gunner holds fire while a friend crosses his
+---sights.
+---
+---Its own hull is tested as drawn (`HullRays`, the battery's `hullMesh`): its collision shape, a
+---convex decomposition, closes round its mounts.
 ---@param state table The battery
----@param turret table The mount's turret component
----@return boolean hasSight, string|nil reason, Position|nil hitPosition
-function WeaponSystem:cachedLineOfSight(state, turret, sourceBody, targetBody, sourcePosition, targetPosition)
-    local now = state.targetPointTime or 0
-    local cache = turret.lineOfSightCache
-    if cache and cache.target == targetBody and now < cache.untilTime then
-        return cache.hasSight, cache.reason, cache.hitPosition
+---@param sourcePosition Position
+---@param aimPosition Position
+---@param targetBody RigidBody|nil
+---@param mountBody RigidBody|nil The mount's turret, for the size of its barrels' roots
+---@return string|nil reason, Position|nil hitPosition
+function WeaponSystem:lineOfFireBlock(state, sourcePosition, aimPosition, targetBody, mountBody)
+    local world, own = state.world, state.shipBody
+    local hit = RaycastHelper:castSegment(world, sourcePosition, aimPosition, { ignoreBody = own })
+    local body = hit and hit.body
+    if body ~= nil and body ~= NULL_RIGID_BODY and body ~= targetBody then
+        local teams, hostile = state.shipTeams, state.isHostileTeam
+        local team = teams and teams[tonumber(body:getUserId())]
+        if team ~= nil and hostile and not hostile(state.team, team or nil) then
+            return "friendly", hit.position
+        end
     end
+    if not (own and state.hullMesh) then return nil end
+    local dx, dy, dz = aimPosition.x - sourcePosition.x, aimPosition.y - sourcePosition.y,
+        aimPosition.z - sourcePosition.z
+    local length = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local clear = mountBody and MOUNT_CLEAR_SHARE * mountBody:getBoundingRadius() or 0
+    if length <= clear then return nil end
+    local k = clear / length
+    local from = Position(sourcePosition.x + dx * k, sourcePosition.y + dy * k, sourcePosition.z + dz * k)
+    local across = HullRays.segmentHit(state.hullMesh, own, from, aimPosition)
+    if across then return "hull", across end
+    return nil
+end
+
+---`hasLineOfSight` for a mount, and then its line of fire to `aimPosition` clear (`lineOfFireBlock`).
+---@return boolean hasSight, string|nil reason, Position|nil hitPosition
+function WeaponSystem:sightAndLineOfFire(state, sourceBody, targetBody, sourcePosition, targetPosition, aimPosition)
     local hasSight, reason, hitPosition = self:hasLineOfSight(state.world, sourceBody, targetBody, sourcePosition,
         targetPosition, state.losObstacles, state.losIgnoreBody)
-    turret.lineOfSightCache = {
-        target = targetBody, untilTime = now + LINE_OF_SIGHT_PERIOD_S,
-        hasSight = hasSight, reason = reason, hitPosition = hitPosition,
-    }
+    if hasSight then
+        local blocked, blockedAt = self:lineOfFireBlock(state, sourcePosition, aimPosition or targetPosition,
+            targetBody, sourceBody)
+        if blocked then return false, blocked, blockedAt end
+    end
+    return hasSight, reason, hitPosition
+end
+
+---`hasLineOfSight` for a mount, and its line of fire to `aimPosition` clear (`lineOfFireBlock`), kept
+---on its turret component for `LINE_OF_SIGHT_PERIOD_S` while it aims at the same target.
+---@param state table The battery
+---@param turret table The mount's turret component
+---@param aimPosition Position|nil Where its shots go; its target point when nil
+---@return boolean hasSight, string|nil reason, Position|nil hitPosition
+function WeaponSystem:cachedLineOfSight(state, turret, sourceBody, targetBody, sourcePosition, targetPosition,
+                                        aimPosition)
+    turret.lineOfSight = turret.lineOfSight or TimedRayCheck(LINE_OF_SIGHT_PERIOD_S)
+    local _, hasSight, reason, hitPosition = turret.lineOfSight:get(targetBody, state.targetPointTime or 0,
+        self.sightAndLineOfFire, self, state, sourceBody, targetBody, sourcePosition, targetPosition, aimPosition)
     return hasSight, reason, hitPosition
 end
 
@@ -383,8 +506,10 @@ function WeaponSystem:hasLineOfSight(world, sourceBody, targetBody, sourcePositi
             ignoreBody = ignoreBody or sourceBody,
         })
     local hitBody = hit and hit.body
+    -- Nothing in the way: the point is on the target's drawn hull, where its collision shape (a convex
+    -- decomposition, coarser than the mesh: a station's rings and piers) may not reach.
     if hitBody == nil or hitBody == NULL_RIGID_BODY then
-        return false, "none"
+        return true, "none"
     end
 
     if hitBody == sourceBody then
@@ -684,6 +809,8 @@ end
 ---@param weapon table
 ---@param seed number
 ---@return table
+local accuracyRng
+
 function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed)
     assert(sourcePosition and targetPosition and weapon)
     local dx = targetPosition.x - sourcePosition.x
@@ -726,8 +853,10 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
     local accuracy = weapon.accuracy or {}
     local spread = math.max(0, accuracy.spread or 0)
     local trackingJitter = math.max(0, accuracy.trackingJitter or 0)
-    local accuracyRng = RNG.Create(seed or 0)
-    assert(accuracyRng, "weapon accuracy could not create a deterministic RNG")
+    -- One generator for every aim, started over from the aim's seed: the values `RNG.Create(seed)`
+    -- gives, without making one an aim.
+    accuracyRng = accuracyRng or RNG.Create(0)
+    accuracyRng:reseed(seed or 0)
     local angleRight = (accuracyRng:getUniform() * 2 - 1) * spread
         + (accuracyRng:getUniform() * 2 - 1) * trackingJitter
     local angleUp = (accuracyRng:getUniform() * 2 - 1) * spread
@@ -843,14 +972,17 @@ local function getBankById(capacitor, banks, id)
     return nil
 end
 
+-- JIT note: the comparator is made once; a closure made per call is FNEW, which LuaJIT can't compile.
+local function byReservationId(left, right)
+    return tostring(left) < tostring(right)
+end
+
 local function sortedReservationIds(ledger)
     local ids = {}
     for id in pairs(ledger or {}) do
         table.insert(ids, id)
     end
-    table.sort(ids, function(left, right)
-        return tostring(left) < tostring(right)
-    end)
+    table.sort(ids, byReservationId)
     return ids
 end
 
@@ -1600,15 +1732,19 @@ end
 function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation, trackingConfig)
     assert(turret and origin and target and dt >= 0 and weapon)
 
-    local direction = Vec3f(
-        target.x - origin.x,
-        target.y - origin.y,
-        target.z - origin.z
-    )
+    local dx, dy, dz = target.x - origin.x, target.y - origin.y, target.z - origin.z
     if baseRotation then
-        direction = baseRotation:inverse():mulV(direction)
+        -- Into the mount's axes: the base rotation's inverse (its conjugate, a unit quaternion).
+        local qx, qy, qz, qw = -baseRotation.x, -baseRotation.y, -baseRotation.z, baseRotation.w
+        local tx, ty, tz = 2 * (qy * dz - qz * dy), 2 * (qz * dx - qx * dz), 2 * (qx * dy - qy * dx)
+        dx, dy, dz = dx + qw * tx + (qy * tz - qz * ty), dy + qw * ty + (qz * tx - qx * tz),
+            dz + qw * tz + (qx * ty - qy * tx)
     end
-    local rawDesiredYaw, rawDesiredPitch = self:directionToAngles(direction)
+    local rawDesiredYaw, rawDesiredPitch = 0, 0
+    local horizontal = math.sqrt(dx * dx + dz * dz)
+    if horizontal >= ROOT_EPSILON or math.abs(dy) >= ROOT_EPSILON then
+        rawDesiredYaw, rawDesiredPitch = math.atan2(-dx, -dz), math.atan2(dy, horizontal)
+    end
     local desiredYaw = clamp(rawDesiredYaw, turret.yawMin, turret.yawMax)
     local desiredPitch = clamp(rawDesiredPitch, turret.pitchMin, turret.pitchMax)
 
@@ -1674,13 +1810,16 @@ function WeaponSystem:updateFromTracking(state)
     local readyByMount = {}
     local weaponByMount = {}
     local sightCount = 0
-    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0 }
+    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0, friendly = 0 }
     local sightByMount = {}
     local sightReasonByMount = {}
     local readyCount = 0
     state.sightHitPosition = nil
+    -- Aimed by hand: the trigger fires with or without a target, at any range, and the player
+    -- answers for what is in the way.
+    local manual = state.manualAim ~= nil
 
-    if not targetBody then
+    if not targetBody and not manual then
         self:releaseStateCapacitorReservation(state)
         state.readyByMount = {}
         state.sightCount = 0
@@ -1714,19 +1853,21 @@ function WeaponSystem:updateFromTracking(state)
         turret.cooldown = coolDown(turret.cooldown, state.deltaTime)
 
         local solution = tracking.solution
-        local aimPosition = tracking.aimPosition or targetBody:getPos()
-        local targetPoint = tracking.targetPoint or targetBody:getPos()
         local sourcePosition = tracking.sourcePosition or mount.body:getPos()
+        local aimPosition = tracking.aimPosition or (targetBody and targetBody:getPos()) or sourcePosition
+        local targetPoint = tracking.targetPoint or (targetBody and targetBody:getPos()) or aimPosition
         local aim = tracking.aim
         local distance = math.sqrt(
             (sourcePosition.x - targetPoint.x) ^ 2
             + (sourcePosition.y - targetPoint.y) ^ 2
             + (sourcePosition.z - targetPoint.z) ^ 2)
-        local inRange = distance <= weapon.range
+        local inRange = manual or distance <= weapon.range
         local hasSight = false
         local sightReason = solution and "none" or "no_solution"
         local sightHitPosition
-        if solution and inRange then
+        if manual then
+            hasSight = solution ~= nil
+        elseif solution and inRange then
             -- LOS validates against THIS mount's engaged contact; role
             -- groups engaging different contacts don't block each other.
             local mountTargetBody = tracking.targetBody or targetBody
@@ -1736,7 +1877,8 @@ function WeaponSystem:updateFromTracking(state)
                 mount.body,
                 mountTargetBody,
                 sourcePosition,
-                targetPoint)
+                targetPoint,
+                aimPosition)
         elseif solution then
             sightReason = "out_of_range"
         end
@@ -1875,6 +2017,9 @@ function WeaponSystem:updateFromTracking(state)
     state.lastShotOrder = plan.shots
 end
 
+-- A muzzle flash's burst against its turret's scale (its ring is 0.95 of it across, each way).
+local MUZZLE_FLASH_SHARE = 0.4
+
 ---@param state table
 ---@param mount table
 ---@param weapon WeaponDefinition
@@ -1915,9 +2060,14 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
             origin.z + direction.z * muzzleOffset)
     end
 
-    -- The flash itself: a burst and a cone at the muzzle (projectile weapons; a beam is its own).
+    -- The flash itself: a burst and a cone at the barrels' muzzles, as large as the gun's own
+    -- (projectile weapons; a beam is its own).
     if direction and weapon.effect and weapon.effect.kind == Enums.Weapon.Effect.Projectile then
-        ProjectileRenderSystem:addMuzzleFlash(mount.entity, origin, direction, presentation)
+        local gun = mount.body:getScale()
+        local reach = gun * require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator"):muzzleReachOf(weapon)
+        local muzzle = Position(origin.x + direction.x * reach, origin.y + direction.y * reach,
+            origin.z + direction.z * reach)
+        ProjectileRenderSystem:addMuzzleFlash(mount.entity, muzzle, direction, presentation, gun * MUZZLE_FLASH_SHARE)
     end
 
     local entity = PointLightEffectEntity(shotSerial, {
@@ -1960,7 +2110,7 @@ function WeaponSystem:update(state, dt)
         self:releaseStateCapacitorReservation(state)
         state.readyByMount = {}
         state.sightCount = 0
-        state.sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0 }
+        state.sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0, friendly = 0 }
         state.sightByMount = {}
         state.sightReasonByMount = {}
         state.readyCount = 0
@@ -1987,7 +2137,7 @@ function WeaponSystem:update(state, dt)
     local readyByMount = {}
     local weaponByMount = {}
     local sightCount = 0
-    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0 }
+    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0, friendly = 0 }
     local sightByMount = {}
     local sightReasonByMount = {}
     local readyCount = 0
@@ -2138,7 +2288,8 @@ function WeaponSystem:update(state, dt)
                 body,
                 targetBody,
                 sourcePosition,
-                targetPoint)
+                targetPoint,
+                aimPosition)
         elseif solution ~= nil then
             sightReason = "out_of_range"
         end

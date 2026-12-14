@@ -72,6 +72,20 @@ function MapStyle.button(x, y, w, h, title, look, hover, size)
     MapStyle.text(title, size or 13, x, y, w, h, look.text, 1, Style.Font.Medium, 0.5)
 end
 
+---A panel's close button: a small cross in an `s` x `s` square at `x`, `y`, brighter under the pointer.
+---@return boolean hover Whether the pointer is over it
+function MapStyle.close(x, y, s)
+    local mp = Input:mouse():position()
+    local hover = mp.x >= x and mp.x <= x + s and mp.y >= y and mp.y <= y + s
+    if hover then DrawEx.SimpleRect(x, y, s, s, MapStyle.color(Style.Color.Line, 0.6)) end
+    local cx, cy, r = x + s * 0.5, y + s * 0.5, s * 0.22
+    local c = MapStyle.color(hover and Style.Color.Ink or Style.Color.Ink3)
+    local lw = math.max(1, math.floor(1.5 * MapStyle.scale + 0.5))
+    DrawEx.SimpleLine(cx - r, cy - r, cx + r, cy + r, c, lw)
+    DrawEx.SimpleLine(cx - r, cy + r, cx + r, cy - r, c, lw)
+    return hover
+end
+
 ---A label and a value on one line: the label dim, the value right-aligned (numbers in the number face).
 function MapStyle.row(x, y, w, h, label, value, c)
     local C, F = Style.Color, Style.Font

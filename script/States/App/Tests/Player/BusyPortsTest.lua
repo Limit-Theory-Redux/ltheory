@@ -5,6 +5,7 @@
 --   2. Every port holds a docked ship that won't leave: the dock key waits, and the HUD says so.
 --      When a port frees, the player docks without pressing again.
 --   3. The undock key calls the wait off.
+-- The economy's ships stay in the scene for the whole test (no dormancy).
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Player/BusyPortsTest
 -- Design: doc/script/player.md
@@ -18,6 +19,8 @@ local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
 local Registry            = require('Core.ECS.Registry')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local Game                = require('States.App.LTheoryRedux')
+local DormantShipSystem   = require('Modules.Presence.Systems.DormantShipSystem')
+local Presence            = require('Modules.Presence.Components')
 
 ---@class BusyPortsTest: LimitTheoryRedux
 local BusyPortsTest = Subclass("BusyPortsTest", Game)
@@ -89,6 +92,15 @@ end
 
 ---@param data EventData
 function BusyPortsTest:onPreSim(data)
+    if not self.awake then
+        -- The test's ships are the economy's and stay in the scene: none goes virtual (far from the
+        -- camera at the start, they would), and any that did already wakes.
+        self.awake = true
+        DormantShipSystem.enabled = false
+        local dormant = {}
+        for ship in Registry:view(Presence.Dormant) do dormant[#dormant + 1] = ship end
+        for _, ship in ipairs(dormant) do DormantShipSystem:wake(ship) end
+    end
     Game.onPreSim(self, data)
     if self.done or not self.playerShip then return end
     self.stepFrames = (self.stepFrames or 0) + 1

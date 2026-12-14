@@ -6,7 +6,8 @@
 -- with the lead half done (its roles, steps, the tracked mission and the offered wreck come back);
 -- docking at the buyer and selling there complete it. The same wreck offers no second lead; notices
 -- wait while the player is in a fight; a lead whose wreck is removed goes cold; a dropped one is
--- dropped. The tutorials are off. Logs each failed check and ends with a failure exit code.
+-- dropped. Only the test's source offers missions. Logs each failed check and ends with a failure
+-- exit code.
 --
 --   LTHEORY_MISSIONS_SEED   the universe seed (default 7)
 
@@ -27,6 +28,7 @@ local Economy             = require('Modules.Economy.Components')
 local PhysicsComponents   = require('Modules.Physics.Components')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
 local WreckSystem         = require('Modules.Salvage.Systems.WreckSystem')
+local Salvage             = require('Modules.Salvage.Components')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
@@ -118,23 +120,43 @@ local function hold()
     return PlayerManager:getShip():get(Economy.Inventory)
 end
 
----An item a friendly station buys, from the ore fields' items.
+---An item a friendly station buys: one of the ore fields' items, else the lowest item any of them bids
+---for (the market's bids come and go as the economy runs).
 local function itemSomeoneBuys()
+    local ctx = Query.context({ player = PlayerManager:getShip() })
     for _, field in ipairs(SpawnerSystem.fields or {}) do
-        local ctx = Query.context({ player = PlayerManager:getShip() })
         local found = Query.select({ kind = "station",
             where = { { "buys", item = field.item, atLeast = 1 }, { "hostileToPlayer", is = false } } }, ctx)
         if found[1] then return field.item end
     end
-    return nil
+    local lowest = nil
+    for _, station in ipairs(Query.select({ kind = "station", where = { { "hostileToPlayer", is = false } } }, ctx)) do
+        local market = station:get(Economy.Marketplace)
+        for _, bid in ipairs(market and market:getBids() or {}) do
+            local item = Registry:hasEntity(bid) and bid:get(Economy.Item):getItem()
+            if item and (not lowest or item < lowest) then lowest = item end
+        end
+    end
+    return lowest
 end
 
+---A wreck by the player. With `item`, 5 units of it are all it carries (the parts a wreck may keep are
+---taken out), so it is what the lead reads off the wreck.
 local function makeWreck(name, item)
     local at = playerPosition()
     local offset = ScaleConfig:toGameUnits(2e3, "starSystem")
-    return WreckSystem:wreck({ kind = "Hauler", seed = 7, name = name,
+    local wreck = WreckSystem:wreck({ kind = "Hauler", seed = 7, name = name,
         position = Position(at.x + offset, at.y, at.z), velocity = Vec3d(0, 0, 0), rotation = Quat.Identity(),
         cargo = item and { [item] = 5 } or {} })
+    if item then
+        local hold = wreck:get(Salvage.Wreck)
+        local others = {}
+        for other, units in pairs(hold.cargo) do
+            if other ~= item then others[#others + 1] = { other, units } end
+        end
+        for _, entry in ipairs(others) do hold:take(entry[1], entry[2]) end
+    end
+    return wreck
 end
 
 local function missionsOf(kind)
@@ -170,6 +192,11 @@ function MissionsTest:onInit()
     -- The test takes the notices off the queue itself: the HUD's cards leave them.
     require('Modules.UI.Systems.MissionRenderSystem').drawCards = function() end
     register()
+    -- Only the test's own source: the game's (discoveries, wrecks, contracts) would offer missions of
+    -- their own with the system found and the wreck examined, ahead of the test's lead.
+    for name in pairs(MissionSources.sources) do
+        if name ~= "TestWrecks" then MissionSources.sources[name] = nil end
+    end
     self.pacing = SimPacing(TIME_SCALE)
     self.pacing:start()
     Game.onInit(self)
@@ -205,7 +232,7 @@ function MissionsTest:step()
         return
     end
     if self.since and MarketplaceSystem:now() - self.since > PHASE_S then
-        self:check(false, "phase %s ends in time", phase)
+        self:check(false, "phase %s ends in time (%s)", phase, self:where())
         return self:finish()
     end
     if phase == "collect" then
@@ -224,10 +251,29 @@ function MissionsTest:step()
     end
 end
 
+---Where the player's ship is and what its docking is doing, for a phase that runs out of time.
+---@return string
+function MissionsTest:where()
+    local ship = PlayerManager:getShip()
+    if not ship then return "no ship" end
+    local DockingSystem = require('Modules.Docking.Systems.DockingSystem')
+    local rb = ship:get(PhysicsComponents.RigidBody):getRigidBody()
+    local p, v = rb:getPos(), rb:getVelocity()
+    local metre = ScaleConfig:toGameUnits(1, "starSystem")
+    local text = string.format("docking phase %s, speed %.1f m/s", tostring(DockingSystem:phaseOf(ship)),
+        math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) / metre)
+    if self.buyer and Registry:hasEntity(self.buyer) then
+        local b = self.buyer:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
+        local d = math.sqrt((p.x - b.x) ^ 2 + (p.y - b.y) ^ 2 + (p.z - b.z) ^ 2)
+        text = text .. string.format(", %.0f m from the buyer", d / metre)
+    end
+    return text
+end
+
 ---Makes a laden wreck by the player and examines it: the test source offers the lead.
 function MissionsTest:offerLead()
     local ore = itemSomeoneBuys()
-    self:check(ore ~= nil, "a friendly station buys a field's item")
+    self:check(ore ~= nil, "a friendly station buys an item")
     if not ore then return self:finish() end
     self.wreck = makeWreck("Mission Lead", ore)
     local ship = PlayerManager:getShip()
@@ -235,7 +281,10 @@ function MissionsTest:offerLead()
     local top = QueryKinds.get("wreck").props.cargoTop.get(self.wreck, Query.context({ player = ship }))
     WorldEvents:report("Examined", { by = ship, entity = self.wreck })
     local leads = missionsOf("TestLead")
-    self:check(#leads == 1, "examining the wreck offers one lead (%d)", #leads)
+    local buyers = top and Query.select({ kind = "station",
+        where = { { "buys", item = top, atLeast = 1 }, { "hostileToPlayer", is = false } } }, Query.context({ player = ship }))
+    self:check(#leads == 1, "examining the wreck offers one lead (%d; its top cargo %s of %s; %d stations buy it)",
+        #leads, tostring(top), tostring(ore), buyers and #buyers or 0)
     self.lead = leads[1]
     if not self.lead then return self:finish() end
     local data = MissionManager:dataOf(self.lead)
@@ -322,7 +371,7 @@ end
 
 function MissionsTest:deliver()
     self:check(currentKind(self.lead) == "Deliver", "docking at the buyer does the Dock step (%s)", tostring(currentKind(self.lead)))
-    self:check(WorldEvents:heard("Traded"), "a Deliver step listens to trades")
+    self:check(MissionSystem.listening.Traded ~= nil, "a Deliver step listens to trades")
     local sold = PlayerTrade:sell(self.buyer, self.item, 1)
     self:check(sold == 1, "the cargo sells at the buyer (%d)", sold)
     local data = MissionManager:dataOf(self.lead)
@@ -351,7 +400,8 @@ function MissionsTest:checkCold()
     self:check(data.status == "cold", "a lead whose wreck is gone goes cold (%s)", data.status)
     self:check(MissionSystem:tracked() == nil, "nothing is left to track")
     self:check(#MissionManager:all(false) == 3, "the ended missions are kept as the done list")
-    self:check(not WorldEvents:heard("Traded"), "with no mission running, nothing listens to trades")
+    -- (Other systems may listen to trades for their own ends: the live history does.)
+    self:check(MissionSystem.listening.Traded == nil, "with no mission running, the missions do not listen to trades")
     self:finish()
 end
 

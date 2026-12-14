@@ -14,6 +14,10 @@ return {
         StandardGalaxy = require("Config.Gen.Rulesets.Galaxy.StandardGalaxy"),
         StandardGalaxy3D = require("Config.Gen.Rulesets.Galaxy.StandardGalaxy3D"),
     },
+    -- What a signal's site holds (`Modules/Sites/Managers/SiteGenerators`).
+    Sites = {
+        Standard = require("Config.Gen.Rulesets.Sites.StandardSites"),
+    },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")
     }
@@ -57,15 +61,19 @@ return {
 
 ---@class StarRules
 ---@field count Rule
----@field aspects { type: Rule, mass: Rule, luminosity: Rule }
+---@field aspects { type: Rule, position: Rule }
+---@field bodies? table<string, table> each type's temperature, radius, mass and look rules
+---(default `Shared/StarBodies`)
 
 ---@class PlanetRules
 ---@field count Rule
 ---@field aspects { orbitRadius: Rule, size: Rule, type: Rule, atmosphere: Rule, asteroidRing: Rule, temperature: Rule, gravity: Rule, rotationPeriod: Rule, eccentricity: Rule, magneticField: Rule, inclination: Rule }
+---@field bodies? table<string, table> each type's body and look rules (default `Shared/PlanetBodies`)
 
 ---@class MoonRules
 ---@field count Rule
----@field aspects { size: Rule, type: Rule, orbitalRadius: Rule, inclination: Rule }
+---@field aspects { type: Rule, orbitalRadius: Rule, inclination: Rule }
+---@field bodies? table<string, table> each type's body and look rules (default `Shared/MoonBodies`)
 
 ---@class RingRules
 ---@field count Rule

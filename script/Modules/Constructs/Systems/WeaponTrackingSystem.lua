@@ -17,15 +17,17 @@ local DEFAULT_SAMPLE_RATE = 12.0
 local DEFAULT_VELOCITY_RESPONSE = 0.75
 local DEFAULT_ACCELERATION_RESPONSE = 0.35
 local DEFAULT_PREDICTION_HORIZON = 8.0
-local INTERCEPT_SAMPLES = 24
-local INTERCEPT_ITERATIONS = 20
--- A warm start (the last intercept's time): steps out from it, doubling, to bracket the intercept,
--- then this many halvings; a target's intercept time moves little from one frame to the next.
-local WARM_STEPS = 8
-local WARM_ITERATIONS = 16
+-- The intercept solver's result (`Intercept.Solve`): time, point, next warm time.
+local interceptOut = require("ffi").new("double[5]")
+-- A track step's result (`Intercept.StepTrack`): position, velocity, acceleration, confidence.
+local stepOut = require("ffi").new("double[10]")
 
-local function clamp(value, minimum, maximum)
-    return math.max(minimum, math.min(maximum, value))
+local EMPTY = {}
+
+-- (x, y, z) turned by the unit quaternion (qx, qy, qz, qw).
+local function rotate(qx, qy, qz, qw, x, y, z)
+    local tx, ty, tz = 2 * (qy * z - qz * y), 2 * (qz * x - qx * z), 2 * (qx * y - qy * x)
+    return x + qw * tx + (qy * tz - qz * ty), y + qw * ty + (qz * tx - qx * tz), z + qw * tz + (qx * ty - qy * tx)
 end
 
 local function copyVector(value)
@@ -36,15 +38,6 @@ end
 -- millions of units from the origin, where a Vec3f is kilometres off.
 local function copyPosition(value)
     return Position(value.x, value.y, value.z)
-end
-
----@return Position position moved by offset
-local function offsetPosition(position, offset)
-    return Position(position.x + offset.x, position.y + offset.y, position.z + offset.z)
-end
-
-local function add(a, b)
-    return Vec3f(a.x + b.x, a.y + b.y, a.z + b.z)
 end
 
 local function subtract(a, b)
@@ -59,27 +52,8 @@ local function dot(a, b)
     return a.x * b.x + a.y * b.y + a.z * b.z
 end
 
-local function cross(a, b)
-    return Vec3f(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x)
-end
-
 local function length(value)
     return math.sqrt(dot(value, value))
-end
-
-local function normalize(value)
-    local magnitude = length(value)
-    if magnitude <= ROOT_EPSILON then
-        return nil
-    end
-    return scale(value, 1 / magnitude)
-end
-
-local function lerp(a, b, amount)
-    return add(a, scale(subtract(b, a), amount))
 end
 
 local function getBodyVelocity(body)
@@ -151,19 +125,6 @@ local resolveWeapon = function(turret)
     return WeaponSystem:resolveWeapon(turret)
 end
 
-local function getTargetKey(state, targetBody)
-    if state.targetGeneration ~= nil then
-        return state.targetGeneration
-    end
-    if state.weaponTargetEntity and state.weaponTargetEntity.getId then
-        return state.weaponTargetEntity:getId()
-    end
-    if state.targetEntity and state.targetEntity.getId then
-        return state.targetEntity:getId()
-    end
-    return targetBody
-end
-
 local function clearComponent(component, targetKey)
     if component.reset then
         component:reset(targetKey)
@@ -178,8 +139,43 @@ local function clearComponent(component, targetKey)
     component.lastTargetPoint = nil
 end
 
--- Update (or create) the motion track for one contact in the shared
--- per-contact track store. Returns the track table.
+-- A new motion track for a contact, from its body as it is now.
+local function newTrack(contactBody)
+    return {
+        position = copyPosition(contactBody:getPos()),
+        velocity = getBodyVelocity(contactBody),
+        acceleration = Vec3f(0, 0, 0),
+        rotation = contactBody.getRot and contactBody:getRot() or Quat.Identity(),
+        angularVelocity = getBodyAngularVelocity(contactBody),
+        age = 0,
+        samples = 1,
+        confidence = 0.2,
+    }
+end
+
+-- One step of a contact's motion track (`Intercept.StepTrack`): its position now, and its velocity
+-- and acceleration filtered over `dt`, the time since the track's last step. The track's vectors
+-- are written in place: nothing is made.
+local function stepTrack(track, contactBody, dt, config)
+    local c = contactBody:getPos()
+    local m = getBodyVelocity(contactBody)
+    local p, v, a = track.position, track.velocity, track.acceleration
+    local out = stepOut
+    Intercept.StepTrack(p.x, p.y, p.z, v.x, v.y, v.z, a.x, a.y, a.z, track.confidence or 0.2, c.x, c.y, c.z,
+        m.x, m.y, m.z, dt, config.velocityResponse, config.accelerationResponse, config.sampleRate,
+        config.turnRateFloor, config.turnRateLimit, config.predictionDamping, out, 10)
+    p.x, p.y, p.z = out[0], out[1], out[2]
+    v.x, v.y, v.z = out[3], out[4], out[5]
+    a.x, a.y, a.z = out[6], out[7], out[8]
+    track.confidence = out[9]
+    track.rotation = contactBody.getRot and contactBody:getRot() or track.rotation
+    track.angularVelocity = getBodyAngularVelocity(contactBody)
+    track.age = 0
+    track.samples = (track.samples or 1) + 1
+end
+
+-- Update (or create) the motion track for one contact in `state`'s own track store
+-- (`state.contactTracks`). Returns the track table.
 function WeaponTrackingSystem:updateContactTrack(state, contactBody, contactKey, dt, config)
     if not state.contactTracks then
         state.contactTracks = {}
@@ -190,250 +186,109 @@ function WeaponTrackingSystem:updateContactTrack(state, contactBody, contactKey,
     -- frame or repeated same-frame calls see zero position delta and lerp
     -- velocity toward zero, destroying intercept leading.
     local frameSerial = state.aimStep or 0
-    local existing = store[contactKey]
-    if existing and existing.frameSerial == frameSerial then
-        return existing
-    end
-
     local track = store[contactKey]
+    if track and track.frameSerial == frameSerial then
+        return track
+    end
     if not track then
-        store[contactKey] = {
-            position = copyPosition(contactBody:getPos()),
-            velocity = getBodyVelocity(contactBody),
-            acceleration = Vec3f(0, 0, 0),
-            rotation = contactBody.getRot and contactBody:getRot() or Quat.Identity(),
-            angularVelocity = getBodyAngularVelocity(contactBody),
-            age = 0,
-            samples = 1,
-            confidence = 0.2,
-            frameSerial = frameSerial,
-        }
-        return store[contactKey]
+        track = newTrack(contactBody)
+        track.frameSerial = frameSerial
+        store[contactKey] = track
+        return track
     end
-
-    local currentPosition = contactBody:getPos()
-    local finiteVelocity = getBodyVelocity(contactBody)
-    if dt > ROOT_EPSILON then
-        finiteVelocity = scale(subtract(currentPosition, track.position), 1 / dt)
-    end
-    local velocityResponse = clamp(
-        config.velocityResponse * dt * config.sampleRate, 0, 1)
-    local accelerationResponse = clamp(
-        config.accelerationResponse * dt * config.sampleRate, 0, 1)
-    local rawAcceleration = Vec3f(0, 0, 0)
-    if dt > ROOT_EPSILON then
-        rawAcceleration = scale(subtract(finiteVelocity, track.velocity), 1 / dt)
-    end
-    local predictedPosition = self:predictPosition(track, dt, config)
-    local residual = length(subtract(currentPosition, predictedPosition))
-    local expectedStep = math.max(0.05,
-        length(finiteVelocity) * math.max(dt, ROOT_EPSILON) * 2)
-    local delta = residual <= expectedStep and 0.045 or -0.08
-    track.confidence = clamp((track.confidence or 0.2) + delta, 0, 1)
-
-    track.position = copyPosition(currentPosition)
-    track.velocity = lerp(track.velocity, finiteVelocity, velocityResponse)
-    track.acceleration = lerp(track.acceleration, rawAcceleration, accelerationResponse)
-    track.rotation = contactBody.getRot and contactBody:getRot() or track.rotation
-    track.angularVelocity = getBodyAngularVelocity(contactBody)
-    track.age = 0
-    track.samples = (track.samples or 1) + 1
+    stepTrack(track, contactBody, dt, config)
     track.frameSerial = frameSerial
     return track
 end
 
-function WeaponTrackingSystem:updateMotionTrack(component, state, targetBody, targetKey, dt, config)
-    local currentPosition = targetBody:getPos()
-    local currentRotation = targetBody.getRot and targetBody:getRot() or Quat.Identity()
-    local currentAngularVelocity = getBodyAngularVelocity(targetBody)
-    local track = component.track
+-- Seconds a shared track no battery asked for is kept, and how often (frames) they are looked over.
+local SHARED_TRACK_TTL = 2.0
+local SHARED_PRUNE_FRAMES = 120
 
-    if not track or component.targetKey ~= targetKey then
-        component.targetKey = targetKey
-        component.sampleTime = 0
-        component.confidence = 0.2
-        component.track = {
-            position = copyPosition(currentPosition),
-            velocity = getBodyVelocity(targetBody),
-            acceleration = Vec3f(0, 0, 0),
-            rotation = currentRotation,
-            angularVelocity = currentAngularVelocity,
-            age = 0,
-            samples = 1,
-            confidence = component.confidence,
-        }
-        return component.track
+-- A tracking config's filter settings as one key: tracks filtered alike are shared.
+local function filterKeyOf(config)
+    local key = config.filterKey
+    if not key then
+        key = string.format("%g|%g|%g|%g|%g|%g", config.velocityResponse, config.accelerationResponse,
+            config.sampleRate, config.predictionDamping or 0, config.turnRateFloor or 0, config.turnRateLimit or 0)
+        config.filterKey = key
     end
+    return key
+end
 
-    local previousPosition = track.position
-    local measuredVelocity = getBodyVelocity(targetBody)
-    local finiteVelocity = measuredVelocity
-    if dt > ROOT_EPSILON then
-        finiteVelocity = scale(subtract(currentPosition, previousPosition), 1 / dt)
+---The weapons' clock, a frame on (`WeaponCombatSystem:update`, once a frame): the shared contact
+---tracks step by it, and the ones no battery asked for in a while are dropped.
+---@param dt number
+function WeaponTrackingSystem:advance(dt)
+    self.time = (self.time or 0) + dt
+    self.frame = (self.frame or 0) + 1
+    if self.shared and self.frame % SHARED_PRUNE_FRAMES == 0 then
+        for _, tracks in pairs(self.shared) do
+            for key, track in pairs(tracks) do
+                if self.time - track.time > SHARED_TRACK_TTL then tracks[key] = nil end
+            end
+        end
     end
+end
 
-    local velocityResponse = clamp(
-        config.velocityResponse * dt * config.sampleRate,
-        0,
-        1)
-    local accelerationResponse = clamp(
-        config.accelerationResponse * dt * config.sampleRate,
-        0,
-        1)
-    local rawAcceleration = Vec3f(0, 0, 0)
-    if dt > ROOT_EPSILON then
-        rawAcceleration = scale(subtract(finiteVelocity, track.velocity), 1 / dt)
+---The motion track of the contact `contactKey` (its entity's id), shared by every battery that
+---aims at it with the same filter settings: a contact's motion is its own, so it is filtered once a
+---frame for all of them (over the time since its last step: the batteries take turns), not once
+---per battery.
+---@return table track
+function WeaponTrackingSystem:contactTrack(contactBody, contactKey, config)
+    local shared = self.shared
+    if not shared then
+        shared = {}
+        self.shared = shared
     end
-
-    local predictedPosition = self:predictPosition(track, dt, config)
-    local residual = length(subtract(currentPosition, predictedPosition))
-    local expectedStep = math.max(0.05, length(finiteVelocity) * math.max(dt, ROOT_EPSILON) * 2)
-    local confidenceDelta = residual <= expectedStep and 0.045 or -0.08
-
-    track.position = copyPosition(currentPosition)
-    track.velocity = lerp(track.velocity, finiteVelocity, velocityResponse)
-    track.acceleration = lerp(track.acceleration, rawAcceleration, accelerationResponse)
-    track.rotation = currentRotation
-    track.angularVelocity = currentAngularVelocity
-    track.age = 0
-    track.samples = (track.samples or 1) + 1
-    component.confidence = clamp((component.confidence or 0) + confidenceDelta, 0, 1)
-    track.confidence = component.confidence
+    local filterKey = filterKeyOf(config)
+    local tracks = shared[filterKey]
+    if not tracks then
+        tracks = {}
+        shared[filterKey] = tracks
+    end
+    local now, frame = self.time or 0, self.frame or 0
+    local track = tracks[contactKey]
+    if not track then
+        track = newTrack(contactBody)
+        track.time, track.frame = now, frame
+        tracks[contactKey] = track
+    elseif track.frame ~= frame then
+        stepTrack(track, contactBody, now - track.time, config)
+        track.time, track.frame = now, frame
+    end
     return track
 end
 
----@param track table
----@param time number
----@param config table
----@return Position
-function WeaponTrackingSystem:predictPosition(track, time, config)
-    assert(track and time >= 0 and config)
-    local position = track.position
-    local velocity = track.velocity
-    local acceleration = track.acceleration
-    local speed = length(velocity)
-    local accelerationAlongVelocity = 0
-    local perpendicularAcceleration = acceleration
-    if speed > ROOT_EPSILON then
-        local direction = scale(velocity, 1 / speed)
-        accelerationAlongVelocity = dot(acceleration, direction)
-        perpendicularAcceleration = subtract(
-            acceleration,
-            scale(direction, accelerationAlongVelocity))
-    end
-
-    local perpendicularMagnitude = length(perpendicularAcceleration)
-    local turnRate = speed > ROOT_EPSILON and perpendicularMagnitude / speed or 0
-    if turnRate >= config.turnRateFloor and turnRate <= config.turnRateLimit then
-        local axis = normalize(cross(velocity, acceleration))
-        if axis then
-            local parallelVelocity = speed > ROOT_EPSILON
-                and scale(velocity, accelerationAlongVelocity / math.max(speed, ROOT_EPSILON))
-                or Vec3f(0, 0, 0)
-            local perpendicularVelocity = subtract(velocity, parallelVelocity)
-            local rotatedVelocity = cross(axis, perpendicularVelocity)
-            local angle = turnRate * time
-            local sine = math.sin(angle)
-            local cosine = math.cos(angle)
-            local integratedPerpendicular = add(
-                scale(perpendicularVelocity, sine / turnRate),
-                scale(rotatedVelocity, (1 - cosine) / turnRate))
-            local displacement = add(
-                scale(parallelVelocity, time),
-                integratedPerpendicular)
-            if math.abs(accelerationAlongVelocity) > ROOT_EPSILON then
-                displacement = add(
-                    displacement,
-                    scale(normalize(velocity) or Vec3f(0, 0, 0),
-                        0.5 * accelerationAlongVelocity * time * time))
-            end
-            return offsetPosition(position, displacement)
-        end
-    end
-
-    local damping = config.predictionDamping
-    local dampedAcceleration = time > ROOT_EPSILON
-        and scale(acceleration, (1 - math.exp(-damping * time)) / damping)
-        or Vec3f(0, 0, 0)
-    return offsetPosition(position, add(
-        scale(velocity, time),
-        scale(dampedAcceleration, 0.5 * time)))
+---A contact is gone: its shared tracks go.
+---@param contactKey string
+function WeaponTrackingSystem:forgetContact(contactKey)
+    for _, tracks in pairs(self.shared or {}) do tracks[contactKey] = nil end
 end
 
----Where the track's target point will be, as a function of time alone, for the intercept solver
----(which asks it dozens of times a mount a frame): what does not depend on the time is worked out
----once, and each call is plain arithmetic, making no vectors. The model: the turn (or damped
----acceleration) of the track's centre (`predictPosition`), and the target point carried round by the
----track's spin.
----@return fun(time: number): number, number, number
-local function predictorOf(track, targetPointLocal, targetScale, config)
-    local p, v, a = track.position, track.velocity, track.acceleration
-    local px, py, pz = p.x, p.y, p.z
-    local vx, vy, vz = v.x, v.y, v.z
-    local ax, ay, az = a.x, a.y, a.z
-    local speed = math.sqrt(vx * vx + vy * vy + vz * vz)
-    local along, qx, qy, qz = 0, ax, ay, az
-    local dx, dy, dz = 0, 0, 0
-    if speed > ROOT_EPSILON then
-        dx, dy, dz = vx / speed, vy / speed, vz / speed
-        along = ax * dx + ay * dy + az * dz
-        qx, qy, qz = ax - dx * along, ay - dy * along, az - dz * along
+---Drops every shared track and starts the clock over (a new scene).
+function WeaponTrackingSystem:clear()
+    self.shared, self.time, self.frame = nil, 0, 0
+end
+
+-- A battery's mount RNG stream `name` for `seed`, from its start: the values a new generator gives,
+-- the same each turn, without making one a turn.
+local function streamOf(state, name, seed)
+    local streams = state.trackingStreams
+    if not streams then
+        streams = {}
+        state.trackingStreams = streams
     end
-    local turnRate = speed > ROOT_EPSILON and math.sqrt(qx * qx + qy * qy + qz * qz) / speed or 0
-    -- The centre's motion: a turn at a steady rate, else damped acceleration.
-    local centre
-    if turnRate >= config.turnRateFloor and turnRate <= config.turnRateLimit then
-        local kx, ky, kz = vy * az - vz * ay, vz * ax - vx * az, vx * ay - vy * ax
-        local kl = math.sqrt(kx * kx + ky * ky + kz * kz)
-        if kl > ROOT_EPSILON then
-            kx, ky, kz = kx / kl, ky / kl, kz / kl
-            local f = along / math.max(speed, ROOT_EPSILON)
-            local wx, wy, wz = vx * f, vy * f, vz * f -- along the velocity
-            local ux, uy, uz = vx - wx, vy - wy, vz - wz -- across it
-            local rx, ry, rz = ky * uz - kz * uy, kz * ux - kx * uz, kx * uy - ky * ux
-            local accelerates = math.abs(along) > ROOT_EPSILON
-            centre = function(t)
-                local angle = turnRate * t
-                local si, co = math.sin(angle) / turnRate, (1 - math.cos(angle)) / turnRate
-                local x = px + wx * t + ux * si + rx * co
-                local y = py + wy * t + uy * si + ry * co
-                local z = pz + wz * t + uz * si + rz * co
-                if accelerates then
-                    local h = 0.5 * along * t * t
-                    x, y, z = x + dx * h, y + dy * h, z + dz * h
-                end
-                return x, y, z
-            end
-        end
+    local stream = streams[name]
+    if stream and stream.seed == seed then
+        stream.rng:rewind()
+        return stream.rng
     end
-    if not centre then
-        local damping = config.predictionDamping
-        centre = function(t)
-            local g = t > ROOT_EPSILON and (1 - math.exp(-damping * t)) / damping * 0.5 * t or 0
-            return px + vx * t + ax * g, py + vy * t + ay * g, pz + vz * t + az * g
-        end
-    end
-    -- The target point off the centre, now and carried round by the spin (Rodrigues' rotation).
-    local o = track.rotation and track.rotation:mulV(scale(targetPointLocal, targetScale)) or scale(targetPointLocal, targetScale)
-    local ox, oy, oz = o.x, o.y, o.z
-    local w = track.angularVelocity
-    local spin = w and math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z) or 0
-    if spin <= ROOT_EPSILON then
-        return function(t)
-            local x, y, z = centre(t)
-            return x + ox, y + oy, z + oz
-        end
-    end
-    local kx, ky, kz = w.x / spin, w.y / spin, w.z / spin
-    local cx, cy, cz = ky * oz - kz * oy, kz * ox - kx * oz, kx * oy - ky * ox
-    local kd = kx * ox + ky * oy + kz * oz
-    return function(t)
-        local x, y, z = centre(t)
-        local angle = spin * t
-        local co, si = math.cos(angle), math.sin(angle)
-        local m = kd * (1 - co)
-        return x + ox * co + cx * si + kx * m, y + oy * co + cy * si + ky * m, z + oz * co + cz * si + kz * m
-    end
+    local rng = RNG.Create(seed)
+    assert(rng, "weapon tracking could not create deterministic mount RNG streams")
+    streams[name] = { seed = seed, rng = rng }
+    return rng
 end
 
 ---A mount's warm-start record for the intercept solver (its last intercept's time), kept on the battery.
@@ -469,108 +324,22 @@ function WeaponTrackingSystem:solveIntercept(
         return nil
     end
 
-    local predict = predictorOf(track, targetPointLocal, targetScale, config)
-    local ox, oy, oz = origin.x, origin.y, origin.z
-    local svx, svy, svz = originVelocity.x, originVelocity.y, originVelocity.z
-    local cx, cy, cz = predict(0)
-    local initialDistance = math.sqrt((cx - ox) ^ 2 + (cy - oy) ^ 2 + (cz - oz) ^ 2)
-    local physicalTime = initialDistance / projectileSpeed
-    local horizon = math.max(
-        config.predictionHorizon,
-        physicalTime * 1.5,
-        range and range / projectileSpeed or 0)
-    local function residual(time)
-        local x, y, z = predict(time)
-        x, y, z = x - (ox + svx * time), y - (oy + svy * time), z - (oz + svz * time)
-        return math.sqrt(x * x + y * y + z * z) - projectileSpeed * time
-    end
-    local function at(time)
-        local x, y, z = predict(time)
-        return Position(x, y, z)
-    end
-
-    -- Warm: bracket the intercept round the last one's time, and halve the bracket.
-    if warm and warm.time and warm.time > 0 and warm.time < horizon then
-        local t0 = warm.time
-        local r0 = residual(t0)
-        local step = math.max(t0 * 0.05, 1e-3)
-        local lo, hi
-        if r0 > 0 then
-            local t = t0
-            for _ = 1, WARM_STEPS do
-                local nextT = math.min(t + step, horizon)
-                if residual(nextT) <= 0 then lo, hi = t, nextT break end
-                if nextT >= horizon then break end
-                t, step = nextT, step * 2
-            end
-        else
-            local t = t0
-            for _ = 1, WARM_STEPS do
-                local prevT = math.max(t - step, 0)
-                if residual(prevT) > 0 then lo, hi = prevT, t break end
-                if prevT <= 0 then break end
-                t, step = prevT, step * 2
-            end
-        end
-        if lo then
-            for _ = 1, WARM_ITERATIONS do
-                local middle = (lo + hi) * 0.5
-                if residual(middle) > 0 then lo = middle else hi = middle end
-            end
-            local time = (lo + hi) * 0.5
-            warm.time = time
-            return {
-                time = time,
-                position = at(time),
-                confidence = track.confidence,
-                model = "intercept",
-            }
-        end
-    end
-
-    local previousTime = 0
-    local previousResidual = residual(0)
-    local bestTime = 0
-    local bestError = math.abs(previousResidual)
-    local lowerTime
-    local upperTime
-    for sampleIndex = 1, INTERCEPT_SAMPLES do
-        local sampleTime = horizon * sampleIndex / INTERCEPT_SAMPLES
-        local sampleResidual = residual(sampleTime)
-        local sampleError = math.abs(sampleResidual)
-        if sampleError < bestError then
-            bestTime = sampleTime
-            bestError = sampleError
-        end
-        if previousResidual >= 0 and sampleResidual <= 0 then
-            lowerTime = previousTime
-            upperTime = sampleTime
-            break
-        end
-        previousTime = sampleTime
-        previousResidual = sampleResidual
-    end
-
-    local time = bestTime
-    if lowerTime then
-        for _ = 1, INTERCEPT_ITERATIONS do
-            local middleTime = (lowerTime + upperTime) * 0.5
-            if residual(middleTime) > 0 then
-                lowerTime = middleTime
-            else
-                upperTime = middleTime
-            end
-        end
-        time = (lowerTime + upperTime) * 0.5
-    end
-
-    if warm then warm.time = lowerTime and time or nil end
-    local predicted = at(time)
+    -- The aimed point off the track's centre, in world axes (its spin carries it round, `Intercept`).
+    local offset = scale(targetPointLocal, targetScale)
+    if track.rotation then offset = track.rotation:mulV(offset) end
+    local p, v, a, w = track.position, track.velocity, track.acceleration, track.angularVelocity
+    local out = interceptOut
+    local kind = Intercept.Solve(origin.x, origin.y, origin.z, originVelocity.x, originVelocity.y, originVelocity.z,
+        p.x, p.y, p.z, v.x, v.y, v.z, a.x, a.y, a.z, offset.x, offset.y, offset.z,
+        w and w.x or 0, w and w.y or 0, w and w.z or 0, projectileSpeed, config.predictionHorizon, range or 0,
+        config.turnRateFloor, config.turnRateLimit, config.predictionDamping, warm and warm.time or 0, out, 5)
+    if kind == 0 then return nil end
+    if warm then warm.time = out[4] > 0 and out[4] or nil end
     return {
-        time = time,
-        position = predicted,
+        time = out[0],
+        position = Position(out[1], out[2], out[3]),
         confidence = track.confidence,
-        model = lowerTime and "intercept" or "closest-approach",
+        model = kind == 1 and "intercept" or "closest-approach",
     }
 end
 
@@ -581,25 +350,37 @@ function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPositi
         -- No known surface: aim at body center.
         return targetPosition, nil, nil
     end
-    local toSource = subtract(sourcePosition, targetPosition)
-    local toSourceLength = length(toSource)
-    local pointOptions = state.targetPointOptions or {}
-    local sampledOptions = {
-        motionAmplitude = pointOptions.motionAmplitude,
-        motionFrequency = pointOptions.motionFrequency,
-        minFacingDot = pointOptions.minFacingDot or 0.15,
-    }
-    if toSourceLength > ROOT_EPSILON then
-        sampledOptions.viewDirection = scale(toSource, 1 / toSourceLength)
+    -- The battery's sampling options, kept and refilled: nothing is made a mount.
+    local options = state.trackingPointOptions
+    if not options then
+        options = { view = Vec3f(0, 0, 0) }
+        state.trackingPointOptions = options
     end
-    local sample = WeaponSystem:sampleTargetPoint(
-        surface,
-        seed,
-        time,
-        sampledOptions,
-        cache)
-    local worldPoint = WeaponSystem:targetPointToWorld(sample, targetBody)
-    return worldPoint, Vec3f(sample.position.x, sample.position.y, sample.position.z), sample
+    local pointOptions = state.targetPointOptions or EMPTY
+    options.motionAmplitude = pointOptions.motionAmplitude
+    options.motionFrequency = pointOptions.motionFrequency
+    options.minFacingDot = pointOptions.minFacingDot or 0.15
+    -- The view (target to source) in the target's own axes, which its surface's normals are in.
+    local q = targetBody.getRot and targetBody:getRot() or nil
+    local dx, dy, dz = sourcePosition.x - targetPosition.x, sourcePosition.y - targetPosition.y,
+        sourcePosition.z - targetPosition.z
+    local toSourceLength = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if toSourceLength > ROOT_EPSILON then
+        dx, dy, dz = dx / toSourceLength, dy / toSourceLength, dz / toSourceLength
+        if q then dx, dy, dz = rotate(-q.x, -q.y, -q.z, q.w, dx, dy, dz) end
+        local view = options.view
+        view.x, view.y, view.z = dx, dy, dz
+        options.viewDirection = view
+    else
+        options.viewDirection = nil
+    end
+    local sample = WeaponSystem:sampleTargetPoint(surface, seed, time, options, cache)
+    -- Into the world: scaled, turned with the target, from its centre.
+    local p = sample.position
+    local s = targetBody.getScale and targetBody:getScale() or 1
+    local wx, wy, wz = p.x * s, p.y * s, p.z * s
+    if q then wx, wy, wz = rotate(q.x, q.y, q.z, q.w, wx, wy, wz) end
+    return Position(targetPosition.x + wx, targetPosition.y + wy, targetPosition.z + wz), p, sample
 end
 
 ---The table where a mount keeps its pick of the target's triangles (`WeaponSystem:sampleTargetPoint`).
@@ -616,6 +397,118 @@ function WeaponTrackingSystem:pickCacheOf(state, mountId)
     return cache
 end
 
+---The distance between two points.
+local function distance(a, b)
+    local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+---Aimed by hand (`state.manualAim`, `WeaponBattery:setManualAim`): every mount points at the aim
+---ray's point at the target's depth (else at the aim's free depth), pulled toward its own lead by
+---the aim's assist (`aim.weightOf`). Its lead is solved from the mount on the aim's track of the
+---target, as the AI's is. A mount fires along where its gun points now, within the turret's limits,
+---once it is within the fire tolerance of where it was asked to point. A beam keeps its target only
+---when its line passes the target; else it is a free beam. `state.gunPoint` is where the guns
+---converge (the HUD's gun pip).
+---@param state table The battery
+---@param dt number
+function WeaponTrackingSystem:updateManual(state, dt)
+    local aim = state.manualAim
+    local component = state.weaponTrackingComponent
+    local target = aim.target
+    local targetBody = target and target.body
+    local track = targetBody and aim.track
+    state.aimStep = (state.aimStep or 0) + 1
+    state.targetPointTime = (state.targetPointTime or 0) + dt
+    local fireTolerance = math.rad(Config.game.playerAim.fireToleranceDeg)
+    local o, d = aim.origin, aim.dir
+    local trackingByMount = {}
+    local byMount = state.mountTargetByMount or {}
+    state.mountTargetByMount = byMount
+    local gx, gy, gz, gn = 0, 0, 0, 0
+    for _, mount in ipairs(state.turrets or {}) do
+        local turret = mount.component
+        local weapon = resolveWeapon(turret)
+        local effect = weapon.effect
+        local isBeam = effect.kind == Enums.Weapon.Effect.Beam
+        local kind = isBeam and "beam" or (effect.guidance and "missile" or "projectile")
+        local source = mount.body:getPos()
+        local sourceVelocity = getBodyVelocity(mount.body)
+        local trackingConfig = getTrackingConfig(weapon, turret, component)
+
+        local lead, time = nil, 0
+        if track then
+            if isBeam then
+                local p = targetBody:getPos()
+                lead = Position(p.x, p.y, p.z)
+            else
+                local solution = self:solveIntercept(source, sourceVelocity, track, Vec3f(0, 0, 0),
+                    targetBody.getScale and targetBody:getScale() or 1, effect.speed, track.config,
+                    weapon.range, self:warmOf(state, mount.mountId))
+                if solution then lead, time = solution.position, solution.time end
+            end
+        end
+        local depth = lead and distance(o, lead) or aim.depth
+        local aimPoint = Position(o.x + d.x * depth, o.y + d.y * depth, o.z + d.z * depth)
+        if lead then
+            local w = aim.weightOf and aim.weightOf(kind, lead) or 0
+            aimPoint = Position(aimPoint.x + (lead.x - aimPoint.x) * w, aimPoint.y + (lead.y - aimPoint.y) * w,
+                aimPoint.z + (lead.z - aimPoint.z) * w)
+        end
+
+        local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()
+        local mountRotation = parentRotation * turret:getLocalRotation()
+        local turned = WeaponSystem:aimTurret(turret, source, aimPoint, dt, weapon, mountRotation, trackingConfig)
+        mount.body:setRot(mountRotation * Quat.FromEuler(turned.yaw, turned.pitch, 0))
+        -- Where the gun points now (`WeaponSystem:directionToAngles` the other way), in the world.
+        local cosPitch = math.cos(turned.pitch)
+        local fireDir = mountRotation:mulV(Vec3f(-math.sin(turned.yaw) * cosPitch, math.sin(turned.pitch),
+            -math.cos(turned.yaw) * cosPitch))
+        local reach = distance(source, aimPoint)
+        local shotPoint = Position(source.x + fireDir.x * reach, source.y + fireDir.y * reach,
+            source.z + fireDir.z * reach)
+        local settled = math.max(math.abs(turned.desiredYaw - turned.yaw), math.abs(turned.desiredPitch - turned.pitch))
+        turret.ready = settled <= math.max(trackingConfig.aimTolerance, fireTolerance)
+        turned.ready = turret.ready
+        gx, gy, gz, gn = gx + shotPoint.x, gy + shotPoint.y, gz + shotPoint.z, gn + 1
+
+        -- The contact this mount fires at: a beam only when its line passes the target.
+        local mountTarget = targetBody
+        if isBeam and targetBody then
+            local c = targetBody:getPos()
+            local along = (c.x - source.x) * fireDir.x + (c.y - source.y) * fireDir.y + (c.z - source.z) * fireDir.z
+            local px, py, pz = source.x + fireDir.x * along, source.y + fireDir.y * along, source.z + fireDir.z * along
+            local miss = math.sqrt((c.x - px) ^ 2 + (c.y - py) ^ 2 + (c.z - pz) ^ 2)
+            if along <= 0 or along > weapon.range or miss > targetBody:getBoundingRadius() then mountTarget = nil end
+        end
+        byMount[mount.mountId] = mountTarget
+        local targetPoint = mountTarget and lead or shotPoint
+        if isBeam and not mountTarget then
+            -- A free beam reaches as far as the weapon does.
+            targetPoint = Position(source.x + fireDir.x * weapon.range, source.y + fireDir.y * weapon.range,
+                source.z + fireDir.z * weapon.range)
+            shotPoint = targetPoint
+        end
+        local solution = {
+            time = time, position = shotPoint, targetPoint = targetPoint, aimAngles = Vec3f(0, 0, 0),
+            swayPhase = 0, swayTime = state.targetPointTime, confidence = 1, model = "manual",
+            fireDirection = fireDir,
+            -- A beam on its target follows the target's centre.
+            targetPointLocal = isBeam and mountTarget and Vec3f(0, 0, 0) or nil,
+        }
+        trackingByMount[mount.mountId] = {
+            weapon = weapon, solution = solution, aimPosition = shotPoint, aim = turned, aimPoint = aimPoint,
+            sourcePosition = source, targetPoint = targetPoint, targetBody = mountTarget,
+            targetEntity = mountTarget and target.entity or nil,
+        }
+    end
+    state.gunPoint = gn > 0 and Position(gx / gn, gy / gn, gz / gn) or nil
+    component.mountSolutions = trackingByMount
+    state.trackingByMount = trackingByMount
+    state.targetPointByMount = {}
+    state.lastTargetPoint = nil
+end
+
 function WeaponTrackingSystem:update(state, dt)
     local control = state.control
     local focusBody = state.weaponTargetBody or state.targetBody
@@ -623,14 +516,13 @@ function WeaponTrackingSystem:update(state, dt)
     if not control or not component then
         return
     end
+    if state.manualAim then return self:updateManual(state, dt) end
 
     -- Multi-target: mounts may carry their own assignments even without a
     -- battery-wide focus. The gate passes if ANY engagement exists.
-    local hasAssignments = false
-    for _, _ in pairs(state.mountTargetByMount or {}) do
-        hasAssignments = true
-        break
-    end
+    -- JIT note: `next` instead of a loop that breaks at once; such a loop never compiles on its own, so the
+    -- function's traces keep aborting at it ("leaving loop in root trace").
+    local hasAssignments = state.mountTargetByMount ~= nil and next(state.mountTargetByMount) ~= nil
     local targetBody = focusBody
     if not targetBody and not hasAssignments then
         local targetKey = nil
@@ -648,31 +540,15 @@ function WeaponTrackingSystem:update(state, dt)
         return
     end
 
-    local firstWeapon = state.turrets and state.turrets[1]
-        and resolveWeapon(state.turrets[1].component)
-    local trackConfig = getTrackingConfig(
-        firstWeapon or {},
-        state.turrets and state.turrets[1] and state.turrets[1].component or {},
-        component)
     component.sampleTime = (component.sampleTime or 0) + dt
-    local track
-    if targetBody then
-        local focusKey = getTargetKey(state, targetBody)
-        track = self:updateMotionTrack(component, state, targetBody, focusKey, dt, trackConfig)
-        track.config = trackConfig
-        state.targetTrack = track
-        state.targetTrackConfidence = component.confidence
-    end
     state.targetPointTime = (state.targetPointTime or 0) + dt
     state.aimStep = (state.aimStep or 0) + 1
     state.beamSwayBasisByMount = state.beamSwayBasisByMount or {}
 
     local trackingByMount = {}
     local targetPointByMount = {}
-    local targetPointRng = RNG.Create(state.targetPointSeed or 0)
-    local beamSwayRng = RNG.Create(state.beamSwaySeed or 0)
-    assert(targetPointRng and beamSwayRng,
-        "weapon tracking could not create deterministic mount RNG streams")
+    local targetPointRng = streamOf(state, "targetPoint", state.targetPointSeed or 0)
+    local beamSwayRng = streamOf(state, "beamSway", state.beamSwaySeed or 0)
     for mountIndex, mount in ipairs(state.turrets or {}) do
         local turret = mount.component
         local weapon = resolveWeapon(turret)
@@ -710,11 +586,11 @@ function WeaponTrackingSystem:update(state, dt)
         local trackingConfig = getTrackingConfig(weapon, turret, component)
         -- Each mount solves against ITS OWN target's motion track so role
         -- groups engaging different contacts get correct intercept leads.
-        local mountTrackKey = tostring(state.contactTrackKeys
-            and state.contactTrackKeys[mountTargetBody]
-            or mountTargetBody)
-        local mountTrack = self:updateContactTrack(
-            state, mountTargetBody, mountTrackKey, dt, trackingConfig)
+        -- A contact with an entity (`contactTrackKeys`) has the track every battery shares.
+        local mountTrackKey = state.contactTrackKeys and state.contactTrackKeys[mountTargetBody]
+        local mountTrack = mountTrackKey
+            and self:contactTrack(mountTargetBody, mountTrackKey, trackingConfig)
+            or self:updateContactTrack(state, mountTargetBody, tostring(mountTargetBody), dt, trackingConfig)
         local targetScale = mountTargetBody.getScale
             and mountTargetBody:getScale() or 1
         local solution

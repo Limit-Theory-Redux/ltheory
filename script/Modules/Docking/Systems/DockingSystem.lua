@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local ApproachSpec = require("Shared.Types.ApproachSpec")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -52,20 +51,12 @@ function DockingSystem:onPreSim(e)
     self:update(e:deltaTime())
 end
 
----@param entityOrId Entity|integer|nil
----@return Entity|nil
-local function alive(entityOrId)
-    if entityOrId == nil then return nil end
-    local entity = rawtype(entityOrId) == "number" and Entity(entityOrId) or entityOrId
-    return Registry:hasEntity(entity) and entity or nil
-end
-
 ---Whether the ship is virtual (`DormantShipSystem`): out of the physics scene, moved by its own mover.
 ---It docks at once on arrival and leaves its port at once, with no glide.
 ---@param ship Entity
 ---@return boolean
 local function virtual(ship)
-    return ship:get(require("Modules.Presence.Components").Dormant) ~= nil
+    return require("Modules.Presence").DormantShips:isDormant(ship)
 end
 
 ---@param entity Entity
@@ -82,7 +73,7 @@ end
 ---@param index integer
 ---@return boolean
 local function isHeld(port, stationId, index)
-    local occupant = alive(port.occupant)
+    local occupant = Registry:alive(port.occupant)
     local docking = occupant and occupant:get(Docking.Docking)
     if docking and docking:getStation() == stationId and docking:getPort() == index then return true end
     port.occupant = nil
@@ -108,14 +99,14 @@ end
 function DockingSystem:evictFor(ship, station, ports)
     if not self.yieldRule then return end
     for _, port in ipairs(ports:getPorts()) do
-        local holder = port.occupant and alive(port.occupant)
+        local holder = port.occupant and Registry:alive(port.occupant)
         local docking = holder and holder:get(Docking.Docking)
         if docking and docking:getPhase() == Enums.DockingPhase.Leaving and docking.evictedFor == ship.id then
             return
         end
     end
     for _, port in ipairs(ports:getPorts()) do
-        local holder = port.occupant and port.occupant ~= ship.id and alive(port.occupant)
+        local holder = port.occupant and port.occupant ~= ship.id and Registry:alive(port.occupant)
         local docking = holder and holder:get(Docking.Docking)
         if docking and docking:getPhase() == Enums.DockingPhase.Docked and self.yieldRule(holder) then
             Log.Debug("[Docking] %s leaves its port at %s for %s", tostring(holder), tostring(station), tostring(ship))
@@ -147,7 +138,7 @@ function DockingSystem:bumpApproaching(station, ports)
     local at = bodyOf(station):getPos()
     local index, holder, farthest = nil, nil, -1
     for i, port in ipairs(ports:getPorts()) do
-        local ship = port.occupant and alive(port.occupant)
+        local ship = port.occupant and Registry:alive(port.occupant)
         local docking = ship and ship:get(Docking.Docking)
         if docking and docking:getPhase() == Enums.DockingPhase.Approaching then
             -- A virtual ship has no body in the scene: it is far off.
@@ -203,7 +194,7 @@ function DockingSystem:undock(ship)
     if not docking then return false end
     local phase = docking:getPhase()
     if phase == Enums.DockingPhase.Docked or phase == Enums.DockingPhase.Entering then
-        local station = alive(docking:getStation())
+        local station = Registry:alive(docking:getStation())
         if not station or virtual(ship) then
             self:release(ship, docking)
             return true
@@ -241,12 +232,12 @@ function DockingSystem:release(ship, docking)
     self:dropOrder(docking)
     local phase = docking:getPhase()
     if phase == Enums.DockingPhase.Docked or phase == Enums.DockingPhase.Leaving then
-        WorldEvents:report("Undocked", { ship = ship, station = alive(docking:getStation()) })
+        WorldEvents:report("Undocked", { ship = ship, station = Registry:alive(docking:getStation()) })
     end
     if phase == Enums.DockingPhase.Entering or phase == Enums.DockingPhase.Docked or phase == Enums.DockingPhase.Leaving then
         self:freeBody(ship)
     end
-    local station = alive(docking:getStation())
+    local station = Registry:alive(docking:getStation())
     local ports = station and station:get(Docking.DockingPorts)
     local port = ports and ports:getPort(docking:getPort())
     if port and port.occupant == ship.id then port.occupant = nil end
@@ -266,15 +257,7 @@ end
 function DockingSystem:dropOrder(docking)
     local order = docking.order
     docking.order = nil
-    if not order or not Registry:hasEntity(order) then return end
-    if order:get(Nav.Components.OrderStatus):hasEnded() then
-        Nav.release(order)
-    else
-        -- The navigation system ends it at its next update; it is released then.
-        Nav.cancel(order)
-        self.cancelled = self.cancelled or {}
-        self.cancelled[#self.cancelled + 1] = order
-    end
+    Nav.cancelAndRelease(order)
 end
 
 ---@param ship Entity
@@ -464,24 +447,12 @@ end
 ---@param dt number Seconds
 function DockingSystem:update(dt)
     self.profiler:start()
-    self:releaseCancelled()
     local dockings = {}
     for ship, docking in Registry:view(Docking.Docking) do dockings[#dockings + 1] = { ship, docking } end
     for _, entry in ipairs(dockings) do
         self:updateDocking(entry[1], entry[2], dt)
     end
     self.profiler:stop()
-end
-
-function DockingSystem:releaseCancelled()
-    if not self.cancelled then return end
-    local waiting = {}
-    for _, order in ipairs(self.cancelled) do
-        if Registry:hasEntity(order) then
-            if order:get(Nav.Components.OrderStatus):hasEnded() then Nav.release(order) else waiting[#waiting + 1] = order end
-        end
-    end
-    self.cancelled = #waiting > 0 and waiting or nil
 end
 
 ---@param t number 0 to 1
@@ -497,7 +468,7 @@ end
 function DockingSystem:updateDocking(ship, docking, dt)
     local phase = docking:getPhase()
     if phase == Enums.DockingPhase.Failed then return end
-    local station = alive(docking:getStation())
+    local station = Registry:alive(docking:getStation())
     if not station or not bodyOf(station) then
         -- The station is gone: whatever the phase, the ship flies on its own.
         self:dropOrder(docking)

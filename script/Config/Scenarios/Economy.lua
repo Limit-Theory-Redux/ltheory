@@ -4,6 +4,7 @@
 -- is doing. Design: doc/script/economy.md
 
 local Rulesets          = require("Config.Gen.Rulesets")
+local ScaleConfig       = require("Config.Gen.UniverseScaleConfig")
 local PhysicsComponents = require("Modules.Physics.Components")
 local SpawnerSystem     = require("Modules.Spawning.Systems.SpawnerSystem")
 local Helpers           = require("Config.Scenarios.Helpers")
@@ -19,11 +20,15 @@ local STATIONS = {
     { kind = "Foundry", name = "Foundry", angleDeg = 230, radii = 2.8 },
 }
 local HEIGHT_RADII = 1.2
--- The ore field, by the refinery; its sizes are in game units (a unit is 10 km).
+local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+-- The ore field, by the refinery.
 local ORE_AT = { angleDeg = 190, radii = 3.4 }
-local ORE = { halfExtent = 1.0, count = 8, minRadius = 0.03, maxRadius = 0.06, gap = 0.1, quantity = 400, regrowPerSecond = 0.5 }
--- The player starts this far from the colony, in game units.
-local SPAWN_OFFSET = 3
+local ORE = {
+    halfExtent = metres(10000), count = 8, minRadius = metres(300), maxRadius = metres(600), gap = metres(1000),
+    quantity = 400, regrowPerSecond = 0.5,
+}
+-- The player starts this far from the colony.
+local SPAWN_OFFSET = metres(30000)
 
 ---A point by the first planet, at an angle in its equatorial plane and a distance from its centre
 ---in planet radii, `HEIGHT_RADII` over that plane.

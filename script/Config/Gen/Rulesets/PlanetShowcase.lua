@@ -1,4 +1,5 @@
 local Items = require("Shared.Registries.Items")
+local SunBody = require("Config.Gen.Rulesets.Shared.SunBody")
 
 --- PlanetShowcase: one planet to look at, different per seed (the Planet
 --- Showcase scenario; was the PlanetTest state). One star, one planet of a
@@ -18,14 +19,14 @@ local Ruleset = {
     },
     stars = {
         count = { type = Enums.Gen.Rule.Fixed, value = 1 },
+        -- The Sun, its values fixed (`Shared/SunBody`).
+        bodies = { [Enums.Gen.StarTypes.G] = SunBody },
         aspects = {
             position = {
                 type = Enums.Gen.Rule.Fixed,
                 default = Position(0, 0, 0)
             },
-            type = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.StarTypes.MainSequence },
-            mass = { type = Enums.Gen.Rule.Fixed, value = 1.0 },
-            luminosity = { type = Enums.Gen.Rule.Fixed, value = 1.0 }
+            type = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.StarTypes.G },
         }
     },
     planets = {
@@ -35,13 +36,20 @@ local Ruleset = {
             size = { type = Enums.Gen.Rule.Range, min = 0.6, max = 2.5 },  -- Earth radii
             type = {
                 type = Enums.Gen.Rule.Weighted,
+                -- Every type alike (their own bodies decide size, air and look).
                 values = {
-                    { value = Enums.Gen.PlanetTypes.Rocky,  weight = 0.5 },
-                    { value = Enums.Gen.PlanetTypes.Icy,    weight = 0.25 },
-                    { value = Enums.Gen.PlanetTypes.Desert, weight = 0.25 },
+                    { value = Enums.Gen.PlanetTypes.Rocky,    weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Terran,   weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Ocean,    weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Desert,   weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Barren,   weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Lava,     weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Toxic,    weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.Icy,      weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.IceGiant, weight = 1 },
+                    { value = Enums.Gen.PlanetTypes.GasGiant, weight = 1 },
                 }
             },
-            atmosphere = { type = Enums.Gen.Rule.Fixed, value = true },
             asteroidRing = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.AsteroidRingTypes.Rocky },
             temperature = { type = Enums.Gen.Rule.Fixed, value = 288 },    -- 15C, Earth-like
             gravity = { type = Enums.Gen.Rule.Fixed, value = 9.81 },
@@ -57,8 +65,17 @@ local Ruleset = {
     moons = {
         count = { type = Enums.Gen.Rule.Range, min = 1, max = 3 },
         aspects = {
-            size = { type = Enums.Gen.Rule.Fixed, value = 0.27 },          -- (the generator sizes moons by planet type)
-            type = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.MoonTypes.Rocky },
+            -- Every moon type alike (each type's body rules size it, `Shared/MoonBodies`).
+            type = {
+                type = Enums.Gen.Rule.Weighted,
+                values = {
+                    { value = Enums.Gen.MoonTypes.Rocky, weight = 1 },
+                    { value = Enums.Gen.MoonTypes.Icy, weight = 1 },
+                    { value = Enums.Gen.MoonTypes.Volcanic, weight = 1 },
+                    { value = Enums.Gen.MoonTypes.Hazy, weight = 1 },
+                    { value = Enums.Gen.MoonTypes.Captured, weight = 1 },
+                },
+            },
             orbitalRadius = { type = Enums.Gen.Rule.Range, min = 2.5e5, max = 9e5 },  -- km
             inclination = { type = Enums.Gen.Rule.Range, min = 0, max = 10 },
             longitudeOfAscendingNode = { type = Enums.Gen.Rule.Range, min = 0, max = 360 },

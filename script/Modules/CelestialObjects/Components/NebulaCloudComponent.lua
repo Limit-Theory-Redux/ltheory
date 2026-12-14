@@ -44,4 +44,18 @@ function NebulaCloudComponent:getDensity() return self.density end
 ---@return number world units
 function NebulaCloudComponent:getBoundingRadius() return self.boundingRadius end
 
+---A blob's soft profile at a point (its offset from the blob's centre, `dx`, `dy`, `dz`), in the
+---blob's radii `radii`: full at its centre, 0 at its shell and beyond.
+---@param dx number
+---@param dy number
+---@param dz number
+---@param radii Vec3f
+---@return number
+function NebulaCloudComponent.blobProfile(dx, dy, dz, radii)
+    dx, dy, dz = dx / radii.x, dy / radii.y, dz / radii.z
+    local q = dx * dx + dy * dy + dz * dz
+    if q >= 1 then return 0 end
+    return (1 - q) * (1 - q)
+end
+
 return NebulaCloudComponent

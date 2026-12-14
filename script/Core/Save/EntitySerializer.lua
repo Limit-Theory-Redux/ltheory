@@ -32,11 +32,13 @@ EntitySerializer.PREFIX = PREFIX
 
 local ArchetypeComponent = CoreComponents.Archetype
 
----Assigns every saved entity its index and every keyed one its key.
+---Assigns every saved entity its index and every keyed one its key. With `part` (`save`), only its
+---entities are saved, and only its names are keys.
 ---@param ctx SaveContext
 ---@param registry Registry
+---@param part EntitySerializerPart|nil
 ---@return EntityId[] saved The saved entities' ids, by index
-local function index(ctx, registry)
+local function index(ctx, registry, part)
     local excluded = {}
     for cls, t in pairs(SaveSchema.transients) do
         local store = t.entity and registry.components[cls]
@@ -44,14 +46,20 @@ local function index(ctx, registry)
             for _, cmp in ipairs(store.dense) do excluded[cmp:getEntityId()] = true end
         end
     end
-    for key, id in pairs(SaveKeys.byKey) do
-        if registry.entities[id] then ctx.keyOf[id] = key end
+    if part then
+        for id, key in pairs(part.names or {}) do
+            if registry.entities[id] then ctx.keyOf[id] = key end
+        end
+    else
+        for key, id in pairs(SaveKeys.byKey) do
+            if registry.entities[id] then ctx.keyOf[id] = key end
+        end
     end
     -- Only what the world made since it began (`SaveKeys.reset`): anything older belongs to no game
     -- (the menu's scene, a camera) or to one that ended.
-    local since = SaveKeys.watermark
+    local since = part and -math.huge or SaveKeys.watermark
     local saved = {}
-    for id, classes in pairs(registry.entities) do
+    for id, classes in pairs(part and {} or registry.entities) do
         if id > since and not excluded[id] and not ctx.keyOf[id] then
             for cls in pairs(classes) do
                 local schema = SaveSchema.byClass[cls]
@@ -62,17 +70,40 @@ local function index(ctx, registry)
             end
         end
     end
+    if part then
+        for id in pairs(part.only) do
+            local classes = registry.entities[id]
+            if classes and not excluded[id] and not ctx.keyOf[id] then
+                for cls in pairs(classes) do
+                    local schema = SaveSchema.byClass[cls]
+                    if (schema and not schema.incidental) or cls == ArchetypeComponent then
+                        saved[#saved + 1] = id
+                        break
+                    end
+                end
+            end
+        end
+    end
     table.sort(saved)
     for i, id in ipairs(saved) do ctx.indexOf[id] = i end
     return saved
 end
 
----The sections of the ECS part of a save.
+---A part of a world to save on its own (`save`): its entities, and the names that stand for the
+---entities outside it that it may refer to (the player, kept through whatever the part is saved for).
+---A reference to any other entity outside it is not kept. Loaded with `load`, after the names are put
+---in the context's `byKey`.
+---@class EntitySerializerPart
+---@field only table<EntityId, boolean>
+---@field names table<EntityId, string>|nil
+
+---The sections of the ECS part of a save; with `part`, of that part of the world alone.
 ---@param ctx SaveContext
 ---@param registry Registry
+---@param part EntitySerializerPart|nil
 ---@return { id: string, version: integer, data: table }[]
-function EntitySerializer.save(ctx, registry)
-    local saved = index(ctx, registry)
+function EntitySerializer.save(ctx, registry, part)
+    local saved = index(ctx, registry, part)
 
     local archetypes, recipes, versions = {}, {}, {}
     local store = registry.components[ArchetypeComponent]
@@ -90,7 +121,7 @@ function EntitySerializer.save(ctx, registry)
         end
     end
     local names, destroyed = {}, {}
-    for key, id in pairs(SaveKeys.byKey) do
+    for key, id in pairs(part and {} or SaveKeys.byKey) do
         if registry.entities[id] then names[key] = SaveKeys.names[key] else destroyed[#destroyed + 1] = key end
     end
     table.sort(destroyed)
@@ -111,7 +142,8 @@ function EntitySerializer.save(ctx, registry)
         local rows = {}
         for _, cmp in ipairs(registry.components[schema.class].dense) do
             local id = cmp:getEntityId()
-            if ctx.indexOf[id] or ctx.keyOf[id] then rows[#rows + 1] = cmp end
+            -- A part's names stand for entities outside it: their components are not the part's.
+            if ctx.indexOf[id] or (ctx.keyOf[id] and not part) then rows[#rows + 1] = cmp end
         end
         if #rows > 0 then
             -- By reference: saved entities by index, then keyed ones by key. Not by entity id: a

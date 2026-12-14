@@ -23,6 +23,7 @@
    - [System maps](script/system-map.md)
    - [Docked station screens](script/docked-screens.md)
    - [Asteroids](script/asteroids.md)
+   - [Many ships, always smooth](script/scale.md)
    - [HmGui](../script/UI/HmGui/README.md)
    - [Sensors](script/sensors.md)
    - [HUD feeds](script/hud-feeds.md)

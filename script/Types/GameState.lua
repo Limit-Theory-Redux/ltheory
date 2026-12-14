@@ -14,6 +14,9 @@ GameState.input = {
     steeringSensitivity = Config.game.playerFlight.steeringSensitivity, -- 0-1, 0.5 = 1x
     steeringCurve       = Config.game.playerFlight.steeringCurve,       -- 0 linear .. 1 cube
     rollSensitivity     = Config.game.playerFlight.rollSensitivity,     -- 0-1, 0.5 = 1x
+    -- The Aim Assist settings (Modules/Player/Managers/PlayerAim.lua)
+    aimAssist           = Config.game.playerAim.assist,  -- 0 off .. 1 full
+    aimAssistCone       = Config.game.playerAim.coneDeg, -- degrees
 }
 
 GameState.debug = {

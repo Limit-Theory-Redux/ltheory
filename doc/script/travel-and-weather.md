@@ -27,8 +27,7 @@ marked `virtual`, so the same listeners serve every ship.
 Every ship, the player's too (`Config.render.travelFx`):
 
 - **spool-up**: its engines glow faintly behind it as the charge fills (its gas gathers round it
-  meanwhile, below); a glow round the ship with a ring tightening on it and energy running in
-  along spokes is there too, but off (`charge.glow` 0);
+  meanwhile, below);
 - **jump out**: the faint wake it shoots away along, left hanging;
 - **under way**: nothing of its own; its glowing gas (below) is the look;
 - **arrival**: a faint streak collapsing in behind it.
@@ -90,15 +89,12 @@ The cost stays down without changing the picture:
 - the hull fields share one 3D texture (`Shared/Helpers/HullFieldAtlas.lua`, 8 slots), whose one
   read gives a field's distance and normal; it is sent to the GPU again only when a slot changes.
 
-On an M1 Air at 2560x1440 a ship filling much of the view costs about 5 ms a frame on `high` and
-3.5 ms on `low`; a fleet of a dozen ships in view costs no measurable time over none, as each is
-small on screen. Each hull has a distance field (`Shared/Helpers/HullField.lua`): a coarse grid
+Each hull has a distance field (`Shared/Helpers/HullField.lua`): a coarse grid
 round its mesh, baked from the mesh itself, so any hull the generators build works. The engine bakes
 it (`render/hull_field.rs`, under a millisecond to about one for a ship's hull) when the ship
 generator makes the hull, once for a design, whose ships all share it; a hull whose mesh changed is
 baked again the next time its gas is drawn. The field keeps the gas out of the hull, bends the flow of its wisps along the surface, and
-sets them swirling where the flow leaves the hull's edges and behind its stern. `volume.style` 2
-draws a bow shock instead (a streaked shell opening back from a point ahead of the nose).
+sets them swirling where the flow leaves the hull's edges and behind its stern.
 
 Beneath the gas the hull's own meshes are drawn again a little outside themselves
 (`vertex/travel_sheath.glsl`, `fragment/effect/travel_sheath.glsl`) with fine lanes of coloured
@@ -123,10 +119,8 @@ upsample), the trails in it sharing one space so trails crossing mix: each its s
 `nearSteps`, the structure of space in it from the noise texture anchored to the world; they hand
 over to the ribbons below toward `near`. The trails and the ships' gas are put over the picture in
 one pass (`fragment/light/drive_gas_apply.glsl`): the trails, soft, with a tent of four filtered
-reads, the ships' gas with the depth-aware upsample. On an M1 Air, riding with a fleet of seven down
-their trails (the worst case), two trail volumes cost about 1.5 ms a frame of GPU time (measured by
-turning them on and off every 4 s in one run, `LTHEORY_TRACE_TOGGLE`), four about 3 ms; `high` has
-two, `medium` one, `low` none.
+reads, the ships' gas with the depth-aware upsample. `high` has two trail volumes, `medium` one,
+`low` none.
 
 `TravelSheathSystem` draws the other paths near the eye (`sheath.paths`) at the end of the alpha pass
 (after see-through meshes such as a planet's rings, which would otherwise paint over them), added to
@@ -159,15 +153,12 @@ arrival is far from everyone and pushes nothing.
 ### Seen from the cockpit and close behind: `SpeedFeelSystem`
 
 Under the drive space bends round the way the ship flies, the stars still showing
-(`filter/traveldrive.glsl`, `Config.render.speedFeel`): from the cockpit
-(`firstPerson.warpStyle`) the sheath is seen from inside, coloured motes streaming out along the
-edges of the view (the middle clear) through gently rippling glass, faint ribbons of colour sliding
-past at the sides; behind the ship (`travelDrive.warpStyle`) the stars waver through refractive
-waves flowing outward along a tube, gently (`thirdPerson.warp` of the warp's strength), and only a
-hint of the radial blur is left (`thirdPerson.travelBlur`), so the ship and its gas stay sharp and
-the view never becomes a tunnel. Other looks are there to compare (lens tunnel, vortex, squeeze;
-ribbons, motes, colour shift alone), and `LTHEORY_WARP_STYLE` / `LTHEORY_WARP_FP_STYLE` pick one for a
-run. The space dust rushing past the eye takes the drive's colours as it takes over
+(`filter/traveldrive.glsl`, `Config.render.speedFeel`): from the cockpit the sheath is seen from
+inside, coloured motes streaming out along the edges of the view (the middle clear) through gently
+rippling glass, faint ribbons of colour sliding past at the sides; behind the ship the stars waver
+through refractive waves flowing outward along a tube, gently (`thirdPerson.warp` of the warp's
+strength), and only a hint of the radial blur is left (`thirdPerson.travelBlur`), so the ship and
+its gas stay sharp and the view never becomes a tunnel. The space dust rushing past the eye takes the drive's colours as it takes over
 (`dust.travel`), and is left out under the drive (`travel.left`, `firstPerson.dust`): the looks
 above stand for it. The picture also shimmers round the ship while the drive spools up
 (`travelBend`), and blinks as the drive drops out.
@@ -202,8 +193,7 @@ premium pays them for the risk.
 ## Testing
 
 - `Testbeds/JumpDrive` (`LTHEORY_JUMP_SHOT=depart|arrive|leave|approach|cruise|fleet|player|storm`;
-  see its header for the camera, view, hull, isolation, frame timing and drive trace switches
-  (`LTHEORY_TRACE_LIFE`, `LTHEORY_TRACE_GAIN`, to watch a trail's whole life)): the moments and the
+  see its header for the camera, view and hull switches): the moments and the
   storms on real drives in the default scenario, for screenshots. The `arrive` shot logs how far
   the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
   arriving ship's radii, and the fastest they moved.

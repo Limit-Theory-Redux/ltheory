@@ -14,6 +14,10 @@
 --              sides, top, bottom) in turn: the bubble must wrap the hull and the flashes land
 --              where the hits are. Over each hull its collider's box (red) and its render
 --              mesh's bounds (green) are drawn, and the log compares them once
+--     turrets  every turret look (`TurretLooks`) in every hull style's form, a row a form (industrial,
+--              crystalline, ancient, grown, top to bottom), a column a look, floating ahead of a
+--              still frigate's nose (on its hull, unarmed, for their scale); LTHEORY_ARSENAL_FOCUS
+--              picks a turret, row by row (the frigate is last)
 --     drones   two carriers of different styles launching their drones at fighters (the carriers'
 --              faction types LTHEORY_ARSENAL_CARRIERS, default Empire,TradingGuild; the fighters
 --              marauders', or a trading guild's when a carrier is the marauders')
@@ -43,6 +47,8 @@ local ConstructComponents   = require("Modules.Constructs.Components")
 local CoreComponents        = require("Modules.Core.Components")
 local Drones                = require("Modules.Drones")
 local ArmamentRecipes       = require("Shared.Definitions.ArmamentRecipeDefs")
+local TurretLooks           = require("Shared.Generation.Hulls.TurretLooks")
+local TurretLoadoutGenerator = require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator")
 
 ---@class ArsenalTestbed: BattleTestbed
 local ArsenalTestbed = Subclass("ArsenalTestbed", BattleTestbed)
@@ -120,6 +126,7 @@ function ArsenalTestbed:onInit()
     if SHOW == "plumes" then self:showPlumes()
     elseif SHOW == "shields" then self:showShields()
     elseif SHOW == "drones" then self:showDrones()
+    elseif SHOW == "turrets" then self:showTurrets()
     else self:showWeapons() end
     self:createCamera()
     self.camera.yaw, self.camera.pitch = YAW, PITCH
@@ -176,6 +183,44 @@ function ArsenalTestbed:showWeapons()
         end
         self.targets[#self.targets + 1] = target
     end
+end
+
+-- The turret show's rows: a hull style of each form, top to bottom.
+local TURRET_STYLES = { "Industrial", "Crystalline", "Ancient", "Alien" }
+
+function ArsenalTestbed:showTurrets()
+    local leader = self:enemies(Enums.FactionType.TradingGuild)
+    local ship = self:spawnStill(leader, "Frigate", Position(0, 0, 0))
+    if ship:get(Drones.Components.DroneBay) then ship:remove(Drones.Components.DroneBay) end
+    -- The camera's choices: each turret, row by row, then the ship.
+    self.shown, self.targets = {}, {}
+    -- A weapon of each look.
+    local weaponOf = {}
+    for _, type in pairs(Enums.Weapon.Type) do
+        local look = TurretLooks:lookOf({ id = type })
+        if not weaponOf[look] or type < weaponOf[look] then weaponOf[look] = type end
+    end
+    local looks = TurretLooks:looks()
+    -- In the hull's own space (its radius about 1): a grid ahead of its nose, the turrets as large as its
+    -- own heavy mounts may be.
+    local spacing = 0.32
+    for row, style in ipairs(TURRET_STYLES) do
+        local mounts = {}
+        for column, look in ipairs(looks) do
+            mounts[#mounts + 1] = {
+                mountId = string.format("show_%s_%s", style, look),
+                weaponId = weaponOf[look],
+                localPosition = Position((column - (#looks + 1) / 2) * spacing, (2.5 - row) * spacing, -1.6),
+                surfaceNormal = Vec3f(0, 1, 0),
+                localRotation = Quat.Identity(),
+                mountSizeClass = Enums.Weapon.MountSizeClass.XL,
+            }
+        end
+        for _, turret in ipairs(TurretLoadoutGenerator:create(ship, mounts, { style = style })) do
+            self.shown[#self.shown + 1] = turret.entity
+        end
+    end
+    self.shown[#self.shown + 1] = ship
 end
 
 -- The shield show: these kinds of each of these faction types' styles.

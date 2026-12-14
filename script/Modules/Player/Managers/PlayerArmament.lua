@@ -3,9 +3,10 @@ local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
 
 ---The player's ship's weapons: a fighter's armament for its hull and style (`ArmamentRecipeDefs`),
 ---built onto the hull (`ArmedShipBuilder`), and a battery in the game's weapon system with its AI
----off, whose trigger the player holds (`setTrigger`): the turrets then engage the best contact in
----range. A star system's teardown destroys every battery and leaves the turrets on the hull; `rearm`
----gives the same armament a battery in the next system.
+---off, aimed by hand (`PlayerAim`, `WeaponBattery:setManualAim`), whose trigger the player holds
+---(`setTrigger`): the turrets fire where the aim points, at a target or at nothing. A star system's
+---teardown destroys every battery and leaves the turrets on the hull; `rearm` gives the same
+---armament a battery in the next system.
 ---@class PlayerArmament
 ---@overload fun(self: PlayerArmament): PlayerArmament class internal
 ---@overload fun(): PlayerArmament class external

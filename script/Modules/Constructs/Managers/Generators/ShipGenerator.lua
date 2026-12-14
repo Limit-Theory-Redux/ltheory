@@ -98,6 +98,20 @@ local function hullOf(seed, shipType, config)
     return mesh, result
 end
 
+---A design's hull as a ship of it is built, without the ship (made once while something uses it): its
+---mesh and its material. What a wreck breaks into is cut from it (`DebrisFieldSystem:breakUp`).
+---@param seed integer
+---@param shipType ShipType
+---@param config table `hull`, `generation` (and `material`) as `create` takes them
+---@return Mesh mesh, Material material
+function ShipGenerator:hull(seed, shipType, config)
+    local mesh = hullOf(seed, shipType, config)
+    local material = config.material
+        or HullMaterials.of(seed, config.generation)
+        or (Materials.Metal and Materials.Metal:instance())
+    return mesh, material
+end
+
 local function applyGeneratedShipData(entity, shipType, config, generated, mesh)
     local shipData = entity:get(ShipComponents.ShipData)
     if not shipData then
@@ -157,6 +171,12 @@ local function build(seed, shipType, config, stats)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
+            -- A new design's decomposition is built on a thread of its own while the frames go on;
+            -- a design built before has it already.
+            if FrameScheduler:inTask() then
+                local job = mesh:collisionJob()
+                while not job:poll() do FrameScheduler:nextFrame() end
+            end
             FrameScheduler:checkpoint()
             local rb = RigidBody.CreateConvexDecompositionFromMesh(mesh)
             if config.isKinematic then rb:setKinematic(true) end

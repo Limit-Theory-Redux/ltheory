@@ -176,15 +176,21 @@ end
 --- its drive for the estimates of its legs but isn't flown by it).
 ---@param dt number Delta time
 function TravelDriveSystem:update(dt)
+    local none = Enums.TravelDriveRequest.None
     for shipEntity, drive in Registry:iterEntities(ConstructComponents.TravelDrive) do
-        local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
-        local rb = rbCmp and rbCmp:getRigidBody()
-        if rb and shipEntity:get(ConstructComponents.ControlInput) then
-            local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
-            local moment = updateDrive(dt, drive, shipEntity:get(ConstructComponents.ControlInput), rb, profile,
-                shipEntity:get(PhysicsComponents.GravityWell))
-            if moment then
-                JumpEvents:report(moment, shipEntity, rb:getPos(), rb:getRot():getForward())
+        local input = shipEntity:get(ConstructComponents.ControlInput)
+        -- An idle drive at rest with nothing asked of it has nothing to do (most ships, most of the time).
+        local resting = drive:getState() == "idle" and drive:getCurrentMult() <= 1.0
+            and (not input or input:getDriveRequest() == none)
+        if input and not resting then
+            local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
+            local rb = rbCmp and rbCmp:getRigidBody()
+            if rb then
+                local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
+                local moment = updateDrive(dt, drive, input, rb, profile, shipEntity:get(PhysicsComponents.GravityWell))
+                if moment then
+                    JumpEvents:report(moment, shipEntity, rb:getPos(), rb:getRot():getForward())
+                end
             end
         end
     end

@@ -221,6 +221,7 @@ function GalaxyGenerator.generate(ruleset, seed)
         GalaxyGenerator.describe(context, graph, s)
         s.ruleset = ruleValue(rng, systemRules.ruleset, context, "galaxy.systems.ruleset", "StandardSolarSystem")
         s.seed = rng:get31()
+        GalaxyGenerator.primaryStar(graph, s)
     end
     graph.start = pickStart(graph)
     nameAll(graph, RNG.Create(seeds.names))
@@ -230,6 +231,21 @@ function GalaxyGenerator.generate(ruleset, seed)
     return graph
 end
 
+
+---A system's age and its first star's type and temperature (`StarLook.primary`: by its ruleset, from
+---its seed, as the system is then built), kept as `s.star`: what the map shows of it before it is built.
+---@param graph GalaxyGraph
+---@param s GalaxySystem
+---@return { age: number, type: string, temperature: number }|nil
+function GalaxyGenerator.primaryStar(graph, s)
+    if s.star then return s.star end
+    local ruleset = require("Config.Gen.Rulesets")[s.ruleset]
+    if not ruleset then return nil end
+    local context = GenerationContext()
+    GalaxyGenerator.describe(context, graph, s)
+    s.star = require("Modules.CelestialObjects.StarLook").primary(ruleset, s.seed, context)
+    return s.star
+end
 
 ---Puts what is known of a system into the context, for rules that depend on it.
 ---@param context GenerationContext

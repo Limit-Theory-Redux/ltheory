@@ -1,7 +1,9 @@
 # HUD elements
 
 The in-flight HUD is made of **elements**: the speed tape, your ship's panel,
-the travel drive and autopilot line, the zone line, the camera label, and the
+the travel drive and autopilot line, the zone line, the camera label, the
+aiming reticle (the flight's cursor, the gun pip, the target's brackets and its
+leads; `Hud/Aim/AimReticle.lua`), and the
 sensor's parts (the radar, the target panel, the contacts in your view, the
 target's brackets, the edge glow and the edge markers). Each element:
 - draws from the [HUD feeds](hud-feeds.md) alone,

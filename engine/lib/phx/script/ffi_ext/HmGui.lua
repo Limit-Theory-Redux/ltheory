@@ -14,6 +14,10 @@ function onDef_HmGui_t(t, mt)
     mt.__index.draw = function(self)
         libphx.HmGui_Draw(self, Renderer)
     end
+    ---Draws `count` layers from layer `first` (0 the page; later ones its dropdown lists and tooltips).
+    mt.__index.drawLayers = function(self, first, count)
+        libphx.HmGui_DrawLayers(self, Renderer, first, count)
+    end
 
     mt.__index.beginWindow = function(self, name)
         Gui:beginStackContainer()

@@ -10,6 +10,8 @@
 local HullMountDiscovery = Class("HullMountDiscovery", function() end)
 
 local MeshIndexData = require("Shared.Helpers.MeshIndexData")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local HullRays = require("Shared.Helpers.HullRays")
 
 local DEFAULT_NORMAL = Vec3f(0, 1, 0)
 local DEFAULT_FACING = Vec3f(0, 0, 1)
@@ -180,68 +182,89 @@ local function onStrictSide(position, center, side)
     return true
 end
 
-local function collectSurfaceCandidates(mesh, desiredNormal, minNormalDot)
+---The mesh's triangles, read once for a discovery: the vertices' places (`vx`, `vy`, `vz`, by vertex
+---index), and of each triangle that isn't degenerate (relative to its own edges: small faces of a
+---unit-sized hull count) its corners (`a`, `b`, `c`), its normal unscaled (`nx`, `ny`, `nz`) and that
+---normal's length (`len`), in the mesh's order.
+---@param mesh Mesh
+---@return table
+local function readGeometry(mesh)
+    local vx, vy, vz = {}, {}, {}
+    for index = 0, mesh:getVertexCount() - 1 do
+        if index % 16384 == 0 then FrameScheduler:checkpoint() end
+        local vertex = mesh:getVertex(index)
+        vx[index], vy[index], vz[index] = vertex.px, vertex.py, vertex.pz
+    end
+    local g = { n = 0, vx = vx, vy = vy, vz = vz, a = {}, b = {}, c = {}, nx = {}, ny = {}, nz = {}, len = {} }
+    local indexCount = mesh:getIndexCount()
+    MeshIndexData.read(mesh, function(indices)
+        for index = 0, indexCount - 3, 3 do
+            if index % 24576 == 0 then FrameScheduler:checkpoint() end
+            local i0, i1, i2 = tonumber(indices[index]), tonumber(indices[index + 1]), tonumber(indices[index + 2])
+            local x0, x1, x2 = vx[i0], vx[i1], vx[i2]
+            if x0 and x1 and x2 then
+                local e1x, e1y, e1z = x1 - x0, vy[i1] - vy[i0], vz[i1] - vz[i0]
+                local e2x, e2y, e2z = x2 - x0, vy[i2] - vy[i0], vz[i2] - vz[i0]
+                local nx = e1y * e2z - e1z * e2y
+                local ny = e1z * e2x - e1x * e2z
+                local nz = e1x * e2y - e1y * e2x
+                local normalLength = math.sqrt(nx * nx + ny * ny + nz * nz)
+                local edgeScale = math.sqrt((e1x * e1x + e1y * e1y + e1z * e1z) * (e2x * e2x + e2y * e2y + e2z * e2z))
+                if normalLength > 1e-9 * edgeScale and normalLength > 0 then
+                    local t = g.n + 1
+                    g.n = t
+                    g.a[t], g.b[t], g.c[t] = i0, i1, i2
+                    g.nx[t], g.ny[t], g.nz[t], g.len[t] = nx, ny, nz, normalLength
+                end
+            end
+        end
+    end)
+    return g
+end
+
+---How near triangle `t` of `g` faces `desiredNormal` (of length `desiredLength`): the cosine.
+local function facing(g, t, desiredNormal, desiredLength)
+    return (g.nx[t] * desiredNormal.x + g.ny[t] * desiredNormal.y + g.nz[t] * desiredNormal.z)
+        / (g.len[t] * desiredLength)
+end
+
+local function lengthOf(desiredNormal)
     local desiredLength = math.sqrt(
         desiredNormal.x * desiredNormal.x
             + desiredNormal.y * desiredNormal.y
             + desiredNormal.z * desiredNormal.z)
     assert(desiredLength > 0.000001, "hull mount discovery requires a non-zero surface normal")
+    return desiredLength
+end
 
-    local vertices = {}
-    for index = 0, mesh:getVertexCount() - 1 do
-        local vertex = mesh:getVertex(index)
-        vertices[index] = {
-            x = vertex.px,
-            y = vertex.py,
-            z = vertex.pz,
-        }
-    end
+---Triangle `t` of `g` as a surface candidate: its middle, its unit normal and its corners.
+local function candidateOf(g, t)
+    local vx, vy, vz = g.vx, g.vy, g.vz
+    local a, b, c, len = g.a[t], g.b[t], g.c[t], g.len[t]
+    return {
+        position = Vec3f(
+            (vx[a] + vx[b] + vx[c]) / 3.0,
+            (vy[a] + vy[b] + vy[c]) / 3.0,
+            (vz[a] + vz[b] + vz[c]) / 3.0),
+        surfaceNormal = Vec3f(g.nx[t] / len, g.ny[t] / len, g.nz[t] / len),
+        triangle = {
+            Vec3f(vx[a], vy[a], vz[a]),
+            Vec3f(vx[b], vy[b], vz[b]),
+            Vec3f(vx[c], vy[c], vz[c]),
+        },
+    }
+end
 
+---The triangles of `g` that face within `minNormalDot` of `desiredNormal`, as surface candidates, in
+---the mesh's order.
+local function collectSurfaceCandidates(g, desiredNormal, minNormalDot)
+    local desiredLength = lengthOf(desiredNormal)
     local candidates = {}
-    local indexCount = mesh:getIndexCount()
-    MeshIndexData.read(mesh, function(indices)
-        for index = 0, indexCount - 3, 3 do
-            local p0 = vertices[tonumber(indices[index])]
-            local p1 = vertices[tonumber(indices[index + 1])]
-            local p2 = vertices[tonumber(indices[index + 2])]
-            if p0 and p1 and p2 then
-                local e1x = p1.x - p0.x
-                local e1y = p1.y - p0.y
-                local e1z = p1.z - p0.z
-                local e2x = p2.x - p0.x
-                local e2y = p2.y - p0.y
-                local e2z = p2.z - p0.z
-                local nx = e1y * e2z - e1z * e2y
-                local ny = e1z * e2x - e1x * e2z
-                local nz = e1x * e2y - e1y * e2x
-                local normalLength = math.sqrt(nx * nx + ny * ny + nz * nz)
-                -- Not degenerate (relative to its own edges: small faces of a unit-sized hull count).
-                local edgeScale = math.sqrt((e1x * e1x + e1y * e1y + e1z * e1z) * (e2x * e2x + e2y * e2y + e2z * e2z))
-                if normalLength > 1e-9 * edgeScale and normalLength > 0 then
-                    local dot = (nx * desiredNormal.x + ny * desiredNormal.y + nz * desiredNormal.z)
-                        / (normalLength * desiredLength)
-                    if dot >= minNormalDot then
-                        table.insert(candidates, {
-                            position = Vec3f(
-                                (p0.x + p1.x + p2.x) / 3.0,
-                                (p0.y + p1.y + p2.y) / 3.0,
-                                (p0.z + p1.z + p2.z) / 3.0),
-                            surfaceNormal = Vec3f(
-                                nx / normalLength,
-                                ny / normalLength,
-                                nz / normalLength),
-                            triangle = {
-                                Vec3f(p0.x, p0.y, p0.z),
-                                Vec3f(p1.x, p1.y, p1.z),
-                                Vec3f(p2.x, p2.y, p2.z),
-                            },
-                        })
-                    end
-                end
-            end
+    for t = 1, g.n do
+        if facing(g, t, desiredNormal, desiredLength) >= minNormalDot then
+            candidates[#candidates + 1] = candidateOf(g, t)
         end
-    end)
-
+    end
     return candidates
 end
 
@@ -413,20 +436,33 @@ local function assertStructuralSocketGeometry(
     end
 end
 
-local function findSocketCandidate(socket, candidates, tolerance)
+---The candidate a structural socket stands on: the first triangle of `g` (in the mesh's order) that
+---faces within `minNormalDot` of `desiredNormal` and holds the socket's place: the first of
+---`collectSurfaceCandidates`' that holds it, found without making them. Nil when there is none.
+local function socketCandidateOf(g, socket, desiredNormal, minNormalDot, tolerance)
     if not socket or not socket.localPosition then
         return nil
     end
-    for _, candidate in ipairs(candidates) do
-        if pointOnTriangle(socket.localPosition, candidate.triangle, tolerance) then
-            return {
-                position = copyVec3(socket.localPosition),
-                surfaceNormal = copyVec3(candidate.surfaceNormal),
-                triangle = candidate.triangle,
-                footprintRadius = socket.footprintRadius,
-                forwardClearance = socket.forwardClearance,
-                socketId = socket.socketId,
-            }
+    local desiredLength = lengthOf(desiredNormal)
+    local p = socket.localPosition
+    local vx, vy, vz = g.vx, g.vy, g.vz
+    for t = 1, g.n do
+        -- Off the triangle's plane by more than the tolerance (the cheap test first), it isn't on it.
+        local a = g.a[t]
+        local distance = math.abs((p.x - vx[a]) * g.nx[t] + (p.y - vy[a]) * g.ny[t] + (p.z - vz[a]) * g.nz[t])
+            / g.len[t]
+        if distance <= tolerance and facing(g, t, desiredNormal, desiredLength) >= minNormalDot then
+            local candidate = candidateOf(g, t)
+            if pointOnTriangle(p, candidate.triangle, tolerance) then
+                return {
+                    position = copyVec3(p),
+                    surfaceNormal = candidate.surfaceNormal,
+                    triangle = candidate.triangle,
+                    footprintRadius = socket.footprintRadius,
+                    forwardClearance = socket.forwardClearance,
+                    socketId = socket.socketId,
+                }
+            end
         end
     end
     return nil
@@ -514,17 +550,41 @@ local function discoveryKey(mountSpecs, seed, options)
             tostring(spec.surfaceBand), tostring(spec.mountSizeClass), tostring(spec.mountRole), tostring(spec.pairId) }, ",")
     end
     for _, name in ipairs({ "maxAttempts", "minSpacing", "minNormalDot", "requireStructuralSockets", "enforceZoneSide",
-        "minimumFootprintRadius", "mirrorTolerance", "socketTolerance", "minimumForwardClearance" }) do
+        "minimumFootprintRadius", "mirrorTolerance", "socketTolerance", "minimumForwardClearance", "mirrorX" }) do
         parts[#parts + 1] = tostring(options[name])
     end
     parts[#parts + 1] = signature(options.structuralSockets)
+    parts[#parts + 1] = signature(options.walledIn)
     return table.concat(parts, "|")
+end
+
+---`mounts` without those the hull walls in (`HullRays.walledIn` by `rule`, lifted at least `rule.lift`
+---off their decks), nor their pairs' other halves: a turret there could hit nothing.
+---@param mesh Mesh
+---@param mounts table[]
+---@param rule table {reach, least, over, lift}
+---@return table[]
+local function withoutWalledIn(mesh, mounts, rule)
+    local walledPairs, walled = {}, {}
+    for index, mount in ipairs(mounts) do
+        FrameScheduler:checkpoint()
+        local p, n = mount.localPosition, mount.surfaceNormal
+        if HullRays.walledIn(mesh, p, n, math.max(mount.footprintRadius or 0, rule.lift or 0), rule) then
+            walled[index] = true
+            if mount.pairId then walledPairs[mount.pairId] = true end
+        end
+    end
+    local kept = {}
+    for index, mount in ipairs(mounts) do
+        if not (walled[index] or (mount.pairId and walledPairs[mount.pairId])) then kept[#kept + 1] = mount end
+    end
+    return kept
 end
 
 ---@param mesh Mesh Generated hull mesh in local coordinates
 ---@param seed integer Deterministic discovery seed
 ---@param mountSpecs table[] Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
----@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide}
+---@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide, mirrorX, walledIn}
 ---@return table[] mounts A copy of the discovery for this mesh, seed, specifications and options, made
 ---once (discovery is deterministic in them)
 function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
@@ -558,6 +618,8 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
     local maxAttempts = options.maxAttempts or 256
     local minNormalDot = options.minNormalDot or 0.35
     local center = mesh:getCenter()
+    -- Pairs mirror about the hull's own plane where it gives one (`mirrorX`), else its box's middle.
+    if options.mirrorX then center = Vec3f(options.mirrorX, center.y, center.z) end
     local transverseRadius = transverseRadiusForMesh(mesh)
     local longitudinalRadius = longitudinalRadiusForMesh(mesh)
     local minimumFootprintRadius = options.minimumFootprintRadius or 0.025
@@ -573,6 +635,12 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
     local requireStructuralSockets = options.requireStructuralSockets == true
     local rng = RNG.Create(seed)
     local mounts = {}
+    -- The mesh's triangles, read on first use: a structural socket only looks for the one it stands on.
+    local geometryRead
+    local function geometry()
+        geometryRead = geometryRead or readGeometry(mesh)
+        return geometryRead
+    end
     if requireStructuralSockets then
         validateStructuralSocketRecords(options.structuralSockets)
     end
@@ -587,6 +655,26 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
         return true
     end
 
+    ---A mount's rotation on its deck: its up the deck's normal, exactly, and its forward `facing`
+    ---laid into the deck's plane (`Quat.FromLookUp` keeps the look and tilts the up, which would stand
+    ---a turret leaning off a deck its facing isn't square to). Facing straight off the deck, its
+    ---forward is the axis least along the normal, laid in likewise.
+    local function deckRotation(facing, normal)
+        local n = Vec3f(normal.x, normal.y, normal.z):normalize()
+        local function laid(v)
+            local d = v.x * n.x + v.y * n.y + v.z * n.z
+            return Vec3f(v.x - n.x * d, v.y - n.y * d, v.z - n.z * d)
+        end
+        local forward = laid(facing)
+        if forward:length() < 1e-3 then
+            local ax, ay, az = math.abs(n.x), math.abs(n.y), math.abs(n.z)
+            local axis = (ax <= ay and ax <= az) and Vec3f(1, 0, 0)
+                or (ay <= az and Vec3f(0, 1, 0) or Vec3f(0, 0, 1))
+            forward = laid(axis)
+        end
+        return Quat.FromLookUp(forward:normalize(), n)
+    end
+
     local function createMount(spec, candidate, zoneMatch, sideMatch)
         local facing = spec.facing or DEFAULT_FACING
         return {
@@ -598,7 +686,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
             surfaceNormal = copyVec3(candidate.surfaceNormal),
             facing = copyVec3(facing),
             localRotation = spec.localRotation
-                or Quat.FromLookUp(facing, candidate.surfaceNormal),
+                or deckRotation(facing, candidate.surfaceNormal),
             zone = spec.zone,
             side = spec.side,
             pairId = spec.pairId,
@@ -647,6 +735,8 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
 
     local processed = {}
     for index, spec in ipairs(mountSpecs) do
+        -- A long discovery (a station's) goes on over frames in a task.
+        FrameScheduler:checkpoint()
         if not processed[index] then
             assert(type(spec.mountId) == "string" and #spec.mountId > 0,
                 "hull mount specification " .. tostring(index) .. " requires a mountId")
@@ -665,17 +755,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                     and starboardSpec.side == MountSide.Starboard,
                     "paired hull mounts must contain one port and one starboard side")
 
-                local portCandidates = collectSurfaceCandidates(
-                    mesh,
-                    normalForSpec(portSpec),
-                    minNormalDot)
-                local starboardCandidates = collectSurfaceCandidates(
-                    mesh,
-                    normalForSpec(starboardSpec),
-                    minNormalDot)
-                assert(#portCandidates > 0 and #starboardCandidates > 0,
-                    "paired hull discovery requires candidates on both sides")
-
+                local portCandidates, starboardCandidates
                 local portSocket = findStructuralSocket(
                     options.structuralSockets,
                     portSpec,
@@ -692,6 +772,13 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                     assert(portSocket and starboardSocket,
                         "structural hull mount pair " .. tostring(spec.pairId)
                             .. " requires both port and starboard sockets")
+                end
+                if not (portSocket and starboardSocket) then
+                    portCandidates = collectSurfaceCandidates(geometry(), normalForSpec(portSpec), minNormalDot)
+                    starboardCandidates = collectSurfaceCandidates(geometry(), normalForSpec(starboardSpec),
+                        minNormalDot)
+                    assert(#portCandidates > 0 and #starboardCandidates > 0,
+                        "paired hull discovery requires candidates on both sides")
                 end
                 if portSocket and starboardSocket then
                     assertStructuralSocketContract(
@@ -730,13 +817,17 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                                 <= mirrorTolerance,
                             "strict structural pair sockets must share clearance metadata")
                     end
-                    local structuralPortCandidate = findSocketCandidate(
+                    local structuralPortCandidate = socketCandidateOf(
+                        geometry(),
                         portSocket,
-                        portCandidates,
+                        normalForSpec(portSpec),
+                        minNormalDot,
                         socketTolerance)
-                    local structuralStarboardCandidate = findSocketCandidate(
+                    local structuralStarboardCandidate = socketCandidateOf(
+                        geometry(),
                         starboardSocket,
-                        starboardCandidates,
+                        normalForSpec(starboardSpec),
+                        minNormalDot,
                         socketTolerance)
                     assert(structuralPortCandidate and structuralStarboardCandidate,
                         "structural hull mount sockets are not attached to matching mesh triangles: "
@@ -862,17 +953,16 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                 processed[portIndex] = true
                 processed[starboardIndex] = true
             else
-                local candidates = collectSurfaceCandidates(
-                    mesh,
-                    normalForSpec(spec),
-                    minNormalDot)
-                assert(#candidates > 0,
-                    string.format("hull mesh has no surface candidates for mount %s", spec.mountId))
-
                 local structuralSocket = findStructuralSocket(
                     options.structuralSockets,
                     spec,
                     requireStructuralSockets)
+                local candidates
+                if not structuralSocket then
+                    candidates = collectSurfaceCandidates(geometry(), normalForSpec(spec), minNormalDot)
+                    assert(#candidates > 0,
+                        string.format("hull mesh has no surface candidates for mount %s", spec.mountId))
+                end
                 if requireStructuralSockets then
                     assert(structuralSocket,
                         "strict structural hull mount " .. tostring(spec.mountId)
@@ -893,7 +983,8 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                         minimumFootprintRadius,
                         minimumForwardClearance,
                         requireStructuralSockets)
-                    found = findSocketCandidate(structuralSocket, candidates, socketTolerance)
+                    found = socketCandidateOf(geometry(), structuralSocket, normalForSpec(spec), minNormalDot,
+                        socketTolerance)
                     assert(found,
                         "structural hull mount socket is not attached to a matching mesh triangle: "
                             .. tostring(spec.mountId))
@@ -931,6 +1022,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
         assert(mounts[index], "hull discovery did not produce mount " .. tostring(index))
         orderedMounts[index] = mounts[index]
     end
+    if options.walledIn then return withoutWalledIn(mesh, orderedMounts, options.walledIn) end
     return orderedMounts
 end
 

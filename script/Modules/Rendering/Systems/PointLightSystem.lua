@@ -58,6 +58,39 @@ local UNBOUNDED_REACH = require("Config.Gen.UniverseScaleConfig"):toGameUnits(10
 ---@overload fun(): PointLightSystem
 local PointLightSystem = Class("PointLightSystem", function() end)
 
+---A light at `position` (none without one, or dark): `id` the entity's (or another source's) id, a
+---radius of 0 the bounded reach.
+---@param lights table[]
+---@param id integer
+---@param position Vec3f|Position|nil
+---@param color table|nil Vec3f or r, g, b
+---@param radius number
+---@param intensity number
+---@param sourceIndex integer|nil
+---@param sourceCount integer|nil
+local function appendValues(lights, id, position, color, radius, intensity, sourceIndex, sourceCount)
+    if not position then
+        return
+    end
+    radius = math.max(0, radius)
+    if radius <= 0 then radius = UNBOUNDED_REACH end
+    intensity = math.max(0, intensity)
+    color = copyColor(color)
+    if not color or intensity <= 0 then
+        return
+    end
+
+    table.insert(lights, {
+        entityId = id,
+        sourceIndex = sourceIndex,
+        sourceCount = sourceCount,
+        pos = copyPosition(position),
+        color = color,
+        radius = radius,
+        intensity = intensity,
+    })
+end
+
 ---@param lights table[]
 ---@param entity Entity
 ---@param component PointLightComponent
@@ -66,27 +99,12 @@ local PointLightSystem = Class("PointLightSystem", function() end)
 ---@param sourceIndex integer
 ---@param sourceCount integer
 local function appendLight(lights, entity, component, position, source, sourceIndex, sourceCount)
-    if not position or (source and source.enabled == false) then
+    if source and source.enabled == false then
         return
     end
-
-    local radius = math.max(0, (source and source.radius) or component:getRadius())
-    if radius <= 0 then radius = UNBOUNDED_REACH end
-    local intensity = math.max(0, (source and source.intensity) or component:getIntensity())
-    local color = copyColor((source and source.color) or component:getColor())
-    if not color or intensity <= 0 then
-        return
-    end
-
-    table.insert(lights, {
-        entityId = entity.id,
-        sourceIndex = sourceIndex,
-        sourceCount = sourceCount,
-        pos = copyPosition(position),
-        color = color,
-        radius = radius,
-        intensity = intensity,
-    })
+    appendValues(lights, entity.id, position, (source and source.color) or component:getColor(),
+        (source and source.radius) or component:getRadius(), (source and source.intensity) or component:getIntensity(),
+        sourceIndex, sourceCount)
 end
 
 ---@param dt number
@@ -144,6 +162,10 @@ function PointLightSystem:collect()
                     nil, 1, 1)
             end
         end
+    end
+    -- The lights that are not entities' (shots in flight)
+    for _, source in ipairs(LightManager.lightSources) do
+        source:appendLights(lights, appendValues)
     end
     return lights
 end

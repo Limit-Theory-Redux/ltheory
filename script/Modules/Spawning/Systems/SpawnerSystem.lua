@@ -92,6 +92,11 @@ function SpawnerSystem:registerVars()
     -- A station's hull strength: a frigate's is 10000 and a fighter's 600, so the stray shots of the
     -- fights round it chip at a station but only a siege destroys it.
     self.stationHullHealth = 250000
+    -- A station's shield: its capacity by its size (`base`, and `perKm` more per kilometre of radius),
+    -- recharging `regenShare` of it a second after a few seconds without a hit (`ShieldSystem`).
+    self.stationShield = { base = 15000, perKm = 40000, regenShare = 0.01 }
+    -- Whether a faction's station mounts its style's warship guns on its hardpoints (`ArmamentRecipes.Station`).
+    self.stationTurrets = true
     self.fleetIntervalS = 30
     self.shipCost = 4000
     -- The unfilled work, in credits, that makes a faction buy a ship for it, and the most ships of a
@@ -296,7 +301,10 @@ function SpawnerSystem:clear()
         if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
         self.constructs:destroy(ship.handle)
     end
-    for _, station in ipairs(self.stations) do self.constructs:destroy(station.handle) end
+    for _, station in ipairs(self.stations) do
+        if station.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(station.battery) end
+        self.constructs:destroy(station.handle)
+    end
     for _, rock in ipairs(self.rocks) do
         if Registry:hasEntity(rock) then
             local rbCmp = rock:get(PhysicsComponents.RigidBody)
@@ -390,19 +398,67 @@ function SpawnerSystem:spawnStation(spec)
     end
     local name = spec.name or self:nextName(definition.name)
     EconomySetup.equipStation(handle.root, definition, name)
+    self:shieldStation(handle.root, radius)
+    local battery
     if spec.owner then
         handle.root:add(Economy.Ownership(spec.owner.id))
         FactionManager:enlist(handle.root)
-        -- A faction's station defends itself with drones (`DroneSystem`; near the camera only).
+        -- A faction's station defends itself with drones (`DroneSystem`; near the camera only) and
+        -- the turrets on its hardpoints.
         if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
+        battery = self:armStation(handle, seed, { scale = radius, generation = HullStyles.stationGenerationOf(style, spec.kind) },
+            name, FactionManager:teamOf(spec.owner))
         local entry = self:factionEntryOf(spec.owner)
         if entry then entry.stations[#entry.stations + 1] = handle.root end
     end
-    self.stations[#self.stations + 1] = { entity = handle.root, handle = handle, name = name, kind = spec.kind }
+    self.stations[#self.stations + 1] = { entity = handle.root, handle = handle, name = name, kind = spec.kind,
+        battery = battery }
     -- A save rebuilds it from its seed, kind and owner's style (`Modules/Spawning/Save.lua`).
     SaveArchetypes.mark(handle.root, "spawner.station")
     self:announce(handle.root, name, "station")
     return handle.root
+end
+
+---Gives a station its shield (`stationShield`): larger the larger the station.
+---@param station Entity
+---@param radius number Its radius, in game units
+function SpawnerSystem:shieldStation(station, radius)
+    local shield = self.stationShield
+    local defense = shield and station:get(ConstructComponents.Defense)
+    if not defense then return end
+    local km = radius / ScaleConfig:toGameUnits(1000, "starSystem")
+    local capacity = shield.base + shield.perKm * km
+    defense:setMaxShield(capacity)
+    defense:setShieldRegen(capacity * shield.regenShare)
+end
+
+---Mounts a station's turrets on its hull's hardpoints (`ArmamentRecipes.Station`) when the scene has
+---weapons; its weapons fire for `team`. Nil, and the station unarmed, when its hull has no
+---hardpoints (the old station generator's) or the build fails.
+---@param handle table The station's construct handle
+---@param seed integer
+---@param config table Its hull's: `scale` (its radius) and `generation`
+---@param name string
+---@param team string
+---@return WeaponBattery|nil
+function SpawnerSystem:armStation(handle, seed, config, name, team)
+    local weaponCombat = self.hooks.weaponCombat
+    local sockets = handle.structuralSockets
+    if not (self.stationTurrets and weaponCombat and sockets and #sockets > 0) then return nil end
+    local ok, construction = pcall(function()
+        local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
+        return ArmedShipBuilder:build(ArmamentRecipes.Station(seed, config),
+            { constructManager = self.constructs, shipHandle = handle })
+    end)
+    if not ok then
+        Log.Warn("[Spawner] %s has no turrets: %s", name, tostring(construction))
+        return nil
+    end
+    local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
+    local battery = WeaponBattery(construction, { name = name, aiActive = true, team = team })
+    -- Its contacts are taken from its middle: its turrets, on its hull, reach that much farther.
+    battery.engagementRange = battery.engagementRange + config.scale
+    return weaponCombat:addBattery(battery)
 end
 
 ---A field of rocks that yield an item (iron ore when none is named). Sizes are in game units.
@@ -623,27 +679,66 @@ function SpawnerSystem:onPostSim(data)
     self:upkeepFleets()
 end
 
+-- The ships looked over for a destroyed hull each frame: a share of them, in turn, at least this many.
+local WRECK_SCAN_SHARE, WRECK_SCAN_MIN = 8, 32
+
 ---Takes the ships whose hull was destroyed out of the scene, `wreckS` after it was: their jobs end
 ---(a fight, an economic job, a docking), their weapons and construct are destroyed, and they leave
----the spawner's ships.
+---the spawner's ships. The ships are looked over in turn (a wreck is kept seconds anyway); only the
+---wrecks found are timed every frame.
 ---@param dt number
 function SpawnerSystem:removeWrecks(dt)
-    local kept, removed = {}, false
-    for _, ship in ipairs(self.agents) do
-        local entity = ship.entity
-        local alive = Registry:hasEntity(entity)
-        local health = alive and entity:get(CoreComponents.Health)
-        if alive and health and health:isDestroyed() then
-            ship.wreckFor = (ship.wreckFor or 0) + dt
-            -- Not before its death is over (its last seconds and final blast, `DestructionSystem`).
-            if ship.wreckFor >= self.wreckS and not DestructionSystem:isDying(entity) then
-                self:removeShip(ship)
-                alive = false
+    local agents, wrecks = self.agents, self.wrecks
+    if not wrecks then
+        wrecks = {}
+        self.wrecks = wrecks
+    end
+    local n, gone = #agents, false
+    if n > 0 then
+        local scan = self.wreckScan or 0
+        for _ = 1, math.min(n, math.max(WRECK_SCAN_MIN, math.ceil(n / WRECK_SCAN_SHARE))) do
+            scan = scan % n + 1
+            local ship = agents[scan]
+            local entity = ship.entity
+            if not Registry:hasEntity(entity) then
+                ship.gone, gone = true, true
+            elseif not ship.wreckFor then
+                local health = entity:get(CoreComponents.Health)
+                if health and health:isDestroyed() then
+                    ship.wreckFor = 0
+                    wrecks[#wrecks + 1] = ship
+                end
             end
         end
-        if alive then kept[#kept + 1] = ship else removed = true end
+        self.wreckScan = scan
     end
-    if removed then self.agents = kept end
+    for i = #wrecks, 1, -1 do
+        local ship = wrecks[i]
+        local health = not ship.gone and Registry:hasEntity(ship.entity) and ship.entity:get(CoreComponents.Health)
+        if ship.gone or not Registry:hasEntity(ship.entity) then
+            ship.gone, gone = true, true
+            table.remove(wrecks, i)
+        elseif not (health and health:isDestroyed()) then
+            -- Whole again (repaired): no wreck after all.
+            ship.wreckFor = nil
+            table.remove(wrecks, i)
+        else
+            ship.wreckFor = ship.wreckFor + dt
+            -- Not before its death is over (its last seconds and final blast, `DestructionSystem`).
+            if ship.wreckFor >= self.wreckS and not DestructionSystem:isDying(ship.entity) then
+                self:removeShip(ship)
+                ship.gone, gone = true, true
+                table.remove(wrecks, i)
+            end
+        end
+    end
+    if gone then
+        local kept = {}
+        for _, ship in ipairs(agents) do
+            if not ship.gone then kept[#kept + 1] = ship end
+        end
+        self.agents = kept
+    end
 end
 
 ---Takes the stations whose hull was destroyed (its health at none, or burnt out) out of the economy
@@ -672,8 +767,11 @@ end
 function SpawnerSystem:loseStation(station)
     local entity = station.entity
     Log.Debug("[Spawner] station %s was destroyed", station.name)
-    -- Its death plays out on its hull (it burns out), whatever destroyed it; once only.
+    -- Its death plays out on its hull (it burns out), whatever destroyed it; once only. Its turrets
+    -- fall silent.
     DestructionSystem:begin(entity)
+    if station.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(station.battery) end
+    station.battery = nil
     WorldEvents:report("StationLost", { station = entity, faction = FactionManager:factionOf(entity) })
     local DockingComponents = require("Modules.Docking.Components")
     -- Collected first: releasing a docking removes the component the view walks.
@@ -913,6 +1011,8 @@ end
 
 -- The kind of ship each kind of work calls for.
 local KIND_FOR_WORK = { trade = "Hauler", mining = "Miner", patrol = "Fighter" }
+-- The work whose unfilled value buys ships: fighters come from the defense Fleet project instead.
+local DEMAND_WORK = { "trade", "mining" }
 
 ---Takes a Solo hull from a shipyard that has one built (its asks for hulls on its own market taken
 ---back): the faction's leader pays the shipyard its asking price and the hull is used up, so lost
@@ -1100,7 +1200,7 @@ function SpawnerSystem:keepFleetProject(leader, role, count)
 end
 
 ---Buys ships for the factions the spawner made, where there is work for them: the most valuable
----unfilled work of the job board (trade, mining, security) at a value of at least `fleetDemand`, a
+---unfilled work of the job board (trade, mining) at a value of at least `fleetDemand`, a
 ---ship of the kind it calls for, while the faction has fewer than `maxFleetPerKind` of that kind and
 ---it can pay: a hull from a shipyard at its asking price when the system has one (`buyHull`), else
 ---`shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice
@@ -1119,7 +1219,7 @@ function SpawnerSystem:upkeepFleets()
     local agentSystem, board = EconomySystems.EconomyAgent, EconomySystems.JobBoard
     local claimed = function(key) return agentSystem:claimed(key) end
     local demand = {}
-    for work in pairs(KIND_FOR_WORK) do demand[work] = board:unfilledValue(work, claimed) end
+    for _, work in ipairs(DEMAND_WORK) do demand[work] = board:unfilledValue(work, claimed) end
 
     local yards = self:hasShipyard()
     for _, entry in ipairs(self.factions) do

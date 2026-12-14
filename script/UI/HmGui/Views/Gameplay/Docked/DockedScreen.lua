@@ -7,7 +7,6 @@
 -- picked.
 
 local Registry = require("Core.ECS.Registry")
-local NameComponent = require("Modules.Core.Components.NameComponent")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -28,6 +27,7 @@ local Loadout = require("UI.HmGui.Views.Gameplay.Docked.Loadout")
 local GlobalMarket = require("UI.HmGui.Views.Gameplay.Docked.GlobalMarket")
 local DataIntel = require("UI.HmGui.Views.Gameplay.Docked.DataIntel")
 local CartographicsScreen = require("UI.HmGui.Views.Gameplay.Docked.CartographicAgency")
+local EntityName = require("Shared.Helpers.EntityName")
 
 local C = Style.Color
 local F = Style.Font
@@ -45,9 +45,8 @@ local TOP_H = 44
 -- The padding round the content area, where the screens draw.
 local CONTENT_PAD = 20
 
--- Seconds between reads of the market, and how long a message shows (not counting while the mouse is
--- on it); the news feed keeps the latest messages to read back.
-local REFRESH_S = 0.25
+-- How long a message shows (not counting while the mouse is on it); the news feed keeps the latest
+-- messages to read back.
 local MESSAGE_S = 9.0
 local MESSAGE_FADE_S = 0.6
 local NEWS_KEPT = 50
@@ -82,10 +81,7 @@ local visit = { stationId = nil, creditsAtDock = 0 }
 local ctx = {
     station = nil, stationName = "", rows = {}, width = DESIGN_W - RAIL_W - 2 * CONTENT_PAD,
     notify = function(text) DockedScreen.notify(text) end,
-    refresh = function()
-        visit.refreshLeft = 0
-        Cache.clear()
-    end,
+    refresh = function() Cache.clear() end,
 }
 local ownerName = ""
 ---@type { text: string, left: number, hover: boolean }|nil The message showing, with its seconds left
@@ -99,8 +95,7 @@ local clock, lastTime
 ---@param entity Entity|nil
 ---@return string
 local function nameOf(entity)
-    local name = entity and entity:get(NameComponent)
-    return name and name:getName() or ""
+    return EntityName.of(entity, "")
 end
 
 ---Shows one of the built screens (a rail entry's name, such as "Commodities").
@@ -137,7 +132,6 @@ function DockedScreen.update(station)
     visit.stationId = id
     if not station then return end
     visit.creditsAtDock = PlayerManager:credits()
-    visit.refreshLeft = 0
     Cache.clear()
     message = nil
     ctx.station, ctx.stationName = station, nameOf(station)
@@ -370,7 +364,7 @@ local function drawNews()
     if #news == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(14, 14)
-        Style.text("Nothing yet: orders, contracts and projects report here.", 12, C.Ink3, F.Regular)
+        Style.placeholder("Nothing yet: orders, contracts and projects report here.", nil, 12)
         Gui:endContainer()
     end
     local now = clock and clock:getElapsed() or 0
@@ -404,11 +398,7 @@ function DockedScreen.draw()
 
     local station = ctx.station
     if not station or not Registry:hasEntity(station) then return end
-    visit.refreshLeft = (visit.refreshLeft or 0) - dt
-    if visit.refreshLeft <= 0 then
-        visit.refreshLeft = REFRESH_S
-        ctx.rows = PlayerTrade:rows(station)
-    end
+    ctx.rows = Cache.get("market.rows:" .. station.id, PlayerTrade.rows, PlayerTrade, station)
 
     Gui:beginStackContainer()
     local wanted = wantedScale()

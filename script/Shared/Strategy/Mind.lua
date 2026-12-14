@@ -8,11 +8,12 @@ local CivModel = require("Shared.History.CivModel")
 ---    are the model's holdings there (the live game is the authority on what exists where it runs),
 ---    ships and stations destroyed raise tension and weariness between their factions, trade earns the
 ---    treasuries their tax, and battles, lost stations and the player's deeds go into the chronicle;
---- 2. **step**: the market steps by the tick's years, and the rest of the model a whole year once one
----    is due;
---- 3. **lift**: what a year decided for the live system becomes decisions for the live game (a station
----    or ships to build, a raid, a war or a peace), and the live system's holdings are put back as they
----    were: the model changes a live system only through the live game.
+--- 2. **step**: every process steps by the tick's years (the history steps alike at any size:
+---    doc/script/history.md, "At any step");
+--- 3. **lift**: what the tick decided for the live system becomes decisions for the live game (a
+---    station or ships to build, once the growth carried comes to a whole one; a raid, a war or a
+---    peace), and the live system's holdings are put back as they were: the model changes a live
+---    system only through the live game.
 ---@class StrategyMind
 local Mind = {}
 
@@ -161,27 +162,38 @@ local function capture(model, s)
     return before
 end
 
----Tells what the year decided for the live system, then puts its holdings back.
+---Tells what the tick decided for the live system, then puts its holdings back. A holding's growth is
+---carried from tick to tick (`state.grown`, by faction) until it comes to a whole live station or
+---ship; what it shrinks takes from what is carried, down to nothing.
 ---@param model CivModel
 ---@param s StrategySnapshot
 ---@param before table `capture`'s
 ---@param decisions StrategyDecision[]
-local function lift(model, s, before, decisions)
+---@param state { grown: table<integer, { stations: number, fleet: number }>|nil }
+local function lift(model, s, before, decisions, state)
     local system = model.systems[s.system]
     local year = model.year
+    state.grown = state.grown or {}
     for _, f in ipairs(s.live) do
         local was = before.holdings[f.faction]
         local h = model:holding(system, f.faction)
         local now = h or { stations = 0, fleet = 0 }
-        local stations = math.floor((now.stations - was.stations) / Mind.stationRatio(f) + 1e-6)
+        local grown = state.grown[f.faction] or { stations = 0, fleet = 0 }
+        state.grown[f.faction] = grown
+        grown.stations = math.max(0, grown.stations + now.stations - was.stations)
+        grown.fleet = math.max(0, grown.fleet + now.fleet - was.fleet)
+        local stationRatio, shipRatio = Mind.stationRatio(f), Mind.shipRatio(f)
+        local stations = math.floor(grown.stations / stationRatio + 1e-6)
         if stations >= 1 then
             decisions[#decisions + 1] = { kind = "expand", faction = f.faction, count = stations, year = year,
-                reason = string.format("its holding grew by %.2f stations", now.stations - was.stations) }
+                reason = string.format("its holding grew by %.2f stations", grown.stations) }
+            grown.stations = math.max(0, grown.stations - stations * stationRatio)
         end
-        local ships = math.floor((now.fleet - was.fleet) / Mind.shipRatio(f) + 1e-6)
+        local ships = math.floor(grown.fleet / shipRatio + 1e-6)
         if ships >= 1 then
             decisions[#decisions + 1] = { kind = "fleet", faction = f.faction, count = ships, year = year,
-                reason = string.format("its fleet grew by %.1f", now.fleet - was.fleet) }
+                reason = string.format("its fleet grew by %.1f", grown.fleet) }
+            grown.fleet = math.max(0, grown.fleet - ships * shipRatio)
         end
         -- Put back: the live game decides what the system holds.
         if not h and (was.stations > 0 or was.fleet > 0) then h = model:hold(system, f.faction) end
@@ -209,24 +221,30 @@ local function lift(model, s, before, decisions)
     model:changed()
 end
 
----One whole history year, of every process but the continuous ones; `pause()` (when given) runs
----between processes, for a caller that spreads the year over frames.
+---Steps every process by `years`; `pause()` (when given) runs between processes and within the
+---market's step, for a caller that spreads the step over frames.
+---@param model CivModel
+---@param years number
+---@param pause fun()|nil
+function Mind.step(model, years, pause)
+    for _, process in ipairs(model.processes) do
+        process:step(model, years, pause)
+        if pause then pause() end
+    end
+    model.year = model.year + years
+end
+
+---A whole history year of every process (`step`).
 ---@param model CivModel
 ---@param pause fun()|nil
 function Mind.year(model, pause)
-    for _, process in ipairs(model.processes) do
-        if not process.continuous then
-            process:step(model, 1)
-            if pause then pause() end
-        end
-    end
-    model.year = model.year + 1
+    Mind.step(model, 1, pause)
 end
 
----A tick: restrict, step, lift (see above). `state` is the link's own and saved: the years carried
----to the next tick and the ticks run.
+---A tick: restrict, step, lift (see above). `state` is the link's own and saved: the growth carried
+---to the next tick (`lift`) and the ticks run.
 ---@param model CivModel
----@param state { carry: number, ticks: integer }
+---@param state { grown: table|nil, ticks: integer }
 ---@param s StrategySnapshot
 ---@param cfg table `StrategyConfig`
 ---@param pause fun()|nil Between a year's processes
@@ -235,17 +253,12 @@ function Mind.tick(model, state, s, cfg, pause)
     local decisions = {}
     if s.system and model.systems[s.system] then restrictHoldings(model, s) end
     restrictFacts(model, s, cfg)
-    local market = model:process("market")
-    if market and s.years > 0 then market:step(model, s.years, pause) end
-    state.carry = (state.carry or 0) + s.years
     state.ticks = (state.ticks or 0) + 1
-    while state.carry >= 1 do
-        state.carry = state.carry - 1
-        local live = s.system and model.systems[s.system] and #s.live > 0
-        local before = live and capture(model, s)
-        Mind.year(model, pause)
-        if live then lift(model, s, before, decisions) end
-    end
+    if s.years <= 0 then return decisions end
+    local live = s.system and model.systems[s.system] and #s.live > 0
+    local before = live and capture(model, s)
+    Mind.step(model, s.years, pause)
+    if live then lift(model, s, before, decisions, state) end
     return decisions
 end
 

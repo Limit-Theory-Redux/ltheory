@@ -47,6 +47,9 @@ impl MouseControl {
     }
 }
 
+/// Logical points of pixel scrolling (a trackpad's) that make one wheel line on `ScrollX`/`ScrollY`.
+const POINTS_PER_LINE: f32 = 32.0;
+
 #[derive(Default)]
 pub struct MouseState {
     control_state: ControlState,
@@ -55,6 +58,8 @@ pub struct MouseState {
 
     position: Vec2,
     in_window: bool,
+    /// Pixel scrolling not yet a whole wheel line, in lines: kept from frame to frame.
+    scroll_remainder: Vec2,
 }
 
 impl MouseState {
@@ -87,15 +92,34 @@ impl MouseState {
             && self.control_state.update()
     }
 
-    pub fn update_scroll_pixel(&mut self, x: f32, y: f32) -> bool {
-        self.axis_state.update(MouseControl::ScrollPixelX as _, x)
-            && self.axis_state.update(MouseControl::ScrollPixelY as _, y)
-            && self.control_state.update()
+    /// Adds to a pair of scroll axes: a frame can have many scroll events (a trackpad sends one per
+    /// small move), and the axes hold their sum (they are zeroed each frame, in `reset`).
+    fn add_scroll(&mut self, axis_x: MouseControl, axis_y: MouseControl, x: f32, y: f32) -> bool {
+        let sum_x = self.axis_state.value(axis_x as _) + x;
+        let sum_y = self.axis_state.value(axis_y as _) + y;
+        self.axis_state.update(axis_x as _, sum_x) && self.axis_state.update(axis_y as _, sum_y)
     }
 
+    /// Scrolling by pixels (a trackpad's, or a smooth wheel's), in logical points: on the pixel axes as
+    /// it is, and on the wheel axes in whole lines of `POINTS_PER_LINE`, the rest carried to the next
+    /// event, so whatever reads the wheel moves the same with a trackpad as with a mouse wheel.
+    pub fn update_scroll_pixel(&mut self, x: f32, y: f32) -> bool {
+        let pixels = self.add_scroll(MouseControl::ScrollPixelX, MouseControl::ScrollPixelY, x, y);
+        let lines = self.scroll_remainder + Vec2::new(x, y) / POINTS_PER_LINE;
+        let whole = lines.trunc();
+        self.scroll_remainder = lines - whole;
+        let wheel = self.add_scroll(
+            MouseControl::ScrollX,
+            MouseControl::ScrollY,
+            whole.x,
+            whole.y,
+        );
+        pixels && wheel && self.control_state.update()
+    }
+
+    /// Scrolling by wheel lines (a mouse wheel's notches).
     pub fn update_scroll_line(&mut self, x: f32, y: f32) -> bool {
-        self.axis_state.update(MouseControl::ScrollX as _, x)
-            && self.axis_state.update(MouseControl::ScrollY as _, y)
+        self.add_scroll(MouseControl::ScrollX, MouseControl::ScrollY, x, y)
             && self.control_state.update()
     }
 
@@ -199,5 +223,35 @@ mod tests {
         mouse.reset();
         assert_eq!(mouse.value(MouseControl::DeltaX), 0.0);
         assert_eq!(mouse.value(MouseControl::DeltaY), 0.0);
+    }
+
+    #[test]
+    fn wheel_lines_sum_a_frames_notches_and_reset_to_zero() {
+        let mut mouse = MouseState::default();
+        mouse.update_scroll_line(0.0, 1.0);
+        mouse.update_scroll_line(0.0, 1.0);
+        assert_eq!(mouse.scroll(), Vec2::new(0.0, 2.0));
+        mouse.reset();
+        assert_eq!(mouse.scroll(), Vec2::ZERO);
+    }
+
+    #[test]
+    fn trackpad_scrolling_moves_the_wheel_by_whole_lines() {
+        let mut mouse = MouseState::default();
+        // Small moves, as a trackpad sends them: the pixel axes have them all, the wheel the whole
+        // lines they make, the rest kept for the next frame.
+        for _ in 0..5 {
+            mouse.update_scroll_pixel(0.0, 10.0);
+        }
+        assert_eq!(mouse.scroll_pixel(), Vec2::new(0.0, 50.0));
+        assert_eq!(mouse.scroll(), Vec2::new(0.0, 1.0));
+        mouse.reset();
+        mouse.update_scroll_pixel(0.0, 14.0);
+        // 18 points left over and 14 more make 32: a line.
+        assert_eq!(mouse.scroll(), Vec2::new(0.0, 1.0));
+        // Back the other way: the same, downward.
+        mouse.reset();
+        mouse.update_scroll_pixel(-40.0, -70.0);
+        assert_eq!(mouse.scroll(), Vec2::new(-1.0, -2.0));
     }
 }

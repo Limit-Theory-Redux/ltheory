@@ -53,11 +53,13 @@ faction's stations and ships in the system, the folded signals, and the model ye
    battle (`battleLosses` or more in a tick) and every lost station go into the chronicle, and so
    do the player's kills, which cost their standing with the victim (`model.player`). Trade pays its
    tax into the treasuries.
-2. **Steps** the continuous processes (the market) by the tick's years, and the rest of the model a
-   whole year once the years carried reach one. The step runs as a `FrameScheduler` task, pausing
-   between processes and every few hundred systems, so a year does not stall a frame.
-3. **Lifts** what the year decided for the live system into decisions, and puts the live holdings
-   back: the model changes a live system only through the live game.
+2. **Steps** every process by the tick's years: the history comes out alike at any step
+   ([history.md](history.md), "At any step"), so a war breaks out and a battle moves in the tick it
+   happens. The step runs as a `FrameScheduler` task, pausing between processes and every few
+   hundred systems, so it does not stall a frame.
+3. **Lifts** what the tick decided for the live system into decisions, and puts the live holdings
+   back: the model changes a live system only through the live game. A holding's growth is carried
+   from tick to tick until it comes to a whole live station or ship.
 
 | Decision | When | Applied as |
 |---|---|---|
@@ -66,8 +68,8 @@ faction's stations and ships in the system, the folded signals, and the model ye
 | `raid` | a raid, seizure or conquest there | a war front's strike through the gate (`WarFrontSystem:sendWave`) |
 | `war`, `peace` | a pair there went to war or made peace | their relations, as the history has them now (`Seeder.disposition`) |
 
-At most `directivesPerTick` apply a tick; the rest are dropped, and the history decides again next
-year. The live history logs each one (`directives`), applied or not, and why.
+At most `directivesPerTick` apply a tick; the rest are dropped, and the history decides again as
+it grows. The live history logs each one (`directives`), applied or not, and why.
 
 ## Jumps, saves and the map
 
@@ -75,8 +77,8 @@ year. The live history logs each one (`directives`), applied or not, and why.
   arriving links the new system once its factions are made. The new system is seeded from the
   history as it is now (`Genesis:seedSystem`), so a system left at war comes back at war.
 - **A save.** The history saves as before (`history`), now with its market and the player's
-  standing; the chronicle's index is rebuilt. `strategy.clock` keeps the years carried, the ticks
-  run and the time since the last; the facts of a tick not yet run are not kept.
+  standing; the chronicle's index is rebuilt. `strategy.clock` keeps the live system's growth
+  carried, the ticks run and the time since the last; the facts of a tick not yet run are not kept.
 - **The map.** A system's overview shows its market (the goods furthest from their usual price) and
   its chronicle (the last few events there).
 

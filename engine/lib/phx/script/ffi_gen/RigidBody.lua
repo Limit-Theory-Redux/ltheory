@@ -54,6 +54,7 @@ function Loader.defineType()
             void             RigidBody_SetRestitution                    (RigidBody*, float restitution);
             void             RigidBody_SetSleepThreshold                 (RigidBody*, float linear, float angular);
             void             RigidBody_SetSoftCcdPrediction              (RigidBody*, double distance);
+            float            RigidBody_CastLocalRay                      (RigidBody const*, Vec3f const* origin, Vec3f const* dir, float maxShare);
             uint64           RigidBody_GetUserId                         (RigidBody const*);
             void             RigidBody_SetUserId                         (RigidBody*, uint64 id);
             float            RigidBody_GetMass                           (RigidBody const*);
@@ -150,6 +151,7 @@ function Loader.defineType()
                 setRestitution              = libphx.RigidBody_SetRestitution,
                 setSleepThreshold           = libphx.RigidBody_SetSleepThreshold,
                 setSoftCcdPrediction        = libphx.RigidBody_SetSoftCcdPrediction,
+                castLocalRay                = libphx.RigidBody_CastLocalRay,
                 getUserId                   = libphx.RigidBody_GetUserId,
                 setUserId                   = libphx.RigidBody_SetUserId,
                 getMass                     = libphx.RigidBody_GetMass,

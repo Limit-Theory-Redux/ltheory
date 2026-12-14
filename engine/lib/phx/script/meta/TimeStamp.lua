@@ -18,11 +18,12 @@ function TimeStamp.GetFuture(seconds) end
 ---@return number
 function TimeStamp:getDifference(endTime) end
 
--- Number of seconds elapsed since this timestamp.
+-- Number of seconds elapsed since this timestamp: 0 while it is still ahead of the clock, as it
+-- is when the system clock is set back (a time sync can step it back a few milliseconds).
 ---@return number
 function TimeStamp:getElapsed() end
 
--- Number of milliseconds elapsed since this timestamp.
+-- Number of milliseconds elapsed since this timestamp (0 while it is still ahead of the clock).
 ---@return number
 function TimeStamp:getElapsedMs() end
 

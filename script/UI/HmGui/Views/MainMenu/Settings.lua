@@ -246,6 +246,23 @@ local interfaceTab = flatten {
         getIndex = function() return GameState.ui.cursorStyle end,
         setIndex = function(i) GameState.ui.cursorStyle = i end
     }),
+    UIComponent.MenuSlider {
+        x = 160, y = 470, label = "Aim Assist",
+        toolTip = "How far your guns' aim is pulled to where a shot meets the target (its lead) while\n"
+            .. "the target is near your cursor: 0% is your aim alone; 100% aims at the lead itself.",
+        min = 0, max = 1, increment = 0.05, format = function(v) return v <= 0 and "Off" or percent(v) end,
+        get = function() return GameState.input.aimAssist end,
+        set = function(v) GameState.input.aimAssist = v end
+    },
+    UIComponent.MenuSlider {
+        x = 160, y = 570, label = "Aim Assist Cone",
+        toolTip = "How near your cursor a target's lead has to be for the assist to take it,\n"
+            .. "as an angle round the cursor. The reticle shows it as a faint ring.",
+        min = Config.game.playerAim.coneMinDeg, max = Config.game.playerAim.coneMaxDeg, increment = 0.5,
+        format = function(v) return string.format("%.1f°", v) end,
+        get = function() return GameState.input.aimAssistCone end,
+        set = function(v) GameState.input.aimAssistCone = v end
+    },
     resetButton("interface"),
 }
 

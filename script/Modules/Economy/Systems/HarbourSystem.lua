@@ -58,11 +58,7 @@ end
 ---@param amount number
 ---@return number paid
 local function charge(ship, station, amount)
-    local from, to = AccountManager:accountOf(ship), AccountManager:accountOf(station)
-    if not from or not to or from == to then return 0 end
-    local paid = math.floor(math.min(amount, AccountManager:balanceOf(ship)))
-    if paid > 0 and AccountManager:transfer(from, to, paid, "harbour") then return paid end
-    return 0
+    return AccountManager:payUpTo(ship, station, amount, "harbour")
 end
 
 ---@param now number Simulated seconds

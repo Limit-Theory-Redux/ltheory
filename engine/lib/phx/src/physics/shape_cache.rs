@@ -2,6 +2,7 @@
 //! from the mesh shares it, and it is freed once the mesh and those bodies are gone.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Weak};
 
 use rapier3d_f64::prelude as rp;
 use rapier3d_f64::prelude::nalgebra as na;
@@ -23,11 +24,14 @@ pub(crate) enum MeshShapeKind {
     Trimesh,
 }
 
-/// The shapes built from one version of a mesh, by kind and scale.
+/// The shapes built from one version of a mesh. The shape at the authored size is kept, since
+/// every other size is made from it. A shape at another size is only shared while a body holds
+/// it: a mesh that outlives its bodies would otherwise keep one shape per size ever asked for.
 #[derive(Default)]
 pub(crate) struct ShapeCache {
     version: u64,
     shapes: HashMap<(MeshShapeKind, u32), rp::SharedShape>,
+    scaled_shapes: HashMap<(MeshShapeKind, u32), Weak<dyn rp::Shape>>,
 }
 
 impl ShapeCache {
@@ -43,12 +47,16 @@ impl ShapeCache {
     ) -> rp::SharedShape {
         if self.version != version {
             self.shapes.clear();
+            self.scaled_shapes.clear();
             self.version = version;
         }
 
         let key = (kind, scale.to_bits());
         if let Some(shape) = self.shapes.get(&key) {
             return shape.clone();
+        }
+        if let Some(shape) = self.scaled_shapes.get(&key).and_then(Weak::upgrade) {
+            return rp::SharedShape(shape);
         }
 
         let shape = match kind {
@@ -82,9 +90,44 @@ impl ShapeCache {
                 convert_indices(indices),
             ),
         };
-        self.shapes.insert(key, shape.clone());
+        if scale == UNSCALED {
+            self.shapes.insert(key, shape.clone());
+        } else {
+            self.scaled_shapes.retain(|_, held| held.strong_count() > 0);
+            self.scaled_shapes.insert(key, Arc::downgrade(&shape.0));
+        }
         shape
     }
+}
+
+impl ShapeCache {
+    /// Whether the shape of `kind` at `scale` for the mesh data at `version` is built.
+    pub(crate) fn has(&self, version: u64, kind: MeshShapeKind, scale: f32) -> bool {
+        self.version == version && self.shapes.contains_key(&(kind, scale.to_bits()))
+    }
+
+    /// Keeps `shape`, built elsewhere (`CollisionShapeJob`), as the unscaled shape of `kind` for the
+    /// mesh data at `version`, the mesh's current version.
+    pub(crate) fn keep(&mut self, version: u64, kind: MeshShapeKind, shape: rp::SharedShape) {
+        if self.version != version {
+            self.shapes.clear();
+            self.version = version;
+        }
+        self.shapes.insert((kind, UNSCALED.to_bits()), shape);
+    }
+}
+
+/// The unscaled convex decomposition of a mesh's `vertices` and `indices`, as `ShapeCache::get`
+/// builds it: for a build on another thread.
+pub(crate) fn decomposition_of(
+    vertices: &[Vertex],
+    indices: &[i32],
+) -> impl FnOnce() -> rp::SharedShape + Send + 'static {
+    let (vertices, indices) = (
+        convert_vertices(UNSCALED, vertices),
+        convert_indices(indices),
+    );
+    move || convex_decomposition_or_hull(&vertices, &indices)
 }
 
 impl CollisionShapeType {
@@ -182,8 +225,6 @@ fn convert_indices(indices: &[i32]) -> Vec<[u32; 3]> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Weak};
-
     use super::*;
     use crate::math::Vec3;
 
@@ -247,6 +288,47 @@ mod tests {
         assert!(shapes.iter().all(|shape| shape.upgrade().is_none()));
     }
 
+    /// Waits for a mesh's decomposition job, as a task polls it a frame at a time.
+    fn wait_for(job: &mut crate::render::CollisionShapeJob) {
+        let started = std::time::Instant::now();
+        while !job.poll() {
+            assert!(
+                started.elapsed().as_secs() < 30,
+                "the decomposition never came"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    /// A decomposition built on its thread is the one the mesh's bodies get, and a mesh that has
+    /// one has nothing to wait for; one built for data the mesh no longer has is dropped.
+    #[test]
+    fn test_a_decomposition_built_on_a_thread_is_kept_by_its_mesh() {
+        let mesh = Mesh::new_box_sphere(4);
+        let kind = MeshShapeKind::ConvexDecomposition;
+        let mut job = mesh.collision_job();
+        wait_for(&mut job);
+        let built = mesh.collision_shape(kind, UNSCALED);
+        assert!(mesh.collision_shapes_have(kind));
+        assert!(
+            mesh.collision_job().poll(),
+            "a mesh with its decomposition has nothing to wait for"
+        );
+        assert!(Arc::ptr_eq(
+            &built.0,
+            &mesh.collision_shape(kind, UNSCALED).0
+        ));
+
+        let mut changed = Mesh::new_box_sphere(4);
+        let mut stale = changed.collision_job();
+        changed.add_vertex(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0);
+        wait_for(&mut stale);
+        assert!(
+            !changed.collision_shapes_have(kind),
+            "kept for data the mesh no longer has"
+        );
+    }
+
     /// A decomposition at another scale is the unscaled one's pieces scaled, not the scaled mesh
     /// decomposed again (a decomposition takes hundreds of milliseconds, scaling one microseconds):
     /// asking only for the scaled one builds the unscaled one on the way, which stays cached. And
@@ -275,6 +357,38 @@ mod tests {
         for axis in 0..3 {
             assert!((scaled_aabb.mins[axis] - 3.0 * unscaled_aabb.mins[axis]).abs() < 1e-6);
             assert!((scaled_aabb.maxs[axis] - 3.0 * unscaled_aabb.maxs[axis]).abs() < 1e-6);
+        }
+    }
+
+    /// A mesh that lives on does not keep the shapes of sizes nobody uses any more.
+    #[test]
+    fn test_a_shape_of_another_size_is_freed_with_its_last_body() {
+        let mesh = tetrahedron();
+        for kind in KINDS {
+            let held = mesh.collision_shape(kind, 2.0);
+            let again = mesh.collision_shape(kind, 2.0);
+            assert!(
+                Arc::ptr_eq(&held.0, &again.0),
+                "{kind:?}: shared while held"
+            );
+
+            let gone = watch(&held);
+            drop((held, again));
+            assert!(gone.upgrade().is_none(), "{kind:?}: freed with its holders");
+
+            let rebuilt = mesh.collision_shape(kind, 2.0);
+            assert!(
+                (rebuilt.compute_local_aabb().extents().x
+                    - 2.0
+                        * mesh
+                            .collision_shape(kind, UNSCALED)
+                            .compute_local_aabb()
+                            .extents()
+                            .x)
+                    .abs()
+                    < 1e-6,
+                "{kind:?}: asked for again, it is rebuilt"
+            );
         }
     }
 

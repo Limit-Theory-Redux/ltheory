@@ -1,24 +1,37 @@
 --- Parameters of the celestial body materials (`PlanetSurface`, `PlanetAtmosphere`,
---- `PlanetRing`, `MoonSurface`), written once into their `MaterialParams`.
+--- `PlanetRing`, `Star`, `StarCorona`, `BlackHole`), written once into their `MaterialParams`.
 --- The values used to come from the entity's gen component and rigid body
 --- through per-instance shader variables every frame.
 local PlanetMaterials = {}
 
---- A planet and its atmosphere.
+-- A ring's seed as the float its shaders read the bits of (`floatBitsToUint`). The seed may be a 64-bit integer
+-- cdata (`RNG:get64`): converted to a Lua number first, never stored into a float field as it is. LuaJIT's ARM64
+-- JIT miscompiled that store (the 64-bit value took over a register still in use and crashed the trace), and
+-- the planet and its ring must turn the same seed into the same float.
+local function ringSeedFloat(seed)
+    return tonumber(seed)
+end
+
+--- A planet or a moon, and its atmosphere.
 ---@param matPlanet Material a `PlanetSurface` instance
 ---@param matAtmo Material|nil a `PlanetAtmosphere` instance
----@param gen table `color1..4`, `oceanLevel`, `atmoScale` (the planet's gen options)
+---@param look PlanetLookValues the body's look (`PlanetLook.draw`)
 --- The radii come from the draw's scale (`drawScale`), so they follow the body
 --- when it is rescaled after creation (Benchmark scales its planet to Earth size).
-function PlanetMaterials.planet(matPlanet, matAtmo, gen)
+function PlanetMaterials.planet(matPlanet, matAtmo, look)
     local p = matPlanet:params()
-    p.color1, p.color2, p.color3, p.color4 = gen.color1, gen.color2, gen.color3, gen.color4
-    p.oceanLevel = gen.oceanLevel
-    p.atmoScale = gen.atmoScale
+    p.colorLow, p.colorHigh, p.colorPeak = look.low, look.high, look.peak
+    p.oceanColor, p.lavaColor, p.cloudColor, p.sky = look.oceanColor, look.lavaColor, look.cloudColor, look.sky
+    p.ocean, p.ice, p.cracks, p.lava, p.clouds = look.ocean, look.ice, look.cracks, look.lava, look.clouds
+    p.air, p.haze, p.relief = look.air, look.haze, look.relief
+    p.style, p.bands, p.storms = look.style, look.bands, look.storms
+    p.rays = look.rays or 0
+    p.atmoScale = look.atmoScale
     matPlanet:commit()
 
     if matAtmo then
-        matAtmo:params().atmoScale = gen.atmoScale
+        local a = matAtmo:params()
+        a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
         matAtmo:commit()
     end
 end
@@ -34,18 +47,34 @@ function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius,
     p.ringNormal.x, p.ringNormal.y, p.ringNormal.z = normal.x, normal.y, normal.z
     p.ringInner = innerRadius
     p.ringOuter = outerRadius
-    p.ringSeed = seed
+    p.ringSeed = ringSeedFloat(seed)
     matPlanet:commit()
 end
 
---- A moon.
----@param matMoon Material a `MoonSurface` instance
----@param gen table `highlandColor`, `mariaColor` (the moon's gen options)
-function PlanetMaterials.moon(matMoon, gen)
-    local p = matMoon:params()
-    p.highlandColor = gen.highlandColor
-    p.mariaColor = gen.mariaColor
-    matMoon:commit()
+--- A star's surface and the shell round it (its corona, beams, wind or disc; a black hole's lens).
+---@param matStar Material|nil a `Star` instance (none for a black hole)
+---@param matShell Material|nil a `StarCorona` or a `BlackHole` instance
+---@param look StarLookValues the star's look (`StarLook.draw`)
+function PlanetMaterials.star(matStar, matShell, look)
+    if matStar then
+        -- Its surface brightness by its temperature (T^4, the Sun's 1), on a log scale so a red dwarf
+        -- glows dimmer and a blue star brighter without either leaving the picture's range.
+        local glow = Math.Clamp(1 + 0.4 * math.log10(look.temperature / 5772), 0.45, 1.25)
+        local p = matStar:params()
+        p.color, p.glow = look.color, glow
+        p.granules, p.spots, p.activity, p.limb = look.granules, look.spots, look.activity, look.limb
+        p.style, p.bands, p.seed, p.flares = look.style, look.bands, look.seed, look.flares
+        matStar:commit()
+    end
+    if matShell then
+        local c = matShell:params()
+        c.color, c.seed, c.halo = look.color, look.seed, look.halo
+        c.spin, c.tilt, c.disc = look.spin, look.tilt, look.disc
+        if look.style ~= 2 then
+            c.activity, c.beams, c.flares, c.wind = look.activity, look.beams, look.flares, look.wind
+        end
+        matShell:commit()
+    end
 end
 
 --- The procedural band of a planetary ring.
@@ -63,7 +92,7 @@ function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetRad
     -- Up close the band is a volume this thick: far thicker than a real ring,
     -- so flying through it there is a haze for the belt's rocks to sit in.
     p.thickness = (outerRadius - innerRadius) * 0.04
-    p.seed = seed
+    p.seed = ringSeedFloat(seed)
     matRing:commit()
 end
 

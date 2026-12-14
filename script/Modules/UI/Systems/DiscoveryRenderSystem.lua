@@ -233,9 +233,14 @@ local function bar(x, y, w, h, f, a)
     DrawEx.SimpleRect(x, y, w * Math.Clamp(f, 0, 1), h, color(SIGNAL, a))
 end
 
----Draws the strip at the bottom left of a `w` x `h` screen.
+---Draws the strip at the bottom left of a `w` x `h` screen. Returns its box in window pixels (nil
+---while discovery is off).
 ---@param w number
 ---@param h number
+---@return number|nil x
+---@return number|nil y
+---@return number|nil width
+---@return number|nil height
 function DiscoveryRenderSystem:drawStrip(w, h)
     if not Knowledge:enabled() then return end
     MapStyle.setWindow(w, h)
@@ -272,6 +277,7 @@ function DiscoveryRenderSystem:drawStrip(w, h)
             F.Italic)
     end
     self:drawProgressLine(ix, y + 74 * k, iw)
+    return x, y, sw, sh
 end
 
 ---The live system's exploration line: its atlas tag, the things known of all it holds and a bar.

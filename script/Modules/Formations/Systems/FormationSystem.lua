@@ -31,20 +31,10 @@ function FormationSystem:registerVars()
     self.profiler = QuickProfiler("FormationSystem", false, false)
     self.intervalS = 0.25
     self.untilNext = 0
-    ---@type Entity[] Orders cancelled, released once they have ended
-    self.cancelled = {}
 end
 
 function FormationSystem:registerEvents()
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
-end
-
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
 end
 
 -- API ------------------------------------------------------------------------------------------------
@@ -82,7 +72,7 @@ function FormationSystem:leave(ship)
     local member = ship:get(Formations.FormationMember)
     if not member then return end
     self:dropOrder(member)
-    local formation = alive(member:getFormation())
+    local formation = Registry:alive(member:getFormation())
     local component = formation and formation:get(Formations.Formation)
     if component then
         for i, id in ipairs(component.members) do
@@ -103,25 +93,24 @@ function FormationSystem:disband(formation)
     local component = formation:get(Formations.Formation)
     if not component then return end
     for _, id in ipairs({ table.unpack(component.members) }) do
-        local ship = alive(id)
+        local ship = Registry:alive(id)
         if ship then self:leave(ship) end
     end
     Registry:destroyEntity(formation)
 end
 
----Destroys every formation, and forgets the orders it was to cancel: the game ended.
+---Destroys every formation: the game ended.
 function FormationSystem:clear()
     local all = {}
     for formation in Registry:view(Formations.Formation) do all[#all + 1] = formation end
     for _, formation in ipairs(all) do Registry:destroyEntity(formation) end
-    self.cancelled = {}
 end
 
 ---@param ship Entity
 ---@return Entity|nil formation
 function FormationSystem:formationOf(ship)
     local member = ship:get(Formations.FormationMember)
-    return member and alive(member:getFormation()) or nil
+    return member and Registry:alive(member:getFormation()) or nil
 end
 
 ---@param ship Entity
@@ -129,7 +118,7 @@ end
 function FormationSystem:leaderOf(ship)
     local formation = self:formationOf(ship)
     local component = formation and formation:get(Formations.Formation)
-    return component and alive(component:getLeader()) or nil
+    return component and Registry:alive(component:getLeader()) or nil
 end
 
 ---Whether the ship holds a slot in a formation it doesn't lead: its own flight is the formation's.
@@ -144,7 +133,6 @@ end
 
 ---@param e EventData
 function FormationSystem:onPreSim(e)
-    self:releaseCancelled()
     self.untilNext = self.untilNext - e:deltaTime()
     if self.untilNext > 0 then return end
     self.untilNext = self.intervalS
@@ -165,19 +153,19 @@ end
 function FormationSystem:tend(formation, component)
     local kept = {}
     for _, id in ipairs(component.members) do
-        if alive(id) then kept[#kept + 1] = id end
+        if Registry:alive(id) then kept[#kept + 1] = id end
     end
     if #kept ~= #component.members then component.members, component.dirty = kept, true end
     if #kept == 0 then return end
 
-    local leader = alive(kept[1])
+    local leader = Registry:alive(kept[1])
     if component.leaderId ~= leader.id then
         component.leaderId, component.dirty = leader.id, true
         -- The new leader flies its own orders: its Follow ends.
         self:dropOrder(leader:get(Formations.FormationMember))
     end
     for i = 2, #kept do
-        local member = alive(kept[i]):get(Formations.FormationMember)
+        local member = Registry:alive(kept[i]):get(Formations.FormationMember)
         local order = member and member.order
         if order and (not Registry:hasEntity(order) or self:hasEnded(order)) then
             self:dropOrder(member)
@@ -202,7 +190,7 @@ function FormationSystem:assignSlots(component, leader)
     local shape = FormationDefs[component.shape]
     local largest, slowest = 0, math.huge
     for _, id in ipairs(component.members) do
-        local ship = alive(id)
+        local ship = Registry:alive(id)
         local body = ship:get(PhysicsComponents.RigidBody):getRigidBody()
         largest = math.max(largest, body:getBoundingRadius())
         local profile = FlightProfile.ProfileOf(ship)
@@ -212,7 +200,7 @@ function FormationSystem:assignSlots(component, leader)
     local spacingM = largest * component.spacingRadii * metresPerUnit
 
     for i = 2, #component.members do
-        local ship = alive(component.members[i])
+        local ship = Registry:alive(component.members[i])
         local member = ship:get(Formations.FormationMember)
         local right, up, forward = shape.slot(i - 1)
         local offset = Vec3d(right * spacingM, up * spacingM, forward * spacingM)
@@ -227,7 +215,7 @@ function FormationSystem:assignSlots(component, leader)
 
     -- The pace: a share of the slowest member's top speed, so the outer slots keep up in turns.
     if component.pacedId and component.pacedId ~= leader.id then
-        local before = alive(component.pacedId)
+        local before = Registry:alive(component.pacedId)
         if before then Nav.setMaxSpeed(before, nil) end
     end
     if #component.members > 1 and slowest < math.huge then
@@ -239,30 +227,13 @@ function FormationSystem:assignSlots(component, leader)
     end
 end
 
----Ends a member's Follow, releasing it once it has ended.
+---Ends a member's Follow (`Nav.cancelAndRelease`).
 ---@param member FormationMemberComponent|nil
 function FormationSystem:dropOrder(member)
     local order = member and member.order
     if not member then return end
     member.order, member.offset, member.leaderId = nil, nil, nil
-    if not order or not Registry:hasEntity(order) then return end
-    if self:hasEnded(order) then
-        Nav.release(order)
-    else
-        Nav.cancel(order)
-        self.cancelled[#self.cancelled + 1] = order
-    end
-end
-
-function FormationSystem:releaseCancelled()
-    if #self.cancelled == 0 then return end
-    local waiting = {}
-    for _, order in ipairs(self.cancelled) do
-        if Registry:hasEntity(order) then
-            if self:hasEnded(order) then Nav.release(order) else waiting[#waiting + 1] = order end
-        end
-    end
-    self.cancelled = waiting
+    Nav.cancelAndRelease(order)
 end
 
 return FormationSystem()

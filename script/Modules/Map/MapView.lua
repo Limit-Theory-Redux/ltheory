@@ -4,6 +4,8 @@ local SpatialComponents = require("Modules.Spatial.Components")
 local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
+local PlanetTypes = require("Config.UI.PlanetTypes")
+local StarTypes = require("Config.UI.StarTypes")
 local ConstructsComponents = require("Modules.Constructs.Components")
 local TravelComponents = require("Modules.Travel.Components")
 local GateManager = require("Modules.Travel.Managers.GateManager")
@@ -20,6 +22,8 @@ local DiscoveryRenderSystem = require("Modules.UI.Systems.DiscoveryRenderSystem"
 local GalaxyRoute = require("Modules.Travel.Managers.GalaxyRoute")
 local MapRenderer = require("Modules.Map.Render.MapRenderer")
 local Modes = require("Modules.Map.Modes")
+local CommandModes = require("Modules.Map.Command")
+local GameMenu = require("Modules.Map.GameMenu")
 local MapStyle = require("Modules.Map.MapStyle")
 local MapOverlay = require("Modules.Map.MapOverlay")
 local CameraEntity = require("Modules.Cameras.Entities").Camera
@@ -90,23 +94,21 @@ local function smoothstep(a, b, x)
     return t * t * (3 - 2 * t)
 end
 
----A star's colour from its surface temperature (a rough black body), or nil.
+---A star's colour: its type's (a black hole's), else its black body's at its surface temperature
+---(`Config/UI/StarTypes`), or nil.
 local function starColor(entity)
     local t = entity:get(CelestialComponents.Temperature)
-    local k = t and t:getTemperature()
-    if not k or k <= 0 then return nil end
-    local x = Math.Clamp((k - 3000) / 9000, 0, 1)
-    return { 1.0, 0.62 + 0.33 * x, 0.38 + 0.62 * x }
+    local typeCmp = entity:get(CoreComponents.Type)
+    return StarTypes.colorOf(typeCmp and typeCmp:getSubtype(), t and t:getTemperature())
 end
 
-local function planetColor(entity)
-    local gen = entity:get(CelestialComponents.Gen.Planet)
-    local c1, c2 = gen and gen.color1, gen and gen.color2
-    if not c1 or not c2 then return nil end
-    local r, g, b = (c1.x + c2.x) * 0.5, (c1.y + c2.y) * 0.5, (c1.z + c2.z) * 0.5
-    local m = math.max(r, g, b, 0.05)
-    -- Bright enough to read as light.
-    return { 0.35 + 0.65 * r / m, 0.35 + 0.65 * g / m, 0.35 + 0.65 * b / m }
+---A planet's or a moon's colour by its type (`Config/UI/PlanetTypes`), or nil.
+local function planetColor(entity, moon)
+    local t = entity:get(CoreComponents.Type)
+    local kind = t and t:getSubtype()
+    if not kind then return nil end
+    local c = (moon and PlanetTypes.moonOf(kind) or PlanetTypes.of(kind)).color
+    return { c[1], c[2], c[3] }
 end
 
 ---What the map flies the player's ship with (the game's autopilot and travel drive).
@@ -131,6 +133,10 @@ local MapView = Class("MapView", function(self, options)
     self.camera = MapCamera()
     self.modes = Modes
     self.mode = (options.model and options.galaxy) and 2 or 1
+    -- The sets of modes the game menu's map tabs show (`GameMenu` tab `modes`): the Map's world
+    -- knowledge and Command's own assets, each keeping the mode it showed last.
+    self.modeSets = { map = { modes = Modes, mode = self.mode }, command = { modes = CommandModes, mode = 1 } }
+    self.modeSet = "map"
     -- Its text and controls: labels, panels, the mode bar, the legend.
     self.overlay = MapOverlay(self)
     self.view = 1
@@ -138,8 +144,12 @@ local MapView = Class("MapView", function(self, options)
     self.filter = { key = nil, query = "", searching = false }
     -- The system's layers (`LAYERS`), each shown or hidden.
     self.layers = { asteroids = true, own = true, traffic = true }
-    -- 3D (1) or flat (0): heights above the plane, eased between.
+    -- The camera ("2d", "3d" or "tactical", `MapTactical`); 3D (1) or flat (0): heights above the
+    -- plane, eased between.
+    self.cameraMode = "3d"
     self.flat, self.heightScale = false, 1
+    -- Command's active plane: its height above the system's plane, game units.
+    self.plane = 0
     self.isOpen = false
     self.time = 0
     self.entries = {}
@@ -167,8 +177,9 @@ end
 
 ---Opens the map on the player's system, framing it.
 function MapView:open()
-    -- What the modes cached of the system's ships (their weapons' reach) is made again.
+    -- What the modes cached of the system's ships (their weapons' reach, their heat) is made again.
     require("Modules.Map.Modes.SystemMarks").reset()
+    require("Modules.Map.Command.CommandMarks").reset()
     self.isOpen = true
     self.labelsDirty = true
     self:renderer()
@@ -208,9 +219,57 @@ function MapView:destroy()
     self.cameraEntity = nil
 end
 
----Sets the view (1 hologram, 2 overlay, 3 rendered).
+-- How long the sweep takes between the Map and Command, and between Command's modes.
+local SWEEP_SECONDS, MODE_SWEEP_SECONDS = 0.7, 0.25
+
+-- The views each set of modes offers: Command is a hologram over the scene at most, never the scene.
+local SET_VIEWS = { map = { 1, 2, 3 }, command = { 1, 2 } }
+
+---The views (indices into `VIEWS`) the shown set of modes offers.
+---@return integer[]
+function MapView:views()
+    return SET_VIEWS[self.modeSet] or SET_VIEWS.map
+end
+
+---Sets the view (1 hologram, 2 overlay, 3 rendered), when the shown set of modes offers it.
 function MapView:setView(index)
-    self.view = Math.Clamp(index, 1, #VIEWS)
+    for _, i in ipairs(self:views()) do
+        if i == index then self.view = index end
+    end
+end
+
+---The next view the shown set of modes offers, round.
+function MapView:nextView()
+    local views = self:views()
+    for k, i in ipairs(views) do
+        if i == self.view then return self:setView(views[k % #views + 1]) end
+    end
+    self:setView(views[1])
+end
+
+---Shows the set of modes `name` ("map" or "command"), at the mode it showed last; a filter is its
+---legend's and goes. Command opens on the hologram and its assets list; leaving it gives back the view
+---and the list as they were.
+---@param name string
+function MapView:useModeSet(name)
+    if name == self.modeSet or not self.modeSets[name] then return end
+    self.modeSets[self.modeSet].mode = self.mode
+    local set = self.modeSets[name]
+    self.modeSet, self.modes, self.mode = name, set.modes, set.mode
+    self.filter.key = nil
+    self:startSweep(SWEEP_SECONDS, true)
+    if name == "command" then
+        self.viewOutside, self.assetsOutside = self.view, self.overlay.assetsOpen
+        local allowed = false
+        for _, i in ipairs(self:views()) do allowed = allowed or i == self.view end
+        if not allowed then self.view = 1 end
+        self.overlay.assetsOpen = true
+    else
+        if self.viewOutside then self.view = self.viewOutside end
+        if self.assetsOutside ~= nil then self.overlay.assetsOpen = self.assetsOutside end
+        self.viewOutside, self.assetsOutside = nil, nil
+    end
+    if self.data.count > 0 then self.stylesDirty = "fade" end
 end
 
 ---How much of the rendered scene shows under the map now (0: none, the hologram alone).
@@ -314,7 +373,7 @@ function MapView:scanBodies()
     end
     for entity in Registry:view(CelestialComponents.Moon) do
         local e = add(entryOf(entity, "moon", "Moon"))
-        if e then e.color = NATURAL.moon end
+        if e then e.color = planetColor(entity, true) or NATURAL.moon end
     end
     for entity in Registry:view(ConstructsComponents.SpaceStation) do
         local own = PlayerAssets:owns(entity)
@@ -634,18 +693,6 @@ end
 
 ---Flattens the map into 2D (seen from above) or raises it back into 3D.
 ---@param flat boolean
-function MapView:setFlat(flat)
-    if flat == self.flat then return end
-    self.flat = flat
-    local cam = self.camera
-    if flat then
-        self.pitch3d = cam.pitchTarget
-        cam.pitchTarget = 1.45
-    else
-        cam.pitchTarget = self.pitch3d or 0.75
-    end
-end
-
 ---Which systems the filter and the search keep in front, by id, or nil when nothing is filtered.
 ---@return table<integer, boolean>|nil
 function MapView:matchSystems()
@@ -690,10 +737,41 @@ function MapView:setFilter(key)
     self.stylesDirty = self.stylesDirty or "fade"
 end
 
----Switches to mode `index`, fading from the last.
+---Starts the sweep (`map_params.glsl`): a front out from the screen's centre that re-lays the
+---hologram in the shown set's palette, the chrome sliding in and the labels typing on behind it.
+---@param seconds number
+---@param chrome boolean|nil The panels slide in and the labels type on too (a switch of the set)
+function MapView:startSweep(seconds, chrome)
+    self.sweep = { at = self.time or 0, seconds = seconds, chrome = chrome or false }
+end
+
+---How far the chrome has come in behind the sweep, 0 to 1 (1: in place, also at rest): it starts once
+---the front is a quarter out.
+---@return number
+function MapView:chromeIn()
+    local s = self.sweep
+    if not (s and s.chrome) then return 1 end
+    return smoothstep(0.2, 1, self:sweepProgress())
+end
+
+---How far the sweep has run, 0 to 1 (1: at rest).
+---@return number
+function MapView:sweepProgress()
+    local s = self.sweep
+    if not s then return 1 end
+    local t = ((self.time or 0) - s.at) / s.seconds
+    if t >= 1 then
+        self.sweep = nil
+        return 1
+    end
+    return math.max(0, t)
+end
+
+---Switches to mode `index`, fading from the last (in Command, with a short sweep).
 function MapView:setMode(index)
     if index < 1 or index > #self.modes or index == self.mode then return end
     self.mode = index
+    if self.modeSet == "command" then self:startSweep(MODE_SWEEP_SECONDS) end
     -- A filter belongs to its mode's legend.
     self.filter.key = nil
     if self.data.count > 0 then self.stylesDirty = "fade" end
@@ -947,6 +1025,8 @@ end
 function MapView:prepare(dt)
     if not self.isOpen then return end
     self.time = self.time + dt
+    -- The game menu's tab picks the set of modes: the Map's or Command's.
+    self:useModeSet(GameMenu.modeSet())
     local r = self:renderer()
     self.rescanIn = (self.rescanIn or 0) - dt
     -- What the player knows changed: the system's bodies and the galaxy's styles again.
@@ -979,6 +1059,7 @@ function MapView:prepare(dt)
     local w, h = Window:width(), Window:height()
     -- The game's field of view, so the hologram lies on the rendered scene.
     self.camera.fovY = math.rad(CameraManager:getFov())
+    self:updateTactical(dt)
     self.camera:update(dt, w, h)
     self.sysAlpha = self:systemAlpha()
     self.frameBodies, self.frameOrbits, self.frameOrbitBase, self.frameRealBodies = 0, 0, 0, 0
@@ -1108,6 +1189,18 @@ function MapView:draw(w, h)
     local frame = self.frame or {}
     self.frame = frame
     frame.view, frame.proj, frame.w, frame.h, frame.time = cam.view, cam.proj, w, h, self.time
+    -- The sweep between the Map and Command: its front eases out past the screen's corners.
+    local sweep = self:sweepProgress()
+    frame.palette = self.modeSet == "command" and 1 or 0
+    if sweep < 1 then
+        local eased = 1 - (1 - sweep) ^ 3
+        local reach = 0.5 * math.sqrt(w * w + h * h) * 1.08
+        frame.sweepRadius = eased * reach
+        frame.sweepWidth = h * 0.04
+        frame.sweepStrength = 1 - smoothstep(0.75, 1, sweep)
+    else
+        frame.sweepRadius, frame.sweepWidth, frame.sweepStrength = nil, nil, 0
+    end
     frame.focusDist = cam.dist
     frame.planeY = d.planeY or 0
     frame.hazeRadius = (d.medianLink or 1) * 0.95
@@ -1164,5 +1257,6 @@ MapView.smoothstep = smoothstep
 
 require("Modules.Map.MapInput")(MapView)
 require("Modules.Map.MapBuffer")(MapView)
+require("Modules.Map.MapTactical")(MapView)
 
 return MapView

@@ -1,6 +1,6 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local Economy = require("Modules.Economy.Components")
+local FieldRock = require("Modules.CelestialObjects.Components").FieldRock
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
@@ -10,14 +10,6 @@ local ProjectDefs = require("Shared.Definitions.ProjectDefs")
 local BattleGroups = require("Shared.Definitions.BattleGroupDefs")
 
 -- Design: doc/script/projects.md
-
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
-end
 
 ---How projects are planned and followed: each kind's methods (`ProjectDefs`), and the contracts
 ---they post on the job board. The planner `ProjectSystem` uses (`plan`, `step`, `done`, `childEnded`).
@@ -94,7 +86,7 @@ function ProjectMethods.mayTake(data, ship)
     -- A method may keep its contract to the owner's own ships (Mine, Produce, OwnFighters).
     local takers = (data.contract and data.contract.takers) or data.takers or ProjectDefs.Takers.Anyone
     if takers == ProjectDefs.Takers.Own then return ProjectMethods.ownerIdOf(ship) == data.ownerId end
-    local owner = alive(data.ownerId)
+    local owner = Registry:alive(data.ownerId)
     local ownerFaction = owner and FactionManager:factionOf(owner)
     local shipFaction = FactionManager:factionOf(ship)
     if takers == ProjectDefs.Takers.Allied then
@@ -107,7 +99,7 @@ end
 ---@return integer
 local function stillWanted(data)
     local t = data.target
-    local station = alive(t.station)
+    local station = Registry:alive(t.station)
     local inventory = station and station:get(Economy.Inventory)
     local have = inventory and InventoryManager:count(inventory, t.item) or 0
     return math.max(0, (t.quantity or 0) - have)
@@ -149,7 +141,7 @@ local function securityTerms(data)
             duration = defense and S.defenseS or S.sweepS,
             payout = math.floor(math.min(maxPay, spot.danger * perDanger, data.escrow / slots)) }
     end
-    local station = alive(t.station)
+    local station = Registry:alive(t.station)
     local threat = station and threats:threatOf(station) or 0
     if threat <= 0 then return nil end
     local slots = math.max(1, math.ceil(threat / S.threatPerSlot))
@@ -181,12 +173,13 @@ local function ownShips(ownerId, accept)
     return n
 end
 
----Whether some rock yields the item (it can be mined).
+---Whether some rock of an ore field yields the item (the economy can mine it; a belt's or ring's rocks
+---near the player, `FieldRock`, come and go with the player).
 ---@param itemId integer
 ---@return boolean
 local function mined(itemId)
-    for _, _, item in Registry:iterEntities(Economy.Yield, Economy.Item) do
-        if item:getItem() == itemId then return true end
+    for rock, _, item in Registry:iterEntities(Economy.Yield, Economy.Item) do
+        if item:getItem() == itemId and not rock:get(FieldRock) then return true end
     end
     return false
 end
@@ -220,7 +213,7 @@ local function stalled(data)
     local now = MarketplaceSystem:now()
     if now - (data.methodSince or now) < ProjectMethods.ownGiveUpS then return false end
     if data.kind == "Supply" or data.kind == "Acquire" then
-        local station = alive(data.target.station)
+        local station = Registry:alive(data.target.station)
         local inventory = station and station:get(Economy.Inventory)
         local have = inventory and InventoryManager:count(inventory, data.target.item) or 0
         return have <= (data.methodStock or 0)
@@ -235,7 +228,7 @@ local function startHaul(data, extra)
     data.contract = { kind = "haul", station = data.target.station, item = data.target.item,
         fee = ProjectMethods.haulFee(data) }
     for k, v in pairs(extra or {}) do data.contract[k] = v end
-    local station = alive(data.target.station)
+    local station = Registry:alive(data.target.station)
     local inventory = station and station:get(Economy.Inventory)
     data.methodSince = MarketplaceSystem:now()
     data.methodStock = inventory and InventoryManager:count(inventory, data.target.item) or 0
@@ -283,7 +276,7 @@ local Methods = {
         step = function(project, data)
             if not shipyard.ready(data.target.role) then return end
             for _, childId in ipairs(data.children) do
-                local child = alive(childId)
+                local child = Registry:alive(childId)
                 local childData = child and child:get(ProjectComponent)
                 if childData and childData:isOpen() then ProjectManager:finish(child, "cancelled") end
             end
@@ -303,7 +296,7 @@ local Methods = {
             local have = shipyard.count(data.ownerId, t.role)
             local building = 0
             for _, childId in ipairs(data.children) do
-                local child = alive(childId)
+                local child = Registry:alive(childId)
                 local childData = child and child:get(ProjectComponent)
                 if childData and childData:isOpen() then building = building + 1 end
             end
@@ -325,7 +318,7 @@ local Methods = {
         usable = function(data) return shipyard ~= nil and BattleGroups[data.target.group or ""] ~= nil end,
         start = function(project, data) data.nextOrderAt = 0 end,
         step = function(project, data)
-            if not alive(data.target.station) then
+            if not Registry:alive(data.target.station) then
                 data.note = "its station is gone"
                 return ProjectManager:finish(project, "failed")
             end
@@ -333,7 +326,7 @@ local Methods = {
             local have = ProjectMethods.muster(project, data, def)
             local building = 0
             for _, childId in ipairs(data.children) do
-                local child = alive(childId)
+                local child = Registry:alive(childId)
                 local childData = child and child:get(ProjectComponent)
                 if childData and childData:isOpen() then building = building + 1 end
             end
@@ -401,7 +394,7 @@ local Methods = {
         end,
     },
     HireEscort = {
-        usable = function(data) return data.escrow > 0 and alive(data.target.ward) ~= nil end,
+        usable = function(data) return data.escrow > 0 and Registry:alive(data.target.ward) ~= nil end,
         start = function(project, data)
             data.contract = { kind = "escort", ward = data.target.ward, slots = 1,
                 duration = ProjectMethods.Security.escortS, payout = data.escrow }
@@ -420,7 +413,7 @@ local Methods = {
         -- The target is gone: whoever hit it last is paid, when it may take the bounty.
         done = function(project, data)
             local SecurityProjectSystem = require("Modules.Projects.Systems.SecurityProjectSystem")
-            local killer = alive(SecurityProjectSystem:lastHitOn(data.target.entity))
+            local killer = Registry:alive(SecurityProjectSystem:lastHitOn(data.target.entity))
             if not killer or not ProjectMethods.mayTake(data, killer) then return end
             local paid = ProjectManager:pay(project, killer, data.escrow, "bounty")
             if paid > 0 then
@@ -428,7 +421,7 @@ local Methods = {
                 local agent = PeopleManager:commandOf(killer, Economy.EconomyAgent)
                 if agent then
                     agent:addEarnings("bounty", paid)
-                    PeopleManager:reportEarnings(killer, "patrol", paid)
+                    PeopleManager:reportEarnings(killer, "bounty", paid)
                 end
                 data.note = string.format("bounty paid to %s", tostring(killer))
                 Log.Debug("[Projects] bounty of %d paid to %s", paid, tostring(killer))
@@ -439,7 +432,7 @@ local Methods = {
     -- unit (a contract kept to own ships, on routes from that station only).
     Produce = {
         usable = function(data)
-            local station = alive(data.target.station)
+            local station = Registry:alive(data.target.station)
             return station ~= nil and station:get(Economy.Marketplace) ~= nil and data.escrow > 0
                 and ownProducer(data.ownerId, data.target.item, data.target.station) ~= nil
                 and ownShips(data.ownerId, function(ship) return ship:get(Economy.Inventory) ~= nil end) > 0
@@ -459,11 +452,11 @@ local Methods = {
     -- station, and each unit earns the raider the fee (`ProjectMethods.payStolen`).
     Steal = {
         usable = function(data)
-            local owner = alive(data.ownerId)
+            local owner = Registry:alive(data.ownerId)
             local FactionManager = require("Modules.Factions.Managers.FactionManager")
             local lawless = (owner and FactionManager:isMarauders(FactionManager:factionOf(owner)))
                 or ProjectMethods.cautionOf(data.ownerId) < ProjectMethods.stealCaution
-            return lawless and data.escrow > 0 and alive(data.target.station) ~= nil
+            return lawless and data.escrow > 0 and Registry:alive(data.target.station) ~= nil
                 and ownShips(data.ownerId, function(ship) return ship:get(require("Modules.Constructs.Components").WeaponControl) ~= nil end) > 0
         end,
         start = function(project, data)
@@ -498,7 +491,7 @@ local Methods = {
     -- Supply: the owner's own miners mine the item and sell it to the station, paid the fee a unit.
     Mine = {
         usable = function(data)
-            local station = alive(data.target.station)
+            local station = Registry:alive(data.target.station)
             return station ~= nil and station:get(Economy.Marketplace) ~= nil and data.escrow > 0
                 and mined(data.target.item)
                 and ownShips(data.ownerId, function(ship) return ship:get(Economy.MiningLaser) ~= nil end) > 0
@@ -516,7 +509,7 @@ local Methods = {
     -- shared over the units lost.
     PostRecover = {
         usable = function(data)
-            local station = alive(data.target.station)
+            local station = Registry:alive(data.target.station)
             return station ~= nil and station:get(Economy.Marketplace) ~= nil and data.escrow > 0
         end,
         start = function(project, data)
@@ -529,7 +522,7 @@ local Methods = {
     },
     Haul = {
         usable = function(data)
-            local station = alive(data.target.station)
+            local station = Registry:alive(data.target.station)
             return station ~= nil and station:get(Economy.Marketplace) ~= nil and data.escrow > 0
         end,
         start = function(project, data)
@@ -550,11 +543,11 @@ local Methods = {
 ---@return number
 function ProjectMethods.cautionOf(ownerId)
     local People = require("Modules.People.Components")
-    local owner = alive(ownerId)
+    local owner = Registry:alive(ownerId)
     local person = owner and owner:get(People.Person)
     if not person and owner then
         local ownership = owner:get(Economy.Ownership)
-        local holder = ownership and alive(ownership:getOwner())
+        local holder = ownership and Registry:alive(ownership:getOwner())
         person = holder and holder:get(People.Person)
     end
     return person and person:getTrait("caution") or 0.5
@@ -662,7 +655,7 @@ function ProjectMethods.muster(project, data, def)
             if agent.projectId == project.id then
                 have[kind] = (have[kind] or 0) + 1
             else
-                local other = alive(agent.projectId)
+                local other = Registry:alive(agent.projectId)
                 local otherData = other and other:get(ProjectComponent)
                 if not (otherData and otherData:isOpen()) then
                     free[kind] = free[kind] or {}
@@ -723,7 +716,7 @@ function ProjectMethods.payHaul(ship, stationId, itemId, sold)
     local t = contract.data.target
     if t.quantity then
         -- The sale is in the station's stock already: the units it wanted before the sale are paid.
-        local station = alive(t.station)
+        local station = Registry:alive(t.station)
         local inventory = station and station:get(Economy.Inventory)
         local before = (inventory and InventoryManager:count(inventory, t.item) or 0) - sold
         units = math.max(0, math.min(sold, t.quantity - before))
@@ -786,7 +779,7 @@ function ProjectMethods.payStolen(raider, itemId, quantity)
     for project, data in Registry:view(ProjectComponent) do
         local c = data:isOpen() and data.contract
         if c and c.kind == "steal" and c.item == itemId and ProjectMethods.mayTake(data, raider) then
-            local station = alive(c.station)
+            local station = Registry:alive(c.station)
             local raiderHold = raider:get(Economy.Inventory)
             local inventory = station and station:get(Economy.Inventory)
             if inventory and raiderHold and InventoryManager:remove(raiderHold, itemId, quantity) then

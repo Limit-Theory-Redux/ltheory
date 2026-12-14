@@ -58,16 +58,28 @@ local ShipActions = {
         gamepad = { Control.GamepadAxis(Button.GamepadRightTrigger) },
     }),
 
+    -- Picks the contact nearest the reticle; again, the next one there (`PlayerAim`).
+    -- Right click frees the cursor from steering, to point at things and use the HUD; again (over
+    -- nothing) it steers again. Over a thing, it opens that thing's menu (`FlightPointer`).
+    ---@type ActionBinding
+    FreeCursor = ActionBinding({
+        label = "Free the cursor (again: fly)", group = "Flight",
+        mouse = { Control.Single(Button.MouseRight) },
+        gamepad = { Control.Single(Button.GamepadSelect) },
+    }),
+
     ---@type ActionBinding
     LockTarget = ActionBinding({
-        hidden = true, -- not used by the game yet
-        keyboard = { Control.Single(Button.KeyboardT) },
+        label = "Target nearest the reticle (again: next)", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardTab) },
+        mouse = { Control.Single(Button.MouseMiddle) },
         gamepad = { Control.Single(Button.GamepadWest) },
     }),
 
     ---@type ActionBinding
     ClearTarget = ActionBinding({
-        hidden = true, -- not used by the game yet
+        label = "Clear target", group = "Flight",
+        keyboard = { Control.Single(Button.KeyboardBackspace) },
         gamepad = { Control.Single(Button.GamepadEast) },
     }),
 
@@ -139,8 +151,7 @@ local ShipActions = {
 
     ---@type ActionBinding
     SquadAttackTarget = ActionBinding({
-        hidden = true, -- not used by the game yet
-        gamepad = { Control.Single(Button.GamepadSelect) },
+        hidden = true, -- not used by the game yet (Select frees the cursor)
     }),
 
     ---@type ActionBinding

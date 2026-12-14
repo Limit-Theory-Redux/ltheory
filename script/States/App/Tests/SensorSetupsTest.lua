@@ -112,7 +112,9 @@ local function readingsByLabel(game)
     local byLabel = {}
     for _, o in ipairs(sensor:getObjects()) do
         local r = sensor:getReadings()[o]
-        if r then byLabel[o.label] = { tier = r.tier, why = r.why, count = r.count, object = o } end
+        if r then
+            byLabel[o.label] = { tier = r.tier, why = r.why, count = r.count, object = o, passive = r.passive }
+        end
     end
     return byLabel
 end
@@ -173,7 +175,14 @@ local function checkExpectations(game, setup, hull)
         if not r then
             failures[#failures + 1] = string.format("%s, %s: %s isn't among the sensor's objects", setup.name, hull, label)
         else
-            check(r.tier == wantTier, "%s, %s: %s is T%d (%s), expected T%d", setup.name, hull, label, r.tier, r.why, wantTier)
+            local p, bg = r.passive, "?"
+            if p then
+                local why = table.concat(p.surroundings.backgroundWhy, " + ")
+                bg = string.format("%s, x%.2f, SNR %.2f, %.0f m", why ~= "" and why or "none", p.backgroundFactor,
+                    p.snr, p.distance)
+            end
+            check(r.tier == wantTier, "%s, %s: %s is T%d (%s; background: %s), expected T%d", setup.name, hull, label,
+                r.tier, r.why, bg, wantTier)
             check(not wantWhy or r.why == wantWhy, "%s, %s: %s is '%s', expected '%s'", setup.name, hull, label, r.why,
                 tostring(wantWhy))
         end

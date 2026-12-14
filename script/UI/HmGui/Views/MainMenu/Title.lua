@@ -127,8 +127,11 @@ local titleContainer = UIComponent.Container {
         UIComponent.RawInput { fn = function()
             Gui:beginStackContainer()
             Gui:image(logo)
-            Gui:setFixedSize(getScaledImageSize((GameState.render.resX - 400) * logoScale,
-                (GameState.render.resY - 400) * logoScale, 1240, 240))
+            -- The window as it is now, not the resolution setting: the two differ in a window
+            -- smaller than the setting (or sized on another run), and the logo would overflow it.
+            local margin = math.min(400, Window:width() * 0.2, Window:height() * 0.4)
+            Gui:setFixedSize(getScaledImageSize(math.max(1, Window:width() - margin) * logoScale,
+                math.max(1, Window:height() - margin) * logoScale, 1240, 240))
             Gui:endContainer()
         end
         }

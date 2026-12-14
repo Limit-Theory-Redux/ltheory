@@ -118,8 +118,10 @@ function LiveHistoryTest:checkHoldings(what)
     for _, f in ipairs(LiveHistory:sample()) do
         local h = m:holding(system, f.faction)
         local want = f.stations * Mind.stationRatio(f)
-        self:check(h ~= nil and math.abs(h.stations - want) < 1e-6, "%s: faction %d's stations in the model are the live ones (%.3f, want %.3f)",
-            what, f.faction, h and h.stations or -1, want)
+        -- No holding is none: a step lets go of a holding left empty.
+        local stations = h and h.stations or 0
+        self:check(math.abs(stations - want) < 1e-6, "%s: faction %d's stations in the model are the live ones (%.3f, want %.3f)",
+            what, f.faction, stations, want)
     end
 end
 

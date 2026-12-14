@@ -4,9 +4,10 @@ local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 
 -- The game's menus (doc/script/map.md): a bar of tabs across the top of the map screen, in the map's
--- style, each its own screen: the ship the player flies (Ship), the galaxy and system map (Map), what
--- the player owns and commands with the factions and their wars (Strategy), the missions (Missions)
--- and what the player has found and learned (Codex). Every tab opens and closes with its key from
+-- style, each its own screen: the ship the player flies (Ship), the galaxy and system map (Map), the
+-- same map turned to what the player commands (Command: its assets, their sensors, heat, threats and
+-- logistics, `Modules.Map.Command`), the missions (Missions) and what the player has found and
+-- learned (Codex). Every tab opens and closes with its key from
 -- flight and from any other tab; Q and E step through the tabs. On every tab but the map the map dims
 -- behind the tab's screen and its own controls rest. The screens are drawn immediately like the map's
 -- panels; their buttons go into the overlay's list (`MapOverlay`), which the map's input reads.
@@ -20,13 +21,15 @@ local C, F = MapStyle.Color, MapStyle.Font
 ---@field name string
 ---@field action string The `GeneralActions` binding that opens it
 ---@field screen string|nil The module that draws it (nil: the map itself)
+---@field modes string|nil On the map, the set of modes it shows (`MapView:useModeSet`; nil: "map")
+---@field accent table|nil Its accent, { r, g, b } (nil: the map's cyan)
 
 ---The tabs, left to right.
 ---@type GameMenuTab[]
 GameMenu.TABS = {
     { key = "ship", name = "Ship", action = "ShipMenu", screen = "Modules.Map.Screens.ShipScreen" },
     { key = "map", name = "Map", action = "CycleMapMode" },
-    { key = "strategy", name = "Strategy", action = "Assets", screen = "Modules.Map.Screens.StrategyScreen" },
+    { key = "command", name = "Command", action = "Assets", modes = "command", accent = { 1.0, 0.72, 0.28 } },
     { key = "missions", name = "Missions", action = "Missions", screen = "Modules.Map.Screens.MissionsScreen" },
     { key = "codex", name = "Codex", action = "Codex", screen = "Modules.Map.Screens.CodexScreen" },
 }
@@ -47,10 +50,48 @@ function GameMenu.tab(key)
     return byKey[key]
 end
 
----Whether the open menu shows the map (and not a screen over it).
+---Whether the open menu shows the map (and not a screen over it): the Map and Command tabs.
 ---@return boolean
 function GameMenu.onMap()
-    return GameMenu.current == "map"
+    local tab = byKey[GameMenu.current]
+    return tab ~= nil and tab.screen == nil
+end
+
+---The set of modes the shown tab puts on the map ("map" or "command").
+---@return string
+function GameMenu.modeSet()
+    local tab = byKey[GameMenu.current]
+    return tab and tab.modes or "map"
+end
+
+-- Each tab's accent as a `Color` and its selected button's look, made once.
+local looks = {}
+local function lookOf(tab)
+    local a = tab and tab.accent
+    if not a then return C.Cyan, MapStyle.Button.Selected end
+    local look = looks[tab.key]
+    if not look then
+        look = {
+            accent = Color(a[1], a[2], a[3], 1),
+            button = { text = Color(a[1], a[2], a[3], 1), ground = Color(a[1], a[2], a[3], 0.14),
+                hover = Color(a[1], a[2], a[3], 0.22), border = Color(a[1], a[2], a[3], 1) },
+        }
+        looks[tab.key] = look
+    end
+    return look.accent, look.button
+end
+
+---The shown tab's accent as a `Color` (the map's cyan, Command's amber).
+---@return Color
+function GameMenu.accent()
+    return (lookOf(byKey[GameMenu.current]))
+end
+
+---The look of a selected button on the shown tab (`MapStyle.Button.Selected` in its accent).
+---@return table
+function GameMenu.selectedLook()
+    local _, look = lookOf(byKey[GameMenu.current])
+    return look
 end
 
 ---Shows the tab `key`; leaving a tab for another is told to the screen left (its `leave`).
@@ -98,11 +139,12 @@ function GameMenu.drawBar(overlay, w)
         local x = x0 + (i - 1) * (tw + gap)
         local active = tab.key == GameMenu.current
         DrawEx.SimpleRect(x, y, tw, th, MapStyle.color(C.Void, 0.8))
-        MapStyle.button(x, y, tw, th, tab.name:upper(), active and MapStyle.Button.Selected or MapStyle.Button.Plain,
-            over(x, tw), 14)
+        -- In its own accent: the Map's cyan, Command's amber.
+        local accent, look = lookOf(tab)
+        MapStyle.button(x, y, tw, th, tab.name:upper(), active and look or MapStyle.Button.Plain, over(x, tw), 14)
         -- Its key, small in its corner; the shown tab underlined.
-        MapStyle.text(keyOf(tab), 10, x + 8 * k, y, 30 * k, th, active and C.Cyan or C.Ink3, 1, F.Number)
-        if active then DrawEx.SimpleRect(x + 1, y + th - 2 * k, tw - 2, 2 * k, MapStyle.color(C.Cyan)) end
+        MapStyle.text(keyOf(tab), 10, x + 8 * k, y, 30 * k, th, active and accent or C.Ink3, 1, F.Number)
+        if active then DrawEx.SimpleRect(x + 1, y + th - 2 * k, tw - 2, 2 * k, MapStyle.color(accent)) end
         overlay.ui.buttons[#overlay.ui.buttons + 1] = { x = x, y = y, w = tw, h = th,
             action = function() GameMenu.show(tab.key) end }
     end

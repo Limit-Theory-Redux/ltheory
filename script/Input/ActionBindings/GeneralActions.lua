@@ -49,7 +49,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     Assets = ActionBinding({
-        label = "Menu: Strategy (your assets, factions, wars)", group = "Map",
+        label = "Menu: Command (your assets, sensors, threats, logistics)", group = "Map",
         keyboard = { Control.Single(Button.KeyboardK) },
     }),
 
@@ -69,6 +69,13 @@ local GeneralActions = {
             Control.Combo(Button.KeyboardControlRight, Button.KeyboardShiftLeft, Button.KeyboardF3),
             Control.Combo(Button.KeyboardControlRight, Button.KeyboardShiftRight, Button.KeyboardF3),
         },
+    }),
+
+    --- Hides the HUD and shows it again. Not V: holding V salvages a wreck.
+    ---@type ActionBinding
+    ToggleHUD = ActionBinding({
+        label = "Toggle HUD", group = "General",
+        keyboard = { Control.Single(Button.KeyboardBackslash) },
     }),
 
     ---@type ActionBinding

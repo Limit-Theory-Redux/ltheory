@@ -34,6 +34,9 @@ local SignalComponent = Subclass("SignalComponent", Component, function(self, sp
     self.examined = spec.examined or false
     self.sourceId = spec.sourceId
     self.place = spec.place
+    -- What is physically there (`SiteSystem`): its age, how much was lost and who lost it (`SiteSpec`'s
+    -- `age`, `amount`, `sides`); nil for one whose kind says enough.
+    self.site = spec.site
 end)
 
 ---Where it is.

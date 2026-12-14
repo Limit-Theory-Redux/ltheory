@@ -4,19 +4,25 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local CoreComponents = require("Modules.Core.Components")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SpatialComponents = require("Modules.Spatial.Components")
+local PlanetTypes = require("Config.UI.PlanetTypes")
+local StarTypes = require("Config.UI.StarTypes")
+local GalaxyGenerator = require("Shared.Galaxy.GalaxyGenerator")
 
 -- The galaxy as it is: systems coloured by the part of the galaxy they lie in, brighter where it is
 -- dense, binary and trinary stars marked; links by kind. In the player's system, planets by their kind
--- (rocky, desert, icy, gas giant), the star's habitable zone (where its light would keep water liquid)
+-- (`Config/UI/PlanetTypes`), the star's habitable zone (where its light would keep water liquid)
 -- as a green band, and each body's year and temperature in its panel.
 
--- Planets by kind (`Enums.Gen.PlanetTypes`): colour and name.
-local PLANETS = {
-    Rocky = { 0.78, 0.66, 0.55, "Rocky" },
-    Desert = { 1.0, 0.78, 0.45, "Desert" },
-    Icy = { 0.62, 0.9, 1.0, "Icy" },
-    GasGiant = { 1.0, 0.6, 0.36, "Gas giant" },
-}
+-- Planets by kind (`Enums.Gen.PlanetTypes`): colour and name, as `Config/UI/PlanetTypes` shows them.
+local PLANETS = {}
+for _, shown in ipairs(PlanetTypes.order) do
+    PLANETS[shown.type] = { shown.color[1], shown.color[2], shown.color[3], shown.name }
+end
+-- Moons by kind (`Enums.Gen.MoonTypes`), as well.
+local MOONS = {}
+for _, shown in ipairs(PlanetTypes.moons) do
+    MOONS[shown.type] = { shown.color[1], shown.color[2], shown.color[3], shown.name }
+end
 local HABITABLE = { 0.45, 0.95, 0.55, "Habitable zone" }
 local AU = ScaleConfig:toGameUnits(1.496e11, "starSystem")
 
@@ -40,6 +46,12 @@ local function span(seconds)
     if seconds >= 86400 * 2 then return string.format("%.0f d", seconds / 86400) end
     if seconds >= 3600 then return string.format("%.1f h", seconds / 3600) end
     return string.format("%.0f min", seconds / 60)
+end
+
+---A galaxy system's first star's name ("G2 yellow dwarf", `Config/UI/StarTypes`), as the galaxy knows it.
+local function starName(data, s)
+    local star = s.star or GalaxyGenerator.primaryStar(data.graph, s)
+    return star and StarTypes.label(star.type, star.temperature) or "-"
 end
 
 local REGION = {
@@ -96,8 +108,8 @@ return MapMode {
         return data.graph.systems[id].region == key
     end,
     body = function(_, entry, out)
-        if entry.kind ~= "planet" then return end
-        local c = PLANETS[subtypeOf(entry)]
+        if entry.kind ~= "planet" and entry.kind ~= "moon" then return end
+        local c = (entry.kind == "moon" and MOONS or PLANETS)[subtypeOf(entry)]
         if c then out.r, out.g, out.b = c[1], c[2], c[3] end
     end,
     bodyMatches = function(_, entry, key)
@@ -117,7 +129,8 @@ return MapMode {
     systemLegend = function(view)
         local counts = SystemMarks.count(view, function(e) return e.kind == "planet" and subtypeOf(e) or nil end)
         local list = {}
-        for _, kind in ipairs({ "Rocky", "Desert", "Icy", "GasGiant" }) do
+        for _, shown in ipairs(PlanetTypes.order) do
+            local kind = shown.type
             local c = PLANETS[kind]
             if counts[kind] then list[#list + 1] = { c[1], c[2], c[3], c[4], key = kind, count = counts[kind] } end
         end
@@ -129,10 +142,15 @@ return MapMode {
     bodyInfo = function(view, entry)
         if not (entry.entity and entry.entity.get and SystemMarks.alive(entry.entity)) then return nil end
         local lines = {}
-        if entry.kind == "planet" or entry.kind == "star" then
+        if entry.kind == "planet" or entry.kind == "moon" then
             local kind = subtypeOf(entry)
-            local c = PLANETS[kind]
+            local c = (entry.kind == "moon" and MOONS or PLANETS)[kind]
             if kind then lines[#lines + 1] = { "Kind", c and c[4] or (kind:gsub("(%l)(%u)", "%1 %2")), color = SystemMarks.rgb(c) } end
+        elseif entry.kind == "star" then
+            local temperature = entry.entity:get(CelestialComponents.Temperature)
+            local kelvin = temperature and temperature:getTemperature()
+            lines[#lines + 1] = { "Kind", StarTypes.label(subtypeOf(entry), kelvin),
+                color = SystemMarks.rgb(StarTypes.colorOf(subtypeOf(entry), kelvin)) }
         end
         local temperature = entry.entity:get(CelestialComponents.Temperature)
         local kelvin = temperature and temperature:getTemperature()
@@ -156,7 +174,7 @@ return MapMode {
         local s = data.graph.systems[id]
         return {
             { "Region", s.region or "-" },
-            { "Star", ((s.ruleset or "-"):gsub("Standard", ""):gsub("SolarSystem", " star")) },
+            { "Star", starName(data, s) },
             { "Density", string.format("%d %%", math.floor((s.density or 0) * 100 + 0.5)) },
             { "Habitability", string.format("%d %%", math.floor((s.habitability or 0) * 100 + 0.5)) },
         }

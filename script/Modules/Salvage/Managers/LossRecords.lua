@@ -27,11 +27,6 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 
 local LossRecords = {}
 
-local function alive(id)
-    local entity = id and Entity(id)
-    return entity and Registry:hasEntity(entity) and entity or nil
-end
-
 ---The record of `ship`, read before it is destroyed.
 ---@param ship Entity
 ---@param name string Its name
@@ -48,16 +43,16 @@ function LossRecords.of(ship, name, kind, killerId)
     local record = {
         name = name, kind = kind, cargo = cargo,
         faction = FactionManager:factionOf(ship),
-        owner = alive(ship:get(Economy.Ownership) and ship:get(Economy.Ownership):getOwner()),
+        owner = Registry:alive(ship:get(Economy.Ownership) and ship:get(Economy.Ownership):getOwner()),
         lostAt = require("Modules.Economy.Systems.MarketplaceSystem"):now(),
     }
     local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
     local job = agent and agent.job
     if job then
         record.jobKind, record.jobItem = job.kind, job.itemId
-        record.jobFrom, record.jobTo = alive(job.source), alive(job.destination)
+        record.jobFrom, record.jobTo = Registry:alive(job.source), Registry:alive(job.destination)
     end
-    local killer = alive(killerId)
+    local killer = Registry:alive(killerId)
     if killer then
         local nameCmp = killer:get(NameComponent)
         record.killer, record.killerName = killer, nameCmp and nameCmp:getName() or nil

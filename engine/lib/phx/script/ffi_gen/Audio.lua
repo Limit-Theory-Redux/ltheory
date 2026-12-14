@@ -24,7 +24,7 @@ function Loader.defineType()
             void           Audio_SetListenerPos (Audio*, Position const* pos);
             Position       Audio_ListenerPos    (Audio const*);
             void           Audio_SetListenerRot (Audio*, Quat const* rot);
-            Quat*          Audio_ListenerRot    (Audio const*);
+            Quat           Audio_ListenerRot    (Audio const*);
             void           Audio_SetOriginPos   (Audio*, Position const* origin);
             Position       Audio_OriginPos      (Audio const*);
             uint64         Audio_GetLoadedCount (Audio*);
@@ -59,10 +59,7 @@ function Loader.defineType()
                 setListenerPos = libphx.Audio_SetListenerPos,
                 listenerPos    = libphx.Audio_ListenerPos,
                 setListenerRot = libphx.Audio_SetListenerRot,
-                listenerRot    = function(self)
-                    local _instance = libphx.Audio_ListenerRot(self)
-                    return Core.ManagedObject(_instance, libphx.Quat_Free)
-                end,
+                listenerRot    = libphx.Audio_ListenerRot,
                 setOriginPos   = libphx.Audio_SetOriginPos,
                 originPos      = libphx.Audio_OriginPos,
                 getLoadedCount = libphx.Audio_GetLoadedCount,

@@ -5,6 +5,7 @@
 #include color
 #include math
 #include asteroid_instance
+#include dither
 
 // Procedural asteroids in belts and rings (vertex/wvp_instanced_asteroid): the
 // variant's surface comes from the draw, each rock jitters its tint a little.
@@ -21,8 +22,14 @@ in vec4 vSurfA;
 in vec4 vSurfB;
 in vec4 vSurfC;
 in vec4 vVeinXform;
+flat in float vertFade;
 
 void main() {
+  // A level-of-detail switch, cross-faded: this mesh's share of the pixels (vertex stage's `vertFade`).
+  if (vertFade != 0.0) {
+    float n = ditherAt(gl_FragCoord.xy);
+    if (vertFade > 0.0 ? n >= vertFade : n < -vertFade) discard;
+  }
   vec3 N = normalize(normal);
   float fdmLo, fdmHi, fdmT;
   getFDMParams(fdmLo, fdmHi, fdmT);

@@ -43,8 +43,10 @@ When its health runs out, whoever sees it die (`WeaponCombatSystem`) starts its 
 2. **Final blast**: a brief white flash whose light reaches three times the fireball's (the hulls
    round it light up), a shell of the hull's gas flung out (`gas_shell_draw.glsl`: no shockwave in
    vacuum, but the hull's air, fuel and vaporised metal, thick and hot for a moment), three to four
-   hull radii out, more for a hold of gas, and gone within a second; the fireball, a spray of
-   shrapnel (`DebrisSystem`) and a kick to the camera if it is close.
+   hull radii out, more for a hold of gas, and gone within a second; the fireball, three and a half
+   hull radii (shorter and dimmer the smaller the hull is for its size class:
+   `Config.weapons.deathExplosion` holds the largest hull's of each), a spray of shrapnel
+   (`DebrisSystem`) and a kick to the camera if it is close.
 3. **How it ends**: it breaks into a debris field (more often for small craft), or its hull stays,
    burnt out, burning a while or dark. A station burns out; it does not break up.
 
@@ -62,6 +64,24 @@ are burnt from the break, so their embers and cut faces cool from glowing to dar
 is a function of the time since the break (`DebrisFieldSystem:place`), so nothing is simulated while
 a field is out of view and it is built again exactly where it would be. The field's middle follows
 its wreck's virtual body.
+
+The pieces hit the player's ship, and it pushes them aside (`DebrisContactSystem`,
+`Config.game.wreckDebris`):
+
+- **Hits**: every step, the ship's path is swept past each piece of the fields near it, against
+  where the piece's path has it, so a hit counts at any speed (at travel speed a body would pass
+  through a piece in one step). Above a closing speed, the piece's energy is damage: small and
+  capped (wreckage scrapes, it is not a weapon), to the shield first, with sparks. A blast's
+  shrapnel hits the same way, at a lower cap, and is gone in the hit.
+- **Pushing**: only the few pieces nearest the ship are in physics (`DebrisFieldSystem:loosen`), each
+  moving as its path had it, so the ship pushes them and they knock against it. A piece the ship
+  hits is knocked away along the hit. Past the reach, a piece is let go (`settle`): it drifts on
+  from where it was pushed to, as fast and turning as it was, slowing as the pieces do. Its path
+  starts there, so it is never pulled back to the one it had. A wreck's largest piece is its body
+  and is never pushed.
+- **Cost**: a field away from the ship costs one distance check a step, and a piece of a near
+  field one sweep. The bodies are the pieces' own, there are at most `bodies` of them, and nothing
+  is allocated per step. Only the player's ship has pieces round it.
 
 Bounded for a crowded system: at most `maxChunks` pieces are built at once (a field built past that
 gets its largest pieces), taken-down pieces wait in a pool for the next field of the same design
@@ -163,24 +183,41 @@ camera), unless it is fighting, someone's target or ward, or gliding in or out o
   made virtual, and a virtual one given such an order comes back into the scene to fly it. The mover
   is coarser than the navigation world: a leg flies straight at its estimated speed, a Follow closes
   on the leader rather than holding the slot, and the facing goal is not kept. Navigation treats a
-  virtual ship it flies to as a moving point, not a body to ride on.
+  virtual ship it flies to as a moving point, not a body to ride on. What the mover decides is a
+  **leg**: a straight line from where the ship is, at a velocity, until an end time (the arrival, or
+  the follow gap); the ship is moved along it every frame, so it moves smoothly on the map and comes
+  back into the scene where its leg has it, at its leg's velocity. The decisions (the goal, a leader's
+  or patrol point's position, a fight) are taken every `decideEvery` frames (16), in turn by id, and at
+  once when a leg ends, so an arrival is never late. A waiting ship's leg moves with its station.
 - **Docking**: a virtual ship docks at once on arrival and leaves its port at once, with no glide;
   in port it is placed by the port, held, as a docked ship is.
 - **Mining**: a virtual ship's run takes ore at the rate flown runs take it (`MiningSystem:expectedRate`;
   virtual runs don't teach it), with no circle or laser.
 - **Waiting**: one that waits with no order waits by the nearest station, moving with it.
-- **Fighting**: fighting ships go virtual too (not while flying maneuvers). A virtual ship flies a
-  Follow order toward its leader or target (a raider its prey, an escort its ward, a wingman its
-  leader), `followGap` short of it and up to `chaseFactor` times its speed, and a Patrol order
+- **Fighting**: fighting ships go virtual too, mid-fight as well, when their whole fight (both ends of
+  every target and ward) is far from the camera: one flying maneuvers trades them for a Follow on its
+  target (`CombatAgentSystem:fightVirtual`), and takes them up again when it comes back. A virtual ship
+  flies a Follow order toward its leader or target (a raider its prey, an escort its ward, a wingman
+  its leader), `followGap` short of it and up to `chaseFactor` times its speed, and a Patrol order
   through its points (round to the first for a loop, done at the last point otherwise). A virtual
-  raider holds up virtual prey as data (the raid is data already). An
-  armed virtual ship fights a hostile armed target within `fightRange` by its kind's `virtualDps`
-  (`ShipKindDefs`), reported as hits are (`DamageEvents`), so the target dies and leaves its wreck as a
-  shot-down ship does, and bounties pay as for hits. A fighting ship and its target or ward are
-  decided together, so neither flips in and out of the scene: both are in the scene while either is
-  within `sleepRange` of the camera, else both may be virtual; one that fights a ship that can't be
-  virtual (a station, the player's) stays in the scene. A ship in the scene that follows or circles a
-  virtual one brings it into the scene (`OrderHandlers`).
+  raider holds up virtual prey as data (the raid is data already). An armed virtual ship fights a
+  hostile armed target within `fightRange` by rates: its kind's `virtualDps` (`ShipKindDefs`) times
+  `hitBySize` for the target's size class (small targets are harder to hit), times its luck (drawn once)
+  and a draw each decision, so a fleet's losses spread over the fight as they do in the scene. The
+  damage takes the target's shield down first, holding off its recharge, and then its hull, reported as
+  hits are (`DamageEvents`), so the target dies and leaves its wreck as a shot-down ship does, and
+  bounties pay as for hits. A fighting ship and its target or ward are decided together, so neither
+  flips in and out of the scene: both are in the scene while either is within `sleepRange` of the
+  camera, else both may be virtual; one that fights a ship that can't be virtual (a station, the
+  player's) stays in the scene. A ship in the scene that follows or circles a virtual one brings it
+  into the scene (`OrderHandlers`). The rates
+  are calibrated against fights in the scene: `Testbeds/Battle` with `LTHEORY_BATTLE_TWIN=1` fights the
+  same battle in the scene and far off at once and logs both, each by its own clock.
+- **Coming back into view**: a virtual ship within `showRange` (80 km) of the camera stays drawn, a dot
+  or a speck at that distance moving along its leg, so a fleet the camera approaches doesn't pop in;
+  farther off it is hidden. The ships a check wakes come back `wakesPerFrame` a frame, the nearest
+  first, so a battle the camera reaches doesn't come back in one frame; each takes up its fight from
+  the hull and shield the rates left it, where its leg had it.
 - **Back in the scene** where it is, when the camera comes within `wakeRange`, when a raider picks it
   as prey or an escort takes it as its ward; its order then flies on from there, a docked one is
   held in its port, a mining one glides onto its circle. It comes back moving as the mover moved it

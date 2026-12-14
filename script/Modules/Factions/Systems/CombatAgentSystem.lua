@@ -1,5 +1,4 @@
 local Registry = require("Core.ECS.Registry")
-local Entity = require("Core.ECS.Entity")
 local QuickProfiler = require("Shared.Tools.QuickProfiler")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Nav = require("Modules.Navigation")
@@ -62,8 +61,6 @@ function CombatAgentSystem:registerVars()
     self.crowding = 0.6
     ---@type table<integer, integer> Target entity id -> the agents engaging it
     self.engagers = {}
-    ---@type Entity[]
-    self.cancelled = {}
 end
 
 function CombatAgentSystem:registerEvents()
@@ -73,14 +70,6 @@ end
 ---@param e EventData
 function CombatAgentSystem:onPreSim(e)
     self:update()
-end
-
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
 end
 
 ---@param entity Entity
@@ -102,7 +91,6 @@ end
 function CombatAgentSystem:update()
     self.profiler:start()
     local now = MarketplaceSystem:now()
-    self:releaseCancelled()
     local agents = {}
     local engagers = {}
     for ship, agent in Registry:view(Factions.CombatAgent) do
@@ -123,26 +111,27 @@ function CombatAgentSystem:update()
     self.profiler:stop()
 end
 
-function CombatAgentSystem:releaseCancelled()
-    local waiting = {}
-    for _, order in ipairs(self.cancelled) do
-        if Registry:hasEntity(order) then
-            if order:get(Nav.Components.OrderStatus):hasEnded() then Nav.release(order) else waiting[#waiting + 1] = order end
-        end
-    end
-    self.cancelled = waiting
-end
-
 ---@param agent CombatAgentComponent
 function CombatAgentSystem:dropOrder(agent)
     local order = agent.order
     agent.order, agent.orderKind = nil, nil
-    if not order or not Registry:hasEntity(order) then return end
-    if order:get(Nav.Components.OrderStatus):hasEnded() then
-        Nav.release(order)
-    else
-        Nav.cancel(order)
-        self.cancelled[#self.cancelled + 1] = order
+    Nav.cancelAndRelease(order)
+end
+
+---A ship that goes virtual mid-fight (`DormantShipSystem`) gives up its maneuvers, which only the
+---scene can fly: it follows its target instead, as a virtual ship does, until it comes back into the
+---scene and takes its maneuvers up again (`decide`).
+---@param ship Entity
+function CombatAgentSystem:fightVirtual(ship)
+    local agent = ship:get(Factions.CombatAgent)
+    if not agent or agent.orderKind ~= "tactics" then return end
+    CombatTacticsSystem:release(ship)
+    self:dropOrder(agent)
+    local target = agent.target and Registry:getEntityById(agent.target)
+    if target then
+        agent.order = Nav.order(ship, Nav.Orders.Follow { target = target, offset = Vec3d(0, 0, -self.followGapM),
+            priority = Nav.Priority.Combat })
+        agent.orderKind = "follow"
     end
 end
 
@@ -202,12 +191,12 @@ function CombatAgentSystem:joinWing(ship, agent)
     end
     local members = wing:get(require("Modules.Formations.Components").Formation):getMembers()
     local size, mine, slot = sizeRank(ship), seniority(ship), #members + 1
-    local leader = alive(members[1])
+    local leader = Registry:alive(members[1])
     if leader and sizeRank(leader) < size then
         slot = 1
     else
         for i = 2, #members do
-            local other = alive(members[i])
+            local other = Registry:alive(members[i])
             if other then
                 local otherSize = sizeRank(other)
                 if otherSize < size or (otherSize == size and seniority(other) < mine) then slot = i break end
@@ -260,7 +249,7 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range)
     local prefers = doctrine and doctrine.prefers
     local best, bestScore = nil, math.huge
     -- A virtual ship (`DormantShipSystem`) fights virtual ships too; one in the scene only those in it.
-    local virtual = ship:get(require("Modules.Presence.Components").Dormant) ~= nil
+    local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
     for other, otherTarget in Registry:view(ConstructComponents.Targetable) do
         local pos = other ~= ship and (otherTarget:isEnabled() or virtual) and positionOf(other)
         if pos then
@@ -286,12 +275,12 @@ end
 function CombatAgentSystem:decide(ship, agent, now)
     local pos = positionOf(ship)
     local own = FactionManager:factionOf(ship)
-    local target = alive(agent.target)
+    local target = Registry:alive(agent.target)
 
     -- Keep a target while it lives and stays within reach; else look for one. An escort reckons
     -- from its ward.
     local Task = Enums.CombatTask
-    local ward = agent.task == Task.Escort and alive(agent.ward)
+    local ward = agent.task == Task.Escort and Registry:alive(agent.ward)
     local wardPos = ward and positionOf(ward)
     local range = agent.task == Task.Raid and self.huntRange or self.guardRange
     local targetPos = target and positionOf(target)
@@ -330,7 +319,7 @@ function CombatAgentSystem:decide(ship, agent, now)
                 or nearest(pos, self.huntRange, function(other) return prey(other, false) end, true)
             -- Prey that is virtual far from the camera (`DormantShipSystem`) comes back into the scene
             -- to be hunted by a raider in the scene; a virtual raider holds it up as data.
-            local virtual = ship:get(require("Modules.Presence.Components").Dormant) ~= nil
+            local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
             if target and not virtual then require("Modules.Presence").DormantShips:wake(target) end
         end
     else
@@ -410,7 +399,7 @@ end
 ---@param agent CombatAgentComponent
 ---@param now number
 function CombatAgentSystem:raid(ship, agent, now)
-    local victim = alive(agent.target)
+    local victim = Registry:alive(agent.target)
     local pos, victimPos = positionOf(ship), victim and positionOf(victim)
     if not victimPos or distance(pos, victimPos) > self.raidRange then
         agent.closeSince = nil

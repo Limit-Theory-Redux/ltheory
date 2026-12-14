@@ -275,7 +275,7 @@ impl RenderPass {
         );
     }
 
-    /// Stage pass input `slot` (0..3, group 3: texture units 12..15). All
+    /// Stage pass input `slot` (0..5, group 3's samplers). All
     /// staged inputs are bound together before the next draw.
     pub fn set_input(&self, r: &mut Renderer, slot: i32, view: &TexView, sampler: u32) {
         self.check(r, "setInput");
@@ -686,6 +686,13 @@ impl Renderer {
     /// passes that begin from now on and the open pass.
     pub fn set_star_light_intern(&mut self, color: Vec3) {
         self.data.camera.star_light = color;
+        self.rebuild_open_view();
+    }
+
+    /// Set the time the shaders animate by (`ubo_starLight.w`) for the passes
+    /// that begin from now on and the open pass.
+    pub fn set_shader_time_intern(&mut self, seconds: f32) {
+        self.data.camera.shader_time = seconds;
         self.rebuild_open_view();
     }
 

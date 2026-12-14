@@ -2,13 +2,13 @@ local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
 local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
-local Constructs = require("Modules.Constructs.Components")
+local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 
 ---Projectiles in flight, the smoke trails missiles leave and the weapons' muzzle flashes. One render
----entity draws them all: every live projectile (`ProjectileComponent`) a head (a camera-facing quad,
+---entity draws them all: every shot (`ProjectileSystem:allShots`) a head (a camera-facing quad,
 ---res/shader/fragment/effect/projectile_head.glsl) and a streak behind it along its flight
 ---(effect/projectile_tail.glsl), both in its visual's style (`Enums.Weapon.ProjectileStyle`);
 ---guided shots also leave a smoke trail, kept here so it lingers after the shot is gone. Flashes
@@ -21,7 +21,7 @@ local Primitive = require("Shared.Generation.Meshes.Primitive")
 ---@overload fun(self: ProjectileRenderSystem): ProjectileRenderSystem class internal
 ---@overload fun(): ProjectileRenderSystem class external
 local ProjectileRenderSystem = Class("ProjectileRenderSystem", function(self)
-    self.trails = {}   -- ProjectileComponent -> trail (see `recordTrail`)
+    self.trails = {}   -- Shot -> trail (see `recordTrail`)
     self.flashes = {}  -- live muzzle flashes
     self:registerEvents()
 end)
@@ -94,7 +94,7 @@ local function quadTransform(m, dx, dy, dz)
 end
 
 ---Keep a guided shot's smoke trail: a point each `TRAIL_SPACING` of its flight.
----@param component ProjectileComponent
+---@param component Shot
 ---@param pos Position
 ---@param now number
 ---@param visual table
@@ -125,7 +125,8 @@ end
 ---@param direction Vec3f The line of fire
 ---@param visual table The weapon's visual: `bodyColor`, `headSize`, an optional `muzzleFlash`
 ---       {color, size, length (in sizes), duration}
-function ProjectileRenderSystem:addMuzzleFlash(mount, position, direction, visual)
+---@param size number|nil Its burst's size, the gun's (else the visual's `size`, else its shots')
+function ProjectileRenderSystem:addMuzzleFlash(mount, position, direction, visual, size)
     if not visual then return end
     local flash = visual.muzzleFlash or {}
     local color = flash.color or visual.bodyColor or visual.lightColor
@@ -139,7 +140,7 @@ function ProjectileRenderSystem:addMuzzleFlash(mount, position, direction, visua
         x = position.x, y = position.y, z = position.z,
         dx = direction.x, dy = direction.y, dz = direction.z,
         r = color.r or color.x, g = color.g or color.y, b = color.b or color.z,
-        size = flash.size or math.max(0.0012, (visual.headSize or 0.03) * SIZE_SCALE * 1.4),
+        size = size or flash.size or math.max(0.0012, (visual.headSize or 0.03) * SIZE_SCALE * 1.4),
         length = flash.length or 4,
         duration = flash.duration or 0.09,
         born = Engine:getTime(),
@@ -173,34 +174,33 @@ function ProjectileRenderSystem:render(blendMode)
         local streaks = self.streakScratch or {}
         self.streakScratch = streaks
         local n = 0
-        for entity, component in Registry:view(Constructs.Projectile) do
-            local rbc = entity:get(Physics.RigidBody)
-            local body = rbc and rbc:getRigidBody()
-            if body then
-                local pos = body:getPos()
-                local visual = component.visual
-                local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
-                local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
-                local style = styleOf(visual)
-                if component.guidance then self:recordTrail(component, pos, now, visual) end
-                if distance < MAX_DISTANCE then
-                    local fade = component.fade or 1
-                    local color = visual.bodyColor
-                    local head = (visual.headSize or 0.03) * SIZE_SCALE
-                    local d = pass:alloc(HeadBlock)
-                    quadTransform(d.mWorld, dx, dy, dz)
-                    local user = d.drawUser
-                    user[0], user[1], user[2], user[3] = color.r, color.g, color.b, fade
-                    user[4] = math.max(head, distance * MIN_HEAD_ANGLE)
-                    user[5], user[6], user[7] = style, wrapped, (component.seed or 0)
-                    pass:drawMesh(quadMesh)
-                    if fade >= 1 then
-                        n = n + 1
-                        local s = streaks[n] or {}
-                        streaks[n] = s
-                        s.dx, s.dy, s.dz, s.distance, s.component, s.style, s.head = dx, dy, dz, distance,
-                            component, style, head
-                    end
+        local shots = ProjectileSystem:allShots()
+        for i = 1, #shots do
+            local record = shots[i]
+            local component = record.component
+            local pos = record.pos
+            local visual = component.visual
+            local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+            local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+            local style = styleOf(visual)
+            if component.guidance then self:recordTrail(component, pos, now, visual) end
+            if distance < MAX_DISTANCE then
+                local fade = component.fade or 1
+                local color = visual.bodyColor
+                local head = (visual.headSize or 0.03) * SIZE_SCALE
+                local d = pass:alloc(HeadBlock)
+                quadTransform(d.mWorld, dx, dy, dz)
+                local user = d.drawUser
+                user[0], user[1], user[2], user[3] = color.r, color.g, color.b, fade
+                user[4] = math.max(head, distance * MIN_HEAD_ANGLE)
+                user[5], user[6], user[7] = style, wrapped, (component.seed or 0)
+                pass:drawMesh(quadMesh)
+                if fade >= 1 then
+                    n = n + 1
+                    local s = streaks[n] or {}
+                    streaks[n] = s
+                    s.dx, s.dy, s.dz, s.distance, s.component, s.style, s.head = dx, dy, dz, distance,
+                        component, style, head
                 end
             end
         end
@@ -210,15 +210,12 @@ function ProjectileRenderSystem:render(blendMode)
             if self.debugFrames % 60 == 0 then
                 local total, near, guided, trails = 0, 1e9, 0, 0
                 for _ in pairs(self.trails) do trails = trails + 1 end
-                for entity, shot in Registry:view(Constructs.Projectile) do
+                for _, record in ipairs(shots) do
                     total = total + 1
-                    if shot.guidance then guided = guided + 1 end
-                    local b = entity:get(Physics.RigidBody):getRigidBody()
-                    local p = b and b:getPos()
-                    if p then
-                        local d = math.sqrt((p.x - eye.x) ^ 2 + (p.y - eye.y) ^ 2 + (p.z - eye.z) ^ 2)
-                        near = math.min(near, d)
-                    end
+                    if record.component.guidance then guided = guided + 1 end
+                    local p = record.pos
+                    local d = math.sqrt((p.x - eye.x) ^ 2 + (p.y - eye.y) ^ 2 + (p.z - eye.z) ^ 2)
+                    near = math.min(near, d)
                 end
                 Log.Info("ProjectileRenderSystem: %d projectiles (%d guided, %d smoke trails), %d drawn with streaks, nearest %.0f m",
                     total, guided, trails, n, near * 1e4)
@@ -239,7 +236,7 @@ function ProjectileRenderSystem:render(blendMode)
                 else
                     length = speed * (STREAK_SECONDS[s.style] or 0.04)
                     -- Never longer than the shot has flown.
-                    local flown = component.flown or length
+                    local flown = ProjectileSystem:flown(component) or length
                     length = math.min(length, flown)
                 end
                 if length > 0 then

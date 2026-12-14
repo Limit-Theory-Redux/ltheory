@@ -8,6 +8,7 @@ local Economy = require("Modules.Economy.Components")
 local Items = require("Shared.Registries.Items")
 local Knowledge = require("Modules.Discovery.Managers.Knowledge")
 local DiscoveryDefs = require("Shared.Definitions.DiscoveryDefs")
+local StarTypes = require("Config.UI.StarTypes")
 local Market = require("Shared.History.Civ.MarketProcess")
 local Chronicle = require("Shared.History.Chronicle")
 local Narrator = require("Shared.History.Narrator")
@@ -37,13 +38,14 @@ local STANCES = {
     { "hostile", "Hostile", C.DownInk },
 }
 
----What a star is: its type ("Main sequence") and its luminosity in suns.
+---What a star is: its class and type ("G2 yellow dwarf", `Config/UI/StarTypes`) and its luminosity in
+---suns.
 ---@param star Entity
 ---@return string
 local function starKind(star)
     local typeCmp = star:get(CoreComponents.Type)
-    local subtype = typeCmp and typeCmp:getSubtype()
-    local kind = subtype and subtype:gsub("(%l)(%u)", "%1 %2"):gsub(" (%u)", function(c) return " " .. c:lower() end) or "Star"
+    local temperature = star:get(CelestialComponents.Temperature)
+    local kind = StarTypes.label(typeCmp and typeCmp:getSubtype(), temperature and temperature:getTemperature())
     local lum = star:get(CelestialComponents.Luminosity)
     local l = lum and lum:getLuminosity()
     if not l then return kind end

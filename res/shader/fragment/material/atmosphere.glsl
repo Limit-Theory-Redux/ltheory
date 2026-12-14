@@ -13,7 +13,10 @@
 
 #group 1
 layout(std140) uniform MaterialParams {
+  vec3 sky;         // its Rayleigh scattering by colour (Earth's 1, 1, 1)
   float atmoScale;  // atmosphere radius / planet radius
+  float haze;       // dust and droplets (Mie)
+  float air;        // how thick it is (0: none)
 };
 
 void main() {
@@ -22,12 +25,12 @@ void main() {
   // planet's faceted silhouette, passed the depth test in some pixels and not
   // in others: those got the atmosphere twice, dark facets along the limb.
   bool outside = length(eye - origin) > rAtmo;
-  if (gl_FrontFacing != outside) discard;
+  if (gl_FrontFacing != outside || air <= 0.0) discard;
 
   vec3 L = starDir;
   vec3 N = normalize(normal);
   vec3 V = normalize(pos - eye);
-  vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
+  vec4 atmo = atmospherePlanet(V, eye - origin, rPlanet, rAtmo, sky, haze, air);
   vec4 c = atmo;
   // Drawn after the composite fogs the planet: through the same fog at its
   // own depth (the haze with the star's glow in it, the clouds, the storms).

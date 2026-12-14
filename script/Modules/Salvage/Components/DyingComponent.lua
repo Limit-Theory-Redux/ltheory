@@ -12,6 +12,10 @@ local SimClock = require("Shared.Helpers.SimClock")
 ---@field breaksUp boolean Whether it breaks into a debris field at the blast (else its hull stays, burnt)
 ---@field seed integer
 ---@field blasted boolean Whether the final blast has come
+---@field total integer Secondary explosions it had in all (how far along its death is)
+---@field sites table[]|nil Where its explosions and fires break out, a station's: points on its hull
+---{offset (Vec3f, its body's axes, scaled), normal (Vec3f, the same axes)}; nil: anywhere on its box
+---@field burnUntil number|nil `SimClock` when a station's fires go out (lit while it dies, they burn on)
 ---@overload fun(self: DyingComponent, spec: table): DyingComponent subclass internal
 ---@overload fun(spec: table): DyingComponent subclass external
 local DyingComponent = Subclass("DyingComponent", Component, function(self, spec)
@@ -21,6 +25,9 @@ local DyingComponent = Subclass("DyingComponent", Component, function(self, spec
     self.blastAt = spec.blastAt
     self.nextAt = self.startedAt
     self.secondaries = spec.secondaries or 0
+    self.total = self.secondaries
+    self.sites = spec.sites
+    self.burnUntil = spec.burnUntil
     self.breaksUp = spec.breaksUp
     self.seed = spec.seed
     self.blasted = false

@@ -70,12 +70,20 @@ function SceneTeardownTest:onInput(data)
     end
     Log.Info("SceneTeardownTest: %d entities of the game left behind; the last sweep found %d", count,
         self.lastSweep or -1)
+    -- Nothing keeps the game's physics world: the menu's is the only one the app holds, and no
+    -- cloud record names another (each would keep every collider of the old scene alive).
+    local clouds = require('Modules.CelestialObjects.Systems.NebulaCloudSystem').clouds
+    local worldHeld = self.constructManager ~= nil or self.world ~= self.menuWorld
+    for _, cloud in pairs(clouds) do
+        if cloud.world ~= self.menuWorld then worldHeld = true end
+    end
+    Log.Info("SceneTeardownTest: the game's physics world %s", worldHeld and "is still held" or "is let go")
     -- The menu's New Game works again after a game ended.
     local started, err = pcall(GameState.startGame, self.autostartSeed, scenario)
     local newGame = started and self.loadJob ~= nil and self.loadJob.kind == "new"
     Log.Info("SceneTeardownTest: New Game from the menu after the game %s%s", newGame and "started" or "FAILED",
         started and "" or (": " .. tostring(err)))
-    local ok = count == 0 and self.lastSweep == 0 and newGame
+    local ok = count == 0 and self.lastSweep == 0 and newGame and not worldHeld
     self:quit(ok and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 

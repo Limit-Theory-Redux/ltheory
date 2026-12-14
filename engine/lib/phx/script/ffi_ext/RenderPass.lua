@@ -34,7 +34,7 @@ function onDef_RenderPass_t(t, mt)
     end
 
     --- `pass:setInputs(view0, sampler0, view1, sampler1, ...)`: group 3
-    --- textures (up to 4), bound together before the next draw.
+    --- textures (up to 6), bound together before the next draw.
     index.setInputs = function(self, ...)
         local n = select('#', ...)
         for i = 1, n, 2 do

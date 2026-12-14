@@ -7,7 +7,7 @@ Ships, rocks and stations shadow the star's light: a ship's wing shades its own 
 
 ## What casts
 
-`RenderCoreSystem:buildPassLists` walks the scene once per frame. Alongside the draw lists, it keeps every opaque rigid body up to `casterMaxRadius` (5 world units) across:
+`RenderCoreSystem:buildPassLists` walks the scene once per frame. Alongside the draw lists, it keeps every opaque rigid body up to `casterMaxRadius` (50 km) across:
 - its meshes (hull, turrets, thrusters);
 - its camera-relative world matrix, copied per caster, because the scene's transform pointers don't outlive the next `addTransform`;
 - its centre and radius.
@@ -27,13 +27,13 @@ The map is an atlas of square cascades, each centred on the eye:
 
 | Cascade | Half extent | Texel at 2048 per side | For |
 |---|---|---|---|
-| near | 0.12 world units (1.2 km) | about 1.2 m | a ship and what touches it |
-| far | 3 world units (30 km) | about 30 m | stations, rocks, ships round the player |
-| outer | 40 world units (400 km) | about 390 m | whole field rocks (up to 7 km across) and their shafts |
+| near | 1.2 km | about 1.2 m | a ship and what touches it |
+| middle | 30 km | about 30 m | stations, rocks, ships round the player |
+| far | 400 km | about 390 m | whole field rocks (up to 7 km across) and their shafts |
 
 **Holding still.** Each cascade's centre is snapped to whole texels in absolute (double-precision) coordinates, so shadows don't crawl or shimmer as the camera moves.
 
-**Depth range.** Casters are kept within `depthRange` (150 units) either way along the light.
+**Depth range.** Casters are kept within `depthRange` (1500 km) either way along the light.
 
 **What the map stores.** The distance along `F`, in world units, of the nearest caster: an R32F texture, with a Depth32F attachment that keeps the nearest.
 
@@ -47,7 +47,7 @@ The map is an atlas of square cascades, each centred on the eye:
 2. **Normal offset.** The point is pushed off its surface along the normal by `normalOffset` (1.5) texels, more on faces at a grazing angle to the light.
 3. **Depth bias.** It is compared with `depthBias` (1.5) texels of slack, also scaled up with the slope. Together the two keep lit faces from shadowing themselves ("acne") without lifting shadows off their casters.
 4. **Filter.** A 4×4 tent filter of 16 depth tests (`texelFetch`) softens the edge across about two texels.
-5. **Fade.** Toward the outer cascade's rim the shadow fades out, so its edge never shows as a line.
+5. **Fade.** Toward the far cascade's rim the shadow fades out, so its edge never shows as a line.
 
 ## Cost
 

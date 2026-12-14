@@ -56,9 +56,12 @@ deterministic identity in `ProceduralCatalog`.
 
 ### Drawing
 
-- **Shots in flight**: `ProjectileRenderSystem`
+- **Shots in flight**: shots are no entities. `ProjectileSystem` keeps each one
+  as a record (`newShot`: what it does, how it looks, its light) while the
+  shot field (`ShotField`, Rust) flies it; its light joins the point lights
+  through `LightManager:addLightSource`. `ProjectileRenderSystem`
   (`script/Modules/Constructs/Systems/ProjectileRenderSystem.lua`) draws every
-  live `ProjectileComponent` from one render entity: a camera-facing head
+  shot (`ProjectileSystem:allShots`) from one render entity: a camera-facing head
   (`effect/projectile_head.glsl`) and a streak along its flight
   (`effect/projectile_tail.glsl`) covering a few hundredths of a second of it,
   never longer than the shot has flown. Shots keep a few pixels on screen far
@@ -80,7 +83,7 @@ deterministic identity in `ProceduralCatalog`.
   `effect/explosion_volume_draw.glsl`) emits HDR light that rises steeply with
   its heat; near or inside its sphere its quad fills the screen.
 
-A shot never hits the ship that fired it (`ProjectileComponent.sourceShip`):
+A shot never hits the ship that fired it (`Shot.sourceShip`):
 its mounts sit inside the ship's own bounds.
 
 ## What each style fits

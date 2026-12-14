@@ -180,6 +180,12 @@ function Mesh:computeNormals() end
 ---@param minDot number
 function Mesh:splitNormals(minDot) end
 
+-- Builds the mesh's convex decomposition on a thread of its own, unless it
+-- is built: poll the job (`CollisionShapeJob:poll`) until it is done, then
+-- make the body. A body made before then builds the shape itself.
+---@return CollisionShapeJob
+function Mesh:collisionJob() end
+
 ---@param r Renderer
 ---@param radius number
 function Mesh:computeAO(r, radius) end

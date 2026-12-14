@@ -74,24 +74,52 @@ Enums.Gen.StarSystemTypes = {
 }
 
 ---@enum GenStarTypes
+-- Each type's body (temperature, radius, mass, look) comes from the ruleset's `stars.bodies`
+-- (`Config/Gen/Rulesets/Shared/StarBodies`); its name from `Config/UI/StarTypes`.
 Enums.Gen.StarTypes = {
-    MainSequence = "MainSequence",
-    RedGiant = "RedGiant",
-    WhiteDwarf = "WhiteDwarf"
+    M = "M",                   -- red dwarf: most stars
+    K = "K",                   -- orange dwarf
+    G = "G",                   -- yellow dwarf, as the Sun
+    F = "F",                   -- yellow-white
+    A = "A",                   -- white
+    B = "B",                   -- blue-white, bright
+    O = "O",                   -- blue, hottest and rarest
+    RedGiant = "RedGiant",     -- an old star swollen to many times its size
+    BlueGiant = "BlueGiant",
+    Supergiant = "Supergiant", -- a red supergiant, near its end
+    WhiteDwarf = "WhiteDwarf", -- a dead star's hot, tiny core
+    BrownDwarf = "BrownDwarf", -- too small to shine as a star: dim, red, banded
+    -- Rare and special
+    Protostar = "Protostar",   -- a young star still in its dusty disc (T Tauri)
+    WolfRayet = "WolfRayet",   -- a massive star blowing off its outer layers in a glowing nebula
+    Pulsar = "Pulsar",         -- a spinning neutron star sweeping two beams
+    Magnetar = "Magnetar",     -- a neutron star with a vast magnetic field, flaring
+    BlackHole = "BlackHole",   -- a collapsed star: its horizon, its bright disc, the sky bent round it
 }
 
 ---@enum GenPlanetTypes
+-- Each type's body (size, density, rotation, look) comes from the ruleset's `planets.bodies`
+-- (`Config/Gen/Rulesets/Shared/PlanetBodies`); its name and map colour from `PlanetTypeDefs`.
 Enums.Gen.PlanetTypes = {
-    Rocky = "Rocky",
-    GasGiant = "GasGiant",
-    Icy = "Icy",
-    Desert = "Desert"
+    Rocky = "Rocky",       -- mixed terrain, seas possible
+    Desert = "Desert",     -- dunes and dry basins, thin dusty air
+    Barren = "Barren",     -- airless cratered rock
+    Lava = "Lava",         -- dark crust, glowing cracks and seas, close to its star
+    Ocean = "Ocean",       -- nearly all water, scattered islands, thick clouds
+    Terran = "Terran",     -- rare: green and blue, white clouds
+    Toxic = "Toxic",       -- a thick yellow-brown cloud deck hides the surface
+    Icy = "Icy",           -- white and blue ice, cracks, no liquid
+    IceGiant = "IceGiant", -- blue-green, faint bands
+    GasGiant = "GasGiant", -- banded clouds with storms, no surface
 }
 
 ---@enum GenMoonTypes
 Enums.Gen.MoonTypes = {
-    Rocky = "Rocky",
-    Icy = "Icy"
+    Rocky = "Rocky",       -- grey and cratered, dark basalt basins, bright ray craters
+    Icy = "Icy",           -- a bright crust of ice crossed by cracks, few craters
+    Volcanic = "Volcanic", -- sulphur plains and glowing vents: a giant's tides heat it
+    Hazy = "Hazy",         -- an orange haze hides its surface
+    Captured = "Captured", -- a small, dark, lumpy rock its planet caught
 }
 
 ---@enum GenAsteroidRingTypes

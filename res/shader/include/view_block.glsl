@@ -30,7 +30,8 @@ layout(std140) uniform ViewBlock {
     mat4 ubo_mProjUI;
     mat4 ubo_mWorldViewUI;
     vec4 ubo_viewport;     // x, y, w, h in pixels
-    vec4 ubo_starLight;    // xyz = the star's light colour (Renderer:setStarLight)
+    vec4 ubo_starLight;    // xyz = the star's light colour (Renderer:setStarLight), w = the shaders' time
+                           // (Renderer:setShaderTime: simulated seconds, wrapped every hour)
 };
 
 // Convenience accessors (maintain compatibility with existing code)
@@ -40,5 +41,6 @@ layout(std140) uniform ViewBlock {
 #define mProjInv ubo_mProjInv
 #define eye ubo_eye.xyz
 #define starDir ubo_starDir.xyz
+#define shaderTime ubo_starLight.w
 #define mProjUI ubo_mProjUI
 #define mWorldViewUI ubo_mWorldViewUI

@@ -165,9 +165,9 @@ local TOLD = {
 
 -- How each voice frames a line: plain annals, grand, terse.
 local VOICES = {
-    annals = function(year, text) return string.format("In the year %d, %s.", year, text) end,
-    grand = function(year, text) return string.format("Year %d. Let it be remembered: %s!", year, text) end,
-    terse = function(year, text) return string.format("%d: %s.", year, text) end,
+    annals = function(year, text) return string.format("In the year %d, %s.", math.floor(year), text) end,
+    grand = function(year, text) return string.format("Year %d. Let it be remembered: %s!", math.floor(year), text) end,
+    terse = function(year, text) return string.format("%d: %s.", math.floor(year), text) end,
 }
 
 local function capitalise(text) return text:sub(1, 1):upper() .. text:sub(2) end
@@ -192,7 +192,7 @@ function Narrator.line(model, event, teller)
     local faction = teller and model.factions[teller]
     local voice = faction and faction.culture and VOICES[faction.culture.voice]
     if voice then return voice(event.year, text) end
-    return string.format("Year %d: %s", event.year, capitalise(text))
+    return string.format("Year %d: %s", math.floor(event.year), capitalise(text))
 end
 
 return Narrator

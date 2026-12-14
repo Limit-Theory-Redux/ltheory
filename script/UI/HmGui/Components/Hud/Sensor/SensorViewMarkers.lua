@@ -18,6 +18,10 @@ local contactColor, iconName, ghostAlpha = Style.contactColor, Style.iconName, S
 -- (1080p pixels, radius); on screen means this far inside the window's edge
 local MARKER_ICON, MARKER_BLOB, MARKER_MAX_SIZE, ON_SCREEN_MARGIN = 18, 12, 24, 20
 local BRACKET = { half = 30, arm = 10 }
+-- A contact's mark fades in over APPEAR seconds once it gets one (again after a frame without), and its
+-- icon fades out as the object grows on the screen from ICON_FADE_FROM to MARKER_MAX_SIZE, where its
+-- mesh takes over
+local APPEAR, ICON_FADE_FROM = 0.3, 16
 local CORNERS = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }
 -- Off screen: the edge glow's length along the edge (each way) and its
 -- strength toward an unknown and a hostile contact, and how far inside the
@@ -76,16 +80,38 @@ local function project(view, c)
     return m
 end
 
+--- How far in a contact's mark has faded (0..1): from when the element (`ctx.hud`) first marked it,
+--- or marked it again after a render without (its marks are kept by object, weakly).
+local function appearOf(ctx, o)
+    local hud = ctx.hud
+    local marks = hud.marks
+    if not marks then
+        marks = setmetatable({}, { __mode = "k" })
+        hud.marks = marks
+    end
+    local a = marks[o]
+    if not a then
+        a = { since = ctx.clock, render = 0 }
+        marks[o] = a
+    elseif a.render < hud.markRender - 1 then
+        a.since = ctx.clock
+    end
+    a.render = hud.markRender
+    return clamp((ctx.clock - a.since) / APPEAR, 0, 1)
+end
+
 --- A contact's mark: where it is (project) and how it shows: `shown` (the
---- most it was known), its colour, its alpha (a ghost's fades) and whether
---- it's `small` enough on the screen for an icon.
-local function markOf(view, c, isTarget)
+--- most it was known), its colour, its alpha (a ghost's fades, a new mark fades
+--- in) and whether it's `small` enough on the screen for an icon (`iconAlpha`:
+--- fading out as it nears the size its mesh takes over at).
+local function markOf(ctx, view, c, isTarget)
     local o, m = c.object, project(view, c)
     m.c, m.o, m.isTarget = c, o, isTarget
-    m.alpha = c.ghost and ghostAlpha(c) or 1
+    m.alpha = (c.ghost and ghostAlpha(c) or 1) * appearOf(ctx, o)
     m.shown = math.max(c.reading.tier, c.known)
     m.col = contactColor(o, m.shown)
     m.small = m.onScreen and m.size < MARKER_MAX_SIZE and o.kind ~= "planet" and o.kind ~= "star"
+    m.iconAlpha = m.small and clamp((MARKER_MAX_SIZE - m.size) / (MARKER_MAX_SIZE - ICON_FADE_FROM), 0, 1) or 0
     return m
 end
 
@@ -156,11 +182,12 @@ end
 --- its icon, brighter once identified and fainter while what's known is old.
 local function drawMarker(ctx, m)
     local P, shown = ctx.painter, m.shown
+    local alpha = m.alpha * m.iconAlpha
     if shown <= 1 then
-        P.blob(ctx.style.unknown, 0.9, m.px, m.py, MARKER_BLOB * 0.8)
+        P.blob(ctx.style.unknown, 0.9 * alpha, m.px, m.py, MARKER_BLOB * 0.8)
         return
     end
-    local stale = m.c.stale and 0.6 or 1
+    local stale = (m.c.stale and 0.6 or 1) * alpha
     P.mapIcon(iconName(m.o), m.px, m.py, MARKER_ICON, m.col, (shown >= 3 and 1 or 0.7) * stale,
         (shown >= 3 and 0.8 or 0.35) * stale)
 end
@@ -173,7 +200,7 @@ local function glowToward(ctx, view, m)
     local ex, ey = edgePoint(view, m, 0)
     local clock = ctx.clock
     local pulse = hostile and 0.72 + 0.28 * math.sin(clock * 5) or 0.85 + 0.15 * math.sin(clock * 2.2)
-    edgeGlow(ctx, view, ex, ey, m.col, (hostile and EDGE.hostile or EDGE.unknown) * pulse)
+    edgeGlow(ctx, view, ex, ey, m.col, (hostile and EDGE.hostile or EDGE.unknown) * pulse * m.alpha)
 end
 
 --- The target off the screen: a white arrow at the edge, its distance beside it.
@@ -193,10 +220,11 @@ local function drawChevron(ctx, view, m)
     local P = ctx.painter
     local x, y, ux, uy = edgePoint(view, m, EDGE.marker)
     local tx, ty, k = x + ux * 10, y + uy * 10, 7
-    P.polyline(m.col, 0.9, 1.4, {
+    P.polyline(m.col, 0.9 * m.alpha, 1.4, {
         { tx - ux * k - uy * k, ty - uy * k + ux * k }, { tx, ty }, { tx - ux * k + uy * k, ty - uy * k - ux * k },
     }, "neon")
-    P.mapIcon(iconName(m.o), x - ux * 12, y - uy * 12, EDGE.icon, m.col, m.c.stale and 0.55 or 0.9, 0.4)
+    P.mapIcon(iconName(m.o), x - ux * 12, y - uy * 12, EDGE.icon, m.col, (m.c.stale and 0.55 or 0.9) * m.alpha,
+        0.4 * m.alpha)
 end
 
 --- Draws what the layers ask for at one contact's mark; edge marks go on
@@ -224,10 +252,11 @@ function SensorViewMarkers.render(ctx)
     local view = cameraView(ctx)
     if not view then return end
     ctx.painter.anchor(0, 0) -- places below are window pixels / s
+    ctx.hud.markRender = (ctx.hud.markRender or 0) + 1
     local offScreen = {}
     for _, c in ipairs(ctx.picture.objects) do
         local isTarget = c.object == ctx.targetObject
-        if marked(c, isTarget) then markContact(ctx, view, markOf(view, c, isTarget), offScreen) end
+        if marked(c, isTarget) then markContact(ctx, view, markOf(ctx, view, c, isTarget), offScreen) end
     end
     for _, m in ipairs(offScreen) do
         if m.isTarget then

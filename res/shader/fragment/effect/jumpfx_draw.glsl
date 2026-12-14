@@ -6,8 +6,6 @@
 
 // The travel drive's effects, drawn additively by JumpEffectSystem on the quads
 // of vertex/billboard/jumpfx_draw.glsl (uv -1..1 across each):
-//   0 charge   the drive spooling up: a gathering glow, a ring that tightens
-//              as the charge fills and sparks drawn in toward the ship
 //   2 streak   the warp streak: brightest at the ship's end (uv.y = 1),
 //              thinning down its length
 //   4 flare    the engines lighting for the jump: a wide horizontal flare
@@ -26,25 +24,6 @@
 vec3 hot(vec3 c, float core) {
   // Toward white where it is brightest.
   return mix(c, vec3(1.0), clamp(core, 0.0, 1.0));
-}
-
-vec3 charge(vec2 p) {
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float k = progress;
-  // The glow: a tight core that swells and breathes faster as the charge fills.
-  float pulse = 0.85 + 0.15 * sin(time * mix(4.0, 18.0, k));
-  float glow = (exp(-r * 18.0) * 1.2 + exp(-r * 6.0) * 0.25) * mix(0.2, 1.0, k * k) * pulse;
-  // The ring: from the quad's edge in to the ship as the charge fills.
-  float ringR = mix(0.9, 0.2, k);
-  float ring = exp(-pow((r - ringR) * 45.0, 2.0)) * (0.2 + 0.6 * k);
-  // Energy drawn in along spokes: dashes running inward, faster as it fills.
-  float spokes = 0.6 * pow(abs(sin(a * 11.0 + seed * 7.0)), 60.0) + 0.4 * pow(abs(sin(a * 7.0 - seed * 3.0)), 80.0);
-  float f = fract(r * 2.5 + time * mix(0.6, 2.5, k));
-  float dashes = smoothstep(0.2, 0.9, f) * smoothstep(1.0, 0.92, f);
-  float inflow = spokes * dashes * smoothstep(0.95, 0.5, r) * smoothstep(0.08, 0.3, r) * k;
-  vec3 c = tint * (glow * 2.0 + ring * 2.0 + inflow * 1.6);
-  return hot(c, glow * k * 0.6);
 }
 
 vec3 streak(vec2 p) {
@@ -73,8 +52,7 @@ vec3 flare(vec2 p) {
 void main() {
   vec2 p = uv;
   vec3 c;
-  if (shape < 0.5) c = charge(p);
-  else if (shape < 2.5) c = streak(p);
+  if (shape < 2.5) c = streak(p);
   else c = flare(p);
   // Nothing at the quad's edge.
   float edge = shape > 1.5 && shape < 2.5 ? 1.0 : smoothstep(1.0, 0.9, length(p));

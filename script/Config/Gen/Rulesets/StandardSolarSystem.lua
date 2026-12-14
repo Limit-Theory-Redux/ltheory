@@ -1,5 +1,56 @@
 local Items = require("Shared.Registries.Items")
 
+---Weights of the planet types for a condition's range: those given, every other type none (a
+---range's `weights` replaces only the weights it names).
+---@param weights table<string, number>
+---@return table<string, number>
+local function planetWeights(weights)
+    local all = {}
+    for _, t in pairs(Enums.Gen.PlanetTypes) do all[t] = 0 end
+    for t, w in pairs(weights) do all[t] = w end
+    return all
+end
+
+-- Star type weights by the system's age (`stars.aspects.type`), before the special types.
+local YOUNG_STARS = { M = 0.38, K = 0.18, G = 0.14, F = 0.1, A = 0.08, B = 0.05, O = 0.015,
+    BlueGiant = 0.02, Supergiant = 0.005, BrownDwarf = 0.04 }
+local MIDDLE = { M = 0.42, K = 0.2, G = 0.15, F = 0.07, A = 0.035, B = 0.01, BlueGiant = 0.003,
+    RedGiant = 0.04, Supergiant = 0.002, WhiteDwarf = 0.05, BrownDwarf = 0.03 }
+local OLD_STARS = { M = 0.45, K = 0.2, G = 0.1, F = 0.03, RedGiant = 0.08, WhiteDwarf = 0.1, BrownDwarf = 0.04 }
+-- Its conditions: its age, and where in the galaxy it lies (a galaxy's system only).
+local YOUNG = { type = Enums.Gen.Condition.SystemAge, min = 0, max = 1e9 }
+local MIDDLE_AGED = { type = Enums.Gen.Condition.SystemAge, min = 1e9, max = 8e9 }
+local OLD = { type = Enums.Gen.Condition.SystemAge, min = 8e9, max = 1e11 }
+local FORMING = { type = Enums.Gen.Condition.Region,
+    types = { [Enums.Gen.GalaxyRegions.Arms] = true, [Enums.Gen.GalaxyRegions.Clusters] = true } }
+local INNER = { type = Enums.Gen.Condition.Region,
+    types = { [Enums.Gen.GalaxyRegions.Core] = true, [Enums.Gen.GalaxyRegions.Bar] = true } }
+
+---Star type weights by name (`Enums.Gen.StarTypes`): `base`'s with `extra`'s, every type not named at 0.
+local function starWeights(base, extra)
+    local weights = {}
+    for _, t in pairs(Enums.Gen.StarTypes) do weights[t] = (extra and extra[t]) or base[t] or 0 end
+    return weights
+end
+
+---Every star type as a weighted rule's values, weighed by `base`.
+local function starValues(base)
+    local values = {}
+    for _, t in ipairs({ "M", "K", "G", "F", "A", "B", "O", "RedGiant", "BlueGiant", "Supergiant", "WhiteDwarf",
+        "BrownDwarf", "Protostar", "WolfRayet", "Pulsar", "Magnetar", "BlackHole" }) do
+        values[#values + 1] = { value = Enums.Gen.StarTypes[t], weight = base[t] or 0 }
+    end
+    return values
+end
+
+---Moon type weights by name (`Enums.Gen.MoonTypes`), every type not named at 0 (a range's
+---weights replace only the ones it names).
+local function moonWeights(byName)
+    local weights = {}
+    for _, t in pairs(Enums.Gen.MoonTypes) do weights[t] = byName[t] or 0 end
+    return weights
+end
+
 ---@type Ruleset
 local Ruleset = {
     name = "StandardSolarSystem",
@@ -131,44 +182,36 @@ local Ruleset = {
                 type = Enums.Gen.Rule.Fixed,
                 default = Position(0, 0, 0)
             },
+            -- Its type by the system's age and where it lies in the galaxy: young systems still hold
+            -- hot, short-lived stars, protostars and Wolf-Rayet stars (most in the arms and clusters,
+            -- where stars form); old ones giants and what dead stars leave: white dwarfs, pulsars,
+            -- magnetars and black holes (most toward the core). Most stars are red dwarfs, as in the
+            -- galaxy. Each type's temperature, radius and mass: `stars.bodies` (`Shared/StarBodies`).
+            -- The system's first star is drawn with its age before the system is built
+            -- (`StarLook.primary`), so the galaxy's map knows it.
             type = {
-                type = Enums.Gen.Rule.Fixed,
-                value = Enums.Gen.StarTypes.MainSequence,
+                type = Enums.Gen.Rule.Weighted,
+                -- Every type, weighed as in a middle-aged system where no criterion matches.
+                values = starValues(MIDDLE),
+                default = Enums.Gen.StarTypes.G,
                 condition = {
-                    type = Enums.Gen.Condition.SystemAge,
-                    ranges = {
-                        { min = 1e9, max = 5e9,  value = Enums.Gen.StarTypes.MainSequence },
-                        { min = 5e9, max = 8e9,  value = Enums.Gen.StarTypes.RedGiant },
-                        { min = 8e9, max = 10e9, value = Enums.Gen.StarTypes.WhiteDwarf }
+                    type = Enums.Gen.Condition.Combined,
+                    criteria = {
+                        { conditions = { YOUNG, FORMING }, weights = starWeights(YOUNG_STARS, {
+                            Protostar = 0.08, WolfRayet = 0.015 }) },
+                        { conditions = { YOUNG }, weights = starWeights(YOUNG_STARS, {
+                            Protostar = 0.03, WolfRayet = 0.005 }) },
+                        { conditions = { MIDDLE_AGED, INNER }, weights = starWeights(MIDDLE, {
+                            Pulsar = 0.02, Magnetar = 0.004, BlackHole = 0.012 }) },
+                        { conditions = { MIDDLE_AGED }, weights = starWeights(MIDDLE, {
+                            Pulsar = 0.008, Magnetar = 0.001, BlackHole = 0.004 }) },
+                        { conditions = { OLD, INNER }, weights = starWeights(OLD_STARS, {
+                            Pulsar = 0.03, Magnetar = 0.002, BlackHole = 0.025 }) },
+                        { conditions = { OLD }, weights = starWeights(OLD_STARS, {
+                            Pulsar = 0.012, BlackHole = 0.006 }) },
                     }
                 }
             },
-            mass = {
-                type = Enums.Gen.Rule.Range,
-                min = 0.8,
-                max = 2.0,
-                condition = {
-                    type = Enums.Gen.Condition.StarType,
-                    types = {
-                        [Enums.Gen.StarTypes.MainSequence] = { min = 0.8, max = 1.5 },
-                        [Enums.Gen.StarTypes.RedGiant] = { min = 1.0, max = 2.0 },
-                        [Enums.Gen.StarTypes.WhiteDwarf] = { min = 0.8, max = 1.2 }
-                    }
-                }
-            },
-            luminosity = {
-                type = Enums.Gen.Rule.Range,
-                min = 0.1,
-                max = 100,
-                condition = {
-                    type = Enums.Gen.Condition.StarMass,
-                    ranges = {
-                        { min = 0.8, max = 1.2, minLuminosity = 0.1,  maxLuminosity = 2.0 },
-                        { min = 1.2, max = 1.6, minLuminosity = 2.0,  maxLuminosity = 20.0 },
-                        { min = 1.6, max = 2.0, minLuminosity = 20.0, maxLuminosity = 100.0 }
-                    }
-                }
-            }
         }
     },
     planets = {
@@ -191,73 +234,77 @@ local Ruleset = {
         },
         aspects = {
             orbitRadius = { type = Enums.Gen.Rule.Range, min = 0.2, max = 40.0 },
+            -- Its type by the starlight it gets (`insolation`, Earth's 1): scorched worlds close in, the
+            -- temperate band, then the giants and ice past the frost line.
             type = {
                 type = Enums.Gen.Rule.Weighted,
                 values = {
-                    { value = Enums.Gen.PlanetTypes.Rocky,    weight = 0.5 },
-                    { value = Enums.Gen.PlanetTypes.GasGiant, weight = 0.3 },
+                    { value = Enums.Gen.PlanetTypes.Rocky,    weight = 0.2 },
+                    { value = Enums.Gen.PlanetTypes.Desert,   weight = 0.1 },
+                    { value = Enums.Gen.PlanetTypes.Barren,   weight = 0.1 },
+                    { value = Enums.Gen.PlanetTypes.Lava,     weight = 0.03 },
+                    { value = Enums.Gen.PlanetTypes.Ocean,    weight = 0.05 },
+                    { value = Enums.Gen.PlanetTypes.Terran,   weight = 0.02 },
+                    { value = Enums.Gen.PlanetTypes.Toxic,    weight = 0.05 },
                     { value = Enums.Gen.PlanetTypes.Icy,      weight = 0.15 },
-                    { value = Enums.Gen.PlanetTypes.Desert,   weight = 0.05 }
+                    { value = Enums.Gen.PlanetTypes.IceGiant, weight = 0.1 },
+                    { value = Enums.Gen.PlanetTypes.GasGiant, weight = 0.2 },
                 },
                 condition = {
-                    type = Enums.Gen.Condition.OrbitRadius,
+                    type = Enums.Gen.Condition.Context,
+                    key = "insolation",
                     ranges = {
                         {
-                            min = 0.1,
-                            max = 0.5,
-                            weights = {
-                                [Enums.Gen.PlanetTypes.Rocky] = 0.5,
-                                [Enums.Gen.PlanetTypes.Desert] = 0.5   -- scorched close-in
-                            }
-                        },
-                        {
-                            min = 0.5,
-                            max = 2.0,
-                            weights = {
-                                [Enums.Gen.PlanetTypes.Rocky] = 0.7,
+                            min = 4.0, -- scorched (inside about half Earth's orbit round a Sun)
+                            weights = planetWeights {
+                                [Enums.Gen.PlanetTypes.Lava] = 0.3,
+                                [Enums.Gen.PlanetTypes.Barren] = 0.25,
                                 [Enums.Gen.PlanetTypes.Desert] = 0.2,
-                                [Enums.Gen.PlanetTypes.GasGiant] = 0.1  -- rare hot Jupiter
+                                [Enums.Gen.PlanetTypes.Toxic] = 0.15,
+                                [Enums.Gen.PlanetTypes.Rocky] = 0.05,
+                                [Enums.Gen.PlanetTypes.GasGiant] = 0.05, -- a hot Jupiter
                             }
                         },
                         {
-                            min = 2.0,
-                            max = 10.0,
-                            weights = {
+                            min = 1.6, -- hot
+                            weights = planetWeights {
+                                [Enums.Gen.PlanetTypes.Toxic] = 0.3,
+                                [Enums.Gen.PlanetTypes.Desert] = 0.25,
                                 [Enums.Gen.PlanetTypes.Rocky] = 0.2,
-                                [Enums.Gen.PlanetTypes.GasGiant] = 0.6,
-                                [Enums.Gen.PlanetTypes.Icy] = 0.2
+                                [Enums.Gen.PlanetTypes.Barren] = 0.15,
+                                [Enums.Gen.PlanetTypes.Lava] = 0.05,
+                                [Enums.Gen.PlanetTypes.GasGiant] = 0.05,
                             }
                         },
                         {
-                            min = 10.0,
-                            max = 40.0,
-                            weights = {
-                                [Enums.Gen.PlanetTypes.GasGiant] = 0.3,
-                                [Enums.Gen.PlanetTypes.Icy] = 0.7
-                            }
-                        }
-                    }
-                }
-            },
-            atmosphere = {
-                type = Enums.Gen.Rule.Chance,
-                value = 0.6,
-                condition = {
-                    type = Enums.Gen.Condition.PlanetType,
-                    types = {
-                        [Enums.Gen.PlanetTypes.Rocky] = { chance = 0.7 },
-                        [Enums.Gen.PlanetTypes.GasGiant] = { chance = 0.9 },
-                        [Enums.Gen.PlanetTypes.Icy] = {
-                            weights = {
-                                [Enums.Gen.AsteroidRingTypes.None] = 0.7,
-                                [Enums.Gen.AsteroidRingTypes.Rocky] = 0.1,
-                                [Enums.Gen.AsteroidRingTypes.Icy] = 0.2
+                            min = 0.35, -- temperate: where water can be liquid
+                            weights = planetWeights {
+                                [Enums.Gen.PlanetTypes.Rocky] = 0.3,
+                                [Enums.Gen.PlanetTypes.Desert] = 0.2,
+                                [Enums.Gen.PlanetTypes.Ocean] = 0.17,
+                                [Enums.Gen.PlanetTypes.Barren] = 0.13,
+                                [Enums.Gen.PlanetTypes.Terran] = 0.08,
+                                [Enums.Gen.PlanetTypes.GasGiant] = 0.07,
+                                [Enums.Gen.PlanetTypes.Toxic] = 0.05,
                             }
                         },
-                        [Enums.Gen.PlanetTypes.Desert] = {
-                            weights = {
-                                [Enums.Gen.AsteroidRingTypes.None] = 0.95,
-                                [Enums.Gen.AsteroidRingTypes.Rocky] = 0.05
+                        {
+                            min = 0.06, -- past the frost line: the giants form here
+                            weights = planetWeights {
+                                [Enums.Gen.PlanetTypes.GasGiant] = 0.45,
+                                [Enums.Gen.PlanetTypes.IceGiant] = 0.15,
+                                [Enums.Gen.PlanetTypes.Icy] = 0.15,
+                                [Enums.Gen.PlanetTypes.Barren] = 0.15,
+                                [Enums.Gen.PlanetTypes.Rocky] = 0.1,
+                            }
+                        },
+                        {
+                            max = 0.06, -- the cold outer system
+                            weights = planetWeights {
+                                [Enums.Gen.PlanetTypes.IceGiant] = 0.35,
+                                [Enums.Gen.PlanetTypes.Icy] = 0.35,
+                                [Enums.Gen.PlanetTypes.GasGiant] = 0.25,
+                                [Enums.Gen.PlanetTypes.Barren] = 0.05,
                             }
                         }
                     }
@@ -292,39 +339,35 @@ local Ruleset = {
             condition = { type = Enums.Gen.Condition.PlanetCount, ranges = { { min = 0, max = 4 }, { min = 5, max = 8 }, { min = 9, max = 12 } } }
         },
         aspects = {
+            -- By its planet: giants hold icy, volcanic (their tides heat them) and hazy moons; small
+            -- worlds rocky ones; any planet may have caught a small rock.
             type = {
                 type = Enums.Gen.Rule.Weighted,
+                -- Every type a range may weigh (a range weighs only the values listed here).
                 values = {
-                    { value = Enums.Gen.MoonTypes.Rocky, weight = 0.6 },
-                    { value = Enums.Gen.MoonTypes.Icy,   weight = 0.4 }
+                    { value = Enums.Gen.MoonTypes.Rocky, weight = 0.7 },
+                    { value = Enums.Gen.MoonTypes.Icy, weight = 0 },
+                    { value = Enums.Gen.MoonTypes.Volcanic, weight = 0 },
+                    { value = Enums.Gen.MoonTypes.Hazy, weight = 0 },
+                    { value = Enums.Gen.MoonTypes.Captured, weight = 0.3 },
                 },
                 condition = {
                     type = Enums.Gen.Condition.PlanetType,
                     types = {
-                        [Enums.Gen.PlanetTypes.GasGiant] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.5,
-                                [Enums.Gen.MoonTypes.Icy] = 0.5
-                            }
-                        },
-                        [Enums.Gen.PlanetTypes.Rocky] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.8,
-                                [Enums.Gen.MoonTypes.Icy] = 0.2
-                            }
-                        },
-                        [Enums.Gen.PlanetTypes.Icy] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.3,
-                                [Enums.Gen.MoonTypes.Icy] = 0.7
-                            }
-                        },
-                        [Enums.Gen.PlanetTypes.Desert] = {
-                            weights = {
-                                [Enums.Gen.MoonTypes.Rocky] = 0.9,
-                                [Enums.Gen.MoonTypes.Icy] = 0.1
-                            }
-                        }
+                        [Enums.Gen.PlanetTypes.GasGiant] = { weights = moonWeights {
+                            Rocky = 0.15, Icy = 0.35, Volcanic = 0.12, Hazy = 0.08, Captured = 0.3 } },
+                        [Enums.Gen.PlanetTypes.IceGiant] = { weights = moonWeights {
+                            Rocky = 0.15, Icy = 0.45, Volcanic = 0.03, Hazy = 0.05, Captured = 0.32 } },
+                        [Enums.Gen.PlanetTypes.Icy] = { weights = moonWeights {
+                            Rocky = 0.2, Icy = 0.5, Captured = 0.3 } },
+                        [Enums.Gen.PlanetTypes.Ocean] = { weights = moonWeights {
+                            Rocky = 0.65, Icy = 0.1, Captured = 0.25 } },
+                        [Enums.Gen.PlanetTypes.Terran] = { weights = moonWeights { Rocky = 0.75, Captured = 0.25 } },
+                        [Enums.Gen.PlanetTypes.Rocky] = { weights = moonWeights { Rocky = 0.7, Captured = 0.3 } },
+                        [Enums.Gen.PlanetTypes.Desert] = { weights = moonWeights { Rocky = 0.6, Captured = 0.4 } },
+                        [Enums.Gen.PlanetTypes.Barren] = { weights = moonWeights { Rocky = 0.5, Captured = 0.5 } },
+                        [Enums.Gen.PlanetTypes.Toxic] = { weights = moonWeights { Rocky = 0.6, Captured = 0.4 } },
+                        [Enums.Gen.PlanetTypes.Lava] = { weights = moonWeights { Rocky = 0.4, Captured = 0.6 } },
                     }
                 }
             },
@@ -392,7 +435,9 @@ local Ruleset = {
                         },
                         -- Gas giant host planets: more icy debris
                         {
-                            conditions = { { type = Enums.Gen.Condition.PlanetType, types = { [Enums.Gen.PlanetTypes.GasGiant] = true } } },
+                            conditions = { { type = Enums.Gen.Condition.PlanetType, types = {
+                                [Enums.Gen.PlanetTypes.GasGiant] = true, [Enums.Gen.PlanetTypes.IceGiant] = true,
+                            } } },
                             weights = {
                                 [Enums.Gen.AsteroidRingTypes.Rocky] = 0.3,
                                 [Enums.Gen.AsteroidRingTypes.Icy]   = 0.7
@@ -450,13 +495,15 @@ local Ruleset = {
                 condition = {
                     type = Enums.Gen.Condition.Combined,
                     criteria = {
-                        -- Belts around Sun-like stars, from the inner system out to the icy reaches
+                        -- Belts around dwarf stars, from the inner system out to the icy reaches
                         {
                             conditions = {
                                 {
                                     type = Enums.Gen.Condition.StarType,
                                     types = {
-                                        [Enums.Gen.StarTypes.MainSequence] = true
+                                        [Enums.Gen.StarTypes.M] = true, [Enums.Gen.StarTypes.K] = true,
+                                        [Enums.Gen.StarTypes.G] = true, [Enums.Gen.StarTypes.F] = true,
+                                        [Enums.Gen.StarTypes.A] = true, [Enums.Gen.StarTypes.Protostar] = true,
                                     }
                                 }
                             },
@@ -472,17 +519,33 @@ local Ruleset = {
                             min = 0.5,
                             max = 5.0
                         },
-                        -- Around giant stars, belts are pushed outward
+                        -- Around giant and hot stars, belts are pushed outward
                         {
                             conditions = {
                                 {
                                     type = Enums.Gen.Condition.StarType,
                                     types = {
-                                        [Enums.Gen.StarTypes.RedGiant] = true }
+                                        [Enums.Gen.StarTypes.RedGiant] = true, [Enums.Gen.StarTypes.BlueGiant] = true,
+                                        [Enums.Gen.StarTypes.Supergiant] = true, [Enums.Gen.StarTypes.B] = true,
+                                        [Enums.Gen.StarTypes.O] = true, [Enums.Gen.StarTypes.WolfRayet] = true }
                                 }
                             },
                             min = 5.0,
                             max = 15.0
+                        },
+                        -- Round a dead star (the debris of what it was) or a brown dwarf: close in
+                        {
+                            conditions = {
+                                {
+                                    type = Enums.Gen.Condition.StarType,
+                                    types = {
+                                        [Enums.Gen.StarTypes.WhiteDwarf] = true,
+                                        [Enums.Gen.StarTypes.BrownDwarf] = true, [Enums.Gen.StarTypes.Pulsar] = true,
+                                        [Enums.Gen.StarTypes.Magnetar] = true, [Enums.Gen.StarTypes.BlackHole] = true }
+                                }
+                            },
+                            min = 0.3,
+                            max = 4.0
                         }
                     }
                 }

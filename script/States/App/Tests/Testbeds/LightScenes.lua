@@ -1,0 +1,156 @@
+-- Light scenes testbed: fixed views of how surfaces are lit, in the default scenario's star system,
+-- for before/after captures of the lighting and its GPU time. The HUD is hidden. One shot per run:
+--
+--   LTHEORY_LIGHT_SHOT=fighter-lit   (default) the player's ship from the star's side
+--   LTHEORY_LIGHT_SHOT=fighter-dark  the player's ship from the side turned away from the star
+--   LTHEORY_LIGHT_SHOT=fighter-edge  the player's ship across the line between its lit and dark sides
+--   LTHEORY_LIGHT_SHOT=station-lit   the nearest station from the star's side
+--   LTHEORY_LIGHT_SHOT=station-dark  the nearest station from the side turned away from the star
+--   LTHEORY_LIGHT_SHOT=asteroid      the nearest asteroid, half lit
+--
+--   LTHEORY_LIGHT_DIST=<k>           the camera's distance, in the target's radii
+--   LTHEORY_LIGHT_YAW=<deg>          turn the view round the target by this much
+--   LTHEORY_LIGHT_VIEW=light|albedo  the light gathered alone, or the albedo alone (RenderCoreSystem)
+--
+-- The GPU time of the frame and of the lighting passes is logged every 120 frames
+-- (`[LightScenes] gpu`):
+--   LTHEORY_CAPTURE=shot.png LTHEORY_CAPTURE_FRAME=300 LTHEORY_LIGHT_SHOT=fighter-dark \
+--       ./bin/ltr Testbeds/LightScenes
+
+local Registry            = require('Core.ECS.Registry')
+local PhysicsComponents   = require('Modules.Physics.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
+local CelestialComponents = require('Modules.CelestialObjects.Components')
+local CameraManager       = require('Modules.Cameras.Managers.CameraManager')
+local Scenarios           = require('Config.Scenarios')
+local Game                = require('States.App.LTheoryRedux')
+
+---@class LightScenesTestbed: LimitTheoryRedux
+local LightScenes = Subclass("LightScenesTestbed", Game)
+
+local SHOT = os.getenv('LTHEORY_LIGHT_SHOT') or 'fighter-lit'
+local DIST = tonumber(os.getenv('LTHEORY_LIGHT_DIST'))
+local YAW = math.rad(tonumber(os.getenv('LTHEORY_LIGHT_YAW')) or 0)
+-- Frames over which the GPU times are averaged and logged.
+local GPU_LOG_FRAMES = 120
+
+local scenario = {}
+for key, value in pairs(Scenarios.default) do scenario[key] = value end
+scenario.name = "Light Scenes Testbed"
+scenario.economyDensity = 1
+
+local function posOf(entity)
+    return entity:get(PhysicsComponents.Transform):getPos()
+end
+
+local function radiusOf(entity)
+    local rb = entity:get(PhysicsComponents.RigidBody)
+    if rb then return rb:getRadius() end
+    return entity:get(PhysicsComponents.Transform):getScale()
+end
+
+---The orbit camera on `target`, `k` of its radii away, toward the star turned by `turn` (radians)
+---round the vertical, `lift` up.
+local function view(game, target, turn, lift, k)
+    -- The orbit angles point the camera's view: away from the star puts the camera on its side
+    local sun = CameraManager:getStarDir()
+    local x, z = -sun.x, -sun.z
+    local l = math.max(1e-6, math.sqrt(x * x + z * z))
+    local c, s = math.cos(turn + YAW), math.sin(turn + YAW)
+    x, z = (c * x + s * z) / l, (-s * x + c * z) / l
+    local radius = radiusOf(target)
+    local distances = game:orbitDistances(radius)
+    local dist = (DIST or k) * radius
+    distances.distance = dist
+    distances.minDistance = math.min(distances.minDistance, dist)
+    distances.maxDistance = math.max(distances.maxDistance, dist)
+    game:setOrbitFocus(target, distances)
+    game.player:setOrbitAngles(math.atan2(x, z), lift)
+    Log.Info("[LightScenes] %s: radius %.1f, camera %.1f radii away", SHOT, radius, DIST or k)
+end
+
+---The nearest entity with `component` to the player's ship.
+local function nearest(game, component)
+    local p = posOf(game.playerShip)
+    local best, bestD = nil, math.huge
+    for entity in Registry:view(component) do
+        local t = entity:get(PhysicsComponents.Transform)
+        if t and entity ~= game.playerShip then
+            local q = t:getPos()
+            local d = (q.x - p.x) ^ 2 + (q.y - p.y) ^ 2 + (q.z - p.z) ^ 2
+            if d < bestD then best, bestD = entity, d end
+        end
+    end
+    return best
+end
+
+local SHOTS = {
+    ['fighter-lit'] = function(game) view(game, game.playerShip, 0.6, 0.25, 3) end,
+    ['fighter-dark'] = function(game) view(game, game.playerShip, math.pi + 0.6, 0.25, 3) end,
+    ['fighter-edge'] = function(game) view(game, game.playerShip, 0.5 * math.pi, 0.2, 3) end,
+    ['station-lit'] = function(game)
+        local s = nearest(game, ConstructComponents.SpaceStation)
+        if s then view(game, s, 0.6, 0.3, 2.5) end
+    end,
+    ['station-dark'] = function(game)
+        local s = nearest(game, ConstructComponents.SpaceStation)
+        if s then view(game, s, math.pi + 0.6, 0.3, 2.5) end
+    end,
+    ['asteroid'] = function(game)
+        local a = nearest(game, CelestialComponents.Asteroid)
+        if a then view(game, a, 0.5 * math.pi, 0.2, 4) end
+    end,
+}
+
+scenario.setup = function(game)
+    if Scenarios.default.setup then Scenarios.default.setup(game) end
+    local data = game.scenarioData
+    data.frames, data.gpu, data.passes = 0, 0, {}
+    game.hudHidden = true
+end
+
+---Adds this frame's GPU times; every GPU_LOG_FRAMES frames logs their averages.
+local function sampleGpu(data)
+    if not Renderer:statsGpuAvailable() then return end
+    data.gpu = data.gpu + tonumber(Renderer:statsGpuTotalUs())
+    for i = 0, tonumber(Renderer:statsGpuPassCount()) - 1 do
+        local label = ffi.string(Renderer:statsGpuPassLabel(i))
+        data.passes[label] = (data.passes[label] or 0) + tonumber(Renderer:statsGpuPassUs(i))
+    end
+    if data.frames % GPU_LOG_FRAMES == 0 then
+        local parts = {}
+        for label, us in pairs(data.passes) do
+            if label:find('Light') or label:find('[Cc]omposite') or label:find('AO') then
+                parts[#parts + 1] = string.format("%s %.2f", label, us / GPU_LOG_FRAMES / 1000)
+            end
+        end
+        table.sort(parts)
+        Log.Info("[LightScenes] gpu frames %d-%d: gpu %.2f ms; %s", data.frames - GPU_LOG_FRAMES + 1, data.frames,
+            data.gpu / GPU_LOG_FRAMES / 1000, table.concat(parts, ", "))
+        data.gpu, data.passes = 0, {}
+    end
+end
+
+scenario.update = function(game, dt)
+    local data = game.scenarioData
+    if not data.frames then return end
+    data.frames = data.frames + 1
+    if not data.placed and game.playerShip then
+        -- Held still, so every run frames the same view
+        local body = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+        body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+        local shot = SHOTS[SHOT] or SHOTS['fighter-lit']
+        shot(game)
+        data.placed = true
+    end
+    sampleGpu(data)
+end
+
+scenario.overlayLines = function(game)
+    return { "Light Scenes Testbed: " .. SHOT }
+end
+
+LightScenes.autostartScenario = scenario
+LightScenes.autostartSeed = tonumber(os.getenv('LTHEORY_LIGHT_SEED')) or 1
+
+return LightScenes

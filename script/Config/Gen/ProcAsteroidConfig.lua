@@ -1,4 +1,9 @@
 -- (Loaded after GenConfig.lua, which creates Config.gen: config files load by name.)
+-- Lengths are authored in metres and converted to game units here.
+local function metres(m)
+    return require("Config.Gen.UniverseScaleConfig"):toGameUnits(m, "starSystem")
+end
+
 -- Procedural asteroid meshes (AsteroidMeshPool, Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh):
 -- archetypes rolled from the seed (rubble piles, contact binaries, elongated, cratered,
 -- shards, metallic) with compositions that colour them.
@@ -10,10 +15,8 @@ Config.gen.asteroids = {
         seed = 4242,
         perArchetype = 3,
     },
-    -- Size classes by an instance's scale (game units, the rock's radius):
-    -- small below `small`, large from `large`, medium between
-    -- (a field's rocks are 20 m to 3 km across their radius: small under 600 m, large from 1.8 km)
-    sizeClass = { small = 0.06, large = 0.18 },
+    -- Size classes by an instance's radius: small below `small`, large from `large`, medium between
+    sizeClass = { small = metres(600), large = metres(1800) },
 
     -- Voxel grid per LOD (AsteroidMeshPool's LOD ranges, nearest first): the nearest
     -- fine enough for chips and caves up close, the rest the legacy meshes' grids
@@ -141,12 +144,16 @@ Config.gen.asteroids = {
             Helium       = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.70, 0.76, 0.82 },
                              stain = { 0.5, 0.55, 0.6 }, stainAmount = 0.0, in_ = { "D", "C" } },
         },
-        -- Rocks of a belt that become entities near the player can be mined (Item,
-        -- Quantity and Yield from their ore). Off: only ore fields are mineable.
-        mineableBelts = false,
-        -- Ore units a mineable belt rock holds per game unit of its radius, times its richness
+        -- Rocks of a belt or ring that become entities near the player can be mined (Item,
+        -- Quantity and Yield from their ore); what is taken stays taken when the rock goes and
+        -- comes back, and is saved with its field. Off: only ore fields are mineable.
+        mineableBelts = true,
+        -- Ore units a mineable belt rock holds per metre of its radius, times its richness
         -- (at least 10)
-        unitsPerRadius = 3000,
+        unitsPerMetre = 0.3,
+        -- Seconds a mined-out belt rock takes to grow back to full (its regrowth, also while it
+        -- is not an entity)
+        regrowSeconds = 1800,
     },
 }
 
@@ -158,7 +165,7 @@ Config.gen.asteroids = {
 --   archetypes  type weights per size class
 --   materials   weights of the compositions (C/S/M/D), times each type's own
 --   albedo      x every surface's brightness
---   sizes       rock radius (game units): min, max, and power (larger skews small)
+--   sizes       rock radius (metres, converted): min, max, and power (larger skews small)
 --   detail      chips and strata per size class
 --   ore         ore along the field: regions per turn, the share an ore keeps
 --               between its regions, richness range; `mix` ({ item name, weight })
@@ -172,7 +179,7 @@ Config.gen.asteroidProfiles = {
         albedo = 1.0,
         -- 25 m to 3.5 km, most a few hundred metres (the small rocks round a ship are the debris'
         -- `AsteroidDebrisConfig`, up to 15 m)
-        sizes = { min = 0.0025, max = 0.35, power = 3 },
+        sizes = { min = metres(25), max = metres(3500), power = 3 },
         detail = Config.gen.asteroids.detail,
         ore = { regions = 3, regionFloor = 0.15, richness = { 0.4, 1.2 } },
         palette = { small = 8, medium = 8, large = 6 },
@@ -212,6 +219,6 @@ Config.gen.asteroidProfiles = {
             large  = { crag = 4, rubble = 3, cratered = 1 },
         },
         materials = { C = 3, S = 1, M = 0.3, D = 1 },
-        sizes = { min = 0.002, max = 0.25, power = 3.5 },
+        sizes = { min = metres(20), max = metres(2500), power = 3.5 },
     },
 }

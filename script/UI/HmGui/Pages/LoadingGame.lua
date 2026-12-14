@@ -334,7 +334,16 @@ local function drawTimelapse(j, timelapse, w, h)
     end
     drawShade(w, h)
     drawTextPanel(w, h)
-    timelapse:drawHint(0, 0, w, h, timelapse:atPresent() and (j.fraction or 0) < 1 and "Begin once the system is ready" or nil)
+    -- The key's text: a skip or a begin waits for the star system too, while it is still being built.
+    local hint
+    if (j.fraction or 0) < 1 then
+        if timelapse.done or (timelapse.skipWanted and timelapse.complete) then
+            hint = "Skipping: starting once the system is ready"
+        elseif timelapse:atPresent() then
+            hint = "Begin once the system is ready"
+        end
+    end
+    timelapse:drawHint(0, 0, w, h, hint)
 end
 
 ---Draws the backdrop of the load under way (immediate mode, under the page's own widgets).

@@ -13,7 +13,6 @@ local self = {
     ToggleLights      = Button.KeyboardL,
     AutoNav           = Button.KeyboardM,      -- TODO: move to ShipBindings.lua
     Pause             = Button.KeyboardP,
-    ToggleHUD         = Button.KeyboardV,      -- TODO: move to ShipBindings.lua
     ToggleSensors     = Button.KeyboardZ,      -- TODO: move to ShipBindings.lua
     ToggleWireframe   = Button.KeyboardF4,     -- I is the Ship menu, U the cinematic camera
     ScoreNebulaBad    = Button.KeyboardMinus,  -- does nothing

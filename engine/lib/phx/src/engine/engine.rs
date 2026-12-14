@@ -39,6 +39,9 @@ pub struct Engine {
     /// grabbed, hidden or moved while the window has the focus.
     applied_grab: CursorGrabMode,
     applied_cursor_visible: bool,
+    /// A window size asked of the OS that no `Resized` event has answered yet (see
+    /// `changed_window`).
+    size_request: Option<PhysicalSize<u32>>,
     pub winit_window: WinitWindow,
 }
 
@@ -186,6 +189,7 @@ impl Engine {
             present_mode_override_logged: false,
             applied_grab: CursorGrabMode::None,
             applied_cursor_visible: true,
+            size_request: None,
         }
     }
 
@@ -259,6 +263,15 @@ impl Engine {
     }
 
     // Apply user changes, and then detect changes to the window and update the winit window accordingly.
+    /// The window's size is `size` (physical pixels): the resolution and the renderer follow it.
+    fn adopt_window_size(&mut self, size: PhysicalSize<u32>) {
+        self.window
+            .resolution
+            .set_physical_resolution(size.width, size.height);
+        self.cache.window.resolution = self.window.resolution.clone();
+        self.renderer.try_resize(size.width, size.height);
+    }
+
     pub fn changed_window(&mut self) {
         // Apply user input changes first
         for user_change in self.input.user_changes() {
@@ -285,13 +298,31 @@ impl Engine {
         self.apply_window_mode();
 
         // === Handle resolution changes ===
+        // A size asked for last frame that no `Resized` event answered: the OS kept the window at a
+        // size of its own (Windows clamps a window too big for the screen, and sends no event when
+        // that leaves it as it was), and the resolution follows the window, else the scripts lay
+        // out a window that isn't there.
+        if let Some(requested) = self.size_request.take() {
+            let actual = self.winit_window.window().inner_size();
+            let ours = PhysicalSize::new(
+                self.window.resolution.physical_width(),
+                self.window.resolution.physical_height(),
+            );
+            if ours == requested && actual != requested && actual.width > 0 && actual.height > 0 {
+                self.adopt_window_size(actual);
+            }
+        }
         if self.window.resolution != self.cache.window.resolution {
             let width = self.window.resolution.physical_width();
             let height = self.window.resolution.physical_height();
             let physical_size = PhysicalSize::new(width, height);
 
-            // The renderer follows the `Resized` event the request produces.
-            let _ = self.winit_window.window().request_inner_size(physical_size);
+            // A size applied at once may come with no `Resized` event: it is taken here. Otherwise
+            // the renderer follows the event the request produces, checked next frame.
+            match self.winit_window.window().request_inner_size(physical_size) {
+                Some(applied) => self.adopt_window_size(applied),
+                None => self.size_request = Some(physical_size),
+            }
         }
 
         // A run in the background (a capture or test started by a tool) leaves the user's cursor

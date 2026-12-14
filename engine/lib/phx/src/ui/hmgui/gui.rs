@@ -107,13 +107,25 @@ impl HmGui {
     /// Pass information about widgets to the renderer and draw them.
     // TODO: optimize - do not pass to the renderer widgets that are outside of the rendering region
     pub fn draw(&mut self, r: &mut Renderer) {
+        self.draw_layers(r, 0, u32::MAX);
+    }
+
+    /// Draws `count` layers from layer `first` (0 the page, later ones its dropdown lists and
+    /// tooltips), so something can be drawn between the page and what pops up over it.
+    pub fn draw_layers(&mut self, r: &mut Renderer, first: u32, count: u32) {
         Profiler::begin("HmGui_Draw");
 
         self.renderer.begin(r);
 
         // In order: a later layer (a dropdown list, a tooltip) is drawn over the
         // earlier ones, as the mouse finds it first (`end_gui`).
-        let layers_root: Vec<_> = self.layers.iter().map(|layer| layer.root.clone()).collect();
+        let layers_root: Vec<_> = self
+            .layers
+            .iter()
+            .skip(first as usize)
+            .take(count as usize)
+            .map(|layer| layer.root.clone())
+            .collect();
         for root_rf in layers_root {
             let root = root_rf.as_ref();
 

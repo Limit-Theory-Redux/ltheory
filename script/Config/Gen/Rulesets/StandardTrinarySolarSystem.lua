@@ -5,14 +5,16 @@ Ruleset.name = "StandardTrinarySolarSystem"
 
 Ruleset.starSystems.count = { type = Enums.Gen.Rule.Fixed, value = 1 }
 Ruleset.stars.count = { type = Enums.Gen.Rule.Fixed, value = 3 }
+-- A close trinary: the stars 0.12 AU from the centre, a third of a turn apart (AU, as the orbits),
+-- the planets round all three from 0.5 AU out.
 Ruleset.stars.aspects.position = {
     type = Enums.Gen.Rule.Fixed,
     condition = {
         type = Enums.Gen.Condition.StarIndex,
         ranges = {
-            { min = 1, max = 1, value = { x = 0, y = 5e8, z = 0 } },
-            { min = 2, max = 2, value = { x = -4.33e8, y = -2.5e8, z = 0 } },
-            { min = 3, max = 3, value = { x = 4.33e8, y = -2.5e8, z = 0 } }
+            { min = 1, max = 1, value = { x = 0, y = 0, z = 0.12 } },
+            { min = 2, max = 2, value = { x = -0.104, y = 0, z = -0.06 } },
+            { min = 3, max = 3, value = { x = 0.104, y = 0, z = -0.06 } }
         }
     },
     default = { x = 0, y = 0, z = 0 }
@@ -37,20 +39,6 @@ Ruleset.planets.aspects.orbitRadius = {
     type = Enums.Gen.Rule.Range,
     min = 0.7,
     max = 4.0
-}
-Ruleset.planets.aspects.atmosphere = {
-    type = Enums.Gen.Rule.Chance,
-    value = 0.4,
-    condition = {
-        type = Enums.Gen.Condition.PlanetType,
-        types = {
-            [Enums.Gen.PlanetTypes.Rocky] = { chance = 0.5 },
-            [Enums.Gen.PlanetTypes.GasGiant] = { chance = 0.7 },
-            [Enums.Gen.PlanetTypes.Icy] = { chance = 0.2 },
-            [Enums.Gen.PlanetTypes.Desert] = { chance = 0.0 }
-        }
-    },
-    default = false
 }
 Ruleset.asteroidBelts.count = { type = Enums.Gen.Rule.Chance, value = 0.3 }
 

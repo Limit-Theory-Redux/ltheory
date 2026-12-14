@@ -12,7 +12,7 @@ function MissionsScreen.draw(overlay, x, y, w, h)
     local pw = math.min(w, math.floor(760 * k))
     local was = overlay.missionsOpen
     overlay.missionsOpen = true
-    MapMissions.draw(overlay, x + math.floor((w - pw) * 0.5), y, pw)
+    MapMissions.draw(overlay, x + math.floor((w - pw) * 0.5), y, pw, false, true)
     overlay.missionsOpen = was
 end
 

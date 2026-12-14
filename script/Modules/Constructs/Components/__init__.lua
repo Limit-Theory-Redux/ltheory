@@ -14,8 +14,9 @@ return {
     WeaponControl     = require("Modules.Constructs.Components.WeaponControlComponent"),
     WeaponCapacitor   = require("Modules.Constructs.Components.WeaponCapacitorComponent"),
     WeaponTracking    = require("Modules.Constructs.Components.WeaponTrackingComponent"),
-    Projectile        = require("Modules.Constructs.Components.ProjectileComponent"),
     Beam              = require("Modules.Constructs.Components.BeamComponent"),
+    StationPart       = require("Modules.Constructs.Components.StationPartComponent"),
+    StationDrone      = require("Modules.Constructs.Components.StationDroneComponent"),
 
     -- Kind marker: no data, found by viewing it.
     SpaceStation      = require("Modules.Constructs.Components.SpaceStationComponent"),

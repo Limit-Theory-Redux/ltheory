@@ -15,8 +15,14 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
-local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+
+-- The sections' clock: read only while subscribers are profiled.
+local PROFILING = SubscriberProfile.enabled
+local function clock()
+    return PROFILING and Engine:getTime() or 0
+end
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local DockingComponents = require("Modules.Docking.Components")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
@@ -77,6 +83,15 @@ function EconomyAgentSystem:registerVars()
     self.serviceS = 6
     self.idleRetryS = 8
     ---@type Entity[] The ships of the agents stepped this frame, beside `stepAgents`
+    -- Agents are stepped in turn: at most about `stepsPerFrame` a frame, each at least every
+    -- `maxStepStride` frames, with the time since its own last step. A step only checks a wait, a
+    -- docking phase or an arrival and gives orders, so a few frames late is never seen; a salvaging
+    -- ship aims its laser and steps every frame.
+    self.stepsPerFrame = 150
+    self.maxStepStride = 8
+    self.stepFrame = 0
+    self.nextStepSlot = 0
+    self.allAgents = {}
     self.stepShips = {}
     ---@type EconomyAgentComponent[]
     self.stepAgents = {}
@@ -119,14 +134,14 @@ function EconomyAgentSystem:registerVars()
     self.sweepRadius = ScaleConfig:toGameUnits(50e3, "starSystem")
     -- An escort ends when its ward docks, or after this long.
     self.escortMaxS = 600
-    ---@type Entity[] Navigation orders cancelled and not yet ended, released once they have
-    self.cancelled = {}
     ---@type table<integer, { ship: Entity, agent: EconomyAgentComponent }> Captains waiting for a thought, by ship id
     self.awaiting = {}
     self.nextThinkAt = 0
     self.thinkTaskId = nil
     ---@type FrameTask|nil The thinking on the main thread, while it runs
     self.thinkTask = nil
+    ---@type FrameTask|nil The snapshot the next thinking works on, while it is built
+    self.snapshotTask = nil
     self.thinkWorker = nil
 end
 
@@ -139,39 +154,57 @@ function EconomyAgentSystem:onPreSim(e)
     self:update(e:deltaTime())
 end
 
----@param id integer|nil
----@return Entity|nil
-local function alive(id)
-    if not id then return nil end
-    local entity = Entity(id)
-    return Registry:hasEntity(entity) and entity or nil
-end
-
 ---@param dt number Seconds
 function EconomyAgentSystem:update(dt)
     self.profiler:start()
-    self:releaseCancelled()
     -- The agents are people who command a ship; the ship is what they decide for. The two lists are
     -- kept from frame to frame (no table per agent each frame).
+    -- This frame's share: the agents whose slot comes up (by last frame's count), and every salvaging
+    -- one; and all of them, for the claims.
+    local all, total = self.allAgents, 0
+    local stride = math.max(1, math.min(self.maxStepStride, math.ceil(#all / self.stepsPerFrame)))
+    self.stepFrame = self.stepFrame + 1
+    local phase = self.stepFrame % stride
     local ships, agents, n = self.stepShips, self.stepAgents, 0
     for commander, agent in Registry:view(Economy.EconomyAgent) do
-        local ship = PeopleManager:postOf(commander)
-        if ship then
-            n = n + 1
-            ships[n], agents[n] = ship, agent
+        total = total + 1
+        all[total] = agent
+        local slot = agent.stepSlot
+        if not slot then
+            slot = self.nextStepSlot
+            self.nextStepSlot = slot + 1
+            agent.stepSlot = slot
+        end
+        if slot % stride == phase or agent.state == State.Salvaging then
+            local ship = PeopleManager:postOf(commander)
+            if ship then
+                n = n + 1
+                ships[n], agents[n] = ship, agent
+            end
         end
     end
     for i = n + 1, #ships do ships[i], agents[i] = nil, nil end
-    self:collectClaims(agents)
+    for i = total + 1, #all do all[i] = nil end
+    local t = clock()
+    self:collectClaims(all)
+    SubscriberProfile:mark("agents: claims", t)
+    t = clock()
     local now = MarketplaceSystem:now()
     currentNow = now
     for i = 1, n do
         local ship, agent = ships[i], agents[i]
         if ship:get(PhysicsComponents.RigidBody) and ship:get(Economy.Inventory) then
-            self:step(ship, agent, now, dt)
+            -- The time since its own last step (a frame's on its first).
+            local since = agent.steppedAt and math.max(0, now - agent.steppedAt) or dt
+            agent.steppedAt = now
+            agent.joined = agent.joined or now
+            self:step(ship, agent, now, since)
         end
     end
+    SubscriberProfile:mark("agents: step", t)
+    t = clock()
     self:think(now)
+    SubscriberProfile:mark("agents: think", t)
     self.profiler:stop()
 end
 
@@ -253,28 +286,12 @@ end
 
 -- Orders -----------------------------------------------------------------------------------------
 
-function EconomyAgentSystem:releaseCancelled()
-    local waiting = {}
-    for _, order in ipairs(self.cancelled) do
-        if Registry:hasEntity(order) then
-            if order:get(Nav.Components.OrderStatus):hasEnded() then Nav.release(order) else waiting[#waiting + 1] = order end
-        end
-    end
-    self.cancelled = waiting
-end
-
----Ends the agent's navigation order: released when it has ended, cancelled (and released later) when not.
+---Ends the agent's navigation order (`Nav.cancelAndRelease`).
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:dropOrder(agent)
     local order = agent.order
     agent.order = nil
-    if not order or not Registry:hasEntity(order) then return end
-    if order:get(Nav.Components.OrderStatus):hasEnded() then
-        Nav.release(order)
-    else
-        Nav.cancel(order)
-        self.cancelled[#self.cancelled + 1] = order
-    end
+    Nav.cancelAndRelease(order)
 end
 
 -- Estimates --------------------------------------------------------------------------------------
@@ -293,6 +310,19 @@ end
 ---@param now number
 function EconomyAgentSystem:think(now)
     self:collectThoughts()
+    -- The snapshot is built over frames (`FrameScheduler`, within its budget), then thought over.
+    local building = self.snapshotTask
+    if building then
+        if not building:isDone() then return end
+        self.snapshotTask = nil
+        local snapshot = building:getResult()
+        if not snapshot then
+            -- Logged, and the captains think again at the next period.
+            Log.Error("EconomyAgentSystem: the captains' snapshot failed: %s", tostring(building:getError()))
+            return
+        end
+        return self:startThinking(snapshot)
+    end
     if self.thinkTaskId or self.thinkTask or now < self.nextThinkAt or not next(self.awaiting) then return end
     self.nextThinkAt = now + self.thinkPeriodS
 
@@ -306,11 +336,17 @@ function EconomyAgentSystem:think(now)
     end
     if #ships == 0 then return end
     table.sort(ships, function(a, b) return a.ship.id < b.ship.id end)
-    local snapshot = JobSnapshot.build(ships, JobBoardSystem, self.claims or {}, {
+    SubscriberProfile:count("think: ships a snapshot", #ships)
+    self.snapshotTask = FrameScheduler:spawn("captains' snapshot", JobSnapshot.build, ships, JobBoardSystem, self.claims or {}, {
         now = now, dockOverheadS = self.dockOverheadS, minProfit = self.minProfit,
         miningRate = MiningSystem:expectedRate(), miningRunS = self.miningRunS, salvageRate = self.salvageRate,
         maxMinersPerAsteroid = self.maxMinersPerAsteroid, raidS = self.raidS, raidValue = self.raidValue,
     })
+end
+
+---Hands a built snapshot to the thinking: the worker, or a scheduler task.
+---@param snapshot table
+function EconomyAgentSystem:startThinking(snapshot)
     if self.thinkInWorker then
         if not self.thinkWorker then
             self.thinkWorker = TaskQueue:startWorker("JobPlanner", "script/Shared/Economy/JobPlannerWorker.lua", 1)
@@ -340,7 +376,11 @@ function EconomyAgentSystem:collectThoughts()
         values = self.thinkTask:getResult() or {}
         self.thinkTask = nil
     end
-    if values then self:applyThoughts(values) end
+    if values then
+        local t = clock()
+        self:applyThoughts(values)
+        SubscriberProfile:mark("think: apply", t)
+    end
 end
 
 ---Turns each answer into its captain's job: its shares are claimed, and its ship sets off. An
@@ -443,7 +483,7 @@ function EconomyAgentSystem:jobOf(values, base)
     else
         return nil
     end
-    if (job.source and not alive(job.source)) or (job.destination and not alive(job.destination)) then return nil end
+    if (job.source and not Registry:alive(job.source)) or (job.destination and not Registry:alive(job.destination)) then return nil end
     -- A security job is a project's contract: it is paid out of that project's escrow, or by the
     -- project's owner once the project has ended.
     local key = job.kind == "patrol" and "patrol:" .. job.destination
@@ -474,7 +514,7 @@ end
 ---@param entityId integer|nil
 ---@return string
 local function nameOf(entityId)
-    local entity = alive(entityId)
+    local entity = Registry:alive(entityId)
     if not entity then return "?" end
     local name = entity:get(NameComponent)
     return name and name:getName() or tostring(entity)
@@ -517,7 +557,7 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     -- without it in the scene.
     local stage = job.stage
     local target = (stage == "sell" or stage == "park" or stage == "fight") and job.destination or job.source
-    local targetEntity = alive(target)
+    local targetEntity = Registry:alive(target)
     if not targetEntity and stage ~= "fight" then return self:endJob(agent) end
 
     local phase = DockingSystem:phaseOf(ship)
@@ -651,8 +691,8 @@ function EconomyAgentSystem:step(ship, agent, now, dt)
         end
     elseif state == State.Fighting then
         local job = agent.job
-        local guarded = job and job.kind == "patrol" and alive(job.destination)
-        local ward = job and job.kind == "escort" and alive(job.wardId)
+        local guarded = job and job.kind == "patrol" and Registry:alive(job.destination)
+        local ward = job and job.kind == "escort" and Registry:alive(job.wardId)
         -- An escort under standing orders follows its ward while the orders stand; a hired one ends
         -- when its ward is past the leg it covers.
         local escortOver = job and job.kind == "escort" and (not ward
@@ -712,7 +752,7 @@ function EconomyAgentSystem:beginFight(ship, agent, station, now)
     local CombatAgent = require("Modules.Factions.Components").CombatAgent
     local centre, radius, task, postId, points = nil, nil, nil, nil, 4
     if job.kind == "escort" then
-        local ward = alive(job.wardId)
+        local ward = Registry:alive(job.wardId)
         if not ward or (not job.follow and not self:escortable(ward)) then return self:endJob(agent) end
         -- Its escort follows it in the scene.
         Presence.DormantShips:wake(ward)
@@ -759,9 +799,9 @@ end
 ---@param agent EconomyAgentComponent
 ---@return { station: integer, project: integer }|nil
 function EconomyAgentSystem:groupPost(agent)
-    local project = alive(agent.projectId)
+    local project = Registry:alive(agent.projectId)
     local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
-    if not (data and data.kind == "BattleGroup" and data:isOpen() and alive(data.target.station)) then return nil end
+    if not (data and data.kind == "BattleGroup" and data:isOpen() and Registry:alive(data.target.station)) then return nil end
     return { station = data.target.station, project = project.id }
 end
 
@@ -771,10 +811,10 @@ end
 ---@return Entity|nil
 function EconomyAgentSystem:standingWard(agent)
     if agent.orders ~= "escort" then return nil end
-    local project = alive(agent.projectId)
+    local project = Registry:alive(agent.projectId)
     local data = project and project:get(require("Modules.Projects.Components.ProjectComponent"))
     if data and data:isOpen() then return nil end
-    return alive(agent.escortWardId)
+    return Registry:alive(agent.escortWardId)
 end
 
 ---Whether a ship is on, or about to start, the leg an escort protects (cargo to its buyer): loading
@@ -820,14 +860,14 @@ function EconomyAgentSystem:endFight(ship, agent)
     local job = agent.job
     local payer = nil
     if job and (job.kind == "patrol" or job.kind == "sweep" or job.kind == "escort") then
-        payer = alive(job.payerId) or (job.kind == "patrol" and alive(job.destination))
-            or (job.kind == "escort" and alive(job.wardId)) or nil
+        payer = Registry:alive(job.payerId) or (job.kind == "patrol" and Registry:alive(job.destination))
+            or (job.kind == "escort" and Registry:alive(job.wardId)) or nil
     end
     -- An escort earns its pay when its ward made it to its buyer with the escort near: within the
     -- defense radius, twice over for the ward's approach to the port.
     local earned = true
     if job and job.kind == "escort" then
-        local ward = alive(job.wardId)
+        local ward = Registry:alive(job.wardId)
         local near = ward and EntityPosition.Get(ward):distance(EntityPosition.Get(ship)) <= 2 * self.defenseRadius
         local arrived = ward and self:wardArrived(ward)
         earned = (arrived and near) and true or false
@@ -837,18 +877,9 @@ function EconomyAgentSystem:endFight(ship, agent)
             earned and "paid" or (arrived and "too far to be paid" or "the ward didn't make it"))
     end
     local paid = 0
-    local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
-    local project = job and alive(job.projectId)
-    local projectData = project and ProjectManager:dataOf(project)
-    if not earned then
-        paid = 0
-    elseif projectData and projectData:isOpen() then
-        paid = ProjectManager:pay(project, ship, job.payout, "patrol")
-    elseif payer then
-        paid = math.min(job.payout, AccountManager:balanceOf(payer))
-        if paid <= 0 or not AccountManager:transfer(AccountManager:accountOf(payer), AccountManager:accountOf(ship), paid, "patrol") then
-            paid = 0
-        end
+    if earned and job then
+        local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+        paid = ProjectManager:payContract(Registry:alive(job.projectId), ship, job.payout, "patrol", payer)
     end
     if paid > 0 then
         agent:addEarnings("patrol", paid)
@@ -863,7 +894,7 @@ end
 ---@param now number
 function EconomyAgentSystem:buy(ship, agent, now)
     local job = agent.job
-    local station = alive(job.source)
+    local station = Registry:alive(job.source)
     if not station then return self:endJob(agent) end
     local bought, spent = MarketplaceSystem:buyNow(station, ship, job.itemId, job.quantity,
         math.ceil(job.buyPrice * (1 + self.priceSlack)))
@@ -881,7 +912,7 @@ end
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:sell(ship, agent)
     local job = agent.job
-    local station = alive(job.destination)
+    local station = Registry:alive(job.destination)
     if station then
         local held = InventoryManager:count(ship:get(Economy.Inventory), job.itemId)
         local sold, earned = MarketplaceSystem:sellNow(station, ship, job.itemId, held,
@@ -897,7 +928,7 @@ function EconomyAgentSystem:sell(ship, agent)
         PeopleManager:reportEarnings(ship, activity, earned + fee)
         if sold > 0 then
             agent.trips = agent.trips + 1
-            Log.Debug("[EconomyAgent] %s sold %d %s at %s for %d (freight fee %d)", tostring(ship), sold,
+            Log.Debug("[EconomyAgent] %s sold %d %s at %s for %d (contract fee %d)", tostring(ship), sold,
                 itemName(job.itemId), nameOf(job.destination), earned, fee)
         end
     end
@@ -909,7 +940,7 @@ end
 ---@param agent EconomyAgentComponent
 ---@param now number
 function EconomyAgentSystem:flyToMine(ship, agent, now)
-    local rock = alive(agent.job.source)
+    local rock = Registry:alive(agent.job.source)
     if not rock then return self:endJob(agent) end
     local status = agent.order and Nav.status(agent.order)
     if status == Enums.NavOrderStatus.Done then
@@ -949,7 +980,7 @@ end
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 function EconomyAgentSystem:flyToSalvage(ship, agent)
-    if not alive(agent.job.source) then return self:endJob(agent) end
+    if not Registry:alive(agent.job.source) then return self:endJob(agent) end
     local status = agent.order and Nav.status(agent.order)
     if status == Enums.NavOrderStatus.Done then
         self:dropOrder(agent)
@@ -969,7 +1000,7 @@ end
 ---@param dt number
 function EconomyAgentSystem:salvage(ship, agent, now, dt)
     local job = agent.job
-    local wreck = alive(job.source)
+    local wreck = Registry:alive(job.source)
     local data = wreck and wreck:get(require("Modules.Salvage.Components").Wreck)
     local inventory = ship:get(Economy.Inventory)
     local done = not data

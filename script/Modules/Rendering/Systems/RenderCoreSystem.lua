@@ -1,6 +1,8 @@
 local Registry           = require("Core.ECS.Registry")
+local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local QuickProfiler      = require("Shared.Tools.QuickProfiler")
 local CameraManager      = require("Modules.Cameras.Managers.CameraManager")
+local SimClock           = require("Shared.Helpers.SimClock")
 local RenderComp         = require("Modules.Rendering.Components").Render
 local PointLightSystem   = require("Modules.Rendering.Systems.PointLightSystem")
 local LightManager       = require("Modules.Rendering.Managers.LightManager")
@@ -38,6 +40,10 @@ local FOG_NOISE_SLICES_PER_FRAME = 8
 -- swapped between passes (buffer0/buffer1/buffer2), so a few distinct sets
 -- recur; anything beyond this is a stale set from before a resize.
 local MAX_CACHED_DESCS = 4
+
+-- A debug view of the composite (LTHEORY_LIGHT_VIEW): 'light' the light gathered alone, 'albedo'
+-- the albedo alone
+local LIGHT_VIEW = os.getenv('LTHEORY_LIGHT_VIEW')
 
 -- Largest texture side the device accepts: `max_texture_dimension_2d` of the
 -- `wgpu::Limits::default()` that `window/wgpu_render.rs` requests. The
@@ -190,11 +196,13 @@ function RenderCoreSystem:registerVars()
     -- lo, hi (its field's corners, mesh space), nx, ny, nz (the field's cells), slotX, slotY (where
     -- its slot starts in Shared/Helpers/HullFieldAtlas), steps (the most its gas takes), strength,
     -- stretch (half lengths), dissolve (0..1), ball (0..1: a cocoon round the ship rather than the
-    -- spear) }. `travelVolumeStyle`: 1 cloud, 2 cone. `travelVolumeFields`: the fields' range
-    -- (`low`, `span`, radii).
+    -- spear) }.
     self.travelVolumes   = {}
-    self.travelVolumeFields = { low = -1, span = 5 }
-    self.travelVolumeStyle = 1
+    -- The drive trails near the eye drawn as gas (TravelSheathSystem): { x, y, z (world, the
+    -- trail's point nearest the eye), fx, fy, fz (along it), ux, uy, uz, seed, radius (its ship's),
+    -- lo { back, on, from where the drive engaged }, hi { its length }, steps, strength, stretch (the
+    -- age of its first end), dissolve (of its newest), size (width, radii), density, tubeRadius }.
+    self.travelTrails    = {}
     self.fogVolumeTint   = { 0, 0, 0 }
     self.fogVolumeFlash  = { 1, 1, 1 }
 
@@ -481,13 +489,19 @@ function RenderCoreSystem:render(data)
     -- The haze's strength the shaders read (Settings > Graphics > Space Haze)
     local haze = self.spaceHazeOverride or tonumber(GameState.render.spaceHaze) or Config.render.spaceLight.haze
     Renderer:setSpaceHaze(Math.Clamp(haze, 0, 2))
+    -- The time the shaders animate by (a station's blinking lights): simulated, so it stands still while
+    -- paused; wrapped every hour for float precision (every pattern's period divides it).
+    Renderer:setShaderTime(SimClock:now() % 3600)
 
     -- Refresh the generic ECS light snapshot once per frame. All render passes
     -- (including reusable diagnostics) consume this same snapshot.
+    local t = Engine:getTime()
     PointLightSystem:update(dt)
+    SubscriberProfile:mark("render: lights", t) t = Engine:getTime()
 
     -- Collect what the scene passes draw once (each pass submits its bucket).
-    self:buildPassLists()
+    self:buildPassLists(dt)
+    SubscriberProfile:mark("render: pass lists", t) t = Engine:getTime()
     -- What this frame sends to be made ahead (`warm`).
     self.warmLeft = WARM_PER_FRAME
 
@@ -506,6 +520,7 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End() -- Render.Opaque
+    SubscriberProfile:mark("render: opaque", t) t = Engine:getTime()
 
     -- Deferred Lighting Pass
     if self.settings.deferredLighting then
@@ -513,6 +528,7 @@ function RenderCoreSystem:render(data)
         self:deferredLighting()
         Profiler.End() -- Render.Lighting.Deferred
     end
+    SubscriberProfile:mark("render: lighting", t) t = Engine:getTime()
 
     -- Additive Pass
     Profiler.Begin('Render.Additive')
@@ -535,9 +551,10 @@ function RenderCoreSystem:render(data)
         pass:finish()
     end
     Profiler.End() -- Render.Alpha
+    SubscriberProfile:mark("render: additive and alpha", t) t = Engine:getTime()
 
     -- The travel drive's glow round the ships under way, over everything drawn so far
-    if self.settings.deferredLighting and #self.travelVolumes > 0 then
+    if self.settings.deferredLighting and (#self.travelVolumes > 0 or #self.travelTrails > 0) then
         Profiler.Begin('Render.TravelVolumes')
         self:travelVolumesPass()
         Profiler.End() -- Render.TravelVolumes
@@ -559,7 +576,9 @@ function RenderCoreSystem:render(data)
 
     local scene, st = self.scene, self.cullStats
     st.submitted, st.visible, st.culled = scene:getSubmitted(), scene:getVisible(), scene:getCulled()
+    SubscriberProfile:count("render: items drawn", tonumber(st.visible))
 
+    SubscriberProfile:mark("render: volumes and rays", t) t = Engine:getTime()
     -- UI Pass
     Profiler.Begin('Render.UI')
     self.currentPass = Enums.RenderingPasses.UI
@@ -753,6 +772,8 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
         PointLightSystem:renderDiagnostics(blendMode, eye)
     elseif blendMode == BlendMode.Alpha then
         self:renderPhysicsWireframes(eye)
+        -- Far bodies as dots, under the translucent meshes (an atmosphere covers a dot behind it).
+        self:drawFarDots()
     end
 
     -- Custom render fns are called in every pass (their blend mode isn't
@@ -812,16 +833,21 @@ end
 --- place by the rigid body, and one item per mesh. An entity wholly behind the
 --- eye is left out before its transform is made; the frustum culling, sorting
 --- and per-draw values happen in `SceneList:submit`.
-function RenderCoreSystem:buildPassLists()
+---@param dt number|nil The frame's time, for fades (`Config.render.fade`)
+function RenderCoreSystem:buildPassLists(dt)
     local scene = self.scene
     local passRenderFns = self.passRenderFns
 
+    -- Bodies fade in as they appear and cross-fade between mesh and dot (none in a jump's lane scene).
+    local fade = Config.render.fade
+    scene:setFade(dt or 0, (fade and fade.enabled and not self.only and dt) and fade.seconds or 0)
     scene:reset()
     passRenderFns.n = 0
 
     local eye = CameraManager:getEye()
     local forward = CameraManager:getViewRot():getForward()
     local collectCasters = self.settings.deferredLighting and self.settings.starShadows
+    self:setFarDots()
     self.shadowCasters.n = 0
     self.shadowFns.n = 0
 
@@ -872,9 +898,10 @@ function RenderCoreSystem:buildPassLists()
             local rb = rbc and rbc:getRigidBody()
             local t
             if rb then
+                if rend.atOnce and rend:takeAppearAtOnce() then scene:showNow(rb) end
                 -- Its centre, scale and matrix in one call; nothing for a body behind the eye.
                 t = scene:addBody(rb, eye, forward, boundOf(rend:getMeshes()))
-                if collectCasters then
+                if collectCasters and self:mayCastShadow(rb, rbc, rend:getMeshes(), eye) then
                     -- A body behind the eye still shadows what is in front of it.
                     self:addShadowCaster(t or casterTransform(rb, rbc, eye), rend:getMeshes(), rend:getShadowLods())
                 end
@@ -896,6 +923,37 @@ function RenderCoreSystem:buildPassLists()
         end
         ::next_entity::
     end
+    SubscriberProfile:count("render: far bodies as dots", tonumber(scene:getDottedCount()))
+    SubscriberProfile:count("render: shadow casters", self.shadowCasters.n)
+    SubscriberProfile:count("render: entity render functions", passRenderFns.n)
+    SubscriberProfile:count("render: scene items", tonumber(scene:getItemCount()))
+    SubscriberProfile:count("render: scene transforms", tonumber(scene:getTransformCount()))
+end
+
+--- The scene list's rule for far bodies as dots (`Config.render.farDots`), in the scene pass's pixels
+--- (the supersampled resolution). Off for a jump's lane scene (`only`) and when the config says so.
+function RenderCoreSystem:setFarDots()
+    local cfg = Config.render.farDots
+    if not cfg or not cfg.enabled or self.only or not self.resY then
+        self.scene:setDots(0, 0, 0, 0)
+        return
+    end
+    local passH = self.ssResY or self.resY
+    local ss = passH / self.resY
+    local pxPerUnit = 0.5 * passH / math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    self.scene:setDots(pxPerUnit, cfg.belowPx * ss, cfg.abovePx * ss, cfg.cullPx * ss)
+end
+
+--- The far bodies' dots (`setFarDots`) into the open alpha pass, lit by the star.
+function RenderCoreSystem:drawFarDots()
+    local cfg = Config.render.farDots
+    if not cfg or not cfg.enabled or self.scene:getDotCount() == 0 then return end
+    local light = self.directionalLights and self.directionalLights[1]
+    local c = light and light.color
+    local k = cfg.brightness
+    local r, g, b = (c and c.x or 1) * k, (c and c.y or 1) * k, (c and c.z or 1) * k
+    local ss = (self.ssResY or self.resY or 1) / (self.resY or 1)
+    self.scene:drawDots(Renderer, r, g, b, 1, cfg.footprint, cfg.minPx * ss)
 end
 
 -- How far each mesh reaches from its body's origin (mesh units), cached: the
@@ -913,6 +971,40 @@ local function reachOf(mesh)
         meshReach[mesh] = r
     end
     return r
+end
+
+--- Whether a body can show in the star's shadow map: across the light, within the largest cascade it
+--- covers more than a texel of, the test `starShadows` draws a caster by (with the light's frame of the
+--- last frame, and a texel's slack). Most ships far from the eye cover less than a texel of any
+--- cascade they are in, and are left out before their transform is made. Before the first shadow
+--- frame, every body may.
+---@param rb RigidBody
+---@param rbc RigidBodyComponent
+---@param meshes table the RenderComponent's { mesh, material } list
+---@param eye Position
+---@return boolean
+function RenderCoreSystem:mayCastShadow(rb, rbc, meshes, eye)
+    local frame = self.shadowFrameData
+    if not frame or not frame.count then return true end
+    local reach = 0
+    for mi = 1, #meshes do
+        reach = math.max(reach, reachOf(meshes[mi].mesh))
+    end
+    local radius = reach * rbc:getScale()
+    if radius > Config.render.spaceLight.shadows.casterMaxRadius then return false end
+    local cascade = nil
+    for k = frame.count, 1, -1 do
+        if radius > frame.cascades[k].texel then
+            cascade = frame.cascades[k]
+            break
+        end
+    end
+    if not cascade then return false end
+    rb:getPos(scratchPos)
+    local cx, cy, cz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
+    local limit = cascade.half + radius + 2 * cascade.texel
+    return math.abs(cx * frame.rx + cy * frame.ry + cz * frame.rz) <= limit
+        and math.abs(cx * frame.ux + cy * frame.uy + cz * frame.uz) <= limit
 end
 
 --- Remember an entity's meshes as a caster of the star's shadow, unless it is
@@ -1018,6 +1110,14 @@ local function allocParams(pass, shader, name)
         paramsTypes[name] = T
     end
     return pass:alloc(T)
+end
+
+---Fills a per-material vec4 (light/*.glsl `materialLane`: Diffuse, Metal, Ice, NoShade) from a table
+---keyed by material name; a material it doesn't name gets 0.
+---@param v Vec4f
+---@param lanes table<string, number>
+local function packMaterialLanes(v, lanes)
+    v.x, v.y, v.z, v.w = lanes.Diffuse or 0, lanes.Metal or 0, lanes.Ice or 0, lanes.Paint or 0
 end
 
 --- The bodies that shade a light (CelestialLightingSystem's LightOccluder list)
@@ -1137,6 +1237,14 @@ function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
 
+--- The scene's share of the sky's light (SpaceLightConfig `ambientScale`), over every material's
+--- weights: the wormhole lane lowers it while it runs. Nil restores the config's.
+---@param diffuse number|nil
+---@param reflection number|nil
+function RenderCoreSystem:setAmbientScale(diffuse, reflection)
+    self.ambientScaleDiffuse, self.ambientScaleReflection = diffuse, reflection
+end
+
 --- The local nebula and dust clouds' blobs nearest the eye, for the space fog's grid
 --- (NebulaCloudSystem:blobsNear); nil or empty for none.
 ---@param blobs NebulaRenderBlob[]|nil
@@ -1194,12 +1302,46 @@ function RenderCoreSystem:deferredLighting()
     local shadowView = self:shadowView() -- before the lighting pass opens (a stand-in is cleared in a pass of its own)
     local aoView = ao:mipView(0)
 
-    -- 1. Global lighting (environment from irMap/envMap)
+    -- The debug view's white (cleared in a pass of its own, so before the lighting pass opens).
+    -- LTHEORY_LIGHT_VIEW=light shows the light gathered alone (the light passes see a white albedo),
+    -- =albedo the albedo alone (the composite takes it for the light): for judging the lighting
+    -- apart from the surfaces
+    if LIGHT_VIEW and not self.whiteTex then
+        self.whiteTex = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+        self.whiteTex:clear(1, 1, 1, 1)
+    end
+    local albedo = buffer0:mipView(0)
+    if LIGHT_VIEW == 'light' then albedo = self.whiteTex:view() end
+
+    -- 1. Global lighting (environment from irMap/envMap), per material (SpaceLightConfig `ambient`)
     local pass = Renderer:beginPass(self:colorPassDesc('Lighting', buffer2, 0, true))
     local globalShader = Cache.Shader('fullscreen_ray', 'light/global')
     pass:setPipeline(Pipelines.get(globalShader, FullscreenState))
-    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, -- texNormalMat, texDepth
+    pass:setInputs(albedo, Samplers.LinearClamp,                                  -- texAlbedo
+        normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp,             -- texNormalMat, texDepth
         aoView, Samplers.LinearClamp)                                             -- texAO
+    local ambient = Config.render.spaceLight.ambient
+    local gp = pass:alloc(globalShader:blockType('Params'))
+    packMaterialLanes(gp.ambientDiffuse, ambient.diffuse)
+    packMaterialLanes(gp.ambientReflection, ambient.reflection)
+    -- The scene's share of it (`setAmbientScale`), over every material's weights
+    local scale = Config.render.spaceLight.ambientScale
+    local sd = self.ambientScaleDiffuse or scale.diffuse
+    local sr = self.ambientScaleReflection or scale.reflection
+    local d, r = gp.ambientDiffuse, gp.ambientReflection
+    d.x, d.y, d.z, d.w = d.x * sd, d.y * sd, d.z * sd, d.w * sd
+    r.x, r.y, r.z, r.w = r.x * sr, r.y * sr, r.z * sr, r.w * sr
+    packMaterialLanes(gp.ambientF0, ambient.f0)
+    packMaterialLanes(gp.ambientHaze, ambient.haze)
+    -- The star that lights the haze (the first directional light)
+    local star = self.directionalLights and self.directionalLights[1]
+    if star then
+        local d = gp.hazeLightDir
+        d.x, d.y, d.z, d.w = -star.dir.x, -star.dir.y, -star.dir.z, 1
+        gp.hazeLightColor.x, gp.hazeLightColor.y, gp.hazeLightColor.z = star.color.x, star.color.y, star.color.z
+    else
+        gp.hazeLightDir.w = 0
+    end
     pass:drawFullscreen()
 
     -- 2. Directional lights (star - no distance falloff, like the sun)
@@ -1207,8 +1349,8 @@ function RenderCoreSystem:deferredLighting()
     if directional and #directional > 0 then
         local dirShader = Cache.Shader('fullscreen_ray', 'light/directional')
         pass:setPipeline(Pipelines.get(dirShader, FullscreenAdditive))
-        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp, aoView, Samplers.LinearClamp,
-            shadowView, Samplers.LinearClamp)
+        pass:setInputs(albedo, Samplers.LinearClamp, normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp,
+            aoView, Samplers.LinearClamp, shadowView, Samplers.LinearClamp)
         local DirParams = dirShader:blockType('Params')
         for i, light in ipairs(directional) do
             local p = pass:alloc(DirParams)
@@ -1218,6 +1360,9 @@ function RenderCoreSystem:deferredLighting()
             packOccluders(p, light.occluders, true)
             -- The shadow map is of the first light (the star)
             packShadow(p, i == 1 and self.shadowFrame or nil)
+            local specular = Config.render.spaceLight.starSpecular
+            packMaterialLanes(p.specular, specular.strength)
+            packMaterialLanes(p.specularF0, specular.f0)
             pass:drawFullscreen()
         end
     end
@@ -1227,7 +1372,7 @@ function RenderCoreSystem:deferredLighting()
     if #pointLights > 0 then
         local pointShader = Cache.Shader('fullscreen_ray', 'light/point')
         pass:setPipeline(Pipelines.get(pointShader, FullscreenAdditive))
-        pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp)
+        pass:setInputs(albedo, Samplers.LinearClamp, normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp)
         local PointLight = pointShader:blockType('PointLight')
         for _, light in ipairs(pointLights) do
             local renderPos = light.pos:relativeTo(eye)
@@ -1253,14 +1398,16 @@ function RenderCoreSystem:deferredLighting()
         if self.fogDetailTex then self.fogDetailTex.fresh = true end -- and the detail's
     end
 
-    -- 5. Composite: albedo * lighting, through the fog -> buffer1 (reuse as temp)
+    -- 5. Composite: the light passes' radiance, through the fog -> buffer1 (reuse as temp)
     pass = Renderer:beginPass(self:colorPassDesc('Lighting.composite', buffer1, 0, false))
     local compShader = Cache.Shader('fullscreen_ray', 'light/composite')
     pass:setPipeline(Pipelines.get(compShader, FullscreenState))
+    local albedoView, lightingView = buffer0:mipView(0), buffer2:mipView(0)
+    if LIGHT_VIEW == 'albedo' then lightingView = albedoView end
     pass:setInputs(
-        buffer0:mipView(0), Samplers.LinearClamp, -- texAlbedo
+        albedoView, Samplers.LinearClamp,         -- texAlbedo
         depth, Samplers.LinearClamp,              -- texDepth
-        buffer2:mipView(0), Samplers.LinearClamp, -- texLighting
+        lightingView, Samplers.LinearClamp,       -- texLighting
         detail:mipView(0), Samplers.LinearClamp)  -- texDetail
     pass:drawFullscreen()
     pass:finish()
@@ -1887,16 +2034,10 @@ end
 --- two targets, each keeping the other half from the frame before.
 function RenderCoreSystem:travelVolumesPass()
     local q = self:travelVolumeQuality()
-    -- The drive trails near the eye (nz -1) are soft gas without fine detail: they are marched on
-    -- their own at a quarter of the ships' share of the resolution (`trailResolution` times
-    -- coarser), first, as they lie behind the ships that left them; then the ships' gas.
-    local trails, ships = self.travelTrailList or {}, self.travelShipList or {}
-    self.travelTrailList, self.travelShipList = trails, ships
-    for i = #trails, 1, -1 do trails[i] = nil end
-    for i = #ships, 1, -1 do ships[i] = nil end
-    for _, v in ipairs(self.travelVolumes) do
-        if v.nz == -1 then trails[#trails + 1] = v else ships[#ships + 1] = v end
-    end
+    -- The drive trails near the eye (`travelTrails`) are soft gas without fine detail: they are
+    -- marched on their own at a quarter of the ships' share of the resolution (`trailResolution`
+    -- times coarser), first, as they lie behind the ships that left them; then the ships' gas.
+    local trails, ships = self.travelTrails, self.travelVolumes
     -- Each marched into its own target (or nothing: a texel of clear space), then both put over the
     -- picture in one pass (light/drive_gas_apply).
     local none = self.travelNoGas
@@ -1906,7 +2047,7 @@ function RenderCoreSystem:travelVolumesPass()
         self.travelNoGas = none
     end
     local trailTarget = #trails > 0
-        and self:travelVolumesMarch(trails, q, q.resolution * (q.trailResolution or 2), 'trail', 'TravelTrails')
+        and self:travelVolumesMarch(trails, q, q.resolution * (q.trailResolution or 2), 'trail', 'TravelTrails', true)
         or none
     local shipTarget = #ships > 0 and self:travelVolumesMarch(ships, q, q.resolution, 'ship', 'TravelVolumes') or none
 
@@ -1932,7 +2073,8 @@ end
 ---@param divisor number
 ---@param key string
 ---@param label string The passes' name
-function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
+---@param trails boolean|nil `volumes` are drive trails (`travelTrails`), not ships' gas
+function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label, trails)
     local eye = CameraManager:getEye()
     local depth = self.buffers[Enums.BufferName.zBufferL]:mipView(0)
     local w = math.max(1, math.floor(self.ssResX / divisor))
@@ -1975,13 +2117,12 @@ function RenderCoreSystem:travelVolumesMarch(volumes, q, divisor, key, label)
         p.volumeShape[b], p.volumeShape[b + 1], p.volumeShape[b + 2] = v.size or 0.5, v.density or 1, v.tubeRadius or 0
     end
     p.volumeCount = n
+    p.trails = trails and 1 or 0
     p.time = Engine:getTime() % 1000
-    p.style = self.travelVolumeStyle
-    p.debug = os.getenv('LTHEORY_GAS_DEBUG') == '1' and 1 or 0
     p.march.x, p.march.y, p.march.z = q.stepRadii, q.skip, q.temporal and (targets.frame % 2) or -1
     p.atlasSize.x, p.atlasSize.y, p.atlasSize.z = HullFieldAtlas.size()
-    local fields = self.travelVolumeFields
-    p.fieldRange.x, p.fieldRange.y = fields.low, fields.span
+    local HullField = require("Shared.Helpers.HullField")
+    p.fieldRange.x, p.fieldRange.y = HullField.LOW, HullField.SPAN
     local residual = Config.render.travelFx.sheath.volume.residual
     p.march.w, p.fieldRange.z = residual.length, residual.density
     -- The structure of space the drive trails light up, anchored to the world: the eye's place in
@@ -2155,23 +2296,15 @@ function RenderCoreSystem:travelDrive()
     local fx = self.motionFx
     if fx.travelDrive <= 0 and fx.travelFlash <= 0 and fx.travelCharge <= 0 then return end
     self:applyFilter('traveldrive', function(p)
-        p.intensity = fx.travelDrive
         p.driveSpeed = fx.driveSpeed
         p.time = Engine:getTime() % 1000 -- keeps the float's precision
         p.aspect = self.resX / self.resY
         p.ringCenter.x, p.ringCenter.y = fx.ringX, 1 - fx.ringY
-        p.ringRadius = fx.ringRadius
         p.flash = fx.travelFlash
         p.ringDistance = fx.ringDistance
         p.charge = fx.travelCharge
         local tc = Config.render.speedFeel.travelDrive
-        if fx.firstPerson then
-            p.style = 0
-            p.fpStyle = tonumber(os.getenv('LTHEORY_WARP_FP_STYLE')) or Config.render.speedFeel.firstPerson.warpStyle
-        else
-            p.style = tonumber(os.getenv('LTHEORY_WARP_STYLE')) or tc.warpStyle
-            p.fpStyle = 0
-        end
+        p.firstPerson = fx.firstPerson and 1 or 0
         -- In third person space bends gently round the ship, not across the whole view.
         p.warp = fx.travelDrive * math.max(0, math.min(1, (fx.driveSpeed - 2) / tc.warpFullMult))
             * (fx.firstPerson and 1 or Config.render.speedFeel.thirdPerson.warp)

@@ -8,6 +8,7 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SimClock = require("Shared.Helpers.SimClock")
 local NameComponent = require("Modules.Core.Components.NameComponent")
+local Materials = require("Shared.Registries.Materials")
 
 ---Cargo canisters (doc/script/player.md): goods the player drops from the hold leave it in a canister,
 ---thrown clear of the ship, drifting on as the ship moved and tumbling slowly. The player's ship
@@ -64,6 +65,29 @@ function CanisterSystem:drop(ship, cargo)
                 z = v.z + (right.z * side + up.z * 0.3) * throw },
             spinAxis = Vec3f(0.5, 0.8, 0.3):normalize(), spinRate = 0.4,
             expiresAt = SimClock:now() + LIFE_S,
+        }))
+    self.canisters[#self.canisters + 1] = canister
+    return canister
+end
+
+---A canister left at `spec.position` (a signal's cache, `SiteSystem`), still, slowly turning and
+---lasting until taken: what it holds is `spec.cargo`, item id to units.
+---@param spec { position: Position, rotation: Quat|nil, cargo: table<integer, integer>, name: string|nil, material: Material|nil }
+---@return Entity|nil
+function CanisterSystem:place(spec)
+    if next(spec.cargo) == nil then return nil end
+    mesh = mesh or Mesh.Box(1)
+    local rb = RigidBody.CreateBoxFromMesh(mesh)
+    rb:setPos(spec.position)
+    if spec.rotation then rb:setRot(spec.rotation) end
+    rb:setScale(SIZE_M * ScaleConfig:toGameUnits(1, "starSystem"))
+    local canister = Entity.Create("Canister",
+        NameComponent(spec.name or "Sealed cargo"),
+        Physics.RigidBody(rb),
+        Rendering.Render({ { mesh = mesh, material = spec.material or (Materials.Metal and Materials.Metal:instance()) } }),
+        Salvage.Canister({
+            cargo = spec.cargo, velocity = { x = 0, y = 0, z = 0 },
+            spinAxis = Vec3f(0.3, 0.9, 0.2):normalize(), spinRate = 0.1, expiresAt = math.huge,
         }))
     self.canisters[#self.canisters + 1] = canister
     return canister

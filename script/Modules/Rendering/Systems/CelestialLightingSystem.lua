@@ -1,5 +1,4 @@
 local PhysicsComponents = require("Modules.Physics.Components")
-local CoreComponents    = require("Modules.Core.Components")
 local CameraManager     = require("Modules.Cameras.Managers.CameraManager")
 local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
 local Registry          = require("Core.ECS.Registry")
@@ -36,12 +35,8 @@ end
 ---@class CelestialLightingSystem
 local CelestialLightingSystem = {}
 
---- Star type to light color mapping
-local starTypeColors = {
-    RedGiant   = Vec3f(1.0, 0.4, 0.15),
-    WhiteDwarf = Vec3f(0.8, 0.85, 1.0),
-}
-local defaultStarColor = Vec3f(1.0, 0.95, 0.8)
+-- The light of a star without a look (none to say what it is): the Sun's.
+local defaultStarColor = Vec3f(1.0, 0.88, 0.82)
 
 --- Update directional lighting from a star entity
 ---@param starEntity Entity
@@ -52,10 +47,9 @@ function CelestialLightingSystem:update(starEntity)
     if not starTransform then return end
     local starPos = starTransform:getPos()
 
-    -- Star light color based on type
-    local typeCmp = starEntity:get(CoreComponents.Type)
-    local starType = typeCmp and typeCmp:getSubtype() or "MainSequence"
-    local color = starTypeColors[starType] or defaultStarColor
+    -- Its light's colour: its black body's, as its disc's (`StarLook`).
+    local gen = starEntity:get(CelestialComponents.Gen.Star)
+    local color = gen and gen:getColor() or defaultStarColor
 
     -- Directional light from star position
     local eye = CameraManager:getEye()
@@ -72,7 +66,10 @@ function CelestialLightingSystem:update(starEntity)
 
     -- Its colour for the shaders that light themselves with it (the haze's glow
     -- on rings and atmospheres): the same light as the deferred one.
-    local light = color * 1.5
+    -- As an eye adapts to its light: a red dwarf's system orange, not dark (its brightness made
+    -- up halfway).
+    local luminance = math.max(0.05, 0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z)
+    local light = color * (1.5 / math.sqrt(luminance))
     Renderer:setStarLight(light)
 
     -- The local nebula and dust clouds nearest the eye, for the space fog's grid

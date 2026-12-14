@@ -91,28 +91,4 @@ function FlameProfile:radii(points, stations, floor, tail)
     return smooth
 end
 
----The flame's points as the prototypes loft them: sorted along the length, each a ring of its own
----(points closer than `minGap` merged, the wider kept), with the prototypes' scale: z = (v - 0.5) *
----`length`, radius = u * `radiusScale` (8, the prototypes' 20 * 0.4: a longer hull is slenderer). The
----jagged run of radii is the hull's crystalline outline.
----@param points { u: number, v: number }[]
----@param length number
----@param minGap number|nil In v, 0.004 by default
----@param radiusScale number|nil
----@return { z: number, r: number, v: number }[]
-function FlameProfile:stations(points, length, minGap, radiusScale)
-    local scale = radiusScale or 8
-    table.sort(points, function(a, b) return a.v < b.v end)
-    local out = {}
-    for _, p in ipairs(points) do
-        local last = out[#out]
-        if last and p.v - last.v < (minGap or 0.004) then
-            if p.u * scale > last.r then last.r = p.u * scale end
-        else
-            out[#out + 1] = { z = (p.v - 0.5) * length, r = p.u * scale, v = p.v }
-        end
-    end
-    return out
-end
-
 return FlameProfile()

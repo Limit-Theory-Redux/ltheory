@@ -5,13 +5,15 @@ Ruleset.name = "StandardBinarySolarSystem"
 
 Ruleset.starSystems.count = { type = Enums.Gen.Rule.Fixed, value = 1 }
 Ruleset.stars.count = { type = Enums.Gen.Rule.Fixed, value = 2 }
+-- A close binary: the stars 0.1 AU either side of the centre (AU, as the orbits), the planets round
+-- both from 0.5 AU out.
 Ruleset.stars.aspects.position = {
     type = Enums.Gen.Rule.Fixed,
     condition = {
         type = Enums.Gen.Condition.StarIndex,
         ranges = {
-            { min = 1, max = 1, value = Position(-5e8, 0, 0) },
-            { min = 2, max = 2, value = Position(5e8, 0, 0) }
+            { min = 1, max = 1, value = Position(-0.1, 0, 0) },
+            { min = 2, max = 2, value = Position(0.1, 0, 0) }
         }
     },
     default = Position(0, 0, 0)
@@ -37,20 +39,6 @@ Ruleset.planets.aspects.orbitRadius = {
     type = Enums.Gen.Rule.Range,
     min = 0.5,
     max = 5.0
-}
-Ruleset.planets.aspects.atmosphere = {
-    type = Enums.Gen.Rule.Chance,
-    value = 0.5,
-    condition = {
-        type = Enums.Gen.Condition.PlanetType,
-        types = {
-            [Enums.Gen.PlanetTypes.Rocky] = { chance = 0.6 },
-            [Enums.Gen.PlanetTypes.GasGiant] = { chance = 0.8 },
-            [Enums.Gen.PlanetTypes.Icy] = { chance = 0.3 },
-            [Enums.Gen.PlanetTypes.Desert] = { chance = 0.0 }
-        }
-    },
-    default = false
 }
 Ruleset.asteroidBelts.count = { type = Enums.Gen.Rule.Chance, value = 0.5 }
 

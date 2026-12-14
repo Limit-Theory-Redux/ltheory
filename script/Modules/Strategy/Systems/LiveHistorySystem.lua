@@ -56,7 +56,7 @@ function LiveHistorySystem:clear()
     self.signals = Signals()
     -- Saved (`Modules/Strategy/Save.lua`): the years carried to the next tick, the ticks run, and the
     -- simulated seconds since the last.
-    self.state = { carry = 0, ticks = 0 }
+    self.state = { grown = {}, ticks = 0 }
     self.elapsed = 0
     self.task = nil
     ---@type table<integer, integer> Live faction entity id -> history faction id
@@ -104,7 +104,7 @@ function LiveHistorySystem:enter(game)
         }
     end
     Log.Info("LiveHistory: linked %s (history system %d, year %d) with %d factions",
-        model.systems[id].name or "?", id, model.year, self:linkedCount())
+        model.systems[id].name or "?", id, math.floor(model.year), self:linkedCount())
 end
 
 ---@return integer
@@ -297,7 +297,7 @@ function LiveHistorySystem:effect_expand(d)
         end
     end
     if not home then return "skipped", "no station to build beside" end
-    local kind = kinds[(d.year % #kinds) + 1]
+    local kind = kinds[(math.floor(d.year) % #kinds) + 1]
     local account = AccountManager:accountOf(entry.leader)
     if not AccountManager:withdraw(account, self.config.stationCost, "projects") then return "failed", "funds" end
     local at = EntityPosition.Get(home)

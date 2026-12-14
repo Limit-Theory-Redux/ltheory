@@ -2,7 +2,9 @@
 -- credits and buys a hauler, a miner and a fighter at the shipyard (the test stocks the yard's hulls),
 -- lets them go to work, gives the miner mining and the fighter patrol orders, and checks what the player sees of them away from any station: the flight
 -- HUD's assets panel, the map's Assets panel, the own ships on the map wherever they are, their
--- right-click orders, the ore fields as marks with what they hold, and the layer toggles. Saves a
+-- right-click orders, the ore fields as marks with what they hold, and the layer toggles; and, with a
+-- record of ships and stations left in another system (`FarAssets`) and a ship lost there, the HUD's
+-- line and alert for them and the map panel's row of that system. Saves a
 -- screenshot of each view to LTHEORY_ASSETS_SHOTS (default: the working folder), logs each failed
 -- check and ends with a failure exit code.
 --
@@ -17,6 +19,9 @@ local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet   = require('Modules.Player.Managers.PlayerFleet')
 local PlayerAssets  = require('Modules.Player.Managers.PlayerAssets')
 local MapAssets     = require('Modules.Map.MapAssets')
+local MapMissions   = require('Modules.Map.MapMissions')
+local GameMenu      = require('Modules.Map.GameMenu')
+local FarAssets     = require('Modules.Player.Managers.FarAssets')
 local Game          = require('States.App.LTheoryRedux')
 
 ---@class PlayerAssetsTestbed: LimitTheoryRedux
@@ -99,10 +104,32 @@ local VIEWS = {
         self:check(PlayerAssets:count() == 3, "the assets list holds the three ships")
         self:check(PlayerAssets:setOrders(self.ships.Miner, "mine"), "the miner takes mining orders")
         self:check(PlayerAssets:setOrders(self.ships.Fighter, "security"), "the fighter takes patrol orders")
+        -- What the player left in another system, as a jump leaves it (its entities are not needed here),
+        -- and a ship lost there.
+        local other = (self.galaxySystem or 0) + 1
+        FarAssets.bySystem[other] = { { sections = {}, ships = 3, stations = 1, names = { "Hauler 98" }, work = {},
+            rate = 0.75, earned = 1234, paidTo = require('Modules.Economy.Systems.MarketplaceSystem'):now(), lost = 1 } }
+        FarAssets.losses[#FarAssets.losses + 1] = { name = "Hauler 99", system = other, at = 0 }
+        local ships, stations, systems = FarAssets:counts()
+        self:check(ships == 2 and stations == 1 and systems == 1, string.format("the far record counts (%d, %d, %d)",
+            ships, stations, systems))
+        self.farSystem = other
     end },
     { at = 1.5, name = "hud" },
+    { at = 1.6, run = function(self)
+        local told = false
+        for _, alert in ipairs(require('Modules.UI.Systems.AssetsRenderSystem').alerts) do
+            if alert.text:find("HAULER 99", 1, true) then told = true end
+        end
+        self:check(told, "the HUD tells of the ship lost in another system")
+    end },
     { at = 2.0, run = function(self) self:toggleAssets() end },
     { at = 3.5, name = "map-panel" },
+    { at = 3.6, run = function(self)
+        local far = FarAssets:summary()
+        self:check(#far == 1 and far[1].system == self.farSystem and far[1].lost == 1,
+            "the map panel lists the other system with its loss")
+    end },
     { at = 3.7, run = function(self)
         local map = self:map()
         map:scanBodies()
@@ -130,10 +157,33 @@ local VIEWS = {
         map:openMenu(map.selected, Window:width() * 0.5, Window:height() * 0.4)
     end },
     { at = 7.2, name = "map-menu" },
-    { at = 7.4, run = function(self)
+    { at = 7.3, run = function(self)
+        self:map().menu = nil
+        GameMenu.show("map")
+    end },
+    { at = 7.8, run = function(self)
+        -- On the Map tab, once its panels have slid in (leaving Command gives back the Map's own panels as they were).
         local map = self:map()
-        map.menu = nil
-        MapAssets.setOpen(map.overlay, false)
+        MapAssets.setOpen(map.overlay, true)
+        MapMissions.setOpen(map.overlay, true)
+    end },
+    { at = 8.3, name = "map-panels-open" },
+    { at = 8.5, run = function(self)
+        -- Their keys open the game menu's tabs, so on the map each panel closes with its cross.
+        local map = self:map()
+        for _, which in ipairs({ "assets", "missions" }) do
+            local cross
+            for _, b in ipairs(map.overlay.ui.buttons) do
+                if b.close == which then cross = b end
+            end
+            self:check(cross ~= nil, "the map's " .. which .. " panel has a close cross")
+            if cross then
+                self:check(map:overControls(cross.x + cross.w * 0.5, cross.y + cross.h * 0.5) == cross,
+                    "the " .. which .. " panel's cross is on top under the pointer")
+                cross.action()
+            end
+        end
+        self:check(not map.overlay.assetsOpen and not map.overlay.missionsOpen, "the crosses close both panels")
         local field = entryOf(map, "field")
         self:check(field ~= nil, "the ore fields are on the map")
         if field then

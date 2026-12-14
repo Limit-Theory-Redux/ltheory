@@ -29,12 +29,11 @@ JobPlanner.Layout = {
         Stride = 10 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
-    -- A route the spread alone doesn't pay carries the destination's freight fee a unit delivered (0: none);
-    -- a Supply project's haul contract adds its fee a unit for the captains it lets take it (`Takers`:
-    -- 0 anyone not hostile to its owner's faction, 1 the owner's faction, 2 the owner's own ships);
-    -- `Project` is the contract's project (0: none).
-    Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, Fee = 7,
-        ContractFee = 8, Takers = 9, ContractOwner = 10, ContractFaction = 11, Project = 12, Stride = 13 },
+    -- A Supply project's haul contract on a route adds its fee a unit for the captains it lets take it
+    -- (`Takers`: 0 anyone not hostile to its owner's faction, 1 the owner's faction, 2 the owner's own
+    -- ships); `Project` is the contract's project (0: none).
+    Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, ContractFee = 7,
+        Takers = 8, ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
     -- A Mine method's contract on a mining run pays its fee a unit, as a Trade's does.
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, ContractFee = 7, Takers = 8,
         ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
@@ -359,7 +358,7 @@ function JobPlanner.planAll(s, checkpoint)
                     local supply = offer.Supply - claimed(claimKey("ask", offer.Source, offer.Item))
                     local demand = offer.Demand - claimed(claimKey("bid", offer.Destination, offer.Item))
                     local quantity = min(supply, demand, room(offer.Item), floor(a.Balance / max(offer.Buy, 1e-6)))
-                    local fee = (offer.Fee or 0) + (mayTake(a, offer) and offer.ContractFee or 0)
+                    local fee = mayTake(a, offer) and offer.ContractFee or 0
                     local profit = (offer.Sell + fee - offer.Buy) * quantity
                     if quantity > 0 and profit >= minProfit then
                         local time = fromHere[from] + legs(ship, a.DriveMin, profileKey, from)[to] + 2 * dock

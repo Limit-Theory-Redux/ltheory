@@ -7,6 +7,12 @@ local Component = Class("Component", function(self)
     self:addEvents()
 end)
 
+-- One `__tostring` for every component class.
+-- JIT note: a closure made per call (`function` inside a hot function) is FNEW, which LuaJIT can't compile.
+local function componentToString(self)
+    return format("%s(%s)", self.componentName or "Unnamed", tostring(self:getGuid()))
+end
+
 --- Naming Convention: ComponentCategory .. ComponentName; e.g. PhysicsRigidBody
 ---@param name string
 function Component:setComponentName(name)
@@ -19,9 +25,7 @@ function Component:setComponentName(name)
 
     local mt = getmetatable(self)
     if mt then
-        mt.__tostring = function(self)
-            return format("%s(%s)", self.componentName or "Unnamed", tostring(self:getGuid()))
-        end
+        mt.__tostring = componentToString
         setmetatable(self, mt)
     end
 end

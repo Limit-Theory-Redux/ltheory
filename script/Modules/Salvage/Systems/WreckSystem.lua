@@ -6,6 +6,7 @@ local Physics = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local Presence = require("Modules.Presence")
+local RenderComp = require("Modules.Rendering.Components").Render
 local Salvage = require("Modules.Salvage.Components")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local DebrisFieldSystem = require("Modules.Salvage.Systems.DebrisFieldSystem")
@@ -79,8 +80,10 @@ function WreckSystem:getWrecks()
 end
 
 ---Leaves the wreck of a ship of `kind` where it was lost, drifting on as it moved.
----With `field`, the ship broke up: the wreck is its debris field.
----@param spec { kind: string, seed: integer, generation: table|nil, hull: integer|nil, burnUntil: number|nil, name: string, position: Position, velocity: Vec3d|nil, rotation: Quat|nil, cargo: table<integer, integer>|nil, field: Entity|nil }
+---With `field`, the ship broke up: the wreck is its debris field. One `found` was left long ago (a
+---signal's site's): it holds `cargo` alone (no parts come through), `scrap` units of scrap of its kind's
+---`maxScrap` when they are given, and it was lost at `lostAt` (`SimClock`), its fires long cold.
+---@param spec { kind: string, seed: integer, generation: table|nil, hull: integer|nil, burnUntil: number|nil, name: string, position: Position, velocity: Vec3d|nil, rotation: Quat|nil, cargo: table<integer, integer>|nil, field: Entity|nil, found: boolean|nil, scrap: integer|nil, maxScrap: integer|nil, lostAt: number|nil }
 ---@return Entity wreck
 function WreckSystem:wreck(spec)
     local kind = ShipKinds[spec.kind] or {}
@@ -89,7 +92,7 @@ function WreckSystem:wreck(spec)
     local cargo = {}
     for itemId, quantity in pairs(spec.cargo or {}) do cargo[itemId] = quantity end
     local rng = RNG.Create(spec.seed or 0)
-    for _, part in ipairs(PARTS) do
+    for _, part in ipairs(spec.found and {} or PARTS) do
         local item = Items.Equipment[part.item]
         if item and rng:getUniform() < (spec.field and part.broken or part.whole) then
             cargo[item.id] = (cargo[item.id] or 0) + 1
@@ -99,16 +102,20 @@ function WreckSystem:wreck(spec)
         NameComponent(name),
         Salvage.Wreck({ kind = spec.kind, seed = spec.seed, generation = spec.generation, hull = spec.hull,
             burnUntil = spec.burnUntil, field = spec.field,
-            name = name, scrap = kind.scrap,
+            name = name, scrap = spec.maxScrap or kind.scrap, lostAt = spec.lostAt,
             cargo = cargo, integrity = kind.wreckIntegrity }),
         Presence.Components.VirtualBody(spec.position, spec.velocity, spec.rotation, self.drag),
         Presence.Components.Presence("wreck", "virtual"))
     if spec.record then wreck:add(Salvage.WreckLog(spec.record)) end
+    if spec.scrap then wreck:get(Salvage.Wreck):setScrap(spec.scrap) end
     if spec.field then DebrisFieldSystem:adopt(spec.field, wreck) end
     self.wrecks[#self.wrecks + 1] = wreck
     while #self.wrecks > self.maxWrecks do self:remove(table.remove(self.wrecks, 1), "aged") end
-    -- Left in view: its hulk (or field) is there at once, where the ship was.
+    -- Left in view: its hulk (or field) is there at once, where the ship was (no fade in).
     Presence.System:materializeIfSeen(wreck)
+    local hulk = self.hulks[wreck.id]
+    local render = hulk and hulk.root and not hulk.field and hulk.root:get(RenderComp)
+    if render then render:appearAtOnce() end
     -- Not in view: a field built when its hull broke up is taken down again (presence only takes
     -- down what it built), and built anew when its wreck is seen.
     if spec.field and not Presence.System:bodyOf(wreck) then DebrisFieldSystem:takeDown(spec.field) end

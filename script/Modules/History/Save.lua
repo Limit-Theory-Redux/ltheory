@@ -9,7 +9,7 @@ local SaveGame = require("Core.Save.SaveGame")
 
 local MODEL_FIELDS = {
     "year", "systems", "factions", "relations", "activeWars", "events", "figures", "remnants", "nextFactionId",
-    "maxHolders", "settleDifficulty", "version", "market", "player",
+    "maxHolders", "settleDifficulty", "version", "market", "player", "streamSeed", "galaxy",
 }
 
 SaveGame.section {
