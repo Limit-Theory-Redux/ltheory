@@ -307,12 +307,16 @@ function Application:onPreRender(data)
     do
         Profiler.SetValue('gcmem', GC.GetMemory())
         Profiler.Begin('App.onResize')
+        -- GameState.render.resX/resY are the window's size, so they follow it whenever they differ
+        -- from it, not only after a resize: they start as user.ini's resolution, which the window
+        -- may open without (a capture's fixed size; fullscreen on a screen of another size).
         local size = Window:size()
-        if size.x ~= self.resX or size.y ~= self.resY then
+        local render = GameState.render
+        if size.x ~= self.resX or size.y ~= self.resY or size.x ~= render.resX or size.y ~= render.resY then
             self.resX = size.x
             self.resY = size.y
-            GameState.render.resX = self.resX
-            GameState.render.resY = self.resY
+            render.resX = self.resX
+            render.resY = self.resY
             self:onResize(self.resX, self.resY)
         end
         Profiler.End()
