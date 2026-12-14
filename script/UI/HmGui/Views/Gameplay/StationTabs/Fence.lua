@@ -76,22 +76,20 @@ function StationTabs.fence(_station, W, H)
     table.sort(rows, function(a, b) return a.item.id < b.item.id end)
 
     -- A rival clan's hideout can be stormed and taken
-    local stormH = (dock and dock.hideout and not mine) and 200 or 0
+    local stormH = (dock and dock.hideout and not mine) and 172 or 0
     StationFrame.panel(leftW, H)
     StationFrame.titleBar(mine and "YOUR FENCE" or "THE FENCE", string.format("stolen goods at %d%%  ·  contraband at %d%%",
         math.floor(fenceRate * 100 + 0.5), math.floor(contrabandSell * 100 + 0.5)))
     local nameW = leftW - 40 - 90 - 110 - 130 - 130 - 40
-    StationFrame.columns({ { nameW, "GOODS" }, { 90, "UNITS", RIGHT }, { 110, "EACH", RIGHT }, { 130, "TOTAL", RIGHT },
-        { 130, "" } })
+    if #rows == 0 then
+        StationFrame.empty(leftW, "Nothing to sell", "No hot goods and no contraband in your hold or your storage "
+            .. "here. Take a trader's cargo (H: hail it and demand it) or its wreck, and bring it here before it cools.")
+    else
+        StationFrame.columns({ { nameW, "GOODS" }, { 90, "UNITS", RIGHT }, { 110, "EACH", RIGHT },
+            { 130, "TOTAL", RIGHT }, { 130, "" } })
+    end
     local visible = math.max(1, math.floor((H - 62 - 36 - 20) / 52))
     local first, last = StationFrame.list("fence", #rows, visible, 52)
-    if #rows == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(px(20), px(14))
-        StationFrame.para(leftW - 40, "Nothing hot and no contraband in your hold or your storage here. Take a trader's "
-            .. "cargo (H: hail it and demand it) or its wreck, and bring it here before it cools.", 14, C.DIM)
-        Gui:endContainer()
-    end
     for i = first, last do
         local r = rows[i]
         StationFrame.row(52, false)
@@ -102,7 +100,7 @@ function StationTabs.fence(_station, W, H)
         Gui:beginStackContainer()
         Gui:setFixedWidth(px(130))
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        if button("SELL ALL", { height = 30, size = 11, pad = 10, kind = "primary" }) then
+        if button("SELL ALL", { width = StationFrame.split(110, 1)[1], height = 30, size = 11, kind = "primary" }) then
             fenceSell(r.item.id, r.price, r.contraband, key, now)
         end
         Gui:endContainer()
@@ -130,18 +128,20 @@ function StationTabs.fence(_station, W, H)
     if stormH > 0 and dock then
         local ok, why = PirateLord:canStorm(g, dock)
         local pending = PirateLord.pendingStorm == dock.key
-        StationFrame.panel(rightW, stormH, { pad = 20, padY = 16, spacing = 10 })
-        txt("TAKE THIS HIDEOUT", F.HEAD, 16, C.TEXT)
-        StationFrame.para(rightW - 40, pending
+        local bodyW = rightW - 2 * StationFrame.BODY_PAD
+        StationFrame.panel(rightW, stormH)
+        StationFrame.titleBar("Take this hideout", require("Modules.NPC.Factions").name(dock.faction))
+        StationFrame.body(12)
+        StationFrame.para(bodyW, pending
             and "Your challenge is sent. Undock: the warlord and the guards come out to meet you."
-            or string.format("Call out %s's warlord. Kill them and all %d guards, and this hideout is yours: your den, "
-                .. "your fence, and a third of the system's hold.", require("Modules.NPC.Factions").name(dock.faction),
-                Config.game.pirateLord.storm.guards), 13, C.DIM)
+            or string.format("Call out the clan's warlord. Kill them and all %d guards, and this hideout is yours: "
+                .. "your den, your fence, and a third of the system's hold.", Config.game.pirateLord.storm.guards),
+            13, C.SUB)
         Gui:beginHorizontalContainer()
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(px(14))
-        if button(pending and "CHALLENGE SENT" or "STORM HIDEOUT", { kind = "primary", width = 220, height = 40,
-                size = 14, enabled = ok and not pending }) then
+        if button(pending and "CHALLENGE SENT" or "STORM HIDEOUT", { kind = "primary", width = 200, height = 36,
+                size = 12, enabled = ok and not pending }) then
             local done, reason = PirateLord:scheduleStorm(g, dock)
             if done then
                 notify("The challenge is sent. Undock and fight.", true)
@@ -151,54 +151,72 @@ function StationTabs.fence(_station, W, H)
         end
         if not ok and not pending then txt(why or "", F.BODY, 13, C.RED) end
         Gui:endContainer()
+        StationFrame.endBody()
         StationFrame.endPanel()
     end
-    local buyH = math.max(220, math.floor((H - stormH) * 0.5))
+    -- As tall as its rows (the title, 46 a row, the padding), the rest to the record
+    local buyH = math.min(math.floor((H - stormH) * 0.62), 62 + 16 + 48 * (#goods + #fittings))
     StationFrame.panel(rightW, buyH)
-    StationFrame.titleBar("FOR SALE", "contraband into your hold  ·  fittings into your storage", nil, 17)
+    StationFrame.titleBar("For sale", "contraband to your hold  ·  fittings to your storage")
+    -- Fixed columns: the goods, the price, and the buttons flush right
+    local priceW, buyW = 110, 150
+    local saleNameW = rightW - 2 * StationFrame.BODY_PAD - priceW - buyW - 2 * 12
+    local twoBuy, oneBuy = StationFrame.split(buyW, 2, 8), StationFrame.split(buyW, 1)
+    ---@param def ItemDefinition
+    ---@param note string
+    ---@param price integer
+    ---@param buttons fun()
+    local function saleRow(def, note, price, buttons)
+        Gui:beginHorizontalContainer()
+        Gui:setFixedHeight(px(46))
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(px(12))
+        StationFrame.itemTwoLine(saleNameW, def, note, 30)
+        cell(priceW, StationFrame.credits(price), F.MONO, 14, C.AMBER, RIGHT)
+        Gui:beginHorizontalContainer()
+        Gui:setFixedWidth(px(buyW))
+        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:setSpacing(px(8))
+        buttons()
+        Gui:endContainer()
+        Gui:endContainer()
+    end
     Gui:beginVerticalContainer()
-    Gui:setPadding(px(16), px(10))
-    Gui:setSpacing(px(8))
+    Gui:setPadding(px(StationFrame.BODY_PAD), px(8))
+    Gui:setSpacing(px(2))
     for _, def in ipairs(goods) do
         local price = math.max(1, math.floor((def.startEquilibriumPrice or 100) * contrabandBuy))
-        Gui:beginHorizontalContainer()
-        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setSpacing(px(10))
-        StationFrame.itemTwoLine(rightW - 32 - 110 - 150 - 20, def,
-            string.format("%s t a unit  ·  you hold %d", grouped(def.mass or 1), hold:count(def.id)), 22)
-        cell(110, StationFrame.credits(price), F.MONO, 14, C.AMBER, RIGHT)
-        for _, n in ipairs({ 1, 5 }) do
-            if button("BUY " .. n, { height = 30, size = 12, pad = 8 }) then
-                if not PlayerWallet:has(price * n) then
-                    notify("Insufficient cr", false)
-                elseif hold:getFreeMass() < n * (def.mass or 1) then
-                    notify("No room in the hold.", false)
-                else
-                    PlayerWallet:remove(price * n, "Contraband")
-                    hold:add(def.id, n)
-                    notify(string.format("Bought %d [%s]: in your hold.", n, def.displayName), true, "trade_buy")
+        saleRow(def, string.format("%s t a unit  ·  you hold %d", grouped(def.mass or 1), hold:count(def.id)), price,
+            function()
+                for i, n in ipairs({ 1, 5 }) do
+                    if button("BUY " .. n, { width = twoBuy[i], height = 30, size = 11 }) then
+                        if not PlayerWallet:has(price * n) then
+                            notify("Insufficient cr", false)
+                        elseif hold:getFreeMass() < n * (def.mass or 1) then
+                            notify("No room in the hold.", false)
+                        else
+                            PlayerWallet:remove(price * n, "Contraband")
+                            hold:add(def.id, n)
+                            notify(string.format("Bought %d [%s]: in your hold.", n, def.displayName), true, "trade_buy")
+                        end
+                    end
                 end
-            end
-        end
-        Gui:endContainer()
+            end)
     end
     -- Smugglers' fittings: into the hangar, to fit on the SHIP FITTING tab
     for _, def in ipairs(fittings) do
         local price = def.startEquilibriumPrice or 5000
-        Gui:beginHorizontalContainer()
-        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setSpacing(px(10))
-        StationFrame.itemTwoLine(rightW - 32 - 110 - 110 - 10, def,
-            string.format("a module  ·  in your storage %d", hangar and hangar:count(def.id) or 0), 24)
-        cell(110, StationFrame.credits(price), F.MONO, 14, C.AMBER, RIGHT)
-        if button("BUY", { height = 30, size = 12, pad = 8, enabled = hangar ~= nil and PlayerWallet:has(price) }) then
-            if hangar and PlayerWallet:remove(price, def.displayName) then
-                hangar:add(def.id, 1)
-                notify(string.format("%s bought: in your storage here. Fit it on the SHIP FITTING tab.", def.displayName),
-                    true, "trade_buy")
-            end
-        end
-        Gui:endContainer()
+        saleRow(def, string.format("a module  ·  in your storage %d", hangar and hangar:count(def.id) or 0), price,
+            function()
+                if button("BUY", { width = oneBuy[1], height = 30, size = 11,
+                        enabled = hangar ~= nil and PlayerWallet:has(price) }) then
+                    if hangar and PlayerWallet:remove(price, def.displayName) then
+                        hangar:add(def.id, 1)
+                        notify(string.format("%s bought: in your storage here. Fit it on the SHIP FITTING tab.",
+                            def.displayName), true, "trade_buy")
+                    end
+                end
+            end)
     end
     Gui:endContainer()
     StationFrame.endPanel()
@@ -216,31 +234,35 @@ function StationTabs.fence(_station, W, H)
     end
     table.sort(heatRows, function(a, b) return a.fine > b.fine end)
     local bribe = math.floor(total * cfgH.bribeFactor)
-    StationFrame.panel(rightW, H - buyH - 16 - (stormH > 0 and stormH + 16 or 0), { pad = 20, padY = 16, spacing = 10 })
-    txt("CLEAR YOUR RECORD", F.HEAD, 16, C.TEXT)
+    local recW = rightW - 2 * StationFrame.BODY_PAD
+    StationFrame.panel(rightW, H - buyH - 16 - (stormH > 0 and stormH + 16 or 0))
+    StationFrame.titleBar("Clear your record", #heatRows > 0
+        and string.format("wanted in %d system%s", #heatRows, #heatRows == 1 and "" or "s") or "clean")
+    StationFrame.body(10)
     if #heatRows == 0 then
-        StationFrame.para(rightW - 40, "The law has nothing on you just now.", 13, C.DIM)
+        StationFrame.para(recW, "The law has nothing on you just now.", 13, C.DIM)
     else
         for i, r in ipairs(heatRows) do
             if i > 4 then break end
             Gui:beginStackContainer()
-            Gui:setFixedWidth(px(rightW - 40))
+            Gui:setFixedWidth(px(recW))
             txt(string.format("%s  %s", r.name, string.rep("*", r.stars)), F.BODY_SEMI, 13, C.RED)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            txt("fine " .. StationFrame.credits(r.fine), F.MONO, 13, C.SUB)
+            txt("fine " .. StationFrame.credits(r.fine), F.BODY_SEMI, 14, C.SUB)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
         end
-        StationFrame.para(rightW - 40, string.format("The pirates know people: for %s they make every record of you "
-            .. "go away, everywhere (%.0fx the fines).", StationFrame.credits(bribe), cfgH.bribeFactor), 13, C.DIM)
-        if button(string.format("BRIBE  %s", StationFrame.credits(bribe)), { kind = "primary", width = rightW - 40,
-                height = 44, size = 15, enabled = PlayerWallet:has(bribe) }) then
+        StationFrame.para(recW, string.format("The pirates know people: they make every record of you go away, "
+            .. "everywhere, for %.0fx the fines.", cfgH.bribeFactor), 13, C.DIM)
+        if button(string.format("BRIBE  ·  %s", StationFrame.credits(bribe)), { kind = "primary",
+                width = StationFrame.split(recW, 1)[1], height = 38, size = 12, enabled = PlayerWallet:has(bribe) }) then
             if PlayerWallet:remove(bribe, "Bribe") then
                 for systemId in pairs(Wanted.heat) do Wanted:clear(systemId) end
                 notify("Paid. Somewhere, records vanish: you are wanted nowhere.", true, "trade_buy")
             end
         end
     end
+    StationFrame.endBody()
     StationFrame.endPanel()
     Gui:endContainer()
 end

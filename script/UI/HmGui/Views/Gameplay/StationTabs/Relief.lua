@@ -101,17 +101,16 @@ return function(_station, W, H)
     StationFrame.titleBar("RELIEF APPEALS", string.format("%d open  ·  galaxy-wide%s", #list,
         grateful > 0 and string.format("  ·  %d system%s grateful", grateful, grateful == 1 and "" or "s") or ""))
     local titleW = leftW - 40 - 130 - 120 - 150 - 48
-    StationFrame.columns({ { 130, "CRISIS" }, { titleW, "APPEAL" }, { 120, "TIME", RIGHT }, { 150, "PROGRESS", RIGHT } })
     local rowH = 64
     local visible = math.max(1, math.floor((H - 62 - 36 - 20) / rowH))
-    local first, last = StationFrame.list("relief", #list, visible, rowH)
     if #list == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(px(20), px(14))
-        StationFrame.para(leftW - 40, "No appeals just now. Shortages, ships lost and pirate blockades post "
-            .. "here as they happen, anywhere in the galaxy.", 14, C.DIM)
-        Gui:endContainer()
+        StationFrame.empty(leftW, "No appeals just now", "Shortages, ships lost and pirate blockades post "
+            .. "here as they happen, anywhere in the galaxy. Check back after a jump or two.")
+    else
+        StationFrame.columns({ { 130, "CRISIS" }, { titleW, "APPEAL" }, { 120, "TIME", RIGHT },
+            { 150, "PROGRESS", RIGHT } })
     end
+    local first, last = StationFrame.list("relief", #list, visible, rowH)
     for i = first, last do
         local a = list[i]
         local kc = kindColor(a.kind)
@@ -145,56 +144,71 @@ return function(_station, W, H)
 
     -- The one picked
     local a = list[uiState.index]
-    StationFrame.panel(detailW, H, { pad = 24, padY = 22, spacing = 14 })
+    local bodyW = detailW - 2 * StationFrame.BODY_PAD
+    StationFrame.panel(detailW, H)
     if not a then
-        txt("Nothing selected.", F.BODY, 15, C.DIM)
-        StationFrame.para(detailW - 48, "Meeting an appeal moves its system toward you, more than any contract, "
+        StationFrame.titleBar("How relief works")
+        StationFrame.body(14)
+        StationFrame.para(bodyW, "Meeting an appeal moves its system toward you, more than any contract, "
             .. "and leaves it grateful for a day: your share there holds and your contracts there count for more.",
             13, C.SUB)
+        for n, step in ipairs({
+            { "Hand in", "Dock where the appeal is posted with the goods it wants in your hold." },
+            { "Fund a convoy", "Pay from anywhere; it counts a little less, and some convoys are lost." },
+            { "Fight", "A blockade wants pirates shot down in its system, or guns hired to do it." },
+        }) do
+            Gui:beginHorizontalContainer()
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+            Gui:setSpacing(px(12))
+            StationFrame.letter(tostring(n), C.AMBER, 26)
+            Gui:beginVerticalContainer()
+            Gui:setSpacing(px(3))
+            txt(step[1], F.BODY_SEMI, 14, C.TEXT)
+            StationFrame.para(bodyW - 38, step[2], 13, C.DIM)
+            Gui:endContainer()
+            Gui:endContainer()
+        end
+        StationFrame.endBody()
         StationFrame.endPanel()
         return
     end
     local kc = kindColor(a.kind)
-    txt(Relief.KIND_NAMES[a.kind]:upper() .. string.format("  ·  SEVERITY %.1f", a.severity), F.HEAD, 16, kc)
-    StationFrame.para(detailW - 48, Relief.title(a), 22, C.TEXT)
-    rule()
-    local function pair(label, value, color)
-        Gui:beginStackContainer()
-        Gui:setFixedWidth(px(detailW - 48))
-        txt(label, F.BODY_SEMI, 12, C.DIM)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        txt(value, F.BODY_SEMI, 14, color or C.TEXT)
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        Gui:endContainer()
-    end
+    StationFrame.titleBar(Relief.KIND_NAMES[a.kind], string.format("severity %.1f", a.severity))
+    StationFrame.body(10)
+    StationFrame.para(bodyW, Relief.title(a), 20, C.TEXT, F.BODY_SEMI)
+    StationFrame.bar(bodyW, 2, 1, kc)
+    StationFrame.gap(1, 2)
+    local function pair(label, value, color) StationFrame.pair(bodyW, label, value, color) end
     local owner = Polities:ownerOf(a.systemId)
-    pair("WHERE", clip(whereText(g, a), 40))
-    pair("HELD BY", owner and owner.name or "?")
-    pair("TIME LEFT", clock(a.expiresAt - t), C.AMBER)
+    pair("Where", clip(whereText(g, a), 40))
+    pair("Held by", owner and owner.name or "?")
+    pair("Time left", clock(a.expiresAt - t), C.AMBER)
     if a.kind == "blockade" then
-        pair("PIRATES DOWN", string.format("%d of %d", math.floor(a.got), a.need))
+        pair("Pirates down", string.format("%d of %d", math.floor(a.got), a.need))
     else
         local def = a.itemId and Items:getDefinition(a.itemId)
-        pair("WANTED", string.format("%d %s", a.need, def and def.displayName or "?"))
-        pair("HANDED IN", string.format("%d by you, %d by your convoys", math.floor(a.got), math.floor(a.funded)))
+        pair("Wanted", string.format("%d %s", a.need, def and def.displayName or "?"))
+        pair("Handed in", string.format("%d by you, %d by convoy", math.floor(a.got), math.floor(a.funded)))
         if def and def.startEquilibriumPrice then
-            pair("PAYS", string.format("%s a unit", StationFrame.credits(math.floor(def.startEquilibriumPrice
+            pair("Pays", string.format("%s a unit", StationFrame.credits(math.floor(def.startEquilibriumPrice
                 * Config.game.relief.payMult))), C.AMBER)
         end
     end
-    pair("YOUR PART", string.format("%d%% met  ·  %d%% credit  ·  others %d%%",
+    pair("Your part", string.format("%d%% met  ·  %d%% credit  ·  others %d%%",
         math.floor(Relief.progress(a) * 100 + 0.5), math.floor(Relief.credit(a) * 100 + 0.5),
         math.floor(a.rivals * 100 + 0.5)), C.GREEN)
-    progressBar(detailW - 48, 8, a)
-    pair("INFLUENCE", string.format("up to +%.1f%% share there",
+    progressBar(bodyW, 8, a)
+    pair("Influence", string.format("up to +%.1f%% share there",
         Relief.influenceOf(a) * Polities:resist(a.systemId) * 100), C.GREEN)
+    StationFrame.gap(1, 6)
     rule()
+    StationFrame.gap(1, 4)
 
     -- In person
     if a.kind ~= "blockade" then
         local can, why = Relief:canDeliver(g, dock, a)
         if button(can > 0 and string.format("HAND IN %d", can) or "HAND IN", { kind = "primary",
-                width = detailW - 48, height = 46, size = 15, enabled = can > 0 }) and dock then
+                width = StationFrame.split(bodyW, 1)[1], height = 42, size = 13, enabled = can > 0 }) and dock then
             local units, pay = Relief:deliver(g, dock, a)
             if units > 0 then
                 S.Sfx.play("trade_sell", 0.75)
@@ -203,7 +217,7 @@ return function(_station, W, H)
         end
         if can <= 0 and why then txt(why, F.BODY, 12, C.DIM) end
     else
-        StationFrame.para(detailW - 48, a.systemId == g.currentSystemId
+        StationFrame.para(bodyW, a.systemId == g.currentSystemId
             and "Every pirate you shoot down here counts." or "Go there and shoot pirates down.", 13, C.SUB)
     end
 
@@ -212,8 +226,8 @@ return function(_station, W, H)
     local fundLabel = a.kind == "blockade" and "HIRE GUNS" or "FUND CONVOY"
     if q then
         local enough = PlayerWallet:has(q.cost)
-        if button(string.format("%s  ·  %s", fundLabel, StationFrame.credits(q.cost)), { width = detailW - 48,
-                height = 40, size = 13, enabled = enough }) then
+        if button(string.format("%s  ·  %s", fundLabel, StationFrame.credits(q.cost)), {
+                width = StationFrame.split(bodyW, 1)[1], height = 38, size = 12, kind = "outline", enabled = enough }) then
             local ok, err = Relief:fund(g, a)
             notify(ok and string.format("%s under way: %d in %s.", a.kind == "blockade" and "Hired guns" or "Convoy",
                 q.units, clock(q.eta)) or ("Cannot: " .. (err or "no")), ok)
@@ -226,7 +240,8 @@ return function(_station, W, H)
     end
 
     if a.systemId ~= g.currentSystemId and g.galaxy then
-        if button("SET COURSE", { kind = "outline", width = detailW - 48, height = 36, size = 12 }) then
+        if button("SET COURSE", { width = StationFrame.split(bodyW, 1)[1], height = 34,
+                size = 12 }) then
             local route = GalaxyGenerator:route(g.galaxy, g.currentSystemId, a.systemId)
             if route and #route > 0 then
                 g:setCourse(route)
@@ -234,5 +249,6 @@ return function(_station, W, H)
             end
         end
     end
+    StationFrame.endBody()
     StationFrame.endPanel()
 end

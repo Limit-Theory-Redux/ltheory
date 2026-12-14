@@ -13,7 +13,7 @@ local PlayerFactories = S.PlayerFactories
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell, rule = StationFrame.px, StationFrame.txt, StationFrame.cell, StationFrame.rule
-local button = StationFrame.button
+local button, grouped = StationFrame.button, StationFrame.grouped
 local RIGHT = AlignHorizontal.Right
 local game, stationKey, notify = S.game, S.stationKey, S.notify
 
@@ -303,21 +303,24 @@ local function renderEmpire(W, H)
         -- The path: a realm's charter or the Black Flag
         local pirate = uiState.draftPath == "pirate"
         Gui:beginHorizontalContainer()
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(px(10))
-        if button("LAWFUL CHARTER", { height = 34, size = 12, pad = 16, kind = not pirate and "primary" or nil }) then
+        if button("LAWFUL CHARTER", { width = 170, height = 34, size = 12, kind = not pirate and "on" or nil }) then
             uiState.draftPath = "lawful"
         end
-        if button("BLACK FLAG", { height = 34, size = 12, pad = 16, kind = pirate and "primary" or nil }) then
+        if button("BLACK FLAG", { width = 170, height = 34, size = 12, kind = pirate and "on" or nil }) then
             uiState.draftPath = "pirate"
         end
+        StationFrame.gap(14, 1)
         -- The path's own ladder: infamy for the Black Flag, renown for a charter
         local ladder = require(pirate and "Modules.NPC.Infamy" or "Modules.NPC.Renown")
         local rank, nextRank = ladder:rank()
-        txt(string.format("%s: %s  ·  %d%s", pirate and "Infamy" or "Renown", rank.name:upper(),
-            math.floor(ladder.points), nextRank and string.format(" / %d", nextRank.at) or ""), F.MONO, 13,
-            pirate and C.RED or C.AMBER)
+        StationFrame.label(pirate and "Infamy" or "Renown")
+        txt(rank.name, F.BODY_SEMI, 14, pirate and C.RED or C.AMBER)
+        txt(string.format("%s%s", grouped(math.floor(ladder.points)),
+            nextRank and string.format(" of %s", grouped(nextRank.at)) or ""), F.BODY, 13, C.DIM)
         Gui:endContainer()
-        StationFrame.para(mainW - 48, pirate
+        StationFrame.para(mainW - 2 * StationFrame.BODY_PAD, pirate
             and ("A clan of your own. Systems fall to fear: every ship you shoot down and every cargo you take "
                 .. "moves them your way, and claimed ones go lawless under your colours, their raiders yours. "
                 .. "Every realm turns hostile the day you raise it; their patrols press your systems and the "
@@ -415,41 +418,23 @@ local function renderEmpire(W, H)
     Gui:setPadding(px(24), px(18))
     Gui:setSpacing(px(16))
 
-    -- Empire KPI strip
-    Gui:beginHorizontalContainer()
-    Gui:setSpacing(px(28))
-    Gui:beginVerticalContainer()
-    txt("SYSTEMS HELD", F.MONO, 10, C.DIM)
-    txt(tostring(#owned), F.HEAD, 22, fCol)
-    Gui:endContainer()
-    Gui:beginVerticalContainer()
-    txt(PlayerFaction:isPirate() and "TRIBUTE" or "TARIFF INCOME", F.MONO, 10, C.DIM)
-    txt(StationFrame.credits(PlayerFaction:totalTariffPerHour()) .. "/hr", F.HEAD, 22, C.GREEN)
-    Gui:endContainer()
-    Gui:beginVerticalContainer()
-    txt(PlayerFaction:isPirate() and "LIFETIME TRIBUTE" or "LIFETIME TARIFFS", F.MONO, 10, C.DIM)
-    txt(StationFrame.credits(PlayerFaction.totalTaxEarned or 0), F.HEAD, 22, C.TEXT)
-    Gui:endContainer()
-    Gui:endContainer()
+    -- Empire figures: a grid of tiles, three to a row, in line
+    local pirateFaction = PlayerFaction:isPirate()
+    local figures = {
+        { "Systems held", tostring(#owned), fCol },
+        { pirateFaction and "Tribute" or "Tariff income", StationFrame.credits(PlayerFaction:totalTariffPerHour()) .. " / h",
+            C.GREEN },
+        { pirateFaction and "Lifetime tribute" or "Lifetime tariffs", StationFrame.credits(PlayerFaction.totalTaxEarned or 0),
+            C.TEXT },
+    }
     -- A Black Flag's own: hideouts taken, plunder brought home, the price on its head
-    if PlayerFaction:isPirate() then
+    if pirateFaction then
         local PirateLord = require("Modules.NPC.PirateLord")
-        Gui:beginHorizontalContainer()
-        Gui:setSpacing(px(28))
-        Gui:beginVerticalContainer()
-        txt("HIDEOUTS HELD", F.MONO, 10, C.DIM)
-        txt(tostring(#PirateLord:dens()), F.HEAD, 22, fCol)
-        Gui:endContainer()
-        Gui:beginVerticalContainer()
-        txt("PLUNDER BROUGHT HOME", F.MONO, 10, C.DIM)
-        txt(StationFrame.credits(math.floor(PirateLord.plunderTotal)), F.HEAD, 22, C.AMBER)
-        Gui:endContainer()
-        Gui:beginVerticalContainer()
-        txt("BOUNTY ON YOUR HEAD", F.MONO, 10, C.DIM)
-        txt(StationFrame.credits(PirateLord:bounty()), F.HEAD, 22, C.RED)
-        Gui:endContainer()
-        Gui:endContainer()
+        figures[4] = { "Hideouts held", tostring(#PirateLord:dens()), fCol }
+        figures[5] = { "Plunder brought home", StationFrame.credits(math.floor(PirateLord.plunderTotal)), C.AMBER }
+        figures[6] = { "Bounty on your head", StationFrame.credits(PirateLord:bounty()), C.RED }
     end
+    StationFrame.tiles(mainW - 2 * StationFrame.BODY_PAD, figures, 3)
 
     rule()
 

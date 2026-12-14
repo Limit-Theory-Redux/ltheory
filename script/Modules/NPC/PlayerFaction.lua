@@ -157,7 +157,9 @@ function PlayerFaction:requirements(path)
         return {
             { met = Infamy:level() >= Config.game.infamy.blackFlag,
               text = string.format("Infamy: be known as a %s", want.name),
-              note = string.format("%s, %d of %d", (Infamy:rank()).name, math.floor(Infamy.points), want.at) },
+              note = Infamy:level() >= Config.game.infamy.blackFlag
+                  and string.format("%s now", (Infamy:rank()).name)
+                  or string.format("%s now, %d of %d", (Infamy:rank()).name, math.floor(Infamy.points), want.at) },
             { met = dens > 0, text = "A den: a seized hideout, or an outpost in contested or lawless space",
               note = string.format("%d qualify", dens) },
             { met = PlayerWallet.balance >= self.BLACK_FLAG_COST,

@@ -541,23 +541,160 @@ function StationFrame.footer(label, value, color)
     Gui:endContainer()
 end
 
---- Text that wraps at a design width
-function StationFrame.para(width, value, size, color)
-    -- Wrap by hand: about 0.5 em a character
-    local perLine = math.max(10, math.floor(width / ((size or 14) * 0.52)))
+--- Lines of text wrapped to fit a width in pixels at a font, measured, and
+--- remembered (the same text at the same width wraps the same every frame)
+local wrapped, wrappedCount = {}, 0
+---@param value string
+---@param font string
+---@param sizePx integer
+---@param widthPx integer
+---@return string[]
+local function wrapLines(value, font, sizePx, widthPx)
+    local key = font .. "|" .. sizePx .. "|" .. widthPx .. "|" .. value
+    local hit = wrapped[key]
+    if hit then return hit end
+    local f = Cache.Font(font, sizePx)
     local lines, line = {}, ""
-    for word in tostring(value):gmatch("%S+") do
-        if #line + #word + 1 > perLine and #line > 0 then
+    for word in value:gmatch("%S+") do
+        local try = #line > 0 and (line .. " " .. word) or word
+        if #line > 0 and f:getSize(try).z > widthPx then
             lines[#lines + 1] = line
             line = word
         else
-            line = #line > 0 and (line .. " " .. word) or word
+            line = try
         end
     end
     if #line > 0 then lines[#lines + 1] = line end
+    -- A bounded memory: start over now and then
+    wrappedCount = wrappedCount + 1
+    if wrappedCount > 400 then wrapped, wrappedCount = {}, 1 end
+    wrapped[key] = lines
+    return lines
+end
+
+--- Text that wraps at a design width (measured, so it fills the width)
+---@param width number design width
+---@param value string|number
+---@param size number|nil design size (14)
+---@param color Color|nil
+---@param font string|nil (F.BODY)
+function StationFrame.para(width, value, size, color, font)
+    font = font or F.BODY
+    local sizePx = math.max(8, px(size or 14))
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(3))
-    for _, l in ipairs(lines) do txt(l, F.BODY, size or 14, color or C.SUB) end
+    for _, l in ipairs(wrapLines(tostring(value), font, sizePx, px(width))) do
+        Gui:text(l, Cache.Font(font, sizePx), color or C.SUB)
+    end
+    Gui:endContainer()
+end
+
+--- A fact on a line: a small label on the left, its value on the right, the
+--- width of a panel's content (so every fact's value lines up on the right)
+---@param width number design width
+---@param label string
+---@param value string
+---@param color Color|nil the value's
+function StationFrame.pair(width, label, value, color)
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(px(width))
+    txt(tostring(label):upper(), F.BODY_SEMI, 11, C.DIM)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    txt(value, F.BODY_SEMI, 14, color or C.TEXT)
+    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    Gui:endContainer()
+end
+
+--- A row of stat tiles of one width, `perRow` to a row, as many rows as it
+--- takes, so their columns line up. stats: { { label, value, color } }
+---@param width number design width of the whole grid
+---@param stats table[]
+---@param perRow integer
+function StationFrame.tiles(width, stats, perRow)
+    local gapW = 12
+    -- A tile's border sits outside its fixed width: a pixel each side
+    local tileW = math.floor((width - gapW * (perRow - 1)) / perRow - 2 / u)
+    Gui:beginVerticalContainer()
+    Gui:setSpacing(px(gapW))
+    for start = 1, #stats, perRow do
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(px(gapW))
+        for i = start, math.min(#stats, start + perRow - 1) do
+            StationFrame.tile(tileW, stats[i][1], stats[i][2], stats[i][3])
+        end
+        Gui:endContainer()
+    end
+    Gui:endContainer()
+end
+
+--- A panel's body: padded, stacked, the panel's width less its padding
+--- (`StationFrame.BODY_PAD` each side). End it with `endBody`.
+StationFrame.BODY_PAD = 24
+---@param spacing number|nil
+function StationFrame.body(spacing)
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setPadding(px(StationFrame.BODY_PAD), px(18))
+    Gui:setSpacing(px(spacing or 14))
+end
+function StationFrame.endBody()
+    Gui:endContainer()
+end
+
+--- A figure inline, for a title bar's right side: a small label, its value
+---@param label string
+---@param value string
+---@param color Color|nil the value's
+function StationFrame.figure(label, value, color)
+    Gui:beginHorizontalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setSpacing(px(6))
+    kicker(label, C.DIM)
+    txt(value, F.BODY_SEMI, 13, color or C.TEXT)
+    Gui:endContainer()
+    StationFrame.gap(10, 1)
+end
+
+--- A section's heading inside a panel's body: a title, and a note after it
+---@param title string sentence case
+---@param note string|nil
+function StationFrame.heading(title, note)
+    Gui:beginHorizontalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setSpacing(px(12))
+    txt(title, F.BODY_SEMI, 15, C.TEXT)
+    if note then txt(note, F.BODY, 13, C.DIM) end
+    Gui:endContainer()
+end
+
+--- Design widths of `n` buttons side by side with a gap that, borders and
+--- all, fill exactly `width` (the last takes what rounding leaves)
+---@param width number design width
+---@param n integer
+---@param gap number|nil design gap (10)
+---@return number[]
+function StationFrame.split(width, n, gap)
+    gap = gap or 10
+    -- A button's border sits outside its fixed width: a pixel each side
+    local edge = 2 / u
+    local each = math.floor((width - gap * (n - 1)) / n - edge)
+    local out = {}
+    for i = 1, n do out[i] = each end
+    out[n] = width - gap * (n - 1) - (each + edge) * (n - 1) - edge
+    return out
+end
+
+--- What an empty list says: a line on what is missing and a hint at how
+--- to fill it, padded into the list's space
+---@param width number design width of the panel
+---@param title string
+---@param hint string|nil
+function StationFrame.empty(width, title, hint)
+    Gui:beginVerticalContainer()
+    Gui:setPadding(px(24), px(28))
+    Gui:setSpacing(px(8))
+    txt(title, F.BODY_SEMI, 15, C.SUB)
+    if hint then StationFrame.para(width - 48, hint, 13, C.DIM) end
     Gui:endContainer()
 end
 

@@ -47,16 +47,17 @@ function StationTabs.bounties(_station, W, H)
     local count, owed, _ = BountyBoard:voucherTotal()
     StationFrame.panel(leftW, tableH)
     StationFrame.titleBar("OPEN BOUNTIES", string.format("%d posted  ·  in this system", #offers), function()
-        txt(string.format("VOUCHERS %d (%s)", count, StationFrame.credits(owed)), F.MONO, 13,
-            count > 0 and C.AMBER or C.DIM)
-        txt(string.format("COMMENDATIONS %d", BountyBoard.commendations), F.MONO, 13, C.CYAN)
+        StationFrame.figure("Vouchers", count > 0 and string.format("%d  ·  %s", count, StationFrame.credits(owed))
+            or "none", count > 0 and C.AMBER or C.DIM)
+        StationFrame.figure("Commendations", tostring(BountyBoard.commendations), C.CYAN)
         -- Renown, and once the clans hunt you, the price they put on your head
         local Renown = require("Modules.NPC.Renown")
-        local hunted = Renown:level() >= Config.game.fame.huntedFrom
-        txt(string.format("RENOWN %s %d%s", (Renown:rank()).name:upper(), math.floor(Renown.points),
-            hunted and ("  ·  CLAN BOUNTY " .. StationFrame.credits(Renown:price())) or ""), F.MONO, 13,
-            hunted and C.RED or C.SUB)
-        if button("REFRESH", { kind = "outline", height = 30, size = 11, pad = 10 }) then
+        StationFrame.figure("Renown", string.format("%s  ·  %s", (Renown:rank()).name,
+            StationFrame.grouped(math.floor(Renown.points))), C.SUB)
+        if Renown:level() >= Config.game.fame.huntedFrom then
+            StationFrame.figure("Clan bounty", StationFrame.credits(Renown:price()), C.RED)
+        end
+        if button("REFRESH", { kind = "outline", width = 96, height = 30, size = 11 }) then
             local n = BountyBoard:redraw(g)
             notify(n > 0 and string.format("%d lapsed bount%s replaced.", n, n == 1 and "y" or "ies")
                 or "Every bounty still stands.")
@@ -109,7 +110,7 @@ function StationTabs.bounties(_station, W, H)
     Gui:setPadding(px(16), px(12))
     Gui:setSpacing(px(8))
     if #contracts == 0 then
-        StationFrame.para(halfW - 32, "None.", 13, C.DIM)
+        StationFrame.para(halfW - 32, "None taken. Pick a bounty above and accept it: it waits here until you cash the voucher.", 13, C.DIM)
     end
     for _, c in ipairs(contracts) do
         local tc = tierColor(c.tier)
