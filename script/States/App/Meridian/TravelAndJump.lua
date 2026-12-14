@@ -119,12 +119,17 @@ end
 function Meridian:assignHostility()
     local start = self.scenario and self.scenario.start
     Polities.announce = function(text, color) self:notify(text, color) end
+    require("Modules.NPC.Infamy").onRank = function(rank)
+        self:notify(string.format("INFAMY: the hideouts call you %s now.", rank.name), { 1.0, 0.45, 0.35 })
+    end
     Polities.onPlayerLead = function(systemId)
         local PlayerFaction = require("Modules.NPC.PlayerFaction")
         local system = self.galaxy and self.galaxy.systems[systemId]
         local name = system and system.name or ("System " .. systemId)
         if PlayerFaction.founded then
-            self:notify(string.format("CHARTER OFFER: %s's council will accept %s's charter (%s). Claim it from the galaxy map or the Factions tab.",
+            self:notify(string.format(PlayerFaction:isPirate()
+                and "TRIBUTE OFFER: %s will bend the knee to %s (%s). Claim it from the galaxy map or the Factions tab."
+                or "CHARTER OFFER: %s's council will accept %s's charter (%s). Claim it from the galaxy map or the Factions tab.",
                 name, PlayerFaction.name, require("Modules.Economy.Managers.PlayerWallet").format(PlayerFaction:claimCost(systemId))),
                 PlayerFaction:color())
         else

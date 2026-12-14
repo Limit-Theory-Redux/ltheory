@@ -649,6 +649,7 @@ function Meridian:hailTarget()
         Reputation:modify(record.faction, -0.05)
     end
     if comply then
+        require("Modules.NPC.Influence").plunder()
         local leave = {}
         for _, name in ipairs(cfg.leave) do
             local def = Items:getByName(name)

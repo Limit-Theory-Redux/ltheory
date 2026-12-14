@@ -403,6 +403,10 @@ Config.game = {
             relief = 0.15,            -- a relief appeal met (times its severity)
             equityPer10 = 0.005,      -- per round, per 10% stake in a station there
             majority = 0.05,          -- per round, per station you hold the majority of
+            -- A pirate's (the Black Flag, or a feared name: Influence.terrorizes)
+            terror = 0.02,            -- a ship shot down
+            terrorSecurity = 0.03,    -- ...a security ship
+            plunder = 0.03,           -- a ship that gave up its cargo
         },
         spill = 0.25,                 -- of a gain, to each system next door
         resist = { perJump = 0.18, fringe = 4, min = 0.3, clan = 0.8 },
@@ -720,6 +724,27 @@ Config.game = {
         huntersAt = 3,
         hunterInterval = { 150, 300 },
         pirateStanding = 0.003,
+    },
+
+    -- Infamy (Modules/NPC/Infamy.lua): `perHeat` for each heat a crime
+    -- raises, `per1kFenced` for each 1000 cr sold to a fence, `job` for a
+    -- smuggling run or a hideout's contract. Its ranks: `blackFlag` is the
+    -- one that may found a pirate faction, `terrorFrom` the one from which
+    -- the player's piracy moves systems their way before founding.
+    infamy = {
+        perHeat = 1.0,
+        per1kFenced = 4,
+        job = 25,
+        ranks = {
+            { at = 0, name = "Nobody" },
+            { at = 100, name = "Cutthroat" },
+            { at = 300, name = "Raider" },
+            { at = 700, name = "Captain" },
+            { at = 1500, name = "Warlord" },
+            { at = 3000, name = "Pirate King" },
+        },
+        blackFlag = 4,
+        terrorFrom = 3,
     },
 
     -- Piracy (Meridian:hailTarget, H): hail a targeted cargo ship

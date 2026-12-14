@@ -22,6 +22,8 @@ local Reputation = require("Modules.NPC.Reputation")
 ---@class PlayerFaction
 local PlayerFaction = {
     founded = false,
+    --- "lawful" (a realm's charter) or "pirate" (the Black Flag: a clan)
+    path = "lawful",
     name = "Vanguard Syndicate",
     tag = "VGD",
     colorIndex = 1,
@@ -36,6 +38,9 @@ local PlayerFaction = {
 
 PlayerFaction.POLITY_ID = "player_polity"
 PlayerFaction.CHARTER_COST = 250000
+--- Raising the Black Flag: cheaper, but it takes a name among the pirates
+--- and a den in lawless or contested space
+PlayerFaction.BLACK_FLAG_COST = 120000
 PlayerFaction.FORTIFY_COST = 35000
 PlayerFaction.FORTIFY_GAIN = 0.15
 PlayerFaction.TAX_INTERVAL = 60
@@ -52,6 +57,7 @@ PlayerFaction.COLORS = {
 
 function PlayerFaction:reset()
     self.founded = false
+    self.path = "lawful"
     self.name = "Vanguard Syndicate"
     self.tag = "VGD"
     self.colorIndex = 1
@@ -117,17 +123,68 @@ function PlayerFaction:garrisonCount(systemId)
     return n
 end
 
---- Found the player's own faction (requires >= 1 outpost and CHARTER_COST).
+--- Whether the player's faction flies the Black Flag (a clan).
+---@return boolean
+function PlayerFaction:isPirate()
+    return self.founded and self.path == "pirate"
+end
+
+--- The outposts that could be a pirate den: in a contested or lawless
+--- system that is no realm's capital.
+---@return table[]
+function PlayerFaction:dens()
+    local out = {}
+    for _, st in ipairs(PlayerStations:all()) do
+        local owner = Polities:ownerOf(st.systemId)
+        if Polities:hostilityOf(st.systemId) >= 3 and not (owner and owner.capital == st.systemId) then
+            out[#out + 1] = st
+        end
+    end
+    return out
+end
+
+--- What founding takes on a path: { met, text, note } each.
+---@param path string "lawful" or "pirate"
+---@return {met: boolean, text: string, note: string}[]
+function PlayerFaction:requirements(path)
+    local Infamy = require("Modules.NPC.Infamy")
+    if path == "pirate" then
+        local want = Config.game.infamy.ranks[Config.game.infamy.blackFlag]
+        local dens = #self:dens()
+        return {
+            { met = Infamy:level() >= Config.game.infamy.blackFlag,
+              text = string.format("Infamy: be known as a %s", want.name),
+              note = string.format("%s, %d of %d", (Infamy:rank()).name, math.floor(Infamy.points), want.at) },
+            { met = dens > 0, text = "A den: an outpost in contested or lawless space",
+              note = string.format("%d of your outposts qualify", dens) },
+            { met = PlayerWallet.balance >= self.BLACK_FLAG_COST,
+              text = "Arms and crews: " .. PlayerWallet.format(self.BLACK_FLAG_COST),
+              note = "wallet " .. PlayerWallet.format(PlayerWallet.balance) },
+        }
+    end
+    local outposts = #PlayerStations:all()
+    return {
+        { met = outposts >= 1, text = "Deploy at least one player outpost", note = string.format("%d deployed", outposts) },
+        { met = PlayerWallet.balance >= self.CHARTER_COST,
+          text = "Charter fee of " .. PlayerWallet.format(self.CHARTER_COST),
+          note = "wallet " .. PlayerWallet.format(PlayerWallet.balance) },
+    }
+end
+
+--- Found the player's own faction: a realm by charter (an outpost and
+--- CHARTER_COST), or a pirate clan under the Black Flag (infamy, a den,
+--- BLACK_FLAG_COST). A clan's founding turns every realm against the player.
 ---@param name string
 ---@param tag string
 ---@param colorIndex integer
 ---@param preferredSystemId integer|nil
+---@param path string|nil "lawful" (default) or "pirate"
 ---@return boolean ok, string|nil reason
-function PlayerFaction:found(name, tag, colorIndex, preferredSystemId)
+function PlayerFaction:found(name, tag, colorIndex, preferredSystemId, path)
     if self.founded then return false, "faction already founded" end
-    local outposts = PlayerStations:all()
-    if #outposts < 1 then
-        return false, "deploy at least 1 outpost first"
+    path = path == "pirate" and "pirate" or "lawful"
+    for _, r in ipairs(self:requirements(path)) do
+        if not r.met then return false, r.text:lower() end
     end
     local cleanName = (name or ""):match("^%s*(.-)%s*$")
     if #cleanName < 3 then
@@ -138,14 +195,16 @@ function PlayerFaction:found(name, tag, colorIndex, preferredSystemId)
         cleanTag = cleanName:gsub("[^%w]", ""):upper():sub(1, 3)
         if #cleanTag < 2 then cleanTag = "FCT" end
     end
-    if not PlayerWallet:remove(self.CHARTER_COST, "Faction Charter (" .. cleanName .. ")") then
+    local seats = path == "pirate" and self:dens() or PlayerStations:all()
+    local cost = path == "pirate" and self.BLACK_FLAG_COST or self.CHARTER_COST
+    if not PlayerWallet:remove(cost, (path == "pirate" and "Black Flag (" or "Faction Charter (") .. cleanName .. ")") then
         return false, "insufficient credits"
     end
 
-    -- Pick capital: preferredSystemId if player has an outpost there, else first outpost's system
-    local capSys = outposts[1].systemId
+    -- The capital (a pirate's den): the preferred system if it has a seat there
+    local capSys = seats[1].systemId
     if preferredSystemId then
-        for _, st in ipairs(outposts) do
+        for _, st in ipairs(seats) do
             if st.systemId == preferredSystemId then
                 capSys = preferredSystemId
                 break
@@ -154,13 +213,25 @@ function PlayerFaction:found(name, tag, colorIndex, preferredSystemId)
     end
 
     self.founded = true
+    self.path = path
     self.name = cleanName
     self.tag = cleanTag
     self.colorIndex = math.max(1, math.min(#self.COLORS, colorIndex or 1))
     self.capitalSystemId = capSys
 
-    Polities:registerPlayerPolity(self.name, self.tag, self:color(), capSys)
+    local Factions = require("Modules.NPC.Factions")
+    Polities:registerPlayerPolity(self.name, self.tag, self:color(), capSys,
+        path == "pirate" and Factions.Pirate or Factions.Security)
     Polities:claimForPlayer(capSys, 0.72)
+    if path == "pirate" then
+        -- The realms answer the Black Flag: hostile, every one
+        local hostile = Config.game.dispoHostileThreshold - 0.05
+        for _, polity in ipairs(Polities.list) do
+            if polity.kind == Factions.Security and not polity.isPlayer then
+                Reputation.standing[polity.id] = math.min(Reputation:get(polity.id), hostile)
+            end
+        end
+    end
     return true, nil
 end
 
@@ -400,6 +471,7 @@ end
 function PlayerFaction:snapshot()
     return {
         founded = self.founded,
+        path = self.path,
         name = self.name,
         tag = self.tag,
         colorIndex = self.colorIndex,
@@ -414,6 +486,7 @@ function PlayerFaction:restore(data)
     self:reset()
     if type(data) ~= "table" then return end
     self.founded = data.founded == true
+    self.path = data.path == "pirate" and "pirate" or "lawful"
     if type(data.name) == "string" and #data.name > 0 then self.name = data.name end
     if type(data.tag) == "string" and #data.tag > 0 then self.tag = data.tag end
     self.colorIndex = tonumber(data.colorIndex) or 1
@@ -421,7 +494,9 @@ function PlayerFaction:restore(data)
     self.taxTimer = tonumber(data.taxTimer) or 0
     self.totalTaxEarned = tonumber(data.totalTaxEarned) or 0
     if self.founded then
-        Polities:registerPlayerPolity(self.name, self.tag, self:color(), self.capitalSystemId)
+        local Factions = require("Modules.NPC.Factions")
+        Polities:registerPlayerPolity(self.name, self.tag, self:color(), self.capitalSystemId,
+            self.path == "pirate" and Factions.Pirate or Factions.Security)
     end
 end
 

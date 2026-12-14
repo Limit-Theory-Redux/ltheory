@@ -66,6 +66,30 @@ function Influence.outposts(systemIds, minutes)
     end
 end
 
+--- Whether the player's piracy takes systems for them: once they fly the
+--- Black Flag, or before founding (as goodwill) once their infamy reaches
+--- `infamy.terrorFrom` and they have not chartered a realm.
+---@return boolean
+function Influence.terrorizes()
+    local PlayerFaction = require("Modules.NPC.PlayerFaction")
+    if PlayerFaction.founded then return PlayerFaction:isPirate() end
+    return require("Modules.NPC.Infamy"):level() >= Config.game.infamy.terrorFrom
+end
+
+--- A ship of `kind` the player shot down here, as a pirate: fear.
+---@param kind string Factions.Security, Trader, Pirate...
+function Influence.terror(kind)
+    local g = gains()
+    local amount = kind == "security" and g.terrorSecurity or g.terror
+    Polities:gain(Polities.currentId, amount, "terror")
+end
+
+--- A ship that gave up its cargo to the player's demand here.
+function Influence.plunder()
+    if not Influence.terrorizes() then return end
+    Polities:gain(Polities.currentId, gains().plunder, "plunder")
+end
+
 --- A signal named by a scan in the system being played.
 function Influence.chart()
     Polities:gain(Polities.currentId, gains().chart, "charting")

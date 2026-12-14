@@ -681,6 +681,7 @@ function ContractBoard:finish(contract, success, faction)
         faction = faction or contract.issuerFaction
         if faction then
             Reputation:modify(faction, Factions.isPirate(faction) and Config.game.hideouts.standing or cfg().standing)
+            if Factions.isPirate(faction) then require("Modules.NPC.Infamy"):job() end
             require("Modules.NPC.FactionRanks"):contractDone(faction, contract.kind)
         end
     end

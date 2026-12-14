@@ -87,6 +87,7 @@ function Wanted:crime(kind, scale, systemId)
     local amount = (cfg().crimes[kind] or 0) * (scale or 1)
     if amount <= 0 or not systemId then return 0 end
     self:setHeat(systemId, self:heatIn(systemId) + amount)
+    require("Modules.NPC.Infamy"):crime(amount)
     local Reputation = require("Modules.NPC.Reputation")
     -- Quietly: a line a hit would drown the HUD
     self.quiet = true

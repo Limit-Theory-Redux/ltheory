@@ -34,6 +34,7 @@ local uiState = {
     draftName = "Vanguard Syndicate",
     draftTag = "VGD",
     draftColor = 1,
+    draftPath = "lawful", ---@type "lawful"|"pirate"
 }
 
 ---@param faction string
@@ -299,10 +300,28 @@ local function renderEmpire(W, H)
         Gui:setPadding(px(24), px(20))
         Gui:setSpacing(px(16))
 
-        StationFrame.para(mainW - 48,
-            "Establish your own sovereign polity on the Galaxy Map. Claim any system through "
-            .. "Economic Takeover (outpost + charter) or Military Siege (defeat the local defence fleet), "
-            .. "collect passive system tariffs, and defend your borders against rival realms and pirate clans.",
+        -- The path: a realm's charter or the Black Flag
+        local pirate = uiState.draftPath == "pirate"
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(px(10))
+        if button("LAWFUL CHARTER", { height = 34, size = 12, pad = 16, kind = not pirate and "primary" or nil }) then
+            uiState.draftPath = "lawful"
+        end
+        if button("BLACK FLAG", { height = 34, size = 12, pad = 16, kind = pirate and "primary" or nil }) then
+            uiState.draftPath = "pirate"
+        end
+        local Infamy = require("Modules.NPC.Infamy")
+        local rank, nextRank = Infamy:rank()
+        txt(string.format("Infamy: %s  ·  %d%s", rank.name:upper(), math.floor(Infamy.points),
+            nextRank and string.format(" / %d", nextRank.at) or ""), F.MONO, 13, C.RED)
+        Gui:endContainer()
+        StationFrame.para(mainW - 48, pirate
+            and ("A clan of your own. Systems fall to fear: every ship you shoot down and every cargo you take "
+                .. "moves them your way, and claimed ones go lawless under your colours, their raiders yours. "
+                .. "Every realm turns hostile the day you raise it; their patrols press your systems and the "
+                .. "rival clans raid them. Your stations pay you tribute.")
+            or ("A realm of your own. Systems are won by influence (contracts, trade, relief, stakes) or by "
+                .. "siege, and pay you tariffs; the clans next door raid them."),
             14, C.SUB)
 
         rule()
@@ -339,27 +358,28 @@ local function renderEmpire(W, H)
 
         rule()
 
-        -- Charter requirements
-        local outposts = PlayerStations:all()
-        local hasOutpost = #outposts >= 1
-        local hasCredits = PlayerWallet.balance >= PlayerFaction.CHARTER_COST
+        -- Requirements
+        local canFound = true
         Gui:beginVerticalContainer()
         Gui:setSpacing(px(10))
-        StationFrame.label("Charter requirements")
-        checkLine(hasOutpost, "Deploy at least one player outpost",
-            string.format("%d deployed", #outposts))
-        checkLine(hasCredits, "Charter fee of " .. StationFrame.credits(PlayerFaction.CHARTER_COST),
-            "wallet " .. StationFrame.credits(PlayerWallet.balance))
+        StationFrame.label(pirate and "To raise the Black Flag" or "Charter requirements")
+        for _, r in ipairs(PlayerFaction:requirements(uiState.draftPath)) do
+            checkLine(r.met, r.text, r.note)
+            canFound = canFound and r.met
+        end
         Gui:endContainer()
 
-        local canFound = hasOutpost and hasCredits
-        if button(string.format("FOUND FACTION  (%s)", StationFrame.credits(PlayerFaction.CHARTER_COST)), {
-                width = 300, height = 40, size = 14,
+        local cost = pirate and PlayerFaction.BLACK_FLAG_COST or PlayerFaction.CHARTER_COST
+        if button(string.format("%s  (%s)", pirate and "RAISE THE BLACK FLAG" or "FOUND FACTION",
+                StationFrame.credits(cost)), {
+                width = 340, height = 40, size = 14,
                 kind = canFound and "primary" or nil,
                 enabled = canFound,
             }) then
-            local ok, err = PlayerFaction:found(uiState.draftName, uiState.draftTag, uiState.draftColor, sysId)
-            notify(ok and string.format("%s [%s] founded! Territory claimed on Galaxy Map.",
+            local ok, err = PlayerFaction:found(uiState.draftName, uiState.draftTag, uiState.draftColor, sysId,
+                uiState.draftPath)
+            notify(ok and string.format(pirate and "%s [%s] flies the Black Flag. The realms will hunt you."
+                or "%s [%s] founded! Territory claimed on Galaxy Map.",
                 PlayerFaction.name, PlayerFaction.tag) or ("Cannot found: " .. (err or "no")), ok)
         end
 
@@ -401,11 +421,11 @@ local function renderEmpire(W, H)
     txt(tostring(#owned), F.HEAD, 22, fCol)
     Gui:endContainer()
     Gui:beginVerticalContainer()
-    txt("TARIFF INCOME", F.MONO, 10, C.DIM)
+    txt(PlayerFaction:isPirate() and "TRIBUTE" or "TARIFF INCOME", F.MONO, 10, C.DIM)
     txt(StationFrame.credits(PlayerFaction:totalTariffPerHour()) .. "/hr", F.HEAD, 22, C.GREEN)
     Gui:endContainer()
     Gui:beginVerticalContainer()
-    txt("LIFETIME TARIFFS", F.MONO, 10, C.DIM)
+    txt(PlayerFaction:isPirate() and "LIFETIME TRIBUTE" or "LIFETIME TARIFFS", F.MONO, 10, C.DIM)
     txt(StationFrame.credits(PlayerFaction.totalTaxEarned or 0), F.HEAD, 22, C.TEXT)
     Gui:endContainer()
     Gui:endContainer()
@@ -432,7 +452,8 @@ local function renderEmpire(W, H)
 
     if isYoursHere then
         local tariffHr = PlayerFaction:systemTariffPerMin(sysId) * 60
-        txt(string.format("System tariff yield: +%s/hr", StationFrame.credits(tariffHr)), F.BODY_SEMI, 14, C.GREEN)
+        txt(string.format(PlayerFaction:isPirate() and "Tribute here: +%s/hr" or "System tariff yield: +%s/hr",
+            StationFrame.credits(tariffHr)), F.BODY_SEMI, 14, C.GREEN)
         local canFort = ctrlHere < 0.99 and PlayerWallet.balance >= PlayerFaction.FORTIFY_COST
         if button(string.format("FORTIFY  +15%% SHARE  (%s)", StationFrame.credits(PlayerFaction.FORTIFY_COST)), {
                 width = 320, height = 38, size = 13,
@@ -474,7 +495,9 @@ local function renderEmpire(W, H)
         end
         Gui:endContainer()
         if not canClaim then
-            txt("Claim: " .. (why or "not yet") .. ". Work the system (contracts, trade, relief) until your share leads.",
+            txt("Claim: " .. (why or "not yet") .. (PlayerFaction:isPirate()
+                and ". Prey on the system (ships shot down, cargo taken) until your share leads."
+                or ". Work the system (contracts, trade, relief) until your share leads."),
                 F.BODY, 12, C.DIM)
         end
     end

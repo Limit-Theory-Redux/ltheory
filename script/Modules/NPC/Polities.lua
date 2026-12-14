@@ -168,22 +168,26 @@ end
 ---@param short string
 ---@param color number[] { r, g, b }
 ---@param capital integer|nil
+---@param kind string|nil Factions.Security (a realm, the default) or Factions.Pirate (a clan: the Black Flag)
 ---@return Polity
-function Polities:registerPlayerPolity(name, short, color, capital)
+function Polities:registerPlayerPolity(name, short, color, capital, kind)
+    kind = kind or SECURITY
     local existing = self.byId[PLAYER_POLITY_ID]
     if existing then
         existing.name = name
         existing.short = short
         existing.color = color
+        existing.kind = kind
+        existing.trooper = short .. (kind == PIRATE and " Raider" or " Patrol")
         if capital then existing.capital = capital end
         self.cache = {}
         return existing
     end
-    local p = self:add(SECURITY, {
+    local p = self:add(kind, {
         id = PLAYER_POLITY_ID,
         name = name,
         short = short,
-        trooper = short .. " Patrol",
+        trooper = short .. (kind == PIRATE and " Raider" or " Patrol"),
         color = color,
         capital = capital,
         isPlayer = true,
@@ -380,7 +384,7 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
     if pending then
         if pending.playerPolity then
             local pp = pending.playerPolity
-            self:registerPlayerPolity(pp.name, pp.short, pp.color, pp.capital)
+            self:registerPlayerPolity(pp.name, pp.short, pp.color, pp.capital, pp.kind)
         end
         self.clock = pending.clock
         self.rounds = pending.rounds
@@ -834,9 +838,14 @@ function Polities:tick(rng)
             played[id] = true
             local share = h.shares[owner.id] or 0
             if owner.isPlayer then
-                -- The player's hold pulls toward nothing: it is what they do
-                local raider, raids = self:pressureOn(id, PIRATE)
-                if raider then self:move(id, owner.id, raider.id, c.raid * raids) end
+                -- The player's hold pulls toward nothing: it is what they do.
+                -- A realm's is raided by the clans next door, a clan's (the
+                -- Black Flag) patrolled by the realms
+                local enemy = owner.kind == PIRATE and SECURITY or PIRATE
+                local raider, raids = self:pressureOn(id, enemy)
+                if raider then
+                    self:move(id, owner.id, raider.id, (enemy == PIRATE and c.raid or c.patrol) * raids)
+                end
             elseif owner.kind == SECURITY then
                 self:influence(id, owner.id, c.regen * (self:realmTarget(owner, id) - share), PLAYER_POLITY_ID)
                 local raider, raids = self:pressureOn(id, PIRATE)
@@ -993,11 +1002,19 @@ function Polities:shift(systemId, lawward)
 end
 
 --- The player destroyed a ship of `faction` in the system being played.
+--- A player who lives by piracy (Influence.terrorizes) takes the share
+--- for themselves: the system fears them. Anyone else's kills firm up the
+--- side they fight for.
 ---@param faction string
 function Polities:onPlayerKill(faction)
     local c = cfg()
     local polity = self.byId[faction]
     local kind = polity and polity.kind or faction
+    local Influence = require("Modules.NPC.Influence")
+    if faction ~= PLAYER_POLITY_ID and Influence.terrorizes() then
+        Influence.terror(kind)
+        return
+    end
     if kind == PIRATE then
         self:shift(self.currentId, c.killShift)
     elseif kind == SECURITY then
@@ -1063,6 +1080,7 @@ function Polities:snapshot()
         short = pp.short,
         color = pp.color,
         capital = pp.capital,
+        kind = pp.kind,
     } or nil
     return { clock = self.clock, rounds = self.rounds, systems = systems, playerPolity = playerPolity }
 end

@@ -34,6 +34,8 @@ end
 ---@param faction string
 ---@return number standing -1..1
 function Reputation:get(faction)
+    -- The player's own faction's ships are theirs
+    if faction == "player_polity" then return Config.game.dispoMax end
     return self.standing[faction] or self.standing[Factions.kind(faction)] or Config.game.dispoNeutral
 end
 
