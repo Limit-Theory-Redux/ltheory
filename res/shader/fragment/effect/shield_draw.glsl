@@ -13,8 +13,9 @@
 // the hit that fades out over the hit's second. Drawn additively.
 //   drawUser[0]: rgb colour, w unused
 //   drawUser[1]: xyz the bubble's centre (camera-relative), w seconds (wrapped)
-//   drawUser[2..5]: a hit each: xyz direction from the centre (the mesh's axes), w seconds since, in
-//                   its life (>= 1: none)
+//   drawUser[2..5]: a hit each: xyz direction from the centre (the mesh's axes, in the bubble's half
+//                   extents: on the unit sphere it is stretched from), w seconds since, in its life
+//                   (>= 1: none)
 //   drawUser[6]: xyz the bubble's half extents (along its axes), w a metre (game units)
 
 #define color (drawUser[0].xyz)

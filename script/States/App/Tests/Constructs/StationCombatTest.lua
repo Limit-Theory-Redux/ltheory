@@ -3,7 +3,8 @@
 -- - Hardpoints: every style's station of every kind, over two seeds, has hardpoints its turrets
 --   are found on (`HullMountDiscovery`, as `ArmamentRecipes.Station` asks).
 -- - Armed: a faction's station carries turrets on its hull's hardpoints (`ArmamentRecipes.Station`),
---   larger than a ship's, and a shield sized to it (`SpawnerSystem:shieldStation`).
+--   larger than a ship's, and a shield sized to it (`SpawnerSystem:shieldStation`). A hit on its
+--   shield shows where it struck (`ShieldSystem:hit`).
 -- - Its fire outward: the player's ship turns hostile, out beyond its shield, holding its fire. The
 --   station's shots leave through its own shield (fired from inside it) and strike the ship; its
 --   shield takes none of them.
@@ -176,6 +177,34 @@ function StationCombatTest:placePlayerOffShield(dir, metresOut)
     self:placePlayer(dir, along + reach + ScaleConfig:toGameUnits(metresOut, "starSystem"))
 end
 
+---A hit on its shield shows where it struck: a point on the bubble's shell, from several ways round,
+---is kept as the point of the unit sphere the shell is stretched from (length 1), on the side it struck,
+---which the shield's shader stretches back onto the shell (`ShieldSystem:hit`).
+function StationCombatTest:checkShieldHitPlace()
+    local entity = self.station.entity
+    local station = body(entity)
+    local worst, wrongSide = 0, 0
+    for _, d in ipairs({ Vec3f(1, 0, 0), Vec3f(0, 1, 0), Vec3f(0, 0, -1), Vec3f(0.8, 0.5, 0.33),
+        Vec3f(-0.3, -0.6, 0.74) }) do
+        local world = station:getRot():mulV(d)
+        local reach, centre = ShieldSystem:bubbleReach(entity, world)
+        if reach then
+            local l = math.sqrt(world.x * world.x + world.y * world.y + world.z * world.z)
+            local at = Position(centre.x + world.x / l * reach, centre.y + world.y / l * reach,
+                centre.z + world.z / l * reach)
+            ShieldSystem.hits[entity.id] = nil
+            ShieldSystem:hit(entity.id, at)
+            local q = ShieldSystem.hits[entity.id][1].dir
+            worst = math.max(worst, math.abs(math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z) - 1))
+            -- The body's local axes are the mesh's (right, up, back: its forward is -z)
+            if q.x * d.x + q.y * d.y + q.z * d.z <= 0 then wrongSide = wrongSide + 1 end
+        end
+    end
+    ShieldSystem.hits[entity.id] = nil
+    self:check(worst < 1e-3 and wrongSide == 0, "a hit on its shield shows where it struck (off the shell by %.4f, "
+        .. "%d on the wrong side)", worst, wrongSide)
+end
+
 ---Its guns hold fire across its own hull and across its own side's ships (`lineOfFireBlock`): a turret
 ---aimed through the station's middle, and a line from out in space through a ship of its side.
 ---@param battery WeaponBattery
@@ -328,6 +357,7 @@ phase {
             self.shieldMax, defense and defense:getShieldRegen() or 0)
         self:check(battery.engagementRange > self.radius, "it engages beyond its hull (%.0f m, radius %.0f m)",
             metres(battery.engagementRange), metres(self.radius))
+        self:checkShieldHitPlace()
         self:checkLineOfFire(battery)
         self:placePlayer(Vec3f(1, 0.35, 0.25), self.radius * 2.6)
     end,

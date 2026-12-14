@@ -107,7 +107,8 @@ local function render(_, blendMode)
 end
 
 function ShieldSystem:registerVars()
-    ---@type table<integer, table[]> Entity id -> its recent hits {dir (mesh axes), at}
+    ---@type table<integer, table[]> Entity id -> its recent hits {dir (mesh axes, in the bubble's half
+    ---extents), at}
     self.hits = {}
     ---@type table<integer, number> Entity id -> when its shield last absorbed damage (`time`)
     self.lastHitAt = {}
@@ -159,12 +160,15 @@ function ShieldSystem:hit(targetId, position)
     local rbc = ship and ship:get(Physics.RigidBody)
     local body = rbc and rbc:getRigidBody()
     if not body or not position then return end
-    local p = body:getPos()
-    local rot = body:getRot()
-    -- The hit's direction from the hull's centre, in the hull's own axes (the mesh's: right, up, back).
-    local dx, dy, dz = position.x - p.x, position.y - p.y, position.z - p.z
-    local r, u, f = rot:getRight(), rot:getUp(), rot:getForward()
-    local dir = Vec3f(dx * r.x + dy * r.y + dz * r.z, dx * u.x + dy * u.y + dz * u.z, -(dx * f.x + dy * f.y + dz * f.z))
+    -- Where it struck from the bubble's centre, along the bubble's axes (the mesh's: right, up, back)
+    -- in its half extents: the point of the unit sphere the bubble is stretched from, which the
+    -- shader stretches back onto the shell. Measured from the hull's origin or in plain axes, a hit
+    -- on a long bubble's flank showed toward its nose or tail.
+    local b = bubbleOf(body, ship)
+    local dx, dy, dz = position.x - b.x, position.y - b.y, position.z - b.z
+    local r, u, f = b.r, b.u, b.f
+    local dir = Vec3f((dx * r.x + dy * r.y + dz * r.z) / b.hx, (dx * u.x + dy * u.y + dz * u.z) / b.hy,
+        -(dx * f.x + dy * f.y + dz * f.z) / b.hz)
     local hits = self.hits[targetId] or {}
     hits[#hits + 1] = { dir = dir, at = now }
     while #hits > MAX_HITS do table.remove(hits, 1) end
