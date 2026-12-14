@@ -65,10 +65,55 @@ The claim notice reads *TRIBUTE OFFER*.
   `decay` when you are away.
 - Its stations pay **tribute** (the lawful path's tariffs, renamed).
 
-## What is not built yet
+## Taking other clans' turf
 
-- Seizing an existing clan's hideout as your den (today a den is one of
-  your outposts).
-- A fence of your own at your den, and a cut of what your raiders take.
-- Realm bounty hunters scaled to your infamy (today: wanted heat and the
-  realms' hostility).
+`Modules/NPC/PirateLord.lua`, numbers in `Config.game.pirateLord`.
+
+- **Storming a hideout.** Dock at a rival clan's revealed hideout. Once you
+  are a terror (`Influence.terrorizes`, a Captain or a Black Flag), the
+  Fence tab offers **STORM HIDEOUT**. When you undock, the clan's warlord
+  (`storm.bossHealth`/`bossShield` times a pirate's stats) and
+  `storm.guards` guards come out at the dock.
+  - Kill them all and the hideout is yours. `storm.share` of the system
+    moves from the clan to you (and counts toward its `taken`). You lose
+    `storm.standing` with the clan and gain `storm.infamy` infamy. The
+    dock flies your flag from then on.
+  - Jump out of the system and the assault is off.
+- **What a seized hideout gives you:**
+  - It is a **den**: it can seat a Black Flag, so you need no outpost.
+  - It builds influence like an outpost.
+  - It pays tribute like one in a system you hold.
+  - It is **your fence**.
+- **Your own fence.** At a seized hideout, or at any outpost once you fly
+  the Black Flag, the Fence tab is yours (*YOUR FENCE*). It pays
+  `fence.rate` of base for stolen goods (a clan's pays 0.6) and
+  `fence.contrabandSell` for contraband, and sells contraband at
+  `fence.contrabandBuy`.
+
+## Plunder
+
+Every `plunder.every` seconds, a Black Flag's raiders bring hot goods home
+to your den's storage. The den is a seized hideout in your capital, else
+your capital's outpost, else any outpost or hideout.
+
+- Each system you hold is worth `plunder.perSystem` credits of
+  `plunder.goods`, plus `plunder.perBorder` for each neighbouring realm
+  system.
+- The goods are hot (`StolenGoods.mark`), so fence them before they cool.
+- The Factions tab shows the running total.
+
+## The price on your head
+
+Once you are a terror, the realms put `hunters.perInfamy` credits on each
+infamy point. From rank `hunters.fromRank` (Captain) up, the nearest realm
+sends **bounty hunters**:
+
+- They come every `hunters.interval` seconds, `perRank` sooner each rank
+  higher, but never more often than every `minInterval`.
+- A squad is `squad` ships, plus one for each rank higher, up to
+  `maxSquad`. Each ship is `healthPerRank` sturdier per rank.
+- They spawn `distance` out and attack at once.
+- They never come into a system you hold, which is a reason to hold
+  territory.
+
+The Factions tab shows the bounty, the hideouts you hold and your plunder.

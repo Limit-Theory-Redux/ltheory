@@ -429,6 +429,25 @@ local function renderEmpire(W, H)
     txt(StationFrame.credits(PlayerFaction.totalTaxEarned or 0), F.HEAD, 22, C.TEXT)
     Gui:endContainer()
     Gui:endContainer()
+    -- A Black Flag's own: hideouts taken, plunder brought home, the price on its head
+    if PlayerFaction:isPirate() then
+        local PirateLord = require("Modules.NPC.PirateLord")
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(px(28))
+        Gui:beginVerticalContainer()
+        txt("HIDEOUTS HELD", F.MONO, 10, C.DIM)
+        txt(tostring(#PirateLord:dens()), F.HEAD, 22, fCol)
+        Gui:endContainer()
+        Gui:beginVerticalContainer()
+        txt("PLUNDER BROUGHT HOME", F.MONO, 10, C.DIM)
+        txt(StationFrame.credits(math.floor(PirateLord.plunderTotal)), F.HEAD, 22, C.AMBER)
+        Gui:endContainer()
+        Gui:beginVerticalContainer()
+        txt("BOUNTY ON YOUR HEAD", F.MONO, 10, C.DIM)
+        txt(StationFrame.credits(PirateLord:bounty()), F.HEAD, 22, C.RED)
+        Gui:endContainer()
+        Gui:endContainer()
+    end
 
     rule()
 

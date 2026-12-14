@@ -474,6 +474,8 @@ function Meridian:markHideout(docks)
     local dock = docks[#docks]
     dock.faction = Factions.here(Factions.Pirate)
     dock.hideout = true
+    -- Stormed and taken, it flies the player's flag
+    if require("Modules.NPC.PirateLord").seized[dock.key] then dock.faction = require("Modules.NPC.Polities").PLAYER end
     -- No lawful imports: its goods come with the pirate merchants
     if dock.entity then dock.entity.isHideout = true end
     self.revealedHideouts = self.revealedHideouts or {}

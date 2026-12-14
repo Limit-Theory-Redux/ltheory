@@ -721,6 +721,7 @@ function Meridian:onCombatKill(event)
     Polities:onPlayerKill(record.faction)
     require("Modules.Economy.Managers.Relief"):onKill(self, record)
     require("Modules.NPC.PlayerFaction"):onNpcKilled(self, record)
+    require("Modules.NPC.PirateLord"):onNpcKilled(self, record)
     -- Killing a lawful ship is a crime; security's own the worst
     if Wanted.isLawful(record.faction) then
         Wanted:crime(Factions.isLawful(record.faction) and "killSecurity" or "kill")
@@ -1303,6 +1304,7 @@ function Meridian:onStateSim(data)
         require("Modules.NPC.PlayerArmy"):update(self, dt)
         require("Modules.Economy.Managers.Relief"):update(self, dt)
         require("Modules.Economy.Managers.StationEquity"):update(self, dt)
+        require("Modules.NPC.PirateLord"):update(self, dt)
     end
     self:updateMining(dt)
     self:updateSalvage(dt)

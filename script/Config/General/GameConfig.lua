@@ -747,6 +747,33 @@ Config.game = {
         terrorFrom = 3,
     },
 
+    -- The pirate's ways past the Black Flag (Modules/NPC/PirateLord.lua).
+    -- Storming a rival clan's revealed hideout brings out its warlord
+    -- (pirate stats times `bossHealth`/`bossShield`) and `guards` guards
+    -- (`guardHealth`), `distance` from the player; all dead, the hideout
+    -- is the player's: `share` of the system moves from the clan,
+    -- `standing` off with the clan, `infamy` earned. The player's own fence (a seized hideout, or a Black Flag
+    -- outpost) pays `rate` of base for stolen goods and `contrabandSell`
+    -- for contraband, and sells contraband at `contrabandBuy`. Every
+    -- `plunder.every` seconds a Black Flag's raiders bring `perSystem`
+    -- credits of hot `goods` home from each system it holds, `perBorder`
+    -- more for each neighbouring realm system. The realms price the head
+    -- of a terror (Influence.terrorizes) at `perInfamy` credits an infamy
+    -- point; from rank `fromRank` (Config.game.infamy.ranks) their bounty
+    -- hunters come every `interval` seconds (`perRank` sooner each rank
+    -- past it, at least `minInterval`), `squad` strong plus one a rank up to
+    -- `maxSquad`, `distance` out, sturdier by `healthPerRank` a rank, but
+    -- never in a system the player holds.
+    pirateLord = {
+        storm   = { bossHealth = 4.5, bossShield = 3.5, guards = 4, guardHealth = 1.5,
+                    share = 0.3, standing = 0.3, infamy = 150, distance = 2.6 },
+        fence   = { rate = 0.85, contrabandSell = 1.0, contrabandBuy = 0.8 },
+        plunder = { every = 600, perSystem = 1500, perBorder = 1000,
+                    goods = { "Steel", "Copper", "Aluminium", "Energy Cell", "Polymer Composite", "Micronite" } },
+        hunters = { perInfamy = 20, fromRank = 3, interval = 900, perRank = 150, minInterval = 360,
+                    squad = 2, maxSquad = 5, distance = 3.0, healthPerRank = 0.15 },
+    },
+
     -- Piracy (Meridian:hailTarget, H): hail a targeted cargo ship
     -- within `hailRange` and demand its cargo. Whether it gives in turns on
     -- `threat`: the player's ship (hull + shields, more for each gun)

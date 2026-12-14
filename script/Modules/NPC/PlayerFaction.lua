@@ -97,6 +97,7 @@ function PlayerFaction:systemTariffPerMin(systemId)
     local ctrl = Polities:shareOf(systemId, self.POLITY_ID)
     local outposts = #PlayerStations:inSystem(systemId)
         + require("Modules.Economy.Managers.StationEquity"):majoritiesIn(systemId)
+        + require("Modules.NPC.PirateLord"):seizedIn(systemId)
     return math.floor(1200 * math.max(0.25, ctrl) + 400 * outposts + 0.5)
 end
 
@@ -129,11 +130,13 @@ function PlayerFaction:isPirate()
     return self.founded and self.path == "pirate"
 end
 
---- The outposts that could be a pirate den: in a contested or lawless
---- system that is no realm's capital.
----@return table[]
+--- The player's pirate dens: hideouts they stormed and seized
+--- (PirateLord), and outposts in a contested or lawless system that is no
+--- realm's capital.
+---@return {systemId: integer}[]
 function PlayerFaction:dens()
     local out = {}
+    for _, den in ipairs(require("Modules.NPC.PirateLord"):dens()) do out[#out + 1] = den end
     for _, st in ipairs(PlayerStations:all()) do
         local owner = Polities:ownerOf(st.systemId)
         if Polities:hostilityOf(st.systemId) >= 3 and not (owner and owner.capital == st.systemId) then
@@ -155,8 +158,8 @@ function PlayerFaction:requirements(path)
             { met = Infamy:level() >= Config.game.infamy.blackFlag,
               text = string.format("Infamy: be known as a %s", want.name),
               note = string.format("%s, %d of %d", (Infamy:rank()).name, math.floor(Infamy.points), want.at) },
-            { met = dens > 0, text = "A den: an outpost in contested or lawless space",
-              note = string.format("%d of your outposts qualify", dens) },
+            { met = dens > 0, text = "A den: a seized hideout, or an outpost in contested or lawless space",
+              note = string.format("%d qualify", dens) },
             { met = PlayerWallet.balance >= self.BLACK_FLAG_COST,
               text = "Arms and crews: " .. PlayerWallet.format(self.BLACK_FLAG_COST),
               note = "wallet " .. PlayerWallet.format(PlayerWallet.balance) },
@@ -430,6 +433,7 @@ function PlayerFaction:update(game, dt)
         self.influenceTimer = 0
         local where = {}
         for _, st in ipairs(PlayerStations:all()) do where[#where + 1] = st.systemId end
+        for _, den in ipairs(require("Modules.NPC.PirateLord"):dens()) do where[#where + 1] = den.systemId end
         require("Modules.NPC.Influence").outposts(where, minutes)
     end
     if not self.founded then return end

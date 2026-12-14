@@ -1,0 +1,402 @@
+local Polities = require("Modules.NPC.Polities")
+local Factions = require("Modules.NPC.Factions")
+local Reputation = require("Modules.NPC.Reputation")
+local Items = require("Shared.Registries.Items")
+local Actions = require("Modules.NPC.Actions")
+local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+
+--- The pirate's ways (Config.game.pirateLord), past the Black Flag itself
+--- (PlayerFaction, Infamy, Influence.terror):
+---
+---   storming   a rival clan's revealed hideout: its warlord and guards come
+---              out; kill them all and it is yours. A seized hideout is a
+---              den (it may seat a Black Flag), your fence, a big swing of
+---              its system's share, and pays tribute like an outpost
+---   fence      your own, at your seized hideouts and (flying the flag) at
+---              your outposts: better rates than a clan's
+---   plunder    every `plunder.every` seconds your raiders bring home hot
+---              goods from each system you hold, more from those on a realm's
+---              border, to your den's storage, for the fence
+---   hunters    a price on your head, from your infamy: the realms' bounty
+---              hunters come for you outside your own space, more and
+---              harder as your name grows
+---@class PirateLord
+local PirateLord = {
+    ---@type table<string, {systemId: integer, label: string, clan: string}> hideouts seized, by dock key
+    seized = {},
+    ---@type string|nil a hideout to storm, once the player is in space in its system
+    pendingStorm = nil,
+    ---@type {key: string, systemId: integer, clan: string, label: string, records: table[]}|nil
+    storm = nil,
+    plunderTimer = 0,
+    plunderTotal = 0,
+    ---@type number|nil seconds to the next hunter squad
+    hunterTimer = nil,
+}
+
+--- A spawned ship's label, past its realm's or clan's default.
+---@param record table
+---@param text string
+local function relabel(record, text)
+    record.label = text
+    if record.labelEntry then record.labelEntry.label = text end
+end
+
+---@return table
+local function cfg()
+    return Config.game.pirateLord
+end
+
+function PirateLord:reset()
+    self.seized = {}
+    self.pendingStorm = nil
+    self.storm = nil
+    self.plunderTimer = 0
+    self.plunderTotal = 0
+    self.hunterTimer = nil
+end
+
+---@return table
+local function playerFaction()
+    return require("Modules.NPC.PlayerFaction")
+end
+
+------------------------------------------------------------------------------
+-- Hideouts
+
+--- The seized hideouts, as den records ({ systemId, label, key }).
+---@return {systemId: integer, label: string, key: string}[]
+function PirateLord:dens()
+    local out = {}
+    for key, s in pairs(self.seized) do out[#out + 1] = { systemId = s.systemId, label = s.label, key = key } end
+    table.sort(out, function(a, b) return a.key < b.key end)
+    return out
+end
+
+---@param systemId integer
+---@return integer
+function PirateLord:seizedIn(systemId)
+    local n = 0
+    for _, s in pairs(self.seized) do if s.systemId == systemId then n = n + 1 end end
+    return n
+end
+
+--- Whether a dock's fence is the player's own: a hideout they seized, or
+--- (flying the Black Flag) one of their outposts.
+---@param dock StationDock|nil
+---@return boolean
+function PirateLord:ownsFence(dock)
+    if not dock then return false end
+    if dock.hideout and self.seized[dock.key] then return true end
+    return dock.outpost == true and playerFaction():isPirate()
+end
+
+--- The fence's rates at a dock: stolen goods, contraband sold, contraband bought.
+---@param dock StationDock|nil
+---@return number fenceRate, number contrabandSell, number contrabandBuy
+function PirateLord:fenceRates(dock)
+    local h = Config.game.hideouts
+    if self:ownsFence(dock) then
+        local f = cfg().fence
+        return f.rate, f.contrabandSell, f.contrabandBuy
+    end
+    return h.fenceRate, h.contrabandSell, h.contrabandBuy
+end
+
+--- Whether the player may storm a hideout, or why not.
+---@param game Meridian
+---@param dock StationDock|nil
+---@return boolean, string|nil
+function PirateLord:canStorm(game, dock)
+    if not dock or not dock.hideout then return false, "not a hideout" end
+    if self.seized[dock.key] then return false, "it is yours" end
+    if not (game.revealedHideouts and game.revealedHideouts[dock.key]) then return false, "it has not been found out" end
+    if not require("Modules.NPC.Influence").terrorizes() then
+        return false, string.format("the hideouts would not follow a nobody (be a %s)",
+            Config.game.infamy.ranks[Config.game.infamy.terrorFrom].name)
+    end
+    if self.storm or self.pendingStorm then return false, "one assault at a time" end
+    return true, nil
+end
+
+--- Storm a hideout: its warlord and guards come out once the player is in
+--- space in its system.
+---@param game Meridian
+---@param dock StationDock
+---@return boolean, string|nil
+function PirateLord:scheduleStorm(game, dock)
+    local ok, why = self:canStorm(game, dock)
+    if not ok then return false, why end
+    self.pendingStorm = dock.key
+    return true, nil
+end
+
+---@param game Meridian
+---@param key string
+---@return StationDock|nil
+local function dockOf(game, key)
+    for _, dock in ipairs(game.npcs and game.npcs.places and game.npcs.places.docks or {}) do
+        if dock.key == key then return dock end
+    end
+    return nil
+end
+
+--- The hideout's defenders, out at its dock.
+---@param game Meridian
+---@param dock StationDock
+function PirateLord:launchStorm(game, dock)
+    local c = cfg().storm
+    local clan = dock.faction
+    local polity = Factions.polity(clan)
+    local short = polity and polity.short or "Clan"
+    local base = Config.game.npc.roles.pirate
+    local here = game:shipPosition()
+    if not here or not base then return end
+    -- They come out to meet the player, just off their bow
+    local rng = RNG.Create((game.seed or 1) + #dock.key * 7919 + math.floor((game.simTime or 0) * 10))
+    local angle = rng:getUniform() * math.pi * 2
+    local at = { x = here.x + math.cos(angle) * c.distance, y = here.y, z = here.z + math.sin(angle) * c.distance }
+    local records = {}
+    local boss = game.npcs:spawn("pirate", game.npcs:near(at, 0.4), rng:get64(), {
+        faction = clan,
+        maxHealth = (base.maxHealth or 300) * c.bossHealth,
+        maxShield = (base.maxShield or 180) * c.bossShield,
+        scale = (base.scale or 0.025) * 1.5,
+        sizeClass = "large",
+    })
+    if boss then
+        relabel(boss, short .. " Warlord")
+        boss.stormKey = dock.key
+        records[#records + 1] = boss
+    end
+    for i = 1, c.guards do
+        local guard = game.npcs:spawn("pirate", game.npcs:near(at, 0.6), rng:get64(), {
+            faction = clan,
+            maxHealth = (base.maxHealth or 300) * c.guardHealth,
+        })
+        if guard then
+            relabel(guard, string.format("%s Guard %d", short, i))
+            guard.stormKey = dock.key
+            if boss then game.npcs:assignGuard(guard, boss) end
+            records[#records + 1] = guard
+        end
+    end
+    for _, r in ipairs(records) do
+        r.pilot:clearActions(r)
+        r.pilot:pushAction(Actions.Attack(game.playerShip))
+    end
+    self.storm = { key = dock.key, systemId = game.currentSystemId, clan = clan, label = dock.label, records = records }
+    game:notify(string.format("ASSAULT: %s's warlord and %d guards come out of %s. Kill them all and it is yours.",
+        polity and polity.name or "The clan", #records - 1, dock.label), { 1.0, 0.45, 0.3 })
+end
+
+--- An NPC down: an assault's defender.
+---@param game Meridian
+---@param record table
+function PirateLord:onNpcKilled(game, record)
+    local s = self.storm
+    if not s or record.stormKey ~= s.key then return end
+    local alive = 0
+    for _, r in ipairs(s.records) do
+        if r ~= record and r.entity and r.entity:isValid() and not r.dead then alive = alive + 1 end
+    end
+    if alive > 0 then
+        game:notify(string.format("Assault: %d defender%s left.", alive, alive == 1 and "" or "s"), { 1.0, 0.78, 0.3 })
+        return
+    end
+    self.storm = nil
+    self:seize(game, s.key, s.systemId, s.clan, s.label)
+end
+
+--- A hideout becomes the player's.
+---@param game Meridian
+---@param key string
+---@param systemId integer
+---@param clan string
+---@param label string
+function PirateLord:seize(game, key, systemId, clan, label)
+    local c = cfg()
+    self.seized[key] = { systemId = systemId, label = label, clan = clan }
+    local moved = Polities:move(systemId, clan, Polities.PLAYER, c.storm.share)
+    Polities.activeRound[systemId] = Polities.rounds
+    Polities.taken[clan] = (Polities.taken[clan] or 0) + moved
+    Reputation:modify(clan, -c.storm.standing)
+    require("Modules.NPC.Infamy"):add(c.storm.infamy)
+    local dock = dockOf(game, key)
+    if dock then dock.faction = Polities.PLAYER end
+    game:notify(string.format("%s IS YOURS: your den, your fence, and %d%% of the system's share taken from %s.",
+        label:upper(), math.floor(moved * 100 + 0.5), Factions.name(clan)), { 1.0, 0.82, 0.3 })
+end
+
+------------------------------------------------------------------------------
+-- Plunder
+
+--- Where plunder goes: a seized hideout, else the capital's outpost, else
+--- any outpost (nil: nowhere to put it).
+---@return string|nil key, string|nil label
+function PirateLord:denKey()
+    local PF = playerFaction()
+    for key, s in pairs(self.seized) do
+        if s.systemId == PF.capitalSystemId then return key, s.label end
+    end
+    local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
+    local best
+    for _, st in ipairs(PlayerStations:all()) do
+        if not best or st.systemId == PF.capitalSystemId then best = st end
+    end
+    if best then return PlayerStations.keyOf(best.id), best.name end
+    local first = self:dens()[1]
+    return first and first.key or nil, first and first.label or nil
+end
+
+--- What a system the player holds is worth to their raiders a haul: more on
+--- a realm's border.
+---@param systemId integer
+---@return number credits
+function PirateLord:haulValue(systemId)
+    local c = cfg().plunder
+    local borders = 0
+    for _, nb in ipairs(Polities.adjacent[systemId] or {}) do
+        local o = Polities:ownerOf(nb)
+        if o and o.kind == Factions.Security then borders = borders + 1 end
+    end
+    return c.perSystem + c.perBorder * borders
+end
+
+---@param game Meridian
+function PirateLord:haul(game)
+    local key, label = self:denKey()
+    if not key then return end
+    local c = cfg().plunder
+    local total = 0
+    for _, systemId in ipairs(playerFaction():ownedSystems()) do total = total + self:haulValue(systemId) end
+    if total <= 0 then return end
+    local hangar = require("Modules.Economy.Managers.PlayerFactories"):hangar(key)
+    local StolenGoods = require("Modules.Economy.Managers.StolenGoods")
+    local rng = RNG.Create((game.seed or 1) + math.floor((game.simTime or 0)))
+    local left, got = total, 0
+    for _ = 1, 12 do
+        if left <= 0 then break end
+        local def = Items:getByName(c.goods[rng:getInt(1, #c.goods)])
+        local price = def and def.startEquilibriumPrice or 0
+        if def and price > 0 then
+            local units = math.max(1, math.floor(math.min(left, total / 3) / price))
+            hangar:add(def.id, units)
+            StolenGoods.mark(hangar, def.id, units, game.simTime or 0)
+            left = left - units * price
+            got = got + units * price
+        end
+    end
+    self.plunderTotal = self.plunderTotal + got
+    game:notify(string.format("PLUNDER: your raiders brought %s of hot goods to %s. Fence them before they cool.",
+        PlayerWallet.format(math.floor(got)), label or "your den"),
+        { 1.0, 0.7, 0.3 })
+end
+
+------------------------------------------------------------------------------
+-- The price on the player's head
+
+--- The realms' bounty on the player (0 for a lawful one).
+---@return integer
+function PirateLord:bounty()
+    if not require("Modules.NPC.Influence").terrorizes() then return 0 end
+    return math.floor(require("Modules.NPC.Infamy").points * cfg().hunters.perInfamy / 100 + 0.5) * 100
+end
+
+--- How many hunters a squad has, at the player's infamy.
+---@return integer
+function PirateLord:squadSize()
+    local h = cfg().hunters
+    local level = require("Modules.NPC.Infamy"):level()
+    return math.max(1, math.min(h.maxSquad, h.squad + (level - h.fromRank)))
+end
+
+---@param game Meridian
+---@param dt number
+function PirateLord:updateHunters(game, dt)
+    local h = cfg().hunters
+    local level = require("Modules.NPC.Infamy"):level()
+    local PF = playerFaction()
+    local mine = PF:ownsSystem(game.currentSystemId)
+    if self:bounty() <= 0 or level < h.fromRank or mine or game.docked or game.playerDead or not game.npcs
+        or not game.playerShip or not game:isTravelGame() then
+        return
+    end
+    local interval = math.max(h.minInterval, h.interval - h.perRank * (level - h.fromRank))
+    self.hunterTimer = (self.hunterTimer or interval * 0.5) - dt
+    if self.hunterTimer > 0 then return end
+    self.hunterTimer = interval
+    local here = game:shipPosition()
+    local realm = Polities:present(Factions.Security, game.currentSystemId)
+    if not here or not realm then return end
+    local rng = RNG.Create((game.seed or 1) + math.floor((game.simTime or 0) * 3))
+    local angle = rng:getUniform() * math.pi * 2
+    local spot = { x = here.x + math.cos(angle) * h.distance, y = here.y, z = here.z + math.sin(angle) * h.distance }
+    local base = Config.game.npc.roles.security
+    local n = self:squadSize()
+    for _ = 1, n do
+        local hunter = game.npcs:spawn("security", game.npcs:near(spot, 1.0), rng:get64(), {
+            faction = realm.id,
+            maxHealth = (base.maxHealth or 500) * (1 + h.healthPerRank * (level - h.fromRank)),
+        })
+        if hunter then
+            relabel(hunter, realm.short .. " Bounty Hunter")
+            hunter.pilot:clearActions(hunter)
+            hunter.pilot:pushAction(Actions.Attack(game.playerShip))
+        end
+    end
+    game:notify(string.format("BOUNTY HUNTERS: %d of %s's hunters are after the %s on your head.", n, realm.name,
+        PlayerWallet.format(self:bounty())), { 1.0, 0.35, 0.3 })
+end
+
+------------------------------------------------------------------------------
+
+---@param game Meridian
+---@param dt number
+function PirateLord:update(game, dt)
+    -- An assault waits for the player to be out in the hideout's system
+    if self.pendingStorm and not game.docked and not game.jump and not game.playerDead then
+        local dock = dockOf(game, self.pendingStorm)
+        if dock and dock.hideout then
+            self.pendingStorm = nil
+            self:launchStorm(game, dock)
+        elseif not dock and tonumber(self.pendingStorm:match("^(%d+):")) ~= game.currentSystemId then
+            self.pendingStorm = nil
+        end
+    end
+    -- Left the fight: the hideout keeps its own
+    if self.storm and game.currentSystemId ~= self.storm.systemId then
+        self.storm = nil
+        game:notify("You left the assault: the hideout holds.", { 1.0, 0.6, 0.35 })
+    end
+    if playerFaction():isPirate() then
+        self.plunderTimer = self.plunderTimer + dt
+        if self.plunderTimer >= cfg().plunder.every then
+            self.plunderTimer = 0
+            self:haul(game)
+        end
+    end
+    self:updateHunters(game, dt)
+end
+
+---@return table
+function PirateLord:snapshot()
+    local seized = {}
+    for key, s in pairs(self.seized) do
+        seized[#seized + 1] = { key = key, systemId = s.systemId, label = s.label, clan = s.clan }
+    end
+    return { seized = seized, plunderTimer = self.plunderTimer, plunderTotal = self.plunderTotal }
+end
+
+---@param state table|nil
+function PirateLord:restore(state)
+    self:reset()
+    if type(state) ~= "table" then return end
+    for _, s in ipairs(state.seized or {}) do
+        self.seized[s.key] = { systemId = s.systemId, label = s.label, clan = s.clan }
+    end
+    self.plunderTimer = state.plunderTimer or 0
+    self.plunderTotal = state.plunderTotal or 0
+end
+
+return PirateLord

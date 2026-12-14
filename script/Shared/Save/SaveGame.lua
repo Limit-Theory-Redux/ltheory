@@ -275,6 +275,7 @@ function SaveGame.capture(game)
         relief = require("Modules.Economy.Managers.Relief"):snapshot(),
         equity = require("Modules.Economy.Managers.StationEquity"):snapshot(),
         infamy = require("Modules.NPC.Infamy"):snapshot(),
+        pirateLord = require("Modules.NPC.PirateLord"):snapshot(),
     }
 end
 
@@ -380,6 +381,7 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.Economy.Managers.Relief"):restore(state.relief)
     require("Modules.Economy.Managers.StationEquity"):restore(state.equity)
     require("Modules.NPC.Infamy"):restore(state.infamy)
+    require("Modules.NPC.PirateLord"):restore(state.pirateLord)
 end
 
 ------------------------------------------------------------------------------

@@ -88,7 +88,7 @@ local function tabList()
     if npc and dock and not dock.outpost then
         list[#list + 1] = { id = "factions", label = "Factions" }
     end
-    if npc and dock and dock.hideout then
+    if dock and (dock.hideout or require("Modules.NPC.PirateLord"):ownsFence(dock)) then
         list[#list + 1] = { id = "fence", label = "Fence" }
     end
     list[#list + 1] = { id = "nearby", label = "Nearby" }
@@ -113,7 +113,8 @@ local function drawTab(station, W, H)
         StationTabs.crew(station, W, H)
     elseif Station.tab == "contracts" and not owned then
         StationTabs.contracts(station, W, H)
-    elseif Station.tab == "fence" and Meridian.docked and Meridian.docked.hideout then
+    elseif Station.tab == "fence" and Meridian.docked
+        and (Meridian.docked.hideout or require("Modules.NPC.PirateLord"):ownsFence(Meridian.docked)) then
         StationTabs.fence(station, W, H)
     elseif Station.tab == "bounties" and not owned and not (Meridian.docked and Meridian.docked.hideout) then
         StationTabs.bounties(station, W, H)

@@ -42,6 +42,10 @@ end
 function StationTabs.fence(_station, W, H)
     local g = game()
     local cfgH = Config.game.hideouts
+    local PirateLord = require("Modules.NPC.PirateLord")
+    local dock = g.docked
+    local mine = PirateLord:ownsFence(dock)
+    local fenceRate, contrabandSell, contrabandBuy = PirateLord:fenceRates(dock)
     local key = stationKey()
     local hangar = key and PlayerFactories:hangar(key)
     local hold = PlayerCargo:get()
@@ -64,16 +68,18 @@ function StationTabs.fence(_station, W, H)
                 if units > 0 then
                     local base = r.item.startEquilibriumPrice or Config.game.trade.defaultPrice
                     rows[#rows + 1] = { item = r.item, units = units, contraband = contraband,
-                        price = math.max(1, math.floor(base * (contraband and cfgH.contrabandSell or cfgH.fenceRate))) }
+                        price = math.max(1, math.floor(base * (contraband and contrabandSell or fenceRate))) }
                 end
             end
         end
     end
     table.sort(rows, function(a, b) return a.item.id < b.item.id end)
 
+    -- A rival clan's hideout can be stormed and taken
+    local stormH = (dock and dock.hideout and not mine) and 200 or 0
     StationFrame.panel(leftW, H)
-    StationFrame.titleBar("THE FENCE", string.format("stolen goods at %d%%  ·  contraband at %d%%",
-        math.floor(cfgH.fenceRate * 100), math.floor(cfgH.contrabandSell * 100)))
+    StationFrame.titleBar(mine and "YOUR FENCE" or "THE FENCE", string.format("stolen goods at %d%%  ·  contraband at %d%%",
+        math.floor(fenceRate * 100 + 0.5), math.floor(contrabandSell * 100 + 0.5)))
     local nameW = leftW - 40 - 90 - 110 - 130 - 130 - 40
     StationFrame.columns({ { nameW, "GOODS" }, { 90, "UNITS", RIGHT }, { 110, "EACH", RIGHT }, { 130, "TOTAL", RIGHT },
         { 130, "" } })
@@ -121,14 +127,40 @@ function StationTabs.fence(_station, W, H)
         local def = Items:getByName(name)
         if def then fittings[#fittings + 1] = def end
     end
-    local buyH = math.max(220, math.floor(H * 0.5))
+    if stormH > 0 and dock then
+        local ok, why = PirateLord:canStorm(g, dock)
+        local pending = PirateLord.pendingStorm == dock.key
+        StationFrame.panel(rightW, stormH, { pad = 20, padY = 16, spacing = 10 })
+        txt("TAKE THIS HIDEOUT", F.HEAD, 16, C.TEXT)
+        StationFrame.para(rightW - 40, pending
+            and "Your challenge is sent. Undock: the warlord and the guards come out to meet you."
+            or string.format("Call out %s's warlord. Kill them and all %d guards, and this hideout is yours: your den, "
+                .. "your fence, and a third of the system's hold.", require("Modules.NPC.Factions").name(dock.faction),
+                Config.game.pirateLord.storm.guards), 13, C.DIM)
+        Gui:beginHorizontalContainer()
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(px(14))
+        if button(pending and "CHALLENGE SENT" or "STORM HIDEOUT", { kind = "primary", width = 220, height = 40,
+                size = 14, enabled = ok and not pending }) then
+            local done, reason = PirateLord:scheduleStorm(g, dock)
+            if done then
+                notify("The challenge is sent. Undock and fight.", true)
+            else
+                notify("Cannot storm: " .. (reason or "?"), false)
+            end
+        end
+        if not ok and not pending then txt(why or "", F.BODY, 13, C.RED) end
+        Gui:endContainer()
+        StationFrame.endPanel()
+    end
+    local buyH = math.max(220, math.floor((H - stormH) * 0.5))
     StationFrame.panel(rightW, buyH)
     StationFrame.titleBar("FOR SALE", "contraband into your hold  ·  fittings into your storage", nil, 17)
     Gui:beginVerticalContainer()
     Gui:setPadding(px(16), px(10))
     Gui:setSpacing(px(8))
     for _, def in ipairs(goods) do
-        local price = math.max(1, math.floor((def.startEquilibriumPrice or 100) * cfgH.contrabandBuy))
+        local price = math.max(1, math.floor((def.startEquilibriumPrice or 100) * contrabandBuy))
         Gui:beginHorizontalContainer()
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(px(10))
@@ -184,7 +216,7 @@ function StationTabs.fence(_station, W, H)
     end
     table.sort(heatRows, function(a, b) return a.fine > b.fine end)
     local bribe = math.floor(total * cfgH.bribeFactor)
-    StationFrame.panel(rightW, H - buyH - 16, { pad = 20, padY = 16, spacing = 10 })
+    StationFrame.panel(rightW, H - buyH - 16 - (stormH > 0 and stormH + 16 or 0), { pad = 20, padY = 16, spacing = 10 })
     txt("CLEAR YOUR RECORD", F.HEAD, 16, C.TEXT)
     if #heatRows == 0 then
         StationFrame.para(rightW - 40, "The law has nothing on you just now.", 13, C.DIM)
