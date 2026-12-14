@@ -57,9 +57,10 @@ local PRESETS = {
             { id = "docking", name = "Docking", icon = "docking" },
         },
         shows = {
-            ["speed-tape"] = "papaa", ["ship-panel"] = "phhap", ["travel-info"] = "pahhh", ["zone-line"] = "pahhp",
-            ["camera-label"] = "aaaaa", ["aim-reticle"] = "aaaaa", radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa",
-            ["contacts-in-view"] = "phaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
+            ["speed-tape"] = "papah", ["ship-panel"] = "phhap", ["travel-info"] = "pahhh", ["zone-line"] = "pahhp",
+            ["camera-label"] = "aaaaa", ["aim-reticle"] = "aaaaa", radar = "phaap", ["target-panel"] = "phaaa",
+            ["edge-glow"] = "aaaaa", ["contacts-in-view"] = "phaah", ["target-brackets"] = "ahaaa",
+            ["edge-markers"] = "hhaah",
         },
         rules = {
             { when = "docking", mode = "docking" },
