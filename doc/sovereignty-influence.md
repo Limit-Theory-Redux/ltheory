@@ -17,6 +17,46 @@ Pacing target: a focused peaceful player wins a contested border system in
 **2–4 hours**; a realm's core takes much longer. Nothing requires flying to
 a particular place at a particular time.
 
+## As built
+
+The sections below are the design as agreed. Where the build differs, this
+list wins; every number lives in `Config.game.polities`,
+`Config.game.influence`, `Config.game.relief` and `Config.game.equity`.
+
+- **Shares** (`Modules/NPC/Polities.lua`): `influence(sys, id, amount,
+  shelter)` takes a `shelter` instead of a `why`: the sheltered holder's
+  share is left alone. The player's share is sheltered from owner regen,
+  support, noise and guild drift, so it shrinks only by `decay` and raids.
+  The reason goes to `gain(sys, amount, why)`, the player's entry point,
+  which applies `resist`, spills, and keeps the per-system ledger.
+- **Flip:** a rival must lead by `flipMargin = 0.12` for `flipRounds = 3`;
+  `raid = 0.06`. The polity sim (`tools/polity-sim.lua`) gives about one
+  NPC flip an hour with realms holding about two thirds.
+- **Resist:** `1 - 0.18 × (4 - jumps from capital)`, min 0.3; clan systems
+  0.8.
+- **Gains** are 2.5× the table below (contract 0.03, bounty 0.01 a tier,
+  trade 0.005 per 10k, outpost 0.004 a minute, chart 0.0075, intel 0.01,
+  hideout 0.06). At 5 contracts an hour a claim opens in a median 5.4 h, at
+  8 in 3.8 h.
+- **Claim:** the player's share must lead for `claimRounds = 2`; fee
+  `30k + tariffs/h × 1.5 × (1 - lead)`; capitals cannot be claimed.
+- **Tariffs:** tax and broker fee × `1 + 2.0 × taken` (max ×3), where
+  `taken` is the share the player took from that polity, keeping 0.9 of it
+  each round. Embargo below standing −0.15. A market's polity is its
+  system's owner.
+- **Relief** (`Modules/Economy/Managers/Relief.lua`, the *Relief* station
+  tab, diamonds on the galaxy map): shortage, rebuild and blockade. The
+  *station destroyed* crisis waits for station destruction. Shortages are
+  detected from ledgers off-screen only; rebuilds from the live system's
+  Attrition orders (they lapse when you leave). Base gain 0.15 × severity.
+  A convoy finishes an appeal like goods in person but earns 60% credit.
+- **Equity** (`Modules/Economy/Managers/StationEquity.lua`, the *Equity*
+  station tab): worth = (what a station keeps + what it holds) at base
+  prices × 0.08, giving 1.5–8k a share. Dividends 2% of worth an hour.
+  A capital sells at most 49 shares. Investing pays 0.6 × the materials of
+  an expansion as labour and starts it through Demand (live) or the ledger
+  (off-screen). A majority waives fees only while the owner isn't hostile.
+
 ---
 
 ## 1. Influence shares
