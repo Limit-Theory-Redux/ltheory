@@ -5,18 +5,19 @@ capacitor, a sensor array, cargo pods and so on. Each module sits in a slot on i
 "modules"; the code is in `script/Modules/Fitting`, since `script/Modules` is the ECS's own folder
 ([Modules](modules.md)).
 
-Every ship and station is given its slots when it is built. No system fits modules into them or reads
-their stats yet: ships still fly and fight on their kind's numbers (`ShipKindDefs`,
-`FlightProfileDefs`).
+Every ship and station is given its slots when it is built, and a ship its default loadout: the
+modules it starts with. No system reads their stats yet: ships still fly and fight on their kind's
+numbers (`ShipKindDefs`, `FlightProfileDefs`).
 
 ## The data
 
-Two TOML files under `res/data/fitting/`, read and checked once by `FittingData`:
+Three TOML files under `res/data/fitting/`, each read and checked once:
 
-- `modules.toml`: the module **types** (the stats each type's modules carry) and the **designs**
-  modules are built from (every number a module starts with).
-- `slots.toml`: the **slot types** (what each takes), the slot type of each weapon mount role, and
-  the rules for a hull's size class, internal slot count and slot sizes.
+- `modules.toml` (`FittingData`): the module **types** (the stats each type's modules carry) and the
+  **designs** modules are built from (every number a module starts with).
+- `slots.toml` (`FittingData`): the **slot types** (what each takes), the slot type of each weapon
+  mount role, and the rules for a hull's size class, internal slot count and slot sizes.
+- `loadouts.toml` (`Loadouts`): the **default loadouts**, below.
 
 A new design is one more entry in `modules.toml`:
 
@@ -84,10 +85,33 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
 Positions are in the hull mesh's space; ids are unique on a hull. The `Slots` component is not saved:
 it is rebuilt with its hull.
 
+## Default loadouts
+
+A ship is built with modules in its slots (`Loadouts.fit`, from `ShipGenerator`), by the loadout its
+config names (`config.loadout`): a ship kind's name (`ShipKindDefs`) for the ships the spawner
+builds, `Player` for the player's ship. Every slot of a type that takes one module type (the
+reactor, maneuvering thruster and engine slots) gets the first design of that type at the slot's
+size, or the largest smaller one; then the loadout's internal modules go, in order, into the first
+free internal slot each fits. Weapon mounts are left to the ship's weapons, and stations get no
+modules.
+
+```toml
+[loadouts.Frigate]
+internal = ["shield-m", "capacitor-m-twin", "dronebay-m", "sensor-m", "computer-m", "armor-m"]
+reactor = "reactor-m"            # optional: a design for a slot type, in place of its default
+```
+
+`Loadouts.get()` stops the game when a loadout names an unknown design, a design for a slot type that
+doesn't take it, or an internal module no internal slot takes. A module that finds no free slot on a
+smaller hull is left out. Like the slots, the modules are rebuilt with the hull when a game is
+loaded.
+
 ## Seeing it
 
-- `Fitting/FittingTest` checks the data, broken data, the rules, and the slots of every style's ship
-  kinds, a drone, a station and a legacy hull.
+- `Fitting/FittingTest` checks the data, broken data, the rules, the loadouts, and the slots and
+  modules of every style's ship kinds, a drone, a station and a legacy hull.
+- `Player/PlayerLoadoutTest` checks the player's ship and a spawned ship carry their loadouts in a
+  running game.
 - `LTHEORY_GALLERY_SLOTS=1 Testbeds/ShipGenerators` marks each hull's slots and gives each row's
   size class, length and slot counts: mounts as squares, engines as triangles (hollow without a
   nozzle), internal slots as diamonds (the reactor's red, the thrusters' green). With

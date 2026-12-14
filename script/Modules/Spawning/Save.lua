@@ -127,7 +127,7 @@ SaveArchetypes.define("spawner.ship", {
         local config = {
             hull = hull, position = SavedBody.position(recipe.body), scale = Config.game.shipHulls.scale[hull],
             isKinematic = false, flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
-            sizeClass = kind.sizeClass, generation = generation,
+            sizeClass = kind.sizeClass, generation = generation, loadout = kind.name,
         }
         local handle, battery = s:constructHull(kind, config, recipe.seed, recipe.name, FactionManager.INDEPENDENT_TEAM)
         local ship = handle.root

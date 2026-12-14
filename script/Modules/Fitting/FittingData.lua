@@ -83,6 +83,11 @@ local function isList(value)
     return n == #value
 end
 
+---Is `value` a list (a table with only the keys 1 to n), as TOML arrays read?
+---@param value any
+---@return boolean
+FittingData.isList = isList
+
 local function isText(value) return type(value) == "string" and #value > 0 end
 
 local function isCount(value) return type(value) == "number" and value >= 0 and value == math.floor(value) end

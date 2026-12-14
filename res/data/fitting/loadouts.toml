@@ -1,0 +1,33 @@
+# The modules a ship is built with: its default loadout, by ship kind (`ShipKindDefs`, by name) or
+# `Player` for the player's ship. Every figure here is a starting value, to tune.
+#
+# A slot whose type takes one module type (a reactor, maneuvering or engine slot) gets the design of
+# that type at its size, or the largest smaller one, unless the loadout names one by slot type
+# (`reactor = "reactor-m"`). `internal` lists the modules for the internal slots, each fitted into
+# the first free one it fits. A ship built without a loadout gets only those single-type defaults.
+#
+# Format and rules: doc/script/fitting.md
+
+[loadouts.Player]
+internal = ["capacitor-sm-twin", "sensor-sm"]
+
+[loadouts.Fighter]
+internal = ["capacitor-sm-twin", "sensor-sm"]
+
+[loadouts.Bomber]
+internal = ["shield-sm", "capacitor-sm-plasma"]
+
+[loadouts.Hauler]
+internal = ["cargo-sm", "cargo-sm"]
+
+[loadouts.Miner]
+internal = ["cargo-sm", "sensor-sm"]
+
+[loadouts.Frigate]
+internal = ["shield-m", "capacitor-m-twin", "dronebay-m", "sensor-m", "computer-m", "armor-m"]
+
+[loadouts.Battleship]
+internal = [
+    "shield-l", "capacitor-m-twin", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
+    "heatsink-m", "cargo-m", "comms-m",
+]

@@ -1299,7 +1299,7 @@ function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, ge
         hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
         -- Mass, drag and thrust: Solo is the only flight profile so far
         flightProfile = Enums.FlightProfile.Solo,
-        generation = generation,
+        generation = generation, loadout = "Player", -- its modules (`Loadouts`)
     }
     self.playerShipHandle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
     self.playerShip = self.playerShipHandle.root
