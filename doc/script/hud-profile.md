@@ -115,11 +115,12 @@ all on the quick switcher; the first mode is in use.
 - **Off:** one mode, Off: every element hidden.
 - **Full:** one mode, Full: every element, always.
 - **Limited** (the default): five modes. Little shows while roaming (most
-  elements pop up with their news), everything for a fight:
+  elements pop up with their news), everything for a fight. Docking hides the
+  speed tape: the docking flies the ship, so there is no speed to manage.
 
 | Element | Roaming | Travel | Scanning | Combat | Docking |
 |---|---|---|---|---|---|
-| Speed tape | popup | always | popup | always | always |
+| Speed tape | popup | always | popup | always | hidden |
 | Your ship | popup | hidden | hidden | always | popup |
 | Travel drive and autopilot | popup | always | hidden | hidden | hidden |
 | Zone | popup | always | hidden | hidden | popup |

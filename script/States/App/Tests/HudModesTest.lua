@@ -34,7 +34,7 @@ local LIMITED_MODES = { "roaming", "travel", "scanning", "combat", "docking" }
 local LIMITED_NAMES = { "Roaming", "Travel", "Scanning", "Combat", "Docking" }
 -- What Limited shows, per element: a letter per mode in LIMITED_MODES' order
 local LIMITED = {
-    ["speed-tape"] = "papaa", ["ship-panel"] = "phhap", ["travel-info"] = "pahhh", ["zone-line"] = "pahhp",
+    ["speed-tape"] = "papah", ["ship-panel"] = "phhap", ["travel-info"] = "pahhh", ["zone-line"] = "pahhp",
     ["camera-label"] = "aaaaa", radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa",
     ["contacts-in-view"] = "phaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
 }
