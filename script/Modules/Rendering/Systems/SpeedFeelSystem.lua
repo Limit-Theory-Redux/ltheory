@@ -229,8 +229,8 @@ local function activeOverlay(multiplier)
     return OVERLAY_ENGAGED + (1 - OVERLAY_ENGAGED) * math.min(1, multiplier / OVERLAY_FULL_MULTIPLIER)
 end
 
--- The travel overlay's strength by the drive's state, with the strength its
--- material was written with (Shared/Definitions/MaterialDefs.lua, TravelDrive)
+-- The travel overlay's strength by the drive's state: the charge while it charges, growing
+-- with the multiplier while it is active, falling with it while it decelerates
 ---@param d table what drives the cues (`self.drive`)
 local function driveOverlay(d)
     if d.state == "charging" then

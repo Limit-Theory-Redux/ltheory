@@ -23,7 +23,6 @@ opaque	wvp	material/shiphull	0	0	T	T	-	-	-
 opaque	wvp	material/moon	0	0	T	T	-	-	-
 opaque	wvp	material/metal	0	0	T	T	-	-	-
 opaque	wvp	material/planet	0	0	T	T	-	-	-
-additive	traveldrive	material/traveldrive	1	0	T	F	-	-	-
 alpha	wvp	material/planetring	2	0	T	F	-	-	-
 alpha	wvp	material/atmosphere	2	0	T	F	-	-	-
 alpha	fullscreen_ray	light/godray_march	-	-	-	-	-	-	1

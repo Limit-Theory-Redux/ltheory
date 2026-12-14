@@ -224,29 +224,3 @@ MaterialType {
         user[0].x = Engine:getTime()
     end,
 }
-
----@class Materials
----@field TravelDrive MaterialType
-MaterialType {
-    name     = "TravelDrive",
-    shader   = { "traveldrive", "material/traveldrive" },
-    state    = { blend = BlendMode.Additive },
-    defaults = { effectScale = 1.5 }, -- inflation distance along normals
-    -- drawUser[0].x: time, .y: intensity, .z: driveSpeed
-    perDraw  = function(_, user)
-        local TDS = require("Modules.Constructs.Systems.TravelDriveSystem")
-        user[0].x = Engine:getTime()
-
-        local intensity = 0
-        local state = TDS:getState()
-        if state == "charging" then
-            intensity = TDS:getChargeProgress()
-        elseif state == "active" then
-            intensity = 0.7 + 0.3 * math.min(1, TDS:getMultiplier() / 50)
-        elseif state == "decelerating" then
-            intensity = math.max(0, (TDS:getMultiplier() - 1) / 50)
-        end
-        user[0].y = intensity
-        user[0].z = TDS:getMultiplier()
-    end,
-}
