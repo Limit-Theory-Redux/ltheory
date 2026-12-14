@@ -114,7 +114,8 @@ local function setup(game)
     data.collisionCount = 0
 
     -- Orbiting the ship from far enough out to see the scene around it
-    game:setOrbitFocus(game.playerShip, { distance = 60 * u, minDistance = 2 * u, maxDistance = 30000 * u, zoomRatio = 0.15 })
+    game:setOrbitFocus(game.playerShip,
+        { distance = 60 * u, minDistance = 2 * u, maxDistance = 30000 * u, zoomRatio = 0.15 })
 end
 
 ---Move, turn, scale and attach/detach the selected asteroid.
@@ -135,7 +136,9 @@ local function controlAsteroid(game, c)
         attached = not attached
     end
 
-    if Input:isPressed(Button.KeyboardNumpadSubtract) and rb:getScale() > 1.5 * u then rb:setScale(rb:getScale() - u) end
+    if Input:isPressed(Button.KeyboardNumpadSubtract) and rb:getScale() > 1.5 * u then
+        rb:setScale(rb:getScale() - u)
+    end
     if Input:isPressed(Button.KeyboardNumpadAdd) then rb:setScale(rb:getScale() + u) end
 
     -- 8 2 4 6 9 3: ahead, back, left, right, up, down; with 5 held they turn
