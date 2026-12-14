@@ -11,6 +11,23 @@ local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager
 ---@class AsteroidFieldGenerator
 local AsteroidFieldGenerator = {}
 
+--- A belt's type (the ruleset's `type` aspect, Rocky without one) and its composition (the
+--- `composition` rule's list of { id, weight } for the type). Drawn after the belt's other aspects,
+--- so that they leave those draws as they were; the type's conditions see the belt's own orbit.
+---@return string type, table|nil composition
+local function beltComposition(rng, cfg, context, orbitAU)
+    local planetOrbit = context:get("orbitRadius")
+    context:set("orbitRadius", orbitAU)
+    local beltType = RuleEvaluator.evaluateOr(rng, cfg.asteroidBelts.aspects.type, context,
+        "asteroidBelts.aspects.type", Enums.Gen.AsteroidBeltTypes.Rocky)
+    context:set("orbitRadius", planetOrbit)
+    context:set("asteroidBeltType", beltType)
+    local composition = RuleEvaluator.evaluate(rng, cfg.asteroidBelts.aspects.composition, context,
+        "asteroidBelts.aspects.composition")
+    context:set("beltComposition", composition)
+    return beltType, composition
+end
+
 --- An asteroid belt, orbiting the star system.
 ---@param scaleConfig UniverseScaleConfig
 ---@param rng RNG
@@ -43,10 +60,6 @@ function AsteroidFieldGenerator.belt(scaleConfig, rng, cfg, context)
     local density = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.density, context, "asteroidBelts.aspects.density") or 0.5
     context:set("beltDensity", density)
 
-    local composition = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.composition, context, "asteroidBelts.aspects.composition") or
-        { type = Enums.Gen.AsteroidRingTypes.Rocky }
-    context:set("beltComposition", composition)
-
     local widthAU = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.width, context, "asteroidBelts.aspects.width") or 1.0
     context:set("beltWidth", widthAU)
 
@@ -57,13 +70,14 @@ function AsteroidFieldGenerator.belt(scaleConfig, rng, cfg, context)
     belt:add(SpatialComponents.Orbit(beltOffset))
     Log.Info("Asteroid belt: orbitAU=%.2f, offset=%.0f, pos=(%.0f, %.0f, %.0f)",
         beltOrbitRadius, beltOffset, beltPos.x, beltPos.y, beltPos.z)
-    belt:add(CoreComponents.Type(composition.type))
-    belt:add(CelestialComponents.Composition(composition))
     -- What its rocks are made of (Config.gen.asteroidProfiles, by name or the table), when the ruleset picks one
     local beltProfile = cfg.asteroidBelts.aspects.profile
         and RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.profile, context, "asteroidBelts.aspects.profile")
     if rawtype(beltProfile) == "string" then beltProfile = Config.gen.asteroidProfiles[beltProfile] end
     if rawtype(beltProfile) == "table" then belt:add(CelestialComponents.AsteroidProfile(beltProfile)) end
+    local beltType, composition = beltComposition(bRNG, cfg, context, beltOrbitRadius)
+    belt:add(CoreComponents.Type(beltType))
+    belt:add(CelestialComponents.Composition(composition))
     belt:add(CelestialComponents.Density(density))
     local beltWidthGame = math.min(scaleConfig:auToGameUnits(widthAU, "starSystem"), beltOffset * 0.2)
     belt:add(SpatialComponents.Width(beltWidthGame))
@@ -72,13 +86,14 @@ function AsteroidFieldGenerator.belt(scaleConfig, rng, cfg, context)
     return belt
 end
 
---- An asteroid ring, around the planet at the context's `parentPosition`.
+--- An asteroid ring of `ringType`, around the planet at the context's `parentPosition`.
 ---@param scaleConfig UniverseScaleConfig
 ---@param rng RNG
 ---@param cfg Ruleset
 ---@param context GenerationContext
+---@param ringType GenAsteroidRingTypes
 ---@return Entity|nil
-function AsteroidFieldGenerator.ring(scaleConfig, rng, cfg, context)
+function AsteroidFieldGenerator.ring(scaleConfig, rng, cfg, context, ringType)
     local rSeed = rng:get64()
     local ring = CelestialEntities.AsteroidRing(rSeed)
     if not ring then
@@ -98,8 +113,10 @@ function AsteroidFieldGenerator.ring(scaleConfig, rng, cfg, context)
     local density = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.density, context, "asteroidRings.aspects.density") or 0.5
     context:set("ringDensity", density)
 
-    local composition = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.composition, context, "asteroidRings.aspects.composition") or
-        { type = Enums.Gen.AsteroidRingTypes.Rocky }
+    -- The `composition` rule's list of { id, weight } for its type
+    context:set("asteroidRingType", ringType)
+    local composition = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.composition, context,
+        "asteroidRings.aspects.composition")
     context:set("ringComposition", composition)
 
     local widthAU = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.width, context, "asteroidRings.aspects.width") or 0.1
@@ -116,7 +133,7 @@ function AsteroidFieldGenerator.ring(scaleConfig, rng, cfg, context)
     local ringRadius = planetScale * (2.0 + rRNG:getUniform() * 3.0)  -- 2-5x planet radius
     -- Ring entity sits at planet center (no Orbit component — ring radius stored on AsteroidBeltComponent)
     ring:get(PhysicsComponents.Transform):setPos(parentPos)
-    ring:add(CoreComponents.Type(composition.type))
+    ring:add(CoreComponents.Type(ringType))
     ring:add(CelestialComponents.Composition(composition))
     local ringProfile = cfg.asteroidRings.aspects.profile
         and RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.profile, context, "asteroidRings.aspects.profile")

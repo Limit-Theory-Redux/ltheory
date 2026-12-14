@@ -387,12 +387,12 @@ function RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
         if min > max then min, max = max, min end
         return rng:getInt(min, max)
     elseif rule.type == Enums.Gen.Rule.ByType then
-        -- ByType should use the input value itself to determine which type to pick
-        -- If 'value' exists in the rule, use it; otherwise look in context using the parent key
+        -- The entry of `types` for a type: the rule's `value`, else the context's value at `parentKey`.
+        -- Without a type it gives nil, so the caller's default applies.
         local typeValue = rule.value or context:get(rule.parentKey)
         if not typeValue then
             Log.Warn("ByType rule: no type value found in context for parentKey '%s'", tostring(rule.parentKey))
-            return {}
+            return nil
         end
 
         local values = rule.types[typeValue] or {}

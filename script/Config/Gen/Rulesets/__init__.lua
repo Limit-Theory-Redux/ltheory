@@ -32,6 +32,8 @@ return {
 ---@field fn? fun(rng: RNG, rule: Rule, context: GenerationContext): any
 ---@field condition? Condition
 ---@field default? any
+---@field types? table<string, any> ByType: the value for each type
+---@field parentKey? string ByType: the context key that holds the type, when `value` gives none
 
 ---@class Condition
 ---@field type GenCondition

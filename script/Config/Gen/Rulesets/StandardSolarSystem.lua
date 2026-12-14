@@ -468,6 +468,7 @@ local Ruleset = {
             },
             composition = {
                 type = Enums.Gen.Rule.ByType,
+                parentKey = "asteroidRingType",
                 types = {
                     [Enums.Gen.AsteroidRingTypes.Rocky] = {
                         { id = Items.RawMaterials.SilicateOre.id,  weight = 0.5 },
@@ -615,6 +616,7 @@ local Ruleset = {
             },
             composition = {
                 type = Enums.Gen.Rule.ByType,
+                parentKey = "asteroidBeltType",
                 types = {
                     [Enums.Gen.AsteroidRingTypes.Rocky] = {
                         { id = Items.RawMaterials.SilicateOre.id, weight = 0.5 },

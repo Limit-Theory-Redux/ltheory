@@ -601,7 +601,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
         -- Set parent position to planet for ring placement
         local savedParentPos = context:get("parentPosition")
         context:set("parentPosition", planetAbsPos)
-        local ring = AsteroidFieldGenerator.ring(self.scaleConfig, pRNG, cfg, context)
+        local ring = AsteroidFieldGenerator.ring(self.scaleConfig, pRNG, cfg, context, asteroidRingType)
         context:set("parentPosition", savedParentPos) -- restore
         if ring then
             Registry:attachEntity(planet, ring)
