@@ -6,6 +6,8 @@ local px, txt = StationFrame.px, StationFrame.txt
 
 local function careerTab(_station, W, H)
     local tracks = ProfessionTracks:all()
+    -- The player's two names after the professions: renown and infamy
+    for _, row in ipairs(require("Modules.NPC.Ladder").careerRows()) do tracks[#tracks + 1] = row end
     StationFrame.panel(W, H)
     StationFrame.titleBar("CAREER", "Bonuses from mining, salvaging, industry, combat and exploration")
 
@@ -28,7 +30,9 @@ local function careerTab(_station, W, H)
         txt(string.format("%s  —  %s (Rank %d/%d)", t.name:upper(), t.title, t.rank, t.maxRank), F.HEAD, 16, col)
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        local xpText = t.nextXp and string.format("%d / %d XP", t.xp, t.nextXp) or string.format("%d XP (MAX)", t.xp)
+        local unit = t.unit or "XP"
+        local xpText = t.nextXp and string.format("%d / %d %s", t.xp, t.nextXp, unit)
+            or string.format("%d %s (MAX)", t.xp, unit)
         txt(xpText, F.MONO, 14, C.DIM)
         Gui:endContainer()
         Gui:endContainer()

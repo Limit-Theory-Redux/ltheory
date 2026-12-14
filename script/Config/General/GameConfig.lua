@@ -726,25 +726,48 @@ Config.game = {
         pirateStanding = 0.003,
     },
 
+    -- A name made: the pirates' Infamy and the hunters' Renown
+    -- (Modules/NPC/Ladder.lua) climb the same six ranks at the same marks
+    -- (`at` points), each with names of its own. From rank `huntedFrom` on
+    -- either, the other side hunts the player (the realms' bounty hunters,
+    -- the clans' revenge), at a price on their head of `perPoint` credits a
+    -- point. Rank 4 is each side's big step: the Black Flag, or a realm's
+    -- deputy.
+    fame = {
+        at = { 0, 100, 300, 700, 1500, 3000 },
+        huntedFrom = 3,
+    },
+
     -- Infamy (Modules/NPC/Infamy.lua): `perHeat` for each heat a crime
     -- raises, `per1kFenced` for each 1000 cr sold to a fence, `job` for a
     -- smuggling run or a hideout's contract. Its ranks: `blackFlag` is the
     -- one that may found a pirate faction, `terrorFrom` the one from which
     -- the player's piracy moves systems their way before founding.
     infamy = {
+        names = { "Drifter", "Cutthroat", "Raider", "Captain", "Scourge", "Dread Admiral" },
         perHeat = 1.0,
         per1kFenced = 4,
         job = 25,
-        ranks = {
-            { at = 0, name = "Nobody" },
-            { at = 100, name = "Cutthroat" },
-            { at = 300, name = "Raider" },
-            { at = 700, name = "Captain" },
-            { at = 1500, name = "Warlord" },
-            { at = 3000, name = "Pirate King" },
-        },
+        perPoint = 20,
         blackFlag = 4,
         terrorFrom = 3,
+    },
+
+    -- Renown (Modules/NPC/Renown.lua), the bounty hunter's mirror of
+    -- infamy: `perTier` for each tier of the vouchers cashed, `perKill` for
+    -- each hostile pirate's bounty, `job` for a realm's contract. Bounties
+    -- pay `payoutPerRank` more a rank past the first; from `deputyFrom` a
+    -- realm vouches for the player: the lawful charter costs
+    -- `deputyDiscount` less. It stands still under the Black Flag.
+    renown = {
+        names = { "Freelancer", "Tracker", "Bloodhound", "Headhunter", "Manhunter", "Reaper" },
+        perTier = 15,
+        perKill = 3,
+        job = 25,
+        perPoint = 20,
+        payoutPerRank = 0.08,
+        deputyFrom = 4,
+        deputyDiscount = 0.5,
     },
 
     -- The pirate's ways past the Black Flag (Modules/NPC/PirateLord.lua).
@@ -757,10 +780,9 @@ Config.game = {
     -- for contraband, and sells contraband at `contrabandBuy`. Every
     -- `plunder.every` seconds a Black Flag's raiders bring `perSystem`
     -- credits of hot `goods` home from each system it holds, `perBorder`
-    -- more for each neighbouring realm system. The realms price the head
-    -- of a terror (Influence.terrorizes) at `perInfamy` credits an infamy
-    -- point; from rank `fromRank` (Config.game.infamy.ranks) their bounty
-    -- hunters come every `interval` seconds (`perRank` sooner each rank
+    -- more for each neighbouring realm system. Once a terror
+    -- (Influence.terrorizes) from infamy rank `Config.game.fame.huntedFrom`
+    -- the realms' bounty hunters come every `interval` seconds (`perRank` sooner each rank
     -- past it, at least `minInterval`), `squad` strong plus one a rank up to
     -- `maxSquad`, `distance` out, sturdier by `healthPerRank` a rank, but
     -- never in a system the player holds.
@@ -770,7 +792,7 @@ Config.game = {
         fence   = { rate = 0.85, contrabandSell = 1.0, contrabandBuy = 0.8 },
         plunder = { every = 600, perSystem = 1500, perBorder = 1000,
                     goods = { "Steel", "Copper", "Aluminium", "Energy Cell", "Polymer Composite", "Micronite" } },
-        hunters = { perInfamy = 20, fromRank = 3, interval = 900, perRank = 150, minInterval = 360,
+        hunters = { interval = 900, perRank = 150, minInterval = 360,
                     squad = 2, maxSquad = 5, distance = 3.0, healthPerRank = 0.15 },
     },
 
@@ -1341,8 +1363,8 @@ Config.game = {
     -- A badly hurt target may run for a gate (`flee`: below this share of
     -- its hull); one that gets away, or kills the player, comes back a tier
     -- up as a nemesis (posted again, or hunting the player). Once the
-    -- player's notoriety (the tiers of the targets they killed, added up)
-    -- reaches `revenge.notoriety`, pirates come for them in systems of
+    -- player's renown (Config.game.renown) reaches rank
+    -- `Config.game.fame.huntedFrom`, pirates come for them in systems of
     -- hostility `revenge.minHostility` or more, every `revenge.interval`
     -- seconds or so, led by a nemesis if there is one.
     -- Bounties & station contracts (res/data/missions.toml)
@@ -1366,7 +1388,7 @@ Config.game = {
         ranks = { 12, 36, 75, 130 },
         titles = {
             security = { "Recognised", "Trusted", "Honoured", "Sworn" },
-            pirate   = { "Known", "Blooded", "Made", "Captain" },
+            pirate   = { "Known", "Blooded", "Made", "Bloodsworn" },
         },
         merit = {
             contract = { courier = 5, procure = 5, mining = 5, salvage = 6, escort = 8,

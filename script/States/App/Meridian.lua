@@ -707,10 +707,10 @@ function Meridian:onCombatKill(event)
     local economy = Config.game.economy
     if Factions.isHostile(Factions.here(economy.bountyIssuer), record.faction) then
         local bounty = economy.bounties[record.role] or economy.defaultBounty
-        local prof = require("Modules.Progression.ProfessionTracks")
-        bounty = math.floor(bounty * prof:multiplier("hunter") + 0.5)
+        local Renown = require("Modules.NPC.Renown")
+        bounty = math.floor(bounty * Renown:payout() + 0.5)
         PlayerWallet:add(bounty, "Bounty: " .. record.label)
-        prof:addXp("hunter", 20, self)
+        Renown:kill()
         self:notify(string.format("Bounty +%s: %s destroyed", PlayerWallet.format(bounty), record.label),
             { 1.0, 0.85, 0.35 })
     else

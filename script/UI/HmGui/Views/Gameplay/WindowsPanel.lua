@@ -464,7 +464,12 @@ end
 
 local function career(_game)
     labels("Professions", "Novice → Legend")
-    for _, tr in ipairs(ProfessionTracks:all()) do
+    -- Then the player's two names: the hunter's renown, the pirate's infamy
+    local rows = ProfessionTracks:all()
+    local firstName = #rows + 1
+    for _, name in ipairs(require("Modules.NPC.Ladder").careerRows()) do rows[#rows + 1] = name end
+    for n, tr in ipairs(rows) do
+        if n == firstName then labels("Your name", "Renown · Infamy") end
         local col = Color(tr.color[1] or 0.7, tr.color[2] or 0.85, tr.color[3] or 1.0, 1.0)
         card(INNER, C.hair, function()
             Gui:setSpacing(6)
@@ -485,8 +490,9 @@ local function career(_game)
             Gui:endContainer()
             Gui:endContainer()
 
-            local xpText = tr.nextXp and string.format("%d / %d XP", tr.xp, tr.nextXp)
-                or string.format("%d XP · max", tr.xp)
+            local unit = tr.unit or "XP"
+            local xpText = tr.nextXp and string.format("%d / %d %s", tr.xp, tr.nextXp, unit)
+                or string.format("%d %s · max", tr.xp, unit)
             Gui:beginStackContainer()
             Gui:setFixedWidth(INNER - 24)
             Gui:beginHorizontalContainer()

@@ -113,7 +113,7 @@ function PirateLord:canStorm(game, dock)
     if not (game.revealedHideouts and game.revealedHideouts[dock.key]) then return false, "it has not been found out" end
     if not require("Modules.NPC.Influence").terrorizes() then
         return false, string.format("the hideouts would not follow a nobody (be a %s)",
-            Config.game.infamy.ranks[Config.game.infamy.terrorFrom].name)
+            require("Modules.NPC.Infamy"):rankAt(Config.game.infamy.terrorFrom).name)
     end
     if self.storm or self.pendingStorm then return false, "one assault at a time" end
     return true, nil
@@ -300,29 +300,29 @@ end
 ---@return integer
 function PirateLord:bounty()
     if not require("Modules.NPC.Influence").terrorizes() then return 0 end
-    return math.floor(require("Modules.NPC.Infamy").points * cfg().hunters.perInfamy / 100 + 0.5) * 100
+    return require("Modules.NPC.Infamy"):price()
 end
 
 --- How many hunters a squad has, at the player's infamy.
 ---@return integer
 function PirateLord:squadSize()
     local h = cfg().hunters
-    local level = require("Modules.NPC.Infamy"):level()
-    return math.max(1, math.min(h.maxSquad, h.squad + (level - h.fromRank)))
+    local past = require("Modules.NPC.Infamy"):level() - Config.game.fame.huntedFrom
+    return math.max(1, math.min(h.maxSquad, h.squad + past))
 end
 
 ---@param game Meridian
 ---@param dt number
 function PirateLord:updateHunters(game, dt)
     local h = cfg().hunters
-    local level = require("Modules.NPC.Infamy"):level()
-    local PF = playerFaction()
-    local mine = PF:ownsSystem(game.currentSystemId)
-    if self:bounty() <= 0 or level < h.fromRank or mine or game.docked or game.playerDead or not game.npcs
+    -- Ranks past the one the realms start hunting at
+    local past = require("Modules.NPC.Infamy"):level() - Config.game.fame.huntedFrom
+    local mine = playerFaction():ownsSystem(game.currentSystemId)
+    if self:bounty() <= 0 or past < 0 or mine or game.docked or game.playerDead or not game.npcs
         or not game.playerShip or not game:isTravelGame() then
         return
     end
-    local interval = math.max(h.minInterval, h.interval - h.perRank * (level - h.fromRank))
+    local interval = math.max(h.minInterval, h.interval - h.perRank * past)
     self.hunterTimer = (self.hunterTimer or interval * 0.5) - dt
     if self.hunterTimer > 0 then return end
     self.hunterTimer = interval
@@ -337,7 +337,7 @@ function PirateLord:updateHunters(game, dt)
     for _ = 1, n do
         local hunter = game.npcs:spawn("security", game.npcs:near(spot, 1.0), rng:get64(), {
             faction = realm.id,
-            maxHealth = (base.maxHealth or 500) * (1 + h.healthPerRank * (level - h.fromRank)),
+            maxHealth = (base.maxHealth or 500) * (1 + h.healthPerRank * past),
         })
         if hunter then
             relabel(hunter, realm.short .. " Bounty Hunter")

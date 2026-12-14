@@ -1,85 +1,39 @@
---- The player's name among the pirates (Config.game.infamy): earned by
---- crimes (every heat a crime raises, Wanted:crime), by fencing stolen
---- goods, by smuggling and by jobs done for the hideouts. It never fades:
---- it is a career. Its ranks open the Black Flag (PlayerFaction:found with
---- the pirate path) and, once flown, the pirate ways of taking a system
---- (Influence.terror, Influence.plunder).
----@class Infamy
-local Infamy = {
-    points = 0,
-    ---@type fun(rank: {at: number, name: string})|nil told when a rank is reached
-    onRank = nil,
-}
+local Ladder = require("Modules.NPC.Ladder")
 
----@return table
-local function cfg()
-    return Config.game.infamy
-end
-
-function Infamy:reset()
-    self.points = 0
-end
-
---- The rank for an amount of infamy, and the next one (nil at the top).
----@param points number|nil default: the player's
----@return {at: number, name: string}, {at: number, name: string}|nil
-function Infamy:rank(points)
-    points = points or self.points
-    local ranks = cfg().ranks
-    local current, nextRank = ranks[1], nil
-    for i, r in ipairs(ranks) do
-        if points >= r.at then
-            current, nextRank = r, ranks[i + 1]
-        end
-    end
-    return current, nextRank
-end
-
---- The index of the player's rank (1 = the lowest).
----@return integer
-function Infamy:level()
-    local n = 1
-    for i, r in ipairs(cfg().ranks) do
-        if self.points >= r.at then n = i end
-    end
-    return n
-end
-
---- Earn infamy.
----@param amount number
-function Infamy:add(amount)
-    if amount <= 0 then return end
-    local before = self:level()
-    self.points = self.points + amount
-    if self:level() > before and self.onRank then self.onRank((self:rank())) end
-end
+--- The player's name among the pirates (Config.game.infamy, a Ladder):
+--- earned by crimes (every heat a crime raises, Wanted:crime), by fencing
+--- stolen goods, by smuggling and by jobs done for the hideouts. It never
+--- fades: it is a career. Its ranks make the player a terror
+--- (`terrorFrom`: Influence.terrorizes, and the realms' bounty hunters),
+--- open the Black Flag (`blackFlag`: PlayerFaction:found with the pirate
+--- path) and, once flown, the pirate ways of taking a system.
+---@class Infamy: Ladder
+local Infamy = setmetatable({ points = 0, key = "infamy", config = function() return Config.game.infamy end }, Ladder)
 
 --- A crime of `heat` heat (Wanted:crime).
 ---@param heat number
 function Infamy:crime(heat)
-    self:add(heat * cfg().perHeat)
+    self:add(heat * self:cfg().perHeat)
 end
 
 --- Goods sold to a fence for `credits`.
 ---@param credits number
 function Infamy:fenced(credits)
-    self:add(credits / 1000 * cfg().per1kFenced)
+    self:add(credits / 1000 * self:cfg().per1kFenced)
 end
 
 --- A job done for the pirates (a smuggling run, a hideout's contract).
 function Infamy:job()
-    self:add(cfg().job)
+    self:add(self:cfg().job)
 end
 
----@return table
-function Infamy:snapshot()
-    return { points = self.points }
-end
-
----@param state table|nil
-function Infamy:restore(state)
-    self:reset()
-    if type(state) == "table" then self.points = tonumber(state.points) or 0 end
+---@return string
+function Infamy:perkText()
+    local c, level = self:cfg(), self:level()
+    if level < c.terrorFrom then return "the hideouts barely know you" end
+    local text = "a terror: your piracy sways systems · the realms hunt you"
+    if level >= c.blackFlag then text = text .. " · the Black Flag can be raised" end
+    return text
 end
 
 return Infamy

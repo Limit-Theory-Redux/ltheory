@@ -246,8 +246,13 @@ function Meridian:completeDockPlayer(dock)
                 { 1.0, 0.75, 0.35 })
         end
     end
-    -- Bounty vouchers are cashed at any station that is not a pirate's
-    if not Factions.isPirate(dock.faction) then
+    -- Bounty vouchers are cashed at any station that is not a pirate's,
+    -- and never for a captain flying the Black Flag
+    if require("Modules.NPC.PlayerFaction"):isPirate() then
+        if #BountyBoard.vouchers > 0 then
+            self:notify("No realm pays a pirate's bounty vouchers.", { 1.0, 0.5, 0.35 })
+        end
+    elseif not Factions.isPirate(dock.faction) then
         local paid = BountyBoard:cash()
         if paid then
             self:notify(string.format("%d bounty voucher(s) cashed: +%s, +%d commendations, security standing +%.2f",

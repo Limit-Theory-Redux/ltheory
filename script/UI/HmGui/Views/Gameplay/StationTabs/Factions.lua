@@ -310,10 +310,12 @@ local function renderEmpire(W, H)
         if button("BLACK FLAG", { height = 34, size = 12, pad = 16, kind = pirate and "primary" or nil }) then
             uiState.draftPath = "pirate"
         end
-        local Infamy = require("Modules.NPC.Infamy")
-        local rank, nextRank = Infamy:rank()
-        txt(string.format("Infamy: %s  ·  %d%s", rank.name:upper(), math.floor(Infamy.points),
-            nextRank and string.format(" / %d", nextRank.at) or ""), F.MONO, 13, C.RED)
+        -- The path's own ladder: infamy for the Black Flag, renown for a charter
+        local ladder = require(pirate and "Modules.NPC.Infamy" or "Modules.NPC.Renown")
+        local rank, nextRank = ladder:rank()
+        txt(string.format("%s: %s  ·  %d%s", pirate and "Infamy" or "Renown", rank.name:upper(),
+            math.floor(ladder.points), nextRank and string.format(" / %d", nextRank.at) or ""), F.MONO, 13,
+            pirate and C.RED or C.AMBER)
         Gui:endContainer()
         StationFrame.para(mainW - 48, pirate
             and ("A clan of your own. Systems fall to fear: every ship you shoot down and every cargo you take "
@@ -369,7 +371,7 @@ local function renderEmpire(W, H)
         end
         Gui:endContainer()
 
-        local cost = pirate and PlayerFaction.BLACK_FLAG_COST or PlayerFaction.CHARTER_COST
+        local cost = pirate and PlayerFaction.BLACK_FLAG_COST or PlayerFaction:charterCost()
         if button(string.format("%s  (%s)", pirate and "RAISE THE BLACK FLAG" or "FOUND FACTION",
                 StationFrame.credits(cost)), {
                 width = 340, height = 40, size = 14,

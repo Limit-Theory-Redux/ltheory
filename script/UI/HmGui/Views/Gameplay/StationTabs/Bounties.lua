@@ -16,7 +16,7 @@ local StationTabs = {}
 -- Left: the open bounties (difficulty, target, last seen, reward), then
 -- your contracts beside the requisitions (Mk II fittings for
 -- commendations). Right: the one picked, its bundle and the way to take it.
--- Along the top: your vouchers to cash, commendations and notoriety.
+-- Along the top: your vouchers to cash, commendations and renown.
 
 local function tierColor(index)
     local c = BountyBoard.tierColor(index)
@@ -50,7 +50,12 @@ function StationTabs.bounties(_station, W, H)
         txt(string.format("VOUCHERS %d (%s)", count, StationFrame.credits(owed)), F.MONO, 13,
             count > 0 and C.AMBER or C.DIM)
         txt(string.format("COMMENDATIONS %d", BountyBoard.commendations), F.MONO, 13, C.CYAN)
-        txt(string.format("NOTORIETY %d", BountyBoard.notoriety), F.MONO, 13, C.SUB)
+        -- Renown, and once the clans hunt you, the price they put on your head
+        local Renown = require("Modules.NPC.Renown")
+        local hunted = Renown:level() >= Config.game.fame.huntedFrom
+        txt(string.format("RENOWN %s %d%s", (Renown:rank()).name:upper(), math.floor(Renown.points),
+            hunted and ("  ·  CLAN BOUNTY " .. StationFrame.credits(Renown:price())) or ""), F.MONO, 13,
+            hunted and C.RED or C.SUB)
         if button("REFRESH", { kind = "outline", height = 30, size = 11, pad = 10 }) then
             local n = BountyBoard:redraw(g)
             notify(n > 0 and string.format("%d lapsed bount%s replaced.", n, n == 1 and "y" or "ies")

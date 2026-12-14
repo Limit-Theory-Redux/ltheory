@@ -56,14 +56,8 @@ perk_step   = 0.05
 perk_label  = "-%d%% station manufacturing & market fees"
 description = "Earned by running manufacturing lines, reprocessing ore, and trading goods."
 
-[[tracks]]
-id          = "hunter"
-name        = "Bounty Hunter"
-color       = [1.00, 0.45, 0.35]
-perk_stat   = "bountyBonus"
-perk_step   = 0.08
-perk_label  = "+%d%% bounty payouts"
-description = "Earned by destroying hostile pirates and cashing bounty vouchers."
+# Bounty hunting is not a profession here: it has its own ladder, Renown
+# (Config.game.renown), the mirror of the pirates' Infamy.
 
 [[tracks]]
 id          = "explorer"

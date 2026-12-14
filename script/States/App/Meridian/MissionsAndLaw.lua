@@ -302,14 +302,17 @@ function Meridian:updateEscorts(_dt)
     end
 end
 
---- The pirates come for a notorious player (Config.game.bounties.revenge):
+--- The pirates come for a renowned hunter (Config.game.bounties.revenge,
+--- from renown rank Config.game.fame.huntedFrom):
 --- every few minutes in a dangerous enough system, a hunter -- a nemesis
 --- if there is one -- and its escorts arrive close by and attack. Its kill
 --- earns a voucher like a contract's.
 ---@param dt number
 function Meridian:updateRevenge(dt)
     local cfg = Config.game.bounties.revenge
-    if not cfg or BountyBoard.notoriety < cfg.notoriety then return end
+    local level = require("Modules.NPC.Renown"):level()
+    local from = Config.game.fame.huntedFrom
+    if not cfg or level < from then return end
     if self.docked or self.playerDead or not self.npcs or not self.npcs.places or not self:isTravelGame() then return end
     local _, hostility = self:currentHostility()
     if (hostility or 0) < cfg.minHostility then return end
@@ -329,7 +332,7 @@ function Meridian:updateRevenge(dt)
     local nemesis = BountyBoard:topNemesis()
     local tierCount = #Config.game.bounties.tiers
     local tier = nemesis and nemesis.tier
-        or math.min(tierCount, 2 + math.floor((BountyBoard.notoriety - cfg.notoriety) / 10))
+        or math.min(tierCount, 2 + level - from)
     local callsign = nemesis and nemesis.callsign or BountyBoard:newCallsign()
     local dir = self.bountyRng:getDir3()
     local spot = { x = here.x + dir.x * cfg.distance, y = here.y + dir.y * cfg.distance * 0.3,

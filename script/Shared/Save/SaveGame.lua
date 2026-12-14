@@ -275,6 +275,7 @@ function SaveGame.capture(game)
         relief = require("Modules.Economy.Managers.Relief"):snapshot(),
         equity = require("Modules.Economy.Managers.StationEquity"):snapshot(),
         infamy = require("Modules.NPC.Infamy"):snapshot(),
+        renown = require("Modules.NPC.Renown"):snapshot(),
         pirateLord = require("Modules.NPC.PirateLord"):snapshot(),
     }
 end
@@ -336,7 +337,7 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.NPC.Polities"):restore(state.polities)
     Reputation.standing = copy(state.reputation)
     PlayerWallet.balance = state.wallet.balance
-    -- Vouchers, commendations, notoriety, nemeses
+    -- Vouchers, commendations, nemeses
     require("Modules.Economy.Managers.BountyBoard"):restore(state.bounties)
     -- Merit and faction gear handed over
     require("Modules.NPC.FactionRanks"):restore(state.factionRanks)
@@ -381,6 +382,7 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.Economy.Managers.Relief"):restore(state.relief)
     require("Modules.Economy.Managers.StationEquity"):restore(state.equity)
     require("Modules.NPC.Infamy"):restore(state.infamy)
+    require("Modules.NPC.Renown"):restore(state.renown)
     require("Modules.NPC.PirateLord"):restore(state.pirateLord)
 end
 

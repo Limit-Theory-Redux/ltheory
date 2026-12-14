@@ -8,7 +8,7 @@ is being done in.
 ## Bounty hunter ●●●●○
 
 **There:** a station's bounty board posts named pirates by difficulty --
-Petty, Scoundrel, Rogue, Notorious, Warlord, Kingpin -- tougher, bigger and
+Petty, Scoundrel, Rogue, Notorious, Marauder, Kingpin -- tougher, bigger and
 better escorted up the list (`Config.game.bounties`). A contract builds its
 target where it lurks; the HUD's radial guides point the way. A hurt target
 runs for a gate and can be chased through it; a contract runs on a time limit
@@ -17,7 +17,7 @@ on while the player is elsewhere). The kill gives a voucher -- credits,
 security standing, commendations -- cashed on docking at any station not a
 pirate's, lost with the ship. The wreck drops Mk II fittings; commendations
 buy them at the requisitions. A target that gets away or kills the player
-comes back a tier up (a nemesis); notoriety sends revenge hunters.
+comes back a tier up (a nemesis); renown (from Bloodhound) sends revenge hunters.
 
 Out of earshot a target is only its last sighting, which ages (stations,
 patrols and gunfire report it); in earshot it is a signal to scan down

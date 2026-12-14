@@ -15,7 +15,6 @@ wander            = { interval = 300, chance = 0.35 }
 requisitionPrice  = { module = 4, weaponM = 6, weaponL = 10, weaponXL = 16, tool = 4 }
 
 [bounties.revenge]
-notoriety    = 10
 minHostility = 2
 interval     = { min = 240, max = 480 }
 distance     = 4.5
@@ -81,7 +80,7 @@ weaponShare = 0.5
 flee = 0.30
 
 [[bounties.tiers]]
-name = "Warlord"
+name = "Marauder"
 role = "pirate"
 health = 3.2
 shield = 2.6

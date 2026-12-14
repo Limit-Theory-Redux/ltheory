@@ -17,9 +17,10 @@ the pirates: it only grows (a career, not a standing).
 | Fencing | the hideout fence, per 1000 cr | `per1kFenced` 4 |
 | Pirate jobs | a smuggling run or a hideout's contract (`ContractBoard:finish`) | `job` 25 |
 
-Ranks: Nobody, Cutthroat (100), Raider (300), Captain (700), Warlord
-(1500), Pirate King (3000). Reaching one is announced. The founding
-wizard shows the rank and the next.
+Ranks: Drifter, Cutthroat (100), Raider (300), Captain (700), Scourge
+(1500), Dread Admiral (3000). Reaching one is announced. The founding
+wizard shows the rank and the next. Infamy is one of two ladders; see
+*Two names* below for its mirror, the hunters' Renown.
 
 ## Raising the Black Flag
 
@@ -70,7 +71,7 @@ The claim notice reads *TRIBUTE OFFER*.
 `Modules/NPC/PirateLord.lua`, numbers in `Config.game.pirateLord`.
 
 - **Storming a hideout.** Dock at a rival clan's revealed hideout. Once you
-  are a terror (`Influence.terrorizes`, a Captain or a Black Flag), the
+  are a terror (`Influence.terrorizes`, a Raider or a Black Flag), the
   Fence tab offers **STORM HIDEOUT**. When you undock, the clan's warlord
   (`storm.bossHealth`/`bossShield` times a pirate's stats) and
   `storm.guards` guards come out at the dock.
@@ -104,8 +105,8 @@ your capital's outpost, else any outpost or hideout.
 
 ## The price on your head
 
-Once you are a terror, the realms put `hunters.perInfamy` credits on each
-infamy point. From rank `hunters.fromRank` (Captain) up, the nearest realm
+Once you are a terror, the realms put `infamy.perPoint` credits on each
+infamy point. From rank `fame.huntedFrom` (Raider) up, the nearest realm
 sends **bounty hunters**:
 
 - They come every `hunters.interval` seconds, `perRank` sooner each rank
@@ -117,3 +118,46 @@ sends **bounty hunters**:
   territory.
 
 The Factions tab shows the bounty, the hideouts you hold and your plunder.
+
+## Two names: Renown and Infamy
+
+`Modules/NPC/Ladder.lua`. The pirate's Infamy and the bounty hunter's
+Renown (`Modules/NPC/Renown.lua`, `Config.game.renown`) are the same
+ladder. They have six ranks at the same marks (`Config.game.fame.at`: 0,
+100, 300, 700, 1500, 3000) and different names. Alike rungs do alike
+things; past that, each side's perks are its own.
+
+| Rank | Infamy | Renown | At this rung, on both |
+|---|---|---|---|
+| 1 | Drifter | Freelancer | |
+| 2 | Cutthroat | Tracker | |
+| 3 | Raider | Bloodhound | the other side hunts you (`fame.huntedFrom`), with a price on your head (`perPoint` a point) |
+| 4 | Captain | Headhunter | the big step: the Black Flag, or a realm vouches for you |
+| 5 | Scourge | Manhunter | |
+| 6 | Dread Admiral | Reaper | |
+
+Renown is earned by:
+
+| Earned by | Hook | Amount |
+|---|---|---|
+| Vouchers cashed | `BountyBoard:cash`: each tier | `perTier` 15 |
+| Hostile pirates' bounties | `Meridian:onCombatKill` | `perKill` 3 |
+| Realm contracts | `ContractBoard:finish` (a lawful issuer) | `job` 25 |
+
+What Renown gives:
+
+- **Payouts.** Bounties pay `payoutPerRank` (8%) more for each rank. This
+  replaces the old Bounty Hunter profession track.
+- **Hunted from rank 3.** The clans' revenge hunts
+  (`Meridian:updateRevenge`) start at Bloodhound. The target is tier 2 at
+  rank 3 and one tier higher for each rank after that. This replaces the
+  old notoriety counter. The Bounties tab shows the clans' price on your
+  head.
+- **Deputy from rank 4.** From Headhunter (`deputyFrom`), the lawful
+  charter costs `deputyDiscount` (50%) less.
+- **The Black Flag.** While you fly it, Renown stops growing and no realm
+  cashes your vouchers.
+
+Both ladders appear in the Career tab, under *Your name*. Two titles were
+renamed so that no name means two things: the bounty tier "Warlord" is now
+"Marauder", and the clans' fourth gear rank "Captain" is now "Bloodsworn".

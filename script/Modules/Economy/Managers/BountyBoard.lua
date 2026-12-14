@@ -17,12 +17,12 @@ local Reputation = require("Modules.NPC.Reputation")
 ---
 --- Nemeses: a target that gets away (it runs for a gate when badly hurt) or
 --- kills the player comes back a tier up, posted again on some board or
---- hunting the player. Notoriety -- the tiers of the targets killed, added up
---- -- makes the pirates come for the player once it is high enough
+--- hunting the player. Vouchers cashed earn renown (Renown.lua), which
+--- makes the pirates come for the player once it is high enough
 --- (Meridian:updateRevenge).
 ---
 --- Offers and contracts are the system's (a jump ends them); vouchers,
---- commendations, notoriety and nemeses are the player's, and saved.
+--- commendations and nemeses are the player's, and saved.
 --- Where a contract's target was last seen in the player's system
 --- (Meridian:bountyLead): its search area grows with its age.
 ---@class BountyLead
@@ -40,7 +40,6 @@ local BountyBoard = {
     -- The player's (saved)
     vouchers = {},       -- { callsign, tier, credits, standing, commendations }
     commendations = 0,
-    notoriety = 0,
     kills = 0,
     nemeses = {},        -- callsign -> { callsign, tier, escapes, wins }
 }
@@ -107,7 +106,6 @@ function BountyBoard:reset()
     self.contracts = {}
     self.vouchers = {}
     self.commendations = 0
-    self.notoriety = 0
     self.kills = 0
     self.nemeses = {}
 end
@@ -529,7 +527,6 @@ function BountyBoard:claim(record)
         commendations = t.commendations,
     }
     self.vouchers[#self.vouchers + 1] = voucher
-    self.notoriety = self.notoriety + contract.tier
     self.kills = self.kills + 1
     -- A nemesis killed is done with
     self.nemeses[contract.callsign] = nil
@@ -565,6 +562,7 @@ function BountyBoard:cash()
     Reputation:modify(issuer, paid.standing)
     require("Modules.NPC.FactionRanks"):bountiesCashed(issuer, tiers)
     require("Modules.NPC.Influence").bounties(tiers)
+    require("Modules.NPC.Renown"):vouchers(tiers)
     self.commendations = self.commendations + paid.commendations
     self.vouchers = {}
     return paid
@@ -746,7 +744,6 @@ function BountyBoard:snapshot()
     return {
         vouchers = vouchers,
         commendations = self.commendations,
-        notoriety = self.notoriety,
         kills = self.kills,
         nemeses = nemeses,
         contracts = contracts,
@@ -757,7 +754,6 @@ end
 function BountyBoard:restore(state)
     self:reset()
     self.commendations = state.commendations
-    self.notoriety = state.notoriety
     self.kills = state.kills
     for _, v in ipairs(state.vouchers) do
         self.vouchers[#self.vouchers + 1] = {

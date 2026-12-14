@@ -152,7 +152,7 @@ end
 function PlayerFaction:requirements(path)
     local Infamy = require("Modules.NPC.Infamy")
     if path == "pirate" then
-        local want = Config.game.infamy.ranks[Config.game.infamy.blackFlag]
+        local want = Infamy:rankAt(Config.game.infamy.blackFlag)
         local dens = #self:dens()
         return {
             { met = Infamy:level() >= Config.game.infamy.blackFlag,
@@ -166,12 +166,24 @@ function PlayerFaction:requirements(path)
         }
     end
     local outposts = #PlayerStations:all()
+    local Renown = require("Modules.NPC.Renown")
+    local cost = self:charterCost()
     return {
         { met = outposts >= 1, text = "Deploy at least one player outpost", note = string.format("%d deployed", outposts) },
-        { met = PlayerWallet.balance >= self.CHARTER_COST,
-          text = "Charter fee of " .. PlayerWallet.format(self.CHARTER_COST),
-          note = "wallet " .. PlayerWallet.format(PlayerWallet.balance) },
+        { met = PlayerWallet.balance >= cost,
+          text = "Charter fee of " .. PlayerWallet.format(cost),
+          note = "wallet " .. PlayerWallet.format(PlayerWallet.balance)
+              .. (Renown:deputised() and "  ·  a realm vouches for you" or "") },
     }
+end
+
+--- The lawful charter's fee: less once a realm vouches for the player
+--- (Renown:deputised).
+---@return number
+function PlayerFaction:charterCost()
+    local Renown = require("Modules.NPC.Renown")
+    if not Renown:deputised() then return self.CHARTER_COST end
+    return math.floor(self.CHARTER_COST * (1 - Config.game.renown.deputyDiscount))
 end
 
 --- Found the player's own faction: a realm by charter (an outpost and
@@ -199,7 +211,7 @@ function PlayerFaction:found(name, tag, colorIndex, preferredSystemId, path)
         if #cleanTag < 2 then cleanTag = "FCT" end
     end
     local seats = path == "pirate" and self:dens() or PlayerStations:all()
-    local cost = path == "pirate" and self.BLACK_FLAG_COST or self.CHARTER_COST
+    local cost = path == "pirate" and self.BLACK_FLAG_COST or self:charterCost()
     if not PlayerWallet:remove(cost, (path == "pirate" and "Black Flag (" or "Faction Charter (") .. cleanName .. ")") then
         return false, "insufficient credits"
     end

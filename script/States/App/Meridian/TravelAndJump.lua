@@ -122,6 +122,9 @@ function Meridian:assignHostility()
     require("Modules.NPC.Infamy").onRank = function(rank)
         self:notify(string.format("INFAMY: the hideouts call you %s now.", rank.name), { 1.0, 0.45, 0.35 })
     end
+    require("Modules.NPC.Renown").onRank = function(rank)
+        self:notify(string.format("RENOWN: the realms' stations know you as a %s now.", rank.name), { 1.0, 0.85, 0.35 })
+    end
     Polities.onPlayerLead = function(systemId)
         local PlayerFaction = require("Modules.NPC.PlayerFaction")
         local system = self.galaxy and self.galaxy.systems[systemId]
