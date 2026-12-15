@@ -18,6 +18,8 @@
 --   level, 1 the highest land) is at least that; LTHEORY_ALTITUDE_SEA=1 over the nearest sea instead,
 --   LTHEORY_ALTITUDE_PEAK=1 on the highest ground round the site; LTHEORY_ALTITUDE_SPAN=<s> how much of
 --   the site's cube face those look round (0.2; 1 the whole face).
+--   LTHEORY_ALTITUDE_PORTRAIT=1 makes each height a distance from the ground under the site (a summit, with
+--   PEAK), the camera a little above its level looking at it, LTHEORY_ALTITUDE_YAW=<degrees> round it.
 -- Keys: numpad 8 / 2 raise / lower the camera tenfold.
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -214,9 +216,18 @@ function PlanetAltitudeTestbed:placePlanet()
     self.planet = entity
 end
 
----Holds the camera `metres` over the ground, looking out `LOOK_AHEAD` heights ahead along -z.
+---Holds the camera `metres` over the ground, looking out `LOOK_AHEAD` heights ahead along -z; in a
+---portrait (LTHEORY_ALTITUDE_PORTRAIT=1), `metres` from the ground under the site (a summit, with
+---LTHEORY_ALTITUDE_PEAK), a little above its level, looking at it from LTHEORY_ALTITUDE_YAW degrees round.
 function PlanetAltitudeTestbed:setHeight(metres)
     self.height = metres
+    if os.getenv("LTHEORY_ALTITUDE_PORTRAIT") == "1" then
+        local d = metres / self.metresPerUnit
+        self.focus:get(PhysicsComponents.Transform):setPos(Position(0, self.ground or 0, 0))
+        self.camera:setAngles(math.rad(tonumber(os.getenv("LTHEORY_ALTITUDE_YAW")) or 0), math.atan2(0.12, 1))
+        self.camera:setDistances({ distance = d, minDistance = 1e-5, maxDistance = 1e6, zoomRatio = 0.15 })
+        return
+    end
     local h = metres / self.metresPerUnit
     local ahead = metres < WALK_M and WALK_AHEAD_M / self.metresPerUnit or h * LOOK_AHEAD
     local ground = self.ground or 0
