@@ -6,7 +6,10 @@
 --   the surface up to it, its climbers moving along their rails between the two;
 -- - a port over a giant is tied by shuttles flying between it and the surface;
 -- - a port docks and trades like any station;
--- - a port's tie is drawn again from the port and its planet alone (as when a save is loaded).
+-- - a port's tie is drawn again from the port and its planet alone (as when a save is loaded);
+-- - the history's colonies in the system are seeded as ports: one each, of its faction, over the planet
+--   its world is, with its people and size, a city's market running a second colony line and an
+--   outpost's no wiring.
 -- With LTHEORY_PORT_SHOTS=<dir> it saves a view of a port and its tie.
 -- Logs each failed check and ends with a failure exit code.
 --
@@ -22,6 +25,9 @@ local Economy = require('Modules.Economy.Components')
 local NameComponent = require('Modules.Core.Components.NameComponent')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
+local Recipes = require('Shared.Definitions.RecipeDefs')
+local Genesis = require('Modules.History.Managers.Genesis')
+local FactionManager = require('Modules.Factions.Managers.FactionManager')
 
 ---@class ColonyPortTest: LimitTheoryRedux
 local ColonyPortTest = Subclass("ColonyPortTest", Game)
@@ -162,6 +168,69 @@ function ColonyPortTest:checkShuttles(link)
     self.shuttles = self.shuttles or link
 end
 
+---How many lines of `recipe` the station's production runs.
+local function linesOf(station, recipe)
+    local production, n = station:get(Economy.Production), 0
+    for _, line in ipairs(production and production:getLines() or {}) do
+        if line.recipe == recipe then n = n + 1 end
+    end
+    return n
+end
+
+---The history's colonies in the system against the ports seeded for them.
+function ColonyPortTest:seededChecks()
+    local taken = Genesis.last and Genesis.last.taken
+    if not self:check(taken ~= nil, "the game took a system from its history") then return end
+    local model, system = Genesis.last.model, taken.system
+    local present = {}
+    for _, entry in ipairs(taken.factions) do present[entry.faction.id] = true end
+    local wanted = {}
+    for _, c in ipairs(system.colonies or {}) do
+        if c.faction and present[c.faction] and not taken.settled then wanted[#wanted + 1] = c end
+    end
+    -- The planets by orbit, as the spawner numbers them.
+    local planets = {}
+    for planet in Registry:view(CelestialComponents.Planet) do planets[#planets + 1] = planet end
+    local seeded, owned, placed, lines = {}, 0, 0, 0
+    for _, entry in ipairs(colonies()) do
+        local colony = entry.entity:get(Colonies.Colony)
+        if colony then
+            seeded[#seeded + 1] = entry
+            local owner = entry.entity:get(Economy.Ownership)
+            local faction = owner and FactionManager:factionOf(owner:getOwner())
+            for _, f in ipairs(SpawnerSystem.factions) do
+                if f.entity == faction then
+                    for _, c in ipairs(wanted) do
+                        if c.world == colony:getWorld() and c.faction == f.history then owned = owned + 1 break end
+                    end
+                end
+            end
+            local port = entry.entity:get(Colonies.ColonyPort)
+            if port then
+                for _, planet in ipairs(planets) do
+                    if planet.id == port:getPlanet() then placed = placed + 1 break end
+                end
+            end
+            local size = colony:getSize()
+            local colonyLines = linesOf(entry.entity, Recipes.Colony)
+            local wiring = linesOf(entry.entity, Recipes.ColonyWiring)
+            if (size == "city" and colonyLines == 2) or (size == "outpost" and colonyLines == 1 and wiring == 0)
+                or (size == "settlement" and colonyLines == 1 and wiring == 1) then
+                lines = lines + 1
+            end
+            Log.Info("ColonyPortTest: %s: a %s of %.2f M on world %d, founded %d",
+                entry.entity:get(NameComponent):getName(), size, colony:getPeople(), colony:getWorld(),
+                colony:getFounded())
+        end
+    end
+    Log.Info("ColonyPortTest: %d history colonies here, %d seeded ports", #wanted, #seeded)
+    self:check(#wanted > 0, "the history has colonies in the system (%d)", #wanted)
+    self:check(#seeded == #wanted, "each history colony has its port (%d of %d)", #seeded, #wanted)
+    self:check(owned == #wanted, "each port is its colony's faction's (%d of %d)", owned, #wanted)
+    self:check(placed == #seeded, "each port is over a planet of the system (%d of %d)", placed, #seeded)
+    self:check(lines == #seeded, "each port's market runs its colony's size's lines (%d of %d)", lines, #seeded)
+end
+
 function ColonyPortTest:portChecks()
     local list = colonies()
     self:check(#list > 0, "the system has colony stations (%d)", #list)
@@ -242,6 +311,7 @@ function ColonyPortTest:onInput(data)
     self.frames = self.frames + 1
     if not self.phase then
         if self.frames < SETTLE_FRAMES then return end
+        self:seededChecks()
         placePorts()
         self.phase = "ports"
     end

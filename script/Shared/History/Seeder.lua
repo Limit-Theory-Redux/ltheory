@@ -21,6 +21,9 @@ local NameCulture = require("Shared.History.NameCulture")
 ---   friendly to cool by their tension, never better than wary within a treaty's years.
 --- - **Credits:** days of its tax here, by how full the history left its treasury (a history's treasury
 ---   holds years; a live one spends as it earns).
+--- - **Colonies:** each colony the history has here, of a faction present, is a port of that faction's
+---   (`colony` on its station: the world, its people, size and founding year): a colony station of its
+---   own without a colony yet, else one more colony station. A system its neighbours settle has none.
 ---Plain data, like the model.
 ---@class HistorySeeder
 local Seeder = {}
@@ -41,6 +44,9 @@ local KIND_OF_POLITY = NameCulture.KindOfPolity
 -- within a treaty's years.
 local WAR_DISPOSITION, WAR_BASELINE = -0.8, -0.6
 local PEACE_BEST, PEACE_WORST, TREATY_BEST, TREATY_YEARS = 0.4, -0.3, 0.1, 30
+-- A colony station the seeder adds for a colony: at this many planet radii, at this height (the port
+-- system ties it to its planet), each at an angle further round.
+local COLONY_RADII, COLONY_HEIGHT_RADII, COLONY_ANGLE = 3.0, 1.2, 61
 -- A sub-faction and its liege at peace: from wary (`SWORN_WORST`) at no loyalty to close (`SWORN_BEST`)
 -- at full loyalty.
 local SWORN_WORST, SWORN_BEST = 0, 0.8
@@ -181,6 +187,36 @@ function Seeder.disposition(model, a, b)
     return d, d, false
 end
 
+---Gives the history's colonies in the system to the plans of the factions that hold them
+---(`indexOf`: history faction id to plan index), best world first: each on a colony station of its
+---faction's without one, else on a colony station added for it.
+---@param model CivModel
+---@param system CivSystem
+---@param plans LayoutFaction[]
+---@param indexOf table<integer, integer>
+function Seeder.colonies(model, system, plans, indexOf)
+    local list = {}
+    for _, c in ipairs(system.colonies or {}) do
+        if c.faction and indexOf[c.faction] then list[#list + 1] = c end
+    end
+    table.sort(list, function(a, b) return a.world < b.world end)
+    for _, c in ipairs(list) do
+        local plan = plans[indexOf[c.faction]]
+        local colony = { world = c.world, people = model:colonyPop(system, c), size = model:colonySize(system, c),
+            founded = c.founded }
+        local station
+        for _, place in ipairs(plan.stations) do
+            if place.kind == "Colony" and not place.colony then station = place break end
+        end
+        if not station then
+            station = { kind = "Colony", planet = 1, angleDeg = c.world * COLONY_ANGLE, radii = COLONY_RADII,
+                heightRadii = COLONY_HEIGHT_RADII }
+            plan.stations[#plan.stations + 1] = station
+        end
+        station.colony = colony
+    end
+end
+
 ---The system a game's star system takes: the galaxy's start, `systemId`, when there is one; else the
 ---history's most developed system.
 ---@param model CivModel
@@ -291,9 +327,13 @@ function Seeder.seed(model, layout, systemId)
         taken.factions[i] = { faction = f, stations = n, haulers = plan.haulers, miners = plan.miners, fighters = plan.fighters,
             heldStations = p.stations, heldFleet = p.fleet }
     end
-    -- Lieges here by plan index; the system's governor.
     local indexOf = {}
     for i, p in ipairs(present) do indexOf[p.faction.id] = i end
+    if not settled then
+        Seeder.colonies(model, system, seeded.factions, indexOf)
+        for i, plan in ipairs(seeded.factions) do taken.factions[i].stations = #plan.stations end
+    end
+    -- Lieges here by plan index; the system's governor.
     for _, plan in ipairs(seeded.factions) do
         if plan.liegeHistory then plan.liege = indexOf[plan.liegeHistory] end
     end

@@ -8,6 +8,8 @@ local Colonies = require("Modules.Colonies.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SimClock = require("Shared.Helpers.SimClock")
+local Economy = require("Modules.Economy.Components")
+local Recipes = require("Shared.Definitions.RecipeDefs")
 
 ---The colonies' orbital ports (doc/script/colonies.md): a colony station is its planet's port, the
 ---station ships dock at for the people below, and it is tied to the surface where it can be seen.
@@ -38,6 +40,11 @@ ColonyPortSystem.PORT_RADII = 1.35
 local ELEVATOR_RADII, LINK_RADII = 1.6, 6
 -- Planet types without ground to anchor an elevator in.
 local GIANTS = { [Enums.Gen.PlanetTypes.GasGiant] = true, [Enums.Gen.PlanetTypes.IceGiant] = true }
+-- How well people live on each planet type, 0..1: the order a system's worlds (a history's colonies)
+-- take its planets in, the best first. A giant's people live in floating habitats.
+local T = Enums.Gen.PlanetTypes
+local LIVABLE = { [T.Terran] = 1, [T.Ocean] = 0.85, [T.Rocky] = 0.7, [T.Desert] = 0.55, [T.Icy] = 0.4,
+    [T.Barren] = 0.3, [T.Toxic] = 0.25, [T.Lava] = 0.15, [T.IceGiant] = 0.1, [T.GasGiant] = 0.1 }
 -- The elevator, in metres: its cable's width, its two rails' and how far out they run, the bands
 -- round it every so far, its anchor's half-width, and its climbers' size, number and speed.
 local CABLE_M, RAIL_M, RAIL_OUT_M = 90, 30, 140
@@ -103,16 +110,56 @@ function ColonyPortSystem.elevatorFor(planet)
 end
 
 ---Where a colony's port is placed (a layout place, `EconomyPlanner`): over a planet it can have an
----elevator on, in a low orbit over the equator at the planned angle; elsewhere as planned.
----@param place LayoutPlace
+---elevator on, in a low orbit over the equator at the planned angle, unless its colony is an outpost
+---(too small for an elevator: shuttles serve it); elsewhere as planned.
+---@param place LayoutStation
 ---@param planet Entity|nil
----@return LayoutPlace
+---@return LayoutStation
 function ColonyPortSystem.portPlace(place, planet)
     if not ColonyPortSystem.elevatorFor(planet) then return place end
+    if place.colony and place.colony.size == "outpost" then return place end
     local out = {}
     for k, v in pairs(place) do out[k] = v end
     out.radii, out.heightRadii = ColonyPortSystem.PORT_RADII, 0
     return out
+end
+
+---The planet a colony on the system's `world` lives on: the planets ranked by how well people live on
+---their type, the best first (ties by orbit), the worlds past the planets' count round again.
+---@param planets Entity[] By orbit, nearest the star first
+---@param world integer 1 the most habitable
+---@return integer index In `planets`
+function ColonyPortSystem.planetForWorld(planets, world)
+    local ranked = {}
+    for i, planet in ipairs(planets) do
+        local t = planet:get(CoreComponents.Type)
+        ranked[i] = { i, LIVABLE[t and t:getSubtype()] or 0.2 }
+    end
+    table.sort(ranked, function(a, b)
+        if a[2] ~= b[2] then return a[2] > b[2] end
+        return a[1] < b[1]
+    end)
+    local pick = ranked[(world - 1) % math.max(#ranked, 1) + 1]
+    return pick and pick[1] or 1
+end
+
+---Gives a port its colony (`LayoutColony`), and its market what the colony asks for: a city's port
+---runs a second colony line (twice the steel and energy, and the income), an outpost's none of the
+---colony's sidelines (no wiring).
+---@param station Entity
+---@param colony LayoutColony
+function ColonyPortSystem:settle(station, colony)
+    if not station or not colony then return end
+    station:add(Colonies.Colony(colony.world, colony.people, colony.size, colony.founded))
+    local production = station:get(Economy.Production)
+    if not production then return end
+    if colony.size == "city" then
+        production:addRecipe(Recipes.Colony)
+    elseif colony.size == "outpost" then
+        for i = #production.lines, 1, -1 do
+            if production.lines[i].recipe == Recipes.ColonyWiring then table.remove(production.lines, i) end
+        end
+    end
 end
 
 local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII" }

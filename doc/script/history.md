@@ -335,6 +335,8 @@ developed system stands in.
   within thirty years of a treaty. The spawner sets them between the factions it makes.
 - **Credits:** each faction starts with up to two days of its tax here, by how full the history left
   its treasury. A history's treasury holds years of tax; a live one spends as it earns.
+- **Colonies:** each colony there of a faction present is a port of that faction's, over the planet
+  its world is, its market asking for what its size needs ([colonies](colonies.md#seeded-from-the-history)).
 
 The chronicle and what the system took from the history are kept (`Genesis.last`) for the game to
 show; the Galaxy scenario's overlay lists the system's factions and their wars. The model is deterministic from the seed: faction pairs are keyed by number and walked in
