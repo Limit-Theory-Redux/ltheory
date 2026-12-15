@@ -163,4 +163,15 @@ function CivEventsProcess:branchAway(model, faction, held, years)
     model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
 end
 
+-- Interpreted on ARM64 on purpose: LuaJIT's ARM64 backend compiled `step` (with `branchAway` inlined) into an
+-- invalid instruction (SIGILL, #777). A station count is a whole number in one holding and a fraction in another;
+-- on ARM64 LuaJIT keeps those apart (dual-number mode) and loads them as `int` and `num`. In the unrolled loop its
+-- load forwarding (`fwd_ahload`) handed an int load to a float add without a conversion. x86-64 has only one
+-- number type, so it compiles both as usual. Both run once a year per faction.
+local jit = require("jit")
+if jit.arch == "arm64" then
+    jit.off(CivEventsProcess.step)
+    jit.off(CivEventsProcess.branchAway)
+end
+
 return CivEventsProcess
