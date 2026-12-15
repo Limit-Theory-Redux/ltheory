@@ -35,9 +35,6 @@ return function(MeridianClass, D)
     local AbilitySystem = D.AbilitySystem
     local UniverseScaleConfig = D.UniverseScaleConfig
     local SignalTracker = require("Modules.Sensors.SignalTracker")
-    -- The gate card is full within this many jump-activation ranges of a
-    -- gate and gone beyond the second
-    local GATE_CARD_FULL, GATE_CARD_OUT = 3, 8
     local PirateIntel = require("Modules.Sensors.PirateIntel")
 
 ------------------------------------------------------------------------------
@@ -872,49 +869,6 @@ function Meridian:drawStatusLines()
     if draw and not self.pauseMenuOpen and (self.mapMode or 0) == 0 then draw() end
 end
 
---- The gate card: near a gate, where it goes, how dangerous the other side
---- is and who holds it, large under the top of the view. Fades in over the
---- approach (`gateCard` ranges in jump-activation ranges) and stays up while
---- the gate spools.
----@param w number
----@param h number
----@param font string
-function Meridian:drawGateCard(w, h, font)
-    if not self.gateWatch or not self.playerShip or not self.galaxy then return end
-    local cfg = Config.game.jumpGates
-    local gate, alpha
-    if self.gateSpool then
-        gate, alpha = self.gateSpool.gate, 1.0
-    else
-        local rb = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
-        local near, dist = require("Modules.Navigation.Systems.JumpGateSystem"):nearest(self.gateWatch, rb:getPos())
-        local full, out = cfg.activationRange * GATE_CARD_FULL, cfg.activationRange * GATE_CARD_OUT
-        if not near or dist >= out then return end
-        gate, alpha = near, 1.0 - math.max(0, math.min(1, (dist - full) / (out - full)))
-    end
-    local dest = gate.destination
-    if not dest then return end
-    local levels = Config.game.hostility.levels
-    local level = levels[dest.hostility] or levels[1]
-    local c = level.color
-    local held, heldColor = require("Modules.NPC.Polities"):describe(dest.id)
-    local y = h * 0.16
-    DrawEx.TextAlpha('RobotoMedium', "JUMP GATE", 12, 0, y, w, 16, 0.55, 0.58, 0.62, alpha, 0.5, 0.5)
-    DrawEx.TextAlpha('RobotoLight', dest.name:upper(), 34, 0, y + 18, w, 44, 0.89, 0.91, 0.93, alpha, 0.5, 0.5)
-    DrawEx.TextAlpha('RobotoMedium', level.name:upper(), 15, 0, y + 66, w, 20,
-        0.35 + 0.6 * c[1], 0.35 + 0.6 * c[2], 0.35 + 0.6 * c[3], alpha, 0.5, 0.5)
-    DrawEx.TextAlpha(font, level.description or "", 13, 0, y + 90, w, 20, 0.55, 0.58, 0.62, alpha, 0.5, 0.5)
-    local row = y + 112
-    if held and heldColor then
-        DrawEx.TextAlpha(font, held, 14, 0, row, w, 20, heldColor[1], heldColor[2], heldColor[3], alpha, 0.5, 0.5)
-        row = row + 22
-    end
-    if self.gateSpool then
-        DrawEx.TextAlpha('RobotoMedium', string.format("ENTERING IN %.1fs", math.max(0, self.gateSpool.left)),
-            14, 0, row, w, 20, 0.75, 0.92, 1.0, alpha, 0.5, 0.5)
-    end
-end
-
 --- The navigation overlay, drawn under the UI: the banner of the system
 --- just entered (its name and how dangerous it is), and the status lines
 --- over the action bar, kept for `drawStatusLines` (a dock or a gate in range, mining, the course).
@@ -946,12 +900,6 @@ function Meridian:drawNavigation(dt)
             DrawEx.TextAlpha(font, held, 13, 0, y + 92, w, 20,
                 heldColor[1], heldColor[2], heldColor[3], alpha, 0.5, 0.5)
         end
-    end
-
-    -- Near a gate (or spooling one up): where it goes, how dangerous it is
-    -- and who holds it, large, where the arrival banner goes
-    if not self.systemBanner and self.mapMode == 0 and not self.pauseMenuOpen and not self.docked then
-        self:drawGateCard(w, h, font)
     end
 
     -- Warp entry crisp flash when TravelDrive transitions charging -> active
@@ -1071,13 +1019,6 @@ function Meridian:drawNavigation(dt)
                 color = { kc[1], kc[2], kc[3] },
             })
         end
-    end
-    if self.gateSpool then
-        local sp = self.gateSpool
-        table.insert(lines, {
-            text = string.format("Entering gate  |  %s in %.1fs", sp.gate.destination.name, math.max(0, sp.left)),
-            color = { 0.75, 0.92, 1.0 },
-        })
     end
     if self.course and #self.course > 0 then
         local names = {}

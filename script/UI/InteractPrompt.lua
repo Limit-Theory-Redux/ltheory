@@ -96,29 +96,36 @@ function InteractPrompt.draw(game, w, h)
         y = y + 34 * s
     end
 
-    local alpha = it.enabled == false and 0.6 or 1
+    local alpha = (it.enabled == false and it.kind ~= "spooling") and 0.6 or 1
     local labelSize, subSize = px(14, s), px(12, s)
     local gap = 8 * s
     local capW = math.max(math.floor(20 * s + 0.5), math.floor(measure(MONO, it.key, px(12, s)) + 12 * s + 0.5))
     local labelW = measure(FONT, it.label, labelSize)
     local subW = it.sub and measure(FONT, it.sub, subSize) or 0
-    local total = capW + gap + math.max(labelW, subW)
+    local sub2W = it.sub2 and measure(FONT, it.sub2, subSize) or 0
+    local total = capW + gap + math.max(labelW, subW, sub2W)
     local left = math.floor(x - total / 2 + 0.5)
     local lineH = 20 * s
 
     -- A soft dark wash behind, so it reads over a bright planet
-    local rows = it.sub and 2 or 1
+    local rows = 1 + (it.sub and 1 or 0) + (it.sub2 and 1 or 0)
     DrawEx.SimpleRect(left - 8 * s, y - lineH / 2 - 5 * s, total + 16 * s, rows * lineH + 10 * s,
         Color(0.02, 0.03, 0.04, 0.35 * alpha))
 
     InteractPrompt.keycap(it.key, left, y, s, alpha)
     local tx = left + capW + gap
-    local c = it.enabled == false and DIM or TEXT
+    local c = (it.enabled == false and it.kind ~= "spooling") and DIM or TEXT
     DrawEx.TextAlpha(FONT, it.label, labelSize, tx, y - lineH / 2, labelW + 4, lineH,
         c[1], c[2], c[3], 0.95 * alpha, 0, 0.5)
     if it.sub then
         local sc = it.subColor or DIM
         DrawEx.TextAlpha(FONT, it.sub, subSize, tx, y + lineH / 2 - 2 * s, subW + 4, lineH,
+            sc[1], sc[2], sc[3], 0.9 * alpha, 0, 0.5)
+    end
+    if it.sub2 then
+        local sc = it.sub2Color or DIM
+        local row = it.sub and 2 or 1
+        DrawEx.TextAlpha(FONT, it.sub2, subSize, tx, y + (row - 0.5) * lineH - 2 * s, sub2W + 4, lineH,
             sc[1], sc[2], sc[3], 0.9 * alpha, 0, 0.5)
     end
 end

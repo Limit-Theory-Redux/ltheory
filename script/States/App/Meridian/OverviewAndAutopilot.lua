@@ -308,7 +308,7 @@ function Meridian:jumpVia(gate)
     if not gate or not gate.entity:isValid() then return end
     local near = self:gateInRange()
     if near and SystemOverview.same(near.entity, gate.entity) then
-        self:startJump(near)
+        self:spoolGate(near)
         return
     end
     -- Into the gate's activation range, where the jump happens
@@ -381,7 +381,7 @@ function Meridian:processArrivalAction(dt)
         local gate = self:gateInRange()
         if gate and SystemOverview.same(gate.entity, action.entity) then
             self.arrivalAction = nil
-            self:startJump(gate)
+            self:spoolGate(gate)
             return
         end
     end

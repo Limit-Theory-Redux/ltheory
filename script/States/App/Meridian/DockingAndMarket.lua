@@ -70,6 +70,8 @@ end
 ---@field label string what it does
 ---@field sub string|nil a second line
 ---@field subColor number[]|nil its colour
+---@field sub2 string|nil a third line
+---@field sub2Color number[]|nil its colour
 ---@field position Position|NpcPoint|nil where to pin the prompt (nil: undocking)
 ---@field enabled boolean|nil false: shown, but F does not do it (says why)
 ---@field dock StationDock|nil
@@ -83,19 +85,32 @@ function Meridian:interaction()
     if self.docked then
         return { kind = "undock", key = "F", label = "Undock", dock = self.docked }
     end
-    if not self.playerShip or self.jump or self.jumpDepart or self.playerDead or self.gateSpool then return nil end
-    local gate = self:gateInRange()
+    if not self.playerShip or self.jump or self.jumpDepart or self.playerDead then return nil end
+    -- A gate: where it goes, how dangerous it is there and who holds it,
+    -- on the gate itself (spooling: the count down)
+    local spool = self.gateSpool
+    local gate = spool and spool.gate or self:gateInRange()
     if gate then
+        local dest = gate.destination
         local levels = Config.game.hostility.levels
-        local level = levels[gate.destination.hostility] or levels[1]
+        local level = levels[dest.hostility] or levels[1]
+        local held, heldColor = require("Modules.NPC.Polities"):describe(dest.id)
         local slow = self:slowEnoughForGate()
-        return {
-            kind = slow and "gate" or "slow", key = "F", gate = gate, position = gate.position,
-            label = "Jump to " .. gate.destination.name,
-            sub = slow and (level.name .. " space") or "Drop out of warp and slow down first",
-            subColor = slow and level.color or { 1.0, 0.75, 0.35 },
-            enabled = slow,
+        local it = {
+            kind = spool and "spooling" or (slow and "gate" or "slow"), key = "F", gate = gate,
+            position = gate.position,
+            label = spool and string.format("Entering %s in %.1fs", dest.name, math.max(0, spool.left))
+                or ("Jump to " .. dest.name),
+            sub = level.name .. " space",
+            subColor = level.color,
+            sub2 = held,
+            sub2Color = heldColor,
+            enabled = slow and not spool,
         }
+        if not slow and not spool then
+            it.sub2, it.sub2Color = "Drop out of warp and slow down first", { 1.0, 0.75, 0.35 }
+        end
+        return it
     end
     local UnstableAnomalies = require("Modules.Exploration.Managers.UnstableAnomalies")
     local anom = UnstableAnomalies:inRange(self:shipPosition())

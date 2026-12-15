@@ -308,6 +308,9 @@ Config.game = {
         -- spools up for this long before the jump.
         entrySpeed       = 1.6,
         spoolTime        = 1.5,
+        -- Seconds added to the spool when the ship has just left warp, so a
+        -- gate is never entered straight out of warp
+        postWarpDelay    = 3.0,
         -- Where a jump arrives: this many ring radii out from the arrival
         -- gate, on the side away from the system the ship came from.
         arrivalDistance  = 4.0,

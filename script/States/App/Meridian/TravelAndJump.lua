@@ -72,8 +72,8 @@ function Meridian:spawnJumpGates()
         cfg = Config.game.jumpGates,
     })
     -- Each gate's label is where it goes, in the colour of how dangerous
-    -- the other side is; the level and who holds it show up close (the
-    -- gate card: `drawGateCard`)
+    -- the other side is; the level and who holds it show up close (on
+    -- the interact prompt on the gate)
     local levels = Config.game.hostility.levels
     for _, gate in ipairs(self.jumpGates) do
         local level = levels[gate.destination.hostility] or levels[1]
@@ -260,6 +260,15 @@ function Meridian:updateJumps(dt)
     local rb = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
     local pos = rb:getPos()
     local cfg = Config.game.jumpGates
+    -- Fresh out of warp, the gate takes a few seconds more to spool
+    local drive = self.playerShip:get(ConstructComponents.TravelDrive)
+    local driveState = drive and drive:getState() or "idle"
+    if driveState == "active" or driveState == "decelerating" then
+        self.warpSettle = cfg.postWarpDelay
+    elseif self.warpSettle then
+        self.warpSettle = self.warpSettle - (dt or 0)
+        if self.warpSettle <= 0 then self.warpSettle = nil end
+    end
 
     -- A gate spooling up: it goes when the time is up, unless the ship left
     local spool = self.gateSpool
@@ -305,7 +314,7 @@ function Meridian:spoolGate(gate)
     local fsm = jumpFsm(self)
     if not fsm:can(JumpPhase.GateSpool) then return end
     local spoolScale = math.max(0.25, self:fitStat("warpSpool", 1))
-    local time = (Config.game.jumpGates.spoolTime or 1.5) / spoolScale
+    local time = (Config.game.jumpGates.spoolTime or 1.5) / spoolScale + math.max(0, self.warpSettle or 0)
     if time <= 0 then
         self:startJump(gate)
         return
