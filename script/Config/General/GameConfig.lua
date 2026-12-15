@@ -1534,6 +1534,28 @@ Config.game = {
         },
     },
 
+    -- The player's own faction's gear line, "sovereign" (res/data/modules.toml;
+    -- Modules/NPC/SovereignResearch.lua). `hub`: what making one of the
+    -- player's stations the research hub costs (credits, and item names and
+    -- units from that station's storage). `ranks`: each rank's research, in
+    -- order: its cost the same way, the systems the faction must hold, and
+    -- the minutes it takes. `buildFactor`: building a researched fitting at
+    -- the hub costs its price times this.
+    sovereignGear = {
+        hub = { credits = 75000, items = { { "Steel", 120 }, { "Salvaged Electronics", 60 }, { "Optics Matrix", 10 } } },
+        ranks = {
+            { credits = 60000, minutes = 8, systems = 1,
+              items = { { "Polymer Composite", 60 }, { "Capacitor Cell", 15 } } },
+            { credits = 140000, minutes = 15, systems = 2,
+              items = { { "Superconductor Coil", 20 }, { "Guidance Chip", 15 }, { "Sublight Thruster Assembly", 6 } } },
+            { credits = 280000, minutes = 25, systems = 3,
+              items = { { "Plasma Injector", 25 }, { "Optics Matrix", 20 }, { "Exotic Stabilizer", 6 } } },
+            { credits = 480000, minutes = 40, systems = 5,
+              items = { { "Carbon-Titanium Alloy", 30 }, { "Quantum Core Lattice", 6 }, { "Overcharged Core Fragment", 4 } } },
+        },
+        buildFactor = 0.8,
+    },
+
     -- The action bar (Modules/Constructs/Managers/ActionBar.lua): how many
     -- slots, on the number keys from 1
     actionBar = {

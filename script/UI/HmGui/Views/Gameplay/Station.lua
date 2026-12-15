@@ -103,6 +103,10 @@ local function tabList()
     local powers = {}
     if npc and dock and not dock.outpost then powers[#powers + 1] = { id = "factions", label = "Factions" } end
     if npc and not hideout then powers[#powers + 1] = { id = "relief", label = "Relief" } end
+    -- At a station of the player's: their own faction's gear and its hub
+    if require("Modules.NPC.SovereignResearch").isOwnStation(dock) then
+        powers[#powers + 1] = { id = "research", label = "Research" }
+    end
     group(powers)
 
     if not require("Modules.Progression.Academy"):finished() then
@@ -148,6 +152,8 @@ local function drawTab(station, W, H)
         StationTabs.equity(station, W, H)
     elseif Station.tab == "factions" and not owned then
         StationTabs.factions(station, W, H)
+    elseif Station.tab == "research" and require("Modules.NPC.SovereignResearch").isOwnStation(Meridian.docked) then
+        StationTabs.research(station, W, H)
     elseif Station.tab == "factory" then
         StationTabs.industry(station, W, H)
     elseif Station.tab == "nearby" then

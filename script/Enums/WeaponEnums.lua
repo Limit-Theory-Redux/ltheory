@@ -29,6 +29,8 @@ Enums.Weapon = {
         ReaverFlak = 20,
         ShadeRail = 21,
         CorsairBeam = 22,
+        -- The player's own faction's (SovereignResearch)
+        SovereignLance = 23,
     },
     LaserFamily = {
         Red = 1,

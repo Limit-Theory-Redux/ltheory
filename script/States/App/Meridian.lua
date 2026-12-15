@@ -1286,6 +1286,7 @@ function Meridian:onStateSim(data)
         require("Modules.Economy.Managers.Relief"):update(self, dt)
         require("Modules.Economy.Managers.StationEquity"):update(self, dt)
         require("Modules.NPC.PirateLord"):update(self, dt)
+        require("Modules.NPC.SovereignResearch"):update(self, dt)
     end
     -- the Academy's polled task (a blueprint at Skilled)
     self.academyPoll = (self.academyPoll or 0) - dt

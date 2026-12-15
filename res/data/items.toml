@@ -1594,4 +1594,35 @@ group = "Equipment"
 mass = 220
 price = 9200
 
-# The next free item id: 207
+# Sovereign gear: the player's own faction's line, researched at its hub
+# (Modules/NPC/SovereignResearch.lua)
+
+[[item]]
+id = 207
+name = "Sovereign Command Plating"
+group = "Equipment"
+mass = 85
+price = 3400
+
+[[item]]
+id = 208
+name = "Sovereign Lattice Drive"
+group = "Equipment"
+mass = 75
+price = 6200
+
+[[item]]
+id = 209
+name = "Sovereign Lancer"
+group = "Equipment"
+mass = 120
+price = 9800
+
+[[item]]
+id = 210
+name = "Sovereign Bastion Core"
+group = "Equipment"
+mass = 90
+price = 12500
+
+# The next free item id: 211

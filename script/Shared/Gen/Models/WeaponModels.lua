@@ -421,6 +421,7 @@ function WeaponModels.classify(weapon, toolKind)
     elseif id == W.Plasma or id == W.PlasmaMk2 or id == W.VanguardPulse or name:find("plasma", 1, true) then
         archetype = "plasma"
     elseif id == W.LaserBolt or id == W.LaserBoltMk2 or id == W.BulwarkBeam or id == W.CorsairBeam
+        or id == W.SovereignLance
         or name:find("bolt", 1, true) then
         archetype = "laserBolt"
     end

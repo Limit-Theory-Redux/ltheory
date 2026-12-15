@@ -1089,4 +1089,54 @@ description = "Heavy freighter gantry: adds 3,600 t cargo capacity with severe t
 effects.add = { cargoMass = 3600 }
 effects.scale = { thrust = 0.84, turn = 0.84, maxShield = 0.88 }
 
-# The next free module id: 106
+# Sovereign gear: the player's own faction's line (`line = "sovereign"`), no
+# realm's or clan's. Each rank is researched at the faction's hub
+# (Modules/NPC/SovereignResearch.lua, Config.game.sovereignGear), which then
+# builds it. A notch above the realms' and clans' lines at each rank.
+
+[[module]]
+id = 106
+name = "Sovereign Command Plating"
+item = "Sovereign Command Plating"
+line = "sovereign"
+rank = 1
+slot = "module"
+description = "Your own yards' plate: heavy armour with a shield layer, and barely slower."
+effects.add = { armor = 8, maxHealth = 260, maxShield = 30 }
+effects.scale = { thrust = 0.98 }
+
+[[module]]
+id = 107
+name = "Sovereign Lattice Drive"
+item = "Sovereign Lattice Drive"
+line = "sovereign"
+rank = 2
+slot = "module"
+class = "M"
+description = "A drive and vectoring lattice in one: more thrust and a quicker turn."
+effects.scale = { thrust = 1.4, turn = 1.25 }
+
+[[module]]
+id = 108
+name = "Sovereign Lancer"
+item = "Sovereign Lancer"
+line = "sovereign"
+rank = 3
+slot = "weapon"
+description = "Your fleet's bolt laser: hits hard, cycles fast, reaches further than the Mk II."
+weapon = "SovereignLance"
+size = "M"
+
+[[module]]
+id = 109
+name = "Sovereign Bastion Core"
+item = "Sovereign Bastion Core"
+line = "sovereign"
+rank = 4
+slot = "module"
+class = "M"
+description = "The flagship's heart: more damage from every gun, faster shields, and a stronger hull."
+effects.add = { maxHealth = 180 }
+effects.scale = { weaponDamage = 1.15, shieldRegen = 1.35, maxShield = 1.1 }
+
+# The next free module id: 110

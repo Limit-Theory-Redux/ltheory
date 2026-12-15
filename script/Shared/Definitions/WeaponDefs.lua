@@ -434,6 +434,8 @@ local FACTION_GUNS = {
         damage = 1.8, cooldown = 1.35, range = 1.2 },
     { base = Enums.Weapon.Type.LaserBolt, id = Enums.Weapon.Type.CorsairBeam, name = "Corsair Burst Laser",
         damage = 0.85, cooldown = 0.55, range = 0.95 },
+    { base = Enums.Weapon.Type.LaserBolt, id = Enums.Weapon.Type.SovereignLance, name = "Sovereign Lancer",
+        damage = 1.3, cooldown = 0.8, range = 1.15 },
 }
 for _, v in ipairs(FACTION_GUNS) do
     local base = WeaponRegistry:get(v.base)

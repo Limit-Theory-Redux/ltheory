@@ -23,6 +23,7 @@ local StationTabs = {
     career    = require("UI.HmGui.Views.Gameplay.StationTabs.Career"),
     factions  = require("UI.HmGui.Views.Gameplay.StationTabs.Factions"),
     relief    = require("UI.HmGui.Views.Gameplay.StationTabs.Relief"),
+    research  = require("UI.HmGui.Views.Gameplay.StationTabs.Research"),
     equity    = require("UI.HmGui.Views.Gameplay.StationTabs.Equity"),
     academy = require("UI.HmGui.Views.Gameplay.StationTabs.Academy"),
 }
