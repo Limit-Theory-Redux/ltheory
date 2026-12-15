@@ -16,18 +16,26 @@ end
 local RECORD_TEXELS = 4
 local noSettlements
 
----A texture of settlements' records (`Settlements.plan`), a row each, at least one row (all zero).
+---A texture of settlements' records (`Settlements.plan`), a row each, then the highways' between them
+---(`Settlements.roads`), at least one row (all zero).
 ---@param records SettlementRecord[]
+---@param roads SettlementRoad[]
 ---@return Tex2D
-local function settlementsTexture(records)
-    local tex = Tex2D.Create(RECORD_TEXELS, math.max(1, #records), TexFormat.RGBA32F)
-    tex:setTexel(0, 0, 0, 0, 0, 0)
-    tex:setTexel(1, 0, 0, 0, 0, 0)
+local function settlementsTexture(records, roads)
+    local tex = Tex2D.Create(RECORD_TEXELS, math.max(1, #records + #roads), TexFormat.RGBA32F)
+    for x = 0, RECORD_TEXELS - 1 do tex:setTexel(x, 0, 0, 0, 0, 0) end
     for i, r in ipairs(records) do
         tex:setTexel(0, i - 1, r.x, r.y, r.z, r.radius)
         tex:setTexel(1, i - 1, r.decay, r.brightness, r.kind, r.white)
         tex:setTexel(2, i - 1, r.heading, r.culture, -1, 0)
         tex:setTexel(3, i - 1, 0, 0, 0, 0)
+    end
+    for i, r in ipairs(roads) do
+        local y = #records + i - 1
+        tex:setTexel(0, y, r.ax, r.ay, r.az, r.width)
+        tex:setTexel(1, y, r.bx, r.by, r.bz, r.brightness)
+        tex:setTexel(2, y, r.armA, r.armB, r.sea and 1 or 0, 0)
+        tex:setTexel(3, y, 0, 0, 0, 0)
     end
     return tex
 end
@@ -50,9 +58,9 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.craters, p.maria = look.craters or 0, look.maria or 0
     p.atmoScale = look.atmoScale
     if not matPlanet.textures.cityData then
-        noSettlements = noSettlements or settlementsTexture({})
+        noSettlements = noSettlements or settlementsTexture({}, {})
         matPlanet:setTexture("cityData", noSettlements)
-        p.cities = 0
+        p.cities, p.roads = 0, 0
     end
     matPlanet:commit()
 
@@ -63,12 +71,16 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     end
 end
 
---- A planet's settlements (`Settlements.plan`): the lights its colonies' people make on its night side.
+--- A planet's settlements (`Settlements.plan`) and the highways between them (`Settlements.roads`): the
+--- lights its colonies' people make on its night side.
 ---@param matPlanet Material the planet's `PlanetSurface` instance
 ---@param records SettlementRecord[] none: no lights
-function PlanetMaterials.settlements(matPlanet, records)
-    matPlanet:setTexture("cityData", settlementsTexture(records))
-    matPlanet:params().cities = #records
+---@param roads SettlementRoad[]|nil
+function PlanetMaterials.settlements(matPlanet, records, roads)
+    roads = roads or {}
+    matPlanet:setTexture("cityData", settlementsTexture(records, roads))
+    local p = matPlanet:params()
+    p.cities, p.roads = #records, #roads
     matPlanet:commit()
 end
 

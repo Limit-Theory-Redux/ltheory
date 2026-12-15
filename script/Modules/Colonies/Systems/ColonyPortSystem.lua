@@ -39,6 +39,9 @@ local ColonyPortSystem = Class("ColonyPortSystem", function(self)
     ---Planet id -> its settlements, as placed (`Settlements.plan`)
     ---@type table<integer, SettlementRecord[]>
     self.settlements = {}
+    ---Planet id -> the highways between its settlements (`Settlements.roads`)
+    ---@type table<integer, SettlementRoad[]>
+    self.roads = {}
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
 end)
 
@@ -406,7 +409,7 @@ function ColonyPortSystem:survey(id)
     local look = material and terrainLook(planet)
     if not look then
         if material then PlanetMaterials.settlements(material, {}) end
-        self.surveys[id], self.settlements[id] = nil, nil
+        self.surveys[id], self.settlements[id], self.roads[id] = nil, nil, nil
         return
     end
     local faces
@@ -436,8 +439,10 @@ function ColonyPortSystem:survey(id)
     local _, radius = bodyOf(planet)
     local radiusKm = radius / ScaleConfig:toGameUnits(1000, "planet")
     local records = Settlements.plan(colonies, radiusKm, landTest(look, faces))
-    PlanetMaterials.settlements(material, records)
-    self.surveys[id], self.settlements[id] = nil, records
+    local roads = Settlements.roads(records, radiusKm,
+        function(d) return faces and heightAt(faces, SURVEY_TEXELS, d) or nil end, (look.ocean or 0) > 0)
+    PlanetMaterials.settlements(material, records, roads)
+    self.surveys[id], self.settlements[id], self.roads[id] = nil, records, roads
 end
 
 ---The planet a port belongs to: the nearest within `LINK_RADII` of their radii.
@@ -533,7 +538,7 @@ function ColonyPortSystem:clear()
     local ids = {}
     for id in pairs(self.links) do ids[#ids + 1] = id end
     for _, id in ipairs(ids) do self:unlink(id) end
-    self.surveys, self.settlements = {}, {}
+    self.surveys, self.settlements, self.roads = {}, {}, {}
     self.seen = 0
 end
 

@@ -48,14 +48,22 @@ root of its people, 25–150 km), the larger ones further apart (15 km for a hun
 the square root, 8–60 km). A world smaller than Earth shrinks the hinterlands and spacings with it,
 not the cities. The same colonies on the same world always give the same settlements.
 
+**Highways** (`Settlements.roads`). Each settlement is offered a road to its four nearest; a road
+costs its length, more for every rise and fall along it (`SLOPE_COST` per unit of height a radian) and
+six times over where it crosses the sea (a bridge or causeway). The cheapest network joining them all
+is built (Kruskal), then any other road whose way round by road costs more than 1.6 times its own.
+A road is wider and brighter between larger places.
+
 **Placing them.** `ColonyPortSystem:light` runs when a colony's port is tied to its planet (so a loaded
 or revisited system lights again): a world with a sea has its land surveyed first, its heights read
 back from the GPU for each face of its cube (`PlanetHeight`, 32 texels a side, a few frames), then its
-settlements are planned and handed to its material (`PlanetMaterials.settlements`). A giant has none.
+settlements and their highways are planned and handed to its material (`PlanetMaterials.settlements`). A
+giant has none.
 
 **Drawing them** (`include/city_lights.glsl`, called from `fragment/material/planet.glsl`). The planet
 material's `cityData` holds a row of four texels per settlement: centre and radius; decay, brightness,
-kind, its LED share; its streets' heading, culture and street field (for the street layers to come).
+kind, its LED share; its streets' heading, culture and street field (for the street layers to come);
+then a row per highway: its ends, width, brightness, and how far out of each end's city it is built up.
 The shader adds each one's density where a pixel is within its reach:
 
 - **No pops, no shimmer:** a pixel's footprint widens a settlement's decay and edge and dims it to
@@ -64,13 +72,18 @@ The shader adds each one's density where a pixel is within its reach:
 - **Shape:** a ragged edge (a broad noise warping its distance, as long as a pixel resolves it), and
   districts and blocks brighter and darker within it, each averaging to the density and faded in only
   once a pixel resolves it.
-- **Colour:** sodium orange and warm LED white, mixed per colony and settlement.
+- **Halo:** the air scatters a few percent of a settlement's light into a glow twice its radius,
+  seen over the sea too, stronger through hazy air.
+- **Highways:** each winds gently about the great circle between its ends, a line of light widened to
+  the pixel and dimmed to match. Out of each city it is lined with suburb, a strip narrowing away from
+  it (the city's arms); between cities it is a faint line with villages strung along it.
+- **Colour:** sodium orange and warm LED white, mixed per colony and settlement, and up close by
+  district, as their streets were refitted.
 - **When:** on the night side only, on dry land, dimmed through clouds and ash.
 
-Still to come, in this order: highways between the settlements over the terrain, with towns along them,
-a halo of scattered light and the terminator by the sunlight through the air; a street lattice for
-mid altitudes from each settlement's heading and culture; and a road graph per city, baked on a worker,
-for the view down to a few kilometres.
+Still to come, in this order: the terminator by the sunlight through the air (with the terrain's
+transmittance, `sunThroughAir`); a street lattice for mid altitudes from each settlement's heading and
+culture; and a road graph per city, baked on a worker, for the view down to a few kilometres.
 
 ## Orbital ports
 
