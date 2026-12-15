@@ -163,17 +163,6 @@ local function hullWearOf(entity, weapon)
     return { age, upkeep, uniform(h) * 1000, weapon }
 end
 
----A hull's age and upkeep, for its wear (`Materials.ShipHull`'s `drawUser[2]`): from its name (the
----same hull always looks as old) and its owner's faction kind (how well it is kept up), each
----varied a little per hull. Nothing of it is saved: a loaded game's hulls look as old as before.
----Kept on its render component (`materialState`), so it goes with the entity. A turret's is its
----ship's (by reference: a ship's set later reaches its guns), taken again only if its ship changes;
----a turret on no ship has its own.
----@param entity Entity
----@return number age 0 new .. 1 as old as hulls get
----@return number upkeep 0 neglected .. 1 kept spotless
----@return number seed 0 .. 1000: where its patches and chips lie
----@return number weapon 1 for a turret (its muzzles scorched), else 0
 ---The colour `entity`'s emitters glow in (`Materials.ShipHull`'s `drawUser[3]`): its render's
 ---`emitterTint` {r, g, b, brightness}, else 0, 0, 0, 0 (its inlays in its hull's accent).
 ---@param entity Entity
@@ -189,6 +178,17 @@ function HullMaterials.emitterOf(entity)
     return 0, 0, 0, 0
 end
 
+---A hull's age and upkeep, for its wear (`Materials.ShipHull`'s `drawUser[2]`): from its name (the
+---same hull always looks as old) and its owner's faction kind (how well it is kept up), each
+---varied a little per hull. Nothing of it is saved: a loaded game's hulls look as old as before.
+---Kept on its render component (`materialState`), so it goes with the entity. A turret's is its
+---ship's (by reference: a ship's set later reaches its guns), taken again only if its ship changes;
+---a turret on no ship has its own.
+---@param entity Entity
+---@return number age 0 new .. 1 as old as hulls get
+---@return number upkeep 0 neglected .. 1 kept spotless
+---@return number seed 0 .. 1000: where its patches and chips lie
+---@return number weapon 1 for a turret (its muzzles scorched), else 0
 function HullMaterials.wearOf(entity)
     if not Rendering then bindModules() end
     local render = entity:get(Rendering.Render)
