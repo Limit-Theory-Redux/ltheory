@@ -77,7 +77,7 @@ local function describe(ref)
         local system = g and g.galaxy and g.galaxy.systems[id]
         local rows = {
             { "Held by", owner and owner.name or "No one", owner and rgb(owner.color) or nil },
-            { "Security", LEVEL_NAMES[system and system.hostility or 1] or "?" },
+            { "Danger", LEVEL_NAMES[system and system.hostility or 1] or "?" },
             { "Distance", distance(id) },
         }
         local mine = Polities:shareOf(id, Polities.PLAYER)

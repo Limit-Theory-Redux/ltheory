@@ -8,6 +8,10 @@ return {
     StandardTrinarySolarSystem = require("Config.Gen.Rulesets.StandardTrinarySolarSystem"),
     SinglePlanetWithBelt = require("Config.Gen.Rulesets.SinglePlanetWithBelt"),
     Frontier = require("Config.Gen.Rulesets.Frontier"),
+    ShatteredBelt = require("Config.Gen.Rulesets.ShatteredBelt"),
+    GiantsHarbour = require("Config.Gen.Rulesets.GiantsHarbour"),
+    FrostReach = require("Config.Gen.Rulesets.FrostReach"),
+    DyingStar = require("Config.Gen.Rulesets.DyingStar"),
     PlanetShowcase = require("Config.Gen.Rulesets.PlanetShowcase"),
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")

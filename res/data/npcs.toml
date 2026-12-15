@@ -24,25 +24,25 @@ npcs        = { security = 3, trader = 6, pirate = 0, pirateScout = 2, pirateMer
 
 [hostility.levels."1"]
 name        = "Secure"
-description = "Security patrols. Pirates are rarely seen."
+description = "Realm patrols keep the peace. Pirates are rarely seen."
 color       = [0.35, 0.75, 1.0]
 npcs        = { security = 3, trader = 3, pirate = 0, pirateMerchant = 0, miner = 2, worker = 4 }
 
 [hostility.levels."2"]
 name        = "Guarded"
-description = "Patrolled. Expect the odd pirate."
+description = "Patrolled by the realm. Expect the odd pirate."
 color       = [0.45, 0.9, 0.5]
 npcs        = { security = 2, trader = 2, pirate = 1, pirateMerchant = 0, miner = 2, worker = 3 }
 
 [hostility.levels."3"]
 name        = "Contested"
-description = "Pirates and security fight over this system."
+description = "Pirate clans and realm patrols fight over this system."
 color       = [1.0, 0.75, 0.25]
 npcs        = { security = 1, trader = 1, blockadeRunner = 1, pirate = 3, pirateMerchant = 1, pirateMiner = 1, miner = 1, worker = 1 }
 
 [hostility.levels."4"]
 name        = "Lawless"
-description = "No security. Pirates attack on sight."
+description = "No patrols. Pirates attack on sight."
 color       = [1.0, 0.3, 0.25]
 npcs        = { security = 0, trader = 1, blockadeRunner = 2, pirate = 4, pirateMerchant = 2, pirateMiner = 2, miner = 0, worker = 0 }
 

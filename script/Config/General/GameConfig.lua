@@ -262,6 +262,10 @@ Config.game = {
             { name = "StandardSolarSystem",        weight = 2 },
             { name = "StandardBinarySolarSystem",  weight = 1 },
             { name = "StandardTrinarySolarSystem", weight = 1 },
+            { name = "ShatteredBelt",              weight = 1 },
+            { name = "GiantsHarbour",              weight = 1 },
+            { name = "FrostReach",                 weight = 1 },
+            { name = "DyingStar",                  weight = 1 },
         },
     },
 

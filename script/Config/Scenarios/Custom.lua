@@ -24,15 +24,19 @@ local Custom = {}
 ---@type (CustomOption|{ ruleset: string })[]
 Custom.systems = {
     { name = "Frontier", ruleset = "Frontier",
-        description = "Three to six planets and one or two belts: the sandbox's start." },
-    { name = "Standard", ruleset = "StandardSolarSystem",
-        description = "Three to eight planets, moons and up to three belts." },
-    { name = "Binary Star", ruleset = "StandardBinarySolarSystem",
-        description = "Two stars and their planets." },
-    { name = "Trinary Star", ruleset = "StandardTrinarySolarSystem",
-        description = "Three stars and their planets." },
-    { name = "Single Planet", ruleset = "SinglePlanetWithBelt",
-        description = "One Earth-like planet with a ring of rocks and a moon." },
+        description = "A quiet star and a temperate world with a ring of common ores. Balanced." },
+    { name = "Shattered Belt", ruleset = "ShatteredBelt",
+        description = "Three dense belts, the inner ones metal-rich. Ore everywhere: a miner's start." },
+    { name = "Giant's Harbour", ruleset = "GiantsHarbour",
+        description = "A gas giant with four to six icy moons in a deep gravity well. Ice and gases." },
+    { name = "Frost Reach", ruleset = "FrostReach",
+        description = "A dim star and ice worlds. Water and fuel gases in plenty, metal scarce." },
+    { name = "Dying Star", ruleset = "DyingStar",
+        description = "A red giant with rich metal belts deep in its well. Risk for reward." },
+    { name = "Twin Suns", ruleset = "StandardBinarySolarSystem",
+        description = "Two stars and the planets that orbit them both." },
+    { name = "Three Suns", ruleset = "StandardTrinarySolarSystem",
+        description = "Three stars in an unsteady dance, and their planets." },
 }
 
 -- Systems in the galaxy, the home one included (Config.game.galaxy.systemCount)
@@ -48,7 +52,7 @@ Custom.galaxySizes = {
 Custom.pirateActivity = {
     { name = "None", scale = 0.0, description = "No pirate ships anywhere." },
     { name = "Low", scale = 0.5, description = "Half as many pirates." },
-    { name = "Normal", scale = 1.0, description = "As many pirates as the sandbox." },
+    { name = "Normal", scale = 1.0, description = "The usual number of pirates." },
     { name = "High", scale = 1.5, description = "Half as many again." },
     { name = "Swarming", scale = 2.0, description = "Twice as many pirates." },
 }
@@ -109,7 +113,7 @@ function Custom.build(settings)
     return {
         id = "Custom",
         name = "Custom",
-        description = "The sandbox with your own galaxy, danger and start.",
+        description = "Your own home system, galaxy, danger and start.",
         ruleset = assert(Rulesets[Custom.systems[s.system].ruleset], "a Custom system names a ruleset"),
         start = {
             credits = s.credits,
