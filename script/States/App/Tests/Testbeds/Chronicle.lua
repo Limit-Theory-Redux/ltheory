@@ -199,6 +199,18 @@ function ChronicleTest:runGalaxy(count)
         largest and largest.name or "-", largestRealm)
     Log.Info("Chronicle:   allegiance changes: %d broke free, %d switched liege, %d absorbed, %d rose over their liege",
         outcomes.independent or 0, outcomes.switched or 0, outcomes.absorbed or 0, outcomes.rise or 0)
+    -- Wars: how many sub-factions joined their liege's, went over to the enemy, and the levies of late.
+    local levyIn, levied, wars = 0, 0, 0
+    for _, f in ipairs(alive) do
+        levyIn = levyIn + (f.levyIn or 0)
+        if (f.levyShare or 0) > 0.001 then levied = levied + 1 end
+    end
+    for _, e in ipairs(model.events) do
+        if e.kind == model.Kind.WarDeclared then wars = wars + 1 end
+    end
+    Log.Info("Chronicle:   in wars: %d declared, %d joined by a sub-faction, %d sub-factions went over to the enemy;"
+        .. " levies %.0f a year to governors, paid by %d of %d living factions", wars, outcomes.joined or 0,
+        outcomes.defected or 0, levyIn, levied, #alive)
     -- The people: how many, and the longest dynasty (a ruler's heirs of the same family in a row).
     local longest, longestName = 0, ""
     for _, f in ipairs(model.figures) do

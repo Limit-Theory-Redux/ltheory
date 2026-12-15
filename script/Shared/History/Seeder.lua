@@ -35,12 +35,7 @@ local MIN_STATIONS = 3
 -- The most fighters a faction starts with: this many a ship of its others, and at least this many.
 local FIGHTERS_PER_SHIP, MIN_FIGHTER_CAP = 2, 6
 -- The live faction kind (`Enums.FactionType`) a polity reads as.
-local KIND_OF_POLITY = {
-    Compact = "DemocraticUnion", Concord = "DemocraticUnion", League = "DemocraticUnion", Republic = "DemocraticUnion",
-    Union = "DemocraticUnion", Assembly = "DemocraticUnion", Commonwealth = "DemocraticUnion", Covenant = "TribalUnion",
-    Dominion = "Empire", Hegemony = "Empire", Ascendancy = "Empire", Mandate = "Empire", Throne = "Kingdom",
-    Directorate = "Corporation", Syndicate = "TradingGuild",
-}
+local KIND_OF_POLITY = NameCulture.KindOfPolity
 -- Dispositions (-1..1, `FactionManager`): at war, the relation and the baseline it holds to; at peace,
 -- from friendly with no tension to cool at the tension of a war (never hostile), and at most wary
 -- within a treaty's years.

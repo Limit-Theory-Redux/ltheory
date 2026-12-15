@@ -8,7 +8,10 @@
 -- - a sub-faction that outgrows its liege grows less loyal and breaks away, to the edge of war
 --   (`AllegianceProcess`);
 -- - a sub-faction of middling loyalty goes over to a neighbouring governor of its origin;
--- - a weak independent faction joins a far stronger neighbouring governor of its origin.
+-- - a weak independent faction joins a far stronger neighbouring governor of its origin;
+-- - a holding in governed space pays the governor its levy out of its tax (`EconomyProcess`);
+-- - when a governor goes to war, a loyal sub-faction joins it and a disloyal one goes over to a stronger
+--   enemy (`DiplomacyProcess`), and the war joined ends with the war it was joined for.
 -- Logs each failed check and ends with a failure exit code. Design: doc/script/history.md
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr History/AllegianceTest
@@ -30,8 +33,10 @@ end
 
 ---A model with `count` systems in a ring, each linked to the two next either way (four links, so no
 ---cradle is insular), of `habitability` by id (0.6 where not given).
-local function galaxy(seed, count, habitability)
-    local model = History.standard({ seed = seed })
+local function galaxy(seed, count, habitability, options)
+    options = options or {}
+    options.seed = seed
+    local model = History.standard(options)
     for id = 1, count do
         model.systems[id] = {
             id = id, x = id * 10, y = 0, links = {}, owner = nil, holdings = {}, freeStations = 0, freePop = 0,
@@ -213,11 +218,91 @@ function AllegianceTest:dynamics()
     self:check(strong.liege == nil, "never the other way round")
 end
 
+---What a sub-faction and its governor earn from one year of the economy, with the governor a Dominion.
+local function levyYear(rates)
+    local model = galaxy(51, 9, {}, { rates = rates })
+    local governor = founder(model, model.systems[1], 6)
+    governor.culture.polity = "Dominion"
+    local sub = model:found(governor, "founder")
+    model:setCradle(sub, model.systems[2])
+    model:settle(model.systems[2], governor, 6)
+    local h = model:hold(model.systems[2], sub.id)
+    h.stations, h.pop = 4, 1e9
+    model:tally(model.systems[2])
+    model:pledge(sub, governor, 0.9)
+    local g0, s0 = governor.treasury, sub.treasury
+    model:process("economy"):step(model, 1)
+    return governor.treasury - g0, sub.treasury - s0, governor, sub
+end
+
+function AllegianceTest:levy()
+    local free = setmetatable({ levy = {} }, { __index = History.CivRates })
+    local gFree, sFree = levyYear(free)
+    local gLevy, sLevy, governor, sub = levyYear(nil)
+    local rate = History.CivRates.levy.Empire
+    self:check(sFree > 0 and math.abs(sLevy - sFree * (1 - rate)) < 1e-6 * sFree,
+        "a sub-faction keeps its tax but the levy (%.3g of %.3g)", sLevy, sFree)
+    self:check(math.abs((gLevy - gFree) - sFree * rate) < 1e-6 * sFree, "the levy reaches the governor (%.3g)",
+        gLevy - gFree)
+    self:check((sub.levyShare or 0) > 0 and (governor.levyIn or 0) > 0, "both keep the levy of late (%.3f, %.3g)",
+        sub.levyShare or 0, governor.levyIn or 0)
+end
+
+function AllegianceTest:wars()
+    local model = galaxy(61, 9, {})
+    local s = model.systems
+    local diplomacy = model:process("diplomacy")
+    local governor = founder(model, s[1], 6)
+    model:settle(s[2], governor, 6)
+    model:settle(s[3], governor, 6)
+    local loyal, fickle = model:found(governor, "founder"), model:found(governor, "founder")
+    model:setCradle(loyal, s[2])
+    model:hold(s[2], loyal.id).stations = 2
+    model:setCradle(fickle, s[3])
+    model:hold(s[3], fickle.id).stations = 2
+    model:pledge(loyal, governor, 0.9)
+    model:pledge(fickle, governor, 0.1)
+    local enemy = founder(model, s[6], 40)
+    -- A foothold in the loyal sub-faction's system: the enemy is within its reach.
+    model:hold(s[2], enemy.id).stations = 1
+    for _, system in ipairs(s) do model:tally(system) end
+    local r = model:relation(governor.id, enemy.id)
+    r.tension = 10 * model.rates.warAt
+    model.year = 100
+    diplomacy:step(model, 1)
+    if not self:check(r.war, "the governor and its enemy go to war") then return end
+    local key = model.pairKey(governor.id, enemy.id)
+    self:check(model:atWar(loyal.id, enemy.id) and model:relation(loyal.id, enemy.id).joined == key,
+        "a loyal sub-faction the enemy is within reach of joins its liege's war")
+    self:check(loyal.liege == governor.id, "and stays sworn")
+    self:check(fickle.liege == enemy.id and model:atWar(fickle.id, governor.id),
+        "a disloyal sub-faction goes over to the stronger enemy, at war with its old liege (%s)",
+        tostring(fickle.liege))
+    local joined, defected = 0, 0
+    for _, e in ipairs(model.events) do
+        if e.kind == model.Kind.Allegiance then
+            if e.outcome == "joined" then joined = joined + 1 end
+            if e.outcome == "defected" then defected = defected + 1 end
+        end
+    end
+    self:check(joined == 1 and defected == 1, "both are in the chronicle (%d joined, %d defected)", joined, defected)
+    -- The war ends: the war joined for it ends too.
+    r.weariness = model.rates.peaceAt
+    for year = 101, 103 do
+        model.year = year
+        diplomacy:step(model, 1)
+    end
+    self:check(not r.war, "the war ends in peace")
+    self:check(not model:atWar(loyal.id, enemy.id), "the war joined for it ends with it")
+end
+
 function AllegianceTest:onInit()
     self.passed, self.failed = 0, 0
     self:charter()
     self:branches()
     self:dynamics()
+    self:levy()
+    self:wars()
     Log.Info("AllegianceTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

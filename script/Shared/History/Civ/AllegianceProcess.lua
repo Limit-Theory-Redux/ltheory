@@ -7,6 +7,7 @@
 --- - the generations since it swore (the bond fades);
 --- - outgrowing the liege;
 --- - desperation (a treasury that can't pay its upkeep);
+--- - the levy it pays (`EconomyProcess`), as a share of its tax;
 --- - a different origin;
 --- - the liege's wars.
 ---
@@ -84,6 +85,7 @@ function CivAllegianceProcess:target(model, sub, liege, ratio)
     -- Outgrowing it: nothing up to 0.6 of its strength, all this term can take from twice its strength on.
     target = target - 0.8 * math.max(0, math.min(1, (ratio - 0.6) / 1.4))
     if sub.brokeYears > 0 then target = target - 0.15 end
+    target = target - 0.5 * (sub.levyShare or 0)
     if not model:sameOrigin(sub, liege) then target = target - 0.1 end
     target = target - self.fade * math.max(0, math.min(1, (model.year - (sub.swornAt or model.year)) / self.fadeYears))
     target = target + (sub.temper or 0)

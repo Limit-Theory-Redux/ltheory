@@ -59,6 +59,8 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field liege integer|nil The faction it holds allegiance to (`pledge`), or nil while it stands alone
 ---@field loyalty number|nil 0..1, how loyal it is to its liege (nil without one)
 ---@field swornAt number|nil The year it swore to its liege
+---@field levyShare number|nil The share of its station tax it pays in levies, of late (0..1)
+---@field levyIn number|nil The levies it takes a year, of late
 ---@field temper number|nil -0.1..0.1, how much more (or less) loyal it is by nature than its lot makes it
 
 -- The modulus of the subjects' random streams (`CivModel:draw`): the prime 2^31 - 1.

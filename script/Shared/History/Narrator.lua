@@ -73,7 +73,13 @@ local TEMPLATES = {
             factionName(m, e.actors[2]), systemName(m, e.place), factionName(m, e.actors[1]))
     end,
     allegiance = function(m, e)
-        if e.outcome == "switched" then
+        if e.outcome == "joined" then
+            return string.format("%s joins %s in its war on %s", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+        elseif e.outcome == "defected" then
+            return string.format("%s goes over from %s to %s, its enemy", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+        elseif e.outcome == "switched" then
             return string.format("%s forsakes %s and swears to %s", factionName(m, e.actors[1]),
                 factionName(m, e.actors[2]), factionName(m, e.actors[3]))
         elseif e.outcome == "absorbed" then
@@ -189,7 +195,13 @@ local TOLD = {
     },
     allegiance = {
         us = function(m, e)
-            if e.outcome == "switched" then
+            if e.outcome == "joined" then
+                return string.format("we stand with %s against %s", factionName(m, e.actors[2]),
+                    factionName(m, e.actors[3]))
+            elseif e.outcome == "defected" then
+                return string.format("we go over to %s in its war on %s", factionName(m, e.actors[3]),
+                    factionName(m, e.actors[2]))
+            elseif e.outcome == "switched" then
                 return string.format("we forsake %s for %s", factionName(m, e.actors[2]), factionName(m, e.actors[3]))
             elseif e.outcome == "absorbed" then
                 return string.format("we swear to %s", factionName(m, e.actors[2]))
@@ -197,7 +209,14 @@ local TOLD = {
             return string.format("%s frees us from %s", figureName(m, e.figures[1]), factionName(m, e.actors[2]))
         end,
         them = function(m, e)
-            if e.outcome == "switched" then
+            -- Told to its liege or to the enemy alike.
+            if e.outcome == "joined" then
+                return string.format("%s joins %s in its war on %s", factionName(m, e.actors[1]),
+                    factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+            elseif e.outcome == "defected" then
+                return string.format("%s goes over from %s to %s", factionName(m, e.actors[1]),
+                    factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+            elseif e.outcome == "switched" then
                 return string.format("%s forsakes us for %s", factionName(m, e.actors[1]), factionName(m, e.actors[3]))
             elseif e.outcome == "absorbed" then
                 return string.format("%s swears to us", factionName(m, e.actors[1]))
