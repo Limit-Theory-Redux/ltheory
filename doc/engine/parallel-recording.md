@@ -5,9 +5,11 @@
 > removed: wgpu is the only renderer. For the current architecture see
 > [render-thread.md](render-thread.md) and [shader-system.md](shader-system.md).
 
-Status: analysis and design, nothing implemented. The request was to "add parallel pass recording across
-worker threads". This document measures where frame time goes after the render API v2 refactor
-(`render-api-v2.md`, S2 to S11) and ranks the parallel and non-parallel options against that data.
+Status: analysis and design. Two of its recommendations are built: GPU timing per pass (G1, section
+4.1) and the belt cull in Rust (D1, section 4.3). The rest is a plan. The request was to "add
+parallel pass recording across worker threads". This document measures where frame time goes after
+the render API v2 refactor (`render-api-v2.md`, S2 to S11) and ranks the parallel and non-parallel
+options against that data.
 
 **Summary.**
 - In release builds, none of the measured scenes is limited by recording work: SceneList, the pass
@@ -182,7 +184,6 @@ recording.
     `category_time_us` (gap 17).
 - The newer counters `passes`, `pipeline_switches`, `bind_group_switches`, `imm_vertices` and the cache
   sizes have Lua getters but no dashboard panel.
-- The other agent is editing the stats right now, so re-check after that lands.
 
 ## 3. Options, ranked by expected gain for the measured bottlenecks
 
@@ -225,6 +226,14 @@ GPU work starts at the end of the frame, since there is one submit at `SwapBuffe
 
 ### 4.1 G1, GPU timing per pass (both executors)
 
+**Built** for wgpu. Every render pass writes timestamps that are read back a few frames later
+without waiting (`render/thread/command_executor_wgpu/gpu_timing.rs`) and summed per pass label into
+`RenderStats.gpu` (`render/thread/gpu_timing.rs`). The results reach `/stats.json` (`gpu`), the
+`Renderer:statsGpu*` getters and the `CAPTURE` line (`gpu_ms`, `gpu_top`;
+`script/States/Application.lua:514-516`). `LTHEORY_GPU_TIMING=0` turns it off. Step 2 (GL) does
+not apply, as wgpu is the only renderer, and the dashboard has no GPU panel. Details:
+render-api-v2.md, "GPU timing".
+
 1. **(S)** wgpu: request `TIMESTAMP_QUERY` (and `TIMESTAMP_QUERY_INSIDE_ENCODERS` where present). Write
    timestamps at each `BeginRenderPass`/`EndRenderPass` (`RenderPassTimestampWrites`) into a per-slot
    query set. Resolve at `SwapBuffers` into a mappable buffer, read it back when the slot's fence
@@ -245,6 +254,13 @@ Gate: no pixel changes (RMSE 0 on six captures, GL and wgpu). The overhead with 
 3. **(S)** GC: 1.2-1.4 ms per frame in WeaponSystem; reduce per-frame allocation in the same hot paths.
 
 ### 4.3 D1, belt cull in Rust with an optional worker split
+
+**Built** as `InstanceField` (`render/instance_field.rs`), which `AsteroidBeltRenderer` uses for
+belts and rings, with no Lua fallback. It follows the plan below with these differences: the rayon
+pool (`phx-cull-N` threads) is shared by all fields rather than owned by the `Renderer`
+(`instance_field.rs:142-160`), and its size comes from `Config.render.belt.workers` (0 by default,
+which culls inline) or `LTHEORY_BELT_WORKERS` (`script/Config/Render/BeltConfig.lua`). The
+before-and-after profile of step 4 is not recorded here.
 
 **API.**
 - `InstanceField.Create(posX, posY, posZ, scales, chunkOffsets, chunkIndices, chunkCentroids)`. The SoA

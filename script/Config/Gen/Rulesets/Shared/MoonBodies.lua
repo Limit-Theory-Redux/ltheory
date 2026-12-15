@@ -44,10 +44,9 @@ local function airless(look)
     look.clouds, look.cloudColor = NO, WHITE
     look.air, look.sky, look.haze = NO, fixed({ 1, 1, 1 }), NO
     look.bands, look.storms = NO, NO
-    for _, key in ipairs({ "ice", "cracks", "lava", "maria", "rays", "lumpy", "craters" }) do
+    for _, key in ipairs({ "ice", "cracks", "lava", "lavaHeat", "volcanoes", "maria", "rays", "lumpy", "craters" }) do
         look[key] = look[key] or NO
     end
-    look.lavaColor = look.lavaColor or BLACK
     return look
 end
 
@@ -81,12 +80,14 @@ return {
         look = airless {
             palette = palettes {
                 -- sulphur plains
-                { low = { 0.3, 0.24, 0.1 }, high = { 0.45, 0.38, 0.16 }, peak = { 0.55, 0.5, 0.32 } },
+                { low = { 0.3, 0.27, 0.09 }, high = { 0.46, 0.42, 0.15 }, peak = { 0.56, 0.54, 0.34 } },
                 -- red and orange sulphur
                 { low = { 0.3, 0.15, 0.06 }, high = { 0.44, 0.32, 0.13 }, peak = { 0.55, 0.5, 0.35 } },
             },
             lava = range(0.08, 0.2),
-            lavaColor = palettes { { low = { 1.0, 0.38, 0.08 } }, { low = { 1.0, 0.5, 0.15 } } },
+            lavaHeat = range(1700, 2200),
+            -- Active volcanoes, their plumes falling back round them (no air to carry them away).
+            volcanoes = range(0.5, 1.0),
             relief = range(0.6, 1.0),
         },
     },
@@ -99,7 +100,7 @@ return {
                 { low = { 0.2, 0.12, 0.05 }, high = { 0.3, 0.2, 0.09 }, peak = { 0.36, 0.26, 0.13 } },
                 { low = { 0.22, 0.15, 0.07 }, high = { 0.32, 0.24, 0.12 }, peak = { 0.38, 0.3, 0.17 } },
             },
-            ocean = NO, oceanColor = BLACK, ice = NO, cracks = NO, lava = NO, lavaColor = BLACK,
+            ocean = NO, oceanColor = BLACK, ice = NO, cracks = NO, lava = NO, lavaHeat = NO,
             clouds = NO, cloudColor = WHITE,
             -- Its haze scatters red and orange far more than blue (Rayleigh's own order turned round).
             air = range(0.8, 1.2), sky = fixed({ 1.0, 0.3, 0.06 }), haze = range(0.6, 0.9),

@@ -35,4 +35,38 @@ function HullShapes:slab(count, halfWidth, halfHeight, bevel)
     return points
 end
 
+-- Each form's unit section (`formSection`), made on first use.
+local formSections = {}
+
+---The section a hull style's form builds its round parts in (a turret's tubes, a mount's pad), radius 1
+---at its corners: an industrial octagon, a crystalline hexagon, an ancient round or a grown hull's
+---lobe (three lobes round it). Each mirrors across its y axis. Industrial for an unknown form.
+---Shared: not to be changed.
+---@param form string|nil "industrial", "crystalline", "ancient" or "organic"
+---@return number[][]
+function HullShapes:formSection(form)
+    if form ~= "crystalline" and form ~= "ancient" and form ~= "organic" then form = "industrial" end
+    local section = formSections[form]
+    if section then return section end
+    if form == "crystalline" then
+        section = self:circle(6, 1, 1, math.pi / 2)
+    elseif form == "ancient" then
+        section = self:circle(16, 1, 1, 0)
+    elseif form == "organic" then
+        section = {}
+        for i = 0, 11 do
+            local a = i / 12 * math.pi * 2
+            -- Its lobes reach 1, as the other forms' corners do; one points forward (+y) and the other two
+            -- mirror each other across it, so a section mirrors left to right, as a port and a
+            -- starboard pad must.
+            local r = (1 - 0.08 * math.sin(3 * a)) / 1.08
+            section[#section + 1] = { math.cos(a) * r, math.sin(a) * r }
+        end
+    else
+        section = self:circle(8, 1, 1, math.pi / 8)
+    end
+    formSections[form] = section
+    return section
+end
+
 return HullShapes()

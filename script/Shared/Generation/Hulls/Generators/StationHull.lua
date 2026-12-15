@@ -317,6 +317,9 @@ function StationHull:generate(seed, params)
     local H = pick(rng, params.height or { 26, 34 }) * (outpost and 0.55 or 1)
     local R = pick(rng, params.girth or { 0.9, 1.15 })
     local builder = HullBuilder()
+    -- Its mounts' pads in its style's form (`MountPads`).
+    builder.mountForm = params.form
+    builder.mountAxis = { 0, 0, 1 }
     local ctx = { builder = builder, rng = rng, form = form, style = style, H = H, R = R }
     local hubZ = rng:getUniformRange(-0.06, 0.06) * H
     local zTop, zBot = -H * 0.45, H * 0.45

@@ -7,6 +7,8 @@
 --   LTHEORY_LIGHT_SHOT=station-lit   the nearest station from the star's side
 --   LTHEORY_LIGHT_SHOT=station-dark  the nearest station from the side turned away from the star
 --   LTHEORY_LIGHT_SHOT=asteroid      the nearest asteroid, half lit
+--   LTHEORY_LIGHT_SHOT=fighter-cloud the player's ship moved into the nearest local nebula cloud's
+--                                    densest gas, from the side turned away from the star
 --
 --   LTHEORY_LIGHT_DIST=<k>           the camera's distance, in the target's radii
 --   LTHEORY_LIGHT_YAW=<deg>          turn the view round the target by this much
@@ -84,6 +86,31 @@ local function nearest(game, component)
     return best
 end
 
+---Moves the player's ship into the densest gas of the local nebula cloud nearest it (its strongest
+---blob, half way out from its middle toward the star), held still there.
+local function intoCloud(game)
+    local CelestialComponents = require('Modules.CelestialObjects.Components')
+    local cloud = nearest(game, CelestialComponents.NebulaCloud)
+    if not cloud then
+        Log.Warn("[LightScenes] fighter-cloud: no nebula cloud in this system")
+        return
+    end
+    local cmp = cloud:get(CelestialComponents.NebulaCloud)
+    local best, bestWeight = nil, -math.huge
+    for _, b in ipairs(cmp:getBlobs()) do
+        local weight = b.density * b.radii.x * b.radii.y * b.radii.z
+        if b.density > 0 and weight > bestWeight then best, bestWeight = b, weight end
+    end
+    local c = cloud:get(PhysicsComponents.Transform):getPos()
+    local sun = CameraManager:getStarDir()
+    local r = best and math.min(best.radii.x, best.radii.y, best.radii.z) or 0
+    local o = best and best.offset or { x = 0, y = 0, z = 0 }
+    local body = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    body:setPos(Position(c.x + o.x - sun.x * 0.5 * r, c.y + o.y - sun.y * 0.5 * r, c.z + o.z - sun.z * 0.5 * r))
+    body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    Log.Info("[LightScenes] fighter-cloud: in cloud %d, blob radius %.1f", cloud.id, r)
+end
+
 local SHOTS = {
     ['fighter-lit'] = function(game) view(game, game.playerShip, 0.6, 0.25, 3) end,
     ['fighter-dark'] = function(game) view(game, game.playerShip, math.pi + 0.6, 0.25, 3) end,
@@ -95,6 +122,10 @@ local SHOTS = {
     ['station-dark'] = function(game)
         local s = nearest(game, ConstructComponents.SpaceStation)
         if s then view(game, s, math.pi + 0.6, 0.3, 2.5) end
+    end,
+    ['fighter-cloud'] = function(game)
+        intoCloud(game)
+        view(game, game.playerShip, math.pi + 0.6, 0.25, 3)
     end,
     ['asteroid'] = function(game)
         local a = nearest(game, CelestialComponents.Asteroid)

@@ -150,6 +150,8 @@ function AncientHull:generate(seed, params)
     local n = math.floor(pick(rng, params.segments or { 4, 6.99 }))
     local unit = L / 110
     local builder = HullBuilder()
+    -- Its mounts' pads in its style's form (`MountPads`).
+    builder.mountForm = params.mountForm or "ancient"
 
     -- The prow: an angular block, broader and taller than the neck behind it.
     local prow = params.prow or {}

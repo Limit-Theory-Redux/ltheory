@@ -81,6 +81,8 @@ function CelestialLightingSystem:update(starEntity)
     -- The rings and belts round the eye: the dust the rocks' shafts show in
     local shadows = Config.render.spaceLight.shadows
     RenderCoreSystem:setDustFields(AsteroidFieldSystem:dustFieldsNear(eye, 2, shadows.cascades[#shadows.cascades]))
+    -- Every ring's and belt's band, for its dust from afar
+    RenderCoreSystem:setDustBands(AsteroidFieldSystem:dustBands(eye, Config.render.spaceLight.dustBands.maxBands))
 
     RenderCoreSystem:setDirectionalLights({
         { dir = dir, color = light, occluders = self:occluders(eye),

@@ -149,6 +149,8 @@ function HardSurfaceHull:generate(seed, params)
     end
 
     local builder = HullBuilder()
+    -- Its mounts' pads in its style's form (`MountPads`).
+    builder.mountForm = params.mountForm or "industrial"
     local rings = {}
     for k = 0, stations do
         local u = k / stations

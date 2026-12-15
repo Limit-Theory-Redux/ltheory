@@ -10,9 +10,14 @@
 //! removes it, so a hit the caller rejects (a shield that lets the shot through) needs no undo. An
 //! expired shot is reported every step until it is removed.
 //!
+//! A slot is reused once its shot is removed. Something that keeps a shot by its slot (an entity that
+//! stands for a missile, `FieldBodyComponent`) keeps the slot's generation with it: a handle is the
+//! pair, and `isCurrent` tells whether the shot it named is still there or the slot now holds another.
+//!
 //! The sweep is in each contact's own frame: the contact moved during the step too, so the step
 //! starts where the shot was relative to where the contact was then. A shot never hits the entity
-//! that fired it or that entity's ship. A guided shot hits its own target within its proximity
+//! that fired it or that entity's ship, nor a contact that ship owns (a missile it launched, which is a
+//! contact itself). A guided shot hits its own target within its proximity
 //! radius, if that is wider than the target.
 
 use glam::{DVec3, Vec3};
@@ -40,6 +45,8 @@ struct Guide {
 #[derive(Clone, Copy)]
 struct Contact {
     id: u64,
+    /// The ship it belongs to (a missile's launcher), whose shots pass it; 0 for none.
+    owner: u64,
     pos: DVec3,
     vel: DVec3,
     radius: f64,
@@ -68,6 +75,8 @@ pub struct ShotField {
     target: Vec<u64>,
     proximity: Vec<f64>,
     guide: Vec<Guide>,
+    /// Each slot's generation: counted up when its shot is removed, never 0.
+    generation: Vec<u32>,
     free: Vec<u32>,
     contacts: Vec<Contact>,
     events: Vec<Event>,
@@ -113,7 +122,11 @@ impl ShotField {
         let mut best: Option<(usize, DVec3)> = None;
         let mut best_t = f64::INFINITY;
         for (i, c) in self.contacts.iter().enumerate() {
-            if !c.alive || c.id == self.source[s] || c.id == self.source_ship[s] {
+            if !c.alive
+                || c.id == self.source[s]
+                || c.id == self.source_ship[s]
+                || (c.owner != 0 && c.owner == self.source_ship[s])
+            {
                 continue;
             }
             let mut radius = c.radius;
@@ -231,6 +244,7 @@ impl ShotField {
                 self.target.push(0);
                 self.proximity.push(0.0);
                 self.guide.push(Guide::default());
+                self.generation.push(1);
                 self.live.len() - 1
             }
         };
@@ -272,14 +286,30 @@ impl ShotField {
         }
     }
 
-    /// Removes the shot at `slot`; its slot is reused.
+    /// Removes the shot at `slot`; its slot is reused, under the next generation.
     #[bind(name = "Remove")]
     pub fn remove(&mut self, slot: u32) {
         let s = slot as usize;
         if self.live.get(s).copied().unwrap_or(false) {
             self.live[s] = false;
+            self.generation[s] = self.generation[s].wrapping_add(1).max(1);
             self.free.push(slot);
         }
+    }
+
+    /// The generation of the shot at `slot` (0 for a slot the field never had): with the slot, a
+    /// handle to this shot alone.
+    pub fn get_generation(&self, slot: u32) -> u32 {
+        self.generation.get(slot as usize).copied().unwrap_or(0)
+    }
+
+    /// Whether the handle `slot`, `generation` still names a shot in flight (not one removed, its
+    /// slot empty or holding another).
+    pub fn is_current(&self, slot: u32, generation: u32) -> bool {
+        let s = slot as usize;
+        generation != 0
+            && self.live.get(s).copied().unwrap_or(false)
+            && self.generation[s] == generation
     }
 
     /// Live shots.
@@ -292,8 +322,8 @@ impl ShotField {
         self.contacts.clear();
     }
 
-    /// A contact shots can hit this step: its id, where it is, its velocity, its radius and whether
-    /// it can still be hit (`alive`).
+    /// A contact shots can hit this step: its id, where it is, its velocity, its radius, whether it
+    /// can still be hit (`alive`) and the ship it belongs to, whose shots pass it (0 for none).
     #[bind(name = "AddContact")]
     #[allow(clippy::too_many_arguments)]
     pub fn add_contact(
@@ -307,9 +337,11 @@ impl ShotField {
         vz: f64,
         radius: f64,
         alive: bool,
+        owner: u64,
     ) {
         self.contacts.push(Contact {
             id,
+            owner,
             pos: DVec3::new(x, y, z),
             vel: DVec3::new(vx, vy, vz),
             radius,
@@ -430,7 +462,7 @@ mod tests {
 
     fn field_with_rock(x: f64, radius: f64) -> ShotField {
         let mut f = ShotField::new();
-        f.add_contact(7, x, 0.0, 0.0, 0.0, 0.0, 0.0, radius, true);
+        f.add_contact(7, x, 0.0, 0.0, 0.0, 0.0, 0.0, radius, true, 0);
         f
     }
 
@@ -449,9 +481,21 @@ mod tests {
     #[test]
     fn a_shot_passes_its_own_ship_and_dead_contacts() {
         let mut f = field_with_rock(10.0, 1.0);
-        f.add_contact(8, 5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, false);
+        f.add_contact(8, 5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, false, 0);
         f.add(0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 5.0, 1, 7, 0, 0.0);
         assert_eq!(f.step(0.1), 0);
+    }
+
+    #[test]
+    fn a_shot_passes_the_contacts_its_own_ship_owns() {
+        // A missile (contact 8) launched by ship 2: that ship's shots pass it, others' hit it.
+        let mut f = ShotField::new();
+        f.add_contact(8, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, true, 2);
+        f.add(0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 5.0, 1, 2, 0, 0.0);
+        assert_eq!(f.step(0.1), 0);
+        f.add(0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 5.0, 3, 4, 0, 0.0);
+        assert_eq!(f.step(0.1), 1);
+        assert_eq!(f.get_event_contact(0), 8);
     }
 
     #[test]
@@ -459,7 +503,7 @@ mod tests {
         // The contact (given where it is after the step) crossed into the shot's line during the
         // step: against where it was at the start the shot misses; relative to it, it strikes.
         let mut f = ShotField::new();
-        f.add_contact(7, 10.0, 0.0, 5.0, 0.0, 0.0, 50.0, 1.0, true);
+        f.add_contact(7, 10.0, 0.0, 5.0, 0.0, 0.0, 50.0, 1.0, true, 0);
         f.add(0.0, 0.0, 5.0, 100.0, 0.0, 0.0, 5.0, 1, 2, 0, 0.0);
         assert_eq!(f.step(0.1), 1);
         assert_eq!(f.get_event_kind(0), SHOT_HIT);
@@ -481,9 +525,26 @@ mod tests {
     }
 
     #[test]
+    fn a_handle_goes_stale_when_its_shot_is_removed() {
+        let mut f = ShotField::new();
+        let s = f.add(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 5.0, 1, 2, 0, 0.0);
+        let g = f.get_generation(s);
+        assert!(g != 0 && f.is_current(s, g));
+        f.remove(s);
+        assert!(!f.is_current(s, g));
+        // The slot is reused for another shot, under another generation.
+        let t = f.add(5.0, 0.0, 0.0, 1.0, 0.0, 0.0, 5.0, 1, 2, 0, 0.0);
+        assert_eq!(t, s);
+        assert!(!f.is_current(s, g));
+        assert!(f.is_current(t, f.get_generation(t)));
+        assert!(!f.is_current(s, 0) && !f.is_current(99, 1));
+        assert_eq!(f.get_generation(99), 0);
+    }
+
+    #[test]
     fn a_guided_shot_turns_toward_its_target_at_its_rate() {
         let mut f = ShotField::new();
-        f.add_contact(7, 0.0, 1000.0, 0.0, 0.0, 0.0, 0.0, 1.0, true);
+        f.add_contact(7, 0.0, 1000.0, 0.0, 0.0, 0.0, 0.0, 1.0, true, 0);
         let s = f.add(0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 30.0, 1, 2, 7, 0.0);
         f.set_guidance(s, std::f64::consts::FRAC_PI_4, 0.0, 0.0, 0.0, -1.0);
         f.step(1.0);
@@ -500,8 +561,8 @@ mod tests {
     #[test]
     fn proximity_widens_only_its_own_target() {
         let mut f = ShotField::new();
-        f.add_contact(7, 10.0, 3.0, 0.0, 0.0, 0.0, 0.0, 1.0, true);
-        f.add_contact(8, 10.0, -3.0, 0.0, 0.0, 0.0, 0.0, 1.0, true);
+        f.add_contact(7, 10.0, 3.0, 0.0, 0.0, 0.0, 0.0, 1.0, true, 0);
+        f.add_contact(8, 10.0, -3.0, 0.0, 0.0, 0.0, 0.0, 1.0, true, 0);
         f.add(0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 5.0, 1, 2, 7, 5.0);
         assert_eq!(f.step(0.2), 1);
         assert_eq!(f.get_event_contact(0), 7);

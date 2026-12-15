@@ -6,6 +6,7 @@ local Constructs = require("Modules.Constructs.Components")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ImpactGlare = require("Shared.Helpers.ImpactGlare")
 
 ---Shields: a ship's shield (`DefenseComponent`) recharges at its rate once it has gone
 ---`RECHARGE_DELAY_S` without a hit, and a hit the shield takes lights a bubble stretched round the
@@ -30,6 +31,9 @@ local HIT_S, MAX_HITS = 1.2, 4
 local BUBBLE_ACROSS, BUBBLE_ALONG = 1.6, 1.2
 local STATION_ACROSS, STATION_ALONG = 1.12, 1.08
 local COLOR = { 0.35, 0.8, 1.6 }
+-- The patch a hit lights round it: its radius in metres, at most a share of the bubble
+-- (`shield_draw.glsl`'s PATCH_M and PATCH_SHARE).
+local PATCH_M, PATCH_SHARE = 28, 0.45
 -- A metre, and the bubble past which its sphere is drawn finer (a station's: round at its size).
 local METRE = ScaleConfig:toGameUnits(1, "starSystem")
 local LARGE_BUBBLE = ScaleConfig:toGameUnits(150, "starSystem")
@@ -86,8 +90,18 @@ local function render(_, blendMode)
             m[4], m[5], m[6], m[7] = u.x * hy, u.y * hy, u.z * hy, 0
             m[8], m[9], m[10], m[11] = -f.x * hz, -f.y * hz, -f.z * hz, 0
             m[12], m[13], m[14], m[15] = cx, cy, cz, 1
+            -- A bubble round the eye or close to it lights less of itself, and a hit's patch is dimmed by
+            -- how much of the screen it covers, as a burst is (`ImpactGlare`): the eye's distance from
+            -- the centre in the bubble's own radii (1 on its shell), and the patch's size and distance
+            -- on the near side.
+            local ex = (cx * r.x + cy * r.y + cz * r.z) / hx
+            local ey = (cx * u.x + cy * u.y + cz * u.z) / hy
+            local ez = (cx * f.x + cy * f.y + cz * f.z) / hz
+            local patch = math.min(PATCH_M * METRE, math.max(hx, hy, hz) * PATCH_SHARE)
+            local near = math.max(math.sqrt(cx * cx + cy * cy + cz * cz) - math.min(hx, hy, hz), patch)
             local user = d.drawUser
-            user[0], user[1], user[2], user[3] = COLOR[1], COLOR[2], COLOR[3], 0
+            user[0], user[1], user[2], user[3] = COLOR[1], COLOR[2], COLOR[3],
+                ImpactGlare.bubbleDim(math.sqrt(ex * ex + ey * ey + ez * ez)) * ImpactGlare.burstDim(patch, near)
             -- The centre, and the seconds (wrapped) its lattice flickers by.
             user[4], user[5], user[6], user[7] = cx, cy, cz, now % 1000
             for k = 1, MAX_HITS do
@@ -107,7 +121,8 @@ local function render(_, blendMode)
 end
 
 function ShieldSystem:registerVars()
-    ---@type table<integer, table[]> Entity id -> its recent hits {dir (mesh axes), at}
+    ---@type table<integer, table[]> Entity id -> its recent hits {dir (mesh axes, in the bubble's half
+    ---extents), at}
     self.hits = {}
     ---@type table<integer, number> Entity id -> when its shield last absorbed damage (`time`)
     self.lastHitAt = {}
@@ -159,12 +174,15 @@ function ShieldSystem:hit(targetId, position)
     local rbc = ship and ship:get(Physics.RigidBody)
     local body = rbc and rbc:getRigidBody()
     if not body or not position then return end
-    local p = body:getPos()
-    local rot = body:getRot()
-    -- The hit's direction from the hull's centre, in the hull's own axes (the mesh's: right, up, back).
-    local dx, dy, dz = position.x - p.x, position.y - p.y, position.z - p.z
-    local r, u, f = rot:getRight(), rot:getUp(), rot:getForward()
-    local dir = Vec3f(dx * r.x + dy * r.y + dz * r.z, dx * u.x + dy * u.y + dz * u.z, -(dx * f.x + dy * f.y + dz * f.z))
+    -- Where it struck from the bubble's centre, along the bubble's axes (the mesh's: right, up, back)
+    -- in its half extents: the point of the unit sphere the bubble is stretched from, which the
+    -- shader stretches back onto the shell. Measured from the hull's origin or in plain axes, a hit
+    -- on a long bubble's flank showed toward its nose or tail.
+    local b = bubbleOf(body, ship)
+    local dx, dy, dz = position.x - b.x, position.y - b.y, position.z - b.z
+    local r, u, f = b.r, b.u, b.f
+    local dir = Vec3f((dx * r.x + dy * r.y + dz * r.z) / b.hx, (dx * u.x + dy * u.y + dz * u.z) / b.hy,
+        -(dx * f.x + dy * f.y + dz * f.z) / b.hz)
     local hits = self.hits[targetId] or {}
     hits[#hits + 1] = { dir = dir, at = now }
     while #hits > MAX_HITS do table.remove(hits, 1) end

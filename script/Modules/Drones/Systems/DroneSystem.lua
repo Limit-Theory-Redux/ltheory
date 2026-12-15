@@ -6,6 +6,7 @@ local CoreComponents = require("Modules.Core.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local Factions = require("Modules.Factions.Components")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PresenceComponents = require("Modules.Presence.Components")
@@ -125,21 +126,12 @@ end
 ---@param team string|nil The carrier's weapons team
 ---@return integer[] ids
 local function hostilesNear(from, range, team, max)
-    local found = {}
-    for other, targetable in Registry:view(ConstructComponents.Targetable) do
-        if targetable:isEnabled() and FactionManager:teamsHostile(team, targetable:getTeam()) then
-            local body = bodyOf(other)
-            if body and not destroyed(other) then
-                local p = body:getPos()
-                local dx, dy, dz = p.x - from.x, p.y - from.y, p.z - from.z
-                local d2 = dx * dx + dy * dy + dz * dz
-                if d2 < range * range then found[#found + 1] = { id = other.id, d2 = d2 } end
-            end
-        end
-    end
-    table.sort(found, function(a, b) return a.d2 < b.d2 end)
+    local found = ContactIndex:within(from, range, function(row)
+        return row.enabled and row.source == "body" and not row.destroyed
+            and FactionManager:teamsHostile(team, row.team)
+    end, max)
     local ids = {}
-    for i = 1, math.min(max, #found) do ids[i] = found[i].id end
+    for i = 1, #found do ids[i] = found[i].id end
     return ids
 end
 

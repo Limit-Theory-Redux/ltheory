@@ -5,8 +5,9 @@
 -- the star's glow in it) is in res/shader/include/space_fog.glsl; the fog's
 -- froxel grid (its slices) in res/shader/include/fog_grid.glsl.
 --
--- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1, LTHEORY_NO_GODRAYS=1 and
--- LTHEORY_NO_CLOUDS=1 turn each off without touching these (A/B captures).
+-- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1, LTHEORY_NO_GODRAYS=1,
+-- LTHEORY_NO_CLOUDS=1 and LTHEORY_NO_CLOUD_LIGHT=1 (the clouds' light on the surfaces
+-- round them) turn each off without touching these (A/B captures).
 -- Lengths in metres or kilometres, converted to game units here.
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
@@ -22,12 +23,13 @@ Config.render.spaceLight = {
         -- picks one, LTHEORY_FOG_QUALITY for a run; `quality` without either): `grid` froxels
         -- across the screen (down: as the screen's aspect); with `halfRate` each frame fills every
         -- other slice, the others keep the frame before's;
-        -- `detail` samples per pixel through the nebulae and storms for the detail the grid can't
-        -- hold (0: none), at one pixel per `detailScale` of the screen's across; `detailSparse`
+        -- `detail` samples per pixel through the nebulae for the detail the grid can't hold (0:
+        -- none; up to 32, placed where the clouds hold gas; a storm's up to 8), at one pixel per
+        -- `detailScale` of the screen's across; `detailSparse`
         -- marches one of each 2x2 of them a frame, in turn (the rest from the frames before)
         quality      = "high",
         qualities    = {
-            ultra  = { grid = 160, halfRate = false, detail = 8, detailScale = 2 },
+            ultra  = { grid = 160, halfRate = false, detail = 12, detailScale = 2, detailSparse = true },
             high   = { grid = 160, halfRate = false, detail = 8, detailScale = 2, detailSparse = true },
             medium = { grid = 128, halfRate = true, detail = 4, detailScale = 2, detailSparse = true },
             low    = { grid = 96, halfRate = true, detail = 0, detailScale = 4 },
@@ -54,6 +56,14 @@ Config.render.spaceLight = {
         -- brightest toward the star, dim but not black on the side turned from it; also seen in
         -- what a surface reflects.
         haze       = { Diffuse = 1.0,  Metal = 1.0, Ice = 1.0,  Paint = 1.0 },
+        -- The light of the clouds and storms round a surface (light/global `cloudLight`), the same
+        -- from every side: a hull in or beside a glowing cloud takes on its colour, its dark side
+        -- too; in open space it adds nothing. Also seen in what a surface reflects.
+        cloud      = { Diffuse = 1.0,  Metal = 1.0, Ice = 1.0,  Paint = 1.0 },
+        -- How far round a surface the clouds' glow lights it, at most (less where their own gas and
+        -- dust hide it), and how many froxels apart across the screen their media are read.
+        cloudReach  = km(10000),
+        cloudSpread = 2,
     },
     -- The whole scene's share of the sky's light, over every material's weights above: `diffuse` and
     -- `reflection` scale theirs. 1 in a star system; a scene whose sky glows all round (the wormhole
@@ -121,6 +131,19 @@ Config.render.spaceLight = {
         shaftDust       = 0.0015 / km(1), -- its extinction (0.0015 a km) where a field is densest
         dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
         dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
+    },
+    -- The dust of every ring and belt seen from afar (light/fog_detail): each field's band, laid
+    -- out as its rocks are, past where the shadows' dust round the eye (`shadows.shaftDust`)
+    -- thins out. Far thinner than that dust, so a band seen across is a veil and edge-on a
+    -- glowing line, never a wall.
+    dustBands = {
+        enable    = true,
+        maxBands  = 4,    -- the fields drawn, nearest for their size first (the shader's array size)
+        depth     = 0.3,  -- the optical depth straight across a band's plane at its middle, at density 0.5
+        maxDepth  = 1.2,  -- the most a band hides of what lies behind it, along any ray (edge-on)
+        steps     = 12,   -- samples through each band's slab
+        ambient   = 0.05, -- how much of the nebula's light it scatters (its shade's floor)
+        phaseMax  = 1.5,  -- the most its forward scattering brightens it toward the star (x its mean)
     },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {

@@ -103,6 +103,13 @@ goes through a `RenderCommand`: window resizes (`Resize`) and runtime vsync
 changes (`Window:setPresentMode` → `SetPresentMode`). `NoVsync` maps to
 `AutoNoVsync`, which falls back to the modes the surface supports.
 
+The swapchain is made at the first present (`SwapBuffers`), not at startup;
+until then those commands only change its configuration. A run that ends
+before its first frame, such as a test app that quits in `onInit`, so never
+has a swapchain: NVIDIA's Vulkan driver on Windows crashes destroying a device
+whose swapchain never presented (exception 0x87D), and the run would end with
+that code instead of the one it asked for.
+
 At the end of a run, `Engine::shutdown` drops the renderer explicitly, before
 the window handle.
 

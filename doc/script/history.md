@@ -181,10 +181,89 @@ capital, or the system a breakaway broke away in. It also records the traits tha
 | insular | poorly linked (two links or fewer) | Half the footholds abroad. |
 | prospector | rich in rare resources (0.75) or metals (0.9) | 1.3 times the research. |
 
+### Allegiance
+
+Factions are all the same kind of thing. Governing and being a sub-faction are relations a faction
+holds now, and any faction can hold either. A sub-faction records its liege (`CivFaction.liege`) and
+how loyal it is to it (`CivFaction.loyalty`, 0 to 1); `CivModel:pledge` sets or clears both.
+
+Sub-factions come from these events (`EventsProcess`):
+
+- **Charter:** a faction that controls at least four systems now and then charters a sub-faction in
+  one of its own systems away from its capital, the one where it holds the most stations. A third of
+  its stations there become the new faction's. The new faction starts highly loyal (0.7 to 1), with
+  the system as its cradle and its liege's naming culture.
+- **A branch sworn to a governor:** a branch that breaks away in a system another faction governs
+  swears to that governor if the two share an origin (a trait in common, or no traits either). Its
+  loyalty starts between 0.4 and 0.8.
+- **A loyal branch:** a branch with no governor of its origin stays sworn to the faction it came from
+  about a third of the time, with loyalty between 0.5 and 0.9. The rest stand alone, as before.
+
+A secession and the first factions stand alone. Outside factions are never absorbed by settling in
+someone's space.
+
+While a sub-faction is sworn, the borders it shares with its liege build tension only as far as it
+is disloyal: `DiplomacyProcess` scales their tension by one minus its loyalty. A war between them
+ends the allegiance, and so does the liege's fall.
+
+Loyalty moves (`AllegianceProcess`, each year a tenth of the way toward a target). The target starts at
+0.75 and goes:
+
+- up or down by up to 0.1 with the standing toward the liege (the tension between them);
+- up or down by up to 0.1 by the sub-faction's own temper, drawn when it swears;
+- down by up to 0.25 as the bond fades, over the 400 years after it swore;
+- down by up to 0.8 as the sub-faction outgrows its liege: nothing at 0.6 of its strength, all of it
+  from twice its strength on;
+- down by 0.15 while its treasury can't pay its upkeep;
+- down by 0.1 for a different origin;
+- down by 0.05 for each of the liege's wars, up to three.
+
+What comes of it, in the chronicle as `allegiance` events:
+
+- **independent:** under loyalty 0.35 a sub-faction may break away, the more likely the less loyal it
+  is. If it has at least half its liege's strength, the tension between them is set to war's edge;
+  otherwise the split is cold, at half of that.
+- **switched:** under 0.45 it may go over to a neighbouring governor at peace with it, one of its
+  origin or one stronger than its liege. It starts at loyalty 0.6 there, and the old liege resents it.
+- **absorbed:** a weak independent faction of one system (under a fifth of the governor's strength)
+  now and then (0.4 % a year) joins a neighbouring governor of its origin that it gets on with.
+- **rise:** a sub-faction that comes to hold the most stations in a system its liege governs takes it
+  in peace (`ControlProcess`'s dominance, told as a rise).
+
+No faction swears to one of its own sub-factions, so lieges never form a ring.
+
+**Levy.** A holding in a system another faction governs, at peace with it, pays the governor a levy out
+of its station tax (`EconomyProcess`). The share depends on the governor's kind of state
+(`CivRates.levy`, by `NameCulture.KindOfPolity`): empires take 30 %, kingdoms 25 %, corporations 20 %,
+trading guilds 15 %, unions 10 %. Each faction keeps the share of its tax it paid away of late
+(`levyShare`) and the levies it takes a year (`levyIn`). The levy costs loyalty: half the share paid
+comes off the loyalty target.
+
+**Wars.** When a faction goes to war (`DiplomacyProcess`), each of its sub-factions takes a stand:
+
+- at loyalty 0.6 or more, with the enemy within its reach (in a system it holds stations in, or
+  governing one next to it), it joins: it goes to war with the enemy, and that war is tied to the one it
+  was joined for and ends in peace with it;
+- under 0.3, when the enemy is the stronger, it goes over: it swears to the enemy and goes to war with
+  its old liege;
+- otherwise it stays out.
+
+A war between a liege and its own sub-faction is theirs alone. Joins and defections are `allegiance`
+events in the chronicle. The history has no criminal polities, so none holds allegiance; the live
+game's pirates stay outside it.
+
+Governed space is computed, not stored. A system's governor is its owner (`ControlProcess`). A
+faction's realm (`CivModel:realm`) is the systems it governs plus those its sub-factions govern, and
+theirs in turn. The space round a planet belongs to the live game, since the history has no planets.
+
+`Testbeds/Chronicle` checks every liege (a faction, not itself, standing while its sub-faction
+does, not at war with it, no ring of lieges) and logs how many living factions hold one.
+
 ### Remnants
 
-The model keeps what its history leaves behind (`CivModel.remnants`, `CivRemnant`), as data only; the
-live game places none of it yet:
+The model keeps what its history leaves behind (`CivModel.remnants`, `CivRemnant`). In the live
+system, `SignalSystem` places them as signals to find, all but resettled ruins
+([discovery](discovery.md#signals)):
 
 - **ruins:** stations a faction left in a system, because it was driven out, fell or collapsed, with
   the event that caused it. Ruins are marked `resettled` once someone settles among them.

@@ -1,10 +1,11 @@
-# Security: plan
+# Security
 
-Today security is a threat value per station (`ThreatSystem`): hits and raids near a station raise
-it, and the job board posts one kind of job, a patrol round a threatened station, paid by the station
-out of a share of its earnings. That leaves the lanes and fields between stations, where traders and
-miners are actually caught, without protection; it gives a ship one way to help (circling a station)
-however much is known about the attackers; and no faction looks after its assets on its own.
+`ThreatSystem` keeps danger where incidents happen: a threat value per station, and hotspots in the
+lanes and fields between stations, where traders and miners are caught, with the attackers seen
+there. The security projects (`SecurityProjectSystem`, [projects](projects.md)) post the jobs that
+answer it: a defense or a sweep at a hotspot, a patrol round a threatened station, an escort for a
+laden ship through danger, a bounty on an attacker. Captains weigh the danger along a job's way, and
+each faction keeps a defense fleet out of a share of its earnings. All the steps below are done.
 
 Security should follow where the danger is, answer it by what is known about it, and be something a
 faction plans for, because its ships and stations are expensive.
@@ -73,7 +74,7 @@ A faction protects its assets with a fleet of its own, sized by what it can pay:
    over `fighterUpkeepPerHour`, upkeep booked as `defense`), fighters bought first; a standing guard
    job at each faction's most earning station for its own fighters (`guardPayout`, no hired ship
    called for); the patrol fleet is its fighters taking the sweeps. Done.
-5. Escort jobs (`JobBoardSystem:postEscorts`): an unarmed ship flying cargo to its buyer through
+5. Escort jobs (an Escort project from `SecurityProjectSystem`, `HireEscort`): an unarmed ship flying cargo to its buyer through
    `escortDanger` or more (`ThreatSystem:dangerAlong`) posts one escort, paid by its owner out of the
    cargo's value (`escortShare` per unit of danger, at most `escortMax` and `escortBudgetShare` of
    the balance). Armed ships of a faction not hostile to it take it (a `Sweep` record with Defense 2,

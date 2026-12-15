@@ -2,8 +2,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local ScreenProjection = require("Shared.Helpers.ScreenProjection")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
-local ConstructComponents = require("Modules.Constructs.Components")
-local Registry = require("Core.ECS.Registry")
+local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local ShipActions = require("Input.ActionBindings.ShipActions")
 local GamepadCursorActions = require("Input.ActionBindings.GamepadCursorActions")
@@ -128,24 +127,24 @@ function FlightPointer:thingAt(ship, x, y)
     local range = ScaleConfig:toGameUnits(Config.game.playerAim.pickRangeM, "starSystem")
     local least = PICK_PX * Window:height() / 1080
     local best, bestD
-    for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
-        if entity.id ~= ship.id and targetable:isEnabled() then
-            local body = bodyOf(entity)
-            local p = body and body:getPos()
-            local distance = p and eye:distance(p)
-            if distance and distance <= range and distance > 0 then
-                local sx, sy = ScreenProjection.toScreen(projector, p)
-                if sx then
-                    local half = math.max(least, pixelsOf(math.atan(body:getBoundingRadius() / distance)))
-                    local d = math.sqrt((sx - x) ^ 2 + (sy - y) ^ 2)
-                    if d <= half and (not best or d / half < bestD or (d / half == bestD and distance < best.distance)) then
-                        best = { entity = entity, x = sx, y = sy, half = half, name = nameOf(entity), distance = distance }
-                        bestD = d / half
-                    end
-                end
+    ContactIndex:visit(eye.x, eye.y, eye.z, range, function(row, d2)
+        local entity = row.entity
+        if entity.id == ship.id or not row.enabled or row.source ~= "body" or d2 <= 0 then return end
+        -- Its body now: the row's may be gone since the index read it.
+        local body = bodyOf(entity)
+        local p = body and body:getPos()
+        local distance = p and eye:distance(p)
+        if not distance or distance <= 0 then return end
+        local sx, sy = ScreenProjection.toScreen(projector, p)
+        if sx then
+            local half = math.max(least, pixelsOf(math.atan(body:getBoundingRadius() / distance)))
+            local d = math.sqrt((sx - x) ^ 2 + (sy - y) ^ 2)
+            if d <= half and (not best or d / half < bestD or (d / half == bestD and distance < best.distance)) then
+                best = { entity = entity, x = sx, y = sy, half = half, name = nameOf(entity), distance = distance }
+                bestD = d / half
             end
         end
-    end
+    end)
     return best
 end
 

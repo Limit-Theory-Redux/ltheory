@@ -133,6 +133,8 @@ pub struct WgpuCommandExecutor {
     features: wgpu::Features,
     surface: Option<wgpu::Surface<'static>>,
     surface_config: Option<wgpu::SurfaceConfiguration>,
+    /// Whether the swapchain is made (at the first present, `cmd_swap_buffers`).
+    surface_configured: bool,
     surface_size: (u32, u32),
 
     // === Resources ===
@@ -248,6 +250,7 @@ impl WgpuCommandExecutor {
             features,
             surface: None,
             surface_config: None,
+            surface_configured: false,
             surface_size: (1, 1),
             resources: HashMap::new(),
             generations: HashMap::new(),
@@ -294,21 +297,6 @@ impl WgpuCommandExecutor {
             diag: diag::Diag::from_env(),
             diag_state: Default::default(),
         }
-    }
-
-    /// Attach the swapchain (render-thread startup path). It is reconfigured
-    /// on `Resize`.
-    pub fn with_surface(
-        mut self,
-        surface: wgpu::Surface<'static>,
-        surface_config: wgpu::SurfaceConfiguration,
-        width: u32,
-        height: u32,
-    ) -> Self {
-        self.surface = Some(surface);
-        self.surface_config = Some(surface_config);
-        self.surface_size = (width.max(1), height.max(1));
-        self
     }
 
     /// The name the pipeline cache goes by for this adapter and driver (`wgpu::util::pipeline_cache_key`):

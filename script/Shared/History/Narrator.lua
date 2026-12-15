@@ -72,11 +72,41 @@ local TEMPLATES = {
         return string.format("%s seizes the stations of %s at %s for %s", figureName(m, e.figures[1]),
             factionName(m, e.actors[2]), systemName(m, e.place), factionName(m, e.actors[1]))
     end,
+    allegiance = function(m, e)
+        if e.outcome == "joined" then
+            return string.format("%s joins %s in its war on %s", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+        elseif e.outcome == "defected" then
+            return string.format("%s goes over from %s to %s, its enemy", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+        elseif e.outcome == "switched" then
+            return string.format("%s forsakes %s and swears to %s", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+        elseif e.outcome == "absorbed" then
+            return string.format("%s swears to %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
+        end
+        return string.format("%s declares itself free of %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
+    end,
     dominance = function(m, e)
+        if e.outcome == "rise" then
+            return string.format("%s rises over its liege %s at %s", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), systemName(m, e.place))
+        end
         return string.format("%s comes to rule %s in place of %s", factionName(m, e.actors[1]), systemName(m, e.place),
             factionName(m, e.actors[2]))
     end,
+    charter = function(m, e)
+        return string.format("%s charters %s at %s, sworn to it", factionName(m, e.actors[2]),
+            factionName(m, e.actors[1]), systemName(m, e.place))
+    end,
     schism = function(m, e)
+        if e.outcome == "loyal" then
+            return string.format("%s's people at %s found %s, still sworn to it", factionName(m, e.actors[2]),
+                systemName(m, e.place), factionName(m, e.actors[1]))
+        elseif e.outcome == "sworn" then
+            return string.format("%s's people at %s break away as %s and swear to %s", factionName(m, e.actors[2]),
+                systemName(m, e.place), factionName(m, e.actors[1]), factionName(m, e.actors[3]))
+        end
         if e.outcome == "branch" then
             return string.format("%s's people at %s break away as %s", factionName(m, e.actors[2]), systemName(m, e.place),
                 factionName(m, e.actors[1]))
@@ -146,8 +176,61 @@ local TOLD = {
         them = function(m, e) return string.format("%s attacks us", factionName(m, e.actors[1])) end,
     },
     schism = {
-        us = function(m, e) return string.format("%s frees %s from %s", figureName(m, e.figures[1]), systemName(m, e.place), factionName(m, e.actors[2])) end,
-        them = function(m, e) return string.format("traitors under %s take %s from us", figureName(m, e.figures[1]), systemName(m, e.place)) end,
+        us = function(m, e)
+            if e.outcome == "loyal" then
+                return string.format("%s founds us at %s, sworn to %s", figureName(m, e.figures[1]),
+                    systemName(m, e.place), factionName(m, e.actors[2]))
+            end
+            return string.format("%s frees %s from %s", figureName(m, e.figures[1]), systemName(m, e.place),
+                factionName(m, e.actors[2]))
+        end,
+        them = function(m, e)
+            if e.outcome == "loyal" then
+                return string.format("our people at %s found %s, sworn to us", systemName(m, e.place),
+                    factionName(m, e.actors[1]))
+            end
+            return string.format("traitors under %s take %s from us", figureName(m, e.figures[1]),
+                systemName(m, e.place))
+        end,
+    },
+    allegiance = {
+        us = function(m, e)
+            if e.outcome == "joined" then
+                return string.format("we stand with %s against %s", factionName(m, e.actors[2]),
+                    factionName(m, e.actors[3]))
+            elseif e.outcome == "defected" then
+                return string.format("we go over to %s in its war on %s", factionName(m, e.actors[3]),
+                    factionName(m, e.actors[2]))
+            elseif e.outcome == "switched" then
+                return string.format("we forsake %s for %s", factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+            elseif e.outcome == "absorbed" then
+                return string.format("we swear to %s", factionName(m, e.actors[2]))
+            end
+            return string.format("%s frees us from %s", figureName(m, e.figures[1]), factionName(m, e.actors[2]))
+        end,
+        them = function(m, e)
+            -- Told to its liege or to the enemy alike.
+            if e.outcome == "joined" then
+                return string.format("%s joins %s in its war on %s", factionName(m, e.actors[1]),
+                    factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+            elseif e.outcome == "defected" then
+                return string.format("%s goes over from %s to %s", factionName(m, e.actors[1]),
+                    factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+            elseif e.outcome == "switched" then
+                return string.format("%s forsakes us for %s", factionName(m, e.actors[1]), factionName(m, e.actors[3]))
+            elseif e.outcome == "absorbed" then
+                return string.format("%s swears to us", factionName(m, e.actors[1]))
+            end
+            return string.format("%s breaks from us", factionName(m, e.actors[1]))
+        end,
+    },
+    charter = {
+        us = function(m, e)
+            return string.format("%s charters us at %s", factionName(m, e.actors[2]), systemName(m, e.place))
+        end,
+        them = function(m, e)
+            return string.format("we charter %s at %s", factionName(m, e.actors[1]), systemName(m, e.place))
+        end,
     },
     raid = {
         us = function(m, e) return string.format("our ships raid %s at %s", factionName(m, e.actors[2]), systemName(m, e.place)) end,

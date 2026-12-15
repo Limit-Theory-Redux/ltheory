@@ -179,7 +179,8 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     local hole = look.style == 2
     local material = not hole and Materials.Star:instance() or nil
     local shell = (hole and Materials.BlackHole
-        or (look.activity > 0 or look.beams > 0 or look.wind > 0 or look.disc > 0) and Materials.StarCorona
+        or (look.activity > 0 or look.beams > 0 or look.wind > 0 or look.disc > 0 or (look.prominences or 0) > 0)
+            and Materials.StarCorona
         or nil)
     shell = shell and shell:instance() or nil
     PlanetMaterials.star(material, shell, look)
@@ -265,8 +266,10 @@ function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh
     matSurface:setTexture("surface", PlanetLook.bake(look))
     PlanetMaterials.planet(matSurface, matAtmo, look)
 
-    -- The time its clouds and bands drift by (a body under no air has none to drift).
-    if (withAir or look.air > 0) and not entity:get(CelestialComponents.Simulation.CloudMotion) then
+    -- The time its clouds and bands drift by, and its volcanoes' ash (a body under no air and without
+    -- volcanoes has none of either).
+    local drifts = withAir or look.air > 0 or (look.volcanoes or 0) > 0
+    if drifts and not entity:get(CelestialComponents.Simulation.CloudMotion) then
         entity:add(CelestialComponents.Simulation.CloudMotion(1, 1))
     end
 

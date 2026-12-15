@@ -8,7 +8,7 @@ local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MusicPlayer = require('Shared.Audio.MusicPlayer')
 local Bindings = require('States.ApplicationBindings')
 
-local logo = Tex2D.Load("./res/images/LTR-logo-name.png")
+local logo = require("UI.HmGui.Styles.MenuStyle").logo()
 
 local logoOpacity = 0
 local textOpacity = 0
@@ -127,6 +127,7 @@ local titleContainer = UIComponent.Container {
         UIComponent.RawInput { fn = function()
             Gui:beginStackContainer()
             Gui:image(logo)
+            Gui:setImageSmooth(true)
             -- The window as it is now, not the resolution setting: the two differ in a window
             -- smaller than the setting (or sized on another run), and the logo would overflow it.
             local margin = math.min(400, Window:width() * 0.2, Window:height() * 0.4)

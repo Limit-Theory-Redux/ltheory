@@ -85,18 +85,31 @@ float fbm2(vec3 q, float seed) {
 }
 
 // Hull k's outward normal at mesh-space `lp` (xyz) and its signed distance there (w, radii): one
-// read of its field in the atlas; far from it outside the field.
+// read of its field in the atlas. Outside the field's box the distance goes on from the box's nearest
+// point (what the field reads there, and how far out from it), turning the normal outward, up to the
+// farthest a field holds: the gas's shape runs on smoothly past the box rather than being cut flat at
+// its faces.
 vec4 hullNormal(int k, vec3 lp) {
   vec3 lo = fieldLo[k].xyz, hi = fieldHi[k].xyz;
   float far = fieldRange.x + fieldRange.y;
   vec3 cells = vec3(fieldSlot[k].zw, hullSpan[k].w);
   vec3 c = (lp - lo) / (hi - lo) * cells;
-  if (any(lessThan(c, vec3(0.0))) || any(greaterThan(c, cells))) return vec4(0.0, 0.0, 0.0, far);
-  vec3 at = vec3(fieldSlot[k].xy, 0.0) + clamp(c, vec3(0.5), cells - 0.5);
+  vec3 cc = clamp(c, vec3(0.5), cells - 0.5);
+  // How far out of the box, in hull radii, and which way
+  vec3 off = (c - cc) / cells * (hi - lo) / max(hullSpan[k].z, 1e-6);
+  float out_ = length(off);
+  if (out_ >= far) return vec4(0.0, 0.0, 0.0, far);
+  vec3 at = vec3(fieldSlot[k].xy, 0.0) + cc;
   vec4 t = textureLod(fieldAtlas, at / atlasSize.xyz, 0.0);
   vec3 n = t.xyz * 2.0 - 1.0;
   float l = length(n);
-  return vec4(l > 1e-4 ? n / l : vec3(0.0), t.w * fieldRange.y + fieldRange.x);
+  n = l > 1e-4 ? n / l : vec3(0.0);
+  float d = t.w * fieldRange.y + fieldRange.x;
+  if (out_ > 0.0) {
+    n = normalize(n + off / out_ * min(out_ * 4.0, 1.0) + vec3(1e-6));
+    d = min(d + out_, far);
+  }
+  return vec4(n, d);
 }
 
 // The cloud at mesh-space `lp`: density and how white-hot; density -1 outside its shape. `u` is along the hull (half lengths, +

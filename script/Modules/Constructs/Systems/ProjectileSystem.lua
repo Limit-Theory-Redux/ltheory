@@ -2,10 +2,17 @@
 ---guidance, the sweep against the contacts, lifetimes), then what the hits do here (shields, damage,
 ---impact effects) and the shots' bodies and fades.
 ---
+---A guided shot (a missile) is a contact too: from launch it has a light entity of its own, a
+---`Targetable` of the munition size class, a little `Health` and a `FieldBody` on its slot, but no
+---physics body, render or light component (it is drawn and lit from its record). So other ships' shots
+---and beams strike it, and one destroyed that way bursts where it is. Its entity goes when it leaves the
+---field, and is never saved.
+---
 ---Runs after WeaponSystem:update in the tick order owned by the host
 ---state's Sim handler (see AIWeaponSystem.lua header).
 ---@class ProjectileSystem
 local PhysicsComponents = require("Modules.Physics.Components")
+local Registry = require("Core.ECS.Registry")
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function() end)
 
@@ -110,7 +117,8 @@ end
 
 ---A shot's record: the shot (`component`), where it is (`pos`, updated from the field), its light
 ---(`light`), what it was fired from (`mountId`, `shotSerial`), and, once launched, its battery and
----slot. Every record is in `ProjectileSystem.shots` from `launch` until its battery removes it.
+---slot, and for a guided shot its contact (`entity`). Every record is in `ProjectileSystem.shots` from
+---`launch` until its battery removes it.
 ---@param config table source, sourceShip, position, velocity, damage, lifetime, guidance, targetBody,
 ---  targetEntity, visual, seed, shieldMultiplier, hullMultiplier, mountId, shotSerial
 ---@return table
@@ -157,6 +165,7 @@ function ProjectileSystem:field()
     if not self.shotField then
         self.shotField = ShotField.Create()
         self.shotOf = {}
+        self.recordOf = {}
         self.shots = {}
         LightManager:addLightSource(self)
     end
@@ -190,18 +199,50 @@ function ProjectileSystem:launch(battery, record)
     record.slot, record.battery = slot, battery
     c.slot = slot
     self.shotOf[slot] = record
+    if guidance then
+        record.entity = self:munitionContact(field, slot, c, guidance)
+        self.recordOf[record.entity.id] = record
+    end
     local shots = self.shots
     shots[#shots + 1] = record
     record.index = #shots
 end
 
----A shot leaves the field (it is gone, or it fades where it stopped).
+---The contact a guided shot is while it flies: an entity on its slot (`FieldBody`) on its launcher's
+---team, in the munition size class, with a little health (`Config.weapons.munition`, or the guidance's
+---own `hitPoints` and `contactRadius`, in metres).
+---@param field ShotField
+---@param slot integer
+---@param shot Shot
+---@param guidance table
+---@return Entity
+function ProjectileSystem:munitionContact(field, slot, shot, guidance)
+    local munition = Config.weapons.munition
+    local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+    local radius = ScaleConfig:toGameUnits(guidance.contactRadius or munition.radius, "starSystem")
+    local launcher = shot.sourceShip or shot.source
+    local targetable = launcher and launcher:isValid() and launcher:get(Components.Constructs.Targetable)
+    local entity = Registry:createEntity()
+    Registry:add(entity, Components.Constructs.Targetable(targetable and targetable:getTeam() or "neutral",
+        munition.sizeClass))
+    Registry:add(entity, Components.Core.Health(guidance.hitPoints or munition.hitPoints))
+    Registry:add(entity, PhysicsComponents.FieldBody(field, slot, field:getGeneration(slot), radius))
+    return entity
+end
+
+---A shot leaves the field (it is gone, or it fades where it stopped), and its contact with it.
 ---@param record table
 function ProjectileSystem:release(record)
     local slot = record.slot
     if slot and self.shotField then
         self.shotField:remove(slot)
         self.shotOf[slot] = nil
+    end
+    local entity = record.entity
+    if entity then
+        record.entity = nil
+        self.recordOf[entity.id] = nil
+        if Registry:hasEntity(entity) then Registry:destroyEntity(entity) end
     end
     record.slot = nil
     if record.component then record.component.slot = nil end
@@ -255,31 +296,34 @@ function ProjectileSystem:flown(component)
     return component.slot and self.shotField and self.shotField:getFlown(component.slot)
 end
 
----Gathers the live Targetable contacts shots and beams can hit this frame: each one's position,
----radius and health, read once a frame after the physics step, and hands them to the shot field.
----@return table[] contacts
-function ProjectileSystem:refreshContacts()
-    local Registry = require("Core.ECS.Registry")
+---Gathers the contacts shots and beams can hit this frame, from the contact index (`ContactIndex`) read
+---again after the physics step: the enabled ones with a body, and the missiles in flight (`source`
+---"field"), each with its position, radius and health, and hands them to the shot field. A missile is
+---handed over where it will be after the field's next step of `dt` seconds, as a body is after the
+---physics step, and as its launcher's, whose shots pass it.
+---@param dt number|nil the field's next step (0 if not given)
+---@return ContactRow[] contacts
+function ProjectileSystem:refreshContacts(dt)
+    local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
     local field = self:field()
     field:clearContacts()
+    local rows, count = ContactIndex:all()
     local contacts, byId = {}, {}
-    for entity, targetable in Registry:iterEntities(Components.Constructs.Targetable) do
-        if targetable:isEnabled() then
-            local rbComponent = entity:get(PhysicsComponents.RigidBody)
-            local body = rbComponent and rbComponent:getRigidBody()
-            if body then
-                local position = body:getPos()
-                local v = body:getVelocity()
-                local health = entity:get(Components.Core.Health)
-                local contact = {
-                    entity = entity, position = position, x = position.x, y = position.y, z = position.z,
-                    vx = v.x, vy = v.y, vz = v.z,
-                    radius = rbComponent:getRadius() or 0, health = health,
-                }
-                contacts[#contacts + 1] = contact
-                byId[entity.id] = contact
-                field:addContact(entity.id, position.x, position.y, position.z, v.x, v.y, v.z, contact.radius,
-                    not (health and health:isDestroyed()))
+    for i = 1, count do
+        local row = rows[i]
+        local munition = row.source == "field" and self.recordOf[row.id]
+        if row.enabled and (row.source == "body" or munition) then
+            contacts[#contacts + 1] = row
+            byId[row.id] = row
+            -- Its hull read now: it may have been destroyed since the index read the contacts.
+            local whole = not (row.health and row.health:isDestroyed())
+            if munition then
+                local launcher = munition.component.sourceShip or munition.component.source
+                local ahead = dt or 0
+                field:addContact(row.id, row.x + row.vx * ahead, row.y + row.vy * ahead, row.z + row.vz * ahead,
+                    row.vx, row.vy, row.vz, row.radius, whole, launcher and launcher.id or 0)
+            else
+                field:addContact(row.id, row.x, row.y, row.z, row.vx, row.vy, row.vz, row.radius, whole, 0)
             end
         end
     end
@@ -338,6 +382,16 @@ local function strike(self, field, i, record, entity)
     return true, impactHealth:isDestroyed()
 end
 
+---Whether a missile's contact has been destroyed (struck by a shot or a beam).
+---@param record table
+---@return boolean
+local function destroyedMunition(record)
+    local entity = record.entity
+    if not entity or not Registry:hasEntity(entity) then return false end
+    local health = entity:get(Components.Core.Health)
+    return health ~= nil and health:isDestroyed()
+end
+
 ---Steps every shot in flight `dt` seconds as one batch, after the physics step (`refreshContacts`
 ---first): hits and expiries come back as events. A shot that struck stops where it struck; a battery
 ---whose shot destroyed a contact hears of it (`onTargetDestroyed`) once.
@@ -349,12 +403,17 @@ function ProjectileSystem:step(dt)
     local destroyedBy, shotOf, byId = nil, self.shotOf, self.contactById or {}
     for i = 0, n - 1 do
         local record = shotOf[field:getEventSlot(i)]
-        if record then
+        if record and destroyedMunition(record) then
+            -- A missile shot down earlier this step bursts where it is.
+            stop(self, record)
+        elseif record then
             if field:getEventKind(i) == SHOT_HIT then
                 local contact = byId[tonumber(field:getEventContact(i))]
                 local struck, destroyed = false, false
                 if contact then struck, destroyed = strike(self, field, i, record, contact.entity) end
-                if destroyed then
+                -- A missile struck down on the way is its battery's news only if it was the target.
+                local news = not self.recordOf[contact.id] or contact.entity == record.component.targetEntity
+                if destroyed and news then
                     destroyedBy = destroyedBy or {}
                     destroyedBy[record.battery] = true
                 end
@@ -390,6 +449,9 @@ function ProjectileSystem:update(state, dt)
             local light = projectile.light
             light.intensity = light.base * fraction
             if projectile.dissipationRemaining <= 0 then state:removeProjectile(index) end
+        elseif projectile.slot and field and destroyedMunition(projectile) then
+            -- A missile shot down (a beam's, after the batch step) bursts where it is.
+            stop(self, projectile)
         elseif projectile.slot and field then
             field:getPos(projectile.slot, projectile.pos)
             if component.guidance then field:getVelocity(projectile.slot, component.velocity) end
@@ -490,6 +552,7 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,
+        targetId = targetId,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

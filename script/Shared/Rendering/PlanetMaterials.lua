@@ -21,11 +21,13 @@ end
 function PlanetMaterials.planet(matPlanet, matAtmo, look)
     local p = matPlanet:params()
     p.colorLow, p.colorHigh, p.colorPeak = look.low, look.high, look.peak
-    p.oceanColor, p.lavaColor, p.cloudColor, p.sky = look.oceanColor, look.lavaColor, look.cloudColor, look.sky
+    p.oceanColor, p.cloudColor, p.sky = look.oceanColor, look.cloudColor, look.sky
     p.ocean, p.ice, p.cracks, p.lava, p.clouds = look.ocean, look.ice, look.cracks, look.lava, look.clouds
+    p.lavaHeat, p.volcanoes, p.seed = look.lavaHeat or 0, look.volcanoes or 0, look.seed or 0
     p.air, p.haze, p.relief = look.air, look.haze, look.relief
     p.style, p.bands, p.storms = look.style, look.bands, look.storms
     p.rays = look.rays or 0
+    p.craters, p.maria = look.craters or 0, look.maria or 0
     p.atmoScale = look.atmoScale
     matPlanet:commit()
 
@@ -51,17 +53,22 @@ function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius,
     matPlanet:commit()
 end
 
+--- A star's surface brightness by its temperature (T^4, the Sun's 1), on a log scale so a red dwarf glows
+--- dimmer and a blue star brighter without either leaving the picture's range.
+---@param look StarLookValues
+---@return number
+function PlanetMaterials.starGlow(look)
+    return Math.Clamp(1 + 0.4 * math.log10((look.temperature or 5772) / 5772), 0.45, 1.25)
+end
+
 --- A star's surface and the shell round it (its corona, beams, wind or disc; a black hole's lens).
 ---@param matStar Material|nil a `Star` instance (none for a black hole)
 ---@param matShell Material|nil a `StarCorona` or a `BlackHole` instance
 ---@param look StarLookValues the star's look (`StarLook.draw`)
 function PlanetMaterials.star(matStar, matShell, look)
     if matStar then
-        -- Its surface brightness by its temperature (T^4, the Sun's 1), on a log scale so a red dwarf
-        -- glows dimmer and a blue star brighter without either leaving the picture's range.
-        local glow = Math.Clamp(1 + 0.4 * math.log10(look.temperature / 5772), 0.45, 1.25)
         local p = matStar:params()
-        p.color, p.glow = look.color, glow
+        p.color, p.glow = look.color, PlanetMaterials.starGlow(look)
         p.granules, p.spots, p.activity, p.limb = look.granules, look.spots, look.activity, look.limb
         p.style, p.bands, p.seed, p.flares = look.style, look.bands, look.seed, look.flares
         matStar:commit()
@@ -72,6 +79,7 @@ function PlanetMaterials.star(matStar, matShell, look)
         c.spin, c.tilt, c.disc = look.spin, look.tilt, look.disc
         if look.style ~= 2 then
             c.activity, c.beams, c.flares, c.wind = look.activity, look.beams, look.flares, look.wind
+            c.prominences = look.prominences or 0
         end
         matShell:commit()
     end
