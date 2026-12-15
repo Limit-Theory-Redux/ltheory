@@ -104,6 +104,26 @@ function FactionManager:factionOf(entityOrId)
     return nil
 end
 
+---The faction a faction is sworn to (`AllegianceComponent`), when it has one here.
+---@param faction Entity|nil
+---@return Entity|nil liege
+function FactionManager:liegeOf(faction)
+    local allegiance = faction and faction:get(Factions.Allegiance)
+    return allegiance and Registry:alive(allegiance:getLiege()) or nil
+end
+
+---Whether two factions are of one realm: the same, one sworn to the other, or both sworn to the same
+---liege. A realm's traders pay its markets the domestic rate.
+---@param a Entity|nil
+---@param b Entity|nil
+---@return boolean
+function FactionManager:sameRealm(a, b)
+    if not (a and b) then return false end
+    if a == b then return true end
+    local la, lb = self:liegeOf(a), self:liegeOf(b)
+    return la == b or lb == a or (la ~= nil and la == lb)
+end
+
 ---@param a Entity
 ---@param b Entity
 ---@return number disposition Of `a` toward `b`; 1 for a faction toward itself

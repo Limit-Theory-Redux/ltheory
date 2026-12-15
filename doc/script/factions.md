@@ -17,6 +17,30 @@ stations, their relations, the threat at their stations, and the fighting their 
 - `FactionManager` creates factions and members and answers `factionOf`, `relation`, `isHostile`,
   `teamOf`; `enlist` gives a ship or station its faction's weapons team.
 
+## Allegiance and governed space
+
+The [history](history.md#allegiance) gives factions a liege and a loyalty, and each system a governor.
+`Seeder.seed` carries them into the live system and `SpawnerSystem.populate` puts them in place:
+
+- A faction sworn to another carries an `AllegianceComponent`: its liege's live faction when the liege
+  holds anything in the system, else only its name, and its loyalty (0..1).
+- A sub-faction and its liege at peace start from a disposition its loyalty gives
+  (`Seeder.disposition`): wary at no loyalty, close at full loyalty.
+- A faction, those sworn to it and those sworn to the same liege are one **realm**
+  (`FactionManager:sameRealm`). A realm's traders pay its markets the domestic tax; traders of
+  another realm pay `foreignTaxFactor` times it.
+- `TerritoryManager` keeps who governs the system's space (the history's owner of the system, when it
+  is here) and each planet's (the faction with the most stations placed at the planet, when that is
+  another). A station placed at a planet is in that planet's space; any other place is in the
+  system's.
+- The governor takes a **levy** of the market taxes paid in its space, at peace with the station's
+  faction and not of its own markets: a share by its kind of state, as in the history (`CivRates.levy`:
+  empires 30 %, kingdoms 25 %, corporations 20 %, trading guilds 15 %, unions 10 %).
+
+The allegiances and the territory are saved; loyalty does not yet move in the live game.
+
+`Strategy/LiveAllegianceTest` checks it in a Galaxy game.
+
 ## What changes relations
 
 - **Hits.** The beam and projectile code report each hit (`Shared/Helpers/DamageEvents`), resolving a
@@ -89,6 +113,8 @@ are in the scene (`materializeGates`), and fights them live:
   Destroy projects send their ships. They also go on a **war footing** (`SpawnedFaction.warFooting`):
   their [battle group](projects.md#battle-groups) needs no defense budget, and a one-time war chest
   pays for its ships.
+- The enemy's sub-factions that joined its war on a defender (`relation.joined` in the history) send
+  every other wave in its stead, in turn; their ships count toward `maxAttackers`.
 - Each wave is a `WarStrike` world event; the HUD shows it as a card.
 
 Nothing of it is saved: entering a system again (a load too) finds its fronts anew.
