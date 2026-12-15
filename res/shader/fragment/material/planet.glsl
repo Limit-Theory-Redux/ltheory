@@ -51,6 +51,7 @@ layout(std140) uniform MaterialParams {
   float craters;     // its terrain's craters and maria (include/planet_height), for its detail close up
   float maria;
   float cities;      // its settlements' records in `cityData` (include/city_lights); 0 none
+  float roads;       // the highways' records after them
 };
 
 // The sunlight left past the planet's ring: the ray from this point toward the
@@ -262,7 +263,11 @@ void main() {
 
         // Its settlements' lights, on its night side, on dry land.
         if (cities > 0.5 && NL < 0.1) {
-            cityLight = cityLights(n0, foot, int(cities + 0.5)) * (1.0 - sea);
+            vec3 halo;
+            cityLight = cityLights(n0, foot, int(cities + 0.5), halo) * (1.0 - sea);
+            cityLight += roadLights(n0, foot, int(cities + 0.5), int(roads + 0.5)) * (1.0 - sea);
+            // The light its air scatters round them: over the sea as well, more through hazier air.
+            cityLight += halo * step(0.02, air) * (0.5 + haze);
         }
 
         // Lava: molten in the crust's cracks, lakes and seas (the map's distance to it, radians), a black

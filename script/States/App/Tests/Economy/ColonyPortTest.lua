@@ -11,7 +11,7 @@
 --   its world is, with its people and size, a city's market running a second colony line and an
 --   outpost's no wiring;
 -- - a planet with a seeded colony has settlements (`Settlements`) its material lights: the capital the
---   largest, every one on dry land, each colony's people housed by them.
+--   largest, every one on dry land, each colony's people housed by them, highways joining them all.
 -- With LTHEORY_PORT_SHOTS=<dir> it saves a view of a port and its tie, and views of a colony's largest
 -- settlement from its planet's night side, from high orbit down to a few hundred kilometres.
 -- Logs each failed check and ends with a failure exit code.
@@ -248,7 +248,7 @@ end
 ---The settlements on the colonies' planets: the capital first and the largest, every one where the
 ---surveyed land lets people live, their people adding up to the colonies'.
 function ColonyPortTest:settlementChecks()
-    local planets, ordered, people, housed = 0, 0, 0, 0
+    local planets, ordered, people, housed, joined = 0, 0, 0, 0, 0
     for id, records in pairs(ColonyPorts.settlements) do
         planets = planets + 1
         local capital = records[1]
@@ -262,8 +262,26 @@ function ColonyPortTest:settlementChecks()
         for _, r in ipairs(records) do
             if r.kind == 0 then towns = towns + 1 else centres = centres + 1 end
         end
-        Log.Info("ColonyPortTest: planet %d: %d settlements, %d centres; capital %.0f k people, %.1f km",
-            id, towns, centres, capital.people / 1e3, capital.radius * self:radiusKmOf(id))
+        -- The highways join every settlement: one network.
+        local roads = ColonyPorts.roads[id] or {}
+        local parent = {}
+        local function root(i)
+            while parent[i] do i = parent[i] end
+            return i
+        end
+        for _, r in ipairs(roads) do
+            local a, b = root(r.a), root(r.b)
+            if a ~= b then parent[a] = b end
+        end
+        local groups = {}
+        for i, r in ipairs(records) do
+            if r.kind == 0 then groups[root(i)] = true end
+        end
+        local count = 0
+        for _ in pairs(groups) do count = count + 1 end
+        if count == 1 then joined = joined + 1 end
+        Log.Info("ColonyPortTest: planet %d: %d settlements, %d centres, %d highways; capital %.0f k people, %.1f km",
+            id, towns, centres, #roads, capital.people / 1e3, capital.radius * self:radiusKmOf(id))
     end
     for _, entry in ipairs(colonies()) do
         local colony = entry.entity:get(Colonies.Colony)
@@ -271,6 +289,7 @@ function ColonyPortTest:settlementChecks()
     end
     self:check(planets > 0, "the colonies' planets have settlements (%d)", planets)
     self:check(ordered == planets, "each planet's capital is its largest settlement (%d of %d)", ordered, planets)
+    self:check(joined == planets, "each planet's highways join all its settlements (%d of %d)", joined, planets)
     -- A town that found no land is left out: most of the people are still housed.
     self:check(housed >= 0.8 * people, "the settlements house the colonies' people (%.2f M of %.2f M)",
         housed / 1e6, people / 1e6)

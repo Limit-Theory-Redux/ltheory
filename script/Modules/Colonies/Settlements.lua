@@ -5,9 +5,12 @@
 --- people need at its culture's density (built-up area ∝ people^0.85), its density falling off from
 --- its centre (Clark's law), a large one's area split among centres of its own (one per 50 km²).
 ---
+--- Highways join them (`roads`): the cheapest network over the terrain that joins every settlement,
+--- climbing and crossing the sea costing more, and the roads that save a long way round.
+---
 --- Plain data and arithmetic: `plan` takes the colonies and a test for land and returns the records
---- the planet material reads (`PlanetMaterials.settlements`). The same colonies on the same world always
---- give the same settlements.
+--- the planet material reads (`PlanetMaterials.settlements`), `roads` the highways between them. The
+--- same colonies on the same world always give the same settlements and roads.
 local Settlements = {}
 
 -- People in the capital, and the second city's share of the capital's.
@@ -209,6 +212,144 @@ function Settlements.plan(colonies, radiusKm, land)
         end
     end
     return records
+end
+
+
+-- Neighbours each settlement is offered a road to (the candidates the network is chosen from).
+local ROAD_CANDIDATES = 4
+-- A road is added beyond the cheapest network joining every settlement where the way round by road is
+-- this many times its own cost.
+local DETOUR = 1.6
+-- How much harder than level land a road over a unit of height difference per radian is, and over the sea.
+local SLOPE_COST, SEA_COST = 40, 6
+-- Samples along a candidate road to cost it.
+local ROAD_SAMPLES = 8
+
+---@class SettlementRoad
+---@field a integer the index of one end's settlement in the records
+---@field b integer the other's
+---@field ax number one end (a unit direction in the planet's frame)
+---@field ay number
+---@field az number
+---@field bx number the other end
+---@field by number
+---@field bz number
+---@field width number its half-width (radians)
+---@field brightness number its light, by the people at its ends (1 between two millions)
+---@field sea boolean whether it crosses the sea (a bridge or a causeway)
+---@field armA number how far out of its first end's settlement it is built up along (radians)
+---@field armB number and out of its other's
+
+---The highways between a world's settlements (`plan`'s records, its towns: kind 0): the cheapest
+---network joining every colony's settlements over its terrain, and the roads that save a long way round.
+---@param records SettlementRecord[]
+---@param radiusKm number
+---@param height fun(dir: table): number|nil the terrain's height there (0..1, 0.5 the sea's level), nil
+---unknown (level land)
+---@param sea boolean whether below 0.5 is sea
+---@return SettlementRoad[]
+function Settlements.roads(records, radiusKm, height, sea)
+    local towns = {}
+    for i, r in ipairs(records) do
+        if r.kind == 0 then towns[#towns + 1] = i end
+    end
+    local function dirOf(i) return records[i] end
+    -- A candidate's cost: its length, more for climbing and for crossing the sea.
+    local function cost(i, j)
+        local a, b = dirOf(i), dirOf(j)
+        local length = angleBetween(a, b)
+        local total, last, wet = 0, nil, false
+        for s = 0, ROAD_SAMPLES do
+            local t = s / ROAD_SAMPLES
+            local x, y, z = normalize(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+            local h = height({ x = x, y = y, z = z })
+            if h then
+                if last then total = total + math.abs(h - last) * SLOPE_COST end
+                if sea and h <= 0.5 then wet = true end
+                last = h
+            end
+        end
+        return length * (1 + total) * (wet and SEA_COST or 1), wet
+    end
+    -- Candidates: each town's nearest few, within its colony or to the next colony's.
+    local edges, seen = {}, {}
+    for _, i in ipairs(towns) do
+        local near = {}
+        for _, j in ipairs(towns) do
+            if j ~= i then near[#near + 1] = { j = j, d = angleBetween(dirOf(i), dirOf(j)) } end
+        end
+        table.sort(near, function(p, q) return p.d < q.d end)
+        for k = 1, math.min(ROAD_CANDIDATES, #near) do
+            local j = near[k].j
+            local key = math.min(i, j) * 4096 + math.max(i, j)
+            if not seen[key] then
+                seen[key] = true
+                local c, wet = cost(i, j)
+                edges[#edges + 1] = { a = math.min(i, j), b = math.max(i, j), cost = c, wet = wet }
+            end
+        end
+    end
+    table.sort(edges, function(p, q)
+        if p.cost ~= q.cost then return p.cost < q.cost end
+        return p.a * 4096 + p.b < q.a * 4096 + q.b
+    end)
+    -- The cheapest network (Kruskal), then the roads that save a long way round.
+    local parent = {}
+    local function root(i)
+        while parent[i] and parent[i] ~= i do i = parent[i] end
+        return i
+    end
+    local chosen, adjacency = {}, {}
+    local function add(e)
+        chosen[#chosen + 1] = e
+        adjacency[e.a] = adjacency[e.a] or {}
+        adjacency[e.b] = adjacency[e.b] or {}
+        adjacency[e.a][#adjacency[e.a] + 1] = { to = e.b, cost = e.cost }
+        adjacency[e.b][#adjacency[e.b] + 1] = { to = e.a, cost = e.cost }
+    end
+    local rest = {}
+    for _, e in ipairs(edges) do
+        local ra, rb = root(e.a), root(e.b)
+        if ra ~= rb then
+            parent[ra] = rb
+            add(e)
+        else
+            rest[#rest + 1] = e
+        end
+    end
+    -- The cheapest way between two settlements over the roads so far (Dijkstra over a few dozen).
+    local function byRoad(from, to)
+        local dist, done = { [from] = 0 }, {}
+        while true do
+            local best, at = math.huge, nil
+            for node, d in pairs(dist) do
+                if not done[node] and d < best then best, at = d, node end
+            end
+            if not at then return math.huge end
+            if at == to then return best end
+            done[at] = true
+            for _, nb in ipairs(adjacency[at] or {}) do
+                local d = best + nb.cost
+                if d < (dist[nb.to] or math.huge) then dist[nb.to] = d end
+            end
+        end
+    end
+    for _, e in ipairs(rest) do
+        if byRoad(e.a, e.b) > DETOUR * e.cost then add(e) end
+    end
+    local roads = {}
+    for _, e in ipairs(chosen) do
+        local a, b = records[e.a], records[e.b]
+        -- Wider and brighter between larger places (a million at each end: 1).
+        local weight = math.sqrt(math.sqrt(a.people * b.people) / 1e6)
+        roads[#roads + 1] = {
+            a = e.a, b = e.b, ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z,
+            width = (0.015 + 0.02 * math.min(1, weight)) / radiusKm,
+            brightness = 0.25 + 0.75 * math.min(1, weight), sea = e.wet,
+            armA = 2.5 * a.radius, armB = 2.5 * b.radius,
+        }
+    end
+    return roads
 end
 
 return Settlements
