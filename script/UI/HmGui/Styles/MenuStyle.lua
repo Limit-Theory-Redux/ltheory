@@ -141,4 +141,20 @@ function MenuStyle.sentenceCase(text)
     return (string.lower(text):gsub("^%l", string.upper))
 end
 
+local logo
+
+---The game's logo, loaded once with a mip chain: menus draw it far smaller than its texture and the
+---title draws it larger, so it is drawn smoothly (`Gui:setImageSmooth`) rather than texel by texel.
+---@return Tex2D
+function MenuStyle.logo()
+    if not logo then
+        local src = Tex2D.Load("./res/images/LTR-logo-name.png")
+        local size = src:getSize()
+        logo = Tex2D.Create(size.x, size.y, TexFormat.RGBA8, { mips = true })
+        logo:setDataBytes(src:getDataBytes(PixelFormat.RGBA, DataFormat.U8), PixelFormat.RGBA, DataFormat.U8)
+        logo:genMipmap()
+    end
+    return logo
+end
+
 return MenuStyle
