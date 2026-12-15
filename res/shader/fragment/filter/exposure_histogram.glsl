@@ -2,9 +2,10 @@
 #include exposure
 
 /* The meter's grid (filter/exposure_meter) as a histogram of log2 luminance
-   (see include/exposure): column b, row r holds the weight of bin b among the
-   grid rows of band r: x of everything in view, y of the surfaces alone.
-   Column kExposureBins holds the band's totals the same way. */
+   (see include/exposure): column b, row r holds bin b among the grid rows of
+   band r: x the weight of everything in view, y of the surfaces alone, z and w
+   the same weights times the cells' log2 luminance (the bin's mean is z / x).
+   Column kExposureBins holds the band's totals of x and y. */
 
 #group 2
 layout(std140) uniform Params {
@@ -24,7 +25,7 @@ void main() {
     int y0 = int(float(at.y) * rowsPerBand);
     int y1 = min(int(float(at.y + 1) * rowsPerBand), int(grid.y));
     int w = int(grid.x);
-    float total = 0.0, surf = 0.0;
+    float total = 0.0, surf = 0.0, totalLog = 0.0, surfLog = 0.0;
     for (int y = y0; y < y1; y++) {
         for (int x = 0; x < w; x++) {
             vec4 m = texelFetch(meter, ivec2(x, y), 0);
@@ -32,10 +33,17 @@ void main() {
                 total += m.y + m.w;
                 surf += m.y;
             } else {
-                if (exposureBinOf(m.x) == bin) { total += m.y; surf += m.y; }
-                if (exposureBinOf(m.z) == bin) total += m.w;
+                if (exposureBinOf(m.x) == bin) {
+                    float l = clamp(m.x, kExposureLogMin, kExposureLogMax);
+                    total += m.y; surf += m.y;
+                    totalLog += m.y * l; surfLog += m.y * l;
+                }
+                if (exposureBinOf(m.z) == bin) {
+                    total += m.w;
+                    totalLog += m.w * clamp(m.z, kExposureLogMin, kExposureLogMax);
+                }
             }
         }
     }
-    outColor = vec4(total, surf, 0.0, 1.0);
+    outColor = vec4(total, surf, totalLog, surfLog);
 }

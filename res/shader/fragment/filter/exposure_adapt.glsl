@@ -56,13 +56,16 @@ out vec4 outColor;
 
 void main() {
     float h[kExposureBins];   // the mean's weights: the surfaces', the backdrop's by skyWeight
+    float m[kExposureBins];   // the bin's mean log2 luminance by those weights
     float a[kExposureBins];   // everything in view, at full weight: the highlights'
     float total = 0.0, everything = 0.0, cells = 0.0, surf = 0.0;
     int nb = int(bands);
     for (int b = 0; b < kExposureBins; b++) {
-        vec2 s = vec2(0.0);
-        for (int r = 0; r < nb; r++) s += texelFetch(histogram, ivec2(b, r), 0).xy;
+        vec4 s = vec4(0.0);
+        for (int r = 0; r < nb; r++) s += texelFetch(histogram, ivec2(b, r), 0);
         h[b] = s.y + skyWeight * (s.x - s.y);
+        float hl = s.w + skyWeight * (s.z - s.w);
+        m[b] = h[b] > 0.0 ? hl / h[b] : exposureBinCenter(float(b));
         a[b] = s.x;
         total += h[b];
         everything += s.x;
@@ -74,15 +77,16 @@ void main() {
     }
     float coverage = cells > 0.0 ? surf / cells : 0.0;
 
-    // The trimmed mean, and the highlights' level (where the brightest
-    // `highlightShare` start), each bin's weight spread evenly over its span
+    // The trimmed mean (each bin at its own mean, so a view of one luminance
+    // meters exactly), and the highlights' level (where the brightest
+    // `highlightShare` start, each bin's weight spread evenly over its span)
     float binWidth = (kExposureLogMax - kExposureLogMin) / float(kExposureBins);
     float lo = lowCut * total, hi = (1.0 - highCut) * total, at = (1.0 - highlightShare) * everything;
     float cum = 0.0, cumEvery = 0.0, sum = 0.0, weight = 0.0, light = kExposureLogMin;
     for (int b = 0; b < kExposureBins; b++) {
         float next = cum + h[b];
         float w = max(0.0, min(next, hi) - max(cum, lo));
-        sum += w * exposureBinCenter(float(b));
+        sum += w * m[b];
         weight += w;
         cum = next;
         float nextEvery = cumEvery + a[b];

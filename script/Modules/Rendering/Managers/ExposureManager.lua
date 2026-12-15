@@ -103,7 +103,7 @@ function ExposureManager:targets(w, h)
     if t and t.gx == gx and t.gy == gy and t.bands == bands then return t end
     t = { gx = gx, gy = gy, bands = bands, flip = 1 }
     t.meter = dataTex(gx, gy, TexFormat.RGBA32F)
-    t.histogram = dataTex(BINS + 1, bands, TexFormat.RG32F)
+    t.histogram = dataTex(BINS + 1, bands, TexFormat.RGBA32F)
     t.states = { dataTex(2, 1, TexFormat.RGBA32F), dataTex(2, 1, TexFormat.RGBA32F) }
     t.meterDesc = passDesc('Exposure.meter', t.meter)
     t.histogramDesc = passDesc('Exposure.histogram', t.histogram)
