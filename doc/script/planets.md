@@ -15,7 +15,7 @@ colour, so a ruleset alone can retune a type or add one.
 | Rocky | mixed terrain, seas when it is warm enough, ice caps when it is cold |
 | Desert | dunes, dry basins and dust, no sea, thin dusty air |
 | Barren | airless grey rock, cratered |
-| Lava | a dark crust, glowing rifts and pools, close to its star |
+| Lava | close to its star: a dark crust in plates, glowing cracks, lakes and seas; volcanoes and ash |
 | Toxic | a thick yellow-brown cloud deck hides the surface |
 | Icy | white and blue ice crossed by reddish cracks |
 | Ice giant | blue-green, faint bands |
@@ -70,7 +70,8 @@ its temperature.
 | `ocean`, `oceanColor` | the share of the surface under the sea, and the deep sea's colour |
 | `ice` | how far the polar caps reach (snow on high ground with them) |
 | `cracks` | lines across an icy crust |
-| `lava`, `lavaColor` | how much of the low ground glows, and the glow's colour |
+| `lava`, `lavaHeat` | how much of a cracked crust's lava shows, and its hottest lava's temperature (K) |
+| `volcanoes` | the share of its eight volcano sites that are active (0 none) |
 | `clouds`, `cloudColor` | cloud cover, and the clouds' colour |
 | `air`, `sky`, `haze` | its air's thickness, its Rayleigh scattering by colour (Earth's 1, 1, 1), its dust |
 | `relief`, `craters` | the terrain's shading depth, and how cratered it is |
@@ -95,7 +96,7 @@ Moons are drawn as planets are, with looks of their own. Their types (`Enums.Gen
 |---|---|
 | Rocky | grey and cratered, dark basalt basins (maria), bright ray craters |
 | Icy | a bright crust of ice crossed by cracks, few craters |
-| Volcanic | sulphur plains and glowing vents: its giant's tides heat it |
+| Volcanic | sulphur plains, glowing cracks and active volcanoes: its giant's tides heat it |
 | Hazy | an orange haze hides its surface |
 | Captured | a small, dark, lumpy rock its planet caught |
 
@@ -130,16 +131,49 @@ texel holds:
 - **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
   sixtieth parallels, less at the thirtieth. For giants, the streaks along the flow. For a body
   with ray craters (and so no clouds), the rays.
-- **w**: crack lines (an icy crust's cracks, a lava world's rifts).
+- **w**: crack lines across an icy crust. On a world with lava, the signed distance (hundredths of
+  a radian) to its molten lava, below 0 within it (`lavaField`, `volcanoField`, in
+  `include/lava_field`):
+  - the crust's plates are the cells of a warped cellular field; each border between two plates
+    opens to its own width and narrows along its length, and the more lava shows, the more
+    borders open;
+  - thinner cracks, the borders of smaller cells, branch off the open ones and taper out within
+    the plates;
+  - lakes pool along the open borders, and seas fill the lowest ground on the most molten worlds;
+  - each active volcano (`include/volcano`) raises a shield in the height, with a lava lake in its
+    caldera and flows winding down its flanks.
+  A distance, not a mask: the material finds the lava's edge between texels. Close up, where a
+  texel spans several pixels, it evaluates the same field again at each pixel near the lava, so
+  cracks narrower than a texel stay sharp as well.
 
 `material/planet` shades it each frame:
 - The slope from the map round the point turns the light, and a few steps toward the star give
   the mountains their shadows.
 - Lowlands, highlands and peaks follow the height and its variation, with bare rock on steep
   slopes.
+- On a lava world, detail finer than the map (`include/planet_detail`): rough ground whose bumps
+  turn the light, and flows of their own ages as darker and paler lobes. Each octave fades out where a pixel
+  would cover it, so a body seen from afar pays for none of it and nothing shimmers.
 - The sea darkens with depth (light absorbed on its way down and up) and shows the sun's glint.
 - Polar caps reach further over high ground, and over the sea as well.
-- Lava glows on the night side too.
+- Lava is a black body (`include/blackbody`), its emission in HDR:
+  - across a crack its temperature climbs from about 950 K at the edge to the look's `lavaHeat`
+    at the middle of its widest openings, and its brightness with it (T^4): deep red edges,
+    white-yellow middles that bloom;
+  - the crust beside it is darker, glows dull red as it cools, and is broken by cooling joints
+    that glow where it is still hot; levees line the cracks and the cracks sink into the ground;
+  - narrow cracks crust over in places; slabs of their own sizes float on the lakes, the seams
+    between them molten or crusted over again, finer cracks across each slab;
+  - the molten lava churns slowly;
+  - it glows the same by day and by night, so on the night side the plates' network shows.
+  The edges are smoothed over the pixel's footprint and follow the rock's detail close up; the
+  slabs, joints and churn fade out where a pixel would cover them, so none of it aliases.
+- Active volcanoes (`ashAt`) pour out ash:
+  - under air, a column over the vent that the wind blows into a plume, which widens and billows
+    as it drifts and shades the ground beneath;
+  - under none, an umbrella of frost that falls back round the vent;
+  - each eruption waxes and wanes on its own, and its vent lights the ash from below;
+  - close up, finer billows show, darker where denser ash shades them from the star.
 - An airless body's regolith scatters the light back toward the star (Lommel-Seeliger): its disk
   is lit evenly to the limb, and brighter still opposite the star (the opposition surge).
 - The clouds drift along the latitudes, in two layers at their own speeds, and shade the ground
@@ -161,4 +195,6 @@ texel holds:
   - one close up;
   - every moon type at two seeds, and each close up.
 
-  `LTHEORY_PLANET_TOUR=<dir>` saves all of them.
+  `LTHEORY_PLANET_TOUR=<dir>` saves all of them; `LTHEORY_PLANET_TOUR_TYPES=Lava,Volcanic` narrows it
+  to those types, each from the day side, across the terminator, from the night side and from low
+  over its surface.

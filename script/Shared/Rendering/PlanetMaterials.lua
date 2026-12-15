@@ -21,8 +21,9 @@ end
 function PlanetMaterials.planet(matPlanet, matAtmo, look)
     local p = matPlanet:params()
     p.colorLow, p.colorHigh, p.colorPeak = look.low, look.high, look.peak
-    p.oceanColor, p.lavaColor, p.cloudColor, p.sky = look.oceanColor, look.lavaColor, look.cloudColor, look.sky
+    p.oceanColor, p.cloudColor, p.sky = look.oceanColor, look.cloudColor, look.sky
     p.ocean, p.ice, p.cracks, p.lava, p.clouds = look.ocean, look.ice, look.cracks, look.lava, look.clouds
+    p.lavaHeat, p.volcanoes, p.seed = look.lavaHeat or 0, look.volcanoes or 0, look.seed or 0
     p.air, p.haze, p.relief = look.air, look.haze, look.relief
     p.style, p.bands, p.storms = look.style, look.bands, look.storms
     p.rays = look.rays or 0

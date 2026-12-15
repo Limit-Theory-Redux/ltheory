@@ -13,7 +13,9 @@
 -- - `palette`: { low, high, peak }: lowlands, highlands, peaks (terrain); belts, zones, storms (bands);
 -- - `ocean` (share of the surface under it) and `oceanColor` (its deep colour);
 -- - `ice` (how far the polar caps reach, 0..1; snow on high ground with it), `cracks` (lines across
---   an icy crust), `lava` (how much of the low ground glows) and `lavaColor` (its glow);
+--   an icy crust), `lava` (how much of a cracked crust's lava shows: its cracks open, lakes where they
+--   meet, seas over the lowest ground) and `lavaHeat` (its hottest lava's temperature, K: the black
+--   body its glow is);
 -- - `clouds` (cover, 0..1) and `cloudColor`;
 -- - `air` (how thick its atmosphere looks, 0 none), `sky` (its scattering by colour, Earth's 1, 1, 1)
 --   and `haze` (dust and droplets: a paler, whiter limb);
@@ -63,7 +65,7 @@ return {
             ice = byTemperature(range(0, 0.05), {
                 { max = 230, from = 0.3, to = 0.6 }, { max = 290, from = 0.05, to = 0.25 },
             }),
-            lava = NO, lavaColor = fixed({ 0, 0, 0 }),
+            lava = NO, lavaHeat = NO,
             clouds = range(0.1, 0.5), cloudColor = WHITE_CLOUDS,
             air = range(0.4, 1.0), sky = EARTH_SKY, haze = range(0.1, 0.4),
             relief = range(0.7, 1.2), craters = range(0, 0.2), bands = NO, storms = NO,
@@ -80,7 +82,7 @@ return {
                 { low = { 0.06, 0.08, 0.03 }, high = { 0.2, 0.16, 0.1 }, peak = { 0.28, 0.25, 0.22 } },  -- savanna
             },
             ocean = range(0.55, 0.75), oceanColor = DEEP_WATER,
-            ice = range(0.1, 0.3), lava = NO, lavaColor = fixed({ 0, 0, 0 }),
+            ice = range(0.1, 0.3), lava = NO, lavaHeat = NO,
             clouds = range(0.35, 0.6), cloudColor = WHITE_CLOUDS,
             air = range(0.8, 1.1), sky = EARTH_SKY, haze = range(0.15, 0.3),
             relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO,
@@ -102,7 +104,7 @@ return {
                 { low = { 0.01, 0.045, 0.05 } },
             },
             ice = byTemperature(range(0.05, 0.2), { { max = 260, from = 0.3, to = 0.5 } }),
-            lava = NO, lavaColor = fixed({ 0, 0, 0 }),
+            lava = NO, lavaHeat = NO,
             clouds = range(0.45, 0.7), cloudColor = WHITE_CLOUDS,
             air = range(0.9, 1.2), sky = EARTH_SKY, haze = range(0.2, 0.35),
             relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO,
@@ -122,7 +124,7 @@ return {
             },
             ocean = NO, oceanColor = DEEP_WATER,
             ice = byTemperature(range(0, 0.05), { { max = 240, from = 0.1, to = 0.25 } }),
-            lava = NO, lavaColor = fixed({ 0, 0, 0 }),
+            lava = NO, lavaHeat = NO,
             clouds = range(0, 0.1), cloudColor = fixed({ 0.85, 0.78, 0.68 }),
             air = range(0.15, 0.5), sky = fixed({ 0.6, 0.55, 0.5 }), haze = range(0.5, 0.9),
             relief = range(0.8, 1.3), craters = range(0, 0.3), bands = NO, storms = NO,
@@ -137,7 +139,7 @@ return {
                 { low = { 0.07, 0.07, 0.07 }, high = { 0.14, 0.135, 0.13 }, peak = { 0.22, 0.21, 0.2 } }, -- regolith
                 { low = { 0.09, 0.08, 0.07 }, high = { 0.16, 0.14, 0.12 }, peak = { 0.24, 0.22, 0.19 } }, -- brownish
             },
-            ocean = NO, oceanColor = DEEP_WATER, ice = range(0, 0.1), lava = NO, lavaColor = fixed({ 0, 0, 0 }),
+            ocean = NO, oceanColor = DEEP_WATER, ice = range(0, 0.1), lava = NO, lavaHeat = NO,
             clouds = NO, cloudColor = WHITE_CLOUDS, air = NO, sky = EARTH_SKY, haze = NO,
             relief = range(1.0, 1.5), craters = range(0.6, 1.0), bands = NO, storms = NO,
         },
@@ -148,19 +150,21 @@ return {
         look = {
             style = fixed(0),
             palette = palettes {
-                -- basalt crust
-                { low = { 0.025, 0.022, 0.02 }, high = { 0.06, 0.055, 0.05 }, peak = { 0.1, 0.09, 0.085 } },
-                -- sulphur-stained
-                { low = { 0.04, 0.03, 0.02 }, high = { 0.08, 0.06, 0.04 }, peak = { 0.14, 0.11, 0.08 } },
+                -- fresh basalt crust, dark grey-brown
+                { low = { 0.02, 0.019, 0.016 }, high = { 0.043, 0.041, 0.035 }, peak = { 0.08, 0.076, 0.066 } },
+                -- older crust stained by sulphur
+                { low = { 0.03, 0.028, 0.024 }, high = { 0.06, 0.055, 0.045 }, peak = { 0.11, 0.1, 0.075 } },
             },
             ocean = NO, oceanColor = DEEP_WATER, ice = NO,
             lava = range(0.25, 0.6),
-            lavaColor = palettes {
-                { low = { 1.0, 0.32, 0.06 } },
-                { low = { 1.0, 0.45, 0.12 } },
-            },
-            clouds = range(0, 0.15), cloudColor = fixed({ 0.3, 0.28, 0.26 }),
-            air = range(0.2, 0.6), sky = fixed({ 0.7, 0.6, 0.5 }), haze = range(0.5, 0.9),
+            -- Hotter than real basalt lava (about 1400 K), so its glow reads yellow-white at its middle.
+            lavaHeat = range(1900, 2500),
+            -- Active volcanoes: shields with a lava lake in each caldera, flows down their flanks, ash.
+            volcanoes = range(0.25, 1.0),
+            -- Ash clouds; thin air under a sulphur-yellow haze (its scattering red and yellow, little blue),
+            -- the dark crust seen through it.
+            clouds = range(0, 0.15), cloudColor = fixed({ 0.1, 0.09, 0.08 }),
+            air = range(0.1, 0.35), sky = fixed({ 1.0, 0.5, 0.15 }), haze = range(0.05, 0.2),
             relief = range(0.9, 1.3), craters = NO, bands = NO, storms = NO,
         },
     },
@@ -175,7 +179,7 @@ return {
                 -- greenish haze
                 { low = { 0.375, 0.36, 0.24 }, high = { 0.465, 0.45, 0.338 }, peak = { 0.54, 0.525, 0.435 } },
             },
-            ocean = NO, oceanColor = DEEP_WATER, ice = NO, lava = NO, lavaColor = fixed({ 0, 0, 0 }),
+            ocean = NO, oceanColor = DEEP_WATER, ice = NO, lava = NO, lavaHeat = NO,
             clouds = range(0.8, 1), cloudColor = fixed({ 0.8, 0.72, 0.5 }),
             air = range(1.3, 1.8), sky = fixed({ 0.8, 0.65, 0.35 }), haze = range(0.7, 1),
             relief = NO, craters = NO, bands = range(3, 6), storms = range(0, 0.3),
@@ -193,7 +197,7 @@ return {
                 { low = { 0.4, 0.36, 0.336 }, high = { 0.56, 0.544, 0.528 }, peak = { 0.64, 0.632, 0.624 } },
             },
             ocean = NO, oceanColor = DEEP_WATER, ice = NO, cracks = range(0.3, 0.9),
-            lava = NO, lavaColor = fixed({ 0, 0, 0 }),
+            lava = NO, lavaHeat = NO,
             clouds = range(0, 0.1), cloudColor = WHITE_CLOUDS,
             air = range(0, 0.4), sky = fixed({ 0.8, 0.9, 1.0 }), haze = range(0.1, 0.3),
             relief = range(0.5, 0.9), craters = range(0.1, 0.5), bands = NO, storms = NO,
@@ -210,7 +214,7 @@ return {
                 -- deep blue
                 { low = { 0.14, 0.238, 0.434 }, high = { 0.182, 0.294, 0.476 }, peak = { 0.385, 0.434, 0.546 } },
             },
-            ocean = NO, oceanColor = DEEP_WATER, ice = NO, lava = NO, lavaColor = fixed({ 0, 0, 0 }),
+            ocean = NO, oceanColor = DEEP_WATER, ice = NO, lava = NO, lavaHeat = NO,
             clouds = range(0, 0.15), cloudColor = WHITE_CLOUDS,
             air = range(0.5, 0.8), sky = fixed({ 0.7, 0.9, 1.0 }), haze = range(0.2, 0.4),
             relief = NO, craters = NO, bands = range(4, 9), storms = range(0, 0.3),
@@ -229,7 +233,7 @@ return {
                 -- dusky
                 { low = { 0.234, 0.195, 0.169 }, high = { 0.403, 0.377, 0.338 }, peak = { 0.325, 0.195, 0.143 } },
             },
-            ocean = NO, oceanColor = DEEP_WATER, ice = NO, lava = NO, lavaColor = fixed({ 0, 0, 0 }),
+            ocean = NO, oceanColor = DEEP_WATER, ice = NO, lava = NO, lavaHeat = NO,
             clouds = NO, cloudColor = WHITE_CLOUDS,
             air = range(0.35, 0.55), sky = fixed({ 0.75, 0.7, 0.6 }), haze = range(0.3, 0.5),
             relief = NO, craters = NO, bands = range(8, 16), storms = range(0.3, 1),

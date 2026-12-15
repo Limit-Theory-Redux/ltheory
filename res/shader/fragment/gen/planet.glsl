@@ -1,13 +1,15 @@
 #include fragment
 #include math
 #include noise
+#include lava_field
 
 // A planet's surface, baked once into its cube map (`PlanetLook.bake`). Each texel:
 //   x  height: 0.5 is the sea's level (terrain); a band's place in its belt (bands); the deck's
 //      swirl (deck)
 //   y  variation: moisture and rock (terrain); storms (bands); the deck's finer swirl
 //   z  the cloud field (a weather field: fronts, storm cells, latitude bands); the bands' streaks
-//   w  crack lines (an icy crust's cracks, a lava world's glowing rifts)
+//   w  crack lines (an icy crust's cracks); on a lava world, the signed distance to its molten lava
+//      (hundredths of a radian over the surface, below 0 within it: its edges stay sharp however close)
 // Design: doc/script/planets.md
 
 #group 2
@@ -24,13 +26,15 @@ layout(std140) uniform Params {
     float cracks;   // 0..1
     float maria;    // 0..1: basins of dark basalt that flooded the craters in them
     float rays;     // 0..1: bright streaks round young craters (written where the cloud field goes)
+    float lava;     // 0..1: how much of a cracked crust's lava shows (cracks open, lakes, seas)
+    float volcanoes; // 0..1: the share of its volcanoes that are active (include/volcano)
 };
 
 #include texcube
 
 // The seed's own place in the noise.
 vec3 seedOffset() {
-  return 61.0 * noise3(seed * 91.71 + 3.1) + vec3(7.0, 13.0, 29.0);
+  return lavaSeedOffset(seed);
 }
 
 float fbm(vec3 p, int octaves, float gain) {
@@ -213,7 +217,14 @@ void main() {
   } else {
     o = terrain(p, so);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
-    if (cracks > 0.0) o.w = crackLines(p, so);
+    if (volcanoes > 0.0) {
+      vec2 v = volcanoField(p, seed, volcanoes);
+      o.x = min(1.0, o.x + v.x);
+      if (lava > 0.0) o.w = 100.0 * min(lavaField(p, so, o.x, lava), v.y);
+    } else if (lava > 0.0) {
+      o.w = 100.0 * lavaField(p, so, o.x, lava);
+    }
+    if (lava <= 0.0 && cracks > 0.0) o.w = crackLines(p, so);
   }
   outColor = o;
 }
