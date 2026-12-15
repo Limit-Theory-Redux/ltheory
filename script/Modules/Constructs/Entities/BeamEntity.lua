@@ -120,7 +120,7 @@ return function(seed, meshes, config)
         "BeamEntity requires a beam effect definition")
     local visual = config.visual or effect.visual or {}
 
-    return Entity.Create(
+    return Entity.CreateKind(
         "BeamEntity",
         Core.Seed(seed or 0),
         Physics.Transform(),

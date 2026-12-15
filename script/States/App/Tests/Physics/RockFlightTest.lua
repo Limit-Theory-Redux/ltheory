@@ -86,7 +86,7 @@ end
 ---A still planet in a well, with a belt of one rock of the variant's radius, or of none when `ghost`
 ---is set.
 function RockFlightTest:buildPlanet(origin, variant, ghost)
-    local planet = Entity.Create("PlanetEntity", CelestialComponents.Planet())
+    local planet = Entity.CreateKind("PlanetEntity", CelestialComponents.Planet())
     self:giveBody(planet, origin, 1)
     planet:add(PhysicsComponents.Transform()):setPos(origin)
 

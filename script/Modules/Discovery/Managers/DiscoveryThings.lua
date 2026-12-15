@@ -89,17 +89,12 @@ function DiscoveryThings.kindName(what, entity)
     return KIND_NAMES[what] or "Unknown"
 end
 
--- Names an entity has when nothing named it: its kind, or its class ("PlanetEntity").
-local GENERIC = { Entity = true, Planet = true, Moon = true, Star = true, Station = true, Ship = true, Zone = true }
-
----An entity's own name, or nil when it has only a generic one.
+---An entity's own name, or nil while nothing has named it.
 ---@param entity Entity|nil
 ---@return string|nil
 function DiscoveryThings.ownName(entity)
     local c = entity and entity:get(M("Modules.Core.Components.NameComponent"))
-    local name = c and c:getName()
-    if not name or name == "" or GENERIC[name] or name:find("Entity$") then return nil end
-    return name
+    return c and c:getOwnName()
 end
 
 ---What a thing is called once surveyed: its own name, or its kind when it has none.

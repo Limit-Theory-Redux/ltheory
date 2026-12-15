@@ -77,11 +77,11 @@ end
 ---A planet, in a well, on a circular orbit around a star at `starPos`, with a belt of one rock. The
 ---planet stands still when `moving` is false.
 function BeltFlightTest:buildPlanet(starPos, moving)
-    local star = Entity.Create("StarEntity", CelestialComponents.Star())
+    local star = Entity.CreateKind("StarEntity", CelestialComponents.Star())
     self:giveBody(star, starPos, 1)
 
     local planetPos = Position(starPos.x + ORBIT_RADIUS, starPos.y, starPos.z)
-    local planet = Entity.Create("PlanetEntity", CelestialComponents.Planet())
+    local planet = Entity.CreateKind("PlanetEntity", CelestialComponents.Planet())
     self:giveBody(planet, planetPos, 1)
     planet:add(PhysicsComponents.Transform()):setPos(planetPos)
     planet:add(SpatialComponents.Orbit(ORBIT_RADIUS))

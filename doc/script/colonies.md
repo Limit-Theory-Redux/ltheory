@@ -115,8 +115,8 @@ Still to come: the terminator by the sunlight through the air (with the terrain'
 
 A colony station is its planet's port: the station ships dock at for the colony below. Docking, the
 market and the job board are those of any station, and the port's market speaks for the colony. A
-port is named after its planet: the planet's own name, else the system's with the planet's number by
-its orbit ("Zyzound II Highport", a second port there "Zyzound II Highport B").
+port is named after its planet ("Zyzound II Highport", a second port there "Zyzound II Highport B");
+a port over a planet without a name of its own has none.
 
 `ColonyPortSystem` ties each port to the surface, where it can be seen:
 
