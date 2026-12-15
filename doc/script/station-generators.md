@@ -52,6 +52,30 @@ Every generated station has docking bays: the generator marks each bay's mouth a
 sockets), and the station's `DockingPorts` come from them instead of the generic equator points, so
 ships glide into real bays.
 
+## The station kit
+
+`StationKit` (`Shared/Generation/Hulls/StationKit.lua`) holds the pieces `StationHull` is composed of,
+each built through a `HullBuilder` (`part`, `socket`, `port`) in the shape of the context's style
+(`StationKit:context(builder, rng, form, H, R)`):
+
+| Piece | What it builds |
+|---|---|
+| `segment`, `deck`, `needle` | a spire segment, a deck round the spire, an antenna needle |
+| `pier` | a docking pier out to its bay; marks the port |
+| `habitatPart`, `habitat`, `habitatDetail` | a habitat ring's moving part, the ring on its spokes with needles, its machinery and lights |
+| `deckDetail`, `scatter`, `strobe`, `bayLights`, `cube`, `box` | machinery, lights and guides |
+| `pod` | a structure hanging under the lowest deck |
+| `reactor`, `tanks`, `smelter` | a power plant's reactor, a refinery's tank cluster, a foundry's smelter block (radiator fins) |
+| `radar` | the radar mast and its turning bar |
+| `hardpoints` | the weapon sockets in mirrored pairs on the decks |
+
+A piece builds alone in its local frame and returns the footprint of what it added: `{min, max, center,
+radius}`, the box of its vertices and the sphere about it (nil when it adds none). It draws from the
+context's random stream in the order of its code, so `StationHull` composing the pieces in one order draws
+what the monolithic builder did, and a seed keeps its station. `Gen/StationKitTest` holds the proof: every
+form x station kind x three seeds is hashed (mesh, moving parts, sockets, ports) against golden digests
+taken before the pieces were extracted, and each piece builds alone with a footprint.
+
 ## Moving parts, lights and drones
 
 A station is not static. `HullBuilder:part(pivot, axis, info, build)` builds a **moving part**. It
