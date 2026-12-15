@@ -490,6 +490,7 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, t
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,
+        targetId = targetId,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

@@ -6,6 +6,7 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Primitive = require("Shared.Generation.Meshes.Primitive")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ImpactGlare = require("Shared.Helpers.ImpactGlare")
 
 local impactMesh
 local impactShader
@@ -69,9 +70,12 @@ local function render(entity, blendMode)
     m[12], m[13], m[14] = dx, dy, dz
     local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
     local radius = light:getRadius() > 0 and light:getRadius() or ScaleConfig:toGameUnits(40, "starSystem")
+    local halfSize = math.max(radius * SIZE_PER_RADIUS * (effect.impactScale or 1), distance * MIN_ANGULAR_SIZE)
+    -- Dimmer the more of the screen it covers (`ImpactGlare`), and a hit on the camera's own ship dimmer.
+    local alpha = (effect.impactAlpha or 1) * ImpactGlare.burstDim(halfSize, distance)
     local user = d.drawUser
-    user[0], user[1], user[2], user[3] = cr, cg, cb, 1.0 -- color, alpha
-    user[4] = math.max(radius * SIZE_PER_RADIUS * (effect.impactScale or 1), distance * MIN_ANGULAR_SIZE) -- half size
+    user[0], user[1], user[2], user[3] = cr, cg, cb, alpha
+    user[4] = halfSize
     user[5], user[6], user[7] = effect.impactKind or 0, progress, effect.impactSeed or 0
     pass:drawMesh(impactMesh)
 end
@@ -80,21 +84,28 @@ end
 ---billboard sprite whose color/size/duration come from the damage source's
 ---impact definition.
 ---@param seed integer
----@param config table {position, color, intensity, radius, duration, kind, damage} (`kind`: "energy",
----"kinetic", "shield", "ion" or "blast"; default "energy"; `damage` the hit's, its burst's size: a
----ship's gun's when nil)
+---@param config table {position, color, intensity, radius, duration, kind, damage, targetId} (`kind`:
+---"energy", "kinetic", "shield", "ion" or "blast"; default "energy"; `damage` the hit's, its burst's
+---size: a ship's gun's when nil; `targetId` the entity hit: a hit on the ship the camera follows bursts
+---smaller and dimmer and lights less of it, `ImpactGlare`)
 ---@return Entity
 return function(seed, config)
     config = config or {}
     local duration = config.duration or 0.3
+    local own = ImpactGlare.isOwn(config.targetId)
+    local radius = config.radius or ScaleConfig:toGameUnits(800, "starSystem")
+    local intensity = config.intensity or 1.5
+    if own then
+        radius, intensity = radius * ImpactGlare.OWN_REACH, intensity * ImpactGlare.OWN_LIGHT
+    end
     local entity = Entity.Create(
         "ImpactEffectEntity",
         Core.Seed(seed or 0),
         Physics.Transform(),
         Rendering.PointLight(
             config.color or Vec3f(1, 1, 1),
-            config.radius or ScaleConfig:toGameUnits(800, "starSystem"),
-            config.intensity or 1.5),
+            radius,
+            intensity),
         Rendering.LightEffect(
             duration,
             duration,
@@ -107,6 +118,11 @@ return function(seed, config)
     effect.impactSeed = ((seed or 0) * 0.618034) % 1 * 100
     effect.impactScale = config.damage
         and math.max(SIZE_MIN, math.min(SIZE_MAX, math.sqrt(math.max(config.damage, 0) / SIZE_DAMAGE))) or 1
+    if own then
+        -- Its light reaches less far: the burst, sized by it, is kept to `OWN_SIZE` of its own size.
+        effect.impactScale = effect.impactScale * ImpactGlare.OWN_SIZE / ImpactGlare.OWN_REACH
+        effect.impactAlpha = ImpactGlare.OWN_BURST
+    end
     local transform = entity:get(Physics.Transform)
     transform:setPos(config.position or Position())
     return entity

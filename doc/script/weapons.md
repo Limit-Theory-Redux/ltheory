@@ -76,9 +76,15 @@ deterministic identity in `ProceduralCatalog`.
 - **Impacts**: `ImpactEffectEntity` plays a burst (`effect/impact_burst.glsl`) by
   the preset's `kind`: energy (flash and ring), kinetic (sparks), shield (a soft
   glow; the bubble shows the hit), ion (crawling arcs) or blast (fireball).
+  A burst dims once it covers much of the screen, and a hit on the ship the
+  camera follows bursts smaller and dimmer and lights little of the hull
+  (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.
 - **Shields**: `ShieldSystem` lights the shield bubble round the hull where it
   is hit, with a spreading ring and a hexagonal lattice that flares as the ring
-  passes (`effect/shield_draw.glsl`).
+  passes (`effect/shield_draw.glsl`). The nearer the eye is to a bubble, the
+  less of it lights (`ImpactGlare.bubbleDim`). `ImpactGlareTest` holds the
+  player's ship under a hail of hits and checks that the picture stays near
+  its brightness without them.
 - **Deaths**: the volumetric fireball (`ExplosionEffectEntity`,
   `effect/explosion_volume_draw.glsl`) emits HDR light that rises steeply with
   its heat; near or inside its sphere its quad fills the screen.
