@@ -33,6 +33,7 @@ struct PlanetSurface {
   float craters;    // 0..1
   float maria;      // 0..1: basins of dark basalt that flooded the craters in them
   float volcanoes;  // 0..1: the share of its volcanoes that are active (include/volcano)
+  float dunes;      // 0..1: its sand's supply (0 none): sand seas on its low ground and their dunes
 };
 
 // The seed's own place in the noise.
@@ -237,25 +238,30 @@ const float kBeltBack = 0.032;       // the back slope's half width
 const float kBeltFoothills = 0.004;  // the foothills' ridges' spacing
 const float kBeltValleys = 90.0;     // the major valleys' frequency (cycles a radian): ~70 km apart on an Earth
 
-// Stripes through cells of a lattice of `freq`, each cell's wave along `side` (unit, along the surface),
-// blended across cells by distance (Johansen's phacelle, over 3D cells): their crests and troughs run across
-// `side`. x the stripes' height (about -1..1), y their slope along `side` (same units, a cell's wavelength).
-vec2 planetStripes(PlanetPoint p, float freq, vec3 so, vec3 side, uint salt) {
+// Stripes `freq` cycles a radian through cells of a lattice `waves` of their wavelengths across, each cell's
+// wave along `side` (unit, along the surface), blended across cells by distance (Johansen's phacelle, over 3D
+// cells): their crests and troughs run across `side`, breaking where cells meet out of step. x the stripes'
+// height (about -1..1), y their slope along `side` (same units, a wavelength).
+vec2 planetStripes(PlanetPoint p, float freq, float waves, vec3 so, vec3 side, uint salt) {
   vec3 cell, place;
-  planetLattice(p, freq, so, cell, place);
+  planetLattice(p, freq / waves, so, cell, place);
   vec2 ph = vec2(0.0);
   float wt = 0.0;
   for (int k = 0; k < 27; ++k) {
     vec3 o = vec3(float(k % 3), float((k / 3) % 3), float(k / 9)) - 1.0;
     vec3 v = place - o - (0.25 + 0.5 * cellHash(cell + o, salt));
     float w = max(exp(-2.0 * dot(v, v)) - 0.0111, 0.0);
-    float m = dot(v, side) * 6.2831853;
+    float m = dot(v, side) * 6.2831853 * waves;
     ph += vec2(cos(m), sin(m)) * w;
     wt += w;
   }
   vec2 a = ph / max(wt, 1e-6);
   // The same amplitude wherever cells' stripes cross out of step.
   return a / max(0.5, length(a));
+}
+
+vec2 planetStripes(PlanetPoint p, float freq, vec3 so, vec3 side, uint salt) {
+  return planetStripes(p, freq, 1.0, so, side, salt);
 }
 
 // A place's mountain belt: x the belt's uplift (0..1, its crest 1 where young and high), y the foothills'
@@ -495,6 +501,107 @@ const float kPlanetRidgeMean = 0.458;
 // past `kPlanetDetailMaxFreq`.
 // `exact` false: the slope the band's octaves follow is gathered from a few octaves above the band only, not
 // from the coarsest: cheaper, for shading, where the band need not match any other.
+// Sand seas (ergs) and their dunes, after real dune fields. Wind from one way builds transverse ridges across it,
+// each a long gentle slope up the wind and a slip face down it at sand's angle of repose (~32 degrees);
+// where sand is scarce they break into barchans, crescents whose horns reach downwind. Winds from two ways
+// build linear dunes along their mean. Great dunes (draa) carry smaller ones on their backs. Sand gathers
+// on low ground and buries its finer relief.
+const float kDraaFreq = 4000.0;     // the great dunes' spacing: ~1.6 km on an Earth
+const float kDraaHeight = 0.0026;   // ~50 m high on an Earth
+const float kDraaSlip = 0.3;        // the share of a great dune's wavelength its lee takes: rounded backs
+const float kDuneFreq = 42000.0;    // the dunes' spacing: ~150 m
+const float kDuneHeight = 0.0006;   // ~12 m high
+const float kDuneSlip = 0.13;       // the tallest dunes' lee's share: ~32 degrees
+
+// The wind that builds a world's dunes at `n` (unit; the world turns about y): xyz its way (unit, along the
+// surface), w how much it turns through the year (0 steady, 1 from every side). Trade winds blow west and
+// toward the equator below about 30 degrees, westerlies above, both turned by the regions' relief; the wind
+// is most variable where the belts meet.
+vec4 planetWind(vec3 n, vec3 so) {
+  vec3 east = cross(vec3(0.0, 1.0, 0.0), n);
+  float el = length(east);
+  east = el > 1e-4 ? east / el : normalize(cross(n, vec3(0.0, 0.0, 1.0)));
+  vec3 north = cross(n, east);
+  float hemi = n.y < 0.0 ? -1.0 : 1.0;
+  float belt = smoothstep(0.42, 0.62, abs(asin(clamp(n.y, -1.0, 1.0))));
+  vec3 w = mix(-east - 0.5 * hemi * north, east + 0.3 * hemi * north, belt);
+  float steady = length(w) / mix(1.118, 1.044, belt);
+  float turn = 1.2 * gradNoise(n * 3.0 + so + 900.0, 4200u);
+  w = normalize(w);
+  w = w * cos(turn) + cross(n, w) * sin(turn);
+  float shift = smoothstep(0.0, 0.7, gradNoise(n * 5.0 + so + 910.0, 4201u));
+  return vec4(w, clamp(max(1.0 - steady, shift), 0.0, 1.0));
+}
+
+// How much sand covers the ground at `p` (unit), `h` its height (0..1): none on a world without dunes, else
+// on its plains below the uplands, in seas of sand a few hundred kilometres across, more of them the more sand
+// it has.
+float planetErg(vec3 p, float h, vec3 so, PlanetSurface s) {
+  if (s.dunes <= 0.0) return 0.0;
+  float low = 1.0 - smoothstep(0.7, 0.8, h);
+  float sea = gradNoise(p * 9.0 + so + 950.0, 4210u);
+  return low * smoothstep(0.35 - 0.7 * s.dunes, 0.65 - 0.7 * s.dunes, sea);
+}
+
+// A dune's cross-section at `t` (0..1 along the wind through one wavelength): bare ground between dunes for
+// the first `corridor` of it, then the stoss slope, steepest halfway up and rounding over toward the brink, then
+// the slip face down to the next corridor over the last `slip`. x its height (0..1), y its slope along `t`.
+vec2 duneProfile(float t, float corridor, float slip) {
+  if (t < corridor) return vec2(0.0);
+  float rise = 1.0 - slip - corridor;
+  if (t < 1.0 - slip) {
+    float x = (t - corridor) / rise;
+    return vec2(x * x * (2.4 - 1.4 * x), x * (4.8 - 4.2 * x) / rise);
+  }
+  return vec2((1.0 - t) / slip, -1.0 / slip);
+}
+
+// One scale of dunes at `p` (`n` its direction), built by `wind` (`planetWind`) from `supply` of sand (0..1):
+// x their height (0..`height`), yzw its gradient. `freq` sets their spacing (cycles a radian), `slip` the
+// share of a wavelength the tallest dunes' slip faces take (lower dunes' less: each at sand's angle of repose).
+// Each dune's crest rises and falls along its length in crescents that bow downwind (the lower parts move
+// faster), and the dunes' spacing wanders; where sand is scarce only the crescents' middles stand (barchans).
+vec4 planetDuneLayer(PlanetPoint p, vec3 n, vec4 wind, float supply, float freq, float height, float slip,
+                     vec3 so, uint salt) {
+  vec3 w = wind.xyz;
+  vec3 across = cross(n, w);
+  // One kind or the other, changing over a short way (both at once would cross-hatch).
+  float linear = smoothstep(0.5, 0.58, wind.w);
+  // The crests' rise and fall along their length, and the spacing's wander.
+  vec3 cell, place;
+  planetLattice(p, 0.6 * freq, so + 37.0, cell, place);
+  vec4 e = gradNoiseDAt(cell, place, salt + 1u);
+  planetLattice(p, 0.15 * freq, so + 41.0, cell, place);
+  vec4 q = gradNoiseDAt(cell, place, salt + 3u);
+  float u = clamp(0.9 * e.x + 0.1 + 0.8 * supply, 0.0, 1.0);
+  float hump = u * u * (3.0 - 2.0 * u);
+  vec3 humpGrad = 6.0 * u * (1.0 - u) * 0.9 * 0.6 * freq * e.yzw;
+  float corridor = mix(0.4, 0.1, supply);
+  vec4 d = vec4(0.0);
+  if (linear < 1.0) {
+    // Transverse ridges: the stripes' phase rises downwind.
+    vec2 st = planetStripes(p, freq, 3.0, so, w, salt);
+    float whole = smoothstep(0.3, 0.9, length(st));
+    float t = fract(atan(st.y, st.x) / 6.2831853 - 0.25 * (1.0 - hump) - 0.4 * q.x);
+    vec3 tGrad = freq * w + 0.25 * humpGrad - 0.4 * 0.15 * freq * q.yzw;
+    vec2 y = duneProfile(t, corridor, max(hump * slip, 0.02));
+    float a = height * whole;
+    d += (1.0 - linear) * a * vec4(hump * y.x, hump * y.y * tGrad + y.x * humpGrad);
+  }
+  if (linear > 0.0) {
+    // Linear dunes: sharp-crested ridges along the wind, their flanks alike, rising and falling along it.
+    vec2 sl = planetStripes(p, 0.7 * freq, 3.0, so + 61.0, across, salt + 2u);
+    float whole = smoothstep(0.3, 0.9, length(sl));
+    float t = fract(atan(sl.y, sl.x) / 6.2831853 - 0.4 * q.x);
+    vec3 tGrad = 0.7 * freq * across - 0.4 * 0.15 * freq * q.yzw;
+    float v = 2.0 * t - 1.0;
+    float r = sqrt(v * v + 0.02);
+    float a = 1.3 * height * whole;
+    d += linear * a * vec4(hump * (1.0 - r), hump * (-2.0 * v / r) * tGrad + (1.0 - r) * humpGrad);
+  }
+  return d;
+}
+
 vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, PlanetSurface s, bool exact) {
   float onLand = smoothstep(0.495, 0.505, h);
   if (onLand <= 0.0) return vec4(0.0);
@@ -513,6 +620,7 @@ vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, 
   // Below a couple of hundred metres the ground is not as rough as above (soil and scree smooth it): each
   // octave from `kPlanetSmoothFrom` on falls off faster than the last, most on low, smooth country.
   float smoothing = mix(0.55, 0.85, max(high, smoothstep(0.3, 0.9, region)));
+  float erg = planetErg(p, h, so, s);
   // Octaves the coarse footprint shows whole add nothing to the band. With nothing in the footprint `foot`
   // of the first octave it does not show whole (and no craters), there is no band.
   int first = 0;
@@ -520,7 +628,7 @@ vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, 
     ++first;
   }
   int next = min(first + 1, kPlanetDetailOctaves - 1);
-  if (first > 0 && s.craters <= 0.0 && detailFade(foot, kPlanetDetailFreq[next]) <= 0.0) {
+  if (first > 0 && s.craters <= 0.0 && erg <= 0.0 && detailFade(foot, kPlanetDetailFreq[next]) <= 0.0) {
     return vec4(0.0);
   }
   vec4 a = vec4(0.0), prev = vec4(1.0, 0.0, 0.0, 0.0);
@@ -551,6 +659,8 @@ vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, 
     float slope2 = dot(slopeSum, slopeSum) * slopeScale * slopeScale;
     float amp = kPlanetDetailAmp * pow(kPlanetDetailGain, float(i))
               * pow(smoothing, max(float(i - kPlanetSmoothFrom), 0.0)) / (1.0 + kPlanetErosion * slope2);
+    // Sand buries the ground's relief finer than a couple of kilometres.
+    amp *= 1.0 - 0.9 * erg * smoothstep(2000.0, 8000.0, freq);
     // The slope the finer octaves follow eases to nothing at a ridge's crest, where the ridge's own slope
     // turns over at once: a slope that jumped there would move the finer octaves (and their amplitude)
     // at once too, a cliff along every crest.
@@ -561,6 +671,20 @@ vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, 
     prev = vec4(mix(1.0, n.x, 0.6), 0.6 * n.yzw);
   }
   a *= rough;
+  // The sand seas' dunes, each scale where the footprint shows it and the coarse footprint does not.
+  if (erg > 0.0) {
+    vec3 n = normalize(p);
+    vec4 wind = planetWind(n, so);
+    float supply = erg * s.dunes;
+    float fd = max(detailFade(foot, 2.0 * kDraaFreq) - detailFade(coarseFoot, 2.0 * kDraaFreq), 0.0);
+    if (fd > 0.0) {
+      a += fd * erg * planetDuneLayer(pp, n, wind, supply, kDraaFreq, kDraaHeight, kDraaSlip, so + 500.0, 4300u);
+    }
+    fd = max(detailFade(foot, 2.0 * kDuneFreq) - detailFade(coarseFoot, 2.0 * kDuneFreq), 0.0);
+    if (fd > 0.0) {
+      a += fd * erg * planetDuneLayer(pp, n, wind, supply, kDuneFreq, kDuneHeight, kDuneSlip, so + 520.0, 4310u);
+    }
+  }
   // Smaller craters, each scale a little shallower relative to its size than the last (as real crater
   // counts: many more small ones).
   if (s.craters > 0.0) {

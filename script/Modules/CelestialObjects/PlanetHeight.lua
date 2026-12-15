@@ -113,7 +113,7 @@ local function draw(look, face, rect, n, foot, format)
     p.rect.x, p.rect.y, p.rect.z, p.rect.w = rect.x, rect.y, rect.w, rect.h
     p.foot = foot
     p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
-    p.maria, p.volcanoes = look.maria or 0, look.volcanoes or 0
+    p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
     pass:drawFullscreen()
     pass:finish()
     return tex

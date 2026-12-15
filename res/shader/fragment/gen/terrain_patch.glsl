@@ -29,6 +29,7 @@ layout(std140) uniform Params {
   float craters;
   float maria;
   float volcanoes;
+  float dunes;
 };
 
 const int kBorder = 2;
@@ -47,7 +48,7 @@ void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(kBorder);
   vec3 p;
   vec3 d = terrainOffset(int(face.x), patchRect.xy, patchRect.z, patchRect.w, ij, p);
-  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes);
   // The detail from the centre and the small offset from it: precise on any patch, however fine.
   vec2 a = altitudes(PlanetPoint(centreHi.xyz, centreLo.xyz + d), s, relief.z, relief.w);
   outColor = vec4(a.x, a.y - a.x, 0.0, 0.0);

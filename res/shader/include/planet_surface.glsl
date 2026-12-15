@@ -203,7 +203,7 @@ void main() {
         // The body's radius on screen (pixels) sets how far its relief is exaggerated.
         float radiusPx = asin(min(1.0, rPlanet / max(length(origin), rPlanet))) * mProj[1][1] * 0.5 * ubo_viewport.w;
         float k = 0.012 * relief * heightMult * planetReliefShare(radiusPx);
-        PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes);
+        PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes);
         // On the terrain's mesh, the point precisely: the patch's centre and the direction's offset from it,
         // from the small place alone (the centre's high part stands in for it where only small quantities
         // are multiplied by it), however fine the detail.

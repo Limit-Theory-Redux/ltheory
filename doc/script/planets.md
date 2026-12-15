@@ -75,9 +75,10 @@ its temperature.
 | `clouds`, `cloudColor` | cloud cover, and the clouds' colour |
 | `air`, `sky`, `haze` | its air's thickness, its Rayleigh scattering by colour (Earth's 1, 1, 1), its dust |
 | `relief`, `craters` | the terrain's shading depth, and how cratered it is |
+| `dunes` | its sand's supply (0 none): sand seas on its low ground, their dunes from scattered crescents to ridges |
 | `bands`, `storms` | a giant's belts, and its storms |
 
-A world without air draws its look without sky, haze or clouds (`PlanetLook.withoutAir`).
+A world without air draws its look without sky, haze, clouds or dunes (`PlanetLook.withoutAir`).
 
 Colours are albedos: real reflectances (basalt, regolith, iron-oxide dust, water ice, ammonia
 and sulphuric-acid clouds), low in saturation. The colour cast comes from the atmosphere's

@@ -131,6 +131,8 @@ return {
             clouds = range(0, 0.1), cloudColor = fixed({ 0.85, 0.78, 0.68 }),
             air = range(0.15, 0.5), sky = fixed({ 0.6, 0.55, 0.5 }), haze = range(0.5, 0.9),
             relief = range(0.8, 1.3), craters = range(0, 0.3), bands = NO, storms = NO,
+            -- Sand seas on its low ground, their dunes built by its winds.
+            dunes = range(0.3, 1.0),
         },
     },
     [T.Barren] = {

@@ -627,7 +627,7 @@ function PlanetTerrain:generate()
         p.centreHi.y, p.centreLo.y = split(q.cy)
         p.centreHi.z, p.centreLo.z = split(q.cz)
         p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
-        p.maria, p.volcanoes = look.maria or 0, look.volcanoes or 0
+        p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
         pass:drawFullscreen()
         self.tiles[q.key] = { slot = slot, used = self.frame, face = q.face, level = q.level, ix = q.ix, iy = q.iy }
         if q.level == self.colliderLevel and not self.colliders[q.key] then reads[#reads + 1] = q.key end
