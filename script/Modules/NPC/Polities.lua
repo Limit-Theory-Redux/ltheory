@@ -381,20 +381,27 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
     self:seedShares()
 
     -- A save's holds over the generated ones
-    if pending then
-        if pending.playerPolity then
-            local pp = pending.playerPolity
-            self:registerPlayerPolity(pp.name, pp.short, pp.color, pp.capital, pp.kind)
-        end
-        self.clock = pending.clock
-        self.rounds = pending.rounds
-        for _, s in ipairs(pending.systems) do
-            assert(self.hold[s.id] and self.byId[s.owner],
-                string.format("the save's hold of system %s by %s does not fit this galaxy", tostring(s.id), tostring(s.owner)))
-            self.hold[s.id] = { owner = s.owner, shares = s.shares, since = s.since, lead = s.lead, leader = s.leader }
-        end
-    end
+    if pending then self:restoreHolds(pending) end
     self:applyHostility()
+end
+
+--- Put a save's holds (`snapshot`) over the generated ones. Part of the save
+--- layout: `tools/ci/save_schema.py` fingerprints it with `snapshot`.
+---@param saved table
+function Polities:restoreHolds(saved)
+    if saved.playerPolity then
+        local pp = saved.playerPolity
+        self:registerPlayerPolity(pp.name, pp.short, pp.color, pp.capital, pp.kind)
+    end
+    self.clock = saved.clock
+    self.rounds = saved.rounds
+    for _, s in ipairs(saved.systems) do
+        assert(self.hold[s.id] and self.byId[s.owner],
+            string.format("the save's hold of system %s by %s does not fit this galaxy", tostring(s.id), tostring(s.owner)))
+        assert(type(s.shares) == "table",
+            string.format("the save's hold of system %s has no shares (a save of an older layout)", tostring(s.id)))
+        self.hold[s.id] = { owner = s.owner, shares = s.shares, since = s.since, lead = s.lead, leader = s.leader }
+    end
 end
 
 --- Each realm and clan its own gear line, from the seed (a stream of its

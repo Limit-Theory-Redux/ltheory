@@ -11,6 +11,8 @@ on:
             - ".luarc.json"
             - "tools/ci/lua_check.py"
             - "tools/ci/test_lua_check.py"
+            - "tools/ci/save_schema.py"
+            - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
     push:
         branches:
@@ -24,6 +26,8 @@ on:
             - ".luarc.json"
             - "tools/ci/lua_check.py"
             - "tools/ci/test_lua_check.py"
+            - "tools/ci/save_schema.py"
+            - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
     workflow_dispatch:
         inputs:
@@ -55,6 +59,11 @@ jobs:
 
             - name: Test the check script
               run: python3 tools/ci/test_lua_check.py
+
+            # A save layout change with no SaveGame.SCHEMA bump: old saves
+            # would load and break at runtime, where lint cannot see.
+            - name: Save layout matches SaveGame.SCHEMA
+              run: python3 tools/ci/save_schema.py
 
             - name: Run full-repo luacheck
               uses: lunarmodules/luacheck@v1

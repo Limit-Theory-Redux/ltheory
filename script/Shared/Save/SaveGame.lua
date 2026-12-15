@@ -38,12 +38,14 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---
 --- `schema` is the version of this layout. A save of any other schema is
 --- refused, and so is one missing a section: there are no upgrades from
---- older layouts. Bump SCHEMA whenever the layout changes.
+--- older layouts. Bump SCHEMA whenever the layout changes: CI holds the code
+--- that writes and reads the layout to a fingerprint (Shared/Save/schema.lock,
+--- tools/ci/save_schema.py), so a change to it with no bump fails the check.
 ---@class SaveGame
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 2
+SaveGame.SCHEMA = 3
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
