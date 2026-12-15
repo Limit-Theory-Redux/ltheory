@@ -38,7 +38,10 @@ local INNER = WIDTH - 2 * PAD - 20
 local TOP = 76           -- design pixels from the top of the screen
 local BOTTOM = 150       -- and from the bottom (the bottom strip)
 
-local CLASS_NAME = { S = "small", M = "medium", L = "large", C = "capital" }
+--- The tab shown last frame (a page opened anew starts at its top)
+---@type string|nil
+local lastTab = nil
+
 
 local function thousands(n)
     local s = tostring(math.floor(n + 0.5))
@@ -287,7 +290,7 @@ local function shipTab(game)
     Gui:setSpacing(4)
     Gui:text(ship and ship.name or "No ship", E.font(22, "medium"), C.text)
     if hull then
-        E.label(string.format("Class %s · %s hull", hull.class or "?", CLASS_NAME[hull.class] or "?"))
+        E.label(string.format("Class %s", hull.class or "?"))
         E.label(PlayerFleet.describe(ship))
     end
     Gui:endContainer()
@@ -463,12 +466,12 @@ end
 
 local function career(_game)
     labels("Professions", "Novice → Legend")
-    -- Then the player's two names: the hunter's renown, the pirate's infamy
+    -- Then combat: the hunter's renown, the pirate's infamy
     local rows = ProfessionTracks:all()
     local firstName = #rows + 1
     for _, name in ipairs(require("Modules.NPC.Ladder").careerRows()) do rows[#rows + 1] = name end
     for n, tr in ipairs(rows) do
-        if n == firstName then labels("Your name", "Renown · Infamy") end
+        if n == firstName then labels("Combat", "Renown · Infamy") end
         local col = Color(tr.color[1] or 0.7, tr.color[2] or 0.85, tr.color[3] or 1.0, 1.0)
         card(INNER, C.hair, function()
             Gui:setSpacing(6)
@@ -630,7 +633,7 @@ function WindowsPanel.render()
     E.fade("left", SOLID, WIDTH - SOLID, 0.92)
 
     Gui:beginVerticalContainer()
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
     Gui:setFixedWidth(WIDTH - 20)
 
     -- The tabs, on a hairline
@@ -644,11 +647,29 @@ function WindowsPanel.render()
     Gui:endContainer()
     E.hairline(WIDTH - 20)
 
+    -- The tab's page: as tall as the drawer, the wheel scrolling what does
+    -- not fit (a container clips what lies outside it)
     Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setPadding(PAD, 22)
     Gui:setSpacing(16)
     for _, tab in ipairs(WindowsPanel.TABS) do
         if tab.id == open then tab.body(game) end
+    end
+    local size, need = Gui:containerSize(), Gui:containerMinSize()
+    Gui:updateContainerOffset(Vec2f(0, math.max(0, need.y - size.y)))
+    Gui:endContainer()
+    if over then
+        local wheel = Input:mouse():scroll()
+        if math.abs(wheel.y) > 0.01 then Gui:updateElementOffset(Vec2f(0, wheel.y * 40)) end
+    end
+    if lastTab ~= open then
+        -- A new page starts at its top
+        lastTab = open
+        Gui:updateElementOffset(Vec2f(0, 1e6))
     end
     Gui:endContainer()
 

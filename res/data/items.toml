@@ -623,20 +623,20 @@ mass = 2
 price = 60
 
 # --------------------------------------------------------------------------
-# Miscellaneous
+# Energy cells (a consumable) and isotopes (a component)
 # --------------------------------------------------------------------------
 
 [[item]]
 id = 50
 name = "Energy Cell"
-group = "Miscellaneous"
+group = "Consumables"
 mass = 1
 price = 20
 
 [[item]]
 id = 51
 name = "Radioactive Isotopes"
-group = "Miscellaneous"
+group = "Components"
 mass = 13
 price = 630
 
@@ -752,7 +752,7 @@ price = 3050
 [[item]]
 id = 94
 name = "Sealed Cargo"
-group = "Miscellaneous"
+group = "Freight"
 mass = 5
 
 # --------------------------------------------------------------------------

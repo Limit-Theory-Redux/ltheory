@@ -1008,6 +1008,15 @@ local function tabStrip(args)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
     for _, tab in ipairs(args.tabs or {}) do
         local active = tab.id == args.active
+        if tab.divider then
+            -- Between groups: a short rule
+            Gui:beginStackContainer()
+            Gui:setFixedSize(1, px(TABS_H * 0.4))
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:setMarginEx(px(6), 0, px(6), 0)
+            Gui:setBackgroundColor(C.RULE)
+            Gui:endContainer()
+        end
         Gui:beginStackContainer()
         Gui:setFixedHeight(px(TABS_H))
         Gui:setPadding(px(14), 0)

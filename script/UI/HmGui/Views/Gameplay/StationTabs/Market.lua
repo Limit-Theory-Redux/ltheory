@@ -21,12 +21,6 @@ local StationTabs = {}
 ------------------------------------------------------------------------------
 -- MARKET
 
-local MARKET_FILTERS = {
-    { id = "all", label = "All" },
-    { id = "storage", label = "In storage" },
-    { id = "cargo", label = "In cargo" },
-}
-
 --- The broad kinds of goods, in the order the list shows them; each can be
 --- switched off. Inside each, the goods are in sections (`sectionOf`).
 local MARKET_KINDS = {
@@ -261,8 +255,6 @@ function StationTabs.market(station, W, H)
     local shown = {}
     local query = (st.search or ""):match("^%s*(.-)%s*$"):lower()
     for _, row in ipairs(rows) do
-        local inH = store and store:count(row.item.id) or 0
-        local inC = hold:count(row.item.id)
         row.kind, row.section = sectionOf(row.item)
         row.classLabel, row.isFit = fitClassLabel(row.item)
         local matchesSearch = true
@@ -272,9 +264,7 @@ function StationTabs.market(station, W, H)
                 .. " " .. tostring(row.classLabel or "")):lower()
             matchesSearch = hay:find(query, 1, true) ~= nil
         end
-        if not st.kinds[row.kind]
-            and matchesSearch
-            and (st.filter == "all" or (st.filter == "storage" and inH > 0) or (st.filter == "cargo" and inC > 0)) then
+        if not st.kinds[row.kind] and matchesSearch then
             shown[#shown + 1] = row
         end
     end
@@ -308,31 +298,50 @@ function StationTabs.market(station, W, H)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setPaddingEx(0, 0, 0, px(10))
-    local pick = StationFrame.filters(MARKET_FILTERS, st.filter)
-    if pick then st.filter = pick end
-    StationFrame.gap(16, 1)
-    -- The kinds of goods, each switched on or off
+    -- The kinds of goods: All, or any of them. With all shown, picking one
+    -- shows it alone; switching the last one off shows all again.
+    local allOn = true
+    for _, k in ipairs(MARKET_KINDS) do
+        if st.kinds[k.id] then allOn = false end
+    end
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(6))
+    if button("All", { kind = allOn and "on" or nil, height = 28, size = 12, pad = 10 }) then
+        st.kinds = {}
+    end
     for _, k in ipairs(MARKET_KINDS) do
-        if button(k.label, { kind = not st.kinds[k.id] and "on" or nil, height = 28, size = 12, pad = 10 }) then
-            st.kinds[k.id] = not st.kinds[k.id] or nil
+        local on = not st.kinds[k.id]
+        if button(k.label, { kind = (on and not allOn) and "on" or nil, height = 28, size = 12, pad = 10 }) then
+            if allOn then
+                for _, other in ipairs(MARKET_KINDS) do st.kinds[other.id] = other.id ~= k.id or nil end
+            else
+                st.kinds[k.id] = on or nil
+                local any = false
+                for _, other in ipairs(MARKET_KINDS) do
+                    if not st.kinds[other.id] then any = true end
+                end
+                if not any then st.kinds = {} end
+            end
         end
     end
     Gui:endContainer()
     StationFrame.gap(16, 1)
-    -- Text search box for filtering commodities
+    -- Text search box for filtering commodities, its hint inside it while empty
     Gui:beginHorizontalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(px(4))
-    txt("Search", F.BODY_SEMI, 11, C.DIM)
     Gui:beginStackContainer()
-    Gui:setFixedSize(px(160), px(28))
+    Gui:setFixedSize(px(180), px(28))
     Gui:setBackgroundColor(C.TILE)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(query ~= "" and C.CYAN or C.RULE)
     Gui:setPaddingEx(px(6), px(4), px(6), px(4))
-    local searchView = S.textField("marketSearch", st.search or "", 148, function(typed)
+    if (st.search or "") == "" then
+        txt("Search goods", F.BODY, 12, C.DIM)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setMarginEx(px(5), 0, 0, 0)
+    end
+    local searchView = S.textField("marketSearch", st.search or "", 168, function(typed)
         st.search = typed
     end)
     searchView:render()

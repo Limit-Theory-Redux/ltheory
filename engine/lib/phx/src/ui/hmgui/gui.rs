@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use arboard::Clipboard;
 use glam::*;
@@ -36,6 +37,10 @@ pub struct HmGui {
     /// `None` when no clipboard backend is available, e.g. on a headless Linux CI runner
     /// without an X11/Wayland connection.
     clipboard: Option<Clipboard>,
+
+    /// The text cursor's blink: the text view it is in, where it was, and
+    /// when it last moved (it shows solid from then on, then blinks).
+    caret: (u64, Vec2, Instant),
 }
 
 impl HmGui {
@@ -55,7 +60,20 @@ impl HmGui {
             clipboard: Clipboard::new()
                 .inspect_err(|err| warn!("Cannot create clipboard. Error: {err}"))
                 .ok(),
+            caret: (0, Vec2::ZERO, Instant::now()),
         }
+    }
+
+    /// Whether the text cursor of the text view `hash`, at `pos`, shows this
+    /// frame: solid for a moment after it moves (or the view gains focus),
+    /// then on and off like a word processor's.
+    pub(super) fn caret_shown(&mut self, hash: u64, pos: Vec2) -> bool {
+        const BLINK_MS: u128 = 530;
+        let now = Instant::now();
+        if self.caret.0 != hash || self.caret.1 != pos {
+            self.caret = (hash, pos, now);
+        }
+        (now - self.caret.2).as_millis() / BLINK_MS % 2 == 0
     }
 
     pub fn clipboard_get_text(&mut self) -> String {

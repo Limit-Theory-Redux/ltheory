@@ -176,6 +176,14 @@ impl TextStyle {
 }
 
 impl TextStyle {
+    /// The font size, if this style sets one.
+    pub fn font_size(&self) -> Option<f32> {
+        match self.style_properties.get(&TextStylePropertyId::FontSize) {
+            Some(TextStyleProperty::FontSize(size)) => Some(*size),
+            _ => None,
+        }
+    }
+
     /// Apply default text styling to the text layout builder.
     pub fn apply_default<'a>(&'a self, builder: &mut RangedBuilder<'a, Color>) {
         for (_, property) in &self.style_properties {

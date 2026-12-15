@@ -300,11 +300,10 @@ impl TextData {
             self.process_text_edit(input, clipboard);
         }
 
-        let mut selection_changed = false;
         if focused && !self.text.is_empty() {
             widget_pos.x += self.padding;
 
-            selection_changed = self.selection.update(
+            let selection_changed = self.selection.update(
                 &self.layout,
                 widget_pos,
                 input,
@@ -321,6 +320,24 @@ impl TextData {
         self.set_max_advance(width);
 
         self.update_text_layout(text_ctx);
+
+        // The cursor, every frame it can show: where the selection ends,
+        // a line high even in an empty field
+        if editable && focused {
+            let line = self.layout.height().ceil();
+            let line = if line > 0.0 {
+                line
+            } else {
+                (self.default_style.font_size().unwrap_or(14.0) * self.scale_factor * 1.2).ceil()
+            };
+            self.cursor_rect.build(
+                &self.layout,
+                line as u32,
+                self.selection.end(),
+                self.padding,
+            );
+        }
+
         if !std::mem::take(&mut self.texture_stale) {
             return None; // the texture shows the current layout
         }
@@ -329,7 +346,6 @@ impl TextData {
         let width = (self.layout.width().ceil() + self.padding * 2.0) as u32;
         let height = self.layout.height().ceil() as u32;
         let mut buffer = vec![Color::TRANSPARENT; (width * height) as usize];
-        let selection_end = self.selection.end();
 
         // The selection: a highlight behind the selected text, which keeps its colour.
         if let Some(range) = self.selection.get_forward_range() {
@@ -344,12 +360,6 @@ impl TextData {
                     self.render_glyph_run(&mut text_ctx.scale, &glyph_run, &mut buffer, width);
                 }
             }
-        }
-
-        // calculate cursor rect
-        if (self.text_changed || selection_changed) && editable && focused {
-            self.cursor_rect
-                .build(&self.layout, height, selection_end, self.padding);
         }
 
         // Create texture

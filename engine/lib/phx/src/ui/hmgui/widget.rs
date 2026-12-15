@@ -476,11 +476,15 @@ impl HmGuiWidget {
                         let editable = text_view.is_editable();
                         let cursor_rect = text_view.data().cursor_rect();
                         let cursor_size = cursor_rect.size();
+                        let cursor_pos = self.inner_pos + cursor_rect.pos();
+                        let color = cursor_rect.color();
 
-                        if editable && cursor_size.x > 0.0 && cursor_size.y > 0.0 {
-                            let cursor_pos = self.inner_pos + cursor_rect.pos();
-                            let color = cursor_rect.color();
-
+                        // It blinks, and shows solid again whenever it moves
+                        if editable
+                            && cursor_size.x > 0.0
+                            && cursor_size.y > 0.0
+                            && hmgui.caret_shown(self.hash, cursor_pos)
+                        {
                             hmgui.renderer.rect(cursor_pos, cursor_size, color, None);
                         }
                     }

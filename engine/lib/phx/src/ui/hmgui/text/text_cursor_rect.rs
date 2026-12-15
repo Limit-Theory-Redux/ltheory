@@ -47,7 +47,12 @@ impl TextCursorRect {
         let cursor = Cursor::from_byte_index(layout, cursor_position, Affinity::Downstream);
         let rect = cursor.geometry(layout, CURSOR_WIDTH);
         let top = (rect.y0 as f32).floor().max(0.0);
-        let bottom = (rect.y1 as f32).floor().min(widget_height as f32);
+        // An empty layout has no line box: the cursor is the widget's height
+        let bottom = if rect.y1 > rect.y0 {
+            (rect.y1 as f32).floor().min(widget_height as f32)
+        } else {
+            widget_height as f32
+        };
 
         self.pos = Vec2::new(rect.x0 as f32 + padding, top);
         self.size = Vec2::new(CURSOR_WIDTH, (bottom - top).max(0.0));

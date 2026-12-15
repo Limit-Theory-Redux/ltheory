@@ -60,7 +60,7 @@ end
 ---@field Equipment ItemsEquipment
 ---@field Constructs ItemsConstructs
 ---@field Waste ItemsWaste
----@field Miscellaneous ItemsMiscellaneous
+---@field Freight ItemsFreight
 
 ---@class ItemsVirtual
 ---@field Credit ItemDefinition
@@ -110,6 +110,7 @@ end
 ---@field Biomass ItemDefinition
 ---@field Ice ItemDefinition
 ---@field Water ItemDefinition
+---@field EnergyCell ItemDefinition
 
 ---@class ItemsEquipment
 ---@field FamiliarCore ItemDefinition
@@ -160,6 +161,5 @@ end
 ---@field RadioactiveWaste ItemDefinition
 ---@field AnodisedSludge ItemDefinition
 
----@class ItemsMiscellaneous
----@field EnergyCell ItemDefinition
----@field RadioactiveIsotopes ItemDefinition
+---@class ItemsFreight
+---@field SealedCargo ItemDefinition

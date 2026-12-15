@@ -59,41 +59,62 @@ local function stationName()
     return dock and dock.label or "Station"
 end
 
---- The tabs, in the strip's order
+--- The name of the tab of the region's goings-on (StationTabs/Nearby)
+local NEARBY_LABEL = "Nearby"
+
+--- The tabs, in the strip's order, in groups (a divider before each
+--- group's first): trade, the ship, work, making and keeping things, the
+--- powers that be, then the Academy.
 local function tabList()
-    local list = {
-        { id = "market", label = "Market" },
-        { id = "refit", label = "Fitting" },
-        { id = "hangar", label = "Hangar" },
-        { id = "storage", label = "Storage" },
-    }
-    -- The bounty/contract boards at NPC stations; hideouts offer jobs + fence
     local dock = Meridian.docked
     local npc = not PlayerStations.isOwnedKey(stationKey())
+    local hideout = dock and dock.hideout
+    local groups = {}
+    local function group(tabs)
+        if #tabs > 0 then groups[#groups + 1] = tabs end
+    end
+
+    -- Trade: the market, a hideout's fence, the region's goings-on
+    local trade = { { id = "market", label = "Market" } }
+    if dock and (hideout or require("Modules.NPC.PirateLord"):ownsFence(dock)) then
+        trade[#trade + 1] = { id = "fence", label = "Fence" }
+    end
+    trade[#trade + 1] = { id = "nearby", label = NEARBY_LABEL }
+    group(trade)
+
+    group({ { id = "hangar", label = "Hangar" }, { id = "refit", label = "Fitting" }, { id = "crew", label = "Crew" } })
+
+    -- Work: the boards at NPC stations (a hideout has jobs, no bounties)
+    local work = {}
     if npc then
-        if dock and dock.hideout then
-            list[#list + 1] = { id = "contracts", label = "Jobs" }
-        else
-            list[#list + 1] = { id = "contracts", label = "Contracts" }
-            list[#list + 1] = { id = "bounties", label = "Bounties" }
-            list[#list + 1] = { id = "relief", label = "Relief" }
-        end
+        work[#work + 1] = { id = "contracts", label = hideout and "Jobs" or "Contracts" }
+        if not hideout then work[#work + 1] = { id = "bounties", label = "Bounties" } end
     end
-    list[#list + 1] = { id = "factory", label = "Industry" }
-    if npc and dock and not dock.hideout and not dock.outpost then
-        list[#list + 1] = { id = "equity", label = "Equity" }
+    group(work)
+
+    -- Making and keeping things
+    local industry = { { id = "storage", label = "Storage" }, { id = "factory", label = "Industry" } }
+    if npc and dock and not hideout and not dock.outpost then
+        industry[#industry + 1] = { id = "equity", label = "Equity" }
     end
-    list[#list + 1] = { id = "crew", label = "Crew" }
-    -- A realm's or clan's own gear, for rank with it; a hideout's fence
-    if npc and dock and not dock.outpost then
-        list[#list + 1] = { id = "factions", label = "Factions" }
-    end
-    if dock and (dock.hideout or require("Modules.NPC.PirateLord"):ownsFence(dock)) then
-        list[#list + 1] = { id = "fence", label = "Fence" }
-    end
-    list[#list + 1] = { id = "nearby", label = "Nearby" }
+    group(industry)
+
+    -- The realms and clans: their gear and rank, and appeals for relief
+    local powers = {}
+    if npc and dock and not dock.outpost then powers[#powers + 1] = { id = "factions", label = "Factions" } end
+    if npc and not hideout then powers[#powers + 1] = { id = "relief", label = "Relief" } end
+    group(powers)
+
     if not require("Modules.Progression.Academy"):finished() then
-        list[#list + 1] = { id = "academy", label = "Academy" }
+        group({ { id = "academy", label = "Academy" } })
+    end
+
+    local list = {}
+    for g, tabs in ipairs(groups) do
+        for i, tab in ipairs(tabs) do
+            tab.divider = g > 1 and i == 1
+            list[#list + 1] = tab
+        end
     end
     return list
 end
