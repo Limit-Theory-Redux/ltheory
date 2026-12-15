@@ -38,6 +38,8 @@
 //     replaced, in fresh paint or bare primer, a patchwork. Large, faint patches of tone on every
 //     hull, the newest too: no hull is one even colour. A turret (drawUser[2].w 1) wears as its ship,
 //     its muzzles sooted and heat-tinted in place of the engines.
+//   * emitters (per draw: drawUser[3] rgb, w brightness): a laser turret's inlays glow in its beam's
+//     colour (emissive), one look tinted per laser.
 // Sizes are in metres: the mesh is drawn at `scale` game units and a game unit is 10 km, so a detail
 // keeps its size on a small hull and a large one. Positions are the mesh's: radius about 1, nose at
 // -z, tail at +z. The first texture coordinate is the hull's occlusion (scaled by its albedo), as for
@@ -558,6 +560,13 @@ void main() {
   // Lights: all their faces glow, in the pattern their tag picks (`navLight`).
   if (!burnt && abs(tag - TAG_LIGHT) < 0.5) {
     c = navLight(floor((tag - TAG_LIGHT) * 20.0 + 0.5), engine.xyz * engine.w);
+    material = Material_NoShade;
+  }
+
+  // A laser turret's emitters (its inlays) glow in its beam's colour (drawUser[3]: rgb, w its
+  // brightness; 0 on any other mesh, whose inlays stay in the accent).
+  if (!burnt && drawUser[3].w > 0.0 && abs(tag - TAG_INLAY) < 0.5) {
+    c = drawUser[3].xyz * drawUser[3].w;
     material = Material_NoShade;
   }
 

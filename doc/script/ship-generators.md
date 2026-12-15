@@ -135,6 +135,10 @@ from the hull builder's lofts:
   crystalline hexagon on a faceted spire, an ancient round on a dome, a grown lobe that swells along
   its tubes.
 - **Accents.** Lenses, coils and emitters are tagged as inlays, so they take the style's accent colour.
+- **Laser tint.** A laser turret's emitters glow in its beam's colour instead: the shared laser look,
+  tinted per draw. `TurretLoadoutGenerator:emitterTintOf` takes the colour from its laser profile
+  and sets it as the turret's `RenderComponent.emitterTint`. The hull material's `perDraw` hands it
+  to the shader in `drawUser[3]`.
 - **Sharing.** One mesh is built for each look and form, and every turret shares it. Its base ring and
   its seat on the hull are the same for every look. Its muzzles are `muzzleReach` ahead, where its
   flashes burst.
@@ -143,7 +147,9 @@ from the hull builder's lofts:
 - **Occlusion.** Each vertex's occlusion is shaded from the way it faces and its height above the ring,
   not baked with `Mesh:computeAO`, which waits on the GPU for a frame.
 - **Checks.** `Tests/Constructs/TurretLooksTest` checks every look in every form. To see them all,
-  run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`.
+  run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`. To see every weapon type fitted on a fighter,
+  a frigate and a station of two styles, each turret close up, run `LTHEORY_ARSENAL_SHOW=types`
+  (`LTHEORY_ARSENAL_KINDS` picks the hulls).
 
 ## Mount pads
 
@@ -154,6 +160,11 @@ Each mount socket is modelled on its hull (`Shared/Generation/Hulls/MountPads`),
   socket gets a barbette sunk into the hull and standing a little proud of it, its deck closed. A
   launcher's socket (`MountRole.Missile`) gets a square plate with four closed hatches. The socket
   moves to the pad's centre on top, where its turret stands, and is marked `padded`.
+- **A cradle.** A gun's socket on a flank, its normal across the hull's axis (`mountAxis`: up for a
+  ship, the spire for a station, so a station's deck rims), gets a cradle (`MountPads:onFlank`). It
+  is a barbette standing further out, braced back to the hull on either side along the axis. Each
+  brace reaches as far as the hull is there under it (a ray into the hull before its pads), so none
+  hangs past a rim's edge.
 - **An empty mount.** A gun's pad with nothing fitted shows a bearing ring, a bolt circle, a cable port
   and a capped centre in the accent colour. These are no part of the hull: a ship's empty mounts are a
   mesh of their own, drawn with its hull (`TurretLoadoutGenerator:showEmpty`, called by
@@ -166,8 +177,8 @@ Each mount socket is modelled on its hull (`Shared/Generation/Hulls/MountPads`),
 - **Size.** A pad is the socket's footprint across. It is sunk 0.6 of its radius, but no deeper than
   0.45 of the hull's thickness under it, so a pad on a thin wing doesn't show through its far side.
 - **Checks.** `Tests/Constructs/TurretLooksTest` checks that each style's fighter, bomber and frigate
-  have a pad under every socket, that their mounts stand on them, and that the empty mounts are whole
-  and shared. `LTHEORY_ARSENAL_SHOW=mounts Testbeds/Arsenal` shows a fighter, a bomber and a frigate of
+  have a pad under every socket, that their mounts stand on them, that the empty mounts are whole and
+  shared, and that each style's outpost stands its flank sockets on cradles. `LTHEORY_ARSENAL_SHOW=mounts Testbeds/Arsenal` shows a fighter, a bomber and a frigate of
   two styles, each fully armed, empty and half fitted, with close ups, and a station of each style.
 
 ## Phases

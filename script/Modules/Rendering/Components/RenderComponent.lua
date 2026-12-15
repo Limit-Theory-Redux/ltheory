@@ -7,6 +7,8 @@ local Component = require("Core.ECS.Component")
 ---@class RenderComponent: Component
 ---@field materialState table|nil what its material's `perDraw` keeps for this entity between draws,
 ---made on its first draw (a hull's wear, `HullMaterials.wearOf`); goes with the entity
+---@field emitterTint number[]|nil {r, g, b, brightness}: the colour its hull material's emitters (its
+---inlays) glow in, in place of the accent (a laser turret's, `TurretLoadoutGenerator:emitterTintOf`)
 ---@overload fun(self: RenderComponent, meshesOrRenderFn: MeshWithMaterial[]|function): RenderComponent subclass internal
 ---@overload fun(meshesOrRenderFn: MeshWithMaterial[]|function): RenderComponent subclass external
 local RenderComponent = Subclass("RenderComponent", Component, function(self, meshesOrRenderFn)
