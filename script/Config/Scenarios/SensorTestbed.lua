@@ -82,7 +82,7 @@ local function currentSetup(game)
 end
 
 local function newAsteroid(game, seed, position, scale)
-    local entity = Entity.Create("AsteroidEntity",
+    local entity = Entity.CreateKind("AsteroidEntity",
         CoreComponents.Seed(seed),
         CoreComponents.Type("Asteroid"),
         PhysicsComponents.Transform())

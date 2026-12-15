@@ -6,6 +6,7 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 local TravelComponents = require("Modules.Travel.Components")
 local DevTools = require("Shared.Tools.DevTools")
 local MapStyle = require("Modules.Map.MapStyle")
+local MapScroll = require("Modules.Map.MapScroll")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 
@@ -16,7 +17,7 @@ local DOUBLE_CLICK_SECONDS = 0.35
 return function(MapView)
     local VIEWS, sameTarget = MapView.VIEWS, MapView.sameTarget
 
-    local MODE_KEYS = { "Mode1", "Mode2", "Mode3", "Mode4", "Mode5", "Mode6", "Mode7", "Mode8" }
+    local MODE_KEYS = { "Mode1", "Mode2", "Mode3", "Mode4", "Mode5", "Mode6", "Mode7", "Mode8", "Mode9" }
 
     -- Keys that type into the search, and what they type.
     local TYPED = { [Button.KeyboardSpace] = " ", [Button.KeyboardMinus] = "-" }
@@ -241,6 +242,12 @@ return function(MapView)
         local scroll = MapActions.Zoom:get()
         local kb = Input:keyboard()
         local shift = kb:isDown(KeyboardButton.ShiftLeft) or kb:isDown(KeyboardButton.ShiftRight)
+        -- The wheel over a panel whose rows do not all fit scrolls them, not the map.
+        if math.abs(scroll) > 0.001 then
+            local mp = Input:mouse():position()
+            local steps = math.max(1, math.floor(math.abs(scroll) + 0.5))
+            if MapScroll.wheel(mp.x, mp.y, scroll > 0 and -steps or steps) then scroll = 0 end
+        end
         if math.abs(scroll) > 0.001 and shift and self:planeShown() then
             -- Shift + wheel: the active plane up and down (with Ctrl, finer).
             local fine = kb:isDown(KeyboardButton.ControlLeft) or kb:isDown(KeyboardButton.ControlRight)

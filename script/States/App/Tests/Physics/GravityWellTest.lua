@@ -73,7 +73,7 @@ end
 ---A body named `name` and marked as `kind` (a kind marker component type), with a spherical zone
 ---of `zoneRadius`, a child of `parent` when given.
 function GravityWellTest:spawnBody(name, kind, x, zoneRadius, parent)
-    local body = Entity.Create(name, kind())
+    local body = Entity.CreateKind(name, kind())
     local rb = self:giveBody(body, x)
     local zone = SpatialEntities.Zone()
     zone:get(SpatialComponents.Shape):setRadius(zoneRadius)

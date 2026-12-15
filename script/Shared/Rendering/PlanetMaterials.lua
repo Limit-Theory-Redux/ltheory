@@ -12,6 +12,46 @@ local function ringSeedFloat(seed)
     return tonumber(seed)
 end
 
+-- Texels a settlement's record takes (include/city_lights), and the records of a world without any.
+local RECORD_TEXELS = 5
+local noSettlements, noLights
+
+---A light atlas with no light (include/city_lights), made once.
+local function emptyLights()
+    if not noLights then
+        local ffi = require("ffi")
+        noLights = Tex2D.Create(1, 1, TexFormat.RGBA8)
+        noLights:setDataBytes(Bytes.FromData(ffi.new("uint8_t[4]"), 4), PixelFormat.RGBA, DataFormat.U8)
+    end
+    return noLights
+end
+
+---A texture of settlements' records (`Settlements.plan`), a row each, then the highways' between them
+---(`Settlements.roads`), at least one row (all zero).
+---@param records SettlementRecord[]
+---@param roads SettlementRoad[]
+---@return Tex2D
+local function settlementsTexture(records, roads)
+    local tex = Tex2D.Create(RECORD_TEXELS, math.max(1, #records + #roads), TexFormat.RGBA32F)
+    for x = 0, RECORD_TEXELS - 1 do tex:setTexel(x, 0, 0, 0, 0, 0) end
+    for i, r in ipairs(records) do
+        tex:setTexel(0, i - 1, r.x, r.y, r.z, r.radius)
+        tex:setTexel(1, i - 1, r.decay, r.brightness, r.kind, r.white)
+        tex:setTexel(2, i - 1, r.heading, r.culture, r.map and 1 or 0, r.extent or 0)
+        tex:setTexel(3, i - 1, r.tileU or 0, r.tileV or 0, r.tileSize or 0, r.lodMax or 0)
+        tex:setTexel(4, i - 1, r.texel or 0, r.radianceScale or 0, 0, 0)
+    end
+    for i, r in ipairs(roads) do
+        local y = #records + i - 1
+        tex:setTexel(0, y, r.ax, r.ay, r.az, r.width)
+        tex:setTexel(1, y, r.bx, r.by, r.bz, r.brightness)
+        tex:setTexel(2, y, r.armA, r.armB, r.sea and 1 or 0, 0)
+        tex:setTexel(3, y, 0, 0, 0, 0)
+        tex:setTexel(4, y, 0, 0, 0, 0)
+    end
+    return tex
+end
+
 --- A planet or a moon, and its atmosphere.
 ---@param matPlanet Material a `PlanetSurface` instance
 ---@param matAtmo Material|nil a `PlanetAtmosphere` instance
@@ -29,6 +69,12 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.rays = look.rays or 0
     p.craters, p.maria = look.craters or 0, look.maria or 0
     p.atmoScale = look.atmoScale
+    if not matPlanet.textures.cityData then
+        noSettlements = noSettlements or settlementsTexture({}, {})
+        matPlanet:setTexture("cityData", noSettlements)
+        matPlanet:setTexture("cityLights", emptyLights())
+        p.cities, p.roads = 0, 0
+    end
     matPlanet:commit()
 
     if matAtmo then
@@ -36,6 +82,21 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
         matAtmo:commit()
     end
+end
+
+--- A planet's settlements (`Settlements.plan`), the highways between them (`Settlements.roads`) and
+--- their light maps (`CityLights`): the lights its colonies' people make on its night side.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param records SettlementRecord[] none: no lights
+---@param roads SettlementRoad[]|nil
+---@param lights Tex2D|nil their light atlas (`CityLightsPlan.texture`)
+function PlanetMaterials.settlements(matPlanet, records, roads, lights)
+    roads = roads or {}
+    matPlanet:setTexture("cityData", settlementsTexture(records, roads))
+    matPlanet:setTexture("cityLights", lights or emptyLights())
+    local p = matPlanet:params()
+    p.cities, p.roads = #records, #roads
+    matPlanet:commit()
 end
 
 --- The ring a planet carries, so the planet's surface lies in its shadow.

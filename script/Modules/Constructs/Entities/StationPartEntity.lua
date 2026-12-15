@@ -11,7 +11,7 @@ local Constructs = require("Modules.Constructs.Components")
 ---@param part table {pivot: Vec3f, axis: Vec3f, radius, gravity, sign, phase, rate}
 ---@return Entity
 return function(station, meshes, part)
-    local entity = Entity.Create(
+    local entity = Entity.CreateKind(
         "StationPartEntity",
         Physics.Transform(),
         Physics.RigidBody(),

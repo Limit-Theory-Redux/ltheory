@@ -21,6 +21,9 @@ local NameCulture = require("Shared.History.NameCulture")
 ---   friendly to cool by their tension, never better than wary within a treaty's years.
 --- - **Credits:** days of its tax here, by how full the history left its treasury (a history's treasury
 ---   holds years; a live one spends as it earns).
+--- - **Colonies:** each colony the history has here, of a faction present, is a port of that faction's
+---   (`colony` on its station: the world, its people, size and founding year): a colony station of its
+---   own without a colony yet, else one more colony station. A system its neighbours settle has none.
 ---Plain data, like the model.
 ---@class HistorySeeder
 local Seeder = {}
@@ -41,6 +44,12 @@ local KIND_OF_POLITY = NameCulture.KindOfPolity
 -- within a treaty's years.
 local WAR_DISPOSITION, WAR_BASELINE = -0.8, -0.6
 local PEACE_BEST, PEACE_WORST, TREATY_BEST, TREATY_YEARS = 0.4, -0.3, 0.1, 30
+-- A colony station the seeder adds for a colony: at this many planet radii, at this height (the port
+-- system ties it to its planet), each at an angle further round.
+local COLONY_RADII, COLONY_HEIGHT_RADII, COLONY_ANGLE = 3.0, 1.2, 61
+-- A sub-faction and its liege at peace: from wary (`SWORN_WORST`) at no loyalty to close (`SWORN_BEST`)
+-- at full loyalty.
+local SWORN_WORST, SWORN_BEST = 0, 0.8
 
 ---The history's systems by how developed they are, most stations held first (controlled ones only;
 ---stations no one holds don't count).
@@ -163,12 +172,49 @@ end
 ---@return number disposition, number baseline, boolean war
 function Seeder.disposition(model, a, b)
     local r = model.relations[model.pairKey(a, b)]
+    if r and r.war then return WAR_DISPOSITION, WAR_BASELINE, true end
+    -- Sworn, the disposition starts from the sub-faction's loyalty.
+    local fa, fb = model.factions[a], model.factions[b]
+    local subject = (fa and fa.liege == b and fa) or (fb and fb.liege == a and fb) or nil
+    if subject then
+        local d = SWORN_WORST + (SWORN_BEST - SWORN_WORST) * (subject.loyalty or 0.5)
+        return d, d, false
+    end
     if not r then return PEACE_BEST, PEACE_BEST, false end
-    if r.war then return WAR_DISPOSITION, WAR_BASELINE, true end
     local tension = math.min(1, math.max(0, r.tension / model.rates.warAt))
     local d = PEACE_BEST + (PEACE_WORST - PEACE_BEST) * tension
     if model.year - r.treaty < TREATY_YEARS then d = math.min(d, TREATY_BEST) end
     return d, d, false
+end
+
+---Gives the history's colonies in the system to the plans of the factions that hold them
+---(`indexOf`: history faction id to plan index), best world first: each on a colony station of its
+---faction's without one, else on a colony station added for it.
+---@param model CivModel
+---@param system CivSystem
+---@param plans LayoutFaction[]
+---@param indexOf table<integer, integer>
+function Seeder.colonies(model, system, plans, indexOf)
+    local list = {}
+    for _, c in ipairs(system.colonies or {}) do
+        if c.faction and indexOf[c.faction] then list[#list + 1] = c end
+    end
+    table.sort(list, function(a, b) return a.world < b.world end)
+    for _, c in ipairs(list) do
+        local plan = plans[indexOf[c.faction]]
+        local colony = { world = c.world, people = model:colonyPop(system, c), size = model:colonySize(system, c),
+            founded = c.founded }
+        local station
+        for _, place in ipairs(plan.stations) do
+            if place.kind == "Colony" and not place.colony then station = place break end
+        end
+        if not station then
+            station = { kind = "Colony", planet = 1, angleDeg = c.world * COLONY_ANGLE, radii = COLONY_RADII,
+                heightRadii = COLONY_HEIGHT_RADII }
+            plan.stations[#plan.stations + 1] = station
+        end
+        station.colony = colony
+    end
 end
 
 ---The system a game's star system takes: the galaxy's start, `systemId`, when there is one; else the
@@ -184,6 +230,7 @@ end
 ---@class HistorySeeded
 ---@field system CivSystem The history's system the star system is
 ---@field factions { faction: CivFaction, stations: integer, haulers: integer, miners: integer, fighters: integer }[] The history's factions in it, in the layout's order
+---@field governor integer|nil The index in `factions` of the system's governor, when it is here
 ---@field relations { a: integer, b: integer, disposition: number, baseline: number, war: boolean }[] Between them, by index
 ---@field settled boolean Whether no one held it, and the neighbours' factions came
 ---@field scale number Its held stations against the measured nine
@@ -245,6 +292,11 @@ function Seeder.seed(model, layout, systemId)
         local f = p.faction
         local plan = { type = Seeder.kindOf(f), name = NameCulture.shortName(f.name), history = f.id,
             seed = (baseSeed + f.id * 7919) % 2147483647, stations = {} }
+        -- Its allegiance: its liege's index here (`liege`, filled below), else only its name.
+        local liege = f.liege and model.factions[f.liege]
+        if liege and liege.alive then
+            plan.liegeHistory, plan.liegeName, plan.loyalty = liege.id, NameCulture.shortName(liege.name), f.loyalty
+        end
         for j = 1, total do
             if owners[j] == i then plan.stations[#plan.stations + 1] = stations[j] end
         end
@@ -275,6 +327,18 @@ function Seeder.seed(model, layout, systemId)
         taken.factions[i] = { faction = f, stations = n, haulers = plan.haulers, miners = plan.miners, fighters = plan.fighters,
             heldStations = p.stations, heldFleet = p.fleet }
     end
+    local indexOf = {}
+    for i, p in ipairs(present) do indexOf[p.faction.id] = i end
+    if not settled then
+        Seeder.colonies(model, system, seeded.factions, indexOf)
+        for i, plan in ipairs(seeded.factions) do taken.factions[i].stations = #plan.stations end
+    end
+    -- Lieges here by plan index; the system's governor.
+    for _, plan in ipairs(seeded.factions) do
+        if plan.liegeHistory then plan.liege = indexOf[plan.liegeHistory] end
+    end
+    seeded.governor = system.owner and indexOf[system.owner] or nil
+    taken.governor = seeded.governor
     -- Their relations, by plan index.
     seeded.relations = {}
     for i = 1, #present - 1 do

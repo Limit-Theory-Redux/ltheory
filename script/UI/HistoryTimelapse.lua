@@ -78,7 +78,28 @@ local HistoryTimelapse = Class("HistoryTimelapse", function(self, graph, model, 
     self.presentFor = nil
     -- A skip asked for before the history was made: it ends once it is.
     self.skipWanted = false
+    -- Realms (`REALMS_KEY`): each system in the colour of its holder's realm (its liege's liege, and so
+    -- on, as the frame records them), a sworn holder's ringed in its own; else each holder's own.
+    self.realms = false
 end)
+
+-- The key that turns the realms on and off.
+local REALMS_KEY = Button.KeyboardR
+
+---Who a system's holder `owner` (0: none) counts as in the frame: itself, or with the realms on the head
+---of its realm.
+---@param frame table
+---@param owner integer
+---@return integer
+function HistoryTimelapse:holder(frame, owner)
+    if not self.realms or owner == 0 or not frame.lieges then return owner end
+    local seen, id = {}, owner
+    while frame.lieges[id] and not seen[id] do
+        seen[id] = true
+        id = frame.lieges[id]
+    end
+    return id
+end
 
 ---The model, once the history made it.
 ---@param model CivModel
@@ -136,9 +157,10 @@ end
 -- What skips it: Space, Enter or Escape (and a click, `handleInput`).
 local SKIP = { Button.KeyboardSpace, Button.KeyboardEnter, Button.KeyboardEscape }
 
----A skip key pressed this frame skips (`skip`); a drag turns and tilts the galaxy, and a click (a press
----let go without dragging) skips.
+---A skip key pressed this frame skips (`skip`); the realms key turns the realms on and off; a drag turns
+---and tilts the galaxy, and a click (a press let go without dragging) skips.
 function HistoryTimelapse:handleInput()
+    if Input:isPressed(REALMS_KEY) then self.realms = not self.realms end
     for _, button in ipairs(SKIP) do
         if Input:isPressed(button) then
             self:skip()
@@ -202,10 +224,13 @@ function HistoryTimelapse:eraOf(factionId, year)
     end
 end
 
----The factions holding systems in the frame, the largest first: { id, systems = { ids } } each.
-local function holdersOf(frame)
+---The factions holding systems in the frame (with the realms on, the realms), the largest first:
+---{ id, systems = { ids } } each.
+---@param timelapse HistoryTimelapse
+local function holdersOf(timelapse, frame)
     local holdings = {}
-    for i, o in ipairs(frame.owners) do
+    for i, owner in ipairs(frame.owners) do
+        local o = timelapse:holder(frame, owner)
         if o ~= 0 then
             holdings[o] = holdings[o] or {}
             table.insert(holdings[o], i)
@@ -271,7 +296,7 @@ function HistoryTimelapse:drawGalaxy(x, y, w, h, a, b, f, frame, options)
         focusAmount = FOCUS_AMOUNT * focus,
         zoom = 1 + (FOCUS_ZOOM - 1) * focus,
         color = function(s)
-            local oa, ob = a.owners[s.id], b.owners[s.id]
+            local oa, ob = self:holder(a, a.owners[s.id]), self:holder(b, b.owners[s.id])
             local ra, ga, ba = UNOWNED[1], UNOWNED[2], UNOWNED[3]
             if oa ~= 0 then ra, ga, ba = factionColor(oa) end
             local rb, gb, bb = UNOWNED[1], UNOWNED[2], UNOWNED[3]
@@ -281,14 +306,20 @@ function HistoryTimelapse:drawGalaxy(x, y, w, h, a, b, f, frame, options)
         -- Larger for more stations.
         size = function(s) return dotScale * (0.85 + math.min(frame.stations[s.id] or 0, 30) / 24) end,
         -- A contested system: ringed in its rival's colour.
+        -- With the realms on, a sworn holder's system: ringed in the holder's own colour.
         ring = function(s)
             local rival = frame.contested and frame.contested[s.id] and frame.rivals[s.id] or 0
-            if rival == 0 then return nil end
+            if rival == 0 then
+                local owner = frame.owners[s.id]
+                if owner == 0 or self:holder(frame, owner) == owner then return nil end
+                local r, g, bb = factionColor(owner)
+                return r, g, bb, 0.6
+            end
             local r, g, bb = factionColor(rival)
             return r, g, bb, 0.85
         end,
         linkColor = function(link)
-            local oa, ob = frame.owners[link.a], frame.owners[link.b]
+            local oa, ob = self:holder(frame, frame.owners[link.a]), self:holder(frame, frame.owners[link.b])
             if oa ~= 0 and ob ~= 0 and oa ~= ob and model and atWar[model.pairKey(oa, ob)] then
                 return WAR[1], WAR[2], WAR[3], pulse
             end
@@ -305,7 +336,8 @@ function HistoryTimelapse:drawCapitals(frame, h)
     local k = math.max(1, h / 720)
     for id, capital in ipairs(frame.capitals) do
         local owner = frame.owners[id]
-        if capital and owner ~= 0 then
+        -- With the realms on, only the realms' heads' capitals.
+        if capital and owner ~= 0 and self:holder(frame, owner) == owner then
             local x, y = self.map:screenOf(id)
             if x then
                 local r, g, b = factionColor(owner)
@@ -383,7 +415,8 @@ function HistoryTimelapse:drawFactions(frame, order)
     for _, o in ipairs(frame.owners) do if o ~= 0 then held = held + 1 end end
     local ph = 34 * k + 12 * k + shown * rowH + 10 * k + 2 * rowH + 10 * k
     MapStyle.panel(px, py, pw, ph, 0.88)
-    local ly = MapStyle.head(px, py, pw - 14 * k, "Factions", string.format("%d of %d systems held", held, #frame.owners), C.Cyan)
+    local ly = MapStyle.head(px, py, pw - 14 * k, self.realms and "Realms" or "Factions",
+        string.format("%d of %d systems held", held, #frame.owners), C.Cyan)
     local ix, iw = px + 14 * k, pw - 28 * k
     for i = 1, shown do
         local entry = order[i]
@@ -480,13 +513,28 @@ function HistoryTimelapse:draw(x, y, w, h, options)
     local frame = f < 0.5 and a or b
     self:drawGalaxy(x, y, w, h, a, b, f, frame, options)
     self:drawCapitals(frame, h)
-    local order = holdersOf(frame)
+    local order = holdersOf(self, frame)
     self:drawNames(order, w, h)
     if options.chrome == false then return end
     self:drawYear(x, w, frame, order)
     self:drawFactions(frame, order)
     self:drawChronicle(x, w, frame)
     if options.hint ~= false then self:drawHint(x, y, w, h, options.hint) end
+    self:drawRealmsKey(x, y, w, h)
+end
+
+---The realms key's hint, over the skip key's.
+function HistoryTimelapse:drawRealmsKey(x, y, w, h)
+    local k = MapStyle.scale
+    local text = self.realms and "Show each faction alone" or "Show realms: lieges with the factions sworn to them"
+    local kw, kh = 64 * k, 24 * k
+    local tx, ty = x + w - 28 * k, y + h - 28 * k - 2 * kh - 10 * k
+    local font = Cache.Font(F.Medium, math.floor(13 * k + 0.5))
+    local tw = font:getSize2(text).x
+    MapStyle.text(text, 13, tx - tw, ty, tw, kh, C.Ink2, 1, F.Medium, 1)
+    local kx = tx - tw - 10 * k - kw
+    DrawEx.SimpleBorder(1, kx, ty, kw, kh, MapStyle.color(C.Line2))
+    MapStyle.text("R", 11, kx, ty, kw, kh, C.Ink, 1, F.Number, 0.5)
 end
 
 -- A faction's colour, as the timelapse draws it: what else shows the history's factions uses it too.

@@ -19,6 +19,8 @@ local GateEntrySystem = require("Modules.Travel.Systems.GateEntrySystem")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 local GameMenu = require("Modules.Map.GameMenu")
+local ColonyInfo = require("Modules.Colonies.ColonyInfo")
+local MapScroll = require("Modules.Map.MapScroll")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
@@ -216,11 +218,16 @@ function MapOverlay:draw(w, h)
     GameMenu.drawBar(self, w)
     local railW = self:drawModeBar(w, h)
     self:drawTitle(w, h)
+    MapScroll.frame()
+    local fw, fh = math.floor(300 * k), self:drawFlight(0, 0, 0, true)
+    local fx, fy = w - fw - math.floor(24 * k) + slide, h - fh - math.floor(80 * k)
     local panelW = math.floor(320 * k)
     local px, py = w - panelW - math.floor(24 * k) + slide, math.floor(96 * k)
-    local panelH = self:drawPanel(px, py, panelW, true)
+    -- The panel reaches down to the flight strip (or the scale) at most; its rows scroll past that.
+    local room = (fh > 0 and fy or h - math.floor(70 * k)) - math.floor(16 * k) - py
+    local panelH = self:drawPanel(px, py, panelW, true, room)
     -- Nothing selected in the system: the system's overview in the panel's place.
-    local overviewH = (panelH == 0 and sysA > 0.5) and MapSystemInfo.draw(self, px, py, panelW, true) or 0
+    local overviewH = (panelH == 0 and sysA > 0.5) and MapSystemInfo.draw(self, px, py, panelW, true, room) or 0
     if panelH > 0 or overviewH > 0 then
         self:place(px - 6 * k, py - 6 * k, panelW + 12 * k, math.max(panelH, overviewH) + 12 * k)
     end
@@ -230,8 +237,6 @@ function MapOverlay:draw(w, h)
     local ay = my + missionsH + math.floor(10 * k)
     local assetsH = MapAssets.draw(self, mx, ay, mw, true)
     self:place(mx - 6 * k, ay - 6 * k, mw + 12 * k, assetsH + 12 * k)
-    local fw, fh = math.floor(300 * k), self:drawFlight(0, 0, 0, true)
-    local fx, fy = w - fw - math.floor(24 * k) + slide, h - fh - math.floor(80 * k)
     if fh > 0 then self:place(fx - 6 * k, fy - 6 * k, fw + 12 * k, fh + 12 * k) end
     local lx, lb = math.floor(20 * k) - slide, h - math.floor(44 * k)
     local legendH = self:drawLegend(lx, lb, true)
@@ -263,8 +268,8 @@ function MapOverlay:draw(w, h)
         DiscoveryRenderSystem:drawMarks(view.worldToScreen, view, sysA, view.isMarkSelected)
     end
     self:drawReticles()
-    if panelH > 0 then self:drawPanel(px, py, panelW) end
-    if overviewH > 0 then MapSystemInfo.draw(self, px, py, panelW) end
+    if panelH > 0 then self:drawPanel(px, py, panelW, false, room) end
+    if overviewH > 0 then MapSystemInfo.draw(self, px, py, panelW, false, room) end
     if legendH > 0 then self:drawLegend(lx, lb) end
     if sysA > 0.3 then self:drawLayers(lx, layersY) end
     self:drawPlane(lx, layersY - math.floor(34 * k))
@@ -273,7 +278,7 @@ function MapOverlay:draw(w, h)
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
     self:drawMenu(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-8 modes    Q / E tabs    / search    X camera    R view"
+    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-9 modes    Q / E tabs    / search    X camera    R view"
         .. (view.pilot and string.format("    %s autopilot    %s travel drive", ControlsHelp.keysOf(GeneralActions.AutoPilotToggle),
             ControlsHelp.keysOf(ShipActions.TravelDrive)) or ""),
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
@@ -554,7 +559,7 @@ function MapOverlay:drawLayers(x, y)
 end
 
 ---The selection's panel: drawn, or with `measure` only its height returned.
-function MapOverlay:drawPanel(x, y, w, measure)
+function MapOverlay:drawPanel(x, y, w, measure, room)
     local view = self.view
     local d, k = view.data, MapStyle.scale
     local s = view.selected
@@ -659,6 +664,18 @@ function MapOverlay:drawPanel(x, y, w, measure)
             lines[#lines + 1] = { "Ships here", table.concat(names, ", ") .. more, color = e.shipsHere[1].color }
         end
         if e.factionName then lines[#lines + 1] = { "Faction", (e.factionName:gsub("^the ", "")), color = e.factionColor } end
+        -- Its colonies: a colony port's, or a surveyed planet's.
+        if e.kind == "station" or (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
+            for _, row in ipairs(ColonyInfo.rowsFor(e.entity)) do
+                -- Its owner in the colour the map gives the history's faction of that name.
+                if row.color and d.model then
+                    for id, f in pairs(d.model.factions or {}) do
+                        if f.name:gsub("^the ", "") == row[2] then row.color = { d.factionColor(id) } end
+                    end
+                end
+                lines[#lines + 1] = row
+            end
+        end
         if e.stance and e.kind ~= "player" then
             local stanceColor = ({ hostile = C.DownInk, friendly = C.UpInk, own = C.Cyan, neutral = C.Warn })[e.stance]
             lines[#lines + 1] = { "Stance", (e.stance:gsub("^%l", string.upper)), color = stanceColor }
@@ -671,11 +688,19 @@ function MapOverlay:drawPanel(x, y, w, measure)
     local rowH = math.floor(22 * k)
     local pilotAction = s and (s.entry or (s.system and view:pilotTarget())) and view:pilotAction()
     local footer = pilotAction and 40 * k or 0
-    local hgt = 34 * k + 6 * k + #lines * rowH + 10 * k + footer
+    -- No taller than its room: its lines scroll (`MapScroll`), the title and the footer stay.
+    local heights = {}
+    for i = 1, #lines do heights[i] = rowH end
+    local chrome = 34 * k + 6 * k + 10 * k + footer
+    local scrollId = "panel:" .. tostring(title)
+    local first, count, linesH = MapScroll.window(scrollId, heights, (room or math.huge) - chrome)
+    local hgt = chrome + linesH
     if measure then return hgt end
     MapStyle.panel(x, y, w, hgt)
     local ly = MapStyle.head(x, y, w - 14 * k, title, note, accent)
-    for _, l in ipairs(lines) do
+    MapScroll.bar(scrollId, x, ly, w, linesH, first, count, #lines)
+    for i = first, first + count - 1 do
+        local l = lines[i]
         local c = l.color
         if l.color then
             DrawEx.SimpleRect(x + 14 * k, ly + rowH * 0.5 - 3 * k, 6 * k, 6 * k, MapStyle.color(c))

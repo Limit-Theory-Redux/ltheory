@@ -16,6 +16,12 @@ SaveSchema.component(Factions.FactionMembership, {
     fields = { faction = "entityId" },
 })
 
+SaveSchema.component(Factions.Allegiance, {
+    version = 1,
+    create = function() return Factions.Allegiance(nil, nil, 0.5) end,
+    fields = { liege = "entityId", liegeName = "string", loyalty = "number" },
+})
+
 SaveSchema.component(Factions.FactionRelations, {
     version = 1,
     fields = { dispositions = { idMap = "number" }, baselines = { idMap = "number" } },
@@ -67,6 +73,30 @@ SaveGame.section {
     load = function(data)
         local FactionSystem = require("Modules.Factions.Systems.FactionSystem")
         FactionSystem.time = data.time or FactionSystem.time
+    end,
+}
+
+-- Who governs the system's space and each planet's (`TerritoryManager`).
+SaveGame.section {
+    id = "factions.territory",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local Territory = require("Modules.Factions.Managers.TerritoryManager")
+        local ids = SaveTypes.resolve({ idMap = "entityId" })
+        return {
+            system = SaveTypes.resolve("entityId").save(Territory.system, ctx),
+            planets = ids.save(Territory.planets, ctx),
+            stations = ids.save(Territory.stations, ctx),
+        }
+    end,
+    load = function(data, ctx)
+        local Territory = require("Modules.Factions.Managers.TerritoryManager")
+        local ids = SaveTypes.resolve({ idMap = "entityId" })
+        Territory:clear()
+        Territory.system = SaveTypes.resolve("entityId").load(data.system, ctx)
+        Territory.planets = ids.load(data.planets or {}, ctx, {}) or {}
+        Territory.stations = ids.load(data.stations or {}, ctx, {}) or {}
     end,
 }
 

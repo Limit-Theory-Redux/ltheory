@@ -37,7 +37,13 @@ local TEMPLATES = {
     founding = function(m, e)
         return string.format("%s founds %s", figureName(m, e.figures[1]), factionName(m, e.actors[1]))
     end,
-    colony = function(m, e) return string.format("%s settles %s", factionName(m, e.actors[1]), systemName(m, e.place)) end,
+    colony = function(m, e)
+        if e.outcome == "world" then
+            return string.format("%s founds a colony on a world of %s", factionName(m, e.actors[1]),
+                systemName(m, e.place))
+        end
+        return string.format("%s settles %s", factionName(m, e.actors[1]), systemName(m, e.place))
+    end,
     firstContact = function(m, e)
         return string.format("%s and %s meet for the first time", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
     end,

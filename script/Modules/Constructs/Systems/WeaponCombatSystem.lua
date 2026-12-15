@@ -24,7 +24,6 @@
 ---ages its explosions and removes them when they are done, so the game loop
 ---must run it.
 ---Nothing runs while the game is paused (dt = 0).
-local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
@@ -38,6 +37,8 @@ local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
 local DestructionSystem = require("Modules.Salvage.Systems.DestructionSystem")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local FieldMark = require("Shared.Helpers.FieldMark")
+local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
 -- The sections' clock: read only while subscribers are profiled (a clock read a battery a section
@@ -123,18 +124,30 @@ function WeaponCombatSystem:getBatteries()
     return self.batteries
 end
 
--- New contacts are looked for in the registry every `SCAN_FRAMES` frames, and at once when one
--- drops out; the contacts known are brought up to date every frame.
-local SCAN_FRAMES = 8
+local MUNITION = Enums.Target.SizeClass.Munition
 
----Whether a contact's entity can still be targeted, and its body (nil when it can't).
----@return userdata|nil body
-local function liveBody(entity, targetable)
-    if not entity:isValid() or not targetable:isEnabled() then return nil end
-    local health = entity:get(CoreComponents.Health)
+---A contact row's body as weapons key it, or nil when it can't be targeted now: the row is read after the
+---last physics step, so its entity is asked again (gone, destroyed or off its body since). A body row's
+---rigid body; a missile's (a "field" row's) mark (`FieldMark`), the one its record holds (`held`) while
+---its row stays.
+---@param row ContactRow
+---@param held RigidBody|FieldMark|nil
+---@return RigidBody|FieldMark|nil body
+local function liveBody(row, held)
+    local entity = row.entity
+    if not row.enabled or not entity:isValid() then return nil end
+    local health = row.health
     if health and health:isDestroyed() then return nil end
-    local bodyComponent = entity:get(PhysicsComponents.RigidBody)
-    return bodyComponent and bodyComponent:getRigidBody()
+    if row.source == "body" then
+        local bodyComponent = entity:get(PhysicsComponents.RigidBody)
+        return bodyComponent and bodyComponent:getRigidBody()
+    elseif row.source == "field" then
+        if FieldMark.is(held) then return held:isCurrent() and held or nil end
+        local fieldBody = entity:get(PhysicsComponents.FieldBody)
+        return fieldBody and fieldBody:isCurrent() and FieldMark(fieldBody) or nil
+    end
+    -- A virtual ship (out of the scene) is no target.
+    return nil
 end
 
 ---@param record table
@@ -166,61 +179,70 @@ end
 
 local function byId(a, b) return a.id < b.id end
 
----The live contacts this frame, as stable candidate records, in id order. The list is the system's
----own and changes every frame: read it, don't keep it.
+---The live contacts this frame, as stable candidate records, in id order: the contact index's
+---(`ContactIndex`) with a body, and its missiles in flight. The list is the system's own and changes
+---every frame: read it, don't keep it.
 ---@param dt number
 ---@return table[]
 function WeaponCombatSystem:refreshTargets(dt)
     self.frame = self.frame + 1
     local frame = self.frame
     local live, targets = self.live, self.targets
-    -- The contacts known: brought up to date, or dropped when gone (or on another body).
-    local kept, dropped = 0, false
-    for i = 1, #live do
-        local record = live[i]
-        local body = liveBody(record.entity, record.targetable)
-        live[i] = nil
-        if body and body == record.body then
-            updateRecord(record, frame, dt)
-            kept = kept + 1
-            live[kept] = record
-        else
-            dropped = true
-            if targets[record.id] == record then targets[record.id] = nil end
-        end
-    end
-    -- New contacts (and ones back from a drop) from the registry, now and then.
-    if dropped or frame % SCAN_FRAMES == 0 or kept == 0 then
-        local added = false
-        for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
-            local record = targets[entity.id]
-            if not record or record.frame ~= frame then
-                local body = liveBody(entity, targetable)
-                if body then
-                    record = {
-                        id = entity.id,
-                        entity = entity,
-                        targetable = targetable,
-                        health = entity:get(CoreComponents.Health),
-                        body = body,
-                        enabled = true,
-                        team = targetable:getTeam(),
-                        sizeClass = targetable:getSizeClass(),
-                        label = targetable:getTeam() .. ":" .. targetable:getSizeClass(),
-                        armed = entity:get(ConstructComponents.WeaponControl) ~= nil,
-                        velocity = Vec3f(),
-                    }
-                    targets[entity.id] = record
-                    updateRecord(record, frame, 0)
-                    record.exploded = nil -- alive (again): it explodes when it dies
-                    kept = kept + 1
-                    live[kept] = record
-                    added = true
-                end
+    local rows, count = ContactIndex:all()
+    -- The contacts known brought up to date, and the new ones (and ones back from a drop) added.
+    local added = false
+    for i = 1, count do
+        local row = rows[i]
+        local record = targets[row.id]
+        local body = liveBody(row, record and record.body)
+        if body then
+            if record and record.body == body and record.frame == frame - 1 then
+                updateRecord(record, frame, dt)
+            else
+                local entity = row.entity
+                local targetable = entity:get(ConstructComponents.Targetable)
+                record = {
+                    id = row.id,
+                    entity = entity,
+                    targetable = targetable,
+                    health = row.health,
+                    body = body,
+                    enabled = true,
+                    team = targetable:getTeam(),
+                    sizeClass = targetable:getSizeClass(),
+                    label = targetable:getTeam() .. ":" .. targetable:getSizeClass(),
+                    armed = entity:get(ConstructComponents.WeaponControl) ~= nil,
+                    velocity = Vec3f(),
+                }
+                targets[row.id] = record
+                updateRecord(record, frame, 0)
+                record.exploded = nil -- alive (again): it explodes when it dies
+                record.added = true
+                added = true
             end
         end
-        -- Registry iteration order is a hash order: sorted for repeatable choices.
-        if added then table.sort(live, byId) end
+    end
+    -- The contacts gone (or on another body) dropped; the new ones joined, in id order.
+    local kept = 0
+    for i = 1, #live do
+        local record = live[i]
+        live[i] = nil
+        if record.frame == frame and targets[record.id] == record then
+            kept = kept + 1
+            live[kept] = record
+        elseif targets[record.id] == record then
+            targets[record.id] = nil
+        end
+    end
+    if added then
+        for _, record in pairs(targets) do
+            if record.added then
+                record.added = nil
+                kept = kept + 1
+                live[kept] = record
+            end
+        end
+        table.sort(live, byId)
     end
     return live
 end
@@ -289,8 +311,23 @@ local function buildGrid(live, size)
     return grid
 end
 
+---Whether a battery engages missiles in flight: under AI, with a mount whose role weighs them above 0.
+---(Guns aimed by hand leave them out: the player's aim assist and target picking see ships, not missiles.)
+---@param battery WeaponBattery
+---@return boolean
+local function engagesMunitions(battery)
+    if not battery.control:isActive() then return false end
+    local priorities = Config.weapons.targetPriorityByRole
+    for _, role in pairs(battery.weaponRoleByMount or {}) do
+        local weights = priorities[role]
+        if weights and (weights[MUNITION] or 0) > 0 then return true end
+    end
+    return false
+end
+
 ---The contacts one battery may engage: the hostile live targets within its engagement range, looked
----up in the cells of `grid` (cells of `size`, at least that range) round its ship.
+---up in the cells of `grid` (cells of `size`, at least that range) round its ship. Missiles in flight
+---only for a battery that engages them (`engagesMunitions`).
 ---@param battery WeaponBattery
 ---@param grid table
 ---@param size number
@@ -304,6 +341,8 @@ local function selectCandidates(battery, grid, size)
     local shipId = battery.ship.id
     -- A battery held to armed contacts (a raider's hold-up) leaves the unarmed alone.
     local armedOnly = battery.control:isArmedOnly()
+    -- Whether it takes missiles, found on the first one met.
+    local munitions = nil
     local cx, cy, cz = math.floor(origin.x / size), math.floor(origin.y / size), math.floor(origin.z / size)
     for ix = cx - 1, cx + 1 do
         local plane = grid[ix]
@@ -315,8 +354,13 @@ local function selectCandidates(battery, grid, size)
                         local cell = row[iz]
                         if cell then
                             for _, record in ipairs(cell) do
-                                if record.id ~= shipId and hostileTeams(battery.team, record.team)
-                                    and (record.armed or not armedOnly) then
+                                local take = record.id ~= shipId and hostileTeams(battery.team, record.team)
+                                    and (record.armed or not armedOnly)
+                                if take and record.sizeClass == MUNITION then
+                                    if munitions == nil then munitions = engagesMunitions(battery) end
+                                    take = munitions
+                                end
+                                if take then
                                     local dx = record.position.x - origin.x
                                     local dy = record.position.y - origin.y
                                     local dz = record.position.z - origin.z

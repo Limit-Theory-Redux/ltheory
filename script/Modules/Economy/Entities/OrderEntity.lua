@@ -14,7 +14,7 @@ local Economy = require("Modules.Economy.Components")
 ---@param payer Entity|nil Whose account paid a bid's credits (`AccountManager:payerOf`): the refund goes there
 ---@return Entity
 return function(issuer, itemDefinition, quantity, price, expiresAt, payer)
-    return Entity.Create(
+    return Entity.CreateKind(
         "OrderEntity",
         CoreComponents.Tag(),
         Economy.Ownership(issuer.id),

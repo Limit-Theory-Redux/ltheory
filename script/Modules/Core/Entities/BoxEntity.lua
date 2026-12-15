@@ -6,7 +6,7 @@ local Rendering = require("Modules.Rendering.Components")
 ---@param meshes MeshWithMaterial[]
 ---@return Entity
 return function(meshes)
-    return Entity.Create(
+    return Entity.CreateKind(
         "BoxEntity",
         Physics.Transform(),
         Rendering.Render(meshes),

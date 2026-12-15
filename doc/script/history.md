@@ -17,7 +17,8 @@ so it runs on any Lua state, a worker included. It is deterministic from its see
 - **Systems:** their links, habitability and credits, and their **holdings**: each faction present
   there, with its stations (production capacity, up to a limit set by habitability), its people and
   the ships it keeps there. At most four factions hold a part of a system at once. Who controls the
-  system, its rival and whether it is contested all follow from its holdings.
+  system, its rival and whether it is contested all follow from its holdings. A system also has its
+  habitable worlds and the colonies on them ([below](#colonies)).
 - **Factions:** treasury, fleet, research, era, aggression, and the wars they are in.
 - **Relations:** tension, war, weariness and the last treaty, for each pair of factions.
 
@@ -26,12 +27,12 @@ work at the galaxy's scale, the next three at the systems':
 
 | Process | What it does |
 |---|---|
-| `Economy` | Each holding's stations earn their net and pay their faction's tax, scaled by era, manning and war (an enemy in the system or next door); its people grow toward what its stations support. |
-| `Investment` | A faction keeps the fleet its stations call for and replaces attrition. Past a reserve, it builds stations where its people are and there is room, settles unowned neighbours within its reach, and founds footholds in neighbours' systems. A treasury past ten years of tax flows back into its systems. |
+| `Economy` | Each holding's stations earn their net and pay their faction's tax, scaled by era, manning and war (an enemy in the system or next door); its people grow toward what its stations and colonies support. |
+| `Investment` | A faction keeps the fleet its stations call for and replaces attrition. Past a reserve, it builds stations where its people are and there is room, settles unowned neighbours within its reach, founds footholds in neighbours' systems and colonies on free worlds. A treasury past ten years of tax flows back into its systems. |
 | `Diplomacy` | Tension builds along shared borders: links between two factions' systems, and more for each system both hold stations in. Past a threshold they go to war; weariness ends a war in a treaty, sooner for a side that has lost half of what it went to war with. |
 | `Deployment` | Fleets: at peace, spread over a faction's holdings by stations. At war, most go to the front: its own systems an enemy fleet came into, then the least defended enemy systems next to its own. |
 | `Conflict` | Battles, system by system, wherever two factions at war are both present: each loses ships to the other's strength there. The side well ahead takes a share of the other's stations and people there each year; a side merely ahead raids. |
-| `Control` | Tallies each system: it passes to the faction that holds the most stations, a conquest when taken from an enemy. An owner that loses its capital moves it, or falls apart. |
+| `Control` | Tallies each system: it passes to the faction that stands highest there by its stations and colonies, a conquest when taken from an enemy. An owner that loses its capital moves it, or falls apart. |
 | `Events` | Eras reached by research, secession of far systems and of cut-off local branches, the collapse of a broke faction, plague. |
 | `People`, `Stats` | Rulers' lives, successions and coups; a census every 25 years for the annals. |
 | `Market` | Each system's goods: made, used, stocked, priced, and carried along the links (below). |
@@ -77,7 +78,8 @@ of each, in flat arrays in `model.market` (system `id`'s good `g` at `(id - 1) *
 makes no tables and costs a few operations per system, good and link.
 
 - **Made:** ore, fuel, goods and arms by the system's stations (ore and fuel by its richness, arms
-  doubled when contested); metals smelted from ore on hand; food by its people and habitability.
+  doubled when contested); metals smelted from ore on hand; food by its people and habitability; and
+  by its colonies the goods their own people use.
 - **Used:** metals and fuel by its stations, food and goods by its people, fuel and arms by the
   ships kept there (arms tripled when contested).
 - **Stock and price:** what is made less what is used, of which a share is lost each year (spoiled,
@@ -255,9 +257,42 @@ game's pirates stay outside it.
 Governed space is computed, not stored. A system's governor is its owner (`ControlProcess`). A
 faction's realm (`CivModel:realm`) is the systems it governs plus those its sub-factions govern, and
 theirs in turn. The space round a planet belongs to the live game, since the history has no planets.
+The live game carries the allegiances, the governors and the levy into the system the player is in,
+and gives the player a faction of their own that swears to a governor the same way
+([factions](factions.md#allegiance-and-governed-space)).
 
 `Testbeds/Chronicle` checks every liege (a faction, not itself, standing while its sub-faction
 does, not at war with it, no ring of lieges) and logs how many living factions hold one.
+
+### Colonies
+
+People live on a system's planets as well as on its stations. A system has `worlds`, the planets
+people can live on: about three in the most habitable systems, none or one in the poorest, at most
+`maxWorlds`. They are drawn from the system's own random stream, so adding them moved no other draw.
+Each world after the first is less habitable than the one before.
+
+A **colony** (`CivColony`) is a faction's on one world, one colony a world:
+
+- **Founding:** settling a system founds the settler a colony on its best free world, or gives it
+  the best colony left free there. Now and then a faction with means founds another on a free world
+  of the system its people are most in (`colonyChance`, at a station's cost), told in the chronicle
+  as a colony founded on a world of that system.
+- **People:** a colony supports people by its world's habitability (`colonyPop` at the best). They
+  are part of its faction's holding there: the holding's people grow toward what its stations and
+  colonies support together, and a colony's people are its share of them (`CivModel:colonyPop`).
+  Its size follows from them: an outpost, a settlement (`settlementPop`) or a city (`cityPop`).
+  Only stations' crews man stations: colonies add people, not output. A colony's industry makes the
+  goods its own people use, so its people weigh on the market only by their food.
+- **Control:** each colony weighs as `colonyWeight` stations in who controls its system
+  (`CivModel:standing`).
+- **Changing hands:** a colony lives by its faction's stations in the system. A faction taking a
+  system from an enemy, or driving it out, takes its colonies. A faction whose stations there are
+  gone, or that leaves or falls, leaves its colonies free, and the next settler takes them.
+
+A model saved before colonies gets them on load (`CivModel:ensureColonies`): each system its worlds,
+and each faction holding stations there a colony, as settling would have given it.
+
+`History/ColonyTest` checks these rules on a hand-made galaxy and over a whole history.
 
 ### Remnants
 
@@ -300,6 +335,8 @@ developed system stands in.
   within thirty years of a treaty. The spawner sets them between the factions it makes.
 - **Credits:** each faction starts with up to two days of its tax here, by how full the history left
   its treasury. A history's treasury holds years of tax; a live one spends as it earns.
+- **Colonies:** each colony there of a faction present is a port of that faction's, over the planet
+  its world is, its market asking for what its size needs ([colonies](colonies.md#seeded-from-the-history)).
 
 The chronicle and what the system took from the history are kept (`Genesis.last`) for the game to
 show; the Galaxy scenario's overlay lists the system's factions and their wars. The model is deterministic from the seed: faction pairs are keyed by number and walked in
@@ -315,7 +352,8 @@ galaxy is generated, `LTheoryRedux:beginHistory` starts the history (`Genesis:be
 own (`FrameScheduler`), beside the start's task that generates the star system's bodies: the two share
 the frame's budget, and neither stalls a frame. `Shared.History.Recorder` takes a frame every
 `historyTimelapseEvery` years (5) into a list the timelapse plays from as it fills: each system's owner,
-its rival and whether it is contested, the capitals, each system's stations and the wars on.
+its rival and whether it is contested, the capitals, each system's stations, the wars on and each
+sworn faction's liege.
 `buildScene` waits for the history to end (`Genesis:finish`) before it seeds the system
 (`Genesis:seedFrom`) and the stations are placed.
 
@@ -326,13 +364,17 @@ pulsing red. The map's panels go round it: the year and the leading faction's er
 the whole history (how much of it is written, how much has played), the largest factions, and the
 chronicle of the last decades' notable events. It never plays past the last frame written; until the
 annals are compiled at the end, the chronicle tells the turning points by their kind. A drag turns and
-tilts the galaxy; a click, Space, Enter or Escape skips to the present, and a second one begins.
+tilts the galaxy; a click, Space, Enter or Escape skips to the present, and a second one begins. R turns
+the realms on and off: each system in the colour of its holder's realm (the liege it is sworn to, and
+that one's, as the frame records them), a sworn holder's system ringed in its own colour, the panel and
+the names over the territories listing the realms and only their heads' capitals marked.
 
 The loading page (`LoadingGame`) draws it in place of its still galaxy, under the page's own progress
 panel. At the present the view moves in on the start system and names it. Once the world is built, the
 page says it is ready and the timelapse plays on to the present (or until it is skipped); then the
 game begins (`finishStartGame`). New Game from the menu and `LTR_AUTOSTART` start this way; test states
 and captures start straight away, without one. `Testbeds/HistoryTimelapse` plays it on its own, its
-history written as it plays, and captures it (`LTHEORY_TIMELAPSE_SHOTS`). `Core/NewGameTest` with
+history written as it plays, and captures it (`LTHEORY_TIMELAPSE_SHOTS`; `LTHEORY_TIMELAPSE_REALMS=1`
+with the realms on). `Core/NewGameTest` with
 `LTHEORY_NEWGAME_TIMELAPSE=1` checks it plays while the system is generated and begins the game when
 skipped.

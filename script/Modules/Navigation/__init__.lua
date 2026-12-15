@@ -41,7 +41,7 @@ function Nav.attach(physics)
     nav:setSensing(SENSING_MASK)
     local avoidance = NavConfig.avoidance
     nav:setAvoidanceTuning(avoidance.horizonS, avoidance.clearanceRadii, avoidance.aimFactor)
-    worldEntity = Entity.Create("NavWorldEntity", component)
+    worldEntity = Entity.CreateKind("NavWorldEntity", component)
     system = system or Systems.NavOrder()
     NavSpeedCaps.reset()
 end

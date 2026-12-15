@@ -400,6 +400,8 @@ return function(LimitTheoryRedux)
             end
         end
         withChildren(PlayerManager:getPlayer())
+        -- The player's faction goes with them.
+        withChildren(require('Modules.Player.Managers.PlayerFaction'):get())
         withChildren(self.playerShip)
         if self.playerShip then
             for _, member in ipairs(PeopleManager:membersOf(self.playerShip)) do withChildren(member.person) end

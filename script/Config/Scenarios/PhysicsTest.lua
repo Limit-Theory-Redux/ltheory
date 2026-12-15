@@ -53,7 +53,7 @@ end
 ---An asteroid with a convex hull collider, in the world unless `attached`.
 local function createAsteroid(game, scale, pos, attached)
     local mesh = AsteroidMeshPool:getFromSeed(ASTEROID_SEED):get(0)
-    local entity = Entity.Create("AsteroidEntity",
+    local entity = Entity.CreateKind("AsteroidEntity",
         CoreComponents.Seed(ASTEROID_SEED),
         CoreComponents.Type("Asteroid"),
         PhysicsComponents.Transform())
