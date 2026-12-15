@@ -1,7 +1,8 @@
 -- Colony ports (`Modules/Colonies`, doc/script/colonies.md): starts the Galaxy scenario and, in its
 -- system (with a port placed, as the spawner places one, at a world with ground and at a giant when the
 -- system has none of that tie yet), checks that:
--- - every colony station is its planet's port, named after the system and the planet's number;
+-- - every colony station is its planet's port, named after its planet; the system's planets and moons
+--   are named after it ("Bropo I", "Bropo I a");
 -- - a port over a world with ground orbits low over the equator and an elevator runs from
 --   the surface up to it, its climbers moving along their rails between the two;
 -- - a port over a giant is tied by shuttles flying between it and the surface;
@@ -118,7 +119,7 @@ local function placePorts()
             local at = Position(centre.x + math.cos(angle) * place.radii * radius,
                 centre.y + place.heightRadii * radius, centre.z + math.sin(angle) * place.radii * radius)
             local station = SpawnerSystem:spawnStation({ kind = ColonyPorts.PORT_KIND, position = at,
-                name = ColonyPorts:portName(planet, n) })
+                name = ColonyPorts:portName(planet) })
             ColonyPorts:link(station, planet)
             placed = placed + 1
         end
@@ -312,6 +313,26 @@ function ColonyPortTest:radiusKmOf(id)
     return 0
 end
 
+---The system's planets and moons have names of their own, after the system's ("Bropo II", "Bropo II a").
+function ColonyPortTest:bodyNameChecks()
+    local system = Genesis.last and Genesis.last.taken and Genesis.last.taken.system.name
+    if not self:check(system ~= nil, "the system has a name") then return end
+    local planets, moons, named = 0, 0, 0
+    local prefix = "^" .. system:gsub("%p", "%%%0") .. " "
+    for entity in Registry:view(CelestialComponents.Planet) do
+        planets = planets + 1
+        local name = entity:get(NameComponent):getOwnName()
+        if name and name:find(prefix .. "[IVXLC]+$") then named = named + 1 end
+    end
+    for entity in Registry:view(CelestialComponents.Moon) do
+        moons = moons + 1
+        local name = entity:get(NameComponent):getOwnName()
+        if name and name:find(prefix .. "[IVXLC]+ %l$") then named = named + 1 end
+    end
+    self:check(planets > 0 and named == planets + moons, "its %d planets and %d moons are named after %s (%d)",
+        planets, moons, system, named)
+end
+
 function ColonyPortTest:portChecks()
     local list = colonies()
     self:check(#list > 0, "the system has colony stations (%d)", #list)
@@ -321,14 +342,18 @@ function ColonyPortTest:portChecks()
         local link = ColonyPorts.links[entry.entity.id]
         if port and link then
             tied = tied + 1
-            local name = entry.entity:get(NameComponent):getName()
-            if name:find("Highport") then named = named + 1 end
+            local name = entry.entity:get(NameComponent):getOwnName() or ""
+            local planet = Registry:getEntityById(port:getPlanet())
+            local planetName = planet and planet:get(NameComponent):getOwnName()
+            local stem = planetName and ("^" .. planetName:gsub("%p", "%%%0") .. " Highport")
+            if stem and (name:find(stem .. "$") or name:find(stem .. " [B-Z]$")) then named = named + 1 end
             if entry.entity:get(Economy.Marketplace) or entry.entity:get(Economy.Market) then docks = docks + 1 end
             if link.kind == "elevator" then self:checkElevator(link) else self:checkShuttles(link) end
         end
     end
     self:check(tied == #list, "every colony station is a planet's port (%d of %d)", tied, #list)
-    self:check(named > 0, "ports are named after their planets (%d of %d)", named, #list)
+    self:check(named == tied, "ports are named after their planets (%d of %d)", named, tied)
+    self:bodyNameChecks()
     self:check(docks == tied, "every port trades like any station (%d of %d)", docks, tied)
     self:check(self.elevator ~= nil, "a port has an elevator")
     if not self.shuttles then Log.Warn("ColonyPortTest: no giant here; the shuttles are not checked") end

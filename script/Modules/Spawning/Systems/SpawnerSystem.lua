@@ -996,7 +996,7 @@ function SpawnerSystem:populate(planets, density)
             if port then place = ColonyPorts.portPlace(place, planet) end
             local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
                 owner = leader, seed = rng:get31(),
-                name = port and ColonyPorts:portName(planet, math.min(place.planet, #planets)) or nil })
+                name = port and ColonyPorts:portName(planet) or nil })
             stations[#stations + 1] = station
             if station and port and planet then ColonyPorts:link(station, planet) end
             if station and port and place.colony then ColonyPorts:settle(station, place.colony) end

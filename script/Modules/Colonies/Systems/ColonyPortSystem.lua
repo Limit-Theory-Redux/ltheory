@@ -181,23 +181,14 @@ function ColonyPortSystem:settle(station, colony)
     end
 end
 
-local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII" }
-
----A port's name after its planet: the planet's own name, else the system's with the planet's number
----by its orbit ("Zyzound II Highport"); a second port at a planet "... Highport B". Nil when neither
----the planet nor the system has a name.
+---A port's name after its planet ("Zyzound II Highport"); a second port at a planet "... Highport B".
+---Nil while the planet has no name of its own.
 ---@param planet Entity|nil
----@param index integer|nil The planet's number by its orbit, nearest the star first
 ---@return string|nil
-function ColonyPortSystem:portName(planet, index)
+function ColonyPortSystem:portName(planet)
     local c = planet and planet:get(NameComponent)
-    local name = c and c:getName()
-    if not name or name == "" or name:find("Entity$") or name == "Planet" then
-        local last = require("Modules.History.Managers.Genesis").last
-        local system = last and last.taken and last.taken.system
-        if not system or not system.name or not index then return nil end
-        name = string.format("%s %s", system.name, ROMAN[index] or tostring(index))
-    end
+    local name = c and c:getOwnName()
+    if not name then return nil end
     local count = 0
     for _, link in pairs(self.links) do
         if link.planet == planet then count = count + 1 end

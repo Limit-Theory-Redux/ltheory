@@ -27,5 +27,5 @@ return function(shipId, spec)
         Components.OrderFlight(),
     }
     if spec.facing then components[#components + 1] = Components.FacingGoal(spec.facing.target) end
-    return Entity.Create("NavOrderEntity", unpack(components))
+    return Entity.CreateKind("NavOrderEntity", unpack(components))
 end

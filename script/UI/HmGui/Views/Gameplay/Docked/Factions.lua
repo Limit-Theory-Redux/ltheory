@@ -87,7 +87,7 @@ local function governed()
         local name = planet and planet:get(NameComponent)
         local list = planets[factionId] or {}
         planets[factionId] = list
-        list[#list + 1] = name and name:getName() or "a planet"
+        list[#list + 1] = name and name:getOwnName() or "a planet"
     end
     for factionId, list in pairs(planets) do
         table.sort(list)

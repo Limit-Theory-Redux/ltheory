@@ -53,6 +53,8 @@ end
 
 As you can see, first the Entity module is imported, followed by the relevant component modules. `Entity.Create` constructs an entity with the specified components.
 
+Every entity has a `NameComponent`. `Entity.Create(name, ...)` gives it its name as players read it (an item's, a faction's, a person's). An entity of a kind that is named later, if at all, is made with `Entity.CreateKind(kind, ...)` (`PhysicalEntity` does this): its `NameComponent` holds the kind (`"PlanetEntity"`) and no name of its own. `getOwnName` gives the name, nil while nothing has named it, and the UI then labels the entity by its kind ("Planet 1", "Your ship"); `getName` gives the name, else the kind, for logs. Never test a name for its kind (`Entity$`): ask `getOwnName`, or view the kind's marker component.
+
 The kind of an entity is a marker component that holds no data: a moon has `CelestialObjects.Moon`, a planet `CelestialObjects.Planet`, and so on. Its constructor adds the marker, so create an entity of a kind with its constructor (`CelestialEntities.Moon(seed, meshes)`), not with `Entity.Create` and a repeated component list. `Core.Type` only holds the variety within a kind (`Rocky`, `Icy`), whose values can repeat between kinds. To find the entities of a kind, view the marker: `for moon in Registry:view(CelestialObjects.Moon) do … end` lists the live moons in creation order, so a system never walks the hierarchy to test names. A view covers the whole registry, and it doesn't list an entity created during the loop. To test one entity, call `entity:get(CelestialObjects.Moon)`. A belt and an asteroid are different markers, so a name that contains another (`AsteroidBeltEntity`, `AsteroidEntity`) can't confuse them.
 
 ### Components
