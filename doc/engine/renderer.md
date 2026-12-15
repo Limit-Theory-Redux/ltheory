@@ -360,7 +360,8 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
   and brightest `highCut`, and asks for `key - mean`.
 - The brightest `highlightShare` of everything in view, backdrop included, caps it at `headroom` EV over the key. A
   day side next to the night side, or a twilight sky over dark ground, is exposed for the bright part; the dark part
-  stays dark, as in a photo from orbit.
+  stays dark, as in a photo from orbit. A brightening takes them to the key at most: it makes a dark view
+  readable without making its brightest part (a night sky's glow) look like day.
 - Only surfaces move the exposure: it blends from 0 EV to the capped meter's as the share of the view on surfaces
   goes from `coverageLo` to `coverageHi`. Space (the backdrop, the stars, glows over them, ships and their
   explosions in a small part of the view) keeps the tonemap's own exposure: the black of space is no dark scene,

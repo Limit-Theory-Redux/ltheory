@@ -16,7 +16,8 @@
    it to `key`. The highlights of everything in view cap it: the brightest
    `highlightShare` may sit `headroom` EV over the key, no more (a day side next
    to a night side, a twilight sky over dark ground: the bright part is exposed
-   for, the dark one stays dark). Only surfaces in view move the exposure off
+   for, the dark one stays dark). A brightening takes them to the key at most:
+   it makes a dark view readable, its brightest part no bright one. Only surfaces in view move the exposure off
    the tonemap's own: with few in view (the backdrop alone, or with ships and
    their explosions over it: space) it stays the tonemap's own, the black of
    space is no dark scene and a fireball in it no bright one. Of the brightening
@@ -96,11 +97,9 @@ void main() {
     }
     float level = weight > 0.0 ? sum / weight : key;
 
-    float cap = key + headroom - light;
-    float target = everything > 0.0
-        ? smoothstep(coverageLo, coverageHi, coverage) * min(key - level, cap)
-        : 0.0;
-    if (target > 0.0) target *= darkAdaptation;
+    float target = min(key - level, key + headroom - light);
+    if (target > 0.0) target = min(target, max(key - light, 0.0)) * darkAdaptation;
+    target = everything > 0.0 ? smoothstep(coverageLo, coverageHi, coverage) * target : 0.0;
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
 
     float adapted = texelFetch(previous, ivec2(0, 0), 0).x;
