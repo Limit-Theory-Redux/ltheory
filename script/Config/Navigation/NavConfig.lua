@@ -50,6 +50,9 @@ local NavConfig = {
     -- 0 to 1: a ship has arrived when it is within this share of the gap between the hulls at its
     -- stand-off distance from the stand-off point.
     arrivalShare = 0.5,
+    -- Ship radii between the places of ships that fly to one entity (no less than the arrival radius): each
+    -- stops at its own place of a grid across their approach, round the stand-off point (`NavOrderSystem`).
+    approachSpread = 4,
     -- s: the travel drive is used only on a leg that a ship covers in at least this long at its top speed
     -- without the drive. It is also a follower's join range.
     driveMinLegTimeS = 60,
