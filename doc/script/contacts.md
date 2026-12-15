@@ -58,6 +58,7 @@ needs no bounds. Two far cells that share a key only cost each other a distance 
 - `CombatAgentSystem`: the nearest ship a rule accepts, and the enemy a captain picks.
 - `DroneSystem`: the hostiles near a carrier.
 - `AIWeaponSystem`: a battery's candidates when neither its state nor a coordinator gives any.
+- `FlightPointer`: the ship or station under the pointer.
 
 `SensorSystem` scans `SensorSignature` on its own.
 

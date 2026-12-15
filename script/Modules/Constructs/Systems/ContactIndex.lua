@@ -38,7 +38,8 @@ end)
 ---@field sizeClass string
 ---@field enabled boolean Its `Targetable` is on (a virtual ship's is off)
 ---@field source string "body" or "virtual"
----@field body RigidBody|nil Its body, for source "body"
+---@field body RigidBody|nil Its body, for source "body": as it was at the read; a reader that keeps it, or reads
+---it after the entity may have lost it, takes it from the entity again
 ---@field position Position
 ---@field x number
 ---@field y number
