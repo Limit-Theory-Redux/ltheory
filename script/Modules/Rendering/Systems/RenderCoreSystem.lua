@@ -1260,6 +1260,48 @@ function RenderCoreSystem:setDustFields(fields)
     self.dustFields = fields
 end
 
+-- LTHEORY_NO_DUST_BANDS=1 leaves the rings' and belts' dust from afar out (for before/after captures)
+local NO_DUST_BANDS = os.getenv('LTHEORY_NO_DUST_BANDS') == '1'
+
+--- Every ring's and belt's band (AsteroidFieldSystem:dustBands): the space fog draws their dust
+--- from afar (light/fog_detail), past the reach of the dust round the eye (`setDustFields`).
+---@param bands AsteroidDustBand[]|nil
+function RenderCoreSystem:setDustBands(bands)
+    self.dustBands = bands
+end
+
+--- The rings' and belts' bands into light/fog_detail's Params: where each lies (camera-relative),
+--- its dust's extinction where densest, and whether the froxel grid holds its dust round the eye.
+---@param p ffi.cdata*
+function RenderCoreSystem:packDustBands(p)
+    local cfg = Config.render.spaceLight.dustBands
+    local shadows = Config.render.spaceLight.shadows
+    local bands = cfg.enable and not NO_DUST_BANDS and self.dustBands
+    local n = bands and math.min(#bands, cfg.maxBands, 4) or 0
+    -- The fields whose dust the grid holds round the eye (light/fog_fill)
+    local near = {}
+    if shadows.shaftDust > 0 and self.dustFields then
+        for i = 1, math.min(#self.dustFields, 2) do near[self.dustFields[i].entity.id] = true end
+    end
+    for i = 1, n do
+        local b, k = bands[i], (i - 1) * 4
+        p.bandOrigin[k], p.bandOrigin[k + 1], p.bandOrigin[k + 2], p.bandOrigin[k + 3] = b.x, b.y, b.z, b.radius
+        p.bandAxis[k], p.bandAxis[k + 1], p.bandAxis[k + 2], p.bandAxis[k + 3] = b.nx, b.ny, b.nz, b.halfWidth
+        -- Its extinction where densest: `depth` straight across its plane (a gaussian of sigma
+        -- 0.16 x its half width: include/field_band), by its density; never denser than the dust
+        -- round the eye
+        local sigma = 0.16 * b.halfWidth
+        local ext = cfg.depth * (b.density / 0.5) / (sigma * math.sqrt(2 * math.pi))
+        if shadows.shaftDust > 0 then ext = math.min(ext, shadows.shaftDust) end
+        p.bandLook[k], p.bandLook[k + 1] = ext, near[b.entity.id] and 1 or 0
+        p.bandLook[k + 2], p.bandLook[k + 3] = 0, 0
+    end
+    p.bandCount = n
+    p.bandSteps = cfg.steps
+    p.bandReach = shadows.cascades[#shadows.cascades]
+    p.bandAmbient, p.bandPhaseMax, p.bandMaxDepth = cfg.ambient, cfg.phaseMax, cfg.maxDepth
+end
+
 --- Enable or disable the deferred lighting pass for the active scene
 ---@param enabled boolean
 function RenderCoreSystem:setDeferredLightingEnabled(enabled)
@@ -1879,6 +1921,7 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
     packOccluders(p, light and light.occluders)
     self:packNebulae(p, eye)
     self:packStorms(p, eye)
+    self:packDustBands(p)
     pass:drawFullscreen()
     pass:finish()
 

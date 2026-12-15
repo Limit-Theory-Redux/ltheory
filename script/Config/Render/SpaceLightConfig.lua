@@ -123,6 +123,19 @@ Config.render.spaceLight = {
         dustAmbient     = 0.05,          -- how much of the nebula's light it scatters (its shade's floor)
         dustPhaseMax    = 1.5,           -- the most its forward scattering brightens it toward the star (x its mean)
     },
+    -- The dust of every ring and belt seen from afar (light/fog_detail): each field's band, laid
+    -- out as its rocks are, past where the shadows' dust round the eye (`shadows.shaftDust`)
+    -- thins out. Far thinner than that dust, so a band seen across is a veil and edge-on a
+    -- glowing line, never a wall.
+    dustBands = {
+        enable    = true,
+        maxBands  = 4,    -- the fields drawn, nearest for their size first (the shader's array size)
+        depth     = 0.3,  -- the optical depth straight across a band's plane at its middle, at density 0.5
+        maxDepth  = 1.2,  -- the most a band hides of what lies behind it, along any ray (edge-on)
+        steps     = 12,   -- samples through each band's slab
+        ambient   = 0.05, -- how much of the nebula's light it scatters (its shade's floor)
+        phaseMax  = 1.5,  -- the most its forward scattering brightens it toward the star (x its mean)
+    },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {
         enable    = true,

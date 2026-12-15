@@ -281,6 +281,27 @@ shadow map frame (`shadowCascades[3]`, `shadowInfo.x` the cascade count). The
 dust is lit by the froxel's star visibility, so the shadow map's casters carve
 shafts into it with no pass of their own.
 
+Past the shadow map's reach that dust thins out, and the grid ends at
+`fogGridFar`. So every ring and belt also has its dust drawn from afar, in
+`Fog.detail`. `RenderCoreSystem:setDustBands` takes the fields
+(`AsteroidFieldSystem:dustBands`: at most `dustBands.maxBands`, those nearest
+the eye for their size first), and `packDustBands` writes them into
+`fog_detail`'s `Params`:
+- `bandOrigin`, `bandAxis`: where each band lies;
+- `bandLook.x`: its extinction where densest, so that a ray straight across
+  the band's plane meets an optical depth of `depth` at density 0.5;
+- `bandLook.y`: 1 where the grid holds this field's dust round the eye;
+- `bandCount`, `bandSteps`, `bandReach`, `bandAmbient`, `bandPhaseMax`,
+  `bandMaxDepth`.
+
+Each band is marched in `bandSteps` jittered steps through the slab within three
+sigmas of its plane (`include/field_band`'s profile), lit as the grid lights
+its dust (the same phase lobe and the bodies' shadows). The result adds to the
+detail's light and dims what lies behind, by at most `maxDepth`, so a band seen
+edge-on is a glowing line, not a wall. Where the grid holds a field's dust, the
+band starts at 0.8 x the outermost cascade and ramps in as the grid's dust
+thins out (0.8 to 1.5 x), so leaving a ring never switches its dust off.
+
 Things drawn by a render function (texture-fetch instanced belt and ring
 rocks) cast into the shadow map through the `RenderComponent`'s `shadowFn`:
 `starShadows` calls it once per cascade with the open shadow pass (its viewport

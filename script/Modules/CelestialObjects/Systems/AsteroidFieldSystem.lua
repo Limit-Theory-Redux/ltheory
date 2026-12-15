@@ -623,6 +623,49 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
     return fields
 end
 
+---@class AsteroidDustBand
+---@field x number @field y number @field z number the field's origin, relative to the point
+---@field nx number @field ny number @field nz number its plane's normal
+---@field radius number its band's mid radius
+---@field halfWidth number
+---@field density number its Density (0..1), or its ring's; 0.5 without one
+---@field entity Entity
+
+--- Every ring's and belt's band as the space fog draws its dust from afar (light/fog_detail), at
+--- most `maxCount`, those nearest `pos` for their size first: the distance to the band over the
+--- band's outer radius, so a near ring of a planet comes before a star's far belt.
+---@param pos Position
+---@param maxCount integer
+---@return AsteroidDustBand[]
+function AsteroidFieldSystem:dustBands(pos, maxCount)
+    local bands = {}
+    for beltEntity in Registry:view(CelestialComponents.AsteroidBeltData) do
+        local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+        local w = beltCmp:getWidth()
+        if w > 0 then
+            local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
+            local x, y, z = pos.x - ox, pos.y - oy, pos.z - oz
+            local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
+            local R = beltCmp:getOrbitRadius()
+            local off = math.max(0, math.abs(r - R) - 0.5 * w)
+            -- A ring's rocks are a field of their own, a child of the ring: the ring holds the density
+            local densityCmp = beltEntity:get(CelestialComponents.Density)
+            local parentCmp = not densityCmp and beltEntity:get(CoreComponents.Parent)
+            local parent = parentCmp and parentCmp:getParent()
+            densityCmp = densityCmp or (parent and parent:get(CelestialComponents.Density))
+            bands[#bands + 1] = {
+                x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
+                radius = R, halfWidth = 0.5 * w,
+                density = densityCmp and densityCmp:getDensity() or 0.5,
+                near = math.sqrt(off * off + h * h) / (R + 0.5 * w), entity = beltEntity,
+            }
+        end
+    end
+    table.sort(bands, function(a, b) return a.near < b.near end)
+    for i = #bands, maxCount + 1, -1 do bands[i] = nil end
+    return bands
+end
+
 ---@class AsteroidNearRock
 ---@field belt Entity the belt or ring the rock is in
 ---@field rock table its entry in the field's asteroid data (px, py, pz relative to the field's origin, scale)
