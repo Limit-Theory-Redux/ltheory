@@ -19,7 +19,8 @@
 -- - `clouds` (cover, 0..1) and `cloudColor`;
 -- - `air` (how thick its atmosphere looks, 0 none), `sky` (its scattering by colour, Earth's 1, 1, 1)
 --   and `haze` (dust and droplets: a paler, whiter limb);
--- - `relief` (its shadows' depth), `craters` (0..1), `bands` (belts round a giant) and `storms` (0..1).
+-- - `relief` (its shadows' depth), `craters` (0..1), `bands` (belts round a giant) and `storms` (0..1);
+-- - `life` (how much of its land plants cover, 0..1) and `plantColor` (theirs, seen close up).
 -- Design: doc/script/planets.md
 
 local Rule, Condition = Enums.Gen.Rule, Enums.Gen.Condition
@@ -86,6 +87,7 @@ return {
             clouds = range(0.35, 0.6), cloudColor = WHITE_CLOUDS,
             air = range(0.8, 1.1), sky = EARTH_SKY, haze = range(0.15, 0.3),
             relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO,
+            life = range(0.75, 1.0), plantColor = fixed({ 0.1, 0.17, 0.05 }),
         },
     },
     [T.Ocean] = {
@@ -108,6 +110,7 @@ return {
             clouds = range(0.45, 0.7), cloudColor = WHITE_CLOUDS,
             air = range(0.9, 1.2), sky = EARTH_SKY, haze = range(0.2, 0.35),
             relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO,
+            life = range(0.5, 0.9), plantColor = fixed({ 0.1, 0.17, 0.06 }),
         },
     },
     [T.Desert] = {

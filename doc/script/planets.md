@@ -154,8 +154,11 @@ everything that needs the ground:
   volcanoes' shields. The bake (`gen/planet`) calls it and nothing finer. Its noise is laid out from
   a precise point (below), so the terrain holds its shape however close it is drawn.
 - `planetDetail` adds what is finer than the map: ridged octaves, and small craters at several
-  scales. Its relief grows with the ground's height and varies by region, plains beside broken
-  country; it is 0 on the sea floor. Each octave averages 0, so the detail roughens the ground
+  scales. Each octave keeps 0.6 of the last's height at about twice its frequency, so slopes steepen
+  toward the smaller scales as eroded land's do: hills on the plains, crags in the mountains. Below a
+  couple of hundred metres the octaves fall off faster (soil and scree smooth the ground). Its relief
+  grows with the ground's height and varies by region, plains beside broken country; it is 0 on the
+  sea floor. Each octave averages 0, so the detail roughens the ground
   without lifting it, and fading it in or out leaves the ground's mean where it was. Each octave fades
   out where it is finer than the given footprint (the size, in radians, of what one sample covers),
   so a sample taken from afar sees only the map's terrain and nothing aliases.
@@ -221,6 +224,40 @@ Its air, clouds and shading stay the same material's.
 - **Colliders.** Ground for colliders is read back at the level that puts about one vertex every
   four metres under the eye, as soon as that level's patch is in view. It is ready before a ship
   gets there.
+- **Shadows.** The patches drawn cast into the star's shadow map (`vertex/terrain_shadow`, the
+  terrain's render function's shadow function), and `material/planet_terrain` reads it
+  (`include/planet_sun_shadow`). The opaque pass draws before the frame's map is made, so the ground
+  reads the last frame's, moved by how far the eye went since. Hills shade the valleys, and ships and
+  stations shade the ground.
+
+### The ground close up
+
+Within a few hundred metres, the ground's own material takes over from the far body's palette
+(`include/planet_ground`), from the patch's precise point:
+- **Layers.** Bare rock where it is steep, sand along the shore, plants below the tree line where the
+  world has `life`, soil elsewhere. Their edges are broken up by noise tens of metres across, so the
+  ground is patchy rather than banded.
+- **Detail.** Octaves from 40 m down to a centimetre give each layer its colour variation and its own
+  slope (cracked rock, clods, a tangle of plants, sand ripples). Each octave fades out where a pixel
+  covers it. The lattice wraps every 65536 cells exactly, so the noise holds its precision at any
+  frequency.
+- **Snow.** High ground under a world with `ice` takes snow, lower toward the poles, sliding off steep
+  rock and broken into drifts close up.
+- **Light.** Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
+  under an Earth's air (shadowed ground blue). The star's light itself is what the air leaves of it
+  on its way down (`sunThroughAir`), so a low sun lights the land red and orange.
+- **Grass.** On the finest patches within about 70 m, `gen/terrain_scatter` makes a tile of tufts for
+  each, half a metre or so apart: each on the patch's own ground, as tall as the plants layer there
+  allows (none on rock, sand or bare patches), tinted as the ground's plants are. `vertex/terrain_grass`
+  draws each tuft as a fan of blades that lean, curve and sway in a drifting gust field. Farther
+  patches draw every second or fourth tuft with wider blades, blades stay at least part of a pixel
+  wide, and the grass thins out with distance into the ground's own plants. `material/planet_grass`
+  lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
+  light through a blade when the star is behind it.
+- **Sea.** On the mesh the sea is where the ground lies at its level, so the coastline is the mesh's
+  own. Close up its surface has waves at three scales drifting with the wind, a Fresnel reflection of
+  the sky along the reflected ray (`atmospherePlanetSpan`), the light scattered back from beneath,
+  and the star's glint, spreading where a pixel no longer resolves the waves.
 
 ### Shading
 
@@ -281,7 +318,9 @@ Its air, clouds and shading stay the same material's.
 - `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
   low ahead, with the terrain's patches, tiles and level of detail on screen;
   `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves views from
-  300 km, 10 km, 1 km, 100 m and 10 m. `LTHEORY_TERRAIN=0` draws the sphere alone.
+  300 km down to a walker's 2 m (below 20 m the camera looks ahead, nearly level).
+  `LTHEORY_ALTITUDE_SUN`, `_SITE`, `_LAND` (stand on ground at least that high), `_SEA=1` (over the
+  nearest sea) and `_NEBULA` set the scene; `LTHEORY_TERRAIN=0` draws the sphere alone.
 - `Testbeds/PlanetGallery` draws:
   - every type side by side;
   - one type at six seeds;

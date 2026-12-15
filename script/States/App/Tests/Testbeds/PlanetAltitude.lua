@@ -9,7 +9,13 @@
 --   LTHEORY_ALTITUDE_TYPE=<planet type> (Rocky), LTHEORY_ALTITUDE_SEED=<n> (1),
 --   LTHEORY_ALTITUDE_RADII=<Earth radii> (1),
 --   LTHEORY_ALTITUDE=<metres> the camera's height (1000), LTHEORY_ALTITUDE_TOUR=<dir> saves each of
---   `HEIGHTS` (alt_<metres>.png) and quits.
+--   `HEIGHTS` (alt_<metres>.png, or LTHEORY_ALTITUDE_HEIGHTS=<m,m,...>'s) and quits,
+--   LTHEORY_ALTITUDE_SUN=<degrees> the star's elevation over the horizon (8),
+--   LTHEORY_ALTITUDE_NEBULA=<scale> the sky's nebulae's brightness (1; their hue tints the star's light),
+--   LTHEORY_ALTITUDE_SITE=<x,y,z> the direction (in the planet's frame) the camera stands over, rather
+--   than the icosahedron's vertex (with the terrain drawn, any place shows the ground as it is),
+--   LTHEORY_ALTITUDE_LAND=<h> stands on the nearest ground round the site whose height (`h`, 0.5 the sea's
+--   level, 1 the highest land) is at least that; LTHEORY_ALTITUDE_SEA=1 over the nearest sea instead.
 -- Keys: numpad 8 / 2 raise / lower the camera tenfold.
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -44,24 +50,41 @@ local SKY_SEED = 20261128
 local CAMERA_NAME = "PlanetAltitudeTestbed"
 local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
 -- The heights a tour shows (metres over the ground).
-local HEIGHTS = { 300000, 10000, 1000, 100, 10 }
+local HEIGHTS = { 300000, 10000, 1000, 100, 10, 2 }
+if os.getenv("LTHEORY_ALTITUDE_HEIGHTS") then
+    HEIGHTS = {}
+    for m in os.getenv("LTHEORY_ALTITUDE_HEIGHTS"):gmatch("[^,]+") do HEIGHTS[#HEIGHTS + 1] = tonumber(m) end
+end
 local TOUR_FRAMES, TOUR_MAX_FRAMES = 30, 600
--- How far ahead the camera looks, in its heights: the ground from below it out toward the horizon.
+-- How far ahead the camera looks, in its heights: the ground from below it out toward the horizon; and
+-- from a walker's height (below `WALK_M` metres), at `WALK_AHEAD_M` metres, nearly level.
 local LOOK_AHEAD = 6
--- The star: low over the horizon ahead and to the right (elevation about 8 degrees), so the relief
--- casts long shadows toward the camera's left.
+local WALK_M, WALK_AHEAD_M = 20, 60
+-- The star: low over the horizon ahead and to the right (elevation about 8 degrees, or
+-- LTHEORY_ALTITUDE_SUN's), so the relief casts long shadows toward the camera's left.
 local STAR_DIR = Vec3f(0.55, 0.14, -0.82)
+local sunElevation = tonumber(os.getenv("LTHEORY_ALTITUDE_SUN"))
+if sunElevation then
+    local e = math.rad(sunElevation)
+    local flat = math.sqrt(0.55 * 0.55 + 0.82 * 0.82)
+    STAR_DIR = Vec3f(0.55 / flat * math.cos(e), math.sin(e), -0.82 / flat * math.cos(e))
+end
 -- The vertex the camera stands over: one of the icosahedron's own (include `Primitive.IcoSphere`). With
 -- the terrain drawn, the height is over the terrain's ground there.
 local GOLDEN = (1 + math.sqrt(5)) / 2
 local SITE = Vec3f(0, GOLDEN, 1):normalize()
+local siteEnv = os.getenv("LTHEORY_ALTITUDE_SITE")
+if siteEnv then
+    local x, y, z = siteEnv:match("([^,]+),([^,]+),([^,]+)")
+    SITE = Vec3f(tonumber(x), tonumber(y), tonumber(z)):normalize()
+end
 local HUD_FONT, HUD_FONT_SIZE, HUD_X, HUD_Y = 'Unageo-Medium', 12, 40, 40
 
 function PlanetAltitudeTestbed:onInit()
     local tuning = Config.game.physics
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
-    GameState.gen.nebulaBrightnessScale = 1.0
+    GameState.gen.nebulaBrightnessScale = tonumber(os.getenv("LTHEORY_ALTITUDE_NEBULA")) or 1.0
     self.skybox = Skybox.Create(SKY_SEED)
 
     self.planetType = os.getenv("LTHEORY_ALTITUDE_TYPE") or Enums.Gen.PlanetTypes.Rocky
@@ -78,6 +101,9 @@ function PlanetAltitudeTestbed:onInit()
     SolarSystemVisualizer:materializeEntity(star, self.world)
     self.star = star
 
+    local land = tonumber(os.getenv("LTHEORY_ALTITUDE_LAND"))
+    if land then self:findLand(land) end
+    if os.getenv("LTHEORY_ALTITUDE_SEA") == "1" then self:findLand(nil, 0.497) end
     self:placePlanet()
     -- The ground under the camera (game units over the sphere), as the terrain has it.
     self.ground = 0
@@ -108,6 +134,45 @@ function PlanetAltitudeTestbed:onInit()
     else
         self:setHeight(tonumber(os.getenv("LTHEORY_ALTITUDE")) or 1000)
     end
+end
+
+---Moves `SITE` to the nearest point round it whose height (`h`) is at least `minH` and at most `maxH` (the
+---look's heights over a patch of its cube face), if there is any.
+---@param minH number|nil
+---@param maxH number|nil
+function PlanetAltitudeTestbed:findLand(minH, maxH)
+    minH, maxH = minH or -math.huge, maxH or math.huge
+    local rng = RNG.Create(self.seed * 7919 + #self.planetType)
+    -- The look `placePlanet` draws, from the same seed and context.
+    local context = GenerationContext()
+    context:set("planetType", self.planetType)
+    context:set("temperature", 260)
+    context:set("planetSize", 1)
+    local look = PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
+    local n, span = 64, 0.2
+    local face, u, v = PlanetHeight.faceOf(SITE.x, SITE.y, SITE.z)
+    local rect = { x = u - 0.5 * span, y = v - 0.5 * span, w = span, h = span }
+    local got = PlanetHeight.readNow(look, face, rect, n, 1e-6)
+    if not got then return end
+    local best, bestD
+    for j = 0, n - 1 do
+        for i = 0, n - 1 do
+            local h = got.heights[j * n + i + 1]
+            local d = (i - n / 2) ^ 2 + (j - n / 2) ^ 2
+            if h and h >= minH and h <= maxH and (not bestD or d < bestD) then best, bestD = { i, j }, d end
+        end
+    end
+    if not best then
+        Log.Warn("PlanetAltitude: no ground %.3f to %.3f high round the site", minH, maxH)
+        return
+    end
+    local f = PlanetHeight.FACES[face]
+    local right = f.up:cross(f.look):normalize()
+    local fx = (rect.x + (best[1] + 0.5) / n * span) * 2 - 1
+    local fy = (rect.y + (best[2] + 0.5) / n * span) * 2 - 1
+    SITE = Vec3f(f.look.x + right.x * fx - f.up.x * fy, f.look.y + right.y * fx - f.up.y * fy,
+        f.look.z + right.z * fx - f.up.z * fy):normalize()
+    Log.Info("PlanetAltitude: standing on ground %.3f high", got.heights[best[2] * n + best[1] + 1])
 end
 
 ---The planet, turned so its vertex `SITE` points up (+y) and placed so that vertex is the origin.
@@ -147,7 +212,7 @@ end
 function PlanetAltitudeTestbed:setHeight(metres)
     self.height = metres
     local h = metres / self.metresPerUnit
-    local ahead = h * LOOK_AHEAD
+    local ahead = metres < WALK_M and WALK_AHEAD_M / self.metresPerUnit or h * LOOK_AHEAD
     local ground = self.ground or 0
     -- The ground ahead falls away with the planet's curve.
     local drop = self.radius - math.sqrt(math.max(self.radius * self.radius - ahead * ahead, 0))

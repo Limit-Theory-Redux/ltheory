@@ -1,0 +1,83 @@
+#include fragment
+#include math
+#include noise
+#include planet_height
+#include planet_ground
+#include terrain_grid
+
+// What grows on one patch of a planet's terrain (`PlanetTerrain`): a tile of the scatter atlas, one texel
+// per tuft of grass on an even grid over the patch (`kTufts` a side), each moved off its grid point by a
+// hash. Each texel:
+//   xyz  the tuft's foot relative to the patch's centre on the sphere (planet frame), in units of the grid's
+//        step over the cube's face (`patchRect.z`);
+//   w    its tint's whole part (0..100: green to yellow, as the ground's plants are tinted) plus its height
+//        (metres, under 1): 0 where the ground is not plants (include/planet_ground's layers).
+// The foot lies on the patch's own ground (the terrain atlas's tile, between its vertices), so the grass
+// stands on the mesh drawn.
+
+#group 2
+layout(std140) uniform Params {
+  vec4 face;       // x: the face (0..5); y, z: the scatter tile's first texel; w: the tufts a side
+  vec4 patchRect;  // x, y: the grid's first vertex over the face (-1..1); z: the step between vertices; w: n
+  vec4 tile;       // x, y: the patch's tile's first texel in the terrain atlas (its border included)
+  vec4 relief;     // x: planet radii per unit of height; y: the planet's radius (metres)
+  vec4 centreHi;   // xyz: the patch's centre on the sphere (unit), `PlanetPoint`'s high part
+  vec4 centreLo;   // xyz: and the rest
+  float seed;      // the planet's surface
+  float life;      // how much of its land plants cover (0..1)
+};
+
+#group 3
+uniform sampler2D terrainAtlas;
+
+const int kBorder = 2;
+
+// The ground's altitude (planet radii) at vertex `ij` of the patch.
+float altitudeAt(ivec2 ij) {
+  return texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).x;
+}
+
+void main() {
+  int tufts = int(face.w);
+  ivec2 t = ivec2(gl_FragCoord.xy) - ivec2(face.yz);
+  float n = patchRect.w;
+  // The tuft's place over the grid (vertices), its cell's centre moved by a hash within it.
+  vec3 jitter = cellHash(vec3(vec2(t), seed * 977.0), 1301u);
+  vec2 g = (vec2(t) + 0.15 + 0.7 * jitter.xy) * (n / float(tufts));
+  ivec2 i0 = ivec2(min(floor(g), vec2(n - 1.0)));
+  vec2 f = g - vec2(i0);
+  float a00 = altitudeAt(i0), a10 = altitudeAt(i0 + ivec2(1, 0));
+  float a01 = altitudeAt(i0 + ivec2(0, 1)), a11 = altitudeAt(i0 + ivec2(1, 1));
+  float alt = mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y);
+  // Its direction's offset from the centre's, between the two vertices' (as exact as the step).
+  vec3 dir00, dir11;
+  vec3 d00 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0, dir00);
+  vec3 d11 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0 + ivec2(1, 1), dir11);
+  vec3 d10, d01, dirIgnored;
+  d10 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0 + ivec2(1, 0), dirIgnored);
+  d01 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0 + ivec2(0, 1), dirIgnored);
+  vec3 d = mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
+  vec3 dir = normalize(centreHi.xyz + centreLo.xyz + d);
+  vec3 foot = d + dir * alt;
+
+  // The ground there: its height (0.5 the sea's level), its rise over its run (the vertices' altitudes),
+  // and its patches, as include/planet_ground has them.
+  float h = alt / relief.x + 0.5;
+  float spacing = patchRect.z;
+  // The vertices' true distance over the sphere (the grid's step is over the cube's face).
+  float run = length(d10 - d00);
+  vec2 grad = vec2(mix(a10 - a00, a11 - a01, f.y), mix(a01 - a00, a11 - a10, f.x)) / run;
+  float steep = length(grad);
+  float radiusM = relief.y;
+  PlanetPoint pp = PlanetPoint(centreHi.xyz, centreLo.xyz + d);
+  uint salt = uint(seed * 65535.0) + 1200u;
+  float m1 = groundNoiseValue(pp, 9.0, radiusM, 0.0, salt + 1u);
+  float patchy = 0.6 * groundNoiseValue(pp, 40.0, radiusM, 0.0, salt) + 0.4 * m1;
+  float rough = groundNoiseValue(pp, 2.2, radiusM, 0.0, salt + 2u);
+  GroundLayers l = groundLayers(h, steep, patchy, rough, life);
+  // Taller where it is thick, a little by chance; none where plants are few.
+  float height = l.plants * (0.18 + 0.32 * smoothstep(-0.3, 0.6, patchy)) * (0.7 + 0.6 * jitter.z);
+  height *= smoothstep(0.25, 0.6, l.plants);
+  float tint = floor(saturate(0.5 + 0.5 * m1) * 99.0);
+  outColor = vec4(foot / spacing, height > 0.0 ? tint + min(height, 0.99) : 0.0);
+}

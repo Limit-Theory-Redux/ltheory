@@ -296,6 +296,20 @@ const float kPlanetDetailFreq[14] = float[14](440.0, 910.75, 1885.5, 3903.0, 807
   71648.0, 148352.0, 307072.0, 635648.0, 1315840.0, 2722816.0, 5638144.0);
 // The smaller craters' scales, three times the last's frequency each.
 const float kPlanetCraterFreq[5] = float[5](51.0, 153.0, 459.0, 1377.0, 4132.0);
+// The first detail octave that falls off faster than the rest (a wavelength of about 180 m on an Earth-sized
+// world).
+const int kPlanetSmoothFrom = 6;
+// The first detail octave's height (units of `h`), and each further one's share of the last's.
+const float kPlanetDetailAmp = 0.047;
+const float kPlanetDetailGain = 0.6;
+// How much an octave lessens where the coarser ones slope (1 / (1 + k slope^2)), and the planet radii a unit
+// of height is in the terrain's geometry (an Earth-like relief's) that slope is measured at.
+const float kPlanetErosion = 1.5;
+const float kPlanetErosionRelief = 0.003;
+// How far each octave's place moves along the coarser ones' slope, in its own wavelengths a unit of slope.
+const float kPlanetSelfWarp = 0.8;
+// How far from a ridge's crest (in the noise's own values) the slope the finer octaves follow eases off.
+const float kPlanetCrestSoft = 0.15;
 // The finest detail octave's frequency evaluated.
 const float kPlanetDetailMaxFreq = 2.0e6;
 
@@ -317,16 +331,20 @@ vec4 planetDetailBandD(PlanetPoint pp, float h, float foot, float coarseFoot, Pl
   uint salt = uint(s.seed * 65535.0) + 900u;
   vec3 so = planetSeedOffset(s.seed);
   vec3 p = pp.hi + pp.lo;
-  // Continuing the mountains' series: each octave half the last's height at about twice its frequency
-  // (constant slopes at every scale), crests weighted by the crest beneath them.
+  // Continuing the mountains' series: each octave `kPlanetDetailGain` of the last's height at about twice
+  // its frequency (slopes steepening toward the smaller scales, as eroded land's: hills on the plains,
+  // crags in the mountains), crests weighted by the crest beneath them.
   // Plains on low ground, rougher land higher up, and across both regions of smooth and of broken
   // country, a few hundred kilometres across on an Earth-sized world (so broad that their own slope is
   // left out of the gradient).
   float region = smoothstep(-0.35, 0.45, gradNoise(p * 24.0 + so, salt + 60u));
-  float rough = (0.2 + 0.8 * smoothstep(0.5, 0.8, h)) * mix(0.25, 1.15, region);
-  // Octaves the coarse footprint shows whole add nothing to the band: it starts one before the first it
-  // does not, whose ridge sets the crests that one is weighted by (and adds none itself). With nothing of
-  // that one in the footprint `foot` (and no craters), there is no band.
+  float high = smoothstep(0.5, 0.8, h);
+  float rough = (0.35 + 0.65 * high) * mix(0.3, 1.2, region);
+  // Below a couple of hundred metres the ground is not as rough as above (soil and scree smooth it): each
+  // octave from `kPlanetSmoothFrom` on falls off faster than the last, most on low, smooth country.
+  float smoothing = mix(0.55, 0.85, max(high, smoothstep(0.3, 0.9, region)));
+  // Octaves the coarse footprint shows whole add nothing to the band. With nothing in the footprint `foot`
+  // of the first octave it does not show whole (and no craters), there is no band.
   int first = 0;
   while (first + 1 < kPlanetDetailOctaves && detailFade(coarseFoot, kPlanetDetailFreq[first + 1]) >= 1.0) {
     ++first;
@@ -336,22 +354,40 @@ vec4 planetDetailBandD(PlanetPoint pp, float h, float foot, float coarseFoot, Pl
     return vec4(0.0);
   }
   vec4 a = vec4(0.0), prev = vec4(1.0, 0.0, 0.0, 0.0);
-  for (int i = first; i < kPlanetDetailOctaves; ++i) {
+  // Erosion's mark: each octave less where the coarser ones already slope (in the ground's true slope,
+  // the geometry's relief), so flanks smooth out while crests and flats keep their roughness. That slope is
+  // every coarser octave's whole (`slopeSum`), whatever the footprints: so each octave is the same in every
+  // band it is part of, and a patch's ground less its band is its parent's ground exactly. The octaves
+  // before the band are evaluated for it alone.
+  float slopeScale = kPlanetErosionRelief * rough;
+  vec3 slopeSum = vec3(0.0);
+  for (int i = 0; i < kPlanetDetailOctaves; ++i) {
     float freq = kPlanetDetailFreq[i];
     if (freq > kPlanetDetailMaxFreq) break;
     float fade = detailFade(foot, freq);
     if (fade <= 0.0) break;
-    // The octaves the coarse footprint shows still set the crests the finer ones are weighted by.
-    fade -= detailFade(coarseFoot, freq);
+    // The octaves the coarse footprint shows still set the crests and slope the finer ones follow.
+    fade = max(fade - detailFade(coarseFoot, freq), 0.0);
+    // Each octave's place moved along the slope the coarser ones built (a share of its own wavelength): its
+    // ridges bend round the coarser ground, as valleys wind between hills.
+    vec3 warp = slopeSum * (slopeScale * kPlanetSelfWarp / freq);
     vec3 cell, place;
-    planetLattice(pp, freq, so, cell, place);
+    planetLattice(PlanetPoint(pp.hi, pp.lo + warp), freq, so, cell, place);
     vec4 g = gradNoiseDAt(cell, place, salt + uint(i));
     // The ridge (1 - |g|)^2 and its gradient.
     float ridge = 1.0 - abs(g.x);
     vec4 n = vec4(ridge * ridge, -2.0 * ridge * sign(g.x) * freq * g.yzw);
     vec4 weighted = vec4(n.x * prev.x, n.yzw * prev.x + n.x * prev.yzw);
-    float amp = 0.012 * exp2(-float(i));
-    a += fade * amp * (weighted - vec4(i == 0 ? kPlanetRidgeMeanFirst : kPlanetRidgeMean, 0.0, 0.0, 0.0));
+    float slope2 = dot(slopeSum, slopeSum) * slopeScale * slopeScale;
+    float amp = kPlanetDetailAmp * pow(kPlanetDetailGain, float(i))
+              * pow(smoothing, max(float(i - kPlanetSmoothFrom), 0.0)) / (1.0 + kPlanetErosion * slope2);
+    // The slope the finer octaves follow eases to nothing at a ridge's crest, where the ridge's own slope
+    // turns over at once: a slope that jumped there would move the finer octaves (and their amplitude)
+    // at once too, a cliff along every crest.
+    slopeSum += amp * prev.x * (-2.0 * ridge * (g.x / (abs(g.x) + kPlanetCrestSoft)) * freq) * g.yzw;
+    if (fade > 0.0) {
+      a += fade * amp * (weighted - vec4(i == 0 ? kPlanetRidgeMeanFirst : kPlanetRidgeMean, 0.0, 0.0, 0.0));
+    }
     prev = vec4(mix(1.0, n.x, 0.6), 0.6 * n.yzw);
   }
   a *= rough;

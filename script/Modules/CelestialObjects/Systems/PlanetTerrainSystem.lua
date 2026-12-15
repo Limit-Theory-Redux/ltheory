@@ -12,7 +12,8 @@ local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 ---only shaded, at a size where it spans a pixel or two.
 ---
 ---Before each frame's passes (PreRender) the active terrains choose their patches and make the tiles
----they lack; in the opaque pass each draws its patches (a render function of an entity of its own).
+---they lack; in the opaque pass each draws its patches (a render function of an entity of its own), and
+---into the star's shadow map its ground's shadow (the entity's shadow function).
 ---
 ---`LTHEORY_TERRAIN=0` keeps every body its far sphere.
 ---Design: doc/script/planets.md
@@ -60,6 +61,10 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
         local motion = planet:get(CelestialComponents.Simulation.CloudMotion)
         body.terrain:draw(rb, motion and motion:getTime() or 0)
     end))
+    -- Its ground casts the star's shadow (the patches drawn this frame, into each cascade).
+    drawer:get(RenderComp):setShadowFn(function(_, pass, cascade, light)
+        if body.showing then body.terrain:drawShadow(pass, cascade, light) end
+    end)
     body.drawer = drawer
     self.bodies[#self.bodies + 1] = body
 end
@@ -118,6 +123,8 @@ function PlanetTerrainSystem:onPreRender()
                 if body.active then
                     local ready = body.terrain:update(rb, resY)
                     body.terrain:generate()
+                    body.terrain:makeGrass()
+                    body.terrain:prepareDraw()
                     show(body, ready)
                 else
                     show(body, false)

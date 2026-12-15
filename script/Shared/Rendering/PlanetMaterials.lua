@@ -28,6 +28,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.style, p.bands, p.storms = look.style, look.bands, look.storms
     p.rays = look.rays or 0
     p.craters, p.maria = look.craters or 0, look.maria or 0
+    p.life, p.plantColor = look.life or 0, look.plantColor or Vec3f(0, 0, 0)
     p.atmoScale = look.atmoScale
     matPlanet:commit()
 

@@ -1,0 +1,60 @@
+#ifndef include_terrain_place
+#define include_terrain_place
+
+#include math
+#include terrain_grid
+
+/* -- A terrain patch's vertices (`PlanetTerrain`) --------------------------------
+   Where a patch's grid vertex lies, from its tile of the terrain atlas (gen/terrain_patch): its ground
+   relative to the patch's centre on the sphere (planet radii), as the patch shows it and as its parent's
+   footprint does, and the place between the two a morph gives. The DrawBlock's drawUser carries the
+   patch, as vertex/terrain describes; vertex/terrain and vertex/terrain_shadow place their vertices alike.
+----------------------------------------------------------------------------- */
+
+#group 3
+uniform sampler2D terrainAtlas;
+
+const int kBorder = 2;
+
+// The tile's texel for vertex `ij`: x its ground's altitude, y how far it moves for the parent's footprint.
+vec2 texelAt(ivec2 ij) {
+  return texelFetch(terrainAtlas, ivec2(drawUser[1].xy) + ij + ivec2(kBorder), 0).xy;
+}
+
+// Vertex `ij`'s offset from the patch's centre on the sphere, and its direction.
+vec3 offsetAt(ivec2 ij, out vec3 dir) {
+  return terrainOffset(int(drawUser[4].w), drawUser[5].zw, drawUser[3].w, drawUser[1].z, ij, dir);
+}
+
+// The ground at vertex `ij` relative to the patch's centre on the sphere (planet radii), as the patch
+// shows it (x) and as its parent's footprint does (y), for an even vertex.
+void groundAt(ivec2 ij, out vec3 fine, out vec3 coarse) {
+  vec3 dir;
+  vec3 d = offsetAt(ij, dir);
+  vec2 t = texelAt(ij);
+  fine = d + dir * t.x;
+  coarse = d + dir * (t.x + t.y);
+}
+
+vec3 coarseEven(ivec2 ij) {
+  vec3 fine, coarse;
+  groundAt(ij, fine, coarse);
+  return coarse;
+}
+
+// The parent's ground at any vertex: an even one's own, between two (an edge) or along the diagonal
+// (the parent's quads are split from their first corner to their last) for the others.
+vec3 coarseAt(ivec2 ij) {
+  bool ox = (ij.x & 1) != 0, oy = (ij.y & 1) != 0;
+  if (!ox && !oy) return coarseEven(ij);
+  ivec2 s = ivec2(ox ? 1 : 0, oy ? 1 : 0);
+  return 0.5 * (coarseEven(ij - s) + coarseEven(ij + s));
+}
+
+vec3 placeAt(ivec2 ij, float morph) {
+  vec3 fine, coarse;
+  groundAt(ij, fine, coarse);
+  return mix(fine, coarseAt(ij), morph);
+}
+
+#endif

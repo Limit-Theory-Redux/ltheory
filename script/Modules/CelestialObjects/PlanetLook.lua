@@ -17,7 +17,7 @@ local KEYS = {
     { "clouds", "number" }, { "cloudColor", "color" }, { "air", "number" }, { "sky", "color" },
     { "haze", "number" }, { "relief", "number" }, { "craters", "number" }, { "bands", "number" },
     { "storms", "number" }, { "maria", "number" }, { "rays", "number" }, { "lumpy", "number" },
-    { "volcanoes", "number" },
+    { "volcanoes", "number" }, { "life", "number" }, { "plantColor", "color" },
 }
 PlanetLook.KEYS = KEYS
 

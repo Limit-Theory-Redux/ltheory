@@ -1567,6 +1567,8 @@ function RenderCoreSystem:starShadows()
     frame.fx, frame.fy, frame.fz = fx, fy, fz
     frame.size, frame.count = size, count
     frame.serial = (frame.serial or 0) + 1
+    -- The eye it was made round: what reads it in a later frame moves its points by the eye's move since
+    frame.eyeX, frame.eyeY, frame.eyeZ = eye.x, eye.y, eye.z
     for k = 1, count do
         local cas = frame.cascades[k]
         local half = cfg.cascades[k]

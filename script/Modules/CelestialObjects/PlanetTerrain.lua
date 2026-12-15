@@ -29,6 +29,17 @@ local FINEST_M = 0.5
 local COLLIDER_M = 4.0
 -- Tiles of this level and coarser are never given up while their terrain lives.
 local KEEP_LEVEL = 1
+-- Grass (gen/terrain_scatter, vertex/terrain_grass) on the finest patches near the eye: a tile of tufts a
+-- side for each, in an atlas of its own (slots a row, rows); tiles made a frame at most; blades a tuft;
+-- where it thins and where none is left (metres from the eye); and how far each of the coarser meshes (a
+-- tuft of the tile's in 2, 4) takes over from (metres).
+local GRASS_TUFTS = 48
+local GRASS_PER_ROW, GRASS_ROWS = 12, 12
+local GRASS_SLOTS = GRASS_PER_ROW * GRASS_ROWS
+local GRASS_PER_FRAME = 6
+local GRASS_BLADES = 10
+local GRASS_THIN_M, GRASS_FAR_M = 25, 70
+local GRASS_STEP_M = { 14, 35 }
 -- The skirt's depth, in the patch's vertex spacings.
 local SKIRT = 3
 -- The geometry's relief per unit of the far body's (`PlanetHeight.scale`): mountains at a lifelike height
@@ -73,7 +84,9 @@ local PlanetTerrain = Class("PlanetTerrain", function(self, look, material)
     self.drawn = { n = 0 }
     ---@type table<number, { ticket: ReadbackTicket|nil, heights: table|nil }>
     self.colliders = {}
-    self.stats = { drawn = 0, made = 0, wanted = 0, used = 0 }
+    self.stats = { drawn = 0, made = 0, wanted = 0, used = 0, grass = 0 }
+    -- The finest patches near the eye that want their grass made (`generate`), nearest first.
+    self.grassQueue = { n = 0 }
     -- The patches' split distances, scaled down while the atlas is short of slots.
     self.lodScale = 1
 end)
@@ -189,6 +202,71 @@ local function slotOrigin(slot)
     return (slot % PER_ROW) * TILE, math.floor(slot / PER_ROW) * TILE
 end
 
+-- The grass's atlas: a tile of tufts for each finest patch near the eye, shared by every terrain. A slot's
+-- owner is the tile table of the patch it grows on (`tile.grass` its slot while it holds it), and when it
+-- was last drawn (`grassTick`, counted by every terrain's update).
+local grassAtlas, grassDesc
+local grassOwner, grassUsed, grassTick = {}, {}, 0
+local grassMeshes = {}
+
+local function grassAtlasTex()
+    if not grassAtlas then
+        grassAtlas = Tex2D.CreateDesc(Renderer, GRASS_PER_ROW * GRASS_TUFTS, GRASS_ROWS * GRASS_TUFTS,
+            TexFormat.RGBA32F, 1, bit.bor(TexUsage.Attachment, TexUsage.Sampled))
+        grassDesc = RenderPassDesc.Create("Terrain.grass")
+        grassDesc:color(0, grassAtlas:view(), LoadOp.Load, 0, 0, 0, 0)
+    end
+    return grassAtlas
+end
+
+local function grassOrigin(slot)
+    return (slot % GRASS_PER_ROW) * GRASS_TUFTS, math.floor(slot / GRASS_PER_ROW) * GRASS_TUFTS
+end
+
+-- A slot for a patch's grass: a free one, else the one drawn longest ago (not this frame or the last).
+local function claimGrassSlot(tile)
+    local pick, pickUsed
+    for slot = 0, GRASS_SLOTS - 1 do
+        local used = grassOwner[slot] and grassUsed[slot] or -1
+        if used < grassTick - 1 and (not pickUsed or used < pickUsed) then pick, pickUsed = slot, used end
+    end
+    if not pick then return nil end
+    local old = grassOwner[pick]
+    if old and old.grass == pick then old.grass = nil end
+    grassOwner[pick], grassUsed[pick] = tile, grassTick
+    tile.grass = pick
+    return pick
+end
+
+-- The grass mesh drawing every `step`th tuft of a tile each way (vertex/terrain_grass): each tuft a fan of
+-- `GRASS_BLADES` blades, each a strip of two quads and a tip.
+local function grassMesh(step)
+    if grassMeshes[step] then return grassMeshes[step] end
+    local mesh = Mesh.Create()
+    local tufts = GRASS_TUFTS / step
+    local v = 0
+    for j = 0, tufts - 1 do
+        for i = 0, tufts - 1 do
+            for b = 0, GRASS_BLADES - 1 do
+                for k = 0, 2 do
+                    mesh:addVertex(i, j, b, k / 3, -1, 0, 0, 0)
+                    mesh:addVertex(i, j, b, k / 3, 1, 0, 0, 0)
+                end
+                mesh:addVertex(i, j, b, 1, 0, 0, 0, 0)
+                for k = 0, 1 do
+                    local l0, r0, l1, r1 = v + 2 * k, v + 2 * k + 1, v + 2 * k + 2, v + 2 * k + 3
+                    mesh:addTri(l0, r0, r1)
+                    mesh:addTri(l0, r1, l1)
+                end
+                mesh:addTri(v + 4, v + 5, v + 6)
+                v = v + 7
+            end
+        end
+    end
+    grassMeshes[step] = mesh
+    return mesh
+end
+
 ---The level whose vertices' spacing is `metres` or finer, on a planet of radius `r` (game units).
 local function levelFor(r, metres)
     local units = ScaleConfig:toGameUnits(metres, "planet")
@@ -229,6 +307,7 @@ function PlanetTerrain:update(rb, resY)
     local eyeDist = math.sqrt(ex * ex + ey * ey + ez * ez)
     local fov = CameraManager:getFov() * math.pi / 180
     local pxAngle = 2 * math.tan(fov * 0.5) / resY
+    self.pxAngle = pxAngle
     -- A patch's view cone: past the view's half diagonal (16:9) it is not seen.
     local coneCos = math.cos(math.atan(math.tan(fov * 0.5) * 2.05))
     local maxLevel = levelFor(r, FINEST_M)
@@ -309,7 +388,7 @@ function PlanetTerrain:update(rb, resY)
         if level < maxLevel and near < splitDist(level) then
             -- Its children: drawn in its place once every one in sight has its tile (one out of sight
             -- needs none). A child's ground lies within its parent's, give or take its own finer detail.
-            local cl, pad = level + 1, 0.02 * size
+            local cl, pad = level + 1, 0.05 * size
             local clo, chi = lo - pad, hi + pad
             local all = true
             for c = 0, 3 do
@@ -350,6 +429,7 @@ function PlanetTerrain:update(rb, resY)
     for k = drawn.n + 1, #drawn do drawn[k] = nil end
     table.sort(drawn, byNear)
     self.stats.drawn, self.stats.wanted, self.stats.used = drawn.n, wanted, used
+    self:wantGrass(r, maxLevel)
     -- Fewer, coarser patches while the tiles in use and wanted crowd the atlas, finer again once they
     -- leave room.
     local need = used + wanted
@@ -359,6 +439,71 @@ function PlanetTerrain:update(rb, resY)
         self.lodScale = math.min(1, self.lodScale * (1 + LOD_EASE))
     end
     return all
+end
+
+---Marks the grass of the finest patches drawn near the eye as in use, and queues those whose grass is not
+---made yet (`makeGrass`), nearest first (`drawn` is sorted so).
+---@param r number the planet's radius (world units)
+---@param maxLevel integer the finest level
+function PlanetTerrain:wantGrass(r, maxLevel)
+    grassTick = grassTick + 1
+    local q = self.grassQueue
+    q.n = 0
+    if (self.look.life or 0) <= 0 then return end
+    local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
+    local drawn = self.drawn
+    for k = 1, drawn.n do
+        local d = drawn[k]
+        if d.level == maxLevel and d.near * radiusM < GRASS_FAR_M then
+            local t = d.tile
+            if t.grass and grassOwner[t.grass] == t then
+                grassUsed[t.grass] = grassTick
+            else
+                t.grass = nil
+                q.n = q.n + 1
+                q[q.n] = d
+            end
+        end
+    end
+end
+
+---Makes the grass of up to `GRASS_PER_FRAME` of the patches `wantGrass` queued: their tufts, read from
+---their tiles of the terrain atlas (after this frame's tiles are made).
+function PlanetTerrain:makeGrass()
+    local q = self.grassQueue
+    if q.n == 0 or not atlas then return end
+    local tex = grassAtlasTex()
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_scatter')
+    self.grassParamsType = self.grassParamsType or shader:blockType('Params')
+    local look = self.look
+    local r = self.r
+    local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
+    local pass = Renderer:beginPass(grassDesc)
+    pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
+    pass:setInput(0, atlas:view(), Samplers.Point)
+    local made = 0
+    for k = 1, math.min(GRASS_PER_FRAME, q.n) do
+        local d = q[k]
+        local slot = claimGrassSlot(d.tile)
+        if not slot then break end
+        local gx, gy = grassOrigin(slot)
+        pass:setViewport(gx, gy, GRASS_TUFTS, GRASS_TUFTS)
+        local p = pass:alloc(self.grassParamsType)
+        p.face.x, p.face.y, p.face.z, p.face.w = d.face - 1, gx, gy, GRASS_TUFTS
+        p.patchRect.x, p.patchRect.y, p.patchRect.z, p.patchRect.w = d.firstX, d.firstY, d.spacing, N
+        p.tile.x, p.tile.y = slotOrigin(d.tile.slot)
+        p.relief.x, p.relief.y = self.relief, radiusM
+        p.centreHi.x, p.centreLo.x = split(d.dx)
+        p.centreHi.y, p.centreLo.y = split(d.dy)
+        p.centreHi.z, p.centreLo.z = split(d.dz)
+        p.seed, p.life = look.seed or 0, look.life or 0
+        pass:drawFullscreen()
+        made = made + 1
+    end
+    pass:clearInput(0)
+    pass:finish()
+    q.n = 0
+    self.stats.grass = made
 end
 
 ---Asks for patch `ix`, `iy` of level `level` on face `face` (1..6) to have its tile made (by `generate`),
@@ -414,6 +559,7 @@ function PlanetTerrain:tileRange(key)
 end
 
 PlanetTerrain.keyOf = keyOf
+
 
 ---Makes up to `GEN_PER_FRAME` of the wanted tiles (coarse ones first, then near ones), outside any pass.
 function PlanetTerrain:generate()
@@ -560,13 +706,73 @@ end
 ---Draws the chosen patches in the open pass (the opaque scene pass).
 ---@param rb RigidBody the planet's body
 ---@param cloudTime number its clouds' time (the material's drawUser[0].x)
+-- Patch `d`'s centre relative to the eye (world units), in the frame `f` (`PlanetTerrain:draw`'s).
+local function patchCentre(d, f)
+    local cx, cy, cz = rotate(f.rot, d.dx * f.r, d.dy * f.r, d.dz * f.r)
+    return f.px + cx, f.py + cy, f.pz + cz
+end
+
+-- The draw block of patch `d`: vertex/terrain's per-draw values, in the frame `f` (`PlanetTerrain:draw`'s).
+local function fillPatch(b, d, f)
+    local r = f.r
+    local tx, ty = slotOrigin(d.tile.slot)
+    local cx, cy, cz = patchCentre(d, f)
+    -- `drawUser` is a flat float array: vector k's component c at 4k + c.
+    ffi.copy(b.mWorld, f.m, 64)
+    b.drawScale.x = r
+    b.drawUser[0] = f.cloudTime
+    b.drawUser[4], b.drawUser[5], b.drawUser[6], b.drawUser[7] = tx, ty, N, SKIRT * d.spacing
+    b.drawUser[8], b.drawUser[9] = 1, d.spacing
+    b.drawUser[10], b.drawUser[11] = d.morphStart * r, d.morphEnd * r
+    b.drawUser[12], b.drawUser[13], b.drawUser[14] = cx, cy, cz
+    b.drawUser[15], b.drawUser[19] = d.spacing, d.face - 1
+    b.drawUser[22], b.drawUser[23] = d.firstX, d.firstY
+    b.drawUser[16], b.drawUser[24] = split(d.dx)
+    b.drawUser[17], b.drawUser[25] = split(d.dy)
+    b.drawUser[18], b.drawUser[26] = split(d.dz)
+    b.drawUser[20], b.drawUser[21] = f.relief, f.radiusM
+end
+
+local noShadow, shadowFrameTex
+---The star's shadow map the terrain reads (the last frame's: RenderCoreSystem:starShadows), and its frame
+---(material/planet_terrain's `terrainShadowFrame`) for this frame's eye. Outside any pass (an upload).
+local function shadowInputs()
+    local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
+    if not noShadow then
+        noShadow = Tex2D.Create(1, 1, TexFormat.R32F)
+        noShadow:clear(1e30, 0, 0, 0)
+        shadowFrameTex = Tex2D.Create(8, 1, TexFormat.RGBA32F)
+    end
+    local frame = RenderCoreSystem.shadowFrameData
+    local map = RenderCoreSystem.shadowMap
+    local eye = CameraManager:getEye()
+    if not (frame and map and frame.eyeX and eye) then
+        shadowFrameTex:setTexel(0, 0, 0, 0, 0, 0)
+        return noShadow
+    end
+    shadowFrameTex:setTexel(0, 0, frame.rx, frame.ry, frame.rz, frame.count)
+    shadowFrameTex:setTexel(1, 0, frame.ux, frame.uy, frame.uz, frame.size)
+    shadowFrameTex:setTexel(2, 0, frame.fx, frame.fy, frame.fz, 0)
+    shadowFrameTex:setTexel(3, 0, eye.x - frame.eyeX, eye.y - frame.eyeY, eye.z - frame.eyeZ, 0)
+    for k = 1, frame.count do
+        local cas = frame.cascades[k]
+        shadowFrameTex:setTexel(3 + k, 0, cas.x, cas.y, cas.half, cas.texel)
+    end
+    return map
+end
+
+---Readies what the terrain's draw reads this frame: the star's shadow (outside any pass).
+function PlanetTerrain:prepareDraw()
+    self.shadowMap = shadowInputs()
+end
+
 function PlanetTerrain:draw(rb, cloudTime)
     local drawn = self.drawn
     if drawn.n == 0 or not atlas then return end
     local mesh = grid()
     -- Upload first: an upload between `alloc` and the draw would flush the block early.
     mesh:resourceId(Renderer)
-    local shader = Cache.Shader('terrain', 'material/planet')
+    local shader = Cache.Shader('terrain', 'material/planet_terrain')
     local DrawBlock = self.drawBlockType or shader:blockType('DrawBlock')
     self.drawBlockType = DrawBlock
     local eye = CameraManager:getEye()
@@ -584,33 +790,120 @@ function PlanetTerrain:draw(rb, cloudTime)
         for rr = 0, 2 do it[c * 4 + rr] = m[c * 4 + rr] / s2 end
     end
     it[15] = 1
+    -- The frame the patches are drawn in, kept for the shadow's draw later in the frame (`drawShadow`).
+    local f = self.drawFrame or {}
+    self.drawFrame = f
+    -- Its own copies: another terrain's draw reuses the scratch values before the shadow's.
+    f.rot = f.rot or Quat.Identity()
+    f.rot.x, f.rot.y, f.rot.z, f.rot.w = scratchRot.x, scratchRot.y, scratchRot.z, scratchRot.w
+    f.m = f.m or ffi.new("float[16]")
+    ffi.copy(f.m, m, 64)
+    f.r, f.cloudTime, f.relief = r, cloudTime, self.relief
+    f.radiusM = r / ScaleConfig:toGameUnits(1, "planet")
+    f.px, f.py, f.pz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
 
     local pass = Renderer:currentPass()
     pass:setPipeline(Pipelines.get(shader, PlanetTerrain.pipelineState()))
     pass:setMaterial(self.material.handle)
     pass:setInput(0, atlas:view(), Samplers.Point)
-    local px, py, pz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
+    pass:setInput(1, (self.shadowMap or noShadow):view(), Samplers.Point)
+    pass:setInput(2, shadowFrameTex:view(), Samplers.Point)
+    for k = 1, drawn.n do
+        local b = pass:alloc(DrawBlock)
+        fillPatch(b, drawn[k], f)
+        ffi.copy(b.mWorldIT, it, 64)
+        pass:drawMesh(mesh)
+    end
+    pass:clearInput(0)
+    self:drawGrass(pass, f, it)
+    pass:clearInput(1)
+    pass:clearInput(2)
+end
+
+---Draws the grass of the patches drawn this frame that have it (`makeGrass`), into the open pass, its
+---inputs 1 and 2 the star's shadow (as the patches'): a coarser mesh for the farther ones.
+---@param pass RenderPass
+---@param f table the frame the patches were drawn in
+---@param it ffi.cdata* the planet's inverse transpose (its normals' matrix)
+function PlanetTerrain:drawGrass(pass, f, it)
+    if not grassAtlas then return end
+    local drawn = self.drawn
+    local shader = Cache.Shader('terrain_grass', 'material/planet_grass')
+    local DrawBlock = self.grassBlockType or shader:blockType('DrawBlock')
+    self.grassBlockType = DrawBlock
+    local radiusM, r = f.radiusM, f.r
+    local worldMetre = r / radiusM
+    local count = 0
     for k = 1, drawn.n do
         local d = drawn[k]
-        local tx, ty = slotOrigin(d.tile.slot)
-        local cx, cy, cz = rotate(scratchRot, d.dx * r, d.dy * r, d.dz * r)
-        -- `drawUser` is a flat float array: vector k's component c at 4k + c.
-        local b = pass:alloc(DrawBlock)
-        ffi.copy(b.mWorld, m, 64)
-        ffi.copy(b.mWorldIT, it, 64)
-        b.drawScale.x = r
-        b.drawUser[0] = cloudTime
-        b.drawUser[4], b.drawUser[5], b.drawUser[6], b.drawUser[7] = tx, ty, N, SKIRT * d.spacing
-        b.drawUser[8], b.drawUser[9] = 1, d.spacing
-        b.drawUser[10], b.drawUser[11] = d.morphStart * r, d.morphEnd * r
-        b.drawUser[12], b.drawUser[13], b.drawUser[14] = px + cx, py + cy, pz + cz
-        b.drawUser[15], b.drawUser[19] = d.spacing, d.face - 1
-        b.drawUser[22], b.drawUser[23] = d.firstX, d.firstY
-        b.drawUser[16], b.drawUser[24] = split(d.dx)
-        b.drawUser[17], b.drawUser[25] = split(d.dy)
-        b.drawUser[18], b.drawUser[26] = split(d.dz)
-        b.drawUser[20] = self.relief
-        pass:drawMesh(mesh)
+        local slot = d.tile.grass
+        local nearM = d.near * radiusM
+        if slot and grassOwner[slot] == d.tile and nearM < GRASS_FAR_M then
+            if count == 0 then
+                -- Upload the meshes first: an upload between `alloc` and the draw would flush the block early.
+                for _, step in ipairs({ 1, 2, 4 }) do grassMesh(step):resourceId(Renderer) end
+                pass:setPipeline(Pipelines.get(shader, PlanetTerrain.pipelineState()))
+                pass:setInput(0, grassAtlas:view(), Samplers.Point)
+            end
+            count = count + 1
+            local step = nearM < GRASS_STEP_M[1] and 1 or nearM < GRASS_STEP_M[2] and 2 or 4
+            local gx, gy = grassOrigin(slot)
+            local cx, cy, cz = patchCentre(d, f)
+            local b = pass:alloc(DrawBlock)
+            ffi.copy(b.mWorld, f.m, 64)
+            ffi.copy(b.mWorldIT, it, 64)
+            b.drawScale.x = r
+            local u = b.drawUser
+            u[0] = Engine:getTime()
+            u[4], u[5], u[6], u[7] = gx, gy, GRASS_TUFTS, step
+            u[8], u[9], u[10], u[11] = d.spacing, 1 / radiusM, GRASS_THIN_M, GRASS_FAR_M
+            u[12], u[13], u[14], u[15] = cx, cy, cz, self.pxAngle or 1e-3
+            u[16], u[17], u[18] = d.dx, d.dy, d.dz
+            -- A salt for its blades, the same each time its grass is made.
+            u[19] = (d.firstX * 3.1e5 + d.firstY * 1.7e5 + d.face * 13) % 97
+            u[20] = worldMetre
+            u[21], u[22], u[23] = (d.dx * radiusM) % 4096, (d.dy * radiusM) % 4096, (d.dz * radiusM) % 4096
+            pass:drawMesh(grassMesh(step))
+        end
+    end
+    if count > 0 then pass:clearInput(0) end
+end
+
+---Draws the patches drawn this frame that cast into cascade `cas` of the star's shadow map, into the open
+---shadow pass (a render function's `shadowFn`): those across more than a few of its texels, within it.
+---@param pass RenderPass
+---@param cas table the cascade (RenderCoreSystem:starShadows): its centre, half extent, texel and depth range
+---@param light table the shadow's frame: its axes R, U, F
+function PlanetTerrain:drawShadow(pass, cas, light)
+    local drawn, f = self.drawn, self.drawFrame
+    if drawn.n == 0 or not atlas or not f then return end
+    local shader = Cache.Shader('terrain_shadow', 'light/shadow_depth')
+    local DrawBlock = self.shadowBlockType or shader:blockType('DrawBlock')
+    self.shadowBlockType = DrawBlock
+    local frame = self.shadowFrameScratch or ffi.new("float[16]")
+    self.shadowFrameScratch = frame
+    frame[0], frame[1], frame[2], frame[3] = light.rx, light.ry, light.rz, cas.x
+    frame[4], frame[5], frame[6], frame[7] = light.ux, light.uy, light.uz, cas.y
+    frame[8], frame[9], frame[10], frame[11] = light.fx, light.fy, light.fz, cas.range
+    frame[12] = cas.half
+    pass:setPipeline(Pipelines.get(shader, Pipelines.ShadowCaster))
+    pass:setInput(0, atlas:view(), Samplers.Point)
+    local mesh = grid()
+    for k = 1, drawn.n do
+        local d = drawn[k]
+        local across = d.spacing * N * f.r
+        if across > 4 * cas.texel then
+            local cx, cy, cz = patchCentre(d, f)
+            local lx = cx * light.rx + cy * light.ry + cz * light.rz - cas.x
+            local ly = cx * light.ux + cy * light.uy + cz * light.uz - cas.y
+            local reach = cas.half + across
+            if math.abs(lx) <= reach and math.abs(ly) <= reach then
+                local b = pass:alloc(DrawBlock)
+                fillPatch(b, d, f)
+                ffi.copy(b.mWorldIT, frame, 64)
+                pass:drawMesh(mesh)
+            end
+        end
     end
     pass:clearInput(0)
 end
