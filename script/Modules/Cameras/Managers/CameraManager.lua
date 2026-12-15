@@ -291,6 +291,14 @@ function CameraManager:getActiveCameraName()
     return self.activeCamera
 end
 
+---The entity the active camera follows (a chase or first-person camera's ship), or nil.
+---@return Entity|nil
+function CameraManager:getFollowed()
+    local data = self.activeCameraData
+    local controller = data and data:getController()
+    return controller and controller.target or nil
+end
+
 ---Get the currently active camera entity
 ---@return Entity|nil entity Active camera entity, or nil if none active
 function CameraManager:getActiveCameraEntity()
