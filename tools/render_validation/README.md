@@ -68,4 +68,4 @@ checks the pictures against an unedited run and the logs for errors.
 
 Auto exposure has its own test, `python tools/render_validation/auto_exposure_test.py [backend]`: the `AutoExposure` scene
 feeds the GPU meter uniform scenes at a fixed time step and checks the exposure each asks for, how fast it adapts each way
-and the scene compensation; it prints the meter's GPU time. It is not part of `run_all.py` (whose supervisor count is 13).
+and the scene compensation. It is not part of `run_all.py` (whose supervisor count is 13).

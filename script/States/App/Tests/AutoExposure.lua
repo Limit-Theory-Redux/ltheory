@@ -8,10 +8,9 @@
 ---   - the exposure adapts faster toward a brighter scene than toward a darker one (the time to go most
 ---     of the way, 1 - 1/e, is about tauBright and tauDark);
 ---   - the scene's compensation adds its EV.
---- Logs `[AutoExposure]` lines, then PASS/FAIL and the GPU time of the meter's passes.
+--- Logs `[AutoExposure]` lines, then PASS/FAIL. (Its cost: LTHEORY_EXPOSURE_AB in a real scene, see ExposureManager.)
 ---
 --- Run: `ltr -e ./script/Main.lua AutoExposure` (tools/render_validation/auto_exposure_test.py)
-local ffi = require('ffi')
 local Application = require('States.Application')
 local RenderCoreSystem = require('Modules.Rendering.Systems.RenderCoreSystem')
 local ExposureManager = require('Modules.Rendering.Managers.ExposureManager')
@@ -43,7 +42,6 @@ function AutoExposure:onInit()
     self.phases = phases()
     self.phase, self.phaseFrame = 1, 0
     self.results = {}
-    self.gpuUs, self.gpuFrames = 0, 0
     self.passDesc = RenderPassDesc.Create('AutoExposure')
     self.passDesc:backbuffer(self.resX, self.resY, LoadOp.Clear, 0, 0, 0, 1)
 end
@@ -77,14 +75,6 @@ function AutoExposure:onRender()
     local view = ExposureManager:update(scene:mipView(0), depth:mipView(0), rc.ssResX, rc.ssResY, DT)
     local s = readState(view)
     self.last = s
-    if Renderer:statsGpuAvailable() then
-        for i = 0, tonumber(Renderer:statsGpuPassCount()) - 1 do
-            if ffi.string(Renderer:statsGpuPassLabel(i)):find('^Exposure%.') then
-                self.gpuUs = self.gpuUs + tonumber(Renderer:statsGpuPassUs(i))
-            end
-        end
-        self.gpuFrames = self.gpuFrames + 1
-    end
 
     -- The first time the exposure has gone 1 - 1/e of the way from where the phase started to where it ends
     local final = Math.Clamp(s[4], cfg.evMin, cfg.evMax)
@@ -129,10 +119,6 @@ function AutoExposure:eventLoop()
     Log.Info('[AutoExposure] RESULT key=%.3f dark=%.3f bright=%.3f space=%.3f compensated=%.3f'
         .. ' settle_bright=%.3f settle_dark=%.3f', r.key.ev, r.dark.ev, r.bright.ev, r.space.ev, r.compensated.ev,
         r.bright.settle or -1, r.neutral.settle or -1)
-    if self.gpuFrames > 0 then
-        Log.Info('[AutoExposure] meter_gpu_ms=%.4f (mean of %d frames)', self.gpuUs / self.gpuFrames / 1000,
-            self.gpuFrames)
-    end
     Log.Info('[AutoExposure] %s', ok and 'PASS' or 'FAIL')
     self:quit()
 end

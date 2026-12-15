@@ -1,4 +1,3 @@
-local ffi       = require("ffi")
 local Cache     = require("Render.Cache")
 local Pipelines = require("Render.Pipelines")
 
@@ -223,20 +222,6 @@ end
 ---@param tex Tex2D
 ---@param dt number
 function ExposureManager:logState(tex, dt)
-    -- The GPU time of the meter's passes (and of the composite that applies it)
-    if Renderer:statsGpuAvailable() then
-        local gpu = self.gpu or { frames = 0, meter = 0, composite = 0 }
-        self.gpu = gpu
-        gpu.frames = gpu.frames + 1
-        for i = 0, tonumber(Renderer:statsGpuPassCount()) - 1 do
-            local label = ffi.string(Renderer:statsGpuPassLabel(i))
-            if label:find('^Exposure%.') then
-                gpu.meter = gpu.meter + tonumber(Renderer:statsGpuPassUs(i))
-            elseif label == 'UI.Composite' then
-                gpu.composite = gpu.composite + tonumber(Renderer:statsGpuPassUs(i))
-            end
-        end
-    end
     local ticket = self.ticket
     if ticket and ticket:ready() then
         local bytes = ticket:data()
@@ -247,14 +232,8 @@ function ExposureManager:logState(tex, dt)
         for i = 1, 8 do v[i] = bytes:readF32() end
         self.state = { adapted = v[1], exposure = v[2], night = v[3], target = v[4],
             level = v[5], highlights = v[6], coverage = v[7], total = v[8] }
-        local gpu = self.gpu
-        local meterMs, compositeMs = 0, 0
-        if gpu and gpu.frames > 0 then
-            meterMs, compositeMs = gpu.meter / gpu.frames / 1000, gpu.composite / gpu.frames / 1000
-            self.gpu = nil
-        end
-        Log.Info("[Exposure] ev=%.2f adapted=%.2f target=%.2f night=%.2f level=%.2f highlights=%.2f coverage=%.3f"
-            .. " gpu meter=%.3f ms composite=%.3f ms", v[2], v[1], v[4], v[3], v[5], v[6], v[7], meterMs, compositeMs)
+        Log.Info("[Exposure] ev=%.2f adapted=%.2f target=%.2f night=%.2f level=%.2f highlights=%.2f coverage=%.3f",
+            v[2], v[1], v[4], v[3], v[5], v[6], v[7])
     end
     self.logClock = self.logClock + (dt or 0)
     if not self.ticket and self.logClock >= LOG_EVERY then

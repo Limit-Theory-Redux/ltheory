@@ -4,8 +4,7 @@
 
 Runs the `AutoExposure` scene: uniform scenes through the GPU meter at a fixed time step, its adapted state read
 back every frame. The scene checks the exposure each asks for (0 EV at the key, the clamps, 0 EV for the backdrop
-alone), how fast it adapts each way, and the scene compensation, and prints PASS or FAIL. Prints the GPU time of the
-meter's passes. Exit code 0 means pass.
+alone), how fast it adapts each way, and the scene compensation, and prints PASS or FAIL. Exit code 0 means pass.
 """
 import os
 import re
@@ -44,9 +43,6 @@ text = re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(encoding="utf-8", errors
 for line in text.splitlines():
     if "[AutoExposure]" in line and ("ok" in line.split()[-1:] or "FAIL" in line.split()[-1:] or "RESULT" in line):
         print(line.split("[AutoExposure]", 1)[1].strip())
-cost = re.search(r"meter_gpu_ms=([\d.]+)", text)
-if cost:
-    print(f"meter GPU cost: {float(cost.group(1)):.3f} ms/frame")
 ok = "[AutoExposure] PASS" in text
 print("PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)
