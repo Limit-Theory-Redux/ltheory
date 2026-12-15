@@ -9,9 +9,10 @@ local Blackbody = require("Shared.Rendering.Blackbody")
 --- Design: doc/script/stars.md
 local StarLook = {}
 
--- The look's values, drawn in this order (a seed gives the same look).
+-- The look's values, drawn in this order (a seed gives the same look; a key added at the end leaves the
+-- values before it as they were).
 local KEYS = { "style", "granules", "spots", "activity", "limb", "bands", "halo", "beams", "spin", "tilt",
-    "flares", "wind", "disc" }
+    "flares", "wind", "disc", "prominences", "spikes", "streak" }
 StarLook.KEYS = KEYS
 
 local SUN_KELVIN = 5772

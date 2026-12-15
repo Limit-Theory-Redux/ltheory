@@ -1,6 +1,7 @@
 -- HUD elements that are lines of text: the travel drive (with its throttle) and
 -- the autopilot's line in the middle, the zone line at the top left, the camera label at the
--- top (see HudElement for what an element is).
+-- top, a star's heat warning under the travel drive's line (see HudElement for what an
+-- element is).
 --
 -- Each is a screen-filling container (a UIComponent.Container fills its parent
 -- by default) that places its text with alignment and padding. The padding puts
@@ -368,6 +369,80 @@ HudElement.define {
             -- the view skips a component that isn't visible; this one draws only with a text
             if cameraLabel.state.visible() then
                 HudElement.shifted(v.dx, v.dy, function() cameraLabel:render() end)
+            end
+        end
+        return element
+    end,
+}
+
+------------------------------------------------------------------------------
+-- Star heat: a warning under the travel drive's line while the ship is near
+-- enough to a star for its heat to matter (the `heat` feed, StarHeatSystem):
+-- amber with how near the heat is to the damage's threshold, then red and
+-- blinking with what burns (the shield, then the hull).
+
+local HEAT_WARN_COLOR = Color(1.00, 0.72, 0.25, 1.0)
+local HEAT_BURN_COLOR = Color(1.00, 0.30, 0.18, 1.0)
+local HEAT_BLINK_HZ = 2.5
+
+HudElement.define {
+    id = "heat-warning", name = "Star heat", kind = "warning",
+    about = "A warning near a star: how close its heat is to burning your shield and hull, and what burns.",
+    reads = { "heat", "ship" },
+    anchor = "tc", home = { 960, 372 },
+    box = { -300, -2, 300, 28 }, sizedBy = "text", drawScale = textScaleAt,
+    text = true,
+    news = { "heat" },
+    new = function()
+        local view
+        local heatText, burning, blink = "", false, 0
+
+        local heatLine = UIComponent.Container {
+            visible = function() return heatText ~= "" end,
+            align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+            childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
+            scale = function() return textScale() * view.textSize end,
+            padding = function()
+                local _, y = homeIn(view, textScale() * view.textSize)
+                return { 0, y }
+            end,
+            contents = {
+                UIComponent.Text {
+                    text = function() return heatText end,
+                    font = "UbuntuBold",
+                    size = 20,
+                    color = function()
+                        if not burning then return faded(HEAT_WARN_COLOR, view.alpha) end
+                        return faded(HEAT_BURN_COLOR, view.alpha * (0.55 + 0.45 * math.cos(blink * 2 * math.pi)))
+                    end,
+                    outline = true,
+                },
+            },
+        }
+
+        local element = {}
+        function element:update(feeds, dt)
+            local heat = feeds.heat
+            if not heat then
+                heatText, burning = "", false
+                return
+            end
+            burning = heat.perSecond > 0
+            blink = (blink + (dt or 0) * HEAT_BLINK_HZ) % 1
+            if burning then
+                local ship = feeds.ship
+                local what = ship and ship.shield > 0 and "SHIELDS" or "HULL"
+                heatText = string.format("STAR HEAT  ·  %s BURNING  ·  TURN AWAY", what)
+            else
+                local share = math.floor(100 * heat.flux / heat.damageFlux)
+                heatText = string.format("STAR HEAT  ·  %d%% OF THE SHIELDS' LIMIT", share)
+            end
+        end
+        function element:draw(v)
+            view = v
+            -- the view skips a component that isn't visible; this one draws only with a text
+            if heatLine.state.visible() then
+                HudElement.shifted(v.dx, v.dy, function() heatLine:render() end)
             end
         end
         return element

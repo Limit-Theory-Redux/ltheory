@@ -7,6 +7,11 @@
 --   moons  every moon type (`Enums.Gen.MoonTypes`, `Shared/MoonBodies`) at two seeds
 --   stars  every star type (`Enums.Gen.StarTypes`, `Shared/StarBodies`), as `Config/UI/StarTypes`
 --          orders them
+--   approach  one star type at the game's scale, its radius and luminosity by its body's rules, from
+--          `APPROACH`'s distances (LTHEORY_PLANET_TYPE, LTHEORY_STAR_DISTANCE=far|system|close|veryclose),
+--          with its lens flare (`LensFlareSystem:drawStar`)
+--   occlusion  a G star among the inner planets with a planet's limb crossing it, its flare hidden by
+--          the share of its disc the planet covers (LTHEORY_STAR_COVER=<0..4> the step)
 -- LTHEORY_PLANET_TOUR=<dir> saves the grid at three seeds, each type's seeds and close-up, the moons
 -- at two seeds and each moon type's close-up, the stars and each star type's close-up into <dir>
 -- (grid_<seed>.png, <type>_seeds.png, <type>_close.png, moons_<seed>.png, moon_<type>_close.png,
@@ -14,6 +19,9 @@
 -- those planet or moon types, each from several sides: a planet type's seeds, then each type close up
 -- from the day side, across the terminator, from the night side and from low over its surface
 -- (<type>_seeds.png, <type>_day.png, <type>_terminator.png, <type>_night.png, <type>_low.png).
+-- LTHEORY_PLANET_TOUR_VIEWS=stars saves only the star views: each star type (those of
+-- LTHEORY_PLANET_TOUR_TYPES, if given) from every distance (approach_<type>_<distance>.png) and the
+-- occlusion's steps (occlusion_<step>.png).
 --
 -- Launch: ./bin/ltr Testbeds/PlanetGallery
 -- Camera: right mouse turns, the wheel zooms. Keys: numpad 6 4 next / previous type (close-up),
@@ -47,6 +55,7 @@ local Skybox                  = require("Shared.Generation.Skybox")
 local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
 local PlanetTypes             = require("Config.UI.PlanetTypes")
 local StarTypes               = require("Config.UI.StarTypes")
+local LensFlareSystem         = require("Modules.Rendering.Systems.LensFlareSystem")
 
 ---@class PlanetGalleryTestbed: Application
 local PlanetGalleryTestbed = Subclass("PlanetGalleryTestbed", Application)
@@ -60,6 +69,19 @@ local GRID_COLUMNS = 5
 local GRID_RES, CLOSE_RES = 512, 1024 -- surface map face sizes
 local TOUR_FRAMES = 20  -- frames a tour view is shown before it is saved
 local TOUR_SEEDS = { 1, 2, 3 }
+-- The approach's distances to a star: in AU (`au`) or in its radii from its centre (`radii`); a far one
+-- with the star off the middle of the frame (`aside`, a share of the distance), so its flare's ghosts
+-- show.
+local APPROACH = {
+    { name = "far", au = 5, aside = 0.2 },           -- across the system
+    { name = "system", au = 0.5, aside = 0.2 },      -- among the inner planets
+    { name = "close", radii = 12, aside = 0.1 },     -- at the heat's warning
+    { name = "veryclose", radii = 1.6, aside = 0 },  -- over its surface
+}
+-- The occlusion: the planet's angular radius as a multiple of the star's, and the steps' separations of
+-- their centres, in the star's angular radii past the planet's (from clear of it to behind it).
+local COVER_SIZE, COVER_STEPS = 2.5, { 1.3, 0.5, 0, -0.5, -1.3 }
+local HIDDEN = Position(0, -1e9, 0) -- beyond the far plane
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -93,7 +115,7 @@ end
 
 ---A star of `starType` at `seed`: its temperature and look drawn by its type's rules, materialized at
 ---`pos`, its radius the gallery's.
-function PlanetGalleryTestbed:placeStar(starType, seed, pos)
+function PlanetGalleryTestbed:placeStar(starType, seed, pos, physical)
     local rng = RNG.Create(seed * 7919 + #starType)
     local body = StarLook.body(nil, starType)
     local context = GenerationContext()
@@ -108,6 +130,16 @@ function PlanetGalleryTestbed:placeStar(starType, seed, pos)
     -- A star with a halo larger than a corona's (a pulsar's beams, a black hole's disc) shown smaller,
     -- its halo as large as a corona round the others; a wind's nebula, which fills more of it, smaller still.
     local scale = RADIUS * math.min(1, 4 / look.halo) * (look.wind > 0 and 0.6 or 1)
+    if physical then
+        -- Its radius and luminosity by its body's rules (an RNG of their own: its look stays the same).
+        local bodyRng = RNG.Create(seed * 104729 + #starType)
+        local radius = RuleEvaluator.evaluate(bodyRng, body.radius, context, starType .. ".radius") or 1
+        local luminosity = body.luminosity
+            and RuleEvaluator.evaluate(bodyRng, body.luminosity, context, starType .. ".luminosity")
+            or StarLook.luminosity(radius, kelvin)
+        entity:add(CelestialComponents.Luminosity(luminosity))
+        scale = ScaleConfig:solarRadiiToGameUnits(radius)
+    end
     local t = entity:get(PhysicsComponents.Transform)
     t:setPos(pos)
     t:setScale(scale)
@@ -147,8 +179,85 @@ function PlanetGalleryTestbed:showStar(starType, inside)
         zoomRatio = 0.15 })
 end
 
+---A star at the game's scale from `APPROACH[index]`'s distance, with its flare.
+---@param starType string
+---@param index integer
+function PlanetGalleryTestbed:showApproach(starType, index)
+    self:clearScene()
+    local step = APPROACH[index]
+    self.view, self.planetType, self.moon, self.starView = "approach", starType, false, true
+    local kelvin, scale = self:placeStar(starType, self.firstSeed, Position(0, 0, 0), true)
+    local star = self.shown[#self.shown]
+    self.flareStars, self.lightStar = { star }, star
+    local distance = step.au and ScaleConfig:auToGameUnits(step.au) or scale * step.radii
+    self.starLabels = { string.format("%s %d K, %s (%s)", StarTypes.label(starType, kelvin), kelvin, step.name,
+        ScaleConfig:formatDistance(distance)) }
+    self:aimAt(distance, step.aside)
+end
+
+---The orbit camera `distance` from the origin (the star), looking at a point `aside` x `distance` to its
+---side; the gallery's own light hidden.
+function PlanetGalleryTestbed:aimAt(distance, aside)
+    self.star:get(PhysicsComponents.Transform):setPos(HIDDEN)
+    self.focus:get(PhysicsComponents.Transform):setPos(Position(distance * aside, 0, 0))
+    self.camera:setAngles(0, 0)
+    self.camera:setDistances({ distance = distance, minDistance = distance * 0.5, maxDistance = distance * 2,
+        zoomRatio = 0.15 })
+end
+
+---A G star among the inner planets, a planet's limb crossing it at `COVER_STEPS[step]`.
+---@param step integer
+function PlanetGalleryTestbed:showOcclusion(step)
+    self:clearScene()
+    self.view, self.starView = "occlusion", true
+    local starType = Enums.Gen.StarTypes.G
+    local kelvin, scale = self:placeStar(starType, self.firstSeed, Position(0, 0, 0), true)
+    local star = self.shown[#self.shown]
+    self.flareStars, self.lightStar = { star }, star
+    local distance = ScaleConfig:auToGameUnits(APPROACH[2].au)
+    self:place(Enums.Gen.PlanetTypes.Barren, self.firstSeed, Position(0, 0, 0), GRID_RES)
+    self.cover = { planet = self.shown[#self.shown], star = star, starAngle = math.asin(scale / distance),
+        offset = COVER_STEPS[step] }
+    self.occluders = { { entity = self.cover.planet } }
+    self.starLabels = { string.format("%s %d K behind a planet's limb, step %d", StarTypes.label(starType, kelvin),
+        kelvin, step) }
+    self:aimAt(distance, 0)
+end
+
+---Puts the occlusion's planet between the camera and the star, its limb where the step has it.
+function PlanetGalleryTestbed:placeCover()
+    local cover = self.cover
+    local camEntity = CameraManager:getActiveCameraEntity()
+    local cam = camEntity and camEntity:get(PhysicsComponents.Transform):getPos()
+    if not cam then return end
+    local s = cover.star:get(PhysicsComponents.Transform):getPos()
+    local dx, dy, dz = s.x - cam.x, s.y - cam.y, s.z - cam.z
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    -- The planet a tenth of the way to the star, its angular radius COVER_SIZE x the star's, its centre
+    -- `offset` star radii past its own radius off the line, upward.
+    local p = d * 0.1
+    local b = cover.starAngle * COVER_SIZE
+    local t = b + cover.offset * cover.starAngle
+    local lift = math.tan(t) * p
+    local at, radius = Position(cam.x + dx / d * p, cam.y + dy / d * p + lift, cam.z + dz / d * p), math.tan(b) * p
+    -- Its body too: what is drawn follows it.
+    local transform = cover.planet:get(PhysicsComponents.Transform)
+    transform:setScale(radius)
+    transform:setPos(at)
+    local rbCmp = cover.planet:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if rb then
+        rb:setScale(radius)
+        rb:setPos(at)
+    end
+    cover.share = 1 - LensFlareSystem.covered(math.max(cover.starAngle, 0.0015), b, math.abs(t))
+end
+
 function PlanetGalleryTestbed:clearScene()
     self.starView = false
+    self.flareStars, self.lightStar, self.cover, self.occluders = nil, nil, nil, nil
+    if self.starHome then self.star:get(PhysicsComponents.Transform):setPos(self.starHome) end
+    if self.focus then self.focus:get(PhysicsComponents.Transform):setPos(Position(0, 0, 0)) end
     for _, e in ipairs(self.shown or {}) do
         if e:isValid() then
             local rbCmp = e:get(PhysicsComponents.RigidBody)
@@ -239,7 +348,7 @@ function PlanetGalleryTestbed:onInit()
     local d = ScaleConfig:toGameUnits(STAR_DISTANCE_M, "starSystem")
     transform:setPos(Position(-d * 0.8, d * 0.3, d * 0.52))
     SolarSystemVisualizer:materializeEntity(star, self.world)
-    self.star = star
+    self.star, self.starHome = star, transform:getPos()
 
     self.firstSeed = tonumber(os.getenv("LTHEORY_PLANET_SEED")) or 1
     self.temperature = tonumber(os.getenv("LTHEORY_PLANET_TEMPERATURE"))
@@ -263,7 +372,21 @@ function PlanetGalleryTestbed:onInit()
         Directory.Create(self.tourDir)
         self.tour = {}
         local only = os.getenv("LTHEORY_PLANET_TOUR_TYPES")
-        if only then
+        RenderCoreSystem.spaceHazeOverride = tonumber(os.getenv("LTHEORY_PLANET_HAZE") or "")
+        if os.getenv("LTHEORY_PLANET_TOUR_VIEWS") == "stars" then
+            local types = {}
+            for name in (only or ""):gmatch("[^,%s]+") do types[#types + 1] = name end
+            if #types == 0 then
+                for _, shown in ipairs(StarTypes.order) do types[#types + 1] = shown.type end
+            end
+            for _, starType in ipairs(types) do
+                for i = 1, #APPROACH do self.tour[#self.tour + 1] = { view = "approach", type = starType, at = i } end
+            end
+            for i = 1, #COVER_STEPS do self.tour[#self.tour + 1] = { view = "occlusion", at = i } end
+            self.tourStep = 0
+            self:nextTourStep()
+            return
+        elseif only then
             for name in only:gmatch("[^,%s]+") do
                 local moon = isMoonType(name)
                 if not moon then self.tour[#self.tour + 1] = { view = "seeds", type = name } end
@@ -300,6 +423,11 @@ function PlanetGalleryTestbed:onInit()
     elseif view == "close" then self:showClose(planetType)
     elseif view == "moons" then self:showMoons(self.firstSeed)
     elseif view == "stars" then self:showStars(self.firstSeed)
+    elseif view == "approach" then
+        local at = 1
+        for i, step in ipairs(APPROACH) do if step.name == os.getenv("LTHEORY_STAR_DISTANCE") then at = i end end
+        self:showApproach(os.getenv("LTHEORY_PLANET_TYPE") or Enums.Gen.StarTypes.G, at)
+    elseif view == "occlusion" then self:showOcclusion((tonumber(os.getenv("LTHEORY_STAR_COVER")) or 2) + 1)
     else self:showGrid(self.firstSeed) end
 end
 
@@ -316,6 +444,8 @@ function PlanetGalleryTestbed:nextTourStep()
     elseif step.view == "moons" then self:showMoons(step.seed)
     elseif step.view == "stars" then self:showStars(step.seed)
     elseif step.view == "star" then self:showStar(step.type, step.inside)
+    elseif step.view == "approach" then self:showApproach(step.type, step.at)
+    elseif step.view == "occlusion" then self:showOcclusion(step.at)
     elseif step.view == "seeds" then self:showSeeds(step.type)
     elseif step.side then
         self:showClose(step.type, step.moon, step.side.yaw, step.side.pitch, step.side.distance)
@@ -353,7 +483,8 @@ end
 
 ---@param data EventData
 function PlanetGalleryTestbed:onRender(data)
-    CelestialLightingSystem:update(self.star)
+    if self.cover then self:placeCover() end
+    CelestialLightingSystem:update(self.lightStar or self.star)
     RenderCoreSystem:render(data)
     local lines
     if self.view == "grid" then
@@ -375,6 +506,10 @@ function PlanetGalleryTestbed:onRender(data)
         end
     elseif self.starView then
         lines = { "Planet gallery: " .. self.starLabels[1] }
+        if self.cover and self.cover.share then
+            lines[#lines + 1] = string.format("%.0f%% of its disc visible", 100 * self.cover.share)
+        end
+        lines[#lines + 1] = string.format("exposure x%.2f", RenderCoreSystem.starExposure or 1)
     elseif self.moon then
         local name = PlanetTypes.moonOf(self.planetType).name
         lines = { string.format("Planet gallery: %s, seed %d", name, self.firstSeed) }
@@ -384,6 +519,9 @@ function PlanetGalleryTestbed:onRender(data)
             or string.format("seed %d", self.firstSeed)) }
     end
     self:immediateUI(function()
+        if os.getenv("LTHEORY_PLANET_FLARE") ~= "0" then
+            for _, star in ipairs(self.flareStars or {}) do LensFlareSystem:drawStar(star, self.occluders) end
+        end
         for i, line in ipairs(lines) do
             DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y + (i - 1) * HUD_LINE, 40, 20,
                 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
@@ -403,7 +541,10 @@ function PlanetGalleryTestbed:onPostRender(data)
             or step.view == "stars" and "stars"
             or step.view == "star" and string.format("star_%s_%s", step.type, step.inside and "inside" or "close")
             or step.side and string.format("%s_%s", step.type, step.side.name)
+            or step.view == "approach" and string.format("approach_%s_%s", step.type, APPROACH[step.at].name)
+            or step.view == "occlusion" and string.format("occlusion_%d", step.at)
             or string.format("%s%s_%s", step.moon and "moon_" or "", step.type, step.view)
+        Log.Info("PlanetGallery: %s, exposure x%.2f", name, RenderCoreSystem.starExposure or 1)
         self:captureSave(string.format("%s/%s.png", self.tourDir, name))
         self:nextTourStep()
     end

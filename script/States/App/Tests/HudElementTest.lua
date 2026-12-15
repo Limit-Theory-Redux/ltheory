@@ -33,7 +33,7 @@ require('UI.HmGui.Components.Hud.Elements.SensorElements')
 local HudElementTest = Subclass("HudElementTest", Application)
 
 local BUILT_IN = {
-    "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label",
+    "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "heat-warning",
     "radar", "target-panel", "edge-glow", "contacts-in-view", "target-brackets", "edge-markers",
 }
 
