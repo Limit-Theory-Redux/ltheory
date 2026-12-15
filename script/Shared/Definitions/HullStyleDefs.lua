@@ -331,6 +331,15 @@ local HullStyles = {
     },
 }
 
+-- Each style's ship hulls build their mounts' pads in its stations' form, the form its turrets are built
+-- in (`TurretLooks:formOf`), whichever generator builds them (a crystalline style's ships are hard-surface).
+for _, style in pairs(HullStyles) do
+    local form = style.stations and style.stations.params and style.stations.params.form
+    for _, kind in pairs(style.kinds or {}) do
+        if form and kind.params then kind.params.mountForm = form end
+    end
+end
+
 -- The style of each faction type, and of ships with no faction.
 local byFactionType = {
     [Enums.FactionType.TribalUnion] = "Alien",

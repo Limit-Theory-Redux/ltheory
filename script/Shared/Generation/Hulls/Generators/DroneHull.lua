@@ -36,6 +36,8 @@ function DroneHull:generate(seed, params)
     -- of sides puts a corner on top.
     local phase = params.phase or (sides % 2 == 1 and math.pi / 2 or 0)
     local builder = HullBuilder()
+    -- Its mounts' pads in its style's form (`MountPads`).
+    builder.mountForm = params.mountForm
 
     -- The body: a blunt nose, a swollen middle and a tail drawn in round the nozzle.
     local rings = {}

@@ -63,6 +63,8 @@ function OrganicHull:generate(seed, params)
     end
 
     local builder = HullBuilder()
+    -- Its mounts' pads in its style's form (`MountPads`).
+    builder.mountForm = params.mountForm or "organic"
     local rings = {}
     local stations, sides = 48, 36
     for k = 0, stations do

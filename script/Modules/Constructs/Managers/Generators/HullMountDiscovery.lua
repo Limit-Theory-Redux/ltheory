@@ -445,7 +445,12 @@ local function socketCandidateOf(g, socket, desiredNormal, minNormalDot, toleran
     end
     local desiredLength = lengthOf(desiredNormal)
     local p = socket.localPosition
+    local n = socket.surfaceNormal
     local vx, vy, vz = g.vx, g.vy, g.vz
+    -- Of the triangles it lies on, the one facing most nearly as the socket does: a socket on its pad's
+    -- deck also lies within the tolerance of the hull round the pad, or of the pad's rim, and port and
+    -- starboard must take the same face of their mirrored pads.
+    local best, bestFacing = nil, -math.huge
     for t = 1, g.n do
         -- Off the triangle's plane by more than the tolerance (the cheap test first), it isn't on it.
         local a = g.a[t]
@@ -454,18 +459,26 @@ local function socketCandidateOf(g, socket, desiredNormal, minNormalDot, toleran
         if distance <= tolerance and facing(g, t, desiredNormal, desiredLength) >= minNormalDot then
             local candidate = candidateOf(g, t)
             if pointOnTriangle(p, candidate.triangle, tolerance) then
-                return {
-                    position = copyVec3(p),
-                    surfaceNormal = candidate.surfaceNormal,
-                    triangle = candidate.triangle,
-                    footprintRadius = socket.footprintRadius,
-                    forwardClearance = socket.forwardClearance,
-                    socketId = socket.socketId,
-                }
+                if not n then
+                    best = candidate
+                    break
+                end
+                local cn = candidate.surfaceNormal
+                local along = cn.x * n.x + cn.y * n.y + cn.z * n.z
+                if along > bestFacing then best, bestFacing = candidate, along end
             end
         end
     end
-    return nil
+    if not best then return nil end
+    return {
+        position = copyVec3(p),
+        surfaceNormal = best.surfaceNormal,
+        triangle = best.triangle,
+        footprintRadius = socket.footprintRadius,
+        padded = socket.padded,
+        forwardClearance = socket.forwardClearance,
+        socketId = socket.socketId,
+    }
 end
 
 local function deriveMountSpecs(structuralSockets)
@@ -697,6 +710,8 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
             surfaceBand = spec.surfaceBand,
             arc = spec.arc,
             footprintRadius = candidate.footprintRadius,
+            -- On a pad modelled on the hull (`MountPads`).
+            padded = candidate.padded,
             forwardClearance = candidate.forwardClearance,
             zoneMatch = zoneMatch,
             sideMatch = sideMatch,
@@ -874,6 +889,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
                                 position = copyVec3(mirroredPosition),
                                 surfaceNormal = copyVec3(starboardCandidate.surfaceNormal),
                                 footprintRadius = starboardCandidate.footprintRadius,
+                                padded = starboardCandidate.padded,
                                 forwardClearance = starboardCandidate.forwardClearance,
                                 socketId = starboardCandidate.socketId,
                             }
