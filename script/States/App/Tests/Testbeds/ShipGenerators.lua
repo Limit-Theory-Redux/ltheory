@@ -31,6 +31,7 @@ local HullStyles              = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds               = require("Shared.Definitions.ShipKindDefs")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
+local StationMotionSystem     = require("Modules.Constructs.Systems.StationMotionSystem")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
 local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataComponent")
 -- Required for its event subscriptions: it moves the orbit camera and reads its input.
@@ -272,6 +273,9 @@ function ShipGeneratorsTestbed:onRender(data)
                 Position(p.x + dir.x * r, p.y + dir.y * r * 0.3, p.z + dir.z * r))
         end
     end
+    -- The stations' moving parts (their habitat rings) are entities of their own, placed on their
+    -- station, at its scale, and turned by the station motion system as in the game.
+    StationMotionSystem:update()
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
     local lines = { "Ship generators (rows from the top):" }
