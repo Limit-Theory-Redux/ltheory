@@ -14,12 +14,12 @@
 [settings]
 detect_range   = 10000000   # ~0.67 AU base sensor signature range
 identify_range = 250000     # ~2.5M km auto-discovery range
-stream_range   = 180000     # spawn visual cloud/anomaly within this distance
+stream_range   = 260000     # spawn visual cloud/anomaly within this distance
 scan_interval  = 0.35
 
 [gas]
 per_system       = [2, 4]
-radius           = [1.8, 3.2]   # harvestable cloud radius (18-32 km)
+radius           = [4.5, 8.0]   # large volumetric harvestable cloud radius (45-80 km)
 capacity         = [60, 140]    # gas units before cloud depletes
 move_speed_bonus = 0.45         # up to +45% scoop speed when flying/orbiting inside
 
@@ -27,7 +27,8 @@ move_speed_bonus = 0.45         # up to +45% scoop speed when flying/orbiting in
 name          = "Hydrogen Nebula"
 item          = "Hydrogen"
 secondary     = "Helium"
-color         = [0.35, 0.72, 1.00]
+color         = [0.96, 0.34, 0.44]   # H-alpha crimson-rose
+accent        = [1.00, 0.74, 0.56]   # warm coral-gold ridges
 weight        = 0.40
 min_hostility = 0
 
@@ -35,7 +36,8 @@ min_hostility = 0
 name          = "Nitrogen Drift"
 item          = "Nitrogen"
 secondary     = "Oxygen"
-color         = [0.62, 0.80, 1.00]
+color         = [0.28, 0.50, 1.00]   # deep sapphire-indigo
+accent        = [0.68, 0.88, 1.00]   # electric sky filaments
 weight        = 0.24
 min_hostility = 0
 
@@ -43,7 +45,8 @@ min_hostility = 0
 name          = "Volatiles Cloud"
 item          = "Oxygen"
 secondary     = "Proton Condensate"
-color         = [0.95, 0.72, 0.40]
+color         = [1.00, 0.64, 0.18]   # warm amber-sulfur ochre
+accent        = [1.00, 0.92, 0.54]   # golden sunlit crest
 weight        = 0.18
 min_hostility = 1
 
@@ -51,7 +54,8 @@ min_hostility = 1
 name          = "Proton Condensate Pocket"
 item          = "Proton Condensate"
 secondary     = "Helium"
-color         = [0.40, 0.96, 0.75]
+color         = [0.16, 0.90, 0.54]   # emerald-viridian plasma
+accent        = [0.68, 1.00, 0.82]   # luminous mint filaments
 weight        = 0.26
 min_hostility = 3
 
@@ -59,7 +63,8 @@ min_hostility = 3
 name          = "Xenon Cloud"
 item          = "Xenon Gas"
 secondary     = "Proton Condensate"
-color         = [0.30, 0.85, 0.98]
+color         = [0.14, 0.86, 0.98]   # electric arc-cyan
+accent        = [0.76, 0.98, 1.00]   # glacial turquoise sheen
 weight        = 0.22
 min_hostility = 3
 
@@ -67,7 +72,8 @@ min_hostility = 3
 name          = "Fullerene Nebula"
 item          = "Fullerene Vapor"
 secondary     = "Xenon Gas"
-color         = [0.95, 0.45, 0.85]
+color         = [0.84, 0.28, 0.98]   # royal violet-magenta
+accent        = [1.00, 0.70, 0.96]   # amethyst ionized glow
 weight        = 0.24
 min_hostility = 4
 

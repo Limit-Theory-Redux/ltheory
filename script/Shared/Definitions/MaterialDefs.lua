@@ -166,6 +166,37 @@ MaterialType {
 }
 
 ---@class Materials
+---@field GasCloud MaterialType
+-- True 3D raymarched volumetric gas cloud (`gascloud.glsl`), drawn inside a
+-- front-culled unit sphere scaled to the cloud's live shrinking radius.
+MaterialType {
+    name     = "GasCloud",
+    shader   = { "wvp", "material/gascloud" },
+    state    = {
+        blend      = BlendMode.Alpha,
+        cull       = CullFace.Front,
+        depthTest  = false,
+        depthWrite = false,
+    },
+    defaults = {
+        primaryColor = Vec3f(0.35, 0.72, 1.00),
+        seed         = 1.0,
+        accentColor  = Vec3f(0.75, 0.92, 1.00),
+        density      = 1.0,
+    },
+    textures = {
+        sceneDepth = { sampler = Samplers.Point },
+    },
+    -- drawUser[0]: x = time, y = fill (0..1), z = fade (0..1), w = harvestPulse (0..1)
+    perDraw  = function(entity, user)
+        ---@cast entity Entity
+        local ResourceZones = require("Modules.Exploration.Managers.ResourceZones")
+        local t, fill, fade, pulse = ResourceZones.gasVisualParams(entity)
+        user[0].x, user[0].y, user[0].z, user[0].w = t, fill, fade, pulse
+    end,
+}
+
+---@class Materials
 ---@field MoonSurface MaterialType
 -- Per instance: highlandColor and mariaColor.
 MaterialType {

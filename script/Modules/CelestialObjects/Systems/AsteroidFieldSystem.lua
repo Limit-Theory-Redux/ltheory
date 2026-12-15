@@ -231,8 +231,16 @@ local function spawnFragments(origin, radius, visState, stage, minerPos)
 
             local fragEnt = Entity.Create("AsteroidFragment",
                 CoreComponents.Seed(chunkSeed),
-                PhysicsComponents.Transform()
+                PhysicsComponents.Transform(),
+                PhysicsComponents.RigidBody()
             )
+            local fragRb = RigidBody.CreateSphere()
+            fragRb:setKinematic(true)
+            fragRb:setCollidable(false)
+            fragRb:setPos(startPos)
+            fragRb:setRot(rot)
+            fragRb:setScale(fragScale)
+            assert(fragEnt:get(PhysicsComponents.RigidBody)):setRigidBody(fragRb)
             local tr = assert(fragEnt:get(PhysicsComponents.Transform))
             tr:setPos(startPos)
             tr:setRot(rot)
@@ -261,6 +269,7 @@ local function spawnFragments(origin, radius, visState, stage, minerPos)
 
             activeFragments[#activeFragments + 1] = {
                 entity = fragEnt,
+                rb = fragRb,
                 vis = fragVis,
                 pos = startPos,
                 vx = dx * speed,
@@ -301,11 +310,17 @@ local function updateFragments(dt)
             local fadeWindow = math.min(1.2, f.life * 0.4)
             local rem = f.life - f.age
             local scaleFactor = rem < fadeWindow and math.max(0.001, rem / fadeWindow) or 1.0
+            local liveScale = f.baseScale * scaleFactor
+            if f.rb then
+                f.rb:setPos(f.pos)
+                f.rb:setRot(f.rot)
+                f.rb:setScale(liveScale)
+            end
             local tr = f.entity:get(PhysicsComponents.Transform)
             if tr then
                 tr:setPos(f.pos)
                 tr:setRot(f.rot)
-                tr:setScale(f.baseScale * scaleFactor)
+                tr:setScale(liveScale)
             end
         end
     end

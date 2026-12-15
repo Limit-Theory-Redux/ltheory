@@ -107,6 +107,7 @@ function ExplorationData.zones()
                 item         = checkItem(file, where .. ".item", t.item),
                 secondary    = t.secondary and checkItem(file, where .. ".secondary", t.secondary) or nil,
                 color        = t.color or { 0.5, 0.8, 1.0 },
+                accent       = t.accent,
                 weight       = t.weight or 1.0,
                 minHostility = t.min_hostility or 0,
                 maxHostility = t.max_hostility or 99,

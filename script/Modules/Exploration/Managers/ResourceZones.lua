@@ -43,8 +43,12 @@ local ResourceZones = {
 }
 
 local quadMesh, quadShader, QuadDrawBlock
+local beamMesh, beamShader, BeamDrawBlock
+local gasSphereMesh
+local gasZonesByEntity = setmetatable({}, { __mode = "k" })
+
 --- Seconds a zone takes to fade away once it's harvested dry.
-local FADE_TIME = 2.5
+local FADE_TIME = 2.8
 
 --- Harvested dry: nothing left a cycle can take. Gone from the HUD, the
 --- overview and the map; its cloud or jets fade out (`zone.fade`, 1 to 0).
@@ -53,7 +57,44 @@ local FADE_TIME = 2.5
 local function spent(zone)
     return zone.remaining < 1
 end
-local beamMesh, beamShader, BeamDrawBlock
+
+--- Compute quarter-interval depletion stage (0..4) and target radius multiplier
+--- for a gas cloud as it is harvested.
+---@param remaining number
+---@param capacity number
+---@return integer stage, number scaleMult
+local function gasStageAndScale(remaining, capacity)
+    if (remaining or 0) < 1 then
+        return 4, 0.22
+    end
+    local frac = math.max(0, math.min(1, remaining / math.max(1, capacity or 1)))
+    local stage
+    if frac <= 0.25 then
+        stage = 3
+    elseif frac <= 0.50 then
+        stage = 2
+    elseif frac <= 0.75 then
+        stage = 1
+    else
+        stage = 0
+    end
+    -- Volume-inspired smooth contraction from 1.00x down to ~0.46x right before depletion
+    local scaleMult = 0.45 + 0.55 * (frac ^ 0.48)
+    return stage, scaleMult
+end
+
+--- Per-draw volumetric parameters read by `Materials.GasCloud.perDraw`.
+---@param entity Entity
+---@return number time, number fill, number fade, number harvestPulse
+function ResourceZones.gasVisualParams(entity)
+    local zone = entity and gasZonesByEntity[entity]
+    if not zone then
+        return ResourceZones.clock, 1.0, 1.0, 0.0
+    end
+    local fill = math.max(0.18, zone.remaining / math.max(1, zone.capacity))
+    local fade = spent(zone) and math.max(0, zone.fade or 0) or 1.0
+    return ResourceZones.clock, fill, fade, zone.harvestPulse or 0.0
+end
 
 local function cfg()
     return ExplorationData.zones()
@@ -112,17 +153,13 @@ local function drawJet(pass, eye, ox, oy, oz, dx, dy, dz, length, width, r, g, b
     pass:drawMesh(beamMesh)
 end
 
---- Build the additive render callback for a streamed zone.
-local function makeZoneRenderer(zone)
-    -- The seed as a plain number for float maths: it may be uint64 cdata
-    -- (game seeds come from rng:get64), which math.sin and float arithmetic reject
+--- Build the additive render callback for a streamed Pulsar / Radiation Anomaly.
+local function makeRadiationRenderer(zone)
     local phase = tonumber(zone.seed % 65536)
     return function(_entity, blendMode)
         if blendMode ~= BlendMode.Additive then return end
-        -- Harvested dry: it fades out (and a gas cloud spreads as it thins)
         local fade = spent(zone) and (zone.fade or 0) or 1
         if fade <= 0 then return end
-        local spread = 1 + (1 - fade) * 0.6
         ensureShaders()
         local eye = CameraManager:getEye()
         local pass = Renderer:currentPass()
@@ -130,42 +167,26 @@ local function makeZoneRenderer(zone)
         local c = zone.color
         local fill = math.max(0.25, zone.remaining / math.max(1, zone.capacity))
 
-        if zone.kind == "gas" then
-            pass:setPipeline(Pipelines.get(quadShader, Pipelines.Additive))
-            for _, w in ipairs(zone.wisps) do
-                local ang = w.angle + t * w.speed
-                local wx = zone.position.x + math.cos(ang) * w.r
-                local wy = zone.position.y + w.y + math.sin(t * 0.25 + w.phase) * 0.12
-                local wz = zone.position.z + math.sin(ang) * w.r
-                local pulse = 0.85 + 0.15 * math.sin(t * 0.6 + w.phase)
-                drawBillboard(pass, eye, wx, wy, wz,
-                    c[1], c[2], c[3], w.alpha * fill * pulse * fade, w.size * spread)
-            end
-        else
-            -- Pulsar / Radiation Anomaly: bright pulsing core + twin precessing relativistic jets
-            local pulse = 0.72 + 0.28 * math.sin(t * 4.8 + phase)
-            pass:setPipeline(Pipelines.get(quadShader, Pipelines.Additive))
-            -- Outer halo
-            drawBillboard(pass, eye, zone.position.x, zone.position.y, zone.position.z,
-                c[1], c[2], c[3], 0.35 * fill * pulse * fade, zone.radius * 0.75)
-            -- Hot inner core
-            drawBillboard(pass, eye, zone.position.x, zone.position.y, zone.position.z,
-                0.92, 0.88, 1.00, 0.90 * pulse * fade * fade, zone.coreRadius * 0.65 * fade)
+        -- Pulsar / Radiation Anomaly: bright pulsing core + twin precessing relativistic jets
+        local pulse = 0.72 + 0.28 * math.sin(t * 4.8 + phase)
+        pass:setPipeline(Pipelines.get(quadShader, Pipelines.Additive))
+        drawBillboard(pass, eye, zone.position.x, zone.position.y, zone.position.z,
+            c[1], c[2], c[3], 0.35 * fill * pulse * fade, zone.radius * 0.75)
+        drawBillboard(pass, eye, zone.position.x, zone.position.y, zone.position.z,
+            0.92, 0.88, 1.00, 0.90 * pulse * fade * fade, zone.coreRadius * 0.65 * fade)
 
-            -- Twin precessing relativistic jets
-            local precess = t * 0.85 + phase
-            local tilt = 0.48
-            local jx = math.sin(tilt) * math.cos(precess)
-            local jy = math.cos(tilt)
-            local jz = math.sin(tilt) * math.sin(precess)
-            local jetLen = zone.radius * 1.45 * (0.4 + 0.6 * fade)
-            local jetWidth = zone.coreRadius * 0.32 * pulse * fade
-            pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
-            drawJet(pass, eye, zone.position.x, zone.position.y, zone.position.z,
-                jx, jy, jz, jetLen, jetWidth, c[1], c[2], c[3], 0.75 * fill * pulse * fade, phase)
-            drawJet(pass, eye, zone.position.x, zone.position.y, zone.position.z,
-                -jx, -jy, -jz, jetLen, jetWidth, c[1], c[2], c[3], 0.75 * fill * pulse * fade, phase + 13)
-        end
+        local precess = t * 0.85 + phase
+        local tilt = 0.48
+        local jx = math.sin(tilt) * math.cos(precess)
+        local jy = math.cos(tilt)
+        local jz = math.sin(tilt) * math.sin(precess)
+        local jetLen = zone.radius * 1.45 * (0.4 + 0.6 * fade)
+        local jetWidth = zone.coreRadius * 0.32 * pulse * fade
+        pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
+        drawJet(pass, eye, zone.position.x, zone.position.y, zone.position.z,
+            jx, jy, jz, jetLen, jetWidth, c[1], c[2], c[3], 0.75 * fill * pulse * fade, phase)
+        drawJet(pass, eye, zone.position.x, zone.position.y, zone.position.z,
+            -jx, -jy, -jz, jetLen, jetWidth, c[1], c[2], c[3], 0.75 * fill * pulse * fade, phase + 13)
     end
 end
 
@@ -288,18 +309,65 @@ function ResourceZones:spawnVisuals(zone)
     if spent(zone) and not zone.fade then return end
     local c = zone.color
     local lightColor = Color(c[1], c[2], c[3], 1.0)
-    local lightRadius = zone.radius * 1.4
-    local lightIntensity = zone.kind == "gas" and 2.2 or 4.5
-    local entity = PhysicalEntity(
-        zone.kind == "gas" and "GasCloudVisual" or "PulsarVisual",
-        zone.seed + 5000,
-        RenderingComponents.PointLight(lightColor, lightRadius, lightIntensity),
-        RenderingComponents.Render(makeZoneRenderer(zone))
-    )
-    local tr = entity:get(PhysicsComponents.Transform)
-    if tr then
-        tr:setPos(Position(zone.position.x, zone.position.y, zone.position.z))
+    local curRad = zone.currentRadius or zone.radius
+    local lightRadius = curRad * 1.45
+    local lightIntensity = zone.kind == "gas" and 2.6 or 4.5
+
+    local entity
+    if zone.kind == "gas" then
+        if not gasSphereMesh then
+            local Primitive = require("Shared.Gen.Primitive")
+            gasSphereMesh = Primitive.IcoSphere(3, 1.0)
+        end
+        local Materials = require("Shared.Registries.Materials")
+        local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
+        local mat = Materials.GasCloud:instance()
+        local p = mat:params()
+        local ac = zone.accent or {
+            math.min(1.0, c[1] * 0.6 + 0.45),
+            math.min(1.0, c[2] * 0.6 + 0.45),
+            math.min(1.0, c[3] * 0.6 + 0.45),
+        }
+        p.primaryColor = Vec3f(c[1], c[2], c[3])
+        p.accentColor  = Vec3f(ac[1], ac[2], ac[3])
+        p.seed         = tonumber(zone.seed % 65536) + 1.0
+        p.density      = 1.10
+        PlanetMaterials.bindSceneDepth(mat)
+
+        entity = PhysicalEntity(
+            "GasCloudVisual",
+            zone.seed + 5000,
+            PhysicsComponents.RigidBody(),
+            RenderingComponents.PointLight(lightColor, lightRadius, lightIntensity),
+            RenderingComponents.Render({ { mesh = gasSphereMesh, material = mat } })
+        )
+        local vpos = Position(zone.position.x, zone.position.y, zone.position.z)
+        local vrb = RigidBody.CreateSphere()
+        vrb:setKinematic(true)
+        vrb:setCollidable(false)
+        vrb:setPos(vpos)
+        vrb:setScale(curRad)
+        entity:get(PhysicsComponents.RigidBody):setRigidBody(vrb)
+        local tr = entity:get(PhysicsComponents.Transform)
+        if tr then
+            tr:setPos(vpos)
+            tr:setScale(curRad)
+        end
+        zone.visualBody = vrb
+        gasZonesByEntity[entity] = zone
+    else
+        entity = PhysicalEntity(
+            "PulsarVisual",
+            zone.seed + 5000,
+            RenderingComponents.PointLight(lightColor, lightRadius, lightIntensity),
+            RenderingComponents.Render(makeRadiationRenderer(zone))
+        )
+        local tr = entity:get(PhysicsComponents.Transform)
+        if tr then
+            tr:setPos(Position(zone.position.x, zone.position.y, zone.position.z))
+        end
     end
+
     zone.visualEntity = entity
     zone.lightIntensity = lightIntensity
 end
@@ -311,6 +379,10 @@ end
 function ResourceZones:beginFade(zone, game)
     if zone.fade then return end
     zone.fade = 1
+    if zone.kind == "gas" then
+        zone.targetRadius = (zone.baseRadius or zone.radius) * 0.22
+        zone.harvestPulse = 1.0
+    end
     removeLabel(game, zone.anchorEntity)
     if game then
         game:notify(string.format("%s is spent: the %s disperses.", zone.name,
@@ -318,14 +390,46 @@ function ResourceZones:beginFade(zone, game)
     end
 end
 
---- Each frame: the spent zones fade, their lights with them; faded out,
---- their visuals go.
+--- Each frame: smoothly contract gas clouds toward their harvested target
+--- radius, decay siphon filament pulses, and fade out spent zones.
 ---@param dt number
 function ResourceZones:updateFades(dt)
+    local step = dt > 0 and (1.0 - math.exp(-3.2 * dt)) or 1.0
     for _, z in ipairs(self.zones) do
+        local visual = z.visualEntity and z.visualEntity:isValid() and z.visualEntity
+        if z.kind == "gas" then
+            if (z.harvestPulse or 0) > 0 then
+                z.harvestPulse = math.max(0.0, z.harvestPulse - 1.35 * dt)
+            end
+            local target = z.targetRadius or z.radius
+            local cur = z.currentRadius or z.radius
+            if math.abs(cur - target) > 0.002 then
+                cur = cur + (target - cur) * step
+                if math.abs(cur - target) < 0.004 then cur = target end
+                z.currentRadius = cur
+                z.radius = cur
+                if z.visualBody then z.visualBody:setScale(cur) end
+                if visual then
+                    local tr = visual:get(PhysicsComponents.Transform)
+                    if tr then tr:setScale(cur) end
+                end
+                if z.anchorBody then z.anchorBody:setScale(cur * 0.25) end
+                if z.anchorEntity and z.anchorEntity:isValid() then
+                    local atr = z.anchorEntity:get(PhysicsComponents.Transform)
+                    if atr then atr:setScale(cur * 0.25) end
+                end
+            end
+            if visual and not z.fade then
+                local light = visual:get(RenderingComponents.PointLight)
+                if light then
+                    local fill = math.max(0.25, z.remaining / math.max(1, z.capacity))
+                    local pulseBoost = 1.0 + 0.35 * (z.harvestPulse or 0)
+                    light:setIntensity((z.lightIntensity or 2.6) * fill * pulseBoost)
+                end
+            end
+        end
         if z.fade then
             z.fade = z.fade - dt / FADE_TIME
-            local visual = z.visualEntity and z.visualEntity:isValid() and z.visualEntity
             if z.fade <= 0 then
                 z.fade = nil
                 self:despawnVisuals(z)
@@ -339,9 +443,11 @@ end
 
 function ResourceZones:despawnVisuals(zone)
     if zone.visualEntity and zone.visualEntity:isValid() then
+        gasZonesByEntity[zone.visualEntity] = nil
         Registry:destroyEntity(zone.visualEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
     end
     zone.visualEntity = nil
+    zone.visualBody = nil
 end
 
 function ResourceZones:discoverZone(zone, game, silent)
@@ -375,21 +481,13 @@ function ResourceZones:enterSystem(game)
         local pos = pickZonePosition(game, rng, self.zones, kind == "radiation")
         local key = zoneKey(self.currentSystemId, id)
         local saved = self.persisted[key]
+        local remaining = saved and saved.remaining ~= nil and saved.remaining or capacity
 
-        local wisps = {}
+        local stage, scaleMult = 0, 1.0
         if kind == "gas" then
-            for w = 1, 16 do
-                wisps[w] = {
-                    angle = rng:getUniform() * math.pi * 2,
-                    r = rng:getUniform() * radius * 0.72,
-                    y = (rng:getUniform() * 2 - 1) * radius * 0.35,
-                    speed = (rng:getUniform() * 2 - 1) * 0.08,
-                    phase = rng:getUniform() * math.pi * 2,
-                    size = radius * (0.45 + rng:getUniform() * 0.55),
-                    alpha = 0.16 + rng:getUniform() * 0.14,
-                }
-            end
+            stage, scaleMult = gasStageAndScale(remaining, capacity)
         end
+        local liveRadius = kind == "gas" and (radius * scaleMult) or radius
 
         local zone = {
             id = id,
@@ -401,14 +499,19 @@ function ResourceZones:enterSystem(game)
             primaryItem = typeDef.item,
             secondaryItem = typeDef.secondary,
             color = typeDef.color,
+            accent = typeDef.accent,
             position = pos,
-            radius = radius,
+            baseRadius = radius,
+            radius = liveRadius,
+            currentRadius = liveRadius,
+            targetRadius = liveRadius,
+            gasStage = stage,
+            harvestPulse = 0.0,
             coreRadius = coreRadius,
             capacity = capacity,
-            remaining = saved and saved.remaining ~= nil and saved.remaining or capacity,
+            remaining = remaining,
             discovered = saved and saved.discovered == true or false,
             loudness = kind == "radiation" and 0.85 or 0.45,
-            wisps = wisps,
             anchorEntity = nil,
             anchorBody = nil,
             visualEntity = nil,
@@ -433,9 +536,11 @@ function ResourceZones:activeGasZone(shipPos)
     if not shipPos then return nil, 0 end
     for _, z in ipairs(self.zones) do
         if z.kind == "gas" and z.remaining > 0 then
+            local liveRad = z.currentRadius or z.radius
             local d = distance3(shipPos, z.position)
-            if d <= z.radius then
-                local depth = math.max(0, math.min(1, 1 - d / z.radius))
+            -- Small 8% wispy fringe buffer so shrinking clouds tighten smoothly
+            if d <= liveRad * 1.08 then
+                local depth = math.max(0, math.min(1, 1 - d / math.max(0.1, liveRad)))
                 return z, depth
             end
         end
@@ -484,6 +589,20 @@ function ResourceZones:scoopCycle(game, zone, units)
     local sysId = game and game.currentSystemId or 1
     survey:recordResource(sysId, def.id, "gas", take, game)
     zone.remaining = math.max(0, zone.remaining - take)
+
+    -- Shrink cloud radius smoothly & pulse luminous filaments on every harvest
+    -- cycle (with a stronger surge whenever crossing a 25% depletion interval)
+    local prevStage = zone.gasStage or 0
+    local newStage, scaleMult = gasStageAndScale(zone.remaining, zone.capacity)
+    zone.gasStage = newStage
+    zone.targetRadius = (zone.baseRadius or zone.radius) * scaleMult
+    if newStage > prevStage and newStage < 4 then
+        zone.harvestPulse = 1.0
+        local pctLeft = (4 - newStage) * 25
+        game:notify(string.format("%s contracting — ~%d%% gas pocket remaining", zone.name, pctLeft), zone.color)
+    else
+        zone.harvestPulse = math.max(zone.harvestPulse or 0, 0.42)
+    end
     if spent(zone) then self:beginFade(zone, game) end
 
     -- Occasional secondary gas trace

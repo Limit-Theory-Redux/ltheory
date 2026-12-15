@@ -97,4 +97,18 @@ function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, layers, s
     matRing:commit()
 end
 
+--- Bind the live opaque scene depth buffer (`zBufferL`) to any volumetric
+--- material declaring `sceneDepth` (e.g. PlanetRing, GasCloud) and keep it
+--- updated across window resizes.
+---@param mat MaterialInstance
+function PlanetMaterials.bindSceneDepth(mat)
+    if not mat then return end
+    local depthTex = getSceneDepth()
+    if depthTex then
+        mat:setTexture("sceneDepth", depthTex, Samplers.Point, false)
+    end
+    ringMaterials[mat] = true
+    mat:commit()
+end
+
 return PlanetMaterials
