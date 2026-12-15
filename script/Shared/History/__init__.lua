@@ -20,6 +20,7 @@ local History = {
         Conflict = require("Shared.History.Civ.ConflictProcess"),
         Control = require("Shared.History.Civ.ControlProcess"),
         Events = require("Shared.History.Civ.EventsProcess"),
+        Allegiance = require("Shared.History.Civ.AllegianceProcess"),
         People = require("Shared.History.Civ.PeopleProcess"),
         Stats = require("Shared.History.Civ.StatsProcess"),
     },
@@ -27,7 +28,7 @@ local History = {
 
 ---A model with the standard processes, in order: the market (goods made, used and traded), the
 ---economy, spending, diplomacy, then the systems' part of it (fleets to garrisons and fronts, battles,
----who controls each system), then events, rulers and the census.
+---who controls each system), then events, allegiance, rulers and the census.
 ---@param options table|nil As `CivModel`'s
 ---@return CivModel
 function History.standard(options)
@@ -40,6 +41,7 @@ function History.standard(options)
     model:register(History.Processes.Conflict())
     model:register(History.Processes.Control())
     model:register(History.Processes.Events())
+    model:register(History.Processes.Allegiance())
     model:register(History.Processes.People())
     model:register(History.Processes.Stats())
     return model

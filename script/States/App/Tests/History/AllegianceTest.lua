@@ -4,7 +4,11 @@
 -- - a branch that breaks away in a governor's system swears to it when they share an origin, and never
 --   to a governor of another origin;
 -- - a faction's realm holds its sub-factions' systems;
--- - a fallen liege's sub-factions stand alone.
+-- - a fallen liege's sub-factions stand alone;
+-- - a sub-faction that outgrows its liege grows less loyal and breaks away, to the edge of war
+--   (`AllegianceProcess`);
+-- - a sub-faction of middling loyalty goes over to a neighbouring governor of its origin;
+-- - a weak independent faction joins a far stronger neighbouring governor of its origin.
 -- Logs each failed check and ends with a failure exit code. Design: doc/script/history.md
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr History/AllegianceTest
@@ -132,10 +136,88 @@ function AllegianceTest:branches()
         alone)
 end
 
+---A governor in system 1 (with systems 2 and 3) and a sub-faction it chartered in system 3; the sub-faction
+---also holds `subStations` stations in system 6.
+local function vassal(seed, subStations)
+    local model = galaxy(seed, 9, {})
+    local s = model.systems
+    local governor = founder(model, s[1], 6)
+    model:settle(s[2], governor, 4)
+    model:settle(s[3], governor, 8)
+    local sub = model:found(governor, "founder")
+    model:setCradle(sub, s[3])
+    model:hold(s[3], sub.id).stations = 2
+    model:settle(s[6], sub, subStations)
+    model:pledge(sub, governor, 0.9)
+    return model, governor, sub
+end
+
+function AllegianceTest:dynamics()
+    -- Outgrowing its liege: loyalty falls, and it breaks away at war's edge.
+    local model, governor, sub = vassal(41, 60)
+    local allegiance = model:process("allegiance")
+    allegiance.breakChance = 1e6
+    local loyalties = {}
+    for year = 1, 40 do
+        model.year = year
+        allegiance:step(model, 1)
+        loyalties[#loyalties + 1] = sub.loyalty or -1
+        if not sub.liege then break end
+    end
+    self:check(loyalties[2] < 0.9 and loyalties[2] < loyalties[1] + 1e-9,
+        "outgrowing its liege, it grows less loyal (%.2f, %.2f)", loyalties[1], loyalties[2])
+    if self:check(sub.liege == nil, "a sub-faction far stronger than its liege breaks away") then
+        local e = model.events[#model.events]
+        self:check(e.kind == model.Kind.Allegiance and e.outcome == "independent" and e.actors[2] == governor.id,
+            "its break is in the chronicle")
+        self:check(model:relation(sub.id, governor.id).tension >= model.rates.warAt, "a strong break is at war's edge")
+    end
+
+    -- A small sub-faction, loyal, stays.
+    model, governor, sub = vassal(42, 1)
+    allegiance = model:process("allegiance")
+    allegiance.breakChance, allegiance.switchChance = 1e6, 1e6
+    for year = 1, 40 do
+        model.year = year
+        allegiance:step(model, 1)
+    end
+    self:check(sub.liege == governor.id and sub.loyalty > allegiance.switchAt,
+        "a small, well-treated sub-faction stays loyal (%.2f)", sub.loyalty or -1)
+
+    -- Middling loyalty: it goes over to a neighbouring governor of its origin (all have none here).
+    model, governor, sub = vassal(43, 1)
+    allegiance = model:process("allegiance")
+    local other = founder(model, model.systems[7], 20)
+    allegiance.breakAt, allegiance.switchChance = 0, 1e6
+    sub.loyalty = 0.35
+    allegiance.baseLoyalty = 0.3
+    model.year = 1
+    allegiance:step(model, 1)
+    self:check(sub.liege == other.id, "a sub-faction of middling loyalty goes over to a neighbouring governor (%s)",
+        tostring(sub.liege))
+    local e = model.events[#model.events]
+    self:check(e.kind == model.Kind.Allegiance and e.outcome == "switched" and e.actors[3] == other.id,
+        "its switch is in the chronicle")
+
+    -- A weak independent next to a far stronger governor of its origin joins it.
+    model = galaxy(44, 9, {})
+    allegiance = model:process("allegiance")
+    local strong = founder(model, model.systems[1], 30)
+    for id = 2, 3 do model:settle(model.systems[id], strong, 10) end
+    local weak = founder(model, model.systems[4], 2)
+    allegiance.absorbChance = 1e6
+    model.year = 1
+    allegiance:step(model, 1)
+    self:check(weak.liege == strong.id, "a weak independent joins a far stronger governor of its origin (%s)",
+        tostring(weak.liege))
+    self:check(strong.liege == nil, "never the other way round")
+end
+
 function AllegianceTest:onInit()
     self.passed, self.failed = 0, 0
     self:charter()
     self:branches()
+    self:dynamics()
     Log.Info("AllegianceTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end

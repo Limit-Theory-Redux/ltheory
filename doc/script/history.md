@@ -206,6 +206,32 @@ While a sub-faction is sworn, the borders it shares with its liege build tension
 is disloyal: `DiplomacyProcess` scales their tension by one minus its loyalty. A war between them
 ends the allegiance, and so does the liege's fall.
 
+Loyalty moves (`AllegianceProcess`, each year a tenth of the way toward a target). The target starts at
+0.75 and goes:
+
+- up or down by up to 0.1 with the standing toward the liege (the tension between them);
+- up or down by up to 0.1 by the sub-faction's own temper, drawn when it swears;
+- down by up to 0.25 as the bond fades, over the 400 years after it swore;
+- down by up to 0.8 as the sub-faction outgrows its liege: nothing at 0.6 of its strength, all of it
+  from twice its strength on;
+- down by 0.15 while its treasury can't pay its upkeep;
+- down by 0.1 for a different origin;
+- down by 0.05 for each of the liege's wars, up to three.
+
+What comes of it, in the chronicle as `allegiance` events:
+
+- **independent:** under loyalty 0.35 a sub-faction may break away, the more likely the less loyal it
+  is. If it has at least half its liege's strength, the tension between them is set to war's edge;
+  otherwise the split is cold, at half of that.
+- **switched:** under 0.45 it may go over to a neighbouring governor at peace with it, one of its
+  origin or one stronger than its liege. It starts at loyalty 0.6 there, and the old liege resents it.
+- **absorbed:** a weak independent faction of one system (under a fifth of the governor's strength)
+  now and then (0.4 % a year) joins a neighbouring governor of its origin that it gets on with.
+- **rise:** a sub-faction that comes to hold the most stations in a system its liege governs takes it
+  in peace (`ControlProcess`'s dominance, told as a rise).
+
+No faction swears to one of its own sub-factions, so lieges never form a ring.
+
 Governed space is computed, not stored. A system's governor is its owner (`ControlProcess`). A
 faction's realm (`CivModel:realm`) is the systems it governs plus those its sub-factions govern, and
 theirs in turn. The space round a planet belongs to the live game, since the history has no planets.

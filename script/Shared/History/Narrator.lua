@@ -72,7 +72,20 @@ local TEMPLATES = {
         return string.format("%s seizes the stations of %s at %s for %s", figureName(m, e.figures[1]),
             factionName(m, e.actors[2]), systemName(m, e.place), factionName(m, e.actors[1]))
     end,
+    allegiance = function(m, e)
+        if e.outcome == "switched" then
+            return string.format("%s forsakes %s and swears to %s", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+        elseif e.outcome == "absorbed" then
+            return string.format("%s swears to %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
+        end
+        return string.format("%s declares itself free of %s", factionName(m, e.actors[1]), factionName(m, e.actors[2]))
+    end,
     dominance = function(m, e)
+        if e.outcome == "rise" then
+            return string.format("%s rises over its liege %s at %s", factionName(m, e.actors[1]),
+                factionName(m, e.actors[2]), systemName(m, e.place))
+        end
         return string.format("%s comes to rule %s in place of %s", factionName(m, e.actors[1]), systemName(m, e.place),
             factionName(m, e.actors[2]))
     end,
@@ -172,6 +185,24 @@ local TOLD = {
             end
             return string.format("traitors under %s take %s from us", figureName(m, e.figures[1]),
                 systemName(m, e.place))
+        end,
+    },
+    allegiance = {
+        us = function(m, e)
+            if e.outcome == "switched" then
+                return string.format("we forsake %s for %s", factionName(m, e.actors[2]), factionName(m, e.actors[3]))
+            elseif e.outcome == "absorbed" then
+                return string.format("we swear to %s", factionName(m, e.actors[2]))
+            end
+            return string.format("%s frees us from %s", figureName(m, e.figures[1]), factionName(m, e.actors[2]))
+        end,
+        them = function(m, e)
+            if e.outcome == "switched" then
+                return string.format("%s forsakes us for %s", factionName(m, e.actors[1]), factionName(m, e.actors[3]))
+            elseif e.outcome == "absorbed" then
+                return string.format("%s swears to us", factionName(m, e.actors[1]))
+            end
+            return string.format("%s breaks from us", factionName(m, e.actors[1]))
         end,
     },
     charter = {

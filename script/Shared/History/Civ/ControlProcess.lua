@@ -53,8 +53,9 @@ function CivControlProcess:change(model, s, from, to)
         event = model:record(model.Kind.Conquest, { actors = { to, from }, figures = { admiral.id }, place = s.id,
             outcome = wasCapital and "capital" or "system", magnitude = 1 + s.stations / 5, cause = r.warEvent })
     else
+        -- A sub-faction that outgrew its liege there rises over it.
         event = model:record(model.Kind.Dominance, { actors = { to, from }, place = s.id, magnitude = 1 + s.stations / 10,
-            cause = model:relation(from, to).lastEvent })
+            outcome = winner.liege == from and "rise" or nil, cause = model:relation(from, to).lastEvent })
     end
     if wasCapital then self:capitalLost(model, loser, event, model:atWar(from, to)) end
 end
