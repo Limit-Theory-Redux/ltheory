@@ -17,6 +17,10 @@ local CAPTURE = os.getenv('LTHEORY_CAPTURE') ~= nil
 local RESET_GAP = 0.5
 -- LTHEORY_EXPOSURE_LOG=<seconds>: log the meter's state that often (a readback, a few frames late)
 local LOG_EVERY = tonumber(os.getenv('LTHEORY_EXPOSURE_LOG') or '')
+-- LTHEORY_EXPOSURE_AB=<frames>: its cost, measured: on and off by turns that many frames each, the GPU's
+-- frame time of each logged (the first frames of a turn left out: the stats come a few frames late)
+local AB_FRAMES = tonumber(os.getenv('LTHEORY_EXPOSURE_AB') or '')
+local AB_SKIP = 10
 
 ---Auto exposure: the scene's luminance metered on the GPU into a log2 histogram, the exposure adapted
 ---toward what it asks for over time, as an eye adapts (Config.render.postFx.autoExposure,
@@ -38,6 +42,7 @@ end)
 ---Whether the exposure adapts: the config's switch, LTHEORY_AUTO_EXPOSURE, and off in captures.
 ---@return boolean
 function ExposureManager:isEnabled()
+    if self.abOff then return false end
     if ENV == '0' then return false end
     if ENV == '1' then return true end
     if CAPTURE then return false end
@@ -121,6 +126,7 @@ end
 ---@param dt number seconds since the last frame
 ---@return TexView
 function ExposureManager:update(scene, depth, w, h, dt)
+    if AB_FRAMES then self:abTick() end
     if not self:isEnabled() then
         self.resetPending = true
         return self:neutralView()
@@ -183,6 +189,24 @@ function ExposureManager:update(scene, depth, w, h, dt)
 
     if LOG_EVERY then self:logState(t.states[nextIndex], dt) end
     return t.states[nextIndex]:view()
+end
+
+---LTHEORY_EXPOSURE_AB: turns the exposure on and off by turns and logs the GPU's frame time of each.
+function ExposureManager:abTick()
+    local ab = self.ab or { frame = 0, on = 0, onN = 0, off = 0, offN = 0 }
+    self.ab = ab
+    ab.frame = ab.frame + 1
+    local turn = math.floor((ab.frame - 1) / AB_FRAMES)
+    local inTurn = (ab.frame - 1) % AB_FRAMES
+    if inTurn >= AB_SKIP and Renderer:statsGpuAvailable() then
+        local us = tonumber(Renderer:statsGpuTotalUs())
+        if self.abOff then ab.off, ab.offN = ab.off + us, ab.offN + 1 else ab.on, ab.onN = ab.on + us, ab.onN + 1 end
+    end
+    if inTurn == 0 and turn > 0 and turn % 2 == 0 and ab.onN > 0 and ab.offN > 0 then
+        Log.Info("[Exposure] A/B after %d turns: gpu on %.3f ms, off %.3f ms, cost %.3f ms", turn,
+            ab.on / ab.onN / 1000, ab.off / ab.offN / 1000, (ab.on / ab.onN - ab.off / ab.offN) / 1000)
+    end
+    self.abOff = turn % 2 == 1
 end
 
 ---Fills the Params of ui/composite: the night look's settings.
