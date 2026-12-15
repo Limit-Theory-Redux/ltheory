@@ -109,6 +109,8 @@ function RenderCoreSystem:registerVars()
         ambientOcclusion = Config.render.spaceLight.ambientOcclusion.enable and os.getenv('LTHEORY_NO_AO') == nil,
         godRays         = Config.render.spaceLight.godRays.enable and os.getenv('LTHEORY_NO_GODRAYS') == nil,
         nebulaClouds    = Config.render.spaceLight.nebulaClouds.enable and os.getenv('LTHEORY_NO_CLOUDS') == nil,
+        -- The clouds' and storms' light on the surfaces round them (light/global `cloudLight`)
+        cloudLight      = os.getenv('LTHEORY_NO_CLOUD_LIGHT') == nil,
         starShadows     = Config.render.spaceLight.shadows.enable and os.getenv('LTHEORY_NO_SHADOWS') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
@@ -1355,13 +1357,32 @@ function RenderCoreSystem:deferredLighting()
     local albedo = buffer0:mipView(0)
     if LIGHT_VIEW == 'light' then albedo = self.whiteTex:view() end
 
+    -- The space fog's froxel grid, before the lighting pass opens: the global light takes the light
+    -- of the clouds and storms round each surface from its media (light/global `cloudLight`), and
+    -- every pass after the lighting reads the fog itself (include/fog)
+    local fogOn = self.settings.volumetricFog and self:fogNoise()
+    local sky = fogOn and self:fogGrid(eye) or nil
+    local cur = fogOn and self.fogAtlas.frame % 2 + 1
+    local media = fogOn and self.fogAtlas.media[cur]:mipView(0) or nil
+    local mediaHaze = fogOn and self.fogAtlas.haze[cur]:mipView(0) or nil
+    if not media then
+        if not self.noMediaTex then
+            -- No media anywhere: no clouds' light (a grid of 0 cells tells the shader as much)
+            self.noMediaTex = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+            self.noMediaTex:clear(0, 0, 0, 0)
+        end
+        media = self.noMediaTex:view()
+        mediaHaze = media
+    end
+
     -- 1. Global lighting (environment from irMap/envMap), per material (SpaceLightConfig `ambient`)
     local pass = Renderer:beginPass(self:colorPassDesc('Lighting', buffer2, 0, true))
     local globalShader = Cache.Shader('fullscreen_ray', 'light/global')
     pass:setPipeline(Pipelines.get(globalShader, FullscreenState))
     pass:setInputs(albedo, Samplers.LinearClamp,                                  -- texAlbedo
         normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp,             -- texNormalMat, texDepth
-        aoView, Samplers.LinearClamp)                                             -- texAO
+        aoView, Samplers.LinearClamp,                                             -- texAO
+        media, Samplers.LinearClamp, mediaHaze, Samplers.LinearClamp)             -- texMedia, texHaze
     local ambient = Config.render.spaceLight.ambient
     local gp = pass:alloc(globalShader:blockType('Params'))
     packMaterialLanes(gp.ambientDiffuse, ambient.diffuse)
@@ -1375,6 +1396,14 @@ function RenderCoreSystem:deferredLighting()
     r.x, r.y, r.z, r.w = r.x * sr, r.y * sr, r.z * sr, r.w * sr
     packMaterialLanes(gp.ambientF0, ambient.f0)
     packMaterialLanes(gp.ambientHaze, ambient.haze)
+    packMaterialLanes(gp.ambientCloud, ambient.cloud)
+    local cloudGrid = gp.cloudGrid
+    if fogOn and self.settings.cloudLight then
+        cloudGrid.x, cloudGrid.y = self.fogAtlas.x, self.fogAtlas.y
+        cloudGrid.z, cloudGrid.w = ambient.cloudReach, ambient.cloudSpread
+    else
+        cloudGrid.x, cloudGrid.y, cloudGrid.z, cloudGrid.w = 0, 0, 0, 0
+    end
     -- The star that lights the haze (the first directional light)
     local star = self.directionalLights and self.directionalLights[1]
     if star then
@@ -1428,11 +1457,11 @@ function RenderCoreSystem:deferredLighting()
     end
     pass:finish()
 
-    -- 4. The space fog's froxel grid: every pass from here on reads it (include/fog)
-    -- and the nebulae's and storms' detail with the backdrop's terms for the composite
+    -- 4. The nebulae's and storms' detail with the backdrop's terms for the composite (the grid is
+    -- filled before the lighting pass)
     local detail
-    if self.settings.volumetricFog and self:fogNoise() then
-        detail = self:fogDetail(depth, self:fogGrid(eye), eye)
+    if fogOn then
+        detail = self:fogDetail(depth, sky, eye)
     else
         detail = self.buffers[Enums.BufferName.dsBuffer0]
         self:clearTarget('Fog.detail', detail, 0, 0, 0, 1) -- no detail, everything seen through

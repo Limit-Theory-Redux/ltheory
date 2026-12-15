@@ -218,7 +218,7 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 | Pass | Shader | Targets | What it does |
 |---|---|---|---|
 | `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once per run, a FrameScheduler task over the first frames (8 slices a frame, behind the menu or a loading screen; the fog is off until it is done): a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
-| `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula |
+| `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula. `light/global` reads this frame's `media`, and the share of it alike every way (`haze`'s alpha), for the clouds' light on surfaces, so the grid is filled before the `Lighting` pass |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
 | `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds |
 | `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the nebulae's and storms' detail the grid can't hold (their gas marched at the pixel's size and at the froxel's, the difference), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
