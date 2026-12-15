@@ -2,6 +2,7 @@ local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
 local Factions = require("Modules.NPC.Factions")
 local FactionRanks = require("Modules.NPC.FactionRanks")
 local Polities = require("Modules.NPC.Polities")
+local Reputation = require("Modules.NPC.Reputation")
 local PlayerFaction = require("Modules.NPC.PlayerFaction")
 local PlayerArmy = require("Modules.NPC.PlayerArmy")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
@@ -133,6 +134,44 @@ local function checkLine(met, text, note)
     Gui:endContainer()
     txt(text, F.BODY, 14, met and C.TEXT or C.SUB)
     if note then txt(note, F.BODY, 13, C.DIM) end
+    Gui:endContainer()
+end
+
+--- A faction's standing: how it feels about the player, whether a grudge
+--- is cooling, and reparations to pay when it is hostile.
+---@param faction string
+local function standingLine(faction)
+    local value = Reputation:get(faction)
+    local hostile = Reputation:isHostile(faction)
+    local held = PlayerFaction:heldGrudge(faction)
+    local note = ""
+    if held and hostile then
+        note = "  at war with your Black Flag"
+    elseif Reputation:cooling(faction) then
+        note = "  cooling"
+    elseif value < Reputation:baseline(faction) then
+        note = "  still angry"
+    end
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Center)
+    Gui:setSpacing(px(10))
+    local word = Reputation:describe(faction)
+    txt(string.format("%s %+.2f", word:sub(1, 1):upper() .. word:sub(2), value), F.BODY, 13,
+        hostile and C.RED or (Reputation:isFriendly(faction) and C.GREEN or C.SUB))
+    if note ~= "" then txt(note, F.BODY, 12, C.DIM) end
+    local cost = Reputation:reparations(faction)
+    if cost and not held then
+        if button("REPARATIONS " .. StationFrame.credits(cost), {
+                height = 26, size = 11, pad = 10 }) then
+            if PlayerWallet:remove(cost, "Reparations (" .. Factions.name(faction) .. ")") then
+                Reputation:payReparations(faction)
+                notify(string.format("Reparations paid: %s is no longer hostile.", Factions.name(faction)), true,
+                    "trade_buy")
+            else
+                notify("Cannot pay: not enough credits.", false)
+            end
+        end
+    end
     Gui:endContainer()
 end
 
@@ -830,7 +869,7 @@ local function factions(_station, W, H)
 
     -- Every realm and clan
     StationFrame.panel(sideW, H)
-    StationFrame.titleBar("YOUR RANKS")
+    StationFrame.titleBar("RANKS & STANDING")
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setPadding(px(20), px(14))
@@ -845,9 +884,16 @@ local function factions(_station, W, H)
             txt(polity.name, F.BODY_SEMI, 15, factionColor(polity.id))
             rankLine(sideW - 40, polity.id, r, 13, C.SUB)
             StationFrame.bar(sideW - 40, 6, share, factionColor(polity.id))
+            standingLine(polity.id)
             Gui:endContainer()
         end
     end
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setSpacing(px(4))
+    txt(Factions.name(Factions.Trader), F.BODY_SEMI, 15, factionColor(Factions.Trader))
+    standingLine(Factions.Trader)
+    Gui:endContainer()
     Gui:endContainer()
     StationFrame.endPanel()
 end

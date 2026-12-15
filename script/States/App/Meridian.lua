@@ -606,6 +606,13 @@ function Meridian:onReputationChanged(faction, old, new)
     local delta = new - old
     local name = Factions.name(faction)
     local standing = Reputation:describe(faction)
+    if Reputation.cause == "drift" then
+        self:logMessage(string.format("%s's grudge has cooled: %s now.", name, standing), { r, g, b })
+        return
+    elseif Reputation.cause == "reparations" then
+        self:logMessage(string.format("%s accepts your reparations: %s now.", name, standing), { r, g, b })
+        return
+    end
     self:logMessage(string.format("%s %s of you (%+.2f): %s now.", name,
         delta >= 0 and "thinks better" or "thinks less", delta, standing), { r, g, b })
 end
@@ -1287,6 +1294,9 @@ function Meridian:onStateSim(data)
         require("Modules.Economy.Managers.StationEquity"):update(self, dt)
         require("Modules.NPC.PirateLord"):update(self, dt)
         require("Modules.NPC.SovereignResearch"):update(self, dt)
+        -- Grudges cool (not the realms', under the Black Flag)
+        local PlayerFaction = require("Modules.NPC.PlayerFaction")
+        Reputation:update(dt, function(faction) return PlayerFaction:heldGrudge(faction) end)
     end
     -- the Academy's polled task (a blueprint at Skilled)
     self.academyPoll = (self.academyPoll or 0) - dt

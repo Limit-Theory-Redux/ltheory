@@ -18,14 +18,25 @@ local Factions = require("Modules.NPC.Factions")
 ---
 --- One standing table per game: `reset` on a new game.
 ---@class Reputation
+---
+--- Grudges cool: a standing below its kind's starting one drifts back
+--- toward it (Config.game.reputation.drift), once the player has left that
+--- faction alone for a while. Paying reparations lifts a hostile standing
+--- just clear of the line at once.
 local Reputation = {
     standing = {},
     listeners = {},
+    ---@type table<string, number> faction -> seconds before its standing drifts again
+    calm = {},
+    --- Why the standing changing now changes ("drift", "reparations"), for listeners
+    ---@type string|nil
+    cause = nil,
 }
 
 --- Standings back to Config.game.reputation.initial.
 function Reputation:reset()
     self.standing = {}
+    self.calm = {}
     for faction, value in pairs(Config.game.reputation.initial) do
         self.standing[faction] = value
     end
@@ -75,8 +86,101 @@ function Reputation:modify(faction, amount)
     local old = self:get(faction)
     local new = math.min(math.max(old + amount, Config.game.dispoMin), Config.game.dispoMax)
     if new == old then return end
+    self:set(faction, new)
+end
+
+--- Set a standing outright, telling the listeners. Lowering it holds off
+--- its drift back (Config.game.reputation.drift.calm).
+---@param faction string
+---@param value number
+function Reputation:set(faction, value)
+    if faction == Factions.Player then return end
+    local old = self:get(faction)
+    local new = math.min(math.max(value, Config.game.dispoMin), Config.game.dispoMax)
+    if new == old then return end
+    if new < old then self.calm[faction] = Config.game.reputation.drift.calm end
     self.standing[faction] = new
     for _, fn in ipairs(self.listeners) do fn(faction, old, new) end
+end
+
+--- Where a faction's standing drifts back to: its kind's starting one, or
+--- neutral.
+---@param faction string
+---@return number
+function Reputation:baseline(faction)
+    local initial = Config.game.reputation.initial
+    return initial[faction] or initial[Factions.kind(faction)] or Config.game.dispoNeutral
+end
+
+--- Every faction the player has a standing with: the realms and clans,
+--- and the guild.
+---@return string[]
+function Reputation.factions()
+    local out = {}
+    for _, polity in ipairs(Factions.polities().list) do
+        if not polity.isPlayer then out[#out + 1] = polity.id end
+    end
+    out[#out + 1] = Factions.Trader
+    return out
+end
+
+--- Whether a faction's grudge is cooling now (below its baseline, left
+--- alone long enough, and not held by `held`).
+---@param faction string
+---@param held (fun(faction: string): boolean)|nil
+---@return boolean
+function Reputation:cooling(faction, held)
+    if self:get(faction) >= self:baseline(faction) then return false end
+    if (self.calm[faction] or 0) > 0 then return false end
+    return not (held and held(faction))
+end
+
+--- Grudges cool. `held(faction)` is true for a faction whose standing must
+--- not drift (one the player is at war with).
+---@param dt number
+---@param held (fun(faction: string): boolean)|nil
+function Reputation:update(dt, held)
+    local cfg = Config.game.reputation.drift
+    for faction, left in pairs(self.calm) do
+        left = left - dt
+        self.calm[faction] = left > 0 and left or nil
+    end
+    for _, faction in ipairs(Reputation.factions()) do
+        if self:cooling(faction, held) then
+            local old = self:get(faction)
+            local new = math.min(old + cfg.perMinute * dt / 60, self:baseline(faction))
+            local line = Config.game.dispoHostileThreshold
+            if old < line and new >= line then
+                -- Only the crossing is news: it changes who shoots
+                self.cause = "drift"
+                self:set(faction, new)
+                self.cause = nil
+            else
+                self.standing[faction] = new
+            end
+        end
+    end
+end
+
+--- What reparations to a hostile faction cost: enough to lift it just
+--- clear of the hostile line. nil if it isn't hostile.
+---@param faction string
+---@return number|nil credits, number|nil target standing
+function Reputation:reparations(faction)
+    if not self:isHostile(faction) then return nil, nil end
+    local cfg = Config.game.reputation.reparations
+    local target = Config.game.dispoHostileThreshold + cfg.margin
+    return math.ceil((target - self:get(faction)) * cfg.perPoint / 100) * 100, target
+end
+
+--- Pay reparations (the credits are the caller's to take).
+---@param faction string
+function Reputation:payReparations(faction)
+    local _, target = self:reparations(faction)
+    if not target then return end
+    self.cause = "reparations"
+    self:set(faction, target)
+    self.cause = nil
 end
 
 --- The player destroyed a ship of `faction`: that faction likes the player

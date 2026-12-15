@@ -507,6 +507,14 @@ Config.game = {
         -- An attack asks before it can turn a faction hostile: when the next
         -- kill plus this many hits would cross Config.game.dispoHostileThreshold
         hostilityWarningHits = 3,
+        -- Grudges cool: a standing below its kind's starting one creeps back
+        -- this much a minute, once the player has done that faction no harm
+        -- for `calm` seconds. Never for a realm the player's Black Flag is
+        -- at war with.
+        drift = { perMinute = 0.004, calm = 600 },
+        -- Reparations lift a hostile standing to `margin` above the hostile
+        -- line, at `perPoint` credits for each whole point of standing.
+        reparations = { perPoint = 250000, margin = 0.05 },
     },
 
     -- How dangerous each star system is (galaxy map colour, arrival banner,

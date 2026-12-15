@@ -235,15 +235,25 @@ function PlayerFaction:found(name, colorIndex, preferredSystemId, path)
         path == "pirate" and Factions.Pirate or Factions.Security)
     Polities:claimForPlayer(capSys, 0.72)
     if path == "pirate" then
-        -- The realms answer the Black Flag: hostile, every one
+        -- The realms answer the Black Flag: hostile, every one (their
+        -- ships follow the standing, and it no longer cools: see heldGrudge)
         local hostile = Config.game.dispoHostileThreshold - 0.05
         for _, polity in ipairs(Polities.list) do
             if polity.kind == Factions.Security and not polity.isPlayer then
-                Reputation.standing[polity.id] = math.min(Reputation:get(polity.id), hostile)
+                Reputation:set(polity.id, math.min(Reputation:get(polity.id), hostile))
             end
         end
     end
     return true, nil
+end
+
+--- Whether a faction's grudge against the player holds (never cools, no
+--- reparations taken): the realms, while the player flies the Black Flag.
+---@param faction string
+---@return boolean
+function PlayerFaction:heldGrudge(faction)
+    local Factions = require("Modules.NPC.Factions")
+    return self:isPirate() and Factions.kind(faction) == Factions.Security
 end
 
 --- What claiming a system costs: a base plus its tariffs for
