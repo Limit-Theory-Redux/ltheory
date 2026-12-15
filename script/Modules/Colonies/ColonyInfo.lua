@@ -30,7 +30,6 @@ local SIZES = { outpost = "Outpost", settlement = "Settlement", city = "City wor
 ---@field size string "outpost", "settlement" or "city"
 ---@field sizeName string
 ---@field founded number the history's year
----@field link string|nil "elevator" or "shuttles"
 ---@field towns integer settlements on its planet (0 until they are placed)
 ---@field needs ColonyNeed[] what its port's colony lines take in
 
@@ -86,7 +85,7 @@ function ColonyInfo.of(station)
         station = station, planet = planet, port = portName, planetName = planetName, owner = owner,
         ownerName = owner and owner:get(Factions.Faction):getName() or "Independent",
         people = colony:getPeople(), size = colony:getSize(), sizeName = SIZES[colony:getSize()] or colony:getSize(),
-        founded = colony:getFounded(), link = port and port:getLink(), towns = towns, needs = needsOf(station),
+        founded = colony:getFounded(), towns = towns, needs = needsOf(station),
     }
 end
 
@@ -159,8 +158,7 @@ function ColonyInfo.rows(info)
         { "People", string.format("%s · %s", info.sizeName, ColonyInfo.people(info.people)) },
     }
     if info.towns > 0 then rows[#rows + 1] = { "Settlements", tostring(info.towns) } end
-    local link = info.link == "elevator" and "elevator" or "shuttles"
-    rows[#rows + 1] = { "Port", string.format("%s · %s", info.port, link) }
+    rows[#rows + 1] = { "Port", info.port }
     rows[#rows + 1] = { "Needs", ColonyInfo.needsText(info) }
     return rows
 end
