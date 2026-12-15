@@ -56,6 +56,7 @@ StationFrame.C = {
     VIOLET = hex("#A99BF5"),
     ORE = hex("#D9C07A"),
     RED = hex("#F08A4B"),
+    ERROR = hex("#F2555A"),     -- a failed action
     GREEN = hex("#7AD98C"),
     NONE = Color(0, 0, 0, 0),
 }
@@ -192,6 +193,36 @@ local function clicked(hover)
     return hover and Input:mouse():isPressed(MouseControl.Left)
 end
 
+-- Failed actions: the reason shows in red beside the button that was
+-- clicked, for a few seconds. Buttons are told apart by their order in
+-- the frame and their label.
+local FAIL_SECONDS = 4.5
+local frameNo, buttonNo = 0, 0
+---@type { frame: integer, index: integer, label: string }|nil
+local lastClick = nil
+---@type { index: integer, label: string, text: string, at: TimeStamp }|nil
+local failure = nil
+
+--- Show `text` in red next to the button clicked this frame (if any).
+---@param text string
+function StationFrame.failed(text)
+    if lastClick and lastClick.frame == frameNo then
+        failure = { index = lastClick.index, label = lastClick.label, text = text, at = TimeStamp.Now() }
+    end
+end
+
+---@param index integer
+---@param label string
+---@return string|nil
+local function failureFor(index, label)
+    if not failure or failure.index ~= index or failure.label ~= label then return nil end
+    if TimeStamp.Now():getDifference(failure.at) > FAIL_SECONDS then
+        failure = nil
+        return nil
+    end
+    return failure.text
+end
+
 --- A button. opts: kind "primary" (amber fill), "outline" (amber edge),
 --- "on" (selected: amber on slate), else plain; width, height, size,
 --- enabled. Returns whether it was clicked.
@@ -201,6 +232,13 @@ end
 function StationFrame.button(label, opts)
     opts = opts or {}
     local enabled = opts.enabled ~= false
+    buttonNo = buttonNo + 1
+    local index = buttonNo
+    local why = failureFor(index, label)
+    if why then
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(px(12))
+    end
     Gui:beginStackContainer()
     if opts.width then Gui:setFixedWidth(px(opts.width)) end
     Gui:setFixedHeight(px(opts.height or 34))
@@ -224,8 +262,17 @@ function StationFrame.button(label, opts)
     txt(label, opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
+    if why then
+        txt(why, F.BODY_SEMI, 13, C.ERROR)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:endContainer()
+    end
     local wasClicked = clicked(hover)
-    if wasClicked then Sfx.play("ui_click", 0.7) end
+    if wasClicked then
+        Sfx.play("ui_click", 0.7)
+        lastClick = { frame = frameNo, index = index, label = label }
+        if why then failure = nil end
+    end
     return wasClicked
 end
 local button = StationFrame.button
@@ -1066,6 +1113,7 @@ end
 ---   body = function(width, height) drawing the tab in the main area }
 function StationFrame.draw(args)
     u = StationFrame.scale()
+    frameNo, buttonNo = frameNo + 1, 0
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setBackgroundColor(C.BG)

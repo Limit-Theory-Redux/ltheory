@@ -302,6 +302,7 @@ function StationTabs.bounties(_station, W, H)
         g:notify(ok and string.format("Contract taken: %s '%s' -- tracked in gold on the HUD and the maps.",
             t.name, o.callsign) or ("Cannot take it: " .. (why or "no")),
             ok and { 1.0, 0.85, 0.35 } or { 1.0, 0.4, 0.3 })
+        if not ok then StationFrame.failed("Cannot take it: " .. (why or "no")) end
     end
     StationFrame.endPanel()
 end

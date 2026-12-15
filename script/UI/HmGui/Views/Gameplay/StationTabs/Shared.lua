@@ -76,6 +76,7 @@ end
 function Shared.notify(text, ok, sfxName)
     Sfx.play(sfxName or (ok == false and "ui_error" or "ui_confirm"), 0.75)
     Shared.game():notify(text, ok == false and { 1.0, 0.4, 0.3 } or { 0.6, 0.9, 1.0 })
+    if ok == false then StationFrame.failed(text) end
 end
 
 --- How many of `units` a market here will take (nil reason: all). Hot
