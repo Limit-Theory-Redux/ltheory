@@ -1587,7 +1587,7 @@ dependencies = [
 
 [[package]]
 name = "internal"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "libc",
 ]
@@ -1893,7 +1893,7 @@ dependencies = [
 
 [[package]]
 name = "luajit-ffi-gen"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "internal",
  "libc",
@@ -1977,7 +1977,7 @@ dependencies = [
 
 [[package]]
 name = "meridian"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "build-time",
  "clap",
@@ -2861,7 +2861,7 @@ checksum = "e3148f5046208a5d56bcfc03053e3ca6334e51da8dfb19b6cdc8b306fae3283e"
 
 [[package]]
 name = "phx"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "arboard",
  "byteorder",
