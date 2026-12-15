@@ -20,7 +20,6 @@ return function(MeridianClass, D)
     local ConstructComponents = D.ConstructComponents
     local RenderComponent = D.RenderComponent
     local AutoPilotSystem = D.AutoPilotSystem
-    local SaveGame = D.SaveGame
     local Rulesets = D.Rulesets
     local PlayerStations = D.PlayerStations
     local MiningBeam = D.MiningBeam
@@ -631,6 +630,7 @@ function Meridian:finishJump()
     else
         ShipVoice.play("jump_complete")
         self:announceSystemSecurity()
+        self:autosave()
         self:continueCourse()
         if self.pendingHomeDock and self.homeStation and self.homeStation.systemId == (self.currentSystemId or 1) then
             self:navigateHome()
@@ -722,7 +722,13 @@ end
 -- its guns silent. Nothing flies any more; the camera goes to the orbit view
 -- round the wreck so the player can swing it about (right mouse) and see
 -- what happened, while the screen fades down (DeathPanel) and offers the
--- last save or the main menu. Escape and the pause menu still work.
+-- way back. Escape and the pause menu still work.
+--
+-- One life a pilot, no reloading: the death is settled and saved the
+-- moment it happens (`settleDeath`). The wreck keeps the cargo and every
+-- fitting, to be found and picked over; the pilot comes back at the
+-- nearest station in a basic hull (the same hull, if it was insured), with
+-- credits, storage, holdings and standing as they were.
 
 --- Once a frame: has the ship just been lost? And the death's clock.
 ---@param dt number
@@ -747,7 +753,6 @@ function Meridian:enterDeath()
     local dead = {
         time = 0,
         killer = killer,
-        canLoad = SaveGame.latest() ~= nil,
         hudWasHidden = self.hudHidden,
     }
     self.playerDead = dead
@@ -763,40 +768,32 @@ function Meridian:enterDeath()
             BountyBoard.tier(n.tier).name)
     end
 
-    -- Claim hull insurance policy if active on the destroyed ship
+    -- Its hull cover, if it had one: a new hull of the kind
     local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
-    local ShipInsurance = require("Modules.Economy.Managers.ShipInsurance")
     local lostShip = PlayerFleet:active()
-    if lostShip then
-        local payout, tierName = ShipInsurance:claim(lostShip)
-        if payout and payout > 0 then
-            dead.insurancePayout = payout
-            dead.insuranceTier = tierName
-        end
-    end
+    if lostShip then PlayerFleet:record(ship) end
+    local insuredHull = require("Modules.Economy.Managers.ShipInsurance"):claim(lostShip)
 
-    -- Spawn a recoverable wreck containing ~60% of cargo and ~50% of fitted modules
+    -- The wreck keeps all of it: the cargo and every fitting
     local deathPos = self:shipPosition()
     if deathPos then
         local drops = {}
         for _, entry in ipairs(PlayerCargo:list()) do
-            local survive = math.max(1, math.floor((entry.units or 0) * 0.6))
-            if entry.item and survive > 0 then
-                drops[#drops + 1] = { id = entry.item.id, units = survive, name = entry.item.displayName }
+            local units = math.floor(entry.units or 0)
+            if entry.item and units > 0 then
+                drops[#drops + 1] = { id = entry.item.id, units = units, name = entry.item.displayName }
             end
         end
         if lostShip then
             local Fittings = require("Shared.Registries.Fittings")
-            local allFit = {}
-            for _, id in pairs(lostShip.weapons or {}) do allFit[#allFit + 1] = id end
-            for _, id in pairs(lostShip.modules or {}) do allFit[#allFit + 1] = id end
-            for i, fitId in ipairs(allFit) do
-                if (i % 2 == 1) then
-                    local fit = Fittings:get(fitId)
-                    local def = fit and fit.itemId and Items:getDefinition(fit.itemId)
-                    if def then
-                        drops[#drops + 1] = { id = def.id, units = 1, name = def.displayName }
-                    end
+            local fitted = {}
+            for _, id in pairs(lostShip.weapons or {}) do fitted[#fitted + 1] = id end
+            for _, id in pairs(lostShip.modules or {}) do fitted[#fitted + 1] = id end
+            for _, fitId in ipairs(fitted) do
+                local fit = Fittings:get(fitId)
+                local def = fit and fit.itemId and Items:getDefinition(fit.itemId)
+                if def then
+                    drops[#drops + 1] = { id = def.id, units = 1, name = def.displayName }
                 end
             end
         end
@@ -848,6 +845,66 @@ function Meridian:enterDeath()
     self.player:setOrbitTarget(nil)
     self.player:setMode(Enums.CameraMode.Orbit)
     self.hudHidden = true
+    self:settleDeath(dead, lostShip, insuredHull)
+end
+
+--- The station a lost pilot comes back to: the nearest lawful one in the
+--- system, else the nearest of any.
+---@return StationDock|nil
+function Meridian:respawnDock()
+    local shipPos = self:shipPosition()
+    local places = self.npcs and self.npcs.places
+    local bestLawful, bestLawfulD = nil, math.huge
+    local bestAny, bestAnyD = nil, math.huge
+    for _, dock in ipairs(places and places.docks or {}) do
+        if dock.entity and dock.entity:isValid() then
+            local rbCmp = dock.entity:get(PhysicsComponents.RigidBody)
+            local rb = rbCmp and rbCmp:getRigidBody()
+            local dp = rb and rb:getPos()
+            local d = 0
+            if shipPos and dp then
+                local dx, dy, dz = dp.x - shipPos.x, dp.y - shipPos.y, dp.z - shipPos.z
+                d = math.sqrt(dx * dx + dy * dy + dz * dz)
+            end
+            if d < bestAnyD then bestAny, bestAnyD = dock, d end
+            if not dock.hideout and d < bestLawfulD then bestLawful, bestLawfulD = dock, d end
+        end
+    end
+    return bestLawful or bestAny
+end
+
+--- A death settled at once, and saved: the lost ship leaves the fleet and
+--- the hold is emptied (it is all in the wreck), and a new ship waits at
+--- the station the pilot comes back to -- the insured hull, else a basic
+--- one -- with a mining laser and a gun. Saved as if docked there, so
+--- quitting now, or the game ending, changes nothing.
+---@param dead MeridianPlayerDeath
+---@param lostShip PlayerShip|nil
+---@param insuredHull integer|nil the lost hull's id, when it was insured
+function Meridian:settleDeath(dead, lostShip, insuredHull)
+    local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
+    local Hulls = require("Shared.Registries.Hulls")
+    local Fittings = require("Shared.Registries.Fittings")
+    local dock = self:respawnDock()
+    dead.dock = dock
+
+    if lostShip then PlayerFleet.ships[lostShip.id] = nil end
+    PlayerFleet.activeId = nil
+    PlayerCargo:reset()
+
+    local hull = insuredHull and Hulls:get(insuredHull) or nil
+    dead.hullReplaced = hull ~= nil
+    hull = hull or Hulls:get(1) or Hulls:getAll()[1]
+    local fresh = hull and PlayerFleet:commission(hull, dock and dock.key or nil)
+    if fresh then
+        PlayerFleet:setActive(fresh, dock and dock.key or nil)
+        local gun = Fittings:getByName("Ember Repeater")
+        local laser = Fittings:getByName("Mining Laser Mk I")
+        if gun then PlayerFleet:grantWeapon(gun) end
+        if laser then PlayerFleet:grantWeapon(laser) end
+    end
+    dead.newHull = hull and hull.displayName or nil
+    self:autosave()
 end
 
 --- A ship again (loading a game builds a new one; the debug menu's fly-a-
@@ -866,88 +923,26 @@ function Meridian:leaveDeath()
     end
 end
 
---- The death screen's Load Last Save: the most recent save of any slot.
-function Meridian:loadLastSave()
-    local slot = SaveGame.latest()
-    if not slot then
-        self:notify("No save to load.", { 1.0, 0.4, 0.3 })
-        return
-    end
-    self:loadGame(slot)
-end
-
---- EVE-style clone respawn: dock the player at the closest station in a fresh
---- smallest starter ship (Imp) fitted with a basic Mining Laser Mk I and
---- Ember Repeater turret. Lost ship and cargo stay lost; wallet, blueprints,
---- and station hangars are preserved.
-function Meridian:respawnAtNearestStation()
-    local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
-    local Hulls = require("Shared.Registries.Hulls")
-    local Fittings = require("Shared.Registries.Fittings")
-
-    -- Find closest station in this system (prefer lawful stations over pirate hideouts)
-    local shipPos = self:shipPosition()
-    local places = self.npcs and self.npcs.places
-    local docks = places and places.docks or {}
-    local bestLawful, bestLawfulD = nil, math.huge
-    local bestAny, bestAnyD = nil, math.huge
-    for _, dock in ipairs(docks) do
-        if dock.entity and dock.entity:isValid() then
-            local rbCmp = dock.entity:get(PhysicsComponents.RigidBody)
-            local rb = rbCmp and rbCmp:getRigidBody()
-            local dp = rb and rb:getPos()
-            local d = 0
-            if shipPos and dp then
-                local dx, dy, dz = dp.x - shipPos.x, dp.y - shipPos.y, dp.z - shipPos.z
-                d = math.sqrt(dx * dx + dy * dy + dz * dz)
-            end
-            if d < bestAnyD then bestAny, bestAnyD = dock, d end
-            if not dock.hideout and d < bestLawfulD then bestLawful, bestLawfulD = dock, d end
-        end
-    end
-    local dock = bestLawful or bestAny
-
-    -- Remove destroyed ship from fleet and empty its cargo hold
-    local lost = PlayerFleet:active()
-    if lost then
-        for i, s in ipairs(PlayerFleet.ships) do
-            if s.id == lost.id then
-                table.remove(PlayerFleet.ships, i)
-                break
-            end
-        end
-        PlayerFleet.activeId = nil
-    end
-    PlayerCargo:reset()
-
-    -- Commission a fresh smallest starter hull (Imp) with a mining laser and turret gun
-    local starterHull = Hulls:get(1) or Hulls:getAll()[1]
-    local fresh = PlayerFleet:commission(starterHull, dock and dock.key or nil)
-    if fresh then
-        PlayerFleet:setActive(fresh, dock and dock.key or nil)
-        local gun = Fittings:getByName("Ember Repeater")
-        local laser = Fittings:getByName("Mining Laser Mk I")
-        if gun then PlayerFleet:grantWeapon(gun) end
-        if laser then PlayerFleet:grantWeapon(laser) end
-    end
-
-    if dock then
+--- The death screen's Respawn: the pilot is back at the station the death
+--- was settled at (`settleDeath`), in the ship waiting there.
+function Meridian:respawnAfterDeath()
+    local dead = self.playerDead
+    if not dead then return end
+    local dock = dead.dock
+    if dock and dock.entity and dock.entity:isValid() then
         local rbCmp = dock.entity:get(PhysicsComponents.RigidBody)
         local rb = rbCmp and rbCmp:getRigidBody()
         local dp = rb and rb:getPos() or Position(0, 0, 0)
         local offset = (dock.radius or 0.5) * 1.4 + 0.1
         self:respawnPlayerShip(Position(dp.x + offset, dp.y, dp.z))
         self:dockPlayer(dock, true)
-        self:autosave()
-        self:notify(string.format("Cloned at %s in a starter %s (Mining Laser Mk I + Ember Repeater).",
-            dock.label or "Station", starterHull and starterHull.displayName or "Imp"), { 0.45, 0.92, 0.85 })
     else
-        -- No station in this system: respawn in open space at origin
         self:respawnPlayerShip(Position(0, 0, 0))
-        self:autosave()
-        self:notify(string.format("Cloned in a starter %s (no stations in this system).",
-            starterHull and starterHull.displayName or "Imp"), { 0.45, 0.92, 0.85 })
     end
+    self:autosave()
+    self:notify(string.format("Back at %s in %s %s. Your wreck is where you fell.",
+        dock and dock.label or "the system's centre", dead.hullReplaced and "your insured" or "a basic",
+        dead.newHull or "ship"), { 0.45, 0.92, 0.85 })
 end
 
 --- Replace the player's ship with a new one of the same kind (at rest,

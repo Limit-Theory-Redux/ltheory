@@ -49,7 +49,8 @@ return function(MeridianClass, D)
 ---@return string|nil problem
 function Meridian:saveGame(slot, quiet)
     if not self.playerShip or not self.playerShip:isValid() then return false, "no game to save" end
-    if not self.flow:is(Phase.InSystem, Phase.Docked) then
+    -- (A death is saved as it is settled: Meridian:settleDeath)
+    if not self.flow:is(Phase.InSystem, Phase.Docked) and not self.playerDead then
         return false, "not now (" .. self.flow.phase .. ")"
     end
     local ok, problem = SaveGame.save(self, slot)
@@ -168,6 +169,16 @@ end
 function Meridian:requestNewGame(seed, scenario)
     Log.Info("New game asked for: scenario %s, seed %s (phase %s)", scenario and scenario.id or "default",
         tostring(seed), self.flow.phase)
+    -- A new pilot takes a slot of its own (a pilot is never overwritten
+    -- unasked: with all taken, one has to be deleted first)
+    SaveGame.invalidate()
+    local slot = SaveGame.freeSlot()
+    if not slot then
+        self.newGameProblem = string.format("All %d pilots are taken: delete one under Load Game first.",
+            #SaveGame.SLOTS)
+        return
+    end
+    self.newGameProblem = nil
     if not self.flow:to(Phase.Starting, "new game") then
         Log.Warn("New game refused: the game is %s", self.flow.phase)
         return
@@ -179,13 +190,15 @@ function Meridian:requestNewGame(seed, scenario)
         minTime = 1.4,
         steps = { "Charting the galaxy", "Forming the star system", "Building stations", "Fuelling your ship" },
     })
-    self.pendingStart = { seed = seed, scenario = scenario, frames = REBUILD_DELAY_FRAMES }
+    self.pendingStart = { seed = seed, scenario = scenario, slot = slot, frames = REBUILD_DELAY_FRAMES }
 end
 
 --- The second half of a load: build the saved game.
 function Meridian:finishLoadGame()
     local pending = assert(self.pendingLoad, "no load is waiting")
     self.pendingLoad = nil
+    -- The pilot goes on saving into its own slot
+    self.saveSlot = pending.slot
     ---@async
     local function build()
         self.loading = true
@@ -201,39 +214,24 @@ function Meridian:finishLoadGame()
     self:runBuild(build)
 end
 
---- Save into the autosave slot (on docking), quietly. Not while a save is
---- being loaded (that docking is the load's own).
+--- Save the character into its slot, quietly: the only saving there is
+--- (docking, a jump, a death, leaving the game). Not while a save is being
+--- loaded (that docking is the load's own).
 function Meridian:autosave()
-    if self.loading then return end
-    self:saveGame("autosave", true)
+    if self.loading or not self.saveSlot then return end
+    self:saveGame(self.saveSlot, true)
 end
 
 --- The GPU device lost (a driver reset, a hang, out of memory): nothing
 --- reaches the screen again until a restart. Once, as it happens: say why,
---- save into the autosave slot, and ask for a restart.
+--- save the character, and ask for a restart.
 function Meridian:checkGpuLost()
     if self.gpuLostHandled or not Core.FFI.Engine.GpuLost() then return end
     self.gpuLostHandled = true
     local why = Core.FFI.Engine.GpuProblem()
-    Log.Error("The graphics device was lost (%s). Saving into the autosave slot; restart the game.", why)
-    if self.playerShip and not self.playerDead and not self.loading then
-        self:saveGame("autosave", true)
-    end
-    self:notify("Graphics device lost: the game was saved to the autosave slot. Please restart.", { 1.0, 0.45, 0.35 })
-end
-
---- The pause menu's Save and Load screens.
----@param mode string "save" or "load"
-function Meridian:openSaveSlots(mode)
-    SaveGame.invalidate()
-    self.saveSlotsMode = mode
-    UIPageGameplay:setView("SaveSlots")
-end
-
---- Back from them to the pause menu.
-function Meridian:closeSaveSlots()
-    self.saveSlotsMode = nil
-    UIPageGameplay:setView("Paused")
+    Log.Error("The graphics device was lost (%s). Saving the character; restart the game.", why)
+    if self.playerShip and not self.playerDead then self:autosave() end
+    self:notify("Graphics device lost: the game was saved. Please restart.", { 1.0, 0.45, 0.35 })
 end
 
 --- Start a game: the scenario's star system (ruleset-driven generation, then

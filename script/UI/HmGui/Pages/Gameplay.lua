@@ -14,8 +14,6 @@ local ControlsView = require("UI.HmGui.Views.Gameplay.Controls")
 Gameplay:addViewToPage(ControlsView)
 local StationView = require("UI.HmGui.Views.Gameplay.Station")
 Gameplay:addViewToPage(StationView)
-local SaveSlotsView = require("UI.HmGui.Views.Gameplay.SaveSlots")
-Gameplay:addViewToPage(SaveSlotsView)
 -- The main menu's Settings, as the pause menu's Options (its Back returns
 -- to the pause menu: Meridian:openSettings)
 local SettingsView = require("UI.HmGui.Views.MainMenu.Settings")

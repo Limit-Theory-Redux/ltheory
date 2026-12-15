@@ -267,6 +267,10 @@ NewgameView:addContent(UIComponent.MenuScreen {
             contents = {
                 UIComponent.MenuLabel { x = 0, y = 88, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54, align = "center", text = "NEW GAME", color = MenuStyle.color.text },
                 UIComponent.MenuMainNav { selected = 2 },
+                -- All five pilots taken: Start says so (Meridian:requestNewGame)
+                UIComponent.MenuLabel { x = 17, y = 948, w = 300, h = 40, size = 15, font = "regular",
+                    text = function() return Meridian and Meridian.newGameProblem or "" end,
+                    color = MenuStyle.color.dim },
                 UIComponent.MenuButton { x = 17, y = 996, w = 140, h = 44, title = "Back", callback = switchToMainScreen },
                 UIComponent.MenuButton {
                     x = 178, y = 996, w = 140, h = 44, title = "Start", style = "go",

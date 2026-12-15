@@ -2,22 +2,22 @@ local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 
---- Hull insurance policies for the player's fleet.
---- Buying Standard or Platinum cover at any station's Fitting tab insures the
---- active ship's hull value; if the ship is destroyed, the payout is credited
---- automatically to the player's wallet on death.
+--- Hull cover for the player's fleet, bought at a station's Fitting tab
+--- for the ship being flown. If an insured ship is destroyed, its hull is
+--- replaced: a new one of the same kind waits at the station the pilot
+--- comes back to (the cargo and the fittings still go to the wreck). The
+--- cover is used up by the claim.
 ---@class ShipInsurance
 local ShipInsurance = {
-    ---@type table<integer, { tier: string, hullValue: number, payout: number, cost: number }>
+    ---@type table<integer, { tier: string, hullId: integer|nil, cost: number }>
     policies = {},
 }
 
 ShipInsurance.TIERS = {
-    standard = { id = "standard", name = "Standard", costRate = 0.12, payoutRate = 0.65 },
-    platinum = { id = "platinum", name = "Platinum", costRate = 0.22, payoutRate = 0.85 },
+    hull = { id = "hull", name = "Hull cover", costRate = 0.15 },
 }
 
-ShipInsurance.TIER_ORDER = { "standard", "platinum" }
+ShipInsurance.TIER_ORDER = { "hull" }
 
 --- Reset all policies (new game).
 function ShipInsurance:reset()
@@ -43,66 +43,43 @@ function ShipInsurance:policyFor(shipId)
     return self.policies[shipId]
 end
 
---- Quote the premium (accounting for upgrade credit if already insured) and payout.
+--- What cover costs for a ship.
 ---@param ship table|nil
 ---@param tierId string
----@return number cost, number payout, table|nil tier
+---@return number cost, table|nil tier
 function ShipInsurance:quote(ship, tierId)
     local tier = self.TIERS[tierId]
-    if not ship or not tier then return 0, 0, nil end
-    local hv = self.hullValueOf(ship)
-    local fullCost = math.max(250, math.floor(hv * tier.costRate + 0.5))
-    local payout = math.floor(hv * tier.payoutRate + 0.5)
-    local cur = self.policies[ship.id]
-    local alreadyPaid = (cur and cur.cost) or 0
-    local cost = math.max(0, fullCost - alreadyPaid)
-    return cost, payout, tier
+    if not ship or not tier then return 0, nil end
+    return math.max(250, math.floor(self.hullValueOf(ship) * tier.costRate + 0.5)), tier
 end
 
---- Purchase or upgrade insurance cover on a ship.
+--- Buy cover for a ship.
 ---@param ship table|nil
 ---@param tierId string
----@return boolean ok, string|nil reason, number payout
+---@return boolean ok, string|nil reason
 function ShipInsurance:buy(ship, tierId)
-    if not ship then return false, "no ship", 0 end
+    if not ship then return false, "no ship" end
     local tier = self.TIERS[tierId]
-    if not tier then return false, "unknown tier", 0 end
-    local cur = self.policies[ship.id]
-    if cur and cur.tier == tierId then
-        return false, "already insured at this tier", cur.payout or 0
-    end
-    if cur and cur.tier == "platinum" and tierId == "standard" then
-        return false, "already have Platinum cover", cur.payout or 0
-    end
-    local cost, payout = self:quote(ship, tierId)
+    if not tier then return false, "unknown cover" end
+    if self.policies[ship.id] then return false, "already covered" end
+    local cost = self:quote(ship, tierId)
     if not PlayerWallet:remove(cost, "Ship insurance (" .. tier.name .. ")") then
-        return false, "not enough credits", 0
+        return false, "not enough credits"
     end
-    local hv = self.hullValueOf(ship)
-    self.policies[ship.id] = {
-        tier = tierId,
-        hullValue = hv,
-        payout = payout,
-        cost = math.max(250, math.floor(hv * tier.costRate + 0.5)),
-    }
-    return true, nil, payout
+    self.policies[ship.id] = { tier = tierId, hullId = ship.hullId, cost = cost }
+    return true, nil
 end
 
---- Claim insurance when a ship is destroyed. Credits the wallet and clears the policy.
+--- A ship was destroyed: its cover is used up, and the hull to replace it
+--- comes back (nil: it was not covered).
 ---@param ship table|nil
----@return number payout, string|nil tierName
+---@return integer|nil hullId
 function ShipInsurance:claim(ship)
-    if not ship or not ship.id then return 0, nil end
+    if not ship or not ship.id then return nil end
     local p = self.policies[ship.id]
-    if not p then return 0, nil end
+    if not p then return nil end
     self.policies[ship.id] = nil
-    local payout = p.payout or 0
-    local tier = self.TIERS[p.tier]
-    local tierName = tier and tier.name or p.tier
-    if payout > 0 then
-        PlayerWallet:add(payout, "Insurance payout (" .. tostring(tierName) .. ")")
-    end
-    return payout, tierName
+    return p.hullId or ship.hullId
 end
 
 --- Remove policy when a ship is scrapped or sold.
@@ -115,12 +92,7 @@ end
 function ShipInsurance:snapshot()
     local out = {}
     for shipId, p in pairs(self.policies) do
-        out[tostring(shipId)] = {
-            tier = p.tier,
-            hullValue = p.hullValue,
-            payout = p.payout,
-            cost = p.cost,
-        }
+        out[tostring(shipId)] = { tier = p.tier, hullId = p.hullId, cost = p.cost }
     end
     return out
 end
@@ -132,12 +104,7 @@ function ShipInsurance:restore(data)
     for k, p in pairs(data) do
         local id = tonumber(k)
         if id and type(p) == "table" and self.TIERS[p.tier] then
-            self.policies[id] = {
-                tier = p.tier,
-                hullValue = tonumber(p.hullValue) or 8000,
-                payout = tonumber(p.payout) or 0,
-                cost = tonumber(p.cost) or 0,
-            }
+            self.policies[id] = { tier = p.tier, hullId = tonumber(p.hullId), cost = tonumber(p.cost) or 0 }
         end
     end
 end

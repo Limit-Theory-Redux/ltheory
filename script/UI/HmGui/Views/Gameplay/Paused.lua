@@ -14,8 +14,6 @@ local Paused = UICore.View {
 
 local ENTRIES = {
     { title = "Return to Game", run = function() Meridian:closePauseMenu() end },
-    { title = "Save Game", run = function() Meridian:openSaveSlots("save") end },
-    { title = "Load Game", run = function() Meridian:openSaveSlots("load") end },
     { title = "Options", run = function() Meridian:openSettings() end },
     { title = "Controls", run = function() Meridian:openControls() end },
     { title = "Back to Main Menu", run = function() Meridian:returnToMainMenu() end },

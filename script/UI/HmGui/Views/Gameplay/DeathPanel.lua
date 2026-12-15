@@ -4,7 +4,10 @@
 --
 --               SHIP DESTROYED
 --          Destroyed by Pirate Raider
---     [ LOAD LAST SAVE ]   [ MAIN MENU ]
+--     [ RESPAWN AT <STATION> ]   [ MAIN MENU ]
+--
+-- There is no loading an earlier save: the death is already settled and
+-- saved (Meridian:settleDeath).
 --
 -- The buttons come in once the fade is most of the way down.
 
@@ -69,14 +72,13 @@ function DeathPanel.render()
     if dead.nemesis then
         Gui:text(dead.nemesis, E.font(14), faded(C.hostile, fade))
     end
-    if (dead.insurancePayout or 0) > 0 then
-        local StationFrame = require("UI.HmGui.Styles.StationFrame")
-        Gui:text(string.format("Insurance payout (%s): +%s credited to wallet",
-            dead.insuranceTier or "Cover", StationFrame.credits(dead.insurancePayout)),
-            E.font(15, "medium"), faded(Color(0.30, 0.90, 0.72, 1.0), fade))
-    end
+    local station = dead.dock and dead.dock.label or "the system's centre"
+    Gui:text(string.format("%s waits at %s", dead.hullReplaced
+        and string.format("Your insured %s", dead.newHull or "hull")
+        or string.format("A basic %s", dead.newHull or "ship"), station),
+        E.font(15, "medium"), faded(Color(0.30, 0.90, 0.72, 1.0), fade))
     if (dead.wreckItems or 0) > 0 then
-        Gui:text(string.format("Your wreck remains in space with %d recoverable item stack%s",
+        Gui:text(string.format("Your wreck holds your cargo and fittings (%d stack%s): find it before someone else does",
             dead.wreckItems, dead.wreckItems == 1 and "" or "s"),
             E.font(14), faded(Color(1.0, 0.84, 0.30, 1.0), fade))
     end
@@ -86,8 +88,7 @@ function DeathPanel.render()
         Gui:beginHorizontalContainer()
         Gui:setSpacing(12)
         over = Gui:isMouseOver(FocusType.Mouse)
-        if E.button("RESPAWN AT STATION", 240, true) then game:respawnAtNearestStation() end
-        if dead.canLoad and button("LOAD LAST SAVE", false) then game:loadLastSave() end
+        if E.button("RESPAWN", 240, true) then game:respawnAfterDeath() end
         if button("MAIN MENU", false) then game:returnToMainMenu() end
         Gui:endContainer()
     end

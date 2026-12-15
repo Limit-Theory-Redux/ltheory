@@ -82,25 +82,6 @@ local GeneralActions = {
         keyboard = { Control.Single(Button.KeyboardZ) },
     }),
 
-    ---@type ActionBinding
-
-    --- Save into the quicksave slot.
-    ---@type ActionBinding
-    QuickSave = ActionBinding({
-        label = "Quicksave", group = "General",
-        keyboard = { Control.Single(Button.KeyboardF4) },
-    }),
-
-    --- Load the quicksave.
-    ---@type ActionBinding
-    QuickLoad = ActionBinding({
-        label = "Quickload", group = "General",
-        keyboard = {
-            Control.Combo(Button.KeyboardControlLeft, Button.KeyboardF4),
-            Control.Combo(Button.KeyboardControlRight, Button.KeyboardF4),
-        },
-    }),
-
     --- Lock the nearest hostile ship; again, the next nearest. (Shift: the
     --- next signal; Ctrl: the next rock in the mining laser's reach.)
     ---@type ActionBinding

@@ -10,8 +10,10 @@ local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 
 local SaveGame = require("Shared.Save.SaveGame")
 
--- The saved games: every slot, what is in it, and Load. The slots are read
--- when the screen opens (SaveGame.listCached), not every frame.
+-- The pilots: one character per slot, what each has, Load (resumes that
+-- character where it last saved) and Delete (a second click within a few
+-- seconds; frees the slot for a new game). The slots are read when the
+-- screen opens (SaveGame.listCached), not every frame.
 
 function LoadgameView:onInput() end
 function LoadgameView:onUpdate(_dt) end
@@ -32,7 +34,76 @@ local function switchToMainScreen()
     UIRouter:getCurrentPage():setView("Main")
 end
 
+-- A slot armed for deleting: { slot, untilTime }
+local armed = nil
+local clock = TimeStamp.Now()
+
+---@param slot string
+---@return boolean
+local function isArmed(slot)
+    if armed and clock:getElapsed() > armed.untilTime then armed = nil end
+    return armed ~= nil and armed.slot == slot
+end
+
+---@param index integer
+local function deleteRow(index)
+    local r = slotRow(index)
+    if not r or not (r.meta or r.problem) then return end
+    if isArmed(r.slot) then
+        armed = nil
+        SaveGame.remove(r.slot)
+    else
+        armed = { slot = r.slot, untilTime = clock:getElapsed() + 3 }
+    end
+end
+
 local MODAL_W = 590
+local ROW_STEP = 120
+
+--- The widgets of row `i`: the pilot, where and what, Load and Delete.
+---@param i integer
+---@return MenuWidget[]
+local function rowWidgets(i)
+    local y = 112 + (i - 1) * ROW_STEP
+    return {
+        UIComponent.MenuLabel { x = 28, y = y, w = 400, h = 30, size = 24,
+            text = function() local r = slotRow(i); return r and r.name or "" end,
+            color = function() local r = slotRow(i); return r and r.meta and MenuStyle.color.text or MenuStyle.color.dim end },
+        UIComponent.MenuLabel { x = 28, y = y + 32, w = 420, h = 24, size = 17, font = "regular",
+            text = function()
+                local r = slotRow(i)
+                if r and isArmed(r.slot) then return "Click Delete again: this pilot is gone for good" end
+                if r and r.problem then return "Unreadable: " .. r.problem end
+                return (summary(r and r.meta))
+            end,
+            color = MenuStyle.color.dim },
+        UIComponent.MenuLabel { x = 28, y = y + 56, w = 420, h = 24, size = 17, font = "regular",
+            text = function() local r = slotRow(i); local _, second = summary(r and r.meta); return second end,
+            color = MenuStyle.color.dim },
+        UIComponent.MenuButton { x = 456, y = y + 4, w = 106, h = 40, size = 22, title = "Load",
+            enabled = function() local r = slotRow(i); return r ~= nil and r.meta ~= nil end,
+            callback = function() local r = slotRow(i); if r then Meridian:loadGame(r.slot) end end },
+        UIComponent.MenuButton { x = 456, y = y + 50, w = 106, h = 34, size = 17,
+            title = function() local r = slotRow(i); return r and isArmed(r.slot) and "Sure?" or "Delete" end,
+            enabled = function() local r = slotRow(i); return r ~= nil and (r.meta ~= nil or r.problem ~= nil) end,
+            callback = function() deleteRow(i) end },
+    }
+end
+
+local panelContents = {
+    UIComponent.MenuClose { x = MODAL_W - 48, y = 6, callback = switchToMainScreen },
+    UIComponent.MenuLabel { x = 0, y = 36, w = MODAL_W, h = 56, size = 40, align = "center", text = "LOAD GAME", color = MenuStyle.color.text },
+}
+for i = 1, #SaveGame.SLOTS do
+    for _, w in ipairs(rowWidgets(i)) do panelContents[#panelContents + 1] = w end
+end
+panelContents[#panelContents + 1] = UIComponent.MenuLabel { x = 0, y = 760, w = MODAL_W, h = 24, size = 17, font = "regular", align = "center",
+    text = function() return SaveGame.lastProblem and ("Could not load " .. SaveGame.lastProblem) or "" end,
+    color = MenuStyle.color.dim }
+panelContents[#panelContents + 1] = UIComponent.MenuLabel { x = 0, y = 790, w = MODAL_W, h = 24, size = 16, font = "regular", align = "center",
+    text = "Each pilot saves itself as you play. A death is not undone.",
+    color = MenuStyle.color.dim }
+panelContents[#panelContents + 1] = UIComponent.MenuButton { x = 229, y = 836, w = 132, h = 44, size = 26, title = "Close", callback = switchToMainScreen }
 
 LoadgameView:addContent(UIComponent.MenuScreen {
     contents = {
@@ -45,98 +116,7 @@ LoadgameView:addContent(UIComponent.MenuScreen {
         },
         UIComponent.MenuPanel {
             x = 958, y = 108, w = MODAL_W, h = 912, band = 122,
-            contents = {
-                UIComponent.MenuClose { x = MODAL_W - 48, y = 6, callback = switchToMainScreen },
-                UIComponent.MenuLabel { x = 0, y = 36, w = MODAL_W, h = 56, size = 40, align = "center", text = "LOAD GAME", color = MenuStyle.color.text },
-                UIComponent.MenuLabel { x = 28, y = 112, w = 400, h = 30, size = 24,
-                    text = function() local r = slotRow(1); return r and r.name or "" end,
-                    color = function() local r = slotRow(1); return r and r.meta and MenuStyle.color.text or MenuStyle.color.dim end },
-                UIComponent.MenuLabel { x = 28, y = 144, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(1); if r and r.problem then return "Unreadable: " .. r.problem end; return (summary(r and r.meta)) end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuLabel { x = 28, y = 168, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(1); local _, second = summary(r and r.meta); return second end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuButton { x = 456, y = 130, w = 106, h = 44, size = 22, title = "Load",
-                    enabled = function() local r = slotRow(1); return r ~= nil and r.meta ~= nil end,
-                    callback = function() local r = slotRow(1); if r then Meridian:loadGame(r.slot) end end },
-                UIComponent.MenuLabel { x = 28, y = 212, w = 400, h = 30, size = 24,
-                    text = function() local r = slotRow(2); return r and r.name or "" end,
-                    color = function() local r = slotRow(2); return r and r.meta and MenuStyle.color.text or MenuStyle.color.dim end },
-                UIComponent.MenuLabel { x = 28, y = 244, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(2); if r and r.problem then return "Unreadable: " .. r.problem end; return (summary(r and r.meta)) end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuLabel { x = 28, y = 268, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(2); local _, second = summary(r and r.meta); return second end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuButton { x = 456, y = 230, w = 106, h = 44, size = 22, title = "Load",
-                    enabled = function() local r = slotRow(2); return r ~= nil and r.meta ~= nil end,
-                    callback = function() local r = slotRow(2); if r then Meridian:loadGame(r.slot) end end },
-                UIComponent.MenuLabel { x = 28, y = 312, w = 400, h = 30, size = 24,
-                    text = function() local r = slotRow(3); return r and r.name or "" end,
-                    color = function() local r = slotRow(3); return r and r.meta and MenuStyle.color.text or MenuStyle.color.dim end },
-                UIComponent.MenuLabel { x = 28, y = 344, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(3); if r and r.problem then return "Unreadable: " .. r.problem end; return (summary(r and r.meta)) end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuLabel { x = 28, y = 368, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(3); local _, second = summary(r and r.meta); return second end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuButton { x = 456, y = 330, w = 106, h = 44, size = 22, title = "Load",
-                    enabled = function() local r = slotRow(3); return r ~= nil and r.meta ~= nil end,
-                    callback = function() local r = slotRow(3); if r then Meridian:loadGame(r.slot) end end },
-                UIComponent.MenuLabel { x = 28, y = 412, w = 400, h = 30, size = 24,
-                    text = function() local r = slotRow(4); return r and r.name or "" end,
-                    color = function() local r = slotRow(4); return r and r.meta and MenuStyle.color.text or MenuStyle.color.dim end },
-                UIComponent.MenuLabel { x = 28, y = 444, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(4); if r and r.problem then return "Unreadable: " .. r.problem end; return (summary(r and r.meta)) end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuLabel { x = 28, y = 468, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(4); local _, second = summary(r and r.meta); return second end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuButton { x = 456, y = 430, w = 106, h = 44, size = 22, title = "Load",
-                    enabled = function() local r = slotRow(4); return r ~= nil and r.meta ~= nil end,
-                    callback = function() local r = slotRow(4); if r then Meridian:loadGame(r.slot) end end },
-                UIComponent.MenuLabel { x = 28, y = 512, w = 400, h = 30, size = 24,
-                    text = function() local r = slotRow(5); return r and r.name or "" end,
-                    color = function() local r = slotRow(5); return r and r.meta and MenuStyle.color.text or MenuStyle.color.dim end },
-                UIComponent.MenuLabel { x = 28, y = 544, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(5); if r and r.problem then return "Unreadable: " .. r.problem end; return (summary(r and r.meta)) end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuLabel { x = 28, y = 568, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(5); local _, second = summary(r and r.meta); return second end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuButton { x = 456, y = 530, w = 106, h = 44, size = 22, title = "Load",
-                    enabled = function() local r = slotRow(5); return r ~= nil and r.meta ~= nil end,
-                    callback = function() local r = slotRow(5); if r then Meridian:loadGame(r.slot) end end },
-                UIComponent.MenuLabel { x = 28, y = 612, w = 400, h = 30, size = 24,
-                    text = function() local r = slotRow(6); return r and r.name or "" end,
-                    color = function() local r = slotRow(6); return r and r.meta and MenuStyle.color.text or MenuStyle.color.dim end },
-                UIComponent.MenuLabel { x = 28, y = 644, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(6); if r and r.problem then return "Unreadable: " .. r.problem end; return (summary(r and r.meta)) end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuLabel { x = 28, y = 668, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(6); local _, second = summary(r and r.meta); return second end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuButton { x = 456, y = 630, w = 106, h = 44, size = 22, title = "Load",
-                    enabled = function() local r = slotRow(6); return r ~= nil and r.meta ~= nil end,
-                    callback = function() local r = slotRow(6); if r then Meridian:loadGame(r.slot) end end },
-                UIComponent.MenuLabel { x = 28, y = 712, w = 400, h = 30, size = 24,
-                    text = function() local r = slotRow(7); return r and r.name or "" end,
-                    color = function() local r = slotRow(7); return r and r.meta and MenuStyle.color.text or MenuStyle.color.dim end },
-                UIComponent.MenuLabel { x = 28, y = 744, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(7); if r and r.problem then return "Unreadable: " .. r.problem end; return (summary(r and r.meta)) end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuLabel { x = 28, y = 768, w = 420, h = 24, size = 17, font = "regular",
-                    text = function() local r = slotRow(7); local _, second = summary(r and r.meta); return second end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuButton { x = 456, y = 730, w = 106, h = 44, size = 22, title = "Load",
-                    enabled = function() local r = slotRow(7); return r ~= nil and r.meta ~= nil end,
-                    callback = function() local r = slotRow(7); if r then Meridian:loadGame(r.slot) end end },
-                UIComponent.MenuLabel { x = 0, y = 806, w = MODAL_W, h = 24, size = 17, font = "regular", align = "center",
-                    text = function() return SaveGame.lastProblem and ("Could not load " .. SaveGame.lastProblem) or "" end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuButton { x = 229, y = 836, w = 132, h = 44, size = 26, title = "Close", callback = switchToMainScreen },
-            }
+            contents = panelContents,
         },
     }
 })

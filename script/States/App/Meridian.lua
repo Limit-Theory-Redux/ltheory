@@ -35,7 +35,8 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public playerDead MeridianPlayerDeath|nil
 ---@field public gpuLostHandled boolean|nil the lost GPU device was dealt with (saved, said)
 ---@field public pendingLoad MeridianPendingLoad|nil
----@field public saveSlotsMode string|nil
+---@field public newGameProblem string|nil why Start refused (all pilot slots taken)
+---@field public saveSlot string|nil the character's save slot (SaveGame.SLOTS): the game saves itself there
 ---@field public systemBanner number|nil
 ---@field public bountyRng RNG|nil
 ---@field public lawRng RNG|nil
@@ -80,12 +81,12 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@class MeridianPlayerDeath
 ---@field time number seconds since
 ---@field killer string|nil
----@field canLoad boolean
 ---@field hudWasHidden boolean|nil
 ---@field lostVouchers integer|nil
 ---@field nemesis string|nil the bounty target that did it, and what it became
----@field insurancePayout number|nil credits paid out by hull insurance on death
----@field insuranceTier string|nil insurance tier name paid out
+---@field dock StationDock|nil where the pilot comes back (`settleDeath`)
+---@field hullReplaced boolean|nil the lost hull was insured: a new one of it waits there
+---@field newHull string|nil the hull that waits there
 ---@field wreckItems integer|nil number of recoverable item stacks left in player wreck
 
 --- One of the player's outposts in the scene: its station and its record.
@@ -446,7 +447,6 @@ function Meridian:closePauseMenu()
     self.controlsOpen = false
     self.settingsOpen = false
     require("UI.HmGui.Views.MainMenu.Settings").exit = nil
-    self.saveSlotsMode = nil
     GameState:Unpause()
     if self.docked then
         -- Back to the station screen, which is where the game was
@@ -500,11 +500,14 @@ end
 
 --- Tear down the gameplay scene and return to the main menu.
 function Meridian:returnToMainMenu()
+    -- The pilot as it is (a death was saved as it was settled)
+    if not self.playerDead then self:autosave() end
     if self.playerDead then
         self.hudHidden = self.playerDead.hudWasHidden or false
         self.playerDead = nil
     end
     self:endGame()
+    self.saveSlot = nil
     -- The menu needs a free cursor (closePauseMenu re-applied the gameplay
     -- capture); release it before switching back to the menu.
     CursorManager:free()
@@ -953,8 +956,11 @@ function Meridian:onInput(data)
             self.pendingStart = nil
             ---@async
             local function build()
+                self.saveSlot = pending.slot
                 self:startGame(pending.seed, pending.scenario)
                 LoadingScreen.finish()
+                -- The new pilot is on disk from the start
+                self:autosave()
             end
             self:runBuild(build)
         end
@@ -1003,8 +1009,6 @@ function Meridian:onInput(data)
         elseif self.settingsOpen then
             -- Back, asking about unsaved changes first
             require("UI.HmGui.Views.MainMenu.Settings").back()
-        elseif self.saveSlotsMode then
-            self:closeSaveSlots()
         elseif self.mapMode ~= 0 and not self.pauseMenuOpen then
             self:closeMap()
         elseif self.pauseMenuOpen then
@@ -1038,8 +1042,6 @@ function Meridian:onInput(data)
     GeneralActions.Standings:update(dt)
     GeneralActions.MessageLog:update(dt)
     GeneralActions.TargetNearest:update(dt)
-    GeneralActions.QuickSave:update(dt)
-    GeneralActions.QuickLoad:update(dt)
     local mapTyping = (self.mapMode == 2 and self.galaxyMapState and self.galaxyMapState.searchFocused)
     for slot, binding in ipairs({ GeneralActions.Module1, GeneralActions.Module2,
                                   GeneralActions.Module3, GeneralActions.Module4,
@@ -1206,15 +1208,6 @@ function Meridian:onInput(data)
         else
             self:targetNearestHostile()
         end
-    end
-
-    -- F4 quicksaves, Ctrl+F4 quickloads (checked first: F4 alone is down too)
-    local ctrl = Input:isDown(Button.KeyboardControlLeft) or Input:isDown(Button.KeyboardControlRight)
-    if GeneralActions.QuickLoad:isPressed() then
-        self:loadGame("quicksave")
-        return
-    elseif GeneralActions.QuickSave:isPressed() and not ctrl then
-        self:saveGame("quicksave")
     end
 
     -- F: whatever is in reach (Meridian:interaction; its prompt is pinned on it)
@@ -1511,6 +1504,8 @@ end
 
 --* any operations we want to do before exiting the game
 function Meridian:exit()
+    -- A pilot in flight or docked is saved on the way out
+    if self.playerShip and not self.playerDead then self:autosave() end
     -- Update Session vars ; temporary until we have a save state
     GameState.player.startupCamera = GameState.player.currentCamera
     -- Write player-specific game variables to preserve them across gameplay sessions

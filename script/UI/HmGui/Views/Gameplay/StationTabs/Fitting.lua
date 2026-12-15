@@ -211,10 +211,7 @@ function StationTabs.fitting(_station, W, H)
         local ShipInsurance = require("Modules.Economy.Managers.ShipInsurance")
         local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
         local policy = ShipInsurance:policyFor(flying.id)
-        local stdCost, stdPay = ShipInsurance:quote(flying, "standard")
-        local pltCost, pltPay = ShipInsurance:quote(flying, "platinum")
-        local hasStd = policy ~= nil
-        local hasPlt = policy ~= nil and policy.tier == "platinum"
+        local cost = ShipInsurance:quote(flying, "hull")
         StationFrame.panel(midW, 48)
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
@@ -223,34 +220,20 @@ function StationTabs.fitting(_station, W, H)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(px(12))
         txt("INSURANCE", F.MONO, 11, C.DIM)
-        if policy and hasPlt then
-            txt(string.format("PLATINUM · 85%% (+%s)", StationFrame.credits(policy.payout)), F.MONO, 13, C.AMBER)
-        elseif policy then
-            txt(string.format("STANDARD · 65%% (+%s)", StationFrame.credits(policy.payout)), F.MONO, 13, C.CYAN)
+        if policy then
+            txt("HULL COVERED  ·  a new one if it is lost (not the cargo or fittings)", F.MONO, 13, C.CYAN)
         else
-            txt("UNINSURED", F.MONO, 13, C.DIM)
+            txt("UNINSURED  ·  lose it and you start again in a basic hull", F.MONO, 13, C.DIM)
         end
         Gui:endContainer()
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:setSpacing(px(8))
-        if not hasStd then
-            local canStd = PlayerWallet.balance >= stdCost
-            if button(string.format("STD 65%% (%s)", StationFrame.credits(stdCost)),
-                { height = 30, size = 11, enabled = canStd }) then
-                local ok, err = ShipInsurance:buy(flying, "standard")
-                notify(ok and string.format("Standard cover active (+%s payout)", StationFrame.credits(stdPay))
-                    or ("Insurance failed: " .. (err or "no")), ok)
-            end
-        end
-        if not hasPlt then
-            local canPlt = PlayerWallet.balance >= pltCost
-            local lbl = hasStd
-                and string.format("UPGRADE 85%% (%s)", StationFrame.credits(pltCost))
-                or string.format("PLAT 85%% (%s)", StationFrame.credits(pltCost))
-            if button(lbl, { height = 30, size = 11, enabled = canPlt }) then
-                local ok, err = ShipInsurance:buy(flying, "platinum")
-                notify(ok and string.format("Platinum cover active (+%s payout)", StationFrame.credits(pltPay))
+        if not policy then
+            if button(string.format("INSURE HULL (%s)", StationFrame.credits(cost)),
+                { height = 30, size = 11, enabled = PlayerWallet.balance >= cost }) then
+                local ok, err = ShipInsurance:buy(flying, "hull")
+                notify(ok and "Hull covered: if it is lost, a new one waits for you."
                     or ("Insurance failed: " .. (err or "no")), ok)
             end
         end

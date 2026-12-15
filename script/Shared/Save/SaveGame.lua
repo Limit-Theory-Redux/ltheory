@@ -45,7 +45,7 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 3
+SaveGame.SCHEMA = 4
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
@@ -53,14 +53,14 @@ SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation"
     "contracts", "marketEvents", "wanted", "priceHistory", "blueprints", "salvageSites", "resourceZones",
     "unstableAnomalies", "professions" }
 
---- The slots, in the order the screens list them.
-SaveGame.SLOTS = { "quicksave", "autosave", "slot1", "slot2", "slot3", "slot4", "slot5" }
+--- The slots, in the order the screens list them: one character each. A
+--- character's slot is written by the game alone (autosave: docking, jumps,
+--- a death, leaving), never by choice, and loading it resumes that
+--- character where it was. There is no going back to an earlier save.
+SaveGame.SLOTS = { "slot1", "slot2", "slot3", "slot4", "slot5" }
 SaveGame.SLOT_NAMES = {
-    quicksave = "Quicksave", autosave = "Autosave",
-    slot1 = "Slot 1", slot2 = "Slot 2", slot3 = "Slot 3", slot4 = "Slot 4", slot5 = "Slot 5",
+    slot1 = "Pilot 1", slot2 = "Pilot 2", slot3 = "Pilot 3", slot4 = "Pilot 4", slot5 = "Pilot 5",
 }
---- The slots a player saves into by choice (not the automatic two).
-SaveGame.MANUAL_SLOTS = { "slot1", "slot2", "slot3", "slot4", "slot5" }
 
 ------------------------------------------------------------------------------
 -- Plain copies
@@ -199,6 +199,10 @@ end
 ---@param game Meridian
 ---@return SavedPlayer
 local function playerOut(game)
+    -- Dead: where the pilot comes back (the ship there is the fleet's
+    -- active one already)
+    local dead = game.playerDead
+    if dead then return { docked = dead.dock and dead.dock.key or nil } end
     local out = { docked = game.docked and game.docked.key or nil }
     local ship = game.playerShip
     local PhysicsComponents = require("Modules.Physics.Components")
@@ -217,8 +221,9 @@ end
 ---@param game Meridian
 ---@return table state
 function SaveGame.capture(game)
-    -- The ship's fit as it is now, not as it was last refitted
-    if game.playerShip then PlayerFleet:record(game.playerShip) end
+    -- The ship's fit as it is now, not as it was last refitted (not a lost
+    -- ship's: the active one is the one waiting at the station)
+    if game.playerShip and not game.playerDead then PlayerFleet:record(game.playerShip) end
 
     local factories = {}
     for key, record in pairs(PlayerFactories.stations or {}) do
@@ -464,6 +469,25 @@ end
 --- Forget the cached list (a save was written, or a screen opened).
 function SaveGame.invalidate()
     SaveGame.cached = nil
+end
+
+--- The first slot with no character in it (an unreadable one counts as
+--- taken: it is not overwritten unasked), or nil when all are.
+---@return string|nil slot
+function SaveGame.freeSlot()
+    for _, row in ipairs(SaveGame.listCached()) do
+        if not row.meta and not row.problem then return row.slot end
+    end
+    return nil
+end
+
+--- Delete a character: its save and the save's backup.
+---@param slot string
+function SaveGame.remove(slot)
+    local path = SaveGame.path(slot)
+    os.remove(path)
+    os.remove(path .. ".bak")
+    SaveGame.invalidate()
 end
 
 --- The most recent save in any slot, for Continue.
