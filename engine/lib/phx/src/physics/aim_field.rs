@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use glam::{DVec3, Vec3};
 
-use crate::math::{Intercept, Position, Quat, Rng, INTERCEPT_NONE};
+use crate::math::{INTERCEPT_NONE, Intercept, Position, Quat, Rng};
 use crate::physics::RigidBody;
 use crate::render::Mesh;
 
@@ -177,7 +177,12 @@ fn step_angle(current: f64, target: f64, maximum_delta: f64) -> f64 {
     if delta.abs() <= maximum_delta {
         return target;
     }
-    current + if delta > 0.0 { maximum_delta } else { -maximum_delta }
+    current
+        + if delta > 0.0 {
+            maximum_delta
+        } else {
+            -maximum_delta
+        }
 }
 
 impl TargetSurface {
@@ -185,7 +190,12 @@ impl TargetSurface {
         let mut triangles = Vec::with_capacity(indices.len() / 3);
         let mut cumulative = Vec::with_capacity(indices.len() / 3);
         let mut sum = 0.0;
-        let vertex = |i: i32| usize::try_from(i).ok().and_then(|i| vertices.get(i)).copied();
+        let vertex = |i: i32| {
+            usize::try_from(i)
+                .ok()
+                .and_then(|i| vertices.get(i))
+                .copied()
+        };
         for corners in indices.chunks_exact(3) {
             let (Some(p0), Some(p1), Some(p2)) =
                 (vertex(corners[0]), vertex(corners[1]), vertex(corners[2]))
@@ -252,7 +262,9 @@ impl TargetSurface {
             let (candidates, facing_area) = if facing.is_empty() {
                 ((0..self.triangles.len()).collect(), total)
             } else {
-                let area = facing.iter().fold(0.0, |sum, &i| sum + self.triangles[i].area);
+                let area = facing
+                    .iter()
+                    .fold(0.0, |sum, &i| sum + self.triangles[i].area);
                 (facing, area)
             };
             let pick = rng.get_uniform() * facing_area;
@@ -359,8 +371,8 @@ impl AimField {
         let q = components(&target.get_rotation());
         let to_source = source - centre;
         let length = to_source.length();
-        let view = (length > ROOT_EPSILON)
-            .then(|| as_f32(rotate(conjugate(q), to_source / length)));
+        let view =
+            (length > ROOT_EPSILON).then(|| as_f32(rotate(conjugate(q), to_source / length)));
 
         let s = self.slot(slot);
         let kept = s.pick.filter(|_| {
@@ -442,7 +454,8 @@ impl AimField {
             return;
         }
         self.place(
-            slot, source.v, target, surface, point_seed, time, amplitude, frequency, min_facing, out,
+            slot, source.v, target, surface, point_seed, time, amplitude, frequency, min_facing,
+            out,
         );
     }
 
@@ -597,7 +610,9 @@ impl AimField {
         let turn = inp[AIM_TRAVERSE] * inp[AIM_DT];
         let yaw = step_angle(inp[AIM_YAW], desired_yaw, turn);
         let pitch = step_angle(inp[AIM_PITCH], desired_pitch, turn);
-        let aim_error = wrap_angle(raw_yaw - yaw).abs().max((raw_pitch - pitch).abs());
+        let aim_error = wrap_angle(raw_yaw - yaw)
+            .abs()
+            .max((raw_pitch - pitch).abs());
         let within = (raw_yaw - desired_yaw).abs() <= ROOT_EPSILON
             && (raw_pitch - desired_pitch).abs() <= ROOT_EPSILON;
         let ready = within && aim_error <= inp[AIM_TOLERANCE];
@@ -683,7 +698,9 @@ mod tests {
     #[test]
     fn angles_wrap_and_step() {
         use std::f64::consts::PI;
-        assert!((wrap_angle(3.0 * PI) - PI).abs() < 1e-9 || (wrap_angle(3.0 * PI) + PI).abs() < 1e-9);
+        assert!(
+            (wrap_angle(3.0 * PI) - PI).abs() < 1e-9 || (wrap_angle(3.0 * PI) + PI).abs() < 1e-9
+        );
         assert_eq!(wrap_angle(f64::NAN), 0.0);
         assert_eq!(step_angle(0.0, 1.0, 0.25), 0.25);
         assert_eq!(step_angle(0.0, 0.1, 0.25), 0.1);
