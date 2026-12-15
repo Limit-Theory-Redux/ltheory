@@ -5,10 +5,15 @@
 --- that have come and returns the plans whose atlas is complete, for their material to be given it
 --- (`PlanetMaterials.settlements`).
 ---
+--- Its streets are grown on its world's ground: each settlement's heights are read back from the GPU
+--- first (`PlanetHeight`, the one height function the terrain is drawn with), over its map, and handed
+--- to its worker. Its streets stay on disk as its plan (`streets`), for what is built along them.
+---
 --- A settlement's map is in its streets' frame (its tangent plane turned by its heading, `axes`),
 --- centred on it, `EXTENT` of its radius out (its arms run out along its highways). Until its atlas
 --- comes, and from far off, the shader draws it as a point of the same light (its record's brightness).
 local ffi = require("ffi")
+local PlanetHeight = require('Modules.CelestialObjects.PlanetHeight')
 
 local CityLights = {}
 
@@ -27,6 +32,11 @@ local MAX_ATLAS = 2048
 -- unit): the radiance of a unit of light over a km², times this (km²).
 local LIGHT_SCALE = 12
 CityLights.UNIT_KM2 = 0.0007
+-- Its ground's heights over a map: their spacing (km) and the bounds of their texels a side.
+local GROUND_KM = 0.1
+local MIN_GROUND, MAX_GROUND = 32, 192
+-- Height requests started a frame, at most.
+local GROUND_PER_FRAME = 4
 
 local workerId, folder
 local nextFile = 0
@@ -34,6 +44,9 @@ local nextFile = 0
 ---@type table<integer, table>
 local pending = {}
 local sent = 0
+---Plans with tiles still waiting for their ground.
+---@type CityLightsPlan[]
+local plans = {}
 
 local function worker()
     if not workerId then
@@ -148,9 +161,10 @@ end
 ---@param records SettlementRecord[]
 ---@param roads SettlementRoad[]|nil the highways between them (their arms run out along them)
 ---@param radiusKm number the world's radius
+---@param look PlanetLookValues|nil its terrain's look (nil: flat land)
 ---@return CityLightsPlan
-function CityLights.plan(records, roads, radiusKm)
-    local plan = { records = records, tiles = {}, waiting = 0, radiusKm = radiusKm }
+function CityLights.plan(records, roads, radiusKm, look)
+    local plan = { records = records, tiles = {}, waiting = 0, radiusKm = radiusKm, look = look }
     local byIndex = {}
     for index, r in ipairs(records) do
         if r.kind == 0 then
@@ -191,29 +205,117 @@ function CityLights.plan(records, roads, radiusKm)
     plan.atlas = ffi.new("uint8_t[?]", plan.side * plan.side * 4)
     for _, tile in ipairs(plan.tiles) do
         local r = tile.record
-        local path = scratch()
-        local task = {
+        tile.task = {
             seed = math.floor(math.abs(r.x * 7919 + r.y * 104729 + r.z * 1299709) * 1e4) % 2147483646,
             radius = r.radius * radiusKm, decay = r.decay * radiusKm, culture = r.culture,
             bearings = bearings(tile.index, r, roads, records), centres = tile.centres, size = tile.size,
-            extent = tile.extentKm, path = path,
+            extent = tile.extentKm,
         }
-        local taskId = TaskQueue:sendTask(worker(), task)
-        assert(taskId, "CityLights: the light task was not sent")
-        pending[taskId] = { plan = plan, tile = tile, path = path }
         plan.waiting = plan.waiting + 1
         sent = sent + 1
     end
+    plans[#plans + 1] = plan
     return plan
+end
+
+---The patch of its world's cube a tile's ground is read from: the face its centre is on, over the
+---tile's corners (its face's gnomonic plane holds them all, however near an edge).
+local function groundPatch(plan, tile)
+    local r, R = tile.record, plan.radiusKm
+    local c = { r.x, r.y, r.z }
+    local best, face = -math.huge, 1
+    for i, f in ipairs(PlanetHeight.FACES) do
+        local t = c[1] * f.look.x + c[2] * f.look.y + c[3] * f.look.z
+        if t > best then best, face = t, i end
+    end
+    local f = PlanetHeight.FACES[face]
+    local right = f.up:cross(f.look):normalize()
+    local look, up = { f.look.x, f.look.y, f.look.z }, { f.up.x, f.up.y, f.up.z }
+    local rt = { right.x, right.y, right.z }
+    local e, g = CityLights.axes(c, r.heading)
+    local u0, v0, u1, v1 = math.huge, math.huge, -math.huge, -math.huge
+    local ext = tile.extentKm / R
+    for _, sx in ipairs({ -1, 1 }) do
+        for _, sy in ipairs({ -1, 1 }) do
+            local d = {}
+            for k = 1, 3 do d[k] = c[k] + (e[k] * sx + g[k] * sy) * ext end
+            local t = d[1] * look[1] + d[2] * look[2] + d[3] * look[3]
+            local u = ((d[1] * rt[1] + d[2] * rt[2] + d[3] * rt[3]) / t + 1) * 0.5
+            local v = (-(d[1] * up[1] + d[2] * up[2] + d[3] * up[3]) / t + 1) * 0.5
+            u0, v0, u1, v1 = math.min(u0, u), math.min(v0, v), math.max(u1, u), math.max(v1, v)
+        end
+    end
+    local n = math.max(MIN_GROUND, math.min(MAX_GROUND, math.ceil(2 * tile.extentKm / GROUND_KM)))
+    local rect = { x = u0, y = v0, w = u1 - u0, h = v1 - v0 }
+    return face, rect, n, { look = look, right = rt, up = up, c = c, e = e, f = g }
+end
+
+---Starts reading tiles' ground and sends the tiles whose ground has come to be made.
+local function advance(plan, budget)
+    local look = plan.look
+    for _, tile in ipairs(plan.tiles) do
+        if tile.task then
+            local ground
+            if look then
+                if not tile.request then
+                    if budget <= 0 then goto next end
+                    budget = budget - 1
+                    local face, rect, n, axes = groundPatch(plan, tile)
+                    tile.request = PlanetHeight.request(look, face, rect, n,
+                        2 * tile.extentKm / n / plan.radiusKm)
+                    tile.axes, tile.rect = axes, rect
+                end
+                local got = PlanetHeight.poll(tile.request)
+                if got == nil then goto next end
+                if got then
+                    local a = tile.axes
+                    ground = {
+                        heights = got.heights, n = got.n, rect = tile.rect, look = a.look, right = a.right,
+                        up = a.up, c = a.c, e = a.e, f = a.f, radius = plan.radiusKm,
+                        relief = PlanetHeight.scale(look) * plan.radiusKm, sea = (look.ocean or 0) > 0,
+                    }
+                else
+                    Log.Warn("CityLights: a settlement's ground was not read; its streets are grown on flat land")
+                end
+            end
+            local task = tile.task
+            task.ground, task.path = ground, scratch()
+            local taskId = TaskQueue:sendTask(worker(), task)
+            assert(taskId, "CityLights: the light task was not sent")
+            pending[taskId] = { plan = plan, tile = tile, path = task.path }
+            tile.task, tile.request, tile.axes = nil, nil, nil
+        end
+        ::next::
+    end
+    return budget
 end
 
 ---Forgets a plan: its maps still to come are thrown away.
 ---@param plan CityLightsPlan|nil
 function CityLights.drop(plan)
-    if plan then
+    if plan and not plan.dropped then
         plan.dropped = true
         plan.atlas = nil
+        for _, tile in ipairs(plan.tiles) do
+            -- Tiles not yet sent are not coming.
+            if tile.task then
+                tile.task, tile.request = nil, nil
+                plan.waiting, sent = plan.waiting - 1, sent - 1
+            end
+            if tile.streets then os.remove(tile.streets) end
+        end
     end
+end
+
+---A settlement's streets, as its worker grew them (nil until its map has come): the file of their
+---float32 seven-tuples (its ends' x, y in km in its streets' frame, `axes`, and their ground's height in
+---km above the sea, then its tier: 1 an avenue, 2 a collector, 3 a local street) and their count.
+---@param record SettlementRecord
+---@return string|nil path, integer|nil count
+function CityLights.streets(record)
+    local tile = record.lightTile
+    if tile and tile.streets then return tile.streets, tile.streetCount end
+    return nil
 end
 
 ---Maps sent and not yet come, over every plan.
@@ -239,7 +341,7 @@ local function complete(plan)
     for _, tile in ipairs(plan.tiles) do
         local r = tile.record
         local texelKm = 2 * tile.extentKm / tile.size
-        r.map, r.extent = tile.light ~= nil, tile.extentKm / R
+        r.map, r.extent, r.lightTile = tile.light ~= nil, tile.extentKm / R, tile
         r.tileU, r.tileV, r.tileSize = tile.x / side, tile.y / side, tile.size / side
         r.lodMax = math.log(tile.size) / math.log(2)
         r.texel = texelKm / R
@@ -263,6 +365,16 @@ end
 ---Takes every map that has come into its plan's atlas.
 ---@return CityLightsPlan[] the plans whose atlas is now complete
 function CityLights.collect()
+    local budget = GROUND_PER_FRAME
+    for i = #plans, 1, -1 do
+        local plan = plans[i]
+        if not plan.dropped then budget = advance(plan, budget) end
+        local waitingGround = false
+        for _, tile in ipairs(plan.tiles) do
+            if tile.task then waitingGround = true end
+        end
+        if plan.dropped or not waitingGround then table.remove(plans, i) end
+    end
     if not workerId then return {} end
     local done = {}
     while true do
@@ -278,12 +390,14 @@ function CityLights.collect()
                 Log.Warn("CityLights: a light map failed: %s", tostring(err))
             elseif not plan.dropped then
                 local bytes = Bytes.Load(job.path)
-                if bytes then
+                if bytes and type(value) == "table" then
                     place(plan, job.tile, bytes)
-                    job.tile.light = value
+                    job.tile.light = value.light
+                    job.tile.streets, job.tile.streetCount = job.path .. ".roads", value.streets
                 end
             end
             os.remove(job.path)
+            if plan.dropped then os.remove(job.path .. ".roads") end
             if plan.waiting == 0 and not plan.dropped then
                 complete(plan)
                 done[#done + 1] = plan

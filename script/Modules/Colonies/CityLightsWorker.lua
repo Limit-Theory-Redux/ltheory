@@ -6,14 +6,25 @@
 -- settlement shows from above at night, as astronauts photograph it (sodium on avenues, whiter on local
 -- streets, the brightest downtown, dark where no road goes: parks, yards, the countryside).
 --
+-- It is grown on its world's ground: streets stop at the shore, keep off steep slopes and climb gently,
+-- and the built-up area its people need spreads along the coast and up the valleys where water and
+-- hills take part of it.
+--
 -- Task: { seed, radius (km: its built-up edge), decay (km: its density's decay length), culture (0
 --         sprawl, 1 compact, 2 dense), bearings (radians: its highways' directions out of it), centres
 --         ({ x, y, decay, weight }: km, its other centres' places and density, against its own), size
---         (texels a side), extent (km: the map's half-width), path (where the map is written) }
+--         (texels a side), extent (km: the map's half-width), path (where the map is written),
+--         ground (nil: flat land; else its heights, `PlanetHeight`'s patch over a face of its world's
+--         cube: { heights (n * n, row-major, 0.5 the sea's level), n, rect { x, y, w, h } over the face's
+--         uv, look, right, up (the face's axes), c, e, f (its centre's unit direction and its streets'
+--         axes), radius (the world's, km), relief (km of height per unit), sea (whether it has one) }) }
+-- Its streets are written to `path .. ".roads"`: a float32 seven-tuple each, its ends (km in its streets'
+-- frame) and their ground's height (km above the sea): ax, ay, ah, bx, by, bh, then its tier (1 an
+-- avenue, 2 a collector, 3 a local street). The result: { light (its total, unit-light km², for the
+-- shader to keep its light the same from afar), streets (how many) }.
 -- The map is written to `path`: size * size texels, row by row, four bytes each: its sodium light and
 -- its white light (`LIGHT_SCALE` per unit), the distance to the nearest road (0..255 over `ROAD_REACH_KM`)
--- and that road's class (255 an avenue, 170 a collector, 85 a local street, 0 none in reach). The result
--- is its light's total (unit-light km²), for the shader to keep its light the same from afar.
+-- and that road's class (255 an avenue, 170 a collector, 85 a local street, 0 none in reach).
 package.path = './engine/lib/phx/script/?.lua;./script/?.lua;' .. package.path
 
 require('Init')
@@ -73,6 +84,13 @@ local LOT_LIGHT = 0.4
 local LIGHT_SCALE = 12
 local ROAD_REACH_KM = 0.1
 
+-- The steepest grade (rise per run) each tier climbs, and the slope past which no one builds.
+local GRADE = { 0.08, 0.12, 0.16 }
+local SLOPE_BUILT, SLOPE_NONE = 0.12, 0.3
+-- How far the built-up area may spread past its edge where water and slopes take its land (the area
+-- its people need stays about the same), at most.
+local SPREAD_MAX = 2.2
+
 local function rng(seed)
     local s = (math.floor(seed) % 2147483646) + 1
     return function()
@@ -95,9 +113,71 @@ local function angular(random, n)
     end
 end
 
+-- Its ground, resampled from its height patch to a grid over its map: at (x, y) km in its streets'
+-- frame, the height (km above the sea), whether it is under water, and how fit it is to build on (1 flat
+-- land, 0 water or too steep).
+local function ground(task)
+    local gr = task.ground
+    if not gr then
+        return function() return 0, false, 1 end
+    end
+    local g, extent, R = gr.n, task.extent, gr.radius
+    local cell = 2 * extent / g
+    local function dot(a, b) return a[1] * b[1] + a[2] * b[2] + a[3] * b[3] end
+    local heights, n, rect = gr.heights, gr.n, gr.rect
+    local function patch(x, y)
+        local d = {
+            gr.c[1] + (gr.e[1] * x + gr.f[1] * y) / R,
+            gr.c[2] + (gr.e[2] * x + gr.f[2] * y) / R,
+            gr.c[3] + (gr.e[3] * x + gr.f[3] * y) / R,
+        }
+        local t = dot(d, gr.look)
+        local u = (dot(d, gr.right) / t + 1) * 0.5
+        local v = (-dot(d, gr.up) / t + 1) * 0.5
+        local fi = (u - rect.x) / rect.w * n - 0.5
+        local fj = (v - rect.y) / rect.h * n - 0.5
+        local i, j = math.floor(fi), math.floor(fj)
+        local tx, ty = fi - i, fj - j
+        local function at(a, b)
+            a, b = math.max(0, math.min(n - 1, a)), math.max(0, math.min(n - 1, b))
+            return heights[b * n + a + 1]
+        end
+        return (at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty)
+            + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty
+    end
+    local h = {}
+    for j = 0, g - 1 do
+        for i = 0, g - 1 do
+            h[j * g + i] = (patch((i + 0.5) * cell - extent, (j + 0.5) * cell - extent) - 0.5) * gr.relief
+        end
+    end
+    local wet, fit = {}, {}
+    for j = 0, g - 1 do
+        for i = 0, g - 1 do
+            local k = j * g + i
+            local dx = (h[j * g + math.min(g - 1, i + 1)] - h[j * g + math.max(0, i - 1)]) / (2 * cell)
+            local dy = (h[math.min(g - 1, j + 1) * g + i] - h[math.max(0, j - 1) * g + i]) / (2 * cell)
+            local slope = math.sqrt(dx * dx + dy * dy)
+            wet[k] = gr.sea and h[k] <= 0
+            fit[k] = wet[k] and 0 or 1 - math.max(0, math.min(1, (slope - SLOPE_BUILT) / (SLOPE_NONE - SLOPE_BUILT)))
+        end
+    end
+    return function(x, y)
+        local fi, fj = (x + extent) / cell - 0.5, (y + extent) / cell - 0.5
+        local i = math.max(0, math.min(g - 2, math.floor(fi)))
+        local j = math.max(0, math.min(g - 2, math.floor(fj)))
+        local tx, ty = math.max(0, math.min(1, fi - i)), math.max(0, math.min(1, fj - j))
+        local k = j * g + i
+        local height = (h[k] * (1 - tx) + h[k + 1] * tx) * (1 - ty) + (h[k + g] * (1 - tx) + h[k + g + 1] * tx) * ty
+        local near = (ty < 0.5 and 0 or g) + (tx < 0.5 and 0 or 1)
+        local f = (fit[k] * (1 - tx) + fit[k + 1] * tx) * (1 - ty) + (fit[k + g] * (1 - tx) + fit[k + g + 1] * tx) * ty
+        return height, gr.sea and height <= 0 or wet[k + near], f
+    end
+end
+
 -- Where the settlement is built: its density (1 at the centre), its edge ragged round it and drawn out
 -- along its highways; parks and yards, unbuilt patches inside it.
-local function shape(task, random)
+local function shape(task, random, at)
     local radius, decay = task.radius, task.decay
     local rag = angular(random, 6)
     local bearings = task.bearings or {}
@@ -112,7 +192,7 @@ local function shape(task, random)
         parks[#parks + 1] = { x = r * math.cos(a), y = r * math.sin(a), w = w, h = h, a = random() * math.pi }
     end
     local fray = angular(random, 24)
-    local function edge(theta)
+    local function edge0(theta)
         local e = radius * (0.85 + 0.45 * rag(theta) + 0.15 * fray(theta))
         for _, b in ipairs(bearings) do
             local d = math.abs((theta - b + math.pi) % (2 * math.pi) - math.pi)
@@ -120,19 +200,72 @@ local function shape(task, random)
         end
         return e
     end
+    -- Where water and slopes take part of its land, it spreads further on the land it has: the land it
+    -- lacks within its edge (its people need about as much as ever) is taken past its edge where there is
+    -- land there (along a coast, up a valley), never past `SPREAD_MAX` of it or the map.
+    local BINS = 48
+    local spread, need, got, beyond = {}, {}, {}, {}
+    local lacking, offered = 0, 0
+    for b = 0, BINS - 1 do
+        local theta = (b + 0.5) / BINS * 2 * math.pi
+        local c, s = math.cos(theta), math.sin(theta)
+        local e0 = edge0(theta)
+        local step = e0 / 24
+        need[b], got[b] = 0, 0
+        for k = 1, 24 do
+            local r = k * step
+            local _, _, f = at(r * c, r * s)
+            need[b], got[b] = need[b] + r, got[b] + r * f
+        end
+        local _, _, f = at(e0 * 1.1 * c, e0 * 1.1 * s)
+        beyond[b] = f
+        lacking, offered = lacking + need[b] - got[b], offered + f * need[b]
+    end
+    for b = 0, BINS - 1 do
+        local theta = (b + 0.5) / BINS * 2 * math.pi
+        local c, s = math.cos(theta), math.sin(theta)
+        local e0 = edge0(theta)
+        local step = e0 / 24
+        -- Its share of what is lacking, by the land past its edge.
+        local target = got[b] + (offered > 0 and lacking * beyond[b] * need[b] / offered or 0)
+        local limit = math.min(SPREAD_MAX * e0, task.extent * 0.95)
+        local r, sum = 0, 0
+        while r < limit and (sum < target or r < e0) do
+            r = r + step
+            local _, _, f = at(r * c, r * s)
+            sum = sum + r * f
+        end
+        spread[b] = r / e0
+    end
+    local function stretch(theta)
+        local fb = (theta / (2 * math.pi)) * BINS - 0.5
+        local b0 = math.floor(fb)
+        local t = fb - b0
+        -- Smoothly between neighbouring directions (the edge stays one shape).
+        local a = spread[b0 % BINS] * (1 - t) + spread[(b0 + 1) % BINS] * t
+        local m = (spread[(b0 - 1) % BINS] + spread[(b0 + 2) % BINS]) * 0.5
+        return 0.7 * a + 0.3 * m
+    end
+    local function edge(theta)
+        return edge0(theta) * stretch(theta % (2 * math.pi))
+    end
     -- Its density, and how far inside its edge a point is (as a share of the edge's distance: 1 at
     -- the centre, 0 on the edge, below outside).
     local centres = task.centres or {}
     local function density(x, y)
+        local _, wet, f = at(x, y)
+        -- Water is never built on; a slope only thinly, and its streets thin out sooner.
+        if wet then return 0, -1 end
         local r = math.sqrt(x * x + y * y)
         local e = edge(math.atan(y, x))
-        if r > e then return 0.25 * math.exp(-r / decay) * math.max(0, 1 + 2 * (1 - r / e)), 1 - r / e end
+        local inside = 1 - r / e - 1.2 * (1 - f)
+        if r > e then return f * 0.25 * math.exp(-r / decay) * math.max(0, 1 + 2 * (1 - r / e)), inside end
         local d = math.exp(-r / decay)
         for _, c in ipairs(centres) do
             local dc = math.sqrt((x - c.x) ^ 2 + (y - c.y) ^ 2)
             d = math.max(d, math.min(1, c.weight) * math.exp(-dc / c.decay))
         end
-        return d * math.min(1, (e - r) / (0.15 * radius)), 1 - r / e
+        return f * d * math.min(1, (e - r) / (0.15 * radius)), inside
     end
     local function park(x, y)
         for _, p in ipairs(parks) do
@@ -145,7 +278,7 @@ local function shape(task, random)
     return density, park
 end
 
-local function grow(task, density, park, random)
+local function grow(task, density, park, random, at)
     local tiers = TIERS[task.culture] or TIERS[1]
     local segs = {}
     local cell = 0.25
@@ -222,10 +355,14 @@ local function grow(task, density, park, random)
             local best = -math.huge
             local out = math.atan(p.y, p.x)
             local far = p.x * p.x + p.y * p.y > 1e-6
+            local h0 = at(p.x, p.y)
             for h = 0, HEADINGS - 1 do
                 local try = p.a + turn * (2 * h / (HEADINGS - 1) - 1)
                 local d = density(p.x + math.cos(try) * len * 3, p.y + math.sin(try) * len * 3)
+                local h1, wet = at(p.x + math.cos(try) * len, p.y + math.sin(try) * len)
+                -- Toward the denser ground and outward, round water and up the gentlest way.
                 local score = d * (0.75 + 0.25 * random()) + (far and 0.3 * math.cos(try - out) or 0)
+                    - 4 * math.abs(h1 - h0) / len - (wet and 10 or 0)
                 if score > best then best, a = score, try end
             end
         else
@@ -233,6 +370,22 @@ local function grow(task, density, park, random)
             a = (p.base or p.a) + turn * (2 * random() - 1)
         end
         local bx, by = p.x + math.cos(a) * len, p.y + math.sin(a) * len
+        local ha = at(p.x, p.y)
+        local hb, wet = at(bx, by)
+        local _, wetMid = at((p.x + bx) * 0.5, (p.y + by) * 0.5)
+        if wet or wetMid then
+            -- To the shore and no further.
+            local lo, hi = 0, wetMid and 0.5 or 1
+            for _ = 1, 6 do
+                local m = (lo + hi) * 0.5
+                local _, w = at(p.x + (bx - p.x) * m, p.y + (by - p.y) * m)
+                if w then hi = m else lo = m end
+            end
+            if lo * len < 0.3 * len then goto continue end
+            bx, by = p.x + (bx - p.x) * lo, p.y + (by - p.y) * lo
+            hb = at(bx, by)
+        end
+        if math.abs(hb - ha) > GRADE[p.tier] * len * (wet and 1.5 or 1) then goto continue end
         local d, inside = density(bx, by)
         -- Past its inner edge its streets thin out step by step (the built-up area frays into suburbs and
         -- the countryside over a broad band, as night photographs show), avenues running on furthest.
@@ -277,6 +430,7 @@ local function grow(task, density, park, random)
             local s = { ax = p.x, ay = p.y, bx = bx, by = by, tier = p.tier }
             segs[#segs + 1] = s
             addToHash(#segs, s)
+            if wet or wetMid then ends = true end
             if not ends then
                 push({ t = p.t + 1, x = bx, y = by, a = a, base = p.base or (p.tier > 1 and p.a or nil),
                     tier = p.tier, step = p.step + 1 })
@@ -302,7 +456,7 @@ end
 
 -- The lamps along the roads and the lights off them, baked into the map (light per texel, splatted
 -- bilinearly), and each texel's nearest road.
-local function bake(task, segs, density, park, random)
+local function bake(task, segs, density, park, random, at)
     local n, extent = task.size, task.extent
     local texel = 2 * extent / n
     local sodium = ffi.new("float[?]", n * n)
@@ -382,11 +536,14 @@ local function bake(task, segs, density, park, random)
         local _, inside = density(x, y)
         local out = math.max(0, -inside) * math.sqrt(x * x + y * y) / math.max(1e-6, 1 - inside)
         if inside < 0.1 and random() < math.exp(-out / (RURAL_FALLOFF * radius)) then
-            local houses = random() < HAMLET_SHARE and math.floor(3 + random() * 10) or 1
+            local _, wet, f = at(x, y)
+        local houses = (wet or random() > f) and 0
+            or random() < HAMLET_SHARE and math.floor(3 + random() * 10) or 1
             for _ = 1, houses do
                 local hx, hy = x + (random() - 0.5) * 0.25, y + (random() - 0.5) * 0.25
                 local light = 0.6 * (0.4 + random())
-                splat(hx, hy, light * 0.6, light * 0.4)
+                local _, w = at(hx, hy)
+                if not w then splat(hx, hy, light * 0.6, light * 0.4) end
             end
         end
     end
@@ -400,12 +557,24 @@ local function bake(task, segs, density, park, random)
     local file = assert(io.open(task.path, "wb"))
     file:write(ffi.string(out, n * n * 4))
     file:close()
-    return total
+    -- Its streets, for what is built along them up close.
+    local roads = ffi.new("float[?]", math.max(1, #segs * 7))
+    for i, s in ipairs(segs) do
+        local k = (i - 1) * 7
+        roads[k], roads[k + 1], roads[k + 2] = s.ax, s.ay, (at(s.ax, s.ay))
+        roads[k + 3], roads[k + 4], roads[k + 5] = s.bx, s.by, (at(s.bx, s.by))
+        roads[k + 6] = s.tier
+    end
+    file = assert(io.open(task.path .. ".roads", "wb"))
+    file:write(ffi.string(roads, #segs * 7 * 4))
+    file:close()
+    return { light = total, streets = #segs }
 end
 
 Run = WorkerFunction.Create(function(task)
     local random = rng(task.seed)
-    local density, park = shape(task, random)
-    local segs = grow(task, density, park, random)
-    return bake(task, segs, density, park, random)
+    local at = ground(task)
+    local density, park = shape(task, random, at)
+    local segs = grow(task, density, park, random, at)
+    return bake(task, segs, density, park, random, at)
 end)

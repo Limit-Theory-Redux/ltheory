@@ -335,14 +335,37 @@ end
 ---The settlements' light maps: every town's has come, each with light in it, the atlas made.
 function ColonyPortTest:lightChecks()
     local planets, complete, towns, mapped, lit = 0, 0, 0, 0, 0
+    local kept, grounded, wet = 0, 0, 0
     for id, plan in pairs(ColonyPorts.lights) do
         planets = planets + 1
         if plan.texture then complete = complete + 1 end
+        local sea = plan.look and (plan.look.ocean or 0) > 0
         for _, r in ipairs(plan.records) do
             if r.kind == 0 then
                 towns = towns + 1
                 if r.map then mapped = mapped + 1 end
                 if (r.flux or 0) > 0 then lit = lit + 1 end
+                -- Its streets, on its ground: their heights differ, and none is under the sea.
+                local path, count = CityLights.streets(r)
+                local bytes = path and Bytes.Load(path)
+                if bytes and count > 0 and bytes:getSize() == count * 28 then
+                    kept = kept + 1
+                    bytes:rewind()
+                    local lo, hi, under = math.huge, -math.huge, 0
+                    for _ = 1, count do
+                        bytes:readF32()
+                        bytes:readF32()
+                        local ah = bytes:readF32()
+                        bytes:readF32()
+                        bytes:readF32()
+                        local bh = bytes:readF32()
+                        bytes:readF32()
+                        lo, hi = math.min(lo, ah, bh), math.max(hi, ah, bh)
+                        if sea and math.min(ah, bh) < -0.002 then under = under + 1 end
+                    end
+                    if hi > lo or not plan.look then grounded = grounded + 1 end
+                    if under > 0 then wet = wet + 1 end
+                end
             end
         end
         Log.Info("ColonyPortTest: planet %d: %d light maps in a %d-texel atlas after %d frames", id, #plan.tiles,
@@ -352,6 +375,9 @@ function ColonyPortTest:lightChecks()
         planets)
     self:check(mapped == towns, "each town has its light map (%d of %d)", mapped, towns)
     self:check(lit == towns, "each town's light map has light (%d of %d)", lit, towns)
+    self:check(kept == towns, "each town's streets are kept (%d of %d)", kept, towns)
+    self:check(grounded == towns, "each town's streets are grown on its ground (%d of %d)", grounded, towns)
+    self:check(wet == 0, "no town has streets under the sea (%d have)", wet)
 end
 
 function ColonyPortTest:movedChecks()

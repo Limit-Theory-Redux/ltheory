@@ -448,7 +448,7 @@ function ColonyPortSystem:survey(id)
         function(d) return faces and heightAt(faces, SURVEY_TEXELS, d) or nil end, (look.ocean or 0) > 0)
     PlanetMaterials.settlements(material, records, roads)
     CityLights.drop(self.lights[id])
-    local lights = CityLights.plan(records, roads, radiusKm)
+    local lights = CityLights.plan(records, roads, radiusKm, look)
     lights.planet = planet
     self.surveys[id], self.settlements[id], self.roads[id], self.lights[id] = nil, records, roads, lights
 end

@@ -60,6 +60,8 @@ e.g. ISS070-E-105097, Chicago): a fine mesh of local streets, brighter sodium-li
 collectors through it, a white downtown, dark parks and yards, the built-up area fraying out into
 suburbs and lone lights in the countryside. For every settlement a worker:
 
+- reads its ground: its heights over its map, read back from the GPU (`PlanetHeight`, the one height
+  function the terrain is drawn with, at about 100 m a texel), handed to the worker with its task;
 - grows its streets as a road graph out of its centre (after Parish & Müller and Elinder): avenues
   outward along its highways and toward the denser ground, collectors off them, local streets off
   those and across each other, a segment at a time; a street ends where it would meet a road (or runs
@@ -67,6 +69,11 @@ suburbs and lone lights in the countryside. For every settlement a worker:
   parallel road. Per culture the segments' lengths and turns differ: one regular grid in a sprawling
   city, a looser one in a compact city, a tangle in a dense one. Its edge is ragged, drawn out along
   its highways, and its streets thin out step by step over a broad band past it;
+- on its ground: no street goes under the sea (each stops at the shore), none climbs more than its
+  tier's grade (8% an avenue, 12% a collector, 16% a local street), avenues pick the gentlest way out,
+  and slopes past 12% are built on ever more thinly, none past 30%. The land water and slopes take
+  within its edge is made up past it where there is land (its people need about as much), so a
+  coastal city runs along its shore and a city in the hills up its valleys;
 - bakes the lamps along them (one every 35 m, avenues the brightest and sodium, local streets dimmer
   and whiter, all brighter downtown), the lights off the streets and the countryside's farms and
   hamlets into a map of its sodium and white light, about 40 m a texel (a power of two, 64–1024 a
@@ -74,7 +81,9 @@ suburbs and lone lights in the countryside. For every settlement a worker:
 
 The maps are packed into one atlas per world (each at a multiple of its size, so its mips stay its
 own; past 2048 texels a side the smaller maps are made coarser), its mips generated, and handed to the
-material once all have come.
+material once all have come. Its streets stay on disk as its plan (`CityLights.streets`): each one's
+ends in its streets' frame (km), their ground's height and its tier, for what is to be built along
+them up close.
 
 **Placing them.** `ColonyPortSystem:light` runs when a colony's port is tied to its planet (so a loaded
 or revisited system lights again): a world with a sea has its land surveyed first, its heights read
@@ -100,8 +109,7 @@ highway (its ends, width, brightness, and how far out of each end's city it is l
 - **When:** on the night side only, on dry land, dimmed through clouds and ash.
 
 Still to come: the terminator by the sunlight through the air (with the terrain's transmittance,
-`sunThroughAir`); water in the maps (a coastal city's streets stop at its shore only at the survey's
-resolution); and the map's nearest-road channel, for sharp streets below its texels.
+`sunThroughAir`); the map's nearest-road channel, for sharp streets below its texels; and bridges.
 
 ## Orbital ports
 
@@ -147,7 +155,8 @@ start has none) and checks:
   the system, its market running its size's lines;
 - each colony's planet has settlements its material lights (`cityData`): the capital the largest, the
   colonies' people housed by them, their highways joining them all;
-- every town's light map has come (within `LIGHT_FRAMES`), with light in it, its world's atlas made.
+- every town's light map has come (within `LIGHT_FRAMES`), with light in it, its world's atlas made;
+- every town's streets are kept, grown on its ground (their heights differ), none under the sea.
 
 With `LTHEORY_PORT_SHOTS=<dir>` it saves a view of each kind of port, and of a colony's largest settlement
 on its planet's night side from high orbit, from 0.3, 0.05, 0.01 and 0.003 planet radii up.
