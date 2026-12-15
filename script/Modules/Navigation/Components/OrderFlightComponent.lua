@@ -23,6 +23,9 @@ local OrderFlightComponent = Subclass("OrderFlightComponent", Component, functio
     self.legsBefore = 0              -- the legs of the plans a refresh has replaced, so the stall check sees one run of legs
     self.replanDue = false           -- an announced refresh is owed: the stall check fired, or one that was out went stale
     self.elapsed = 0                 -- seconds since the order began
+    self.eta = nil                   -- an autopilot's ETA on the way to the goal, estimated at `etaAt`
+    self.etaAt = nil                 -- `elapsed` when `eta` was estimated
+    self.etaGoal = nil               -- the goal `eta` was estimated for
     self.begun = false
     self.tracking = false            -- the ship keeps the world's Orbit or Follow behaviour, with no plan
     ---@type ProgressWatch|nil
