@@ -306,6 +306,9 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 - **Independence.** `declareIndependence` follows the history's rule. A faction with at least
   `warRatio` of its liege's ships here goes to war with it; a weaker one splits coldly, at a cool
   disposition.
+- **Notices.** The player is told of the charter, each levy paid, each war the liege enters (as taking
+  their side when the enemy is theirs too; the liege's wars are looked at every `watchPeriodS`) and the
+  independence: cards with the missions' (`MissionRenderSystem`), after any mission's.
 - The faction goes with the player through a jump (`gameEntities`) and is saved (`player.faction`).
   In another system its liege, when the liege holds nothing there, is kept by name and takes no levy.
 

@@ -7,6 +7,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local MissionManager = require("Modules.Missions.Managers.MissionManager")
 local MissionHud = require("Modules.Missions.Managers.MissionHud")
 local MissionSystem = require("Modules.Missions.Systems.MissionSystem")
+local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
 
 -- Design: doc/script/missions.md
 
@@ -29,7 +30,7 @@ local DIAMOND_HALF = 8
 local EDGE_MARGIN = 36
 local RING_SEGMENTS = 72
 -- Seconds a card stays, by its notice's kind, and its fades.
-local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5 }
+local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5, charter = 5, independence = 5, levy = 3, war = 5 }
 local FADE_IN, FADE_OUT = 0.25, 0.6
 
 -- The eyebrow of an end card, by the mission's outcome.
@@ -217,8 +218,9 @@ end
 
 -- Cards ----------------------------------------------------------------------------------------------
 
----Draws the card of the notice on the screen, taking the next one when it is done (none while the
----player is in a fight: the mission system holds them).
+---Draws the card of the notice on the screen, taking the next one when it is done: a mission's (none
+---while the player is in a fight: the mission system holds them), else one of the player's faction
+---(`PlayerFaction`, its own eyebrow, in the holo blue).
 ---@param w number
 ---@param h number
 function MissionRenderSystem:drawCards(w, h)
@@ -226,7 +228,7 @@ function MissionRenderSystem:drawCards(w, h)
     local card = self.card
     if card and now - self.cardAt > (CARD_SECONDS[card.kind] or 4) then card = nil end
     if not card then
-        card = MissionSystem:nextNotice()
+        card = MissionSystem:nextNotice() or PlayerFaction:nextNotice()
         self.cardAt = now
     end
     self.card = card
@@ -236,8 +238,8 @@ function MissionRenderSystem:drawCards(w, h)
     MapStyle.setWindow(w, h)
     local k = MapStyle.scale
     local done = card.kind == "end" and card.outcome == "complete"
-    local accent = done and C.Gold or C.Mission
-    local eyebrow = card.kind == "new" and "NEW MISSION" or card.kind == "step" and "STEP DONE"
+    local accent = done and C.Gold or card.eyebrow and C.Holo or C.Mission
+    local eyebrow = card.eyebrow or card.kind == "new" and "NEW MISSION" or card.kind == "step" and "STEP DONE"
         or MissionRenderSystem.outcomeName(card.outcome)
     local text = card.kind ~= "end" and card.text or nil
     local cw = math.floor(480 * k)
