@@ -2,11 +2,12 @@ local UIMouse = require("Input.UIMouse")
 
 -- A question in the middle of the screen with two answers: whatever the game
 -- has put in Meridian.confirmation ({ title, lines, confirm,
--- cancel }), answered through Meridian:answerConfirmation. The first
--- is the warning before an attack turns a faction hostile
--- (Meridian:askHostilityConfirmation).
+-- cancel }), answered through Meridian:answerConfirmation: the warning
+-- before an attack turns a faction hostile (Meridian:askHostilityConfirmation)
+-- and before any other action does (Meridian:confirmStandingCost).
 --
--- Drawn last in the in-game view (InGame.lua), over the overview. While it
+-- Drawn last in the in-game view (InGame.lua), over the overview, and in the
+-- station (Station.lua). While it
 -- is up the game frees the cursor and the mouse does not steer
 -- (Meridian:updateOverview), and it is modal: it holds the mouse
 -- wherever the cursor is (UIMouse.overPanel), and nothing under it takes a

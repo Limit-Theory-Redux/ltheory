@@ -402,12 +402,15 @@ function GalaxyMap:updateInput(state, dt)
         if state.claimBtnRect and inRect(mp.x, mp.y, state.claimBtnRect) then
             local PlayerFaction = require("Modules.NPC.PlayerFaction")
             local id = state.claimBtnRect.id
-            local ok, err = PlayerFaction:claim(id)
-            Sfx.play(ok and "ui_confirm" or "ui_error", 0.75)
-            if Meridian and Meridian.notify then
-                Meridian:notify(ok and (state.galaxy.systems[id].name .. " joins " .. PlayerFaction.name .. "!")
+            local name = state.galaxy.systems[id].name
+            -- Asked first when it would turn the owner hostile (the map closes
+            -- for the question)
+            Meridian:confirmStandingCost("Claiming " .. name, PlayerFaction:claimStanding(id), function()
+                local ok, err = PlayerFaction:claim(id)
+                Sfx.play(ok and "ui_confirm" or "ui_error", 0.75)
+                Meridian:notify(ok and (name .. " joins " .. PlayerFaction.name .. "!")
                     or ("Cannot claim: " .. tostring(err)), ok and PlayerFaction:color() or { 1.0, 0.4, 0.3 })
-            end
+            end)
             return
         end
         if state.destBtnRect and inRect(mp.x, mp.y, state.destBtnRect) then

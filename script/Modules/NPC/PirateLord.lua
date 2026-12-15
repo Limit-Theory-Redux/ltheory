@@ -119,6 +119,13 @@ function PirateLord:canStorm(game, dock)
     return true, nil
 end
 
+--- What storming a hideout costs in standing with its clan.
+---@param dock StationDock
+---@return StandingChange[]
+function PirateLord:stormStanding(dock)
+    return { { faction = dock.faction, delta = -cfg().storm.standing } }
+end
+
 --- Storm a hideout: its warlord and guards come out once the player is in
 --- space in its system.
 ---@param game Meridian

@@ -44,6 +44,8 @@ PlayerFaction.BLACK_FLAG_COST = 120000
 PlayerFaction.FORTIFY_COST = 35000
 PlayerFaction.FORTIFY_GAIN = 0.15
 PlayerFaction.TAX_INTERVAL = 60
+--- What winning a siege costs with the system's old owner
+PlayerFaction.SIEGE_STANDING = 0.25
 
 --- High-contrast, colorblind-friendly territory palette.
 PlayerFaction.COLORS = {
@@ -288,6 +290,41 @@ function PlayerFaction:claimable()
     return out
 end
 
+--- What a claim costs in standing with the system's owner (none for a
+--- system nobody else holds).
+---@param systemId integer
+---@return StandingChange[]
+function PlayerFaction:claimStanding(systemId)
+    local prev = Polities:ownerOf(systemId)
+    if not prev or prev.isPlayer then return {} end
+    return { { faction = prev.id,
+        delta = -Config.game.influence.claim.standingPerShare * Polities:controlOf(systemId) } }
+end
+
+--- What a siege costs in standing with the system's owner.
+---@param systemId integer
+---@return StandingChange[]
+function PlayerFaction:siegeStanding(systemId)
+    local prev = Polities:ownerOf(systemId)
+    if not prev or prev.isPlayer then return {} end
+    return { { faction = prev.id, delta = -self.SIEGE_STANDING } }
+end
+
+--- What founding costs in standing: the Black Flag turns every realm.
+---@param path string "lawful" or "pirate"
+---@return StandingChange[]
+function PlayerFaction:foundStanding(path)
+    local out = {}
+    if path ~= "pirate" then return out end
+    local Factions = require("Modules.NPC.Factions")
+    for _, polity in ipairs(Polities.list) do
+        if polity.kind == Factions.Security and not polity.isPlayer then
+            out[#out + 1] = { faction = polity.id, hostile = true }
+        end
+    end
+    return out
+end
+
 --- Claim a system the player's share leads: its council takes the charter
 --- for the fee, and the old owner remembers it.
 ---@param systemId integer
@@ -296,12 +333,9 @@ function PlayerFaction:claim(systemId)
     local ok, why = self:canClaim(systemId)
     if not ok then return false, why end
     local cost = self:claimCost(systemId)
-    local prev = Polities:ownerOf(systemId)
-    local prevShare = Polities:controlOf(systemId)
+    local changes = self:claimStanding(systemId)
     if not PlayerWallet:remove(cost, "System claim") then return false, "not enough credits" end
-    if prev and not prev.isPlayer then
-        Reputation:modify(prev.id, -Config.game.influence.claim.standingPerShare * prevShare)
-    end
+    for _, c in ipairs(changes) do Reputation:modify(c.faction, c.delta) end
     Polities:claimForPlayer(systemId, Polities:shareOf(systemId, Polities.PLAYER))
     return true, nil
 end
@@ -420,7 +454,7 @@ function PlayerFaction:onNpcKilled(game, record)
         local prevId = siege.ownerId
         self.activeSiege = nil
         if prevId and prevId ~= self.POLITY_ID then
-            Reputation:modify(prevId, -0.25)
+            Reputation:modify(prevId, -self.SIEGE_STANDING)
         end
         Polities:claimForPlayer(sysId, 0.75)
         local sysName = game.galaxy and game.galaxy.systems[sysId] and game.galaxy.systems[sysId].name or "this system"

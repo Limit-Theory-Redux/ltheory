@@ -262,8 +262,10 @@ local function influenceList(width, height, here)
             local cost = PlayerFaction:claimCost(e.id)
             if button("CLAIM " .. StationFrame.credits(cost), { width = 120, height = 30, size = 11, pad = 6,
                     kind = "primary", enabled = PlayerWallet.balance >= cost }) then
-                local ok, err = PlayerFaction:claim(e.id)
-                notify(ok and (name .. " joins " .. PlayerFaction.name .. "!") or ("Cannot claim: " .. (err or "no")), ok)
+                game():confirmStandingCost("Claiming " .. name, PlayerFaction:claimStanding(e.id), function()
+                    local ok, err = PlayerFaction:claim(e.id)
+                    notify(ok and (name .. " joins " .. PlayerFaction.name .. "!") or ("Cannot claim: " .. (err or "no")), ok)
+                end)
             end
         elseif e.id ~= here and galaxy then
             if button("COURSE", { width = 120, height = 30, size = 11 }) then
@@ -373,11 +375,14 @@ local function renderEmpire(W, H)
                 kind = canFound and "primary" or nil,
                 enabled = canFound,
             }) then
-            local ok, err = PlayerFaction:found(uiState.draftName, uiState.draftColor, sysId,
-                uiState.draftPath)
-            notify(ok and string.format(pirate and "%s flies the Black Flag. The realms will hunt you."
-                or "%s founded! Territory claimed on the galaxy map.",
-                PlayerFaction.name) or ("Cannot found: " .. (err or "no")), ok)
+            local path = uiState.draftPath
+            game():confirmStandingCost(pirate and "Raising the Black Flag" or "Founding your faction",
+                PlayerFaction:foundStanding(path), function()
+                    local ok, err = PlayerFaction:found(uiState.draftName, uiState.draftColor, sysId, path)
+                    notify(ok and string.format(pirate and "%s flies the Black Flag. The realms will hunt you."
+                        or "%s founded! Territory claimed on the galaxy map.",
+                        PlayerFaction.name) or ("Cannot found: " .. (err or "no")), ok)
+                end)
         end
 
         Gui:endContainer()
@@ -476,9 +481,11 @@ local function renderEmpire(W, H)
                 kind = affordable and "primary" or nil,
                 enabled = affordable,
             }) then
-            local ok, err = PlayerFaction:claim(sysId)
-            notify(ok and string.format("%s joins %s!", sysName, PlayerFaction.name)
-                or ("Cannot claim: " .. (err or "no")), ok)
+            game():confirmStandingCost("Claiming " .. sysName, PlayerFaction:claimStanding(sysId), function()
+                local ok, err = PlayerFaction:claim(sysId)
+                notify(ok and string.format("%s joins %s!", sysName, PlayerFaction.name)
+                    or ("Cannot claim: " .. (err or "no")), ok)
+            end)
         end
 
         local siegeLbl = siegeActive and "SIEGE IN PROGRESS"
@@ -487,9 +494,11 @@ local function renderEmpire(W, H)
                 width = 230, height = 40, size = 13,
                 enabled = not siegeActive and not siegeScheduled,
             }) then
-            local ok, err = PlayerFaction:scheduleSiege(sysId)
-            notify(ok and ("Military Siege armed for " .. sysName .. " — undock to engage the defence fleet!")
-                or ("Cannot siege: " .. (err or "no")), ok)
+            game():confirmStandingCost("Laying siege to " .. sysName, PlayerFaction:siegeStanding(sysId), function()
+                local ok, err = PlayerFaction:scheduleSiege(sysId)
+                notify(ok and ("Military Siege armed for " .. sysName .. " — undock to engage the defence fleet!")
+                    or ("Cannot siege: " .. (err or "no")), ok)
+            end)
         end
         Gui:endContainer()
         if not canClaim then

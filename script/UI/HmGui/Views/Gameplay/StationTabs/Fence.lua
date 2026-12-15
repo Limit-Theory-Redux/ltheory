@@ -142,12 +142,14 @@ function StationTabs.fence(_station, W, H)
         Gui:setSpacing(px(14))
         if button(pending and "CHALLENGE SENT" or "STORM HIDEOUT", { kind = "primary", width = 200, height = 36,
                 size = 12, enabled = ok and not pending }) then
-            local done, reason = PirateLord:scheduleStorm(g, dock)
-            if done then
-                notify("The challenge is sent. Undock and fight.", true)
-            else
-                notify("Cannot storm: " .. (reason or "?"), false)
-            end
+            g:confirmStandingCost("Storming " .. (dock.label or "this hideout"), PirateLord:stormStanding(dock), function()
+                local done, reason = PirateLord:scheduleStorm(g, dock)
+                if done then
+                    notify("The challenge is sent. Undock and fight.", true)
+                else
+                    notify("Cannot storm: " .. (reason or "?"), false)
+                end
+            end)
         end
         if not ok and not pending then txt(why or "", F.BODY, 13, C.RED) end
         Gui:endContainer()

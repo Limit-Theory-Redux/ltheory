@@ -248,5 +248,9 @@ Station:addContent({ render = function() require("UI.HmGui.Components.Hud.Entity
 -- The debug menu (~) over the station screen too
 local DebugMenu = require("UI.HmGui.Views.Gameplay.DebugMenu")
 Station:addContent({ render = function() DebugMenu.render() end })
+-- A question that has to be answered first (Meridian:confirmStandingCost),
+-- over everything
+local ConfirmDialog = require("UI.HmGui.Views.Gameplay.ConfirmDialog")
+Station:addContent({ render = function() ConfirmDialog.render() end })
 
 return Station

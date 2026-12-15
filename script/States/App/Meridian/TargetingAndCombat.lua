@@ -335,12 +335,85 @@ function Meridian:answerConfirmation(confirmed)
     if run then run() end
 end
 
---- Whether a confirmation is on the screen now (in flight; it waits through
---- a map or the pause menu).
+--- Whether a confirmation is on the screen now. An attack's waits through
+--- a map or the pause menu and is only asked in flight; one about an action
+--- (`anywhere`) shows docked too, and closes a map when it is asked.
 ---@return boolean
 function Meridian:confirmationShowing()
-    return self.confirmation ~= nil and self.playerShip ~= nil
-        and not self.docked and (self.mapMode or 0) == 0 and not self.pauseMenuOpen
+    local c = self.confirmation
+    if c == nil or self.playerShip == nil or self.pauseMenuOpen then return false end
+    if c.anywhere then return true end
+    return not self.docked and (self.mapMode or 0) == 0
+end
+
+--- A standing change an action makes: by `delta`, or straight to hostile.
+---@class StandingChange
+---@field faction string
+---@field delta number|nil
+---@field hostile boolean|nil
+
+--- The factions an action would turn hostile: those not hostile now whose
+--- standing after the changes is past the hostile line.
+---@param changes StandingChange[]
+---@return string[]
+function Meridian:wouldTurnHostile(changes)
+    local out = {}
+    for _, c in ipairs(changes) do
+        if c.faction and not Reputation:isHostile(c.faction) then
+            local after = c.hostile and -math.huge or (Reputation:get(c.faction) + (c.delta or 0))
+            if after < Config.game.dispoHostileThreshold then out[#out + 1] = c.faction end
+        end
+    end
+    return out
+end
+
+--- Do something that costs standing, asking first when it would turn a
+--- faction hostile: Confirm runs it, Cancel drops it. With no faction
+--- turning it runs at once. A faction the player chose to turn is not asked
+--- about again when its ships are attacked.
+---@param action string what the player is doing, as a phrase ("Claiming Rodole")
+---@param changes StandingChange[]
+---@param run fun()
+function Meridian:confirmStandingCost(action, changes, run)
+    local turning = self:wouldTurnHostile(changes)
+    if #turning == 0 then
+        run()
+        return
+    end
+    local FactionRanks = require("Modules.NPC.FactionRanks")
+    local names = {}
+    for i, f in ipairs(turning) do names[i] = Factions.name(f) end
+    local lines = {
+        string.format("%s will turn %s hostile:", action, table.concat(names, ", ")),
+        "their ships attack you on sight and their stations refuse you docking,",
+        "so their contracts, bounty vouchers and gear are closed to you.",
+    }
+    for _, f in ipairs(turning) do
+        local rank = FactionRanks:rankOf(f)
+        local owed = #FactionRanks:owed(f)
+        if rank > 0 then
+            lines[#lines + 1] = string.format("%s: standing %+.2f, rank %d (%s)%s.", Factions.name(f),
+                Reputation:get(f), rank, FactionRanks:title(f, rank) or "?",
+                owed > 0 and string.format(", %d gear item%s not yet collected", owed, owed == 1 and "" or "s") or "")
+        else
+            lines[#lines + 1] = string.format("%s: standing %+.2f.", Factions.name(f), Reputation:get(f))
+        end
+    end
+    lines[#lines + 1] = string.format("Hostile below %+.2f.", Config.game.dispoHostileThreshold)
+    self:closeMap()
+    self.confirmation = {
+        kind = "standing",
+        anywhere = true,
+        title = #turning == 1 and string.format("Turn %s hostile?", names[1]) or "Turn factions hostile?",
+        lines = lines,
+        confirm = "Go ahead",
+        cancel = "Cancel",
+        onConfirm = function()
+            self.hostilityAccepted = self.hostilityAccepted or {}
+            for _, f in ipairs(turning) do self.hostilityAccepted[f] = true end
+            run()
+        end,
+    }
 end
 
 --- Each frame: drop a target that has gone, and tell the turrets about the
