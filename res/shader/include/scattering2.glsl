@@ -258,6 +258,13 @@ PlanetAir planetAir(float rPlanet, float rAtmo, vec3 sky, float haze, float air)
                    atmoScale * hRayleigh, atmoScale * hMie * (1.0 + 2.0 * haze));
 }
 
+// The star's light the planet's air scatters, as bright as the light its surfaces get: they are lit by 1.5
+// times their albedo (planet_surface's kExposure), a Lambert surface's radiance being its albedo times the
+// light over pi, so the air's is pi times that, and about a third more for the light scattered more than once,
+// which the single scattering integrated here leaves out. From orbit a clear sea then lies dark under a thin
+// blue veil, and land shows its own colours through it.
+const float kPlanetAirSun = 3.14159265 * 1.5 * 1.3;
+
 vec4 atmospherePlanetSpan(vec3 rd, vec3 ro, float dist, float rClip, float rPlanet, float rAtmo, vec3 sky,
                           float haze, float air, out vec3 trans) {
   trans = vec3(1.0);
@@ -268,7 +275,7 @@ vec4 atmospherePlanetSpan(vec3 rd, vec3 ro, float dist, float rClip, float rPlan
     ro / rPlanet,
     dist / rPlanet,
     starDir,
-    22.0,
+    kPlanetAirSun,
     rClip / rPlanet,
     rAtmo / rPlanet,
     k.kRlh,

@@ -44,7 +44,7 @@ void main() {
     vec3 trans;
     vec4 atmo = atmospherePlanetSpan(V, ro, 1e30, rClip, rPlanet, rAtmo, sky, haze, air, trans);
     float lum = dot(atmo.xyz, vec3(0.2126, 0.7152, 0.0722));
-    float a = max(atmo.w, saturate(lum * 4.0));
+    float a = max(atmo.w, saturate(lum * 15.0));
     vec4 fog = fogTo(pos);
     float through = 1.0 - a;
     float cover = 1.0 - through * fog.a;

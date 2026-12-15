@@ -142,6 +142,9 @@ float groundFootprint(vec3 nWorld) {
 
 // Sea water's attenuation of light (per metre, by colour): reds go first, blues last (clear coastal water).
 const vec3 kWaterAbsorb = vec3(0.45, 0.07, 0.04);
+// A unit of height in metres on an Earth-sized world at relief 1 (PlanetHeight's relief, the terrain's share
+// of it): the far body's depths, where it has no size in metres of its own.
+const float kFarMetresPerHeight = 0.012 * 0.25 * 6.371e6;
 
 void main() {
     vec3 L = starDir;
@@ -292,13 +295,11 @@ void main() {
         // terrain's mesh at its depth in metres (from the sea floor the terrain keeps): the deep water's own
         // colour, and through shallow water its sandy floor's, dimmed along the light's way down and back up,
         // reds first: turquoise over a few metres, blue past tens.
-        if (terrainMesh) {
-            vec3 sand = mix(colorHigh, vec3(0.62, 0.56, 0.44), 0.6);
-            water = oceanColor + (sand - oceanColor) * exp(-2.0 * kWaterAbsorb * (uv.y * terrainRadiusM));
-        } else {
-            vec3 shallow = mix(oceanColor * 3.0, colorLow, 0.25);
-            water = mix(shallow, oceanColor, 1.0 - exp(-depth * 14.0));
-        }
+        // From afar the same, its depth in metres as the relief gives it on an Earth-sized world: turquoise
+        // only over the shallowest shelves, the open sea dark.
+        float depthM = terrainMesh ? uv.y * terrainRadiusM : depth * 0.5 * kFarMetresPerHeight * relief;
+        vec3 sand = mix(colorHigh, vec3(0.62, 0.56, 0.44), 0.6);
+        water = oceanColor + (sand - oceanColor) * exp(-2.0 * kWaterAbsorb * depthM);
         albedo = mix(ground, water, sea);
 
         // Ice: polar caps, reaching further over high ground, over the sea as well.

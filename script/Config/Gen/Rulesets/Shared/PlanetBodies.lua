@@ -44,7 +44,7 @@ end
 local NO = fixed(0)
 local WHITE_CLOUDS = fixed({ 0.9, 0.9, 0.9 })
 local EARTH_SKY = fixed({ 1.0, 1.0, 1.0 })
-local DEEP_WATER = fixed({ 0.008, 0.03, 0.06 })
+local DEEP_WATER = fixed({ 0.003, 0.01, 0.032 })
 
 return {
     [T.Rocky] = {
@@ -102,8 +102,8 @@ return {
             },
             ocean = range(0.88, 0.97),
             oceanColor = palettes {
-                { low = { 0.008, 0.03, 0.06 } },
-                { low = { 0.01, 0.045, 0.05 } },
+                { low = { 0.003, 0.01, 0.032 } },
+                { low = { 0.004, 0.018, 0.03 } },
             },
             ice = byTemperature(range(0.05, 0.2), { { max = 260, from = 0.3, to = 0.5 } }),
             lava = NO, lavaHeat = NO,
