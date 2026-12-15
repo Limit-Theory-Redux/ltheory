@@ -6,7 +6,8 @@
    before: the previous result where it saw the same point (reprojected at the
    distance the detail lies at, with the previous frame's view), kept within what
    this frame holds round the pixel (its 3x3 neighbourhood), so a still view
-   converges to a smooth one and a moving one doesn't smear.
+   converges to a smooth one and a moving one doesn't smear; where the view moved
+   the detail by more than a pixel, less of the history is kept.
 
    Marched sparsely (`sparse.z`), light/fog_detail covers each 2x2 of this pass's
    pixels with one of its own, marched through one of the four (`sparse.xy`), a
@@ -67,5 +68,9 @@ void main() {
     }
   }
   history = clamp(history, lo, hi);
-  outColor = marched ? mix(current, history, eyeMove.w) : history;
+  // Less of it where the view moved this pixel's detail across the screen: a pixel's move
+  // keeps it all, a few pixels' keep half (moving, the frames before smear what is new)
+  float moved = length((at - uv) * vec2(textureSize(texHistory, 0)));
+  float keep = eyeMove.w * mix(1.0, 0.5, smoothstep(0.75, 4.0, moved));
+  outColor = marched ? mix(current, history, keep) : history;
 }

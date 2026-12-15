@@ -9,7 +9,8 @@
    This pass marches the nebulae along each pixel's ray (at the fog quality's
    detail resolution, or sparsely: one pixel of each 2x2 of it a frame, a
    different one each frame, light/fog_detail_resolve filling in the rest; `steps`
-   through the span the blobs cover, up to the surface), and each storm through
+   through the span the blobs cover, up to the surface, placed where their envelope
+   holds gas: guideSteps), and each storm through
    its sphere alike, twice over: with their noise at the
    pixel's size and at the froxel's, under the same light. The difference is the
    detail the grid can't hold: the filaments, the sharp rims, the dark lanes, the
@@ -42,7 +43,7 @@ in vec3 worldDir;
 #group 2
 layout(std140) uniform Params {
     vec3 lightDir;        // toward the star
-    int steps;            // samples through the nebulae's span (the fog quality's; 0: no detail)
+    int steps;            // samples through the nebulae's span (the fog quality's, up to 32; 0: none)
     vec3 lightColor;
     int blobCount;
     vec4 grid;            // xy froxels across the screen (the sky atlas's tiles), z the frame
@@ -110,6 +111,60 @@ vec2 spanStep(int k, int n, float len, float jitter, bool fromEye) {
   return vec2(x * x * len, len * float(2 * k + 1) / float(n * n));
 }
 
+/* -- Where the nebulae's steps go --------------------------------------------------
+   The span through the blobs is mostly thin or empty: between blobs, in the carved
+   hollows, in their faint outer shells. Spread evenly, most steps land there and the
+   filaments between them are missed. So the span is cut into GUIDE pieces (as
+   spanStep cuts it), the blobs' envelope (nebulaEnvelope, no noise) is read at each
+   piece's middle, and the steps are placed by it: each piece gets steps in proportion
+   to its envelope times its length (a little for an empty one, so no gas is skipped
+   outright), and near the eye more, as a pixel there covers more of the cloud. Each
+   step's length is what it stands for, so the march adds up as an even one would. */
+const int GUIDE = 16;
+float guideEnd[GUIDE + 1];   // where each piece ends, from the span's start
+float guideCdf[GUIDE + 1];   // the steps' share up to the end of each piece (0..1)
+
+// Reads the envelope along the span from t0, `len` long, and sets the pieces' shares.
+void guideSteps(vec3 V, float t0, float len, bool fromEye) {
+  guideEnd[0] = 0.0;
+  guideCdf[0] = 0.0;
+  float total = 0.0;
+  float w[GUIDE];
+  float peak = 0.0;
+  for (int i = 0; i < GUIDE; i++) {
+    vec2 st = spanStep(i, GUIDE, len, 0.5, fromEye);
+    guideEnd[i + 1] = spanStep(i + 1, GUIDE, len, 0.0, fromEye).x;
+    float e = nebulaEnvelope(V * (t0 + st.x));
+    peak = max(peak, e);
+    // Near the eye a piece spans more pixels: its steps count for more there
+    float near = fromEye ? 1.0 / (1.0 + 4.0 * st.x / len) : 1.0;
+    w[i] = e * st.y * near;
+  }
+  // An empty piece keeps a twentieth of an even share
+  float floorShare = 0.05 * peak * len / float(GUIDE);
+  for (int i = 0; i < GUIDE; i++) {
+    total += w[i] + floorShare;
+    guideCdf[i + 1] = total;
+  }
+  for (int i = 1; i <= GUIDE; i++) guideCdf[i] /= max(total, 1e-30);
+}
+
+// Step k of n placed by guideSteps, `jitter` (0..1) along it: its distance from the
+// span's start and the length it stands for.
+vec2 guidedStep(int k, int n, float jitter) {
+  float u = (float(k) + jitter) / float(n);
+  int j = 0;
+  for (int i = 0; i < GUIDE - 1; i++) {
+    if (guideCdf[i + 1] <= u) j = i + 1;
+  }
+  float c0 = guideCdf[j], c1 = guideCdf[j + 1];
+  float a = guideEnd[j], b = guideEnd[j + 1];
+  float share = max(c1 - c0, 1e-6);
+  float t = a + (b - a) * clamp((u - c0) / share, 0.0, 1.0);
+  // The piece's length over the steps it gets
+  return vec2(t, (b - a) / (share * float(n)));
+}
+
 // Where the ray from the eye along V is inside storm k's sphere (as blobSpan)
 vec2 stormSpan(int k, vec3 V) {
   vec3 c = storms[k].xyz;
@@ -132,7 +187,8 @@ void main() {
 
   vec3 dS = vec3(0.0);
   float ratio = 1.0;
-  const int MAX_STEPS = 16;
+  const int MAX_STEPS = 32;
+  const int STORM_STEPS = 8;
   // Each output pixel's own offset along the steps (interleaved gradient noise), its
   // pattern shifted each frame so that neighbours and frames both cover the step:
   // light/fog_detail_resolve averages the frames
@@ -150,11 +206,12 @@ void main() {
     float t1 = backdrop ? span.y : min(span.y, depth);
     if (t1 > t0) {
       bool fromEye = span.x <= 0.0;
+      guideSteps(V, t0, t1 - t0, fromEye);
       vec3 Sf = vec3(0.0), Sc = vec3(0.0);
       float Tf = 1.0, Tc = 1.0;
       for (int k = 0; k < MAX_STEPS; k++) {
-        if (k >= steps) break;
-        vec2 st = spanStep(k, steps, t1 - t0, jitter, fromEye);
+        if (k >= steps || max(Tf, Tc) < 0.01) break;
+        vec2 st = guidedStep(k, steps, jitter);
         float t = t0 + st.x, dt = st.y;
         vec3 p = V * t;
         float env, tSun;
@@ -194,7 +251,9 @@ void main() {
     vec2 span = stormSpan(k, V);
     float t0 = max(span.x, 0.0);
     float t1 = backdrop ? span.y : min(span.y, depth);
-    int n = steps;
+    // As many steps as before the nebulae's were placed by their envelope (STORM_STEPS): a
+    // storm's sphere is filled throughout
+    int n = min(steps, STORM_STEPS);
     if (n <= 0) {
       t0 = max(t0, fogGridFar);
       n = 4;

@@ -248,7 +248,8 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   a slice left alone this frame keeps its reprojected history.
 - **Detail.** Froxels hold the nebulae and storms only as finely as a froxel.
   `Fog.detail` marches them along each pixel's ray (the quality's `detail` steps
-  through the blobs' span, and through each storm's sphere, up to the surface)
+  through the blobs' span, placed by the blobs' envelope where the gas can be,
+  and up to 8 through each storm's sphere, up to the surface)
   with their noise at the pixel's size and at the froxel's, under the same light,
   and keeps the difference: light to add and a transmittance ratio. What stands
   in front of a nebula (a storm) hides it as it hides the nebula (the grid's
