@@ -924,7 +924,6 @@ function Meridian:drawNavigation(dt)
     -- The locked target, under the system line: who, how far, how hurt
     -- The target and the notifications go nearer the middle of the screen
     -- (below the reticle), the standing lines above the action bar
-    local centre = {}
     if self.docked then
         local missing, cost = self:hullRepairQuote()
         local repair = missing > 0 and string.format("hull repair %s on the station screen", PlayerWallet.format(cost))
@@ -1025,9 +1024,6 @@ function Meridian:drawNavigation(dt)
         for _, id in ipairs(self.course) do table.insert(names, self.galaxy.systems[id].name) end
         table.insert(lines, { text = "Course: " .. table.concat(names, " > "), color = { 0.6, 0.9, 1.0 } })
     end
-    for _, message in ipairs(self.messages or {}) do
-        table.insert(centre, { text = message.text, color = message.color, alpha = math.min(1, message.time) })
-    end
     -- Fixed non-overlapping vertical zones in the centre column:
     --   1. Center SDF RadialFlightHud (Shield left, Hull right, Speed bottom, Cloak top)
     --   2. Notifications / prompts: strictly inside the breathing lane below the radial HUD
@@ -1062,10 +1058,8 @@ function Meridian:drawNavigation(dt)
         end
     end
 
-    -- Transient bottom-center notifications are no longer duplicated here:
-    -- all notifications are recorded in MessageLogPanel (and item/reputation
-    -- alerts appear in AckAlertsPanel).
-    local _ = centre
+    -- Notices are in the log (MessageLogPanel); what must not be missed is a
+    -- banner up top (Meridian:alert), and item gains are in AckAlertsPanel.
     local _ = notifStep
 
     -- Legacy signature markers only when live SensorHud is not drawing crisp vector icons

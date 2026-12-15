@@ -245,7 +245,6 @@ function Meridian:resetGalaxy()
         end
     end
     self.simTime = 0
-    self.messages = {}
     self.messageLog = {}
     self.docked = nil
     self.cloak = { charge = Config.game.cloak.maxCharge, active = false }

@@ -574,14 +574,25 @@ function Meridian:logMessage(text, color)
     while #self.messageLog > 120 do table.remove(self.messageLog, 1) end
 end
 
---- A line under the HUD for a few seconds (status notices and the like).
+--- A line in the log (status notices and the like). What the player must not
+--- miss goes through `alert`.
 ---@param text string
 ---@param color table|nil {r, g, b}
 function Meridian:notify(text, color)
+    self:logMessage(text, color)
+end
+
+-- Seconds an alert's banner stays up
+local ALERT_SECONDS = 6.0
+
+--- Something the player must not miss: a banner at the top for a few seconds
+--- (click to clear) and a line in the log.
+---@param kicker string the banner's heading, short and in capitals
+---@param text string
+---@param color table|nil {r, g, b}
+function Meridian:alert(kicker, text, color)
     local c = color or { 0.9, 0.9, 0.9 }
-    self.messages = self.messages or {}
-    table.insert(self.messages, { text = text, color = c, time = 5.0 })
-    while #self.messages > 4 do table.remove(self.messages, 1) end
+    require("UI.HmGui.Components.Hud.UIJuice").banner(kicker, text, c, ALERT_SECONDS)
     self:logMessage(text, c)
 end
 
@@ -605,7 +616,7 @@ function Meridian:onWantedChanged(systemId, old, new)
     if systemId ~= self.currentSystemId then return end
     self:refreshHostilities()
     if new > old then
-        self:notify(string.format("Wanted here (%d star%s): %s.", new, new == 1 and "" or "s",
+        self:alert("WANTED", string.format("Wanted here (%d star%s): %s.", new, new == 1 and "" or "s",
             new >= Config.game.wanted.huntersAt and "security hunters are coming for you"
             or (new == 1 and "security will attack on sight, and lawful stations fine you" or "the law is after you")),
             { 1.0, 0.35, 0.3 })
@@ -688,7 +699,7 @@ function Meridian:onCombatKill(event)
         if record and Factions.isHostile(Factions.here(economy.bountyIssuer), record.faction) then
             local bounty = economy.bounties[record.role] or economy.defaultBounty
             PlayerWallet:add(bounty, "Bounty (outpost defences): " .. record.label)
-            self:notify(string.format("Your forces destroyed %s: bounty +%s", record.label,
+            self:alert("BOUNTY", string.format("Your forces destroyed %s: bounty +%s", record.label,
                 PlayerWallet.format(bounty)), { 1.0, 0.85, 0.35 })
         end
         return
@@ -710,7 +721,7 @@ function Meridian:onCombatKill(event)
         bounty = math.floor(bounty * Renown:payout() + 0.5)
         PlayerWallet:add(bounty, "Bounty: " .. record.label)
         Renown:kill()
-        self:notify(string.format("Bounty +%s: %s destroyed", PlayerWallet.format(bounty), record.label),
+        self:alert("BOUNTY", string.format("Bounty +%s: %s destroyed", PlayerWallet.format(bounty), record.label),
             { 1.0, 0.85, 0.35 })
     else
         self:notify(record.label .. " destroyed", { 0.9, 0.9, 0.9 })
@@ -730,11 +741,11 @@ end
 --- A bounty target down: its voucher, to cash at a station.
 function Meridian:announceVoucher(contract, voucher)
     ShipVoice.play("bounty_eliminated")
-    self:notify(string.format("%s '%s' destroyed. Its voucher, worth %s and %d commendations, can be cashed at any lawful station.",
+    self:alert("BOUNTY VOUCHER", string.format("%s '%s' destroyed. Its voucher, worth %s and %d commendations, can be cashed at any lawful station.",
         contract.tierName or "Bounty", contract.callsign, PlayerWallet.format(voucher.credits),
         voucher.commendations), { 1.0, 0.85, 0.35 })
     if contract.nemesis then
-        self:notify(string.format("Your nemesis '%s' is finished.", contract.callsign), { 1.0, 0.85, 0.35 })
+        self:alert("NEMESIS DOWN", string.format("Your nemesis '%s' is finished.", contract.callsign), { 1.0, 0.85, 0.35 })
     end
     -- A limited-run copy of a schematic in the wreck, now and then
     -- (Config.game.progression.copyDrops)
@@ -838,11 +849,6 @@ function Meridian:onRender(data)
     if self.jumpFade then
         self.jumpFade = self.jumpFade - data:deltaTime()
         if self.jumpFade <= 0 then self.jumpFade = nil end
-    end
-    for i = #(self.messages or {}), 1, -1 do
-        local message = self.messages[i]
-        message.time = message.time - data:deltaTime()
-        if message.time <= 0 then table.remove(self.messages, i) end
     end
     if self.systemBanner and not self.jump then
         self.systemBanner = self.systemBanner - data:deltaTime()

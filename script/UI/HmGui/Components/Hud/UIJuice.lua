@@ -52,6 +52,11 @@ local pulses = {}
 local floats = {}
 ---@type UIJuiceBanner|nil
 local activeBanner = nil
+-- Banners waiting for the one on screen to go (a few at most: older ones
+-- give way)
+---@type UIJuiceBanner[]
+local queuedBanners = {}
+local MAX_QUEUED_BANNERS = 4
 
 ---@type TimeStamp|nil
 local lastTime = nil
@@ -137,19 +142,48 @@ function UIJuice.float(text, kindOrRgb, opts)
     }
 end
 
---- Show a sleek top-center milestone banner that slides in, holds briefly, and fades out.
+--- Show a sleek top-center milestone banner that slides in, holds, and fades
+--- out. One shows at a time: while one is up, the next waits its turn.
 ---@param kicker string
 ---@param detail string|nil
 ---@param kindOrRgb string|number[]|nil
-function UIJuice.banner(kicker, detail, kindOrRgb)
+---@param duration number|nil seconds on screen (default 2.2)
+function UIJuice.banner(kicker, detail, kindOrRgb, duration)
     if not kicker or kicker == "" then return end
-    activeBanner = {
+    ---@type UIJuiceBanner
+    local banner = {
         kicker = kicker,
         detail = detail or "",
         t = 0,
-        duration = 2.2,
+        duration = duration or 2.2,
         color = resolveColor(kindOrRgb),
     }
+    if activeBanner and not activeBanner.dismissed and activeBanner.t < activeBanner.duration then
+        queuedBanners[#queuedBanners + 1] = banner
+        while #queuedBanners > MAX_QUEUED_BANNERS do table.remove(queuedBanners, 1) end
+    else
+        activeBanner = banner
+    end
+end
+
+--- A text broken into lines no wider than `maxW` in `font`.
+---@param font Font
+---@param text string
+---@param maxW number
+---@return string[]
+local function wrapLines(font, text, maxW)
+    local lines, line = {}, ""
+    for word in text:gmatch("%S+") do
+        local try = line == "" and word or (line .. " " .. word)
+        if line ~= "" and font:getSize(try).z > maxW then
+            lines[#lines + 1] = line
+            line = word
+        else
+            line = try
+        end
+    end
+    if line ~= "" then lines[#lines + 1] = line end
+    return lines
 end
 
 --- Trigger a coordinated pulse + floating tag + optional milestone banner.
@@ -228,6 +262,9 @@ end
 --- Render all active UI juice overlays in window-pixel coordinates.
 function UIJuice.renderOverlay()
     local dt = stepDt()
+    if not activeBanner and #queuedBanners > 0 then
+        activeBanner = table.remove(queuedBanners, 1)
+    end
     if #pulses == 0 and #floats == 0 and not activeBanner then return end
 
     local win = Window:size()
@@ -309,7 +346,7 @@ function UIJuice.renderOverlay()
         local b = activeBanner
         b.t = b.t + dt
         if b.t >= b.duration or b.dismissed then
-            activeBanner = nil
+            activeBanner = table.remove(queuedBanners, 1)
         else
             local u = b.t / b.duration
             local slideIn = easeOutCubic(math.min(1, b.t / 0.18))
@@ -320,10 +357,13 @@ function UIJuice.renderOverlay()
 
             local kickFont = Cache.Font("RobotoMedium", math.max(10, math.floor(11 * s + 0.5)))
             local detFont = Cache.Font("Roboto", math.max(12, math.floor(13 * s + 0.5)))
+            local maxTextW = 560 * s
             local kw = kickFont:getSize(b.kicker).z
-            local dw = b.detail ~= "" and detFont:getSize(b.detail).z or 0
-            local innerW = math.max(220 * s, math.min(460 * s, math.max(kw, dw) + 32 * s))
-            local barH = (b.detail ~= "" and 48 or 32) * s
+            local lines = b.detail ~= "" and wrapLines(detFont, b.detail, maxTextW) or {}
+            local dw = 0
+            for _, line in ipairs(lines) do dw = math.max(dw, detFont:getSize(line).z) end
+            local innerW = math.max(220 * s, math.min(maxTextW + 32 * s, math.max(kw, dw) + 32 * s))
+            local barH = (32 + 17 * #lines) * s
             local x = math.floor((winW - innerW) * 0.5 + 0.5)
             local y = math.floor((144 - (1 - slideIn) * 12) * s + 0.5)
 
@@ -354,8 +394,8 @@ function UIJuice.renderOverlay()
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setSpacing(math.floor(2 * s + 0.5))
             Gui:text(b.kicker, kickFont, Color(c[1], c[2], c[3], 0.95 * alpha))
-            if b.detail ~= "" then
-                Gui:text(b.detail, detFont, Color(0.89, 0.91, 0.93, 0.92 * alpha))
+            for _, line in ipairs(lines) do
+                Gui:text(line, detFont, Color(0.89, 0.91, 0.93, 0.92 * alpha))
             end
             Gui:endContainer()
 

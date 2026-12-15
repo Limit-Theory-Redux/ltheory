@@ -214,10 +214,10 @@ function Meridian:updateEscorts(_dt)
                 k.over = true
                 ContractBoard:finish(k, false)
                 Reputation:modify(Factions.Trader or "trader", -Config.game.contracts.standing)
-                self:notify(string.format("'%s' was destroyed. The escort contract failed.", k.convoy), { 1.0, 0.4, 0.3 })
+                self:alert("CONTRACT FAILED", string.format("'%s' was destroyed. The escort contract failed.", k.convoy), { 1.0, 0.4, 0.3 })
             elseif ended == "arrived" then
                 ContractBoard:complete(k)
-                self:notify(string.format("'%s' reached safe warp space. Hand the contract in at %s for %s.",
+                self:alert("ESCORT COMPLETE", string.format("'%s' reached safe warp space. Hand the contract in at %s for %s.",
                     k.convoy, k.issuerLabel or "the station", PlayerWallet.format(k.reward)), { 0.45, 0.95, 0.6 })
             else
                 -- Pace: brisk cruise speed (or matching escort if faster), while close
@@ -342,7 +342,7 @@ function Meridian:updateRevenge(dt)
     record.pilot:clearActions(record)
     record.pilot:pushAction(Actions.Attack(self.playerShip))
     local t = BountyBoard.tier(tier)
-    self:notify(nemesis
+    self:alert("PURSUIT", nemesis
         and string.format("Your nemesis '%s' (%s) is here for you.", callsign, t.name)
         or string.format("The pirates have sent '%s' (%s) after you.", callsign, t.name),
         { 1.0, 0.4, 0.3 })
@@ -382,7 +382,7 @@ function Meridian:updateWanted(dt)
             hunter.pilot:pushAction(Actions.Attack(self.playerShip))
         end
     end
-    self:notify(string.format("Security hunters (%d) have found you.", count), { 1.0, 0.35, 0.3 })
+    self:alert("SECURITY HUNTERS", string.format("Security hunters (%d) have found you.", count), { 1.0, 0.35, 0.3 })
     ShipVoice.play("nemesis_inbound")
 end
 
@@ -567,7 +567,7 @@ function Meridian:updateMarks()
         if ContractBoard.isMark(k.kind) and r and not k.over then
             if r.dead then
                 ContractBoard:complete(k)
-                self:notify(string.format("%s done: '%s' is destroyed. Hand it in at %s for %s.",
+                self:alert("CONTRACT COMPLETE", string.format("%s done: '%s' is destroyed. Hand it in at %s for %s.",
                     ContractBoard.KIND_NAMES[k.kind], k.markName or "?", k.issuerLabel or "the hideout",
                     PlayerWallet.format(k.reward)), { 1.0, 0.6, 0.4 })
             elseif r.removed then
@@ -795,7 +795,7 @@ function Meridian:updateSensors(dt)
         self:notify(string.format("The bounty on '%s' is off: it is gone.", gone), { 0.75, 0.75, 0.75 })
     end
     for _, n in ipairs(escaped) do
-        self:notify(string.format("'%s' got away, and it will remember you: a %s nemesis now.", n.callsign,
+        self:alert("NEMESIS", string.format("'%s' got away, and it will remember you: a %s nemesis now.", n.callsign,
             BountyBoard.tier(n.tier).name), { 1.0, 0.55, 0.3 })
     end
 end

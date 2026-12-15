@@ -34,7 +34,7 @@ function Meridian:handOverFactionGear()
     if not dock or dock.outpost or not dock.key then return end
     local given = FactionRanks:handOver(dock.faction, PlayerFactories:hangar(dock.key))
     for _, f in ipairs(given) do
-        self:notify(string.format("%s gives you a %s: in your storage here.", Factions.name(dock.faction),
+        self:alert("FACTION GEAR", string.format("%s gives you a %s: in your storage here.", Factions.name(dock.faction),
             f.displayName), { 0.45, 0.95, 0.6 })
     end
     if #FactionRanks:owed(dock.faction) > 0 then
@@ -47,7 +47,7 @@ end
 ---@param rank integer
 function Meridian:onFactionRankUp(faction, rank)
     local f = FactionRanks.gear(faction)[rank]
-    self:notify(string.format("%s names you %s.%s", Factions.name(faction),
+    self:alert("RANK", string.format("%s names you %s.%s", Factions.name(faction),
         FactionRanks:title(faction, rank) or "one of its own",
         f and string.format(" A %s waits at their docks.", f.displayName) or ""), { 0.45, 0.95, 0.6 })
     if self.docked and self.docked.faction == faction then self:handOverFactionGear() end

@@ -484,12 +484,12 @@ local function resolveFleetOrder(fleet, game)
                     Polities:claimForPlayer(sysId, 0.72)
                     fleet.order = "garrison"
                     fleet.lastReport = string.format("CAPTURED %s (%d lost)", sysName, lost)
-                    game:notify(string.format("%s has taken %s for %s.",
+                    game:alert("SYSTEM TAKEN", string.format("%s has taken %s for %s.",
                         fleet.name, sysName, PlayerFaction.name), PlayerFaction:color())
                 else
                     fleet.order = "patrol"
                     fleet.lastReport = string.format("Broke %s garrison (found faction to claim)", sysName)
-                    game:notify(string.format("%s broke the garrison of %s. Found a faction to claim it.",
+                    game:alert("GARRISON BROKEN", string.format("%s broke the garrison of %s. Found a faction to claim it.",
                         fleet.name, sysName), { 1.0, 0.84, 0.30 })
                 end
             else
@@ -515,7 +515,7 @@ local function resolveFleetOrder(fleet, game)
     end
 
     if #fleet.ships == 0 then
-        game:notify(string.format("%s was wiped out in %s.", fleet.name, sysName), { 1.0, 0.30, 0.28 })
+        game:alert("FLEET LOST", string.format("%s was wiped out in %s.", fleet.name, sysName), { 1.0, 0.30, 0.28 })
         fleet.order = "idle"
     end
 end

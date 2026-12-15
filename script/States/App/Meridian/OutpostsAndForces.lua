@@ -155,7 +155,7 @@ function Meridian:updateOutpostDefenses(dt)
                     state.destroyed, state.hull, state.shield = true, 0, 0
                     if d.battery then d.battery:setAIActive(false) end
                     d.wreck = Config.game.npc.wreckTime
-                    self:notify(string.format("%s: its defences have been destroyed. Rebuild them there.",
+                    self:alert("OUTPOST", string.format("%s: its defences have been destroyed. Rebuild them there.",
                         entry.record.name), { 1.0, 0.4, 0.3 })
                     ShipVoice.play("outpost_defense_down")
                 end
@@ -498,7 +498,7 @@ function Meridian:updatePlayerForces(dt)
         elseif record.dead then
             PlayerForces:remove(id)
             self.forceRecords[id] = nil
-            self:notify(string.format("%s was destroyed.", unit.name), { 1.0, 0.4, 0.3 })
+            self:alert("SHIP LOST", string.format("%s was destroyed.", unit.name), { 1.0, 0.4, 0.3 })
             ShipVoice.play("crew_lost")
         elseif record.entity:isValid() then
             local health = record.entity:get(CoreComponentsAll.Health)
@@ -667,6 +667,8 @@ function Meridian:updateLoot(dt)
             require("UI.HmGui.Views.Gameplay.AckAlertsPanel").pushItems(
                 "LOOT COLLECTED", event.taken, event.hot and "Stolen goods (hot)" or nil, event.color)
             if self.logMessage then self:logMessage(event.text, event.color) end
+        elseif event.text and event.text:sub(1, 10) == "Hold full:" then
+            self:alert("HOLD FULL", event.text, event.color)
         else
             self:notify(event.text, event.color)
         end

@@ -395,7 +395,7 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
             records = records,
             total = #records,
         }
-        game:notify(string.format("Siege: %s sends %d ships to defend the system. Destroy them and it is yours.",
+        game:alert("SIEGE", string.format("Siege: %s sends %d ships to defend the system. Destroy them and it is yours.",
             ownerName, #records), { 1.0, 0.45, 0.25 })
     end
 end
@@ -424,7 +424,7 @@ function PlayerFaction:onNpcKilled(game, record)
         end
         Polities:claimForPlayer(sysId, 0.75)
         local sysName = game.galaxy and game.galaxy.systems[sysId] and game.galaxy.systems[sysId].name or "this system"
-        game:notify(string.format("%s now belongs to %s.", sysName, self.name), self:color())
+        game:alert("SYSTEM CLAIMED", string.format("%s now belongs to %s.", sysName, self.name), self:color())
     end
 end
 

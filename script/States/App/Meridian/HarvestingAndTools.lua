@@ -389,7 +389,7 @@ function Meridian:toggleMining(mountId)
         return
     end
     if PlayerCargo:get():getRoomFor(info.rock.itemId) < 1 then
-        self:notify("The hold is full.", { 1.0, 0.4, 0.3 })
+        self:alert("HOLD FULL", "The hold is full.", { 1.0, 0.4, 0.3 })
         ShipVoice.play("cargo_full")
         return
     end

@@ -1094,42 +1094,6 @@ function StationFrame.draw(args)
 
     Gui:endContainer()
 
-    -- Floating toast notifications so docked actions (contracts, trades, fitting)
-    -- always give immediate visual feedback above the opaque station screen.
-    local msgs = Meridian and Meridian.messages
-    if msgs and #msgs > 0 then
-        Gui:beginVerticalContainer()
-        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
-        Gui:setPadding(0, px(28))
-        Gui:setSpacing(px(8))
-        local pressed = Input:mouse():isPressed(MouseControl.Left)
-        local dismiss = nil
-        for i, m in ipairs(msgs) do
-            local mc = m.color or { 0.9, 0.9, 0.9 }
-            local accent = Color(mc[1], mc[2], mc[3], 1)
-            Gui:beginHorizontalContainer()
-            -- A click clears it
-            local hover = Gui:isMouseOver(FocusType.Mouse)
-            if hover and pressed then dismiss = i end
-            local bg = hover and C.TILE or C.HEAD
-            Gui:setBackgroundColor(Color(bg.r, bg.g, bg.b, hover and 1 or 0.96))
-            Gui:setBorderWidth(1)
-            Gui:setBorderColor(accent)
-            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:beginStackContainer()
-            Gui:setFixedSize(px(4), px(38))
-            Gui:setBackgroundColor(accent)
-            Gui:endContainer()
-            Gui:beginStackContainer()
-            Gui:setPadding(px(16), px(8))
-            txt(m.text or "", F.BODY_SEMI, 14, accent)
-            Gui:endContainer()
-            Gui:endContainer()
-        end
-        Gui:endContainer()
-        if dismiss then table.remove(msgs, dismiss) end
-    end
-
     Gui:endContainer()
 end
 

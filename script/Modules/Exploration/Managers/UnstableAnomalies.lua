@@ -421,7 +421,7 @@ function UnstableAnomalies:update(game, dt)
                 end
                 self:syncPersisted(a)
                 if a.discovered then
-                    game:notify("Unstable Anomaly to " .. a.destName .. " has collapsed.", { 0.75, 0.55, 0.95 })
+                    game:alert("ANOMALY", "Unstable Anomaly to " .. a.destName .. " has collapsed.", { 0.75, 0.55, 0.95 })
                     ShipVoice.play("anomaly_collapsed")
                 end
             end

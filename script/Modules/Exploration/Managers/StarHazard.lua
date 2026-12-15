@@ -10,6 +10,10 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 ---@class StarHazard
 local StarHazard = {
     warnTimer = 0,
+    -- The warning shown as a banner this time in the heat: "high", "critical"
+    -- or nil (again, the warnings go to the log only)
+    ---@type string|nil
+    bannered = nil,
     ---@type number how hard it is burning now, 0..1 (the HUD may read it)
     heat = 0,
 }
@@ -58,6 +62,7 @@ function StarHazard:update(game, dt)
     self.heat = heat
     if heat <= 0 then
         self.warnTimer = 0
+        self.bannered = nil
         return
     end
     local cfg = Config.game.starHazard
@@ -78,9 +83,19 @@ function StarHazard:update(game, dt)
     if self.warnTimer <= 0 then
         self.warnTimer = 4.0
         local critical = shield <= 0
-        game:notify(string.format("%s: %s. Turn away from the star.",
+        local text = string.format("%s: %s. Turn away from the star.",
             critical and "Stellar radiation: the hull is burning" or "Stellar radiation",
-            critical and "it will not last long this close" or "the shields are soaking it up"), critical and { 1.0, 0.28, 0.25 } or { 1.0, 0.7, 0.3 })
+            critical and "it will not last long this close" or "the shields are soaking it up")
+        local color = critical and { 1.0, 0.28, 0.25 } or { 1.0, 0.7, 0.3 }
+        -- A banner on entering the heat and when the hull starts to burn; the
+        -- reminders after that go to the log
+        local level = critical and "critical" or "high"
+        if self.bannered ~= level and self.bannered ~= "critical" then
+            self.bannered = level
+            game:alert("RADIATION", text, color)
+        else
+            game:notify(text, color)
+        end
         ShipVoice.play(critical and "radiation_critical" or "radiation_high")
     end
 end
