@@ -23,6 +23,28 @@ local function tierColor(index)
     return Color(c[1], c[2], c[3], 1)
 end
 
+--- Cash every voucher in hand, if this station pays them: any that is not
+--- a pirate's, and never for a captain flying the Black Flag.
+---@param g Meridian
+function StationTabs.cashVouchers(g)
+    local dock = g.docked
+    if require("Modules.NPC.PlayerFaction"):isPirate() then
+        notify("No realm pays a pirate's bounty vouchers.", false)
+        return
+    end
+    if not dock or require("Modules.NPC.Factions").isPirate(dock.faction) then
+        notify("Pirates do not pay bounty vouchers.", false)
+        return
+    end
+    local paid = BountyBoard:cash()
+    if not paid then return end
+    S.Sfx.play("trade_sell", 0.75)
+    S.UIJuice.action("sell", "+" .. S.PlayerWallet.format(paid.credits), "VOUCHERS CASHED", "")
+    g:logMessage(string.format("Cashed %d bounty voucher%s: %s and %d commendations. The law thinks better of you.",
+        paid.count, paid.count == 1 and "" or "s", S.PlayerWallet.format(paid.credits), paid.commendations),
+        { 1.0, 0.85, 0.35 })
+end
+
 function StationTabs.bounties(_station, W, H)
     local st = state.bounty
     local g = game()
@@ -49,6 +71,12 @@ function StationTabs.bounties(_station, W, H)
     StationFrame.titleBar("OPEN BOUNTIES", string.format("%d posted  ·  in this system", #offers), function()
         StationFrame.figure("Vouchers", count > 0 and string.format("%d  ·  %s", count, StationFrame.credits(owed))
             or "none", count > 0 and C.AMBER or C.DIM)
+        if count > 0 then
+            if button("CASH VOUCHERS", { kind = "primary", width = 140, height = 30, size = 11 }) then
+                StationTabs.cashVouchers(g)
+            end
+            StationFrame.gap(10, 1)
+        end
         StationFrame.figure("Commendations", tostring(BountyBoard.commendations), C.CYAN)
         -- Renown, and once the clans hunt you, the price they put on your head
         local Renown = require("Modules.NPC.Renown")

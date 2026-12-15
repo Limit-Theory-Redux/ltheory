@@ -38,6 +38,10 @@ end
 
 --- Live status line and color for an active station contract in flight.
 local function contractStatus(game, k)
+    if k.ready then
+        local _, label = ContractBoard.handInAt(k)
+        return "Done: hand it in at " .. clip(label or "?", 24), HULL_OK
+    end
     if k.kind == "escort" then
         local c = k.record and k.record.convoy
         local dest = k.escortTo and k.escortTo.label or "destination"

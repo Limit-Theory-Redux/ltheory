@@ -572,9 +572,16 @@ ContractBoard.onHand = onHand
 ---@param dock StationDock|nil the station docked at
 ---@param contract table
 function ContractBoard:canDeliver(game, dock, contract)
-    if contract.kind == "escort" then return false, "an escort ends when the trader arrives" end
-    if ContractBoard.isMark(contract.kind) then return false, "it is done when the mark is destroyed" end
-    if not dock then return false, "dock to deliver" end
+    local done = contract.kind == "escort" or ContractBoard.isMark(contract.kind)
+    if contract.kind == "escort" and not contract.ready then return false, "an escort ends when the trader arrives" end
+    if ContractBoard.isMark(contract.kind) and not contract.ready then
+        return false, "it is done when the mark is destroyed"
+    end
+    if not dock then return false, "dock to hand it in" end
+    if done then
+        if dock.key ~= contract.issuerKey then return false, "hand in at " .. (contract.issuerLabel or "?") end
+        return true
+    end
     if ContractBoard.carries(contract.kind) then
         local here = dock.key == contract.destKey
             -- The station it named is not there (a system's provisional
@@ -608,8 +615,8 @@ end
 ---@param contract table
 function ContractBoard:deliver(game, dock, contract)
     local ok, why = self:canDeliver(game, dock, contract)
-    if not ok or not dock then return false, why or "dock to deliver" end
-    if contract.kind ~= "salvage" then
+    if not ok or not dock then return false, why or "dock to hand it in" end
+    if contract.kind ~= "salvage" and contract.kind ~= "escort" and not ContractBoard.isMark(contract.kind) then
         -- From the hold, then the hangar here; for a lawful station only the
         -- clean units of each (a store gives its clean ones first)
         local clean = not ContractBoard.carries(contract.kind) and not Factions.isPirate(dock.faction)
@@ -649,6 +656,7 @@ function ContractBoard:onSalvageProgress(game, site, amount)
             local goal = k.goal or 1
             k.progress = math.min(goal, prev + (amount or 1))
             if site.cleared then k.progress = goal end
+            if k.progress >= goal then k.ready = true end
             if prev < goal and k.progress >= goal and game then
                 game:notify(string.format("Salvage Lead complete! Return to %s to claim %s.",
                     k.issuerLabel or "station", PlayerWallet.format(k.reward or 0)), { 0.45, 0.98, 0.65 })
@@ -667,6 +675,18 @@ function ContractBoard.releaseConvoy(k)
     if not r then return end
     r.label = r.plainLabel or "Trader"
     if r.labelEntry then r.labelEntry.label = r.label end
+end
+
+--- A contract whose work is done out there (an escort arrived, a mark
+--- destroyed): it waits, with no clock, to be handed in at the station that
+--- issued it.
+---@param k table the contract
+function ContractBoard:complete(k)
+    k.ready = true
+    k.over = true
+    k.expiresAt = nil
+    ContractBoard.releaseConvoy(k)
+    k.record = nil
 end
 
 function ContractBoard:finish(contract, success, faction)
@@ -701,7 +721,8 @@ function ContractBoard:update(game, _dt)
     local now = game.simTime or 0
     for i = #self.contracts, 1, -1 do
         local k = self.contracts[i]
-        local left = (k.expiresAt or now) - now
+        -- One that is done has no clock: it waits for the hand-in
+        local left = k.ready and math.huge or ((k.expiresAt or now) - now)
         if left <= 0 then
             table.remove(self.contracts, i)
             if ContractBoard.carries(k.kind) then
@@ -762,7 +783,7 @@ function ContractBoard:leaveSystem(_game)
     local out = {}
     for i = #self.contracts, 1, -1 do
         local k = self.contracts[i]
-        if ofTheSystem(k.kind) then
+        if ofTheSystem(k.kind) and not k.ready then
             table.remove(self.contracts, i)
             ContractBoard.releaseConvoy(k)
             out[#out + 1] = { text = k.kind == "escort"
@@ -780,8 +801,9 @@ end
 function ContractBoard:snapshot()
     local out = {}
     for _, k in ipairs(self.contracts) do
-        if not ofTheSystem(k.kind) then
+        if not ofTheSystem(k.kind) or k.ready then
             out[#out + 1] = {
+                ready = k.ready, convoy = k.convoy, markName = k.markName, progress = k.progress, goal = k.goal,
                 id = k.id, kind = k.kind, itemId = k.itemId, units = k.units, reward = k.reward,
                 collateral = k.collateral, expiresAt = k.expiresAt, rare = k.rare, title = k.title,
                 issuerKey = k.issuerKey, issuerLabel = k.issuerLabel, issuerSystem = k.issuerSystem,
@@ -804,6 +826,8 @@ function ContractBoard:restore(state)
             rare = k.rare, title = k.title, issuerKey = k.issuerKey, issuerLabel = k.issuerLabel,
             issuerSystem = tonumber(k.issuerSystem), issuerFaction = k.issuerFaction, destKey = k.destKey,
             destLabel = k.destLabel, destSystem = tonumber(k.destSystem), jumps = tonumber(k.jumps),
+            ready = k.ready == true or nil, over = k.ready == true or nil, convoy = k.convoy, markName = k.markName,
+            progress = tonumber(k.progress), goal = tonumber(k.goal),
         }
     end
 end

@@ -715,7 +715,7 @@ function Meridian:drawRadialGuides(w, h, font)
         local r = k.record
         if r and not r.dead and not r.removed and not (r.pilot and r.pilot.docked) then
             add(r.entity, k.markName and ("Mark: " .. k.markName) or string.format("Convoy '%s'", k.convoy or "?"), color, 1.1)
-        elseif k.kind ~= "escort" then
+        elseif k.kind ~= "escort" or k.ready then
             local key, _, system = ContractBoard.handInAt(k)
             if system == self.currentSystemId then
                 if not docksByKey then

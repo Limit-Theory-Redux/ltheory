@@ -28,6 +28,11 @@ end
 
 --- Where a contract is handed in, for the lists.
 local function contractWhere(g, k)
+    if k.ready then
+        local key, label = ContractBoard.handInAt(k)
+        if key == stationKey() then return "Done: hand it in here", C.GREEN end
+        return "Done: hand it in at " .. (label or "?"), C.GREEN
+    end
     if k.kind == "escort" then
         local r = k.record
         local c = r and r.convoy
@@ -135,8 +140,7 @@ function StationTabs.contracts(_station, W, H)
         local k = contracts[i]
         if k then
             local kc = kindColor(k.kind)
-            local can, why = false, nil
-            if k.kind ~= "escort" then can, why = ContractBoard:canDeliver(g, dock, k) end
+            local can, why = ContractBoard:canDeliver(g, dock, k)
             Gui:beginHorizontalContainer()
             Gui:setFixedSize(px(leftW - 32), px(rowH))
             Gui:setBackgroundColor(C.TILE)
@@ -157,7 +161,7 @@ function StationTabs.contracts(_station, W, H)
             Gui:beginStackContainer()
             Gui:setFixedWidth(px(140))
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if k.kind ~= "escort" then
+            if k.kind ~= "escort" or k.ready then
                 if button(can and "HAND IN" or "ABANDON", { height = 30, size = 12, pad = 8,
                         kind = can and "primary" or nil }) then
                     if can then

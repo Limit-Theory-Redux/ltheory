@@ -981,7 +981,7 @@ Config.game = {
                     { id = "claimBounty", text = "Kill a bounty target", event = "bounty", goal = 1, credits = 800,
                       hint = "Bounties tab: accept a contract, then hunt the target down." },
                     { id = "cashVoucher", text = "Cash a bounty voucher", event = "voucher", goal = 1, credits = 800,
-                      hint = "Dock at a lawful station after a bounty kill." },
+                      hint = "Bounties tab at a lawful station: CASH VOUCHERS." },
                 },
             },
             {

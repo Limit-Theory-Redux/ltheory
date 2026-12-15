@@ -216,11 +216,9 @@ function Meridian:updateEscorts(_dt)
                 Reputation:modify(Factions.Trader or "trader", -Config.game.contracts.standing)
                 self:notify(string.format("'%s' was destroyed. The escort contract failed.", k.convoy), { 1.0, 0.4, 0.3 })
             elseif ended == "arrived" then
-                k.over = true
-                PlayerWallet:add(k.reward, "Escort contract")
-                ContractBoard:finish(k, true)
-                self:notify(string.format("'%s' reached safe warp space: +%s.", k.convoy, PlayerWallet.format(k.reward)),
-                    { 0.45, 0.95, 0.6 })
+                ContractBoard:complete(k)
+                self:notify(string.format("'%s' reached safe warp space. Hand the contract in at %s for %s.",
+                    k.convoy, k.issuerLabel or "the station", PlayerWallet.format(k.reward)), { 0.45, 0.95, 0.6 })
             else
                 -- Pace: brisk cruise speed (or matching escort if faster), while close
                 local ship = self.playerShip
@@ -568,11 +566,10 @@ function Meridian:updateMarks()
         local r = k.record
         if ContractBoard.isMark(k.kind) and r and not k.over then
             if r.dead then
-                k.over = true
-                PlayerWallet:add(k.reward, "Hideout job")
-                ContractBoard:finish(k, true)
-                self:notify(string.format("%s done: '%s' is destroyed. +%s from the pirates.",
-                    ContractBoard.KIND_NAMES[k.kind], k.markName or "?", PlayerWallet.format(k.reward)), { 1.0, 0.6, 0.4 })
+                ContractBoard:complete(k)
+                self:notify(string.format("%s done: '%s' is destroyed. Hand it in at %s for %s.",
+                    ContractBoard.KIND_NAMES[k.kind], k.markName or "?", k.issuerLabel or "the hideout",
+                    PlayerWallet.format(k.reward)), { 1.0, 0.6, 0.4 })
             elseif r.removed then
                 k.over = true
                 ContractBoard:finish(k, false)

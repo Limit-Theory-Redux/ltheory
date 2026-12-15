@@ -252,13 +252,10 @@ function Meridian:completeDockPlayer(dock)
         if #BountyBoard.vouchers > 0 then
             self:notify("No realm pays a pirate's bounty vouchers.", { 1.0, 0.5, 0.35 })
         end
-    elseif not Factions.isPirate(dock.faction) then
-        local paid = BountyBoard:cash()
-        if paid then
-            self:notify(string.format("Cashed %d bounty voucher%s: %s and %d commendations. The law thinks better of you.",
-                paid.count, paid.count == 1 and "" or "s", PlayerWallet.format(paid.credits), paid.commendations),
-                { 1.0, 0.85, 0.35 })
-        end
+    elseif not Factions.isPirate(dock.faction) and #BountyBoard.vouchers > 0 then
+        local n, credits = BountyBoard:voucherTotal()
+        self:notify(string.format("%d bounty voucher%s worth %s to cash: the Bounties tab.", n, n == 1 and "" or "s",
+            PlayerWallet.format(credits)), { 1.0, 0.85, 0.35 })
     end
     -- Faction gear earned with the owner since the last visit
     self:handOverFactionGear()
