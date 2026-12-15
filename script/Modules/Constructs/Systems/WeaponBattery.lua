@@ -14,6 +14,7 @@
 ---in order each frame. The battery never destroys its ship: the ship is a
 ---ConstructManager handle owned by whoever built it.
 local Registry = require("Core.ECS.Registry")
+local FieldMark = require("Shared.Helpers.FieldMark")
 local Entity = require("Core.ECS.Entity")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -326,8 +327,9 @@ function WeaponBattery:assignTargets()
                 range,
                 self.weaponRoleByMount[mountId],
                 self.focusTargetEntity)
-                -- Nothing in range: track the nearest so the turret stays ready
-                or WeaponSystem:selectNearestTarget(origin, candidates, math.huge)
+                -- Nothing in range: track the nearest so the turret stays ready (of the contacts
+                -- its role engages)
+                or WeaponSystem:selectNearestTarget(origin, candidates, math.huge, self.weaponRoleByMount[mountId])
             if chosen then
                 resolveTargetShape(chosen)
                 mountTargetByMount[mountId] = chosen.body
@@ -399,7 +401,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         "projectile weapons cannot spawn beams")
     local presentation = WeaponRegistry:getPresentation(weapon)
     local beamTargetPoint = solution.targetPoint or solution.position
-    local target = (self:getMountTarget(mount.mountId))
+    local target, targetBody = self:getMountTarget(mount.mountId)
     local entity = ConstructEntities.Beam(shotSerial, {}, {
         source = mount.entity,
         target = target,
@@ -425,6 +427,8 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         lightColor = presentation.lightColor,
         lightRadius = presentation.lightRadius,
         lightIntensity = presentation.lightIntensity,
+        -- A missile in flight has no body of its own: the beam follows its mark (`FieldMark`).
+        targetBody = FieldMark.is(targetBody) and targetBody or nil,
     }
     -- Fired at nothing (aimed by hand): a free beam along where the mount points (`BeamSystem`).
     if not target and solution.fireDirection then
