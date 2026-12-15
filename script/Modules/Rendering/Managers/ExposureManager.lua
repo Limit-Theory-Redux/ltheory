@@ -152,7 +152,6 @@ function ExposureManager:update(scene, depth, w, h, dt)
         local p = pass:alloc(shader:blockType('Params'))
         p.grid.x, p.grid.y = t.gx, t.gy
         p.rowsPerBand = t.gy / t.bands
-        p.skyWeight = cfg.skyWeight
         pass:drawFullscreen()
         pass:finish()
     end
@@ -168,6 +167,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.dt = math.max(dt or 0, 0)
         p.reset = self.resetPending and 1 or 0
         p.key = cfg.key
+        p.skyWeight = cfg.skyWeight
         p.lowCut, p.highCut = cfg.lowCut, cfg.highCut
         p.highlightShare, p.headroom = cfg.highlightShare, cfg.headroom
         p.coverageLo, p.coverageHi = cfg.coverageLo, cfg.coverageHi

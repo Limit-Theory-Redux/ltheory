@@ -3,15 +3,13 @@
 
 /* The meter's grid (filter/exposure_meter) as a histogram of log2 luminance
    (see include/exposure): column b, row r holds the weight of bin b among the
-   grid rows of band r (x everything, the backdrop's share by `skyWeight`; y the
-   surfaces alone). Column kExposureBins holds the band's totals: x the
-   weight of every cell, y the weight on surfaces. */
+   grid rows of band r: x of everything in view, y of the surfaces alone.
+   Column kExposureBins holds the band's totals the same way. */
 
 #group 2
 layout(std140) uniform Params {
     vec2 grid;        // the meter's cells across and down
     float rowsPerBand;
-    float skyWeight;  // the weight of the backdrop's luminance against a surface's
 };
 #group 3
 uniform sampler2D meter;
@@ -35,7 +33,7 @@ void main() {
                 surf += m.y;
             } else {
                 if (exposureBinOf(m.x) == bin) { total += m.y; surf += m.y; }
-                if (exposureBinOf(m.z) == bin) total += m.w * skyWeight;
+                if (exposureBinOf(m.z) == bin) total += m.w;
             }
         }
     }

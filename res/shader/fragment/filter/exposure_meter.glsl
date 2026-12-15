@@ -1,12 +1,13 @@
-#version 330
+#include common
 #include exposure
 
 /* The scene's luminance on the meter's grid (see include/exposure): each cell
    reads 4 x 4 taps spread over its share of the scene (each a bilinear tap, the
    mean of 2 x 2 pixels) and of the linear depth at them. Out: x the log2 mean
-   luminance of the taps on a surface (with depth), y their share times the
-   cell's weight, z and w the same for the taps on the backdrop (no depth: the
-   sky, the stars, glows over them). A cell's weight favours the middle of the
+   luminance of the taps on a surface, y their share times the cell's weight,
+   z and w the same for the taps on the backdrop (the sky, the stars, glows over
+   them). As light/composite: a surface has a linear depth over 0 and under half
+   the far plane; the backdrop has none or the far one. A cell's weight favours the middle of the
    view: centre-weighted metering. */
 
 #group 2
@@ -33,7 +34,8 @@ void main() {
             float l = clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0, 65504.0);
             if (!(l == l)) l = 0.0;
             ivec2 dp = clamp(ivec2(p * vec2(depthSize)), ivec2(0), depthSize - 1);
-            if (texelFetch(depth, dp, 0).x > 0.0) {
+            float z = texelFetch(depth, dp, 0).x;
+            if (z > 0.0 && z < 0.5 * farPlane) {
                 surfSum += l;
                 surfCount += 1.0;
             } else {
