@@ -1,0 +1,130 @@
+local Registry            = require("Core.ECS.Registry")
+local PhysicsComponents   = require("Modules.Physics.Components")
+local CelestialComponents = require("Modules.CelestialObjects.Components")
+local RenderComp          = require("Modules.Rendering.Components").Render
+local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
+local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
+
+---The terrain of the planets and moons whose ground is terrain (`PlanetTerrain`): each is drawn as its far
+---body (the sphere and its baked map) while it is small on screen, and as terrain geometry once its
+---radius covers `ACTIVE_PX` pixels (back below `INACTIVE_PX`) and every face has its first tile. The
+---two are one surface (include/planet_height), so the switch shows nothing but the relief the sphere had
+---only shaded, at a size where it spans a pixel or two.
+---
+---Before each frame's passes (PreRender) the active terrains choose their patches and make the tiles
+---they lack; in the opaque pass each draws its patches (a render function of an entity of its own).
+---
+---`LTHEORY_TERRAIN=0` keeps every body its far sphere.
+---Design: doc/script/planets.md
+---@class PlanetTerrainSystem
+---@overload fun(self: PlanetTerrainSystem): PlanetTerrainSystem class internal
+---@overload fun(): PlanetTerrainSystem class external
+local PlanetTerrainSystem = Class("PlanetTerrainSystem", function(self)
+    self.subscribed = false
+    ---@type { planet: Entity, terrain: PlanetTerrain, drawer: Entity, meshes: table, sansSurface: table,
+    ---  active: boolean, showing: boolean }[]
+    self.bodies = {}
+end)
+
+-- The planet's radius on screen (pixels) the terrain takes over at, and gives back below: past the size
+-- the far body's relief has come down to the terrain's (include/planet_height's planetReliefShare).
+local ACTIVE_PX = 220
+local INACTIVE_PX = 180
+local ENABLED = os.getenv("LTHEORY_TERRAIN") ~= "0"
+
+---Gives `planet` (a body whose ground is terrain) its terrain, drawn with its surface material.
+---@param planet Entity
+---@param look PlanetLookValues
+---@param material Material its surface material
+---@param meshes table its render meshes, the surface's first
+function PlanetTerrainSystem:attach(planet, look, material, meshes)
+    if not ENABLED then return end
+    if not self.subscribed then
+        EventBus:subscribe(Event.PreRender, self, self.onPreRender)
+        self.subscribed = true
+    end
+    local body = {
+        planet = planet,
+        terrain = PlanetTerrain(look, material),
+        meshes = meshes,
+        sansSurface = { table.unpack(meshes, 2) },
+        active = false,
+        showing = false,
+    }
+    local drawer = Registry:createEntity()
+    drawer:add(RenderComp(function(_, blendMode)
+        if blendMode ~= BlendMode.Disabled or not body.showing then return end
+        local rbc = planet:isValid() and planet:get(PhysicsComponents.RigidBody)
+        local rb = rbc and rbc:getRigidBody()
+        if not rb then return end
+        local motion = planet:get(CelestialComponents.Simulation.CloudMotion)
+        body.terrain:draw(rb, motion and motion:getTime() or 0)
+    end))
+    body.drawer = drawer
+    self.bodies[#self.bodies + 1] = body
+end
+
+---The terrain of `planet`, if it has one (tests, tools).
+---@param planet Entity
+---@return PlanetTerrain|nil
+function PlanetTerrainSystem:terrainOf(planet)
+    for _, body in ipairs(self.bodies) do
+        if body.planet == planet then return body.terrain end
+    end
+end
+
+---Whether `planet` is drawn as terrain this frame.
+---@param planet Entity
+---@return boolean
+function PlanetTerrainSystem:isShowing(planet)
+    for _, body in ipairs(self.bodies) do
+        if body.planet == planet then return body.showing end
+    end
+    return false
+end
+
+---@param body table
+---@param showing boolean
+local function show(body, showing)
+    if body.showing == showing then return end
+    body.showing = showing
+    local rend = body.planet:get(RenderComp)
+    if rend then rend:setMeshes(showing and body.sansSurface or body.meshes) end
+end
+
+function PlanetTerrainSystem:onPreRender()
+    local bodies = self.bodies
+    local eye = CameraManager:getEye()
+    if not eye then return end
+    local resY = Window:height()
+    local fov = CameraManager:getFov() * math.pi / 180
+    local pxPerRadian = resY * 0.5 / math.tan(fov * 0.5)
+    for i = #bodies, 1, -1 do
+        local body = bodies[i]
+        if not body.planet:isValid() then
+            body.terrain:release()
+            if body.drawer:isValid() then Registry:destroyEntity(body.drawer) end
+            table.remove(bodies, i)
+        else
+            local rbc = body.planet:get(PhysicsComponents.RigidBody)
+            local rb = rbc and rbc:getRigidBody()
+            if rb then
+                local pos = rb:getPos()
+                local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+                local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                local r = rb:getScale()
+                local px = dist > r and math.asin(r / dist) * pxPerRadian or math.huge
+                body.active = px > (body.active and INACTIVE_PX or ACTIVE_PX)
+                if body.active then
+                    local ready = body.terrain:update(rb, resY)
+                    body.terrain:generate()
+                    show(body, ready)
+                else
+                    show(body, false)
+                end
+            end
+        end
+    end
+end
+
+return PlanetTerrainSystem()

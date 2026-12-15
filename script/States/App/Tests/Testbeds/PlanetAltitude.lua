@@ -31,7 +31,11 @@ local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataCo
 ---@diagnostic disable-next-line: unused-local
 local _                       = require("Modules.Cameras.Systems.CameraSystem")
 local Skybox                  = require("Shared.Generation.Skybox")
+local ffi                     = require("ffi")
 local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
+local PlanetHeight            = require("Modules.CelestialObjects.PlanetHeight")
+local PlanetTerrain           = require("Modules.CelestialObjects.PlanetTerrain")
+local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 
 ---@class PlanetAltitudeTestbed: Application
 local PlanetAltitudeTestbed = Subclass("PlanetAltitudeTestbed", Application)
@@ -40,14 +44,15 @@ local SKY_SEED = 20261128
 local CAMERA_NAME = "PlanetAltitudeTestbed"
 local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
 -- The heights a tour shows (metres over the ground).
-local HEIGHTS = { 10000, 1000, 100, 10 }
-local TOUR_FRAMES = 30
+local HEIGHTS = { 300000, 10000, 1000, 100, 10 }
+local TOUR_FRAMES, TOUR_MAX_FRAMES = 30, 600
 -- How far ahead the camera looks, in its heights: the ground from below it out toward the horizon.
 local LOOK_AHEAD = 6
 -- The star: low over the horizon ahead and to the right (elevation about 8 degrees), so the relief
 -- casts long shadows toward the camera's left.
 local STAR_DIR = Vec3f(0.55, 0.14, -0.82)
--- The vertex the camera stands over: one of the icosahedron's own (include `Primitive.IcoSphere`).
+-- The vertex the camera stands over: one of the icosahedron's own (include `Primitive.IcoSphere`). With
+-- the terrain drawn, the height is over the terrain's ground there.
 local GOLDEN = (1 + math.sqrt(5)) / 2
 local SITE = Vec3f(0, GOLDEN, 1):normalize()
 local HUD_FONT, HUD_FONT_SIZE, HUD_X, HUD_Y = 'Unageo-Medium', 12, 40, 40
@@ -74,6 +79,13 @@ function PlanetAltitudeTestbed:onInit()
     self.star = star
 
     self:placePlanet()
+    -- The ground under the camera (game units over the sphere), as the terrain has it.
+    self.ground = 0
+    if os.getenv("LTHEORY_TERRAIN") ~= "0" then
+        local h = PlanetHeight.heightNow(self.look, SITE.x, SITE.y, SITE.z, 1e-8) or 0.5
+        if (self.look.ocean or 0) > 0 then h = math.max(h, 0.5) end
+        self.ground = (h - 0.5) * PlanetTerrain.reliefOf(self.look) * self.radius
+    end
 
     local camera = CameraEntity()
     CameraManager:registerCamera(CAMERA_NAME, camera)
@@ -136,9 +148,10 @@ function PlanetAltitudeTestbed:setHeight(metres)
     self.height = metres
     local h = metres / self.metresPerUnit
     local ahead = h * LOOK_AHEAD
+    local ground = self.ground or 0
     -- The ground ahead falls away with the planet's curve.
     local drop = self.radius - math.sqrt(math.max(self.radius * self.radius - ahead * ahead, 0))
-    self.focus:get(PhysicsComponents.Transform):setPos(Position(0, -drop, -ahead))
+    self.focus:get(PhysicsComponents.Transform):setPos(Position(0, ground - drop, -ahead))
     self.camera:setAngles(0, math.atan2(h + drop, ahead))
     self.camera:setDistances({ distance = math.sqrt(ahead * ahead + (h + drop) ^ 2), minDistance = 1e-5,
         maxDistance = 1e6, zoomRatio = 0.15 })
@@ -161,8 +174,28 @@ function PlanetAltitudeTestbed:onRender(data)
     RenderCoreSystem:render(data)
     local line = string.format("%s, seed %d, %.0f km radius: %s m over the ground", self.planetType, self.seed,
         self.radius * self.metresPerUnit / 1000, tostring(self.height))
+    local terrain = PlanetTerrainSystem:terrainOf(self.planet)
+    local stats = terrain and PlanetTerrainSystem:isShowing(self.planet)
+        and string.format("terrain: %d patches, %d tiles, %d made, %d wanted, LOD %.2f", terrain.stats.drawn,
+            terrain.stats.used, terrain.stats.made, terrain.stats.wanted, terrain.lodScale)
+        or "far body"
+    if self.tourDir and self.tourFrame % 20 == 1 then
+        local now = TimeStamp.Now()
+        local ms = self.lastStamp and self.lastStamp:getDifference(now) * 1000 / 20 or 0
+        self.lastStamp = now
+        Log.Info("PlanetAltitude: %s m, frame %d (%.1f ms a frame): %s", self.height, self.tourFrame, ms, stats)
+        if self.tourFrame == 21 and Renderer:statsGpuAvailable() then
+            local passes = {}
+            for i = 0, math.min(5, Renderer:statsGpuPassCount()) - 1 do
+                passes[#passes + 1] = string.format("%s %.1f", ffi.string(Renderer:statsGpuPassLabel(i)),
+                    tonumber(Renderer:statsGpuPassSmoothUs(i)) / 1000)
+            end
+            Log.Info("  GPU %.1f ms busy: %s", tonumber(Renderer:statsGpuBusyUs()) / 1000, table.concat(passes, ", "))
+        end
+    end
     self:immediateUI(function()
         DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y, 40, 20, 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
+        DrawEx.TextAdditive(HUD_FONT, stats, HUD_FONT_SIZE, HUD_X, HUD_Y + 22, 40, 20, 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
     end)
 end
 
@@ -171,7 +204,10 @@ function PlanetAltitudeTestbed:onPostRender(data)
     Application.onPostRender(self, data)
     if not self.tourDir then return end
     self.tourFrame = self.tourFrame + 1
-    if self.tourFrame < TOUR_FRAMES then return end
+    -- Once the terrain has every tile it wants (and its morphs have settled), or after a while regardless.
+    local terrain = PlanetTerrainSystem:terrainOf(self.planet)
+    local settled = not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0)
+    if self.tourFrame < TOUR_FRAMES or (not settled and self.tourFrame < TOUR_MAX_FRAMES) then return end
     self:captureSave(string.format("%s/alt_%d.png", self.tourDir, HEIGHTS[self.tourStep]))
     self.tourStep, self.tourFrame = self.tourStep + 1, 0
     if not HEIGHTS[self.tourStep] then

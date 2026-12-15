@@ -1,0 +1,55 @@
+#include fragment
+#include math
+#include noise
+#include planet_height
+#include terrain_grid
+
+// One patch of a planet's terrain mesh (`PlanetTerrain`): a tile of the terrain atlas, one texel per
+// vertex of an (n + 1) x (n + 1) grid over a square of one cube face (include/terrain_grid), with a border
+// of `kBorder` texels round it (what the vertex stage's normals and morph read past the patch's edge).
+// Each texel:
+//   x  the ground's altitude at the vertex (planet radii above the sphere: include/planet_height) for the
+//      patch's own footprint;
+//   y  how far it moves (planet radii) when the patch's parent footprint shows it (the parent's detail),
+//      what the vertex morphs toward.
+// The detail is found from the patch's centre and the small offset from it (`PlanetPoint`): as precise on
+// the finest patch as on the coarsest.
+
+#group 2
+layout(std140) uniform Params {
+  vec4 face;       // x: the face (0..5, include/terrain_grid); y, z: the tile's first texel in the atlas
+  vec4 patchRect;  // x, y: the grid's first vertex over the face (-1..1); z: the step between vertices; w: n
+  vec4 relief;     // x: planet radii per unit of height; y: the height the ground stops at (the sea's
+                   // level, or -1); z: the patch's footprint (radians); w: its parent's
+  vec4 centreHi;   // xyz: the patch's centre on the sphere (unit) as `PlanetPoint` holds it: its high part
+  vec4 centreLo;   // xyz: and the rest
+  float seed;      // the planet's surface (`PlanetSurface`)
+  float ocean;
+  float craters;
+  float maria;
+  float volcanoes;
+};
+
+const int kBorder = 2;
+
+// The terrain's altitude (planet radii above the sphere) at `p` for footprint `foot`, and with the
+// band between it and `coarseFoot` taken away: x fine, y coarse.
+vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot) {
+  float h = planetBaseHeight(pp, s).x;
+  float fine = h + planetDetailBand(pp, h, foot, 1e30, s);
+  float coarse = fine - planetDetailBand(pp, h, foot, coarseFoot, s);
+  fine = max(fine, relief.y);
+  coarse = max(coarse, relief.y);
+  return (vec2(fine, coarse) - 0.5) * relief.x;
+}
+
+void main() {
+  int n = int(patchRect.w);
+  ivec2 ij = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(kBorder);
+  vec3 p;
+  vec3 d = terrainOffset(int(face.x), patchRect.xy, patchRect.z, patchRect.w, ij, p);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes);
+  // The detail from the centre and the small offset from it: precise on any patch, however fine.
+  vec2 a = altitudes(PlanetPoint(centreHi.xyz, centreLo.xyz + d), s, relief.z, relief.w);
+  outColor = vec4(a.x, a.y - a.x, 0.0, 0.0);
+}

@@ -52,6 +52,42 @@ function PlanetHeight.direction(face, u, v)
     return (f.look + right * x - f.up * y):normalize()
 end
 
+---The face (1..6) a unit direction lies on, and its place over the face (`u`, `v`, 0..1), as
+---`direction` places it.
+---@param x number
+---@param y number
+---@param z number
+---@return integer face
+---@return number u
+---@return number v
+function PlanetHeight.faceOf(x, y, z)
+    local best, bestDot = 1, -math.huge
+    for i, f in ipairs(PlanetHeight.FACES) do
+        local d = x * f.look.x + y * f.look.y + z * f.look.z
+        if d > bestDot then best, bestDot = i, d end
+    end
+    local f = PlanetHeight.FACES[best]
+    local right = f.up:cross(f.look):normalize()
+    local fx = (x * right.x + y * right.y + z * right.z) / bestDot
+    local fy = -(x * f.up.x + y * f.up.y + z * f.up.z) / bestDot
+    return best, (fx + 1) * 0.5, (fy + 1) * 0.5
+end
+
+---The surface's height (`h`, 0.5 the sea's level) at a unit direction, for a footprint of `foot` radians,
+---now: for tests and tools only.
+---@param look PlanetLookValues
+---@param x number
+---@param y number
+---@param z number
+---@param foot number
+---@return number|nil
+function PlanetHeight.heightNow(look, x, y, z, foot)
+    local face, u, v = PlanetHeight.faceOf(x, y, z)
+    local w = 1e-6
+    local got = PlanetHeight.readNow(look, face, { x = u - 0.5 * w, y = v - 0.5 * w, w = w, h = w }, 1, foot)
+    return got and got.heights[1] or nil
+end
+
 ---Draws a patch's heights: `n` x `n` texels over `rect` (the face's uv: x, y its corner, w, h its size)
 ---of face `face` (1..6), for a footprint of `foot` radians. Texel `i`, `j` (from 0, rows from the
 ---first) lies at uv `rect.x + (i + 0.5) / n * rect.w`, `rect.y + (j + 0.5) / n * rect.h`.

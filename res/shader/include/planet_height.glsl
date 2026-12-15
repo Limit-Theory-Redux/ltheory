@@ -40,6 +40,54 @@ vec3 planetSeedOffset(float seed) {
   return lavaSeedOffset(seed);
 }
 
+// A point over the unit sphere held as two parts, `hi + lo`: `hi` with at most 12 significant bits, so its
+// product with a detail frequency (`kPlanetDetailFreq`, `kPlanetCraterFreq`, as few bits) is exact, and
+// `lo` small, so its own product keeps a float's precision. Lattice places found from it
+// (`planetLattice`) hold far finer than a float on the sphere itself, which resolves about 6e-8 of it.
+// The terrain's patches give their centre so (from double precision) and their offset from it; a point
+// held as a plain float has `lo` 0 and no more than a float's precision.
+struct PlanetPoint {
+  vec3 hi;
+  vec3 lo;
+};
+
+PlanetPoint planetPoint(vec3 p) {
+  return PlanetPoint(p, vec3(0.0));
+}
+
+// A value the compiler may not fold into the sums round it: fast math may reorder additions, and adding a
+// large term before another's whole part is taken off loses the fraction's precision. `x` is a fraction
+// (0..1), so the bound never changes it.
+vec3 planetFraction(vec3 x) {
+  return min(x, vec3(2.0));
+}
+
+// The lattice cell (whole numbers) and the place within it (0..1) of `p * freq + so`.
+void planetLattice(PlanetPoint p, float freq, vec3 so, out vec3 cell, out vec3 place) {
+  vec3 x = p.hi * freq;
+  vec3 c = floor(x);
+  vec3 soCell = floor(so);
+  vec3 f = planetFraction(x - c) + planetFraction(so - soCell) + p.lo * freq;
+  vec3 carry = floor(f);
+  cell = c + soCell + carry;
+  place = f - carry;
+}
+
+// As `planetLattice` for any frequency `freq` and an offset of any size `offset` (constant over a patch:
+// rounding it shifts the whole field alike) plus `small`, a term that varies over the surface but stays
+// modest. The frequency's top bits, times the point's 12, are exact; the rest of the product is small.
+void planetLatticeAt(PlanetPoint p, float freq, vec3 offset, vec3 small, out vec3 cell, out vec3 place) {
+  float unit = exp2(floor(log2(freq)) - 10.0);
+  float top = round(freq / unit) * unit;
+  vec3 x = p.hi * top;
+  vec3 c = floor(x);
+  vec3 offsetCell = floor(offset);
+  vec3 f = planetFraction(x - c) + planetFraction(offset - offsetCell) + (p.hi * (freq - top) + p.lo * freq + small);
+  vec3 carry = floor(f);
+  cell = c + offsetCell + carry;
+  place = f - carry;
+}
+
 float planetFbm(vec3 p, int octaves, float gain) {
   float a = 0.0, w = 0.5, tw = 0.0;
   for (int i = 0; i < octaves; ++i) {
@@ -67,6 +115,61 @@ float planetRidged(vec3 p, int octaves) {
   return a / tw;
 }
 
+// `planetFbm` of `p * freq + offset + small` with `p` precise (`planetLatticeAt`).
+float planetFbmAt(PlanetPoint p, float freq, vec3 offset, vec3 small, int octaves, float gain) {
+  float a = 0.0, w = 0.5, tw = 0.0;
+  for (int i = 0; i < octaves; ++i) {
+    vec3 cell, place;
+    planetLatticeAt(p, freq, offset, small, cell, place);
+    a += w * smoothNoiseAt(cell, place);
+    tw += w;
+    freq *= 2.03;
+    offset = offset * 2.03 + vec3(17.1, 5.3, 11.7);
+    small *= 2.03;
+    w *= gain;
+  }
+  return a / tw;
+}
+
+// `planetRidged` of `p * freq + offset` with `p` precise (`planetLatticeAt`).
+float planetRidgedAt(PlanetPoint p, float freq, vec3 offset, int octaves) {
+  float a = 0.0, w = 0.5, tw = 0.0, prev = 1.0;
+  for (int i = 0; i < octaves; ++i) {
+    vec3 cell, place;
+    planetLatticeAt(p, freq, offset, vec3(0.0), cell, place);
+    float n = 1.0 - abs(2.0 * smoothNoiseAt(cell, place) - 1.0);
+    n *= n;
+    a += w * n * prev;
+    tw += w;
+    prev = n;
+    freq *= 2.1;
+    offset = offset * 2.1 + vec3(31.7, 2.9, 8.3);
+    w *= 0.5;
+  }
+  return a / tw;
+}
+
+// `planetCraters` of `p * freq + offset` with `p` precise (`planetLatticeAt`).
+float planetCratersAt(PlanetPoint p, float freq, vec3 offset, float salt) {
+  vec3 cell, place;
+  planetLatticeAt(p, freq, offset, vec3(0.0), cell, place);
+  float h = 0.0;
+  for (int x = -1; x <= 1; ++x)
+  for (int y = -1; y <= 1; ++y)
+  for (int z = -1; z <= 1; ++z) {
+    vec3 o = vec3(float(x), float(y), float(z));
+    vec3 r = noise3(noise(vec4(cell + o, salt)) * 113.1);
+    if (r.z < 0.35) continue;
+    float radius = 0.12 + 0.33 * r.x * r.x;
+    float d = length(place - (o + r)) / radius;
+    if (d > 1.6) continue;
+    float bowl = d < 1.0 ? (d * d - 1.0) * 0.8 : 0.0;
+    float rim = exp(-pow2((d - 1.0) * 4.5)) * 0.35;
+    h += (bowl + rim) * radius;
+  }
+  return h;
+}
+
 // Craters at one scale: a bowl and a raised rim round each, of its own size, some cells without one.
 float planetCraters(vec3 p, float salt) {
   vec3 f = floor(p);
@@ -88,22 +191,27 @@ float planetCraters(vec3 p, float salt) {
 }
 
 // Craters as `planetCraters`, from integer hashes (`cellHash`): the detail's, at frequencies where the
-// sine hashes lose their precision.
-float planetCratersFine(vec3 p, uint salt) {
-  vec3 f = floor(p);
-  float h = 0.0;
+// sine hashes lose their precision, at the place `place` (0..1) within the lattice cell `cell`. x their
+// height, yzw its gradient over the place.
+vec4 planetCratersFineDAt(vec3 cell, vec3 place, uint salt) {
+  vec4 h = vec4(0.0);
   for (int x = -1; x <= 1; ++x)
   for (int y = -1; y <= 1; ++y)
   for (int z = -1; z <= 1; ++z) {
-    vec3 c = f + vec3(float(x), float(y), float(z));
-    vec3 r = cellHash(c, salt);
+    vec3 offset = vec3(float(x), float(y), float(z));
+    vec3 r = cellHash(cell + offset, salt);
     if (r.z < 0.35) continue;
     float radius = 0.12 + 0.33 * r.x * r.x;
-    float d = length(p - (c + r)) / radius;
+    vec3 q = place - (offset + r);
+    float dist = length(q);
+    float d = dist / radius;
     if (d > 1.6) continue;
     float bowl = d < 1.0 ? (d * d - 1.0) * 0.8 : 0.0;
     float rim = exp(-pow2((d - 1.0) * 4.5)) * 0.35;
-    h += (bowl + rim) * radius;
+    h.x += (bowl + rim) * radius;
+    // Over `p`: the profile's slope (d over the radius changes as 1 / radius along q).
+    float slope = (d < 1.0 ? 1.6 * d : 0.0) - rim * 2.0 * 4.5 * 4.5 * (d - 1.0);
+    h.yzw += slope * q / max(dist, 1e-9);
   }
   return h;
 }
@@ -116,22 +224,25 @@ float planetSeaLevel(float share) {
 }
 
 // The terrain at `p` (unit), `so` its seed's offset: x its height, y its variation (moisture and rock).
-vec2 planetTerrain(vec3 p, vec3 so, PlanetSurface s) {
-  vec3 q = p * 1.7 + so;
+// Its noise is laid over q = p * 1.7 + so, each field at its own scale of q, evaluated from the precise point
+// (`planetLatticeAt`): the ground holds its shape to the centimetre on any world.
+vec2 planetTerrain(PlanetPoint p, vec3 so, PlanetSurface s) {
+  const float qf = 1.7;
   // Continents: a domain-warped field, broad basins and steep shelves.
-  vec3 warp = vec3(planetFbm(q + 1.7, 3, 0.5), planetFbm(q + 9.2, 3, 0.5), planetFbm(q + 23.1, 3, 0.5)) - 0.5;
-  float c = planetFbm(q + 1.6 * warp, 7, 0.52);
+  vec3 warp = vec3(planetFbmAt(p, qf, so + 1.7, vec3(0.0), 3, 0.5), planetFbmAt(p, qf, so + 9.2, vec3(0.0), 3, 0.5),
+                   planetFbmAt(p, qf, so + 23.1, vec3(0.0), 3, 0.5)) - 0.5;
+  float c = planetFbmAt(p, qf, so, 1.6 * warp, 7, 0.52);
   float level = s.ocean > 0.0 ? planetSeaLevel(s.ocean) : 0.2;
   float land = (c - level) / max(0.05, 0.8 - level);
   // Mountains: ridged chains along the boundaries of low-frequency plates, on land.
-  float plates = 1.0 - abs(2.0 * planetFbm(q * 0.8 + 40.0 + 0.5 * warp, 3, 0.5) - 1.0);
+  float plates = 1.0 - abs(2.0 * planetFbmAt(p, qf * 0.8, so * 0.8 + 40.0, 0.5 * warp, 3, 0.5) - 1.0);
   float belt = smoothstep(0.6, 0.95, plates);
-  float mountains = planetRidged(q * 3.0 + 70.0, 6) * (0.25 + 0.75 * belt);
+  float mountains = planetRidgedAt(p, qf * 3.0, so * 3.0 + 70.0, 6) * (0.25 + 0.75 * belt);
   land += mountains * 0.55 * smoothstep(-0.02, 0.12, land);
   // Maria: broad basins, lowered and smoothed (lava filled them and the craters in them).
   float mare = 0.0;
   if (s.maria > 0.0) {
-    float b = planetFbm(q * 0.7 + 150.0 + 0.6 * warp, 4, 0.5);
+    float b = planetFbmAt(p, qf * 0.7, so * 0.7 + 150.0, 0.6 * warp, 4, 0.5);
     // From a sixth of the surface (maria 0) to a third and more (maria 1), as fbm spreads.
     float edge = 0.6 - 0.1 * s.maria;
     mare = smoothstep(edge, edge + 0.03, b);
@@ -139,11 +250,11 @@ vec2 planetTerrain(vec3 p, vec3 so, PlanetSurface s) {
   }
   // Craters at two scales; the maria hold only the small, younger ones.
   if (s.craters > 0.0) {
-    land += s.craters * (0.9 * (1.0 - mare) * planetCraters(p * 6.0 + so, 1.3)
-                         + 0.6 * planetCraters(p * 17.0 + so, 7.7));
+    land += s.craters * (0.9 * (1.0 - mare) * planetCratersAt(p, 6.0, so, 1.3)
+                         + 0.6 * planetCratersAt(p, 17.0, so, 7.7));
   }
   float h = land >= 0.0 ? 0.5 + 0.5 * clamp(land, 0.0, 1.0) : 0.5 - 0.5 * clamp(-land * 1.5, 0.0, 1.0);
-  float variation = planetFbm(q * 2.6 + 90.0 + warp, 5, 0.55);
+  float variation = planetFbmAt(p, qf * 2.6, so * 2.6 + 90.0, warp, 5, 0.55);
   // The maria's mark on the ground's shade, below every variation.
   variation = mix(variation, 0.15 * variation, mare);
   return vec2(h, variation);
@@ -151,74 +262,130 @@ vec2 planetTerrain(vec3 p, vec3 so, PlanetSurface s) {
 
 // The terrain's height with its volcanoes' cones (as baked): x the height, y the distance to a vent's
 // lava (include/volcano), z the variation.
-vec3 planetBaseHeight(vec3 p, PlanetSurface s) {
+vec3 planetBaseHeight(PlanetPoint p, PlanetSurface s) {
   vec3 so = planetSeedOffset(s.seed);
   vec2 t = planetTerrain(p, so, s);
   vec3 o = vec3(t.x, 1e9, t.y);
   if (s.volcanoes > 0.0) {
-    vec2 v = volcanoField(p, s.seed, s.volcanoes);
+    vec2 v = volcanoField(p.hi, p.lo, s.seed, s.volcanoes);
     o.x = min(1.0, o.x + v.x);
     o.y = v.y;
   }
   return o;
 }
 
-// The finest detail octave's frequency (over the unit sphere): a few times the step of a unit direction
-// in 32 bits, so every octave evaluated still has the precision to be smooth.
-const float kPlanetDetailMaxFreq = 2.0e6;
-// The detail's octaves past the bake's finest (the mountains' 208 and the craters' 17 a radian).
-const int kPlanetDetailOctaves = 14;
-const float kPlanetDetailFirstFreq = 440.0;
+vec3 planetBaseHeight(vec3 p, PlanetSurface s) {
+  return planetBaseHeight(planetPoint(p), s);
+}
 
-// The terrain's detail at `p` (unit), on ground of height `h`, for a footprint of `foot` radians: the
-// relief finer than the bake, in the same units as `h`, about 0 on average. Rough ridges everywhere on
-// land, rougher high up; under the sea none (it is never seen). Each octave fades out as its wavelength
-// nears the footprint; none is evaluated past `kPlanetDetailMaxFreq`.
+// The terrain geometry's relief as a share of the far body's (whose slopes exaggerate the ground so it
+// reads from space): mountains at a lifelike height. The far body's shading comes down to it as the body
+// grows on screen (`planetReliefShare`), so the two agree where the terrain takes over.
+const float kPlanetTerrainRelief = 0.25;
+
+// The far body's relief as a share of its full exaggeration, for its radius on screen in pixels: all of it
+// while small, the terrain's (`kPlanetTerrainRelief`) from about the size the terrain takes over at.
+float planetReliefShare(float radiusPx) {
+  return mix(1.0, kPlanetTerrainRelief, smoothstep(40.0, 170.0, radiusPx));
+}
+
+// The detail's octaves past the bake's finest (the mountains' 208 and the craters' 17 a radian): each about
+// 2.07 times the last's frequency (over the unit sphere), rounded to 12 significant bits.
+const int kPlanetDetailOctaves = 14;
+const float kPlanetDetailFreq[14] = float[14](440.0, 910.75, 1885.5, 3903.0, 8078.0, 16720.0, 34608.0,
+  71648.0, 148352.0, 307072.0, 635648.0, 1315840.0, 2722816.0, 5638144.0);
+// The smaller craters' scales, three times the last's frequency each.
+const float kPlanetCraterFreq[5] = float[5](51.0, 153.0, 459.0, 1377.0, 4132.0);
+// The finest detail octave's frequency evaluated.
+const float kPlanetDetailMaxFreq = 2.0e6;
+
 // The mean of a detail octave's ridge, (1 - |gradNoise|)^2, alone (the first) and weighted by the crest
 // beneath it (each further one): subtracted, each octave averages 0, so the detail roughens the ground
 // without lifting it, and fading it in or out leaves the ground's mean where it was.
 const float kPlanetRidgeMeanFirst = 0.602;
 const float kPlanetRidgeMean = 0.458;
 
-float planetDetail(vec3 p, float h, float foot, PlanetSurface s) {
+// The terrain's detail at `p` (over the unit sphere), on ground of height `h`, between two footprints
+// (radians): what a sample of footprint `foot` shows and one of `coarseFoot` does not, in the same units as
+// `h`, 0 on average (x), and its gradient over `p` (yzw).
+// Rough ridges everywhere on land, rougher high up, and small craters; under the sea none. Each octave fades
+// out as its wavelength nears a footprint, so the band holds the octaves between the two; none is evaluated
+// past `kPlanetDetailMaxFreq`.
+vec4 planetDetailBandD(PlanetPoint pp, float h, float foot, float coarseFoot, PlanetSurface s) {
   float onLand = smoothstep(0.495, 0.505, h);
-  if (onLand <= 0.0) return 0.0;
+  if (onLand <= 0.0) return vec4(0.0);
   uint salt = uint(s.seed * 65535.0) + 900u;
   vec3 so = planetSeedOffset(s.seed);
+  vec3 p = pp.hi + pp.lo;
   // Continuing the mountains' series: each octave half the last's height at about twice its frequency
   // (constant slopes at every scale), crests weighted by the crest beneath them.
   // Plains on low ground, rougher land higher up, and across both regions of smooth and of broken
-  // country, a few hundred kilometres across on an Earth-sized world.
+  // country, a few hundred kilometres across on an Earth-sized world (so broad that their own slope is
+  // left out of the gradient).
   float region = smoothstep(-0.35, 0.45, gradNoise(p * 24.0 + so, salt + 60u));
   float rough = (0.2 + 0.8 * smoothstep(0.5, 0.8, h)) * mix(0.25, 1.15, region);
-  float a = 0.0, prev = 1.0;
-  float freq = kPlanetDetailFirstFreq, amp = 0.012;
-  for (int i = 0; i < kPlanetDetailOctaves; ++i) {
+  // Octaves the coarse footprint shows whole add nothing to the band: it starts one before the first it
+  // does not, whose ridge sets the crests that one is weighted by (and adds none itself). With nothing of
+  // that one in the footprint `foot` (and no craters), there is no band.
+  int first = 0;
+  while (first + 1 < kPlanetDetailOctaves && detailFade(coarseFoot, kPlanetDetailFreq[first + 1]) >= 1.0) {
+    ++first;
+  }
+  int next = min(first + 1, kPlanetDetailOctaves - 1);
+  if (first > 0 && s.craters <= 0.0 && detailFade(foot, kPlanetDetailFreq[next]) <= 0.0) {
+    return vec4(0.0);
+  }
+  vec4 a = vec4(0.0), prev = vec4(1.0, 0.0, 0.0, 0.0);
+  for (int i = first; i < kPlanetDetailOctaves; ++i) {
+    float freq = kPlanetDetailFreq[i];
     if (freq > kPlanetDetailMaxFreq) break;
     float fade = detailFade(foot, freq);
     if (fade <= 0.0) break;
-    float n = 1.0 - abs(gradNoise(p * freq + so, salt + uint(i)));
-    n *= n;
-    a += fade * amp * (n * prev - (i == 0 ? kPlanetRidgeMeanFirst : kPlanetRidgeMean));
-    prev = mix(1.0, n, 0.6);
-    freq *= 2.07;
-    amp *= 0.5;
+    // The octaves the coarse footprint shows still set the crests the finer ones are weighted by.
+    fade -= detailFade(coarseFoot, freq);
+    vec3 cell, place;
+    planetLattice(pp, freq, so, cell, place);
+    vec4 g = gradNoiseDAt(cell, place, salt + uint(i));
+    // The ridge (1 - |g|)^2 and its gradient.
+    float ridge = 1.0 - abs(g.x);
+    vec4 n = vec4(ridge * ridge, -2.0 * ridge * sign(g.x) * freq * g.yzw);
+    vec4 weighted = vec4(n.x * prev.x, n.yzw * prev.x + n.x * prev.yzw);
+    float amp = 0.012 * exp2(-float(i));
+    a += fade * amp * (weighted - vec4(i == 0 ? kPlanetRidgeMeanFirst : kPlanetRidgeMean, 0.0, 0.0, 0.0));
+    prev = vec4(mix(1.0, n.x, 0.6), 0.6 * n.yzw);
   }
   a *= rough;
-  // Smaller craters, each scale three times the last's frequency and a little shallower relative to its
-  // size (as real crater counts: many more small ones).
+  // Smaller craters, each scale a little shallower relative to its size than the last (as real crater
+  // counts: many more small ones).
   if (s.craters > 0.0) {
-    float cf = 51.0, ca = 0.6 * 17.0 / 51.0;
+    float ca = 0.6 * 17.0 / 51.0;
     for (int i = 0; i < 5; ++i) {
+      float cf = kPlanetCraterFreq[i];
       if (cf > kPlanetDetailMaxFreq) break;
       float fade = detailFade(foot, cf * 4.0);
       if (fade <= 0.0) break;
-      a += fade * s.craters * ca * planetCratersFine(p * cf + so, salt + 40u + uint(i));
-      cf *= 3.0;
+      fade -= detailFade(coarseFoot, cf * 4.0);
+      if (fade > 0.0) {
+        vec3 cell, place;
+        planetLattice(pp, cf, so, cell, place);
+        vec4 c = planetCratersFineDAt(cell, place, salt + 40u + uint(i));
+        a += fade * s.craters * ca * vec4(c.x, cf * c.yzw);
+      }
       ca *= 0.3;
     }
   }
   return a * onLand;
+}
+
+// The band's detail alone (`planetDetailBandD` without its gradient).
+float planetDetailBand(PlanetPoint p, float h, float foot, float coarseFoot, PlanetSurface s) {
+  return planetDetailBandD(p, h, foot, coarseFoot, s).x;
+}
+
+// The terrain's detail at `p` for a footprint of `foot` radians: all of it the footprint shows (the band
+// down from no footprint at all).
+float planetDetail(vec3 p, float h, float foot, PlanetSurface s) {
+  return planetDetailBand(planetPoint(p), h, foot, 1e30, s);
 }
 
 // The surface's height at `p` (unit) for a footprint of `foot` radians: the terrain with its volcanoes,
