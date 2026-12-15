@@ -20,19 +20,25 @@ The cloud's density is `density` (2.5) times the space haze's density at a blob'
 
 `SolarSystemVisualizer` calls `NebulaCloudSystem:populate(physicsWorld)` once it has materialized a system's planets.
 
-**Which planets.** Each planet without a cloud gets one with probability `chancePerPlanet` (0.6). The roll comes from an RNG seeded by the planet's seed, so the same system always has the same clouds.
+**Where.** A planet clears the gas near it, so no cloud sits round a planet. What stays gathers at its Lagrange points L4 and L5, 60 degrees ahead of it and behind it on its orbit, where gas and dust can stay for good (the Kordylewski clouds of the Earth-Moon system, Jupiter's Trojan swarms). The rules in `Config/Gen/Rulesets/Shared/NebulaClouds` decide, by the planet's type (`RuleEvaluator`, an RNG seeded by the planet's seed, so the same system always has the same clouds):
+- `trojan`: whether a planet has trojan clouds (a gas giant most often, a small hot world least);
+- `points`: L4, L5 or both;
+- `size`: a cloud's radius, 14–30 planet radii;
+- `stretch`: how much longer it is along the orbit than across it (1.6–2.6).
 
-**Sizes.** All sizes are in the planet's radii, so a cloud looks the same whatever the system's scale:
-- **Centre:** 10–24 radii from the planet's, in a random direction, with the height squashed to 30% so clouds stay near the planet's plane.
-- **Cloud radius:** 12–28 planet radii: a nebula dwarfs the planet in front of it.
-- **Additive blobs:** 9–12, within 55% of the cloud's radius from its centre, each 35–70% of the cloud's size across its long axis.
-- **Carving blobs:** 2–3, within 45% of the cloud's radius, and smaller (20–45%).
+**Orbit.** A cloud is a child of its planet's parent and has the planet's orbit, its phase turned by 60 degrees, so the orbits keep it at its point as the planet goes round. A planet without an orbit gets its clouds placed by turning its place about the parent's vertical axis, and they stay there.
+
+**Clear zone.** No cloud comes nearer a planet or moon than `clearRadii` (40) of its radii: a cloud that would is shrunk to the room left, and left out if that leaves less than `minScale` (0.35) of it.
+
+**Shape.** The blobs are spread along the orbit (`stretch` times the cloud's radius), less outward from the parent and least across the orbit's plane:
+- **Additive blobs:** 9–12, within 55% of the cloud's radius from its centre along the orbit (times `stretch`), 45% outward and 25% across, each 35–70% of the cloud's size across its long axis.
+- **Carving blobs:** 2–3, within 80% of the additive blobs' spread, and smaller (20–45%).
 - **Shape:** each blob has one long axis and two shorter ones, at 15–55% of it: walls and sheets. A share of them (`pillars`, 0.3) are pillars instead: a column a little longer, 12–20% of it across.
 - **Colours:** each cloud picks one of the `palettes` (a deep and a hot glow: hydrogen-alpha's red-pink with oxygen's teal, the same leaning teal, or a warmer one with sulphur's orange, all muted) and varies it per blob.
 
-**Triggers.** Each cloud gets a sphere trigger (`Trigger.CreateSphere`) in the physics world, the size of its bounding radius. `NebulaCloudSystem:isInside(rb)` takes the bodies that trigger holds (Rapier's broad phase) and checks the cloud's density where the body is. `NebulaCloudSystem:densityAt(pos)` gives the density of all clouds at a point.
+**Clean-up.** The registry reuses entity ids, so `populate` first drops every record whose entity is no longer a cloud, or that belongs to another physics world. Clouds from a torn-down scene never stand in for the new scene's. `NebulaCloudSystem:clear` forgets the records; the entities go with their scene, as children of the star system.
 
-**Clean-up.** The registry reuses entity ids, so `populate` first drops every record whose entity is no longer a cloud, or that belongs to another physics world. Clouds from a torn-down scene never stand in for the new scene's. `NebulaCloudSystem:clear` removes the triggers and the entities.
+`Tests/Rendering/NebulaPlacementTest` checks the placement in a running system (`LTHEORY_NEBULA_SCENARIO`, `LTHEORY_NEBULA_SEED`): every cloud at 60 degrees from its planet round the planet's parent, at the planet's distance from it, clear of every planet and moon, and still there after the orbits have run.
 
 ## Drawing
 
