@@ -524,7 +524,7 @@ function Meridian:onNpcDestroyed(record)
     if record.killedByPlayer then
         require("Modules.Sensors.PirateIntel"):onPirateKilled(self, record, self.lootRng)
         if require("Modules.NPC.Factions").isPirate(record.faction) then
-            require("Modules.Progression.FlightPlan"):note("killPirate")
+            require("Modules.Progression.Academy"):note("killPirate")
         end
     end
     local ok, contents = pcall(LootData.roll, record.role, self.lootRng)
@@ -663,7 +663,7 @@ function Meridian:updateLoot(dt)
             for _, t in ipairs(event.taken or {}) do StolenGoods.mark(hold, t.id, t.units, self.simTime or 0) end
         end
         if event.taken and #event.taken > 0 then
-            require("Modules.Progression.FlightPlan"):note("loot")
+            require("Modules.Progression.Academy"):note("loot")
             require("UI.HmGui.Views.Gameplay.AckAlertsPanel").pushItems(
                 "LOOT COLLECTED", event.taken, event.hot and "Stolen goods (hot)" or nil, event.color)
             if self.logMessage then self:logMessage(event.text, event.color) end

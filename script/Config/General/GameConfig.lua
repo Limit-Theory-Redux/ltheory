@@ -919,13 +919,13 @@ Config.game = {
         copyDrops = { chance = 0.45, runs = { 1, 3 }, minOutputValue = 400 },
     },
 
-    -- The Flight Plan (Modules/Progression/FlightPlan.lua): a new pilot's
+    -- the Academy (Modules/Progression/Academy.lua): a new pilot's
     -- roadmap through every trade. Chapter 1 opens the rest, which can be
     -- done in any order. A task's `event` is what counts towards it and
     -- `goal` how many; its reward and the chapter's are claimed with a button
     -- (credits anywhere, items docked: they go to that station's storage).
     -- Every chapter claimed, the pilot picks one of `graduation.hulls`.
-    flightPlan = {
+    academy = {
         chapters = {
             {
                 id = "firstLight", title = "First Light", blurb = "Fly, mine and sell: the oldest trade there is.",

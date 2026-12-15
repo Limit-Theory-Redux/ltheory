@@ -629,7 +629,7 @@ function SignalTracker:identify(game, t)
     if not stageFsmOf(t):to(SignalTracker.Stage.Identified, t.key) then return end
     t.identified = true
     t.progress = 1
-    require("Modules.Progression.FlightPlan"):note("signal")
+    require("Modules.Progression.Academy"):note("signal")
     local subject = t.subject
     if t.kind == "ship" then
         game:lockTarget(t.entity, subject.label, subject.faction)

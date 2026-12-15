@@ -181,7 +181,7 @@ function Shared.buyNow(station, itemId, units)
     local result = MarketSystem:buyAtMarket(station, key, itemId, units)
     if result.filled > 0 then
         local game = Shared.game()
-        require("Modules.Progression.FlightPlan"):noteBought(itemId, game and game.currentSystemId)
+        require("Modules.Progression.Academy"):noteBought(itemId, game and game.currentSystemId)
         UIJuice.action("buy", "-" .. PlayerWallet.format(result.credits))
         Shared.notify(string.format("Bought %d %s for %s (%s each).", result.filled, def and def.displayName or "?",
             PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0)), true, "trade_buy")
@@ -210,7 +210,7 @@ function Shared.sellNow(station, itemId, units)
     local sold = result.filled + (result.scrapped or 0)
     if sold > 0 then
         local game = Shared.game()
-        require("Modules.Progression.FlightPlan"):sold(itemId, game and game.currentSystemId)
+        require("Modules.Progression.Academy"):sold(itemId, game and game.currentSystemId)
         UIJuice.action("sell", "+" .. PlayerWallet.format(result.credits))
         require("Modules.Progression.ProfessionTracks"):addXp("industrialist", math.max(1, math.floor((result.credits or 0) / 500)), Shared.game())
         local note = (result.scrapped or 0) > 0

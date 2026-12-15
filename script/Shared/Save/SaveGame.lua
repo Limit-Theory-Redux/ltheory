@@ -278,7 +278,7 @@ function SaveGame.capture(game)
         renown = require("Modules.NPC.Renown"):snapshot(),
         pirateLord = require("Modules.NPC.PirateLord"):snapshot(),
         marketNews = require("Modules.Economy.Managers.MarketNews"):snapshot(),
-        flightPlan = require("Modules.Progression.FlightPlan"):snapshot(),
+        academy = require("Modules.Progression.Academy"):snapshot(),
     }
 end
 
@@ -387,7 +387,7 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.NPC.Renown"):restore(state.renown)
     require("Modules.NPC.PirateLord"):restore(state.pirateLord)
     require("Modules.Economy.Managers.MarketNews"):restore(state.marketNews)
-    require("Modules.Progression.FlightPlan"):restore(state.flightPlan)
+    require("Modules.Progression.Academy"):restore(state.academy)
 end
 
 ------------------------------------------------------------------------------

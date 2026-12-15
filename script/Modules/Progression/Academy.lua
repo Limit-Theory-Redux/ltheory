@@ -3,12 +3,12 @@ local Fittings = require("Shared.Registries.Fittings")
 local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
 
---- The Flight Plan: a new pilot's roadmap through every trade
---- (Config.game.flightPlan). Chapters of tasks; each task counts an event the
+--- the Academy: a new pilot's roadmap through every trade
+--- (Config.game.academy). Chapters of tasks; each task counts an event the
 --- game reports with `note`, and pays out when the pilot claims it. Chapter 1
 --- opens the rest, which can be done in any order. With every chapter
 --- claimed the pilot picks a new hull.
----@class FlightPlanTask
+---@class AcademyTask
 ---@field id string
 ---@field text string
 ---@field event string
@@ -17,20 +17,20 @@ local Items = require("Shared.Registries.Items")
 ---@field items { name: string, count: integer }[]|nil
 ---@field hint string|nil
 
----@class FlightPlanChapter
+---@class AcademyChapter
 ---@field id string
 ---@field title string
 ---@field blurb string
 ---@field reward { credits: integer|nil, items: { name: string, count: integer }[]|nil, blueprintRuns: integer|nil }
----@field tasks FlightPlanTask[]
+---@field tasks AcademyTask[]
 
----@class FlightPlan
+---@class Academy
 ---@field progress table<string, integer> task id -> count
 ---@field claimed table<string, boolean> task or chapter id -> claimed
 ---@field graduated string|nil the hull picked at the end
 ---@field bought table<integer, integer> item id -> system it was last bought in
 ---@field trackerHidden boolean
-local FlightPlan = {
+local Academy = {
     progress = {},
     claimed = {},
     graduated = nil,
@@ -38,19 +38,19 @@ local FlightPlan = {
     trackerHidden = false,
 }
 
-local function cfg() return Config.game.flightPlan end
+local function cfg() return Config.game.academy end
 
 --- A new game: nothing done.
-function FlightPlan:reset()
+function Academy:reset()
     self.progress, self.claimed, self.graduated, self.bought = {}, {}, nil, {}
     self.trackerHidden = false
 end
 
----@return FlightPlanChapter[]
-function FlightPlan.chapters() return cfg().chapters end
+---@return AcademyChapter[]
+function Academy.chapters() return cfg().chapters end
 
 ---@param id string
----@return FlightPlanChapter|nil, FlightPlanTask|nil
+---@return AcademyChapter|nil, AcademyTask|nil
 local function find(id)
     for _, ch in ipairs(cfg().chapters) do
         if ch.id == id then return ch, nil end
@@ -63,24 +63,24 @@ end
 
 --- Whether a chapter can be worked on: the first always, the rest once the
 --- first is claimed.
----@param chapter FlightPlanChapter
+---@param chapter AcademyChapter
 ---@return boolean
-function FlightPlan:isOpen(chapter)
+function Academy:isOpen(chapter)
     local first = cfg().chapters[1]
     return chapter == first or self.claimed[first.id] == true
 end
 
----@param task FlightPlanTask
+---@param task AcademyTask
 ---@return integer count, boolean done, boolean claimed
-function FlightPlan:taskState(task)
+function Academy:taskState(task)
     local n = math.min(task.goal, self.progress[task.id] or 0)
     return n, n >= task.goal, self.claimed[task.id] == true
 end
 
 --- Every task of the chapter claimed.
----@param chapter FlightPlanChapter
+---@param chapter AcademyChapter
 ---@return boolean
-function FlightPlan:chapterDone(chapter)
+function Academy:chapterDone(chapter)
     for _, t in ipairs(chapter.tasks) do
         if not self.claimed[t.id] then return false end
     end
@@ -89,7 +89,7 @@ end
 
 --- Every chapter's reward claimed: the hull is there to pick.
 ---@return boolean
-function FlightPlan:canGraduate()
+function Academy:canGraduate()
     if self.graduated then return false end
     for _, ch in ipairs(cfg().chapters) do
         if not self.claimed[ch.id] then return false end
@@ -99,7 +99,7 @@ end
 
 --- How many rewards wait to be claimed (the hull counting as one).
 ---@return integer
-function FlightPlan:claimable()
+function Academy:claimable()
     local n = 0
     for _, ch in ipairs(cfg().chapters) do
         if self:isOpen(ch) then
@@ -116,8 +116,8 @@ end
 
 --- The tasks still to do in open chapters, in order, up to `max`.
 ---@param max integer
----@return { chapter: FlightPlanChapter, task: FlightPlanTask }[]
-function FlightPlan:nextTasks(max)
+---@return { chapter: AcademyChapter, task: AcademyTask }[]
+function Academy:nextTasks(max)
     local out = {}
     for _, ch in ipairs(cfg().chapters) do
         if self:isOpen(ch) then
@@ -132,14 +132,14 @@ end
 
 --- Whether the whole plan is over (the hull picked).
 ---@return boolean
-function FlightPlan:finished() return self.graduated ~= nil end
+function Academy:finished() return self.graduated ~= nil end
 
 --- The game reports something the pilot did: every open task counting that
 --- event moves on by `amount`. A task that is now done is announced, since
 --- its reward waits on the player.
 ---@param event string
 ---@param amount number|nil default 1
-function FlightPlan:note(event, amount)
+function Academy:note(event, amount)
     if self.graduated then return end
     amount = math.floor(amount or 1)
     if amount <= 0 then return end
@@ -153,7 +153,7 @@ function FlightPlan:note(event, amount)
                         if self.progress[t.id] >= t.goal then
                             local game = Meridian
                             if game and game.notify then
-                                game:notify(string.format("Flight plan: %s. The reward is ready to claim.",
+                                game:notify(string.format("Academy: %s. The reward is ready to claim.",
                                     t.text), { 0.45, 0.92, 0.85 })
                             end
                         end
@@ -167,7 +167,7 @@ end
 --- Goods bought: remember the system, for the trade task.
 ---@param itemId integer
 ---@param systemId integer|nil
-function FlightPlan:noteBought(itemId, systemId)
+function Academy:noteBought(itemId, systemId)
     if systemId then self.bought[itemId] = systemId end
 end
 
@@ -175,7 +175,7 @@ end
 --- counts for the first sale.
 ---@param itemId integer
 ---@param systemId integer|nil
-function FlightPlan:sold(itemId, systemId)
+function Academy:sold(itemId, systemId)
     local def = Items:getDefinition(itemId)
     if def and (def.group == "Raw Materials" or def.group == "Compressed Ores") then self:note("sellOre") end
     local from = self.bought[itemId]
@@ -187,7 +187,7 @@ end
 
 --- What the game shows by polling rather than by event: a blueprint at
 --- Skilled. Cheap enough to call every second.
-function FlightPlan:poll()
+function Academy:poll()
     if self.graduated or (self.progress.skilled or 0) >= 1 then return end
     local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
     PlayerBlueprints:ensureInit()
@@ -214,7 +214,7 @@ end
 ---@param items { name: string, count: integer }[]|nil
 ---@param blueprintRuns integer|nil
 ---@return string
-function FlightPlan.rewardText(credits, items, blueprintRuns)
+function Academy.rewardText(credits, items, blueprintRuns)
     local parts = {}
     if credits and credits > 0 then parts[#parts + 1] = PlayerWallet.format(credits) end
     for _, it in ipairs(items or {}) do
@@ -252,7 +252,7 @@ local function payOut(game, label, credits, items)
             if def then hangar:add(def.id, it.count) end
         end
     end
-    if credits and credits > 0 then PlayerWallet:add(credits, "Flight plan: " .. label) end
+    if credits and credits > 0 then PlayerWallet:add(credits, "Academy: " .. label) end
     return true, nil
 end
 
@@ -260,7 +260,7 @@ end
 ---@param game Meridian
 ---@param taskId string
 ---@return boolean ok, string|nil why
-function FlightPlan:claimTask(game, taskId)
+function Academy:claimTask(game, taskId)
     local ch, t = find(taskId)
     if not ch or not t then return false, "No such task" end
     local _, done, claimed = self:taskState(t)
@@ -276,7 +276,7 @@ end
 ---@param game Meridian
 ---@param chapterId string
 ---@return boolean ok, string|nil why
-function FlightPlan:claimChapter(game, chapterId)
+function Academy:claimChapter(game, chapterId)
     local ch = find(chapterId)
     if not ch or ch.id ~= chapterId then return false, "No such chapter" end
     if self.claimed[ch.id] then return false, "Already claimed" end
@@ -301,14 +301,14 @@ end
 
 --- The hulls on offer at the end.
 ---@return { hull: string, role: string, note: string, items: { name: string, count: integer }[] }[]
-function FlightPlan.graduationHulls() return cfg().graduation.hulls end
+function Academy.graduationHulls() return cfg().graduation.hulls end
 
 --- Take the hull picked at the end: it and its kit go into this station's
 --- storage, to be fitted out from the Hangar tab.
 ---@param game Meridian
 ---@param hullName string
 ---@return boolean ok, string|nil why
-function FlightPlan:graduate(game, hullName)
+function Academy:graduate(game, hullName)
     if not self:canGraduate() then return false, "Not yet" end
     local pick
     for _, h in ipairs(cfg().graduation.hulls) do
@@ -329,7 +329,7 @@ end
 -- Saving
 
 ---@return table
-function FlightPlan:snapshot()
+function Academy:snapshot()
     local bought = {}
     for itemId, sys in pairs(self.bought) do bought[#bought + 1] = { itemId, sys } end
     return { progress = self.progress, claimed = self.claimed, graduated = self.graduated, bought = bought,
@@ -337,7 +337,7 @@ function FlightPlan:snapshot()
 end
 
 ---@param state table|nil
-function FlightPlan:restore(state)
+function Academy:restore(state)
     self:reset()
     if type(state) ~= "table" then return end
     for k, v in pairs(state.progress or {}) do self.progress[tostring(k)] = math.floor(tonumber(v) or 0) end
@@ -350,4 +350,4 @@ function FlightPlan:restore(state)
     self.trackerHidden = state.trackerHidden == true
 end
 
-return FlightPlan
+return Academy

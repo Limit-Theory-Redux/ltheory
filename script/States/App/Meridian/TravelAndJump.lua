@@ -561,7 +561,7 @@ function Meridian:finishJump()
     local galaxy = assert(self.galaxy, "a jump needs a galaxy")
     local system = galaxy.systems[jump.to]
     self.currentSystemId = jump.to
-    require("Modules.Progression.FlightPlan"):note("jump")
+    require("Modules.Progression.Academy"):note("jump")
     -- The system left is decided now (with what the player did there)
     Polities:enter(jump.to)
 

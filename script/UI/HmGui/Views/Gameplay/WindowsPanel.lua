@@ -23,7 +23,7 @@ local ItemTiers = require("Shared.Definitions.ItemTiers")
 --   Standings (Y)  each faction's view of the player and what it means
 --   Career (K)     your rank in each profession and what it gives
 --   Holdings (P)   what you own besides: ships, outposts, forces
---   Plan (B)       the flight plan: a new pilot's roadmap and its rewards
+--   Academy (B)    a new pilot's training: tasks, rewards and a new hull
 --
 -- It fades into the screen rather than sitting in a box. While it is open
 -- the cursor is free and the mouse does not steer.
@@ -607,8 +607,8 @@ WindowsPanel.TABS = {
     { id = "standings", label = "Standings", key = "Y", body = standings },
     { id = "career", label = "Career", key = "K", body = career },
     { id = "holdings", label = "Holdings", key = "P", body = holdings },
-    { id = "flightPlan", label = "Plan", key = "B",
-      body = function(game) require("UI.HmGui.Views.Gameplay.FlightPlanView").column(game, INNER, true) end },
+    { id = "academy", label = "Academy", key = "B",
+      body = function(game) require("UI.HmGui.Views.Gameplay.AcademyView").column(game, INNER, true) end },
 }
 
 function WindowsPanel.render()
@@ -636,7 +636,7 @@ function WindowsPanel.render()
     -- The tabs, on a hairline
     local clicked = nil
     Gui:beginHorizontalContainer()
-    Gui:setPaddingLeft(12)
+    Gui:setPaddingLeft(4)
     for _, tab in ipairs(WindowsPanel.TABS) do
         local _, click = E.tab(tab.label, tab.key, tab.id == open)
         if click then clicked = tab.id end

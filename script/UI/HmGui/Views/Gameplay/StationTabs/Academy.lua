@@ -1,10 +1,10 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
 local StationFrame = S.StationFrame
 local px = StationFrame.px
-local FlightPlanView = require("UI.HmGui.Views.Gameplay.FlightPlanView")
+local AcademyView = require("UI.HmGui.Views.Gameplay.AcademyView")
 
 ------------------------------------------------------------------------------
--- Flight plan: the new pilot's roadmap (Modules/Progression/FlightPlan.lua),
+-- Academy: the new pilot's roadmap (Modules/Progression/Academy.lua),
 -- docked, where its items can be claimed into this station's storage. The
 -- chapters and the one picked on the left, the hull at the end on the right.
 
@@ -38,20 +38,20 @@ return function(_station, W, H)
 
     Gui:beginVerticalContainer()
     Gui:setFixedSize(px(leftW), px(H))
-    scaledPanel("Flight plan", "a new pilot's roadmap · rewards go to this station's storage", leftW, H,
+    scaledPanel("Academy", "a new pilot's training · rewards go to this station's storage", leftW, H,
         function(width)
-            FlightPlanView.summary(width)
+            AcademyView.summary(width)
             Gui:beginVerticalContainer()
             Gui:setSpacing(2)
-            FlightPlanView.chapterList(width)
+            AcademyView.chapterList(width)
             Gui:endContainer()
             StationFrame.gap(0, 4)
-            FlightPlanView.chapterDetail(game, width)
+            AcademyView.chapterDetail(game, width)
         end)
     Gui:endContainer()
 
     Gui:beginVerticalContainer()
     Gui:setFixedSize(px(rightW), px(H))
-    scaledPanel("Graduation", nil, rightW, H, function(width) FlightPlanView.graduation(game, width) end)
+    scaledPanel("Graduation", nil, rightW, H, function(width) AcademyView.graduation(game, width) end)
     Gui:endContainer()
 end

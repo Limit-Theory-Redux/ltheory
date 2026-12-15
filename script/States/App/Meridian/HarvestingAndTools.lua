@@ -257,9 +257,9 @@ function Meridian:updateMining(dt)
         require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(
             self.currentSystemId or 1, info.rock.itemId, "ore", got, self)
         require("Modules.Progression.ProfessionTracks"):addXp("prospector", got * 2, self)
-        local FlightPlan = require("Modules.Progression.FlightPlan")
-        FlightPlan:note("mine", got)
-        if info.moon then FlightPlan:note("moon", got) end
+        local Academy = require("Modules.Progression.Academy")
+        Academy:note("mine", got)
+        if info.moon then Academy:note("moon", got) end
         self:logMessage(string.format("Mined %d %s. Hold: %s.", got, info.rock.item, PlayerCargo:describeLoad()),
             { 0.5, 1.0, 0.7 })
     end

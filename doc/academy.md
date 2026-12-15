@@ -1,19 +1,19 @@
-# Flight plan: the new pilot's roadmap
+# Academy: the new pilot's roadmap
 
 A roadmap of tasks that walks a new pilot through every trade, paying credits
 and items along the way and ending with a choice of a second hull.
 
-- Data: `Config.game.flightPlan` (chapters, tasks, rewards, graduation hulls).
-- Logic: `script/Modules/Progression/FlightPlan.lua` (progress, claims, save).
-- UI: `script/UI/HmGui/Views/Gameplay/FlightPlanView.lua`, shown in the drawer
-  (B, "Plan"), on the docked screen ("Flight Plan" tab) and as a HUD tracker
+- Data: `Config.game.academy` (chapters, tasks, rewards, graduation hulls).
+- Logic: `script/Modules/Progression/Academy.lua` (progress, claims, save).
+- UI: `script/UI/HmGui/Views/Gameplay/AcademyView.lua`, shown in the drawer
+  (B, "Plan"), on the docked screen ("Academy" tab) and as a HUD tracker
   under the system name.
 
 ## Rules
 
 - Chapter 1 (First Light) is open from the start; claiming its reward opens
   the other five, which can be done in any order.
-- Each task counts an event the game reports with `FlightPlan:note(event, n)`;
+- Each task counts an event the game reports with `Academy:note(event, n)`;
   "Reach Skilled" is polled once a second.
 - Every reward is claimed with a button. Credits can be claimed anywhere;
   items go to the storage of the station the pilot is docked at.
@@ -28,7 +28,7 @@ and items along the way and ending with a choice of a second hull.
 |---|---|
 | `mine`, `moon` | `Meridian:updateMining` (units mined; `moon` for a moon's surface) |
 | `gas`, `solar`, `salvage` | `SystemSurveyLog:recordResource` |
-| `sellOre`, `trade` | `StationTabs/Shared.sellNow` via `FlightPlan:sold` (buys noted by `buyNow`) |
+| `sellOre`, `trade` | `StationTabs/Shared.sellNow` via `Academy:sold` (buys noted by `buyNow`) |
 | `home` | `Meridian:setHomeStation` |
 | `reprocess`, `factoryRun` | `PlayerFactories:reprocess`, a finished run |
 | `unlock` | `PlayerBlueprints:buyLicense` |

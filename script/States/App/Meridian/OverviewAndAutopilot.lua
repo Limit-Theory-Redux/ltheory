@@ -262,7 +262,7 @@ function Meridian:setHomeStation(dock)
         name = dock.label or "Station",
     }
     self:notify(string.format("Home station set: %s", self.homeStation.name), { 0.45, 0.92, 0.85 })
-    require("Modules.Progression.FlightPlan"):note("home")
+    require("Modules.Progression.Academy"):note("home")
 end
 
 --- Autopilot to the player's home station and dock there (routing across jump

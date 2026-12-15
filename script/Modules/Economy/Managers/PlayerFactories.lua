@@ -463,7 +463,7 @@ function PlayerFactories:reprocess(station, key, itemId, units)
         hangar:add(o.item.id, o.count)
         parts[#parts + 1] = string.format("%d %s", o.count, o.item.displayName)
     end
-    require("Modules.Progression.FlightPlan"):note("reprocess")
+    require("Modules.Progression.Academy"):note("reprocess")
     return true, string.format("Reprocessed %d ore → %s", preview.consumed, table.concat(parts, ", "))
 end
 
@@ -551,7 +551,7 @@ function PlayerFactories:update(station, key, dt)
                     local fee = self:feeFor(recipe, key, lease.isCopy)
                     if fee == 0 or PlayerWallet:remove(fee, "Factory fee: " .. recipe.displayName) then
                         PlayerBlueprints:recordCompletion(recipe.id)
-                        require("Modules.Progression.FlightPlan"):note("factoryRun")
+                        require("Modules.Progression.Academy"):note("factoryRun")
                         local bonusUnit = (mastery.bonusChance or 0) > 0 and math.random() < mastery.bonusChance
                         for idx, entry in ipairs(recipe.outputs) do
                             local qty = entry.count + ((idx == 1 and bonusUnit) and 1 or 0)

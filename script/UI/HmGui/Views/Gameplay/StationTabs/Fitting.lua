@@ -89,7 +89,7 @@ function StationTabs.fitting(_station, W, H)
         local ok, reason
         if s.kind == "mount" then
             ok, reason = ShipFittingSystem:fitWeapon(ship, hangar, s.mountId, def)
-            if ok and not def:isTool() then require("Modules.Progression.FlightPlan"):note("fitGun") end
+            if ok and not def:isTool() then require("Modules.Progression.Academy"):note("fitGun") end
         else
             ok, reason = ShipFittingSystem:fitModule(ship, hangar, s.slot, def)
         end

@@ -202,8 +202,8 @@ local GeneralActions = {
     }),
 
     ---@type ActionBinding
-    FlightPlan = ActionBinding({
-        label = "Flight plan (new pilot's roadmap)", group = "General",
+    Academy = ActionBinding({
+        label = "Academy (new pilot's training)", group = "General",
         keyboard = { Control.Single(Button.KeyboardB) },
     }),
 
