@@ -89,6 +89,8 @@ A turn of the target does not make the order plan again: a `Point` moves with it
 
 For a `StandOff`, the plan goes to the target's centre, and its last leg stops the stand-off distance short, on its own line to the centre ([goal with a stand-off](system-planner.md#goal-with-a-stand-off)). The last leg therefore points at the target, on the line the final approach steers along, and the ship does not turn when the plan ends, even after a detour.
 
+Ships that fly a MoveTo to the same entity at once don't share its stand-off point. Coming in from about the same side, they would all stop at one point and meet there. Each takes its own place on a grid across their mean approach, round the stand-off point. The grid's columns go across the approach and its rows up it, and the ships fill them in the order they lie, so none crosses another's path to its place. Neighbouring places are `NavConfig.approachSpread` ship radii apart, and no less than the arrival radius, since a ship may stop anywhere inside it. The places are handed out again at each update, among the ships whose orders are still going, so they shift when one arrives or a new one joins. A lone ship stops at the stand-off point itself.
+
 ### Orbit and Follow
 
 Orbit and Follow keep the ship with a body that moves, so they never end by themselves. They have two phases, and the order moves between them:
