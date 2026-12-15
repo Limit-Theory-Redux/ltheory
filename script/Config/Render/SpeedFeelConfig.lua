@@ -45,6 +45,11 @@ Config.render.speedFeel = {
         travelKick   = 0.7,  -- when the drive engages
         dropKick     = 0.45, -- when it drops out
     },
+    -- The radial effects (blur, the travel drive's tunnel, the dust parting
+    -- round its ring) fade in as the view turns to look along the ship's
+    -- motion: from this cosine between the two (fully at the second). From
+    -- the side only the dust's parallel streaks show.
+    facing = { 0.35, 0.85 },
     -- Radial blur from where the ship is heading on screen: added to the post
     -- setting's strength (capped at 1), and it lengthens the streaks
     -- (RenderCoreSystem, MOTION_BLUR_REACH)
@@ -94,9 +99,6 @@ Config.render.speedFeel = {
     -- speed; a layer with `fadeIn` fades in between those two speeds.
     dust = {
         streakTime = 0.05, -- seconds of motion a streak shows
-        -- Third person: streaks converge on where the ship is heading; between
-        -- these speeds the dust moves on screen until they come from the ship
-        fromShip = { 0.25, 1.0 },
         layers = {
             -- Close specks, from rest through boost and into travel mode
             -- (cube 3 km wide); they move at up to 5x max speed

@@ -321,6 +321,17 @@ function SpeedFeelSystem:onPreRender(e)
         local u, w = project(v.x, v.y, v.z)
         if u then headU, headV = clamp01(u), clamp01(w) end
     end
+    -- How squarely the view looks along the ship's motion: the radial
+    -- effects (blur, the drive's tunnel) only make sense then; seen from the
+    -- side, the streaks run past in parallel and those fade out
+    local facing = 0
+    if d.speed > 1e-9 then
+        local f = CameraManager:getViewRot():getForward()
+        local dot = (f.x * v.x + f.y * v.y + f.z * v.z) / d.speed
+        local a, b = cfg.facing[1], cfg.facing[2]
+        local t = clamp01((dot - a) / (b - a))
+        facing = t * t * (3 - 2 * t)
+    end
 
     -- First person: the camera is in the ship, and the middle of the view is
     -- where you look, so the overlay and the blur ease off there
@@ -338,7 +349,9 @@ function SpeedFeelSystem:onPreRender(e)
         local u, w = project(shipPos.x - eye.x, shipPos.y - eye.y, shipPos.z - eye.z)
         if u then srcU, srcV = clamp01(u), clamp01(w) end
     end
-    fx.blurCenterX, fx.blurCenterY = srcU, srcV
+    -- The blur streaks out from where the ship is heading (the perspective
+    -- vanishing point), so it agrees with the dust
+    fx.blurCenterX, fx.blurCenterY = headU, headV
 
     -- The travel drive's ring: a ring `size` ship radii wide, `ahead` ship
     -- radii in front of the nose (in first person: of the camera, which sits
@@ -368,7 +381,7 @@ function SpeedFeelSystem:onPreRender(e)
 
     fx.radialBlur = cues.radialBlur
         and I * (cfg.radialBlur.boost * d.boost + cfg.radialBlur.travel * d.travel)
-        * (fp and fp.radialBlur or 1) or 0
+        * (fp and fp.radialBlur or 1) * facing or 0
     -- The blur leaves the bubble sharp, so it doesn't smear streaks into it
     fx.blurClearX, fx.blurClearY = ringU, ringV
     fx.blurClearRadius = travelShown > 0 and cfg.dust.travel.bubbleRadius * ringR * exitScale or 0
@@ -393,6 +406,7 @@ function SpeedFeelSystem:onPreRender(e)
         end
         overlay = math.max(overlay, exitFade * self.exitOverlay)
         if fp then overlay = overlay * fp.travelDrive end
+        overlay = overlay * facing
         fx.ringX, fx.ringY, fx.ringRadius = ringU, ringV, ringR * exitScale
     end
     fx.travelDrive = I * cfg.travelDrive.gain * overlay
@@ -400,7 +414,7 @@ function SpeedFeelSystem:onPreRender(e)
     fx.driveSpeed = d.multiplier
 
     if self.dust then
-        self:updateDust(cfg.dust, d, travelShown, v, headU, headV, srcU, srcV, ringU, ringV,
+        self:updateDust(cfg.dust, d, travelShown, v, facing, ringU, ringV,
             ringR * exitScale, paused and 0 or dt)
     end
 end
@@ -411,23 +425,19 @@ end
 ---stay visible, and travel mode draws long, bright streaks that the drive's
 ---bubble pushes aside around the ship.
 ---
----By perspective, streaks converge on where the ship is heading. In third
----person that isn't where the ship is, so from `fromShip[1]` to `fromShip[2]`
----times max speed the dust is moved on screen until they converge on the
----ship (slower, it stays true to the world).
+---The streaks are the dust's own motion in the world: by perspective they
+---meet where the ship is heading, and seen from the side they run past in
+---parallel.
 ---@param dc table Config.render.speedFeel.dust
 ---@param d table what drives the cues (`self.drive`)
 ---@param travel number what to show of travel mode, 0..1 (d.travel, fading out on exit)
 ---@param v Vec3f the ship's velocity
----@param headU number where the ship is heading on screen (0..1, y down)
----@param headV number
----@param srcU number where the effects come from: the ship, or where it heads
----@param srcV number
+---@param facing number how squarely the view looks along the motion, 0..1
 ---@param ringU number the travel drive's ring on screen: the bubble wraps it
 ---@param ringV number
 ---@param ringR number the ring's radius, share of the screen height
 ---@param dt number seconds since the last frame (0 while paused)
-function SpeedFeelSystem:updateDust(dc, d, travel, v, headU, headV, srcU, srcV, ringU, ringV, ringR, dt)
+function SpeedFeelSystem:updateDust(dc, d, travel, v, facing, ringU, ringV, ringR, dt)
     local tc = dc.travel
     local speed = d.speed
     local dirX, dirY, dirZ = 0, 0, 0
@@ -458,11 +468,12 @@ function SpeedFeelSystem:updateDust(dc, d, travel, v, headU, headV, srcU, srcV, 
     local bubble = self.dust.bubble
     bubble.radius = tc.bubbleRadius * ringR
     bubble.curl = math.rad(tc.curl)
-    bubble.strength = clamp01(1.5 * travel)
+    -- (it parts them around the drive's ring: only when looking along the motion)
+    bubble.strength = clamp01(1.5 * travel) * facing
     bubble.x, bubble.y = 2 * ringU - 1, 1 - 2 * ringV
-    -- In NDC (y up): from where they converge to where they should
-    local k = band(rel, dc.fromShip[1], dc.fromShip[2])
-    bubble.shiftX, bubble.shiftY = 2 * (srcU - headU) * k, -2 * (srcV - headV) * k
+    -- The streaks stay true to the world: parallel to the motion, meeting
+    -- (by perspective) only where the ship is heading
+    bubble.shiftX, bubble.shiftY = 0, 0
 end
 
 return SpeedFeelSystem()
