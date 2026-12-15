@@ -13,7 +13,7 @@
 -- - a planet with a seeded colony has settlements (`Settlements`) its material lights: the capital the
 --   largest, every one on dry land, each colony's people housed by them, highways joining them all.
 -- With LTHEORY_PORT_SHOTS=<dir> it saves a view of a port and its tie, and views of a colony's largest
--- settlement from its planet's night side, from high orbit down to a few hundred kilometres.
+-- settlement from its planet's night side, from high orbit down to a few dozen kilometres.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Economy/ColonyPortTest
@@ -22,6 +22,7 @@ local Registry = require('Core.ECS.Registry')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local ColonyPorts = require('Modules.Colonies.Systems.ColonyPortSystem')
+local CityLights = require('Modules.Colonies.CityLights')
 local Colonies = require('Modules.Colonies.Components')
 local Physics = require('Modules.Physics.Components')
 local Economy = require('Modules.Economy.Components')
@@ -38,6 +39,8 @@ local ColonyPortTest = Subclass("ColonyPortTest", Game)
 
 local SETTLE_FRAMES = 240
 local SHOT_FRAMES = 60
+-- Frames the settlements' light maps may take to be made on their workers.
+local LIGHT_FRAMES = 1800
 local SHOTS = os.getenv('LTHEORY_PORT_SHOTS')
 
 local scenario = {}
@@ -329,6 +332,54 @@ function ColonyPortTest:portChecks()
     for id, link in pairs(ColonyPorts.links) do self.before[id] = { kind = link.kind, at = moverPositions(link) } end
 end
 
+---The settlements' light maps: every town's has come, each with light in it, the atlas made.
+function ColonyPortTest:lightChecks()
+    local planets, complete, towns, mapped, lit = 0, 0, 0, 0, 0
+    local kept, grounded, wet = 0, 0, 0
+    for id, plan in pairs(ColonyPorts.lights) do
+        planets = planets + 1
+        if plan.texture then complete = complete + 1 end
+        local sea = plan.look and (plan.look.ocean or 0) > 0
+        for _, r in ipairs(plan.records) do
+            if r.kind == 0 then
+                towns = towns + 1
+                if r.map then mapped = mapped + 1 end
+                if (r.flux or 0) > 0 then lit = lit + 1 end
+                -- Its streets, on its ground: their heights differ, and none is under the sea.
+                local path, count = CityLights.streets(r)
+                local bytes = path and Bytes.Load(path)
+                if bytes and count > 0 and bytes:getSize() == count * 28 then
+                    kept = kept + 1
+                    bytes:rewind()
+                    local lo, hi, under = math.huge, -math.huge, 0
+                    for _ = 1, count do
+                        bytes:readF32()
+                        bytes:readF32()
+                        local ah = bytes:readF32()
+                        bytes:readF32()
+                        bytes:readF32()
+                        local bh = bytes:readF32()
+                        bytes:readF32()
+                        lo, hi = math.min(lo, ah, bh), math.max(hi, ah, bh)
+                        if sea and math.min(ah, bh) < -0.002 then under = under + 1 end
+                    end
+                    if hi > lo or not plan.look then grounded = grounded + 1 end
+                    if under > 0 then wet = wet + 1 end
+                end
+            end
+        end
+        Log.Info("ColonyPortTest: planet %d: %d light maps in a %d-texel atlas after %d frames", id, #plan.tiles,
+            plan.side or 0, self.frames)
+    end
+    self:check(planets > 0 and complete == planets, "each planet's light atlas is made (%d of %d)", complete,
+        planets)
+    self:check(mapped == towns, "each town has its light map (%d of %d)", mapped, towns)
+    self:check(lit == towns, "each town's light map has light (%d of %d)", lit, towns)
+    self:check(kept == towns, "each town's streets are kept (%d of %d)", kept, towns)
+    self:check(grounded == towns, "each town's streets are grown on its ground (%d of %d)", grounded, towns)
+    self:check(wet == 0, "no town has streets under the sea (%d have)", wet)
+end
+
 function ColonyPortTest:movedChecks()
     local moved, total = 0, 0
     for id, link in pairs(ColonyPorts.links) do
@@ -420,6 +471,10 @@ function ColonyPortTest:onInput(data)
     elseif self.phase == "moved" then
         if self.frames < 30 then return end
         self:movedChecks()
+        self.phase, self.frames = "lights", 0
+    elseif self.phase == "lights" then
+        if CityLights.pending() > 0 and self.frames < LIGHT_FRAMES then return end
+        self:lightChecks()
         self.shots = {}
         if SHOTS then
             if self.elevator and Registry:hasEntity(self.elevator.station) then
@@ -432,24 +487,32 @@ function ColonyPortTest:onInput(data)
                 self.shots[#self.shots + 1] = { "night", self.night }
                 self.shots[#self.shots + 1] = { "night-mid", self.night }
                 self.shots[#self.shots + 1] = { "night-near", self.night }
+                self.shots[#self.shots + 1] = { "night-close", self.night }
+                self.shots[#self.shots + 1] = { "night-ground", self.night }
             end
         end
         self.phase, self.frames = "shots", 0
     elseif self.phase == "shots" then
         local shot = self.shots[1]
         if not shot or not shot[2] then return self:finish() end
-        if self.frames == 1 then
+        local at = shot[1] == "shuttles" and 12 or SHOT_FRAMES
+        -- Framed again each frame up to the shot: the planet moves on in its orbit meanwhile (far, when
+        -- frames are slow).
+        if self.frames <= at then
             if shot[1] == "night" then
                 self:frameNight(shot[2], 1.6)
             elseif shot[1] == "night-mid" then
                 self:frameNight(shot[2], 0.3)
             elseif shot[1] == "night-near" then
                 self:frameNight(shot[2], 0.05)
+            elseif shot[1] == "night-close" then
+                self:frameNight(shot[2], 0.01)
+            elseif shot[1] == "night-ground" then
+                self:frameNight(shot[2], 0.003)
             else
                 self:frame(shot[2])
             end
         end
-        local at = shot[1] == "shuttles" and 12 or SHOT_FRAMES
         if self.frames == at then self.shotPending = shot[1] end
         if self.frames > SHOT_FRAMES + 5 then
             table.remove(self.shots, 1)

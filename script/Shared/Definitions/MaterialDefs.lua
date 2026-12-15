@@ -147,6 +147,7 @@ MaterialType {
     textures = {
         surface = { sampler = Samplers.LinearMipClamp }, -- set per planet
         cityData = { sampler = Samplers.Point },          -- its settlements, set per planet
+        cityLights = { sampler = Samplers.LinearMipClamp }, -- its settlements' light maps, set per planet
     },
     -- drawUser[0].x: the time of the cloud motion
     perDraw  = function(entity, user)

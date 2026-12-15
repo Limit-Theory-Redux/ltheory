@@ -56,6 +56,15 @@ local TOWN_TRIES, CAPITAL_TRIES = 24, 64
 ---@field white number how much of its light is white LED rather than sodium (0..1)
 ---@field heading number its streets' heading (radians)
 ---@field culture integer 0 sprawl, 1 compact, 2 dense
+---@field map boolean|nil whether its light map has come (`CityLights`); then its place in the atlas:
+---@field extent number|nil the map's half-width (radians)
+---@field tileU number|nil
+---@field tileV number|nil
+---@field tileSize number|nil
+---@field lodMax number|nil its coarsest mip
+---@field texel number|nil its texels' size (radians)
+---@field radianceScale number|nil the radiance of a unit of the map
+---@field flux number|nil its whole light (radiance radians²)
 ---@field people number its people
 ---@field colony integer the index of its colony in `plan`'s list
 

@@ -54,36 +54,62 @@ six times over where it crosses the sea (a bridge or causeway). The cheapest net
 is built (Kruskal), then any other road whose way round by road costs more than 1.6 times its own.
 A road is wider and brighter between larger places.
 
+**Light maps** (`CityLights`, `CityLightsWorker.lua`). Up close a settlement is the light of the lamps
+along its streets, as astronauts photograph cities at night (NASA's Gateway to Astronaut Photography,
+e.g. ISS070-E-105097, Chicago): a fine mesh of local streets, brighter sodium-lit avenues and
+collectors through it, a white downtown, dark parks and yards, the built-up area fraying out into
+suburbs and lone lights in the countryside. For every settlement a worker:
+
+- reads its ground: its heights over its map, read back from the GPU (`PlanetHeight`, the one height
+  function the terrain is drawn with, at about 100 m a texel), handed to the worker with its task;
+- grows its streets as a road graph out of its centre (after Parish & Müller and Elinder): avenues
+  outward along its highways and toward the denser ground, collectors off them, local streets off
+  those and across each other, a segment at a time; a street ends where it would meet a road (or runs
+  on across it, mostly in a gridded city), joins a crossing near its end, and never runs on top of a
+  parallel road. Per culture the segments' lengths and turns differ: one regular grid in a sprawling
+  city, a looser one in a compact city, a tangle in a dense one. Its edge is ragged, drawn out along
+  its highways, and its streets thin out step by step over a broad band past it;
+- on its ground: no street goes under the sea (each stops at the shore), none climbs more than its
+  tier's grade (8% an avenue, 12% a collector, 16% a local street), avenues pick the gentlest way out,
+  and slopes past 12% are built on ever more thinly, none past 30%. The land water and slopes take
+  within its edge is made up past it where there is land (its people need about as much), so a
+  coastal city runs along its shore and a city in the hills up its valleys;
+- bakes the lamps along them (one every 35 m, avenues the brightest and sodium, local streets dimmer
+  and whiter, all brighter downtown), the lights off the streets and the countryside's farms and
+  hamlets into a map of its sodium and white light, about 40 m a texel (a power of two, 64–1024 a
+  side), with each texel's nearest road.
+
+The maps are packed into one atlas per world (each at a multiple of its size, so its mips stay its
+own; past 2048 texels a side the smaller maps are made coarser), its mips generated, and handed to the
+material once all have come. Its streets stay on disk as its plan (`CityLights.streets`): each one's
+ends in its streets' frame (km), their ground's height and its tier, for what is to be built along
+them up close.
+
 **Placing them.** `ColonyPortSystem:light` runs when a colony's port is tied to its planet (so a loaded
 or revisited system lights again): a world with a sea has its land surveyed first, its heights read
 back from the GPU for each face of its cube (`PlanetHeight`, 32 texels a side, a few frames), then its
-settlements and their highways are planned and handed to its material (`PlanetMaterials.settlements`). A
-giant has none.
+settlements and their highways are planned and handed to its material (`PlanetMaterials.settlements`)
+and their light maps sent to be made. A giant has none.
 
 **Drawing them** (`include/city_lights.glsl`, called from `fragment/material/planet.glsl`). The planet
-material's `cityData` holds a row of four texels per settlement: centre and radius; decay, brightness,
-kind, its LED share; its streets' heading, culture and street field (for the street layers to come);
-then a row per highway: its ends, width, brightness, and how far out of each end's city it is built up.
-The shader adds each one's density where a pixel is within its reach:
+material's `cityData` holds a row of five texels per settlement (centre, radius, decay, brightness,
+kind, LED share, heading, culture, its map's place in the `cityLights` atlas and scale), then a row per
+highway (its ends, width, brightness, and how far out of each end's city it is lit):
 
-- **No pops, no shimmer:** a pixel's footprint widens a settlement's decay and edge and dims it to
-  match, so its light over the area stays the same: from afar a town is a faint point, a metropolis a
-  bright patch, and neither swells nor flickers as the view closes in.
-- **Shape:** a ragged edge (a broad noise warping its distance, as long as a pixel resolves it), and
-  districts and blocks brighter and darker within it, each averaging to the density and faded in only
-  once a pixel resolves it.
-- **Halo:** the air scatters a few percent of a settlement's light into a glow twice its radius,
-  seen over the sea too, stronger through hazy air.
-- **Highways:** each winds gently about the great circle between its ends, a line of light widened to
-  the pixel and dimmed to match. Out of each city it is lined with suburb, a strip narrowing away from
-  it (the city's arms); between cities it is a faint line with villages strung along it.
-- **Colour:** sodium orange and warm LED white, mixed per colony and settlement, and up close by
-  district, as their streets were refitted.
+- **Up close:** a settlement's light map, sampled at the mip its pixel spans (so it neither shimmers
+  nor blurs), once a pixel is under a tenth of the map's half-width.
+- **From afar**, and until its map has come: a point of the same light (the map's total), dense at
+  its centre and thinning out as exp(−d / decay) to a ragged edge, widened to the pixel and dimmed to
+  match, so its light over the area stays the same as the view closes in.
+- **Halo:** the air scatters a little of a settlement's light into a faint glow twice its radius, seen
+  over the sea too, stronger through hazy air.
+- **Highways:** thin lines winding gently about the great circle between their ends, widened to the
+  pixel and dimmed to match: lit out of each city, nearly dark between but for the villages strung
+  along them.
 - **When:** on the night side only, on dry land, dimmed through clouds and ash.
 
-Still to come, in this order: the terminator by the sunlight through the air (with the terrain's
-transmittance, `sunThroughAir`); a street lattice for mid altitudes from each settlement's heading and
-culture; and a road graph per city, baked on a worker, for the view down to a few kilometres.
+Still to come: the terminator by the sunlight through the air (with the terrain's transmittance,
+`sunThroughAir`); the map's nearest-road channel, for sharp streets below its texels; and bridges.
 
 ## Orbital ports
 
@@ -128,7 +154,9 @@ start has none) and checks:
 - the history's colonies in the system have their ports: one each, its faction's, over a planet of
   the system, its market running its size's lines;
 - each colony's planet has settlements its material lights (`cityData`): the capital the largest, the
-  colonies' people housed by them.
+  colonies' people housed by them, their highways joining them all;
+- every town's light map has come (within `LIGHT_FRAMES`), with light in it, its world's atlas made;
+- every town's streets are kept, grown on its ground (their heights differ), none under the sea.
 
 With `LTHEORY_PORT_SHOTS=<dir>` it saves a view of each kind of port, and of a colony's largest settlement
-on its planet's night side from high orbit, from 0.3 and from 0.05 planet radii up.
+on its planet's night side from high orbit, from 0.3, 0.05, 0.01 and 0.003 planet radii up.

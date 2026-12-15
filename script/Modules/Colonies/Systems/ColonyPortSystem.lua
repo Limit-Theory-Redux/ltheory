@@ -14,6 +14,7 @@ local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
 local Settlements = require("Modules.Colonies.Settlements")
+local CityLights = require("Modules.Colonies.CityLights")
 
 ---The colonies' orbital ports (doc/script/colonies.md): a colony station is its planet's port, the
 ---station ships dock at for the people below, and it is tied to the surface where it can be seen.
@@ -42,6 +43,9 @@ local ColonyPortSystem = Class("ColonyPortSystem", function(self)
     ---Planet id -> the highways between its settlements (`Settlements.roads`)
     ---@type table<integer, SettlementRoad[]>
     self.roads = {}
+    ---Planet id -> its settlements' light maps, made on workers (`CityLights.plan`)
+    ---@type table<integer, CityLightsPlan>
+    self.lights = {}
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
 end)
 
@@ -409,7 +413,8 @@ function ColonyPortSystem:survey(id)
     local look = material and terrainLook(planet)
     if not look then
         if material then PlanetMaterials.settlements(material, {}) end
-        self.surveys[id], self.settlements[id], self.roads[id] = nil, nil, nil
+        CityLights.drop(self.lights[id])
+        self.surveys[id], self.settlements[id], self.roads[id], self.lights[id] = nil, nil, nil, nil
         return
     end
     local faces
@@ -442,7 +447,10 @@ function ColonyPortSystem:survey(id)
     local roads = Settlements.roads(records, radiusKm,
         function(d) return faces and heightAt(faces, SURVEY_TEXELS, d) or nil end, (look.ocean or 0) > 0)
     PlanetMaterials.settlements(material, records, roads)
-    self.surveys[id], self.settlements[id], self.roads[id] = nil, records, roads
+    CityLights.drop(self.lights[id])
+    local lights = CityLights.plan(records, roads, radiusKm, look)
+    lights.planet = planet
+    self.surveys[id], self.settlements[id], self.roads[id], self.lights[id] = nil, records, roads, lights
 end
 
 ---The planet a port belongs to: the nearest within `LINK_RADII` of their radii.
@@ -511,6 +519,13 @@ function ColonyPortSystem:onPreSim(data)
         self:linkAll()
     end
     for id in pairs(self.surveys) do self:survey(id) end
+    for _, plan in ipairs(CityLights.collect()) do
+        local planet = plan.planet
+        local material = Registry:hasEntity(planet) and materialOf(planet)
+        if material and self.lights[planet.id] == plan then
+            PlanetMaterials.settlements(material, plan.records, self.roads[planet.id], plan.texture)
+        end
+    end
     if next(self.links) == nil then return end
     local now = SimClock:now()
     for id, link in pairs(self.links) do
@@ -538,7 +553,8 @@ function ColonyPortSystem:clear()
     local ids = {}
     for id in pairs(self.links) do ids[#ids + 1] = id end
     for _, id in ipairs(ids) do self:unlink(id) end
-    self.surveys, self.settlements, self.roads = {}, {}, {}
+    for _, plan in pairs(self.lights) do CityLights.drop(plan) end
+    self.surveys, self.settlements, self.roads, self.lights = {}, {}, {}, {}
     self.seen = 0
 end
 

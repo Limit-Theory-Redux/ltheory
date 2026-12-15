@@ -73,6 +73,7 @@ float ringTransmittance(vec3 p, vec3 L) {
   return exp(-tau / sqrt(Ln * Ln + 0.04));
 }
 uniform samplerCube surface;
+uniform sampler2D cityLights;  // its settlements' light maps (include/city_lights), a tile each
 uniform sampler2D cityData;   // its settlements (include/city_lights), read texel by texel
 #include city_lights
 
@@ -93,7 +94,7 @@ vec3 turned(vec3 p, float angle) {
 }
 
 // How bright a settlement's centre is at night (the bloom and the tone map carry a metropolis's core).
-const float kCityGlow = 2.5;
+const float kCityGlow = 1.4;
 
 // How bright the hottest lava glows over the crust lit by the full star (the bloom carries it).
 const float kLavaGlow = 7.0;
