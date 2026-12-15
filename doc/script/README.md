@@ -30,6 +30,7 @@
 1. [Economy simulation](economy-sim.md)
 1. [The economy: legacy and now](economy-legacy.md)
 1. [Spawning](spawning.md)
+1. [Colonies: orbital ports, elevators and shuttles](colonies.md)
 1. [Weapons and engine plumes](weapons.md)
 1. [Drones](drones.md)
 1. [Contacts and the contact index](contacts.md)
