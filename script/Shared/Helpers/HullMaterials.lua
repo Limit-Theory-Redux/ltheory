@@ -174,6 +174,21 @@ end
 ---@return number upkeep 0 neglected .. 1 kept spotless
 ---@return number seed 0 .. 1000: where its patches and chips lie
 ---@return number weapon 1 for a turret (its muzzles scorched), else 0
+---The colour `entity`'s emitters glow in (`Materials.ShipHull`'s `drawUser[3]`): its render's
+---`emitterTint` {r, g, b, brightness}, else 0, 0, 0, 0 (its inlays in its hull's accent).
+---@param entity Entity
+---@return number r
+---@return number g
+---@return number b
+---@return number brightness
+function HullMaterials.emitterOf(entity)
+    if not Rendering then bindModules() end
+    local render = entity:get(Rendering.Render)
+    local tint = render and render.emitterTint
+    if tint then return tint[1], tint[2], tint[3], tint[4] end
+    return 0, 0, 0, 0
+end
+
 function HullMaterials.wearOf(entity)
     if not Rendering then bindModules() end
     local render = entity:get(Rendering.Render)

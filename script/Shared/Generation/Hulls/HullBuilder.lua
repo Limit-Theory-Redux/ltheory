@@ -60,8 +60,10 @@ local HullBuilder = Class("HullBuilder", function(self)
     self.ports = {}
     -- Moving parts (`part`): each its pivot {x, y, z}, axis {x, y, z} and what the caller says of it.
     self.parts = {}
-    -- The hull style's form its mounts' pads are built in (`HullShapes:formSection`).
+    -- The hull style's form its mounts' pads are built in (`HullShapes:formSection`), and its axis
+    -- {x, y, z} (`MountPads:onFlank`: a socket across it gets a cradle): up, or a station's spire.
     self.mountForm = nil
+    self.mountAxis = nil
 end)
 
 -- What a part is, for the hull material (the second texture coordinate): the main body (where
@@ -543,7 +545,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         for i, socket in ipairs(sockets) do
             local pad = pads[i]
             local top = MountPads:add(mesh, self.mountForm, socket.mountRole == Enums.Weapon.MountRole.Missile,
-                pad.at, pad.normal, socket.footprintRadius, pad.sunk)
+                pad.at, pad.normal, socket.footprintRadius, pad.sunk, rays, self.mountAxis)
             socket.localPosition = Position(top[1], top[2], top[3])
             socket.padded = true
         end
