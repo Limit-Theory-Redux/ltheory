@@ -186,8 +186,10 @@ function NebulaCloudSystem:_makeTrojan(planet, transform, point, rng, context, b
     local function offset(share)
         local d = rng:getDir3()
         local u = rng:getUniform() ^ 0.7 * share
-        local ot, on, ob = d.x * spread[1] * u, d.y * spread[2] * u, d.z * spread[3] * u
-        return Vec3f(t.x * ot + n.x * on + b.x * ob, t.y * ot + n.y * on + b.y * ob, t.z * ot + n.z * on + b.z * ob)
+        -- Along the orbit, outward and across its plane
+        local along, out, across = d.x * spread[1] * u, d.y * spread[2] * u, d.z * spread[3] * u
+        return Vec3f(t.x * along + n.x * out + b.x * across, t.y * along + n.y * out + b.y * across,
+            t.z * along + n.z * out + b.z * across)
     end
 
     local function radii(scale)
