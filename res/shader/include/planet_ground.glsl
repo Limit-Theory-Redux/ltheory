@@ -96,11 +96,24 @@ struct GroundLayers {
   float soil;
 };
 
-GroundLayers groundLayers(float h, float steep, float patchy, float rough, float life) {
+// The snow line (a height, include/planet_height: 0.5 the sea's level) at the latitude whose sine is `y`, on a
+// world whose polar caps reach `ice` far: on an Earth ~4.7 km at the equator, ~3 km at 45 degrees, ~1.5 km at
+// 60, near the sea's level toward the poles; lower on a colder world.
+float groundSnowLine(float y, float ice) {
+  return 0.5 + 0.5 * mix(0.55, 0.2, ice) * pow(max(1.0 - y * y, 0.0), 0.75);
+}
+
+// Plants thin out above the tree line, a few hundred metres to a kilometre below the snow line (`snowLine`),
+// and alpine meadows end short of it: bare ground and rock above.
+GroundLayers groundLayers(float h, float steep, float patchy, float rough, float life, float snowLine) {
   GroundLayers l;
-  l.rock = smoothstep(0.55, 0.95, steep + 0.25 * patchy + 0.1 * rough);
+  float plantTop = snowLine - 0.035;
+  l.rock = smoothstep(0.55, 0.95, steep + 0.25 * patchy + 0.1 * rough)
+         + smoothstep(plantTop - 0.01, snowLine, h + 0.01 * patchy) * 0.5;
+  l.rock = min(l.rock, 1.0);
   l.shore = (1.0 - smoothstep(0.5005, 0.503 + 0.0012 * patchy, h)) * (1.0 - l.rock);
-  l.plants = life * (1.0 - l.rock) * (1.0 - l.shore) * (1.0 - smoothstep(0.66, 0.78, h + 0.04 * patchy))
+  l.plants = life * (1.0 - l.rock) * (1.0 - l.shore)
+           * (1.0 - smoothstep(plantTop - 0.03, plantTop, h + 0.012 * patchy))
            * smoothstep(-0.55, -0.1, patchy + 0.3 * rough);
   l.soil = max(1.0 - l.rock - l.shore - l.plants, 0.0);
   return l;
@@ -116,9 +129,10 @@ struct PlanetGround {
 // The ground at `p` (direction `n0`), of height `h` (include/planet_height: 0.5 the sea's level), whose
 // shape (mesh and detail) rises `steep` over its run, seen at the footprint `foot` (radians) on a world
 // `radiusM` metres in radius. Its colours: the palette's (`high` highlands and soil, `peak` rock) and its
-// plants' (`plant`), as much as `life` (0..1) covers.
+// plants' (`plant`), as much as `life` (0..1) covers, up to the tree line below the snow line of a world whose
+// polar caps reach `ice` far.
 PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float foot, float radiusM, vec3 high,
-                          vec3 peak, vec3 plant, float life, float seed) {
+                          vec3 peak, vec3 plant, float life, float ice, float seed) {
   uint salt = uint(seed * 65535.0) + 1200u;
   // Broad patches (tens of metres) and the detail's octaves, each a quarter of the last's wavelength.
   vec4 m0 = groundNoise(p, 40.0, radiusM, foot, salt);
@@ -130,7 +144,7 @@ PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float fo
   vec4 d4 = groundNoise(p, 0.009, radiusM, foot, salt + 6u);
   float patchy = 0.6 * m0.x + 0.4 * m1.x;
 
-  GroundLayers l = groundLayers(h, steep, patchy, d0.x, life);
+  GroundLayers l = groundLayers(h, steep, patchy, d0.x, life, groundSnowLine(n0.y, ice));
   float rock = l.rock, shore = l.shore, plants = l.plants, soil = l.soil;
 
   // Rock: grey-brown, cracked and blocky (ridged detail), rough at every scale.

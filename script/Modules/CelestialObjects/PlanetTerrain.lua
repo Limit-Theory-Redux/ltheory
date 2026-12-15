@@ -526,7 +526,7 @@ function PlanetTerrain:makeGrass()
         p.centreHi.x, p.centreLo.x = split(d.dx)
         p.centreHi.y, p.centreLo.y = split(d.dy)
         p.centreHi.z, p.centreLo.z = split(d.dz)
-        p.seed, p.life = look.seed or 0, look.life or 0
+        p.seed, p.life, p.ice = look.seed or 0, look.life or 0, look.ice or 0
         pass:drawFullscreen()
         made = made + 1
     end

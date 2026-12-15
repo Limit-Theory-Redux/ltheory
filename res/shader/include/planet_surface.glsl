@@ -251,7 +251,7 @@ void main() {
             groundNear = (1.0 - smoothstep(20.0, 300.0, footM)) * smoothstep(0.495, 0.5, h);
             if (groundNear > 0.0) {
                 pg = planetGround(pp, n0, h, steep, foot, terrainRadiusM, colorHigh, colorPeak, plantColor,
-                                  life, seed);
+                                  life, ice, seed);
                 nb = normalize(nb - groundNear * pg.slope);
                 Nb = normalize(mat3(mWorldIT) * nb);
             }
@@ -264,8 +264,10 @@ void main() {
 
         // The ground: lowlands to highlands to peaks, bare rock on steep slopes, its variation.
         float v = map.y;
+        // Lowlands to highlands, then bare rock from the tree line to the snow line (include/planet_ground).
+        float snowLand = (groundSnowLine(n0.y, ice) - 0.5) * 2.0;
         vec3 ground = mix(colorLow, colorHigh, smoothstep(0.0, 0.45, land + 0.35 * (v - 0.5)));
-        ground = mix(ground, colorPeak, smoothstep(0.45, 0.85, land + 0.2 * (v - 0.5)));
+        ground = mix(ground, colorPeak, smoothstep(snowLand - 0.14, snowLand - 0.02, land + 0.08 * (v - 0.5)));
         ground = mix(ground, colorPeak * 0.85, smoothstep(0.25, 0.6, slope));
         ground *= (0.82 + 0.36 * v) * (1.0 + 0.22 * rock.y);
         if (groundNear > 0.0) ground = mix(ground, pg.albedo, groundNear);
@@ -307,9 +309,9 @@ void main() {
             albedo = mix(albedo, kIce, iceMask);
             sea *= 1.0 - iceMask;
             bumpH *= 1.0 - 0.6 * iceMask;
-            // Snow on high ground, lower toward the poles, sliding off steep rock; broken into drifts and
-            // patches close up.
-            float snowLine = mix(0.65, 0.3, ice) - 0.3 * abs(n0.y);
+            // Snow above the snow line, lower toward the poles, sliding off rock steeper than its own angle of
+            // repose (~38 degrees); broken into drifts and patches close up.
+            float snowLine = snowLand;
             float drift = 0.08 * (v - 0.5);
             if (terrainMesh && groundNear > 0.0) {
                 uint snowSalt = uint(seed * 65535.0) + 1300u;
