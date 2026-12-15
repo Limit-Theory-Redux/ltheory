@@ -26,7 +26,7 @@ function Loader.defineType()
             bool       ShotField_IsCurrent       (ShotField const*, uint32 slot, uint32 generation);
             uint32     ShotField_GetCount        (ShotField const*);
             void       ShotField_ClearContacts   (ShotField*);
-            void       ShotField_AddContact      (ShotField*, uint64 id, double x, double y, double z, double vx, double vy, double vz, double radius, bool alive);
+            void       ShotField_AddContact      (ShotField*, uint64 id, double x, double y, double z, double vx, double vy, double vz, double radius, bool alive, uint64 owner);
             uint32     ShotField_Step            (ShotField*, double dt);
             uint32     ShotField_GetEventSlot    (ShotField const*, uint32 i);
             uint32     ShotField_GetEventKind    (ShotField const*, uint32 i);

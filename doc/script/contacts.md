@@ -36,7 +36,7 @@ A row's position comes from the first provider the entity has:
    `ShotField`). The row takes the item's position and velocity, and its radius from the component.
 
 An entity with a `Targetable` and none of these providers is no contact. Each reader keeps its own filter
-on top. For example, the shot field takes only contacts with a body, and a captain in the scene
+on top. For example, the shot field takes contacts with a body and missiles in flight, and a captain in the scene
 passes over virtual ships.
 
 ### Field handles
@@ -68,6 +68,26 @@ needs no bounds. Two far cells that share a key only cost each other a distance 
 ## Readers
 
 - `ProjectileSystem:refreshContacts`: the shot field's contacts, and the contacts beams sweep.
+
+## Missiles
+
+A guided shot is a contact from its launch. `ProjectileSystem:munitionContact` gives it a light entity:
+a `Targetable` on its launcher's team in the munition size class, a small `Health`, and a `FieldBody`
+on its slot. It gets no physics body, render or light component; the renderer and the lights still take
+it from its shot record. Its size and health come from `Config.weapons.munition`, unless its guidance
+sets `hitPoints` and `contactRadius`.
+
+- Shots and beams strike it like any contact. Its launcher's own shots pass it: the shot field skips a
+  contact whose owner is the shot's ship.
+- The shot field takes a missile where it will be after the field's step, as it takes a ship after the
+  physics step.
+- A missile whose health is gone bursts where it is and leaves the field. Its damage goes through
+  `DamageEvents` like any hit, so the kill goes to the shooter.
+- Its entity is destroyed when the shot leaves the field, and it is never saved: `FieldBody` makes its
+  entity transient.
+
+Nothing picks missiles as targets yet: the weapon AI takes only contacts with a body. `MissileContactTest`
+checks the contacts, the strikes, the bursts and that no missile entity is left over.
 - `CombatAgentSystem`: the nearest ship a rule accepts, and the enemy a captain picks.
 - `DroneSystem`: the hostiles near a carrier.
 - `AIWeaponSystem`: a battery's candidates when neither its state nor a coordinator gives any.

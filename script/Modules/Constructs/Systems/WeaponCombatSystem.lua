@@ -457,7 +457,7 @@ function WeaponCombatSystem:postUpdate(dt)
         return
     end
     local t = clock()
-    ProjectileSystem:refreshContacts()
+    ProjectileSystem:refreshContacts(dt)
     ProjectileSystem:step(dt)
     SubscriberProfile:mark("weapons: shot step", t)
     for _, battery in ipairs(self.batteries) do
