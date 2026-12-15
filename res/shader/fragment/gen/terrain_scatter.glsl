@@ -21,7 +21,8 @@ layout(std140) uniform Params {
   vec4 face;       // x: the face (0..5); y, z: the scatter tile's first texel; w: the tufts a side
   vec4 patchRect;  // x, y: the grid's first vertex over the face (-1..1); z: the step between vertices; w: n
   vec4 tile;       // x, y: the patch's tile's first texel in the terrain atlas (its border included)
-  vec4 relief;     // x: planet radii per unit of height; y: the planet's radius (metres)
+  vec4 relief;     // x: planet radii per unit of height; y: the planet's radius (metres); z: the altitude the
+                   // ground stops at (the sea's level; the atlas keeps the sea floor beneath it)
   vec4 centreHi;   // xyz: the patch's centre on the sphere (unit), `PlanetPoint`'s high part
   vec4 centreLo;   // xyz: and the rest
   float seed;      // the planet's surface
@@ -35,7 +36,7 @@ const int kBorder = 2;
 
 // The ground's altitude (planet radii) at vertex `ij` of the patch.
 float altitudeAt(ivec2 ij) {
-  return texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).x;
+  return max(texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).x, relief.z);
 }
 
 void main() {

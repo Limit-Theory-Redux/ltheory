@@ -17,6 +17,10 @@ uniform sampler2D terrainAtlas;
 const int kBorder = 2;
 
 // The tile's texel for vertex `ij`: x its ground's altitude, y how far it moves for the parent's footprint.
+// The altitude the ground stops at: the sea's level (planet radii above the sphere), far below any ground on a
+// world without a sea. The atlas keeps the sea floor beneath it.
+#define terrainFloor (drawUser[6].w)
+
 vec2 texelAt(ivec2 ij) {
   return texelFetch(terrainAtlas, ivec2(drawUser[1].xy) + ij + ivec2(kBorder), 0).xy;
 }
@@ -28,12 +32,17 @@ vec3 offsetAt(ivec2 ij, out vec3 dir) {
 
 // The ground at vertex `ij` relative to the patch's centre on the sphere (planet radii), as the patch
 // shows it (x) and as its parent's footprint does (y), for an even vertex.
+// The ground's altitude at vertex `ij` for the patch's own footprint (planet radii), the sea's level over the sea.
+float groundAltitude(ivec2 ij) {
+  return max(texelAt(ij).x, terrainFloor);
+}
+
 void groundAt(ivec2 ij, out vec3 fine, out vec3 coarse) {
   vec3 dir;
   vec3 d = offsetAt(ij, dir);
   vec2 t = texelAt(ij);
-  fine = d + dir * t.x;
-  coarse = d + dir * (t.x + t.y);
+  fine = d + dir * max(t.x, terrainFloor);
+  coarse = d + dir * max(t.x + t.y, terrainFloor);
 }
 
 vec3 coarseEven(ivec2 ij) {

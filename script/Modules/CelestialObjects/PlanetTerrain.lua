@@ -522,7 +522,7 @@ function PlanetTerrain:makeGrass()
         p.face.x, p.face.y, p.face.z, p.face.w = d.face - 1, gx, gy, GRASS_TUFTS
         p.patchRect.x, p.patchRect.y, p.patchRect.z, p.patchRect.w = d.firstX, d.firstY, d.spacing, N
         p.tile.x, p.tile.y = slotOrigin(d.tile.slot)
-        p.relief.x, p.relief.y = self.relief, radiusM
+        p.relief.x, p.relief.y, p.relief.z = self.relief, radiusM, self:floorAltitude()
         p.centreHi.x, p.centreLo.x = split(d.dx)
         p.centreHi.y, p.centreLo.y = split(d.dy)
         p.centreHi.z, p.centreLo.z = split(d.dz)
@@ -622,7 +622,7 @@ function PlanetTerrain:generate()
         p.patchRect.z, p.patchRect.w = size / N, N
         -- A vertex's footprint is its spacing over the sphere (a face unit is up to a radian).
         local spacing = size / N
-        p.relief.x, p.relief.y, p.relief.z, p.relief.w = self.relief, self.floorH, spacing, 2 * spacing
+        p.relief.x, p.relief.z, p.relief.w = self.relief, spacing, 2 * spacing
         p.centreHi.x, p.centreLo.x = split(q.cx)
         p.centreHi.y, p.centreLo.y = split(q.cy)
         p.centreHi.z, p.centreLo.z = split(q.cz)
@@ -647,7 +647,7 @@ function PlanetTerrain:generate()
             rpass:setViewport(slot % PER_ROW, math.floor(slot / PER_ROW), 1, 1)
             local p = rpass:alloc(self.rangeType)
             local tx, ty = slotOrigin(slot)
-            p.tile.x, p.tile.y, p.tile.z = tx, ty, N
+            p.tile.x, p.tile.y, p.tile.z, p.tile.w = tx, ty, N, self:floorAltitude()
             rpass:drawFullscreen()
         end
         rpass:clearInput(0)
@@ -720,7 +720,8 @@ function PlanetTerrain:pollRange(tile)
 end
 
 ---A collider patch's heights once they have arrived, else nil: the tile's texels (RG32F, row by row with
----its border, as `readTile`): the ground's altitude in planet radii and its move to the parent's ground.
+---its border, as `readTile`): the ground's altitude in planet radii (the sea floor's under the sea: the ground
+---stops at `floorAltitude`) and its move to the parent's ground.
 ---@param key number
 ---@return table|nil
 function PlanetTerrain:colliderTile(key)
@@ -762,6 +763,7 @@ local function fillPatch(b, d, f)
     b.drawUser[17], b.drawUser[25] = split(d.dy)
     b.drawUser[18], b.drawUser[26] = split(d.dz)
     b.drawUser[20], b.drawUser[21] = f.relief, f.radiusM
+    b.drawUser[27] = f.floorAlt
 end
 
 local noShadow, shadowFrameTex
@@ -793,6 +795,13 @@ local function shadowInputs()
 end
 
 ---Readies what the terrain's draw reads this frame: the star's shadow (outside any pass).
+--- The altitude the ground stops at (planet radii above the sphere): the sea's level, or far below any ground
+--- on a world without a sea. The atlas keeps the sea floor beneath it.
+---@return number
+function PlanetTerrain:floorAltitude()
+    return (self.floorH - 0.5) * self.relief
+end
+
 function PlanetTerrain:prepareDraw()
     self.shadowMap = shadowInputs()
     groundNoise()
@@ -831,6 +840,7 @@ function PlanetTerrain:draw(rb, cloudTime)
     f.m = f.m or ffi.new("float[16]")
     ffi.copy(f.m, m, 64)
     f.r, f.cloudTime, f.relief = r, cloudTime, self.relief
+    f.floorAlt = self:floorAltitude()
     f.radiusM = r / ScaleConfig:toGameUnits(1, "planet")
     f.px, f.py, f.pz = scratchPos.x - eye.x, scratchPos.y - eye.y, scratchPos.z - eye.z
 

@@ -132,6 +132,17 @@ float cloudDensity(vec3 p, float t) {
   return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, clouds);
 }
 
+// A pixel's footprint over the terrain's mesh (radians over the planet) where it faces `nWorld`: its size at its
+// distance, stretched by how slanting the view is. Smooth across the mesh's triangles, where a derivative of
+// the place jumps along their edges (and the detail it fades would show them).
+float groundFootprint(vec3 nWorld) {
+  float pixelAngle = 2.0 / (mProj[1][1] * ubo_viewport.w);
+  return length(pos - eye) * pixelAngle / max(abs(dot(normalize(pos - eye), nWorld)), 0.1) / rPlanet;
+}
+
+// Sea water's attenuation of light (per metre, by colour): reds go first, blues last (clear coastal water).
+const vec3 kWaterAbsorb = vec3(0.45, 0.07, 0.04);
+
 void main() {
     vec3 L = starDir;
     vec3 N = normalize(normal);
@@ -185,7 +196,7 @@ void main() {
         float h2 = texture(surface, normalize(n0 + e * t2)).x;
         float floorH = ocean > 0.0 ? 0.5 : 0.0;
         vec2 grad = vec2(max(h1, floorH) - max(h, floorH), max(h2, floorH) - max(h, floorH)) / e;
-        float foot = length(fwidth(n0));
+        float foot = terrainMesh ? groundFootprint(N) : length(fwidth(n0));
         // The body's radius on screen (pixels) sets how far its relief is exaggerated.
         float radiusPx = asin(min(1.0, rPlanet / max(length(origin), rPlanet))) * mProj[1][1] * 0.5 * ubo_viewport.w;
         float k = 0.012 * relief * heightMult * planetReliefShare(radiusPx);
@@ -197,9 +208,10 @@ void main() {
             vec3 c = terrainCentre;
             float lm1 = (2.0 * dot(c, vertPos) + dot(vertPos, vertPos)) / (1.0 + length(c + vertPos));
             pp = PlanetPoint(c, terrainCentreLo + (vertPos - c * lm1) / (1.0 + lm1));
-            // The sea where the mesh lies at its level (the ground stops there), its own coastline.
+            // The sea where the ground lies below its level (the sea's depth from the vertices: exact, where the
+            // mesh's own altitude is good to tens of centimetres on a far patch), its own coastline.
             meshAltM = lm1 * terrainRadiusM;
-            if (ocean > 0.0) sea = 1.0 - smoothstep(0.02, 0.08, meshAltM);
+            if (ocean > 0.0) sea = smoothstep(0.0, 0.1, uv.y * terrainRadiusM);
         }
         if (terrainMesh) {
             // The mesh's normal holds the relief down to its vertices; the detail finer than them (and as
@@ -274,9 +286,17 @@ void main() {
         // Ray streaks: fresh, bright ejecta over everything round young craters.
         if (rays > 0.0) ground = mix(ground, colorPeak * 1.8, saturate(rays * map.z * 1.5));
 
-        // The sea: deeper, darker (light absorbed on its way down and up), paler over the shelves.
-        vec3 shallow = mix(oceanColor * 3.0, colorLow, 0.25);
-        water = mix(shallow, oceanColor, 1.0 - exp(-depth * 14.0));
+        // The sea: deeper, darker (light absorbed on its way down and up), paler over the shelves. On the
+        // terrain's mesh at its depth in metres (from the sea floor the terrain keeps): the deep water's own
+        // colour, and through shallow water its sandy floor's, dimmed along the light's way down and back up,
+        // reds first: turquoise over a few metres, blue past tens.
+        if (terrainMesh) {
+            vec3 sand = mix(colorHigh, vec3(0.62, 0.56, 0.44), 0.6);
+            water = oceanColor + (sand - oceanColor) * exp(-2.0 * kWaterAbsorb * (uv.y * terrainRadiusM));
+        } else {
+            vec3 shallow = mix(oceanColor * 3.0, colorLow, 0.25);
+            water = mix(shallow, oceanColor, 1.0 - exp(-depth * 14.0));
+        }
         albedo = mix(ground, water, sea);
 
         // Ice: polar caps, reaching further over high ground, over the sea as well.
@@ -465,7 +485,8 @@ void main() {
         vec3 tw1 = normalize(cross(abs(n0.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), n0));
         vec3 tw2 = cross(n0, tw1);
         uint waveSalt = uint(seed * 65535.0) + 1400u;
-        float footW = length(fwidth(n0));
+        vec3 upW = normalize(mat3(mWorldIT) * n0);
+        float footW = groundFootprint(upW);
         vec3 drift1 = (tw1 * 1.3 + tw2 * 0.4) * (time / terrainRadiusM);
         vec3 drift2 = (tw1 * 0.6 - tw2 * 0.9) * (time / terrainRadiusM);
         vec4 w1 = groundNoise(PlanetPoint(pp.hi, pp.lo + drift1), 7.0, terrainRadiusM, footW, waveSalt);
@@ -474,7 +495,6 @@ void main() {
         vec3 wslope = (0.05 * 7.0 * w1.yzw + 0.05 * 2.3 * w2.yzw + 0.05 * 0.6 * w3.yzw) / terrainRadiusM;
         wslope -= n0 * dot(wslope, n0);
         vec3 Nw = normalize(mat3(mWorldIT) * normalize(n0 - wslope));
-        vec3 upW = normalize(mat3(mWorldIT) * n0);
         // What the waves no pixel resolves leave: a rougher sea far off.
         float rough = smoothstep(0.02, 2.0, footW * terrainRadiusM);
         float cosV = max(dot(Nw, -V), 0.0);
@@ -486,7 +506,8 @@ void main() {
                                          transR).xyz;
         float specPow = mix(1500.0, 90.0, rough);
         float glint = pow(max(dot(R, L), 0.0), specPow) * (specPow + 8.0) / 25.0;
-        vec3 body = water * sun * (0.04 + 0.5 * max(dot(upW, L), 0.0)) * shadow;
+        // The light the water sends back up: the star's through the surface, and the sky's.
+        vec3 body = water * sun * (max(dot(upW, L), 0.0) * shadow + 0.15);
         vec3 seaColor = mix(body, skyR, fresnel) + sun * glint * fresnel * shadow * terminator;
         color = mix(color, seaColor, sea * (1.0 - cover));
     }

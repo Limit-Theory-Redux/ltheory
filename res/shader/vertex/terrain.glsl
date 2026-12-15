@@ -12,7 +12,8 @@
    - Normal: from the morphed neighbours' places.
    - `vertPos` is the place relative to the patch's centre (the material's terrain mode builds the
      direction from it and the centre, precisely); a skirt's is its edge vertex's.
-   - `uv.x` how hollow the ground is: its altitude below its neighbours' mean, over their spacing.
+   - `uv.x` how hollow the ground is: its altitude below its neighbours' mean, over their spacing; `uv.y` the
+     sea's depth over the vertex (planet radii), from the sea floor the atlas keeps.
 
    The group-2 DrawBlock is the planet's (its world matrix, scale and cloud time), with:
      drawUser[1]  x, y: the tile's first texel in the atlas; z: n (the grid's quads a side); w: the skirt's
@@ -26,7 +27,8 @@
      drawUser[5]  x: the geometry's relief (planet radii per unit of height, for the shading's detail);
                   y: the planet's radius in metres (the ground's real sizes); z, w: the grid's first vertex
                   over the face
-     drawUser[6]  xyz: the centre's direction's low part (`PlanetPoint`)
+     drawUser[6]  xyz: the centre's direction's low part (`PlanetPoint`); w: the altitude the ground stops
+                  at (the sea's level, planet radii)
 ----------------------------------------------------------------------------- */
 
 #include vertex_scene
@@ -61,9 +63,11 @@ void main() {
   objPos = drawUser[4].xyz + local;
   // How hollow the ground is here: its altitude below its neighbours' mean, over the vertices' spacing
   // (> 0 in hollows, < 0 on crests), for the material's cavity shade.
-  float lap = 0.25 * (texelAt(ij + ivec2(1, 0)).x + texelAt(ij - ivec2(1, 0)).x + texelAt(ij + ivec2(0, 1)).x
-                      + texelAt(ij - ivec2(0, 1)).x) - texelAt(ij).x;
-  uv = vec2(lap / max(length(dx) * 0.5, 1e-12), 0.0);
+  float lap = 0.25 * (groundAltitude(ij + ivec2(1, 0)) + groundAltitude(ij - ivec2(1, 0))
+                      + groundAltitude(ij + ivec2(0, 1)) + groundAltitude(ij - ivec2(0, 1))) - groundAltitude(ij);
+  vec2 t = texelAt(ij);
+  float seaDepth = max(terrainFloor - mix(t.x, t.x + t.y, morph), 0.0);
+  uv = vec2(lap / max(length(dx) * 0.5, 1e-12), seaDepth);
   vertNormal = nLocal;
   normal = normalize(mat3(mWorldIT) * nLocal);
   pos = centre + toWorld * local;
