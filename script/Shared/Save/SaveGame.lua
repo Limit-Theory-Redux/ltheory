@@ -277,6 +277,7 @@ function SaveGame.capture(game)
         infamy = require("Modules.NPC.Infamy"):snapshot(),
         renown = require("Modules.NPC.Renown"):snapshot(),
         pirateLord = require("Modules.NPC.PirateLord"):snapshot(),
+        marketNews = require("Modules.Economy.Managers.MarketNews"):snapshot(),
     }
 end
 
@@ -384,6 +385,7 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.NPC.Infamy"):restore(state.infamy)
     require("Modules.NPC.Renown"):restore(state.renown)
     require("Modules.NPC.PirateLord"):restore(state.pirateLord)
+    require("Modules.Economy.Managers.MarketNews"):restore(state.marketNews)
 end
 
 ------------------------------------------------------------------------------

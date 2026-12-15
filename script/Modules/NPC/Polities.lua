@@ -55,7 +55,7 @@ local Polities = {
     pending = nil,
     ---@type integer|nil the start's own level for the home system (the Sandbox's Peaceful)
     homeLevel = nil,
-    ---@type fun(text: string, color: number[])|nil
+    ---@type fun(text: string, color: number[], systemId: integer|nil, urgent: boolean|nil)|nil
     announce = nil,
     ---@type table<integer, {owner: string, control: number}>|nil generation's holds, before shares
     seeds = nil,
@@ -216,7 +216,7 @@ function Polities:claimForPlayer(systemId, share)
     local sysName = self.galaxy and self.galaxy.systems[systemId] and self.galaxy.systems[systemId].name
         or ("system " .. tostring(systemId))
     local fromTxt = prev and prev.id ~= PLAYER_POLITY_ID and (" from " .. prev.name) or ""
-    self:say(string.format("%s has claimed sovereignty over %s%s!", player.name, sysName, fromTxt), player.color)
+    self:say(string.format("%s now holds %s%s.", player.name, sysName, fromTxt), player.color, systemId, true)
     return true
 end
 
@@ -711,10 +711,14 @@ function Polities:applyHostility(keepCurrent)
     end
 end
 
+--- Tell the player: news of the border war (to the log), or `urgent`, a
+--- blow to their own faction (a banner too).
 ---@param text string
 ---@param color number[]
-function Polities:say(text, color)
-    if self.announce then self.announce(text, color) end
+---@param systemId integer|nil where it happened
+---@param urgent boolean|nil
+function Polities:say(text, color, systemId, urgent)
+    if self.announce then self.announce(text, color, systemId, urgent) end
     Log.Info("Polities: %s", text)
 end
 
@@ -730,9 +734,9 @@ function Polities:transfer(systemId, to)
     self.cache = {}
     local name = self.galaxy and self.galaxy.systems[systemId].name or ("system " .. systemId)
     if to.kind == PIRATE then
-        self:say(string.format("%s has fallen to %s (it was held by %s).", name, to.name, from.name), to.color)
+        self:say(string.format("%s has fallen to %s (it was held by %s).", name, to.name, from.name), to.color, systemId)
     else
-        self:say(string.format("%s has driven %s out of %s.", to.name, from.name, name), to.color)
+        self:say(string.format("%s has driven %s out of %s.", to.name, from.name, name), to.color, systemId)
     end
 end
 
@@ -914,8 +918,8 @@ function Polities:tick(rng)
                 hit = self:move(t.id, targetOwner.id, polity.id, hit)
                 local sysName = self.galaxy and self.galaxy.systems[t.id].name or tostring(t.id)
                 if targetOwner.isPlayer then
-                    self:say(string.format("BORDER RAID: %s strikes your system %s (-%d%% share)!",
-                        polity.name, sysName, math.floor(hit * 100 + 0.5)), { 1.0, 0.38, 0.30 })
+                    self:say(string.format("%s raided %s: your hold there fell by %d points.",
+                        polity.name, sysName, math.floor(hit * 100 + 0.5)), { 1.0, 0.38, 0.30 }, t.id, true)
                 else
                     Log.Info("Polities: %s strikes %s (-%.2f)", polity.name, sysName, hit)
                 end

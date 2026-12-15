@@ -54,7 +54,7 @@ function StarHazard:update(game, dt)
     if game.docked or game.jump or game.playerDead or game.debugGod then return end
     local ship = game.playerShip
     if not (ship and ship:isValid()) then return end
-    local heat, radii = StarHazard.heatAt(game, game:shipPosition())
+    local heat = StarHazard.heatAt(game, game:shipPosition())
     self.heat = heat
     if heat <= 0 then
         self.warnTimer = 0
@@ -78,10 +78,9 @@ function StarHazard:update(game, dt)
     if self.warnTimer <= 0 then
         self.warnTimer = 4.0
         local critical = shield <= 0
-        game:notify(string.format("%s: %s. Turn away from the star (%.1f radii).",
+        game:notify(string.format("%s: %s. Turn away from the star.",
             critical and "Stellar radiation: the hull is burning" or "Stellar radiation",
-            critical and "it will not last long this close" or "the shields are soaking it up",
-            radii), critical and { 1.0, 0.28, 0.25 } or { 1.0, 0.7, 0.3 })
+            critical and "it will not last long this close" or "the shields are soaking it up"), critical and { 1.0, 0.28, 0.25 } or { 1.0, 0.7, 0.3 })
         ShipVoice.play(critical and "radiation_critical" or "radiation_high")
     end
 end

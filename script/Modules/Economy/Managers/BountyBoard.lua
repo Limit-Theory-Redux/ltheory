@@ -458,7 +458,7 @@ function BountyBoard:update(game, dt)
                                     self:enterSystem(game)
                                 end
                                 out[#out + 1] = { text = string.format("Word is '%s' has moved on to %s.", k.callsign,
-                                    k.systemName), color = { 1.0, 0.82, 0.4 } }
+                                    k.systemName), color = { 1.0, 0.82, 0.4 }, quiet = true }
                             end
                         end
                     end

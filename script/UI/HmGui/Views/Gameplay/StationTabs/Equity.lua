@@ -85,8 +85,10 @@ return function(_station, W, H)
         StationFrame.pair(bodyW, "Dividends", string.format("%s an hour",
             StationFrame.credits(math.floor(value * c.yieldPerHour * held / 100))), C.GREEN)
     end
-    StationFrame.pair(bodyW, "Influence", string.format("+%.2f%% share a round here", (gains.equityPer10 * held / 10
-        + (majority and gains.majority or 0)) * Polities:resist(g.currentSystemId) * 100), C.GREEN)
+    -- The border war's rounds, as hours: what the stake adds to your hold on the system
+    local perHour = 3600 / Config.game.polities.tick
+    StationFrame.pair(bodyW, "Sway in the system", string.format("+%.1f%% an hour", (gains.equityPer10 * held / 10
+        + (majority and gains.majority or 0)) * Polities:resist(g.currentSystemId) * 100 * perHour), C.GREEN)
     StationFrame.gap(1, 4)
 
     -- Buy and sell: three to a row, filling the width

@@ -442,7 +442,7 @@ function MarketSystem:submit(station, key, side, itemId, units, price, owner, re
             local affordable = math.floor(PlayerWallet:get() / resting.price)
             fill = math.min(fill, affordable)
             if fill <= 0 then
-                result.reason = "Insufficient CR"
+                result.reason = "Not enough credits"
                 break
             end
             PlayerWallet:remove(resting.price * fill, "Market purchase: " .. def.displayName)
@@ -483,8 +483,8 @@ function MarketSystem:submit(station, key, side, itemId, units, price, owner, re
                 release(key, incoming)
                 MarketSystem.transition(incoming, incoming.units > 0 and S.Cancelled or S.Filled)
                 result.reason = result.filled > 0
-                    and "filled what it could; Insufficient CR for the rest"
-                    or "Insufficient CR"
+                    and "filled what it could; not enough credits for the rest"
+                    or "Not enough credits"
                 return result
             end
             if side == "buy" then incoming.escrowCredits = value end

@@ -542,6 +542,7 @@ InGame:addContent({ render = function() ContextMenu.render() end })
 -- Floating WoW/EVE-style [Item] tooltip overlay over in-game HUD panels
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 InGame:addContent({ render = function() ItemTooltip.renderOverlay() end })
+InGame:addContent({ render = function() require("UI.HmGui.Components.Hud.EntityTooltip").renderOverlay() end })
 
 InGame:addContent({ render = function() UIMouse.endFrame() end })
 

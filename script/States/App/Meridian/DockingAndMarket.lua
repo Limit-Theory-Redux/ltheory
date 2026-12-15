@@ -47,8 +47,8 @@ end
 ---@param rank integer
 function Meridian:onFactionRankUp(faction, rank)
     local f = FactionRanks.gear(faction)[rank]
-    self:notify(string.format("%s: you are now %s (rank %d).%s", Factions.name(faction),
-        FactionRanks:title(faction, rank) or "ranked", rank,
+    self:notify(string.format("%s names you %s.%s", Factions.name(faction),
+        FactionRanks:title(faction, rank) or "one of its own",
         f and string.format(" A %s waits at their docks.", f.displayName) or ""), { 0.45, 0.95, 0.6 })
     if self.docked and self.docked.faction == faction then self:handOverFactionGear() end
 end
@@ -235,7 +235,7 @@ function Meridian:completeDockPlayer(dock)
     ShipVoice.play("docking_complete")
     self:updatePlayerVisibility()
     self:setOrbitFocus(dock.entity, self:orbitDistances(dock.radius))
-    self:notify("Docked. Shields recharged.", { 0.6, 0.9, 1.0 })
+    self:logMessage("Docked. Shields recharged.", { 0.6, 0.9, 1.0 })
     -- Wanted here: a lawful station takes the fine first (dockRefusal
     -- made sure it can be paid)
     if not Factions.isPirate(dock.faction) and not dock.outpost and Wanted:stars() >= 1 then
@@ -255,8 +255,9 @@ function Meridian:completeDockPlayer(dock)
     elseif not Factions.isPirate(dock.faction) then
         local paid = BountyBoard:cash()
         if paid then
-            self:notify(string.format("%d bounty voucher(s) cashed: +%s, +%d commendations, security standing +%.2f",
-                paid.count, PlayerWallet.format(paid.credits), paid.commendations, paid.standing), { 1.0, 0.85, 0.35 })
+            self:notify(string.format("Cashed %d bounty voucher%s: %s and %d commendations. The law thinks better of you.",
+                paid.count, paid.count == 1 and "" or "s", PlayerWallet.format(paid.credits), paid.commendations),
+                { 1.0, 0.85, 0.35 })
         end
     end
     -- Faction gear earned with the owner since the last visit

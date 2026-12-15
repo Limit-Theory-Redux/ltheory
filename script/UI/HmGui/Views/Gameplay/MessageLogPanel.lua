@@ -4,7 +4,7 @@ local UIMouse = require("Input.UIMouse")
 -- right above MenuBarPanel's row. Captures every Meridian:notify() message with a
 -- timestamp so the player can scroll back and review alerts at any time.
 
-local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
+local RichText = require("UI.HmGui.Components.Hud.RichText")
 
 local MessageLogPanel = {
     shown = true,
@@ -18,7 +18,9 @@ local WIDTH = 380
 local LINE_H = 17
 local COMPACT_LINES = 4
 local EXPANDED_LINES = 13
-local WRAP_CHARS = 52
+-- The text's width: the panel less the scrollbar (10), the time (36) and its gap
+local TEXT_W = WIDTH - 10 - 36 - 8
+local FONT_NAME, FONT_SIZE = "Roboto", 12
 local HEADER_H = 18
 -- Above the menu row (MenuBarPanel: 22 from the bottom, 18 high) and a gap
 local BOTTOM = 22 + 18 + 12
@@ -38,34 +40,19 @@ local function formatTime(seconds)
     return string.format("%02d:%02d", m, s)
 end
 
---- Wrap a message into visual lines of at most `chars` characters.
-local function wrapText(text, chars)
-    local lines, line = {}, ""
-    for word in tostring(text or ""):gmatch("%S+") do
-        if #line + #word + 1 > chars and #line > 0 then
-            lines[#lines + 1] = line
-            line = word
-        else
-            line = #line > 0 and (line .. " " .. word) or word
-        end
-    end
-    if #line > 0 then lines[#lines + 1] = line end
-    if #lines == 0 then lines[1] = "" end
-    return lines
-end
-
---- Flatten `messageLog` into wrapped display lines.
+--- Flatten `messageLog` into display lines: each message's names picked
+--- out (RichText) and wrapped to the panel, its time on its first line.
 local function buildLines(log)
     local out = {}
+    local font = Cache.Font(FONT_NAME, FONT_SIZE)
     for _, entry in ipairs(log) do
         local stamp = formatTime(entry.at)
-        local wrapped = wrapText(entry.text, WRAP_CHARS)
         local c = entry.color or { 0.9, 0.9, 0.9 }
         local col = Color(c[1], c[2], c[3], 1.0)
-        for i, text in ipairs(wrapped) do
+        for i, line in ipairs(RichText.layout(entry, entry.text, font, TEXT_W)) do
             out[#out + 1] = {
                 stamp = i == 1 and stamp or "",
-                text = text,
+                line = line,
                 color = col,
             }
         end
@@ -198,7 +185,7 @@ function MessageLogPanel.render()
                 Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             end
             Gui:endContainer()
-            ItemTooltip.renderTextWithLinks(row.text, "Roboto", 12, row.color)
+            RichText.renderLine(row.line, Cache.Font(FONT_NAME, FONT_SIZE), row.color)
             Gui:endContainer()
         end
     end

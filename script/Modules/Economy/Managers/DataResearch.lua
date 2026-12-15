@@ -21,7 +21,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 0.08,
         revealLead = "salvage",
         xp = 15,
-        summary = "1-2 run BPC, chance of Salvage Site coordinates (+15 Explorer XP)",
+        summary = "A 1-2 run blueprint copy, maybe a salvage site's location (+15 Explorer XP)",
     },
     {
         item = "Encrypted Field Array",
@@ -30,7 +30,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 0.18,
         revealLead = "salvage",
         xp = 25,
-        summary = "2-3 run Factory/Drydock BPC, 18% Mk II module (+25 Explorer XP)",
+        summary = "A 2-3 run factory or drydock blueprint copy, sometimes a Mk II module (+25 Explorer XP)",
     },
     {
         item = "Encrypted Flight Record",
@@ -39,7 +39,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 0.35,
         revealLead = "anomaly",
         xp = 45,
-        summary = "3-4 run BPC, 35% Mk II module, Unstable Anomaly coordinates (+45 Explorer XP)",
+        summary = "A 3-4 run blueprint copy, often a Mk II module, and an unstable anomaly's location (+45 Explorer XP)",
     },
     {
         item = "Xeno Relics",
@@ -48,7 +48,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 0.65,
         revealLead = "anomaly",
         xp = 55,
-        summary = "65% rare Mk II module + high-tier BPC (+55 Explorer XP)",
+        summary = "Most likely a rare Mk II module, and a high-grade blueprint copy (+55 Explorer XP)",
     },
     {
         item = "Overcharged Core Fragment",
@@ -57,7 +57,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 1.00,
         revealLead = "anomaly",
         xp = 90,
-        summary = "Guaranteed Mk II module + 4-5 run BPC + Anomaly lead (+90 Explorer XP)",
+        summary = "A Mk II module for certain, a 4-5 run blueprint copy and an anomaly lead (+90 Explorer XP)",
     },
 }
 
@@ -123,7 +123,7 @@ function DataResearch.decode(game, stationKey, program)
     if recipe then
         local runs = rng:getInt(program.bpcRuns[1], program.bpcRuns[2])
         PlayerBlueprints:grantCopy(recipe.id, runs)
-        rewards[#rewards + 1] = string.format("BPC: %s (%d runs)", recipe.displayName, runs)
+        rewards[#rewards + 1] = string.format("Blueprint copy: %s (%d runs)", recipe.displayName, runs)
     end
 
     -- 2. Rare Mk II module recovery

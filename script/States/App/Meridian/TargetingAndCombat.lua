@@ -39,7 +39,7 @@ function Meridian:lockTarget(entity, name, faction)
     require("Modules.Sensors.SignalTracker"):onLock()
     -- A new lock is not an attack on it, even if the last one was
     self.attacking = false
-    self:notify(string.format("Target locked: %s", self.targetName), { 1.0, 0.85, 0.35 })
+    self:logMessage(string.format("Target locked: %s.", self.targetName), { 1.0, 0.85, 0.35 })
 end
 
 --- Lock a ship and open fire on it, hostile or not. Shooting a ship whose
@@ -187,7 +187,7 @@ function Meridian:releaseTarget(entity, quiet)
         self:stopMining()
     end
     if entry and not quiet then
-        self:notify(string.format("Target cleared: %s", entry.name or "target"), { 0.75, 0.8, 0.85 })
+        self:logMessage(string.format("Target cleared: %s.", entry.name or "target"), { 0.75, 0.8, 0.85 })
     end
 end
 

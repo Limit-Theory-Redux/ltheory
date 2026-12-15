@@ -791,14 +791,14 @@ function Meridian:updateSensors(dt)
     end
     local void, escaped, followed = BountyBoard:voidGone(self)
     for _, k in ipairs(followed) do
-        self:notify(string.format("'%s' fled to %s: follow it through the gate (contract +%d s).", k.callsign,
-            k.systemName or "?", Config.game.bounties.chaseBonus or 0), { 1.0, 0.8, 0.35 })
+        self:notify(string.format("'%s' fled to %s: follow it through the gate. The contract gives you %d more seconds.",
+            k.callsign, k.systemName or "?", Config.game.bounties.chaseBonus or 0), { 1.0, 0.8, 0.35 })
     end
     for _, gone in ipairs(void) do
-        self:notify(string.format("Bounty contract void: '%s' is gone.", gone), { 0.75, 0.75, 0.75 })
+        self:notify(string.format("The bounty on '%s' is off: it is gone.", gone), { 0.75, 0.75, 0.75 })
     end
     for _, n in ipairs(escaped) do
-        self:notify(string.format("'%s' got away. It will remember you: a %s nemesis now.", n.callsign,
+        self:notify(string.format("'%s' got away, and it will remember you: a %s nemesis now.", n.callsign,
             BountyBoard.tier(n.tier).name), { 1.0, 0.55, 0.3 })
     end
 end

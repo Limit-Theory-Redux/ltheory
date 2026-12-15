@@ -269,7 +269,7 @@ function UnstableAnomalies:discover(anom, game, silent)
         if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.65) end
         ShipVoice.play("anomaly_detected")
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 25, game)
-        game:notify(string.format("Unstable Anomaly discovered -> %s (%s space)",
+        game:notify(string.format("An unstable anomaly: it leads to %s (%s space), until it collapses.",
             anom.destName, anom.destHostilityName), { 0.68, 0.50, 1.00 })
     end
 end

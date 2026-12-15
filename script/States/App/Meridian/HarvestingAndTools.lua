@@ -257,7 +257,7 @@ function Meridian:updateMining(dt)
         require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(
             self.currentSystemId or 1, info.rock.itemId, "ore", got, self)
         require("Modules.Progression.ProfessionTracks"):addXp("prospector", got * 2, self)
-        self:notify(string.format("+%d %s  ·  hold %s", got, info.rock.item, PlayerCargo:describeLoad()),
+        self:logMessage(string.format("Mined %d %s. Hold: %s.", got, info.rock.item, PlayerCargo:describeLoad()),
             { 0.5, 1.0, 0.7 })
     end
 end
@@ -589,7 +589,7 @@ function Meridian:toggleScoop(mountId)
     if not def then return end
     local zone = ResourceZones:activeGasZone(self:shipPosition())
     if not zone then
-        self:notify("Fly inside a Gas Field cloud to engage " .. label .. ".", { 1.0, 0.7, 0.3 })
+        self:notify("Fly into a gas cloud to run the " .. label .. ".", { 1.0, 0.7, 0.3 })
         return
     end
     self.scoopJob = { mountId = id, zone = zone, progress = 0, label = label }
@@ -614,14 +614,13 @@ function Meridian:toggleCollector(mountId)
         return
     end
     if not def then return end
-    local zone, intensity = ResourceZones:activeRadiationZone(self:shipPosition())
+    local zone = ResourceZones:activeRadiationZone(self:shipPosition())
     if not zone then
-        self:notify("Fly into a Pulsar / Radiation Anomaly zone to engage " .. label .. ".", { 1.0, 0.7, 0.3 })
+        self:notify("Fly into a pulsar or radiation zone to run the " .. label .. ".", { 1.0, 0.7, 0.3 })
         return
     end
     self.collectorJob = { mountId = id, zone = zone, progress = 0, label = label }
-    self:notify(string.format("%s active in %s (%.1fx flux): it wears down your shields.",
-        label, zone.name, intensity), zone.color)
+    self:notify(string.format("%s running in %s: it wears down your shields.", label, zone.name), zone.color)
 end
 
 function Meridian:stopCollector(why, color)

@@ -118,12 +118,18 @@ end
 --- level there (the Sandbox's: Peaceful).
 function Meridian:assignHostility()
     local start = self.scenario and self.scenario.start
-    Polities.announce = function(text, color) self:notify(text, color) end
+    Polities.announce = function(text, color, systemId, urgent)
+        if urgent then
+            self:notify(text, color)
+        else
+            require("Modules.Economy.Managers.MarketNews"):post(self, systemId, text, color)
+        end
+    end
     require("Modules.NPC.Infamy").onRank = function(rank)
-        self:notify(string.format("INFAMY: the hideouts call you %s now.", rank.name), { 1.0, 0.45, 0.35 })
+        self:notify(string.format("Infamy: the hideouts call you %s now.", rank.name), { 1.0, 0.45, 0.35 })
     end
     require("Modules.NPC.Renown").onRank = function(rank)
-        self:notify(string.format("RENOWN: the realms' stations know you as a %s now.", rank.name), { 1.0, 0.85, 0.35 })
+        self:notify(string.format("Renown: the realms' stations know you as a %s now.", rank.name), { 1.0, 0.85, 0.35 })
     end
     Polities.onPlayerLead = function(systemId)
         local PlayerFaction = require("Modules.NPC.PlayerFaction")
@@ -131,8 +137,8 @@ function Meridian:assignHostility()
         local name = system and system.name or ("System " .. systemId)
         if PlayerFaction.founded then
             self:notify(string.format(PlayerFaction:isPirate()
-                and "TRIBUTE OFFER: %s will bend the knee to %s (%s). Claim it from the galaxy map or the Factions tab."
-                or "CHARTER OFFER: %s's council will accept %s's charter (%s). Claim it from the galaxy map or the Factions tab.",
+                and "%s will bend the knee to %s for %s. Claim it from the galaxy map or the Factions tab."
+                or "The council of %s will accept the charter of %s for %s. Claim it from the galaxy map or the Factions tab.",
                 name, PlayerFaction.name, require("Modules.Economy.Managers.PlayerWallet").format(PlayerFaction:claimCost(systemId))),
                 PlayerFaction:color())
         else

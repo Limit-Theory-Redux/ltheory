@@ -312,7 +312,7 @@ function MarketEvents:start(game, now)
 end
 
 --- Each step: events end, new ones happen. Returns the news for the
---- player: { text, color } each.
+--- player: { text, color, systemId } each (MarketNews posts it).
 ---@param game table
 ---@param now number the game clock
 ---@return table[]
@@ -333,7 +333,8 @@ function MarketEvents:update(game, now)
             table.remove(self.events, i)
             if e.systemId == game.currentSystemId then self.liveChanged = true end
             if near(e.systemId) then
-                out[#out + 1] = { text = "NEWS  ·  " .. e.title .. ": over. Prices settling.", color = { 0.7, 0.8, 0.9 } }
+                out[#out + 1] = { text = e.title .. " is over: prices are settling.", color = { 0.7, 0.8, 0.9 },
+                    systemId = e.systemId }
             end
         end
     end
@@ -350,9 +351,10 @@ function MarketEvents:update(game, now)
                 if ok then
                     local up = e.factor > 1
                     out[#out + 1] = {
-                        text = string.format("NEWS  ·  %s%s. %s.", e.title,
-                            j == 0 and " (here)" or string.format(" (%d jump%s)", j, j == 1 and "" or "s"), e.text),
+                        text = string.format("%s%s. %s.", e.title,
+                            j == 0 and ", here" or string.format(", %d jump%s away", j, j == 1 and "" or "s"), e.text),
                         color = up and { 1.0, 0.75, 0.35 } or { 0.55, 0.85, 1.0 },
+                        systemId = e.systemId,
                     }
                 end
             end

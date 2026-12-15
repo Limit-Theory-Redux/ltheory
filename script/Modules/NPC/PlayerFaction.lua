@@ -395,7 +395,7 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
             records = records,
             total = #records,
         }
-        game:notify(string.format("MILITARY SIEGE: %s defence fleet (%d ships) inbound — destroy them to claim sovereignty!",
+        game:notify(string.format("Siege: %s sends %d ships to defend the system. Destroy them and it is yours.",
             ownerName, #records), { 1.0, 0.45, 0.25 })
     end
 end
@@ -413,7 +413,7 @@ function PlayerFaction:onNpcKilled(game, record)
         end
     end
     if alive > 0 then
-        game:notify(string.format("Sovereignty Siege: %d defender%s remaining.",
+        game:notify(string.format("Siege: %d defender%s left.",
             alive, alive == 1 and "" or "s"), { 1.0, 0.78, 0.30 })
     else
         local sysId = siege.systemId
@@ -424,7 +424,7 @@ function PlayerFaction:onNpcKilled(game, record)
         end
         Polities:claimForPlayer(sysId, 0.75)
         local sysName = game.galaxy and game.galaxy.systems[sysId] and game.galaxy.systems[sysId].name or "this system"
-        game:notify(string.format("SOVEREIGNTY CLAIMED: %s now belongs to %s!", sysName, self.name), self:color())
+        game:notify(string.format("%s now belongs to %s.", sysName, self.name), self:color())
     end
 end
 

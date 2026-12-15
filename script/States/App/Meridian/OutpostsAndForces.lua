@@ -359,7 +359,7 @@ function Meridian:spawnPlayerForces()
     local now = self.simTime or 0
     local _, hostilityIdx = self:currentHostility()
     for _, ev in ipairs(PlayerForces:catchUpSystem(sysId, now, hostilityIdx)) do
-        self:notify(ev.text, { 0.55, 0.92, 0.78 })
+        self:logMessage(ev.text, { 0.55, 0.92, 0.78 })
     end
     PlayerForces:markLive(sysId, now)
 
@@ -466,7 +466,7 @@ function Meridian:updatePlayerForces(dt)
         -- Background catch-up for workers homed in other star systems
         local curSys = self.currentSystemId or 1
         for _, ev in ipairs(PlayerForces:catchUpOffscreen(curSys, now, self.galaxy)) do
-            self:notify(ev.text, { 0.55, 0.92, 0.78 })
+            self:logMessage(ev.text, { 0.55, 0.92, 0.78 })
         end
         PlayerForces:markLive(curSys, now)
     end
@@ -636,7 +636,8 @@ function Meridian:onShipLost(record)
         end
     end
     if where and where.hideout and not where.revealed then return end
-    self:notify(string.format("%s lost: %s rebuilding it, wants %s", record.label or record.role,
+    require("Modules.Economy.Managers.MarketNews"):post(self, self.currentSystemId,
+        string.format("%s lost. %s is building another and wants %s.", record.label or record.role,
         self:contactName(order.station), Attrition.describe(order)),
         pirate and { 1.0, 0.55, 0.35 } or { 0.95, 0.75, 0.35 })
 end
@@ -895,7 +896,7 @@ function Meridian:repairOutpostDefense(key)
     if not quote.destroyed and not health then return end
     if not PlayerWallet:remove(quote.cost, quote.destroyed and "Outpost defences rebuilt"
             or "Outpost defences repaired") then
-        self:notify("Insufficient CR", { 1.0, 0.4, 0.3 })
+        self:notify("Not enough credits.", { 1.0, 0.4, 0.3 })
         return
     end
     if quote.destroyed then
@@ -941,7 +942,7 @@ function Meridian:openPlayerStation(entry, docks)
     table.insert(docks, dock)
     MarketSystem:unpark(entry.entity, dock.key)
     for _, event in ipairs(PlayerFactories:catchUp(entry.entity, dock.key, self.simTime or 0)) do
-        self:notify(event.text, { 0.6, 0.9, 1.0 })
+        self:logMessage(event.text, { 0.6, 0.9, 1.0 })
     end
     return dock
 end

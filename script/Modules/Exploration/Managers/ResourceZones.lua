@@ -524,7 +524,7 @@ function ResourceZones:scoopCycle(game, zone, units)
     self:syncPersisted(zone)
     self:updateZoneLabel(zone, game)
     require("Modules.Progression.ProfessionTracks"):addXp("prospector", math.max(4, take * 2), game)
-    game:notify(string.format("Scooped +%d %s%s  ·  %d left in cloud",
+    game:logMessage(string.format("Scooped %d %s%s. %d left in the cloud.",
         take, def.displayName, extraMsg, math.floor(zone.remaining)), zone.color)
     return true
 end
@@ -564,8 +564,8 @@ function ResourceZones:collectCycle(game, zone, units, intensity)
     self:syncPersisted(zone)
     self:updateZoneLabel(zone, game)
     require("Modules.Progression.ProfessionTracks"):addXp("prospector", math.max(8, take * 4), game)
-    game:notify(string.format("Collected +%d %s%s (%.1fx flux)  ·  %d left",
-        take, def.displayName, extraMsg, intensity or 1, math.floor(zone.remaining)), zone.color)
+    game:logMessage(string.format("Collected %d %s%s. %d left here.",
+        take, def.displayName, extraMsg, math.floor(zone.remaining)), zone.color)
     return true
 end
 
@@ -579,7 +579,7 @@ function ResourceZones:update(game, dt)
 
     -- Radiation hazard when inside a Pulsar / Radiation Anomaly
     if not game.docked and not game.jump and not game.playerDead and not game.debugGod then
-        local radZone, intensity, heat = self:activeRadiationZone(shipPos)
+        local radZone, _, heat = self:activeRadiationZone(shipPos)
         if radZone then
             local rc = cfg().radiation
             local defense = game.playerShip and game.playerShip:get(ConstructComponents.Defense)
@@ -602,19 +602,18 @@ function ResourceZones:update(game, dt)
                 -- Say once on the way in that out here is safe
                 if not self.radSafeSaid then
                     self.radSafeSaid = true
-                    game:notify(string.format("Radiation zone (%.1fx flux): the outer band is safe; the core burns shields.",
-                        intensity), { 0.85, 0.55, 1.00 })
+                    game:notify("A radiation zone: the outer band is safe, the core burns through shields.",
+                        { 0.85, 0.55, 1.00 })
                 end
                 self.radWarnTimer = 0
             elseif self.radWarnTimer <= 0 then
                 self.radWarnTimer = 4.5
                 if shieldLeft <= 5 then
-                    game:notify(string.format("Radiation %.1fx: shields down, the hull is taking damage.", intensity),
+                    game:notify("Radiation: the shields are down and the hull is burning. Get out of the core.",
                         { 1.0, 0.28, 0.25 })
                     ShipVoice.play("radiation_critical")
                 else
-                    game:notify(string.format("Radiation core (%.1fx flux): shields absorbing cosmic discharge.", intensity),
-                        { 0.85, 0.55, 1.00 })
+                    game:notify("The radiation core: your shields are soaking it up, for now.", { 0.85, 0.55, 1.00 })
                     ShipVoice.play("radiation_high")
                 end
             end

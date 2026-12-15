@@ -208,8 +208,8 @@ function Relief:post(game, fields)
     self.nextId = self.nextId + 1
     self.appeals[#self.appeals + 1] = a
     local system = game.galaxy and game.galaxy.systems[a.systemId]
-    game:notify(string.format("Relief appeal, %s: %s at %s", system and system.name or "?", Relief.title(a), a.label),
-        Relief.KIND_COLORS[a.kind])
+    require("Modules.Economy.Managers.MarketNews"):post(game, a.systemId, string.format("Relief appeal from %s in %s: %s.",
+        a.label, system and system.name or "?", Relief.title(a)), Relief.KIND_COLORS[a.kind])
     return a
 end
 
@@ -460,7 +460,8 @@ local function close(game, a)
         game:notify(string.format("Relief met at %s, %s: %d%% of it yours. They will remember.", a.label, where,
             math.floor(mine * 100 + 0.5)), { 0.45, 0.95, 0.6 })
     else
-        game:notify(string.format("Relief appeal at %s, %s, met by others.", a.label, where), { 0.7, 0.7, 0.7 })
+        require("Modules.Economy.Managers.MarketNews"):post(game, a.systemId,
+            string.format("The relief appeal at %s, %s, has been met by others.", a.label, where), { 0.7, 0.7, 0.7 })
     end
 end
 

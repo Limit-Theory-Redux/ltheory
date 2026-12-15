@@ -293,7 +293,7 @@ local function renderEmpire(W, H)
     if not PlayerFaction.founded then
         -- LEFT PANEL: FOUND YOUR FACTION WIZARD
         StationFrame.panel(mainW, H)
-        StationFrame.titleBar("FOUND YOUR FACTION", "Endgame Sovereignty", modeSwitcher)
+        StationFrame.titleBar("FOUND YOUR FACTION", "a realm or a clan of your own", modeSwitcher)
         Gui:beginVerticalContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
         Gui:setPadding(px(24), px(20))

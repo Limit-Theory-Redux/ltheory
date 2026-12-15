@@ -1,0 +1,387 @@
+local ItemTiers = require("Shared.Definitions.ItemTiers")
+
+--- Text with its names picked out: the systems, factions, stations and items
+--- a line mentions are coloured and hoverable (EntityTooltip, ItemTooltip),
+--- found by name in plain text, so whoever writes a message just writes it.
+---
+--- The names come from an index of what the game knows of (the galaxy's
+--- systems, the realms and clans and the player's faction, every station the
+--- economy has a ledger for, every item), rebuilt when any of that changes.
+--- A name matches as a whole word, case and all, the longest first ("Rodole
+--- Market" before "Rodole"). An item may also be written `[Item Name]`.
+---@class RichText
+local RichText = {}
+
+---@class RichRef
+---@field kind string "system" | "faction" | "station" | "item"
+---@field id integer|string|nil a system id, a polity id, an item id
+---@field key string|nil a station's key
+---@field systemId integer|nil a station's system
+---@field name string what the text said
+
+---@class RichToken
+---@field text string
+---@field ref RichRef|nil
+---@field space boolean whitespace before it in the text
+
+local SYSTEM_COLOR = Color(0.56, 0.80, 1.00, 1)
+local STATION_COLOR = Color(0.60, 0.92, 0.84, 1)
+local HOVER_BG = Color(1, 1, 1, 0.10)
+
+-- Which wins when two kinds share a name of the same length
+local PRIORITY = { system = 4, faction = 3, station = 2, item = 1 }
+
+---@type table<string, {name: string, ref: RichRef}[]>|nil by first word, longest first
+local index = nil
+local indexSig = nil
+--- Bumped when the index is rebuilt: cached parses older than it are redone
+RichText.version = 0
+
+--- What the index is built from, in a few numbers: any change, a rebuild.
+---@return string
+local function signature()
+    local g = rawget(_G, "Meridian")
+    local Polities = package.loaded["Modules.NPC.Polities"]
+    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"]
+    local docks = g and g.npcs and g.npcs.places and g.npcs.places.docks
+    local player = Polities and Polities.byId and Polities.byId[Polities.PLAYER]
+    return table.concat({
+        tostring(g and g.galaxy),
+        Polities and #Polities.list or 0,
+        player and player.name or "",
+        GalaxyEconomy and GalaxyEconomy.epoch or 0,
+        docks and #docks or 0,
+        tostring(docks),
+    }, "|")
+end
+
+---@param list {name: string, ref: RichRef}[]
+---@param name string|nil
+---@param kind string
+---@param id integer|string|nil
+---@param key string|nil
+---@param systemId integer|nil
+local function add(list, name, kind, id, key, systemId)
+    if type(name) ~= "string" or #name < 3 or not name:find("%u") then return end
+    list[#list + 1] = { name = name, ref = { kind = kind, id = id, key = key, systemId = systemId, name = name } }
+end
+
+local function rebuild()
+    local list = {}
+    local g = rawget(_G, "Meridian")
+    if g and g.galaxy then
+        for _, s in ipairs(g.galaxy.systems) do add(list, s.name, "system", s.id) end
+    end
+    local Polities = package.loaded["Modules.NPC.Polities"]
+    if Polities then
+        for _, p in ipairs(Polities.list) do
+            add(list, p.name, "faction", p.id)
+            -- A short name ("Elalan") picks out its ships ("Elalan Patrol")
+            if p.short and p.short ~= p.name and #p.short >= 4 then
+                add(list, p.short, "faction", p.id)
+            end
+        end
+        local guild = Polities.guild
+        if guild then add(list, guild.name, "faction", Polities.GUILD) end
+    end
+    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"]
+    if GalaxyEconomy then
+        for key, ledger in pairs(GalaxyEconomy.stations) do
+            add(list, ledger.label, "station", nil, key, ledger.systemId)
+        end
+    end
+    local docks = g and g.npcs and g.npcs.places and g.npcs.places.docks
+    for _, dock in ipairs(docks or {}) do
+        add(list, dock.label, "station", nil, dock.key, g.currentSystemId)
+    end
+    local Items = package.loaded["Shared.Registries.Items"]
+    for _, def in pairs(Items and Items.byName or {}) do
+        if def.displayName and #def.displayName >= 4 then add(list, def.displayName, "item", def.id) end
+    end
+
+    -- By first word; in a bucket the longest first, then the stronger kind
+    local by, seen = {}, {}
+    for _, e in ipairs(list) do
+        if not seen[e.name] or PRIORITY[e.ref.kind] > PRIORITY[seen[e.name].ref.kind] then
+            seen[e.name] = e
+        end
+    end
+    for _, e in pairs(seen) do
+        local first = e.name:match("^[%w']+")
+        -- (a name like "Corsair's Hold" files under "Corsair's")
+        if first then
+            by[first] = by[first] or {}
+            table.insert(by[first], e)
+        end
+    end
+    for _, bucket in pairs(by) do
+        table.sort(bucket, function(a, b)
+            if #a.name ~= #b.name then return #a.name > #b.name end
+            return a.name < b.name
+        end)
+    end
+    index = by
+    RichText.version = RichText.version + 1
+end
+
+--- Make sure the index is current (cheap when nothing changed).
+function RichText.refresh()
+    local sig = signature()
+    if sig ~= indexSig or not index then
+        indexSig = sig
+        rebuild()
+    end
+end
+
+--- A letter or digit: a name starts and ends where these do not go on
+---@param c string one character (or "")
+---@return boolean
+local function isWordChar(c)
+    return c ~= "" and c:find("%w") ~= nil
+end
+
+--- Split text into tokens: words, and the names in it as single tokens.
+---@param text string
+---@return RichToken[]
+function RichText.parse(text)
+    RichText.refresh()
+    local s = tostring(text or "")
+    local tokens = {}
+    local pos, len = 1, #s
+    local space = false
+    local word = nil -- the plain word being built
+    local function flush()
+        if word then
+            tokens[#tokens + 1] = { text = word.text, space = word.space }
+            word = nil
+        end
+    end
+    while pos <= len do
+        local c = s:sub(pos, pos)
+        if c:find("%s") then
+            flush()
+            space = true
+            pos = pos + 1
+        else
+            local matched = nil
+            local atWordStart = not isWordChar(s:sub(pos - 1, pos - 1))
+            if c == "[" then
+                -- An item written [Item Name]
+                local close = s:find("]", pos + 1, true)
+                local inner = close and s:sub(pos + 1, close - 1)
+                local item = inner and ItemTiers.resolveItem(inner)
+                if item then
+                    matched = { len = close - pos + 1,
+                        ref = { kind = "item", id = item.id, name = item.displayName }, text = item.displayName }
+                end
+            elseif atWordStart and index then
+                -- The bucket of its first word, with an apostrophe in it
+                -- ("Corsair's Hold") or without ("Elalan's warlord")
+                for _, first in ipairs({ s:match("^[%w']+", pos), s:match("^%w+", pos) }) do
+                    for _, e in ipairs(index[first] or {}) do
+                        local n = #e.name
+                        if s:sub(pos, pos + n - 1) == e.name and not isWordChar(s:sub(pos + n, pos + n)) then
+                            matched = { len = n, ref = e.ref, text = e.name }
+                            break
+                        end
+                    end
+                    if matched then break end
+                end
+            end
+            if matched then
+                flush()
+                tokens[#tokens + 1] = { text = matched.text, ref = matched.ref, space = space }
+                pos = pos + matched.len
+            else
+                if word then
+                    word.text = word.text .. c
+                else
+                    word = { text = c, space = space }
+                end
+                pos = pos + 1
+            end
+            space = false
+        end
+    end
+    flush()
+    return tokens
+end
+
+------------------------------------------------------------------------------
+-- Colour and hover
+
+local Polities = nil
+---@param ref RichRef
+---@param base Color
+---@return Color
+function RichText.colorOf(ref, base)
+    if ref.kind == "system" then return SYSTEM_COLOR end
+    if ref.kind == "station" then return STATION_COLOR end
+    if ref.kind == "item" then return ItemTiers.styleOf(ref.id).color end
+    if ref.kind == "faction" then
+        Polities = Polities or require("Modules.NPC.Polities")
+        local _, c = Polities:holderName(tostring(ref.id))
+        -- A dark faction colour is lifted toward white to read on the panels
+        local r, g, b = c[1], c[2], c[3]
+        local lum = 0.3 * r + 0.59 * g + 0.11 * b
+        if lum < 0.45 then
+            local k = (0.45 - lum) / 0.45 * 0.6
+            r, g, b = r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k
+        end
+        return Color(r, g, b, 1)
+    end
+    return base
+end
+
+--- A name, drawn in its colour; while the mouse is on it, its card.
+---@param tok RichToken
+---@param font Font
+---@param base Color
+function RichText.renderLink(tok, font, base)
+    local ref = tok.ref
+    if not ref then return end
+    Gui:beginStackContainer()
+    local over = Gui:isMouseOver(FocusType.Mouse)
+    if over then Gui:setBackgroundColor(HOVER_BG) end
+    Gui:text(tok.text, font, RichText.colorOf(ref, base))
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+    if not over then return end
+    if ref.kind == "item" then
+        local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
+        ItemTooltip.hover(ref.id)
+        if Input:mouse():isPressed(MouseControl.Right) then
+            local item = ItemTiers.resolveItem(ref.id)
+            if item then require("UI.HmGui.Views.Gameplay.ItemActions").open(item, "link") end
+        end
+    else
+        require("UI.HmGui.Components.Hud.EntityTooltip").hover(ref)
+    end
+end
+
+------------------------------------------------------------------------------
+-- Wrapping and drawing
+
+--- The tokens laid out in lines no wider than `width` pixels (at the font's
+--- own size). A token with no space before it stays with the one before.
+---@param tokens RichToken[]
+---@param font Font
+---@param width number
+---@return RichToken[][]
+function RichText.wrap(tokens, font, width)
+    local spaceW = font:getSize("a a").z - font:getSize("aa").z
+    local lines, line, used = {}, {}, 0
+    -- Glue: a token and the unspaced ones after it ("Rodole" + ".") move as one
+    local i = 1
+    while i <= #tokens do
+        local j = i
+        local w = font:getSize(tokens[i].text).z
+        while tokens[j + 1] and not tokens[j + 1].space do
+            j = j + 1
+            w = w + font:getSize(tokens[j].text).z
+        end
+        local lead = (#line > 0 and tokens[i].space) and spaceW or 0
+        if #line > 0 and used + lead + w > width then
+            lines[#lines + 1] = line
+            line, used, lead = {}, 0, 0
+        end
+        for k = i, j do
+            local t = tokens[k]
+            line[#line + 1] = (k == i and #line == 0 and t.space) and { text = t.text, ref = t.ref, space = false } or t
+        end
+        used = used + lead + w
+        i = j + 1
+    end
+    if #line > 0 then lines[#lines + 1] = line end
+    if #lines == 0 then lines[1] = {} end
+    return lines
+end
+
+--- One laid-out line: plain runs as text, names as links.
+---@param line RichToken[]
+---@param font Font
+---@param color Color
+function RichText.renderLine(line, font, color)
+    local spaceW = font:getSize("a a").z - font:getSize("aa").z
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(0)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    local run = nil
+    local function flushRun()
+        if run then
+            Gui:text(run, font, color)
+            run = nil
+        end
+    end
+    for _, t in ipairs(line) do
+        if t.ref then
+            flushRun()
+            if t.space then
+                Gui:beginStackContainer()
+                Gui:setFixedSize(spaceW, 1)
+                Gui:endContainer()
+            end
+            RichText.renderLink(t, font, color)
+        elseif run then
+            run = run .. (t.space and " " or "") .. t.text
+        else
+            -- A run's own leading space is a gap box: text's edges may be trimmed
+            if t.space then
+                Gui:beginStackContainer()
+                Gui:setFixedSize(spaceW, 1)
+                Gui:endContainer()
+            end
+            run = t.text
+        end
+    end
+    flushRun()
+    Gui:endContainer()
+end
+
+--- Wrapped, cached on a table you keep (a log entry): the lines of `text`.
+---@param holder table where the layout is cached
+---@param text string
+---@param font Font
+---@param width number
+---@return RichToken[][]
+function RichText.layout(holder, text, font, width)
+    RichText.refresh()
+    local c = holder._rich
+    if c and c.version == RichText.version and c.width == width and c.font == font and c.text == text then
+        return c.lines
+    end
+    local lines = RichText.wrap(RichText.parse(text), font, width)
+    holder._rich = { version = RichText.version, width = width, font = font, text = text, lines = lines }
+    return lines
+end
+
+-- Layouts of paragraphs drawn without a holder, by text and size
+local sharedByText, sharedCount = {}, 0
+
+--- A paragraph of rich text, wrapped to `width` pixels.
+---@param text string
+---@param fontName string
+---@param size number
+---@param color Color
+---@param width number
+---@param holder table|nil a table to cache the layout on (else a shared cache)
+function RichText.paragraph(text, fontName, size, color, width, holder)
+    local font = Cache.Font(fontName, size)
+    if not holder then
+        local key = text .. "|" .. width .. "|" .. fontName .. size
+        holder = sharedByText[key]
+        if not holder then
+            sharedCount = sharedCount + 1
+            if sharedCount > 300 then sharedByText, sharedCount = {}, 1 end
+            holder = {}
+            sharedByText[key] = holder
+        end
+    end
+    local lines = RichText.layout(holder, text, font, width)
+    Gui:beginVerticalContainer()
+    Gui:setSpacing(2)
+    for _, line in ipairs(lines) do RichText.renderLine(line, font, color) end
+    Gui:endContainer()
+end
+
+return RichText

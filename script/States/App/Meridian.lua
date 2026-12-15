@@ -596,8 +596,8 @@ function Meridian:onReputationChanged(faction, old, new)
     local name = Factions.name(faction)
     local standing = Reputation:describe(faction)
     require("UI.HmGui.Views.Gameplay.AckAlertsPanel").pushReputation(faction, name, delta, standing, { r, g, b })
-    self:logMessage(string.format("%s standing %s%.2f (%s)", name,
-        delta >= 0 and "+" or "", delta, standing), { r, g, b })
+    self:logMessage(string.format("%s %s of you: %s now.", name,
+        delta >= 0 and "thinks better" or "thinks less", standing), { r, g, b })
 end
 
 --- Wanted stars changed in a system: security turns on the player (or
@@ -606,9 +606,9 @@ function Meridian:onWantedChanged(systemId, old, new)
     if systemId ~= self.currentSystemId then return end
     self:refreshHostilities()
     if new > old then
-        self:notify(string.format("WANTED %s  ·  %s", string.rep("*", new),
+        self:notify(string.format("Wanted here (%d star%s): %s.", new, new == 1 and "" or "s",
             new >= Config.game.wanted.huntersAt and "security hunters are coming for you"
-            or (new == 1 and "security will attack on sight; lawful stations fine you" or "the law is after you")),
+            or (new == 1 and "security will attack on sight, and lawful stations fine you" or "the law is after you")),
             { 1.0, 0.35, 0.3 })
         if old == 0 and ShipVoice.timeSince("contraband_detected") > 2.0 then
             ShipVoice.play("bounty_on_vessel")
@@ -731,7 +731,7 @@ end
 --- A bounty target down: its voucher, to cash at a station.
 function Meridian:announceVoucher(contract, voucher)
     ShipVoice.play("bounty_eliminated")
-    self:notify(string.format("%s '%s' destroyed: voucher for %s, +%d commendations, standing  ·  cash it at any station",
+    self:notify(string.format("%s '%s' destroyed. Its voucher, worth %s and %d commendations, can be cashed at any lawful station.",
         contract.tierName or "Bounty", contract.callsign, PlayerWallet.format(voucher.credits),
         voucher.commendations), { 1.0, 0.85, 0.35 })
     if contract.nemesis then
@@ -747,8 +747,8 @@ function Meridian:announceVoucher(contract, voucher)
             local runs = math.random(drops.runs[1], drops.runs[2])
             PlayerBlueprints:grantCopy(drop.id, runs)
             local bonus = PlayerBlueprints.copyBonus()
-            self:notify(string.format("Salvaged Overclocked BPC: %s (x%d runs | %d%% fee, +%d%% speed)",
-                drop.displayName, runs, math.floor(bonus.feeMult * 100 + 0.5),
+            self:notify(string.format("Found a blueprint copy in the wreck: %s, good for %d runs, at %d%% of the fee "
+                .. "and %d%% faster.", drop.displayName, runs, math.floor(bonus.feeMult * 100 + 0.5),
                 math.floor((bonus.speedMult - 1) * 100 + 0.5)), { 0.45, 0.95, 0.65 })
         end
     end
@@ -797,8 +797,9 @@ function Meridian:repairHull()
     local quote = Repairs:apply(station, points)
     if not health then return end
     health:setCurrentHealth(health:getCurrentHealth() + points)
-    self:notify(string.format("Hull repaired %d/%d for %s (%s)", math.floor(health:getCurrentHealth()),
-        math.floor(health:getMaxHealth()), PlayerWallet.format(cost), Repairs.describe(quote)), { 0.6, 0.9, 1.0 })
+    self:notify(string.format("Hull repaired to %d%% for %s (%s).",
+        math.floor(health:getCurrentHealth() / math.max(1, health:getMaxHealth()) * 100 + 0.5),
+        PlayerWallet.format(cost), Repairs.describe(quote)), { 0.6, 0.9, 1.0 })
 end
 
 function Meridian:onRender(data)
@@ -1315,7 +1316,9 @@ function Meridian:onStateSim(data)
     -- Hot goods age on read inside StockComponent
     self:updateScans(dt)
     -- Contracts run out; targets elsewhere may move on
-    for _, m in ipairs(BountyBoard:update(self, dt)) do self:notify(m.text, m.color) end
+    for _, m in ipairs(BountyBoard:update(self, dt)) do
+        if m.quiet then self:logMessage(m.text, m.color) else self:notify(m.text, m.color) end
+    end
     -- Station contracts run out; escorted traders keep pace and get ambushed
     for _, m in ipairs(ContractBoard:update(self, dt)) do self:notify(m.text, m.color) end
     self:updateEscorts(dt)
@@ -1329,7 +1332,9 @@ function Meridian:onStateSim(data)
     self.simTime = (self.simTime or 0) + dt
     self:checkGpuLost()
     -- News: market events start and end; one here re-prices the stations
-    for _, m in ipairs(MarketEvents:update(self, self.simTime)) do self:notify(m.text, m.color) end
+    for _, m in ipairs(MarketEvents:update(self, self.simTime)) do
+        require("Modules.Economy.Managers.MarketNews"):post(self, m.systemId, m.text, m.color)
+    end
     if MarketEvents.liveChanged then
         MarketEvents.liveChanged = nil
         for _, d in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
@@ -1367,7 +1372,8 @@ function Meridian:onStateSim(data)
     -- Ships lost here being built again out of the stations' stock
     for _, order in ipairs(Attrition:update(dt)) do
         if order.role == "security" and not order.shippedIn then
-            self:notify(string.format("%s has rebuilt a patrol ship from local parts", self:contactName(order.station)),
+            require("Modules.Economy.Managers.MarketNews"):post(self, self.currentSystemId,
+                string.format("%s has rebuilt a patrol ship from its own stock of parts.", self:contactName(order.station)),
                 { 0.6, 0.9, 1.0 })
         end
     end

@@ -1,0 +1,79 @@
+--- What has moved the markets lately, and where: price events starting and
+--- ending (MarketEvents), relief appeals (Relief), ships lost and the parts
+--- their stations now want (Attrition), systems changing hands (Polities).
+--- Each item goes to the message log (no banner: nothing to act on at once)
+--- and is kept for the Nearby tab's news feed, newest first.
+---@class MarketNews
+local MarketNews = {
+    ---@type MarketNewsItem[] oldest first
+    items = {},
+}
+
+---@class MarketNewsItem
+---@field at number the game clock
+---@field systemId integer|nil where (nil: anywhere)
+---@field text string
+---@field color number[]
+
+local KEEP = 80
+
+function MarketNews:reset()
+    self.items = {}
+end
+
+--- Post an item: into the log, and onto the feed.
+---@param game Meridian|nil
+---@param systemId integer|nil
+---@param text string
+---@param color number[]|nil
+function MarketNews:post(game, systemId, text, color)
+    color = color or { 0.75, 0.82, 0.9 }
+    self.items[#self.items + 1] = { at = game and game.simTime or 0, systemId = systemId, text = text, color = color }
+    while #self.items > KEEP do table.remove(self.items, 1) end
+    if game then game:logMessage(text, color) end
+end
+
+--- The items within `range` jumps of a system, newest first.
+---@param galaxy Galaxy
+---@param fromId integer
+---@param range integer
+---@return {item: MarketNewsItem, jumps: integer|nil}[]
+function MarketNews:near(galaxy, fromId, range)
+    local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
+    local out, jumpsTo = {}, {}
+    for i = #self.items, 1, -1 do
+        local it = self.items[i]
+        local j = nil
+        if it.systemId then
+            if jumpsTo[it.systemId] == nil then
+                jumpsTo[it.systemId] = BountyBoard.jumpsBetween(galaxy, fromId, it.systemId) or false
+            end
+            j = jumpsTo[it.systemId] or nil
+        end
+        if not it.systemId or (j and j <= range) then out[#out + 1] = { item = it, jumps = j } end
+    end
+    return out
+end
+
+---@return table
+function MarketNews:snapshot()
+    local out = {}
+    for _, it in ipairs(self.items) do
+        out[#out + 1] = { at = it.at, systemId = it.systemId, text = it.text, color = it.color }
+    end
+    return { items = out }
+end
+
+---@param state table|nil
+function MarketNews:restore(state)
+    self:reset()
+    for _, it in ipairs(state and state.items or {}) do
+        if type(it.text) == "string" then
+            local sid = tonumber(it.systemId)
+            self.items[#self.items + 1] = { at = tonumber(it.at) or 0, systemId = sid and math.floor(sid) or nil,
+                text = it.text, color = type(it.color) == "table" and it.color or { 0.75, 0.82, 0.9 } }
+        end
+    end
+end
+
+return MarketNews

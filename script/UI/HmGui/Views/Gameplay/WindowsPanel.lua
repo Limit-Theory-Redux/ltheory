@@ -424,7 +424,6 @@ local function standingTrack(value, color)
 end
 
 local function standings(_game)
-    local cfg = Config.game
     labels("Factions")
     for _, r in ipairs(standingRows()) do
         local faction = r.key
@@ -445,8 +444,7 @@ local function standings(_game)
         standingTrack(value, col)
         Gui:endContainer()
     end
-    row(string.format("Hostile below %+.2f", cfg.dispoHostileThreshold),
-        string.format("Friendly from %+.2f", cfg.dispoFriendlyThreshold), INNER, E.font(11), C.dim, E.font(11), C.dim)
+    row("Hostile: shot on sight", "Friendly: welcome at their docks", INNER, E.font(11), C.dim, E.font(11), C.dim)
     E.hairline(INNER)
     for _, state in ipairs({ "hostile", "neutral", "friendly" }) do
         Gui:beginHorizontalContainer()

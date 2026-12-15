@@ -9,7 +9,12 @@ local clip = StationFrame.clip
 local RIGHT = AlignHorizontal.Right
 local game = S.game
 
+local MarketNews = require("Modules.Economy.Managers.MarketNews")
+local RichText = require("UI.HmGui.Components.Hud.RichText")
+
 local StationTabs = {}
+-- The news feed's scroll: items skipped from the newest
+local feedSkip = 0
 local spreadMode = "affordable" -- "affordable" | "roi" | "all"
 local SPREAD_MODES = {
     { id = "affordable", label = "AFFORDABLE" },
@@ -17,8 +22,76 @@ local SPREAD_MODES = {
     { id = "all", label = "ALL ROUTES" },
 }
 ------------------------------------------------------------------------------
--- Nearby markets: known stations within reach, best trade spreads, and active
--- market news - each in its own aligned, scrollable panel.
+-- Nearby markets: known stations within reach and what has been moving
+-- their markets (MarketNews) on the left; the best trade spreads and the
+-- price events still running on the right.
+
+--- How long ago, briefly ("now", "4m", "2h").
+---@param seconds number
+---@return string
+local function ago(seconds)
+    if seconds < 60 then return "now" end
+    if seconds < 3600 then return string.format("%dm", math.floor(seconds / 60)) end
+    return string.format("%dh", math.floor(seconds / 3600))
+end
+
+--- The news feed: newest first, each item's names picked out, as many as
+--- fit, the wheel scrolling back through the rest.
+---@param width number design width
+---@param height number design height
+---@param feed {item: MarketNewsItem, jumps: integer|nil}[]
+---@param now number
+local function newsFeed(width, height, feed, now)
+    local padX, timeW, gapW = 20, 44, 12
+    local textW = px(width - 2 * padX - timeW - gapW)
+    local font = Cache.Font(F.BODY, math.max(8, px(13)))
+    local lineH = px(19)
+    Gui:beginVerticalContainer()
+    Gui:setFixedSize(px(width), px(height))
+    Gui:setPadding(px(padX), px(12))
+    Gui:setSpacing(px(10))
+    if #feed == 0 then
+        txt("Quiet. Price events, relief appeals, ships lost and systems changing hands nearby show here.",
+            F.BODY, 13, C.DIM)
+        Gui:endContainer()
+        return
+    end
+    if Gui:isMouseOver(FocusType.Scroll) then
+        local wheel = Input:mouse():value(MouseControl.ScrollY)
+        if math.abs(wheel) > 0.01 then feedSkip = feedSkip + (wheel > 0 and -1 or 1) end
+    end
+    feedSkip = math.max(0, math.min(#feed - 1, feedSkip))
+    local room = px(height - 24)
+    local used = 0
+    for i = feedSkip + 1, #feed do
+        local f = feed[i]
+        local lines = RichText.layout(f.item, f.item.text, font, textW)
+        local h = #lines * lineH
+        if used > 0 and used + h > room then break end
+        used = used + h + px(10)
+        local c = f.item.color
+        Gui:beginHorizontalContainer()
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+        Gui:setSpacing(px(gapW))
+        Gui:beginStackContainer()
+        Gui:setFixedSize(px(timeW), lineH)
+        txt(ago(now - f.item.at), F.BODY_SEMI, 12, C.DIM)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:endContainer()
+        Gui:beginVerticalContainer()
+        Gui:setSpacing(0)
+        for _, line in ipairs(lines) do
+            Gui:beginStackContainer()
+            Gui:setFixedHeight(lineH)
+            RichText.renderLine(line, font, Color(c[1], c[2], c[3], 1))
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:endContainer()
+        end
+        Gui:endContainer()
+        Gui:endContainer()
+    end
+    Gui:endContainer()
+end
 
 function StationTabs.nearby(_station, W, H)
     local g = game()
@@ -49,12 +122,19 @@ function StationTabs.nearby(_station, W, H)
     end
     table.sort(news, function(a, b) return a.j < b.j end)
 
+    local feed = galaxy and MarketNews:near(galaxy, systemId, Config.game.marketEvents.newsRange) or {}
+
     local gap = 24
     local leftW = math.floor(W * 0.48)
     local rightW = W - leftW - gap
+    local marketsH = math.floor((H - 16) * 0.5)
+    local feedH = H - marketsH - 16
 
-    -- Left panel: Known markets
-    StationFrame.panel(leftW, H)
+    -- Left column: known markets over the news feed
+    Gui:beginVerticalContainer()
+    Gui:setFixedSize(px(leftW), px(H))
+    Gui:setSpacing(px(16))
+    StationFrame.panel(leftW, marketsH)
     StationFrame.titleBar("KNOWN MARKETS",
         string.format("%d within %d jump%s", #known, range, range == 1 and "" or "s"))
     local distW, goodsW, updW = 76, 68, 116
@@ -66,7 +146,7 @@ function StationTabs.nearby(_station, W, H)
         { updW, "UPDATED", RIGHT },
     })
     local rowH = 50
-    local visible = math.max(3, math.floor((H - 132) / (rowH + 1)))
+    local visible = math.max(2, math.floor((marketsH - 132) / (rowH + 1)))
     local first, last = StationFrame.list("nearbyMarkets", #known, visible, rowH + 1)
     if #known == 0 then
         Gui:beginHorizontalContainer()
@@ -93,12 +173,19 @@ function StationTabs.nearby(_station, W, H)
     StationFrame.more(#known, last, 20)
     StationFrame.endPanel()
 
+    StationFrame.panel(leftW, feedH)
+    StationFrame.titleBar("Market news", #feed > 0 and string.format("within %d jumps  ·  scroll for older",
+        Config.game.marketEvents.newsRange) or "quiet")
+    newsFeed(leftW, feedH - 62, feed, now)
+    StationFrame.endPanel()
+    Gui:endContainer()
+
     -- Right column: Best spreads (top) + Market news (bottom)
     Gui:beginVerticalContainer()
     Gui:setFixedSize(px(rightW), px(H))
     Gui:setSpacing(px(16))
 
-    local spreadH = math.floor((H - 16) * 0.62)
+    local spreadH = math.floor((H - 16) * 0.5)
     local newsH = H - spreadH - 16
 
     -- Top: Best spreads
@@ -162,8 +249,8 @@ function StationTabs.nearby(_station, W, H)
 
     -- Bottom: Market news
     StationFrame.panel(rightW, newsH)
-    StationFrame.titleBar("MARKET NEWS",
-        #news > 0 and string.format("%d active", #news) or "quiet")
+    StationFrame.titleBar("Price events",
+        #news > 0 and string.format("%d running", #news) or "none running")
     local nDistW, nMultW, nLeftW = 64, 72, 72
     local evW = rightW - 40 - 48 - nDistW - nMultW - nLeftW
     StationFrame.columns({
@@ -178,7 +265,7 @@ function StationTabs.nearby(_station, W, H)
     if #news == 0 then
         Gui:beginHorizontalContainer()
         Gui:setPadding(px(20), px(18))
-        txt("No market events within news range.", F.BODY, 14, C.DIM)
+        txt("Nothing is moving prices nearby just now.", F.BODY, 14, C.DIM)
         Gui:endContainer()
     else
         for i = nFirst, nLast do

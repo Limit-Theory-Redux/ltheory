@@ -468,8 +468,9 @@ local function resolveFleetOrder(fleet, game)
         fleet.lastReport = string.format("Raided %s: -%d%% share, +%d cr%s",
             sysName, math.floor(drain * 100 + 0.5), loot, lostTxt)
         if lost > 0 then
-            game:notify(string.format("%s raid in %s: %d ship%s lost (+%d cr).",
-                fleet.name, sysName, lost, lost == 1 and "" or "s", loot), { 1.0, 0.55, 0.30 })
+            game:notify(string.format("%s raided %s and lost %d ship%s (%s taken).",
+                fleet.name, sysName, lost, lost == 1 and "" or "s", require("Modules.Economy.Managers.PlayerWallet").format(loot)),
+                { 1.0, 0.55, 0.30 })
         end
     elseif fleet.order == "invade" then
         local ratio = power / math.max(50, enemyPower)
@@ -483,29 +484,29 @@ local function resolveFleetOrder(fleet, game)
                     Polities:claimForPlayer(sysId, 0.72)
                     fleet.order = "garrison"
                     fleet.lastReport = string.format("CAPTURED %s (%d lost)", sysName, lost)
-                    game:notify(string.format("FLEET VICTORY: %s captured %s for %s!",
+                    game:notify(string.format("%s has taken %s for %s.",
                         fleet.name, sysName, PlayerFaction.name), PlayerFaction:color())
                 else
                     fleet.order = "patrol"
                     fleet.lastReport = string.format("Broke %s garrison (found faction to claim)", sysName)
-                    game:notify(string.format("%s broke %s's garrison! Found your faction to claim sovereignty.",
+                    game:notify(string.format("%s broke the garrison of %s. Found a faction to claim it.",
                         fleet.name, sysName), { 1.0, 0.84, 0.30 })
                 end
             else
                 fleet.lastReport = string.format("Assaulting %s: enemy at %d%% (%d lost)",
                     sysName, math.floor(newCtrl * 100 + 0.5), lost)
-                game:notify(string.format("%s winning battle in %s (%s at %d%% control).",
-                    fleet.name, sysName, owner and owner.name or "enemy", math.floor(newCtrl * 100 + 0.5)),
+                game:logMessage(string.format("%s is winning in %s: %s holds %d%% of it now.",
+                    fleet.name, sysName, owner and owner.name or "the enemy", math.floor(newCtrl * 100 + 0.5)),
                     { 0.35, 0.90, 0.78 })
             end
         else
             -- Outgunned: take heavy attrition and small control dent
             Polities:fortify(sysId, -0.05)
             local lost = applyAttrition(fleet, 0.26)
-            fleet.lastReport = string.format("Repulsed at %s (need ~%d pwr, %d lost)",
-                sysName, math.floor(enemyPower * 0.8 + 0.5), lost)
-            game:notify(string.format("%s taking heavy fire in %s — enemy garrison (~%d pwr) too strong!",
-                fleet.name, sysName, math.floor(enemyPower + 0.5)), { 1.0, 0.38, 0.30 })
+            fleet.lastReport = string.format("Driven back at %s: its garrison is too strong (%d lost)",
+                sysName, lost)
+            game:notify(string.format("%s is taking heavy fire in %s: the garrison there is too strong for it.",
+                fleet.name, sysName), { 1.0, 0.38, 0.30 })
             if PlayerArmy.fleetHealthPct(fleet) < 28 then
                 fleet.order = "idle"
                 fleet.lastReport = "Retreated to hold position (" .. sysName .. ")"
@@ -514,7 +515,7 @@ local function resolveFleetOrder(fleet, game)
     end
 
     if #fleet.ships == 0 then
-        game:notify(string.format("FLEET LOST: %s was wiped out in %s!", fleet.name, sysName), { 1.0, 0.30, 0.28 })
+        game:notify(string.format("%s was wiped out in %s.", fleet.name, sysName), { 1.0, 0.30, 0.28 })
         fleet.order = "idle"
     end
 end
@@ -553,8 +554,8 @@ function PlayerArmy:update(game, dt)
                         local sName = galaxy and galaxy.systems[fleet.systemId] and galaxy.systems[fleet.systemId].name
                             or ("System " .. tostring(fleet.systemId))
                         fleet.lastReport = string.format("Arrived in %s (%s)", sName, fleet.order:upper())
-                        game:notify(string.format("%s arrived in %s — executing %s.",
-                            fleet.name, sName, fleet.order:upper()), { 0.35, 0.88, 0.82 })
+                        game:logMessage(string.format("%s has arrived in %s and is carrying out its orders (%s).",
+                            fleet.name, sName, fleet.order), { 0.35, 0.88, 0.82 })
                         -- If fleet arrived in the player's current system, sync live 3D ships
                         if fleet.systemId == game.currentSystemId and game.syncArmyShips then
                             game:syncArmyShips()

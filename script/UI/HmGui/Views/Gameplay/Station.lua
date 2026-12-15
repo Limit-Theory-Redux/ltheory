@@ -217,6 +217,7 @@ Station:addContent({ render = function() ContextMenu.render() end })
 -- Floating WoW/EVE-style [Item] tooltip overlay over the station screen
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 Station:addContent({ render = function() ItemTooltip.renderOverlay() end })
+Station:addContent({ render = function() require("UI.HmGui.Components.Hud.EntityTooltip").renderOverlay() end })
 
 -- The debug menu (~) over the station screen too
 local DebugMenu = require("UI.HmGui.Views.Gameplay.DebugMenu")

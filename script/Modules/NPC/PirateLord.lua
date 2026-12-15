@@ -186,7 +186,7 @@ function PirateLord:launchStorm(game, dock)
         r.pilot:pushAction(Actions.Attack(game.playerShip))
     end
     self.storm = { key = dock.key, systemId = game.currentSystemId, clan = clan, label = dock.label, records = records }
-    game:notify(string.format("ASSAULT: %s's warlord and %d guards come out of %s. Kill them all and it is yours.",
+    game:notify(string.format("The warlord of %s and %d guards come out of %s. Kill them all and it is yours.",
         polity and polity.name or "The clan", #records - 1, dock.label), { 1.0, 0.45, 0.3 })
 end
 
@@ -224,8 +224,8 @@ function PirateLord:seize(game, key, systemId, clan, label)
     require("Modules.NPC.Infamy"):add(c.storm.infamy)
     local dock = dockOf(game, key)
     if dock then dock.faction = Polities.PLAYER end
-    game:notify(string.format("%s IS YOURS: your den, your fence, and %d%% of the system's share taken from %s.",
-        label:upper(), math.floor(moved * 100 + 0.5), Factions.name(clan)), { 1.0, 0.82, 0.3 })
+    game:notify(string.format("%s is yours: your den, your fence, and a %d%% hold on the system taken from %s.",
+        label, math.floor(moved * 100 + 0.5), Factions.name(clan)), { 1.0, 0.82, 0.3 })
 end
 
 ------------------------------------------------------------------------------
@@ -288,7 +288,7 @@ function PirateLord:haul(game)
         end
     end
     self.plunderTotal = self.plunderTotal + got
-    game:notify(string.format("PLUNDER: your raiders brought %s of hot goods to %s. Fence them before they cool.",
+    game:notify(string.format("Your raiders brought %s of stolen goods to %s. Fence them before they cool.",
         PlayerWallet.format(math.floor(got)), label or "your den"),
         { 1.0, 0.7, 0.3 })
 end
@@ -345,7 +345,7 @@ function PirateLord:updateHunters(game, dt)
             hunter.pilot:pushAction(Actions.Attack(game.playerShip))
         end
     end
-    game:notify(string.format("BOUNTY HUNTERS: %d of %s's hunters are after the %s on your head.", n, realm.name,
+    game:notify(string.format("Bounty hunters: %d of %s's are after the %s on your head.", n, realm.name,
         PlayerWallet.format(self:bounty())), { 1.0, 0.35, 0.3 })
 end
 

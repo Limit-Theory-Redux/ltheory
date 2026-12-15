@@ -130,7 +130,7 @@ function Meridian:populateSystem()
             self:applySavedStationStock(station, key)
             -- What the player's lines made here while they were away
             for _, event in ipairs(PlayerFactories:catchUp(station, key, self.simTime or 0)) do
-                self:notify(event.text, { 0.6, 0.9, 1.0 })
+                self:logMessage(event.text, { 0.6, 0.9, 1.0 })
             end
         end
     end
@@ -214,6 +214,7 @@ function Meridian:resetGalaxy()
     require("Modules.NPC.Infamy"):reset()
     require("Modules.NPC.Renown"):reset()
     require("Modules.NPC.PirateLord"):reset()
+    require("Modules.Economy.Managers.MarketNews"):reset()
     GalaxyEconomy:reset()
     MarketEvents:reset()
     Attrition:reset()

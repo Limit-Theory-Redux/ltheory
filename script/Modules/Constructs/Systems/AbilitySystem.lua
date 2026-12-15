@@ -58,7 +58,7 @@ HANDLERS.shieldBoost = function(ship, fitting, game)
     if current >= maximum then return false, "the shield is already full" end
     local restored = math.min(maximum - current, maximum * (fitting.ability.magnitude or 0.5))
     defense:setCurrentShield(current + restored)
-    game:notify(string.format("Shield booster: +%d shield", math.floor(restored)), { 0.6, 0.9, 1.0 })
+    game:logMessage(string.format("Shield booster: +%d shield", math.floor(restored)), { 0.6, 0.9, 1.0 })
     return true
 end
 
@@ -68,7 +68,7 @@ HANDLERS.afterburner = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
     if not flight then return false, "nothing to burn with" end
     flight.abilityThrustScale = fitting.ability.magnitude or 2.0
-    game:notify(string.format("Wyrmfire Burner: %gx thrust for %gs",
+    game:logMessage(string.format("Wyrmfire Burner: %gx thrust for %gs",
         flight.abilityThrustScale, fitting.ability.duration or 5), { 0.6, 0.9, 1.0 })
     return true
 end
@@ -83,7 +83,7 @@ HANDLERS.repairPulse = function(ship, fitting, game)
     if current >= maximum then return false, "the hull needs no repair" end
     local repaired = math.min(maximum - current, maximum * (fitting.ability.magnitude or 0.2))
     health:setCurrentHealth(current + repaired)
-    game:notify(string.format("Repair pulse: +%d hull", math.floor(repaired)), { 0.6, 0.9, 1.0 })
+    game:logMessage(string.format("Repair pulse: +%d hull", math.floor(repaired)), { 0.6, 0.9, 1.0 })
     return true
 end
 
@@ -107,7 +107,7 @@ HANDLERS.chaff = function(ship, fitting, game)
     if not flight then return false, "no ship flight control" end
     local mag = fitting.ability.magnitude or 0.45
     flight.chaffStrength = mag
-    game:notify(string.format("ECM Chaff deployed: -%d%% enemy accuracy for %gs",
+    game:logMessage(string.format("ECM Chaff deployed: -%d%% enemy accuracy for %gs",
         math.floor(mag * 100 + 0.5), fitting.ability.duration or 8), { 0.55, 0.92, 1.0 })
     return true
 end

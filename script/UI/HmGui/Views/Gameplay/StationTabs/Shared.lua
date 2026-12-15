@@ -181,11 +181,11 @@ function Shared.buyNow(station, itemId, units)
     local result = MarketSystem:buyAtMarket(station, key, itemId, units)
     if result.filled > 0 then
         UIJuice.action("buy", "-" .. PlayerWallet.format(result.credits))
-        Shared.notify(string.format("Bought %d %s for %s (%s/u)", result.filled, def and def.displayName or "?",
+        Shared.notify(string.format("Bought %d %s for %s (%s each).", result.filled, def and def.displayName or "?",
             PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0)), true, "trade_buy")
-    elseif result.reason == "Insufficient CR" then
+    elseif result.reason == "Not enough credits" then
         UIJuice.pulse("error")
-        Shared.notify("Insufficient cr", false)
+        Shared.notify("Not enough credits.", false)
     else
         UIJuice.pulse("error")
         Shared.notify("Nothing on offer: " .. (result.reason or "no sellers"), false)
@@ -211,7 +211,7 @@ function Shared.sellNow(station, itemId, units)
         require("Modules.Progression.ProfessionTracks"):addXp("industrialist", math.max(1, math.floor((result.credits or 0) / 500)), Shared.game())
         local note = (result.scrapped or 0) > 0
             and string.format(" (%d of it as scrap: nobody was bidding)", result.scrapped) or ""
-        Shared.notify(string.format("Sold %d %s for %s, %s/u%s", sold, def and def.displayName or "?",
+        Shared.notify(string.format("Sold %d %s for %s (%s each)%s.", sold, def and def.displayName or "?",
             PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0), note), true, "trade_sell")
     else
         UIJuice.pulse("error")
@@ -247,9 +247,9 @@ function Shared.placeOrder(station, side, itemId, units, price)
         UIJuice.action("craft", (side == "buy" and "BUY" or "SELL") .. " ORDER POSTED")
         Shared.notify(string.format("%s order standing: %d at %s", side == "buy" and "Buy" or "Sell",
             result.resting.units, PlayerWallet.format(price)))
-    elseif result.reason == "Insufficient CR" then
+    elseif result.reason == "Not enough credits" then
         UIJuice.pulse("error")
-        Shared.notify("Insufficient cr", false)
+        Shared.notify("Not enough credits.", false)
     else
         UIJuice.pulse("error")
         Shared.notify("Order refused: " .. (result.reason or "no"), false)
