@@ -7,7 +7,8 @@
 -- - it pays the liege its levy of what the player earned;
 -- - a liege takes its side: a hit on the player turns the liege against the attacker too;
 -- - it can declare its independence: a cold split for a faction far weaker than its liege;
--- - it goes into the save, and goes with the player through a jump;
+-- - it goes into the save, and goes with the player through a jump; sworn again, in another system its
+--   liege holds stations in it is bound to the liege's faction there;
 -- - the player is told of the charter, each levy paid, a war the liege enters (as taking their side when
 --   the enemy is theirs) and the independence;
 -- - the docked Factions screen draws, before the charter and once sworn (with LTHEORY_DOCKED_SHOTS=<dir>
@@ -156,7 +157,24 @@ function PlayerFactionTest:onInput(data)
         if self.frames < SCREEN_FRAMES then return end
         self:swornChecks()
         PlayerDockingSystem:undock()
-        self.away = m.systems[self.galaxySystem].links[1]
+        -- Sworn again, for the jump: to a system its liege holds stations in, when there is one.
+        local governor = TerritoryManager:systemGovernor()
+        local name = governor:get(Factions.Faction):getName()
+        PlayerFaction:get():add(Factions.Allegiance(governor.id, name, PlayerFaction.startLoyalty))
+        self.liegeName = name
+        local liegeHistory
+        for _, f in ipairs(m.factions) do
+            if f.alive and f.name:gsub("^the ", "") == name then liegeHistory = f.id end
+        end
+        for _, s in ipairs(m.systems) do
+            if s.id ~= self.galaxySystem and not self.away then
+                for _, h in ipairs(s.holdings) do
+                    if h.faction == liegeHistory and h.stations >= 1 then self.away = s.id end
+                end
+            end
+        end
+        self.rebinds = self.away ~= nil
+        self.away = self.away or m.systems[self.galaxySystem].links[1]
         DevTools:jumpTo(self.away)
         self.phase, self.frames = "away", 0
     elseif self.phase == "away" then
@@ -165,6 +183,16 @@ function PlayerFactionTest:onInput(data)
         local faction = PlayerFaction:get()
         self:check(faction ~= nil and faction.id == self.factionId, "the faction goes with the player through a jump")
         self:check(FactionManager:factionOf(PlayerManager:getPlayer()) == faction, "and the player is still its member")
+        if self.rebinds then
+            local liege = PlayerFaction:liege()
+            self:check(liege ~= nil and liege:get(Factions.Faction):getName() == self.liegeName,
+                "in a system its liege holds stations in, it is bound to the liege's faction there")
+            local expected = 0.8 * PlayerFaction.startLoyalty
+            self:check(liege ~= nil and math.abs(FactionManager:relation(faction, liege) - expected) < 1e-6,
+                "and starts from the disposition its loyalty gives")
+        else
+            Log.Warn("PlayerFactionTest: no other system of the liege's to jump to; the rebinding is not checked")
+        end
         self:finish()
     end
 end

@@ -109,7 +109,9 @@ end
 ---@return Entity|nil liege
 function FactionManager:liegeOf(faction)
     local allegiance = faction and faction:get(Factions.Allegiance)
-    return allegiance and Registry:alive(allegiance:getLiege()) or nil
+    local liege = allegiance and Registry:alive(allegiance:getLiege())
+    -- A faction still (an id of a system left behind may be another entity's now).
+    return liege and liege:get(Factions.Faction) and liege or nil
 end
 
 ---Whether two factions are of one realm: the same, one sworn to the other, or both sworn to the same

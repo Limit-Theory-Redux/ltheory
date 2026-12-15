@@ -40,7 +40,18 @@ The [history](history.md#allegiance) gives factions a liege and a loyalty, and e
 The allegiances and the territory are saved; loyalty does not yet move in the live game. The
 player's own faction swears to its governor the same way ([player](player.md#the-players-faction)).
 
-`Strategy/LiveAllegianceTest` checks it in a Galaxy game.
+Where the player sees it:
+
+- the docked **Factions** screen lists the factions as realms, each sub-faction under its liege with
+  its loyalty, what each governs here and its levy, and the player's own faction
+  ([docked screens](docked-screens.md));
+- the map's **Realms** mode draws the realms across the galaxy and, in the player's system, who governs
+  the system and each planet ([map](map.md#modes));
+- the history's timelapse shows the realms as they grew and broke apart (R,
+  [history](history.md#the-timelapse)).
+
+`Strategy/LiveAllegianceTest` checks it in a Galaxy game, `Map/RealmsMapTest` the map's mode and
+`Player/PlayerFactionTest` the player's faction and its screen.
 
 ## What changes relations
 
