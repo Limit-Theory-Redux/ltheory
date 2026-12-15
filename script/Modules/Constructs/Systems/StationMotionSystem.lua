@@ -4,6 +4,7 @@ local Constructs = require("Modules.Constructs.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SimClock = require("Shared.Helpers.SimClock")
+local Salvage = require("Modules.Salvage.Components")
 
 --- StationMotionSystem — a station's moving parts (`StationPart`: its habitat rings) turn about the
 --- station's own axes, at the rate that pulls their gravity at the rim. Closed form from the sim clock
@@ -11,12 +12,18 @@ local SimClock = require("Shared.Helpers.SimClock")
 --- a part is where it should be however long it went unplaced. Near the camera each part is placed
 --- every step; farther than `SEEN_M` (a few pixels at most) only when its station moved, and it keeps
 --- the angle it had.
+--- A station that dies (`Dying`) or is a burnt-out hulk (`Burnt`) drives its parts no more: from when
+--- its death began (or it burnt) each slows evenly to a stop over `SPIN_DOWN_S`, and stays at the angle
+--- it stopped at; a hulk's parts are burnt as its hull is. Both follow from the station's own state,
+--- so a hulk loaded from a save has its parts still and burnt.
 ---@class StationMotionSystem
 local StationMotionSystem = {}
 
 local G = 9.81
 local SEEN_M = 200e3
 local TAU = 2 * math.pi
+-- Seconds a part of a dead station takes to coast to a stop.
+local SPIN_DOWN_S = 45
 
 -- What each part was last placed from: its station's position and scale ({x, y, z, s}).
 local placedFrom = setmetatable({}, { __mode = "k" })
@@ -31,6 +38,29 @@ function StationMotionSystem.rateOf(part, scale)
     local rimM = part.radius * scale / ScaleConfig:toGameUnits(1, "starSystem")
     if rimM <= 0 then return 0 end
     return math.sqrt(part.gravity * G / rimM)
+end
+
+---A part's angle about its axis at `t`: turning at its rate, or, since `lostAt` (its station's death),
+---slowing evenly to a stop over `SPIN_DOWN_S`.
+---@param part StationPartComponent
+---@param rate number
+---@param t number
+---@param lostAt number|nil
+---@return number
+local function angleOf(part, rate, t, lostAt)
+    if not lostAt or t <= lostAt then return (part.sign * rate * t + part.phase) % TAU end
+    local dt = math.min(t - lostAt, SPIN_DOWN_S)
+    return (part.sign * rate * (lostAt + dt - dt * dt / (2 * SPIN_DOWN_S)) + part.phase) % TAU
+end
+
+---When a station stopped driving its parts (its death began, or it burnt), or nil while it lives.
+---@param station Entity
+---@return number|nil
+local function lostAtOf(station)
+    local dying = station:get(Salvage.Dying)
+    if dying then return dying.startedAt end
+    local burnt = station:get(Salvage.Burnt)
+    return burnt and burnt:getSince() or nil
 end
 
 ---Places every moving part; drops those whose station is gone.
@@ -53,18 +83,26 @@ function StationMotionSystem:update()
         if parent and rb then
             local p, s = parent:getPos(), parent:getScale()
             local last = placedFrom[entity]
+            local lostAt = lostAtOf(station)
+            -- A hulk's parts are burnt with it
+            local burnt = lostAt and station:get(Salvage.Burnt)
+            if burnt and not entity:get(Salvage.Burnt) then entity:add(Salvage.Burnt(burnt:getSince())) end
             local near = not eye or (p.x - eye.x) ^ 2 + (p.y - eye.y) ^ 2 + (p.z - eye.z) ^ 2 < seen * seen
-            if near or not last or last[1] ~= p.x or last[2] ~= p.y or last[3] ~= p.z or last[4] ~= s then
+            -- Stopped: placed once more where it stopped, then only when its station moves
+            local still = lostAt and t >= lostAt + SPIN_DOWN_S
+            if last and still and last[5] then near = false end
+            if near or not last or last[1] ~= p.x or last[2] ~= p.y or last[3] ~= p.z or last[4] ~= s
+                or (still and not last[5]) then
                 local rot = parent:getRot()
                 local at = rot:mulV(Vec3f(part.pivot.x * s, part.pivot.y * s, part.pivot.z * s))
                 rb:setPos(Position(p.x + at.x, p.y + at.y, p.z + at.z))
                 rb:setScale(s)
-                local angle = (part.sign * StationMotionSystem.rateOf(part, s) * t + part.phase) % TAU
+                local angle = angleOf(part, StationMotionSystem.rateOf(part, s), t, lostAt)
                 rb:setRot(rot:mul(Quat.FromAxisAngle(part.axis, angle)))
                 if last then
-                    last[1], last[2], last[3], last[4] = p.x, p.y, p.z, s
+                    last[1], last[2], last[3], last[4], last[5] = p.x, p.y, p.z, s, still or false
                 else
-                    placedFrom[entity] = { p.x, p.y, p.z, s }
+                    placedFrom[entity] = { p.x, p.y, p.z, s, still or false }
                 end
             end
         end

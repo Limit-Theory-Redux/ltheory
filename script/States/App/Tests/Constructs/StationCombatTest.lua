@@ -13,7 +13,8 @@
 -- - Its death (`DestructionSystem`, a station at its own scale): its last seconds last longer and
 --   hold more explosions than a ship's, on points of its hull; its turrets fall silent; it sheds
 --   wreckage (`DebrisSystem:spray`); after the final blast its hulk is burnt and burning, its fires
---   on its plates.
+--   on its plates; its turrets and moving parts (habitat rings) are burnt with it, and the parts,
+--   driven no more, slow down (`StationMotionSystem`).
 --
 --   LTHEORY_STATION_SHOTS   a folder: screenshots of the armed station, the fight and its death
 
@@ -30,6 +31,7 @@ local FireSystem = require('Modules.Salvage.Systems.FireSystem')
 local DebrisSystem = require('Modules.Constructs.Systems.DebrisSystem')
 local PlayerArmament = require('Modules.Player.Managers.PlayerArmament')
 local SimClock = require('Shared.Helpers.SimClock')
+local StationMotionSystem = require('Modules.Constructs.Systems.StationMotionSystem')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local Game = require('States.App.LTheoryRedux')
 local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGenerators')
@@ -203,6 +205,15 @@ function StationCombatTest:checkShieldHitPlace()
     ShieldSystem.hits[entity.id] = nil
     self:check(worst < 1e-3 and wrongSide == 0, "a hit on its shield shows where it struck (off the shell by %.4f, "
         .. "%d on the wrong side)", worst, wrongSide)
+end
+
+---A moving part's turn about its axis relative to its station (radians).
+---@param part Entity
+---@return number
+function StationCombatTest:turnOf(part)
+    local q = body(self.station.entity):getRot():inverse():mul(body(part):getRot())
+    local a = part:get(ConstructComponents.StationPart).axis
+    return 2 * math.atan2(q.x * a.x + q.y * a.y + q.z * a.z, q.w)
 end
 
 ---Its guns hold fire across its own hull and across its own side's ships (`lineOfFireBlock`): a turret
@@ -554,6 +565,49 @@ phase {
         end
         self:check(fires >= 8, "fires burn on its plates (%d)", fires)
         self:check((self.maxPieces or 0) >= 10, "it sheds wreckage (%d pieces)", self.maxPieces or 0)
+        local turrets, burntTurrets = 0, 0
+        local children = entity:get(CoreComponents.Children)
+        if children then
+            for child in children:iterChildren() do
+                if child:get(ConstructComponents.Turret) then
+                    turrets = turrets + 1
+                    if child:get(Salvage.Burnt) then burntTurrets = burntTurrets + 1 end
+                end
+            end
+        end
+        self:check(turrets > 0 and burntTurrets == turrets, "its turrets are burnt with it (%d of %d)", burntTurrets,
+            turrets)
+        self.parts = {}
+        for part, data in Registry:view(ConstructComponents.StationPart) do
+            if data.station == entity then self.parts[#self.parts + 1] = { entity = part, turn = self:turnOf(part) } end
+        end
+        local burntParts = 0
+        for _, p in ipairs(self.parts) do if p.entity:get(Salvage.Burnt) then burntParts = burntParts + 1 end end
+        self:check(burntParts == #self.parts, "its moving parts are burnt with it (%d of %d)", burntParts, #self.parts)
+        self.partsAt = SimClock:now()
+        return true
+    end,
+}
+
+phase {
+    name = "coasting",
+    start = function(self) end,
+    done = function(self, age)
+        if #self.parts == 0 then
+            Log.Info("StationCombatTest: its hull has no moving parts to coast")
+            return true
+        end
+        local dt = SimClock:now() - self.partsAt
+        if dt < 2 then return false end
+        -- Driven no more, each turns slower than it did alive (it slows to a stop over a while)
+        local slower, scale = 0, body(self.station.entity):getScale()
+        for _, p in ipairs(self.parts) do
+            local d = self:turnOf(p.entity) - p.turn
+            d = (d + math.pi) % (2 * math.pi) - math.pi
+            local alive = StationMotionSystem.rateOf(p.entity:get(ConstructComponents.StationPart), scale)
+            if math.abs(d) / dt < alive * 0.95 then slower = slower + 1 end
+        end
+        self:check(slower == #self.parts, "its moving parts slow down, driven no more (%d of %d)", slower, #self.parts)
         return true
     end,
 }

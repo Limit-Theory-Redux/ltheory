@@ -443,8 +443,17 @@ function DestructionSystem:stationBlast(hull, dying, body)
         local near = 1 - math.sqrt(dx * dx + dy * dy + dz * dz) / (size * SHAKE_SIZES)
         if near > 0 then CameraManager:getShake():addTrauma(SHAKE_MAX * near) end
     end
-    -- It burns on: as many fires as it carries, at places not yet burning (another site each).
+    -- It burns on: as many fires as it carries, at places not yet burning (another site each). Its
+    -- turrets are burnt with it (its moving parts too: `StationMotionSystem`).
     hull:add(Salvage.Burnt(SimClock:now()))
+    local children = hull:get(CoreComponents.Children)
+    if children then
+        for child in children:iterChildren() do
+            if Registry:hasEntity(child) and child:get(ConstructComponents.Turret) and not child:get(Salvage.Burnt) then
+                child:add(Salvage.Burnt(SimClock:now()))
+            end
+        end
+    end
     hull:add(Salvage.Burning(dying.burnUntil))
     local more = STATION.fires - self:firesOn(hull)
     if more > 0 then
