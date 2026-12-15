@@ -27,8 +27,8 @@ local function settlementsTexture(records, roads)
     for i, r in ipairs(records) do
         tex:setTexel(0, i - 1, r.x, r.y, r.z, r.radius)
         tex:setTexel(1, i - 1, r.decay, r.brightness, r.kind, r.white)
-        tex:setTexel(2, i - 1, r.heading, r.culture, -1, 0)
-        tex:setTexel(3, i - 1, 0, 0, 0, 0)
+        tex:setTexel(2, i - 1, r.heading, r.culture, -1, r.spacing or 0)
+        tex:setTexel(3, i - 1, r.block or 0, 0, 0, 0)
     end
     for i, r in ipairs(roads) do
         local y = #records + i - 1

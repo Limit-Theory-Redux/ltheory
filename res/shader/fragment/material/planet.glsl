@@ -93,7 +93,7 @@ vec3 turned(vec3 p, float angle) {
 }
 
 // How bright a settlement's centre is at night (the bloom and the tone map carry a metropolis's core).
-const float kCityGlow = 2.5;
+const float kCityGlow = 1.4;
 
 // How bright the hottest lava glows over the crust lit by the full star (the bloom carries it).
 const float kLavaGlow = 7.0;

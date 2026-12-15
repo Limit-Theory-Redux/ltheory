@@ -3,8 +3,9 @@
 //   0: its centre (unit direction, the planet's own frame), its radius (radians: its built-up edge)
 //   1: its density's decay length (radians), its brightness, its kind (0 a town, 1 a centre within a
 //      greater one), how much of its light is white (LED) rather than sodium
-//   2: its streets' heading, its culture (0 sprawl, 1 compact, 2 dense), its street field (-1 none)
-//   3: unused
+//   2: its streets' heading, its culture (0 sprawl, 1 compact, 2 dense), its street field (-1 none),
+//      its arterials' spacing (radians)
+//   3: its lots' size (radians), unused
 // and after them the highways between them (`Settlements.roads`), a row each:
 //   0: one end (unit direction), its half-width (radians)
 //   1: the other end, its brightness
@@ -15,9 +16,74 @@
 // brighter overall. The pixel's footprint widens each settlement's shape and dims it to match, so its
 // total light stays the same at every distance: a town far off is a faint point, never a blob, and
 // none flickers. Detail inside one (its districts) averages to its density, and fades in only once a
-// pixel resolves it. The air round a settlement scatters a little of its light into a broad halo.
+// pixel resolves it. Inside, its streets: a lattice of arterials and collectors at its heading (or, in a
+// dense culture, avenues out of its centre and rings round it), lots lit at random between them, each
+// line averaged over the pixel exactly, so from afar they are the density and close up its streets.
+// The air round a settlement scatters a little of its light into a broad halo.
 // Highways run between them, brightest where they leave a city (its arms), with villages strung
 // along them.
+
+// The share of a pixel `px` wide at `x` that lines `width` wide, `period` apart (centred on its
+// multiples), cover: their exact average over the pixel (a box filter), so it tends to width / period
+// as the pixel grows and never aliases.
+float lineCover(float x, float period, float width, float px) {
+  float d = width / period;
+  float p = max(px, 1e-9) / period;
+  float a = x / period + 0.5 * d - 0.5 * p;
+  float b = a + p;
+  float fa = floor(a) * d + min(fract(a), d);
+  float fb = floor(b) * d + min(fract(b), d);
+  return (fb - fa) / p;
+}
+
+// A settlement's streets at `u` (radians on its tangent plane, along its heading), a pixel `px` across:
+// arterials `spacing` apart, collectors between them, lots `block` across lit at random; or, in a
+// dense culture's old core, avenues out from its centre and rings round it. Returns their light against
+// the settlement's mean (averaging 1 over any area, whatever the pixel).
+float streets(vec2 u, float spacing, float block, float culture, float px, uint salt) {
+  const float kArterial = 0.06;   // an arterial's width, as a share of their spacing
+  const float kCollector = 0.04;
+  float art, col;
+  if (culture > 1.5) {
+    float r = length(u);
+    float theta = atan(u.y, u.x);
+    // Avenues out of the centre, eight round it: their distance across is r times the angle.
+    float spokes = lineCover(theta * r, 6.2832 / 8.0 * max(r, spacing), kArterial * spacing, px);
+    float rings = lineCover(r, spacing, kArterial * spacing, px);
+    art = spokes + rings;
+    col = lineCover(u.x + 0.3 * spacing * sin(u.y / spacing * 2.1), 0.5 * spacing, kCollector * 0.5 * spacing, px)
+        + lineCover(u.y + 0.3 * spacing * sin(u.x / spacing * 1.7), 0.5 * spacing, kCollector * 0.5 * spacing, px);
+  } else {
+    // Each arterial its own brightness (its lamps, its traffic): from 0.5 to 1.5 times the mean.
+    vec2 line = floor(u / spacing + 0.5);
+    float litX = 0.5 + cellHash(vec3(line.x, 0.0, float(salt)), salt + 11u).x;
+    float litY = 0.5 + cellHash(vec3(0.0, line.y, float(salt)), salt + 13u).x;
+    art = litX * lineCover(u.x, spacing, kArterial * spacing, px)
+        + litY * lineCover(u.y, spacing, kArterial * spacing, px);
+    col = lineCover(u.x, 0.5 * spacing, kCollector * 0.5 * spacing, px)
+        + lineCover(u.y, 0.5 * spacing, kCollector * 0.5 * spacing, px);
+  }
+  // Lots: lit at random, seen once a pixel is under a third of one.
+  float lotsSeen = 1.0 - smoothstep(0.15 * block, 0.35 * block, px);
+  float lot = cellHash(vec3(floor(u / block), float(salt)), salt + 9u).x;
+  float lots = mix(0.5, lot, lotsSeen);
+  // Their mean: each set of lines covers its width's share of the area, at any pixel size (the box
+  // filter keeps it), crossings counted twice.
+  float meanArt = 2.0 * kArterial;
+  float meanCol = 2.0 * kCollector;
+  float light = 0.5 * lots + 2.0 * art + 1.2 * col;
+  float mean = 0.5 * 0.5 + 2.0 * meanArt + 1.2 * meanCol;
+  return light / mean;
+}
+
+// A basis on the tangent plane at the unit direction `c`, turned by `heading`: its streets' axes.
+mat2x3 streetAxes(vec3 c, float heading) {
+  vec3 up = abs(c.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+  vec3 e = normalize(cross(up, c));
+  vec3 f = cross(c, e);
+  float ch = cos(heading), sh = sin(heading);
+  return mat2x3(e * ch + f * sh, f * ch - e * sh);
+}
 
 // Sodium lamps, and warm LEDs (linear, before their brightness).
 const vec3 kSodium = vec3(1.0, 0.56, 0.18);
@@ -58,9 +124,16 @@ vec3 cityLights(vec3 n, float foot, int count, out vec3 halo) {
     // Its districts and the blocks in them, brighter and darker, averaging out to its density (each
     // seen once a pixel spans less than a third of its size).
     float districts = 1.0 - smoothstep(0.1 * b.x, 0.35 * b.x, w);
-    float blocks = 1.0 - smoothstep(0.03 * b.x, 0.1 * b.x, w);
-    density *= 1.0 + 0.35 * districts * gradNoise(n * (5.0 / b.x), salt + 1u)
-        + 0.35 * blocks * gradNoise(n * (16.0 / b.x), salt + 3u);
+    density *= 1.0 + 0.35 * districts * gradNoise(n * (5.0 / b.x), salt + 1u);
+    // Its streets, once a pixel is under a third of their spacing (beyond, their average: 1).
+    vec4 s = texelFetch(cityData, ivec2(2, i), 0);
+    if (s.w > 0.0 && foot < 0.3 * s.w) {
+      mat2x3 axes = streetAxes(a.xyz, s.x);
+      vec2 u = vec2(dot(n, axes[0]), dot(n, axes[1]));
+      float block = texelFetch(cityData, ivec2(3, i), 0).x;
+      float lattice = streets(u, s.w, block, s.y, foot, salt + 7u);
+      density *= mix(1.0, lattice, 1.0 - smoothstep(0.12 * s.w, 0.3 * s.w, foot));
+    }
     // Its districts lit with sodium or LED, as their streets were refitted (a patchwork from near).
     float refit = saturate(b.w + 0.7 * districts * gradNoise(n * (3.0 / b.x), salt + 5u));
     sum += b.y * density * mix(kSodium, kWarmLed, refit);

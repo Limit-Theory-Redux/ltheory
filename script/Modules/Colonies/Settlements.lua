@@ -28,6 +28,10 @@ local DECAY_SHARE, DECAY_MIN_KM, DECAY_MAX_KM = 0.5, 1, 12
 local DECAY_CULTURE = { 1.3, 1.0, 0.7 }
 -- Built-up area per centre (km²): a large settlement has one more for each.
 local AREA_PER_CENTRE_KM2 = 50
+-- Arterials' spacing (km: a US section line's mile in sprawl, tighter in older, denser cultures) and
+-- lots' size (km), by culture.
+local ARTERIAL_KM = { 1.6, 1.0, 0.8 }
+local LOT_KM = { 0.2, 0.12, 0.08 }
 local MAX_CENTRES = 6
 -- The hinterland's radius (km) for a million people (grows as their square root), and its bounds.
 local HINTERLAND_KM, HINTERLAND_MIN_KM, HINTERLAND_MAX_KM = 70, 25, 150
@@ -56,6 +60,8 @@ local TOWN_TRIES, CAPITAL_TRIES = 24, 64
 ---@field white number how much of its light is white LED rather than sodium (0..1)
 ---@field heading number its streets' heading (radians)
 ---@field culture integer 0 sprawl, 1 compact, 2 dense
+---@field spacing number its arterials' spacing (radians)
+---@field block number its lots' size (radians)
 ---@field people number its people
 ---@field colony integer the index of its colony in `plan`'s list
 
@@ -193,6 +199,7 @@ function Settlements.plan(colonies, radiusKm, land)
                         x = at.x, y = at.y, z = at.z, radius = rKm / radiusKm, decay = decayKm / radiusKm,
                         brightness = brightness, kind = 0, white = tint, heading = heading,
                         culture = culture - 1, people = size, colony = ci,
+                        spacing = ARTERIAL_KM[culture] / radiusKm, block = LOT_KM[culture] / radiusKm,
                     }
                     -- Its centres round its downtown, each with half its decay length.
                     local centres = math.min(MAX_CENTRES,
@@ -205,6 +212,7 @@ function Settlements.plan(colonies, radiusKm, land)
                             x = dir.x, y = dir.y, z = dir.z, radius = 0.45 * rKm / radiusKm,
                             decay = 0.5 * decayKm / radiusKm, brightness = 0.7 * brightness, kind = 1,
                             white = tint, heading = heading, culture = culture - 1, people = 0, colony = ci,
+                            spacing = 0, block = 0,
                         }
                     end
                 end

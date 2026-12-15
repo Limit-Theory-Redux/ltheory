@@ -13,7 +13,7 @@
 -- - a planet with a seeded colony has settlements (`Settlements`) its material lights: the capital the
 --   largest, every one on dry land, each colony's people housed by them, highways joining them all.
 -- With LTHEORY_PORT_SHOTS=<dir> it saves a view of a port and its tie, and views of a colony's largest
--- settlement from its planet's night side, from high orbit down to a few hundred kilometres.
+-- settlement from its planet's night side, from high orbit down to a few dozen kilometres.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Economy/ColonyPortTest
@@ -432,24 +432,29 @@ function ColonyPortTest:onInput(data)
                 self.shots[#self.shots + 1] = { "night", self.night }
                 self.shots[#self.shots + 1] = { "night-mid", self.night }
                 self.shots[#self.shots + 1] = { "night-near", self.night }
+                self.shots[#self.shots + 1] = { "night-close", self.night }
             end
         end
         self.phase, self.frames = "shots", 0
     elseif self.phase == "shots" then
         local shot = self.shots[1]
         if not shot or not shot[2] then return self:finish() end
-        if self.frames == 1 then
+        local at = shot[1] == "shuttles" and 12 or SHOT_FRAMES
+        -- Framed again each frame up to the shot: the planet moves on in its orbit meanwhile (far, when
+        -- frames are slow).
+        if self.frames <= at then
             if shot[1] == "night" then
                 self:frameNight(shot[2], 1.6)
             elseif shot[1] == "night-mid" then
                 self:frameNight(shot[2], 0.3)
             elseif shot[1] == "night-near" then
                 self:frameNight(shot[2], 0.05)
+            elseif shot[1] == "night-close" then
+                self:frameNight(shot[2], 0.01)
             else
                 self:frame(shot[2])
             end
         end
-        local at = shot[1] == "shuttles" and 12 or SHOT_FRAMES
         if self.frames == at then self.shotPending = shot[1] end
         if self.frames > SHOT_FRAMES + 5 then
             table.remove(self.shots, 1)

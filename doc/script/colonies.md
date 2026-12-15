@@ -62,7 +62,8 @@ giant has none.
 
 **Drawing them** (`include/city_lights.glsl`, called from `fragment/material/planet.glsl`). The planet
 material's `cityData` holds a row of four texels per settlement: centre and radius; decay, brightness,
-kind, its LED share; its streets' heading, culture and street field (for the street layers to come);
+kind, its LED share; its streets' heading, culture, street field (for the road graphs to come),
+arterial spacing and lot size;
 then a row per highway: its ends, width, brightness, and how far out of each end's city it is built up.
 The shader adds each one's density where a pixel is within its reach:
 
@@ -77,13 +78,18 @@ The shader adds each one's density where a pixel is within its reach:
 - **Highways:** each winds gently about the great circle between its ends, a line of light widened to
   the pixel and dimmed to match. Out of each city it is lined with suburb, a strip narrowing away from
   it (the city's arms); between cities it is a faint line with villages strung along it.
+- **Streets:** once a pixel is under a third of a settlement's arterial spacing (1.6 km in sprawl,
+  1 km compact, 0.8 km dense), its streets fade in on a lattice turned to its heading: arterials,
+  each lit a little differently, collectors between, lots lit at random; in a dense culture, avenues
+  out of its centre and rings round it. Each line is averaged over the pixel exactly (a box filter)
+  and the whole is a modulation averaging 1, so the settlement's light stays the same at any distance
+  and nothing shimmers.
 - **Colour:** sodium orange and warm LED white, mixed per colony and settlement, and up close by
   district, as their streets were refitted.
 - **When:** on the night side only, on dry land, dimmed through clouds and ash.
 
-Still to come, in this order: the terminator by the sunlight through the air (with the terrain's
-transmittance, `sunThroughAir`); a street lattice for mid altitudes from each settlement's heading and
-culture; and a road graph per city, baked on a worker, for the view down to a few kilometres.
+Still to come: the terminator by the sunlight through the air (with the terrain's transmittance,
+`sunThroughAir`); and a road graph per city, grown on a worker, for the view down to a few kilometres.
 
 ## Orbital ports
 
@@ -131,4 +137,4 @@ start has none) and checks:
   colonies' people housed by them.
 
 With `LTHEORY_PORT_SHOTS=<dir>` it saves a view of each kind of port, and of a colony's largest settlement
-on its planet's night side from high orbit, from 0.3 and from 0.05 planet radii up.
+on its planet's night side from high orbit, from 0.3, 0.05 and 0.01 planet radii up.
