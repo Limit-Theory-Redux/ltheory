@@ -53,8 +53,10 @@ function MapScroll.bar(id, x, y, w, h, first, count, rows)
     hits[id] = { x, y, w, h, rows, count }
     if count >= rows then return end
     local k = MapStyle.scale
-    local bx, bw = x + w - 4 * k, math.max(2, math.floor(3 * k))
-    DrawEx.SimpleRect(bx, y, bw, h, MapStyle.color(MapStyle.Color.Line3))
+    -- A hairline track, its thumb a little wider, both close to the panel's edge.
+    local bw = math.max(1, math.floor(1.5 * k))
+    local bx = x + w - 3 * k - bw
+    DrawEx.SimpleRect(bx + bw - 1, y, 1, h, MapStyle.color(MapStyle.Color.Line3))
     local th = math.max(12 * k, h * count / rows)
     local ty = y + (h - th) * (first - 1) / math.max(1, rows - count)
     DrawEx.SimpleRect(bx, ty, bw, th, MapStyle.color(MapStyle.Color.Ink2))
