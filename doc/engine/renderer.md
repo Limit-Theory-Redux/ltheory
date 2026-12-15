@@ -339,6 +339,44 @@ The view block carries what every shader needs for this lighting:
 
 Materials drawn after the composite (rings, atmospheres, effects) fog themselves from the grid (see [The space fog](#the-space-fog)). `dsBuffer1` holds the ambient occlusion until the lighting pass has read it, then the god rays; both downsampled buffers belong to bloom after that.
 
+## Auto exposure
+
+The scene is exposed between the scene passes and the post-processing, like a camera's sensor gain: what comes
+after (bloom, FXAA, the colour grade, the tonemap's own `exposure`) sees an exposed image, and the HUD, drawn to
+the window after `RenderCoreSystem:render`, is never exposed. `Modules/Rendering/Managers/ExposureManager` runs
+three small passes after the god rays and depth of field (shared layout in `include/exposure.glsl`):
+
+| Pass | Shader | Target | What it does |
+|---|---|---|---|
+| `Exposure.meter` | `filter/exposure_meter` | 128 cells across, `RGBA32F` | Per cell: the log2 luminance of `buffer0` (4 × 4 bilinear taps) on surfaces and on the backdrop (by `zBufferL`, as `light/composite` tells them apart), and the share of each, weighted toward the middle of the view |
+| `Exposure.histogram` | `filter/exposure_histogram` | 65 × bands, `RG32F` | A 64-bin log2 histogram of the cells, per band of rows: everything in view, and the surfaces alone; the last column holds the totals |
+| `Exposure.adapt` | `filter/exposure_adapt` | 2 × 1, `RGBA32F`, two by turns | The metered level, the EV it asks for, and the exposure adapted toward it from the frame before |
+
+`UI.Composite` (`ui/composite`) reads the state texel: it scales the scene by `exp2(ev)` and applies the night look.
+Nothing is read back to the CPU.
+
+How the EV is chosen (`Config.render.postFx.autoExposure`):
+- The meter takes the mean log2 luminance of the surfaces (the backdrop at `skyWeight`) without the darkest `lowCut`
+  and brightest `highCut`, and asks for `key - mean`.
+- Only surfaces lift the exposure: it blends from 0 EV to the meter's as the share of the view on surfaces goes from
+  `coverageLo` to `coverageHi`. Space alone (the backdrop, the stars, glows over them) keeps the tonemap's own
+  exposure: the black of space is no dark scene.
+- The brightest `highlightShare` of everything in view, backdrop included, caps it at `headroom` EV over the key. A
+  day side next to the night side, or a twilight sky over dark ground, is exposed for the bright part; the dark part
+  stays dark, as in a photo from orbit.
+- The result is clamped to `evMin`..`evMax`, and the scene's compensation is added. It adapts with time constant
+  `tauBright` toward a brighter view and the longer `tauDark` toward a darker one.
+- The night look (the Purkinje shift): as the adapted level goes from `nightLo` to `nightHi` EV, dim pixels take the
+  rods' luminance (blue brighter, red darker) in `nightTint`, without colour; pixels bright enough for the cones
+  (`coneLo`..`coneHi`) keep theirs.
+
+Switches: `LTHEORY_AUTO_EXPOSURE=0` turns it off for a run, and captures (`LTHEORY_CAPTURE`) have it off unless
+`LTHEORY_AUTO_EXPOSURE=1`. `ExposureManager:setCompensation(ev)` sets a scene's bias; `ExposureManager:reset()`
+exposes the next frame at once (a cut); a gap of half a second without scene frames does the same.
+`RenderCoreSystem:adaptToStar` is not applied while it is on: the star's disc is a surface, and the meter darkens for
+it. Diagnostics: `LTHEORY_EXPOSURE_LOG=<seconds>` logs the state, `LTHEORY_EXPOSURE_AB=<frames>` turns it on and off
+by turns and logs the GPU frame time of each.
+
 ## Debugging
 
 - `LTHEORY_WGPU_FATAL=1` makes the first wgpu validation error panic (the
