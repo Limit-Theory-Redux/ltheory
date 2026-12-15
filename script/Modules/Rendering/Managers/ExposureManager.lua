@@ -12,8 +12,12 @@ local BINS = 64
 -- LTHEORY_AUTO_EXPOSURE=1 asks for it; LTHEORY_AUTO_EXPOSURE=0 turns it off for any run.
 local ENV = os.getenv('LTHEORY_AUTO_EXPOSURE')
 local CAPTURE = os.getenv('LTHEORY_CAPTURE') ~= nil
--- Seconds without a scene frame after which the next one exposes at once (`update`)
+-- Seconds without a scene frame, over more than RESET_FRAMES presented frames, after which the next one
+-- exposes at once (`update`): a cut. A single long frame (a hitch) is no cut.
 local RESET_GAP = 0.5
+local RESET_FRAMES = 3
+-- Most seconds one frame adapts by: after a hitch the exposure moves by a step, not a jump
+local MAX_STEP = 0.25
 -- LTHEORY_EXPOSURE_LOG=<seconds>: log the meter's state that often (a readback, a few frames late)
 local LOG_EVERY = tonumber(os.getenv('LTHEORY_EXPOSURE_LOG') or '')
 -- LTHEORY_EXPOSURE_AB=<frames>: its cost, measured: on and off by turns that many frames each, the GPU's
@@ -133,9 +137,11 @@ function ExposureManager:update(scene, depth, w, h, dt)
     local cfg = Config.render.postFx.autoExposure
     local t = self:targets(w, h)
     -- A gap in the scene's frames (a loading screen, a menu without the scene) is a cut
-    local now = Engine:getTime()
-    if self.lastUpdate and now - self.lastUpdate > RESET_GAP then self.resetPending = true end
-    self.lastUpdate = now
+    local now, frame = Engine:getTime(), tonumber(Renderer:statsFrameCount())
+    if self.lastUpdate and now - self.lastUpdate > RESET_GAP and frame - self.lastFrame > RESET_FRAMES then
+        self.resetPending = true
+    end
+    self.lastUpdate, self.lastFrame = now, frame
 
     do
         local pass = Renderer:beginPass(t.meterDesc)
@@ -169,7 +175,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
         pass:setInputs(t.histogram:view(), Samplers.Point, prev:view(), Samplers.Point)
         local p = pass:alloc(shader:blockType('Params'))
         p.bands = t.bands
-        p.dt = math.max(dt or 0, 0)
+        p.dt = math.min(math.max(dt or 0, 0), MAX_STEP)
         p.reset = self.resetPending and 1 or 0
         p.key = cfg.key
         p.skyWeight = cfg.skyWeight

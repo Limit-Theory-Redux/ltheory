@@ -358,12 +358,13 @@ Nothing is read back to the CPU.
 How the EV is chosen (`Config.render.postFx.autoExposure`):
 - The meter takes the mean log2 luminance of the surfaces (the backdrop at `skyWeight`) without the darkest `lowCut`
   and brightest `highCut`, and asks for `key - mean`.
-- Only surfaces lift the exposure: it blends from 0 EV to the meter's as the share of the view on surfaces goes from
-  `coverageLo` to `coverageHi`. Space alone (the backdrop, the stars, glows over them) keeps the tonemap's own
-  exposure: the black of space is no dark scene.
 - The brightest `highlightShare` of everything in view, backdrop included, caps it at `headroom` EV over the key. A
   day side next to the night side, or a twilight sky over dark ground, is exposed for the bright part; the dark part
   stays dark, as in a photo from orbit.
+- Only surfaces move the exposure: it blends from 0 EV to the capped meter's as the share of the view on surfaces
+  goes from `coverageLo` to `coverageHi`. Space (the backdrop, the stars, glows over them, ships and their
+  explosions in a small part of the view) keeps the tonemap's own exposure: the black of space is no dark scene,
+  and a fireball in it no bright one.
 - Of a brightening the eye manages `darkAdaptation` (a night stays darker than a day).
 - The result is clamped to `evMin`..`evMax`, and the scene's compensation is added. It adapts with time constant
   `tauBright` toward a brighter view and the longer `tauDark` toward a darker one.
@@ -373,7 +374,8 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
 
 Switches: `LTHEORY_AUTO_EXPOSURE=0` turns it off for a run, and captures (`LTHEORY_CAPTURE`) have it off unless
 `LTHEORY_AUTO_EXPOSURE=1`. `ExposureManager:setCompensation(ev)` sets a scene's bias; `ExposureManager:reset()`
-exposes the next frame at once (a cut); a gap of half a second without scene frames does the same.
+exposes the next frame at once (a cut); a gap of half a second and several presented frames without the scene
+does the same (a single long frame does not, and one frame adapts by at most a quarter of a second).
 `RenderCoreSystem:adaptToStar` is not applied while it is on: the star's disc is a surface, and the meter darkens for
 it. Diagnostics: `LTHEORY_EXPOSURE_LOG=<seconds>` logs the state, `LTHEORY_EXPOSURE_AB=<frames>` turns it on and off
 by turns and logs the GPU frame time of each.

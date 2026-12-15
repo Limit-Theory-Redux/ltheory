@@ -13,14 +13,15 @@
    The meter: the weighted mean of the histogram's log2 luminance, the
    backdrop's weighed by `skyWeight` against a surface's, with the darkest
    `lowCut` and the brightest `highCut` left out, asking for the EV that brings
-   it to `key`. Only surfaces in view make the view darker than the tonemap's
-   own exposure: with few in view (the backdrop alone: space) the exposure stays
-   the tonemap's own, the black of space is no dark scene. The highlights of
-   everything in view cap it: the brightest `highlightShare` may sit `headroom`
-   EV over the key, no more (a day side next to a night side, a twilight sky over
-   dark ground: the bright part is exposed for, the dark one stays dark). Of
-   the brightening a dark view asks for the eye manages `darkAdaptation`: a
-   night stays darker than a day. The
+   it to `key`. The highlights of everything in view cap it: the brightest
+   `highlightShare` may sit `headroom` EV over the key, no more (a day side next
+   to a night side, a twilight sky over dark ground: the bright part is exposed
+   for, the dark one stays dark). Only surfaces in view move the exposure off
+   the tonemap's own: with few in view (the backdrop alone, or with ships and
+   their explosions over it: space) it stays the tonemap's own, the black of
+   space is no dark scene and a fireball in it no bright one. Of the brightening
+   a dark view asks for the eye manages `darkAdaptation`: a night stays darker
+   than a day. The
    level adapts faster toward a brighter scene (`tauBright`) than toward a darker
    one (`tauDark`), as an eye does. */
 
@@ -91,9 +92,10 @@ void main() {
     }
     float level = weight > 0.0 ? sum / weight : key;
 
-    float meter = smoothstep(coverageLo, coverageHi, coverage) * (key - level);
     float cap = key + headroom - light;
-    float target = everything > 0.0 ? min(meter, cap) : 0.0;
+    float target = everything > 0.0
+        ? smoothstep(coverageLo, coverageHi, coverage) * min(key - level, cap)
+        : 0.0;
     if (target > 0.0) target *= darkAdaptation;
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
 
