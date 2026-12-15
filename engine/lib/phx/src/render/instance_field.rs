@@ -39,10 +39,6 @@ pub const LOD_COUNT: usize = 8;
 /// below the last one is sub-pixel and culled entirely.
 const LOD_PX_MIN_SQ: [f64; LOD_COUNT] = [1024.0, 256.0, 64.0, 16.0, 4.0, 1.0, 0.25, 0.0625];
 
-/// A view cone cutoff: chunks whose centroid is more than ~107 degrees
-/// behind the camera are skipped.
-const CONE_COS_MIN: f64 = -0.3;
-
 /// One instance of a draw: its index into the static data texture and its
 /// position relative to the eye (attribute locations 10 and 11).
 #[repr(C)]
@@ -96,11 +92,57 @@ struct FieldData {
     /// Asteroid indices (0-based), grouped by chunk.
     chunk_indices: Vec<u32>,
     chunk_centroids: Vec<[f64; 3]>,
+    /// Per chunk: how far its farthest rock reaches from the centroid (the
+    /// rock's scale included): the chunk's bounding sphere.
+    chunk_radius: Vec<f64>,
 }
 
 impl FieldData {
     fn chunk_count(&self) -> usize {
         self.chunk_centroids.len()
+    }
+
+    /// Whether any of chunk `c` can be seen, and if so how near its bounding
+    /// sphere comes to the eye (the key the draw budget is spent in).
+    ///
+    /// A chunk is an angular sector of a ring or belt, far larger than the
+    /// view of it from inside: tested by its centroid alone, a chunk whose
+    /// centre fell behind the camera vanished with the rocks right in front
+    /// of it. Only a chunk wholly behind the eye, or wholly beyond the
+    /// render distance, is skipped.
+    fn chunk_near(&self, c: usize, p: &CullParams) -> Option<f64> {
+        if self.chunk_offsets[c] == self.chunk_offsets[c + 1] {
+            return None;
+        }
+        let cen = self.chunk_centroids[c];
+        let r = self.chunk_radius[c];
+        let rcx = p.origin[0] + cen[0] - p.eye[0];
+        let rcy = p.origin[1] + cen[1] - p.eye[1];
+        let rcz = p.origin[2] + cen[2] - p.eye[2];
+        let dist = (rcx * rcx + rcy * rcy + rcz * rcz).sqrt();
+        let near = (dist - r).max(0.0);
+        if near * near > p.render_dist_sq {
+            return None;
+        }
+        if p.fwd_len_sq > 1e-9 {
+            let ahead = (rcx * p.fwd[0] + rcy * p.fwd[1] + rcz * p.fwd[2]) / p.fwd_len_sq.sqrt();
+            if ahead < -r {
+                return None;
+            }
+        }
+        Some(near)
+    }
+
+    /// The chunks in view, nearest first (ties by index): the order the
+    /// draw budget is spent in, so a cap drops the farthest rocks, never
+    /// near ones that happen to sit in a high-numbered chunk.
+    fn chunk_order(&self, p: &CullParams, order: &mut Vec<usize>) {
+        let mut keyed: Vec<(f64, usize)> = (0..self.chunk_count())
+            .filter_map(|c| self.chunk_near(c, p).map(|k| (k, c)))
+            .collect();
+        keyed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        order.clear();
+        order.extend(keyed.into_iter().map(|(_, c)| c));
     }
 
     /// Cull one chunk into `out`, stopping at `limit` survivors.
@@ -117,26 +159,8 @@ impl FieldData {
         out.lod.clear();
         let begin = self.chunk_offsets[c] as usize;
         let end = self.chunk_offsets[c + 1] as usize;
-        if begin == end || limit == 0 {
+        if begin == end || limit == 0 || self.chunk_near(c, p).is_none() {
             return;
-        }
-
-        // Centroid eye-distance (world coords = origin + centroid).
-        let cen = self.chunk_centroids[c];
-        let rcx = p.origin[0] + cen[0] - p.eye[0];
-        let rcy = p.origin[1] + cen[1] - p.eye[1];
-        let rcz = p.origin[2] + cen[2] - p.eye[2];
-        let c_dist_sq = rcx * rcx + rcy * rcy + rcz * rcz;
-        if c_dist_sq > p.render_dist_sq {
-            return;
-        }
-        if p.fwd_len_sq > 1e-9 && c_dist_sq > 1e-9 {
-            let inv_dist = 1.0 / c_dist_sq.sqrt();
-            let dot =
-                (rcx * p.fwd[0] + rcy * p.fwd[1] + rcz * p.fwd[2]) * inv_dist / p.fwd_len_sq.sqrt();
-            if dot < CONE_COS_MIN {
-                return;
-            }
         }
 
         for &i in &self.chunk_indices[begin..end] {
@@ -211,6 +235,8 @@ fn pool(workers: usize) -> Option<Arc<rayon::ThreadPool>> {
 pub struct InstanceField {
     data: FieldData,
     outs: Vec<ChunkOut>,
+    /// The chunks in view this cull, nearest first.
+    order: Vec<usize>,
     spawned: Vec<u8>,
     /// Spawned indices for the next FFI `Cull`, set by `SetSpawned`.
     pending_spawned: Vec<u32>,
@@ -256,21 +282,39 @@ impl InstanceField {
                 .all(|&i| (i as usize) < n),
             "InstanceField: chunk index out of range"
         );
+        let pos: Vec<[f64; 3]> = pos[..n * 3]
+            .chunks_exact(3)
+            .map(|v| [v[0], v[1], v[2]])
+            .collect();
+        let chunk_centroids: Vec<[f64; 3]> = chunk_centroids[..chunks * 3]
+            .chunks_exact(3)
+            .map(|v| [v[0], v[1], v[2]])
+            .collect();
+        let chunk_radius = (0..chunks)
+            .map(|c| {
+                let cen = chunk_centroids[c];
+                let (b, e) = (chunk_offsets[c] as usize, chunk_offsets[c + 1] as usize);
+                chunk_indices[b..e].iter().fold(0.0f64, |r, &i| {
+                    let q = pos[i as usize];
+                    let d = ((q[0] - cen[0]).powi(2)
+                        + (q[1] - cen[1]).powi(2)
+                        + (q[2] - cen[2]).powi(2))
+                    .sqrt();
+                    r.max(d + f64::from(scales[i as usize]))
+                })
+            })
+            .collect();
         Self {
             data: FieldData {
-                pos: pos[..n * 3]
-                    .chunks_exact(3)
-                    .map(|v| [v[0], v[1], v[2]])
-                    .collect(),
+                pos,
                 scales: scales.to_vec(),
                 chunk_offsets: chunk_offsets.to_vec(),
                 chunk_indices: chunk_indices.to_vec(),
-                chunk_centroids: chunk_centroids[..chunks * 3]
-                    .chunks_exact(3)
-                    .map(|v| [v[0], v[1], v[2]])
-                    .collect(),
+                chunk_centroids,
+                chunk_radius,
             },
             outs: (0..chunks).map(|_| ChunkOut::default()).collect(),
+            order: Vec::with_capacity(chunks),
             spawned: vec![0; n],
             pending_spawned: Vec::new(),
             lists: Default::default(),
@@ -317,7 +361,7 @@ impl InstanceField {
             }
         }
 
-        let chunks = self.data.chunk_count();
+        self.data.chunk_order(&p, &mut self.order);
         let parallel = self.workers >= 2 && self.data.scales.len() >= self.parallel_min;
         let pool = if parallel { pool(self.workers) } else { None };
         match pool {
@@ -333,8 +377,13 @@ impl InstanceField {
             }
             None => {
                 // Inline: each chunk only needs the budget that is left.
+                for out in &mut self.outs {
+                    out.index.clear();
+                    out.rel.clear();
+                    out.lod.clear();
+                }
                 let mut drawn = 0usize;
-                for c in 0..chunks {
+                for &c in &self.order {
                     let limit = max_drawn.saturating_sub(drawn);
                     self.data
                         .cull_chunk(c, &p, limit, &self.spawned, &mut self.outs[c]);
@@ -349,13 +398,14 @@ impl InstanceField {
             }
         }
 
-        // Join: chunk order, first `max_drawn` survivors.
+        // Join: nearest chunk first, first `max_drawn` survivors.
         for l in &mut self.lists {
             l.clear();
         }
         self.lod_order.clear();
         let mut remaining = max_drawn;
-        for out in &self.outs {
+        for &c in &self.order {
+            let out = &self.outs[c];
             let take = out.index.len().min(remaining);
             for k in 0..take {
                 let lod = out.lod[k] as usize;
@@ -569,28 +619,33 @@ mod tests {
         let d = &f.data;
         let mut out = Vec::new();
         let fl = fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2];
-        'chunks: for c in 0..d.chunk_count() {
+        // Chunks whose bounding sphere is in reach and not wholly behind
+        // the eye, nearest surface first
+        let mut chunks = Vec::new();
+        for c in 0..d.chunk_count() {
             let (b, e) = (d.chunk_offsets[c] as usize, d.chunk_offsets[c + 1] as usize);
             if b == e {
                 continue;
             }
             let ce = d.chunk_centroids[c];
+            let rad = d.chunk_radius[c];
             let r = [
                 origin[0] + ce[0] - eye[0],
                 origin[1] + ce[1] - eye[1],
                 origin[2] + ce[2] - eye[2],
             ];
-            let cd = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
-            if cd > dist_sq {
+            let near = ((r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt() - rad).max(0.0);
+            if near * near > dist_sq {
                 continue;
             }
-            if fl > 1e-9 && cd > 1e-9 {
-                let dot =
-                    (r[0] * fwd[0] + r[1] * fwd[1] + r[2] * fwd[2]) * (1.0 / cd.sqrt()) / fl.sqrt();
-                if dot < -0.3 {
-                    continue;
-                }
+            if fl > 1e-9 && (r[0] * fwd[0] + r[1] * fwd[1] + r[2] * fwd[2]) / fl.sqrt() < -rad {
+                continue;
             }
+            chunks.push((near, c));
+        }
+        chunks.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        'chunks: for (_, c) in chunks {
+            let (b, e) = (d.chunk_offsets[c] as usize, d.chunk_offsets[c + 1] as usize);
             for &i in &d.chunk_indices[b..e] {
                 if out.len() >= max {
                     break 'chunks;
@@ -735,5 +790,46 @@ mod tests {
         for l in 3..LOD_COUNT {
             assert!(f.indices(l).is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+mod chunk_view_tests {
+    use super::*;
+
+    /// A long chunk seen from inside, centroid behind the eye: its rocks in
+    /// front are still drawn (the old centroid test dropped the lot).
+    #[test]
+    fn chunk_with_centroid_behind_still_draws_rocks_ahead() {
+        // Rocks strung along -z..+z; eye near the +z end looking +z
+        let pos: Vec<f64> = (0..21)
+            .flat_map(|k| [0.0, 0.0, (k as f64 - 10.0) * 100.0])
+            .collect();
+        let scales = vec![20.0f32; 21];
+        let idx: Vec<u32> = (0..21).collect();
+        let mut f = InstanceField::new(&pos, &scales, &[0, 21], &idx, &[0.0, 0.0, 0.0]);
+        let n = f.cull_field(
+            [0.0, 0.0, 800.0],
+            [0.0, 0.0, 1.0],
+            [0.0; 3],
+            1.0e6,
+            1.0e12,
+            100,
+            &[],
+        );
+        assert!(n >= 2, "rocks ahead of the eye drawn, got {n}");
+    }
+
+    /// With a cap, the nearest chunk's rocks win over a farther chunk's,
+    /// whatever their chunk numbers.
+    #[test]
+    fn cap_keeps_the_nearest_chunk() {
+        // Chunk 0 far away, chunk 1 near the eye
+        let pos = [0.0, 0.0, -5000.0, 0.0, 0.0, -100.0];
+        let mut f = InstanceField::new(&pos, &[50.0, 50.0], &[0, 1, 2], &[0, 1], &pos);
+        let n = f.cull_field([0.0; 3], [0.0, 0.0, -1.0], [0.0; 3], 1.0e6, 1.0e12, 1, &[]);
+        assert_eq!(n, 1);
+        let drawn: Vec<u32> = (0..LOD_COUNT).flat_map(|l| f.indices(l).to_vec()).collect();
+        assert_eq!(drawn, vec![1]);
     }
 }

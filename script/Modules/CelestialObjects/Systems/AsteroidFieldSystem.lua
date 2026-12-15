@@ -27,16 +27,20 @@ local AsteroidFieldSystem = {}
 
 local SPAWN_RADIUS    = 50000    -- Spawn entities within this distance
 local DESPAWN_RADIUS  = 80000    -- Remove beyond this (wide hysteresis)
-local MAX_SPAWNED_TOTAL = 100    -- Max concurrent spawned entities ACROSS ALL belts/rings
-local MAX_SPAWN_PER_UPDATE = 5   -- Max new entities to spawn per update
-local UPDATE_INTERVAL = 1.0      -- Seconds between spawn checks
+local MAX_SPAWNED_TOTAL = 150    -- Max concurrent spawned entities ACROSS ALL belts/rings
+local MAX_SPAWN_PER_UPDATE = 12  -- Max new entities to spawn per update
+-- Just out of warp (or the first check in a system) the ship may be in
+-- among the rocks already: this many at once, so the near ones are solid
+-- and targetable straight away rather than over the next few seconds
+local LANDING_SPAWN_BURST = 48
+local UPDATE_INTERVAL = 0.5      -- Seconds between spawn checks
 
 --- Allow benchmarks/tests to raise the spawn caps (module-local).
 ---@param total number Max concurrent spawned entities
 ---@param perUpdate number Max new entities per update
 function AsteroidFieldSystem.setSpawnCaps(total, perUpdate)
-    MAX_SPAWNED_TOTAL = total or 100
-    MAX_SPAWN_PER_UPDATE = perUpdate or 5
+    MAX_SPAWNED_TOTAL = total or 150
+    MAX_SPAWN_PER_UPDATE = perUpdate or 12
 end
 
 --- Resolve the RENDER ORIGIN of a belt/ring entity: rings attach to a
@@ -78,18 +82,18 @@ local totalSpawned = 0       -- Global count across all belts/rings
 local candidateIdx = {}
 local candidateDistSq = {}
 
---- Find the `MAX_SPAWN_PER_UPDATE` nearest in-range, not-yet-spawned
+--- Find the `k` nearest in-range, not-yet-spawned
 --- candidates, via a bounded insertion sort, so the spawn cap is spent on
 --- the rocks actually near the player instead of whichever appear first in
 --- data - without collecting or sorting the full in-range set first.
 ---
---- The consumer loop below never uses more than `MAX_SPAWN_PER_UPDATE`
+--- The consumer loop below never uses more than `k`
 --- candidates, but the belt itself can hold ~100k asteroids; collecting
 --- every in-range one into a fresh `{idx, distSq}` table and running
 --- `table.sort` over all of them (the previous approach) cost ~60ms and
 --- ~100k throwaway tables per call on a 100k-asteroid belt, once per
 --- second (UPDATE_INTERVAL) - a visible stutter, to pick 5. Keeping only
---- the current best `MAX_SPAWN_PER_UPDATE` via insertion is O(1) amortized
+--- the current best `k` via insertion is O(1) amortized
 --- per candidate once the window fills (insertion only fires when a
 --- candidate beats the current worst, which gets rare fast), so this is a
 --- single allocation-free O(n) scan instead.
@@ -103,10 +107,10 @@ local candidateDistSq = {}
 ---@param spawned table
 ---@param spawnRadius number
 ---@param clear { x: number, y: number, z: number, r: number }|nil no rock within `r` of this point (beyond the rock's own size)
+---@param k integer how many to find at most
 ---@return integer n candidateIdx[1..n]/candidateDistSq[1..n] are valid, ascending by distance
 local function collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned,
-                                     spawnRadius, clear)
-    local k = MAX_SPAWN_PER_UPDATE
+                                     spawnRadius, clear, k)
     local spawnDistSq = spawnRadius * spawnRadius
     local n = 0
 
@@ -207,6 +211,9 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
     -- Just out of warp: a rock the ship came to rest in goes
     local landed = wasWarping and not warping
     wasWarping = warping
+    -- How many may spawn this check: a burst on arrival, when nothing near
+    -- is solid yet
+    local budget = (landed or totalSpawned == 0) and LANDING_SPAWN_BURST or MAX_SPAWN_PER_UPDATE
 
     local refX, refY, refZ
     local clear
@@ -293,11 +300,11 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
         -- leaving close rocks rendered as fake instanced ones.
         local candidateCount = spawnRadius > 0
             and collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned,
-                spawnRadius, clear)
+                spawnRadius, clear, budget)
             or 0
         local spawnedThisUpdate = 0
         for c = 1, candidateCount do
-            if spawnedThisUpdate >= MAX_SPAWN_PER_UPDATE then break end
+            if spawnedThisUpdate >= budget then break end
 
             if totalSpawned >= MAX_SPAWNED_TOTAL then
                 -- Make room: evict the farthest currently-spawned rock if
