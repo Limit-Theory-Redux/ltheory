@@ -1,5 +1,5 @@
---- Acknowledgeable / dismissible alert stack for Item Gains and Reputation
---- changes. Sits cleanly at top-center (clear of bottom HUD clutter) and stays
+--- Acknowledgeable / dismissible alert stack for item gains (standing
+--- changes go to the log only). Sits cleanly at top-center (clear of bottom HUD clutter) and stays
 --- visible until the player explicitly dismisses individual cards or clicks
 --- "DISMISS ALL". Item cards include hoverable `[Item]` tooltip links.
 
@@ -16,15 +16,11 @@ local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 
 ---@class AckAlert
 ---@field id integer
----@field kind string "loot" | "reputation"
+---@field kind string "loot"
 ---@field kicker string
 ---@field color number[] { r, g, b }
 ---@field items AckAlertItem[]|nil
 ---@field extra string|nil
----@field faction string|nil
----@field factionName string|nil
----@field delta number|nil
----@field standing string|nil
 ---@field age number
 
 ---@class AckAlertsPanel
@@ -113,43 +109,6 @@ function AckAlertsPanel.pushItems(kicker, items, extra, color)
         color = color or { 0.30, 0.92, 0.85 },
         items = list,
         extra = extra,
-        age = 0,
-    }
-end
-
---- Add (or coalesce) a dismissible reputation-change alert.
---- Consecutive changes for the same faction merge into one card so rapid
---- combat kills never spam duplicate alerts.
----@param faction string faction id
----@param factionName string display name
----@param delta number signed reputation delta
----@param standing string e.g. "Friendly", "Neutral", "Hostile"
----@param color number[]|nil { r, g, b }
-function AckAlertsPanel.pushReputation(faction, factionName, delta, standing, color)
-    if not faction or math.abs(delta or 0) < 1e-4 then return end
-    for i = #alerts, 1, -1 do
-        local a = alerts[i]
-        if a.kind == "reputation" and a.faction == faction then
-            a.delta = (a.delta or 0) + delta
-            a.standing = standing
-            a.color = color or a.color
-            a.age = 0
-            return
-        end
-    end
-    while #alerts >= MAX_QUEUED do
-        table.remove(alerts, 1)
-    end
-    nextId = nextId + 1
-    alerts[#alerts + 1] = {
-        id = nextId,
-        kind = "reputation",
-        kicker = "REPUTATION",
-        color = color or { 0.72, 0.86, 0.96 },
-        faction = faction,
-        factionName = factionName or tostring(faction),
-        delta = delta,
-        standing = standing or "",
         age = 0,
     }
 end
@@ -289,23 +248,6 @@ function AckAlertsPanel.render()
             if a.extra and a.extra ~= "" then
                 Gui:text(a.extra, E.font(11), C.gold)
             end
-        elseif a.kind == "reputation" then
-            local delta = a.delta or 0
-            local deltaStr = string.format("%s%.2f", delta >= 0 and "+" or "", delta)
-            local deltaCol = delta >= 0 and C.friendly or C.hostile
-            Gui:beginStackContainer()
-            Gui:setFixedWidth(WIDTH - 23)
-            Gui:text(a.factionName or "Faction", E.font(13, "medium"), Color(c[1], c[2], c[3], fade))
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:beginHorizontalContainer()
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            Gui:setSpacing(8)
-            Gui:text(deltaStr, E.mono(12, true), deltaCol)
-            if a.standing and a.standing ~= "" then
-                Gui:text("(" .. a.standing .. ")", E.font(11), C.dim)
-            end
-            Gui:endContainer()
-            Gui:endContainer()
         end
 
         Gui:endContainer() -- body

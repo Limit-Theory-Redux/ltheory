@@ -585,8 +585,8 @@ function Meridian:notify(text, color)
     self:logMessage(text, c)
 end
 
---- A standing changed: who shoots whom changes with it, and the player gets a
---- dismissible reputation alert (instead of a fleeting bottom notice).
+--- A standing changed: who shoots whom changes with it, and the log says so
+--- (nothing on screen to dismiss: kills change standings all the time).
 function Meridian:onReputationChanged(faction, old, new)
     self:refreshHostilities()
     -- A crime's few points with the pirates go unannounced
@@ -595,9 +595,8 @@ function Meridian:onReputationChanged(faction, old, new)
     local delta = new - old
     local name = Factions.name(faction)
     local standing = Reputation:describe(faction)
-    require("UI.HmGui.Views.Gameplay.AckAlertsPanel").pushReputation(faction, name, delta, standing, { r, g, b })
-    self:logMessage(string.format("%s %s of you: %s now.", name,
-        delta >= 0 and "thinks better" or "thinks less", standing), { r, g, b })
+    self:logMessage(string.format("%s %s of you (%+.2f): %s now.", name,
+        delta >= 0 and "thinks better" or "thinks less", delta, standing), { r, g, b })
 end
 
 --- Wanted stars changed in a system: security turns on the player (or
