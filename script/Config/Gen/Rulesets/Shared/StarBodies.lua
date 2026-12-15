@@ -19,7 +19,10 @@
 --   they lean from its spin axis;
 -- - `flares` (0..1): how often and how bright it flares (a magnetar's bursts);
 -- - `wind` (0..1): the glowing nebula its wind has blown round it (a Wolf-Rayet star's);
--- - `disc` (0..1): the dusty disc round it (a protostar's); a black hole's (style 2) is its accretion disc.
+-- - `disc` (0..1): the dusty disc round it (a protostar's); a black hole's (style 2) is its accretion disc;
+-- - `prominences` (0..1): the loops of glowing gas and spicules over its limb;
+-- - `spikes` (0..1): its lens flare's diffraction spikes (sharpest on a hot, point-like star);
+-- - `streak` (0..1): its lens flare's anamorphic streak (long on a hot, bright star, none on a dim one).
 -- Style 2 is a black hole: its horizon black, its disc's light and the sky bent round it.
 -- Design: doc/script/stars.md
 
@@ -45,41 +48,53 @@ end
 return {
     [T.M] = star({ 2400, 3900 }, { 0.12, 0.6 }, { 0.08, 0.6 }, {
         granules = range(0.1, 0.3), spots = range(0.3, 0.8), activity = range(0.5, 1.0), limb = range(0.7, 0.85),
+        prominences = range(0.5, 1.0), spikes = fixed(0.3), streak = range(0.3, 0.45),
     }),
     [T.K] = star({ 3900, 5300 }, { 0.7, 0.96 }, { 0.6, 0.9 }, {
         granules = range(0.15, 0.3), spots = range(0.2, 0.6), activity = range(0.3, 0.7), limb = range(0.65, 0.8),
+        prominences = range(0.3, 0.7), spikes = fixed(0.4), streak = range(0.4, 0.55),
     }),
     [T.G] = star({ 5300, 6000 }, { 0.96, 1.15 }, { 0.9, 1.1 }, {
         granules = range(0.2, 0.35), spots = range(0.1, 0.5), activity = range(0.2, 0.6), limb = range(0.55, 0.7),
+        prominences = range(0.2, 0.6), spikes = fixed(0.5), streak = range(0.5, 0.65),
     }),
     [T.F] = star({ 6000, 7500 }, { 1.15, 1.4 }, { 1.1, 1.4 }, {
         granules = range(0.25, 0.4), spots = range(0, 0.3), activity = range(0.2, 0.5), limb = range(0.5, 0.6),
+        prominences = range(0.2, 0.5), spikes = fixed(0.6), streak = range(0.6, 0.75),
     }),
     [T.A] = star({ 7500, 10000 }, { 1.4, 2.5 }, { 1.4, 2.1 }, {
         granules = range(0.3, 0.45), spots = fixed(0), activity = range(0.05, 0.2), limb = range(0.4, 0.5),
+        prominences = range(0.05, 0.2), spikes = fixed(0.7), streak = range(0.7, 0.85),
     }),
     [T.B] = star({ 10000, 30000 }, { 1.8, 6.6 }, { 2.1, 16 }, {
         granules = range(0.35, 0.5), spots = fixed(0), activity = range(0.1, 0.3), limb = range(0.3, 0.4),
+        prominences = range(0.1, 0.3), spikes = fixed(0.85), streak = range(0.8, 0.95),
     }),
     [T.O] = star({ 30000, 45000 }, { 6.6, 12 }, { 16, 60 }, {
         granules = range(0.4, 0.55), spots = fixed(0), activity = range(0.2, 0.4), limb = range(0.25, 0.35),
+        prominences = range(0.2, 0.4), spikes = fixed(1.0), streak = range(0.9, 1.0),
     }),
     [T.RedGiant] = star({ 3300, 5000 }, { 10, 30 }, { 0.8, 3 }, {
         granules = range(0.8, 1.0), spots = range(0, 0.2), activity = range(0.1, 0.3), limb = range(0.75, 0.9),
+        prominences = range(0.1, 0.3), spikes = fixed(0.4), streak = range(0.5, 0.7),
     }),
     [T.BlueGiant] = star({ 12000, 30000 }, { 6, 20 }, { 10, 30 }, {
         granules = range(0.5, 0.7), spots = fixed(0), activity = range(0.2, 0.4), limb = range(0.3, 0.4),
+        prominences = range(0.2, 0.4), spikes = fixed(0.9), streak = range(0.9, 1.0),
     }),
     -- Smaller than real red supergiants (hundreds of solar radii), so its planets' orbits lie outside it.
     [T.Supergiant] = star({ 3400, 4200 }, { 25, 38 }, { 10, 25 }, {
         granules = range(0.9, 1.0), spots = range(0, 0.15), activity = range(0.2, 0.4), limb = range(0.8, 0.9),
+        prominences = range(0.2, 0.4), spikes = fixed(0.5), streak = range(0.6, 0.8),
     }),
     [T.WhiteDwarf] = star({ 8000, 40000 }, { 0.008, 0.02 }, { 0.5, 1.2 }, {
         granules = fixed(0), spots = fixed(0), activity = fixed(0), limb = range(0.2, 0.3),
+        prominences = fixed(0), spikes = fixed(0.8), streak = range(0.4, 0.6),
     }),
     [T.BrownDwarf] = star({ 700, 2200 }, { 0.08, 0.12 }, { 0.015, 0.075 }, {
         style = fixed(1), bands = range(6, 12),
         granules = fixed(0), spots = fixed(0), activity = range(0, 0.2), limb = range(0.4, 0.6),
+        prominences = fixed(0), spikes = fixed(0), streak = fixed(0.05),
     }),
 
     -- Rare and special.
@@ -87,11 +102,13 @@ return {
     [T.Protostar] = star({ 3500, 5000 }, { 2, 4 }, { 0.5, 2 }, {
         granules = range(0.3, 0.5), spots = range(0.4, 0.7), activity = range(0.8, 1.0), limb = range(0.6, 0.75),
         disc = range(0.6, 1.0), halo = fixed(14), flares = range(0.2, 0.5),
+        prominences = range(0.6, 1.0), spikes = fixed(0.4), streak = range(0.4, 0.6),
     }),
     -- Hotter than its colour can show; its wind's nebula many times its size.
     [T.WolfRayet] = star({ 40000, 120000 }, { 1, 4 }, { 10, 25 }, {
         granules = range(0.4, 0.6), spots = fixed(0), activity = range(0.8, 1.0), limb = range(0.2, 0.3),
         wind = range(0.6, 1.0), halo = fixed(40),
+        prominences = range(0.2, 0.4), spikes = fixed(1.0), streak = range(0.9, 1.0),
     }),
     [T.Pulsar] = {
         temperature = range(300000, 1000000), radius = range(0.004, 0.006), mass = range(1.2, 2.1),
@@ -100,6 +117,7 @@ return {
             style = fixed(0), bands = fixed(0), granules = fixed(0), spots = fixed(0), limb = fixed(0.1),
             activity = range(0.3, 0.6), beams = range(0.7, 1.0), spin = range(0.3, 2.5),
             tilt = range(0.2, 0.6), halo = fixed(300),
+            prominences = fixed(0), spikes = fixed(1.0), streak = fixed(0.6),
         },
     },
     [T.Magnetar] = {
@@ -109,6 +127,7 @@ return {
             style = fixed(0), bands = fixed(0), granules = fixed(0), spots = fixed(0), limb = fixed(0.1),
             activity = range(0.8, 1.0), beams = range(0.3, 0.6), spin = range(0.05, 0.2),
             tilt = range(0.3, 0.7), flares = range(0.6, 1.0), halo = fixed(300),
+            prominences = fixed(0), spikes = fixed(1.0), streak = fixed(0.8),
         },
     },
     -- Its radius its horizon's; its temperature its disc's inner edge's (its light's colour).
@@ -119,6 +138,7 @@ return {
             style = fixed(2), bands = fixed(0), granules = fixed(0), spots = fixed(0), limb = fixed(0),
             activity = fixed(0), disc = range(0.5, 1.0), tilt = range(0.05, 0.35), spin = range(0.02, 0.08),
             halo = fixed(24),
+            prominences = fixed(0), spikes = fixed(0.3), streak = fixed(0.4),
         },
     },
 }

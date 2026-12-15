@@ -2482,6 +2482,17 @@ function RenderCoreSystem:autoExposureTarget(settings, bytes, w, h, dt)
     return Math.Clamp(targetExposure, minTarget, maxTarget)
 end
 
+-- How fast the exposure follows a star's adaptation (`adaptToStar`): the share of the way a second.
+local STAR_ADAPT_RATE = 4
+
+---Adapts the exposure to a bright star filling the view (`LensFlareSystem:drawStar`), as an eye does:
+---`exposure` multiplies the tonemap's, the lowest asked for since the last tonemap; it eases there
+---and back to 1 once no star asks.
+---@param exposure number
+function RenderCoreSystem:adaptToStar(exposure)
+    self.starExposureWanted = math.min(self.starExposureWanted or 1, exposure)
+end
+
 ---@param dt number
 function RenderCoreSystem:tonemap(dt)
     if not self.postSettings.tonemap.enable then return end
@@ -2489,6 +2500,10 @@ function RenderCoreSystem:tonemap(dt)
     local settings = self.postSettings.tonemap
     local exposure = settings.exposure
     if self.photoFx.active then exposure = exposure * self.photoFx.exposure end
+    local wanted, current = self.starExposureWanted or 1, self.starExposure or 1
+    self.starExposureWanted = nil
+    self.starExposure = current + (wanted - current) * math.min(dt * STAR_ADAPT_RATE, 1)
+    exposure = exposure * self.starExposure
 
     -- Space-game optimized auto-exposure: extremely stable, ignores bright stars/sun, very slow adaptation
     if settings.autoExpose.enable then

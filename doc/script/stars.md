@@ -81,11 +81,18 @@ A look's values (`StarLook.KEYS`), each a rule in the type's `look`:
   far they lean off it;
 - `wind`: a Wolf-Rayet star's nebula, a clumped shell of glowing hydrogen and oxygen;
 - `disc`: a protostar's dusty disc, ringed where planets form, or a black hole's accretion disc;
+- `prominences`: its chromosphere's pink rim over its limb, the spicules fringing it and the loops of
+  glowing gas standing on its surface;
+- `spikes`: its lens flare's diffraction spikes (sharpest on a hot, point-like star, none on a brown
+  dwarf);
+- `streak`: its lens flare's anamorphic streak (long on a hot, bright star, barely any on a dim one);
 - `style` 2: a black hole.
 
+A key added to `StarLook.KEYS` goes at its end, so a seed draws the same values for the keys before it.
+
 `SolarSystemVisualizer` writes the look into the star's `Star` material (`PlanetMaterials.star`)
-and, when it has activity, beams, a wind or a disc, a `StarCorona` shell `halo` of its radii round
-it, added to what is behind it. A black hole has no disc of its own: its `BlackHole` shell
+and, when it has activity, prominences, beams, a wind or a disc, a `StarCorona` shell `halo` of its
+radii round it, added to what is behind it. A black hole has no disc of its own: its `BlackHole` shell
 (`material/blackhole.glsl`) bends each ray round it (a Schwarzschild orbit, stepped), shows the
 sky it bends, black where a ray falls in, and its disc as the rays cross it, hotter inward and
 brighter on its side coming toward the eye. Both shells face inward, so one layer draws from
@@ -93,6 +100,72 @@ outside or from within. `material/star.glsl` draws granules that rise and sink, 
 bands either side of the equator, faculae and limb darkening, its equator turning faster than
 its poles. Its brightness follows its temperature on a log scale, so a red dwarf glows dimmer and
 a blue star brighter without either leaving the picture's range.
+
+## Up close
+
+The disc is drawn at its HDR brightness: its middle past the tone curve's white, so it burns white
+and blooms, its darkened limb back in its colour, with the lens flare's veiling glare spreading over the
+frame as it grows. As it fills the view (its angular radius from about 6° to 30°) the exposure adapts to
+it, as an eye does (`RenderCoreSystem:adaptToStar`, asked for by `LensFlareSystem:drawStar`, by its
+disc's luminance): everything in the frame darkens and its disc's colour, granules and spots show
+under the glare; the exposure eases back once the star no longer fills the view. The space haze's glow
+lies over the disc as over everything, but the haze does not hide the disc: the star is the light it
+glows with. Its granules come in
+generations: the star's own cells, then, as the camera closes in, a finer generation in and between
+them (on a giant, ordinary granules inside its huge cells), then their texture and the bright points in
+their lanes. Each fades in once its cells span a few pixels (`include/planet_detail`'s `detailFade`),
+from integer hashes, so nothing tiles, repeats or shimmers; spots' edges break into fibrils the same way.
+
+Its shell (`material/starcorona.glsl`) holds what stands over the limb, all fixed to the star, so it
+stays put as the eye moves round it:
+- the corona's helmet streamers, broad and tapering, their gas flowing out;
+- the chromosphere, a thin pink rim (hydrogen's red line) fringed with spicules, jets each along its own
+  radius;
+- prominences, loops of glowing gas arching from the active belts, knotted along their length,
+  brightest at their feet, rising and settling slowly. The eye's ray is tested against each loop's
+  segments, analytically.
+
+What is finer than a pixel is widened and dimmed in step, so it fades out rather than flickers.
+
+## Lens flare
+
+`LensFlareSystem:drawStar` gives each star of the system its own flare, from its look and its light at
+the camera:
+- its colour is its black body's; the anamorphic streak's is mixed toward the lens coating's blue, more
+  for a longer streak;
+- its strength grows with its flux at the camera (L / d² in solar constants: about 0.45 at the Sun's
+  light at 1 AU, 0.3 more for each tenfold flux) and with its disc's apparent size;
+- the streak's length and width follow the look's `streak` and the strength, the six diffraction spikes
+  the look's `spikes`, the ghosts and the iris halo the strength;
+- a star's bursts (a magnetar's, a young star's) brighten it in step with its surface's;
+- as its disc grows, veiling glare spreads over the frame; once the exposure adapts to a disc filling the
+  view, the glare and the flare ease.
+
+A brown dwarf, dim and with no spikes, barely flares; a white dwarf or a neutron star is a sharp point
+of spikes once near. A planet or a moon in front of the star hides the share of its disc it covers (two
+flat circles' overlap), so its flare fades as the limb crosses it; a star smaller than a few pixels is
+taken as that large, so the fade still takes a few pixels.
+
+## Heat
+
+Close to a star its light burns (`StarHeatSystem`, `Config.game.starHeat`). The flux, L / d² in solar
+constants (the Sun's light at 1 AU), is measured against two thresholds, each the larger of a flux of
+its own and a share per luminosity. A bright star's thresholds rise with it, so its planets' orbits
+(from 0.2 AU, where the flux is 25 L) stay cool:
+- from the warning's threshold on, the HUD warns: `HudFeeds.heat` holds the player's ship's heat, and
+  the `heat` event happens while it lasts. The `heat-warning` element shows how near the flux is to the
+  damage's threshold, then what burns;
+- past the damage's threshold, every ship with a body takes damage a second in proportion to how far
+  past the threshold the flux is, up to a cap: its shield first, its recharge held while it burns, then
+  its hull.
+
+Ships are checked a few times a second, each check dealing the damage of the time since the last. Each
+star carries a cost zone of the warning's radius, so navigation plans round its heat.
+
+For a Sun-like star the warning starts at about 0.09 AU (20 of its radii) and the damage at about 0.07
+AU (15 radii). Past four suns' luminosity both lie at 0.18 and 0.14 AU at every luminosity. A large cool
+giant may reach past those radii, so its heat only warns, or does nothing, until a ship nears its
+surface.
 
 ## Colour
 
@@ -111,6 +184,13 @@ carries its class and a subclass by its temperature ("G2 yellow dwarf", "M6 red 
 others by their type ("Red giant"). The system map, its info panel and the jump card use it.
 
 ## Checks
+
+`Constructs/StarHeatTest` holds the player's ship beyond the warning's radius (no warning, no damage),
+between the radii (the warning, no damage) and near the star (damage at the configured rate, the
+shield first). It then flies the ship at the star and checks that the warning comes first, and that
+the star carries its cost zone. The planet gallery's `approach` view shows a star at the game's scale
+with its flare from four distances. Its `occlusion` view shows a planet's limb crossing a star. Both
+are in its star tour (`LTHEORY_PLANET_TOUR_VIEWS=stars`).
 
 `RulesetValidator` checks every star type a ruleset draws has a body with its temperature, radius
 and mass rules and a look, and `validateAll` that every type is drawn by some ruleset.

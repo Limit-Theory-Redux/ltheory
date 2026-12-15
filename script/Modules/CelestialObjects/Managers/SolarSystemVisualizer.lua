@@ -179,7 +179,8 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     local hole = look.style == 2
     local material = not hole and Materials.Star:instance() or nil
     local shell = (hole and Materials.BlackHole
-        or (look.activity > 0 or look.beams > 0 or look.wind > 0 or look.disc > 0) and Materials.StarCorona
+        or (look.activity > 0 or look.beams > 0 or look.wind > 0 or look.disc > 0 or (look.prominences or 0) > 0)
+            and Materials.StarCorona
         or nil)
     shell = shell and shell:instance() or nil
     PlanetMaterials.star(material, shell, look)
