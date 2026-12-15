@@ -40,26 +40,18 @@ return {
 ---@field ranges? ConditionRange[]
 ---@field types? table<integer, { min?: number, max?: number, chance?: number, weights?: table<integer, number> }>
 
+---One of a condition's `ranges`: the first that holds the condition's value gives what the rule's
+---type takes from it, whatever the condition (RuleEvaluator).
 ---@class ConditionRange
----@field min number
----@field max number
----@field minSize? number
----@field maxSize? number
----@field minTemp? number
----@field maxTemp? number
----@field minGravity? number
----@field maxGravity? number
----@field minWidth? number
----@field maxWidth? number
----@field minDensity? number
----@field maxDensity? number
----@field minDistance? number
----@field maxDistance? number
----@field minLuminosity? number
----@field maxLuminosity? number
----@field weights? table<integer, number>
----@field itemWeights? table<integer, table<string, number>>
----@field value? any
+---@field min? number the lowest value it holds; left out, no bound (SystemAge, StarCount, StarIndex,
+---SystemMetallicity and PlanetCount need both bounds)
+---@field max? number the highest value it holds; left out, no bound
+---@field from? number Range and Count: the lowest value drawn; left out, the rule's `min`
+---@field to? number Range and Count: the highest value drawn; left out, the rule's `max`
+---@field value? any Fixed: the value
+---@field weights? table<any, number> Weighted: the weight of each of the rule's values, by value (a
+---table value by its `type`), in place of the rule's own; SystemMetallicity: multipliers on them
+---@field chance? number Chance: the chance of true
 
 ---@class Ruleset
 ---@field name string
