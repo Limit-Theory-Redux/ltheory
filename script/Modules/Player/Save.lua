@@ -48,13 +48,14 @@ SaveGame.section {
         local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
         if not PlayerFaction:get() then return nil end
         return { faction = ctx:refOf(PlayerFaction.faction), lastBalance = PlayerFaction.lastBalance,
-            nextLevyAt = PlayerFaction.nextLevyAt }
+            nextLevyAt = PlayerFaction.nextLevyAt, levyPaid = PlayerFaction.levyPaid }
     end,
     load = function(data, ctx)
         local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
         PlayerFaction:clear()
         PlayerFaction.faction = ctx:idOf(data.faction)
         PlayerFaction.lastBalance, PlayerFaction.nextLevyAt = data.lastBalance, data.nextLevyAt
+        PlayerFaction.levyPaid = data.levyPaid or 0
     end,
 }
 

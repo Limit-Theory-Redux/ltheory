@@ -7,7 +7,9 @@
 -- - it pays the liege its levy of what the player earned;
 -- - a liege takes its side: a hit on the player turns the liege against the attacker too;
 -- - it can declare its independence: a cold split for a faction far weaker than its liege;
--- - it goes into the save, and goes with the player through a jump.
+-- - it goes into the save, and goes with the player through a jump;
+-- - the docked Factions screen draws, before the charter and once sworn (with LTHEORY_DOCKED_SHOTS=<dir>
+--   it saves a screenshot of each).
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Player/PlayerFactionTest
@@ -27,6 +29,9 @@ local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local SaveGame = require('Core.Save.SaveGame')
 local DevTools = require('Shared.Tools.DevTools')
 local Genesis = require('Modules.History.Managers.Genesis')
+local PhysicsComponents = require('Modules.Physics.Components')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class PlayerFactionTest: LimitTheoryRedux
@@ -34,6 +39,8 @@ local PlayerFactionTest = Subclass("PlayerFactionTest", Game)
 
 local SETTLE_FRAMES = 240
 local WAIT_FRAMES = 3600
+local SCREEN_FRAMES = 40
+local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 
 local scenario = {}
 for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
@@ -52,6 +59,17 @@ function PlayerFactionTest:check(ok, what, ...)
         Log.Warn("PlayerFactionTest: FAILED: " .. what, ...)
     end
     return ok
+end
+
+function PlayerFactionTest:onInit()
+    Game.onInit(self)
+    if SHOTS then self.captureMode = true end
+end
+
+function PlayerFactionTest:captureTick()
+    if not self.shotPending then return end
+    self:captureSave(string.format("%s/factions-%s.png", SHOTS, self.shotPending))
+    self.shotPending = nil
 end
 
 function PlayerFactionTest:finish()
@@ -98,7 +116,44 @@ function PlayerFactionTest:onInput(data)
         end
     elseif self.phase == "arrive" then
         if self.frames < SETTLE_FRAMES then return end
-        self:charterChecks()
+        local governor = TerritoryManager:systemGovernor()
+        if not self:check(governor ~= nil, "the system has a governor") then return self:finish() end
+        self.own, self.other = stations(governor)
+        if not self:check(self.own ~= nil and self.other ~= nil,
+                "it has the governor's market and another faction's station") then
+            return self:finish()
+        end
+        -- The station counted in the system governor's space (not a planet's), for the charter to swear there.
+        TerritoryManager.stations[self.own.station.id] = nil
+        -- Docked at the governor's station, for its Factions screen.
+        local body = self.own.station:get(PhysicsComponents.RigidBody):getRigidBody()
+        local p, r = body:getPos(), body:getBoundingRadius()
+        local shipBody = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+        shipBody:setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+        self.phase, self.frames = "dock", 0
+    elseif self.phase == "dock" then
+        if PlayerDockingSystem.inReach == self.own.station and not PlayerDockingSystem:isDocked() then
+            PlayerDockingSystem:dock()
+        end
+        if not PlayerDockingSystem:isDocked() then
+            if self.frames > WAIT_FRAMES then
+                self:check(false, "the player docks at the governor's station")
+                return self:finish()
+            end
+            return
+        end
+        self:check(DockedScreen.show("Factions"), "the Factions screen opens")
+        self.phase, self.frames = "independent", 0
+    elseif self.phase == "independent" then
+        if self.frames == SCREEN_FRAMES - 5 and SHOTS then self.shotPending = "independent" end
+        if self.frames < SCREEN_FRAMES then return end
+        if not self:charterChecks() then return self:finish() end
+        self.phase, self.frames = "sworn", 0
+    elseif self.phase == "sworn" then
+        if self.frames == SCREEN_FRAMES - 5 and SHOTS then self.shotPending = "sworn" end
+        if self.frames < SCREEN_FRAMES then return end
+        self:swornChecks()
+        PlayerDockingSystem:undock()
         self.away = m.systems[self.galaxySystem].links[1]
         DevTools:jumpTo(self.away)
         self.phase, self.frames = "away", 0
@@ -112,13 +167,10 @@ function PlayerFactionTest:onInput(data)
     end
 end
 
+---The charter, and the faction it makes; whether it was chartered.
 function PlayerFactionTest:charterChecks()
     local governor = TerritoryManager:systemGovernor()
-    if not self:check(governor ~= nil, "the system has a governor") then return end
-    local own, other = stations(governor)
-    if not self:check(own ~= nil and other ~= nil, "it has the governor's market and another faction's station") then
-        return
-    end
+    local own = self.own
     local player = PlayerManager:getPlayer()
     local account = AccountManager:accountOf(player)
     -- Without the fee.
@@ -129,10 +181,9 @@ function PlayerFactionTest:charterChecks()
     AccountManager:deposit(account, 200000, "test")
 
     -- Chartered at the governor's station.
-    TerritoryManager.stations[own.station.id] = nil
     local stationBefore = AccountManager:balanceOf(own.station)
     local faction, why = PlayerFaction:charter(own.station, "Testers' Company")
-    if not self:check(faction ~= nil, "the player charters a faction (%s)", tostring(why)) then return end
+    if not self:check(faction ~= nil, "the player charters a faction (%s)", tostring(why)) then return false end
     self.factionId = faction.id
     self:check(AccountManager:balanceOf(own.station) - stationBefore == PlayerFaction.charterFee,
         "the fee goes to the station")
@@ -150,6 +201,17 @@ function PlayerFactionTest:charterChecks()
     local base = own.market:getTax() or MarketplaceSystem.defaultTaxPercent
     self:check(MarketplaceSystem:taxPercentFor(own.market, player) == base,
         "its traders pay the governor's markets the domestic tax")
+    return true
+end
+
+---What the sworn faction does: its levy, its liege's protection, its independence; the save.
+function PlayerFactionTest:swornChecks()
+    local governor = TerritoryManager:systemGovernor()
+    local own = self.own
+    local player = PlayerManager:getPlayer()
+    local account = AccountManager:accountOf(player)
+    local faction = PlayerFaction:get()
+    local base = own.market:getTax() or MarketplaceSystem.defaultTaxPercent
 
     -- The levy of what the player earned.
     local now = MarketplaceSystem:now()
