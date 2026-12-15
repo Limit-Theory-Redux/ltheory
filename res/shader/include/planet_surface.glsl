@@ -133,11 +133,12 @@ float cloudDensity(vec3 p, float t) {
 }
 
 // A pixel's footprint over the terrain's mesh (radians over the planet) where it faces `nWorld`: its size at its
-// distance, stretched by how slanting the view is. Smooth across the mesh's triangles, where a derivative of
+// distance, the mean (geometric) of its width and its length stretched by a slanting view, so detail fades on
+// the ground as the mesh's own does with distance. Smooth across the mesh's triangles, where a derivative of
 // the place jumps along their edges (and the detail it fades would show them).
 float groundFootprint(vec3 nWorld) {
   float pixelAngle = 2.0 / (mProj[1][1] * ubo_viewport.w);
-  return length(pos - eye) * pixelAngle / max(abs(dot(normalize(pos - eye), nWorld)), 0.1) / rPlanet;
+  return length(pos - eye) * pixelAngle / sqrt(max(abs(dot(normalize(pos - eye), nWorld)), 0.01)) / rPlanet;
 }
 
 // Sea water's attenuation of light (per metre, by colour): reds go first, blues last (clear coastal water).
