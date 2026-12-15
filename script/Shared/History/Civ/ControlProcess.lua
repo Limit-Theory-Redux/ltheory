@@ -1,12 +1,13 @@
 -- Design: doc/script/history.md
 
 ---Who controls each system in the civilization model (`CivModel`), from its holdings: the faction that
----holds the most stations, once it holds `margin` more than the one that controls it now (or that one
----holds none). Each system is tallied here (`CivModel:tally`): its totals, its rival and whether it is
----contested. A system taken from an enemy is a conquest in the chronicle; one that passes to another
----faction in peace (its owner wrecked by a third, or gone) comes under that faction's dominance. An
----owner that loses its capital moves it to its largest system, or, taken by an enemy, falls apart
----`collapseOnCapital` of the time.
+---stands highest there, its stations and colonies (`CivModel:standing`), once it stands `margin` above
+---the one that controls it now (or that one holds no station). A faction that takes a system from an
+---enemy takes its colonies there. Each system is tallied here (`CivModel:tally`): its totals, its rival
+---and whether it is contested. A system taken from an enemy is a conquest in the chronicle; one that
+---passes to another faction in peace (its owner wrecked by a third, or gone) comes under that faction's
+---dominance. An owner that loses its capital moves it to its largest system, or, taken by an enemy,
+---falls apart `collapseOnCapital` of the time.
 ---@class CivControlProcess
 local CivControlProcess = Class("CivControlProcess", function(self)
     self.name = "control"
@@ -20,13 +21,18 @@ function CivControlProcess:step(model, years)
     for _, s in ipairs(model.systems) do
         model:tally(s)
         local current = s.owner
-        local leader = s.holdings[1]
-        if leader and leader.stations <= 0 then leader = nil end
+        local leader, top = nil, 0
+        for _, h in ipairs(s.holdings) do
+            if h.stations > 0 then
+                local w = model:standing(s, h)
+                if w > top then leader, top = h, w end
+            end
+        end
         local own = current and model:holding(s, current)
         local next = current
         if not own or own.stations <= 0 then
             next = leader and leader.faction or nil
-        elseif leader and leader.faction ~= current and leader.stations > own.stations * self.margin then
+        elseif leader and leader.faction ~= current and top > model:standing(s, own) * self.margin then
             next = leader.faction
         end
         if next ~= current then self:change(model, s, current, next) end
@@ -48,6 +54,7 @@ function CivControlProcess:change(model, s, from, to)
     local winner = model.factions[to]
     local event
     if model:atWar(from, to) then
+        model:takeColonies(s, from, to)
         local r = model:relation(from, to)
         local admiral = model:figureFor(winner, "admiral")
         event = model:record(model.Kind.Conquest, { actors = { to, from }, figures = { admiral.id }, place = s.id,

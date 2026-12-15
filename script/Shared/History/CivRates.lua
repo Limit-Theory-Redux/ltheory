@@ -40,6 +40,16 @@ local CivRates = {
     -- share a year toward it.
     popPerStation = 0.5,
     popGrowth = 0.03,
+    -- Colonies (doc/script/history.md#colonies): the most worlds a system has that people live on; the
+    -- people a colony supports on a world of full habitability, millions; the people that make it a
+    -- settlement, and a city; what a colony weighs in who controls its system, in stations; and a
+    -- year's chance that a faction with means founds a colony on a free world of its systems.
+    maxWorlds = 4,
+    colonyPop = 2,
+    settlementPop = 0.2,
+    cityPop = 1,
+    colonyWeight = 1,
+    colonyChance = 0.02,
     -- A treasury keeps this many years of its systems' tax before it invests the rest.
     reserveYears = 0.5,
     -- A treasury holds at most this many years of its tax; the rest flows back into its systems.
