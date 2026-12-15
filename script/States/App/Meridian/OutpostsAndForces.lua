@@ -389,7 +389,7 @@ function Meridian:syncArmyShips()
 
     local activeIds = {}
     local fleets = PlayerArmy:fleetsInSystem(sysId)
-    local tagPrefix = PlayerFaction.founded and ("[" .. PlayerFaction.tag .. "] ") or ""
+    local namePrefix = PlayerFaction.founded and (PlayerFaction.name .. " ") or ""
     local anchorPos = self:shipPosition() or { x = 0, y = 0, z = 0 }
     local count = 0
     local MAX_LIVE = 8
@@ -421,7 +421,7 @@ function Meridian:syncArmyShips()
                         archetype = ship.archetype,
                     })
                     if record then
-                        record.label = tagPrefix .. ship.name
+                        record.label = namePrefix .. ship.name
                         if record.labelEntry then record.labelEntry.label = record.label end
                         local health = record.entity and record.entity:get(CoreComponentsAll.Health)
                         if health then

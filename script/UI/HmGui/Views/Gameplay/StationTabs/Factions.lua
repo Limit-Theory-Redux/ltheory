@@ -32,7 +32,6 @@ local game, stationKey, notify = S.game, S.stationKey, S.notify
 local uiState = {
     mode = "galaxy", ---@type "galaxy"|"empire"|"army"
     draftName = "Vanguard Syndicate",
-    draftTag = "VGD",
     draftColor = 1,
     draftPath = "lawful", ---@type "lawful"|"pirate"
 }
@@ -144,7 +143,7 @@ local function modeSwitcher()
         }) then
         uiState.mode = "galaxy"
     end
-    local empireLbl = PlayerFaction.founded and ("EMPIRE (" .. PlayerFaction.tag .. ")") or "YOUR FACTION"
+    local empireLbl = "YOUR FACTION"
     if button(empireLbl, {
             height = 28, size = 12, pad = 10,
             kind = uiState.mode == "empire" and "primary" or nil,
@@ -331,17 +330,10 @@ local function renderEmpire(W, H)
 
         rule()
 
-        -- Name & Tag inputs
-        Gui:beginHorizontalContainer()
-        Gui:setSpacing(px(20))
-        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
-        editField("factionName", "Faction name", uiState.draftName, 300, function(typed)
+        -- The name: what the galaxy calls the faction, its ships and its holdings
+        editField("factionName", "Faction name", uiState.draftName, 420, function(typed)
             uiState.draftName = typed
         end)
-        editField("factionTag", "Tag (2-4 characters)", uiState.draftTag, 140, function(typed)
-            uiState.draftTag = typed:upper():sub(1, 4)
-        end)
-        Gui:endContainer()
 
         -- Territory color picker
         Gui:beginVerticalContainer()
@@ -381,11 +373,11 @@ local function renderEmpire(W, H)
                 kind = canFound and "primary" or nil,
                 enabled = canFound,
             }) then
-            local ok, err = PlayerFaction:found(uiState.draftName, uiState.draftTag, uiState.draftColor, sysId,
+            local ok, err = PlayerFaction:found(uiState.draftName, uiState.draftColor, sysId,
                 uiState.draftPath)
-            notify(ok and string.format(pirate and "%s [%s] flies the Black Flag. The realms will hunt you."
-                or "%s [%s] founded! Territory claimed on Galaxy Map.",
-                PlayerFaction.name, PlayerFaction.tag) or ("Cannot found: " .. (err or "no")), ok)
+            notify(ok and string.format(pirate and "%s flies the Black Flag. The realms will hunt you."
+                or "%s founded! Territory claimed on the galaxy map.",
+                PlayerFaction.name) or ("Cannot found: " .. (err or "no")), ok)
         end
 
         Gui:endContainer()
@@ -410,7 +402,7 @@ local function renderEmpire(W, H)
 
     -- LEFT PANEL: FACTION HEADER + CURRENT SYSTEM OPERATIONS
     StationFrame.panel(mainW, H)
-    StationFrame.titleBar(string.format("[%s] %s", PlayerFaction.tag, PlayerFaction.name),
+    StationFrame.titleBar(PlayerFaction.name,
         string.format("%d system%s held", #owned, #owned == 1 and "" or "s"), modeSwitcher)
 
     Gui:beginVerticalContainer()

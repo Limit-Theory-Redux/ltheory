@@ -59,7 +59,6 @@ function PlayerFaction:reset()
     self.founded = false
     self.path = "lawful"
     self.name = "Vanguard Syndicate"
-    self.tag = "VGD"
     self.colorIndex = 1
     self.capitalSystemId = nil
     self.taxTimer = 0
@@ -192,12 +191,11 @@ end
 --- CHARTER_COST), or a pirate clan under the Black Flag (infamy, a den,
 --- BLACK_FLAG_COST). A clan's founding turns every realm against the player.
 ---@param name string
----@param tag string
 ---@param colorIndex integer
 ---@param preferredSystemId integer|nil
 ---@param path string|nil "lawful" (default) or "pirate"
 ---@return boolean ok, string|nil reason
-function PlayerFaction:found(name, tag, colorIndex, preferredSystemId, path)
+function PlayerFaction:found(name, colorIndex, preferredSystemId, path)
     if self.founded then return false, "faction already founded" end
     path = path == "pirate" and "pirate" or "lawful"
     for _, r in ipairs(self:requirements(path)) do
@@ -206,11 +204,6 @@ function PlayerFaction:found(name, tag, colorIndex, preferredSystemId, path)
     local cleanName = (name or ""):match("^%s*(.-)%s*$")
     if #cleanName < 3 then
         return false, "faction name must be at least 3 characters"
-    end
-    local cleanTag = (tag or ""):gsub("[^%w]", ""):upper():sub(1, 4)
-    if #cleanTag < 2 then
-        cleanTag = cleanName:gsub("[^%w]", ""):upper():sub(1, 3)
-        if #cleanTag < 2 then cleanTag = "FCT" end
     end
     local seats = path == "pirate" and self:dens() or PlayerStations:all()
     local cost = path == "pirate" and self.BLACK_FLAG_COST or self:charterCost()
@@ -232,12 +225,11 @@ function PlayerFaction:found(name, tag, colorIndex, preferredSystemId, path)
     self.founded = true
     self.path = path
     self.name = cleanName
-    self.tag = cleanTag
     self.colorIndex = math.max(1, math.min(#self.COLORS, colorIndex or 1))
     self.capitalSystemId = capSys
 
     local Factions = require("Modules.NPC.Factions")
-    Polities:registerPlayerPolity(self.name, self.tag, self:color(), capSys,
+    Polities:registerPlayerPolity(self.name, self.name, self:color(), capSys,
         path == "pirate" and Factions.Pirate or Factions.Security)
     Polities:claimForPlayer(capSys, 0.72)
     if path == "pirate" then
@@ -491,7 +483,6 @@ function PlayerFaction:snapshot()
         founded = self.founded,
         path = self.path,
         name = self.name,
-        tag = self.tag,
         colorIndex = self.colorIndex,
         capitalSystemId = self.capitalSystemId,
         taxTimer = self.taxTimer,
@@ -506,14 +497,13 @@ function PlayerFaction:restore(data)
     self.founded = data.founded == true
     self.path = data.path == "pirate" and "pirate" or "lawful"
     if type(data.name) == "string" and #data.name > 0 then self.name = data.name end
-    if type(data.tag) == "string" and #data.tag > 0 then self.tag = data.tag end
     self.colorIndex = tonumber(data.colorIndex) or 1
     self.capitalSystemId = data.capitalSystemId
     self.taxTimer = tonumber(data.taxTimer) or 0
     self.totalTaxEarned = tonumber(data.totalTaxEarned) or 0
     if self.founded then
         local Factions = require("Modules.NPC.Factions")
-        Polities:registerPlayerPolity(self.name, self.tag, self:color(), self.capitalSystemId,
+        Polities:registerPlayerPolity(self.name, self.name, self:color(), self.capitalSystemId,
             self.path == "pirate" and Factions.Pirate or Factions.Security)
     end
 end
