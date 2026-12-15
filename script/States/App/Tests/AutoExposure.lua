@@ -2,7 +2,8 @@
 --- Feeds the meter uniform scenes (the scene buffer and the linear depth cleared to one value) at a fixed time
 --- step and reads the adapted state back every frame. Checks:
 ---   - a surface at the key's luminance asks for 0 EV;
----   - a dark surface asks for more and the exposure stops at evMax, with the night look full;
+---   - a dark surface asks for more (darkAdaptation of what it needs) and the exposure stops at evMax, with the
+---     night look full;
 ---   - a bright surface stops at evMin;
 ---   - the backdrop alone (no depth: space) keeps 0 EV however dark it is;
 ---   - the exposure adapts faster toward a brighter scene than toward a darker one (the time to go most
@@ -28,7 +29,7 @@ local cfg -- Config.render.postFx.autoExposure, at init
 local function phases()
     return {
         { name = 'key', lum = 0, surface = true, frames = 30, reset = true },
-        { name = 'dark', lum = -8, surface = true, frames = 1200 },
+        { name = 'dark', lum = -12, surface = true, frames = 1200 },
         { name = 'bright', lum = 8, surface = true, frames = 300 },
         { name = 'neutral', lum = 0, surface = true, frames = 600 },
         { name = 'space', lum = -10, surface = false, frames = 30, reset = true },

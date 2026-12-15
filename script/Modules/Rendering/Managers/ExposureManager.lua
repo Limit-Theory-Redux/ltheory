@@ -175,6 +175,7 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.skyWeight = cfg.skyWeight
         p.lowCut, p.highCut = cfg.lowCut, cfg.highCut
         p.highlightShare, p.headroom = cfg.highlightShare, cfg.headroom
+        p.darkAdaptation = cfg.darkAdaptation
         p.coverageLo, p.coverageHi = cfg.coverageLo, cfg.coverageHi
         p.evMin, p.evMax = cfg.evMin, cfg.evMax
         p.compensation = self.compensation

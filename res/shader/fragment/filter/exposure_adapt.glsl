@@ -18,7 +18,9 @@
    the tonemap's own, the black of space is no dark scene. The highlights of
    everything in view cap it: the brightest `highlightShare` may sit `headroom`
    EV over the key, no more (a day side next to a night side, a twilight sky over
-   dark ground: the bright part is exposed for, the dark one stays dark). The
+   dark ground: the bright part is exposed for, the dark one stays dark). Of
+   the brightening a dark view asks for the eye manages `darkAdaptation`: a
+   night stays darker than a day. The
    level adapts faster toward a brighter scene (`tauBright`) than toward a darker
    one (`tauDark`), as an eye does. */
 
@@ -33,6 +35,7 @@ layout(std140) uniform Params {
     float highCut;
     float highlightShare;
     float headroom;
+    float darkAdaptation; // the share of the brightening a dark view asks for that the eye manages
     float coverageLo;     // the share of the view on surfaces where the meter starts to count..
     float coverageHi;     // ..and where it counts fully
     float evMin;
@@ -91,6 +94,7 @@ void main() {
     float meter = smoothstep(coverageLo, coverageHi, coverage) * (key - level);
     float cap = key + headroom - light;
     float target = everything > 0.0 ? min(meter, cap) : 0.0;
+    if (target > 0.0) target *= darkAdaptation;
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
 
     float adapted = texelFetch(previous, ivec2(0, 0), 0).x;

@@ -33,6 +33,7 @@ Config.render.postFx = {
         highCut        = 0.03,  -- the brightest share it leaves out
         highlightShare = 0.08,  -- the brightest share of the view (backdrop and all) that caps the exposure..
         headroom       = 1.5,   -- ..at this many EV over the key (the tonemap whites out near 3)
+        darkAdaptation = 0.6,   -- the share of the brightening a dark view asks for that the eye manages
         coverageLo     = 0.03,  -- the share of the view on surfaces where the meter starts to count (the
         coverageHi     = 0.25,  -- backdrop alone, space, keeps the tonemap's own exposure), and where it counts fully
         skyWeight      = 0.1,   -- the weight of the backdrop's luminance in the mean against a surface's

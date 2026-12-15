@@ -364,6 +364,7 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
 - The brightest `highlightShare` of everything in view, backdrop included, caps it at `headroom` EV over the key. A
   day side next to the night side, or a twilight sky over dark ground, is exposed for the bright part; the dark part
   stays dark, as in a photo from orbit.
+- Of a brightening the eye manages `darkAdaptation` (a night stays darker than a day).
 - The result is clamped to `evMin`..`evMax`, and the scene's compensation is added. It adapts with time constant
   `tauBright` toward a brighter view and the longer `tauDark` toward a darker one.
 - The night look (the Purkinje shift): as the adapted level goes from `nightLo` to `nightHi` EV, dim pixels take the
