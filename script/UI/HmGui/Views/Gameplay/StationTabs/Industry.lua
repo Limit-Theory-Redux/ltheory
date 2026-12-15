@@ -381,7 +381,10 @@ function StationTabs.industry(station, W, H)
         elseif useCopy then
             badgeText, badgeColor = string.format("%d runs", bpcRuns), C.AMBER
         elseif owned then
-            badgeText = string.format("%s (%d runs)", mastery.tier:upper(), mastery.runs)
+            badgeText = mastery.nextTier
+                and string.format("%s  ·  %d/%d runs to %s", mastery.tier:upper(), mastery.runs, mastery.nextRuns,
+                    mastery.nextTier)
+                or string.format("%s (%d runs)", mastery.tier:upper(), mastery.runs)
             badgeColor = mastery.tier == "Master" and C.CYAN or (mastery.tier == "Skilled" and C.GREEN or C.SUB)
         else
             badgeText, badgeColor = "SCHEMATIC LOCKED", C.AMBER

@@ -897,12 +897,19 @@ Config.game = {
         -- turn to industry at once), plus any named in `include`
         starterSchematics = { classes = { "Factory" }, maxOutputValue = 350, include = { "Waste Recycler" } },
         -- Mastery of an owned schematic, by completed runs: faster runs, a
-        -- smaller station cut, a chance of a unit over. Highest tier first
-        -- matched from the top; the names are what the Industry tab shows.
+        -- smaller station cut, a chance of a unit over. A tier's `runs` is for
+        -- a run of `refSeconds`; a recipe needs `runs * (refSeconds / duration)
+        -- ^ exponent` runs (rounded, at least `minRuns`, at most `maxRuns`), so
+        -- a quick refinery batch takes many runs and an hours-long hull a
+        -- couple. The names are what the Industry tab shows.
         mastery = {
-            { tier = "Master",  runs = 10, speed = 1.2, fee = 0.6, bonusChance = 0.1 },
-            { tier = "Skilled", runs = 3,  speed = 1.1, fee = 0.8, bonusChance = 0.0 },
-            { tier = "Novice",  runs = 0,  speed = 1.0, fee = 1.0, bonusChance = 0.0 },
+            refSeconds = 300,
+            exponent = 0.5,
+            tiers = {
+                { tier = "Master",  runs = 10, minRuns = 2, maxRuns = 60, speed = 1.2, fee = 0.6, bonusChance = 0.1 },
+                { tier = "Skilled", runs = 3,  minRuns = 1, maxRuns = 20, speed = 1.1, fee = 0.8, bonusChance = 0.0 },
+                { tier = "Novice",  runs = 0,  minRuns = 0, maxRuns = 0,  speed = 1.0, fee = 1.0, bonusChance = 0.0 },
+            },
         },
         -- Overclocked copies (BPCs): this much faster, and the station's cut times
         -- `fee` (0: none)

@@ -155,22 +155,48 @@ function PlayerBlueprints:recordCompletion(recipeId)
     end
 end
 
+--- Runs of `recipe` needed to reach each mastery tier, highest first
+--- (Config.game.progression.mastery: scaled by the recipe's run time, so
+--- short runs need more of them).
+---@param recipe ProductionDefinition|nil
+---@return { tier: string, need: integer, speed: number, fee: number, bonusChance: number }[]
+function PlayerBlueprints.masteryLadder(recipe)
+    local cfg = progression().mastery
+    local duration = recipe and recipe.duration or cfg.refSeconds
+    local scale = (cfg.refSeconds / math.max(1, duration)) ^ cfg.exponent
+    local ladder = {}
+    local above = math.huge
+    for _, level in ipairs(cfg.tiers) do
+        local need = 0
+        if level.runs > 0 then
+            need = math.floor(level.runs * scale + 0.5)
+            need = math.max(level.minRuns, math.min(level.maxRuns, need))
+            need = math.min(need, above - 1)
+        end
+        above = need
+        ladder[#ladder + 1] = { tier = level.tier, need = need, speed = level.speed, fee = level.fee,
+            bonusChance = level.bonusChance or 0 }
+    end
+    return ladder
+end
+
 --- Mastery tier & bonuses for an owned schematic, by its completed runs
---- (Config.game.progression.mastery: faster runs, a smaller station cut, a
---- chance of a unit over).
+--- against `masteryLadder`, plus the next tier and the runs it needs.
 ---@param recipeId integer
----@return table { tier = string, runs = integer, speedMult = number, feeMult = number, bonusChance = number }
+---@return { tier: string, runs: integer, speedMult: number, feeMult: number, bonusChance: number, nextTier: string|nil, nextRuns: integer|nil }
 function PlayerBlueprints:mastery(recipeId)
     self:ensureInit()
     local entry = self.owned[recipeId]
     local runs = entry and (entry.runs or 0) or 0
-    local best
-    for _, level in ipairs(progression().mastery) do
-        if runs >= level.runs and (not best or level.runs > best.runs) then best = level end
+    local ladder = PlayerBlueprints.masteryLadder(Productions:getDefinition(recipeId))
+    local best, nextUp
+    for _, level in ipairs(ladder) do
+        if runs >= level.need then best = level break end
+        nextUp = level
     end
-    best = best or { tier = "Novice", speed = 1.0, fee = 1.0, bonusChance = 0.0 }
+    best = best or ladder[#ladder]
     return { tier = best.tier, runs = runs, speedMult = best.speed, feeMult = best.fee,
-             bonusChance = best.bonusChance or 0 }
+             bonusChance = best.bonusChance, nextTier = nextUp and nextUp.tier, nextRuns = nextUp and nextUp.need }
 end
 
 --- An Overclocked copy's bonuses (Config.game.progression.copies).
