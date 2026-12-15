@@ -17,8 +17,8 @@ their recipes' rates (ore aside: the miners bring it), or, when nothing runs sho
 consumer, a colony most often, that the stations after it then supply. With fewer than four, a power
 plant and outposts that live on its energy. Stations
 are dealt round the factions and placed round the planets, clear of the rings. A colony is its
-planet's port: over a world with ground, `populate` places it in a low orbit over the
-equator, under a space elevator ([colonies](colonies.md)). A colony from the history goes to the planet
+planet's port: `populate` places it in a low orbit over the equator, tied to the
+surface by shuttle lanes ([colonies](colonies.md)). A colony from the history goes to the planet
 its world is, and its size sets its market's lines.
 
 ## Built into the scene
