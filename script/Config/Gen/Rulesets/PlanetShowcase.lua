@@ -84,7 +84,7 @@ local Ruleset = {
         }
     },
     asteroidRings = {
-        count = { type = Enums.Gen.Rule.Fixed, value = 1 },                -- (not read: the type decides)
+        count = { type = Enums.Gen.Rule.Fixed, value = 1 },                -- every planet may: the type decides
         aspects = {
             -- A ring for about a third of the planets
             type = {
