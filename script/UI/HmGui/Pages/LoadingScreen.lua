@@ -8,7 +8,7 @@ local UIRouter = require("UI.HmGui.UICore.UIRouter")
 ---@type MusicPlayer
 local MusicPlayer = require("Shared.Audio.MusicPlayer")
 
-local logo = Tex2D.Load("./res/images/LTR-logo-name.png")
+local logo = require("UI.HmGui.Styles.MenuStyle").logo()
 
 function LoadingScreen:onInput() end
 
@@ -77,6 +77,7 @@ local titleContainer = UIComponent.Container {
         UIComponent.RawInput { fn = function()
             Gui:beginStackContainer()
             Gui:image(logo)
+            Gui:setImageSmooth(true)
             Gui:setFixedSize(getScaledImageSize((GameState.render.resX - 400),
                 (GameState.render.resY - 400), 1240, 240))
             Gui:endContainer()

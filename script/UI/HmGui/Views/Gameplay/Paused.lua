@@ -16,7 +16,7 @@ function Paused:onInput() end
 
 function Paused:onUpdate(dt) end
 
-local logo = Tex2D.Load("./res/images/LTR-logo-name.png")
+local logo = MenuStyle.logo()
 
 -- The pause menu's rows, in the main menu's look: the Debug row only while the developer tools are
 -- on (Settings > Interface).

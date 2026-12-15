@@ -16,7 +16,7 @@ function Debug:onInput() end
 
 function Debug:onUpdate(dt) end
 
-local logo = Tex2D.Load("./res/images/LTR-logo-name.png")
+local logo = MenuStyle.logo()
 local C = MenuStyle.color
 
 -- Panel layout, in design pixels.
