@@ -182,6 +182,8 @@ function ChronicleTest:runGalaxy(count)
         if e.kind == model.Kind.Schism then
             local outcome = e.outcome or "secession"
             outcomes[outcome] = (outcomes[outcome] or 0) + 1
+        elseif e.kind == model.Kind.Allegiance or (e.kind == model.Kind.Dominance and e.outcome == "rise") then
+            outcomes[e.outcome] = (outcomes[e.outcome] or 0) + 1
         end
     end
     local largest, largestRealm = nil, 0
@@ -195,6 +197,8 @@ function ChronicleTest:runGalaxy(count)
         sworn, #alive, 100 * sworn / math.max(1, #alive), loyalSum / math.max(1, sworn), charters,
         outcomes.secession or 0, outcomes.branch or 0, outcomes.loyal or 0, outcomes.sworn or 0,
         largest and largest.name or "-", largestRealm)
+    Log.Info("Chronicle:   allegiance changes: %d broke free, %d switched liege, %d absorbed, %d rose over their liege",
+        outcomes.independent or 0, outcomes.switched or 0, outcomes.absorbed or 0, outcomes.rise or 0)
     -- The people: how many, and the longest dynasty (a ruler's heirs of the same family in a row).
     local longest, longestName = 0, ""
     for _, f in ipairs(model.figures) do

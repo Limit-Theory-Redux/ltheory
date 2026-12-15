@@ -24,8 +24,8 @@ local FOCUS_SECONDS, FOCUS_AMOUNT, FOCUS_ZOOM = 2.5, 0.6, 1.3
 -- The panels' most rows.
 local FACTIONS_MOST, CHRONICLE_MOST = 8, 6
 -- The kinds of event the ticker tells before the annals pick the notable ones (`finish`).
-local TOLD = { founding = true, charter = true, warDeclared = true, treaty = true, conquest = true, schism = true,
-    collapse = true, extinction = true, plague = true, coup = true }
+local TOLD = { founding = true, charter = true, allegiance = true, warDeclared = true, treaty = true, conquest = true,
+    schism = true, collapse = true, extinction = true, plague = true, coup = true }
 
 ---A faction's colour: hues spread by the golden ratio, the same as the presentation's maps.
 ---@param id integer

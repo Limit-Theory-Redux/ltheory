@@ -58,6 +58,8 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field origin string[] What its cradle made it (`CivModel.Origin`): traits that bend what it does
 ---@field liege integer|nil The faction it holds allegiance to (`pledge`), or nil while it stands alone
 ---@field loyalty number|nil 0..1, how loyal it is to its liege (nil without one)
+---@field swornAt number|nil The year it swore to its liege
+---@field temper number|nil -0.1..0.1, how much more (or less) loyal it is by nature than its lot makes it
 
 -- The modulus of the subjects' random streams (`CivModel:draw`): the prime 2^31 - 1.
 local STREAM_M = 2147483647
@@ -223,8 +225,9 @@ CivModel.Kind = {
     Schism = "schism", Collapse = "collapse", Extinction = "extinction",
     Discovery = "discovery", Plague = "plague",
     Succession = "succession", Coup = "coup", Assassination = "assassination",
-    -- A faction founds another inside its own space, sworn to it (`pledge`).
-    Charter = "charter",
+    -- A faction founds another inside its own space, sworn to it (`pledge`); a faction's allegiance
+    -- changes (`AllegianceProcess`: outcome independent, switched or absorbed).
+    Charter = "charter", Allegiance = "allegiance",
     -- A system's own events: a station founded in another's system, stations raided or seized in a
     -- war, and a system coming under another faction without a war.
     Foothold = "foothold", Raid = "raid", Seizure = "seizure", Dominance = "dominance",
@@ -667,6 +670,8 @@ end
 function CivModel:pledge(faction, liege, loyalty)
     faction.liege = liege and liege.id or nil
     faction.loyalty = liege and math.max(0, math.min(1, loyalty or 0.5)) or nil
+    faction.swornAt = liege and self.year or nil
+    faction.temper = liege and (self:draw(faction) - 0.5) * 0.2 or nil
     self:changed()
 end
 
