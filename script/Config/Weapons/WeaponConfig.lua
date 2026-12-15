@@ -37,6 +37,15 @@ Config.weapons.targetPriorityByRole = {
     },
 }
 
+-- A missile in flight as a contact (ProjectileSystem:munitionContact): its size class, its health and
+-- the radius shots strike it within (metres, compressed to game units at use). A missile's guidance may
+-- set its own `hitPoints` and `contactRadius`.
+Config.weapons.munition = {
+    sizeClass = "munition",
+    hitPoints = 1,
+    radius = 10,
+}
+
 -- Volumetric death explosions, by the dying hull's size class (DestructionSystem's final blast):
 -- the fireball, its seconds, brightness and light reach (metres) of the largest hull of the class
 -- (3.5 hull radii: 80 m, 180 m and 450 m radius bound small, medium and large; a capital ship is up

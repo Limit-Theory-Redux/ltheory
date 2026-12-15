@@ -58,8 +58,8 @@ function ShotField:getCount() end
 
 function ShotField:clearContacts() end
 
--- A contact shots can hit this step: its id, where it is, its velocity, its radius and whether
--- it can still be hit (`alive`).
+-- A contact shots can hit this step: its id, where it is, its velocity, its radius, whether it
+-- can still be hit (`alive`) and the ship it belongs to, whose shots pass it (0 for none).
 ---@param id integer
 ---@param x number
 ---@param y number
@@ -69,7 +69,8 @@ function ShotField:clearContacts() end
 ---@param vz number
 ---@param radius number
 ---@param alive boolean
-function ShotField:addContact(id, x, y, z, vx, vy, vz, radius, alive) end
+---@param owner integer
+function ShotField:addContact(id, x, y, z, vx, vy, vz, radius, alive, owner) end
 
 -- Steps every shot `dt` seconds (see the module docs). Returns the number of events.
 ---@param dt number
