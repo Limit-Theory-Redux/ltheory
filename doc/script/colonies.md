@@ -25,6 +25,53 @@ gets the colony (`Colony` component, saved), and its market asks for what the co
 
 The production lines are saved with the station, so a loaded port keeps them.
 
+## City lights
+
+A world its colonies live on shows where their people live by their lights on its night side. The
+design follows the research in the workspace report "Planet city rendering": from orbit a city is how
+its light is spread, so the settlements come from the colonies' people, not from noise over the sphere.
+
+**Settlements** (`Settlements.plan`). Each colony's people make:
+
+- a capital with 0.45 of them, a second city with a third of the capital's, and towns below by rank
+  (Zipf: the k-th town has 1/(k−1) of the second city's people), until all are housed or a colony has
+  24 settlements (a world at most 96 records); an outpost is a single settlement;
+- each as large as its people need at its culture's density (2,800, 7,000 or 13,500 people per km²:
+  sprawling, compact, dense): built-up area (10⁶/density)·(people/10⁶)^0.85 km²;
+- its density falling off from its centre as exp(−d / decay) (Clark's law), the decay length half its
+  radius within 1–12 km (longer for sprawl, shorter for dense cultures);
+- a large one's area split among centres of its own, one more for each 50 km², round its downtown.
+
+The capital takes the best of a few places on dry land: low ground, by the sea, away from the other
+colonies' capitals. Towns go round it within its hinterland (70 km for a million people, as the square
+root of its people, 25–150 km), the larger ones further apart (15 km for a hundred thousand people, as
+the square root, 8–60 km). A world smaller than Earth shrinks the hinterlands and spacings with it,
+not the cities. The same colonies on the same world always give the same settlements.
+
+**Placing them.** `ColonyPortSystem:light` runs when a colony's port is tied to its planet (so a loaded
+or revisited system lights again): a world with a sea has its land surveyed first, its heights read
+back from the GPU for each face of its cube (`PlanetHeight`, 32 texels a side, a few frames), then its
+settlements are planned and handed to its material (`PlanetMaterials.settlements`). A giant has none.
+
+**Drawing them** (`include/city_lights.glsl`, called from `fragment/material/planet.glsl`). The planet
+material's `cityData` holds a row of four texels per settlement: centre and radius; decay, brightness,
+kind, its LED share; its streets' heading, culture and street field (for the street layers to come).
+The shader adds each one's density where a pixel is within its reach:
+
+- **No pops, no shimmer:** a pixel's footprint widens a settlement's decay and edge and dims it to
+  match, so its light over the area stays the same: from afar a town is a faint point, a metropolis a
+  bright patch, and neither swells nor flickers as the view closes in.
+- **Shape:** a ragged edge (a broad noise warping its distance, as long as a pixel resolves it), and
+  districts and blocks brighter and darker within it, each averaging to the density and faded in only
+  once a pixel resolves it.
+- **Colour:** sodium orange and warm LED white, mixed per colony and settlement.
+- **When:** on the night side only, on dry land, dimmed through clouds and ash.
+
+Still to come, in this order: highways between the settlements over the terrain, with towns along them,
+a halo of scattered light and the terminator by the sunlight through the air; a street lattice for
+mid altitudes from each settlement's heading and culture; and a road graph per city, baked on a worker,
+for the view down to a few kilometres.
+
 ## Orbital ports
 
 A colony station is its planet's port: the station ships dock at for the colony below. Docking, the
@@ -66,6 +113,9 @@ start has none) and checks:
 - the climbers and shuttles move;
 - a port's tie is drawn again from the port and its planet alone;
 - the history's colonies in the system have their ports: one each, its faction's, over a planet of
-  the system, its market running its size's lines.
+  the system, its market running its size's lines;
+- each colony's planet has settlements its material lights (`cityData`): the capital the largest, the
+  colonies' people housed by them.
 
-With `LTHEORY_PORT_SHOTS=<dir>` it saves a view of each kind of port.
+With `LTHEORY_PORT_SHOTS=<dir>` it saves a view of each kind of port, and of a colony's largest settlement
+on its planet's night side from high orbit, from 0.3 and from 0.05 planet radii up.

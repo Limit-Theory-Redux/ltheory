@@ -12,6 +12,26 @@ local function ringSeedFloat(seed)
     return tonumber(seed)
 end
 
+-- Texels a settlement's record takes (include/city_lights), and the records of a world without any.
+local RECORD_TEXELS = 4
+local noSettlements
+
+---A texture of settlements' records (`Settlements.plan`), a row each, at least one row (all zero).
+---@param records SettlementRecord[]
+---@return Tex2D
+local function settlementsTexture(records)
+    local tex = Tex2D.Create(RECORD_TEXELS, math.max(1, #records), TexFormat.RGBA32F)
+    tex:setTexel(0, 0, 0, 0, 0, 0)
+    tex:setTexel(1, 0, 0, 0, 0, 0)
+    for i, r in ipairs(records) do
+        tex:setTexel(0, i - 1, r.x, r.y, r.z, r.radius)
+        tex:setTexel(1, i - 1, r.decay, r.brightness, r.kind, r.white)
+        tex:setTexel(2, i - 1, r.heading, r.culture, -1, 0)
+        tex:setTexel(3, i - 1, 0, 0, 0, 0)
+    end
+    return tex
+end
+
 --- A planet or a moon, and its atmosphere.
 ---@param matPlanet Material a `PlanetSurface` instance
 ---@param matAtmo Material|nil a `PlanetAtmosphere` instance
@@ -29,6 +49,11 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.rays = look.rays or 0
     p.craters, p.maria = look.craters or 0, look.maria or 0
     p.atmoScale = look.atmoScale
+    if not matPlanet.textures.cityData then
+        noSettlements = noSettlements or settlementsTexture({})
+        matPlanet:setTexture("cityData", noSettlements)
+        p.cities = 0
+    end
     matPlanet:commit()
 
     if matAtmo then
@@ -36,6 +61,15 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
         matAtmo:commit()
     end
+end
+
+--- A planet's settlements (`Settlements.plan`): the lights its colonies' people make on its night side.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param records SettlementRecord[] none: no lights
+function PlanetMaterials.settlements(matPlanet, records)
+    matPlanet:setTexture("cityData", settlementsTexture(records))
+    matPlanet:params().cities = #records
+    matPlanet:commit()
 end
 
 --- The ring a planet carries, so the planet's surface lies in its shadow.
