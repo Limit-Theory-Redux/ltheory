@@ -25,6 +25,7 @@ local ColonyPorts = require('Modules.Colonies.Systems.ColonyPortSystem')
 local CityLights = require('Modules.Colonies.CityLights')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local MapScroll = require('Modules.Map.MapScroll')
 local ColonyInfo = require('Modules.Colonies.ColonyInfo')
 local Colonies = require('Modules.Colonies.Components')
 local Physics = require('Modules.Physics.Components')
@@ -556,11 +557,30 @@ function ColonyPortTest:onInput(data)
         end
         if self.frames == at then self.shotPending = shot[1] end
         if self.frames > SHOT_FRAMES + 5 then
+            if shot[1] == "map-system" then self:panelChecks() end
             table.remove(self.shots, 1)
             self.frames = 0
         end
     elseif self.phase == "docked" then
         self:dockedStep()
+    end
+end
+
+---The map's system overview keeps above the flight strip; rows that do not fit scroll with the wheel
+---over it.
+function ColonyPortTest:panelChecks()
+    local r = MapScroll.rect("overview")
+    if not self:check(r ~= nil, "the map shows the system's overview") then return end
+    local h = Window:height()
+    self:check(r[2] + r[4] < h, "the overview's rows end inside the window (%d < %d)", r[2] + r[4], h)
+    if r[6] < r[5] then
+        local before = MapScroll.first("overview")
+        local took = MapScroll.wheel(r[1] + r[3] / 2, r[2] + r[4] / 2, 1)
+        self:check(took and MapScroll.first("overview") == before + 1,
+            "the wheel over the overview scrolls its rows (%d of %d shown)", r[6], r[5])
+        MapScroll.wheel(r[1] + r[3] / 2, r[2] + r[4] / 2, -1)
+    else
+        Log.Info("ColonyPortTest: the overview's %d rows all fit", r[5])
     end
 end
 
