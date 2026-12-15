@@ -15,7 +15,7 @@ local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 -- Four tabs: the Market (the station's order book: trade at the market or
 -- place an order of your own), the Factory (the station's own lines and the
 -- lines the player rents), the Hangar (what the player keeps here, and moving
--- it to and from the ship), Nearby (what was last seen of the markets within
+-- it to and from the ship), Sector (what was last seen of the markets within
 -- reach, which is where the spreads worth flying for show up) and Refit (the
 -- ship's mounts and module slots, fitted out of this station's hangar).
 --
@@ -60,7 +60,7 @@ local function stationName()
 end
 
 --- The name of the tab of the region's goings-on (StationTabs/Nearby)
-local NEARBY_LABEL = "Nearby"
+local NEARBY_LABEL = "Sector"
 
 --- The tabs, in the strip's order, in groups (a divider before each
 --- group's first): trade, the ship, work, making and keeping things, the

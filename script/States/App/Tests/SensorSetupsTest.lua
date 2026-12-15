@@ -1,13 +1,13 @@
 --[[
 Sensor setups test: starts the Sensor Testbed and goes through every setup
-(Config/Scenarios/SensorTestbedSetups.lua) the way Regenerate (B) does. In
+(Config/Scenarios/SensorTestbedSetups.lua) the way its period key does. In
 each one it switches through the three hulls and checks the readings that
 show what the setup is for, such as how far each hull hears, classes and
 identifies the same ships, which hiding places work, and whether five fighters
 merge into one blob. On top of that it fires a pulse and runs a scan in
 "Passive against active", and checks who hears the player's ship in "Being
-heard", listening and scanning. After the last setup, Regenerate must start
-the first one again.
+heard", listening and scanning. After the last setup, the next one must be
+the first again.
 
 Run it from the repository root after a build:
 
@@ -24,6 +24,7 @@ It needs a GPU and a window, so CI does not run it.
 local Game = require('States.App.Meridian')
 local Developer = require('Config.Scenarios.Developer')
 local Setups = require('Config.Scenarios.SensorTestbedSetups')
+local SensorTestbed = require('Config.Scenarios.SensorTestbed')
 local SensorComponents = require('Modules.Sensors.Components')
 local SensorModel = require('Modules.Sensors.SensorModel')
 
@@ -247,10 +248,10 @@ for index, setup in ipairs(Setups) do
         end)
     end
 
-    step(0, function(game) game:regenerateScenario() end)
+    step(0, function(game) SensorTestbed.nextSetup(game) end)
 end
 step(SETTLE_FRAMES, function(game)
-    check(game.scenarioData.setupIndex == 1, "after the last setup, Regenerate went to setup %s",
+    check(game.scenarioData.setupIndex == 1, "after the last setup, the next was setup %s",
         tostring(game.scenarioData.setupIndex))
 end)
 

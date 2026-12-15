@@ -13,31 +13,6 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@type RNG
 local rng = RNG.FromTime()
 
--- Known seeds for testing, picked in the Test Seed dropdown (which then
--- overrides the Universe Seed field). TODO: replace with a proper list.
-local testSeeds = {
-    { "Preset 1",                                      11487961515238620437ULL },
-    { "Preset 2",                                      6934033808124312024ULL },
-    { "Preset 3",                                      8616071071418665380ULL },
-    { "Preset 4",                                      17682038400513250095ULL },
-    { "Black",                                       5022463494542550306ULL },  -- good for testing dynamic lighting
-    { "Red",                                         5012768293123392491ULL },
-    { "Blue and milky white",                        4933876146649964811ULL },
-    { "Orange",                                 2008422628673393673ULL },
-    { "Gold-yellow",                                 5712598467986491931ULL },
-    { "Milky white and light blue",                  8272263000674654607ULL },  -- really pretty
-    { "Bluish green, bright gold star",        14169804077813660835ULL },
-    { "Violet",                                      9806676695553338612ULL },
-    { "Blue",                                        14600758714913275339ULL },
-    { "Bright green",                                11589761683708427350ULL },
-    { "Blue, red and orange",                             3432712644463072838ULL },
-    { "Hubble palette",                           10630444862697458122ULL },
-    { "Bluish white, bright yellow star", 5199604093543988311ULL },
-    { "Dark, one small blue star",    9471911754066691691ULL },
-    { "Preset 5",                                15887563511063255006ULL },
-    { "Preset 6",                            976665863517979971ULL },
-}
-
 -- THE MODE: 1 Sandbox, 2 Custom. The Custom settings show only under Custom,
 -- and stay as picked while the menu is open.
 local SANDBOX, CUSTOM = 1, 2
@@ -97,9 +72,6 @@ local function grouped(n)
     return (out:gsub("^,", ""))
 end
 
-local testSeedNames = { "None" }
-for _, entry in ipairs(testSeeds) do testSeedNames[#testSeedNames + 1] = entry[1] end
-
 -- 2^64 - 1, the largest seed
 local MAX_SEED = 18446744073709551615ULL
 
@@ -135,18 +107,7 @@ local function textToSeed(text)
 end
 
 -- THE SEED FIELD
--- 1 = None: the player's own seed in the field. Otherwise a test seed, which
--- the field shows (dimmed, read-only) instead of the player's text.
-local testSeedIndex = 1
-local ownSeedText = ""
-
 local FIELD_W, FIELD_H = 340, 40
-local seedView -- rebuilt when the field's state changes
-local seedViewKey
-
-local function usingTestSeed()
-    return testSeedIndex > 1
-end
 
 ---The text in a TextView. `TextData:text()` gives a C string (`const char *`),
 ---not a Lua string, so it is copied into one.
@@ -156,66 +117,24 @@ local function textOf(textView)
     return ffi.string(textView.state.textData():text())
 end
 
-local function fieldText()
-    if usingTestSeed() then
-        return seedToText(testSeeds[testSeedIndex - 1][2])
-    end
-    return ownSeedText
-end
-
----The TextView for the field, made again when needed.
-local function getSeedView()
-    -- a new TextView (new text data) for every choice: the engine copies new
-    -- text data into the field, also into an editable one
-    local key = usingTestSeed() and (":test" .. testSeedIndex) or ":own"
-    if seedViewKey ~= key then
-        if seedView and not usingTestSeed() and seedViewKey and seedViewKey:find(":own") then
-            ownSeedText = textOf(seedView) -- keep what the player typed
-        end
-        seedView = UIComponent.TextView {
-            text = fieldText(),
-            editable = not usingTestSeed(),
-            multiline = false,
-            style = {
-                font = { size = 24, family = "Unageo" },
-                brush = usingTestSeed() and MenuStyle.color.disabled or MenuStyle.color.fieldText,
-                selectionBrush = MenuStyle.color.selection,
-                cursorBrush = MenuStyle.color.text,
-            },
-            width = FIELD_W - 20,
-            align = { AlignHorizontal.Left, AlignVertical.Center },
-            -- with a callback, the TextView copies what is typed into its text data
-            callback = function() end,
-        }
-        seedViewKey = key
-    end
-    return seedView
-end
-
----The player's own seed text (also while a test seed hides it).
-local function getOwnSeedText()
-    if seedView and not usingTestSeed() then
-        return textOf(seedView)
-    end
-    return ownSeedText
-end
-
-local function setOwnSeedText(text)
-    ownSeedText = text
-    if seedView and not usingTestSeed() then
-        seedView.state.textData():setText(text)
-    end
-end
+local seedView = UIComponent.TextView {
+    text = "",
+    editable = true,
+    multiline = false,
+    style = {
+        font = { size = 24, family = "Unageo" },
+        brush = MenuStyle.color.fieldText,
+        selectionBrush = MenuStyle.color.selection,
+        cursorBrush = MenuStyle.color.text,
+    },
+    width = FIELD_W - 20,
+    align = { AlignHorizontal.Left, AlignVertical.Center },
+    -- with a callback, the TextView copies what is typed into its text data
+    callback = function() end,
+}
 
 local function rollSeed()
-    setOwnSeedText(seedToText(rng:get64()))
-end
-
-local function setTestSeed(index)
-    if not usingTestSeed() then
-        ownSeedText = getOwnSeedText()
-    end
-    testSeedIndex = index
+    seedView.state.textData():setText(seedToText(rng:get64()))
 end
 
 -- A new random seed each time the view opens, so the player can see (and note
@@ -230,13 +149,7 @@ local function switchToMainScreen()
 end
 
 local function startNewGame()
-    local seed
-    if usingTestSeed() then
-        seed = testSeeds[testSeedIndex - 1][2]
-    else
-        seed = textToSeed(getOwnSeedText())
-    end
-    seed = seed or rng:get64()
+    local seed = textToSeed(textOf(seedView)) or rng:get64()
 
     -- Route through the app state's scene builder (UniverseManager +
     -- Rulesets + SolarSystemVisualizer) via the seam the state exposes
@@ -250,13 +163,13 @@ local seedField = UIComponent.MenuRaw {
     x = 305, y = 236, w = FIELD_W, h = FIELD_H,
     fn = function(_ctx)
         local C = MenuStyle.color
-        Gui:setBackgroundColor(usingTestSeed() and C.box or C.field)
+        Gui:setBackgroundColor(C.field)
         Gui:setBorderWidth(2)
         Gui:setBorderColor(C.fieldBorder)
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setMarginEx(10, 0, 0, 0)
-        getSeedView():render()
+        seedView:render()
         Gui:endContainer()
     end
 }
@@ -274,7 +187,7 @@ NewgameView:addContent(UIComponent.MenuScreen {
                 UIComponent.MenuButton { x = 17, y = 996, w = 140, h = 44, title = "Back", callback = switchToMainScreen },
                 UIComponent.MenuButton {
                     x = 178, y = 996, w = 140, h = 44, title = "Start", style = "go",
-                    toolTip = "Starts the game with the universe seed (or the preset).",
+                    toolTip = "Starts the game with the universe seed.",
                     callback = startNewGame
                 },
             }
@@ -301,101 +214,79 @@ NewgameView:addContent(UIComponent.MenuScreen {
                 seedField,
                 UIComponent.MenuButton {
                     x = 665, y = 235, w = 150, h = 42, size = 26, uppercase = false, title = "New Seed",
-                    enabled = function() return not usingTestSeed() end,
                     toolTip = "Picks a new random seed.\nYou can also type a number, or any text.",
                     callback = rollSeed
-                },
-                UIComponent.MenuLabel { x = 100, y = 298, h = 40, text = "Preset" },
-                UIComponent.MenuDropdown {
-                    x = 305, y = 298, w = FIELD_W,
-                    toolTip = "Seeds picked for how their sky looks (the nebula's colours).\nA preset replaces the Universe Seed.",
-                    selections = testSeedNames,
-                    getIndex = function() return testSeedIndex end,
-                    setIndex = setTestSeed
-                },
-                UIComponent.MenuLabel {
-                    x = 305, y = 342, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
-                    text = "Starts with this preset. Pick None to use your own seed.",
-                    visible = usingTestSeed
-                },
-                UIComponent.MenuSlider {
-                    x = 100, y = 396, label = "Nebula Brightness",
-                    toolTip = "How bright the nebulae in the sky are: 1 dim, 10 bright.\nThe look only: it changes nothing in play.",
-                    min = 1, max = 10, increment = 1,
-                    format = function(v) return string.format("%d", math.floor(v + 0.5)) end,
-                    get = function() return GameState.gen.nebulaBrightnessScale end,
-                    set = function(v) GameState.gen.nebulaBrightnessScale = v end
                 },
                 UIComponent.MenuGroup {
                     visible = isCustom,
                     contents = {
-                        UIComponent.MenuLabel { x = 100, y = 496, h = 30, size = 22, color = MenuStyle.color.dim, text = "UNIVERSE" },
-                        UIComponent.MenuLabel { x = 100, y = 540, h = 40, text = "Home System" },
+                        UIComponent.MenuLabel { x = 100, y = 336, h = 30, size = 22, color = MenuStyle.color.dim, text = "UNIVERSE" },
+                        UIComponent.MenuLabel { x = 100, y = 380, h = 40, text = "Home System" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 540, w = FIELD_W,
+                            x = 305, y = 380, w = FIELD_W,
                             toolTip = "The star system you start in. The others are picked from the seed.",
                             selections = namesOf(Custom.systems, Custom.defaults.system),
                             getIndex = function() return custom.system end,
                             setIndex = function(index) custom.system = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 538, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 378, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function() return Custom.systems[custom.system].description end
                         },
-                        UIComponent.MenuLabel { x = 100, y = 600, h = 40, text = "Galaxy Size" },
+                        UIComponent.MenuLabel { x = 100, y = 440, h = 40, text = "Galaxy Size" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 600, w = FIELD_W,
+                            x = 305, y = 440, w = FIELD_W,
                             toolTip = "How many star systems the gates link.",
                             selections = namesOf(Custom.galaxySizes, Custom.defaults.galaxy),
                             getIndex = function() return custom.galaxy end,
                             setIndex = function(index) custom.galaxy = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 606, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 446, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function() return Custom.galaxySizes[custom.galaxy].description end
                         },
-                        UIComponent.MenuLabel { x = 100, y = 660, h = 40, text = "Pirates" },
+                        UIComponent.MenuLabel { x = 100, y = 500, h = 40, text = "Pirates" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 660, w = FIELD_W,
+                            x = 305, y = 500, w = FIELD_W,
                             toolTip = "How many pirate ships every system has.",
                             selections = namesOf(Custom.pirateActivity, Custom.defaults.pirates),
                             getIndex = function() return custom.pirates end,
                             setIndex = function(index) custom.pirates = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 666, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 506, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function() return Custom.pirateActivity[custom.pirates].description end
                         },
-                        UIComponent.MenuLabel { x = 100, y = 720, h = 40, text = "Home Danger" },
+                        UIComponent.MenuLabel { x = 100, y = 560, h = 40, text = "Home Danger" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 720, w = FIELD_W,
+                            x = 305, y = 560, w = FIELD_W,
                             toolTip = "How dangerous your home system is. The rest of the galaxy\nfollows who holds each system.",
                             selections = levelNames,
                             getIndex = function() return custom.homeLevel + 1 end,
                             setIndex = function(index) custom.homeLevel = index - 1 end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 726, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 566, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function()
                                 local level = Config.game.hostility.levels[custom.homeLevel]
                                 return level and level.description or ""
                             end
                         },
-                        UIComponent.MenuLabel { x = 100, y = 796, h = 30, size = 22, color = MenuStyle.color.dim, text = "START" },
-                        UIComponent.MenuLabel { x = 100, y = 840, h = 40, text = "Ship" },
+                        UIComponent.MenuLabel { x = 100, y = 636, h = 30, size = 22, color = MenuStyle.color.dim, text = "START" },
+                        UIComponent.MenuLabel { x = 100, y = 680, h = 40, text = "Ship" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 840, w = FIELD_W,
+                            x = 305, y = 680, w = FIELD_W,
                             toolTip = "The hull you start in, with one gun and a mining laser.",
                             selections = namesOf(Custom.hulls, Custom.defaults.hull),
                             getIndex = function() return custom.hull end,
                             setIndex = function(index) custom.hull = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 846, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 686, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = shipDescription
                         },
                         UIComponent.MenuSlider {
-                            x = 100, y = 904, label = "Credits",
+                            x = 100, y = 744, label = "Credits",
                             toolTip = "The credits you start with (500 by default).",
                             min = Custom.credits.min, max = Custom.credits.max, increment = Custom.credits.step,
                             format = function(v) return grouped(v) .. " cr" end,

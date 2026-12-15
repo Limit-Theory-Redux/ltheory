@@ -12,7 +12,7 @@
 --
 -- The camera starts orbiting the capital; C switches to flying your own ship.
 -- Keys: F6 capital AI on/off; with the AI off, F7 cycles the fire mode (volley
--- / sequence) and F9 holds the trigger; R or B (Regenerate) brings all drones
+-- / sequence) and F9 holds the trigger; R brings all drones
 -- back and starts the firing sequence over.
 local Rulesets = require("Config.Gen.Rulesets")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -868,16 +868,11 @@ return {
         end
     end,
 
-    -- Regenerate (B): the drones again, the capital stays
-    regenerate = function(game)
-        resetDrones(game)
-    end,
-
     controls = {
         { keys = "F6", action = "Capital's AI on / off" },
         { keys = "F7", action = "Fire mode: volley / sequence (AI off)" },
         { keys = "F9 (held)", action = "Fire the capital's weapons (AI off)" },
-        { keys = "R or B", action = "Reset the drones" },
+        { keys = "R", action = "Reset the drones" },
     },
 
     overlayLines = function(game)

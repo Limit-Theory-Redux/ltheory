@@ -1000,7 +1000,7 @@ Config.game = {
                     { id = "procure", text = "Complete a procurement contract", event = "procure", goal = 1,
                       credits = 800, hint = "Contracts tab: bring the goods a station is asking for." },
                     { id = "trade", text = "Buy goods in one system, sell them in another", event = "trade",
-                      goal = 1, credits = 800, hint = "The Nearby tab's Best spreads shows what pays to carry." },
+                      goal = 1, credits = 800, hint = "The Sector tab's Best spreads shows what pays to carry." },
                     { id = "jump", text = "Jump to another system", event = "jump", goal = 1, credits = 800,
                       hint = "Open the map with M and fly through a jump gate." },
                 },

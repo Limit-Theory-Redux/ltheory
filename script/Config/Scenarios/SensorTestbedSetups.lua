@@ -1,5 +1,5 @@
 -- The Sensor Testbed's setups: small scenes around the player's ship, each
--- showing one thing about sensors. Regenerate (B) moves to the next one.
+-- showing one thing about sensors. The period key moves to the next one.
 --
 -- A setup:
 --   id, name, hint      what it is and what to try (shown in the testbed's text)

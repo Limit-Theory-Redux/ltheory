@@ -9,14 +9,13 @@
 ---                                                    system it was saved in)
 ---   InSystem <-----> Docked
 ---   InSystem ------> Jumping ------> InSystem      (a gate, the jump drive)
----   InSystem ------> Rebuilding ---> InSystem      (Regenerate)
 ---   any but Menu --> Menu                          (back to the main menu)
 ---
 --- What each state carries stays where it was (`game.jump` is the jump in
 --- hand, `game.pendingLoad` the save being loaded, ...); this only says which
 --- of them may be in hand. A move not in the table is refused and logged, so
 --- a request at the wrong moment (a new game during a jump, a save during a
---- rebuild, a jump while docked) does nothing rather than half of something.
+--- jump, a jump while docked) does nothing rather than half of something.
 ---
 --- `check` compares the state with those flags once a frame and logs any
 --- disagreement (once each), which is where a path that sets a flag without
@@ -32,7 +31,6 @@ GameFlow.Phase = {
     Menu = "Menu",
     Starting = "Starting",
     Loading = "Loading",
-    Rebuilding = "Rebuilding",
     InSystem = "InSystem",
     Docked = "Docked",
     Jumping = "Jumping",
@@ -44,12 +42,11 @@ local MOVES = {
     [P.Menu] = { [P.Starting] = true, [P.Loading] = true, [P.InSystem] = true },
     [P.Starting] = { [P.InSystem] = true, [P.Menu] = true },
     [P.Loading] = { [P.InSystem] = true, [P.Menu] = true },
-    [P.InSystem] = { [P.Docked] = true, [P.Jumping] = true, [P.Rebuilding] = true,
+    [P.InSystem] = { [P.Docked] = true, [P.Jumping] = true,
                      [P.Dead] = true, [P.Loading] = true, [P.Menu] = true },
     [P.Docked] = { [P.InSystem] = true, [P.Loading] = true, [P.Menu] = true },
     [P.Jumping] = { [P.InSystem] = true, [P.Menu] = true },
-    [P.Rebuilding] = { [P.InSystem] = true, [P.Menu] = true },
-    [P.Dead] = { [P.InSystem] = true, [P.Loading] = true, [P.Rebuilding] = true, [P.Menu] = true },
+    [P.Dead] = { [P.InSystem] = true, [P.Loading] = true, [P.Menu] = true },
 }
 GameFlow.MOVES = MOVES
 
@@ -97,7 +94,6 @@ end
 function GameFlow.fromFlags(game)
     if game.pendingStart then return P.Starting end
     if game.pendingLoad then return P.Loading end
-    if game.rebuildInFrames then return P.Rebuilding end
     if game.jump or game.jumpDepart then return P.Jumping end
     if game.playerDead then return P.Dead end
     if not game.playerShip then return P.Menu end

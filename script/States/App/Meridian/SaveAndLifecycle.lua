@@ -90,7 +90,7 @@ function Meridian:loadGame(slot)
     SaveGame.lastProblem = nil
 
     -- The scene in hand goes now and the saved one is built a few frames
-    -- later, as Regenerate and a jump do: the GPU frees the old scene's
+    -- later, as a jump does: the GPU frees the old scene's
     -- textures only once the frames that drew them are done, and building at
     -- once would need room for both
     if self._simTunnel then self:endGame() end

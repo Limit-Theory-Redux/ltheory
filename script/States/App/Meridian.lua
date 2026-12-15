@@ -200,9 +200,6 @@ local rng = RNG.FromTime()
 --- paced by Lua memory, which barely sees them (a planet's surface texture is
 --- tens of MB on the GPU and a few bytes in Lua): without a full collection,
 --- building a few star systems in a row runs out of GPU memory.
--- Frames between tearing a scene down and building it again (Regenerate): the
--- renderer keeps up to three frames in flight.
-local REBUILD_DELAY_FRAMES = 4
 -- Seconds the name and hostility of a system just entered stay on screen
 
 -- Standing changes reach the game state (registered once; the state is a
@@ -541,7 +538,6 @@ function Meridian:endGame()
     self.scenario = nil
     self.startSettings = nil
     GameRules:set(nil)
-    self.rebuildInFrames = nil
     UIViewInGame:setPlayer(nil)
     UIViewInGame:setOverlayLines(nil)
     MeridianSensors:reset()
@@ -969,15 +965,6 @@ function Meridian:onInput(data)
 
     if self:handleAppInput() then return end
 
-    -- Regenerate waits a few frames between tearing down and building
-    if self.rebuildInFrames then
-        self.rebuildInFrames = self.rebuildInFrames - 1
-        if self.rebuildInFrames <= 0 then
-            self.rebuildInFrames = nil
-            self:finishRegenerate()
-        end
-    end
-
     -- A jump's fade into the loading screen: the world goes on under it, but
     -- the player's keys do nothing more here
     if self.jumpDepart then
@@ -1031,7 +1018,6 @@ function Meridian:onInput(data)
     GeneralActions.OrbitTarget:update(dt)
     GeneralActions.OrbitHold:update(dt)
     GeneralActions.HoldPosition:update(dt)
-    GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
     GeneralActions.Jump:update(dt)
     GeneralActions.Interact:update(dt)
@@ -1233,10 +1219,6 @@ function Meridian:onInput(data)
 
     if self.scenario.onInput then
         self.scenario.onInput(self, dt)
-    end
-
-    if GeneralActions.Regenerate:isPressed() and (not self:isTravelGame() or self.debugMenuOpen) then
-        self:regenerateScenario()
     end
 
     if GeneralActions.ReloadShaders:isPressed() then
@@ -1449,45 +1431,6 @@ function Meridian:onStatePostSim(data)
     for i = #ships, n + 1, -1 do ships[i] = nil end
     EnginePlumeSystem:update(data:deltaTime(), ships)
     Profiler.End()
-end
-
---- Regenerate (B): what the scenario does for it, or by default a new seed
---- and everything built again.
-function Meridian:regenerateScenario()
-    if self.scenario.regenerate then
-        self.scenario.regenerate(self)
-    else
-        self.seed = self.rng:get31()
-        self:regenerate()
-    end
-end
-
---- Build the star system, the player's ship, the stations and the scenario's
---- things again from `self.seed` (Regenerate picks a new seed first).
----
---- The old scene goes now and the new one comes a few frames later: the GPU
---- frees the old scene's textures only once the frames that drew them are
---- done, and building at once would need room for both (a Standard Solar
---- System alone takes about 4 GB).
-function Meridian:regenerate()
-    if not self.flow:to(Phase.Rebuilding, "regenerate") then return end
-    self:destroyScene()
-    UIViewInGame:setPlayer(nil) -- no ship for the HUD meanwhile
-    self.rebuildInFrames = REBUILD_DELAY_FRAMES
-end
-
---- The second half of `regenerate`: build the scene again.
-function Meridian:finishRegenerate()
-    self.rng = RNG.Create(self.seed)
-    self:resetGalaxy()
-    ---@async
-    local function build() self:buildScene() end
-    self:buildNow(build)
-    self.flow:to(Phase.InSystem, "rebuilt")
-    self.player:setShip(self.playerShip)
-    UIViewInGame:setPlayer(self.player)
-    self:setupScenario()
-    self:collectSceneSystems()
 end
 
 function Meridian:soundOn()

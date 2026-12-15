@@ -32,8 +32,6 @@
 --   update(game, dt)       each simulation step, before the physics step
 --   postUpdate(game, dt)   each simulation step, after the physics step
 --   onInput(game, dt)      the scenario's own keys (not while paused or in a map)
---   regenerate(game)       what Regenerate (B) does (default: a new seed, and
---                          everything is built again)
 --   overlayLines(game)     the scenario's text (what it shows, its keys): a list
 --                          of lines, shown by the HUD under its zone line;
 --                          called every frame
@@ -41,7 +39,7 @@
 --                runs (each with its own `visible`); the scenario feeds them,
 --                e.g. from `update`
 --   controls     the scenario's own keys for the Controls screen (pause menu):
---                { { keys = "B", action = "New planet" }, ... }
+--                { { keys = ".", action = "New moon" }, ... }
 --   teardown(game)         undo what setup changed outside the scene (things
 --                          added with `game:addSceneEntity` are removed anyway)
 --   start        what a new game starts with, each field optional (default:
@@ -64,8 +62,7 @@
 --   WeaponBattery with game.weaponCombat:addBattery(battery); it is cleared
 --   with the scene), game.scenarioData (a table of the scenario's own, new
 --   for every start), game:addSceneEntity(entity, label),
---   game:removeSceneEntity(entity), game:setOrbitFocus(entity, distances),
---   game:regenerate().
+--   game:removeSceneEntity(entity), game:setOrbitFocus(entity, distances).
 
 --- What a new game of a scenario starts with, in place of
 --- Config.game.fitting/economy's defaults.
@@ -98,7 +95,6 @@
 ---@field update fun(game: Meridian, dt: number)|nil
 ---@field postUpdate fun(game: Meridian, dt: number)|nil
 ---@field onInput fun(game: Meridian, dt: number)|nil
----@field regenerate fun(game: Meridian)|nil
 ---@field overlayLines (fun(game: Meridian): string[]|nil)|nil
 ---@field hud UIComponent[]|nil
 ---@field controls { keys: string, action: string }[]|nil

@@ -476,7 +476,7 @@ function AsteroidFieldSystem:getSpawnedIndices(beltEntity)
     return result
 end
 
---- Clean up all spawned entities (on regenerate, etc.)
+--- Clean up all spawned entities (when the scene goes)
 ---@param physicsWorld Physics
 function AsteroidFieldSystem:cleanup(physicsWorld)
     for _, spawned in pairs(spawnedAsteroids) do

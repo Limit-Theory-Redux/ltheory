@@ -1,14 +1,14 @@
 -- Planet Showcase: one planet to look at, different per seed: its size, type
 -- and colours, one to three moons, and a ring for about a third of them
--- (Rulesets.PlanetShowcase). The camera starts orbiting it; Regenerate (B)
--- makes a new one. (Was the PlanetTest state.)
+-- (Rulesets.PlanetShowcase). The camera starts orbiting it; a new seed makes
+-- a new one. (Was the PlanetTest state.)
 
 local Rulesets = require("Config.Gen.Rulesets")
 local PhysicsComponents = require("Modules.Physics.Components")
 
 return {
     name = "Planet Showcase",
-    description = "One planet up close, with moons and sometimes a ring; B makes a new one.",
+    description = "One planet up close, with moons and sometimes a ring; each seed makes a new one.",
     ruleset = Rulesets.PlanetShowcase,
     stations = false,
 
@@ -20,14 +20,10 @@ return {
         end
     end,
 
-    controls = {
-        { keys = "B", action = "New planet" },
-    },
-
     overlayLines = function(_game)
         return {
             "Planet Showcase",
-            "B: new planet    C: camera / fly    Right mouse: orbit    Wheel: zoom",
+            "C: camera / fly    Right mouse: orbit    Wheel: zoom",
         }
     end,
 }

@@ -170,7 +170,7 @@ function Meridian:populateSystem()
     ContractBoard:enterSystem(self)
 end
 
---- A new game or a regenerated one starts in a new galaxy, in its first
+--- A new game starts in a new galaxy, in its first
 --- system, with no course.
 function Meridian:resetGalaxy()
     self.galaxy = nil
@@ -315,7 +315,7 @@ function Meridian:generateUniverse(ruleset, seed)
 end
 
 --- Something a scenario added to the scene: it is removed with the scene
---- (Back to Main Menu, Regenerate), and labelled if it has a label.
+--- (Back to Main Menu, a jump), and labelled if it has a label.
 ---@param entity Entity
 ---@param options { label: string|nil, addBody: boolean|nil, bodyAdded: boolean|nil }|nil addBody: put its rigid body into the physics world (and take it out again on removal); bodyAdded: it is in the world already (take it out on removal)
 function Meridian:addSceneEntity(entity, options)

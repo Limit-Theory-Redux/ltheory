@@ -9,7 +9,7 @@
 --         own ship (and back round to the orbit camera).
 -- Keys:   F6 capital AI on/off | F7 fire mode, volley / sequence (AI off)
 --         F9 hold the trigger (AI off) | R reset the drones
---         B regenerate (resets the drones too) | Escape pause menu
+--         Escape pause menu
 local Game = require('States.App.Meridian')
 
 Game.autostartScenario = require('Config.Scenarios.Developer').get('WeaponTestbed')

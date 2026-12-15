@@ -11,8 +11,8 @@
 -- pulse. The sensor HUD (UIComponent.SensorHud) shows the radar and the
 -- target, and the key above Tab focuses the radar (bigger, contacts as icons); the text shows the setup, the settings and the keys, which change
 -- the hull, the surroundings, a ship's activity and the model's rules.
--- Regenerate (B) builds the next setup around the ship as it is now, R the same
--- one again; both clear what the sensor learned.
+-- The period key builds the next setup around the ship as it is now, R the
+-- same one again; both clear what the sensor learned.
 --
 -- Objects smaller than a pixel or so at their distance get no mesh, only their
 -- signature, until the ship comes close enough to see them. The player's ship
@@ -497,7 +497,9 @@ return {
 
     hud = { sensorHud, tuningPanel },
 
-    regenerate = function(game)
+    -- The next setup, built around the ship as it is now (the period key;
+    -- SensorSetupsTest)
+    nextSetup = function(game)
         buildSetup(game, game.scenarioData.setupIndex % #Setups + 1)
     end,
 
@@ -511,6 +513,9 @@ return {
         if Input:isPressed(Button.KeyboardTab) then nextTarget(sensor) end
         if Input:isPressed(FOCUS_KEY) then sensorHud:toggleFocus() end
         if Input:isPressed(Button.KeyboardR) then buildSetup(game, data.setupIndex) end
+        if Input:isPressed(Button.KeyboardPeriod) then
+            buildSetup(game, data.setupIndex % #Setups + 1)
+        end
 
         local hullKeys = { Button.KeyboardKey1, Button.KeyboardKey2, Button.KeyboardKey3 }
         for i, key in ipairs(hullKeys) do
@@ -551,7 +556,7 @@ return {
         { keys = "5", action = "The target's activity, if it is a ship: idle, thrusting, firing, cloaked" },
         { keys = "6", action = "Resolution rule: background in the cell, dims the target" },
         { keys = "7", action = "Merge signals in one cell on / off" },
-        { keys = "B", action = "Next setup (rebuilt around the ship; clears the sensor)" },
+        { keys = ".", action = "Next setup (rebuilt around the ship; clears the sensor)" },
         { keys = "R", action = "Start this setup again" },
         { keys = "8", action = "Tuning panel: the numbers behind the target's reading, and the dials" },
         { keys = "Up Down", action = "Tuning panel: pick a dial" },
@@ -579,7 +584,7 @@ return {
                 target and target.kind == "ship" and target.activity and target.activity ~= "idle"
                     and " · TARGET " .. string.upper(SensorModel.activityNames[target.activity]) or ""),
             "X scan (hold) · Z pulse · Tab target · ` focus radar · 1 2 3 hull · 4 surroundings · 5 activity · 6 rule · 7 merge"
-                .. " · 8 tuning · B next setup · R again",
+                .. " · 8 tuning · . next setup · R again",
         }) do lines[#lines + 1] = line end
         for _, line in ipairs(listenerLines(game, sensor)) do lines[#lines + 1] = line end
         return lines

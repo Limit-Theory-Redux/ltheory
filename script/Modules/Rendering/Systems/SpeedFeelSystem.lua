@@ -51,7 +51,7 @@ end
 ---@param game table
 function SpeedFeelSystem:enable(game)
     self.game = game
-    -- Subscribed once and never unsubscribed: Regenerate disables and enables
+    -- Subscribed once and never unsubscribed: a new scene disables and enables
     -- within one frame, and an event the bus already queued for a removed
     -- subscription would call a handler that is gone. Disabled, the handler
     -- returns at once.

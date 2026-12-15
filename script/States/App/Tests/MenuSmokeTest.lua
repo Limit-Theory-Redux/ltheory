@@ -6,8 +6,8 @@ screen (the player's ship at no health). It catches a screen that throws while
 it is built or drawn, like a setting that no longer exists.
 
 Then every scenario in New Game's Scenario list (Config/Scenarios) is started
-from the main menu and regenerated once (B), so a scenario that throws while
-it is built, run, drawn or rebuilt fails the test too. The first one starts
+from the main menu, so a scenario that throws while it is built, run or
+drawn fails the test too. The first one starts
 from the game over screen, through the main menu as its button does.
 
 Run it from the repository root after a build:
@@ -88,12 +88,10 @@ end)
 
 -- From the main menu, as a player would (a frame or more apart: tearing a
 -- big star system down and building the next one in one frame needs GPU
--- memory for both). Regenerate gets more frames: it builds a few frames after
--- tearing down.
+-- memory for both).
 for _, scenario in ipairs(Scenarios) do
     screen('Scenario > ' .. scenario.name .. ' > Main menu', function() Game:returnToMainMenu() end)
     screen('Scenario > ' .. scenario.name, function() startNow(scenario) end)
-    screen('Scenario > ' .. scenario.name .. ' > Regenerate', function() Game:regenerateScenario() end, 12)
 end
 
 local current = 0

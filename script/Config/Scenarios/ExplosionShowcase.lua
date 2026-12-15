@@ -1,6 +1,6 @@
 -- Explosion Showcase: one volumetric explosion (the weapons' death explosion)
 -- next to the player's ship, to look at and tune. The camera starts orbiting
--- it; Regenerate (B) sets off a new one. Its own keys are on the numpad, so
+-- it; the period key sets off a new one. Its own keys are on the numpad, so
 -- the ship's keys still work: Enter loops it, 5 picks the next size class,
 -- + - scale its size, * / its duration, . freezes its clock, 4 and 6 (held)
 -- scrub through it, 0 clears the stage. (Was Jack's Explosion testbed.)
@@ -79,16 +79,13 @@ return {
         spawn(game, false)
     end,
 
-    regenerate = function(game)
-        local effect = current(game.scenarioData)
-        spawn(game, effect ~= nil and effect.loop)
-    end,
-
     onInput = function(game, dt)
         local data = game.scenarioData
         local effect = current(data)
 
-        if Input:isPressed(Button.KeyboardNumpadEnter) then
+        if Input:isPressed(Button.KeyboardPeriod) then
+            spawn(game, effect ~= nil and effect.loop)
+        elseif Input:isPressed(Button.KeyboardNumpadEnter) then
             spawn(game, not (effect and effect.loop))
         elseif Input:isPressed(Button.KeyboardNumpad5) then
             data.preset = data.preset % #PRESETS + 1
@@ -142,7 +139,7 @@ return {
     end,
 
     controls = {
-        { keys = "B", action = "New explosion" },
+        { keys = ".", action = "New explosion" },
         { keys = "Numpad Enter", action = "Loop on / off" },
         { keys = "Numpad 5", action = "Next size class (small, medium, large, capital)" },
         { keys = "Numpad + -", action = "Bigger / smaller" },

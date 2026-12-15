@@ -1,6 +1,6 @@
 -- Moon Showcase: a generated moon next to the player's ship, made by the same
--- code as the star systems' moons. The camera starts orbiting it;
--- Regenerate (B) makes a new one. (Was the MoonTest state.)
+-- code as the star systems' moons. The camera starts orbiting it; the period
+-- key makes a new one. (Was the MoonTest state.)
 
 local CelestialEntities = require("Modules.CelestialObjects.Entities")
 local SolarSystemVisualizer = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
@@ -27,24 +27,26 @@ end
 
 return {
     name = "Moon Showcase",
-    description = "A generated moon up close; B makes a new one.",
+    description = "A generated moon up close; . makes a new one.",
     stations = false,
 
     setup = spawnMoon,
 
-    regenerate = function(game)
-        game:removeSceneEntity(game.scenarioData.moon)
-        spawnMoon(game)
+    onInput = function(game, _dt)
+        if Input:isPressed(Button.KeyboardPeriod) then
+            game:removeSceneEntity(game.scenarioData.moon)
+            spawnMoon(game)
+        end
     end,
 
     controls = {
-        { keys = "B", action = "New moon" },
+        { keys = ".", action = "New moon" },
     },
 
     overlayLines = function(_game)
         return {
             "Moon Showcase",
-            "B: new moon    C: camera / fly    Right mouse: orbit    Wheel: zoom",
+            ".: new moon    C: camera / fly    Right mouse: orbit    Wheel: zoom",
         }
     end,
 }

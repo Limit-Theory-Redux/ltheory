@@ -211,12 +211,6 @@ local GeneralActions = {
             Control.Combo(Button.KeyboardControlRight, Button.KeyboardShiftRight, Button.KeyboardF3),
         },
     }),
-
-    ---@type ActionBinding
-    Regenerate = ActionBinding({
-        label = "Regenerate system", group = "Debug",
-        keyboard = { Control.Single(Button.KeyboardB) },
-    }),
 }
 
 return GeneralActions
