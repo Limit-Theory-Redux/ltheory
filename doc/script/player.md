@@ -289,6 +289,28 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 - `escortMe(seconds, budget, takers)`: an Escort project for the ship the player flies; it fails when
   the ship is lost. `escortSpec` builds its spec, which an operation's Escort task uses too.
 
+## The player's faction
+
+`PlayerFaction` gives the player a [faction](factions.md) of their own.
+
+- **Charter.** At a station, for `charterFee` paid to it (`charter(station, name)`; `whyNot` says why
+  the player can't). The faction is of the player's kind (`Enums.FactionType.Player`). The player
+  is its member (`FactionMembershipComponent`), so their ships and stations are its own, and their
+  weapons team becomes the faction's. A player has one faction.
+- **Sworn to the governor.** Chartered in space another faction governs, at peace with it
+  (`TerritoryManager`), it swears to the governor, as a sub-faction of the history does
+  (`AllegianceComponent`, loyalty `startLoyalty`). It starts friendly with its liege. Its traders pay
+  the realm's markets the domestic tax. Every `levyPeriodS` it pays the liege its levy
+  (`TerritoryManager:levyOf`) of what the player earned since the last levy. The liege takes its
+  side: whoever hits the player, the liege turns against too (`FactionSystem.liegeShare`).
+- **Independence.** `declareIndependence` follows the history's rule. A faction with at least
+  `warRatio` of its liege's ships here goes to war with it; a weaker one splits coldly, at a cool
+  disposition.
+- The faction goes with the player through a jump (`gameEntities`) and is saved (`player.faction`).
+  In another system its liege, when the liege holds nothing there, is kept by name and takes no levy.
+
+`Player/PlayerFactionTest` checks it in a Galaxy game.
+
 ## Finances
 
 `AccountManager:keepBook` keeps an owner's book: what its moves add up to by category, never taken
