@@ -251,7 +251,13 @@ Nothing in the economy yet makes factions need each other: any agent trades anyw
 exist (a ship that broke off patches itself in combat, `CombatTacticsSystem:repair`), and a ship that
 can't fly on has nobody to come for it. So a war or an embargo costs a faction only the stations it
 loses, and a faction that serves others would have no customers. This section is the plan to change
-that (#780), one step at a time. Ships burn no fuel, and won't: flight and the travel drive stay free.
+that (#780), one step at a time.
+
+Ships burn no fuel: flight and the travel drive stay free, and distance costs a ship time, which the
+planner already weighs (a job's profit a second; a route twice as long takes twice the ships for the
+same trade). Fuel for jumps between systems is left open until ships jump between systems on their
+own; today they cross by gates. The economy's sinks are what play uses up: munitions, repairs, the
+part of a wreck salvage leaves behind, and lost ships.
 
 ### Rules
 
