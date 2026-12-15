@@ -128,7 +128,9 @@ rock, not in an icy one).
   Richness follows its own regions. The composition is the ruleset's `composition` rule (`ByType`)
   for the field's type, `Rocky` or `Icy` (`UniverseManager/AsteroidFieldGenerator.lua`): a ring's
   type is the planet's `asteroidRings.aspects.type` roll, a belt's its `asteroidBelts.aspects.type`,
-  rolled with the belt's own orbit. An ore without a look (water ice, the gases) shows no veins.
+  rolled with the belt's own orbit. Whether a planet has a ring at all is `asteroidRings.count`, a
+  chance (or a number of rings) drawn with an RNG of its own, so a planet without one keeps its moons
+  where they are: in the standard rulesets most gas and ice giants have one and few other worlds do. An ore without a look (water ice, the gases) shows no veins.
 - **Outside a belt** (`forComposition`): by the rock's composition (`ore.byComposition`).
 
 The veins are fractures filled with mineral, as real ones are (`AsteroidProcMesh.veins`):

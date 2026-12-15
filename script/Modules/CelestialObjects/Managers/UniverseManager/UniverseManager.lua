@@ -602,8 +602,16 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
 
     attachZone(self, planet, pRNG, cfg, context, "planet")
 
+    -- Whether it has a ring (`asteroidRings.count`: a chance, or a number of rings) is drawn with an
+    -- RNG of its own. The ring's type and seed come from the planet's stream whether it has one or
+    -- not, so the draws after them (its moons) are the same either way.
     local asteroidRingType = RuleEvaluator.evaluate(pRNG, cfg.asteroidRings.aspects.type, context, "asteroidRings.aspects.type")
-    if asteroidRingType and asteroidRingType ~= Enums.Gen.AsteroidRingTypes.None then
+    local ringCount = RuleEvaluator.evaluate(RNG.Create(pSeed + 2), cfg.asteroidRings.count, context,
+        "asteroidRings.count")
+    local hasRing = ringCount == true or (type(ringCount) == "number" and ringCount > 0)
+    if asteroidRingType and asteroidRingType ~= Enums.Gen.AsteroidRingTypes.None and not hasRing then
+        pRNG:get64() -- the seed the ring would have drawn
+    elseif asteroidRingType and asteroidRingType ~= Enums.Gen.AsteroidRingTypes.None then
         -- Set parent position to planet for ring placement
         local savedParentPos = context:get("parentPosition")
         context:set("parentPosition", planetAbsPos)
