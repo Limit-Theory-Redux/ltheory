@@ -235,8 +235,7 @@ const float kBeltCrest = 0.007;      // how far the crest stands back from the l
 const float kBeltFront = 0.011;      // the front's half width
 const float kBeltBack = 0.032;       // the back slope's half width
 const float kBeltFoothills = 0.004;  // the foothills' ridges' spacing
-const float kBeltValleys = 90.0;     // the major valleys' frequency (cycles a radian), and their next order's
-const float kBeltValleys2 = 190.0;
+const float kBeltValleys = 90.0;     // the major valleys' frequency (cycles a radian): ~70 km apart on an Earth
 
 // Stripes through cells of a lattice of `freq`, each cell's wave along `side` (unit, along the surface),
 // blended across cells by distance (Johansen's phacelle, over 3D cells): their crests and troughs run across
@@ -260,9 +259,10 @@ vec2 planetStripes(PlanetPoint p, float freq, vec3 so, vec3 side, uint salt) {
 }
 
 // A place's mountain belt: x the belt's uplift (0..1, its crest 1 where young and high), y the foothills'
-// ridges' height (0..1), z how far down a major valley it lies (0 on the ridges between them, 1 on a valley's
-// floor); `valleyGrad` z's slope along the surface (a radian).
-vec3 planetBelt(PlanetPoint p, vec3 so, out vec3 valleyGrad) {
+// ridges' height (0..1), z how far out on a flank it is (0 on the divide, 1 down its flanks); `profile` its
+// cross-section's height (1 on the crest, toward 0 out on the plain, however high the belt); `uphill` the way
+// up the belt's flank toward its divide (unit, along the surface).
+vec3 planetBelt(PlanetPoint p, vec3 so, out vec3 uphill, out float profile) {
   vec3 n = normalize(p.hi + p.lo);
   vec3 cell, place;
   planetLattice(p, kBeltFreq, so * 0.5 + 300.0, cell, place);
@@ -297,25 +297,11 @@ vec3 planetBelt(PlanetPoint p, vec3 so, out vec3 valleyGrad) {
   float hills = exp(-fx * fx / (0.7 * kBeltFront * 0.7 * kBeltFront)) * amp;
   float r = 0.5 + 0.5 * cos(6.2831853 * x / kBeltFoothills);
   hills *= r * r;
-  // Major valleys down the belt's flanks: stripes across the belt (their crests and troughs run down it), up
-  // to just short of the divide (their heads cirques, passes between them), none out on the plain. Glaciers
-  // left them troughs: a parabola across (the walls steepening upward from a broad floor), sharp ridges
-  // (aretes) between them.
-  vec3 side = cross(n, across);
-  float valleys = 0.0;
-  valleyGrad = vec3(0.0);
-  if (uplift > 0.02) {
-    vec2 v1 = planetStripes(p, kBeltValleys, so + 350.0, side, 3105u);
-    vec2 v2 = planetStripes(p, kBeltValleys2, so + 360.0, side, 3106u);
-    float v = 0.5 - 0.5 * (0.65 * v1.x + 0.35 * v2.x);
-    // The stripes' height falls along `side` by 2 pi their frequency times their slope there.
-    vec3 dv = 3.14159265 * (0.65 * kBeltValleys * v1.y + 0.35 * kBeltValleys2 * v2.y) * side;
-    float t = clamp(v / 0.85, 0.0, 1.0);
-    float fade = smoothstep(0.02, 0.25, uplift) * (1.0 - 0.5 * smoothstep(0.92, 1.0, body));
-    valleys = (1.0 - (1.0 - t) * (1.0 - t)) * fade;
-    valleyGrad = 2.0 * (1.0 - t) / 0.85 * fade * dv;
-  }
-  return vec3(uplift, hills, valleys);
+  // The flank: down from the divide on both sides, the way the major valleys run.
+  uphill = x < 0.0 ? across : -across;
+  float flank = clamp(abs(x) / (0.4 * kBeltFront), 0.0, 1.0);
+  profile = body;
+  return vec3(uplift, hills, flank);
 }
 
 // -- Erosion --------------------------------------------------------------------------------------------
@@ -325,7 +311,6 @@ vec3 planetBelt(PlanetPoint p, vec3 so, out vec3 valleyGrad) {
 // peaks and lowering floors, so ridges stay sharp and floors smooth; each octave's own ridges and creases
 // stop the finer ones there, so gullies branch from the coarser ones' flanks. The orienting slope takes the
 // stripes' slope's sign only, so gullies run straight down rather than along their own sides.
-const int kErosionOctaves = 4;
 const float kErosionGully = 0.5;   // the gullies' depth against the fade target's
 const float kErosionDetail = 1.5;  // how soon a coarser octave's ridges and creases stop the finer ones
 const float kErosionSlope = 150.0; // the slope (land a radian) at which gullies cut fully
@@ -340,23 +325,33 @@ float erosionPowInv(float t, float e) {
 }
 
 // The height (land) erosion adds to ground of slope `grad` (land a radian, any direction; its part along the
-// surface counts) whose altitude between its valleys (-1) and its peaks (1) is `fade`: octaves from `freq`
-// (cycles a radian) and `amp` (land), each twice as fine and half as high.
-float planetErosion(PlanetPoint p, vec3 so, vec3 n, vec3 grad, float fade, float freq, float amp) {
+// surface counts) whose altitude between its valleys (-1) and its peaks (1) is `fade`: `octaves` (up to 8)
+// from `freq` (cycles a radian) and `amp` (land), each twice as fine and half as high, the first `narrow` of
+// them narrow troughs between broad ridges.
+float planetErosion(PlanetPoint p, vec3 so, vec3 n, vec3 grad, float fade, float freq, float amp, int octaves,
+                    int narrow) {
   vec3 g = grad - n * dot(grad, n);
   float mask = erosionEaseOut(length(g) / kErosionSlope);
   float h = 0.0;
-  for (int i = 0; i < kErosionOctaves; ++i) {
+  for (int i = 0; i < 8; ++i) {
+    if (i >= octaves) break;
     float gl = length(g);
     vec3 down = gl > 1e-6 ? g / gl : normalize(cross(n, vec3(0.267, 0.534, 0.802)));
     vec2 s = planetStripes(p, freq, so + 400.0 + 17.0 * float(i), cross(n, down), 4000u + uint(i));
+    // The coarsest orders' valleys narrow troughs between broad ridges: the slope the finer orders run down is
+    // the trough's (steepest low on its walls), while they cut wherever the stripes' own slope lets them.
+    float wave = s.y;
+    if (i < narrow) {
+      float t = 0.5 - 0.5 * s.x;
+      s = vec2(1.0 - 2.0 * t * t * t, 3.0 * t * t * s.y);
+    }
     float faded = mix(fade, s.x, mask);
     h += amp * mix(fade, kErosionGully * s.x, mask);
     // Straight gullies: the stripes' slope near its sign alone (a triangle wave's, its turn rounded so the
     // finer octaves' direction never jumps).
     float sl = clamp(3.0 * s.y, -1.0, 1.0);
     g -= amp * kErosionGully * mask * 6.2831853 * freq * sl * cross(n, down);
-    mask = erosionPowInv(mask, kErosionDetail) * erosionEaseOut(2.0 * abs(s.y));
+    mask = erosionPowInv(mask, kErosionDetail) * erosionEaseOut(2.0 * abs(wave));
     fade = faded;
     freq *= 2.0;
     amp *= 0.5;
@@ -385,11 +380,12 @@ vec2 planetTerrain(PlanetPoint p, vec3 so, PlanetSurface s) {
   // reach; under it massifs (~45 km on an Earth) carved by erosion's gullies into ridges and spurs stand
   // over their valleys, and the major valleys down its flanks cut it further. Elsewhere old hills worn low.
   // A belt thickens the crust under it, raising the land a little.
-  vec3 valleyGrad;
-  vec3 belt = planetBelt(p, so, valleyGrad);
+  vec3 uphill;
+  float profile;
+  vec3 belt = planetBelt(p, so, uphill, profile);
   float mountains = 0.08 * belt.y;
   if (belt.x > 0.02) {
-    // The range's massifs: smooth noise (and its slope) for erosion to carve.
+    // The range's massifs: smooth noise (and its slope).
     vec3 n = normalize(p.hi + p.lo);
     vec3 cell, place;
     planetLattice(p, 140.0, so * 3.0 + 70.0, cell, place);
@@ -398,17 +394,14 @@ vec2 planetTerrain(PlanetPoint p, vec3 so, PlanetSurface s) {
     m += 0.45 * gradNoiseDAt(cell, place, 3201u) * vec4(1.0, vec3(290.0));
     float r = clamp(0.5 + 0.75 * m.x, 0.0, 1.0);
     // Crests ~4..6 km on a young belt. A range's summits reach about one level (its summit level), the massifs
-    // varying it by a quarter; its relief is the valleys cut into it: the major valleys down to a fifth of the
-    // range's height, their floors smooth (erosion's fade target their floor), their walls carved by gullies
-    // running down them, and between them the ridges' gullies cutting their own.
-    float top = 0.65 * belt.x;
-    float peak = top * (0.75 + 0.25 * r);
-    float floorH = 0.2 * top;
-    float z = belt.z;
-    vec3 grad = top * 0.25 * 0.75 * m.yzw * (1.0 - z) + (floorH - peak) * valleyGrad;
-    float fade = mix(mix(1.0 - 2.0 * z, 2.0 * r - 1.0, 0.3), -1.0, z * z);
-    mountains += mix(peak, floorH, z)
-                 + planetErosion(p, so, n, grad, fade, 560.0, 0.14 * top * (1.0 - 0.5 * z));
+    // varying it; its relief is the valleys erosion cut into it, from the major valleys (~70 km apart) down the
+    // flanks from the divide to gullies of ~1 km: each order runs down the walls of the coarser ones, so side
+    // valleys join their main valley at an angle pointing down it (a dendritic network). The divide itself
+    // stays whole (no slope there to cut along), and valley floors smooth.
+    float top = 0.5 * belt.x;
+    vec3 grad = top * (225.0 * belt.z * uphill + 0.25 * 0.75 * m.yzw);
+    float fade = clamp(2.2 * profile - 1.4 + 0.6 * (r - 0.5), -1.0, 1.0);
+    mountains += top * (0.4 + 0.15 * r) + planetErosion(p, so, n, grad, fade, kBeltValleys, 0.7 * top, 7, 2);
   }
   float oldHills = 0.1 * planetRidgedAt(p, qf * 3.0, so * 3.0 + 80.0, 6) * (1.0 - belt.x);
   land += (mountains + oldHills) * smoothstep(-0.02, 0.12, shape) + 0.06 * belt.x;
