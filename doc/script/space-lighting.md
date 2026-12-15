@@ -77,6 +77,12 @@ Two guards keep a single bad pixel from spreading:
   - A hull writes `Material_Paint` where its coat covers the metal and `Material_Metal` where scratches cut through to bare metal (`shiphull`).
   - So painted hulls show their colour with a satin sheen, and the bare metal shows in its scratches.
   - Each material's lanes (`ambient`, `starSpecular` in `SpaceLightConfig`) set how much of each term it takes.
+- **The clouds' light.** The local nebula clouds and the ion storms glow, but the nebula's maps hold only the backdrop, not them. So `light/global` also takes their light from the fog's froxel grid (`cloudLight`):
+  - It reads the media `light/fog_fill` put in the froxel at the surface, in those either side of it across the screen, and in those just in front of it and behind it. In front and behind count alike, so the side a ship is seen from doesn't change its light: behind a hull's sunlit side lies its own shadow, behind its dark side the sunlit medium. RenderCoreSystem fills the grid before the lighting pass for this.
+  - It takes each froxel's light as it shines every way: `fog_fill` also stores the share of its light that is alike in every direction (its dust's scattering without the forward lobe, in the haze atlas's alpha). So a hull is no brighter for being seen toward the star.
+  - Their glow, added up over `cloudReach` and less what their own gas and dust hide of it, lights the surface the same from every side. It shows in what the surface scatters and in what it reflects.
+  - A hull inside or beside a glowing cloud takes on its colour, its dark side too, and one silhouetted against a cloud gets the cloud's light. In open space it adds nothing.
+  - Each material's `cloud` lane sets its share; `LTHEORY_NO_CLOUD_LIGHT=1` turns it off for A/B captures (`Testbeds/LightScenes`, shot `fighter-cloud`).
 - **Ambient occlusion** keeps that lift out of creases and contact points, so forms read without flattening the dark.
   - `light/ssao` works at a quarter of the resolution on each axis: 12 taps in the hemisphere round each normal, compared with the depth buffer.
   - Its radius is at most 30 km (`radius`) and at most 8% of the point's distance from the eye (`radiusPerDistance`), so up close it stays at a ship's scale.

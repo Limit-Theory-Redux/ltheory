@@ -182,6 +182,11 @@ bool nebulaBlobs(vec3 p, out float env, out float tSun, out vec3 deep, out vec3 
 // The light the nebula at p sends along V and its extinction, both per world
 // unit: for `here` its gas, dust and patchiness (nebulaGas), `probe` its gas a
 // little toward the star, `tSun` and `vis` the star's light reaching p.
+// The light the last nebulaShade sent out as if alike in every direction: its dust's scattering
+// without its forward lobe (the lobe's mean is 1). The surfaces round a cloud take this, not what
+// one view of it sees (light/fog_fill, light/global `cloudLight`).
+vec3 nebulaIsoLight = vec3(0.0);
+
 void nebulaShade(vec3 V, vec3 here, float probe, float tSun, float vis, vec3 deep, vec3 hot,
                  out vec3 light, out float sigma) {
   float gas = here.x, dust = here.y;
@@ -205,6 +210,8 @@ void nebulaShade(vec3 V, vec3 here, float probe, float tSun, float vis, vec3 dee
   vec3 dustLight = (sunLight * (blobScatter * phase * lit) + spaceFogColor(V) * blobAmbient) * dustTint;
 
   light = spaceFogDensity * (gas * glow + dust * dustLight);
+  vec3 dustIso = (sunLight * (blobScatter * lit) + spaceFogColor(V) * blobAmbient) * dustTint;
+  nebulaIsoLight = spaceFogDensity * (gas * glow + dust * dustIso);
   sigma = spaceFogDensity * (gas * nebulaLook.y + dust * nebulaLook.z);
 }
 
@@ -215,6 +222,7 @@ void nebulaShade(vec3 V, vec3 here, float probe, float tSun, float vis, vec3 dee
 void nebulaMedia(vec3 p, vec3 V, float footprint, float vis, out vec3 light, out float sigma) {
   light = vec3(0.0);
   sigma = 0.0;
+  nebulaIsoLight = vec3(0.0);
   float env, tSun;
   vec3 deep, hot;
   if (!nebulaBlobs(p, env, tSun, deep, hot)) return;

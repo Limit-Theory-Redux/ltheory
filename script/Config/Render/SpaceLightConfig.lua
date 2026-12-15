@@ -5,8 +5,9 @@
 -- the star's glow in it) is in res/shader/include/space_fog.glsl; the fog's
 -- froxel grid (its slices) in res/shader/include/fog_grid.glsl.
 --
--- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1, LTHEORY_NO_GODRAYS=1 and
--- LTHEORY_NO_CLOUDS=1 turn each off without touching these (A/B captures).
+-- For a run, LTHEORY_NO_FOG=1, LTHEORY_NO_AO=1, LTHEORY_NO_GODRAYS=1,
+-- LTHEORY_NO_CLOUDS=1 and LTHEORY_NO_CLOUD_LIGHT=1 (the clouds' light on the surfaces
+-- round them) turn each off without touching these (A/B captures).
 -- Lengths in metres or kilometres, converted to game units here.
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
@@ -55,6 +56,14 @@ Config.render.spaceLight = {
         -- brightest toward the star, dim but not black on the side turned from it; also seen in
         -- what a surface reflects.
         haze       = { Diffuse = 1.0,  Metal = 1.0, Ice = 1.0,  Paint = 1.0 },
+        -- The light of the clouds and storms round a surface (light/global `cloudLight`), the same
+        -- from every side: a hull in or beside a glowing cloud takes on its colour, its dark side
+        -- too; in open space it adds nothing. Also seen in what a surface reflects.
+        cloud      = { Diffuse = 1.0,  Metal = 1.0, Ice = 1.0,  Paint = 1.0 },
+        -- How far round a surface the clouds' glow lights it, at most (less where their own gas and
+        -- dust hide it), and how many froxels apart across the screen their media are read.
+        cloudReach  = km(10000),
+        cloudSpread = 2,
     },
     -- The whole scene's share of the sky's light, over every material's weights above: `diffuse` and
     -- `reflection` scale theirs. 1 in a star system; a scene whose sky glows all round (the wormhole
