@@ -532,6 +532,12 @@ function Meridian:onNpcDestroyed(record)
         Log.Error("Loot: %s", tostring(contents))
         return
     end
+    -- A ship of a faction with a gear line may leave one of its fittings,
+    -- better the tougher it was
+    if record.killedByPlayer then
+        local gear = require("Modules.NPC.FactionRanks").rollDrop(record.faction, record.toughness or 0, self.lootRng)
+        if gear then contents[#contents + 1] = gear end
+    end
     -- A bounty target's prizes: Mk II fittings
     if record.bountyTier then
         for _, prize in ipairs(BountyBoard.rollPrizes(record.bountyTier, self.lootRng)) do

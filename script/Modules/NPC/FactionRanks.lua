@@ -153,6 +153,33 @@ function FactionRanks:handOver(faction, hangar)
     return given
 end
 
+--- What a faction's ship leaves of its gear line when the player shoots it
+--- down (Config.game.factionGear.drops): nothing, or one fitting, the
+--- tougher the ship the higher its rank.
+---@param faction string|nil
+---@param toughness number the ship's hull plus shields as spawned
+---@param rng RNG
+---@return { id: integer, units: integer }|nil
+function FactionRanks.rollDrop(faction, toughness, rng)
+    local gear = FactionRanks.gear(faction)
+    if #gear == 0 then return nil end
+    local d = cfg().drops
+    local tier = d.tiers[#d.tiers]
+    for _, t in ipairs(d.tiers) do
+        if toughness < t.upTo then
+            tier = t
+            break
+        end
+    end
+    if rng:getUniform() >= tier.chance then return nil end
+    local rank = tier.rank
+    if rank > 1 and rng:getUniform() >= d.topShare then rank = rank - 1 end
+    for _, f in ipairs(gear) do
+        if f.rank == rank then return { id = f.itemId, units = 1 } end
+    end
+    return nil
+end
+
 --- What a faction's docks ask for one of its fittings.
 ---@param f FittingDefinition
 ---@return integer

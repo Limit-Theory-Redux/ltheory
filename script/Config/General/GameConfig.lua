@@ -1518,6 +1518,20 @@ Config.game = {
             bounty = 3,
         },
         priceFactor = 1.0,
+        -- A ship of a faction with a gear line, shot down by the player, may
+        -- leave one of the line's fittings in its wreck. How tough it was
+        -- (hull + shields as spawned) picks the tier: the first whose
+        -- `upTo` it is under. `chance` is the drop's, `rank` the best rank
+        -- it can be; `topShare` of drops are that rank, the rest one lower.
+        drops = {
+            tiers = {
+                { upTo = 450,  chance = 0.03, rank = 1 },
+                { upTo = 1300, chance = 0.06, rank = 2 },
+                { upTo = 3200, chance = 0.12, rank = 3 },
+                { upTo = math.huge, chance = 0.25, rank = 4 },
+            },
+            topShare = 0.6,
+        },
     },
 
     -- The action bar (Modules/Constructs/Managers/ActionBar.lua): how many

@@ -739,7 +739,10 @@ function NpcSystem:spawn(role, position, seed, overrides)
     local deferShape = not self.populating
 
     local ok, result = pcall(function()
-        local record = { faction = faction, role = role }
+        -- How tough it is as spawned (a bounty target's or warlord's
+        -- overrides included): what its wreck may hold depends on it
+        local record = { faction = faction, role = role,
+            toughness = (stats.maxHealth or 0) + (stats.maxShield or 0) }
         if stats.gunship then
             local construction = ArmedShipBuilder:build(gunshipRecipe(seed, role, stats), {
                 constructManager = game.constructManager,
