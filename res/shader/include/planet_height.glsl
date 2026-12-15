@@ -223,6 +223,138 @@ float planetSeaLevel(float share) {
   return 0.5 + 0.085 * log(share / (1.0 - share));
 }
 
+// -- Mountain belts --------------------------------------------------------------------------------------
+// Where plates meet, mountains rise in a belt along the seam: here the line where a low noise field crosses
+// its middle. The field over its slope along the surface is about the distance from that line (radians), so
+// every belt is as wide along its length; its sign says which side a place is on. The crest stands back from
+// the line over its steep front, a long back slope (or a plateau) behind it; foothills in parallel ridges
+// before the front; major valleys run down across the belt; old belts are worn low (Earth's numbers: belts
+// 150..700 km wide, crests 3..9 km, major valleys 30..100 km apart).
+const float kBeltFreq = 1.25;        // the belts' field (cycles a unit of the radius): belts ~5000 km apart
+const float kBeltCrest = 0.007;      // how far the crest stands back from the line (radians)
+const float kBeltFront = 0.011;      // the front's half width
+const float kBeltBack = 0.032;       // the back slope's half width
+const float kBeltFoothills = 0.004;  // the foothills' ridges' spacing
+const float kBeltValleys = 90.0;     // the major valleys' frequency (cycles a radian), and their next order's
+const float kBeltValleys2 = 190.0;
+
+// Stripes through cells of a lattice of `freq`, each cell's wave along `side` (unit, along the surface),
+// blended across cells by distance (Johansen's phacelle, over 3D cells): their crests and troughs run across
+// `side`. x the stripes' height (about -1..1), y their slope along `side` (same units, a cell's wavelength).
+vec2 planetStripes(PlanetPoint p, float freq, vec3 so, vec3 side, uint salt) {
+  vec3 cell, place;
+  planetLattice(p, freq, so, cell, place);
+  vec2 ph = vec2(0.0);
+  float wt = 0.0;
+  for (int k = 0; k < 27; ++k) {
+    vec3 o = vec3(float(k % 3), float((k / 3) % 3), float(k / 9)) - 1.0;
+    vec3 v = place - o - (0.25 + 0.5 * cellHash(cell + o, salt));
+    float w = max(exp(-2.0 * dot(v, v)) - 0.0111, 0.0);
+    float m = dot(v, side) * 6.2831853;
+    ph += vec2(cos(m), sin(m)) * w;
+    wt += w;
+  }
+  vec2 a = ph / max(wt, 1e-6);
+  // The same amplitude wherever cells' stripes cross out of step.
+  return a / max(0.5, length(a));
+}
+
+// A place's mountain belt: x the belt's uplift (0..1, its crest 1 where young and high), y the foothills'
+// ridges' height (0..1), z how far the major valleys lower it (0..1 of a crest's height).
+vec3 planetBelt(PlanetPoint p, vec3 so) {
+  vec3 n = normalize(p.hi + p.lo);
+  vec3 cell, place;
+  planetLattice(p, kBeltFreq, so * 0.5 + 300.0, cell, place);
+  vec4 f = gradNoiseDAt(cell, place, 3100u) * vec4(1.0, vec3(kBeltFreq));
+  planetLattice(p, kBeltFreq * 2.125, so * 0.5 + 310.0, cell, place);
+  f += 0.4 * gradNoiseDAt(cell, place, 3101u) * vec4(1.0, vec3(kBeltFreq * 2.125));
+  vec3 across = f.yzw - n * dot(f.yzw, n);
+  float slope = length(across);
+  float s = f.x / max(slope, 0.6);
+  across /= max(slope, 1e-6);
+  // The cross-section: the steep front, the crest, the back slope or plateau.
+  float x = s - kBeltCrest;
+  planetLattice(p, 3.0, so + 320.0, cell, place);
+  float plateau = smoothstep(0.1, 0.6, gradNoiseAt(cell, place, 3102u));
+  float body;
+  if (x < 0.0) {
+    body = exp(-x * x / (kBeltFront * kBeltFront));
+  } else {
+    float b = x / kBeltBack;
+    float c = x / (0.3 * kBeltBack);
+    body = mix(exp(-b * b), 0.72 * exp(-b * b * b * b) + 0.28 * exp(-c * c), plateau);
+  }
+  // Young belts high and sharp, old ones worn low; the crest rising and falling along the belt.
+  planetLattice(p, 2.0, so + 330.0, cell, place);
+  float young = smoothstep(-0.25, 0.35, gradNoiseAt(cell, place, 3103u));
+  planetLattice(p, 35.0, so + 340.0, cell, place);
+  float along = clamp(0.62 + 0.38 * gradNoiseAt(cell, place, 3104u), 0.2, 1.0);
+  float amp = mix(0.22, 1.0, young) * along;
+  float uplift = body * amp;
+  // Foothills: ridges along the belt before its front.
+  float fx = x + 1.3 * kBeltFront;
+  float hills = exp(-fx * fx / (0.7 * kBeltFront * 0.7 * kBeltFront)) * amp;
+  float r = 0.5 + 0.5 * cos(6.2831853 * x / kBeltFoothills);
+  hills *= r * r;
+  // Major valleys down the belt's flanks: stripes across the belt (their crests and troughs run down it),
+  // deepest midway up the flanks, none at the divide or out on the plain.
+  vec3 side = cross(n, across);
+  float valleys = 0.0;
+  if (uplift > 0.02) {
+    vec2 v1 = planetStripes(p, kBeltValleys, so + 350.0, side, 3105u);
+    vec2 v2 = planetStripes(p, kBeltValleys2, so + 360.0, side, 3106u);
+    valleys = 0.5 - 0.5 * (0.65 * v1.x + 0.35 * v2.x);
+    valleys *= smoothstep(0.02, 0.25, uplift) * (1.0 - 0.75 * smoothstep(0.75, 1.0, body));
+  }
+  return vec3(uplift, hills, valleys);
+}
+
+// -- Erosion --------------------------------------------------------------------------------------------
+// Gullies cut down a slope, octave by octave (after Rune Skovbo Johansen's erosion filter): each octave's
+// stripes run down the slope so far, their troughs gullies and crests spurs. Where the slope is gentle (a
+// ridge's top, a valley's floor) an octave gives way to a fade target from the altitude instead, raising
+// peaks and lowering floors, so ridges stay sharp and floors smooth; each octave's own ridges and creases
+// stop the finer ones there, so gullies branch from the coarser ones' flanks. The orienting slope takes the
+// stripes' slope's sign only, so gullies run straight down rather than along their own sides.
+const int kErosionOctaves = 4;
+const float kErosionGully = 0.5;   // the gullies' depth against the fade target's
+const float kErosionDetail = 1.5;  // how soon a coarser octave's ridges and creases stop the finer ones
+const float kErosionSlope = 150.0; // the slope (land a radian) at which gullies cut fully
+
+float erosionEaseOut(float t) {
+  t = 1.0 - clamp(t, 0.0, 1.0);
+  return 1.0 - t * t;
+}
+
+float erosionPowInv(float t, float e) {
+  return 1.0 - pow(1.0 - clamp(t, 0.0, 1.0), e);
+}
+
+// The height (land) erosion adds to ground of slope `grad` (land a radian, any direction; its part along the
+// surface counts) whose altitude between its valleys (-1) and its peaks (1) is `fade`: octaves from `freq`
+// (cycles a radian) and `amp` (land), each twice as fine and half as high.
+float planetErosion(PlanetPoint p, vec3 so, vec3 n, vec3 grad, float fade, float freq, float amp) {
+  vec3 g = grad - n * dot(grad, n);
+  float mask = erosionEaseOut(length(g) / kErosionSlope);
+  float h = 0.0;
+  for (int i = 0; i < kErosionOctaves; ++i) {
+    float gl = length(g);
+    vec3 down = gl > 1e-6 ? g / gl : normalize(cross(n, vec3(0.267, 0.534, 0.802)));
+    vec2 s = planetStripes(p, freq, so + 400.0 + 17.0 * float(i), cross(n, down), 4000u + uint(i));
+    float faded = mix(fade, s.x, mask);
+    h += amp * mix(fade, kErosionGully * s.x, mask);
+    // Straight gullies: the stripes' slope near its sign alone (a triangle wave's, its turn rounded so the
+    // finer octaves' direction never jumps).
+    float sl = clamp(3.0 * s.y, -1.0, 1.0);
+    g -= amp * kErosionGully * mask * 6.2831853 * freq * sl * cross(n, down);
+    mask = erosionPowInv(mask, kErosionDetail) * erosionEaseOut(2.0 * abs(s.y));
+    fade = faded;
+    freq *= 2.0;
+    amp *= 0.5;
+  }
+  return h;
+}
+
 // The terrain at `p` (unit), `so` its seed's offset: x its height, y its variation (moisture and rock).
 // Its noise is laid over q = p * 1.7 + so, each field at its own scale of q, evaluated from the precise point
 // (`planetLatticeAt`): the ground holds its shape to the centimetre on any world.
@@ -233,12 +365,36 @@ vec2 planetTerrain(PlanetPoint p, vec3 so, PlanetSurface s) {
                    planetFbmAt(p, qf, so + 23.1, vec3(0.0), 3, 0.5)) - 0.5;
   float c = planetFbmAt(p, qf, so, 1.6 * warp, 7, 0.52);
   float level = s.ocean > 0.0 ? planetSeaLevel(s.ocean) : 0.2;
-  float land = (c - level) / max(0.05, 0.8 - level);
-  // Mountains: ridged chains along the boundaries of low-frequency plates, on land.
-  float plates = 1.0 - abs(2.0 * planetFbmAt(p, qf * 0.8, so * 0.8 + 40.0, 0.5 * warp, 3, 0.5) - 1.0);
-  float belt = smoothstep(0.6, 0.95, plates);
-  float mountains = planetRidgedAt(p, qf * 3.0, so * 3.0 + 70.0, 6) * (0.25 + 0.75 * belt);
-  land += mountains * 0.55 * smoothstep(-0.02, 0.12, land);
+  float shape = (c - level) / max(0.05, 0.8 - level);
+  // A world with seas wears its continents down: they lie mostly low, rising slowly inland to uplands of
+  // ~2 km on an Earth (its land's mean ~0.8 km), and the high ground is its mountain belts'. A dry world
+  // keeps its continents' full relief.
+  float inland = clamp(shape, 0.0, 1.0);
+  float land = shape;
+  if (s.ocean > 0.0 && shape > 0.0) land = 0.09 * inland + 0.13 * inland * inland * inland;
+  // Mountains: belts where plates meet (`planetBelt`). The belt's uplift is only how high its ground can
+  // reach; under it massifs (~45 km on an Earth) carved by erosion's gullies into ridges and spurs stand
+  // over their valleys, and the major valleys down its flanks cut it further. Elsewhere old hills worn low.
+  // A belt thickens the crust under it, raising the land a little.
+  vec3 belt = planetBelt(p, so);
+  float mountains = 0.08 * belt.y;
+  if (belt.x > 0.02) {
+    // The range's massifs: smooth noise (and its slope) for erosion to carve.
+    vec3 n = normalize(p.hi + p.lo);
+    vec3 cell, place;
+    planetLattice(p, 140.0, so * 3.0 + 70.0, cell, place);
+    vec4 m = gradNoiseDAt(cell, place, 3200u) * vec4(1.0, vec3(140.0));
+    planetLattice(p, 290.0, so * 3.0 + 75.0, cell, place);
+    m += 0.45 * gradNoiseDAt(cell, place, 3201u) * vec4(1.0, vec3(290.0));
+    float r = clamp(0.5 + 0.75 * m.x, 0.0, 1.0);
+    float top = 0.6 * belt.x * (1.0 - 0.55 * belt.z);
+    mountains += top * (0.25 + 0.75 * r)
+                 + planetErosion(p, so, n, top * 0.75 * 0.75 * m.yzw, 2.0 * r - 1.0, 560.0, 0.14 * top);
+  }
+  float oldHills = 0.1 * planetRidgedAt(p, qf * 3.0, so * 3.0 + 80.0, 6) * (1.0 - belt.x);
+  land += (mountains + oldHills) * smoothstep(-0.02, 0.12, shape) + 0.06 * belt.x;
+  // The highest summits ease toward the top of the range rather than flattening at it.
+  if (land > 0.85) land = 0.85 + 0.15 * tanh((land - 0.85) / 0.15);
   // Maria: broad basins, lowered and smoothed (lava filled them and the craters in them).
   float mare = 0.0;
   if (s.maria > 0.0) {

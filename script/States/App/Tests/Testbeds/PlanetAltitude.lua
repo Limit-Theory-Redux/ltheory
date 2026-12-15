@@ -15,7 +15,9 @@
 --   LTHEORY_ALTITUDE_SITE=<x,y,z> the direction (in the planet's frame) the camera stands over, rather
 --   than the icosahedron's vertex (with the terrain drawn, any place shows the ground as it is),
 --   LTHEORY_ALTITUDE_LAND=<h> stands on the nearest ground round the site whose height (`h`, 0.5 the sea's
---   level, 1 the highest land) is at least that; LTHEORY_ALTITUDE_SEA=1 over the nearest sea instead.
+--   level, 1 the highest land) is at least that; LTHEORY_ALTITUDE_SEA=1 over the nearest sea instead,
+--   LTHEORY_ALTITUDE_PEAK=1 on the highest ground round the site; LTHEORY_ALTITUDE_SPAN=<s> how much of
+--   the site's cube face those look round (0.2; 1 the whole face).
 -- Keys: numpad 8 / 2 raise / lower the camera tenfold.
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -106,6 +108,7 @@ function PlanetAltitudeTestbed:onInit()
     local land = tonumber(os.getenv("LTHEORY_ALTITUDE_LAND"))
     if land then self:findLand(land) end
     if os.getenv("LTHEORY_ALTITUDE_SEA") == "1" then self:findLand(nil, 0.497) end
+    if os.getenv("LTHEORY_ALTITUDE_PEAK") == "1" then self:findLand(nil, nil, true) end
     self:placePlanet()
     -- The ground under the camera (game units over the sphere), as the terrain has it.
     self.ground = 0
@@ -139,10 +142,11 @@ function PlanetAltitudeTestbed:onInit()
 end
 
 ---Moves `SITE` to the nearest point round it whose height (`h`) is at least `minH` and at most `maxH` (the
----look's heights over a patch of its cube face), if there is any.
+---look's heights over a patch of its cube face), if there is any; with `highest`, to the patch's highest point.
 ---@param minH number|nil
 ---@param maxH number|nil
-function PlanetAltitudeTestbed:findLand(minH, maxH)
+---@param highest boolean|nil
+function PlanetAltitudeTestbed:findLand(minH, maxH, highest)
     minH, maxH = minH or -math.huge, maxH or math.huge
     local rng = RNG.Create(self.seed * 7919 + #self.planetType)
     -- The look `placePlanet` draws, from the same seed and context.
@@ -151,7 +155,7 @@ function PlanetAltitudeTestbed:findLand(minH, maxH)
     context:set("temperature", 260)
     context:set("planetSize", 1)
     local look = PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
-    local n, span = 64, 0.2
+    local n, span = 64, tonumber(os.getenv("LTHEORY_ALTITUDE_SPAN")) or 0.2
     local face, u, v = PlanetHeight.faceOf(SITE.x, SITE.y, SITE.z)
     local rect = { x = u - 0.5 * span, y = v - 0.5 * span, w = span, h = span }
     local got = PlanetHeight.readNow(look, face, rect, n, 1e-6)
@@ -160,7 +164,7 @@ function PlanetAltitudeTestbed:findLand(minH, maxH)
     for j = 0, n - 1 do
         for i = 0, n - 1 do
             local h = got.heights[j * n + i + 1]
-            local d = (i - n / 2) ^ 2 + (j - n / 2) ^ 2
+            local d = highest and -(h or 0) or (i - n / 2) ^ 2 + (j - n / 2) ^ 2
             if h and h >= minH and h <= maxH and (not bestD or d < bestD) then best, bestD = { i, j }, d end
         end
     end
