@@ -893,6 +893,7 @@ function Meridian:weaponMounts()
                 name = def and def.name or (weapon and weapon.name) or mountId,
                 size = weapon and weapon.mountSizeClass,
                 classLabel = profile and profile.label or nil,
+                classKey = profile and profile.key or nil,
                 rangeBand = rangeBand,
                 hitPct = hitPct,
                 distance = targetDist,

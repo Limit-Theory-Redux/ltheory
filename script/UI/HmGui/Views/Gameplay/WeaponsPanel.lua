@@ -1,7 +1,7 @@
 -- Circular radial weapon HUD dials (ActionBarPanel draws them after its
 -- slots): each fitted weapon mount is a crisp SDF circle with a clockwise
--- growing & filling cycle arc (`Gui:arc`), inner dark backdrop, short weapon
--- tag, and live cooldown / range-band status.
+-- growing & filling cycle arc (`Gui:arc`), inner dark backdrop and the
+-- weapon class's icon; status is colour and motion, not words.
 
 local WeaponsPanel = {}
 
@@ -10,35 +10,31 @@ local C = E.color
 
 WeaponsPanel.SIZE = 48 -- slot size in 1080p HUD pixels (arc inset inside to prevent edge clipping)
 
+-- What each state looks like: the colour of the arc and the icon, and how
+-- the icon moves (no words: the dial says it by colour and motion)
 local STATE = {
-    ["firing"]       = { label = "FIRE",  color = C.hostile },
-    ["reloading"]    = { label = "LOAD",  color = Color(0.55, 0.80, 0.96, 0.94) },
-    ["ready"]        = { label = "RDY",   color = C.teal },
-    ["aiming"]       = { label = "AIM",   color = C.gold },
-    ["no sight"]     = { label = "LOS",   color = C.hostile },
-    ["out of range"] = { label = "OUT",   color = C.hostile },
-    ["no target"]    = { label = "IDLE",  color = C.dim },
-    ["holding"]      = { label = "HOLD",  color = C.sub },
+    ["firing"]       = { color = C.hostile },
+    ["reloading"]    = { color = Color(0.55, 0.80, 0.96, 0.94), dim = 0.55 },
+    ["ready"]        = { color = C.teal },
+    ["aiming"]       = { color = C.gold, sweep = true },
+    ["no sight"]     = { color = C.hostile, blink = true },
+    ["out of range"] = { color = C.hostile, blink = true },
+    ["no target"]    = { color = C.dim, dim = 0.7 },
+    ["holding"]      = { color = C.sub, dim = 0.7 },
 }
 
 local TRACK_COL = Color(1.0, 1.0, 1.0, 0.14)
 local DISC_BG   = Color(0.025, 0.042, 0.072, 0.84)
 
---- Short 5-6 char weapon label that stays crisp inside the circular dial.
----@param name string|nil
----@return string
-local function shortName(name)
-    if not name or #name == 0 then return "GUN" end
-    local low = name:lower()
-    if low:find("rail") then return "RAIL" end
-    if low:find("plasma") then return "PLSM" end
-    if low:find("missile") or low:find("torp") then return "MISL" end
-    if low:find("pulse") then return "PULS" end
-    if low:find("beam") or low:find("laser") then return "LASR" end
-    if low:find("cannon") or low:find("auto") then return "CANN" end
-    if low:find("flak") then return "FLAK" end
-    local first = name:match("^([%w]+)") or name
-    return first:sub(1, 5):upper()
+-- The clock the dials animate by
+local clock = TimeStamp.Now()
+
+--- The icon of a weapon's class (res/tex2d/ui/weapon_<class>.png), white,
+--- for tinting; `gun` for one with no class.
+---@param classKey string|nil
+---@return Tex2D
+local function icon(classKey)
+    return Cache.Texture("ui/weapon_" .. (classKey or "gun"), true)
 end
 
 --- The guns to show now, or nil (none, or no flight HUD).
@@ -105,27 +101,25 @@ function WeaponsPanel.drawSlot(info, size)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
 
-    -- Centered text inside the circle: short weapon tag + live cycle / band
-    Gui:beginVerticalContainer()
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    Gui:setSpacing(1)
-    Gui:text(shortName(info.name), E.font(10, "medium"), C.text)
-
-    local subTxt, subCol
-    if info.state == "reloading" and (info.remaining or 0) > 0.08 then
-        subTxt = string.format("%.1fs", info.remaining)
-        subCol = arcCol
-    elseif info.rangeBand then
-        subTxt = info.rangeBand == "OPTIMAL" and "OPT"
-            or (info.rangeBand == "FALLOFF" and "FALL" or "OUT")
-        subCol = arcCol
-    else
-        subTxt = st.label
-        subCol = st.color
+    local t = clock:getElapsed()
+    -- Aiming: a short arc runs round the dial while the turret swings on
+    if st.sweep and not info.firing then
+        Gui:arc(Color(arcCol.r, arcCol.g, arcCol.b, 0.8), 2.2, (t * 300) % 360, 60)
+        Gui:setFixedSize(arcD, arcD)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
-    Gui:text(subTxt, E.mono(9, true), subCol)
-    Gui:endContainer()
+
+    -- The weapon's class icon, tinted by what it is doing: it kicks when it
+    -- fires, blinks with no shot to take, and is faint when it waits
+    local a = st.dim or 1
+    if st.blink then a = 0.45 + 0.55 * (0.5 + 0.5 * math.cos(t * 7)) end
+    local iconD = math.floor(arcD * 0.64 + 0.5)
+    if info.firing or glow > 0.1 then iconD = iconD + math.floor(3 * glow + 0.5) end
+    local ic = info.firing and C.hostile or arcCol
+    Gui:image(icon(info.classKey))
+    Gui:setImageColor(Color(ic.r, ic.g, ic.b, a))
+    Gui:setFixedSize(iconD, iconD)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
     Gui:endContainer()
 end

@@ -6,7 +6,7 @@ local UIMouse = require("Input.UIMouse")
 -- as a bar filling from the bottom and the seconds left.
 --
 -- The guns follow the slots in the same row, after a gap and a rule, in
--- the same look (WeaponsPanel.drawSlot): what each is doing over its name.
+-- the same look (WeaponsPanel.drawSlot): its class icon, what it is doing in colour and motion.
 --
 -- With the cursor free (the overview open, a window up), a slot can be
 -- clicked to use it, or dragged onto another slot to swap the two (onto an
