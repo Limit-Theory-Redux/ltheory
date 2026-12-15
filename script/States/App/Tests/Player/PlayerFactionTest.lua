@@ -8,6 +8,8 @@
 -- - a liege takes its side: a hit on the player turns the liege against the attacker too;
 -- - it can declare its independence: a cold split for a faction far weaker than its liege;
 -- - it goes into the save, and goes with the player through a jump;
+-- - the player is told of the charter, each levy paid, a war the liege enters (as taking their side when
+--   the enemy is theirs) and the independence;
 -- - the docked Factions screen draws, before the charter and once sworn (with LTHEORY_DOCKED_SHOTS=<dir>
 --   it saves a screenshot of each).
 -- Logs each failed check and ends with a failure exit code.
@@ -180,6 +182,15 @@ function PlayerFactionTest:charterChecks()
         tostring(PlayerFaction:whyNot(own.station)))
     AccountManager:deposit(account, 200000, "test")
 
+    -- The notices the faction gives, by kind: { title, text }.
+    self.notices = {}
+    local notify = PlayerFaction.notify
+    PlayerFaction.notify = function(pf, kind, eyebrow, title, text)
+        self.notices[kind] = self.notices[kind] or {}
+        table.insert(self.notices[kind], { eyebrow = eyebrow, title = title, text = text or "" })
+        return notify(pf, kind, eyebrow, title, text)
+    end
+
     -- Chartered at the governor's station.
     local stationBefore = AccountManager:balanceOf(own.station)
     local faction, why = PlayerFaction:charter(own.station, "Testers' Company")
@@ -196,6 +207,9 @@ function PlayerFactionTest:charterChecks()
 
     -- Sworn to the governor.
     self:check(PlayerFaction:liege() == governor, "chartered in governed space, it swears to the governor")
+    local charter = self.notices.charter and self.notices.charter[1]
+    self:check(charter ~= nil and charter.title == "Testers' Company" and charter.text:find("Sworn to", 1, true) ~= nil,
+        "the player is told of the charter and the liege (%s)", charter and charter.text or "none")
     self:check(math.abs(FactionManager:relation(faction, governor) - 0.8 * PlayerFaction.startLoyalty) < 1e-6,
         "and starts friendly with it (%.2f)", FactionManager:relation(faction, governor))
     local base = own.market:getTax() or MarketplaceSystem.defaultTaxPercent
@@ -223,6 +237,7 @@ function PlayerFactionTest:swornChecks()
     self:check(math.abs(paid - 10000 * levy) <= 1 and AccountManager:balanceOf(governor) - liegeBefore == paid,
         "it pays the liege its levy of what the player earned (%d at %.2f)", paid, levy)
     self:check(PlayerFaction:payLevy(now) == 0, "nothing more until the player earns more")
+    self:check(self.notices.levy ~= nil and #self.notices.levy == 1, "the player is told of the levy paid, once")
 
     -- The liege takes its side.
     local attacker
@@ -238,11 +253,21 @@ function PlayerFactionTest:swornChecks()
         local after = FactionManager:relation(governor, attackerFaction)
         self:check(after < before - 1e-6, "a hit on the player turns its liege against the attacker (%.3f -> %.3f)",
             before, after)
+        -- At war with the attacker, a foe of the player's too: the player is told it takes their side.
+        PlayerFaction:watchLiege()
+        FactionManager:setRelation(faction, attackerFaction, -1)
+        FactionManager:setRelation(governor, attackerFaction, -1)
+        PlayerFaction:watchLiege()
+        local told = self.notices.war and self.notices.war[#self.notices.war]
+        self:check(told ~= nil and told.text:find("Takes your side", 1, true) ~= nil,
+            "a war the liege enters against the player's enemy is told as taking their side (%s)",
+            told and told.text or "none")
     end
 
     -- Its independence: far weaker than its liege, a cold split.
     local war = PlayerFaction:declareIndependence()
     self:check(war == false, "a faction far weaker than its liege splits coldly")
+    self:check(self.notices.independence ~= nil, "the player is told of the independence")
     self:check(faction:get(Factions.Allegiance) == nil and PlayerFaction:liege() == nil, "it is sworn to no one")
     self:check(math.abs(FactionManager:relation(faction, governor) + 0.1) < 1e-6
         and not FactionManager:isHostile(faction, governor), "the split is cold, not war")

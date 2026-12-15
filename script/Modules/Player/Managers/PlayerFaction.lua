@@ -24,6 +24,10 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---It may declare its independence (`declareIndependence`), by the history's rule: a faction at least
 ---`warRatio` of its liege's strength here (ships) goes to war with it, a weaker one splits coldly.
 ---
+---What happens to it is told the player in notices (`nextNotice`, drawn as cards with the missions'):
+---the charter, its independence, each levy paid, and each war its liege enters (taking its side when
+---the enemy is one of the player's).
+---
 ---Saved with the game (`Modules/Player/Save`).
 ---@class PlayerFaction
 local PlayerFaction = Class("PlayerFaction", function(self)
@@ -32,6 +36,8 @@ local PlayerFaction = Class("PlayerFaction", function(self)
     self.levyPeriodS = 300
     self.warRatio = 0.5
     self.defaultName = "Free Company"
+    -- How often (economy seconds) the liege's wars are looked at.
+    self.watchPeriodS = 2
     self:clear()
     EventBus:subscribe(Event.PostSim, self, self.onPostSim)
 end)
@@ -45,6 +51,38 @@ function PlayerFaction:clear()
     self.nextLevyAt = nil
     -- The levies paid: the last one and in all.
     self.lastLevy, self.levyPaid = 0, 0
+    -- The notices not shown yet, and the liege's enemies when last looked at (faction id -> true).
+    self.notices = {}
+    self.liegeEnemies = nil
+    self.nextWatchAt = nil
+end
+
+---@class PlayerFactionNotice
+---@field kind string "charter", "independence", "levy" or "war"
+---@field eyebrow string
+---@field title string
+---@field text string
+
+---Queues a notice for the player.
+---@param kind string
+---@param eyebrow string
+---@param title string
+---@param text string|nil
+function PlayerFaction:notify(kind, eyebrow, title, text)
+    self.notices[#self.notices + 1] = { kind = kind, eyebrow = eyebrow, title = title, text = text or "" }
+    if #self.notices > 8 then table.remove(self.notices, 1) end
+end
+
+---The oldest notice not shown yet, taken off the queue; nil when there is none.
+---@return PlayerFactionNotice|nil
+function PlayerFaction:nextNotice()
+    return table.remove(self.notices, 1)
+end
+
+---@param faction Entity
+---@return string
+local function nameOf(faction)
+    return (faction:get(Factions.Faction):getName():gsub("^the ", ""))
 end
 
 ---@return Entity|nil faction The player's faction
@@ -102,6 +140,10 @@ function PlayerFaction:charter(station, name)
     self.nextLevyAt = MarketplaceSystem:now() + self.levyPeriodS
     Log.Info("[PlayerFaction] chartered %s%s", faction:get(Factions.Faction):getName(),
         FactionManager:liegeOf(faction) and " sworn to its governor" or "")
+    local liege = FactionManager:liegeOf(faction)
+    self:notify("charter", "FACTION CHARTERED", nameOf(faction), liege
+        and string.format("Sworn to %s, who governs here", nameOf(liege)) or "Sworn to no one")
+    self.liegeEnemies = nil
     return faction
 end
 
@@ -139,6 +181,10 @@ function PlayerFaction:declareIndependence()
     FactionManager:setRelation(faction, liege, d)
     Log.Info("[PlayerFaction] %s declares its independence of %s%s", faction:get(Factions.Faction):getName(),
         liege:get(Factions.Faction):getName(), war and ", at war" or "")
+    self:notify("independence", "INDEPENDENCE", nameOf(faction), war
+        and string.format("At war with %s, its liege no more", nameOf(liege))
+        or string.format("%s lets you go", nameOf(liege)))
+    self.liegeEnemies = nil
     return war
 end
 
@@ -157,6 +203,10 @@ function PlayerFaction:payLevy(now)
     end
     self.lastBalance = AccountManager:balanceOf(player)
     self.lastLevy, self.levyPaid = paid, self.levyPaid + paid
+    if paid >= 1 then
+        self:notify("levy", "LEVY PAID", string.format("%s cr", tostring(math.floor(paid))),
+            string.format("To %s, its share of what you earned", nameOf(liege)))
+    end
     return paid
 end
 
@@ -170,11 +220,45 @@ function PlayerFaction:independenceOutlook()
     return own >= self.warRatio * math.max(1, theirs), own, theirs
 end
 
+---Looks at the liege's enemies: a war it entered since the last look is told the player, as taking
+---their side when the enemy is the player's too.
+function PlayerFaction:watchLiege()
+    local faction, liege = self:get(), self:liege()
+    if not faction or not liege then
+        self.liegeEnemies = nil
+        return
+    end
+    local enemies = {}
+    for _, other in ipairs(FactionManager:all()) do
+        if other ~= liege and other ~= faction and FactionManager:isHostile(liege, other)
+            and not FactionManager:isMarauders(other) then
+            enemies[other.id] = other
+        end
+    end
+    local known = self.liegeEnemies
+    self.liegeEnemies = {}
+    for id, other in pairs(enemies) do
+        self.liegeEnemies[id] = true
+        if known and not known[id] then
+            if FactionManager:isHostile(faction, other) then
+                self:notify("war", "YOUR LIEGE", nameOf(liege),
+                    string.format("Takes your side against %s", nameOf(other)))
+            else
+                self:notify("war", "YOUR LIEGE", nameOf(liege), string.format("At war with %s", nameOf(other)))
+            end
+        end
+    end
+end
+
 ---@param e EventData
 function PlayerFaction:onPostSim(e)
     if not self.faction or not self.nextLevyAt then return end
     local now = MarketplaceSystem:now()
     if now >= self.nextLevyAt then self:payLevy(now) end
+    if now >= (self.nextWatchAt or 0) then
+        self.nextWatchAt = now + self.watchPeriodS
+        self:watchLiege()
+    end
 end
 
 return PlayerFaction()
