@@ -39,12 +39,13 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
   time since it last did, and at once for a requested pulse. Where its objects
   are follows every update in between, so contacts move smoothly on the HUD
   while their readings change at the sensor's pace.
-- The signature table gives things their signatures by kind: star, planet,
-  moon, station, ship and belt rock (belt rocks once they are spawned near the
-  ship). An entry is a signature's arguments, or a function that makes them
-  for each entity (`SensorSignatures.lua`). The game's table lists no kind, so
-  nothing in a normal game has a signature. A scenario can bring its own
-  (`signatures`, see `script/Config/Scenarios/__init__.lua`).
+- The signature table gives things their signatures by kind
+  (`Enums.SensorSignatureKind`): star, planet, moon, station, ship and belt
+  rock (belt rocks once they are spawned near the ship). An entry is a
+  signature's arguments, or a function that makes them for each entity
+  (`SensorSignatures.lua`). The game's table lists no kind, so nothing in a
+  normal game has a signature. A scenario can bring its own (`signatures`, see
+  `script/Config/Scenarios/__init__.lua`).
 - The HUD feeds refresh the sensor picture with their other feeds (see
   [HUD feeds](hud-feeds.md)), and the game's HUD draws the sensor's elements
   (below). With nothing signed, that is an empty radar with your own heard ring

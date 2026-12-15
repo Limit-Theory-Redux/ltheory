@@ -3,11 +3,11 @@
 -- entity of a kind the table lists, while it has no signature, the one its
 -- entry makes; a kind the table doesn't list gets none, and costs nothing.
 --
--- The kinds, and the entities of each:
---   star, planet, moon  the star system's natural bodies (CelestialComponents
+-- The kinds (Enums.SensorSignatureKind), and the entities of each:
+--   Star, Planet, Moon  the star system's natural bodies (CelestialComponents
 --                       Star, Planet and Moon), in registry order
---   station, ship       the spawner's stations and ships
---   beltRock            the belt rocks spawned near the player's ship
+--   Station, Ship       the spawner's stations and ships
+--   BeltRock            the belt rocks spawned near the player's ship
 --                       (AsteroidFieldSystem): signed once they are spawned,
 --                       and their signature goes with them
 --
@@ -25,12 +25,13 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SensorComponents    = require("Modules.Sensors.Components")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local SpawnerSystem       = require("Modules.Spawning.Systems.SpawnerSystem")
+local Kind                = Enums.SensorSignatureKind
 
 ---@alias SensorSignatureMaker fun(entity: Entity, index: integer, game: table): SensorSignatureArgs|nil
 ---@alias SensorSignatureEntry SensorSignatureArgs|SensorSignatureMaker
 
---- Kind (star, planet, moon, station, ship, beltRock) to entry.
----@alias SensorSignatureTable table<string, SensorSignatureEntry>
+--- Kind (Enums.SensorSignatureKind) to entry.
+---@alias SensorSignatureTable table<SensorSignatureKind, SensorSignatureEntry>
 
 local SensorSignatures = {}
 
@@ -56,14 +57,14 @@ local function entitiesOf(records)
 end
 
 --- Each kind's entities now, in a fixed order.
----@type table<string, fun(): Entity[]>
+---@type table<SensorSignatureKind, fun(): Entity[]>
 local ENTITIES = {
-    star = bodies(CelestialComponents.Star),
-    planet = bodies(CelestialComponents.Planet),
-    moon = bodies(CelestialComponents.Moon),
-    station = entitiesOf(function() return SpawnerSystem:getStations() end),
-    ship = entitiesOf(function() return SpawnerSystem:getAgents() end),
-    beltRock = entitiesOf(function() return AsteroidFieldSystem:getSpawnedEntities() end),
+    [Kind.Star] = bodies(CelestialComponents.Star),
+    [Kind.Planet] = bodies(CelestialComponents.Planet),
+    [Kind.Moon] = bodies(CelestialComponents.Moon),
+    [Kind.Station] = entitiesOf(function() return SpawnerSystem:getStations() end),
+    [Kind.Ship] = entitiesOf(function() return SpawnerSystem:getAgents() end),
+    [Kind.BeltRock] = entitiesOf(function() return AsteroidFieldSystem:getSpawnedEntities() end),
 }
 
 --- Gives every entity of a kind `signatures` lists, while it has no signature,
@@ -74,7 +75,7 @@ function SensorSignatures.sign(signatures, game)
     if not signatures then return end
     for kind, entry in pairs(signatures) do
         local entities = ENTITIES[kind]
-        if not entities then error("SensorSignatures: no kind '" .. tostring(kind) .. "'") end
+        if not entities then error("SensorSignatures: no kind " .. tostring(kind)) end
         for index, entity in ipairs(entities()) do
             if entity:isValid() and not entity:get(SensorComponents.SensorSignature) then
                 local args = entry

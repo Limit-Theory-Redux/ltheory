@@ -35,6 +35,7 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
 local InGame = require("UI.HmGui.Views.Gameplay.InGame")
 local Setups = require("Config.Scenarios.SensorTestbedSetups")
+local Kind = Enums.SensorSignatureKind
 
 -- A star is seen across its whole system: its signature is scaled so that at
 -- its distance it reads as a star does at this distance in the sensor model's
@@ -228,7 +229,7 @@ end
 --- the belt rocks spawned near the ship as it moves.
 ---@type SensorSignatureTable
 local SIGNATURES = {
-    star = function(star, _, game)
+    [Kind.Star] = function(star, _, game)
         local dist = distanceBetween(SensorSystem:positionOf(game.playerShip), SensorSystem:positionOf(star)) / G
         local k = (dist / STAR_REFERENCE.dist) ^ 2
         return {
@@ -237,18 +238,18 @@ local SIGNATURES = {
             name = "STAR, CLASS G", contents = { "FLARE ACTIVITY: LOW" },
         }
     end,
-    planet = function(_, index)
+    [Kind.Planet] = function(_, index)
         return {
             kind = "planet", label = "Planet", fixedHeat = PLANET_HEAT,
             name = string.format("PLANET %d", index), details = "ATMOSPHERE: THIN",
             contents = { "SURFACE: 2 COLONIES", "ORBIT: 1 STATION" },
         }
     end,
-    moon = {
+    [Kind.Moon] = {
         kind = "planet", label = "Moon", fixedHeat = PLANET_HEAT, name = "MOON",
         contents = { "SURFACE: BARREN" },
     },
-    beltRock = { kind = "asteroid", label = "Belt rock" },
+    [Kind.BeltRock] = { kind = "asteroid", label = "Belt rock" },
 }
 
 local function clearSetup(game)
