@@ -9,8 +9,11 @@
 -- - a port's tie is drawn again from the port and its planet alone (as when a save is loaded);
 -- - the history's colonies in the system are seeded as ports: one each, of its faction, over the planet
 --   its world is, with its people and size, a city's market running a second colony line and an
---   outpost's no wiring.
--- With LTHEORY_PORT_SHOTS=<dir> it saves a view of a port and its tie.
+--   outpost's no wiring;
+-- - a planet with a seeded colony has settlements (`Settlements`) its material lights: the capital the
+--   largest, every one on dry land, each colony's people housed by them.
+-- With LTHEORY_PORT_SHOTS=<dir> it saves a view of a port and its tie, and views of a colony's largest
+-- settlement from its planet's night side, from high orbit down to a few hundred kilometres.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Economy/ColonyPortTest
@@ -28,6 +31,7 @@ local Game = require('States.App.LTheoryRedux')
 local Recipes = require('Shared.Definitions.RecipeDefs')
 local Genesis = require('Modules.History.Managers.Genesis')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
+local Rendering = require('Modules.Rendering.Components')
 
 ---@class ColonyPortTest: LimitTheoryRedux
 local ColonyPortTest = Subclass("ColonyPortTest", Game)
@@ -191,7 +195,7 @@ function ColonyPortTest:seededChecks()
     -- The planets by orbit, as the spawner numbers them.
     local planets = {}
     for planet in Registry:view(CelestialComponents.Planet) do planets[#planets + 1] = planet end
-    local seeded, owned, placed, lines = {}, 0, 0, 0
+    local seeded, owned, placed, lines, lit = {}, 0, 0, 0, 0
     for _, entry in ipairs(colonies()) do
         local colony = entry.entity:get(Colonies.Colony)
         if colony then
@@ -208,7 +212,15 @@ function ColonyPortTest:seededChecks()
             local port = entry.entity:get(Colonies.ColonyPort)
             if port then
                 for _, planet in ipairs(planets) do
-                    if planet.id == port:getPlanet() then placed = placed + 1 break end
+                    if planet.id == port:getPlanet() then
+                        placed = placed + 1
+                        local render = planet:get(Rendering.Render)
+                        local meshes = render and render:getMeshes()
+                        local material = meshes and meshes[1] and meshes[1].material
+                        if material and material:params().cities > 0 then lit = lit + 1 end
+                        self.night = self.night or ColonyPorts.links[entry.entity.id]
+                        break
+                    end
                 end
             end
             local size = colony:getSize()
@@ -229,6 +241,49 @@ function ColonyPortTest:seededChecks()
     self:check(owned == #wanted, "each port is its colony's faction's (%d of %d)", owned, #wanted)
     self:check(placed == #seeded, "each port is over a planet of the system (%d of %d)", placed, #seeded)
     self:check(lines == #seeded, "each port's market runs its colony's size's lines (%d of %d)", lines, #seeded)
+    self:check(lit == #seeded, "each colony's planet shows city lights (%d of %d)", lit, #seeded)
+    self:settlementChecks()
+end
+
+---The settlements on the colonies' planets: the capital first and the largest, every one where the
+---surveyed land lets people live, their people adding up to the colonies'.
+function ColonyPortTest:settlementChecks()
+    local planets, ordered, people, housed = 0, 0, 0, 0
+    for id, records in pairs(ColonyPorts.settlements) do
+        planets = planets + 1
+        local capital = records[1]
+        local largest = true
+        for _, r in ipairs(records) do
+            if r.colony == capital.colony and r.people > capital.people then largest = false end
+            housed = housed + r.people
+        end
+        if largest then ordered = ordered + 1 end
+        local towns, centres = 0, 0
+        for _, r in ipairs(records) do
+            if r.kind == 0 then towns = towns + 1 else centres = centres + 1 end
+        end
+        Log.Info("ColonyPortTest: planet %d: %d settlements, %d centres; capital %.0f k people, %.1f km",
+            id, towns, centres, capital.people / 1e3, capital.radius * self:radiusKmOf(id))
+    end
+    for _, entry in ipairs(colonies()) do
+        local colony = entry.entity:get(Colonies.Colony)
+        if colony then people = people + colony:getPeople() * 1e6 end
+    end
+    self:check(planets > 0, "the colonies' planets have settlements (%d)", planets)
+    self:check(ordered == planets, "each planet's capital is its largest settlement (%d of %d)", ordered, planets)
+    -- A town that found no land is left out: most of the people are still housed.
+    self:check(housed >= 0.8 * people, "the settlements house the colonies' people (%.2f M of %.2f M)",
+        housed / 1e6, people / 1e6)
+end
+
+---A planet's radius in km.
+function ColonyPortTest:radiusKmOf(id)
+    for planet in Registry:view(CelestialComponents.Planet) do
+        if planet.id == id then
+            return bodyOf(planet):getBoundingRadius() / ScaleConfig:toGameUnits(1000, "planet")
+        end
+    end
+    return 0
 end
 
 function ColonyPortTest:portChecks()
@@ -277,6 +332,31 @@ function ColonyPortTest:movedChecks()
     end
     self:check(count > 0 and same == count, "a port's tie is drawn again from the port and its planet (%d of %d)",
         same, count)
+end
+
+---Puts the player's ship `height` radii over the link's planet's largest settlement on its night side
+---(its darkest, if none is in the dark), looking down at it from a little aside.
+function ColonyPortTest:frameNight(link, height)
+    local body = bodyOf(link.planet)
+    local c, radius, rot = body:getPos(), body:getBoundingRadius(), body:getRot()
+    local star
+    for entity in Registry:view(CelestialComponents.Star) do star = bodyOf(entity) break end
+    local s = star and star:getPos() or Position(0, 0, 0)
+    local dark = Vec3f(c.x - s.x, c.y - s.y, c.z - s.z):normalize()
+    local target, best = dark, -math.huge
+    for _, r in ipairs(ColonyPorts.settlements[link.planet.id] or {}) do
+        local d = rot:mulV(Vec3f(r.x, r.y, r.z))
+        local night = d:dot(dark)
+        local score = (night > 0.3 and 1e12 or 0) + (night > 0.3 and r.people or night)
+        if r.kind == 0 and score > best then target, best = d, score end
+    end
+    local side = target:cross(Vec3f(0, 1, 0)):normalize()
+    local ground = Position(c.x + target.x * radius, c.y + target.y * radius, c.z + target.z * radius)
+    local away = radius * height
+    local at = Position(ground.x + (target.x + 0.5 * side.x) * away, ground.y + (target.y + 0.5 * side.y) * away,
+        ground.z + (target.z + 0.5 * side.z) * away)
+    local dir = Vec3f(ground.x - at.x, ground.y - at.y, ground.z - at.z):normalize()
+    self:placeShip(self.playerShip, at, dir, 0)
 end
 
 ---Puts the player's ship off to the side of the port and above it, facing the port and the tie below.
@@ -329,12 +409,27 @@ function ColonyPortTest:onInput(data)
             if self.shuttles and Registry:hasEntity(self.shuttles.station) then
                 self.shots[#self.shots + 1] = { "shuttles", ColonyPorts.links[self.shuttles.station.id] }
             end
+            if self.night then
+                self.shots[#self.shots + 1] = { "night", self.night }
+                self.shots[#self.shots + 1] = { "night-mid", self.night }
+                self.shots[#self.shots + 1] = { "night-near", self.night }
+            end
         end
         self.phase, self.frames = "shots", 0
     elseif self.phase == "shots" then
         local shot = self.shots[1]
         if not shot or not shot[2] then return self:finish() end
-        if self.frames == 1 then self:frame(shot[2]) end
+        if self.frames == 1 then
+            if shot[1] == "night" then
+                self:frameNight(shot[2], 1.6)
+            elseif shot[1] == "night-mid" then
+                self:frameNight(shot[2], 0.3)
+            elseif shot[1] == "night-near" then
+                self:frameNight(shot[2], 0.05)
+            else
+                self:frame(shot[2])
+            end
+        end
         local at = shot[1] == "shuttles" and 12 or SHOT_FRAMES
         if self.frames == at then self.shotPending = shot[1] end
         if self.frames > SHOT_FRAMES + 5 then

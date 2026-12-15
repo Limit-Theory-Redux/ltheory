@@ -50,6 +50,7 @@ layout(std140) uniform MaterialParams {
   float seed;        // its surface's seed (as its map was baked with: where its volcanoes stand)
   float craters;     // its terrain's craters and maria (include/planet_height), for its detail close up
   float maria;
+  float cities;      // its settlements' records in `cityData` (include/city_lights); 0 none
 };
 
 // The sunlight left past the planet's ring: the ray from this point toward the
@@ -71,6 +72,8 @@ float ringTransmittance(vec3 p, vec3 L) {
   return exp(-tau / sqrt(Ln * Ln + 0.04));
 }
 uniform samplerCube surface;
+uniform sampler2D cityData;   // its settlements (include/city_lights), read texel by texel
+#include city_lights
 
 // Albedo to the light the planet's pixels are drawn at, under its star's full light.
 const float kExposure = 1.5;
@@ -87,6 +90,9 @@ vec3 turned(vec3 p, float angle) {
   float c = cos(angle), s = sin(angle);
   return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
 }
+
+// How bright a settlement's centre is at night (the bloom and the tone map carry a metropolis's core).
+const float kCityGlow = 2.5;
 
 // How bright the hottest lava glows over the crust lit by the full star (the bloom carries it).
 const float kLavaGlow = 7.0;
@@ -167,6 +173,7 @@ void main() {
     float sea = 0.0;
     float cover = 0.0;    // cloud over it
     float shadow = 1.0;   // its clouds' and mountains' shadow
+    vec3 cityLight = vec3(0.0); // its settlements' lights here
 
     if (style > 1.5) {
         // A cloud deck: broad swirls drifting with the wind, nothing beneath seen.
@@ -251,6 +258,11 @@ void main() {
             albedo = mix(albedo, kIce, iceMask);
             sea *= 1.0 - iceMask;
             bumpH *= 1.0 - 0.6 * iceMask;
+        }
+
+        // Its settlements' lights, on its night side, on dry land.
+        if (cities > 0.5 && NL < 0.1) {
+            cityLight = cityLights(n0, foot, int(cities + 0.5)) * (1.0 - sea);
         }
 
         // Lava: molten in the crust's cracks, lakes and seas (the map's distance to it, radians), a black
@@ -413,6 +425,8 @@ void main() {
     // the nebula's colour (broad: a blurred mip, so none of the nebula's structure maps onto it).
     vec3 skyLight = linear(textureLod(irMap, N, 10.0).xyz);
     color += mix(albedo, cloudColor, cover) * skyLight * 0.4;
+    // Its settlements' lights on the night side, through its clouds.
+    color += kCityGlow * cityLight * (1.0 - smoothstep(-0.12, 0.06, NL)) * (1.0 - 0.75 * cover) * (1.0 - 0.8 * ash.x);
     // Lava glows on the night side as well, through its clouds.
     color += emission * (1.0 - 0.7 * cover) * (1.0 - 0.8 * ash.x);
     float ventKelvin = kLavaEdge * 1.3;

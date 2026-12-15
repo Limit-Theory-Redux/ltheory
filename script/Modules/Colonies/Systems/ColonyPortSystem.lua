@@ -10,6 +10,10 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SimClock = require("Shared.Helpers.SimClock")
 local Economy = require("Modules.Economy.Components")
 local Recipes = require("Shared.Definitions.RecipeDefs")
+local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
+local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
+local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
+local Settlements = require("Modules.Colonies.Settlements")
 
 ---The colonies' orbital ports (doc/script/colonies.md): a colony station is its planet's port, the
 ---station ships dock at for the people below, and it is tied to the surface where it can be seen.
@@ -29,6 +33,12 @@ local ColonyPortSystem = Class("ColonyPortSystem", function(self)
     self.links = {}
     -- The spawner's station count when the ports were last looked for.
     self.seen = 0
+    ---Planet id -> the survey of its land its settlements wait for (`light`)
+    ---@type table<integer, table>
+    self.surveys = {}
+    ---Planet id -> its settlements, as placed (`Settlements.plan`)
+    ---@type table<integer, SettlementRecord[]>
+    self.settlements = {}
     EventBus:subscribe(Event.PreSim, self, self.onPreSim)
 end)
 
@@ -151,6 +161,8 @@ end
 function ColonyPortSystem:settle(station, colony)
     if not station or not colony then return end
     station:add(Colonies.Colony(colony.world, colony.people, colony.size, colony.founded))
+    local link = self.links[station.id]
+    if link then self:light(link.planet) end
     local production = station:get(Economy.Production)
     if not production then return end
     if colony.size == "city" then
@@ -316,7 +328,116 @@ function ColonyPortSystem:link(station, planet)
     end
     station:add(Colonies.ColonyPort(planet.id, kind))
     self:move(link, SimClock:now())
+    if station:get(Colonies.Colony) then self:light(planet) end
     return link
+end
+
+-- Texels a side of each face of a world's cube its land is surveyed by, for its settlements.
+local SURVEY_TEXELS = 32
+
+---A body's look, as it was generated (nil: none, or no terrain to live on).
+local function terrainLook(planet)
+    local gen = planet:get(Celestial.Gen.Planet) or planet:get(Celestial.Gen.Moon)
+    local look = gen and gen:getLook()
+    return look and look.style == PlanetLook.Styles.Terrain and look or nil
+end
+
+---The surveyed height (0..1, the sea's level 0.5) at the unit direction `d`, nearest texel, and at
+---the texels round it (`near`, filled with up to four).
+local function heightAt(faces, n, d, near)
+    local best, face = -math.huge, 1
+    for i, f in ipairs(PlanetHeight.FACES) do
+        local t = d.x * f.look.x + d.y * f.look.y + d.z * f.look.z
+        if t > best then best, face = t, i end
+    end
+    local f = PlanetHeight.FACES[face]
+    local right = f.up:cross(f.look):normalize()
+    local x = (d.x * right.x + d.y * right.y + d.z * right.z) / best
+    local y = -(d.x * f.up.x + d.y * f.up.y + d.z * f.up.z) / best
+    local i = math.max(0, math.min(n - 1, math.floor((x + 1) * 0.5 * n)))
+    local j = math.max(0, math.min(n - 1, math.floor((y + 1) * 0.5 * n)))
+    local heights = faces[face].heights
+    if near then
+        near[1] = heights[j * n + math.max(0, i - 1) + 1]
+        near[2] = heights[j * n + math.min(n - 1, i + 1) + 1]
+        near[3] = heights[math.max(0, j - 1) * n + i + 1]
+        near[4] = heights[math.min(n - 1, j + 1) * n + i + 1]
+    end
+    return heights[j * n + i + 1]
+end
+
+---How good a place for people the unit direction `d` on a world is (`Settlements.plan`): low ground
+---best, by the sea better; none under its sea or its polar ice.
+local function landTest(look, faces)
+    local near = {}
+    return function(d)
+        if (look.ice or 0) > 0 and math.abs(d.y) > 1 - look.ice - 0.05 then return nil end
+        if not faces then return 0.5 end
+        local h = heightAt(faces, SURVEY_TEXELS, d, near)
+        local sea = (look.ocean or 0) > 0
+        if sea and h <= 0.5 then return nil end
+        local low = 1 - math.max(0, math.min(1, (h - 0.5) * 4))
+        local coast = 0
+        if sea then
+            for k = 1, 4 do
+                if near[k] and near[k] <= 0.5 then coast = 0.5 end
+            end
+        end
+        return 0.5 * low + coast
+    end
+end
+
+---Lights the planet's night side by the people of the colonies its ports serve (`Colony`): their
+---settlements (`Settlements`), placed on its land once that has been surveyed (a few frames: `survey`).
+---@param planet Entity
+function ColonyPortSystem:light(planet)
+    if not planet or not materialOf(planet) then return end
+    self.surveys[planet.id] = self.surveys[planet.id] or { planet = planet }
+    self:survey(planet.id)
+end
+
+---Goes on with a planet's settlements: surveys its land (its heights read back from the GPU, a face at
+---a time), then places them and hands them to its material.
+---@param id integer the planet's id
+function ColonyPortSystem:survey(id)
+    local survey = self.surveys[id]
+    local planet = survey.planet
+    local material = Registry:hasEntity(planet) and materialOf(planet)
+    local look = material and terrainLook(planet)
+    if not look then
+        if material then PlanetMaterials.settlements(material, {}) end
+        self.surveys[id], self.settlements[id] = nil, nil
+        return
+    end
+    local faces
+    if (look.ocean or 0) > 0 then
+        survey.requests = survey.requests or {}
+        faces = {}
+        for face = 1, 6 do
+            survey.requests[face] = survey.requests[face] or PlanetHeight.request(look, face,
+                { x = 0, y = 0, w = 1, h = 1 }, SURVEY_TEXELS, 2 / SURVEY_TEXELS)
+            local got = PlanetHeight.poll(survey.requests[face])
+            if got == nil then return end
+            faces[face] = got or nil
+            if not got then faces = nil break end
+        end
+    end
+    local colonies = {}
+    local seed = math.floor(math.abs(look.seed or 0) * 1000) % 1000003
+    for _, link in pairs(self.links) do
+        local colony = link.planet == planet and link.station:get(Colonies.Colony)
+        if colony then
+            colonies[#colonies + 1] = {
+                people = colony:getPeople(), outpost = colony:getSize() ~= "city",
+                seed = seed * 7919 + colony:getWorld() * 131 + colony:getFounded(),
+            }
+        end
+    end
+    local _, radius = bodyOf(planet)
+    local radiusKm = radius / ScaleConfig:toGameUnits(1000, "planet")
+    local records = Settlements.plan(colonies, radiusKm, landTest(look, faces))
+    PlanetMaterials.settlements(material, records)
+    self.surveys[id], self.settlements[id] = nil, records
 end
 
 ---The planet a port belongs to: the nearest within `LINK_RADII` of their radii.
@@ -384,6 +505,7 @@ function ColonyPortSystem:onPreSim(data)
         self.seen = count
         self:linkAll()
     end
+    for id in pairs(self.surveys) do self:survey(id) end
     if next(self.links) == nil then return end
     local now = SimClock:now()
     for id, link in pairs(self.links) do
@@ -411,6 +533,7 @@ function ColonyPortSystem:clear()
     local ids = {}
     for id in pairs(self.links) do ids[#ids + 1] = id end
     for _, id in ipairs(ids) do self:unlink(id) end
+    self.surveys, self.settlements = {}, {}
     self.seen = 0
 end
 
