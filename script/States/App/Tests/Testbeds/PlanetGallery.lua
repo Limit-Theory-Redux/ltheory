@@ -39,6 +39,7 @@ local CoreComponents          = require("Modules.Core.Components")
 local CelestialEntities       = require("Modules.CelestialObjects.Entities")
 local CelestialComponents     = require("Modules.CelestialObjects.Components")
 local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
+local ExposureManager         = require("Modules.Rendering.Managers.ExposureManager")
 local RuleEvaluator           = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext       = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local PlanetLook              = require("Modules.CelestialObjects.PlanetLook")
@@ -534,6 +535,8 @@ function PlanetGalleryTestbed:onPostRender(data)
     Application.onPostRender(self, data)
     if not self.tour then return end
     self.tourFrame = self.tourFrame + 1
+    -- Each view is a still, not a flight: its exposure is the one the eye settles on for it
+    if self.tourFrame < TOUR_FRAMES then ExposureManager:reset() end
     if self.tourFrame == TOUR_FRAMES then
         local step = self.tour[self.tourStep]
         local name = step.view == "grid" and string.format("grid_%d", step.seed)
