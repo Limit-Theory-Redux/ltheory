@@ -901,11 +901,17 @@ function Meridian:onRender(data)
             -- UI/InteractMarkers)
 
             self:drawNavigation(data:deltaTime())
+            -- The galaxy map covers the UI, except a question asked from it
+            -- (claiming a system), which sits over it
+            local mapUnder = self.mapMode == 2 and self:confirmationShowing()
+            if mapUnder then
+                GalaxyMap:draw(self.galaxyMapState, 0, 0, Window:width(), Window:height())
+            end
             Gui:draw()
             self:drawStatusLines()
             -- The jump's fade, over everything
             self:drawJumpFade()
-            if self.mapMode == 2 then
+            if self.mapMode == 2 and not mapUnder then
                 GalaxyMap:draw(self.galaxyMapState, 0, 0, Window:width(), Window:height())
             end
 
@@ -1075,19 +1081,22 @@ function Meridian:onInput(data)
         self.player:setInputBlocked(true)
 
         if self.mapMode == 2 then
-            GalaxyMap:updateInput(self.galaxyMapState, dt)
+            -- (a question over the map holds its input until it is answered)
+            if not self:confirmationShowing() then
+                GalaxyMap:updateInput(self.galaxyMapState, dt)
 
-            if not mapTyping then
-                -- J: the jump drive to the selected system
-                if GeneralActions.Jump:isPressed() and self.galaxyMapState.selectedId then
-                    self:engageJumpDrive(self.galaxyMapState.selectedId)
-                end
-                local route = self.galaxyMapState.route
-                if GeneralActions.AutoPilotToggle:isPressed() and route and #route > 0 then
-                    self:setCourse(route)
-                    self.mapMode = 0
-                    self.galaxyMapState.enabled = false
-                    self.mapClosedFrame = true
+                if not mapTyping then
+                    -- J: the jump drive to the selected system
+                    if GeneralActions.Jump:isPressed() and self.galaxyMapState.selectedId then
+                        self:engageJumpDrive(self.galaxyMapState.selectedId)
+                    end
+                    local route = self.galaxyMapState.route
+                    if GeneralActions.AutoPilotToggle:isPressed() and route and #route > 0 then
+                        self:setCourse(route)
+                        self.mapMode = 0
+                        self.galaxyMapState.enabled = false
+                        self.mapClosedFrame = true
+                    end
                 end
             end
         elseif self.mapMode == 1 then

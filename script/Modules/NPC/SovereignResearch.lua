@@ -26,6 +26,8 @@ local SovereignResearch = {
     active = nil,
     ---@type integer[] ranks finished whose fitting the hub had no room for yet
     owed = {},
+    --- seconds before the next try to hand over what is owed
+    retry = 0,
 }
 
 SovereignResearch.LINE = "sovereign"
@@ -218,6 +220,19 @@ end
 ---@param game Meridian
 ---@param dt number
 function SovereignResearch:update(game, dt)
+    -- Like any industry job: a finished fitting waits for room in the
+    -- hub's storage, and comes in once there is some
+    if #self.owed > 0 and self.hubKey then
+        self.retry = self.retry - dt
+        if self.retry <= 0 then
+            self.retry = 2
+            local hangar = require("Modules.Economy.Managers.PlayerFactories"):hangar(self.hubKey)
+            for _, f in ipairs(self:handOver(hangar)) do
+                game:alert("RESEARCH", string.format("%s: in storage at %s.", f.displayName,
+                    self.hubLabel or "the hub"), require("Modules.NPC.PlayerFaction"):color())
+            end
+        end
+    end
     local a = self.active
     if not a then return end
     a.left = a.left - dt
@@ -230,7 +245,7 @@ function SovereignResearch:update(game, dt)
     self:handOver(hangar)
     game:alert("RESEARCH", string.format("%s: %s researched. %s at %s; the hub builds more of it.",
         require("Modules.NPC.PlayerFaction").name, f and f.displayName or ("rank " .. a.rank),
-        #self.owed == 0 and "One is in storage" or "One waits (no room in storage)", self.hubLabel or "the hub"),
+        #self.owed == 0 and "One is in storage" or "One waits for room in storage", self.hubLabel or "the hub"),
         require("Modules.NPC.PlayerFaction"):color())
 end
 

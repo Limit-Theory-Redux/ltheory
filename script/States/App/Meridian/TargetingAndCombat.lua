@@ -400,7 +400,6 @@ function Meridian:confirmStandingCost(action, changes, run)
         end
     end
     lines[#lines + 1] = string.format("Hostile below %+.2f.", Config.game.dispoHostileThreshold)
-    self:closeMap()
     self.confirmation = {
         kind = "standing",
         anywhere = true,

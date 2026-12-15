@@ -91,6 +91,11 @@ local function hubPanel(width, height, hangar)
     StationFrame.panel(width, height)
     StationFrame.titleBar("Research hub", SovereignResearch.hubLabel)
     StationFrame.body(10)
+    if #SovereignResearch.owed > 0 then
+        StationFrame.para(inner, string.format("%d finished fitting%s waiting for room: clear space in storage "
+            .. "here and it comes in.", #SovereignResearch.owed, #SovereignResearch.owed == 1 and "" or "s"),
+            14, C.ERROR)
+    end
     local a = SovereignResearch.active
     local nextRank = SovereignResearch:nextRank()
     if a then
@@ -158,12 +163,6 @@ return function(_station, W, H)
     local key = stationKey()
     local hangar = key and PlayerFactories:hangar(key) or nil
     local atHub = SovereignResearch:isHub(dock)
-    -- What finished while the hub's storage was full comes in now
-    if atHub then
-        for _, f in ipairs(SovereignResearch:handOver(hangar)) do
-            notify(string.format("%s: in your storage here.", f.displayName), true)
-        end
-    end
     local sideW = 520
     gearPanel(W - sideW - 24, H, atHub, hangar)
     if atHub then

@@ -746,6 +746,8 @@ end
 --- The ship is lost: take it out of the world and the player out of it.
 function Meridian:enterDeath()
     ShipVoice.play("hull_failure", { force = true })
+    -- Whatever was being asked (fire on them? turn them hostile?) no longer stands
+    self.confirmation = nil
     local ship = assert(self.playerShip, "only a ship can be destroyed")
     local attacker = CombatLog:getLastAttacker(ship)
     local killer = attacker and self:contactName(attacker) or nil
