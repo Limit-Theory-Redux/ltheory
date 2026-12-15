@@ -1,24 +1,46 @@
--- The Factions screen of the docked station screens: every faction with its kind, its stations and
--- ships, how it stands toward the player (the player is independent: only marauders are hostile) and
--- whom it is at war with; and the relations of the faction that owns this station: its disposition
--- toward each other faction, from -1 (war) to 1, the hostile ones marked. Data: `FactionManager`
--- (doc/script/factions.md).
+-- The Factions screen of the docked station screens (doc/script/docked-screens.md):
+-- - **Factions**, as realms: each liege with its sub-factions under it and their loyalty, each with
+--   its kind, its stations and ships here, what it governs (the system, planets) and its levy, how it
+--   stands toward the player (or the player's faction) and whom it is at war with;
+-- - **Your faction**: the charter (its fee, the governor here and its levy) or, once chartered, its
+--   liege, loyalty, the levy paid and the standing toward the liege, and independence with what it
+--   would bring;
+-- - **Relations** of the faction that owns this station toward each other faction.
+-- Data: `FactionManager`, `TerritoryManager`, `PlayerFaction` (doc/script/factions.md).
 
+local Registry = require("Core.ECS.Registry")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Factions = require("Modules.Factions.Components")
+local NameComponent = require("Modules.Core.Components.NameComponent")
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
+local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
+local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
 
 local C = Style.Color
 local F = Style.Font
 
 local FactionsScreen = {}
 
-local COLUMNS = { { "Faction", nil }, { "Stations", 100, AlignHorizontal.Right }, { "Ships", 100, AlignHorizontal.Right },
-    { "Toward you", 150, AlignHorizontal.Center }, { "At war with", 420 } }
+local COLUMNS = { { "Faction", nil }, { "Stations", 80, AlignHorizontal.Right }, { "Ships", 70, AlignHorizontal.Right },
+    { "", 24 }, { "Governs", 190 }, { "Toward you", 130, AlignHorizontal.Center }, { "At war with", 340 } }
 local BAR_W = 260
+local NOTE_SWORN = "Factions at war attack each other's ships and stations. A liege takes its sub-factions' side, and"
+    .. " a realm's traders pay its markets the domestic tax."
+local NOTE_INDEPENDENT = "You fly as an independent: the factions are neutral toward you and marauders attack you."
+    .. " Charter a faction of your own to join a realm."
+local NOTE_CHARTER = "Chartered here, your faction swears to the governor: its markets charge you the domestic tax,"
+    .. " it takes your side when you are attacked, and it takes its levy of what you earn."
+local NOTE_WAR = "Declaring independence now means war: you have %s here against its %d."
+local NOTE_SPLIT = "Declaring independence now is a cold split: with %s here against its %d, it lets you go,"
+    .. " cooler toward you; its markets charge you the foreign tax again."
+local LOYALTY_W = 90
+local INDENT = 28
 
 -- The kinds' names, by `Enums.FactionType`.
 local KINDS = {
+    [Enums.FactionType.Player] = "Your faction",
     [Enums.FactionType.Corporation] = "Corporation", [Enums.FactionType.TradingGuild] = "Trading guild",
     [Enums.FactionType.Kingdom] = "Kingdom", [Enums.FactionType.DemocraticUnion] = "Democratic union",
     [Enums.FactionType.TribalUnion] = "Tribal union", [Enums.FactionType.Empire] = "Empire",
@@ -44,7 +66,73 @@ local function counts()
         local faction = FactionManager:factionOf(entry.entity)
         if faction then ships[faction.id] = (ships[faction.id] or 0) + 1 end
     end
+    local ship = PlayerManager:getShip()
+    local own = ship and FactionManager:factionOf(ship)
+    if own then ships[own.id] = (ships[own.id] or 0) + 1 end
     return stations, ships
+end
+
+---What each faction governs here, as text: "the system", planets by name. Faction id -> text.
+---@return table<integer, string>
+local function governed()
+    local out, planets = {}, {}
+    local system = TerritoryManager:systemGovernor()
+    if system then out[system.id] = "the system" end
+    for planetId, factionId in pairs(TerritoryManager.planets) do
+        local planet = Registry:getEntityById(planetId)
+        local name = planet and planet:get(NameComponent)
+        local list = planets[factionId] or {}
+        planets[factionId] = list
+        list[#list + 1] = name and name:getName() or "a planet"
+    end
+    for factionId, list in pairs(planets) do
+        table.sort(list)
+        local text = table.concat(list, ", ")
+        out[factionId] = out[factionId] and (out[factionId] .. ", " .. text) or text
+    end
+    return out
+end
+
+---The factions as realms: each faction sworn to no one here (or to a liege not here), then those
+---sworn to it under it, depth first. Each row `{ faction, depth }`.
+---@param all Entity[]
+---@return { faction: Entity, depth: integer }[]
+local function realms(all)
+    local subjects, tops = {}, {}
+    for _, faction in ipairs(all) do
+        local liege = FactionManager:liegeOf(faction)
+        if liege then
+            subjects[liege.id] = subjects[liege.id] or {}
+            table.insert(subjects[liege.id], faction)
+        else
+            tops[#tops + 1] = faction
+        end
+    end
+    local rows, seen = {}, {}
+    local function add(faction, depth)
+        if seen[faction.id] then return end
+        seen[faction.id] = true
+        rows[#rows + 1] = { faction = faction, depth = depth }
+        for _, sub in ipairs(subjects[faction.id] or {}) do add(sub, depth + 1) end
+    end
+    for _, faction in ipairs(tops) do add(faction, 0) end
+    -- A ring would leave its members out: they come last, flat.
+    for _, faction in ipairs(all) do add(faction, 0) end
+    return rows
+end
+
+---A bar `width` wide from 0 to 1, filled to `value` in `color`.
+local function fillBar(value, width, color)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(width, 6)
+    Style.rect(nil, 6, C.Line3)
+    local v = math.max(0, math.min(1, value))
+    if v > 0.005 then
+        Gui:rect()
+        Gui:setFixedSize(width * v, 6)
+        Gui:setBackgroundColor(color)
+    end
+    Gui:endContainer()
 end
 
 ---A disposition bar `BAR_W` wide: a track from -1 to 1 with a stub from the middle to the value, red
@@ -72,52 +160,175 @@ local function dispositionBar(value)
     Gui:endContainer()
 end
 
+---How a faction stands toward the player: a chip.
+---@param faction Entity
+---@param own Entity|nil The player's faction
+local function standingChip(faction, own)
+    if own and faction == own then
+        Style.chip("YOU", C.Cyan, C.HoloDim)
+    elseif own and FactionManager:liegeOf(own) == faction then
+        Style.chip("YOUR LIEGE", C.Cyan, C.HoloDim)
+    elseif FactionManager:isHostile(own, faction) then
+        Style.chip("HOSTILE", C.DownInk, C.DownDim)
+    elseif own and FactionManager:relation(own, faction) > 0.3 then
+        Style.chip("FRIENDLY", C.Up)
+    else
+        Style.chip("NEUTRAL", C.Ink2)
+    end
+end
+
 ---@param all Entity[]
-local function drawList(all)
+---@param own Entity|nil
+local function drawList(all, own)
     local stations, ships = counts()
+    local governs = governed()
     Style.beginPanel(nil, nil)
     Style.panelHead("Factions", string.format("%d", #all))
     Style.columnHeads(COLUMNS)
-    for _, faction in ipairs(all) do
+    for _, row in ipairs(realms(all)) do
+        local faction = row.faction
         local data = faction:get(Factions.Faction)
+        local allegiance = faction:get(Factions.Allegiance)
         local enemies = {}
         for _, other in ipairs(all) do
-            if other.id ~= faction.id and FactionManager:isHostile(faction, other) then enemies[#enemies + 1] = nameOf(other) end
+            if other.id ~= faction.id and FactionManager:isHostile(faction, other) then
+                enemies[#enemies + 1] = nameOf(other)
+            end
         end
-        local hostile = FactionManager:isHostile(nil, faction)
         Gui:beginHorizontalContainer()
-        Gui:setFixedHeight(48)
+        Gui:setFixedHeight(52)
         Gui:setPadding(16, 0)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         Gui:beginHorizontalContainer()
         Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
         Gui:setSpacing(10)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        if row.depth > 0 then
+            Style.gap(INDENT * (row.depth - 1) + 6, 1)
+            Style.rect(INDENT - 12, 1, C.Line2)
+        end
         local color = data:getColor()
-        Style.rect(4, 28, color and Color(color.r, color.g, color.b, 1) or C.Ink3)
+        Style.rect(4, 30, color and Color(color.r, color.g, color.b, 1) or C.Ink3)
         Gui:beginVerticalContainer()
+        Gui:setSpacing(2)
         Style.text(data:getName(), 14, C.Ink, F.Medium)
-        Style.text(KINDS[data:getType()] or "", 11, C.Ink3, F.Regular)
+        local kind = KINDS[data:getType()] or ""
+        if allegiance and not FactionManager:liegeOf(faction) then
+            kind = string.format("%s · sworn to %s", kind, allegiance:getLiegeName() or "a liege")
+        end
+        Style.text(kind, 11, C.Ink3, F.Regular)
+        if allegiance then
+            Gui:beginHorizontalContainer()
+            Gui:setSpacing(6)
+            Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+            fillBar(allegiance:getLoyalty(), LOYALTY_W, allegiance:getLoyalty() < 0.35 and C.Down or C.Up)
+            Style.text(string.format("loyalty %d%%", math.floor(allegiance:getLoyalty() * 100 + 0.5)), 10, C.Ink3,
+                F.Regular)
+            Gui:endContainer()
+        end
         Gui:endContainer()
         Gui:endContainer()
-        Style.cell(tostring(stations[faction.id] or 0), 100, 14, C.Ink, F.Number, AlignHorizontal.Right)
-        Style.cell(tostring(ships[faction.id] or 0), 100, 14, C.Ink, F.Number, AlignHorizontal.Right)
+        Style.cell(tostring(stations[faction.id] or 0), 80, 14, C.Ink, F.Number, AlignHorizontal.Right)
+        Style.cell(tostring(ships[faction.id] or 0), 70, 14, C.Ink, F.Number, AlignHorizontal.Right)
+        local governsText = governs[faction.id]
+        if governsText then
+            governsText = string.format("%s · levy %d%%", governsText,
+                math.floor(TerritoryManager:levyOf(faction) * 100 + 0.5))
+        end
+        Style.gap(24, 1)
+        Style.cell(governsText or "—", 190, 12, governsText and C.Ink2 or C.Ink3, F.Regular)
         Gui:beginStackContainer()
-        Gui:setFixedWidth(150)
-        if hostile then Style.chip("HOSTILE", C.DownInk, C.DownDim) else Style.chip("NEUTRAL", C.Ink2) end
+        Gui:setFixedWidth(130)
+        standingChip(faction, own)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
-        Style.cell(#enemies > 0 and table.concat(enemies, ", ") or "no one", 420, 13,
+        Style.cell(#enemies > 0 and table.concat(enemies, ", ") or "no one", 340, 13,
             #enemies > 0 and C.Ink2 or C.Ink3, F.Regular)
         Gui:endContainer()
         Style.rule()
     end
     Gui:beginVerticalContainer()
     Gui:setPadding(16, 12)
-    Style.wrapped("You fly as an independent: the factions are neutral toward you and marauders attack you. Factions at war attack each other's ships and stations.",
-        12, C.Ink3, F.Regular, 1100)
+    Style.wrapped(own and NOTE_SWORN or NOTE_INDEPENDENT, 12, C.Ink3, F.Regular, 1100)
     Gui:endContainer()
     Style.fill()
+    Style.endPanel()
+end
+
+---A share as a whole percentage.
+---@param value number
+---@return string
+local function percent(value)
+    return string.format("%d%%", math.floor(value * 100 + 0.5))
+end
+
+---A label and a value on one line.
+local function line(label, value, color)
+    Gui:beginHorizontalContainer()
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Style.text(label, 12, C.Ink3, F.Regular)
+    Style.fill()
+    Style.text(value, 13, color or C.Ink, F.Medium)
+    Gui:endContainer()
+end
+
+---@param ctx DockedContext
+---@param own Entity|nil
+local function drawYours(ctx, own)
+    Style.beginPanel(520, nil)
+    Style.panelHead("Your faction", own and nameOf(own) or "none")
+    Gui:beginVerticalContainer()
+    Gui:setPadding(20, 16)
+    Gui:setSpacing(10)
+    if not own then
+        local governor = TerritoryManager:governorOf(ctx.station)
+        line("Charter fee", Style.thousands(PlayerFaction.charterFee) .. " cr")
+        line("Governor here", governor and nameOf(governor) or "no one")
+        if governor then
+            line("Its levy of your earnings", percent(TerritoryManager:levyOf(governor)))
+        end
+        Style.wrapped(governor and NOTE_CHARTER or "Chartered here, your faction stands alone.", 12, C.Ink2, F.Regular,
+            470)
+        local why = PlayerFaction:whyNot(ctx.station)
+        local look = why and Style.Button.Off or Style.Button.Primary
+        if Style.button("CHARTER A FACTION", 220, 34, look, 13) and not why then
+            local faction, reason = PlayerFaction:charter(ctx.station)
+            ctx.notify(faction and ("Chartered " .. nameOf(faction)) or ("Can't charter: " .. tostring(reason)))
+        end
+        if why then Style.text(why, 11, C.Ink3, F.Regular) end
+    else
+        local liege = PlayerFaction:liege()
+        local allegiance = own:get(Factions.Allegiance)
+        line("Liege", liege and nameOf(liege) or (allegiance and allegiance:getLiegeName()) or "none")
+        if allegiance then
+            Gui:beginHorizontalContainer()
+            Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+            Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+            Style.text("Loyalty", 12, C.Ink3, F.Regular)
+            Style.fill()
+            fillBar(allegiance:getLoyalty(), 160, C.Up)
+            Gui:endContainer()
+        end
+        if liege then
+            line("Levy of your earnings", percent(TerritoryManager:levyOf(liege)))
+            line("Levy paid", Style.thousands(math.floor(PlayerFaction.levyPaid or 0)) .. " cr")
+            Style.text("Standing toward your liege", 12, C.Ink3, F.Regular)
+            dispositionBar(FactionManager:relation(own, liege))
+            local war, ships, theirs = PlayerFaction:independenceOutlook()
+            local yours = ships == 1 and "1 ship" or string.format("%d ships", ships)
+            Style.wrapped(string.format(war and NOTE_WAR or NOTE_SPLIT, yours, theirs), 12,
+                war and C.DownInk or C.Ink2, F.Regular, 470)
+            if Style.button("DECLARE INDEPENDENCE", 240, 34, Style.Button.Plain, 13) then
+                local atWar = PlayerFaction:declareIndependence()
+                ctx.notify(atWar and "Independent — and at war with your former liege" or "Independent")
+            end
+        else
+            Style.wrapped("Your faction is sworn to no one here.", 12, C.Ink2, F.Regular, 470)
+        end
+        local player = PlayerManager:getPlayer()
+        if player then line("Your credits", Style.thousands(math.floor(AccountManager:balanceOf(player))) .. " cr") end
+    end
+    Gui:endContainer()
     Style.endPanel()
 end
 
@@ -159,6 +370,7 @@ end
 ---@param ctx DockedContext
 function FactionsScreen.draw(ctx)
     local all = FactionManager:all()
+    local own = PlayerFaction:get()
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)
@@ -166,8 +378,13 @@ function FactionsScreen.draw(ctx)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)
-    drawList(all)
+    drawList(all, own)
+    Gui:beginVerticalContainer()
+    Gui:setVerticalAlignment(AlignVertical.Stretch)
+    Gui:setSpacing(16)
+    drawYours(ctx, own)
     drawRelations(ctx.station and FactionManager:factionOf(ctx.station), all)
+    Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()
 end

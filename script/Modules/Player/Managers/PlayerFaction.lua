@@ -43,6 +43,8 @@ function PlayerFaction:clear()
     -- The player's balance when the last levy was paid, and when the next is due (economy seconds).
     self.lastBalance = nil
     self.nextLevyAt = nil
+    -- The levies paid: the last one and in all.
+    self.lastLevy, self.levyPaid = 0, 0
 end
 
 ---@return Entity|nil faction The player's faction
@@ -129,7 +131,7 @@ function PlayerFaction:declareIndependence()
     local faction = self:get()
     local liege = self:liege()
     if not faction or not liege then return nil, "sworn to no one" end
-    local war = shipsOf(faction) >= self.warRatio * math.max(1, shipsOf(liege))
+    local war = self:independenceOutlook()
     faction:remove(Factions.Allegiance)
     local d, baseline = -0.1, -0.1
     if war then d, baseline = -0.8, -0.6 end
@@ -154,7 +156,18 @@ function PlayerFaction:payLevy(now)
         paid = AccountManager:payUpTo(player, liege, earned * TerritoryManager:levyOf(liege), "levy")
     end
     self.lastBalance = AccountManager:balanceOf(player)
+    self.lastLevy, self.levyPaid = paid, self.levyPaid + paid
     return paid
+end
+
+---What declaring independence would bring now: war (the faction has at least `warRatio` of its
+---liege's ships here) or a cold split; nil when sworn to no one.
+---@return boolean|nil war, integer ships, integer liegeShips
+function PlayerFaction:independenceOutlook()
+    local faction, liege = self:get(), self:liege()
+    if not faction or not liege then return nil, 0, 0 end
+    local own, theirs = shipsOf(faction), shipsOf(liege)
+    return own >= self.warRatio * math.max(1, theirs), own, theirs
 end
 
 ---@param e EventData
