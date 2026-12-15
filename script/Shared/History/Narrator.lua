@@ -76,7 +76,18 @@ local TEMPLATES = {
         return string.format("%s comes to rule %s in place of %s", factionName(m, e.actors[1]), systemName(m, e.place),
             factionName(m, e.actors[2]))
     end,
+    charter = function(m, e)
+        return string.format("%s charters %s at %s, sworn to it", factionName(m, e.actors[2]),
+            factionName(m, e.actors[1]), systemName(m, e.place))
+    end,
     schism = function(m, e)
+        if e.outcome == "loyal" then
+            return string.format("%s's people at %s found %s, still sworn to it", factionName(m, e.actors[2]),
+                systemName(m, e.place), factionName(m, e.actors[1]))
+        elseif e.outcome == "sworn" then
+            return string.format("%s's people at %s break away as %s and swear to %s", factionName(m, e.actors[2]),
+                systemName(m, e.place), factionName(m, e.actors[1]), factionName(m, e.actors[3]))
+        end
         if e.outcome == "branch" then
             return string.format("%s's people at %s break away as %s", factionName(m, e.actors[2]), systemName(m, e.place),
                 factionName(m, e.actors[1]))
@@ -146,8 +157,30 @@ local TOLD = {
         them = function(m, e) return string.format("%s attacks us", factionName(m, e.actors[1])) end,
     },
     schism = {
-        us = function(m, e) return string.format("%s frees %s from %s", figureName(m, e.figures[1]), systemName(m, e.place), factionName(m, e.actors[2])) end,
-        them = function(m, e) return string.format("traitors under %s take %s from us", figureName(m, e.figures[1]), systemName(m, e.place)) end,
+        us = function(m, e)
+            if e.outcome == "loyal" then
+                return string.format("%s founds us at %s, sworn to %s", figureName(m, e.figures[1]),
+                    systemName(m, e.place), factionName(m, e.actors[2]))
+            end
+            return string.format("%s frees %s from %s", figureName(m, e.figures[1]), systemName(m, e.place),
+                factionName(m, e.actors[2]))
+        end,
+        them = function(m, e)
+            if e.outcome == "loyal" then
+                return string.format("our people at %s found %s, sworn to us", systemName(m, e.place),
+                    factionName(m, e.actors[1]))
+            end
+            return string.format("traitors under %s take %s from us", figureName(m, e.figures[1]),
+                systemName(m, e.place))
+        end,
+    },
+    charter = {
+        us = function(m, e)
+            return string.format("%s charters us at %s", factionName(m, e.actors[2]), systemName(m, e.place))
+        end,
+        them = function(m, e)
+            return string.format("we charter %s at %s", factionName(m, e.actors[1]), systemName(m, e.place))
+        end,
     },
     raid = {
         us = function(m, e) return string.format("our ships raid %s at %s", factionName(m, e.actors[2]), systemName(m, e.place)) end,
