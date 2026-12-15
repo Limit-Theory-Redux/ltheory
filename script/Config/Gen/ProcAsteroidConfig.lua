@@ -48,8 +48,12 @@ Config.gen.asteroids = {
     -- of `capsules` capsules to a chamber deep near the middle, and thin light shafts from the
     -- chamber to the surface. `noise` widens every wall (a share of its radius, never narrower),
     -- `noiseFreq` is its frequency. `wall` is the rock kept round the tunnel and chamber beyond the
-    -- surface noise. A path that would break out of the rock is rolled again up to `rerolls`
-    -- times, then the cave becomes a shallow `dent` at the mouth, then none.
+    -- surface noise. The mouth flares into a funnel: from the tunnel's radius `flareDepth` tunnel
+    -- radii (and half the surface noise) under the surface to `flare` tunnel radii at the rim, its
+    -- outline wandering round the axis by `outline` of the flare and broken into blocks of up to
+    -- `rimBlocks` of it. A path that would break out of the rock is rolled again up to `rerolls`
+    -- times, then the cave becomes a shallow `dent` at the mouth (a funnel `depth` deep to a rim of
+    -- `radius`, its foot `core` tunnel radii wide, its axis tilted up to `tilt`), then none.
     carve = {
         tunnelR = 0.075,
         capsules = { 3, 5 },
@@ -61,8 +65,12 @@ Config.gen.asteroids = {
         noise = 0.3,
         noiseFreq = 7.0,
         wall = 0.03,
+        flare = { 1.9, 2.7 },
+        flareDepth = { 1.5, 2.5 },
+        outline = 0.45,
+        rimBlocks = 0.5,
         rerolls = 3,
-        dent = { depth = 0.12, radius = 0.24 },
+        dent = { depth = 0.09, radius = 0.24, core = 0.6, tilt = 0.4 },
     },
 
     -- Archetype weights per size class. Broken blocks (chunk, the original game's look)

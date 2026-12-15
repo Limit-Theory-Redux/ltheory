@@ -74,6 +74,13 @@ gives the rock a cave a base can sit in and ships can fly into, `spec.shape.carv
   straight in under it, then bent sideways (`bend`) to the chamber's centre.
 - **Light shafts.** 0–3 thin capsules (`shafts`, `shaftR`) from the chamber out to the surface, never
   toward the mouth. With the tunnel, at most eight capsules.
+- **Flared mouth.** Natural openings (collapse pits on comets, lunar and Martian skylights, eroded cave
+  entrances) widen outward, have irregular outlines and broken, blocky rims. The mouth is a funnel round
+  its axis, from the tunnel's radius `flareDepth` tunnel radii under the surface to `flare` (1.9–2.7)
+  tunnel radii at the rim. Its depth is measured from the rock's own surface (the density before the
+  cave), so it opens wherever the tunnel meets it. Toward the rim its outline wanders round the axis
+  (`outline`) and steps out by voronoi blocks and lumps (`rimBlocks`): ledges and small overhangs. The
+  throat under it wanders too. Boulders the funnel would undercut are left out.
 
 The density shader carves the cave **last**, after the craters, boulders and bumps, in unwarped
 coordinates, and its wall noise (`noise`, `noiseFreq`) only widens it: nothing refills it, and the
@@ -87,14 +94,16 @@ in `spec.shape`, so the fingerprint and the disk cache cover it.
 
 **Fallbacks.** A tunnel whose path past the mouth comes closer to the noiseless surface than its
 radius, wall and the surface noise allow (it would break out of the rock) is rolled again, up to
-`rerolls` (3) times. Then the cave becomes a shallow hangar `dent`: a flat ellipsoid sunk into the
-surface at the mouth (`dent`), where the rock behind its floor is thick enough. Else there is none.
+`rerolls` (3) times. Then the cave becomes a shallow hangar `dent`, where the rock behind its floor is
+thick enough: the same broken funnel, shallow and wide (`dent`), its axis tilted so the hollow is
+lopsided, with no tunnel or chamber behind it. Else there is none.
 `carve.mode` records which: `"tunnel"`, `"dent"` or `"none"`, with `carve.rerolls`.
 
 **The cave's frame.** `generate` returns it in the mesh's own coordinates (`stats.cave`, through the
 same recentring and scale as the vertices; `AsteroidProcMesh.caveFrame(spec, xform)` makes it from a
 spec and its xform): `mode`, `rerolls`, `mouth`, `axis` (outward, unit), `path` (outside the mouth
-to the chamber's centre), `radius` (the tunnel's; its walls are only wider), `chamber` (`centre`,
+to the chamber's centre), `radius` (the tunnel's; its walls are only wider), `rimRadius` (the mouth
+funnel's at the surface), `chamber` (`centre`,
 `radii`, `rotation`) and `shafts` (`from`, `to`, `radius`). A cached mesh gives the same frame.
 
 `Tests/Gen/AsteroidCaveTest` rolls every archetype with a cave over six seeds: each generates; rays

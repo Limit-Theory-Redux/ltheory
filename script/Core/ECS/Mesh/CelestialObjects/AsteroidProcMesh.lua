@@ -630,7 +630,7 @@ local function tryTunnel(rng, s, o, nx, ny, nz, c, need, edge, rel)
             end
         end
     end
-    return { mouth = { mx, my, mz }, axis = { nx, ny, nz }, path = path }
+    return { mouth = { mx, my, mz }, axis = { nx, ny, nz }, path = path, cap = out }
 end
 
 --- The rotation that turns +z onto the unit direction n.
@@ -641,20 +641,41 @@ local function quatToward(nx, ny, nz)
     return { x / l, y / l, z / l, w / l }
 end
 
---- A shallow hangar dent at the mouth along n: a flat ellipsoid sunk into the surface. Nil when
---- the rock behind its floor is too thin.
-local function tryDent(s, o, nx, ny, nz, edge, rel)
+--- A sideways unit direction across the unit direction n.
+local function across(rng, nx, ny, nz)
+    local sx, sy, sz = randDir(rng)
+    local d = sx * nx + sy * ny + sz * nz
+    return norm(sx - nx * d, sy - ny * d, sz - nz * d)
+end
+
+--- The mouth's funnel (`carve.flare`): from `core` wide `depth` under the mouth m to `rimR` at the
+--- surface round the axis n, its outline wandering and broken (`o.outline`, `o.rimBlocks`), cut no
+--- farther out than `cap`. { mx, my, mz, rimR, nx, ny, nz, depth, outline, blocks, cap, core }.
+local function flare(o, m, nx, ny, nz, rimR, depth, cap, core)
+    return { m[1], m[2], m[3], rimR, nx, ny, nz, depth, o.outline, o.rimBlocks, cap, core }
+end
+
+--- A shallow hangar dent at the mouth along n: a funnel sunk into the surface, its axis tilted, its
+--- foot narrow and its rim broken. Nil when the rock behind its floor is too thin.
+local function tryDent(rng, s, o, nx, ny, nz, edge, rel)
     local mx, my, mz = supportPoint(s, nx, ny, nz)
     local depth = o.dent.depth + 0.5 * rel
     local back = depth + o.wall + rel
     if bodyDist(s, mx - nx * back, my - ny * back, mz - nz * back) > -o.wall then return nil end
     local out = rel + o.tunnelR * (1 + o.noise)
     local ox, oy, oz = inside(edge, mx + nx * out, my + ny * out, mz + nz * out)
-    local fx, fy, fz = mx - nx * depth * 0.5, my - ny * depth * 0.5, mz - nz * depth * 0.5
+    local fx, fy, fz = mx - nx * depth * 0.4, my - ny * depth * 0.4, mz - nz * depth * 0.4
+    local core = o.tunnelR * o.dent.core
+    local sx, sy, sz = across(rng, nx, ny, nz)
+    local tilt = range(rng, 0, o.dent.tilt)
+    local tx, ty, tz = norm(nx + sx * tilt, ny + sy * tilt, nz + sz * tilt)
+    local rimR = o.dent.radius * range(rng, 0.85, 1.15)
     return {
         mouth = { mx, my, mz }, axis = { nx, ny, nz },
         path = { { ox, oy, oz }, { fx, fy, fz } },
-        chamber = { c = { mx, my, mz }, a = { o.dent.radius, o.dent.radius, depth }, q = quatToward(nx, ny, nz) },
+        chamber = { c = { mx, my, mz }, a = { rimR, rimR, depth }, q = quatToward(tx, ty, tz) },
+        radius = core,
+        flare = flare(o, { mx, my, mz }, tx, ty, tz, rimR, depth, out, core),
     }
 end
 
@@ -714,6 +735,10 @@ local function rollCarve(seed, s, o, reach, edge)
     if tunnel then
         carve.mode, carve.mouth, carve.axis, carve.path, carve.chamber = "tunnel", tunnel.mouth, tunnel.axis,
             tunnel.path, chamber
+        local R = o.tunnelR
+        carve.flare = flare(o, tunnel.mouth, tunnel.axis[1], tunnel.axis[2], tunnel.axis[3],
+            R * range(rng, o.flare[1], o.flare[2]), R * range(rng, o.flareDepth[1], o.flareDepth[2]) + 0.5 * rel,
+            tunnel.cap, R)
         -- Light shafts: thin capsules from inside the chamber out through the rock, not toward the mouth
         carve.shafts = {}
         local nShafts = math.min(rng:getInt(o.shafts[1], o.shafts[2]), MAX_CARVE - (#tunnel.path - 1))
@@ -733,12 +758,23 @@ local function rollCarve(seed, s, o, reach, edge)
     else
         carve.rerolls = o.rerolls
         for _, d in ipairs(dirs) do
-            local dent = tryDent(s, o, d[1], d[2], d[3], edge, rel)
+            local dent = tryDent(rng, s, o, d[1], d[2], d[3], edge, rel)
             if dent then
                 carve.mode, carve.mouth, carve.axis, carve.path, carve.chamber = "dent", dent.mouth, dent.axis,
                     dent.path, dent.chamber
-                carve.shafts = {}
+                carve.radius, carve.flare, carve.shafts = dent.radius, dent.flare, {}
                 break
+            end
+        end
+    end
+    -- Boulders the mouth's funnel would undercut are left out (they would float)
+    local f = carve.flare
+    if f then
+        local reachF = 1.6 * f[12] + (f[4] - f[12]) * (1 + f[9] + f[10] + 0.25) + f[8]
+        for i = #s.boulderList, 1, -1 do
+            local b = s.boulderList[i]
+            if math.sqrt((b[1] - f[1]) ^ 2 + (b[2] - f[2]) ^ 2 + (b[3] - f[3]) ^ 2) < reachF + b[4] then
+                table.remove(s.boulderList, i)
             end
         end
     end
@@ -1116,7 +1152,8 @@ local function buildParams(shader, spec)
     local cv = s.carve
     if cv and cv.mode ~= "none" then
         local caps = carveCapsules(cv)
-        vec4(p.carve, #caps, 1, cv.noise, cv.noiseFreq)
+        -- A dent is its funnel alone; a tunnel's chamber is carved as an ellipsoid
+        vec4(p.carve, #caps, cv.mode == "tunnel" and 1 or 0, cv.noise, cv.noiseFreq)
         for i, cap in ipairs(caps) do
             set4(p.carveCaps, (i - 1) * 2, { cap[1], cap[2], cap[3], cap[4] })
             set4(p.carveCaps, (i - 1) * 2 + 1, { cap[5], cap[6], cap[7], 0 })
@@ -1125,6 +1162,12 @@ local function buildParams(shader, spec)
         set4(p.carveRoom, 0, { ch.c[1], ch.c[2], ch.c[3], 0 })
         set4(p.carveRoom, 1, { ch.a[1], ch.a[2], ch.a[3], 0 })
         set4(p.carveRoom, 2, ch.q)
+        local f = cv.flare
+        if f then
+            set4(p.carveMouth, 0, { f[1], f[2], f[3], f[4] })
+            set4(p.carveMouth, 1, { f[5], f[6], f[7], f[8] })
+            set4(p.carveMouth, 2, { f[9], f[10], f[11], f[12] })
+        end
     end
     return p
 end
@@ -1294,7 +1337,9 @@ end
 ---   axis     the mouth's outward direction (unit)
 ---   path     points from outside the mouth to the chamber's centre: the tunnel's core line
 ---   radius   the tunnel's radius (its walls are only ever wider)
----   chamber  { centre, radii, rotation }: an ellipsoid (radii along its rotated axes)
+---   rimRadius  the mouth funnel's radius at the surface (its outline wanders wider)
+---   chamber  { centre, radii, rotation }: an ellipsoid (radii along its rotated axes); a dent's
+---            bounds its hollow (its third axis the dent's tilted axis)
 ---   shafts   { { from, to, radius } }: thin light shafts from the chamber to the surface
 ---@param spec table from roll()
 ---@param xform table|nil { cx, cy, cz, scale }
@@ -1321,6 +1366,7 @@ function AsteroidProcMesh.caveFrame(spec, xform)
         axis = { cv.axis[1], cv.axis[2], cv.axis[3] },
         path = path,
         radius = cv.radius * fit * scale,
+        rimRadius = cv.flare and cv.flare[4] * fit * scale or nil,
         chamber = {
             centre = at(ch.c[1], ch.c[2], ch.c[3]),
             radii = { ch.a[1] * fit * scale, ch.a[2] * fit * scale, ch.a[3] * fit * scale },

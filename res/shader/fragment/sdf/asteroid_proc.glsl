@@ -51,6 +51,8 @@ layout(std140) uniform Params {
     vec4 carve;       // x cave capsules, y chamber (0: none), z wall noise (a share of the radius), w its frequency
     vec4 carveCaps[MAX_CARVE * 2];   // per capsule: xyz one end, w radius; xyz the other end
     vec4 carveRoom[3];               // the chamber: xyz centre; xyz semi-axes; rotation quaternion
+    vec4 carveMouth[3];  // the mouth's funnel: xyz mouth, w rim radius; xyz outward axis, w its depth;
+                         // x outline wander, y rim blocks, z cap above the mouth, w radius at its foot
 };
 #define origin genOrigin.xyz
 #define du genDu.xyz
@@ -171,6 +173,51 @@ vec3 unrotate(vec3 v, vec4 r) {
   vec3 u = -r.xyz;
   vec3 t = 2.0 * cross(u, v);
   return v + r.w * t + cross(u, t);
+}
+
+// A value per voronoi cell (0..1): it steps where cells meet, so an edge offset by it breaks into blocks
+float cellValue(vec3 p) {
+  vec3 f = floor(p);
+  float best = 1e9, v = 0.0;
+  for (int x = -1; x <= 1; x++)
+  for (int y = -1; y <= 1; y++)
+  for (int z = -1; z <= 1; z++) {
+    vec3 c = f + vec3(float(x), float(y), float(z));
+    vec3 e = p - c - hash33(c);
+    float dd = dot(e, e);
+    if (dd < best) { best = dd; v = hash33(c + 19.7).y; }
+  }
+  return v;
+}
+
+// The cave's mouth (> 0 inside): a funnel round the mouth's axis, widening from its foot radius at
+// `depth` under the rock's surface (`below`: how far p lies inside the rock before the cave, so the
+// funnel follows the surface it meets) to the rim radius at it; along the axis it narrows again
+// below the mouth, so a curved surface gets a hollow, not a slice off its top. Toward the rim its outline wanders
+// round the axis (a low-frequency lobe or two and finer breakup, so it is not round) and steps out by
+// voronoi blocks and lumps (broken rim blocks, ledges, small overhangs); the throat under it wanders
+// too, and the blocks and lumps roughen the floor. Every term only widens it.
+float mouthCut(vec3 p, float below, float seed) {
+  vec4 a = carveMouth[0];
+  vec4 b = carveMouth[1];
+  vec4 k = carveMouth[2];
+  vec3 rel = p - a.xyz;
+  float s = dot(rel, b.xyz);              // > 0 out along the axis
+  if (s < -3.0 * b.w || s > k.z) return -1e9;
+  vec3 radial = rel - b.xyz * s;
+  float rd = length(radial);
+  float grow = a.w - k.w;
+  if (rd > 1.6 * k.w + grow * (1.0 + k.x + k.y + 0.25) + 0.02) return -1e9;
+  vec3 dir = radial / max(rd, 1e-6);
+  float t = min(1.0 - smoothstep(0.0, b.w, below), smoothstep(-2.0 * b.w, b.w, s));  // 1 at the rim, 0 at the foot
+  float fade = 1.0 - smoothstep(b.w, 2.0 * b.w, below);  // the throat's wander, gone deeper in
+  float outline = 0.75 * vnoise(dir * 1.7 + seed * 0.37) + 0.25 * vnoise(dir * 4.3 + seed * 0.53);
+  float throat = 0.7 * vnoise(dir * 2.3 + seed * 0.71) + 0.3 * vnoise(p * carve.w * 2.0 + seed);
+  float blocks = cellValue(p * carve.w * 2.5 + seed);
+  float lumps = vnoise(p * carve.w * 1.5 + seed + 23.1);
+  float r = k.w * (1.0 + 0.6 * fade * throat)
+          + grow * (t * ((1.0 - k.x) + 2.0 * k.x * outline) + (0.25 * fade + 0.75 * t) * (k.y * blocks + 0.25 * lumps));
+  return min(r - rd, k.z - s);
 }
 
 float density(vec3 p) {
@@ -294,7 +341,7 @@ float density(vec3 p) {
   // Fine bumps
   d -= noiseA.y * fbm(q * noiseA.z + seed, int(noiseA.w));
 
-  // Carved cave: a tunnel of capsules from the surface to a chamber, and thin shafts. Last and in
+  // Carved cave: a tunnel of capsules from a flared mouth to a chamber, and thin shafts. Last and in
   // unwarped coordinates, so nothing after it refills it and its core lies where it was rolled;
   // the wall noise only widens it.
   if (carve.x > 0.0 || carve.y > 0.0) {
@@ -314,6 +361,7 @@ float density(vec3 p) {
       float widen = carve.z * min(ra.x, min(ra.y, ra.z)) * vnoise(p * carve.w * 0.5 + seed + 41.9);
       cut = max(cut, widen - sdEllipsoid(lp, ra));
     }
+    if (carveMouth[0].w > 0.0) cut = max(cut, mouthCut(p, max(-d, 0.0), seed));
     d = smax(d, cut, 0.02);
   }
   return d;
