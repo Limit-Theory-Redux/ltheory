@@ -138,7 +138,8 @@ operation's log.
   faction**: the charter (its fee, the governor here and its levy, a button) or, once chartered, the
   liege, loyalty, the levy of earnings and the levy paid, the standing toward the liege, and what
   declaring independence would bring (war or a cold split, a button). And the relations of the
-  station owner's faction, -1 to 1.
+  station owner's faction, -1 to 1. Each faction's colonies here and their people, and a
+  **Colonies** panel (`ColonyInfo`): each colony's planet, size, people, owner, port and needs.
 - **Finances** (`PlayerFinancesSystem`): the balance over time, money in and out in the last hour,
   the ledger by category with each one's share, and each ship's earnings.
 - **Global market** (`PlayerIntel:market`): each item's best bid and best ask in the system and

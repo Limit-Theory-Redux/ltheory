@@ -1,12 +1,14 @@
 -- The Factions screen of the docked station screens (doc/script/docked-screens.md):
 -- - **Factions**, as realms: each liege with its sub-factions under it and their loyalty, each with
---   its kind, its stations and ships here, what it governs (the system, planets) and its levy, how it
---   stands toward the player (or the player's faction) and whom it is at war with;
+--   its kind, its stations, ships and colonies here, what it governs (the system, planets) and its levy,
+--   how it stands toward the player (or the player's faction) and whom it is at war with;
 -- - **Your faction**: the charter (its fee, the governor here and its levy) or, once chartered, its
 --   liege, loyalty, the levy paid and the standing toward the liege, and independence with what it
 --   would bring;
+-- - **Colonies** here: each one's planet, owner, size and people, and what its port needs;
 -- - **Relations** of the faction that owns this station toward each other faction.
--- Data: `FactionManager`, `TerritoryManager`, `PlayerFaction` (doc/script/factions.md).
+-- Data: `FactionManager`, `TerritoryManager`, `PlayerFaction` (doc/script/factions.md), `ColonyInfo`
+-- (doc/script/colonies.md).
 
 local Registry = require("Core.ECS.Registry")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
@@ -17,6 +19,7 @@ local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
 local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 
 local C = Style.Color
 local F = Style.Font
@@ -24,7 +27,8 @@ local F = Style.Font
 local FactionsScreen = {}
 
 local COLUMNS = { { "Faction", nil }, { "Stations", 80, AlignHorizontal.Right }, { "Ships", 70, AlignHorizontal.Right },
-    { "", 24 }, { "Governs", 190 }, { "Toward you", 130, AlignHorizontal.Center }, { "At war with", 340 } }
+    { "Colonies", 110, AlignHorizontal.Right }, { "", 24 }, { "Governs", 190 },
+    { "Toward you", 130, AlignHorizontal.Center }, { "At war with", 300 } }
 local BAR_W = 260
 local NOTE_SWORN = "Factions at war attack each other's ships and stations. A liege takes its sub-factions' side, and"
     .. " a realm's traders pay its markets the domestic tax."
@@ -179,8 +183,17 @@ end
 
 ---@param all Entity[]
 ---@param own Entity|nil
-local function drawList(all, own)
+local function drawList(all, own, colonies)
     local stations, ships = counts()
+    -- Each faction's colonies here and their people: faction id -> { count, people }.
+    local settled = {}
+    for _, info in ipairs(colonies) do
+        if info.owner then
+            local s = settled[info.owner.id] or { count = 0, people = 0 }
+            s.count, s.people = s.count + 1, s.people + info.people
+            settled[info.owner.id] = s
+        end
+    end
     local governs = governed()
     Style.beginPanel(nil, nil)
     Style.panelHead("Factions", string.format("%d", #all))
@@ -230,6 +243,9 @@ local function drawList(all, own)
         Gui:endContainer()
         Style.cell(tostring(stations[faction.id] or 0), 80, 14, C.Ink, F.Number, AlignHorizontal.Right)
         Style.cell(tostring(ships[faction.id] or 0), 70, 14, C.Ink, F.Number, AlignHorizontal.Right)
+        local s = settled[faction.id]
+        Style.cell(s and string.format("%d · %s", s.count, ColonyInfo.people(s.people)) or "—", 110, 14,
+            s and C.Ink or C.Ink3, F.Number, AlignHorizontal.Right)
         local governsText = governs[faction.id]
         if governsText then
             governsText = string.format("%s · levy %d%%", governsText,
@@ -242,7 +258,7 @@ local function drawList(all, own)
         standingChip(faction, own)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
-        Style.cell(#enemies > 0 and table.concat(enemies, ", ") or "no one", 340, 13,
+        Style.cell(#enemies > 0 and table.concat(enemies, ", ") or "no one", 300, 13,
             #enemies > 0 and C.Ink2 or C.Ink3, F.Regular)
         Gui:endContainer()
         Style.rule()
@@ -332,6 +348,35 @@ local function drawYours(ctx, own)
     Style.endPanel()
 end
 
+---The colonies here, the most people first: each one's planet and owner, its size and people, and
+---what its port needs (and holds of it).
+---@param colonies ColonyInfoEntry[]
+local function drawColonies(colonies)
+    if #colonies == 0 then return end
+    Style.beginPanel(520, nil)
+    Style.panelHead("Colonies", string.format("%d", #colonies))
+    for _, info in ipairs(colonies) do
+        Gui:beginVerticalContainer()
+        Gui:setPadding(16, 8)
+        Gui:setSpacing(4)
+        Gui:beginHorizontalContainer()
+        Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        local color = info.owner and info.owner:get(Factions.Faction):getColor()
+        Style.rect(4, 16, color and Color(color.r, color.g, color.b, 1) or C.Ink3)
+        Style.gap(8, 1)
+        Style.text(info.planetName, 13, C.Ink, F.Medium)
+        Style.fill()
+        Style.text(string.format("%s · %s", info.sizeName, ColonyInfo.people(info.people)), 13, C.Ink2, F.Number)
+        Gui:endContainer()
+        Style.text(string.format("%s · port %s", info.ownerName, info.port), 11, C.Ink3, F.Regular)
+        Style.text("Needs " .. ColonyInfo.needsText(info), 11, C.Ink2, F.Regular)
+        Gui:endContainer()
+        Style.rule()
+    end
+    Style.endPanel()
+end
+
 ---@param owner Entity|nil The faction that owns the station
 ---@param all Entity[]
 local function drawRelations(owner, all)
@@ -371,6 +416,7 @@ end
 function FactionsScreen.draw(ctx)
     local all = FactionManager:all()
     local own = PlayerFaction:get()
+    local colonies = ColonyInfo.all()
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)
@@ -378,11 +424,12 @@ function FactionsScreen.draw(ctx)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)
-    drawList(all, own)
+    drawList(all, own, colonies)
     Gui:beginVerticalContainer()
     Gui:setVerticalAlignment(AlignVertical.Stretch)
     Gui:setSpacing(16)
     drawYours(ctx, own)
+    drawColonies(colonies)
     drawRelations(ctx.station and FactionManager:factionOf(ctx.station), all)
     Gui:endContainer()
     Gui:endContainer()

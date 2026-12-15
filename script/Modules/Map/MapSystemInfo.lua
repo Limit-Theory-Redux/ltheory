@@ -12,6 +12,7 @@ local StarTypes = require("Config.UI.StarTypes")
 local Market = require("Shared.History.Civ.MarketProcess")
 local Chronicle = require("Shared.History.Chronicle")
 local Narrator = require("Shared.History.Narrator")
+local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 
 -- The map's overview of the system it shows (doc/script/map.md), in the selection panel's place
 -- while nothing is selected: its star and bodies, who holds it, its economy and security, what it is
@@ -274,6 +275,16 @@ local function sectionsOf(view, info)
     end
     if #control == 0 then control[1] = { "text", "No stations known here" } end
     sections[#sections + 1] = { "CONTROL", control }
+
+    -- Its colonies: each one's planet, size and people, in its owner's colour.
+    local colonies = {}
+    for _, colony in ipairs(ColonyInfo.all()) do
+        local id = historyIds[(colony.ownerName:gsub("^the ", ""))]
+        colonies[#colonies + 1] = { "swatch", colony.planetName,
+            string.format("%s · %s", colony.sizeName, ColonyInfo.people(colony.people)),
+            id and { d.factionColor(id) } or ColonyInfo.color(colony) or C.Ink }
+    end
+    if #colonies > 0 then sections[#sections + 1] = { "COLONIES", colonies } end
 
     -- Economy and security: the galaxy's measures (its economy only with a history).
     if civ then
