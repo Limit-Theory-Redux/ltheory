@@ -3,7 +3,20 @@ local libphx = require('libphx').lib
 -- Collision mask with every group: the default for the queries that take a mask.
 local ALL_GROUPS = 0xFFFFFFFF
 
+-- Physics steps taken so far by every world, for caches read after a step (`Physics.StepsTaken`).
+local stepsTaken = 0
+
+function onDef_Physics(t, mt)
+    -- The number of physics steps every world has taken so far: a cache of positions read after a step is
+    -- stale once it changes.
+    t.StepsTaken = function() return stepsTaken end
+end
+
 function onDef_Physics_t(t, mt)
+    mt.__index.update = function(self, dt)
+        libphx.Physics_Update(self, dt)
+        stepsTaken = stepsTaken + 1
+    end
     mt.__index.rayCast    = function(self, ray)
         local r = RayCastResult()
         libphx.Physics_RayCast(self, ray, r)
