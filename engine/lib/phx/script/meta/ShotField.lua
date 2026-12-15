@@ -35,9 +35,22 @@ function ShotField:add(x, y, z, vx, vy, vz, lifetime, source, sourceShip, target
 ---@param fuel number
 function ShotField:setGuidance(slot, turnRate, accel, maxSpeed, lead, fuel) end
 
--- Removes the shot at `slot`; its slot is reused.
+-- Removes the shot at `slot`; its slot is reused, under the next generation.
 ---@param slot integer
 function ShotField:remove(slot) end
+
+-- The generation of the shot at `slot` (0 for a slot the field never had): with the slot, a
+-- handle to this shot alone.
+---@param slot integer
+---@return integer
+function ShotField:getGeneration(slot) end
+
+-- Whether the handle `slot`, `generation` still names a shot in flight (not one removed, its
+-- slot empty or holding another).
+---@param slot integer
+---@param generation integer
+---@return boolean
+function ShotField:isCurrent(slot, generation) end
 
 -- Live shots.
 ---@return integer

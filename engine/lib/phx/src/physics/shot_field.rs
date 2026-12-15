@@ -10,6 +10,10 @@
 //! removes it, so a hit the caller rejects (a shield that lets the shot through) needs no undo. An
 //! expired shot is reported every step until it is removed.
 //!
+//! A slot is reused once its shot is removed. Something that keeps a shot by its slot (an entity that
+//! stands for a missile, `FieldBodyComponent`) keeps the slot's generation with it: a handle is the
+//! pair, and `isCurrent` tells whether the shot it named is still there or the slot now holds another.
+//!
 //! The sweep is in each contact's own frame: the contact moved during the step too, so the step
 //! starts where the shot was relative to where the contact was then. A shot never hits the entity
 //! that fired it or that entity's ship. A guided shot hits its own target within its proximity
@@ -68,6 +72,8 @@ pub struct ShotField {
     target: Vec<u64>,
     proximity: Vec<f64>,
     guide: Vec<Guide>,
+    /// Each slot's generation: counted up when its shot is removed, never 0.
+    generation: Vec<u32>,
     free: Vec<u32>,
     contacts: Vec<Contact>,
     events: Vec<Event>,
@@ -231,6 +237,7 @@ impl ShotField {
                 self.target.push(0);
                 self.proximity.push(0.0);
                 self.guide.push(Guide::default());
+                self.generation.push(1);
                 self.live.len() - 1
             }
         };
@@ -272,14 +279,30 @@ impl ShotField {
         }
     }
 
-    /// Removes the shot at `slot`; its slot is reused.
+    /// Removes the shot at `slot`; its slot is reused, under the next generation.
     #[bind(name = "Remove")]
     pub fn remove(&mut self, slot: u32) {
         let s = slot as usize;
         if self.live.get(s).copied().unwrap_or(false) {
             self.live[s] = false;
+            self.generation[s] = self.generation[s].wrapping_add(1).max(1);
             self.free.push(slot);
         }
+    }
+
+    /// The generation of the shot at `slot` (0 for a slot the field never had): with the slot, a
+    /// handle to this shot alone.
+    pub fn get_generation(&self, slot: u32) -> u32 {
+        self.generation.get(slot as usize).copied().unwrap_or(0)
+    }
+
+    /// Whether the handle `slot`, `generation` still names a shot in flight (not one removed, its
+    /// slot empty or holding another).
+    pub fn is_current(&self, slot: u32, generation: u32) -> bool {
+        let s = slot as usize;
+        generation != 0
+            && self.live.get(s).copied().unwrap_or(false)
+            && self.generation[s] == generation
     }
 
     /// Live shots.
@@ -478,6 +501,23 @@ mod tests {
         assert_eq!(f.get_count(), 0);
         // Its slot is reused.
         assert_eq!(f.add(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1, 2, 0, 0.0), s);
+    }
+
+    #[test]
+    fn a_handle_goes_stale_when_its_shot_is_removed() {
+        let mut f = ShotField::new();
+        let s = f.add(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 5.0, 1, 2, 0, 0.0);
+        let g = f.get_generation(s);
+        assert!(g != 0 && f.is_current(s, g));
+        f.remove(s);
+        assert!(!f.is_current(s, g));
+        // The slot is reused for another shot, under another generation.
+        let t = f.add(5.0, 0.0, 0.0, 1.0, 0.0, 0.0, 5.0, 1, 2, 0, 0.0);
+        assert_eq!(t, s);
+        assert!(!f.is_current(s, g));
+        assert!(f.is_current(t, f.get_generation(t)));
+        assert!(!f.is_current(s, 0) && !f.is_current(99, 1));
+        assert_eq!(f.get_generation(99), 0);
     }
 
     #[test]

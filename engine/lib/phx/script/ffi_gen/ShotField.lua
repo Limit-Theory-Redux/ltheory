@@ -22,6 +22,8 @@ function Loader.defineType()
             uint32     ShotField_Add             (ShotField*, double x, double y, double z, double vx, double vy, double vz, double lifetime, uint64 source, uint64 sourceShip, uint64 target, double proximity);
             void       ShotField_SetGuidance     (ShotField*, uint32 slot, double turnRate, double accel, double maxSpeed, double lead, double fuel);
             void       ShotField_Remove          (ShotField*, uint32 slot);
+            uint32     ShotField_GetGeneration   (ShotField const*, uint32 slot);
+            bool       ShotField_IsCurrent       (ShotField const*, uint32 slot, uint32 generation);
             uint32     ShotField_GetCount        (ShotField const*);
             void       ShotField_ClearContacts   (ShotField*);
             void       ShotField_AddContact      (ShotField*, uint64 id, double x, double y, double z, double vx, double vy, double vz, double radius, bool alive);
@@ -59,6 +61,8 @@ function Loader.defineType()
                 add             = libphx.ShotField_Add,
                 setGuidance     = libphx.ShotField_SetGuidance,
                 remove          = libphx.ShotField_Remove,
+                getGeneration   = libphx.ShotField_GetGeneration,
+                isCurrent       = libphx.ShotField_IsCurrent,
                 getCount        = libphx.ShotField_GetCount,
                 clearContacts   = libphx.ShotField_ClearContacts,
                 addContact      = libphx.ShotField_AddContact,
