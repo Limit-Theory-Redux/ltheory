@@ -985,15 +985,21 @@ function SpawnerSystem:populate(planets, density)
         planned[i] = faction
         local stations = {}
         for _, place in ipairs(plan.stations) do
-            local planet = planets[math.min(place.planet, #planets)]
-            -- A colony's station is its planet's port (`ColonyPortSystem`), named after it.
+            -- A colony's station is its planet's port (`ColonyPortSystem`), named after it; a history's
+            -- colony's at the planet its world is.
             local port = place.kind == ColonyPorts.PORT_KIND
+            if port and place.colony then
+                place = DeepClone(place)
+                place.planet = ColonyPorts.planetForWorld(planets, place.colony.world)
+            end
+            local planet = planets[math.min(place.planet, #planets)]
             if port then place = ColonyPorts.portPlace(place, planet) end
             local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
                 owner = leader, seed = rng:get31(),
                 name = port and ColonyPorts:portName(planet, math.min(place.planet, #planets)) or nil })
             stations[#stations + 1] = station
             if station and port and planet then ColonyPorts:link(station, planet) end
+            if station and port and place.colony then ColonyPorts:settle(station, place.colony) end
             if station and planet then
                 TerritoryManager:place(station, planet)
                 local counts = atPlanet[planet] or {}

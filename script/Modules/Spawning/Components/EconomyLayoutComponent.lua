@@ -8,6 +8,14 @@ local Component = require("Core.ECS.Component")
 
 ---@class LayoutStation: LayoutPlace
 ---@field kind string A key of `StationEconomyDefs`
+---@field colony LayoutColony|nil The colony a colony station is the port of (a history's seeding gives it)
+
+---A colony on a planet: a history's (`CivColony`), as seeded.
+---@class LayoutColony
+---@field world integer Its world, 1 the system's most habitable planet
+---@field people number Millions
+---@field size string "outpost", "settlement" or "city"
+---@field founded number The history's year it was founded
 
 ---@class LayoutFaction
 ---@field type integer An `Enums.FactionType`
