@@ -1,0 +1,38 @@
+#include fragment
+#include math
+#include noise
+#include planet_height
+
+// A planet's heights over a patch of one face of its cube (`PlanetHeight`), one texel each:
+//   x  the surface's height for the footprint `foot` (include/planet_height: 0.5 the sea's level)
+//   y  the terrain's height with no detail (as gen/planet bakes it)
+//   z  the terrain's variation (as baked)
+// A texel's direction is the bake's for the same place on the face: over the whole face (`rect` 0, 0,
+// 1, 1) at the bake's size, with no detail, a texel holds the baked texel's height exactly.
+
+#group 2
+layout(std140) uniform Params {
+  vec4 faceLook;  // xyz: the face's look (as TexGen.Cube's)
+  vec4 faceUp;    // xyz: its up
+  vec4 rect;      // the patch over the face's uv (0..1): xy its corner, zw its size
+  float foot;     // the footprint (radians over the surface) the heights are for
+  float seed;     // the planet's surface (`PlanetSurface`)
+  float ocean;
+  float craters;
+  float maria;
+  float volcanoes;
+};
+
+// The direction at `f` over the face (its uv), as include/texcube's `cubeMapDir`.
+vec3 faceDir(vec2 f) {
+  f = 2.0 * f - vec2(1.0, 1.0);
+  vec3 right = normalize(cross(faceUp.xyz, faceLook.xyz));
+  return normalize(faceLook.xyz + f.x * right - f.y * faceUp.xyz);
+}
+
+void main() {
+  vec3 p = faceDir(rect.xy + uv * rect.zw);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes);
+  vec3 base = planetBaseHeight(p, s);
+  outColor = vec4(base.x + planetDetail(p, base.x, foot, s), base.x, base.z, 0.0);
+}

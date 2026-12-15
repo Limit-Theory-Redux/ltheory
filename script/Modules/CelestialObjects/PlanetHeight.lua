@@ -1,0 +1,145 @@
+local Pipelines = require("Render.Pipelines")
+
+--- A terrain planet's heights for the CPU (colliders, landing): the GPU evaluates the surface's one
+--- height function (include/planet_height, as the far body's bake and the close-up's shading do) over a
+--- patch of a face of its cube (`gen/planet_height`), and the heights are read back. A request is
+--- read a few frames later (`request`, `poll`); tests and tools may wait for it (`readNow`).
+---
+--- Height `h`: 0.5 is the sea's level, 1 the highest land; it stands `(h - 0.5) * scale(look)` planet
+--- radii above the sea (`altitude`).
+local PlanetHeight = {}
+
+-- The cube's faces in the engine's order (`CubeFace`, TexGen.Cube's look and up).
+PlanetHeight.FACES = {
+    { look = Vec3d(1, 0, 0), up = Vec3d(0, 1, 0) },
+    { look = Vec3d(-1, 0, 0), up = Vec3d(0, 1, 0) },
+    { look = Vec3d(0, 1, 0), up = Vec3d(0, 0, -1) },
+    { look = Vec3d(0, -1, 0), up = Vec3d(0, 0, 1) },
+    { look = Vec3d(0, 0, 1), up = Vec3d(0, 1, 0) },
+    { look = Vec3d(0, 0, -1), up = Vec3d(0, 1, 0) },
+}
+
+-- The relief the surface's shading gives a unit of height (material/planet), in planet radii.
+local RELIEF_PER_UNIT = 0.012
+
+local state = { vertex = VertexLayout.Fullscreen }
+local paramsType
+
+---Planet radii of height per unit of `h` (the shading's relief).
+---@param look PlanetLookValues
+---@return number
+function PlanetHeight.scale(look)
+    return RELIEF_PER_UNIT * (look.relief or 1)
+end
+
+---How far ground of height `h` stands above the sea's level, in planet radii (below 0: under it).
+---@param look PlanetLookValues
+---@param h number
+---@return number
+function PlanetHeight.altitude(look, h)
+    return (h - 0.5) * PlanetHeight.scale(look)
+end
+
+---The unit direction at `u`, `v` (0..1) over face `face` (1..6), as the bake's texels and the patches'.
+---@param face integer
+---@param u number
+---@param v number
+---@return Vec3d
+function PlanetHeight.direction(face, u, v)
+    local f = PlanetHeight.FACES[face]
+    local x, y = 2 * u - 1, 2 * v - 1
+    local right = f.up:cross(f.look):normalize()
+    return (f.look + right * x - f.up * y):normalize()
+end
+
+---Draws a patch's heights: `n` x `n` texels over `rect` (the face's uv: x, y its corner, w, h its size)
+---of face `face` (1..6), for a footprint of `foot` radians. Texel `i`, `j` (from 0, rows from the
+---first) lies at uv `rect.x + (i + 0.5) / n * rect.w`, `rect.y + (j + 0.5) / n * rect.h`.
+---@param look PlanetLookValues a terrain planet's look
+---@param face integer
+---@param rect table { x, y, w, h }
+---@param n integer
+---@param foot number
+---@param format TexFormat|nil the texels' (default RGBA32F)
+---@return Tex2D
+local function draw(look, face, rect, n, foot, format)
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/planet_height')
+    paramsType = paramsType or shader:blockType('Params')
+    local tex = Tex2D.Create(n, n, format or TexFormat.RGBA32F)
+    local desc = RenderPassDesc.Create("PlanetHeight")
+    desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
+    local pass = Renderer:beginPass(desc)
+    pass:setPipeline(Pipelines.get(shader, state))
+    local p = pass:alloc(paramsType)
+    local f = PlanetHeight.FACES[face]
+    p.faceLook.x, p.faceLook.y, p.faceLook.z = f.look.x, f.look.y, f.look.z
+    p.faceUp.x, p.faceUp.y, p.faceUp.z = f.up.x, f.up.y, f.up.z
+    p.rect.x, p.rect.y, p.rect.z, p.rect.w = rect.x, rect.y, rect.w, rect.h
+    p.foot = foot
+    p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
+    p.maria, p.volcanoes = look.maria or 0, look.volcanoes or 0
+    pass:drawFullscreen()
+    pass:finish()
+    return tex
+end
+
+---The texels read back: for each, its height with detail, its terrain's height with none, its variation.
+---@param bytes Bytes RGBA32F texels
+---@param n integer
+---@return { heights: number[], base: number[], variation: number[], n: integer }
+local function unpack(bytes, n)
+    local out = { heights = {}, base = {}, variation = {}, n = n }
+    bytes:rewind()
+    for i = 1, n * n do
+        out.heights[i] = bytes:readF32()
+        out.base[i] = bytes:readF32()
+        out.variation[i] = bytes:readF32()
+        bytes:readF32()
+    end
+    return out
+end
+
+---Starts reading a patch's heights (see `draw` for where its texels lie): poll it with `poll`, once a
+---frame; they arrive a few frames later.
+---@param look PlanetLookValues a terrain planet's look (`PlanetLook.draw`)
+---@param face integer 1..6
+---@param rect table { x, y, w, h } over the face's uv
+---@param n integer texels a side
+---@param foot number the footprint (radians over the surface) the heights are for
+---@return table request
+function PlanetHeight.request(look, face, rect, n, foot)
+    local tex = draw(look, face, rect, n, foot)
+    return { tex = tex, n = n, ticket = Renderer:readAsync(tex:view(), 0, 0, n, n, TexFormat.RGBA32F) }
+end
+
+---A request's heights once they have arrived (row-major, rows from the first: texel `i`, `j` at
+---`j * n + i + 1`), else nil; `false` if the read failed.
+---@param request table from `request`
+---@return table|nil|false
+function PlanetHeight.poll(request)
+    if request.result ~= nil then return request.result end
+    local ticket = request.ticket
+    if not ticket:ready() then return nil end
+    request.result = not ticket:failed() and unpack(ticket:data(), request.n) or false
+    ticket:release()
+    request.tex, request.ticket = nil, nil
+    return request.result
+end
+
+---A patch's heights now, waiting for the GPU: for tests and tools only, never in a frame. `format` is the
+---texels' as drawn (default RGBA32F; RGBA16F as the bake's), read back as 32-bit floats.
+---@param look PlanetLookValues
+---@param face integer
+---@param rect table
+---@param n integer
+---@param foot number
+---@param format TexFormat|nil
+---@return table|false
+function PlanetHeight.readNow(look, face, rect, n, foot, format)
+    local tex = draw(look, face, rect, n, foot, format)
+    local bytes = Renderer:readSync(tex:view(), 0, 0, n, n, TexFormat.RGBA32F)
+    if bytes:isEmpty() then return false end
+    return unpack(bytes, n)
+end
+
+return PlanetHeight
