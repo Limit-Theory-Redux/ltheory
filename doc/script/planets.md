@@ -146,9 +146,40 @@ texel holds:
   texel spans several pixels, it evaluates the same field again at each pixel near the lava, so
   cracks narrower than a texel stay sharp as well.
 
+### One height function
+
+A terrain world's height is one function, `planetHeight` in `include/planet_height`, used by
+everything that needs the ground:
+- `planetBaseHeight` is the terrain the bake stores: continents, mountain chains, craters, maria and
+  volcanoes' shields. The bake (`gen/planet`) calls it and nothing finer, so the map is the same
+  texel for texel as before the function was shared.
+- `planetDetail` adds what is finer than the map: ridged octaves, and small craters at several
+  scales. Its relief grows with the ground's height and varies by region, plains beside broken
+  country; it is 0 on the sea floor. Each octave averages 0, so the detail roughens the ground
+  without lifting it, and fading it in or out leaves the ground's mean where it was. Each octave fades
+  out where it is finer than the given footprint (the size, in radians, of what one sample covers),
+  so a sample taken from afar sees only the map's terrain and nothing aliases.
+- `planetHeight` is their sum.
+
+The CPU reads the same function through the GPU (`PlanetHeight`, in `Modules/CelestialObjects`):
+`gen/planet_height` draws a patch of one cube face, a rectangle of the face's uv at a size and
+footprint of its own, into a texture, and `PlanetHeight.request` / `poll` read it back a few frames
+later without stalling a frame (`readNow` waits, for tests and tools). Each texel holds the height
+with its detail, the map's height and the variation. So colliders, landing and the terrain's mesh all
+stand on the ground the shading shows. `PlanetHeight.altitude` turns a height into a distance over the
+sphere in the planet's radii, at the same scale the shading's slopes use.
+
+A unit direction in 32-bit floats resolves about 6e-8 radians, under a metre on an Earth-sized
+world, so the detail stops at that wavelength (`kPlanetDetailMaxFreq`); anything finer needs
+positions taken from a nearby origin.
+
+### Shading
+
 `material/planet` shades it each frame:
 - The slope from the map round the point turns the light, and a few steps toward the star give
-  the mountains their shadows.
+  the mountains their shadows. Close up, where a texel of the map spans several pixels, the slope of
+  `planetDetail` across a pixel turns the light as well, so the ground keeps its relief as it
+  nears.
 - Lowlands, highlands and peaks follow the height and its variation, with bare rock on steep
   slopes.
 - On a lava world, detail finer than the map (`include/planet_detail`): rough ground whose bumps
@@ -189,6 +220,13 @@ texel holds:
   - that every planet and moon type appears across many standard systems, each where its rules
     put it, with bodies that fit their type and looks within their bounds;
   - that a seed gives the same planets, moons and looks twice.
+- `Gen/PlanetHeightTest` checks that a patch over a whole face, with no detail, is the baked face
+  texel for texel on several worlds; that the detail is there close up and not at the bake's
+  footprint, about 0 on average and rougher on high ground; and that a request read later gives
+  the heights read at once.
+- `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
+  low ahead; `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves
+  views from 10 km, 1 km, 100 m and 10 m.
 - `Testbeds/PlanetGallery` draws:
   - every type side by side;
   - one type at six seeds;

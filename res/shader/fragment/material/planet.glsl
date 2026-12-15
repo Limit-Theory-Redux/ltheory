@@ -7,6 +7,7 @@
 #include blackbody
 #include lava_field
 #include planet_detail
+#include planet_height
 #include scattering2
 #include draw_block
 #include planet_ring
@@ -47,6 +48,8 @@ layout(std140) uniform MaterialParams {
   float lavaHeat;    // its hottest lava's temperature (K): the black body its glow is
   float volcanoes;   // the share of its volcanoes that are active (include/volcano)
   float seed;        // its surface's seed (as its map was baked with: where its volcanoes stand)
+  float craters;     // its terrain's craters and maria (include/planet_height), for its detail close up
+  float maria;
 };
 
 // The sunlight left past the planet's ring: the ray from this point toward the
@@ -75,8 +78,7 @@ const vec3 kIce = vec3(0.78, 0.8, 0.84);
 
 // The share of a roughly normal field below its level: where a cover's edge sits (as gen/planet).
 float levelFor(float share) {
-  share = clamp(share, 0.001, 0.999);
-  return 0.5 + 0.085 * log(share / (1.0 - share));
+  return planetSeaLevel(share);
 }
 
 // A direction turned about the planet's axis by `angle` (winds: the clouds and a giant's bands
@@ -195,6 +197,19 @@ void main() {
         float h2 = texture(surface, normalize(n0 + e * t2)).x;
         float floorH = ocean > 0.0 ? 0.5 : 0.0;
         vec2 grad = vec2(max(h1, floorH) - max(h, floorH), max(h2, floorH) - max(h, floorH)) / e;
+        // Close up, where a texel of the map spans several pixels, the height function's detail
+        // (include/planet_height) turns the light as well: its slope across a pixel, at the pixel's footprint.
+        float foot = length(fwidth(n0));
+        float mapTexel = 1.6 / float(textureSize(surface, 0).x);
+        float close = 1.0 - smoothstep(0.25 * mapTexel, 0.6 * mapTexel, foot);
+        if (close > 0.0 && h > 0.495) {
+            PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes);
+            float de = max(foot, 2.0 / kPlanetDetailMaxFreq);
+            float d0 = planetDetail(n0, h, foot, ps);
+            float d1 = planetDetail(normalize(n0 + de * t1), h, foot, ps);
+            float d2 = planetDetail(normalize(n0 + de * t2), h, foot, ps);
+            grad += close * vec2(d1 - d0, d2 - d0) / de;
+        }
         float k = 0.012 * relief * heightMult;
         // About the mesh's own normal: a lumpy body's shape turns the light as well.
         vec3 nLocal = normalize(toLocal * N);
@@ -204,7 +219,6 @@ void main() {
 
         // Detail finer than the map on a lava world's young crust: rough ground whose bumps turn the light,
         // and its shade.
-        float foot = length(fwidth(n0));
         vec2 rock = lava > 0.0 ? rockDetail(n0, 160.0, foot, 11u) : vec2(0.0);
         float bumpH = rock.x * relief;
 
