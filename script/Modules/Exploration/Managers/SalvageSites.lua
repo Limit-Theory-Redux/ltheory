@@ -720,7 +720,7 @@ function SalvageSites:grantDrops(game, pos, drops, bpc, prefix)
     end
     local bpcNote = nil
     if bpc then
-        bpcNote = string.format("Blueprint copy: %s (%d runs)", bpc.name, bpc.runs)
+        bpcNote = string.format("%d runs of %s", bpc.runs, bpc.name)
         gotNames[#gotNames + 1] = bpcNote
     end
     if game and (#gotItems > 0 or bpcNote) then

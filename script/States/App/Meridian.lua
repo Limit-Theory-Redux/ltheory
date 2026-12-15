@@ -747,8 +747,7 @@ function Meridian:announceVoucher(contract, voucher)
             local runs = math.random(drops.runs[1], drops.runs[2])
             PlayerBlueprints:grantCopy(drop.id, runs)
             local bonus = PlayerBlueprints.copyBonus()
-            self:notify(string.format("Found a blueprint copy in the wreck: %s, good for %d runs, at %d%% of the fee "
-                .. "and %d%% faster.", drop.displayName, runs, math.floor(bonus.feeMult * 100 + 0.5),
+            self:notify(string.format("Found %d runs of %s in the wreck, at %d%% of the fee and %d%% faster.", runs, drop.displayName, math.floor(bonus.feeMult * 100 + 0.5),
                 math.floor((bonus.speedMult - 1) * 100 + 0.5)), { 0.45, 0.95, 0.65 })
         end
     end

@@ -243,7 +243,7 @@ function PlayerArmy:repairFleet(fleetId)
     local cost = self.repairCost(fleet)
     if cost <= 0 then return false, "fleet is already at full hull" end
     if not PlayerWallet:remove(cost, "Fleet repairs (" .. fleet.name .. ")") then
-        return false, "insufficient credits"
+        return false, "not enough credits"
     end
     for _, s in ipairs(fleet.ships) do s.hp = s.maxHp end
     fleet.lastReport = "Repaired to 100% hull"
@@ -280,7 +280,7 @@ function PlayerArmy:recruitSquadron(fleetId, classKey, systemId)
         return false, "fleet is at max capacity (" .. self.MAX_SHIPS_PER_FLEET .. " ships)"
     end
     if not PlayerWallet:remove(spec.cost, "Recruit " .. spec.name) then
-        return false, "insufficient credits"
+        return false, "not enough credits"
     end
     local sid = self.nextShipId
     self.nextShipId = sid + 1

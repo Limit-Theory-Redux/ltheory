@@ -81,7 +81,7 @@ function StationTabs.industry(station, W, H)
         Gui:setPadding(px(20), px(10))
         Gui:setSpacing(px(12))
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        txt("Decode salvaged data and relics into blueprint copies, Mk II modules and anomaly leads.", F.BODY, 13, C.SUB)
+        txt("Decode salvaged data and relics into blueprint runs, Mk II modules and anomaly leads.", F.BODY, 13, C.SUB)
         Gui:endContainer()
         rule()
 
@@ -484,7 +484,7 @@ function StationTabs.industry(station, W, H)
 
             local canStart = free > 0 and canRuns >= 1
             local startLabel = free <= 0 and "NO FREE LINES"
-                or (useCopy and "START JOB FROM COPY" or "START JOB")
+                or "START JOB"
             if button(startLabel, { kind = "primary", height = 36, size = 13, pad = 16, enabled = canStart }) then
                 local ok, why = PlayerFactories:lease(key, chosen.id, runs, useCopy, true)
                 S.UIJuice.pulse(ok and "craft" or "error")

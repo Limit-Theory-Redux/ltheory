@@ -76,7 +76,7 @@ function ShipInsurance:buy(ship, tierId)
     end
     local cost, payout = self:quote(ship, tierId)
     if not PlayerWallet:remove(cost, "Ship insurance (" .. tier.name .. ")") then
-        return false, "insufficient credits", 0
+        return false, "not enough credits", 0
     end
     local hv = self.hullValueOf(ship)
     self.policies[ship.id] = {

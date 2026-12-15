@@ -208,7 +208,7 @@ function PlayerFaction:found(name, colorIndex, preferredSystemId, path)
     local seats = path == "pirate" and self:dens() or PlayerStations:all()
     local cost = path == "pirate" and self.BLACK_FLAG_COST or self:charterCost()
     if not PlayerWallet:remove(cost, (path == "pirate" and "Black Flag (" or "Faction Charter (") .. cleanName .. ")") then
-        return false, "insufficient credits"
+        return false, "not enough credits"
     end
 
     -- The capital (a pirate's den): the preferred system if it has a seat there
@@ -265,7 +265,7 @@ end
 ---@return boolean, string|nil reason
 function PlayerFaction:canClaim(systemId)
     if not self.founded then return false, "found your faction first" end
-    if self:ownsSystem(systemId) then return false, "already under your sovereignty" end
+    if self:ownsSystem(systemId) then return false, "you already hold this system" end
     local owner = Polities:ownerOf(systemId)
     if owner and owner.capital == systemId then return false, "a capital is never given up" end
     local leads, rounds = Polities:playerLeads(systemId)
@@ -298,7 +298,7 @@ function PlayerFaction:claim(systemId)
     local cost = self:claimCost(systemId)
     local prev = Polities:ownerOf(systemId)
     local prevShare = Polities:controlOf(systemId)
-    if not PlayerWallet:remove(cost, "Sovereignty claim") then return false, "insufficient credits" end
+    if not PlayerWallet:remove(cost, "System claim") then return false, "not enough credits" end
     if prev and not prev.isPlayer then
         Reputation:modify(prev.id, -Config.game.influence.claim.standingPerShare * prevShare)
     end
@@ -317,7 +317,7 @@ function PlayerFaction:fortify(systemId)
         return false, "control is already at 100%"
     end
     if not PlayerWallet:remove(self.FORTIFY_COST, "System Fortification") then
-        return false, "insufficient credits"
+        return false, "not enough credits"
     end
     Polities:fortify(systemId, self.FORTIFY_GAIN)
     return true, nil
@@ -328,7 +328,7 @@ end
 ---@return boolean ok, string|nil reason
 function PlayerFaction:scheduleSiege(systemId)
     if not self.founded then return false, "found your faction first" end
-    if self:ownsSystem(systemId) then return false, "already under your sovereignty" end
+    if self:ownsSystem(systemId) then return false, "you already hold this system" end
     if self.activeSiege and self.activeSiege.systemId == systemId then
         return false, "siege already underway in this system"
     end
