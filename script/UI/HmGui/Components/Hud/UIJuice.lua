@@ -31,6 +31,7 @@
 ---@field t number
 ---@field duration number
 ---@field color number[]
+---@field dismissed boolean|nil clicked away
 
 ---@class UIJuice
 local UIJuice = {}
@@ -307,7 +308,7 @@ function UIJuice.renderOverlay()
     if activeBanner then
         local b = activeBanner
         b.t = b.t + dt
-        if b.t >= b.duration then
+        if b.t >= b.duration or b.dismissed then
             activeBanner = nil
         else
             local u = b.t / b.duration
@@ -329,6 +330,10 @@ function UIJuice.renderOverlay()
             Gui:beginLayerAtPos(Vec2f(x, y))
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(innerW)
+            -- A click clears it
+            if Gui:isMouseOver(FocusType.Mouse) and Input:mouse():isPressed(MouseControl.Left) then
+                b.dismissed = true
+            end
             Gui:setBackgroundColor(Color(0.035, 0.048, 0.065, 0.94 * alpha))
             Gui:setBorderWidth(1)
             Gui:setBorderColor(Color(c[1], c[2], c[3], 0.36 * alpha))

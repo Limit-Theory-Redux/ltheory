@@ -1102,11 +1102,17 @@ function StationFrame.draw(args)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
         Gui:setPadding(0, px(28))
         Gui:setSpacing(px(8))
-        for _, m in ipairs(msgs) do
+        local pressed = Input:mouse():isPressed(MouseControl.Left)
+        local dismiss = nil
+        for i, m in ipairs(msgs) do
             local mc = m.color or { 0.9, 0.9, 0.9 }
             local accent = Color(mc[1], mc[2], mc[3], 1)
             Gui:beginHorizontalContainer()
-            Gui:setBackgroundColor(Color(C.HEAD.r, C.HEAD.g, C.HEAD.b, 0.96))
+            -- A click clears it
+            local hover = Gui:isMouseOver(FocusType.Mouse)
+            if hover and pressed then dismiss = i end
+            local bg = hover and C.TILE or C.HEAD
+            Gui:setBackgroundColor(Color(bg.r, bg.g, bg.b, hover and 1 or 0.96))
             Gui:setBorderWidth(1)
             Gui:setBorderColor(accent)
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
@@ -1121,6 +1127,7 @@ function StationFrame.draw(args)
             Gui:endContainer()
         end
         Gui:endContainer()
+        if dismiss then table.remove(msgs, dismiss) end
     end
 
     Gui:endContainer()

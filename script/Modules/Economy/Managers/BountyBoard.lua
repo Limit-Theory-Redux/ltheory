@@ -42,6 +42,7 @@ local BountyBoard = {
     commendations = 0,
     kills = 0,
     nemeses = {},        -- callsign -> { callsign, tier, escapes, wins }
+    refillAt = 0,        -- sim time before which an emptied slot is not refilled
 }
 
 local ADJECTIVES = { "Grim", "Rusty", "Silent", "Crooked", "Black", "Hollow", "Red", "Lucky",
@@ -108,6 +109,7 @@ function BountyBoard:reset()
     self.commendations = 0
     self.kills = 0
     self.nemeses = {}
+    self.refillAt = 0
 end
 
 --- A jump: the board is the system's (the contracts are the player's, and
@@ -228,6 +230,9 @@ function BountyBoard:prune(game)
     self.checkedAt = game.simTime or 0
     local c = cfg()
     local here = game.currentSystemId
+    -- Just after an accept the board stays short: no rerolling for a
+    -- better target
+    if (game.simTime or 0) < self.refillAt then return gone end
 
     -- A nemesis, if one is not already posted or hunted here
     if #self.offers < c.maxOffers and random():getUniform() < (c.nemesisPostChance or 0.5) then
@@ -360,6 +365,7 @@ function BountyBoard:accept(offer, game)
             end
             table.remove(self.offers, i)
             self.contracts[#self.contracts + 1] = offer
+            self.refillAt = (game and game.simTime or 0) + c.refillDelay
             return true
         end
     end

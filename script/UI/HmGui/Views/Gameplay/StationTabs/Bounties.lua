@@ -100,7 +100,9 @@ function StationTabs.bounties(_station, W, H)
     if #offers == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(px(20), px(14))
-        txt("Nothing posted just now.", F.BODY, 14, C.DIM)
+        local wait = BountyBoard.refillAt - (g.simTime or 0)
+        txt(wait > 0 and string.format("Nothing posted just now. New postings in %d:%02d.",
+            math.floor(wait / 60), math.floor(wait % 60)) or "Nothing posted just now.", F.BODY, 14, C.DIM)
         Gui:endContainer()
     end
     for i = first, last do

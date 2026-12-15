@@ -4,6 +4,7 @@
 [bounties]
 maxOffers         = 3
 maxContracts      = 3
+refillDelay       = 240   # seconds before the board posts again after an accept
 chaseBonus        = 240
 range             = 2
 postRange         = 2
