@@ -145,6 +145,31 @@ from the hull builder's lofts:
 - **Checks.** `Tests/Constructs/TurretLooksTest` checks every look in every form. To see them all,
   run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`.
 
+## Mount pads
+
+Each mount socket is modelled on its hull (`Shared/Generation/Hulls/MountPads`), in the style's form
+(the form its turrets take, `HullShapes:formSection`; a style's ship kinds get it as `mountForm`):
+
+- **The pad.** `HullBuilder:finish` builds it into the hull's mesh where the socket ended up. A gun's
+  socket gets a barbette sunk into the hull and standing a little proud of it, its deck closed. A
+  launcher's socket (`MountRole.Missile`) gets a square plate with four closed hatches. The socket
+  moves to the pad's centre on top, where its turret stands, and is marked `padded`.
+- **An empty mount.** A gun's pad with nothing fitted shows a bearing ring, a bolt circle, a cable port
+  and a capped centre in the accent colour. These are no part of the hull: a ship's empty mounts are a
+  mesh of their own, drawn with its hull (`TurretLoadoutGenerator:showEmpty`, called by
+  `ShipArmamentManager:installLoadout` for the mounts left without a weapon). Calling it again
+  replaces them, so what is fitted changes what shows with no hull rebuilt. The mesh is shared by
+  the ships of a hull whose same mounts are empty.
+- **Why not in the hull.** One hull design flies at several sizes (a cruiser is a frigate's hull at
+  400 m) and its turrets are sized in metres, so a pad is often much wider than its turret. An empty
+  look built into the pad would show round a small fitted turret.
+- **Size.** A pad is the socket's footprint across. It is sunk 0.6 of its radius, but no deeper than
+  0.45 of the hull's thickness under it, so a pad on a thin wing doesn't show through its far side.
+- **Checks.** `Tests/Constructs/TurretLooksTest` checks that each style's fighter, bomber and frigate
+  have a pad under every socket, that their mounts stand on them, and that the empty mounts are whole
+  and shared. `LTHEORY_ARSENAL_SHOW=mounts Testbeds/Arsenal` shows a fighter, a bomber and a frigate of
+  two styles, each fully armed, empty and half fitted, with close ups, and a station of each style.
+
 ## Phases
 
 1. **Built.** Registry with the old generators, one create path with the cache, building blocks, the

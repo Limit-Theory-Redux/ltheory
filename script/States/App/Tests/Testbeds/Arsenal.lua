@@ -18,6 +18,11 @@
 --              crystalline, ancient, grown, top to bottom), a column a look, floating ahead of a
 --              still frigate's nose (on its hull, unarmed, for their scale); LTHEORY_ARSENAL_FOCUS
 --              picks a turret, row by row (the frigate is last)
+--     mounts   the mounts' pads (`MountPads`): of an industrial and a crystalline style (top and bottom
+--              rows), a fighter, a bomber, a frigate and a station, the ships each three times:
+--              fully armed, empty and half fitted (every other turret taken off, its mount shown
+--              empty), left to right;
+--              after each fully armed and each empty ship, its mount facing most nearly up close up
 --     drones   two carriers of different styles launching their drones at fighters (the carriers'
 --              faction types LTHEORY_ARSENAL_CARRIERS, default Empire,TradingGuild; the fighters
 --              marauders', or a trading guild's when a carrier is the marauders')
@@ -32,6 +37,9 @@
 --   LTHEORY_ARSENAL_PITCH   the camera's pitch, in radians (default 0.25)
 --   LTHEORY_ARSENAL_YAW     the camera's yaw, in radians (default 0.6)
 --   LTHEORY_ARSENAL_YAW_STEP  with a cycle, the yaw added at each step (default 0)
+--   LTHEORY_ARSENAL_SHOTS   with a cycle, a folder: a screenshot of each ship shown (01.png on), late
+--                           in its step, each framed at LTHEORY_ARSENAL_FRAME (default 2.5) times its
+--                           radius; it quits after the last
 --   LTHEORY_ARSENAL_SLOWMO  the simulation's speed against real time (default 1; 0.05 lets a shot be
 --                           watched across the frame); the cycle keeps real time
 --   LTHEORY_ARSENAL_WARMUP  seconds the range runs at full speed first (the weapons find their targets),
@@ -48,6 +56,7 @@ local CoreComponents        = require("Modules.Core.Components")
 local Drones                = require("Modules.Drones")
 local ArmamentRecipes       = require("Shared.Definitions.ArmamentRecipeDefs")
 local TurretLooks           = require("Shared.Generation.Hulls.TurretLooks")
+local HullStyleDefs         = require("Shared.Definitions.HullStyleDefs")
 local TurretLoadoutGenerator = require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator")
 
 ---@class ArsenalTestbed: BattleTestbed
@@ -58,6 +67,8 @@ local FOCUS = os.getenv('LTHEORY_ARSENAL_FOCUS') or "1"
 local CAMERA_M = tonumber(os.getenv('LTHEORY_ARSENAL_CAMERA')) or 900
 local CYCLE_S = tonumber(os.getenv('LTHEORY_ARSENAL_CYCLE'))
 local YAW_STEP = tonumber(os.getenv('LTHEORY_ARSENAL_YAW_STEP')) or 0
+local SHOTS = os.getenv('LTHEORY_ARSENAL_SHOTS')
+local FRAME = tonumber(os.getenv('LTHEORY_ARSENAL_FRAME')) or 2.5
 local SLOWMO = tonumber(os.getenv('LTHEORY_ARSENAL_SLOWMO')) or 1
 local TARGET_HULL = tonumber(os.getenv('LTHEORY_ARSENAL_TARGET_HULL'))
 -- LTHEORY_ARSENAL_STATION=1: the drone show's first carrier is a station (3 km across) instead of a frigate.
@@ -127,6 +138,7 @@ function ArsenalTestbed:onInit()
     elseif SHOW == "shields" then self:showShields()
     elseif SHOW == "drones" then self:showDrones()
     elseif SHOW == "turrets" then self:showTurrets()
+    elseif SHOW == "mounts" then self:showMounts()
     else self:showWeapons() end
     self:createCamera()
     self.camera.yaw, self.camera.pitch = YAW, PITCH
@@ -221,6 +233,67 @@ function ArsenalTestbed:showTurrets()
         end
     end
     self.shown[#self.shown + 1] = ship
+end
+
+-- The mount show: these faction types' styles, a row each; these kinds, each fully armed, empty and half
+-- fitted; and a station of each style at the row's end.
+local MOUNT_TYPES = { Enums.FactionType.TradingGuild, Enums.FactionType.Marauders }
+local MOUNT_KINDS = { "Fighter", "Bomber", "Frigate" }
+-- A mount's close up: the camera this many times its turret's radius off.
+local MOUNT_FRAME = 7
+
+function ArsenalTestbed:showMounts()
+    local Rendering = require("Modules.Rendering.Components")
+    self.shown, self.targets = {}, {}
+    self.frameOf = {}
+    local leaders = {}
+    local column = 0
+    for row, type in ipairs(MOUNT_TYPES) do
+        local _, leader = SpawnerSystem:spawnFaction({ type = type, seed = 40 + row, credits = 0 })
+        leaders[#leaders + 1] = leader
+        column = 0
+        for _, kind in ipairs(MOUNT_KINDS) do
+            for fitted = 1, 3 do
+                column = column + 1
+                local ship = self:spawnStill(leader, kind, Position((column - 5) * 0.035, (1.5 - row) * 0.05, 0))
+                if ship:get(Drones.Components.DroneBay) then ship:remove(Drones.Components.DroneBay) end
+                -- Its turrets taken off: all (empty), or every other one (half fitted); their mounts show
+                -- empty (`TurretLoadoutGenerator:showEmpty`).
+                local battery
+                for _, b in ipairs(self.weaponCombat.batteries) do
+                    if b.ship == ship then battery = b end
+                end
+                -- The close up's mount: the one facing most nearly up, which the camera sees from above.
+                local rbc = ship:get(PhysicsComponents.RigidBody)
+                local rotation = rbc and rbc:getRigidBody() and rbc:getRigidBody():getRot() or Quat.Identity()
+                local first, up, empty = nil, -2, {}
+                for index, turret in ipairs(battery and battery.turrets or {}) do
+                    local n = turret.surfaceNormal and rotation:mulV(turret.surfaceNormal)
+                    if n and n.y > up then first, up = turret.entity, n.y end
+                    if fitted == 2 or (fitted == 3 and index % 2 == 0) then
+                        local render = turret.entity:get(Rendering.Render)
+                        if render then render:setVisible(false) end
+                        empty[#empty + 1] = turret
+                    end
+                end
+                if #empty > 0 then
+                    TurretLoadoutGenerator:showEmpty(ship, empty, { style = HullStyleDefs.forFactionType(type).name })
+                end
+                self.shown[#self.shown + 1] = ship
+                -- That mount close up, armed and empty.
+                if first and fitted < 3 then
+                    self.shown[#self.shown + 1] = first
+                    self.frameOf[first] = MOUNT_FRAME
+                end
+            end
+        end
+        self.shown[#self.shown + 1] = SpawnerSystem:spawnStation({ kind = "Outpost", owner = leader,
+            position = Position(0.5, (1.5 - row) * 0.4, -0.3) })
+    end
+    -- Nobody fights.
+    local a, b = FactionManager:factionOf(leaders[1]), FactionManager:factionOf(leaders[2])
+    FactionManager:setBaseline(a, b, 1)
+    FactionManager:setRelation(a, b, 1)
 end
 
 -- The shield show: these kinds of each of these faction types' styles.
@@ -377,9 +450,31 @@ function ArsenalTestbed:onSim(data)
             self.camera.yaw = YAW + step * YAW_STEP
             self.cycled, self.selected = index, index
             self.followed = self.shown[index]
-            if Registry:hasEntity(self.followed) then self.camera:setTarget(self.followed) end
+            if Registry:hasEntity(self.followed) then
+                self.camera:setTarget(self.followed)
+                -- Shot by shot, each framed by its size.
+                local rbc = SHOTS and self.followed:get(PhysicsComponents.RigidBody)
+                local body = rbc and rbc:getRigidBody()
+                if body then
+                    self.camera:setDistance(body:getBoundingRadius() * (self.frameOf and self.frameOf[self.followed] or FRAME))
+                end
+            end
+        end
+        -- A shot late in the step, once the camera has come round.
+        if SHOTS and (self.realTime - WARMUP_S) % CYCLE_S >= CYCLE_S * 0.75 and self.shotOf ~= step then
+            self.shotOf, self.shotDue = step, string.format("%s/%02d.png", SHOTS, step + 1)
         end
     end
+end
+
+function ArsenalTestbed:onPostRender(data)
+    BattleTestbed.onPostRender(self, data)
+    if not self.shotDue then return end
+    self:captureSave(self.shotDue)
+    Log.Info("ArsenalTestbed: saved %s", self.shotDue)
+    self.shotDue = nil
+    self.shotsTaken = (self.shotsTaken or 0) + 1
+    if self.shotsTaken >= #self.shown then self:quit() end
 end
 
 ---The shots in flight and the explosions step after the simulation: slowed down with it.
