@@ -315,7 +315,8 @@ galaxy is generated, `LTheoryRedux:beginHistory` starts the history (`Genesis:be
 own (`FrameScheduler`), beside the start's task that generates the star system's bodies: the two share
 the frame's budget, and neither stalls a frame. `Shared.History.Recorder` takes a frame every
 `historyTimelapseEvery` years (5) into a list the timelapse plays from as it fills: each system's owner,
-its rival and whether it is contested, the capitals, each system's stations and the wars on.
+its rival and whether it is contested, the capitals, each system's stations, the wars on and each
+sworn faction's liege.
 `buildScene` waits for the history to end (`Genesis:finish`) before it seeds the system
 (`Genesis:seedFrom`) and the stations are placed.
 
@@ -326,13 +327,17 @@ pulsing red. The map's panels go round it: the year and the leading faction's er
 the whole history (how much of it is written, how much has played), the largest factions, and the
 chronicle of the last decades' notable events. It never plays past the last frame written; until the
 annals are compiled at the end, the chronicle tells the turning points by their kind. A drag turns and
-tilts the galaxy; a click, Space, Enter or Escape skips to the present, and a second one begins.
+tilts the galaxy; a click, Space, Enter or Escape skips to the present, and a second one begins. R turns
+the realms on and off: each system in the colour of its holder's realm (the liege it is sworn to, and
+that one's, as the frame records them), a sworn holder's system ringed in its own colour, the panel and
+the names over the territories listing the realms and only their heads' capitals marked.
 
 The loading page (`LoadingGame`) draws it in place of its still galaxy, under the page's own progress
 panel. At the present the view moves in on the start system and names it. Once the world is built, the
 page says it is ready and the timelapse plays on to the present (or until it is skipped); then the
 game begins (`finishStartGame`). New Game from the menu and `LTR_AUTOSTART` start this way; test states
 and captures start straight away, without one. `Testbeds/HistoryTimelapse` plays it on its own, its
-history written as it plays, and captures it (`LTHEORY_TIMELAPSE_SHOTS`). `Core/NewGameTest` with
+history written as it plays, and captures it (`LTHEORY_TIMELAPSE_SHOTS`; `LTHEORY_TIMELAPSE_REALMS=1`
+with the realms on). `Core/NewGameTest` with
 `LTHEORY_NEWGAME_TIMELAPSE=1` checks it plays while the system is generated and begins the game when
 skipped.
