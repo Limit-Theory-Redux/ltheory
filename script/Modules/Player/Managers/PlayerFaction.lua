@@ -28,6 +28,10 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---the charter, its independence, each levy paid, and each war its liege enters (taking its side when
 ---the enemy is one of the player's).
 ---
+---In another system its liege is the live faction of the same name, when it holds stations there
+---(`rebind`, looked at with the liege's wars); where it holds none, the faction is sworn by name only
+---and pays no levy.
+---
 ---Saved with the game (`Modules/Player/Save`).
 ---@class PlayerFaction
 local PlayerFaction = Class("PlayerFaction", function(self)
@@ -220,9 +224,36 @@ function PlayerFaction:independenceOutlook()
     return own >= self.warRatio * math.max(1, theirs), own, theirs
 end
 
+---Binds the allegiance to the liege's live faction here when its own is gone (after a jump, its liege
+---is the faction of the same name in this system), starting from the disposition its loyalty gives.
+---Returns the liege bound, or nil.
+---@return Entity|nil
+function PlayerFaction:rebind()
+    local faction = self:get()
+    local allegiance = faction and faction:get(Factions.Allegiance)
+    if not allegiance then return nil end
+    local name = allegiance:getLiegeName()
+    -- Its own still, by its name (an id of a system left behind may be another faction's now).
+    local current = FactionManager:liegeOf(faction)
+    if current and current:get(Factions.Faction):getName() == name then return nil end
+    allegiance:setLiege(nil)
+    for _, other in ipairs(FactionManager:all()) do
+        if other ~= faction and other:get(Factions.Faction):getName() == name then
+            allegiance:setLiege(other.id)
+            local d = 0.8 * allegiance:getLoyalty()
+            FactionManager:setBaseline(faction, other, d)
+            FactionManager:setRelation(faction, other, d)
+            self.liegeEnemies = nil
+            return other
+        end
+    end
+    return nil
+end
+
 ---Looks at the liege's enemies: a war it entered since the last look is told the player, as taking
 ---their side when the enemy is the player's too.
 function PlayerFaction:watchLiege()
+    self:rebind()
     local faction, liege = self:get(), self:liege()
     if not faction or not liege then
         self.liegeEnemies = nil

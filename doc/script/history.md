@@ -255,6 +255,9 @@ game's pirates stay outside it.
 Governed space is computed, not stored. A system's governor is its owner (`ControlProcess`). A
 faction's realm (`CivModel:realm`) is the systems it governs plus those its sub-factions govern, and
 theirs in turn. The space round a planet belongs to the live game, since the history has no planets.
+The live game carries the allegiances, the governors and the levy into the system the player is in,
+and gives the player a faction of their own that swears to a governor the same way
+([factions](factions.md#allegiance-and-governed-space)).
 
 `Testbeds/Chronicle` checks every liege (a faction, not itself, standing while its sub-faction
 does, not at war with it, no ring of lieges) and logs how many living factions hold one.

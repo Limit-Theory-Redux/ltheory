@@ -19,6 +19,12 @@ function AllegianceComponent:getLiege()
     return self.liege
 end
 
+---Binds the liege to its live faction in this system (a system the liege holds stations in).
+---@param liegeId integer|nil
+function AllegianceComponent:setLiege(liegeId)
+    self.liege = liegeId
+end
+
 ---@return string|nil name The liege's name
 function AllegianceComponent:getLiegeName()
     return self.liegeName

@@ -310,7 +310,9 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
   their side when the enemy is theirs too; the liege's wars are looked at every `watchPeriodS`) and the
   independence: cards with the missions' (`MissionRenderSystem`), after any mission's.
 - The faction goes with the player through a jump (`gameEntities`) and is saved (`player.faction`).
-  In another system its liege, when the liege holds nothing there, is kept by name and takes no levy.
+  In another system its liege is the live faction of the same name, when the liege holds stations
+  there (`rebind`, starting from the disposition its loyalty gives); where it holds none, the faction
+  is sworn by name only and pays no levy.
 
 `Player/PlayerFactionTest` checks it in a Galaxy game.
 
