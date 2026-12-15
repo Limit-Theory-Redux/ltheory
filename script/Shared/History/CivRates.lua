@@ -70,6 +70,10 @@ local CivRates = {
     -- A large faction charters a sub-faction in one of its systems (`EventsProcess:charter`): each system's
     -- chance, a year.
     charterChance = 0.0003,
+    -- The share of a holding's station tax a governor takes as its levy, by the governor's kind of state
+    -- (`NameCulture.KindOfPolity`): empires take the most, unions the least.
+    levy = { Empire = 0.3, Kingdom = 0.25, Corporation = 0.2, TradingGuild = 0.15, DemocraticUnion = 0.1,
+        TribalUnion = 0.1 },
     collapseYears = 8,
     plagueChance = 0.002, -- each system's, a year
     plagueToll = 0.25,

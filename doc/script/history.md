@@ -232,6 +232,26 @@ What comes of it, in the chronicle as `allegiance` events:
 
 No faction swears to one of its own sub-factions, so lieges never form a ring.
 
+**Levy.** A holding in a system another faction governs, at peace with it, pays the governor a levy out
+of its station tax (`EconomyProcess`). The share depends on the governor's kind of state
+(`CivRates.levy`, by `NameCulture.KindOfPolity`): empires take 30 %, kingdoms 25 %, corporations 20 %,
+trading guilds 15 %, unions 10 %. Each faction keeps the share of its tax it paid away of late
+(`levyShare`) and the levies it takes a year (`levyIn`). The levy costs loyalty: half the share paid
+comes off the loyalty target.
+
+**Wars.** When a faction goes to war (`DiplomacyProcess`), each of its sub-factions takes a stand:
+
+- at loyalty 0.6 or more, with the enemy within its reach (in a system it holds stations in, or
+  governing one next to it), it joins: it goes to war with the enemy, and that war is tied to the one it
+  was joined for and ends in peace with it;
+- under 0.3, when the enemy is the stronger, it goes over: it swears to the enemy and goes to war with
+  its old liege;
+- otherwise it stays out.
+
+A war between a liege and its own sub-faction is theirs alone. Joins and defections are `allegiance`
+events in the chronicle. The history has no criminal polities, so none holds allegiance; the live
+game's pirates stay outside it.
+
 Governed space is computed, not stored. A system's governor is its owner (`ControlProcess`). A
 faction's realm (`CivModel:realm`) is the systems it governs plus those its sub-factions govern, and
 theirs in turn. The space round a planet belongs to the live game, since the history has no planets.
