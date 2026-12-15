@@ -220,6 +220,7 @@ function Registry:destroyEntity(entity, mode)
                 entityMap[entityId] = nil
             end
             sparse[entityId] = nil
+            store.changes = (store.changes or 0) + 1
         end
     end
 
@@ -233,6 +234,17 @@ function Registry:destroyEntity(entity, mode)
     end
 
     return true
+end
+
+---A count that changes whenever a component of `componentType` is added, replaced or removed (its
+---entity destroyed too), and with the registry's clearing: a cache of a component's entities is
+---stale once it differs.
+---@param componentType any
+---@return table|nil storage The store it counts in (another after a clear)
+---@return integer changes
+function Registry:changesOf(componentType)
+    local storage = self.components[componentType]
+    return storage, storage and storage.changes or 0
 end
 
 ---@param entity Entity
@@ -369,6 +381,7 @@ function Registry:add(entity, component)
         dense[n] = component
         entityMap[entityId] = n
     end
+    storage.changes = (storage.changes or 0) + 1
 
     sparse[entityId] = component
     component:setEntityId(entityId)
@@ -402,6 +415,7 @@ function Registry:remove(entity, componentType)
     end
 
     sparse[entityId] = nil
+    storage.changes = (storage.changes or 0) + 1
 
     local entityComponentIndex = self.entities[entityId]
     if entityComponentIndex then

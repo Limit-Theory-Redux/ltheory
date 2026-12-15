@@ -13,6 +13,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 
 ---@class AIWeaponSystem
 local AIWeaponSystem = {}
@@ -75,17 +76,24 @@ function AIWeaponSystem:getWeaponAIConfig(state)
     return {}
 end
 
--- Acquire target candidates from the ECS registry: every live entity with
--- a Targetable component (and a rigid body) is a potential contact. This
+-- Acquire target candidates from the contact index (`ContactIndex`): every
+-- enabled, intact contact with a rigid body is a potential contact. This
 -- keeps weapon targeting generic - no scenario table required.
 function AIWeaponSystem:getCandidatesFromRegistry()
-    local Registry = require("Core.ECS.Registry")
+    local rows, count = ContactIndex:all()
     local candidates = {}
-    for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
-        local record = targetRecord(entity)
-        if record then
-            record.label = targetable:getTeam() .. ":" .. targetable:getSizeClass()
-            candidates[#candidates + 1] = record
+    for i = 1, count do
+        local row = rows[i]
+        if row.enabled and row.source == "body" and not row.destroyed and row.entity:isValid() then
+            candidates[#candidates + 1] = {
+                id = row.id,
+                entity = row.entity,
+                body = row.body,
+                position = row.position,
+                enabled = true,
+                sizeClass = row.sizeClass,
+                label = row.team .. ":" .. row.sizeClass,
+            }
         end
     end
     return candidates

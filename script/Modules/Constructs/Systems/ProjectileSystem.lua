@@ -255,32 +255,24 @@ function ProjectileSystem:flown(component)
     return component.slot and self.shotField and self.shotField:getFlown(component.slot)
 end
 
----Gathers the live Targetable contacts shots and beams can hit this frame: each one's position,
----radius and health, read once a frame after the physics step, and hands them to the shot field.
----@return table[] contacts
+---Gathers the contacts shots and beams can hit this frame, from the contact index (`ContactIndex`) read
+---again after the physics step: the enabled ones with a body, each with its position, radius and
+---health, and hands them to the shot field.
+---@return ContactRow[] contacts
 function ProjectileSystem:refreshContacts()
-    local Registry = require("Core.ECS.Registry")
+    local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
     local field = self:field()
     field:clearContacts()
+    local rows, count = ContactIndex:all()
     local contacts, byId = {}, {}
-    for entity, targetable in Registry:iterEntities(Components.Constructs.Targetable) do
-        if targetable:isEnabled() then
-            local rbComponent = entity:get(PhysicsComponents.RigidBody)
-            local body = rbComponent and rbComponent:getRigidBody()
-            if body then
-                local position = body:getPos()
-                local v = body:getVelocity()
-                local health = entity:get(Components.Core.Health)
-                local contact = {
-                    entity = entity, position = position, x = position.x, y = position.y, z = position.z,
-                    vx = v.x, vy = v.y, vz = v.z,
-                    radius = rbComponent:getRadius() or 0, health = health,
-                }
-                contacts[#contacts + 1] = contact
-                byId[entity.id] = contact
-                field:addContact(entity.id, position.x, position.y, position.z, v.x, v.y, v.z, contact.radius,
-                    not (health and health:isDestroyed()))
-            end
+    for i = 1, count do
+        local row = rows[i]
+        if row.enabled and row.source == "body" then
+            contacts[#contacts + 1] = row
+            byId[row.id] = row
+            -- Its hull read now: it may have been destroyed since the index read the contacts.
+            local whole = not (row.health and row.health:isDestroyed())
+            field:addContact(row.id, row.x, row.y, row.z, row.vx, row.vy, row.vz, row.radius, whole)
         end
     end
     self.contacts, self.contactById = contacts, byId
