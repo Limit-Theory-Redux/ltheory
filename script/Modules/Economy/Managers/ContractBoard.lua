@@ -677,6 +677,7 @@ function ContractBoard:finish(contract, success, faction)
     if success then
         require("Modules.NPC.Influence").contract(contract)
         self.completed = self.completed + 1
+        require("Modules.Progression.FlightPlan"):note(contract.kind)
         ShipVoice.play("contract_complete")
         faction = faction or contract.issuerFaction
         if faction then

@@ -530,6 +530,7 @@ function BountyBoard:claim(record)
     self.kills = self.kills + 1
     -- A nemesis killed is done with
     self.nemeses[contract.callsign] = nil
+    require("Modules.Progression.FlightPlan"):note("bounty")
     return contract, voucher
 end
 
@@ -565,6 +566,7 @@ function BountyBoard:cash()
     require("Modules.NPC.Renown"):vouchers(tiers)
     self.commendations = self.commendations + paid.commendations
     self.vouchers = {}
+    require("Modules.Progression.FlightPlan"):note("voucher")
     return paid
 end
 

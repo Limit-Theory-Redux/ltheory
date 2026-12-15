@@ -116,6 +116,9 @@ function SystemSurveyLog:recordResource(systemId, itemId, kind, units, game)
     end
     if units and units > 0 then
         existing.count = existing.count + math.floor(units)
+        if kind == "gas" or kind == "solar" or kind == "salvage" then
+            require("Modules.Progression.FlightPlan"):note(kind, units)
+        end
     end
     if isNew and game and game.notify then
         local def = Items:getDefinition(itemId)

@@ -378,6 +378,7 @@ function Relief:deliver(game, dock, a)
     local pay = math.floor(units * (def and def.startEquilibriumPrice or 0) * cfg().payMult)
     require("Modules.Economy.Managers.PlayerWallet"):add(pay, "Relief: " .. Relief.title(a))
     a.got = a.got + units
+    require("Modules.Progression.FlightPlan"):note("relief")
     self:check(game, a)
     return units, pay
 end
@@ -433,6 +434,7 @@ function Relief:fund(game, a)
         return false, "not enough credits"
     end
     a.convoys[#a.convoys + 1] = { units = q.units, arriveAt = now(game) + q.eta, loss = q.loss, cost = q.cost }
+    require("Modules.Progression.FlightPlan"):note("relief")
     return true, nil
 end
 

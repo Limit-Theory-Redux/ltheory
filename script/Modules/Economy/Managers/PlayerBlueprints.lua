@@ -119,6 +119,7 @@ function PlayerBlueprints:buyLicense(recipe)
     end
     PlayerWallet:remove(cost, "Blueprint: " .. recipe.displayName)
     self.owned[recipe.id] = { runs = 0 }
+    require("Modules.Progression.FlightPlan"):note("unlock")
     return true
 end
 

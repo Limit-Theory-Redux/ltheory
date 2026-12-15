@@ -114,6 +114,7 @@ function DataResearch.decode(game, stationKey, program)
         return false, string.format("Need %d %s.", program.cost, def.displayName)
     end
     consume(stationKey, def.id, program.cost)
+    require("Modules.Progression.FlightPlan"):note("decode")
 
     local rng = RNG.FromTime()
     local rewards = {}

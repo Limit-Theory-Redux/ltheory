@@ -24,6 +24,7 @@ local StationTabs = {
     factions  = require("UI.HmGui.Views.Gameplay.StationTabs.Factions"),
     relief    = require("UI.HmGui.Views.Gameplay.StationTabs.Relief"),
     equity    = require("UI.HmGui.Views.Gameplay.StationTabs.Equity"),
+    flightPlan = require("UI.HmGui.Views.Gameplay.StationTabs.FlightPlan"),
 }
 
 ------------------------------------------------------------------------------

@@ -919,6 +919,114 @@ Config.game = {
         copyDrops = { chance = 0.45, runs = { 1, 3 }, minOutputValue = 400 },
     },
 
+    -- The Flight Plan (Modules/Progression/FlightPlan.lua): a new pilot's
+    -- roadmap through every trade. Chapter 1 opens the rest, which can be
+    -- done in any order. A task's `event` is what counts towards it and
+    -- `goal` how many; its reward and the chapter's are claimed with a button
+    -- (credits anywhere, items docked: they go to that station's storage).
+    -- Every chapter claimed, the pilot picks one of `graduation.hulls`.
+    flightPlan = {
+        chapters = {
+            {
+                id = "firstLight", title = "First Light", blurb = "Fly, mine and sell: the oldest trade there is.",
+                reward = { credits = 1500, items = { { name = "Tractor Beam Mk I", count = 1 } } },
+                tasks = {
+                    { id = "mineOre", text = "Mine 20 units of ore", event = "mine", goal = 20, credits = 300,
+                      hint = "Fly to an asteroid belt, target a rock and fire the Mining Laser Mk I." },
+                    { id = "sellOre", text = "Sell ore on a station market", event = "sellOre", goal = 1, credits = 300,
+                      hint = "Dock, open the Market tab and sell from your hold." },
+                    { id = "setHome", text = "Set a home station", event = "home", goal = 1, credits = 300,
+                      hint = "Docked, press SET HOME. The Home link on the HUD then flies you back." },
+                },
+            },
+            {
+                id = "shopFloor", title = "Shop Floor", blurb = "Turn rock into metal, and metal into goods.",
+                reward = { credits = 2000, items = { { name = "Nebula Siphon", count = 1 } }, blueprintRuns = 3 },
+                tasks = {
+                    { id = "reprocess", text = "Reprocess ore into metal", event = "reprocess", goal = 1, credits = 500,
+                      hint = "Industry tab: reprocess the ore in your hold or storage." },
+                    { id = "factoryRun", text = "Finish a factory run", event = "factoryRun", goal = 1, credits = 500,
+                      hint = "Industry tab: pick a blueprint you own and START JOB." },
+                    { id = "skilled", text = "Reach Skilled on any blueprint", event = "skilled", goal = 1,
+                      credits = 500, hint = "Quick blueprints need more runs, but each run is short." },
+                    { id = "unlock", text = "Unlock a new blueprint", event = "unlock", goal = 1, credits = 500,
+                      hint = "Industry tab: choose a locked blueprint and unlock it." },
+                },
+            },
+            {
+                id = "prospector", title = "Prospector", blurb = "Clouds, moons, starlight and signals.",
+                reward = { credits = 2500, items = { { name = "Ember Repeater", count = 2 } } },
+                tasks = {
+                    { id = "siphonGas", text = "Siphon 10 units of gas", event = "gas", goal = 10, credits = 600,
+                      items = { { name = "Sunwell Collector", count = 1 } },
+                      hint = "Fit the Nebula Siphon and fly into a gas cloud." },
+                    { id = "moonIce", text = "Mine 5 units from a moon", event = "moon", goal = 5, credits = 600,
+                      hint = "Get down close to a moon's surface and use the mining laser." },
+                    { id = "collectSolar", text = "Collect 10 units in a radiation zone", event = "solar", goal = 10,
+                      credits = 600, hint = "Fit the Sunwell Collector and fly into a pulsar or radiation zone." },
+                    { id = "identifySignal", text = "Identify a signal", event = "signal", goal = 1, credits = 600,
+                      hint = "Pulse with Z, move, and pulse again until the signal resolves." },
+                },
+            },
+            {
+                id = "hiredGuns", title = "Hired Guns", blurb = "Guns, pirates and the price on their heads.",
+                reward = { credits = 3000, items = { { name = "Drakescale Plating", count = 1 } } },
+                tasks = {
+                    { id = "fitGun", text = "Fit a gun to your ship", event = "fitGun", goal = 1, credits = 800,
+                      hint = "Refit tab: put an Ember Repeater on a free mount." },
+                    { id = "killPirate", text = "Destroy a pirate ship", event = "killPirate", goal = 1, credits = 800,
+                      hint = "Pirates fly in contested and lawless systems. Lock one and fire." },
+                    { id = "collectLoot", text = "Collect loot from a wreck", event = "loot", goal = 1, credits = 800,
+                      hint = "Fly close to the canister a destroyed ship leaves." },
+                    { id = "claimBounty", text = "Kill a bounty target", event = "bounty", goal = 1, credits = 800,
+                      hint = "Bounties tab: accept a contract, then hunt the target down." },
+                    { id = "cashVoucher", text = "Cash a bounty voucher", event = "voucher", goal = 1, credits = 800,
+                      hint = "Dock at a lawful station after a bounty kill." },
+                },
+            },
+            {
+                id = "tradeLanes", title = "Trade Lanes", blurb = "Contracts, cargo and the next system over.",
+                reward = { credits = 3000, items = { { name = "Vault Pod", count = 1 } } },
+                tasks = {
+                    { id = "courier", text = "Complete a courier contract", event = "courier", goal = 1, credits = 800,
+                      hint = "Contracts tab: carry a package to another station." },
+                    { id = "procure", text = "Complete a procurement contract", event = "procure", goal = 1,
+                      credits = 800, hint = "Contracts tab: bring the goods a station is asking for." },
+                    { id = "trade", text = "Buy goods in one system, sell them in another", event = "trade",
+                      goal = 1, credits = 800, hint = "The Nearby tab's Best spreads shows what pays to carry." },
+                    { id = "jump", text = "Jump to another system", event = "jump", goal = 1, credits = 800,
+                      hint = "Open the map with M and fly through a jump gate." },
+                },
+            },
+            {
+                id = "farSide", title = "Far Side", blurb = "Wrecks, data, anomalies and those in need.",
+                reward = { credits = 3000, items = { { name = "Lodestar Scanner", count = 1 } } },
+                tasks = {
+                    { id = "salvageSite", text = "Salvage at a salvage site", event = "salvage", goal = 1,
+                      credits = 800, hint = "Identify a salvage signal, fly there and work it with the Tractor Beam Mk I." },
+                    { id = "decode", text = "Decode data at a station", event = "decode", goal = 1, credits = 800,
+                      hint = "Industry tab: decode salvaged data." },
+                    { id = "anomaly", text = "Find an unstable anomaly", event = "anomaly", goal = 1, credits = 800,
+                      hint = "Anomalies show as signals: pulse to find them." },
+                    { id = "relief", text = "Help a relief appeal", event = "relief", goal = 1, credits = 800,
+                      hint = "Relief tab: deliver what a station needs, or fund a convoy." },
+                },
+            },
+        },
+        -- The last reward: one of these hulls, with its kit, in the storage of
+        -- the station it is claimed at
+        graduation = {
+            hulls = {
+                { hull = "Griffin", role = "Fighter", note = "Heavier guns and the first bay weapon.",
+                  items = { { name = "Starbolt Turret", count = 2 } } },
+                { hull = "Scarab", role = "Miner", note = "A big ore hold and a faster beam.",
+                  items = { { name = "Mining Laser Mk II", count = 1 } } },
+                { hull = "Phoenix", role = "Harvester", note = "Built to work gas clouds and starlight.",
+                  items = { { name = "Nebula Siphon Mk II", count = 1 }, { name = "Sunwell Collector Mk II", count = 1 } } },
+            },
+        },
+    },
+
     -- What the fighting costs (Modules/Economy/Managers/Attrition.lua): a
     -- lawful ship shot down opens a rebuild order at one of the system's
     -- stations for the parts below. The station bids for them over the odds

@@ -92,6 +92,9 @@ local function tabList()
         list[#list + 1] = { id = "fence", label = "Fence" }
     end
     list[#list + 1] = { id = "nearby", label = "Nearby" }
+    if not require("Modules.Progression.FlightPlan"):finished() then
+        list[#list + 1] = { id = "flightPlan", label = "Flight Plan" }
+    end
     return list
 end
 
@@ -128,6 +131,8 @@ local function drawTab(station, W, H)
         StationTabs.industry(station, W, H)
     elseif Station.tab == "nearby" then
         StationTabs.nearby(station, W, H)
+    elseif Station.tab == "flightPlan" then
+        StationTabs.flightPlan(station, W, H)
     else
         Station.tab = "market"
         StationTabs.market(station, W, H)

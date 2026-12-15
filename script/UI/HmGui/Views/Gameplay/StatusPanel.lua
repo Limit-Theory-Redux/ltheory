@@ -219,6 +219,9 @@ function StatusPanel.render()
     end
 
     Gui:endContainer()
+    if not (game.windowsShowing and game:windowsShowing()) then
+        require("UI.HmGui.Views.Gameplay.FlightPlanView").tracker(WIDTH)
+    end
     renderContracts(game)
     Gui:endContainer()
     Gui:endContainer()

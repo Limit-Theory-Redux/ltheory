@@ -263,6 +263,7 @@ end
 function UnstableAnomalies:discover(anom, game, silent)
     if not anom or anom.discovered or anom.collapsed then return end
     anom.discovered = true
+    require("Modules.Progression.FlightPlan"):note("anomaly")
     self:updateLabel(anom, game)
     self:syncPersisted(anom)
     if not silent and game then

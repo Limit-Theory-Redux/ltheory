@@ -41,6 +41,7 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public lawRng RNG|nil
 ---@field public hunterTimer number|nil
 ---@field public drawerTab string|nil the drawer tab open (WindowsPanel), nil when shut
+---@field public flightPlanPoll number|nil seconds to the flight plan's next poll
 ---@field public cloak MeridianCloak|nil
 ---@field public attacking boolean|nil
 ---@field public lookingAt Entity|nil
@@ -1181,7 +1182,7 @@ function Meridian:onInput(data)
 
     for _, w in ipairs({ { GeneralActions.Inventory, "inventory" }, { GeneralActions.Ship, "ship" },
                          { GeneralActions.Standings, "standings" }, { GeneralActions.Career, "career" },
-                         { GeneralActions.Holdings, "holdings" } }) do
+                         { GeneralActions.Holdings, "holdings" }, { GeneralActions.FlightPlan, "flightPlan" } }) do
         if w[1]:isPressed() and self:overviewAvailable() and self:isTravelGame() then self:toggleWindow(w[2]) end
     end
 
@@ -1305,6 +1306,12 @@ function Meridian:onStateSim(data)
         require("Modules.Economy.Managers.Relief"):update(self, dt)
         require("Modules.Economy.Managers.StationEquity"):update(self, dt)
         require("Modules.NPC.PirateLord"):update(self, dt)
+    end
+    -- The flight plan's polled task (a blueprint at Skilled)
+    self.flightPlanPoll = (self.flightPlanPoll or 0) - dt
+    if self.flightPlanPoll <= 0 then
+        self.flightPlanPoll = 1
+        require("Modules.Progression.FlightPlan"):poll()
     end
     self:updateMining(dt)
     self:updateSalvage(dt)
