@@ -13,6 +13,8 @@ local BINS = 64
 -- LTHEORY_AUTO_EXPOSURE=1 asks for it; LTHEORY_AUTO_EXPOSURE=0 turns it off for any run.
 local ENV = os.getenv('LTHEORY_AUTO_EXPOSURE')
 local CAPTURE = os.getenv('LTHEORY_CAPTURE') ~= nil
+-- Seconds without a scene frame after which the next one exposes at once (`update`)
+local RESET_GAP = 0.5
 -- LTHEORY_EXPOSURE_LOG=<seconds>: log the meter's state that often (a readback, a few frames late)
 local LOG_EVERY = tonumber(os.getenv('LTHEORY_EXPOSURE_LOG') or '')
 
@@ -125,6 +127,10 @@ function ExposureManager:update(scene, depth, w, h, dt)
     end
     local cfg = Config.render.postFx.autoExposure
     local t = self:targets(w, h)
+    -- A gap in the scene's frames (a loading screen, a menu without the scene) is a cut
+    local now = Engine:getTime()
+    if self.lastUpdate and now - self.lastUpdate > RESET_GAP then self.resetPending = true end
+    self.lastUpdate = now
 
     do
         local pass = Renderer:beginPass(t.meterDesc)
