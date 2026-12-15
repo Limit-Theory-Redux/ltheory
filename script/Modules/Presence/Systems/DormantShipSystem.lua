@@ -10,6 +10,7 @@ local Economy = require("Modules.Economy.Components")
 local PresenceComponents = require("Modules.Presence.Components")
 local Rendering = require("Modules.Rendering.Components")
 local JumpEvents = require("Shared.Helpers.JumpEvents")
+local Wear = require("Shared.Helpers.Wear")
 
 -- Design: doc/script/presence.md
 
@@ -643,6 +644,8 @@ function DormantShipSystem:move(ship, dormant, dt)
         dormant.speed = self:legSpeed(ship, targetId and Registry:getEntityById(targetId) or t, math.max(left, 0))
         -- Through a storm the leg takes longer, as a flown ship's drive would.
         dormant.speed = dormant.speed / require("Modules.Weather.Systems.WeatherSystem"):slowdownAlong(p, t)
+        -- A worn ship's drive is slower, as a flown one's.
+        if self:legJumps(ship, left) then dormant.speed = dormant.speed * Wear.speedFactor(ship) end
         -- A leg long enough for a flown ship to take its drive is a jump out and, at its end, an
         -- arrival: reported as a flown ship's drive would, without one.
         dormant.jumped = self:legJumps(ship, left)

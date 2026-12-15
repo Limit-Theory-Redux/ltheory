@@ -2,6 +2,8 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local Constructs = require("Modules.Constructs.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local CoreComponents = require("Modules.Core.Components")
+local Wear = require("Shared.Helpers.Wear")
 
 -- Design: doc/script/player.md
 
@@ -29,6 +31,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---@field shieldRegen number|nil
 ---@field engines integer
 ---@field afterburnerFuel number|nil
+---@field condition number Its wear (`Wear`): 1 as built
 ---@field cargoMass number
 ---@field cargoCapacity number
 ---@field mounts PlayerShipMount[]
@@ -96,6 +99,8 @@ function PlayerShipInfo:summary()
     local profile = Constructs.FlightProfile.ProfileOf(ship)
     local defense = ship:get(Constructs.Defense)
     local engines = ship:get(Constructs.Engines)
+    -- The hull's health is the ship's (as the HUD reads it), else its defence's.
+    local hull = ship:get(CoreComponents.Health) or defense
     local _, used, capacity = PlayerManager:cargo()
     local perMetre = ScaleConfig:toGameUnits(1, "starSystem")
     return {
@@ -106,11 +111,12 @@ function PlayerShipInfo:summary()
         mass = profile and profile.mass or 0,
         maxSpeed = profile and perMetre > 0 and profile.maxSpeed / perMetre or 0,
         travelDrive = ship:get(Constructs.TravelDrive) ~= nil,
-        health = defense and defense:getCurrentHealth(), maxHealth = defense and defense:getMaxHealth(),
+        health = hull and hull:getCurrentHealth(), maxHealth = hull and hull:getMaxHealth(),
         shield = defense and defense:getCurrentShield(), maxShield = defense and defense:getMaxShield(),
         armor = defense and defense:getArmor(), shieldRegen = defense and defense:getShieldRegen(),
         engines = engines and #engines:getEngines() or 0,
         afterburnerFuel = engines and engines:getAfterburnerFuel() or nil,
+        condition = Wear.conditionOf(ship),
         cargoMass = used, cargoCapacity = capacity,
         mounts = mountsOf(ship, data),
     }

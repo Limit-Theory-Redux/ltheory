@@ -27,6 +27,13 @@ SaveSchema.component(Constructs.TravelDrive, {
     incidental = true,
 })
 
+-- A ship's wear.
+SaveSchema.component(Constructs.Condition, {
+    version = 1,
+    fields = { condition = "number" },
+    incidental = true,
+})
+
 SaveSchema.component(Constructs.Targetable, {
     version = 1,
     fields = { enabled = "boolean", team = "team", sizeClass = "string" },

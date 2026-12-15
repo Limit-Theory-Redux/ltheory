@@ -15,6 +15,7 @@ local CombatTactics = require("Modules.Factions.Components.CombatTacticsComponen
 local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local People = require("Modules.People.Components")
+local Wear = require("Shared.Helpers.Wear")
 
 -- Design: doc/script/battle-ai.md
 
@@ -133,6 +134,7 @@ local conditions = {
         local share = c.doctrine.retreatHull * (0.6 + c.caution * 0.8 - c.aggression * 0.4 + (0.6 - c.morale))
         share = math.max(0.05, math.min(0.6, share))
         -- A ship that broke off stays out until its damage control has patched it well past that.
+        -- A worn ship's patching stops at its condition (`repair`), so one worn below that stays out.
         if c.tactics.brokeOff then share = math.min(REPAIR_CAP, share * RETURN_FACTOR) end
         return c.hull < share
     end,
@@ -440,7 +442,8 @@ function CombatTacticsSystem:update()
 end
 
 ---Damage control on a ship that broke off: once out of fire for a while it patches its hull, up to
----`REPAIR_CAP` of its maximum, so it can return to the fight.
+---`REPAIR_CAP` of its maximum or its condition (`Wear`), whichever is lower, so it can return to the
+---fight. Only a repair at a station (`RepairSystem`) mends a worn hull further.
 function CombatTacticsSystem:repair(ship, tactics, now)
     local since = tactics.repairedAt or now
     tactics.repairedAt = now
@@ -448,8 +451,9 @@ function CombatTacticsSystem:repair(ship, tactics, now)
     local health = ship:get(CoreComponents.Health)
     if not health or health:isDestroyed() or health:getMaxHealth() <= 0 then return end
     local max, current = health:getMaxHealth(), health:getCurrentHealth()
-    if current >= max * REPAIR_CAP then return end
-    health:setCurrentHealth(math.min(max * REPAIR_CAP, current + max * REPAIR_RATE * (now - since)))
+    local cap = math.min(REPAIR_CAP, Wear.conditionOf(ship))
+    if current >= max * cap then return end
+    health:setCurrentHealth(math.min(max * cap, current + max * REPAIR_RATE * (now - since)))
 end
 
 ---A wingman's lead while both fly; the pair is undone when either is gone.

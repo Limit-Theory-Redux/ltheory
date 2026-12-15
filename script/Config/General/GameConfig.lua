@@ -151,6 +151,22 @@ Config.game = {
         scale  = { metres(15), metres(25), metres(45), metres(90), metres(400), metres(1000) },
     },
 
+    -- Ship wear (WearSystem, RepairSystem; doc/script/economy.md, Wear). A ship's condition runs from 1
+    -- (as built) down to 0:
+    -- - hullShare: the share of each hit to the hull, as a share of the hull, that stays as wear;
+    -- - perJump: worn by each jump out of the travel drive; stormPerJump: more at full severity of an
+    --   ion storm where it jumps out or drops out;
+    -- - chargeSlow, speedLoss: at condition 0 the drive charges at 1 - chargeSlow of a sound ship's
+    --   rate and keeps 1 - speedLoss of its top speed (between, in proportion);
+    -- - repairBelow: a docked ship under this condition is repaired; a shipyard repairs it fully,
+    --   another station up to stationCap;
+    -- - steelPerRepair: the steel a full repair (0 to 1) takes; labourFactor: the station charges
+    --   this times the steel's price.
+    wear = {
+        hullShare = 0.3, perJump = 0.004, stormPerJump = 0.03, chargeSlow = 0.5, speedLoss = 0.3,
+        repairBelow = 0.9, stationCap = 0.7, steelPerRepair = 30, labourFactor = 1.5,
+    },
+
     travelDrive = {
         chargeRequired  = 3.0,     -- seconds holding T to activate
         -- The traces a drive leaves where a ship jumps out or drops out (DriveTraceSystem): gone in

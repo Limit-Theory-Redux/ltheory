@@ -24,7 +24,8 @@ local COLUMNS = { { "Category", nil }, { "In", 150, AlignHorizontal.Right }, { "
 local NAMES = {
     sales = "Sales", purchases = "Purchases", ships = "Ships", projects = "Projects",
     patrol = "Security pay", loot = "Loot", wages = "Wages", income = "Income",
-    harbour = "Harbour fees", taxes = "Taxes", living = "Living", provisions = "Provisions", defense = "Defense",
+    harbour = "Harbour fees", taxes = "Taxes", living = "Living", provisions = "Provisions", repair = "Repairs",
+    defense = "Defense",
 }
 
 ---@param category string

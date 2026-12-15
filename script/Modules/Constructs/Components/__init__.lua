@@ -3,6 +3,7 @@ return {
     Engines           = require("Modules.Constructs.Components.EnginesComponent"),
     Defense           = require("Modules.Constructs.Components.DefenseComponent"),
     TravelDrive       = require("Modules.Constructs.Components.TravelDriveComponent"),
+    Condition         = require("Modules.Constructs.Components.ConditionComponent"),
     AutoPilot         = require("Modules.Constructs.Components.AutoPilotComponent"),
     ShipFlightControl = require("Modules.Constructs.Components.ShipFlightControlComponent"),
     ControlInput      = require("Modules.Constructs.Components.ControlInputComponent"),

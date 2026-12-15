@@ -107,6 +107,7 @@ local _                        = require('Modules.Constructs.Systems.JumpEffectS
 local _                        = require('Modules.Constructs.Systems.JumpShockwaveSystem') -- arrivals push ships near them
 local _                        = require('Modules.Constructs.Systems.TravelSheathSystem') -- ships under way wrapped in streaming light
 local _                        = require('Modules.Constructs.Systems.DriveTraceSystem') -- the traces drives leave where ships jump
+local _                        = require('Modules.Constructs.Systems.WearSystem') -- ships wear as they're hit and jump
 
 -- Skybox. This state also draws from the light-transport nebula, which the
 -- Legacy namespace load used to register.

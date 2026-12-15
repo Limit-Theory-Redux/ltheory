@@ -5,6 +5,7 @@ local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local JumpEvents          = require("Shared.Helpers.JumpEvents")
 local WeatherSystem       = require("Modules.Weather.Systems.WeatherSystem")
 local TravelDriveMath     = require("Shared.Helpers.TravelDriveMath")
+local Wear                = require("Shared.Helpers.Wear")
 
 -- A drive switched off above this multiplier drops the ship out with a snap; below it (the
 -- autopilot's release at the end of its braking) it goes idle at once.
@@ -55,10 +56,13 @@ end
 ---@param input ControlInputComponent|nil
 ---@param rb RigidBody
 ---@param profile FlightProfile
+---@param ship Entity|nil Its wear lowers the cap (`Wear.speedFactor`)
 ---@return number
-local function targetMult(input, rb, profile)
+local function targetMult(input, rb, profile, ship)
     local pos = rb:getPos()
-    local target = math.max(1.0, GravityWellSystem:getMaxDriveSpeedAt(pos, profile) * WeatherSystem:driveCapAt(pos))
+    local wear = ship and Wear.speedFactor(ship) or 1
+    local zone = GravityWellSystem:getMaxDriveSpeedAt(pos, profile)
+    local target = math.max(1.0, zone * WeatherSystem:driveCapAt(pos) * wear)
     local throttle = input and input:getDriveThrottle()
     if throttle and throttle < 1 then
         target = math.max(1.0, target ^ math.max(0, throttle))
@@ -101,8 +105,9 @@ end
 ---@param rb RigidBody
 ---@param profile FlightProfile
 ---@param well GravityWellComponent|nil
+---@param ship Entity
 ---@return JumpEventKind|nil moment the moment the drive passed this step, if any
-local function updateDrive(dt, drive, input, rb, profile, well)
+local function updateDrive(dt, drive, input, rb, profile, well, ship)
     local cfg = Config.game.travelDrive
 
     local moment = input and consumeRequest(drive, input) or nil
@@ -114,7 +119,8 @@ local function updateDrive(dt, drive, input, rb, profile, well)
         currentMult = math.max(1.0, currentMult - cfg.rampDownSpeed * dt)
 
     elseif state == "charging" then
-        local chargeTime = drive:getChargeTime() + dt
+        -- A worn drive charges slower.
+        local chargeTime = drive:getChargeTime() + dt * Wear.chargeRate(ship)
         drive:setChargeTime(chargeTime)
         if chargeTime >= cfg.chargeRequired then
             drive:setState("active")
@@ -126,7 +132,7 @@ local function updateDrive(dt, drive, input, rb, profile, well)
     elseif state == "active" then
         drive:setActiveTime(drive:getActiveTime() + dt)
 
-        local target = targetMult(input, rb, profile)
+        local target = targetMult(input, rb, profile, ship)
         if currentMult > target then
             -- Exponential approach, exact for any step length.
             currentMult = math.max(target, Math.EMA(currentMult, target, dt, 1.0 / cfg.rampDownSpeed))
@@ -162,14 +168,16 @@ local function updateDrive(dt, drive, input, rb, profile, well)
 end
 
 --- The multiplier of its top speed a ship's running drive approaches where the ship is now: the zone
---- cap lowered by the weather, the pilot's throttle and the ship's cap (1 for a ship without a body).
+--- cap lowered by the weather, the ship's wear, the pilot's throttle and the ship's cap (1 for a ship
+--- without a body).
 ---@param ship Entity
 ---@return number
 function TravelDriveSystem:targetMultOf(ship)
     local rbCmp = ship:get(PhysicsComponents.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
     if not rb then return 1.0 end
-    return targetMult(ship:get(ConstructComponents.ControlInput), rb, ConstructComponents.FlightProfile.ProfileOf(ship))
+    local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
+    return targetMult(ship:get(ConstructComponents.ControlInput), rb, profile, ship)
 end
 
 --- Advance the drive of every ship that has one and controls (a virtual ship, which has none, keeps
@@ -187,7 +195,8 @@ function TravelDriveSystem:update(dt)
             local rb = rbCmp and rbCmp:getRigidBody()
             if rb then
                 local profile = ConstructComponents.FlightProfile.ProfileOf(shipEntity)
-                local moment = updateDrive(dt, drive, input, rb, profile, shipEntity:get(PhysicsComponents.GravityWell))
+                local moment = updateDrive(dt, drive, input, rb, profile, shipEntity:get(PhysicsComponents.GravityWell),
+                    shipEntity)
                 if moment then
                     JumpEvents:report(moment, shipEntity, rb:getPos(), rb:getRot():getForward())
                 end

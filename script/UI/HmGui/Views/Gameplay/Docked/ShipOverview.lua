@@ -90,6 +90,7 @@ function ShipOverview.draw(ctx)
     Style.panelHead("Condition")
     gauge("Hull", s.health, s.maxHealth, C.Up)
     gauge("Shield", s.shield, s.maxShield, C.Holo)
+    gauge("Integrity", s.condition * 100, 100, s.condition < Config.game.wear.repairBelow and C.Warn or C.Up)
     gauge("Hold, by mass", s.cargoMass, s.cargoCapacity, s.cargoCapacity > 0 and s.cargoMass / s.cargoCapacity > 0.9 and C.Warn or C.Holo)
     if s.armor then line("Armour", string.format("%.0f", s.armor)) end
     if s.shieldRegen and (s.maxShield or 0) > 0 then

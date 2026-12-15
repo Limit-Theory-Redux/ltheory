@@ -8,7 +8,8 @@ speeds up with the time acceleration.
 
 `EconomyDemo` (`script/States/App/EconomyDemo.lua`) runs it to watch; `Tests/Economy/EconomyDemoTest`
 runs the demo and checks its work; `Tests/Economy/MarketplaceTest` stresses one market with random
-orders and prints its price development.
+orders and prints its price development; `Tests/Economy/WearTest` checks ship wear and repairs
+(see [Wear](#wear)).
 
 ## The parts
 
@@ -177,7 +178,7 @@ stateDiagram-v2
 
 Credit moves name a category (`AccountManager:deposit`, `withdraw`, `transfer`): `income` (a
 recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes`, `harbour`, `patrol`,
-`freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each to its owner and category
+`freight`, `ships`, `wages`, `loot` and `repair`. Moves into and out of escrow name none. The ledger adds each to its owner and category
 until it is taken (`takeLedger`, by `EconomySampler`), and sales and income feed each owner's
 earning rate (`earningRate`, averaged over half an hour), which prices what a station can afford.
 
@@ -245,6 +246,33 @@ and sells it. A wreck salvaged empty is gone. The run works on the wreck's data,
 nobody sees it; in view, its laser plays on the hulk or the debris field's largest piece. The player
 salvages by hand (`PlayerSalvageSystem`, `doc/script/presence.md`).
 
+## Wear
+
+Ships wear down, the first of the needs planned [below](#interdependence-and-services-planned). A
+ship's condition (`ConditionComponent`, saved) runs from 1, as built, down to 0; a ship that never
+wore has none. The numbers are `Config.game.wear`.
+
+- **What wears a ship** (`WearSystem`), by event, never by frame: `hullShare` of each hit to its hull
+  (as a share of the hull) stays as wear; each jump out of its travel drive wears it by `perJump`; an
+  ion storm where it jumps out or drops out by up to `stormPerJump` more, by the storm's severity.
+  Flown and virtual ships alike, from the damage and drive moments both report (`DamageEvents`,
+  `JumpEvents`). Only ships with a travel drive wear; stations and drones don't, yet.
+- **What wear does** (`Wear`): a worn ship's drive charges slower (at condition 0, `1 - chargeSlow` of
+  a sound one's rate) and keeps less of its top speed (`1 - speedLoss`), for flown ships and virtual
+  legs alike; its damage control in a fight (`CombatTacticsSystem:repair`)
+  patches its hull only up to its condition, so a ship worn below the hull it waits for stays out of
+  the fight. Nothing stops a worn ship: at 0 it still flies, slower.
+- **Repairs** (`RepairSystem`): a docked ship under `repairBelow` is mended, fully at a shipyard and
+  up to `stationCap` at any other station. A full repair takes `steelPerRepair` steel: the station's
+  own first, at `labourFactor` times its asking price, then what others ask for it on the station's
+  market, the labour on top. The steel is used up, the ship's owner pays the station (booked as
+  `repair`), and the hull is mended with the condition. With no steel there, the ship stays worn, so
+  a yard competes with its own drydock for steel and the parts chain gains a buyer.
+- **Seen**: the docked Ship overview shows the ship's Integrity, Finances its Repairs.
+
+Ships don't yet plan a stop at a yard: they are mended where they happen to dock. Tugs, tenders and
+service factions are the next steps.
+
 ## Interdependence and services (planned)
 
 Nothing in the economy yet makes factions need each other: any agent trades anywhere, wear doesn't
@@ -280,7 +308,7 @@ part of a wreck salvage leaves behind, and lost ships.
 | Wear | shipyards and repair yards, from steel and ship parts; tenders in the field, slower | drive jumps, damage taken, ion storms | a worn ship's drive charges slower and its speed and turning fall a little; combat patching only reaches its condition |
 | Recovery | tugs of a service faction; the owner's own ships | a ship too worn to fly on, a wreck towed whole | a disabled ship drifts until helped; a wreck is only cut, not towed (worth less) |
 
-- **Wear.** A ship's condition runs from 1 down. Repairs cost steel and ship parts by the wear taken
+- **Wear** ([built](#wear)). A ship's condition runs from 1 down. Repairs cost steel and ship parts by the wear taken
   away, bought at a yard; a yard's market bids for them like any line's inputs, so the parts chain
   gains a second buyer. Stations wear later, in their own step.
 - **Recovery.** A ship too worn to fly on posts a distress contract: a tow to the nearest yard, paid by
@@ -327,7 +355,8 @@ The ship's equipment decides its jobs, as for every agent: a tow clamp makes a t
 
 Each step is one PR with its test:
 
-1. **Wear.** Condition, its effects, repairs at yards, combat patching capped by condition.
+1. **Wear** (done, [Wear](#wear)). Condition, its effects, repairs at stations and yards, combat
+   patching capped by condition. Still to come: a planned stop at a yard for a worn ship.
 2. **Service ships.** Tow clamps and repair drones; the Tow and Repair jobs; distress contracts.
 3. **Service factions.** The specialisation, yards placed by the spawner, standing contracts and their
    effect on standing.
