@@ -32,10 +32,23 @@ A row's position comes from the first provider the entity has:
 
 1. `body`: its `RigidBody`'s physics body, for a construct in the scene.
 2. `virtual`: its `VirtualBodyComponent`, for a ship kept as data ([Presence](presence.md)).
+3. `field`: its `FieldBodyComponent`, for an entity that stands for an item in a field (a shot in a
+   `ShotField`). The row takes the item's position and velocity, and its radius from the component.
 
-An entity with a `Targetable` and neither provider is no contact. Each reader keeps its own filter
+An entity with a `Targetable` and none of these providers is no contact. Each reader keeps its own filter
 on top. For example, the shot field takes only contacts with a body, and a captain in the scene
 passes over virtual ships.
+
+### Field handles
+
+A field keeps its items in slots and reuses a slot once its item is removed. So a slot alone can name
+the wrong item later. Each slot therefore has a generation, counted up whenever its item is removed,
+and a handle is the slot together with that generation. `ShotField:getGeneration(slot)` gives the
+generation for a new handle, and `isCurrent(slot, generation)` tells whether the handle still names
+an item in flight.
+
+A `FieldBodyComponent` holds the field and a handle. Once the handle is stale, the component reads
+nothing and the entity is no contact; whoever made the entity destroys it.
 
 ### Questions
 
@@ -63,4 +76,5 @@ needs no bounds. Two far cells that share a key only cost each other a distance 
 `SensorSystem` scans `SensorSignature` on its own.
 
 `ContactIndexTest` checks the rows and the answers against a plain scan of the registry in a running
-game. It also counts the reads per physics step.
+game. It also counts the reads per physics step, and checks that an entity on a field handle is a
+contact until the handle goes stale. `shot_field.rs` tests the handles themselves.
