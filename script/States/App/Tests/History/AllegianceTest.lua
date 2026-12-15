@@ -90,6 +90,15 @@ function AllegianceTest:charter()
     self:check(realm[1] and realm[2] and realm[3] and realm[4] and realm[6] and not realm[5] and not realm[9],
         "the realm is the founder's systems and its sub-faction's")
 
+    -- A timelapse frame keeps the liege; with the realms on, the sub-faction's system counts as its liege's.
+    local frame = require('Shared.History.Recorder').snapshot(model)
+    self:check(frame.lieges[sub.id] == governor.id, "a timelapse frame records the sub-faction's liege")
+    local HistoryTimelapse = require('UI.HistoryTimelapse')
+    local realms, own = { realms = true }, { realms = false }
+    self:check(HistoryTimelapse.holder(realms, frame, frame.owners[6]) == governor.id
+        and HistoryTimelapse.holder(own, frame, frame.owners[6]) == sub.id,
+        "the timelapse's realms count the sub-faction's system as its liege's")
+
     -- A fallen liege's sub-factions stand alone.
     model:collapse(governor, model.Kind.Collapse, {})
     self:check(sub.liege == nil and sub.loyalty == nil, "the sub-faction of a fallen liege stands alone")
