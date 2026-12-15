@@ -2,6 +2,7 @@
 #include math
 #include noise
 #include planet_height
+#define PLANET_GROUND_VOLUME
 #include planet_ground
 #include terrain_grid
 

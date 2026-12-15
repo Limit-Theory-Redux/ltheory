@@ -36,6 +36,24 @@ void groundLattice(PlanetPoint p, float freq, out vec3 cell, out vec3 place) {
   place = f - carry;
 }
 
+#ifdef PLANET_GROUND_VOLUME
+// With PLANET_GROUND_VOLUME defined the noise is read from its volume (gen/ground_noise, baked by
+// `PlanetTerrain`): the same noise, one filtered read in place of its lattice's eight corners. Each salt
+// reads it from its own whole-cell offset; the read's level of detail follows the pixel's footprint.
+#group 3
+uniform sampler3D groundVolume;
+
+const float kGroundVolumeCells = 16.0; // lattice cells a side (the volume repeats)
+const float kGroundVolumeTexels = 4.0; // texels a cell
+
+vec4 groundVolumeAt(vec3 cell, vec3 place, float footCells, uint salt) {
+  vec3 offset = floor(fract(float(salt) * vec3(0.7548777, 0.5698403, 0.3247180)) * kGroundVolumeCells);
+  vec3 q = mod(cell + offset, kGroundVolumeCells) + place;
+  float lod = log2(max(kGroundVolumeTexels * footCells, 1.0));
+  return textureLod(groundVolume, q / kGroundVolumeCells, lod);
+}
+#endif
+
 // Gradient noise of wavelength `metres` at `p`: x its value (about -1..1), yzw its gradient over the unit
 // sphere (per radian); faded out by the footprint `foot` (radians), nothing evaluated once it is gone.
 vec4 groundNoise(PlanetPoint p, float metres, float radiusM, float foot, uint salt) {
@@ -44,7 +62,11 @@ vec4 groundNoise(PlanetPoint p, float metres, float radiusM, float foot, uint sa
   if (fade <= 0.0) return vec4(0.0);
   vec3 cell, place;
   groundLattice(p, freq, cell, place);
+#ifdef PLANET_GROUND_VOLUME
+  vec4 g = groundVolumeAt(cell, place, foot * freq, salt);
+#else
   vec4 g = gradNoiseDAt(cell, place, salt);
+#endif
   return fade * vec4(g.x, g.yzw * freq);
 }
 
@@ -56,7 +78,11 @@ float groundNoiseValue(PlanetPoint p, float metres, float radiusM, float foot, u
   if (fade <= 0.0) return 0.0;
   vec3 cell, place;
   groundLattice(p, freq, cell, place);
+#ifdef PLANET_GROUND_VOLUME
+  return fade * groundVolumeAt(cell, place, foot * freq, salt).x;
+#else
   return fade * gradNoiseAt(cell, place, salt);
+#endif
 }
 
 // What the ground is made of at a point (shares, summing to 1): bare rock where it is steep (its edge broken

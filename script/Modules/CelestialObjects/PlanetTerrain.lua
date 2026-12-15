@@ -209,6 +209,35 @@ local grassAtlas, grassDesc
 local grassOwner, grassUsed, grassTick = {}, {}, 0
 local grassMeshes = {}
 
+-- The ground's noise volume (fragment/gen/ground_noise; include/planet_ground): texels and lattice cells a
+-- side, and its noise's salt.
+local GROUND_NOISE_SIZE, GROUND_NOISE_CELLS, GROUND_NOISE_SALT = 64, 16, 1200
+local groundNoiseTex
+
+--- The ground's tiling noise volume, baked on first use (a slice a pass; small enough for one frame).
+---@return Tex3D
+local function groundNoise()
+    if groundNoiseTex then return groundNoiseTex end
+    local size = GROUND_NOISE_SIZE
+    local tex = Tex3D.Create(size, size, size, TexFormat.RGBA16F, { mips = true })
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/ground_noise')
+    local pipeline = Pipelines.get(shader, { vertex = VertexLayout.Fullscreen })
+    local Params = shader:blockType('Params')
+    for z = 0, size - 1 do
+        local desc = RenderPassDesc.Create("Terrain.groundNoise")
+        desc:color(0, tex:layerView(z), LoadOp.Clear, 0, 0, 0, 0)
+        local pass = Renderer:beginPass(desc)
+        pass:setPipeline(pipeline)
+        local p = pass:alloc(Params)
+        p.slice, p.size, p.cells, p.salt = z, size, GROUND_NOISE_CELLS, GROUND_NOISE_SALT
+        pass:drawFullscreen()
+        pass:finish()
+    end
+    tex:genMipmap()
+    groundNoiseTex = tex
+    return tex
+end
+
 local function grassAtlasTex()
     if not grassAtlas then
         grassAtlas = Tex2D.CreateDesc(Renderer, GRASS_PER_ROW * GRASS_TUFTS, GRASS_ROWS * GRASS_TUFTS,
@@ -480,7 +509,8 @@ function PlanetTerrain:makeGrass()
     local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
     local pass = Renderer:beginPass(grassDesc)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
-    pass:setInput(0, atlas:view(), Samplers.Point)
+    pass:setInput(0, groundNoise():view(), Samplers.LinearMipRepeat)
+    pass:setInput(1, atlas:view(), Samplers.Point)
     local made = 0
     for k = 1, math.min(GRASS_PER_FRAME, q.n) do
         local d = q[k]
@@ -501,6 +531,7 @@ function PlanetTerrain:makeGrass()
         made = made + 1
     end
     pass:clearInput(0)
+    pass:clearInput(1)
     pass:finish()
     q.n = 0
     self.stats.grass = made
@@ -764,6 +795,7 @@ end
 ---Readies what the terrain's draw reads this frame: the star's shadow (outside any pass).
 function PlanetTerrain:prepareDraw()
     self.shadowMap = shadowInputs()
+    groundNoise()
 end
 
 function PlanetTerrain:draw(rb, cloudTime)
@@ -808,6 +840,7 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:setInput(0, atlas:view(), Samplers.Point)
     pass:setInput(1, (self.shadowMap or noShadow):view(), Samplers.Point)
     pass:setInput(2, shadowFrameTex:view(), Samplers.Point)
+    pass:setInput(3, groundNoise():view(), Samplers.LinearMipRepeat)
     for k = 1, drawn.n do
         local b = pass:alloc(DrawBlock)
         fillPatch(b, drawn[k], f)
@@ -815,6 +848,7 @@ function PlanetTerrain:draw(rb, cloudTime)
         pass:drawMesh(mesh)
     end
     pass:clearInput(0)
+    pass:clearInput(3)
     self:drawGrass(pass, f, it)
     pass:clearInput(1)
     pass:clearInput(2)
