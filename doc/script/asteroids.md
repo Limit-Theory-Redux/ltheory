@@ -125,7 +125,10 @@ rock, not in an icy one).
 - **Along a belt** (`assignBelt`): each ore of the belt's composition, or of the profile's `mix`,
   swells and fades in `regions` along the belt (a smooth noise over the circle), keeping
   `regionFloor` of its share between them. So mining finds iron-rich stretches and silicate ones.
-  Richness follows its own regions.
+  Richness follows its own regions. The composition is the ruleset's `composition` rule (`ByType`)
+  for the field's type, `Rocky` or `Icy` (`UniverseManager/AsteroidFieldGenerator.lua`): a ring's
+  type is the planet's `asteroidRings.aspects.type` roll, a belt's its `asteroidBelts.aspects.type`,
+  rolled with the belt's own orbit. An ore without a look (water ice, the gases) shows no veins.
 - **Outside a belt** (`forComposition`): by the rock's composition (`ore.byComposition`).
 
 The veins are fractures filled with mineral, as real ones are (`AsteroidProcMesh.veins`):
