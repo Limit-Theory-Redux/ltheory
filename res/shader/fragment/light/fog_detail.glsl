@@ -71,6 +71,16 @@ layout(std140) uniform Params {
     vec4 lightningColor;  // rgb
     vec4 sparse;          // xy where in its 2x2 output pixels this pixel marches this frame (in
                           // its own pixels, from its centre), z 1 marching sparsely (else xy 0)
+    vec4 bandOrigin[4];   // the rings' and belts' bands: camera-relative origin, w the band's mid radius
+    vec4 bandAxis[4];     // the plane's normal, w half the band's width
+    vec4 bandLook[4];     // x the dust's extinction where densest, y 1 where the froxel grid holds
+                          // this field's dust round the eye (light/fog_fill)
+    int bandCount;
+    int bandSteps;        // samples through each band's slab
+    float bandReach;      // where the grid's dust round the eye thins out: 0.8..1.5 x this
+    float bandAmbient;    // share of the nebula's light the bands' dust scatters
+    float bandPhaseMax;   // the most its forward lobe brightens it toward the star (x its mean)
+    float bandMaxDepth;   // the most a band hides along any ray
 };
 
 #group 3
@@ -81,6 +91,7 @@ uniform sampler3D fogNoise;   // fragment/gen/fog_noise
 #include nebula
 #include storm
 #include fog
+#include field_band
 
 // Where the ray from the eye along V is inside the blobs: (enter, leave), enter >
 // leave where it misses them all.
@@ -174,6 +185,26 @@ vec2 stormSpan(int k, vec3 V) {
   if (disc <= 0.0) return vec2(1e30, -1e30);
   float s = sqrt(disc);
   return vec2(b - s, b + s);
+}
+
+// Where the ray from the eye along V can meet band i's dust: inside the sphere round
+// the band and within three sigmas of its plane (include/field_band); enter > leave
+// where it misses.
+vec2 bandSpan(int i, vec3 V) {
+  vec3 o = bandOrigin[i].xyz;
+  vec3 n = bandAxis[i].xyz;
+  float R = bandOrigin[i].w + bandAxis[i].w;
+  float b = dot(o, V);
+  float disc = b * b - dot(o, o) + R * R;
+  if (disc <= 0.0) return vec2(1e30, -1e30);
+  float s = sqrt(disc);
+  vec2 span = vec2(b - s, b + s);
+  float H = 3.0 * 0.16 * bandAxis[i].w;
+  float h0 = -dot(o, n); // the eye's height over the plane
+  float c = dot(V, n);
+  if (abs(c) < 1e-7) return abs(h0) < H ? span : vec2(1e30, -1e30);
+  float ta = (-H - h0) / c, tb = (H - h0) / c;
+  return vec2(max(span.x, min(ta, tb)), min(span.y, max(ta, tb)));
 }
 
 void main() {
@@ -297,6 +328,49 @@ void main() {
     float front = clamp(fogAt(at, t0).a, 0.0, 1.0);
     dS += (Sf - Sc) * front;
     ratio *= mix(1.0, clamp(Tf / max(Tc, 1e-3), 0.0, 4.0), front);
+  }
+
+  // The rings' and belts' dust from afar: each band through the slab where it lies, at
+  // its own thin extinction, lit as the grid lights the dust round the eye. Where the
+  // grid holds a field's dust (round the eye, thinning out from 0.8 to 1.5 x bandReach)
+  // the band takes over as the grid's thins out.
+  for (int i = 0; i < 4; i++) {
+    if (i >= bandCount) break;
+    vec2 span = bandSpan(i, V);
+    bool nearGrid = bandLook[i].y > 0.0;
+    float t0 = max(span.x, nearGrid ? 0.8 * bandReach : 0.0);
+    float t1 = backdrop ? span.y : min(span.y, depth);
+    if (t1 <= t0) continue;
+    // The grid's dust's milder forward lobe (Henyey-Greenstein, mean 1)
+    const float g = 0.3;
+    float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), bandPhaseMax);
+    vec3 sun = lightColor * nebulaLightTint(lightDir, spaceLightTint) * phase;
+    vec3 ambient = spaceFogColor(V) * bandAmbient;
+    vec3 S = vec3(0.0);
+    float tau = 0.0;
+    int n = min(bandSteps, MAX_STEPS);
+    for (int k = 0; k < MAX_STEPS; k++) {
+      if (k >= n) break;
+      vec2 st = spanStep(k, n, t1 - t0, jitter, false);
+      float t = t0 + st.x;
+      vec3 p = V * t;
+      float dens = bandLook[i].x * fieldBand(p - bandOrigin[i].xyz, bandAxis[i].xyz, bandOrigin[i].w, bandAxis[i].w);
+      if (nearGrid) dens *= smoothstep(0.8 * bandReach, 1.5 * bandReach, t);
+      if (dens <= 0.0) continue;
+      float a = dens * st.y;
+      vec3 l = exp(-tau) * (sun * bodyShadow(p) + ambient) * (1.0 - exp(-a));
+      S += l;
+      tau += a;
+      float w = dot(l, vec3(1.0)) + 1e-30;
+      wSum += w;
+      wtSum += w * t;
+    }
+    if (tau <= 0.0) continue;
+    // At most bandMaxDepth along any ray: edge-on a glowing line, not a wall
+    if (tau > bandMaxDepth) S *= (1.0 - exp(-bandMaxDepth)) / (1.0 - exp(-tau));
+    float front = clamp(fogAt(at, t0).a, 0.0, 1.0);
+    dS += S * front;
+    ratio *= exp(-min(tau, bandMaxDepth));
   }
 
   if (backdrop) {

@@ -10,6 +10,10 @@
 --                                  and the planet)
 --   LTHEORY_FOG_SHOT=cloud-front   the planet in front of its cloud
 --   LTHEORY_FOG_SHOT=rings         a ringed planet across its ring, through the haze
+--   LTHEORY_FOG_SHOT=belt          the player's ship over the system's widest belt (the star's), at
+--                                  its mid radius, looking along it and down onto it
+--                                  (LTHEORY_FOG_BAND_AT: the height over its plane, in the band's half
+--                                  widths, 0 inside it; default 3)
 --   LTHEORY_FOG_SHOT=storm-out     the player's ship outside the nearest ion storm, facing it
 --   LTHEORY_FOG_SHOT=storm-in      the player's ship inside it (LTHEORY_JUMP_STORM_AT sets either
 --                                  distance, in storm radii; LTHEORY_FOG_STORM_RADIUS=<units> resizes
@@ -33,6 +37,7 @@ local PhysicsComponents   = require('Modules.Physics.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local CoreComponents      = require('Modules.Core.Components')
 local NebulaCloudSystem   = require('Modules.CelestialObjects.Systems.NebulaCloudSystem')
+local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local WeatherSystem       = require('Modules.Weather.Systems.WeatherSystem')
 local CameraManager       = require('Modules.Cameras.Managers.CameraManager')
 local Scenarios           = require('Config.Scenarios')
@@ -184,12 +189,50 @@ local function stormShot(game)
     return true
 end
 
+---The player's ship over the widest belt (LTHEORY_FOG_BAND_AT half widths above its plane, at its
+---mid radius), looking along the belt and down onto it, the camera behind it.
+local function beltShot(game)
+    local body = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    local band
+    for _, b in ipairs(AsteroidFieldSystem:dustBands(body:getPos(), 64)) do
+        if not band or b.radius > band.radius then band = b end
+    end
+    if not band then
+        Log.Warn("[FogScenes] no belt in this system")
+        return true
+    end
+    local p = body:getPos()
+    local ox, oy, oz = p.x + band.x, p.y + band.y, p.z + band.z
+    -- A point on the band's mid circle: along x in its plane (its normal is +y tilted about +x)
+    local at = tonumber(os.getenv('LTHEORY_FOG_BAND_AT')) or 3
+    local h = at * band.halfWidth
+    local x, y, z = ox + band.radius + band.nx * h, oy + band.ny * h, oz + band.nz * h
+    body:setPos(Position(x, y, z))
+    -- Along the belt (its tangent there is the plane's normal cross x), tipped down toward the plane
+    local tx, ty, tz = 0, -band.nz, band.ny
+    local down = at > 0 and 0.35 or 0
+    local fx, fy, fz = tx - band.nx * down, ty - band.ny * down, tz - band.nz * down
+    local fl = math.sqrt(fx * fx + fy * fy + fz * fz)
+    fx, fy, fz = fx / fl, fy / fl, fz / fl
+    body:setRot(Quat.FromLook(Vec3f(fx, fy, fz), Vec3f(band.nx, band.ny, band.nz)))
+    local radius = game.playerShip:get(PhysicsComponents.RigidBody):getRadius()
+    local distances = game:orbitDistances(radius)
+    distances.distance = distances.distance * 4
+    game:setOrbitFocus(game.playerShip, distances)
+    -- The orbit angles say where the camera is from the ship: behind it
+    game.player:setOrbitAngles(math.atan2(-fx, -fz), math.asin(math.max(-1, math.min(1, -fy))))
+    Log.Info("[FogScenes] belt: radius %.0f, half width %.0f, %.1f half widths over its plane",
+        band.radius, band.halfWidth, at)
+    return true
+end
+
 local SHOTS = {
     ['haze'] = hazeShot,
     ['cloud-inside'] = cloudShot,
     ['cloud-behind'] = cloudShot,
     ['cloud-front'] = cloudShot,
     ['rings'] = ringShot,
+    ['belt'] = beltShot,
     ['storm-out'] = stormShot,
     ['storm-in'] = stormShot,
 }
