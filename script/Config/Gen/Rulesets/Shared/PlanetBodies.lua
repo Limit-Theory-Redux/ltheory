@@ -7,6 +7,10 @@
 -- Physical: `size` (Earth radii), `density` (kg/m^3), `albedo` (its temperature's), `day` (hours, a
 -- rotation before its size and orbit stretch it), `magnetic` and `atmosphere` (chances).
 --
+-- Climate (`Climate`), drawn with an RNG of their own: `tilt` (degrees, its axis's from its orbit's),
+-- and with air, `pressure` (bar at its surface) and `greenhouse` (its air's infrared optical depth:
+-- Earth's about 0.84, Venus's about 140).
+--
 -- Look (`look`), all colours linear albedo:
 -- - `style`: 0 terrain (a surface seen through its air), 1 bands (a giant's cloud belts), 2 deck (a
 --   cloud deck that hides the surface);
@@ -49,6 +53,7 @@ return {
     [T.Rocky] = {
         size = range(0.5, 1.6), density = fixed(5500), albedo = range(0.2, 0.35), day = range(18, 36),
         magnetic = chance(0.6), atmosphere = chance(0.7),
+        tilt = range(0, 40), pressure = range(0.05, 1.0), greenhouse = range(0.05, 0.8),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -74,6 +79,7 @@ return {
     [T.Terran] = {
         size = range(0.8, 1.5), density = fixed(5500), albedo = range(0.28, 0.32), day = range(20, 30),
         magnetic = chance(0.9), atmosphere = chance(1),
+        tilt = range(5, 35), pressure = range(0.7, 1.5), greenhouse = range(0.5, 1.2),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -91,6 +97,7 @@ return {
     [T.Ocean] = {
         size = range(0.9, 2.2), density = fixed(4000), albedo = range(0.25, 0.35), day = range(16, 30),
         magnetic = chance(0.7), atmosphere = chance(1),
+        tilt = range(0, 40), pressure = range(0.8, 3.0), greenhouse = range(0.7, 1.6),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -113,6 +120,7 @@ return {
     [T.Desert] = {
         size = range(0.4, 1.3), density = fixed(5200), albedo = range(0.25, 0.4), day = range(18, 40),
         magnetic = chance(0.3), atmosphere = chance(0.5),
+        tilt = range(0, 45), pressure = range(0.006, 0.5), greenhouse = range(0.05, 0.5),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -133,6 +141,7 @@ return {
     [T.Barren] = {
         size = range(0.2, 0.9), density = fixed(4500), albedo = range(0.1, 0.2), day = range(20, 80),
         magnetic = chance(0.1), atmosphere = chance(0),
+        tilt = range(0, 30),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -147,6 +156,7 @@ return {
     [T.Lava] = {
         size = range(0.4, 1.4), density = fixed(5800), albedo = range(0.05, 0.15), day = range(20, 60),
         magnetic = chance(0.4), atmosphere = chance(0.6),
+        tilt = range(0, 30), pressure = range(0.01, 10), greenhouse = range(0.1, 8),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -171,6 +181,7 @@ return {
     [T.Toxic] = {
         size = range(0.8, 1.4), density = fixed(5200), albedo = range(0.6, 0.75), day = range(60, 100),
         magnetic = chance(0.1), atmosphere = chance(1),
+        tilt = range(0, 40), pressure = range(10, 95), greenhouse = range(30, 150),
         look = {
             style = fixed(2),
             palette = palettes {
@@ -188,6 +199,7 @@ return {
     [T.Icy] = {
         size = range(0.3, 1.6), density = fixed(2000), albedo = range(0.5, 0.7), day = range(30, 80),
         magnetic = chance(0.3), atmosphere = chance(0.3),
+        tilt = range(0, 40), pressure = range(0.001, 1.5), greenhouse = range(0, 0.5),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -206,6 +218,7 @@ return {
     [T.IceGiant] = {
         size = range(3.5, 5.5), density = fixed(1600), albedo = range(0.28, 0.32), day = range(14, 20),
         magnetic = chance(1), atmosphere = chance(1),
+        tilt = range(0, 100),
         look = {
             style = fixed(1),
             palette = palettes {
@@ -223,6 +236,7 @@ return {
     [T.GasGiant] = {
         size = range(6, 11), density = fixed(1300), albedo = range(0.45, 0.55), day = range(9, 14),
         magnetic = chance(1), atmosphere = chance(1),
+        tilt = range(0, 30),
         look = {
             style = fixed(1),
             palette = palettes {

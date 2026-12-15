@@ -13,6 +13,7 @@ local PositionCalculator = require("Modules.CelestialObjects.Managers.UniverseMa
 local AsteroidFieldGenerator = require("Modules.CelestialObjects.Managers.UniverseManager.AsteroidFieldGenerator")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
+local Climate = require("Modules.CelestialObjects.Climate")
 local StarLook = require("Modules.CelestialObjects.StarLook")
 local BodyNames = require("Modules.CelestialObjects.BodyNames")
 local NameComponent = require("Modules.Core.Components.NameComponent")
@@ -599,6 +600,35 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     local look = PlanetLook.draw(RNG.Create(pSeed + 1), body.look or {}, context, label .. ".look")
     if not hasAtmosphere then PlanetLook.withoutAir(look) end
     planet:add(CelestialComponents.Gen.Planet(look))
+
+    -- Its climate, from its body's climate rules (`tilt`, and with air `pressure` and `greenhouse`) drawn
+    -- with an RNG of their own, its orbit and its look's seas. A locked world's tides have stood its axis
+    -- upright; a giant, with no surface, has none.
+    local climateRNG = RNG.Create(pSeed + 3)
+    local function drawClimate(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(climateRNG, body[key], context, label .. "." .. key)
+        if v == nil then return default end
+        return v
+    end
+    local tilt = drawClimate("tilt", 0)
+    local pressure, greenhouse = drawClimate("pressure", 1), drawClimate("greenhouse", 0.84)
+    if look.style ~= PlanetLook.Styles.Bands then
+        local inputs = {
+            flux = 1361 * starLuminosity / math.max(1e-4, orbitRadius * orbitRadius),
+            albedo = albedo,
+            greenhouse = hasAtmosphere and greenhouse or 0,
+            pressure = hasAtmosphere and pressure or 0,
+            ocean = look.ocean or 0,
+            tilt = tidallyLocked and 0 or tilt,
+            day = planet:get(CelestialComponents.RotationPeriod):getRotationPeriod(),
+            year = 8766 * math.sqrt(orbitRadius ^ 3 / math.max(context:get("starMass") or 1, 0.01)),
+            eccentricity = context:get("eccentricity") or 0,
+            radius = size * 6.371e6,
+            gravity = gravity * 9.81,
+            locked = tidallyLocked,
+        }
+        planet:add(CelestialComponents.Climate(inputs, Climate.solve(inputs)))
+    end
 
     attachZone(self, planet, pRNG, cfg, context, "planet")
 
