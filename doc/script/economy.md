@@ -245,100 +245,49 @@ and sells it. A wreck salvaged empty is gone. The run works on the wreck's data,
 nobody sees it; in view, its laser plays on the hulk or the debris field's largest piece. The player
 salvages by hand (`PlayerSalvageSystem`, `doc/script/presence.md`).
 
-## Interdependence and services (planned)
+## Interdependence and services (proposal, undecided)
 
-Nothing in the economy yet makes factions need each other: any agent trades anywhere, wear doesn't
-exist (a ship that broke off patches itself in combat, `CombatTacticsSystem:repair`), and a ship that
+Nothing in the economy yet makes factions need each other: any agent trades anywhere, and a ship that
 can't fly on has nobody to come for it. So a war or an embargo costs a faction only the stations it
-loses, and a faction that serves others would have no customers. This section is the plan to change
-that (#780), one step at a time.
+loses, and a faction that serves others would have no customers. This section collects what is
+proposed to change that (#780). Nothing in it is decided: each part gets a plan the project agrees
+on before any of it is built.
 
-Ships burn no fuel: flight and the travel drive stay free, and distance costs a ship time, which the
-planner already weighs (a job's profit a second; a route twice as long takes twice the ships for the
-same trade). Fuel for jumps between systems is left open until ships jump between systems on their
-own; today they cross by gates. The economy's sinks are what play uses up: munitions, repairs, the
-part of a wreck salvage leaves behind, and lost ships.
+What is settled:
 
-### Rules
+- **No fuel.** Ships burn none: flight and the travel drive stay free, and distance costs a ship
+  time, which the planner weighs (a job's profit a second; a route twice as long takes twice the
+  ships for the same trade). Fuel for jumps between systems is left open until ships jump between
+  systems on their own; today they cross by gates.
+- **Wear is a look.** A hull's age and upkeep (`HullMaterials.wearOf`: its owner's faction kind,
+  varied per hull) show on it as weathering and patches; they change nothing in play. A ship
+  disabled in a fight is another matter, below.
 
-- **Few needs, each readable.** Wear and recovery, each with one source the player can see (a yard
-  that repairs, a ship that comes) and one sink (what wears a ship down).
-- **Paid by events, never by frames.** A need grows when something happens (a jump, a hit, a storm),
-  so a ship carries one number, its condition, and a system of thousands of ships pays nothing between
-  events. The planner sees it as one more number a ship.
-- **Short means worse, never stuck.** Running short makes a ship slower, its trips dearer and its
-  owner poorer; it never leaves a ship or a fleet stuck forever (see Recovery).
-- **Credits move, they don't vanish.** Repairs and tows are bought from someone: a yard, a service
-  ship. The ledger books them as `repair` and `recovery`.
-- **One model in both places.** The history keeps the same needs as rates per fleet and per year; the
-  live game keeps them per ship.
+The economy's sinks today are what play uses up: munitions, the part of a wreck salvage leaves behind,
+and lost ships.
 
-### The needs
+### Proposal: towing, rescue and abandoning ship
 
-| Need | Source | Sink | Short of it |
-|---|---|---|---|
-| Wear | shipyards and repair yards, from steel and ship parts; tenders in the field, slower | drive jumps, damage taken, ion storms | a worn ship's drive charges slower and its speed and turning fall a little; combat patching only reaches its condition |
-| Recovery | tugs of a service faction; the owner's own ships | a ship too worn to fly on, a wreck towed whole | a disabled ship drifts until helped; a wreck is only cut, not towed (worth less) |
+From the community's proposal of that name (Discord, "Towing, rescue and abandoning ship"), the
+direction #780 follows:
 
-- **Wear.** A ship's condition runs from 1 down. Repairs cost steel and ship parts by the wear taken
-  away, bought at a yard; a yard's market bids for them like any line's inputs, so the parts chain
-  gains a second buyer. Stations wear later, in their own step.
-- **Recovery.** A ship too worn to fly on posts a distress contract: a tow to the nearest yard, paid by
-  its owner. If nobody takes it within a limit, its owner pays an emergency fee and the ship is brought
-  in, so nothing waits forever. Towing a wreck whole to a shipyard's drydock gives it the parts and
-  scrap a cutting run would leave behind.
+- **A disabled ship calls a tow.** The owner's own tug comes free; otherwise the call is a contract
+  for NPC towing firms or players, paid by distance and mass, and dearer the more dangerous the
+  rescue and the lower the caller's standing with the firm. A tow runs in real time.
+- **NPC ships call too**, and their calls become tow or repair jobs; a player's tugs can take them on
+  a standing order.
+- **Abandoning ship.** The pilot respawns at the last dock, the crew take pods, and the hull stays as
+  a derelict its owner keeps a claim on.
+- **Lures.** A raider can fake a call where help is far away, never in secure space; one caught is
+  flagged a pirate, and its own tows then come only with an armed escort, at a much higher price.
+- **Towing and service factions.** Towing, repair and recovery as a faction's specialisation, often a
+  sub-faction inside a realm ([factions](factions.md#allegiance-and-governed-space)), selling to
+  everyone at peace with it; war cuts its services to the enemy.
+- **Tractor beam** (from the modules proposal): whether a beam can hold a ship depends on the beam's
+  rating against the ship's mass, its shields, and whether its drives fight back.
 
-### Service ships and jobs
-
-The ship's equipment decides its jobs, as for every agent: a tow clamp makes a tug, repair drones
-(`Modules/Drones`) a tender. The job board gains two jobs beside the five of today:
-
-| Job | Needs | Pays |
-|---|---|---|
-| Tow | a tow clamp | the contract's fee, or what the wreck brings at the yard |
-| Repair | repair drones and parts | the contract's fee a unit of condition |
-
-### Service factions
-
-- **A specialisation.** A faction leans to a service by its origin and history: a union to yards, a
-  prospector origin to salvage and recovery. It owns repair yards, tugs and tenders, and sells to
-  everyone at peace with it.
-- **Standing contracts.** A faction, or a governor for its realm, opens a Service project
-  ([projects](projects.md)): "keep our fleet repaired", "recover our ships in this system", with an
-  escrow per period. A service faction's ships take it. A contract that runs raises the two factions'
-  standing; one broken (its target went unserved while the contractor could serve it) costs it.
-- **Inside a realm** a service faction is often a sub-faction of its governor
-  ([factions](factions.md#allegiance-and-governed-space)); outside one it is a contractor for hire.
-
-### What it does to the game
-
-- **War cuts services.** A faction at war refuses the enemy at its yards and drops its contracts, so
-  the enemy's worn ships far from their own yards stay worn. A raid on a yard or its tugs becomes a war
-  aim.
-- **A governor protects what its realm needs.** Its security projects put its yards first.
-- **Shortages travel.** No steel or parts means dear repairs, worn fleets and slower trade, each step
-  visible in the markets.
-- **History.** `MarketProcess` adds repair demand per fleet, and a faction's fleet strength is scaled
-  by how much of its repair needs are met, so a faction cut off from its yards is measurably weaker.
-- **The player** sees the ship's condition on the ship screen, repairs at yards, takes towing and
-  repair jobs, and can found a service faction of its own ([player](player.md#the-players-faction)).
-
-### Steps
-
-Each step is one PR with its test:
-
-1. **Wear.** Condition, its effects, repairs at yards, combat patching capped by condition.
-2. **Service ships.** Tow clamps and repair drones; the Tow and Repair jobs; distress contracts.
-3. **Service factions.** The specialisation, yards placed by the spawner, standing contracts and their
-   effect on standing.
-4. **War and protection.** Embargoes on services, raids on yards, the governor's protection.
-5. **History.** Repair demand and the service share of fleet strength.
-6. **Player.** The services at a docked station, towing and repair jobs, a service faction.
-
-### Checks
-
-- Each need has a source and a sink, and the economy soak (`Tests/Economy`) shows it balanced: the
-  service factions earn and keep their stock, prices settle, and no ship stays disabled past the limit.
-- A scripted shortage visibly hurts its faction: its yards gone, wear piles up and its ships slow.
-- In the history, a war that cuts a faction's services lowers its fleet strength, by an amount the
-  step's PR states.
+Open questions (from the proposal and its thread): whether NPC firms wait until no hostile is on
+sensors; how a player hops to another owned ship; how long a yard holds a ship whose tow went unpaid;
+how long an abandoned ship stays its owner's; capture by disabling a ship until its crew abandon it;
+whether the pirate flag follows the ship or its owner and how it ends; and when the game is over (no
+assets left that could buy a ship).
