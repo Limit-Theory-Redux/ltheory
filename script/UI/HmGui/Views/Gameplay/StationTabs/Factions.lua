@@ -491,6 +491,12 @@ local function renderEmpire(W, H)
     txt(string.format("Your presence here: %d outpost%s  ·  %d combat garrison%s",
         outpostsHere, outpostsHere == 1 and "" or "s",
         garrisonHere, garrisonHere == 1 and "" or "s"), F.BODY, 13, C.SUB)
+    local SovereignResearch = require("Modules.NPC.SovereignResearch")
+    txt(SovereignResearch.hubKey
+        and string.format("Your gear line: rank %d of 4 researched at %s (the Research tab at your stations).",
+            SovereignResearch.rank, SovereignResearch.hubLabel or "your hub")
+        or "Your own gear line: make one of your stations a research hub (its Research tab).",
+        F.BODY, 13, C.AMBER)
 
     if isYoursHere then
         local tariffHr = PlayerFaction:systemTariffPerMin(sysId) * 60

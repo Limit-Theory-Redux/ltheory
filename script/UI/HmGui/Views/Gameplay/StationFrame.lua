@@ -535,12 +535,37 @@ end
 ---@param bottom string|nil subtitle
 ---@param maxChars integer|nil
 function StationFrame.itemTwoLine(width, itemOrId, bottom, maxChars)
-    Gui:beginVerticalContainer()
+    local ICON, GAP = 26, 10
+    Gui:beginHorizontalContainer()
     if width then Gui:setFixedWidth(px(width)) end
+    Gui:setSpacing(px(GAP))
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:image(Cache.Texture("ui/item_" .. StationFrame.iconKind(ItemTiers.resolveItem(itemOrId)), true))
+    Gui:setFixedSize(px(ICON), px(ICON))
+    Gui:beginVerticalContainer()
+    if width then Gui:setFixedWidth(px(width - ICON - GAP)) end
     Gui:setSpacing(px(1))
     ItemTooltip.link(itemOrId, { font = F.BODY_SEMI, size = px(14), maxChars = maxChars })
     if bottom and bottom ~= "" then txt(bottom, F.BODY, 12, C.DIM) end
     Gui:endContainer()
+    Gui:endContainer()
+end
+
+local RESOURCE_GROUPS = {
+    ["Raw Materials"] = true, ["Refined Materials"] = true, ["Compressed Ores"] = true,
+    ["Gases"] = true, ["Waste"] = true,
+}
+
+--- Which placeholder icon an item gets (res/tex2d/ui/item_<kind>.png):
+--- "module", "ship", "resource" or "cargo".
+---@param item ItemDefinition|nil
+---@return string
+function StationFrame.iconKind(item)
+    if not item then return "cargo" end
+    if item.group == "Equipment" then return "module" end
+    if item.group == "Constructs" and item.displayName:find("Hull$") then return "ship" end
+    if RESOURCE_GROUPS[item.group] then return "resource" end
+    return "cargo"
 end
 
 --- Scrolling lists: the first row each list shows, moved by the wheel while
