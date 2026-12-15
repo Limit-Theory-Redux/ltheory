@@ -27,7 +27,7 @@ local AB_SKIP = 10
 
 ---Auto exposure: the scene's luminance metered on the GPU into a log2 histogram, the exposure adapted
 ---toward what it asks for over time, as an eye adapts (Config.render.postFx.autoExposure,
----include/exposure.glsl). Three small passes a frame, nothing read back to the CPU: the scene's
+---include/exposure.glsl). Four small passes a frame, nothing read back to the CPU: the scene's
 ---composite (ui/composite) reads the adapted state, a texel, and exposes the scene with it before the
 ---post-processing and the HUD.
 ---
@@ -104,9 +104,11 @@ function ExposureManager:targets(w, h)
     t = { gx = gx, gy = gy, bands = bands, flip = 1 }
     t.meter = dataTex(gx, gy, TexFormat.RGBA32F)
     t.histogram = dataTex(BINS + 1, bands, TexFormat.RGBA32F)
+    t.reduced = dataTex(BINS + 1, 1, TexFormat.RGBA32F)
     t.states = { dataTex(2, 1, TexFormat.RGBA32F), dataTex(2, 1, TexFormat.RGBA32F) }
     t.meterDesc = passDesc('Exposure.meter', t.meter)
     t.histogramDesc = passDesc('Exposure.histogram', t.histogram)
+    t.reduceDesc = passDesc('Exposure.reduce', t.reduced)
     t.stateDesc = { passDesc('Exposure.adapt', t.states[1]), passDesc('Exposure.adapt', t.states[2]) }
     self.tex = t
     -- The state starts over with the new textures
@@ -167,14 +169,25 @@ function ExposureManager:update(scene, depth, w, h, dt)
         pass:finish()
     end
 
+    do
+        local pass = Renderer:beginPass(t.reduceDesc)
+        local shader = Cache.Shader('fullscreen_ndc', 'filter/exposure_reduce')
+        pass:setPipeline(Pipelines.get(shader, FullscreenState))
+        pass:setInputs(t.histogram:view(), Samplers.Point)
+        local p = pass:alloc(shader:blockType('Params'))
+        p.bands = t.bands
+        pass:drawFullscreen()
+        pass:finish()
+    end
+
     local prev, nextIndex = t.states[t.flip], 3 - t.flip
     do
         local pass = Renderer:beginPass(t.stateDesc[nextIndex])
         local shader = Cache.Shader('fullscreen_ndc', 'filter/exposure_adapt')
         pass:setPipeline(Pipelines.get(shader, FullscreenState))
-        pass:setInputs(t.histogram:view(), Samplers.Point, prev:view(), Samplers.Point)
+        pass:setInputs(t.reduced:view(), Samplers.Point, prev:view(), Samplers.Point)
         local p = pass:alloc(shader:blockType('Params'))
-        p.bands = t.bands
+        p.bands = 1
         p.dt = math.min(math.max(dt or 0, 0), MAX_STEP)
         p.reset = self.resetPending and 1 or 0
         p.key = cfg.key

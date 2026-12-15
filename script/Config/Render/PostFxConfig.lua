@@ -53,8 +53,8 @@ Config.render.postFx = {
         nightTint      = { 0.78, 0.99, 1.62 }, -- luminance 1; Jensen et al.'s night sky blue is { 0.71, 0.99, 1.97 }
         coneLo         = 0.05,  -- the exposed luminance where the cones start to see colour again..
         coneHi         = 1.0,   -- ..and where they see it fully
-        grid           = 128,   -- the meter's cells across (down by the view's aspect)
-        bands          = 8,     -- rows of the histogram (each sums a band of the meter's rows)
+        grid           = 64,    -- the meter's cells across (down by the view's aspect)
+        bands          = 16,    -- rows of the histogram (each sums a band of the meter's rows)
     },
     colorgrade = {
         enable      = true,

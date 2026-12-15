@@ -8,6 +8,7 @@
    filter/exposure_histogram  a log2-luminance histogram of the grid, one row
                            per band of the grid's rows; the column past the
                            last bin holds the band's total and surface weight.
+   filter/exposure_reduce  the bands summed into one row, laid out the same.
    filter/exposure_adapt   the histogram's metered level, the exposure it asks
                            for and the exposure adapted toward it over time:
                            one texel, read by the scene's composite. */
