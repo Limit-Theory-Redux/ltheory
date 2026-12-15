@@ -207,7 +207,7 @@ void main() {
             grad = vec2(0.0);
             k = terrainRelief;
             if (h > 0.495 && foot < terrainSpacing) {
-                vec3 g = planetDetailBandD(pp, h, foot, terrainSpacing, ps).yzw;
+                vec3 g = planetDetailBandDAt(pp, h, foot, terrainSpacing, ps, false).yzw;
                 grad = vec2(dot(g, t1), dot(g, t2));
             }
         } else {
@@ -518,7 +518,11 @@ void main() {
                                      trans);
     color = atmo.xyz + color * trans;
 
+    // The depth the vertices gave, unless a far body's large triangles need it per pixel: written here, it
+    // would keep the GPU from skipping ground hidden behind nearer ground before shading it.
+#ifndef PLANET_VERTEX_DEPTH
     FRAGMENT_CORRECT_DEPTH;
+#endif
 
     setAlbedo(color);
     setAlpha(1.0);

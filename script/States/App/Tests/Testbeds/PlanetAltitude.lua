@@ -56,6 +56,8 @@ if os.getenv("LTHEORY_ALTITUDE_HEIGHTS") then
     for m in os.getenv("LTHEORY_ALTITUDE_HEIGHTS"):gmatch("[^,]+") do HEIGHTS[#HEIGHTS + 1] = tonumber(m) end
 end
 local TOUR_FRAMES, TOUR_MAX_FRAMES = 30, 600
+-- The frames a settled height is held for, their time measured, before its capture.
+local TOUR_HOLD_FRAMES = 30
 -- How far ahead the camera looks, in its heights: the ground from below it out toward the horizon; and
 -- from a walker's height (below `WALK_M` metres), at `WALK_AHEAD_M` metres, nearly level.
 local LOOK_AHEAD = 6
@@ -273,6 +275,17 @@ function PlanetAltitudeTestbed:onPostRender(data)
     local terrain = PlanetTerrainSystem:terrainOf(self.planet)
     local settled = not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0)
     if self.tourFrame < TOUR_FRAMES or (not settled and self.tourFrame < TOUR_MAX_FRAMES) then return end
+    -- Settled: held still a while, the frames' time measured (the terrain's steady cost), then captured.
+    if not self.holdStamp then
+        self.holdStamp, self.holdFrames = TimeStamp.Now(), 0
+        return
+    end
+    self.holdFrames = self.holdFrames + 1
+    if self.holdFrames < TOUR_HOLD_FRAMES then return end
+    Log.Info("PlanetAltitude: %s m settled: %.1f ms a frame over %d frames, %d patches", self.height,
+        self.holdStamp:getDifference(TimeStamp.Now()) * 1000 / self.holdFrames, self.holdFrames,
+        terrain and terrain.stats.drawn or 0)
+    self.holdStamp = nil
     self:captureSave(string.format("%s/alt_%d.png", self.tourDir, HEIGHTS[self.tourStep]))
     self.tourStep, self.tourFrame = self.tourStep + 1, 0
     if not HEIGHTS[self.tourStep] then

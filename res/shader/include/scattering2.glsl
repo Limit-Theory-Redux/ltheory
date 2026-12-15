@@ -148,9 +148,13 @@ vec4 atmosphereSpan(
   // Samples spaced by the square of their index within the air, evenly from outside it.
   float crowd = dot(ro, ro) < rAtmos * rAtmos ? 2.0 : 1.0;
   float span = tAtmo.y - tAtmo.x;
+  // As many steps as the air changes along the ray: a short one (the ground a few kilometres off) crosses
+  // air of about one density, a long one (the horizon, the sky) every height.
+  int steps = clamp(int(ceil(float(iSteps) * span / (span + 3.0 * shMie))), 2, iSteps);
   for (int i = 0; i < iSteps; i++) {
-    float t0 = span * pow(float(i) / float(iSteps), crowd);
-    float t1 = span * pow(float(i + 1) / float(iSteps), crowd);
+    if (i >= steps) break;
+    float t0 = span * pow(float(i) / float(steps), crowd);
+    float t1 = span * pow(float(i + 1) / float(steps), crowd);
     float stepSize = t1 - t0;
     vec3 iPos = ro + rd * (tAtmo.x + 0.5 * (t0 + t1));
     float iHeight = length(iPos) - 1.0;

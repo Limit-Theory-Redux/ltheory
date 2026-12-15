@@ -325,7 +325,9 @@ const float kPlanetRidgeMean = 0.458;
 // Rough ridges everywhere on land, rougher high up, and small craters; under the sea none. Each octave fades
 // out as its wavelength nears a footprint, so the band holds the octaves between the two; none is evaluated
 // past `kPlanetDetailMaxFreq`.
-vec4 planetDetailBandD(PlanetPoint pp, float h, float foot, float coarseFoot, PlanetSurface s) {
+// `exact` false: the slope the band's octaves follow is gathered from a few octaves above the band only, not
+// from the coarsest: cheaper, for shading, where the band need not match any other.
+vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, PlanetSurface s, bool exact) {
   float onLand = smoothstep(0.495, 0.505, h);
   if (onLand <= 0.0) return vec4(0.0);
   uint salt = uint(s.seed * 65535.0) + 900u;
@@ -361,7 +363,7 @@ vec4 planetDetailBandD(PlanetPoint pp, float h, float foot, float coarseFoot, Pl
   // before the band are evaluated for it alone.
   float slopeScale = kPlanetErosionRelief * rough;
   vec3 slopeSum = vec3(0.0);
-  for (int i = 0; i < kPlanetDetailOctaves; ++i) {
+  for (int i = exact ? 0 : max(first - 3, 0); i < kPlanetDetailOctaves; ++i) {
     float freq = kPlanetDetailFreq[i];
     if (freq > kPlanetDetailMaxFreq) break;
     float fade = detailFade(foot, freq);
@@ -411,6 +413,10 @@ vec4 planetDetailBandD(PlanetPoint pp, float h, float foot, float coarseFoot, Pl
     }
   }
   return a * onLand;
+}
+
+vec4 planetDetailBandD(PlanetPoint pp, float h, float foot, float coarseFoot, PlanetSurface s) {
+  return planetDetailBandDAt(pp, h, foot, coarseFoot, s, true);
 }
 
 // The band's detail alone (`planetDetailBandD` without its gradient).
