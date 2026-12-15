@@ -181,6 +181,38 @@ capital, or the system a breakaway broke away in. It also records the traits tha
 | insular | poorly linked (two links or fewer) | Half the footholds abroad. |
 | prospector | rich in rare resources (0.75) or metals (0.9) | 1.3 times the research. |
 
+### Allegiance
+
+Factions are all the same kind of thing. Governing and being a sub-faction are relations a faction
+holds now, and any faction can hold either. A sub-faction records its liege (`CivFaction.liege`) and
+how loyal it is to it (`CivFaction.loyalty`, 0 to 1); `CivModel:pledge` sets or clears both.
+
+Sub-factions come from these events (`EventsProcess`):
+
+- **Charter:** a faction that controls at least four systems now and then charters a sub-faction in
+  one of its own systems away from its capital, the one where it holds the most stations. A third of
+  its stations there become the new faction's. The new faction starts highly loyal (0.7 to 1), with
+  the system as its cradle and its liege's naming culture.
+- **A branch sworn to a governor:** a branch that breaks away in a system another faction governs
+  swears to that governor if the two share an origin (a trait in common, or no traits either). Its
+  loyalty starts between 0.4 and 0.8.
+- **A loyal branch:** a branch with no governor of its origin stays sworn to the faction it came from
+  about a third of the time, with loyalty between 0.5 and 0.9. The rest stand alone, as before.
+
+A secession and the first factions stand alone. Outside factions are never absorbed by settling in
+someone's space.
+
+While a sub-faction is sworn, the borders it shares with its liege build tension only as far as it
+is disloyal: `DiplomacyProcess` scales their tension by one minus its loyalty. A war between them
+ends the allegiance, and so does the liege's fall.
+
+Governed space is computed, not stored. A system's governor is its owner (`ControlProcess`). A
+faction's realm (`CivModel:realm`) is the systems it governs plus those its sub-factions govern, and
+theirs in turn. The space round a planet belongs to the live game, since the history has no planets.
+
+`Testbeds/Chronicle` checks every liege (a faction, not itself, standing while its sub-faction
+does, not at war with it, no ring of lieges) and logs how many living factions hold one.
+
 ### Remnants
 
 The model keeps what its history leaves behind (`CivModel.remnants`, `CivRemnant`). In the live

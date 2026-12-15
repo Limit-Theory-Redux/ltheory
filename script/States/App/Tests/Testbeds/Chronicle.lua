@@ -156,6 +156,45 @@ function ChronicleTest:runGalaxy(count)
         traitList[#traitList + 1] = string.format("%s %d", t, traits[t] or 0)
     end
     Log.Info("Chronicle:   origins: %s", table.concat(traitList, ", "))
+    -- Allegiance: a liege is a faction founded before its sub-faction, never itself, never at war with a
+    -- sub-faction still sworn to it, and a fallen liege has no sub-factions; how many hold one.
+    local sworn, charters, loyalSum = 0, 0, 0
+    for _, f in ipairs(model.factions) do
+        if f.liege then
+            local liege = model.factions[f.liege]
+            if not liege then problem("faction %d's liege %s is no faction", f.id, tostring(f.liege))
+            elseif liege.id == f.id then problem("faction %d is its own liege", f.id)
+            elseif f.alive and not liege.alive then problem("faction %d is sworn to fallen faction %d", f.id, liege.id)
+            elseif model:atWar(f.id, liege.id) then problem("faction %d is at war with its liege %d", f.id, liege.id)
+            end
+            if not (f.loyalty and f.loyalty >= 0 and f.loyalty <= 1) then problem("faction %d has loyalty %s", f.id,
+                tostring(f.loyalty)) end
+            -- No ring of lieges.
+            local seen, g = {}, f
+            while g and g.liege and not seen[g.id] do seen[g.id], g = true, model.factions[g.liege] end
+            if g and g.liege and seen[g.id] then problem("faction %d's lieges run in a ring", f.id) end
+            if f.alive then sworn, loyalSum = sworn + 1, loyalSum + (f.loyalty or 0) end
+        end
+    end
+    local outcomes = {}
+    for _, e in ipairs(model.events) do
+        if e.kind == model.Kind.Charter then charters = charters + 1 end
+        if e.kind == model.Kind.Schism then
+            local outcome = e.outcome or "secession"
+            outcomes[outcome] = (outcomes[outcome] or 0) + 1
+        end
+    end
+    local largest, largestRealm = nil, 0
+    for _, f in ipairs(alive) do
+        local n = #model:realm(f)
+        if n > largestRealm then largest, largestRealm = f, n end
+    end
+    Log.Info("Chronicle:   allegiance: %d of %d living factions sworn to a liege (%.0f%%, mean loyalty %.2f); "
+        .. "%d charters; schisms: %d secessions, %d branches alone, %d loyal, %d sworn to a governor; "
+        .. "largest realm %s, %d systems",
+        sworn, #alive, 100 * sworn / math.max(1, #alive), loyalSum / math.max(1, sworn), charters,
+        outcomes.secession or 0, outcomes.branch or 0, outcomes.loyal or 0, outcomes.sworn or 0,
+        largest and largest.name or "-", largestRealm)
     -- The people: how many, and the longest dynasty (a ruler's heirs of the same family in a row).
     local longest, longestName = 0, ""
     for _, f in ipairs(model.figures) do

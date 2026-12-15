@@ -6,6 +6,8 @@
 ---the systems': fleets move to the fronts (`DeploymentProcess`) and battle where both are present
 ---(`ConflictProcess`). Here, weariness grows each war year until a treaty ends it, for a few decades,
 ---and a side that has lost `sueAt` of the systems or ships it went to war with sues for peace.
+---A liege and its sub-faction share space by design: their borders build tension only as far as the
+---sub-faction is disloyal, and a war between them ends its allegiance.
 ---@class CivDiplomacyProcess
 local CivDiplomacyProcess = Class("CivDiplomacyProcess", function(self)
     self.name = "diplomacy"
@@ -93,6 +95,8 @@ function CivDiplomacyProcess:step(model, years)
             -- what a year's step gives, and the same tension it settles at.
             local decay = rates.tensionDecay
             local input = count * rates.tensionPerBorder * (aggressionOf(fa) + aggressionOf(fb)) + grudge
+            local subject = (fa.liege == fb.id and fa) or (fb.liege == fa.id and fb) or nil
+            if subject then input = input * (1 - (subject.loyalty or 0)) end
             local kept = decay ^ years
             r.tension = r.tension * kept + input * (decay < 1 and (1 - kept) / (1 - decay) or years)
             if r.tension >= rates.warAt and model.year - r.treaty > self.treatyYears then
@@ -112,6 +116,8 @@ function CivDiplomacyProcess:step(model, years)
                     figures = { first.ruler, admiral.id }, magnitude = 2 + count, cause = r.lastEvent })
                 r.lastEvent = r.warEvent
                 fa.lastWar, fb.lastWar = r.warEvent, r.warEvent
+                -- A sub-faction at war with its liege is sworn to it no more.
+                if subject then model:pledge(subject, nil) end
             end
         else
             r.weariness = r.weariness + rates.wearinessPerYear * years

@@ -56,6 +56,8 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field foundingEvent integer|nil The event that founded it (a founding or a schism)
 ---@field cradle integer|nil The system it rose in: a founder's first capital, a breakaway's own system
 ---@field origin string[] What its cradle made it (`CivModel.Origin`): traits that bend what it does
+---@field liege integer|nil The faction it holds allegiance to (`pledge`), or nil while it stands alone
+---@field loyalty number|nil 0..1, how loyal it is to its liege (nil without one)
 
 -- The modulus of the subjects' random streams (`CivModel:draw`): the prime 2^31 - 1.
 local STREAM_M = 2147483647
@@ -221,6 +223,8 @@ CivModel.Kind = {
     Schism = "schism", Collapse = "collapse", Extinction = "extinction",
     Discovery = "discovery", Plague = "plague",
     Succession = "succession", Coup = "coup", Assassination = "assassination",
+    -- A faction founds another inside its own space, sworn to it (`pledge`).
+    Charter = "charter",
     -- A system's own events: a station founded in another's system, stations raided or seized in a
     -- war, and a system coming under another faction without a war.
     Foothold = "foothold", Raid = "raid", Seizure = "seizure", Dominance = "dominance",
@@ -490,10 +494,11 @@ function CivModel:link(a, b)
 end
 
 ---A new faction, from `parent`'s era, research and (drifting) naming culture when it splits off one,
----with its founder as its first ruler.
+---with its founder as its first ruler: a "founder", or for one split off a "rebel" unless `role` says.
 ---@param parent CivFaction|nil
+---@param role string|nil
 ---@return CivFaction
-function CivModel:found(parent)
+function CivModel:found(parent, role)
     local id = self.nextFactionId
     self.nextFactionId = id + 1
     -- A faction broken away draws from its parent's stream (its schism is an event of the parent's).
@@ -507,7 +512,7 @@ function CivModel:found(parent)
     }
     self.factions[id] = faction
     self:changed()
-    local founder = self:newFigure(faction, parent and "rebel" or "founder")
+    local founder = self:newFigure(faction, role or (parent and "rebel" or "founder"))
     faction.ruler = founder.id
     if not parent then
         faction.foundingEvent = self:record(CivModel.Kind.Founding, { actors = { id }, figures = { founder.id }, magnitude = 1 })
@@ -645,7 +650,89 @@ function CivModel:collapse(faction, kind, fields)
         if s.owner == faction.id or self:holding(s, faction.id) then self:release(s, faction.id, event) end
     end
     if ruler then self:retire(ruler, "fell with " .. faction.name) end
+    -- Its sub-factions stand alone.
+    for _, f in ipairs(self.factions) do
+        if f.liege == faction.id then self:pledge(f, nil) end
+    end
     return event
+end
+
+-- Allegiance ----------------------------------------------------------------------------------------
+
+---Makes `liege` the faction's liege, `loyalty` loyal (0..1), or (no liege) frees it. Governing and
+---being a sub-faction are relations a faction holds now, not kinds of faction; any faction can be either.
+---@param faction CivFaction
+---@param liege CivFaction|nil
+---@param loyalty number|nil
+function CivModel:pledge(faction, liege, loyalty)
+    faction.liege = liege and liege.id or nil
+    faction.loyalty = liege and math.max(0, math.min(1, loyalty or 0.5)) or nil
+    self:changed()
+end
+
+---The faction's liege, while it has one that stands.
+---@param faction CivFaction
+---@return CivFaction|nil
+function CivModel:liegeOf(faction)
+    local liege = faction.liege and self.factions[faction.liege]
+    return liege and liege.alive and liege or nil
+end
+
+---The living factions sworn to the faction (not theirs in turn).
+---@param faction CivFaction
+---@return CivFaction[]
+function CivModel:subjectsOf(faction)
+    local subjects = {}
+    for _, f in ipairs(self.factions) do
+        if f.alive and f.liege == faction.id then subjects[#subjects + 1] = f end
+    end
+    return subjects
+end
+
+---Whether one of the two factions is the other's liege.
+---@param a integer
+---@param b integer
+---@return boolean
+function CivModel:sworn(a, b)
+    local fa, fb = self.factions[a], self.factions[b]
+    return (fa and fa.liege == b) or (fb and fb.liege == a) or false
+end
+
+---Whether two factions share an origin (`Origin`): a trait in common, or none either. A faction founded
+---in a governor's space that shares its origin starts as its sub-faction.
+---@param a CivFaction
+---@param b CivFaction
+---@return boolean
+function CivModel:sameOrigin(a, b)
+    local oa, ob = a.origin or {}, b.origin or {}
+    if #oa == 0 and #ob == 0 then return true end
+    for _, t in ipairs(oa) do
+        if self:fromOrigin(b, t) then return true end
+    end
+    return false
+end
+
+---The faction's realm: the systems it governs (owns) and those its sub-factions govern, theirs in turn
+---too. A system's governor is its owner (`ControlProcess`); the space round a planet is the live game's
+---(the history has no planets).
+---@param faction CivFaction
+---@return CivSystem[]
+function CivModel:realm(faction)
+    local _, owned = self:territory()
+    local systems, seen, queue = {}, { [faction.id] = true }, { faction }
+    local head = 1
+    while head <= #queue do
+        local f = queue[head]
+        head = head + 1
+        for _, s in ipairs(owned[f.id] or {}) do systems[#systems + 1] = s end
+        for _, sub in ipairs(self:subjectsOf(f)) do
+            if not seen[sub.id] then
+                seen[sub.id] = true
+                queue[#queue + 1] = sub
+            end
+        end
+    end
+    return systems
 end
 
 -- Origins and remnants ------------------------------------------------------------------------------

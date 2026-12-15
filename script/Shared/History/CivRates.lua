@@ -67,6 +67,9 @@ local CivRates = {
     -- Events, a year: a large faction's far system secedes; a broke faction collapses; plague; a faction
     -- with means settles an unowned neighbouring system.
     secessionChance = 0.001,
+    -- A large faction charters a sub-faction in one of its systems (`EventsProcess:charter`): each system's
+    -- chance, a year.
+    charterChance = 0.0003,
     collapseYears = 8,
     plagueChance = 0.002, -- each system's, a year
     plagueToll = 0.25,
