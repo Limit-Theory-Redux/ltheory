@@ -666,6 +666,11 @@ function MapView:historyFactionColors()
             local r, g, b = MapData.factionColor(id)
             colors[f.name] = { r, g, b }
             ids[f.name] = id
+            -- The live faction's name is the short one (`NameCulture.shortName`); a living faction's first.
+            local short = f.name:gsub("^the ", "")
+            if short ~= f.name and (ids[short] == nil or f.alive) then
+                colors[short], ids[short] = colors[f.name], id
+            end
         end
     end
     return colors, ids

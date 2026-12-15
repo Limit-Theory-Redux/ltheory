@@ -158,6 +158,7 @@ The modes:
 | History | ruins, battlefields and fallen capitals the history left (`model.remnants`) | old war fronts | dim |
 | Exploration | by the atlas's state: unexplored dim, exploring brightening with progress, charted amber, surveyed gold | dim | the bodies still to survey stand out |
 | Stars | its first star's colour and class, sized by type; protostars, Wolf-Rayet stars, pulsars, magnetars and black holes ringed, pulsars and magnetars pulsing | dim | its stars in their colours, the rest dim; the legend its stars by type |
+| Realms | each realm (a liege with the factions sworn to it, theirs in turn) a territory in its head's colour; a sub-faction's systems dimmer, ringed in its own colour by its loyalty, pulsing when it wavers; the legend the realms, with how many sub-factions | inside a realm in its colour, between realms faint | stations and ships in their faction's colour |
 
 ### In the player's system
 
@@ -179,6 +180,7 @@ afar, or a radius in pixels (`px`) where it only marks a thing. The marks are ma
 | Resources | each ore field ringed in its ore's colour, a ring inside it as large as the share of its ore left | the ores, with what is left of each | the ore left in its rocks |
 | History | the sites the history left that the player knows (lasting discovery signals), wrecks of ships lost lately fading as they cool | sites by kind | |
 | Exploration | a dashed ring on what is located but not surveyed, the circle where a detected signal may be, what is being surveyed now | things by what is known, the survey under way | what is known of it and what to do next |
+| Realms | a ring round each planet governed apart from the system, in its governor's colour (`TerritoryManager`) | who governs the system and its planets | a planet's or station's governor, its levy and its liege |
 
 ## What the player knows
 
@@ -342,3 +344,7 @@ and 1 for a system with stations and ships), the years of history to run first
 `Testbeds/PlayerAssets` buys the player a hauler, a miner and a fighter, gives them orders and checks
 the assets HUD, the Assets panel, the own ships and ore fields on the map, the orders menu and the
 layers, saving a screenshot of each view (`LTHEORY_ASSETS_SHOTS`).
+
+`Map/RealmsMapTest` opens the map in the Realms mode in a Galaxy game with its history, in a system
+with planets governed apart, and checks the realms' legend, filters, rings and panels, and the
+governors of the player's system (`LTHEORY_MAP_SHOTS` saves the galaxy and the system).
