@@ -12,6 +12,7 @@ local StarTypes = require("Config.UI.StarTypes")
 local Market = require("Shared.History.Civ.MarketProcess")
 local Chronicle = require("Shared.History.Chronicle")
 local Narrator = require("Shared.History.Narrator")
+local MapScroll = require("Modules.Map.MapScroll")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 
 -- The map's overview of the system it shows (doc/script/map.md), in the selection panel's place
@@ -378,17 +379,26 @@ end
 ---@param w number
 ---@param measure boolean|nil
 ---@return number
-function MapSystemInfo.draw(overlay, x, y, w, measure)
+function MapSystemInfo.draw(overlay, x, y, w, measure, room)
     local view, k = overlay.view, MapStyle.scale
     if not view.entries or #view.entries == 0 then return 0 end
     local info = infoOf(overlay)
     local sections, civ = sectionsOf(view, info)
     local rowH, sectionH = math.floor(20 * k), 24 * k
-    local hgt = 40 * k + 10 * k
+    -- Its items in order, each a section's head or a row, with their heights: no taller than its room,
+    -- they scroll (`MapScroll`) under the title.
+    local items, heights = {}, {}
     for _, s in ipairs(sections) do
-        hgt = hgt + sectionH
-        for _, r in ipairs(s[2]) do hgt = hgt + (r[1] == "traffic" and 14 * k or rowH) end
+        items[#items + 1] = { head = s[1] }
+        heights[#heights + 1] = sectionH - 2 * k
+        for i, r in ipairs(s[2]) do
+            items[#items + 1] = r
+            heights[#heights + 1] = (r[1] == "traffic" and 14 * k or rowH) + (i == #s[2] and 2 * k or 0)
+        end
     end
+    local chrome = 40 * k + 10 * k
+    local first, count, itemsH = MapScroll.window("overview", heights, (room or math.huge) - chrome)
+    local hgt = chrome + itemsH
     if measure then return hgt end
 
     local d = view.data
@@ -397,9 +407,13 @@ function MapSystemInfo.draw(overlay, x, y, w, measure)
     MapStyle.panel(x, y, w, hgt, 0.92)
     local ly = MapStyle.head(x, y, w - 14 * k, title, note, C.Cyan)
     local ix, iw = x + 14 * k, w - 28 * k
-    for _, s in ipairs(sections) do
-        ly = section(ix, ly - 2 * k, iw, s[1])
-        for _, r in ipairs(s[2]) do
+    MapScroll.bar("overview", x, ly, w, itemsH, first, count, #items)
+    for n = first, first + count - 1 do
+        local r = items[n]
+        local top = ly
+        if r.head then
+            section(ix, ly - 2 * k, iw, r.head)
+        else
             local kind = r[1]
             if kind == "row" then
                 MapStyle.row(ix, ly, iw, rowH, r[2], r[3], r[4])
@@ -411,11 +425,9 @@ function MapSystemInfo.draw(overlay, x, y, w, measure)
                 MapStyle.text(fit(r[2], iw, 12), 12, ix, ly, iw, rowH, C.Ink3, 1, F.Italic)
             elseif kind == "traffic" then
                 trafficBar(ix, ly + 4 * k, iw, info)
-                ly = ly + 14 * k - rowH
             end
-            ly = ly + rowH
         end
-        ly = ly + 2 * k
+        ly = top + heights[n]
     end
     return hgt
 end
