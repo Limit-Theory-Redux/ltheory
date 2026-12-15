@@ -150,8 +150,8 @@ return {
         look = {
             style = fixed(0),
             palette = palettes {
-                -- fresh basalt crust, dark and grey
-                { low = { 0.016, 0.02, 0.021 }, high = { 0.037, 0.043, 0.044 }, peak = { 0.07, 0.077, 0.078 } },
+                -- fresh basalt crust, dark grey-brown
+                { low = { 0.02, 0.019, 0.016 }, high = { 0.043, 0.041, 0.035 }, peak = { 0.08, 0.076, 0.066 } },
                 -- older crust stained by sulphur
                 { low = { 0.03, 0.028, 0.024 }, high = { 0.06, 0.055, 0.045 }, peak = { 0.11, 0.1, 0.075 } },
             },

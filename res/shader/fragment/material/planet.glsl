@@ -5,7 +5,8 @@
 #include gamma
 #include noise
 #include blackbody
-#include volcano
+#include lava_field
+#include planet_detail
 #include scattering2
 #include draw_block
 #include planet_ring
@@ -90,26 +91,16 @@ const float kLavaGlow = 7.0;
 const float kLavaEdge = 950.0;   // the lava's temperature at its edge (K)
 const float kCrustSkin = 45.0;   // slabs of crust across a radian of a lava lake
 
-// The seams between slabs of crust floating on a lava lake: the distance (in slabs) from `p` to the
-// nearest seam, half the gap between its nearest and next nearest slab centres.
-float slabSeam(vec3 p) {
-  vec3 f = floor(p);
-  float d1 = 1e30, d2 = 1e30;
-  for (int x = -1; x <= 1; ++x)
-  for (int y = -1; y <= 1; ++y)
-  for (int z = -1; z <= 1; ++z) {
-    vec3 c = f + vec3(float(x), float(y), float(z));
-    vec3 r = c + 0.15 + 0.7 * noise3(noise(vec4(c, 5.3)) * 113.1);
-    float d = length(p - r);
-    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
-  }
-  return 0.5 * (d2 - d1);
+// A step from 0 to 1 across `edge`, linear over `aa` either side (any width, even wider than the step).
+float aaStep(float edge, float aa, float x) {
+  return saturate((x - edge) / max(2.0 * aa, 1e-6) + 0.5);
 }
 
 // The ash over `p` from the active volcanoes at time `t`: x its density, y how much of it its vent lights
-// from below. Under air, a column over each vent blown downwind into a plume that widens and billows;
-// under none, an umbrella that falls back round the vent. Each eruption waxes and wanes on its own.
-vec2 ashAt(vec3 p, float t) {
+// from below; `fine` (0..1) adds its finer billows. Under air, a column over each vent blown downwind into
+// a plume that widens and billows; under none, an umbrella that falls back round the vent. Each eruption
+// waxes and wanes on its own.
+vec2 ashAt(vec3 p, float t, float fine) {
   vec2 ash = vec2(0.0);
   int n = volcanoCount(volcanoes);
   for (int i = 0; i < kVolcanoes; ++i) {
@@ -123,7 +114,8 @@ vec2 ashAt(vec3 p, float t) {
     float plume;
     if (air > 0.02) {
       // The prevailing wind, east or west, turned a little at each vent.
-      float wind = (noise(vec4(v.xyz, seed + 5.0)) > 0.5 ? 0.0 : PI) + 0.6 * (noise(vec4(v.xyz, seed + 6.0)) - 0.5);
+      float wind = (noise(vec4(v.xyz, seed + 5.0)) > 0.5 ? 0.0 : PI)
+                 + 0.6 * (noise(vec4(v.xyz, seed + 6.0)) - 0.5);
       vec2 dir = vec2(cos(wind), sin(wind));
       float x = dot(l, dir), y = dot(l, vec2(-dir.y, dir.x));
       float reach = 0.15 + 0.3 * pulse;
@@ -131,6 +123,8 @@ vec2 ashAt(vec3 p, float t) {
       float along = smoothstep(-0.2 * v.w, 0.2 * v.w, x) * pow(saturate(1.0 - x / reach), 1.5);
       vec3 q = vec3((x - t * 0.0004) / max(width, 1e-3) * 1.5, y / max(width, 1e-3) * 1.5, salt);
       float billow = 0.6 * smoothNoise(q * 2.0) + 0.4 * smoothNoise(q * 5.0 + 7.0);
+      // Its finer billows, where the pixel is small enough to hold them.
+      if (fine > 0.0) billow += fine * 0.25 * gradNoise(q * 14.0, uint(i) + 100u);
       plume = along * exp(-pow2(y / width)) * (0.8 + 1.4 * billow);
     } else {
       float r = length(l) / (v.w * (0.9 + 0.5 * pulse));
@@ -208,12 +202,23 @@ void main() {
         Nb = normalize(mat3(mWorldIT) * nb);
         float slope = length(grad) * 0.004;
 
+        // Detail finer than the map on a lava world's young crust: rough ground whose bumps turn the light,
+        // and its shade.
+        float foot = length(fwidth(n0));
+        vec2 rock = lava > 0.0 ? rockDetail(n0, 160.0, foot, 11u) : vec2(0.0);
+        float bumpH = rock.x * relief;
+
         // The ground: lowlands to highlands to peaks, bare rock on steep slopes, its variation.
         float v = map.y;
         vec3 ground = mix(colorLow, colorHigh, smoothstep(0.0, 0.45, land + 0.35 * (v - 0.5)));
         ground = mix(ground, colorPeak, smoothstep(0.45, 0.85, land + 0.2 * (v - 0.5)));
         ground = mix(ground, colorPeak * 0.85, smoothstep(0.25, 0.6, slope));
-        ground *= 0.82 + 0.36 * v;
+        ground *= (0.82 + 0.36 * v) * (1.0 + 0.22 * rock.y);
+        // Flows of their own ages across a lava world's crust: lobes darker or paler than those round them.
+        if (lava > 0.0) {
+            float flows = gradNoise(n0 * 18.0 + 0.4 * vec3(gradNoise(n0 * 6.0, 21u)), 22u);
+            ground *= 1.0 + 0.15 * flows * detailFade(foot, 18.0);
+        }
         // Cracks across an icy crust: darker, reddish lines.
         ground = mix(ground, colorLow * vec3(0.55, 0.42, 0.32), cracks * map.w);
         // Ray streaks: fresh, bright ejecta over everything round young craters.
@@ -231,43 +236,94 @@ void main() {
             float iceMask = smoothstep(edge - 0.03, edge + 0.05, polar);
             albedo = mix(albedo, kIce, iceMask);
             sea *= 1.0 - iceMask;
+            bumpH *= 1.0 - 0.6 * iceMask;
         }
 
         // Lava: molten in the crust's cracks, lakes and seas (the map's distance to it, radians), a black
-        // body's glow across each: hottest at its middle, deep red at its edges, the crust next to it
-        // glowing dull red as it cools; slabs of crust float on the lakes.
+        // body's glow across each: hottest at its middle, deep red at its edges. Crust spans the narrower
+        // cracks here and there, slabs of it float on the lakes; the young crust beside the lava is dark,
+        // broken by cooling joints that glow where it is still hot, and lit dull red from beneath.
         if (lava > 0.0) {
-            // The pixel's footprint over the surface (radians): the edges are smoothed over it, and detail
-            // finer than it fades out (none of it aliases).
-            float foot = length(fwidth(n0));
             float sd = map.w * 0.01;
-            // Close up, the edges fray finer than the map's texels.
-            float fray = (smoothNoise(n0 * 900.0) - 0.5) * (1.0 - smoothstep(4e-4, 1.1e-3, foot))
-                       + 0.5 * (smoothNoise(n0 * 2300.0 + 17.0) - 0.5) * (1.0 - smoothstep(1.5e-4, 4.5e-4, foot));
-            sd += 0.0009 * fray;
+            // Close up, where a texel of the map spans several pixels, the field itself at the pixel near the
+            // lava: cracks narrower than a texel stay sharp. Its edge follows the rock's detail.
+            float texel = 1.6 / float(textureSize(surface, 0).x);
+            float exact = 1.0 - smoothstep(0.25 * texel, 0.6 * texel, foot);
+            if (exact > 0.0 && sd < 2.0 * texel) {
+                float f = lavaField(n0, lavaSeedOffset(seed), map.x, lava);
+                if (volcanoes > 0.0) f = min(f, volcanoField(n0, seed, volcanoes).y);
+                sd = mix(sd, f, exact);
+            }
+            sd += 0.25 * rock.x;
             float aa = max(fwidth(sd), 1e-6);
             float molten = smoothstep(aa, -aa, sd);
             float depth = max(0.0, -sd);
-            // Crust over the lakes: slabs with molten seams between them, a pixel's average from afar.
-            float skin = smoothstep(0.006, 0.012, depth);
-            float slabs = 1.0 - smoothstep(0.06 / kCrustSkin, 0.18 / kCrustSkin, foot);
-            float crust = 0.85 * skin;
-            if (skin * slabs > 0.0) {
-                float seam = slabSeam(n0 * kCrustSkin);
+            float fresh = exp(-max(sd, 0.0) / 0.02);
+            float bridge = smoothstep(0.35, 0.7, gradNoise(n0 * 60.0, 41u))
+                * (1.0 - smoothstep(0.002, 0.005, depth)) * detailFade(foot, 60.0);
+
+            // The lakes' crust: slabs of their own sizes and shapes, seams of their own widths, finer cracks
+            // across each, its edges thin and hot; a pixel's average where the slabs are too small to show.
+            float skin = smoothstep(0.004, 0.009, depth);
+            float slabFade = detailFade(foot, kCrustSkin * 2.0);
+            // From afar, the slabs' average: denser crust here, more seams there, across the lake.
+            float crust = skin * (0.78 + 0.2 * smoothstep(-0.5, 0.5, gradNoise(n0 * 14.0, 68u)));
+            float slabGlow = 0.0;
+            if (skin * slabFade > 0.0) {
+                vec3 q = n0 * kCrustSkin + 0.7 * vec3(gradNoise(n0 * 9.0, 61u), gradNoise(n0 * 9.0, 62u),
+                                                      gradNoise(n0 * 9.0, 63u));
+                vec2 b = cellBorder(q, 64u);
+                float width = 0.006 + 0.016 * saturate(0.5 + 0.7 * gradNoise(n0 * 25.0, 65u));
                 float seamAa = foot * kCrustSkin;
-                crust = skin * mix(0.85, smoothstep(0.06 - seamAa, 0.06 + seamAa, seam), slabs);
+                float slab = aaStep(width, seamAa, b.x);
+                float fineFade = detailFade(foot, kCrustSkin * 6.0);
+                if (fineFade > 0.0) {
+                    vec2 c = cellBorder(q * 3.1 + 7.0, 66u);
+                    slab *= 1.0 - 0.4 * fineFade * (1.0 - aaStep(0.015, 3.1 * seamAa, c.x));
+                }
+                // Some seams have crusted over again: dark lines where the slabs met.
+                float healed = smoothstep(-0.1, 0.35, gradNoise(q * 0.6, 67u));
+                slab = mix(slab, 1.0, healed);
+                crust = mix(crust, skin * slab, slabFade);
+                slabGlow = skin * slabFade * slab * exp(-b.x / 0.04);
             }
-            float open = molten * (1.0 - crust);
-            // Its temperature across a crack (deeper: hotter), and the crust's dull glow beside it.
-            float heat = pow(saturate(depth / 0.006), 0.7);
+
+            // Cooling joints across the crust at two scales: dark seams, glowing where the crust is young.
+            float joints = 0.0;
+            float jointFade = detailFade(foot, 260.0);
+            if (jointFade > 0.0) {
+                float line = 1.0 - aaStep(0.04, foot * 260.0, cellBorder(n0 * 260.0, 71u).x);
+                float fineFade = detailFade(foot, 700.0);
+                if (fineFade > 0.0) {
+                    float fine = cellBorder(n0 * 700.0, 72u).x;
+                    line = max(line, 0.8 * fineFade * (1.0 - aaStep(0.035, foot * 700.0, fine)));
+                }
+                joints = jointFade * line * (1.0 - molten);
+            }
+            float jointGlow = joints * fresh * smoothstep(-0.3, 0.6, gradNoise(n0 * 90.0, 73u));
+            // Heat through thin crust near the lava, mottled; even from afar.
+            float mottle = mix(0.45, 0.5 + 0.5 * gradNoise(n0 * 110.0, 81u), detailFade(foot, 110.0));
+            float under = fresh * fresh * smoothstep(0.3, 0.8, mottle) * (1.0 - molten);
+            // The molten lava churns.
+            float churn = 1.0 + 0.12 * detailFade(foot, 400.0) * gradNoise(n0 * 400.0 + vec3(time * 0.004), 91u);
+
+            float covered = max(crust, 0.8 * bridge);
+            float open = molten * (1.0 - covered);
+            float heat = saturate(pow(saturate(depth / 0.006), 0.7) * churn);
             float hottest = max(lavaHeat, kLavaEdge);
             float kelvin = mix(kLavaEdge, hottest, heat * (1.0 - 0.3 * skin));
-            float cooling = exp(-max(sd, 0.0) / 0.0025) * (1.0 - molten) + 0.3 * molten * crust;
-            float coolKelvin = 0.75 * kLavaEdge;
+            float cooling = exp(-max(sd, 0.0) / 0.003) * (1.0 - molten) + 0.05 * molten * covered + 0.3 * slabGlow;
+            float dull = 0.75 * kLavaEdge, warm = 0.85 * kLavaEdge;
             emission = kLavaGlow * (blackbody(kelvin) * pow(kelvin / hottest, 4.0) * open
-                                    + blackbody(coolKelvin) * pow(coolKelvin / hottest, 4.0) * cooling);
-            albedo = mix(albedo, colorLow * 0.6, molten * crust) * (1.0 - open);
+                                    + blackbody(dull) * pow(dull / hottest, 4.0) * cooling
+                                    + blackbody(warm) * pow(warm / hottest, 4.0) * (0.6 * jointGlow + 0.25 * under));
+            albedo *= mix(1.0, 0.55, fresh) * (1.0 - 0.6 * joints);
+            albedo = mix(albedo, colorLow * 0.6, molten * covered) * (1.0 - open);
+            // Its relief: the cracks sunk, levees along them, slabs riding high, joints as grooves.
+            bumpH += -0.0008 * open + 0.0005 * exp(-max(sd, 0.0) / 0.002) * (1.0 - molten)
+                   + 0.0004 * molten * covered - 0.0002 * joints;
         }
+        if (lava > 0.0) Nb = bumped(Nb, pos, bumpH * rPlanet * (1.0 - sea));
 
         // Mountains' shadows toward the star: a few steps along its direction over the map.
         float NLp = dot(n0, Lp);
@@ -292,9 +348,11 @@ void main() {
 
     // Ash from its volcanoes, and the ash's shadow toward the star.
     vec2 ash = vec2(0.0);
+    float ashToward = 0.0;
     if (volcanoes > 0.0 && style < 0.5) {
-        ash = ashAt(n0, time);
-        shadow *= 1.0 - 0.6 * ashAt(normalize(n0 + Lp * 0.01), time).x * (1.0 - ash.x);
+        ash = ashAt(n0, time, detailFade(length(fwidth(n0)), 300.0));
+        ashToward = ashAt(normalize(n0 + Lp * 0.01), time, 0.0).x;
+        shadow *= 1.0 - 0.6 * ashToward * (1.0 - ash.x);
     }
 
     // Lit: the terrain's slope against the star, softened at the terminator by the air.
@@ -333,7 +391,9 @@ void main() {
     // The ash over it, grey under air, pale frost falling back on an airless world; the vent's
     // glow lights the column from below.
     vec3 ashColor = air > 0.02 ? vec3(0.3, 0.29, 0.25) : vec3(0.55, 0.55, 0.56);
-    color = mix(color, ashColor * cloudLight * sun, 0.9 * ash.x);
+    // Ash in the shadow of denser ash toward the star is darker: its billows stand out.
+    float ashLit = 1.0 - 0.5 * saturate((ashToward - ash.x) * 2.0);
+    color = mix(color, ashColor * cloudLight * sun * ashLit, 0.9 * ash.x);
 
     // The nebula's light from the sky round this point: what lights the night side, faintly, in
     // the nebula's colour (broad: a blurred mip, so none of the nebula's structure maps onto it).

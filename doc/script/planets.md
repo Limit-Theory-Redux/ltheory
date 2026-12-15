@@ -132,40 +132,48 @@ texel holds:
   sixtieth parallels, less at the thirtieth. For giants, the streaks along the flow. For a body
   with ray craters (and so no clouds), the rays.
 - **w**: crack lines across an icy crust. On a world with lava, the signed distance (hundredths of
-  a radian) to its molten lava, below 0 within it (`lavaField`, `volcanoField`):
+  a radian) to its molten lava, below 0 within it (`lavaField`, `volcanoField`, in
+  `include/lava_field`):
   - the crust's plates are the cells of a warped cellular field; each border between two plates
-    opens to its own width and pinches shut along its length, and the more lava shows, the more
+    opens to its own width and narrows along its length, and the more lava shows, the more
     borders open;
   - thinner cracks, the borders of smaller cells, branch off the open ones and taper out within
     the plates;
-  - lakes pool where open borders meet, and seas fill the lowest ground on the most molten worlds;
+  - lakes pool along the open borders, and seas fill the lowest ground on the most molten worlds;
   - each active volcano (`include/volcano`) raises a shield in the height, with a lava lake in its
     caldera and flows winding down its flanks.
-  A distance, not a mask: the material finds the lava's edge between texels, so it stays sharp at
-  any distance.
+  A distance, not a mask: the material finds the lava's edge between texels. Close up, where a
+  texel spans several pixels, it evaluates the same field again at each pixel near the lava, so
+  cracks narrower than a texel stay sharp as well.
 
 `material/planet` shades it each frame:
 - The slope from the map round the point turns the light, and a few steps toward the star give
   the mountains their shadows.
 - Lowlands, highlands and peaks follow the height and its variation, with bare rock on steep
   slopes.
+- On a lava world, detail finer than the map (`include/planet_detail`): rough ground whose bumps
+  turn the light, and flows of their own ages as darker and paler lobes. Each octave fades out where a pixel
+  would cover it, so a body seen from afar pays for none of it and nothing shimmers.
 - The sea darkens with depth (light absorbed on its way down and up) and shows the sun's glint.
 - Polar caps reach further over high ground, and over the sea as well.
 - Lava is a black body (`include/blackbody`), its emission in HDR:
   - across a crack its temperature climbs from about 950 K at the edge to the look's `lavaHeat`
     at the middle of its widest openings, and its brightness with it (T^4): deep red edges,
     white-yellow middles that bloom;
-  - the crust beside it glows dull red as it cools;
-  - slabs of crust float on the lakes, molten seams between them;
+  - the crust beside it is darker, glows dull red as it cools, and is broken by cooling joints
+    that glow where it is still hot; levees line the cracks and the cracks sink into the ground;
+  - narrow cracks crust over in places; slabs of their own sizes float on the lakes, the seams
+    between them molten or crusted over again, finer cracks across each slab;
+  - the molten lava churns slowly;
   - it glows the same by day and by night, so on the night side the plates' network shows.
-  The edges are smoothed over the pixel's footprint. Close up they fray finer than the map's
-  texels, and the slabs and the fraying fade out where a pixel would cover them, so none of it
-  aliases.
+  The edges are smoothed over the pixel's footprint and follow the rock's detail close up; the
+  slabs, joints and churn fade out where a pixel would cover them, so none of it aliases.
 - Active volcanoes (`ashAt`) pour out ash:
   - under air, a column over the vent that the wind blows into a plume, which widens and billows
     as it drifts and shades the ground beneath;
   - under none, an umbrella of frost that falls back round the vent;
-  - each eruption waxes and wanes on its own, and its vent lights the ash from below.
+  - each eruption waxes and wanes on its own, and its vent lights the ash from below;
+  - close up, finer billows show, darker where denser ash shades them from the star.
 - An airless body's regolith scatters the light back toward the star (Lommel-Seeliger): its disk
   is lit evenly to the limb, and brighter still opposite the star (the opposition surge).
 - The clouds drift along the latitudes, in two layers at their own speeds, and shade the ground
