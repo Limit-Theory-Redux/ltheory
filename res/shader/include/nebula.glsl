@@ -27,6 +27,8 @@
      nebulaBlobs, nebulaGas, nebulaShade
                                 its steps, for a caller that shades one point
                                 twice (light/fog_detail)
+     nebulaEnvelope(p)          how much cloud the blobs hold at p, without the
+                                noise (where a march's steps go)
 ----------------------------------------------------------------------------- */
 
 // The noise volume at x (in its cells: it repeats every 8), for a froxel
@@ -81,6 +83,21 @@ float blobExit(int i, vec3 o, vec3 d) {
   return max((-b + sqrt(disc)) / a, 0.0);
 }
 
+// Ridges at x, sharp at any scale: a sum of sines along rotated axes (no texture, no hash),
+// folded so its zero crossings become creases, 1 on a crease, about 0.3 on average.
+float ridgedSines(vec3 x) {
+  // Twisted before it is folded, so the ridges curl rather than run straight
+  x += 0.55 * sin(x.yzx * 0.73 + 1.7);
+  float n = dot(sin(x), cos(x.zxy * 1.13)) * 0.3333;
+  float r = 1.0 - abs(n);
+  return r * r * r;
+}
+
+// The finest filaments' cell, in fine cells: the first analytic octave's (the second is
+// RIDGE_STEP times finer)
+const float RIDGE_CELL = 0.25;
+const float RIDGE_STEP = 0.43;
+
 // The nebulae's gas at p, for `env` of cloud there (the blobs' profiles): its
 // large forms and the filaments warped by them. Returns x the gas (thickest
 // along the ridged noise's creases, eroded at the cloud's ragged edge), y the
@@ -91,15 +108,24 @@ vec3 nebulaGas(vec3 p, float env, float footprint) {
   vec3 warp = vec3(big.a - 0.5, big.r - 0.5, big.a - big.r) * 1.5;
   vec4 fine = noiseAt(nebulaDetail.xyz + p / nebulaDetail.w + warp, footprint / nebulaDetail.w);
   float creases = mix(big.g, fine.g, 0.65);
-  // The finest filaments, a quarter of the fine ones' cells, fray the creases: only where a
-  // pixel is smaller than those cells (the froxels and the probes are not; further off the
-  // noise's mips would give their mean anyway). The eye in them is the eye in the fine
-  // cells, four times over (the volume repeats every 8 cells of both).
-  float microCell = nebulaDetail.w * 0.25;
-  float m = footprint / microCell;
+  // The finest filaments fray the creases, from analytic ridges in two octaves below the
+  // texture's (a texel there would come out blobby): only where a pixel is smaller than
+  // their cells, each fading out as its cell nears the pixel's size, so nothing aliases
+  // (the froxels and the probes see none of them). Their space is the fine cells', warped
+  // as the fine noise is and further by the fine noise itself.
+  float cell = nebulaDetail.w * RIDGE_CELL;
+  float m = footprint / cell;
   if (m < 1.0) {
-    vec4 micro = noiseAt(nebulaDetail.xyz * 4.0 + p / microCell + warp * 2.0 + 3.3, m);
-    creases += (1.0 - smoothstep(0.3, 1.0, m)) * 0.3 * (micro.g - 0.45);
+    vec3 x = (nebulaDetail.xyz + p / nebulaDetail.w) / RIDGE_CELL + warp * 2.0
+        + (fine.rga - 0.5) * 1.6;
+    float r1 = ridgedSines(x);
+    creases += (1.0 - smoothstep(0.3, 1.0, m)) * 0.34 * (r1 - 0.3);
+    float m2 = m / RIDGE_STEP;
+    if (m2 < 1.0) {
+      // The next octave, turned against the first so their ridges cross
+      vec3 y = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64) * x / RIDGE_STEP;
+      creases += (1.0 - smoothstep(0.3, 1.0, m2)) * 0.2 * (ridgedSines(y) - 0.3) * r1 * 2.0;
+    }
   }
   float ridge = smoothstep(0.35, 0.85, creases);
   // Ragged where the cloud thins out: the large forms eat into its edge
@@ -107,6 +133,18 @@ vec3 nebulaGas(vec3 p, float env, float footprint) {
   float gas = env * body * mix(1.0, 3.2 * ridge * ridge * ridge, blobWisp);
   float dust = env * nebulaLook.w * smoothstep(0.53, 0.73, big.a + 0.35 * (fine.r - 0.5));
   return vec3(gas, dust, clamp(0.5 + 0.9 * (fine.a - 0.5) + 0.6 * (big.r - 0.5), 0.0, 1.0));
+}
+
+// How much cloud the blobs hold at camera-relative p (their profiles, cut by the carving
+// blobs), without the noise: cheap, for placing a march's steps where the gas can be.
+float nebulaEnvelope(vec3 p) {
+  float env = 0.0;
+  for (int i = 0; i < 16; i++) {
+    if (i >= blobCount) break;
+    float w = blobPos[i].w;
+    if (w > 0.0) env += w * blobProfile(i, p);
+  }
+  return env > 0.0 ? env * blobCarve(p) : 0.0;
 }
 
 // The blobs at camera-relative p: `env` how much cloud (their profiles, cut by the

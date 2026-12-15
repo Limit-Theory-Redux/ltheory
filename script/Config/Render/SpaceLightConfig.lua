@@ -22,12 +22,13 @@ Config.render.spaceLight = {
         -- picks one, LTHEORY_FOG_QUALITY for a run; `quality` without either): `grid` froxels
         -- across the screen (down: as the screen's aspect); with `halfRate` each frame fills every
         -- other slice, the others keep the frame before's;
-        -- `detail` samples per pixel through the nebulae and storms for the detail the grid can't
-        -- hold (0: none), at one pixel per `detailScale` of the screen's across; `detailSparse`
+        -- `detail` samples per pixel through the nebulae for the detail the grid can't hold (0:
+        -- none; up to 32, placed where the clouds hold gas; a storm's up to 8), at one pixel per
+        -- `detailScale` of the screen's across; `detailSparse`
         -- marches one of each 2x2 of them a frame, in turn (the rest from the frames before)
         quality      = "high",
         qualities    = {
-            ultra  = { grid = 160, halfRate = false, detail = 8, detailScale = 2 },
+            ultra  = { grid = 160, halfRate = false, detail = 12, detailScale = 2, detailSparse = true },
             high   = { grid = 160, halfRate = false, detail = 8, detailScale = 2, detailSparse = true },
             medium = { grid = 128, halfRate = true, detail = 4, detailScale = 2, detailSparse = true },
             low    = { grid = 96, halfRate = true, detail = 0, detailScale = 4 },
