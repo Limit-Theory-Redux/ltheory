@@ -242,6 +242,9 @@ void main() {
         skyView = 0.6 + 0.4 * dot(nb, n0);
         // The ground's steepness (rise over run / 3, as the far body's exaggerated relief gives it).
         float slope = length(grad) * 0.004;
+        // The slope snow lies by: the ground's large forms (on the terrain's mesh, its own normal), not the
+        // bumps finer than them, so it fills bowls and shoulders whole and leaves walls bare whole.
+        float snowSlope = slope;
         // Close up on the terrain's mesh, what its ground is made of (include/planet_ground), in place of the
         // far body's palette from tens of metres a pixel down: its colour, and its detail turning the light.
         float groundNear = 0.0;
@@ -250,6 +253,8 @@ void main() {
             float c = max(dot(nb, n0), 0.05);
             float steep = sqrt(max(1.0 - c * c, 0.0)) / c;
             slope = steep / 3.0;
+            float cm = max(dot(nLocal, n0), 0.05);
+            snowSlope = sqrt(max(1.0 - cm * cm, 0.0)) / cm / 3.0;
             float footM = foot * terrainRadiusM;
             groundNear = (1.0 - smoothstep(20.0, 300.0, footM)) * smoothstep(0.495, 0.5, h);
             if (groundNear > 0.0) {
@@ -320,7 +325,7 @@ void main() {
                                      + 0.025 * groundNoiseValue(pp, 7.0, terrainRadiusM, foot, snowSalt + 1u));
             }
             float snow = smoothstep(snowLine - 0.02, snowLine + 0.03, land + drift)
-                       * (1.0 - smoothstep(0.22, 0.32, slope + 0.5 * drift)) * (1.0 - sea);
+                       * (1.0 - smoothstep(0.22, 0.32, snowSlope + 0.5 * drift)) * (1.0 - sea);
             albedo = mix(albedo, kIce * 1.05, snow);
         }
 
