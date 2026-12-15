@@ -33,6 +33,7 @@ local Salvage             = require("Modules.Salvage.Components")
 local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
+local ColonyPorts         = require("Modules.Colonies.Systems.ColonyPortSystem")
 local WorldEvents         = require("Shared.Helpers.WorldEvents")
 local _                   = require("Modules.People.Systems")
 
@@ -337,6 +338,7 @@ function SpawnerSystem:clear()
     require("Modules.Presence").DormantShips:clear()
     WreckSystem:clear()
     require("Modules.Salvage.Systems.CanisterSystem"):clear()
+    require("Modules.Colonies.Systems.ColonyPortSystem"):clear()
     for _, ship in ipairs(self.agents) do
         if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
         self.constructs:destroy(ship.handle)
@@ -983,9 +985,15 @@ function SpawnerSystem:populate(planets, density)
         planned[i] = faction
         local stations = {}
         for _, place in ipairs(plan.stations) do
-            local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place), owner = leader, seed = rng:get31() })
-            stations[#stations + 1] = station
             local planet = planets[math.min(place.planet, #planets)]
+            -- A colony's station is its planet's port (`ColonyPortSystem`), named after it.
+            local port = place.kind == ColonyPorts.PORT_KIND
+            if port then place = ColonyPorts.portPlace(place, planet) end
+            local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
+                owner = leader, seed = rng:get31(),
+                name = port and ColonyPorts:portName(planet, math.min(place.planet, #planets)) or nil })
+            stations[#stations + 1] = station
+            if station and port and planet then ColonyPorts:link(station, planet) end
             if station and planet then
                 TerritoryManager:place(station, planet)
                 local counts = atPlanet[planet] or {}

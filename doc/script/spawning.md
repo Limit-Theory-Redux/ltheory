@@ -16,7 +16,9 @@ a colony before any more. Each further station makes what the stations so far ru
 their recipes' rates (ore aside: the miners bring it), or, when nothing runs short, is another
 consumer, a colony most often, that the stations after it then supply. With fewer than four, a power
 plant and outposts that live on its energy. Stations
-are dealt round the factions and placed round the planets, clear of the rings.
+are dealt round the factions and placed round the planets, clear of the rings. A colony is its
+planet's port: over a world with ground, `populate` places it in a low orbit over the
+equator, under a space elevator ([colonies](colonies.md)).
 
 ## Built into the scene
 
