@@ -2,9 +2,10 @@
 ---ship type's legacy generator when the config names none (a fighter's, a basic ship's, a capital's;
 ---a capital whose generation is `layered-capital` the layered hull's). Every path returns a ShipEntity
 ---with ShipData (the generated mesh, its mount sockets and generator record), its slots (`SlotLayout`)
----and, when placement config is given, a rigid body (a convex decomposition of the mesh) placed and
----scaled accordingly. A hull is made once per design (generator, seed, params, hull size): ships of one
----design share the mesh, its collision shape (cached by mesh) and its sockets.
+---with their modules (`Loadouts`) and, when placement config is given, a rigid body (a convex
+---decomposition of the mesh) placed and scaled accordingly. A hull is made once per design (generator,
+---seed, params, hull size): ships of one design share the mesh, its collision shape (cached by mesh)
+---and its sockets.
 ---Design: doc/script/ship-generators.md
 
 local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
@@ -23,6 +24,7 @@ local FlightProfileRegistry = require("Shared.Registries.FlightProfileRegistry")
 local FlightProfileHelper   = require("Shared.Helpers.FlightProfileHelper")
 local FittingComponents     = require("Modules.Fitting.Components")
 local SlotLayout            = require("Modules.Fitting.SlotLayout")
+local Loadouts              = require("Modules.Fitting.Loadouts")
 
 -- The hulls made so far, by design, while a ship still uses one (weak: a mesh goes with its last
 -- ship), and what each mesh came with (its sockets and generator record).
@@ -157,6 +159,7 @@ end
 ---@field rotation Quat|nil
 ---@field isKinematic boolean|nil
 ---@field flightProfile FlightProfileId|nil
+---@field loadout string|nil Its default loadout (`Loadouts`): a ship kind's name, or `Player`
 
 ---A ship of `shipType`: its hull, its entity, and its rigid body when the config places it.
 ---@param seed integer
@@ -190,8 +193,10 @@ local function build(seed, shipType, config, stats)
         end
     end
     applyGeneratedShipData(entity, shipType, config, generated, mesh)
-    -- Its slots, from its hull's sockets and nozzles, at its size.
-    entity:add(FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, true)))
+    -- Its slots, from its hull's sockets and nozzles, at its size, and the modules in them.
+    local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, true))
+    Loadouts.fit(slots, config.loadout)
+    entity:add(slots)
     applyFlightProfile(entity, config.flightProfile)
     return entity
 end

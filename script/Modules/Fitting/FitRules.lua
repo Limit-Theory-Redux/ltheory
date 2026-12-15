@@ -33,10 +33,10 @@ end
 ---@return string|nil why
 function FitRules.fits(data, slot, module)
     if not FitRules.takes(data, slot.type, module.type) then
-        return false, string.format("a %s slot takes no %s", slot.type, module.type)
+        return false, string.format("%s slots take no %s", slot.type, module.type)
     end
     if FitRules.sizeRank(module.size) > FitRules.sizeRank(slot.size) then
-        return false, string.format("a %s module is too big for a %s slot", module.size, slot.size)
+        return false, string.format("%s modules are too big for %s slots", module.size, slot.size)
     end
     return true, nil
 end
@@ -62,10 +62,10 @@ end
 function FitRules.fitsWeapon(data, slot, weapon)
     local family = FitRules.weaponFamily(weapon)
     if not family or not FitRules.takes(data, slot.type, family) then
-        return false, string.format("a %s mount takes no %s weapon", slot.type, tostring(family))
+        return false, string.format("%s mounts take no %s weapons", slot.type, tostring(family))
     end
     if not WeaponMountSizing:fits(slot.size, weapon.mountSizeClass) then
-        return false, string.format("a %s weapon is too big for a %s mount", tostring(weapon.mountSizeClass), slot.size)
+        return false, string.format("%s weapons are too big for %s mounts", tostring(weapon.mountSizeClass), slot.size)
     end
     return true, nil
 end

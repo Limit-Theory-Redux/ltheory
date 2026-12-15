@@ -11,6 +11,9 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 - Every style's ships, its drone and a station get their slots: the reserved two first, internal slots
   by size class, an engine slot per nozzle (one without a nozzle when the hull marks none), a mount per
   socket typed by its role; a station has no engine slots.
+- Default loadouts (`res/data/fitting/loadouts.toml`) read and check, broken ones are refused, and every
+  ship kind and the player have one. A ship is built with its kind's: a reactor, thrusters and an
+  engine in every slot for them, and its internal modules each in a slot it fits.
 
 Launch: ltr Fitting/FittingTest
 Logs "FittingTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
@@ -20,6 +23,7 @@ local Application = require("States.Application")
 local Registry = require("Core.ECS.Registry")
 local FittingData = require("Modules.Fitting.FittingData")
 local FitRules = require("Modules.Fitting.FitRules")
+local Loadouts = require("Modules.Fitting.Loadouts")
 local ShipModule = require("Modules.Fitting.ShipModule")
 local SlotLayout = require("Modules.Fitting.SlotLayout")
 local Fitting = require("Modules.Fitting.Components")
@@ -123,6 +127,57 @@ function FittingTest:checkBrokenData()
     end
 end
 
+function FittingTest:checkLoadoutData(data)
+    local loadouts = Loadouts.get()
+    for _, kind in pairs(ShipKinds) do
+        self:check(loadouts[kind.name] ~= nil, "a loadout for the ship kind " .. kind.name)
+    end
+    self:check(loadouts.Player ~= nil, "a loadout for the player's ship")
+    local function default(slotType, size)
+        local design = Loadouts.defaultDesign(data, slotType, size)
+        return design and design.id
+    end
+    self:check(default("reactor", "sm") == "reactor-sm" and default("reactor", "l") == "reactor-l"
+        and default("maneuvering", "xl") == "thrusters-xl" and default("engine", "m") == "engine-m",
+        "a single-type slot's default design is of its type and size")
+    self:check(default("internal", "m") == nil and default("energy", "m") == nil,
+        "internal slots and mounts have no default design")
+    local broken, problems = Loadouts.build({ loadouts = {
+        Wrong = { reactor = "engine-sm", internal = { "warp-core", "reactor-sm", "engine-sm" }, hull = "x" },
+    } }, data)
+    self:check(broken == nil, "a broken loadout is refused")
+    for _, expected in ipairs({
+        "loadouts.Wrong.reactor: reactor slots take no engine",
+        "loadouts.Wrong.internal[1]: unknown design 'warp-core'",
+        "loadouts.Wrong.internal[3]: internal slots take no engine",
+        "loadouts.Wrong.hull: not a slot type, or internal",
+    }) do
+        self:check(anyMatch(problems, expected), "a loadout problem named: " .. expected)
+    end
+end
+
+---A ship built with the loadout `loadoutName`: its single-type slots filled, its internal modules
+---placed, every module in a slot it fits, its mounts left to its weapons.
+function FittingTest:checkLoadout(name, slots, loadoutName, data)
+    local loadout = Loadouts.get()[loadoutName]
+    local filled, fitting, mountsEmpty, internal = true, true, true, 0
+    for _, slot in ipairs(slots:getSlots()) do
+        local module = slots:getModule(slot.id)
+        if slot.kind == "mount" then
+            mountsEmpty = mountsEmpty and module == nil
+        elseif Loadouts.defaultDesign(data, slot.type, slot.size) then
+            filled = filled and module ~= nil
+        elseif module then
+            internal = internal + 1
+        end
+        fitting = fitting and (module == nil or FitRules.fits(data, slot, module))
+    end
+    self:check(filled, name .. ": a reactor, thrusters and an engine in every slot for them")
+    self:check(internal == #loadout.internal,
+        string.format("%s: its %d internal modules placed: %d", name, #loadout.internal, internal))
+    self:check(fitting and mountsEmpty, name .. ": every module in a slot it fits, none on a mount")
+end
+
 function FittingTest:checkRules(data)
     local function slot(slotType, size) return { id = "s", kind = "internal", type = slotType, size = size } end
     local function module(id) return ShipModule.create(data.designs[id]) end
@@ -200,9 +255,9 @@ function FittingTest:checkCommonSlots(name, slots, sockets, data)
     self:check(unique, name .. ": slot ids are unique")
 end
 
-function FittingTest:checkShip(name, generation, hull, scale, expectedSizeClass, data)
+function FittingTest:checkShip(name, generation, hull, scale, expectedSizeClass, data, loadoutName)
     local entity = ShipGenerator:create(SEED, Enums.ShipType.Fighter, {
-        generation = generation, hull = hull, scale = scale, position = Position(0, 0, 0) })
+        generation = generation, hull = hull, scale = scale, position = Position(0, 0, 0), loadout = loadoutName })
     local slots = entity:get(Fitting.Slots)
     self:check(slots ~= nil, name .. ": a ship has its slots")
     if slots then
@@ -224,6 +279,7 @@ function FittingTest:checkShip(name, generation, hull, scale, expectedSizeClass,
                 and slot.position.z == exhaust.z
         end
         self:check(atNozzles, name .. ": each engine slot at its nozzle")
+        if loadoutName then self:checkLoadout(name, slots, loadoutName, data) end
         if #exhausts == 0 then
             self:check(slots:getSlot("engine.1").nozzle == nil,
                 name .. ": a hull without nozzles gets one engine slot without")
@@ -246,7 +302,7 @@ function FittingTest:checkHulls(data)
             if generation then
                 local hull = kind.hull or Enums.ShipHulls.Solo
                 self:checkShip(styleName .. " " .. kindName, generation, hull, Config.game.shipHulls.scale[hull],
-                    SIZE_CLASS_BY_HULL[hull], data)
+                    SIZE_CLASS_BY_HULL[hull], data, kind.name)
             end
         end
         local droneGeneration = HullStyles.generationOf(style, "Drone")
@@ -279,6 +335,7 @@ function FittingTest:onInit()
     self:checkData(data)
     self:checkBrokenData()
     self:checkRules(data)
+    self:checkLoadoutData(data)
     self:checkHulls(data)
 
     Log.Info("FittingTest: %d checks passed, %d failed", self.passed, #self.failures)

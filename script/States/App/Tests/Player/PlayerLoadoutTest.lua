@@ -1,5 +1,6 @@
--- The player's ship's weapons and mining laser in a running game: starts the Galaxy scenario and
--- checks the player's ship is armed (`PlayerArmament`); with another ship moved in front of it, holding
+-- The player's ship's modules, weapons and mining laser in a running game: starts the Galaxy scenario
+-- and checks the player's ship and another ship are built with their default loadouts (`Loadouts`), and
+-- the player's ship is armed (`PlayerArmament`); with another ship moved in front of it, holding
 -- the trigger fires at it. Then, pointed at a rock with ore (`PlayerMining`), the mine key turns the
 -- mining laser on, which puts ore in the hold, and the mine key again turns it off.
 local Scenarios = require('Config.Scenarios')
@@ -12,6 +13,7 @@ local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local PlayerArmament = require('Modules.Player.Managers.PlayerArmament')
 local PlayerMining = require('Modules.Player.Managers.PlayerMining')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
+local Fitting = require('Modules.Fitting')
 local Game = require('States.App.LTheoryRedux')
 
 ---@class PlayerLoadoutTest: LimitTheoryRedux
@@ -72,6 +74,32 @@ function PlayerLoadoutTest:otherShip()
     return best
 end
 
+---Checks `ship` carries the loadout `name`: a reactor in its reactor slot, and each of the loadout's
+---internal modules in one of its internal slots.
+function PlayerLoadoutTest:checkModules(ship, name, who)
+    local slots = ship:get(Fitting.Components.Slots)
+    if not self:check(slots ~= nil, "%s has its slots", who) then return end
+    local reactor = slots:getModule("internal.1")
+    self:check(reactor ~= nil and reactor.type == "reactor", "%s has a reactor", who)
+    local fitted = {}
+    for _, slot in ipairs(slots:getSlots()) do
+        local module = slots:getModule(slot.id)
+        if module and slot.type == "internal" then fitted[module.blueprint] = (fitted[module.blueprint] or 0) + 1 end
+    end
+    for _, id in ipairs(Fitting.Loadouts.get()[name].internal) do
+        self:check((fitted[id] or 0) > 0, "%s carries its %s", who, id)
+        fitted[id] = (fitted[id] or 0) - 1
+    end
+end
+
+---The spawner's record (its entity and kind) of the first ship it spawned that is still in the game.
+function PlayerLoadoutTest:someAgent()
+    for _, agent in ipairs(require('Modules.Spawning.Systems.SpawnerSystem').agents or {}) do
+        if Registry:hasEntity(agent.entity) then return agent end
+    end
+    return nil
+end
+
 ---The rock with ore nearest the player's ship.
 function PlayerLoadoutTest:oreRock()
     local p = self:body(self.playerShip):getPos()
@@ -101,6 +129,11 @@ function PlayerLoadoutTest:onInput(data)
     local now = Engine:getTime()
     if not self.phase then
         if self.frames < SETTLE_FRAMES then return end
+        self:checkModules(self.playerShip, "Player", "the player's ship")
+        local agent = self:someAgent()
+        if self:check(agent ~= nil, "the game has spawned ships") then
+            self:checkModules(agent.entity, agent.kind, "a " .. agent.kind)
+        end
         self:check(PlayerArmament:isArmed(), "the player's ship is armed")
         local battery = PlayerArmament.battery
         self:check(battery and #battery.turrets > 0, "with turrets (%d)", battery and #battery.turrets or 0)
@@ -122,7 +155,8 @@ function PlayerLoadoutTest:onInput(data)
         local battery = PlayerArmament.battery
         self.shots = math.max(self.shots, #battery.projectiles + #battery.beams)
         if now - self.phaseAt < FIRE_S then return end
-        self:check(self.shots > 0, "holding the trigger fires at the ship in front (%d shots in flight at most)", self.shots)
+        self:check(self.shots > 0, "holding the trigger fires at the ship in front (%d shots in flight at most)",
+            self.shots)
         -- Mining: pointed at the nearest rock with ore, a few hundred metres off its surface.
         local rock = self:oreRock()
         if not self:check(rock ~= nil, "there is a rock with ore") then return self:finish() end
@@ -137,7 +171,8 @@ function PlayerLoadoutTest:onInput(data)
         self.phase, self.phaseAt = "mine", now
     elseif self.phase == "mine" then
         if self:ore() > self.oreBefore or now - self.phaseAt > MINE_S then
-            self:check(self:ore() > self.oreBefore, "the laser puts ore in the hold (%d units)", self:ore() - self.oreBefore)
+            self:check(self:ore() > self.oreBefore, "the laser puts ore in the hold (%d units)",
+                self:ore() - self.oreBefore)
             PlayerMining:toggle(self.playerShip)
             self:check(self.playerShip:get(Economy.Mining) == nil, "the mine key again turns it off")
             self:finish()

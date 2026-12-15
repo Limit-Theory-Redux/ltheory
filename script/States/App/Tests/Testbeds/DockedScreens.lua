@@ -3,10 +3,11 @@
 -- the yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo
 -- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
 -- market, Data & intel, Cartographic Agency), drawing each for a while, and
--- checks that each draws (no Lua error ends the run) and shows what it should; an operation whose step
--- names the hauler assigns it while it runs, and the ledger books the ships bought; an Escort task fails
--- when the ship is lost, and an emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
--- screenshot of each screen there.
+-- checks that each draws (no Lua error ends the run) and shows what it should; the Loadout screen
+-- draws a mount's card, the reactor's and the mining laser's. An operation whose step names the
+-- hauler assigns it while it runs, and the ledger books the ships bought; an Escort task fails when
+-- the ship is lost, and an emptied operations library isn't seeded again. With
+-- LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the reactor's card).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -28,6 +29,7 @@ local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem
 local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local Loadout             = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DockedScreensTestbed: LimitTheoryRedux
@@ -55,6 +57,16 @@ function DockedScreensTest:check(ok, what)
         self.failed = self.failed + 1
         Log.Warn("DockedScreens: %s failed", what)
     end
+end
+
+---The Loadout screen's cards, in turn: the first row's (a mount's), the reactor's, then the mining
+---laser's with its models; each selected only when the screen lists its row.
+function DockedScreensTest:loadoutCards(frame)
+    if frame == 12 then Loadout.select("internal.1") end
+    if frame == 22 and SHOTS then self.shotPending = "Loadout module" end
+    if frame == 23 then self:check(Loadout.selected() == "internal.1", "the loadout lists the reactor") end
+    if frame == 24 then Loadout.select("mining-laser") end
+    if frame == 34 then self:check(Loadout.selected() == "mining-laser", "the loadout lists the mining laser") end
 end
 
 function DockedScreensTest:finishTest()
@@ -101,7 +113,8 @@ function DockedScreensTest:onPreSim(data)
         PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(100000)
         local body = self.yard:get(PhysicsComponents.RigidBody):getRigidBody()
         local p, r = body:getPos(), body:getBoundingRadius()
-        self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+        local shipBody = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+        shipBody:setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
         self:go("reach")
     elseif step == "reach" then
         if PlayerDockingSystem.inReach == self.yard then
@@ -134,8 +147,11 @@ function DockedScreensTest:onPreSim(data)
         self.screenIndex = 0
         self:go("screens")
     elseif step == "screens" then
+        if SCREENS[self.screenIndex] == "Loadout" then self:loadoutCards(self.stepFrames % SCREEN_FRAMES) end
         if self.stepFrames % SCREEN_FRAMES ~= 1 then
-            if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then self.shotPending = SCREENS[self.screenIndex] end
+            if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then
+                self.shotPending = SCREENS[self.screenIndex]
+            end
             return
         end
         self.screenIndex = self.screenIndex + 1
@@ -148,11 +164,14 @@ function DockedScreensTest:onPreSim(data)
             for _, row in ipairs(PlayerContracts:open()) do patrol = patrol or row.kind == "patrol" end
             self:check(patrol, "the contracts open to the player list a patrol to take")
             local ships = false
-            for _, row in ipairs(PlayerFinances:categories()) do ships = ships or (row.category == "ships" and row.amount < 0) end
+            for _, row in ipairs(PlayerFinances:categories()) do
+                ships = ships or (row.category == "ships" and row.amount < 0)
+            end
             self:check(ships, "the ledger books the ships bought")
             self:check(#PlayerFinances:history() >= 1, "the finances keep samples of the balance")
             local summary = PlayerShipInfo:summary()
-            self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0, "the ship overview reads the ship")
+            self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0,
+                "the ship overview reads the ship")
             local priced = 0
             for _, row in ipairs(PlayerIntel:market()) do
                 if row.bestBid and row.bestAsk then priced = priced + 1 end
@@ -165,7 +184,8 @@ function DockedScreensTest:onPreSim(data)
                 self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == self.run.project.id,
                     "an operation's step assigns the ship it names")
                 PlayerOperations:stop(self.run)
-                self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == nil, "stopping the run frees the ship")
+                self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == nil,
+                    "stopping the run frees the ship")
             end
             -- An Escort task fails when the escorted ship is lost, as `escortMe` does.
             local escort = PlayerOperations:specOf(PlayerOperations:newTask("Escort"))
@@ -174,10 +194,13 @@ function DockedScreensTest:onPreSim(data)
                 "an Escort task fails when the ship is lost")
             -- The example is seeded once: a library the player empties stays empty.
             self:check(PlayerOperations.seeded, "the library was seeded")
-            for i = #PlayerOperations.operations, 1, -1 do PlayerOperations:deleteOperation(PlayerOperations.operations[i]) end
+            for i = #PlayerOperations.operations, 1, -1 do
+                PlayerOperations:deleteOperation(PlayerOperations.operations[i])
+            end
             for i = #PlayerOperations.tasks, 1, -1 do PlayerOperations:deleteTask(PlayerOperations.tasks[i]) end
             PlayerOperations:seed()
-            self:check(#PlayerOperations.tasks == 0 and #PlayerOperations.operations == 0, "an emptied library stays empty")
+            self:check(#PlayerOperations.tasks == 0 and #PlayerOperations.operations == 0,
+                "an emptied library stays empty")
             return self:finishTest()
         end
         self:check(DockedScreen.show(name), "the " .. name .. " screen opens")

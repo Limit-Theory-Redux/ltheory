@@ -127,7 +127,7 @@ SaveArchetypes.define("spawner.ship", {
         local config = {
             hull = hull, position = SavedBody.position(recipe.body), scale = Config.game.shipHulls.scale[hull],
             isKinematic = false, flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
-            sizeClass = kind.sizeClass, generation = generation,
+            sizeClass = kind.sizeClass, generation = generation, loadout = kind.name,
         }
         local handle, battery = s:constructHull(kind, config, recipe.seed, recipe.name, FactionManager.INDEPENDENT_TEAM)
         local ship = handle.root
@@ -147,7 +147,8 @@ SaveArchetypes.define("spawner.ship", {
         -- Its weapons fire for its owner's team, known once its components are loaded.
         if entry and entry.battery then
             local ownership = ship:get(Economy.Ownership)
-            entry.battery.team = ownership and FactionManager:teamOf(ownership:getOwner()) or FactionManager.INDEPENDENT_TEAM
+            entry.battery.team = ownership and FactionManager:teamOf(ownership:getOwner())
+                or FactionManager.INDEPENDENT_TEAM
         end
         if recipe.dormant then require("Modules.Presence").DormantShips:sleep(ship) end
     end,
@@ -195,7 +196,8 @@ SaveGame.section {
             s:spawnOreField({
                 centre = Position(f.centre[1], f.centre[2], f.centre[3]), halfExtent = f.halfExtent, count = f.count,
                 minRadius = f.minRadius, maxRadius = f.maxRadius, gap = f.gap, quantity = f.quantity,
-                regrowPerSecond = f.regrowPerSecond, seed = f.seed, item = itemId and Items:getDefinition(itemId) or nil,
+                regrowPerSecond = f.regrowPerSecond, seed = f.seed,
+                item = itemId and Items:getDefinition(itemId) or nil,
             })
         end
     end,
@@ -211,8 +213,8 @@ SaveGame.section {
         if not s:isAttached() then return nil end
         local factions = {}
         for i, f in ipairs(s.factions) do
-            factions[i] = { entity = ctx:refOf(f.entity.id), leader = ctx:refOf(f.leader.id), stations = refs(ctx, f.stations),
-                history = f.history }
+            factions[i] = { entity = ctx:refOf(f.entity.id), leader = ctx:refOf(f.leader.id),
+                stations = refs(ctx, f.stations), history = f.history }
         end
         local designs = {}
         for key, seeds in pairs(s.designs) do
@@ -225,7 +227,8 @@ SaveGame.section {
         for _, p in ipairs(s.pending) do
             local ref = ctx:refOf(p.entity.id)
             if ref ~= nil then
-                pending[#pending + 1] = { entity = ref, kind = p.kind, name = p.name, owner = p.owner and ctx:refOf(p.owner.id) }
+                pending[#pending + 1] = { entity = ref, kind = p.kind, name = p.name,
+                    owner = p.owner and ctx:refOf(p.owner.id) }
             end
         end
         return {

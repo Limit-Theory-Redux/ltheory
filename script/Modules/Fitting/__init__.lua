@@ -4,6 +4,7 @@ return {
     Components = require("Modules.Fitting.Components"),
     FittingData = require("Modules.Fitting.FittingData"),
     FitRules = require("Modules.Fitting.FitRules"),
+    Loadouts = require("Modules.Fitting.Loadouts"),
     ShipModule = require("Modules.Fitting.ShipModule"),
     SlotLayout = require("Modules.Fitting.SlotLayout"),
 }
