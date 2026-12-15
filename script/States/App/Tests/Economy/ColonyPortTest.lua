@@ -23,6 +23,9 @@ local CelestialComponents = require('Modules.CelestialObjects.Components')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local ColonyPorts = require('Modules.Colonies.Systems.ColonyPortSystem')
 local CityLights = require('Modules.Colonies.CityLights')
+local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
+local DockedScreen = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local ColonyInfo = require('Modules.Colonies.ColonyInfo')
 local Colonies = require('Modules.Colonies.Components')
 local Physics = require('Modules.Physics.Components')
 local Economy = require('Modules.Economy.Components')
@@ -380,6 +383,25 @@ function ColonyPortTest:lightChecks()
     self:check(wet == 0, "no town has streets under the sea (%d have)", wet)
 end
 
+---What the UI shows of the colonies (`ColonyInfo`): every port's colony, on its planet, with its owner,
+---people and needs; a colony's planet has its rows for the map's panel.
+function ColonyPortTest:colonyInfoChecks()
+    local infos = ColonyInfo.all()
+    local ports, whole, planets = #colonies(), 0, 0
+    for _, info in ipairs(infos) do
+        if info.planet and info.owner and info.people > 0 and #info.needs > 0 then whole = whole + 1 end
+        if info.planet and #ColonyInfo.rowsFor(info.planet) >= 4 then planets = planets + 1 end
+        Log.Info("ColonyPortTest: colony on %s: %s", info.planetName, (function()
+            local parts = {}
+            for _, row in ipairs(ColonyInfo.rows(info)) do parts[#parts + 1] = row[1] .. " " .. row[2] end
+            return table.concat(parts, "; ")
+        end)())
+    end
+    self:check(#infos == ports, "the UI knows every colony (%d of %d)", #infos, ports)
+    self:check(whole == #infos, "each colony shows its planet, owner, people and needs (%d of %d)", whole, #infos)
+    self:check(planets == #infos, "each colony's planet shows it in the map's panel (%d of %d)", planets, #infos)
+end
+
 function ColonyPortTest:movedChecks()
     local moved, total = 0, 0
     for id, link in pairs(ColonyPorts.links) do
@@ -475,6 +497,7 @@ function ColonyPortTest:onInput(data)
     elseif self.phase == "lights" then
         if CityLights.pending() > 0 and self.frames < LIGHT_FRAMES then return end
         self:lightChecks()
+        self:colonyInfoChecks()
         self.shots = {}
         if SHOTS then
             if self.elevator and Registry:hasEntity(self.elevator.station) then
@@ -489,12 +512,22 @@ function ColonyPortTest:onInput(data)
                 self.shots[#self.shots + 1] = { "night-near", self.night }
                 self.shots[#self.shots + 1] = { "night-close", self.night }
                 self.shots[#self.shots + 1] = { "night-ground", self.night }
+                -- The map: the system's overview with its colonies, then the colony's planet selected.
+                self.shots[#self.shots + 1] = { "map-system", self.night }
+                self.shots[#self.shots + 1] = { "map-planet", self.night }
             end
         end
         self.phase, self.frames = "shots", 0
     elseif self.phase == "shots" then
         local shot = self.shots[1]
-        if not shot or not shot[2] then return self:finish() end
+        if not shot or not shot[2] then
+            if self.night and Registry:hasEntity(self.night.station) then
+                if self.mapMode ~= 0 then self:setMapMode(0) end
+                self.phase, self.frames, self.dockStep = "docked", 0, "place"
+                return
+            end
+            return self:finish()
+        end
         local at = shot[1] == "shuttles" and 12 or SHOT_FRAMES
         -- Framed again each frame up to the shot: the planet moves on in its orbit meanwhile (far, when
         -- frames are slow).
@@ -509,6 +542,14 @@ function ColonyPortTest:onInput(data)
                 self:frameNight(shot[2], 0.01)
             elseif shot[1] == "night-ground" then
                 self:frameNight(shot[2], 0.003)
+            elseif shot[1] == "map-system" or shot[1] == "map-planet" then
+                if self.mapMode ~= 2 then self:setMapMode(2) end
+                local map = self:map()
+                if shot[1] == "map-planet" then
+                    if map:selectedEntity() ~= shot[2].planet then map:selectEntity(shot[2].planet) end
+                elseif map:selectedEntity() then
+                    map:select(nil)
+                end
             else
                 self:frame(shot[2])
             end
@@ -517,6 +558,40 @@ function ColonyPortTest:onInput(data)
         if self.frames > SHOT_FRAMES + 5 then
             table.remove(self.shots, 1)
             self.frames = 0
+        end
+    elseif self.phase == "docked" then
+        self:dockedStep()
+    end
+end
+
+---Docks at a colony's port and opens the Factions screen: it draws its colonies.
+function ColonyPortTest:dockedStep()
+    local station = self.night.station
+    if self.dockStep == "place" then
+        local body = bodyOf(station)
+        local p, r = body:getPos(), body:getBoundingRadius()
+        bodyOf(self.playerShip):setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+        self.dockStep, self.frames = "reach", 0
+    elseif self.dockStep == "reach" then
+        if PlayerDockingSystem.inReach == station and PlayerDockingSystem:dock() then
+            self.dockStep, self.frames = "docking", 0
+        elseif self.frames > 600 then
+            self:check(false, "the player docks at a colony's port")
+            return self:finish()
+        end
+    elseif self.dockStep == "docking" then
+        if PlayerDockingSystem:isDocked() then
+            self:check(DockedScreen.show("Factions"), "the Factions screen opens at a colony's port")
+            self.dockStep, self.frames = "factions", 0
+        elseif self.frames > 1800 then
+            self:check(false, "the player docks at a colony's port")
+            return self:finish()
+        end
+    elseif self.dockStep == "factions" then
+        if self.frames == 30 and SHOTS then self.shotPending = "factions" end
+        if self.frames > 40 then
+            self:check(true, "the Factions screen draws the colonies")
+            return self:finish()
         end
     end
 end

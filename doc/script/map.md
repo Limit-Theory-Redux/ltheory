@@ -293,6 +293,7 @@ overview (`MapSystemInfo`), in sections, each a few rows, bars or swatches in th
 | Economy | wealth, people and credits | the history (`MapData.wealth`, `civ`) |
 | Security | security, danger, a war front | `MapData.security`, `atWar` |
 | Resources | the galaxy's richness by kind, then each surveyed ore with what its fields' rocks hold now over the most they hold | the galaxy (`resources`, the Resources mode's kinds); `SpawnerSystem.fields` and `.rocks` |
+| Colonies | each colony: its planet, size and people, in its owner's colour | `ColonyInfo.all` |
 | Traffic | the ships in contact by stance, as a bar and counts | the entries' stances |
 
 The live sections come from the map's entries, so they hold only what the player knows; the

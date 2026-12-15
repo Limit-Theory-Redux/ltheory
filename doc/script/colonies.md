@@ -139,6 +139,18 @@ revisited system's ports are tied again. A colony station that is farther than 1
 planet (one placed before the ports were) gets shuttles. The system's parts go with the spawner's
 scene (`SpawnerSystem:clear`).
 
+## In the UI
+
+`ColonyInfo` reads each colony off its port: its owner, people and size, its planet, its port and
+how it reaches the ground, its settlements on the planet and what its port's colony lines need, with
+how many of each the port holds. The UI shows it in three places:
+
+- the map's selection panel: a colony's port, or a surveyed planet, lists its colonies (owner in
+  its colour, size and people, settlements, port, needs);
+- the map's system overview: a Colonies section with each colony's planet, size and people;
+- the docked Factions screen: each faction's colonies and people, and a Colonies panel with each
+  colony's planet, size, people, owner, port and needs.
+
 ## Testing
 
 `Economy/ColonyPortTest` starts the Galaxy scenario (jumping to a system with colonies when the
@@ -156,7 +168,10 @@ start has none) and checks:
 - each colony's planet has settlements its material lights (`cityData`): the capital the largest, the
   colonies' people housed by them, their highways joining them all;
 - every town's light map has come (within `LIGHT_FRAMES`), with light in it, its world's atlas made;
-- every town's streets are kept, grown on its ground (their heights differ), none under the sea.
+- every town's streets are kept, grown on its ground (their heights differ), none under the sea;
+- the UI knows every colony (`ColonyInfo`), each with its planet, owner, people and needs, and the
+  map's panel shows it on its planet; docked at a colony's port, the Factions screen opens.
 
 With `LTHEORY_PORT_SHOTS=<dir>` it saves a view of each kind of port, and of a colony's largest settlement
-on its planet's night side from high orbit, from 0.3, 0.05, 0.01 and 0.003 planet radii up.
+on its planet's night side from high orbit, from 0.3, 0.05, 0.01 and 0.003 planet radii up; then the
+map's system overview, the map with that colony's planet selected and the Factions screen at its port.

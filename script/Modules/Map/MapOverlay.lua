@@ -19,6 +19,7 @@ local GateEntrySystem = require("Modules.Travel.Systems.GateEntrySystem")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 local GameMenu = require("Modules.Map.GameMenu")
+local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
@@ -659,6 +660,18 @@ function MapOverlay:drawPanel(x, y, w, measure)
             lines[#lines + 1] = { "Ships here", table.concat(names, ", ") .. more, color = e.shipsHere[1].color }
         end
         if e.factionName then lines[#lines + 1] = { "Faction", (e.factionName:gsub("^the ", "")), color = e.factionColor } end
+        -- Its colonies: a colony port's, or a surveyed planet's.
+        if e.kind == "station" or (e.knownLevel or DiscoveryDefs.Level.Mapped) >= DiscoveryDefs.Level.Surveyed then
+            for _, row in ipairs(ColonyInfo.rowsFor(e.entity)) do
+                -- Its owner in the colour the map gives the history's faction of that name.
+                if row.color and d.model then
+                    for id, f in pairs(d.model.factions or {}) do
+                        if f.name:gsub("^the ", "") == row[2] then row.color = { d.factionColor(id) } end
+                    end
+                end
+                lines[#lines + 1] = row
+            end
+        end
         if e.stance and e.kind ~= "player" then
             local stanceColor = ({ hostile = C.DownInk, friendly = C.UpInk, own = C.Cyan, neutral = C.Warn })[e.stance]
             lines[#lines + 1] = { "Stance", (e.stance:gsub("^%l", string.upper)), color = stanceColor }
