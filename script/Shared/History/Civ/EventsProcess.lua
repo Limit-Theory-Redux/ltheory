@@ -120,7 +120,10 @@ function CivEventsProcess:secede(model, faction, systems)
     local rebel = splitOff(model, faction, #taken / #systems, 0.8)
     for _, s in ipairs(taken) do
         local h = model:holding(s, faction.id)
-        if h then h.faction = rebel.id end
+        if h then
+            h.faction = rebel.id
+            model:takeColonies(s, faction.id, rebel.id)
+        end
         s.owner = rebel.id
         model:tally(s)
     end
@@ -169,6 +172,7 @@ function CivEventsProcess:branchAway(model, faction, held, years)
     local cause = s.owner and model:relation(faction.id, s.owner).lastEvent or nil
     local rebel = splitOff(model, faction, h.stations / total, 0.6)
     h.faction = rebel.id
+    model:takeColonies(s, faction.id, rebel.id)
     model:setCradle(rebel, s)
     model:changed()
     model:tally(s)

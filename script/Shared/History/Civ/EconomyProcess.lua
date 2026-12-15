@@ -3,7 +3,8 @@
 ---The civilization model's economy (`CivModel`): each faction's stations in a system (its holding)
 ---earn their net into the system and pay its tax, both scaled by the faction's era, by how well the
 ---stations are manned (its people there over what they support) and by war: an enemy present in the
----system, or an enemy's system next to it; its people there grow toward what its stations support.
+---system, or an enemy's system next to it; its people there grow toward what its stations and colonies
+---support (`CivModel:supported`), and its stations are manned by them.
 ---People of no faction stay as they are. A holding in a system another faction governs, at peace with
 ---it, pays the governor a levy out of that tax: a share by the governor's kind of state (`CivRates.levy`).
 ---Each faction keeps the share of its tax it paid away (`levyShare`) and the levies it takes a year
@@ -55,8 +56,9 @@ function CivEconomyProcess:step(model, years)
         for _, h in ipairs(s.holdings) do
             local faction = model.factions[h.faction]
             if h.stations > 0 and faction.alive then
-                local supported = h.stations * rates.popPerStation * s.habitability
-                local manned = math.min(1, h.pop / math.max(supported * 0.5, 1e-6))
+                local crews = h.stations * rates.popPerStation * s.habitability
+                local supported = model:supported(s, h)
+                local manned = math.min(1, h.pop / math.max(crews * 0.5, 1e-6))
                 local war = anyWar and faction.wars > 0 and threatened(model, s, h.faction)
                 -- What the market gave the system of what it needed (`CivMarketProcess`): a lean year
                 -- costs a little output, a full one adds a little.
@@ -73,7 +75,7 @@ function CivEconomyProcess:step(model, years)
                 faction.treasury = faction.treasury + tax - due
                 taxed[h.faction] = (taxed[h.faction] or 0) + tax
                 paid[h.faction] = (paid[h.faction] or 0) + due
-                -- People grow toward what the stations support, and leave when there is less.
+                -- People grow toward what the stations and colonies support, and leave when there is less.
                 h.pop = h.pop + (supported - h.pop) * growth
             end
         end

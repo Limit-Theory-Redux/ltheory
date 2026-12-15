@@ -55,6 +55,8 @@ SaveGame.section {
             table.insert(model.remnantsAt[r.system], r)
         end
         model.cache = {}
+        -- A model saved before colonies gets them as settling would have given them.
+        model:ensureColonies()
 
         local taken = nil
         local t = data.taken
