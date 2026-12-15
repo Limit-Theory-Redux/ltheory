@@ -37,7 +37,8 @@ The [history](history.md#allegiance) gives factions a liege and a loyalty, and e
   faction and not of its own markets: a share by its kind of state, as in the history (`CivRates.levy`:
   empires 30 %, kingdoms 25 %, corporations 20 %, trading guilds 15 %, unions 10 %).
 
-The allegiances and the territory are saved; loyalty does not yet move in the live game.
+The allegiances and the territory are saved; loyalty does not yet move in the live game. The
+player's own faction swears to its governor the same way ([player](player.md#the-players-faction)).
 
 `Strategy/LiveAllegianceTest` checks it in a Galaxy game.
 
@@ -47,6 +48,8 @@ The allegiances and the territory are saved; loyalty does not yet move in the li
   turret to its ship. A faction whose member is hit by another faction's weapons turns against it
   (`hitPenalty`, at most once per `hitCooldownS` per pair).
 - **Raids** turn the victim's faction against the raider's (`CombatAgentSystem.raidPenalty`).
+- **A liege takes its sub-factions' side.** A hit on a sworn faction's member also turns its liege
+  against the attacker, by `FactionSystem.liegeShare` of the penalty.
 
 The weapons engage by the factions' hostility: `FactionSystem` gives `WeaponCombatSystem` the rule
 `FactionManager:teamsHostile`, so allied and neutral factions' ships don't fire at each other, while a
