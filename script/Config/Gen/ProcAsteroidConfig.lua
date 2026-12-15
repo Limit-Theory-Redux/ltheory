@@ -43,6 +43,27 @@ Config.gen.asteroids = {
     detail = { small = 0.35, medium = 1.0, large = 1.0 },
     -- Bump to regenerate the procedural disk cache after a generator change
     cacheVersion = 2,
+    -- A carved cave (`roll(seed, { carve = ... })`; a carve table overrides any of these). Lengths
+    -- are in the rock's own units (about 1 across its lobes): a mouth on the surface, a bent tunnel
+    -- of `capsules` capsules to a chamber deep near the middle, and thin light shafts from the
+    -- chamber to the surface. `noise` widens every wall (a share of its radius, never narrower),
+    -- `noiseFreq` is its frequency. `wall` is the rock kept round the tunnel and chamber beyond the
+    -- surface noise. A path that would break out of the rock is rolled again up to `rerolls`
+    -- times, then the cave becomes a shallow `dent` at the mouth, then none.
+    carve = {
+        tunnelR = 0.075,
+        capsules = { 3, 5 },
+        bend = { 0.12, 0.32 },
+        chamberR = { 0.13, 0.3 },
+        chamberShape = { 0.7, 1.0 },
+        shafts = { 0, 3 },
+        shaftR = { 0.016, 0.026 },
+        noise = 0.3,
+        noiseFreq = 7.0,
+        wall = 0.03,
+        rerolls = 3,
+        dent = { depth = 0.12, radius = 0.24 },
+    },
 
     -- Archetype weights per size class. Broken blocks (chunk, the original game's look)
     -- lead at every size, crags (ridged masses with caves) grow with size; large bodies

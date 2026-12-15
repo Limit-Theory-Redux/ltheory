@@ -12,8 +12,8 @@
    Order: domain warp -> base (up to eight turned ellipsoid lobes fused together,
    rubble spheres) -> large-scale deformation -> facet planes cut it -> craters
    (bowl, raised rim, ejecta) -> boulders -> fractures (voronoi grooves) and
-   ridges -> fine bumps. The features are rolled in the rock's own units and
-   `frame.x` scales the whole rock into the volume.
+   ridges -> fine bumps -> a carved cave. The features are rolled in the rock's
+   own units and `frame.x` scales the whole rock into the volume.
 ----------------------------------------------------------------------------- */
 
 #define MAX_LOBES    8
@@ -23,6 +23,7 @@
 #define MAX_BOULDERS 32
 #define MAX_CHIPS    48
 #define MAX_HOLES    12
+#define MAX_CARVE    8
 
 // `TexGen.Volume` writes the slice's origin, du and dv into the first three members.
 #group 2
@@ -47,6 +48,9 @@ layout(std140) uniform Params {
     vec4 craters[MAX_CRATERS];       // xyz centre (on the surface), w radius
     vec4 craterShape[MAX_CRATERS];   // x depth, y rim height, z rim width, w floor (0..1)
     vec4 boulders[MAX_BOULDERS];     // xyz centre, w radius
+    vec4 carve;       // x cave capsules, y chamber (0: none), z wall noise (a share of the radius), w its frequency
+    vec4 carveCaps[MAX_CARVE * 2];   // per capsule: xyz one end, w radius; xyz the other end
+    vec4 carveRoom[3];               // the chamber: xyz centre; xyz semi-axes; rotation quaternion
 };
 #define origin genOrigin.xyz
 #define du genDu.xyz
@@ -289,6 +293,29 @@ float density(vec3 p) {
 
   // Fine bumps
   d -= noiseA.y * fbm(q * noiseA.z + seed, int(noiseA.w));
+
+  // Carved cave: a tunnel of capsules from the surface to a chamber, and thin shafts. Last and in
+  // unwarped coordinates, so nothing after it refills it and its core lies where it was rolled;
+  // the wall noise only widens it.
+  if (carve.x > 0.0 || carve.y > 0.0) {
+    float cut = -1e9;  // > 0 inside the cave
+    int nCaps = int(carve.x);
+    for (int i = 0; i < MAX_CARVE; i++) {
+      if (i >= nCaps) break;
+      vec4 a = carveCaps[i * 2];
+      vec3 ab = carveCaps[i * 2 + 1].xyz - a.xyz;
+      float t = clamp(dot(p - a.xyz, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+      float r = a.w * (1.0 + carve.z * vnoise(p * carve.w + float(i) * 5.3 + seed));
+      cut = max(cut, r - length(p - a.xyz - ab * t));
+    }
+    if (carve.y > 0.0) {
+      vec3 ra = carveRoom[1].xyz;
+      vec3 lp = unrotate(p - carveRoom[0].xyz, carveRoom[2]);
+      float widen = carve.z * min(ra.x, min(ra.y, ra.z)) * vnoise(p * carve.w * 0.5 + seed + 41.9);
+      cut = max(cut, widen - sdEllipsoid(lp, ra));
+    }
+    d = smax(d, cut, 0.02);
+  }
   return d;
 }
 
