@@ -244,3 +244,108 @@ into its hold at `salvageRate` (`EconomyAgentSystem`) until its load, a full hol
 and sells it. A wreck salvaged empty is gone. The run works on the wreck's data, so it goes on where
 nobody sees it; in view, its laser plays on the hulk or the debris field's largest piece. The player
 salvages by hand (`PlayerSalvageSystem`, `doc/script/presence.md`).
+
+## Interdependence and services (planned)
+
+Nothing in the economy yet makes factions need each other: any agent trades anywhere, ships burn no
+fuel outside the afterburner, wear doesn't exist (a ship that broke off patches itself in combat,
+`CombatTacticsSystem:repair`), and a ship that can't fly on has nobody to come for it. So a war or an
+embargo costs a faction only the stations it loses, and a faction that serves others would have no
+customers. This section is the plan to change that (#780), one step at a time.
+
+### Rules
+
+- **Few needs, each readable.** Fuel, wear and recovery, each with one source the player can see (a
+  station that makes it, a ship that brings it) and one sink (what burns or uses it up).
+- **Paid by events, never by frames.** A need grows when something happens (a drive engages, a jump,
+  a hit, a storm), so a ship carries two numbers, its fuel and its condition, and a system of
+  thousands of ships pays nothing between events. The planner sees them as two more numbers a ship.
+- **Short means worse, never stuck.** Running short makes a ship slower, its trips dearer and its
+  owner poorer; it never leaves a ship or a fleet stuck forever (see Recovery). Flight itself (the
+  thrusters, the afterburner) stays free, so a fight is never about fuel.
+- **Credits move, they don't vanish.** Fuel, repairs and tows are bought from someone: a station, a
+  service ship. The ledger books them as `fuel`, `repair` and `recovery`.
+- **One model in both places.** The history keeps the same needs as rates per fleet and per year
+  (`MarketProcess` already counts fuel a ship); the live game keeps them per ship.
+
+### The needs
+
+| Need | Source | Sink | Short of it |
+|---|---|---|---|
+| Fuel | a fuel refinery: drive fuel from water ice and energy cells; depots and tankers carry it | the travel drive, per engagement and by distance; the jump drive, per jump, more | a ship plans a stop at a depot; with too little for its next leg it cruises without the drive and calls for a tanker |
+| Wear | shipyards and repair yards, from steel and ship parts; tenders in the field, slower | drive engagements, jumps, damage taken, ion storms | a worn ship's drive charges slower and its speed and turning fall a little; combat patching only reaches its condition |
+| Recovery | tugs and tankers of a service faction; the owner's own ships | a stranded ship (no fuel, or too worn to engage its drive), a wreck towed whole | a stranded ship drifts until helped; a wreck is only cut, not towed (worth less) |
+
+- **Fuel.** A hull has a tank, sized in drive legs by its kind. A docked AI ship tops up at the
+  station's price as part of its trade; the planner adds a refuelling stop to a job whose legs need
+  more than the tank holds, and counts its cost and time, so far routes pay only when their margin
+  carries the fuel.
+- **Wear.** A ship's condition runs from 1 down. Repairs cost steel and ship parts by the wear taken
+  away, bought at a yard; a yard's market bids for them like any line's inputs, so the parts chain
+  gains a second buyer. Stations wear later, in their own step.
+- **Recovery.** A stranded AI ship posts a distress contract: fuel delivered, or a tow to the nearest
+  yard, paid by its owner. If nobody takes it within a limit, its owner pays an emergency fee and the
+  ship is brought in, so nothing waits forever. Towing a wreck whole to a shipyard's drydock gives it
+  the parts and scrap a cutting run would leave behind.
+
+### Service ships and jobs
+
+The ship's equipment decides its jobs, as for every agent: a transfer rig makes a tanker (fuel into
+another ship's tank or a depot's stock), a tow clamp a tug, repair drones (`Modules/Drones`) a tender.
+The job board gains three jobs beside the five of today:
+
+| Job | Needs | Pays |
+|---|---|---|
+| Refuel | a transfer rig and fuel | the contract's fee a unit, or the stranded ship's price |
+| Tow | a tow clamp | the contract's fee, or what the wreck brings at the yard |
+| Repair | repair drones and parts | the contract's fee a unit of condition |
+
+### Service factions
+
+- **A specialisation.** A faction leans to a service by its origin and history: a trading guild to
+  fuel, a union to yards, a prospector origin to salvage and recovery. It owns depots at gates and
+  belts, repair yards, tankers, tugs and tenders, and sells to everyone at peace with it.
+- **Standing contracts.** A faction, or a governor for its realm, opens a Service project
+  ([projects](projects.md)): "keep these stations fuelled", "recover our ships in this system", with an
+  escrow per period. A service faction's ships take it. A contract that runs raises the two factions'
+  standing; one broken (its target ran short while the contractor held stock) costs it.
+- **Inside a realm** a service faction is often a sub-faction of its governor
+  ([factions](factions.md#allegiance-and-governed-space)); outside one it is a contractor for hire.
+
+### What it does to the game
+
+- **War cuts services.** A faction at war refuses the enemy at its depots and yards and drops its
+  contracts, so the enemy's fleets far from their own depots run dry. A tanker raid becomes a war aim.
+- **A governor protects what its realm needs.** Its security projects put its depots and yards first.
+- **Shortages travel.** No water ice means no fuel, dearer trips, thinner trade margins and fewer
+  haulers, each step visible in the markets.
+- **History.** `MarketProcess` adds repair demand per fleet beside the fuel it counts, and a faction's
+  fleet strength is scaled by how much of its fuel and repair needs are met, so a faction cut off from
+  its services is measurably weaker.
+- **The player** sees fuel and condition on the ship screen, refuels and repairs at stations, takes
+  fuel runs, rescues, tows and repair jobs, and can found a service faction of its own
+  ([player](player.md#the-players-faction)).
+
+### Steps
+
+Each step is one PR with its test:
+
+1. **Fuel.** The item and the fuel refinery, the drives' burn, the hull's tank, refuelling when
+   docked, refuelling stops in the planner, the ship screen's gauge.
+2. **Wear.** Condition, its effects, repairs at yards, combat patching capped by condition.
+3. **Service ships.** Transfer rigs, tow clamps and repair drones; the Refuel, Tow and Repair jobs;
+   distress contracts.
+4. **Service factions.** The specialisation, depots and yards placed by the spawner, standing
+   contracts and their effect on standing.
+5. **War and protection.** Embargoes on services, tanker raids, the governor's protection.
+6. **History.** Repair demand and the service share of fleet strength.
+7. **Player.** The services at a docked station, rescue and towing jobs, a service faction.
+
+### Checks
+
+- Each need has a source and a sink, and the economy soak (`Tests/Economy`) shows it balanced: the
+  service factions earn and keep their stock, prices settle, and no ship stays stranded past the limit.
+- A scripted shortage visibly hurts its faction: its fuel refinery cut, its fleets stop at depots and
+  then call for tankers; its yards gone, wear piles up and its ships slow.
+- In the history, a war that cuts a faction's services lowers its fleet strength, by an amount the
+  step's PR states.
