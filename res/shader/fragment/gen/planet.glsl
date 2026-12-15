@@ -1,13 +1,15 @@
 #include fragment
 #include math
 #include noise
+#include volcano
 
 // A planet's surface, baked once into its cube map (`PlanetLook.bake`). Each texel:
 //   x  height: 0.5 is the sea's level (terrain); a band's place in its belt (bands); the deck's
 //      swirl (deck)
 //   y  variation: moisture and rock (terrain); storms (bands); the deck's finer swirl
 //   z  the cloud field (a weather field: fronts, storm cells, latitude bands); the bands' streaks
-//   w  crack lines (an icy crust's cracks, a lava world's glowing rifts)
+//   w  crack lines (an icy crust's cracks); on a lava world, the signed distance to its molten lava
+//      (hundredths of a radian over the surface, below 0 within it: its edges stay sharp however close)
 // Design: doc/script/planets.md
 
 #group 2
@@ -24,6 +26,8 @@ layout(std140) uniform Params {
     float cracks;   // 0..1
     float maria;    // 0..1: basins of dark basalt that flooded the craters in them
     float rays;     // 0..1: bright streaks round young craters (written where the cloud field goes)
+    float lava;     // 0..1: how much of a cracked crust's lava shows (cracks open, lakes, seas)
+    float volcanoes; // 0..1: the share of its volcanoes that are active (include/volcano)
 };
 
 #include texcube
@@ -202,6 +206,118 @@ float crackLines(vec3 p, vec3 so) {
   return max(1.0 - smoothstep(0.0, 0.035, n), 0.6 * (1.0 - smoothstep(0.0, 0.025, m)));
 }
 
+// A cell's centre in a cellular field, kept to the middle of its cell, so the cells round the nearest
+// centre's own hold every border near a point.
+vec3 plateCentre(vec3 c, float salt) {
+  return c + 0.15 + 0.7 * noise3(noise(vec4(c, salt)) * 113.1);
+}
+
+// The borders between a cellular field's cells round `p` (a crust's plates): x the distance to the nearest
+// border, y to the next nearest (both small where borders meet), z and w a value of each of those borders
+// of its own (the same from either side).
+vec4 plateBorders(vec3 p, float salt) {
+  vec3 f = floor(p);
+  vec3 cell = f, centre = f;
+  float best = 1e30;
+  for (int x = -1; x <= 1; ++x)
+  for (int y = -1; y <= 1; ++y)
+  for (int z = -1; z <= 1; ++z) {
+    vec3 c = f + vec3(float(x), float(y), float(z));
+    vec3 r = plateCentre(c, salt);
+    float d = dot(p - r, p - r);
+    if (d < best) { best = d; cell = c; centre = r; }
+  }
+  vec4 b = vec4(1e30, 1e30, 0.0, 0.0);
+  for (int x = -1; x <= 1; ++x)
+  for (int y = -1; y <= 1; ++y)
+  for (int z = -1; z <= 1; ++z) {
+    if (x == 0 && y == 0 && z == 0) continue;
+    vec3 c = cell + vec3(float(x), float(y), float(z));
+    vec3 r = plateCentre(c, salt);
+    // The distance to the plane halfway between the two centres: their cells' border.
+    float d = dot(0.5 * (centre + r) - p, normalize(r - centre));
+    float id = noise(vec4(c + cell, salt + 7.0));
+    if (d < b.x) b = vec4(d, b.x, id, b.z);
+    else if (d < b.y) b = vec4(b.x, d, b.z, id);
+  }
+  return b;
+}
+
+// Lava under a cracked crust: the signed distance (radians over the surface) to the nearest molten lava,
+// below 0 within it. The crust's plates part along their borders, each border opening to its own width and
+// pinching shut along its length, more of them open the more of the lava shows; thinner cracks branch off
+// them into the plates and taper out; lakes pool where cracks meet, and seas over the lowest ground (`h`).
+float lavaField(vec3 p, vec3 so, float h) {
+  const float kPlates = 2.6;  // plates across a radian
+  const float kBranches = 3.2; // branch cracks' cells to a plate's
+  vec3 q = p * kPlates + so + 500.0;
+  vec3 warp = vec3(fbm(q * 1.3, 3, 0.5), fbm(q * 1.3 + 4.1, 3, 0.5), fbm(q * 1.3 + 9.7, 3, 0.5)) - 0.5;
+  vec3 w = q + 0.5 * warp;
+
+  // The plates' borders: open where their own value is below the share that shows.
+  vec4 b = plateBorders(w, 1.0);
+  float border = b.x / kPlates;
+  float open = 1.0 - smoothstep(lava * 1.5 - 0.1, lava * 1.5 + 0.1, b.z);
+  float along = smoothstep(0.32, 0.62, fbm(q * 5.0 + 70.0, 3, 0.5));
+  float width = 0.0045 * open * along * (0.35 + 1.3 * fract(b.z * 7.13)) * (0.6 + 0.8 * lava);
+  float sd = border - width;
+
+  // Branches: the borders of smaller cells, some of them, wider near the cracks they leave.
+  vec4 c = plateBorders(w * kBranches + 31.0, 2.0);
+  float near = exp(-max(sd, 0.0) / 0.05);
+  float branch = (1.0 - smoothstep(0.45, 0.6, c.z)) * smoothstep(0.4, 0.7, fbm(q * 14.0 + 11.0, 3, 0.5));
+  float branchWidth = 0.0022 * branch * (0.2 + 0.8 * near) * (0.5 + lava) * open;
+  sd = min(sd, c.x / (kPlates * kBranches) - branchWidth);
+
+  // Lakes where open borders meet, ragged round their shores.
+  float junction = length(b.xy) / kPlates;
+  float lake = 0.02 * smoothstep(0.45, 0.9, fract((b.z + b.w) * 13.7)) * (0.3 + lava) * open;
+  float shore = 0.008 * (fbm(q * 9.0 + 3.0, 3, 0.5) - 0.5);
+  sd = min(sd, junction - lake + shore);
+
+  // Seas over the lowest ground, on worlds where much of the lava shows.
+  float sea = 0.5 + 0.12 * smoothstep(0.3, 0.6, lava);
+  sd = min(sd, (h - sea) * 1.2 + shore);
+  return sd;
+}
+
+// The active volcanoes' cones round `p`: x the height they add (shields, a caldera sunk in each summit),
+// y the signed distance (radians) to their lava: the caldera's lake and the flows down their flanks, each
+// winding its own way and thinning toward its end.
+vec2 volcanoField(vec3 p) {
+  vec2 o = vec2(0.0, 1e30);
+  int n = volcanoCount(volcanoes);
+  for (int i = 0; i < kVolcanoes; ++i) {
+    if (i >= n) break;
+    vec4 v = volcanoAt(i, seed);
+    if (dot(p, v.xyz) < 0.9) continue;
+    vec2 l = volcanoLocal(p, v.xyz);
+    float d = length(l);
+    float x = d / v.w;
+    if (x > 2.5) continue;
+    // A shield: broad and low, steeper near its summit, its caldera a step down within it.
+    float cone = pow(saturate(1.0 - x / 2.5), 2.2) * 0.22 - 0.05 * (1.0 - smoothstep(0.12, 0.2, x));
+    o.x += cone;
+    float caldera = d - 0.16 * v.w;
+    float a = atan(l.y, l.x);
+    for (int k = 0; k < 5; ++k) {
+      float salt = float(i) * 7.0 + float(k);
+      float dir = 6.2832 * noise(vec4(v.xyz, salt + seed));
+      float reach = v.w * (1.2 + 1.6 * noise(vec4(v.xyz, salt + seed + 3.1)));
+      // Winding downhill: its heading drifts with the distance.
+      float heading = dir + 0.5 * (smoothNoise(vec3(d * 40.0, salt, seed * 10.0)) - 0.5);
+      float off = a - heading;
+      off = atan(sin(off), cos(off));
+      if (abs(off) > 1.2) continue;
+      float across = d * sin(abs(off));
+      float width = 0.003 * saturate(1.0 - d / reach) * (0.6 + 0.6 * noise(vec4(v.xyz, salt + 9.0)));
+      caldera = min(caldera, across - width);
+    }
+    o.y = min(o.y, caldera);
+  }
+  return o;
+}
+
 void main() {
   vec3 p = cubeMapDir(uv);
   vec3 so = seedOffset();
@@ -213,7 +329,14 @@ void main() {
   } else {
     o = terrain(p, so);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
-    if (cracks > 0.0) o.w = crackLines(p, so);
+    if (volcanoes > 0.0) {
+      vec2 v = volcanoField(p);
+      o.x = min(1.0, o.x + v.x);
+      if (lava > 0.0) o.w = 100.0 * min(lavaField(p, so, o.x), v.y);
+    } else if (lava > 0.0) {
+      o.w = 100.0 * lavaField(p, so, o.x);
+    }
+    if (lava <= 0.0 && cracks > 0.0) o.w = crackLines(p, so);
   }
   outColor = o;
 }

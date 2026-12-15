@@ -75,7 +75,7 @@ function PlanetTypesTest:checkMoons(moons)
         if not look then
             bad = bad + 1
         else
-            for _, key in ipairs({ "maria", "rays", "lumpy", "craters", "cracks", "lava", "haze" }) do
+            for _, key in ipairs({ "maria", "rays", "lumpy", "craters", "cracks", "lava", "volcanoes", "haze" }) do
                 local v = look[key]
                 if type(v) ~= "number" or v < 0 or v > 1 then
                     bad = bad + 1
@@ -131,12 +131,20 @@ function PlanetTypesTest:onInit()
             if not look then
                 lookBad = lookBad + 1
             else
-                for _, key in ipairs({ "ocean", "ice", "lava", "clouds", "haze", "craters", "storms", "cracks" }) do
+                for _, key in ipairs({ "ocean", "ice", "lava", "volcanoes", "clouds", "haze", "craters", "storms",
+                    "cracks" }) do
                     local v = look[key]
                     if type(v) ~= "number" or v < 0 or v > 1 then
                         lookBad = lookBad + 1
                         Log.Warn("GenPlanetTypesTest: a %s planet's %s is %s", tostring(p.type), key, tostring(v))
                     end
+                end
+                -- Its lava glows as a black body hot enough to see.
+                if (look.lava or 0) > 0 and not (type(look.lavaHeat) == "number" and look.lavaHeat >= 1000
+                        and look.lavaHeat <= 4000) then
+                    lookBad = lookBad + 1
+                    Log.Warn("GenPlanetTypesTest: a %s planet's lavaHeat is %s", tostring(p.type),
+                        tostring(look.lavaHeat))
                 end
                 if not p.air and (look.air ~= 0 or look.clouds ~= 0) then bodyBad = bodyBad + 1 end
             end

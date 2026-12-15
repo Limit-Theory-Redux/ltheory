@@ -10,7 +10,10 @@
 -- LTHEORY_PLANET_TOUR=<dir> saves the grid at three seeds, each type's seeds and close-up, the moons
 -- at two seeds and each moon type's close-up, the stars and each star type's close-up into <dir>
 -- (grid_<seed>.png, <type>_seeds.png, <type>_close.png, moons_<seed>.png, moon_<type>_close.png,
--- stars.png, star_<type>_close.png) and quits.
+-- stars.png, star_<type>_close.png) and quits. LTHEORY_PLANET_TOUR_TYPES=<type>,<type>... narrows the tour to
+-- those planet or moon types, each from several sides: a planet type's seeds, then each type close up
+-- from the day side, across the terminator, from the night side and from low over its surface
+-- (<type>_seeds.png, <type>_day.png, <type>_terminator.png, <type>_night.png, <type>_low.png).
 --
 -- Launch: ./bin/ltr Testbeds/PlanetGallery
 -- Camera: right mouse turns, the wheel zooms. Keys: numpad 6 4 next / previous type (close-up),
@@ -198,14 +201,28 @@ function PlanetGalleryTestbed:showSeeds(planetType)
         zoomRatio = 0.15 })
 end
 
-function PlanetGalleryTestbed:showClose(planetType, moon)
+---One type close up; `yaw`, `pitch` and `distance` (planet radii) place the camera round it (default: a
+---little to the night side and above, the terminator and the limb across the frame).
+function PlanetGalleryTestbed:showClose(planetType, moon, yaw, pitch, distance)
     self:clearScene()
     self.view, self.planetType, self.moon = "close", planetType, moon
     self:place(planetType, self.firstSeed, Position(0, 0, 0), CLOSE_RES, moon)
-    -- From a little to the night side and above: the terminator and the limb across the frame.
-    self.camera:setAngles(tonumber(os.getenv("LTHEORY_PLANET_YAW")) or 0.45, 0.2)
-    self.camera:setDistances({ distance = RADIUS * 2.1, minDistance = RADIUS * 1.05, maxDistance = 200,
+    self.camera:setAngles(yaw or tonumber(os.getenv("LTHEORY_PLANET_YAW")) or 0.45, pitch or 0.2)
+    self.camera:setDistances({ distance = RADIUS * (distance or 2.1), minDistance = RADIUS * 1.02, maxDistance = 200,
         zoomRatio = 0.15 })
+end
+
+-- The sides a narrowed tour shows each type from: yaw and pitch round it, distance in radii.
+local TOUR_SIDES = {
+    { name = "day", yaw = -0.5, pitch = 0.2, distance = 2.1 },
+    { name = "terminator", yaw = 0.45, pitch = 0.2, distance = 2.1 },
+    { name = "night", yaw = 2.2, pitch = 0.2, distance = 2.1 },
+    { name = "low", yaw = 0.9, pitch = 0.05, distance = 1.12 },
+}
+
+---Whether `name` is a moon type (`Enums.Gen.MoonTypes`) and no planet type.
+local function isMoonType(name)
+    return Enums.Gen.MoonTypes[name] ~= nil and Enums.Gen.PlanetTypes[name] == nil
 end
 
 function PlanetGalleryTestbed:onInit()
@@ -245,6 +262,19 @@ function PlanetGalleryTestbed:onInit()
     if self.tourDir then
         Directory.Create(self.tourDir)
         self.tour = {}
+        local only = os.getenv("LTHEORY_PLANET_TOUR_TYPES")
+        if only then
+            for name in only:gmatch("[^,%s]+") do
+                local moon = isMoonType(name)
+                if not moon then self.tour[#self.tour + 1] = { view = "seeds", type = name } end
+                for _, side in ipairs(TOUR_SIDES) do
+                    self.tour[#self.tour + 1] = { view = "close", type = name, moon = moon, side = side }
+                end
+            end
+            self.tourStep = 0
+            self:nextTourStep()
+            return
+        end
         for _, seed in ipairs(TOUR_SEEDS) do self.tour[#self.tour + 1] = { view = "grid", seed = seed } end
         for _, shown in ipairs(PlanetTypes.order) do
             self.tour[#self.tour + 1] = { view = "seeds", type = shown.type }
@@ -287,6 +317,8 @@ function PlanetGalleryTestbed:nextTourStep()
     elseif step.view == "stars" then self:showStars(step.seed)
     elseif step.view == "star" then self:showStar(step.type, step.inside)
     elseif step.view == "seeds" then self:showSeeds(step.type)
+    elseif step.side then
+        self:showClose(step.type, step.moon, step.side.yaw, step.side.pitch, step.side.distance)
     else self:showClose(step.type, step.moon) end
 end
 
@@ -370,6 +402,7 @@ function PlanetGalleryTestbed:onPostRender(data)
             or step.view == "moons" and string.format("moons_%d", step.seed)
             or step.view == "stars" and "stars"
             or step.view == "star" and string.format("star_%s_%s", step.type, step.inside and "inside" or "close")
+            or step.side and string.format("%s_%s", step.type, step.side.name)
             or string.format("%s%s_%s", step.moon and "moon_" or "", step.type, step.view)
         self:captureSave(string.format("%s/%s.png", self.tourDir, name))
         self:nextTourStep()
