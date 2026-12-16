@@ -236,7 +236,8 @@ function EconomyDemo:stationDetail(station)
     end
     for i, line in ipairs(production:getLines()) do
         local state = line.running and string.format("%d%%", math.floor(100 * line.progress / line.recipe.duration)) or "waiting for inputs"
-        lines[#lines + 1] = string.format("  Line %d %s: %s, %d cycles", i, line.recipe.name, state, line.cycles)
+        lines[#lines + 1] = string.format("  Line %d %s %d (%s): %s, %d cycles", i, line.module.name, line.size,
+            line.recipe.name, state, line.cycles)
     end
     local free, total = DockingSystem:countPorts(station)
     lines[#lines + 1] = string.format("  Ports: %d of %d free", free, total)

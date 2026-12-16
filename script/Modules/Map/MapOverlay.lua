@@ -21,6 +21,7 @@ local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 local GameMenu = require("Modules.Map.GameMenu")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
 local MapScroll = require("Modules.Map.MapScroll")
+local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 
 -- The text and controls over the map (doc/script/map.md): the labels of systems, bodies and
 -- territories (laid out without overlaps when the map's `layoutNow` says so, drawn every frame at
@@ -278,7 +279,10 @@ function MapOverlay:draw(w, h)
     if fh > 0 then self:drawFlight(fx, fy, fw) end
     self:drawScale(w, h)
     self:drawMenu(w, h)
-    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    Click select    Double click fly    Tab system / galaxy    Home galaxy    1-9 modes    Q / E tabs    / search    X camera    R view"
+    local keys = view.modeSet == "command"
+        and "Click / Shift click / drag pick ships    1-0 groups    Ctrl+digit make group    Shift+1-5 modes"
+        or "Click select    Double click fly    1-9 modes"
+    MapStyle.text("Scroll zoom    Right drag turn    Right click menu    Middle drag / WASD pan    " .. keys .. "    Tab system / galaxy    Home galaxy    Q / E tabs    / search    X camera    R view"
         .. (view.pilot and string.format("    %s autopilot    %s travel drive", ControlsHelp.keysOf(GeneralActions.AutoPilotToggle),
             ControlsHelp.keysOf(ShipActions.TravelDrive)) or ""),
         12, 0, h - 26 * k, w, 18 * k, C.Ink3, 0.9, F.Regular, 0.5)
@@ -540,6 +544,25 @@ function MapOverlay:drawReticles()
     end
     local sx, sy, ss = at(view.selected)
     if sx then brackets(sx, sy, ss + 4 * k, C.Cyan, 0.95, t) end
+    -- The player's ships picked to take orders (`PlayerFleet`): a ring each, and the box being dragged.
+    local picked = PlayerFleet.selection.ids
+    if #picked > 0 and sysA > 0.3 then
+        local ids = {}
+        for _, id in ipairs(picked) do ids[id] = true end
+        for _, e in ipairs(view.entries) do
+            if e.own and e.kind == "ship" and e.entity and ids[e.entity.id] then
+                local x, y, s = at({ entry = e })
+                if x then DrawEx.Ring(x, y, s + 2 * k, MapStyle.color(C.UpInk, 0.9), false) end
+            end
+        end
+    end
+    local box = view.box
+    if box and math.abs(box.x2 - box.x) + math.abs(box.y2 - box.y) > 4 * k then
+        local bx, by = math.min(box.x, box.x2), math.min(box.y, box.y2)
+        local bw, bh = math.abs(box.x2 - box.x), math.abs(box.y2 - box.y)
+        DrawEx.SimpleRect(bx, by, bw, bh, MapStyle.color(C.UpInk, 0.08))
+        DrawEx.SimpleBorder(1, bx, by, bw, bh, MapStyle.color(C.UpInk, 0.7))
+    end
 end
 
 ---The system's layer toggles (`MapView.LAYERS`) in a row at `x`, `y`: each shows or hides its things.
@@ -960,7 +983,9 @@ function MapOverlay:drawMenu(sw, sh)
         return
     end
     local k = MapStyle.scale
-    local title = s.entry and s.entry.label or (s.system and view.data:label(s.system)) or ""
+    local fleet = view:menuShips()
+    local title = fleet and string.format("%d ships", #fleet)
+        or s.entry and s.entry.label or (s.system and view.data:label(s.system)) or ""
     local rowH, headH, w = math.floor(26 * k), math.floor(28 * k), math.floor(230 * k)
     local hgt = headH + #items * rowH + math.floor(6 * k)
     local x = math.min(menu.x + 6 * k, sw - w - 8 * k)

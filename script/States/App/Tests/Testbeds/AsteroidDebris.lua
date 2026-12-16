@@ -116,7 +116,7 @@ local function toCore(game)
         local px, py, pz = x - h * nx, y - h * ny, z - h * nz
         local R, w = cmp:getOrbitRadius(), cmp:getWidth()
         local k = (R + 0.35 * w * (r >= R and 1 or -1)) / math.max(r, 1e-6)
-        local off = 0.5 * 0.08 * w
+        local off = 0.5 * cmp:getSigma()
         body:setPos(Position(ox + px * k + nx * off, oy + py * k + ny * off, oz + pz * k + nz * off))
         Log.Info("[AsteroidDebris] core: belt of radius %.0f, width %.0f; 70%% out in its band, %.1f off its plane",
             R, w, off)

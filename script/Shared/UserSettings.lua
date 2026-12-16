@@ -11,6 +11,8 @@ startup after user.ini is read (`UserSettings.applyAll`).
 defaults (the Settings screen's "Reset to Default").
 ]]
 
+local Looks = require("Shared.Rendering.Looks")
+
 local UserSettings = {}
 
 -- The tonemap exposure that Brightness 50% stands for, taken before
@@ -89,6 +91,7 @@ local defaults = {
         panini              = Config.render.camera.panini,
         brightness          = Config.render.general.brightness,
         spaceHaze           = Config.render.spaceLight.haze,
+        look                = Config.render.looks.default,
         bloom               = Config.render.postFx.bloom.enable,
         smoothing           = Config.render.postFx.fxaa.enable,
         textureQuality      = Config.render.general.textureQuality,
@@ -236,6 +239,12 @@ function UserSettings.applyPostFx()
     Config.render.postFx.fxaa.enable = GameState.render.smoothing
 end
 
+---The Look setting (Config.render.looks) onto the post-processing and lighting configs; LTHEORY_LOOK, when
+---set, wins (for captures). The renderer reads them every frame.
+function UserSettings.applyLook()
+    Looks.apply(Looks.fromEnv() or GameState.render.look)
+end
+
 ---Planet and moon texture size from the Texture Quality setting. Used when
 ---planets are generated, so it shows from the next new game (or menu background).
 function UserSettings.applyTextureQuality()
@@ -266,6 +275,7 @@ function UserSettings.applyAll()
     UserSettings.applyFov()
     UserSettings.applyBrightness()
     UserSettings.applyPostFx()
+    UserSettings.applyLook()
     UserSettings.applyTextureQuality()
 end
 
@@ -296,7 +306,7 @@ local groups = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "panini" }, { "render", "brightness" },
-        { "render", "spaceHaze" },
+        { "render", "spaceHaze" }, { "render", "look" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "textureQuality" },
         { "render", "effectQuality" }, { "render", "volumeQuality" }, { "render", "asteroidDetail" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },

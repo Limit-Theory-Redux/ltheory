@@ -12,6 +12,7 @@ local SoundManager = require('Legacy.Systems.SFX.SoundManager')
 local MusicPlayer  = require('Shared.Audio.MusicPlayer')
 local InitFiles    = require('Legacy.Systems.Files.InitFiles')
 local UserSettings = require('Shared.UserSettings')
+local Looks = require('Shared.Rendering.Looks')
 
 -- UI pages (HmGui): the Main_Menu page before a game, the Gameplay page in
 -- game (In_Game view with the HUD text, Paused and Controls views for the pause
@@ -82,6 +83,8 @@ local ConstructManager         = require('Modules.Constructs.Managers.ConstructM
 local StationGenerator         = require('Modules.Constructs.Managers.Generators.StationGenerator')
 local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem')
 local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
+-- Clamps and guide lights at stations with traffic control (it subscribes when loaded).
+require('Modules.Docking.Systems.DockingEffectsSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')
@@ -99,6 +102,7 @@ local PlayerAim                = require('Modules.Player.Managers.PlayerAim')   
 local FlightPointer            = require('Modules.Player.Managers.FlightPointer')  -- the cursor freed in flight
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
+local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
@@ -556,6 +560,7 @@ function LimitTheoryRedux:endGame()
     ProjectManager:clear()
     MissionSystem:clear()
     PlayerAssets:clear()
+    require('Modules.Player.Managers.PlayerFleet'):clearSelection()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
     PlayerArmament:clear()
@@ -1796,6 +1801,7 @@ function LimitTheoryRedux:onInput(data)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
+    GeneralActions.CycleLook:update(dt)
     -- Only where a game can be saved: a testbed scenario binds these keys to its own actions (the
     -- Weapon Testbed's AI toggle and trigger).
     if not (self.scenario and self.scenario.setup) then
@@ -1813,6 +1819,7 @@ function LimitTheoryRedux:onInput(data)
     if GeneralActions.Codex:isPressed() and not typing then self:toggleMenu("codex") end
     if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
     if GeneralActions.Assets:isPressed() and not typing then self:toggleAssets() end
+    if GeneralActions.CycleLook:isPressed() and not typing then self:cycleLook() end
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
@@ -1822,6 +1829,11 @@ function LimitTheoryRedux:onInput(data)
         end
         if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then PlayerAim:clearTarget() end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
+        -- The fleet's groups (digits; Ctrl+digit makes one), unless the HUD modes' wheel or photo mode
+        -- has the digits.
+        if self.mapMode == 0 then
+            FleetGroupKeys:update(dt, not typing and not GeneralActions.HudModes:isDown() and not PhotoModeSystem:isActive())
+        end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update()
     end
@@ -1876,6 +1888,13 @@ function LimitTheoryRedux:onInput(data)
         Cache.ReloadShaders()
         Material.ReloadAll()
     end
+end
+
+--- The next look (Config.render.looks), as the Settings' Look: kept in user.ini with the other settings.
+function LimitTheoryRedux:cycleLook()
+    GameState.render.look = Looks.next(Looks.current())
+    UserSettings.applyLook()
+    UIViewInGame:notice("Look: " .. Looks.name(Looks.current()))
 end
 
 --- Photo mode (O) and the cinematic camera (U): their keys while one is on,
