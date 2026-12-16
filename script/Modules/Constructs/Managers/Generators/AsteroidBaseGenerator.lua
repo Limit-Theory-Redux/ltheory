@@ -626,6 +626,7 @@ function AsteroidBaseGenerator:dockFrame(p, outerCount)
     local frameBuilder = BaseModules:builder(p.form)
     local ctx = StationKit:context(frameBuilder, p.kitRng, p.form, 10, 1)
     self:entrance(p, ctx, rf, tr, th, struts, arms, walls, centre)
+    pause()
     merge(p.builder, frameBuilder, frameOf(centre, e1, e2, axis, s))
     p.base.cave.frame = { centre = centre, axis = axis, radius = rf, throat = throat }
     p.throat, p.rim, p.frameCentre = throat, rim, centre
@@ -672,6 +673,7 @@ function AsteroidBaseGenerator:entrance(p, ctx, rf, tr, th, struts, arms, walls,
     local e1, e2 = across(p.axis, 0)
     local reach = rf * BULKHEAD_REACH
     local function wallAt(a, z)
+        pause()
         local d = add(mul(e1, math.cos(a)), mul(e2, math.sin(a)))
         local t = cast(p.rays, madd(centre, p.axis, z * s), d, reach)
         return t and t / s

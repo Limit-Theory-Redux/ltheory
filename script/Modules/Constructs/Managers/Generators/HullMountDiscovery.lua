@@ -142,6 +142,7 @@ local function longitudinalRadiusForMesh(mesh)
     local minimumZ = math.huge
     local maximumZ = -math.huge
     for index = 0, mesh:getVertexCount() - 1 do
+        if index % 16384 == 0 then FrameScheduler:checkpoint() end
         local vertex = mesh:getVertex(index)
         minimumZ = math.min(minimumZ, vertex.pz)
         maximumZ = math.max(maximumZ, vertex.pz)
@@ -153,6 +154,7 @@ local function transverseRadiusForMesh(mesh)
     local minimumX = math.huge
     local maximumX = -math.huge
     for index = 0, mesh:getVertexCount() - 1 do
+        if index % 16384 == 0 then FrameScheduler:checkpoint() end
         local vertex = mesh:getVertex(index)
         minimumX = math.min(minimumX, vertex.px)
         maximumX = math.max(maximumX, vertex.px)
