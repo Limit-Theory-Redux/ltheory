@@ -180,7 +180,7 @@ function FleetJumpTest:onPreSim(data)
                         local order = agent.order
                         local live = order and require("Core.ECS.Registry"):hasEntity(order)
                         Log.Info("FleetJumpTest:   %.0f s: %s %.0f m from the gate's point (reach %.0f m), %s, order %s%s",
-                            self:elapsed(), ship:getName(), point and metres(EntityPosition.Get(ship):distance(point)) or -1,
+                            self:elapsed(), tostring(ship), point and metres(EntityPosition.Get(ship):distance(point)) or -1,
                             metres(reach or 0), tostring(agent.activity), live and tostring(Nav.status(order)) or "none",
                             live and Nav.failure(order) and (" failed " .. tostring(Nav.failure(order))) or "")
                     end
