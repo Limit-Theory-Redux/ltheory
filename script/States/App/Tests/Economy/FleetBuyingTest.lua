@@ -1,8 +1,10 @@
 -- Checks how a faction buys ships for unfilled work (`SpawnerSystem:upkeepFleets`) in a system with a
 -- shipyard: with no hull built at the yard it buys a ship from outside at `shipCost` (a yard starved of
 -- the ore its miners bring would otherwise never get the miners that feed it); with a hull built it buys
--- that hull at the yard's asking price, paid to the yard; it buys nothing for work under `fleetDemand`,
--- at `maxFleetPerKind`, or without the credits. The job board's unfilled work is set by the test.
+-- that hull at the yard's asking price, paid to the yard. It buys for the work furthest over its own
+-- `fleetDemand` (trade's lower than mining's), of a kind it has fewer than `maxFleetPerKind` of: a hauler
+-- when its miners are at the cap. It buys nothing for work under `fleetDemand`, with every wanted kind
+-- at the cap, or without the credits. The job board's unfilled work is set by the test.
 -- Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/FleetBuyingTest
@@ -56,7 +58,9 @@ function FleetBuyingTest:onInit()
     SpawnerSystem:attach(self.world, self.constructs, { weaponCombat = WeaponCombatSystem(self.world) })
 
     local _, leader = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Empire, name = "Test Empire", seed = 1 })
-    local yard = SpawnerSystem:spawnStation({ kind = "Shipyard", position = Position(0, 0, 0), owner = leader, seed = 1 })
+    local yard = SpawnerSystem:spawnStation({
+        kind = "Shipyard", position = Position(0, 0, 0), owner = leader, seed = 1,
+    })
     -- The shipyard's template stock may hold no hull; the test decides.
     local hullId = Items.Constructs["ShipHull,Solo"].id
     local inventory = yard:get(Economy.Inventory)
@@ -73,14 +77,16 @@ function FleetBuyingTest:onInit()
     local stats = SpawnerSystem.fleetStats
 
     -- Work under the threshold buys nothing.
-    unfilled.mining = SpawnerSystem.fleetDemand - 1
+    local demand = SpawnerSystem.fleetDemand
+    unfilled.mining, unfilled.trade = demand.mining - 1, demand.trade - 1
     local before = AccountManager:balanceOf(leader)
     upkeep()
-    self:check(count("Miner") == 0 and AccountManager:balanceOf(leader) == before,
-        "work under fleetDemand buys no ship (%d miners)", count("Miner"))
+    self:check(count("Miner") == 0 and count("Hauler") == 0 and AccountManager:balanceOf(leader) == before,
+        "work under fleetDemand buys no ship (%d miners, %d haulers)", count("Miner"), count("Hauler"))
+    unfilled.trade = 0
 
     -- No hull built: a miner from outside, at shipCost; the yard is not paid.
-    unfilled.mining = SpawnerSystem.fleetDemand * 3
+    unfilled.mining = demand.mining * 3
     before = AccountManager:balanceOf(leader)
     local yardBefore = AccountManager:balanceOf(yard)
     upkeep()
@@ -102,13 +108,24 @@ function FleetBuyingTest:onInit()
     self:check(AccountManager:balanceOf(yard) == yardBefore + ask, "the yard is paid its ask")
     self:check(stats.imported == 1, "the yard's hull is not counted as from outside (%d)", stats.imported)
 
-    -- At the kind's cap, nothing more.
+    -- Trade further over its threshold than mining: a hauler, though mining's credits are higher.
+    unfilled.mining, unfilled.trade = demand.mining * 1.1, demand.trade * 1.5
+    upkeep()
+    self:check(count("Hauler") == 1 and count("Miner") == 2, "trade further over its threshold buys a hauler (%d)",
+        count("Hauler"))
+
+    -- Miners at the kind's cap: no miner, but a hauler for the trade over its threshold.
     local cap = SpawnerSystem.maxFleetPerKind
     SpawnerSystem.maxFleetPerKind = 2
+    unfilled.mining, unfilled.trade = demand.mining * 3, demand.trade * 1.1
+    upkeep()
+    self:check(count("Miner") == 2 and count("Hauler") == 2, "with miners at the cap a hauler is bought (%d miners, "
+        .. "%d haulers)", count("Miner"), count("Hauler"))
+    -- Every wanted kind at the cap: nothing, and the round is counted.
     local capped = stats.capped
     upkeep()
-    self:check(count("Miner") == 2 and stats.capped == capped + 1, "at maxFleetPerKind no miner is bought (%d)",
-        count("Miner"))
+    self:check(count("Miner") == 2 and count("Hauler") == 2 and stats.capped == capped + 1,
+        "with every wanted kind at the cap no ship is bought (%d miners, %d haulers)", count("Miner"), count("Hauler"))
     SpawnerSystem.maxFleetPerKind = cap
 
     -- Without the credits, nothing.
@@ -117,6 +134,7 @@ function FleetBuyingTest:onInit()
     upkeep()
     self:check(count("Miner") == 2 and stats.noMoney == noMoney + 1, "under shipCost no miner is bought (%d)",
         count("Miner"))
+    self:check(stats.imported == 3, "two haulers and a miner came from outside (%d)", stats.imported)
 
     board.unfilledValue = realUnfilled
     Log.Info("EconomyFleetBuyingTest: %d checks passed, %d failed", self.passed, self.failed)

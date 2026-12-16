@@ -117,7 +117,25 @@ function EconomySampler:sample(now)
             if production and #production:getLines() > 0 then
                 local time, uptime = production:getUptime()
                 self:row(now, "station", station.name, "uptime", uptime)
-                for state, seconds in pairs(time) do totals.productionTime[state] = totals.productionTime[state] + seconds end
+                for state, seconds in pairs(time) do
+                    totals.productionTime[state] = totals.productionTime[state] + seconds
+                end
+                -- Each line's time so far and, while it is starved, the inputs it lacks.
+                self.lines = self.lines or {}
+                local held = entity:get(Economy.Inventory)
+                for _, line in ipairs(production:getLines()) do
+                    local key = station.name .. " " .. line.recipe.name
+                    local seen = self.lines[key] or { short = {} }
+                    seen.time = line.time
+                    self.lines[key] = seen
+                    if not line.running then
+                        for _, stack in ipairs(line.recipe.inputs) do
+                            if held and InventoryManager:count(held, stack.item.id) < stack.count then
+                                seen.short[stack.item.name] = (seen.short[stack.item.name] or 0) + 1
+                            end
+                        end
+                    end
+                end
             end
             local inventory = entity:get(Economy.Inventory)
             local marketplace = entity:get(Economy.Marketplace)
@@ -212,7 +230,8 @@ function EconomySampler:sample(now)
     local EconomySystems = require("Modules.Economy.Systems")
     local agentSystem, board = EconomySystems.EconomyAgent, EconomySystems.JobBoard
     local claimed = function(key) return agentSystem:claimed(key) end
-    totals.unfilledTrade, totals.unfilledMining = board:unfilledValue("trade", claimed), board:unfilledValue("mining", claimed)
+    totals.unfilledTrade = board:unfilledValue("trade", claimed)
+    totals.unfilledMining = board:unfilledValue("mining", claimed)
     self:row(now, "total", "economy", "unfilledTrade", totals.unfilledTrade)
     self:row(now, "total", "economy", "unfilledMining", totals.unfilledMining)
     self.unfilledSum = (self.unfilledSum or 0) + totals.unfilledTrade
@@ -267,16 +286,74 @@ function EconomySampler:summary()
         (self.unfilledSum or 0) / math.max(1, self.samples), last.unfilledTrade or 0, last.unfilledMining or 0)
     local stats = SpawnerSystem.fleetStats or {}
     local wanted = {}
-    for kind, counts in pairs(stats.byKind or {}) do wanted[#wanted + 1] = string.format("%s %d/%d", kind, counts.bought, counts.wanted) end
+    for kind, counts in pairs(stats.byKind or {}) do
+        wanted[#wanted + 1] = string.format("%s %d/%d", kind, counts.bought, counts.wanted)
+    end
     table.sort(wanted)
-    lines[#lines + 1] = string.format("fleet buying: %d wanted, %d bought (%d from outside), %d at cap, "
-        .. "%d without credits; bought/wanted by kind: %s", stats.wanted or 0, stats.bought or 0, stats.imported or 0,
-        stats.capped or 0, stats.noMoney or 0, table.concat(wanted, ", "))
+    lines[#lines + 1] = string.format("fleet buying: %d wanted, %d bought (%d from outside), "
+        .. "%d rounds with all wanted kinds at cap, %d without credits; bought/wanted by kind: %s",
+        stats.wanted or 0, stats.bought or 0, stats.imported or 0, stats.capped or 0, stats.noMoney or 0,
+        table.concat(wanted, ", "))
     local t = last.productionTime or {}
     local all = (t.running or 0) + (t.stocked or 0) + (t.starved or 0) + (t.blocked or 0)
     if all > 0 then
-        lines[#lines + 1] = string.format("production time: running %.0f%%, starved %.0f%%, stocked %.0f%%, blocked %.0f%%",
+        lines[#lines + 1] = string.format(
+            "production time: running %.0f%%, starved %.0f%%, stocked %.0f%%, blocked %.0f%%",
             100 * t.running / all, 100 * t.starved / all, 100 * t.stocked / all, 100 * t.blocked / all)
+    end
+    -- The lines starved longest, with the inputs they lacked and in how many samples.
+    local starved = {}
+    for key, seen in pairs(self.lines or {}) do
+        local all = seen.time.running + seen.time.stocked + seen.time.starved + seen.time.blocked
+        if all > 0 and seen.time.starved > 0 then
+            local short = {}
+            for name, count in pairs(seen.short) do short[#short + 1] = string.format("%s %d", name, count) end
+            table.sort(short)
+            starved[#starved + 1] = { key = key, seconds = seen.time.starved, share = seen.time.starved / all,
+                short = table.concat(short, ", ") }
+        end
+    end
+    table.sort(starved, function(a, b) return a.seconds > b.seconds end)
+    for i = 1, math.min(10, #starved) do
+        local line = starved[i]
+        lines[#lines + 1] = string.format("starved line: %s %.0f%% (short: %s)", line.key, 100 * line.share,
+            line.short)
+    end
+    -- Each item's best ask and best bid on the stations' markets now: a hauler has a route only where
+    -- the ask is under the bid.
+    local quotes = {}
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local market = Registry:hasEntity(station.entity) and station.entity:get(Economy.Marketplace)
+        if market then
+            local ids = {}
+            for _, set in ipairs({ market:getAsks(), market:getBids() }) do
+                for _, order in ipairs(set) do
+                    if Registry:hasEntity(order) then ids[order:get(Economy.Item):getItem()] = true end
+                end
+            end
+            for itemId in pairs(ids) do
+                local quote = MarketplaceSystem:quote(station.entity, itemId)
+                local name = Items:getDefinition(itemId).name
+                local q = quotes[name] or {}
+                quotes[name] = q
+                if quote.bestAsk and (not q.ask or quote.bestAsk < q.ask) then
+                    q.ask, q.askAt, q.supply = quote.bestAsk, station.name, quote.askQuantity
+                end
+                if quote.bestBid and (not q.bid or quote.bestBid > q.bid) then
+                    q.bid, q.bidAt, q.demand = quote.bestBid, station.name, quote.demand
+                end
+            end
+        end
+    end
+    local quoted = {}
+    for name in pairs(quotes) do quoted[#quoted + 1] = name end
+    table.sort(quoted)
+    for _, name in ipairs(quoted) do
+        local q = quotes[name]
+        lines[#lines + 1] = string.format("market %s: ask %s, bid %s%s", name,
+            q.ask and string.format("%d x%d at %s", q.ask, q.supply, q.askAt) or "none",
+            q.bid and string.format("%d x%d at %s", q.bid, q.demand, q.bidAt) or "none",
+            (q.ask and q.bid and q.ask < q.bid) and "" or " (no route)")
     end
     local names = {}
     for name in pairs(last.priceSum) do names[#names + 1] = name end

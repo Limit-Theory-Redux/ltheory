@@ -101,9 +101,10 @@ function SpawnerSystem:registerVars()
     self.stationTurrets = true
     self.fleetIntervalS = 30
     self.shipCost = 4000
-    -- The unfilled work, in credits, that makes a faction buy a ship for it, and the most ships of a
-    -- kind a faction runs.
-    self.fleetDemand = 1500
+    -- The unfilled work, in credits, that makes a faction buy a ship for it, by the kind of work
+    -- (`JobBoardSystem:unfilledValue`): trade is counted by its margin, mining by the ore's whole price,
+    -- so trade's is lower. And the most ships of a kind a faction runs.
+    self.fleetDemand = { trade = 500, mining = 1500 }
     self.maxFleetPerKind = 8
     -- Faction defense: a faction (not marauders) sets `defenseShare` of what it earns aside for its
     -- fighters, each costing `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays
@@ -1302,16 +1303,15 @@ function SpawnerSystem:keepFleetProject(leader, role, count)
     ProjectManager:create({ kind = "Fleet", ownerId = leader.id, target = { role = role, count = count } })
 end
 
----Buys ships for the factions the spawner made, where there is work for them: the most valuable
----unfilled work of the job board (trade, mining) at a value of at least `fleetDemand`, a
----ship of the kind it calls for, while the faction has fewer than `maxFleetPerKind` of that kind and
----it can pay: a hull from the system's shipyard at its asking price when one is built (`buyHull`), else a
----ship from outside at `shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost),
----while there is twice as much prey as their fighters; they don't buy from shipyards.
----Lost ships are replaced the same way. A faction's defense fleet is a standing Fleet project kept
----at what its defense budget pays for and its unarmed ships call for (`defenseFleetOf`,
----`keepFleetProject`), which orders the
----fighters; the faction pays their upkeep here.
+---Buys ships for the factions the spawner made, where there is work for them: for the unfilled work of
+---the job board (trade, mining) furthest over its `fleetDemand`, a ship of the kind it calls for, of the
+---kinds the faction has fewer than `maxFleetPerKind` of, when it can pay: a hull from the system's
+---shipyard at its asking price when one is built (`buyHull`), else a ship from outside at `shipCost`.
+---Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice as much prey
+---as their fighters; they don't buy from shipyards. Lost ships are replaced the same way. A faction's
+---defense fleet is a standing Fleet project kept at what its defense budget pays for and its unarmed
+---ships call for (`defenseFleetOf`, `keepFleetProject`), which orders the fighters; the faction pays
+---their upkeep here.
 function SpawnerSystem:upkeepFleets()
     if #self.factions == 0 then return end
     local now = EconomySystems.Marketplace:now()
@@ -1368,9 +1368,17 @@ function SpawnerSystem:upkeepFleets()
             local balance = AccountManager:balanceOf(entry.leader)
             if prey >= 2 * ((fleet.Fighter or 0) + 1) and balance >= 2 * self.shipCost then work = "patrol" end
         else
-            for kindOfWork, value in pairs(demand) do
-                if value >= self.fleetDemand and (not work or value > demand[work]) then work = kindOfWork end
+            -- The work most over its threshold, of a kind the faction has fewer than `maxFleetPerKind` of.
+            local best, capped = 1, false
+            for _, kindOfWork in ipairs(DEMAND_WORK) do
+                local share = demand[kindOfWork] / self.fleetDemand[kindOfWork]
+                if share >= 1 and (fleet[KIND_FOR_WORK[kindOfWork]] or 0) >= self.maxFleetPerKind then
+                    capped = true
+                elseif share >= best then
+                    work, best = kindOfWork, share
+                end
             end
+            if capped and not work then self.fleetStats.capped = self.fleetStats.capped + 1 end
         end
         local kind = work and KIND_FOR_WORK[work]
         local home = nil
@@ -1406,8 +1414,6 @@ function SpawnerSystem:upkeepFleets()
                 if stats and yards then stats.imported = stats.imported + 1 end
             end
             if stats and not paid then stats.noMoney = stats.noMoney + 1 end
-        elseif stats then
-            stats.capped = stats.capped + 1
         end
         if stats and paid then
             stats.bought = stats.bought + 1
@@ -1416,7 +1422,7 @@ function SpawnerSystem:upkeepFleets()
         if paid then
             local ship = self:spawnAgent({ kind = kind, position = origin, owner = entry.leader })
             Log.Debug("[Spawner] %s bought %s for %d", tostring(entry.entity), tostring(ship), paid)
-            if work and demand[work] then demand[work] = demand[work] - self.fleetDemand end
+            if work and demand[work] then demand[work] = demand[work] - self.fleetDemand[work] end
         end
         ::continue::
     end

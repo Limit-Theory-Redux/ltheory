@@ -48,9 +48,13 @@ It also gives:
 - **the work no ship took:** unfilled trade, as a mean over the samples, and unfilled mining at the end
   (`JobBoardSystem:unfilledValue`), which is what makes factions buy ships;
 - **the factions' ship buying:** the ships wanted and bought (from outside, in a system with a shipyard),
-  and why the rest weren't bought (at the kind's cap, or without the credits), by kind;
+  and why the rest weren't bought (every wanted kind at its cap, or without the credits), by kind;
 - **production time:** the producers' time running, starved of inputs, stocked with unsold output or
-  blocked, together.
+  blocked, together;
+- **the starved lines:** the ten lines starved longest, each with the inputs it lacked and in how many
+  samples: an input none of the system's rocks or stations supplies shows up here;
+- **the market:** each item's best ask and best bid on the stations' markets at the end, marked
+  `(no route)` where the ask isn't under the bid: no hauler is paid to move what sits there.
 
 ## Speed
 
