@@ -25,6 +25,7 @@ local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
 local Rulesets = require("Config.Gen.Rulesets")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 ---@class AsteroidBaseGenerator
 ---@overload fun(): AsteroidBaseGenerator
@@ -329,16 +330,19 @@ end
 ---@field fallbacks table What fell back, and how often
 
 ---Builds a base of `baseType` from `seed` in `style` (a `HullStyleDefs` style name; Industrial when
----unknown) as station `kind` (the type's own when nil). `opts.archetype` forces its rock's archetype.
----Never fails: each stage falls back (`fallbacks`).
+---unknown) as station `kind` (the type's own when nil). `opts.archetype` forces its rock's archetype and
+---`opts.hostSeed` its rock's seed (a saved base keeps its rock). Never fails: each stage falls back
+---(`fallbacks`). In a task (`FrameScheduler`), the frames are drawn between the rock and the rest.
 ---@param seed integer
 ---@param baseType string
 ---@param style string|nil
 ---@param kind string|nil
----@param opts table|nil {archetype}
+---@param opts table|nil {archetype, hostSeed}
 ---@return AsteroidBase
 function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
     opts = opts or {}
+    -- A task yields only between the profiler's scopes: a scope open across a yield would be closed by
+    -- whatever runs meanwhile.
     Profiler.Begin('Gen.AsteroidBase')
     local types = Rulesets.Bases.Standard.types
     local fallbacks = { dropped = 0, struts = 0, retried = 0, extraBatteries = 0, berthsShort = 0, outerShort = 0 }
@@ -363,7 +367,9 @@ function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
     local archetype = draw(hostRng, rules.host.archetype, "archetype")
     archetype = opts.archetype or archetype
     base.hostRadiusM = draw(hostRng, rules.host.radiusM, "radiusM")
+    -- Drawn whether given or not, as the kind.
     local hostSeed = hostRng:get31()
+    hostSeed = opts.hostSeed or hostSeed
 
     -- The cave's parameters, by name in a set order (the stream's draws must not follow a table's).
     local carve = {}
@@ -372,6 +378,9 @@ function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
     end
     local host = hostOf(hostSeed, archetype, carve, fallbacks)
     base.host = host
+    Profiler.End()
+    FrameScheduler:checkpoint()
+    Profiler.Begin('Gen.AsteroidBase')
     if host then
         local ok, err = pcall(self.build, self, base, rules, draw, host, style, kitRng, placeRng)
         if not ok then
@@ -1115,7 +1124,7 @@ function AsteroidBaseGenerator:clamps(p)
 end
 
 ---The weapon sockets on the modules, each on the kit's surface under its slot, in a station hull's
----shape (`structuralSockets`).
+---shape (`structuralSockets`). Each stands alone: a slot has no mirrored twin, so no socket is half a pair.
 function AsteroidBaseGenerator:sockets(p)
     local base = p.base
     local Weapon = Enums.Weapon
@@ -1130,7 +1139,7 @@ function AsteroidBaseGenerator:sockets(p)
         local mount = slot.mount or {}
         local id = "base_" .. i
         base.sockets[#base.sockets + 1] = {
-            socketId = id, pairId = id,
+            socketId = id,
             zone = Weapon.MountZone.Mid, side = Weapon.MountSide.Starboard, surfaceBand = Weapon.MountSurfaceBand.Top,
             mountSizeClass = Weapon.MountSizeClass[mount.size or "M"] or Weapon.MountSizeClass.M,
             mountRole = Weapon.MountRole[mount.role or "Line"] or Weapon.MountRole.Line,
@@ -1138,6 +1147,23 @@ function AsteroidBaseGenerator:sockets(p)
             footprintRadius = slot.radius, forwardClearance = slot.radius * 4, clearanceHeight = slot.radius * 0.5,
         }
     end
+end
+
+---The base's rock by level of detail, finest first (`AsteroidMeshPool.meshAt`), made once per rock
+---while a base uses it; its `RAY_LOD` level is the mesh placement cast on.
+---@param base AsteroidBase
+---@return Mesh[]
+function AsteroidBaseGenerator:hostLods(base)
+    local made = base.host and base.host.made
+    if not made then return {} end
+    if not made.lods then
+        local lods = {}
+        for i = 1, #AsteroidMeshPool.getLodRanges() do
+            lods[i] = i == self.RAY_LOD and made.rayMesh or AsteroidMeshPool.meshAt(made.lodMesh, i)
+        end
+        made.lods = lods
+    end
+    return made.lods
 end
 
 ---A station generation's hull material grimed by `grime` (0..1): its paint and accent darker, fewer of
@@ -1180,7 +1206,7 @@ function AsteroidBaseGenerator:meshes(base, lod)
     local ore, richness = AsteroidOre.forComposition(host.seed, host.spec.composition)
     AsteroidOre.writeMaterial(rock, ore, richness, AsteroidOre.veinsFor(host.spec, host.xform))
     rock:commit()
-    out.host = { mesh = AsteroidMeshPool.meshAt(host.lodMesh, lod or 1), material = rock }
+    out.host = { mesh = self:hostLods(base)[lod or 1], material = rock }
     local kit = base.kit
     if kit and kit.mesh then
         if not kit.prepared then

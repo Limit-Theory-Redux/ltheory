@@ -14,6 +14,8 @@ local GenUtil             = require("Core.ECS.Mesh.Util.GenUtil")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
+-- Late: the asteroid bases' system builds on the constructs, which build on the celestial objects.
+local function AsteroidBaseSystem() return require("Modules.Constructs.Systems.AsteroidBaseSystem") end
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
@@ -384,6 +386,8 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, physicsWorld)
 
     -- Store asteroid data + mesh as a component for other systems (spawning, map, labels)
     entity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, math.rad(inclination)))
+    -- No rock stands in an asteroid base's clearance.
+    AsteroidBaseSystem():clearRolled(entity)
 
     -- Create render component with custom batch render function
     local renderCmp = entity:get(RenderComp)
@@ -510,6 +514,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     AsteroidOre.assignBelt(asteroids, ringComp and ringComp:getComposition(), seed, ringProfile.ore)
     FrameScheduler:checkpoint()
     beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, tiltRad))
+    AsteroidBaseSystem():clearRolled(beltEntity)
     local beltRenderCmp = beltEntity:get(RenderComp)
     if not beltRenderCmp then
         beltRenderCmp = RenderComp()

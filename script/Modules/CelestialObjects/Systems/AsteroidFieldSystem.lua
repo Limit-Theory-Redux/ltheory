@@ -269,6 +269,9 @@ local function keepMined(entity, a)
     end
 end
 
+-- The physics world the spawned rocks are in (the last `update`'s).
+local lastPhysicsWorld = nil
+
 local function despawnAsteroid(entity, physicsWorld, a)
     keepMined(entity, a)
     spawnedLods[entity.id] = nil
@@ -289,6 +292,7 @@ end
 ---        when it activates and re-spawning it on return.
 function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
     if not beltEntities or #beltEntities == 0 then return end
+    lastPhysicsWorld = physicsWorld or lastPhysicsWorld
 
     timeSinceUpdate = timeSinceUpdate + dt
     if timeSinceUpdate < UPDATE_INTERVAL then return end
@@ -741,6 +745,65 @@ function AsteroidFieldSystem.bandDensity(h, r, radius, halfWidth, reach)
     return across * math.exp(-0.5 * off * off)
 end
 
+-- A field's spawned rocks (index -> entity), found by the field's id: an Entity is a wrapper, and
+-- another wrapper of the same field is another table key.
+local function spawnedOf(beltEntity)
+    for field, spawned in pairs(spawnedAsteroids) do
+        if field.id == beltEntity.id then return spawned end
+    end
+    return {}
+end
+
+--- Clears the rocks of a field whose surface comes within `radius` of `centre` (world): they are
+--- marked `cleared` (`AsteroidBeltDataComponent:setCleared`, so every rock keeps its index and what was
+--- mined from it), are not made entities, and a rock that is one now leaves the scene. With `redraw`, a
+--- field whose rocks went has its draw built again without them (its draw is built after a clearance
+--- applied as it is rolled). How many rocks went.
+---@param beltEntity Entity
+---@param centre Position
+---@param radius number
+---@param redraw boolean|nil
+---@return integer cleared
+function AsteroidFieldSystem:clearSphere(beltEntity, centre, radius, redraw)
+    local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+    if not beltCmp or radius <= 0 then return 0 end
+    local asteroids = beltCmp:getAsteroidData()
+    local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
+    local cx, cy, cz = centre.x - ox, centre.y - oy, centre.z - oz
+    local spawned = spawnedOf(beltEntity)
+    local cleared = 0
+    for idx, a in ipairs(asteroids) do
+        if not a.cleared then
+            local reach = radius + (a.scale or 0)
+            local dx, dy, dz = a.px - cx, a.py - cy, a.pz - cz
+            if dx * dx + dy * dy + dz * dz < reach * reach then
+                beltCmp:setCleared(idx)
+                cleared = cleared + 1
+                local entity = spawned[idx]
+                if entity then
+                    if Registry:hasEntity(entity) then despawnAsteroid(entity, lastPhysicsWorld, a) end
+                    spawned[idx] = nil
+                    totalSpawned = math.max(0, totalSpawned - 1)
+                end
+            end
+        end
+    end
+    if cleared > 0 and redraw then
+        local render = beltEntity:get(RenderComp)
+        if render and render:getRenderFn() then
+            local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
+            local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, beltCmp:getLodMesh())
+            render:setRenderFn(renderFn)
+            render:setShadowFn(shadowFn)
+        end
+    end
+    if cleared > 0 then
+        Log.Info("AsteroidFieldSystem: cleared %d rocks of a field round (%.0f, %.0f, %.0f)", cleared, centre.x,
+            centre.y, centre.z)
+    end
+    return cleared
+end
+
 --- Clean up all spawned entities (on regenerate, etc.)
 ---@param physicsWorld Physics
 
@@ -760,15 +823,6 @@ function AsteroidFieldSystem:cleanup(physicsWorld)
     end
     spawnedAsteroids = {}
     totalSpawned = 0
-end
-
--- A field's spawned rocks (index -> entity), found by the field's id: an Entity is a wrapper, and
--- another wrapper of the same field is another table key.
-local function spawnedOf(beltEntity)
-    for field, spawned in pairs(spawnedAsteroids) do
-        if field.id == beltEntity.id then return spawned end
-    end
-    return {}
 end
 
 --- The rocks of a field that were mined: { index, left, leftAt, ... } (flat, by index), what its

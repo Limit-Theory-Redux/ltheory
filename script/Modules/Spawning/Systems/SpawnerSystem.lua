@@ -34,6 +34,8 @@ local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
 local ColonyPorts         = require("Modules.Colonies.Systems.ColonyPortSystem")
+local AsteroidBaseGenerator = require("Modules.Constructs.Managers.Generators.AsteroidBaseGenerator")
+local AsteroidBaseSystem  = require("Modules.Constructs.Systems.AsteroidBaseSystem")
 local WorldEvents         = require("Shared.Helpers.WorldEvents")
 local _                   = require("Modules.People.Systems")
 
@@ -99,6 +101,9 @@ function SpawnerSystem:registerVars()
     self.stationShield = { base = 15000, perKm = 40000, regenShare = 0.01 }
     -- Whether a faction's station mounts its style's warship guns on its hardpoints (`ArmamentRecipes.Station`).
     self.stationTurrets = true
+    -- The level of an asteroid base's rock that collides (`AsteroidBaseConstruct.create`; nil: the one
+    -- its kit was placed on).
+    self.baseCollisionLod = nil
     self.fleetIntervalS = 30
     self.shipCost = 4000
     -- The unfilled work, in credits, that makes a faction buy a ship for it, and the most ships of a
@@ -423,16 +428,24 @@ function SpawnerSystem:spawnStation(spec)
     -- Built in its owner's style, as its ships are (`HullStyleDefs`).
     local faction = spec.owner and FactionManager:factionOf(spec.owner)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
-    local handle = self.constructs:createStation({
-        seed = seed,
-        config = { position = spec.position, scale = radius, isKinematic = true,
-            generation = HullStyles.stationGenerationOf(style, spec.kind) },
-    })
-    -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
-    FrameScheduler:checkpoint()
-    local body = handle.rigidBody
-    body:setScale(body:getScale() * radius / body:getBoundingRadius())
-    FrameScheduler:checkpoint()
+    -- `spec.base` ({ type, hostSeed, archetype, rotation }, all but its type optional) builds it into a
+    -- carved rock (`buildBase`), as large as its rock.
+    local handle
+    if spec.base then
+        handle = self:buildBase(spec, seed, style)
+        radius = handle.rigidBody:getBoundingRadius()
+    else
+        handle = self.constructs:createStation({
+            seed = seed,
+            config = { position = spec.position, scale = radius, isKinematic = true,
+                generation = HullStyles.stationGenerationOf(style, spec.kind) },
+        })
+        -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
+        FrameScheduler:checkpoint()
+        local body = handle.rigidBody
+        body:setScale(body:getScale() * radius / body:getBoundingRadius())
+        FrameScheduler:checkpoint()
+    end
     local health = handle.root:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(spec.hullHealth or self.stationHullHealth)
@@ -448,8 +461,13 @@ function SpawnerSystem:spawnStation(spec)
         -- A faction's station defends itself with drones (`DroneSystem`; near the camera only) and
         -- the turrets on its hardpoints.
         if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
-        battery = self:armStation(handle, seed, { scale = radius, generation = HullStyles.stationGenerationOf(style, spec.kind) },
-            name, FactionManager:teamOf(spec.owner))
+        -- A base's turrets are a station's of its kind, however large its rock.
+        local turretRadius = handle.base and ScaleConfig:toGameUnits(self:stationRadiusM(spec.kind, seed), "starSystem")
+        local hull = { scale = radius, generation = HullStyles.stationGenerationOf(style, spec.kind),
+            turretRadius = turretRadius }
+        battery = self:armStation(handle, seed, hull, name, FactionManager:teamOf(spec.owner))
+        -- A base's guns fire past its rock as well as its kit.
+        if battery and handle.base then battery.hullMesh = handle.generatedMesh end
         local entry = self:factionEntryOf(spec.owner)
         if entry then entry.stations[#entry.stations + 1] = handle.root end
     end
@@ -459,6 +477,34 @@ function SpawnerSystem:spawnStation(spec)
     SaveArchetypes.mark(handle.root, "spawner.station")
     self:announce(handle.root, name, "station")
     return handle.root
+end
+
+---A station's construct built into a carved rock (`AsteroidBaseGenerator`, `ConstructManager:createAsteroidBase`):
+---a base of type `spec.base.type` from the station's seed, in its owner's style, as its kind, at
+---`spec.position` turned by `spec.base.rotation` (drawn from its seed when none); its rock's seed and
+---archetype as `spec.base` has them (a saved base's), else drawn. The belt and ring rocks in its
+---clearance go (`AsteroidBaseSystem:clearFields`). In a task, the frames are drawn between its stages.
+---@param spec table `spawnStation`'s
+---@param seed integer
+---@param style table Its owner's hull style (`HullStyleDefs`)
+---@return table handle
+function SpawnerSystem:buildBase(spec, seed, style)
+    local b = spec.base
+    local base = AsteroidBaseGenerator:generate(seed, b.type, style and style.name, spec.kind,
+        { hostSeed = b.hostSeed, archetype = b.archetype })
+    FrameScheduler:checkpoint()
+    local rotation = b.rotation
+    if not rotation then
+        local rng = RNG.Create(seed + 0x5bd1)
+        local axis = Vec3f(rng:getUniformRange(-1, 1), rng:getUniformRange(-1, 1), rng:getUniformRange(-1, 1))
+        if axis:length() < 1e-3 then axis = Vec3f(0, 1, 0) end
+        rotation = Quat.FromAxisAngle(axis:normalize(), rng:getUniformRange(0, 2 * math.pi))
+    end
+    local handle = self.constructs:createAsteroidBase({ base = base, position = spec.position, rotation = rotation,
+        collisionLod = self.baseCollisionLod })
+    FrameScheduler:checkpoint()
+    AsteroidBaseSystem:clearFields(handle.root)
+    return handle
 end
 
 ---Gives a station its shield (`stationShield`): larger the larger the station.

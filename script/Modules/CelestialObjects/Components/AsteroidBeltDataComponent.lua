@@ -25,6 +25,17 @@ function AsteroidBeltDataComponent:setOrbitRadius(v)   self._orbitRadius = v end
 function AsteroidBeltDataComponent:setWidth(v)         self._width = v end
 function AsteroidBeltDataComponent:setLodMesh(v)       self._lodMesh = v end
 
+--- Marks rock `index` cleared: it keeps its place in the list (and its index), but is not one of the
+--- field's rocks any more: not drawn, bucketed, nor made an entity (a base's clearance).
+---@param index integer
+function AsteroidBeltDataComponent:setCleared(index)
+    local a = self._asteroidData[index]
+    if a and not a.cleared then
+        a.cleared = true
+        self._index, self._buckets = nil, nil
+    end
+end
+
 function AsteroidBeltDataComponent:getCount()
     return #self._asteroidData
 end
@@ -37,10 +48,12 @@ function AsteroidBeltDataComponent:buildBuckets(numBuckets)
     for i = 1, numBuckets do self._buckets[i] = {} end
 
     for i, a in ipairs(self._asteroidData) do
-        local angle = math.atan2(a.pz, a.px) -- -pi to pi
-        local bucket = math.floor((angle + math.pi) / (2 * math.pi) * numBuckets) + 1
-        bucket = math.max(1, math.min(numBuckets, bucket))
-        table.insert(self._buckets[bucket], i)
+        if not a.cleared then
+            local angle = math.atan2(a.pz, a.px) -- -pi to pi
+            local bucket = math.floor((angle + math.pi) / (2 * math.pi) * numBuckets) + 1
+            bucket = math.max(1, math.min(numBuckets, bucket))
+            table.insert(self._buckets[bucket], i)
+        end
     end
 end
 
@@ -102,13 +115,15 @@ function AsteroidBeltDataComponent:angularIndex()
     for i = 1, BUCKETS do buckets[i] = {} end
     local minR, maxR, maxH = math.huge, 0, 0
     for i, a in ipairs(self._asteroidData) do
-        local v = -a.py * si + a.pz * ci
-        local r = math.sqrt(a.px * a.px + v * v)
-        minR, maxR = math.min(minR, r), math.max(maxR, r)
-        maxH = math.max(maxH, math.abs(a.py * ci + a.pz * si))
-        local b = math.floor((math.atan2(v, a.px) + math.pi) / (2 * math.pi) * BUCKETS) % BUCKETS + 1
-        local list = buckets[b]
-        list[#list + 1] = i
+        if not a.cleared then
+            local v = -a.py * si + a.pz * ci
+            local r = math.sqrt(a.px * a.px + v * v)
+            minR, maxR = math.min(minR, r), math.max(maxR, r)
+            maxH = math.max(maxH, math.abs(a.py * ci + a.pz * si))
+            local b = math.floor((math.atan2(v, a.px) + math.pi) / (2 * math.pi) * BUCKETS) % BUCKETS + 1
+            local list = buckets[b]
+            list[#list + 1] = i
+        end
     end
     index = { buckets = buckets, count = BUCKETS, minR = minR, maxR = maxR, maxH = maxH, cos = ci, sin = si }
     self._index = index
