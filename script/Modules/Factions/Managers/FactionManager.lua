@@ -242,23 +242,6 @@ function FactionManager:teamsHostile(own, other)
         other == fleet and FactionManager.INDEPENDENT_TEAM or other, ownId, otherId)
 end
 
----The rule between teams without the hunts, the player's teams read as an independent's: whether
----their sides are enemies (`LawSystem`: a hit on an enemy is no crime).
----@param own string|nil
----@param other string|nil
----@return boolean
-function FactionManager:sidesHostile(own, other)
-    local function side(team)
-        if team == FactionManager.PLAYER_TEAM or team == FactionManager.PLAYER_FLEET_TEAM then
-            return FactionManager.INDEPENDENT_TEAM
-        end
-        return team
-    end
-    own, other = side(own), side(other)
-    return self:baseHostile(own, other, own and tonumber(own:match("^faction:(%d+)$")),
-        other and tonumber(other:match("^faction:(%d+)$")))
-end
-
 ---@param own string|nil
 ---@param other string|nil
 ---@param ownId integer|nil

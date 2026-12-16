@@ -22,8 +22,8 @@ local LawLedger = {}
 LawLedger.DAY_S = 86400
 -- Hulls a row remembers.
 LawLedger.HULLS = 4
--- How long a watch remembers whether an attacker's hits on a victim were lawful to begin with
--- (economy seconds): a kill within it is judged by its first hit, not by the hostility the fight made.
+-- How long a watch remembers a fight that began as a crime (economy seconds): its later hits and a kill
+-- within it are judged by how it began, not by the hostility the fight made.
 LawLedger.MEMORY_S = 120
 
 ---@class LawCrime
@@ -233,47 +233,64 @@ end
 
 -- Watches --------------------------------------------------------------------------------------------
 
----@return { hits: table<string, table>, pending: table[] }
+---@return { hits: table<integer, table<integer, table>>, pending: table[] }
 function LawLedger.newWatch()
     return { hits = {}, pending = {} }
 end
 
----Counts a hit of an attacker on a victim (`pair` names the two): true once, when the hits within the
----law's `toleranceS` pass its `toleranceHits` and they were lawful (the victim wasn't the attacker's
----enemy) at the first of them. A new window starts after `toleranceS`.
+---The watch of an attacker's hits on a victim, while it is remembered (`MEMORY_S`).
+---@param watch table
+---@param attacker integer
+---@param victim integer
+---@param now number
+---@return table|nil
+local function watchOf(watch, attacker, victim, now)
+    local byVictim = watch.hits[attacker]
+    local h = byVictim and byVictim[victim]
+    if h and now - h.last <= LawLedger.MEMORY_S then return h end
+    return nil
+end
+
+---Whether an attacker's hits on a victim are being watched: a fight that began as a crime, within
+---`MEMORY_S` of its last hit. Its hits count on, though the fight has turned the sides hostile since.
+---@param watch table
+---@param attacker integer
+---@param victim integer
+---@param now number
+---@return boolean
+function LawLedger.watching(watch, attacker, victim, now)
+    return watchOf(watch, attacker, victim, now) ~= nil
+end
+
+---Counts a hit of an attacker on a victim that is a crime, or goes on a fight that began as one
+---(`watching`); hits on an enemy never come here, and nothing is kept of them. True once, when the
+---hits within the law's `toleranceS` pass its `toleranceHits`. A new window starts after
+---`toleranceS`; its table is the pair's, used again.
 ---@param watch table
 ---@param law Law
----@param pair string
+---@param attacker integer
+---@param victim integer
 ---@param now number
----@param lawful boolean Whether hitting the victim is a crime now
 ---@return boolean offence
-function LawLedger.hit(watch, law, pair, now, lawful)
-    local h = watch.hits[pair]
-    if not h or now - h.first > law.toleranceS then
-        -- A fight goes on: judged by how it began, not by the hostility it made since.
-        local began = lawful
-        if h and now - h.last <= LawLedger.MEMORY_S then began = h.lawful end
-        h = { first = now, last = now, n = 0, lawful = began, reported = false }
-        watch.hits[pair] = h
+function LawLedger.hit(watch, law, attacker, victim, now)
+    local byVictim = watch.hits[attacker]
+    if not byVictim then
+        byVictim = {}
+        watch.hits[attacker] = byVictim
+    end
+    local h = byVictim[victim]
+    if not h then
+        h = { first = now, last = now, n = 0, reported = false }
+        byVictim[victim] = h
+    elseif now - h.first > law.toleranceS then
+        h.first, h.n, h.reported = now, 0, false
     end
     h.n, h.last = h.n + 1, now
-    if h.lawful and not h.reported and h.n > law.toleranceHits then
+    if not h.reported and h.n > law.toleranceHits then
         h.reported = true
         return true
     end
     return false
-end
-
----Whether an attacker's hits on a victim were lawful to begin with (within `MEMORY_S`), or nil when
----there were none to judge by.
----@param watch table
----@param pair string
----@param now number
----@return boolean|nil
-function LawLedger.wasLawful(watch, pair, now)
-    local h = watch.hits[pair]
-    if not h or now - h.last > LawLedger.MEMORY_S then return nil end
-    return h.lawful
 end
 
 ---An offence waits for its witnesses (ids) to report it at `dueAt`.
@@ -306,8 +323,11 @@ function LawLedger.due(watch, now, alive)
         end
     end
     watch.pending = keep
-    for pair, h in pairs(watch.hits) do
-        if now - h.last > LawLedger.MEMORY_S then watch.hits[pair] = nil end
+    for attacker, byVictim in pairs(watch.hits) do
+        for victim, h in pairs(byVictim) do
+            if now - h.last > LawLedger.MEMORY_S then byVictim[victim] = nil end
+        end
+        if next(byVictim) == nil then watch.hits[attacker] = nil end
     end
     return reported, silenced
 end
