@@ -1,6 +1,7 @@
 ---@class UIRouter
 local UIRouter = Class("UIRouter")
 local Darken = require("UI.HmGui.UICore.Darken")
+local Motion = require("UI.HmGui.Components.Motion")
 
 function UIRouter:__init()
     ---@type table<UIPage>
@@ -35,6 +36,7 @@ end
 ---@param dt integer
 function UIRouter:update(dt)
     Gui:beginGui(GameState.render.resX, GameState.render.resY)
+    Motion.beginFrame()
     Profiler.Begin('UIRouter.Update')
     if self.currentPage then
         -- Dim the scene behind the page for readability, unless the active

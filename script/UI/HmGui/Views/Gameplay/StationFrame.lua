@@ -25,6 +25,7 @@ local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
 
 local Sfx = require("Shared.Audio.Sfx")
 local LineIcon = require("UI.HmGui.Components.LineIcon")
+local Motion = require("UI.HmGui.Components.Motion")
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 
@@ -111,6 +112,13 @@ function StationFrame.credits(n)
     return PlayerWallet.format(n or 0)
 end
 
+--- A count, compact: "950", "9,500", "102k", "1.25M"
+---@param n number
+---@return string
+function StationFrame.compact(n)
+    return PlayerWallet.formatNumber(n or 0)
+end
+
 --- Signed compact credit formatting ("+102k cr", "-12.5k cr")
 ---@param n number
 ---@return string
@@ -168,13 +176,63 @@ local function kicker(value, color)
 end
 StationFrame.label = kicker
 
---- Text in a box of a fixed design width, aligned in it
+--- The units a figure can end with: shown smaller and dim after it.
+local UNITS = {
+    cr = true, u = true, t = true, kg = true, ["m³"] = true, km = true, m = true,
+    s = true, min = true, h = true, d = true, days = true, ["/h"] = true, ["/min"] = true,
+    ["u/h"] = true, ["cr/u"] = true, ["cr/h"] = true, x = true, jumps = true,
+}
+
+--- A figure and its unit ("9,500 cr", "+12.5k cr", "40 u", "1.2M m³"):
+--- the number, then the unit. Nil for any other text.
+---@param value string|number
+---@return string|nil number, string|nil unit
+local function splitUnit(value)
+    if type(value) ~= "string" then return nil, nil end
+    local num, unit = value:match("^([%+%-]?%d[%d,%.]*[kMB]?)%s+(%S+)$")
+    if not num or not UNITS[unit] then return nil, nil end
+    return num, unit
+end
+
+--- A figure in a font at a design size: its unit, if it has one, smaller
+--- and dim after it (`splitUnit`); any other text as it is.
+---@param value string|number
+---@param name string the font
+---@param size number
+---@param color Color|nil
+local function figureTxt(value, name, size, color)
+    local num, unit = splitUnit(value)
+    if not num or not unit then
+        txt(value, name, size, color)
+        return
+    end
+    Gui:beginHorizontalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
+    Gui:setSpacing(px(math.max(2, size * 0.25)))
+    txt(num, name, size, color)
+    txt(unit, F.BODY, math.max(9, size * 0.72), C.DIM)
+    Gui:endContainer()
+end
+StationFrame.figureTxt = figureTxt
+
+--- Text in a box of a fixed design width, aligned in it; a figure's unit
+--- shows dim after it (`figureTxt`).
 function StationFrame.cell(width, value, name, size, color, align)
     Gui:beginStackContainer()
     Gui:setFixedWidth(px(width))
-    txt(value, name, size, color)
+    figureTxt(value, name, size, color)
     Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
+end
+
+--- `color`, lit for a moment when `value` changes (keyed by `label`)
+---@param label string
+---@param value any
+---@param color Color
+---@return Color
+local function flashed(label, value, color)
+    local k = Motion.flash(Motion.key("sf." .. tostring(label)), value)
+    return Motion.mix(color, C.ACCENT_HI, k * 0.85)
 end
 local cell = StationFrame.cell
 
@@ -454,7 +512,7 @@ function StationFrame.stat(label, value, valueColor, align, size)
     Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(px(4))
     kicker(label, C.DIM)
-    txt(value, F.MONO, size or 18, valueColor or C.TEXT)
+    figureTxt(value, F.MONO, size or 18, flashed(label, value, valueColor or C.TEXT))
     Gui:endContainer()
 end
 
@@ -468,13 +526,13 @@ function StationFrame.tile(width, label, value, color)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(C.RULE)
     kicker(label, C.DIM)
-    txt(value, F.MONO, 18, color or C.TEXT)
+    figureTxt(value, F.MONO, 18, flashed(label, value, color or C.TEXT))
     Gui:endContainer()
 end
 
---- A bar: a share filled, in a dark trough
+--- A bar: a share filled, in a dark trough; a change in it eases in
 function StationFrame.bar(width, height, frac, color)
-    frac = math.max(0, math.min(1, frac or 0))
+    frac = Motion.ease(Motion.key("sf.bar"), math.max(0, math.min(1, frac or 0)))
     Gui:beginStackContainer()
     if width then Gui:setFixedWidth(px(width)) else Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top) end
     Gui:setFixedHeight(px(height or 4))
@@ -799,7 +857,7 @@ function StationFrame.pair(width, label, value, color)
     Gui:setFixedWidth(px(width))
     txt(tostring(label):upper(), F.BODY_SEMI, 11, C.DIM)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    txt(value, F.BODY_SEMI, 14, color or C.TEXT)
+    figureTxt(value, F.BODY_SEMI, 14, flashed(label, value, color or C.TEXT))
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:endContainer()
 end
@@ -849,7 +907,7 @@ function StationFrame.figure(label, value, color)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(px(6))
     kicker(label, C.DIM)
-    txt(value, F.BODY_SEMI, 13, color or C.TEXT)
+    figureTxt(value, F.BODY_SEMI, 13, flashed(label, value, color or C.TEXT))
     Gui:endContainer()
     StationFrame.gap(10, 1)
 end
@@ -1268,6 +1326,7 @@ function StationFrame.draw(args)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setBackgroundColor(C.BG)
+    Gui:setAlpha(Motion.appear("station"))
 
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
@@ -1285,6 +1344,8 @@ function StationFrame.draw(args)
     Gui:setPaddingEx(px(PAD), px(36), px(PAD), px(32))
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setSpacing(px(24))
+    -- each tab fades in when it is picked
+    Gui:setAlpha(Motion.appear("station.tab." .. tostring(args.active)))
     if args.body then
         local w, h = StationFrame.area()
         args.body(w, h)

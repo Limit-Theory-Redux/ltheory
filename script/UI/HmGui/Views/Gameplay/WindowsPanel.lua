@@ -1,4 +1,5 @@
 local ItemActions = require("UI.HmGui.Views.Gameplay.ItemActions")
+local Motion = require("UI.HmGui.Components.Motion")
 local UIMouse = require("Input.UIMouse")
 local Sfx = require("Shared.Audio.Sfx")
 local E = require("UI.HmGui.Styles.EdgeStyle")
@@ -628,6 +629,7 @@ function WindowsPanel.render()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
     local over = Gui:isMouseOver(FocusType.Scroll)
     E.fade("left", SOLID, WIDTH - SOLID, 0.92)
+    Gui:setAlpha(Motion.appear("drawer"))
 
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
@@ -655,6 +657,7 @@ function WindowsPanel.render()
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setPadding(PAD, 22)
     Gui:setSpacing(16)
+    Gui:setAlpha(Motion.appear("drawer." .. tostring(open)))
     for _, tab in ipairs(WindowsPanel.TABS) do
         if tab.id == open then tab.body(game) end
     end

@@ -19,6 +19,10 @@ pub struct UIRenderer {
     /// The blurred scene the backdrops show (`set_backdrop`), for one frame.
     backdrop: Option<Tex2D>,
 
+    /// How opaque what is added now is (0..1): a widget's `fade` and all its
+    /// parents' multiplied. Every colour added is scaled by it.
+    alpha: f32,
+
     layers: Vec<UIRendererLayer>,
     backdrops: Vec<UIRendererBackdrop>,
     images: Vec<UIRendererImage>,
@@ -33,6 +37,7 @@ impl UIRenderer {
         UIRenderer {
             current_layer_id: None,
             backdrop: None,
+            alpha: 1.0,
             layers: Vec::new(),
             backdrops: Vec::new(),
             images: Vec::new(),
@@ -45,6 +50,7 @@ impl UIRenderer {
 
     pub fn begin(&mut self, r: &Renderer) {
         self.current_layer_id = None;
+        self.alpha = 1.0;
 
         self.layers.clear();
         self.backdrops.clear();
@@ -85,6 +91,23 @@ impl UIRenderer {
         self.backdrop = None;
     }
 
+    /// How opaque what is added now is (`alpha`).
+    pub fn alpha(&self) -> f32 {
+        self.alpha
+    }
+
+    /// Set how opaque what is added from now on is (0..1); a widget sets
+    /// its own fade times its parents' and puts the old value back after.
+    pub fn set_alpha(&mut self, alpha: f32) {
+        self.alpha = alpha.clamp(0.0, 1.0);
+    }
+
+    /// `color` as opaque as `alpha` lets it be.
+    fn faded(&self, mut color: Color) -> Color {
+        color.a *= self.alpha;
+        color
+    }
+
     /// The blurred scene behind the UI for the next `draw`.
     pub fn set_backdrop(&mut self, backdrop: Option<Tex2D>) {
         self.backdrop = backdrop;
@@ -104,6 +127,8 @@ impl UIRenderer {
         fade_len: f32,
     ) {
         let id = self.backdrops.len().into();
+        let color = self.faded(color);
+        let frost = frost * self.alpha;
         self.backdrops.push(UIRendererBackdrop {
             pos,
             size,
@@ -159,6 +184,7 @@ impl UIRenderer {
     /// bilinearly between mip levels instead of taking the nearest texel.
     pub fn image(&mut self, image: Tex2D, pos: Vec2, size: Vec2, color: Color, smooth: bool) {
         let id = self.images.len().into();
+        let color = self.faded(color);
         self.images.push(UIRendererImage {
             pos,
             size,
@@ -171,6 +197,7 @@ impl UIRenderer {
 
     pub fn panel(&mut self, pos: Vec2, size: Vec2, color: Color, bevel: f32, inner_alpha: f32) {
         let id = self.panels.len().into();
+        let color = self.faded(color);
         self.panels.push(UIRendererPanel {
             pos,
             size,
@@ -183,6 +210,7 @@ impl UIRenderer {
 
     pub fn rect(&mut self, pos: Vec2, size: Vec2, color: Color, outline: Option<f32>) {
         let id = self.rects.len().into();
+        let color = self.faded(color);
         self.rects.push(UIRendererRect {
             pos,
             size,
@@ -195,6 +223,7 @@ impl UIRenderer {
     /// One of the engine's `ui/*` shapes.
     pub fn shape(&mut self, shape: Shape, geometry: UIShapeGeometry, color: Color) {
         let id = self.shapes.len().into();
+        let color = self.faded(color);
         self.shapes.push(UIRendererShape {
             shape,
             geometry,
@@ -212,6 +241,7 @@ impl UIRenderer {
         outline: Option<TextOutline>,
     ) {
         let id = self.texts.len().into();
+        let color = self.faded(color);
         self.texts.push(UIRendererText {
             pos,
             font: font.clone(),
@@ -228,6 +258,7 @@ impl UIRenderer {
         UIRenderer {
             current_layer_id: None,
             backdrop: None,
+            alpha: 1.0,
             layers: Vec::new(),
             backdrops: Vec::new(),
             images: Vec::new(),
@@ -289,5 +320,19 @@ mod tests {
 
         ui.end_layer();
         assert_eq!(ui.current_layer_id, None);
+    }
+
+    #[test]
+    fn alpha_fades_what_is_added_after_it() {
+        let mut ui = UIRenderer::empty();
+        ui.begin_layer(Vec2::ZERO, Vec2::splat(10.0), true);
+
+        ui.set_alpha(0.5);
+        ui.rect(Vec2::ZERO, Vec2::splat(5.0), Color::WHITE, None);
+        ui.set_alpha(1.0);
+        ui.rect(Vec2::ZERO, Vec2::splat(5.0), Color::WHITE, None);
+
+        assert_eq!(ui.rects[0].color.a, 0.5);
+        assert_eq!(ui.rects[1].color.a, 1.0);
     }
 }

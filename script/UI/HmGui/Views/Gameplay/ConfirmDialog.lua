@@ -1,4 +1,5 @@
 local UIMouse = require("Input.UIMouse")
+local Motion = require("UI.HmGui.Components.Motion")
 
 -- A question in the middle of the screen with two answers: whatever the game
 -- has put in Meridian.confirmation ({ title, lines, confirm,
@@ -74,6 +75,7 @@ function ConfirmDialog.render()
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:isMouseOver(FocusType.Mouse)
     Gui:setBackgroundColor(SCREEN_DIM)
+    Gui:setAlpha(Motion.appear("confirmDialog"))
 
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(WIDTH)

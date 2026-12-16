@@ -1241,6 +1241,16 @@ impl HmGui {
         widget.opacity = opacity;
     }
 
+    /// Set how opaque the whole last widget is, 0 to 1 (default 1): its
+    /// background, border, content and children, all of them. Nested, the
+    /// alphas multiply. For fading a panel in or out.
+    pub fn set_alpha(&self, alpha: f32) {
+        let last = self.last();
+        let mut widget = last.as_mut();
+
+        widget.alpha = alpha.clamp(0.0, 1.0);
+    }
+
     /// Put the blurred scene behind the last widget's background (frosted
     /// glass): `frost` of it (0..1; 0, the default, none). The background
     /// colour then tints the blur as much as its alpha. Where no scene is

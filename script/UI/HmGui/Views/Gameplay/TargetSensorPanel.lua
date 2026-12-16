@@ -3,6 +3,7 @@
 -- stand-in during live Meridian flight; hidden when nothing is targeted.
 
 local SensorModel       = require("Modules.Sensors.SensorModel")
+local Motion            = require("UI.HmGui.Components.Motion")
 local SensorText        = require("Modules.Sensors.SensorText")
 local MeridianSensors   = require("Modules.Sensors.MeridianSensors")
 local SignalTracker     = require("Modules.Sensors.SignalTracker")
@@ -105,7 +106,8 @@ local function withAlpha(c, a)
 end
 
 local function drawBar(label, frac, fillCol, valueText, stale)
-    frac = math.max(0, math.min(1, frac or 0))
+    -- eased, so a hit (or a new target) slides the bar rather than jumping
+    frac = Motion.ease(Motion.key("tsp." .. label), math.max(0, math.min(1, frac or 0)))
     local barCol = stale and DIM or fillCol
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(INNER)

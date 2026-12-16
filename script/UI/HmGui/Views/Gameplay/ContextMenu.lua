@@ -8,6 +8,7 @@
 --- last. Drawn over everything once a frame (`ContextMenu.render`, from the
 --- in-game and station views), closed by a click outside it or Escape.
 local UIMouse = require("Input.UIMouse")
+local Motion = require("UI.HmGui.Components.Motion")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
@@ -166,6 +167,7 @@ function ContextMenu.render()
     local over = Gui:isMouseOver(FocusType.Scroll)
     Gui:setBackgroundColor(MENU_BG)
     E.frost()
+    Gui:setAlpha(Motion.appear("contextMenu", 0.09))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(C.hair)
     Gui:setPadding(4, 6)
