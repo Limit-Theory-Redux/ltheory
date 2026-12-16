@@ -244,6 +244,18 @@ rolled with `RuleEvaluator` from the seed. It sets:
 - how many radiators, cranes and engine bells there are;
 - the ship's length against its breadth.
 
+Every style builds the big kinds in its stations' form. The ruleset's `styleLayouts` lays each style's rules
+over the kinds':
+
+- **Industrial** keeps the kinds' own rules: octagons and truss.
+- **Crystalline** gets hex shards round a faceted keel, six to a section, with facets kept sharp.
+- **Alien** gets a grown keel with pods round it in odd numbers, the crew deep aft.
+- **Ancient** gets terraced blocks four-square round a box spine, crewed at both ends.
+
+The pressurised cargo modules take the form as well: boxes (Industrial), hex shards pointed at both ends
+(Crystalline), seed pods on stalks (Alien) and two-step terraced blocks (Ancient). Only flat-topped modules
+carry hatches.
+
 The result's `cargo` lists the bays, hoppers and gantries in the finished hull's coordinates, each with its
 `roll` about the axis, so that the cargo can be built apart from the hull.
 

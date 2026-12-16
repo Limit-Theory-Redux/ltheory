@@ -90,6 +90,31 @@ local function crewDrum(builder, form, z0, z1, r, bridgeAt, W)
 end
 
 ---@param seed integer
+---A pressurised cargo module of the form on the spine's face at `y0`, half width `a`, `h` tall, from `z0`
+---to `z1`: a box (industrial), a hex shard pointed at both ends (crystalline), a seed pod hanging from a stalk
+---(organic) or a terraced block of two steps (ancient). Returns the half width and height of its outer face
+---for hatches, or nil where it has no flat face.
+local function cargoModule(builder, form, y0, a, h, z0, z1)
+    local zc, hz = (z0 + z1) / 2, (z1 - z0) / 2
+    if form == "crystalline" then
+        tube(builder, form, { { z0, a * 0.25, h * 0.2 }, { z0 + hz * 0.45, a, h * 0.5 }, { z1 - hz * 0.45, a, h * 0.5 },
+            { z1, a * 0.25, h * 0.2 } }, 0, y0 + h * 0.5)
+        return nil
+    elseif form == "organic" then
+        local yc = y0 + h * 0.55
+        tube(builder, form, { { zc - hz * 0.2, a * 0.2 }, { zc + hz * 0.2, a * 0.2 } }, 0, y0 + h * 0.1)
+        tube(builder, form, { { z0, a * 0.2, h * 0.15 }, { z0 + hz * 0.3, a * 0.8, h * 0.38 }, { zc, a, h * 0.45 },
+            { z1 - hz * 0.25, a * 0.75, h * 0.36 }, { z1, a * 0.15, h * 0.1 } }, 0, yc)
+        return nil
+    elseif form == "ancient" then
+        box(builder, 0, y0 + h * 0.3, zc, a, h * 0.3, hz)
+        box(builder, 0, y0 + h * 0.75, zc, a * 0.72, h * 0.15, hz * 0.88)
+        return a * 0.6, y0 + h * 0.9
+    end
+    box(builder, 0, y0 + h * 0.5, zc, a, h * 0.5, hz)
+    return a * 0.85, y0 + h
+end
+
 ---@param params table {role, form, radiusM, layout, parts, albedo, smoothAngle, movingParts}
 ---@return table {mesh, sockets, exhausts, ports, parts, cargo, generator}
 function FreighterHull:generate(seed, params)
@@ -184,12 +209,15 @@ function FreighterHull:generate(seed, params)
             local roll = (i - 1) * math.pi * 2 / around
             builder:rolled(roll, function()
                 if kind == "modules" then
-                    -- A pressurised cargo module, its hatches on its outer face.
+                    -- A pressurised cargo module in the form, its hatches on its outer face where it has one.
+                    local hw, top
                     builder:tagged(builder.Tag.Hull, function()
-                        box(builder, 0, sr + depth * 0.45, zc, a, depth * 0.45, (z1 - z0) / 2)
+                        hw, top = cargoModule(builder, form, sr, a, depth * 0.9, z0, z1)
                     end)
-                    CargoKit:hatchDeck(ctx, z0 + W, z1 - W, a * 0.85, sr + depth * 0.9,
-                        math.max(1, math.floor((z1 - z0) / (a * 2.4) + 0.5)))
+                    if hw then
+                        CargoKit:hatchDeck(ctx, z0 + W, z1 - W, hw, top,
+                            math.max(1, math.floor((z1 - z0) / (a * 2.4) + 0.5)))
+                    end
                 elseif kind == "containers" then
                     local tiers = math.max(1, math.min(layout.tiers, math.floor(depth / cell[3])))
                     local _, bay = CargoKit:containerBay(ctx, z0, z1, a, sr, tiers, cell)
