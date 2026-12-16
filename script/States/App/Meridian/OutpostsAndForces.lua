@@ -351,14 +351,20 @@ function Meridian:spawnUnit(unit)
     local a = unit.id * 2.39996
     local r = math.max(0.35, (radius or 0.4) * 2.2)
     local spot = { x = home.x + math.cos(a) * r, y = home.y + (radius or 0.4) * 0.5, z = home.z + math.sin(a) * r }
-    -- A Lunar Extraction Crew anchors off one of this system's moons
+    -- A Lunar Extraction Crew anchors off the moon holding the mineral that
+    -- pays best at home (its lance drawn: Meridian:updateLunarBeams)
+    ---@type Entity|nil
+    local lunarMoon
     if unit.kind == PlayerForces.Kind.Lunar then
-        spot = self:lunarPost(LunarOps.mineralFor(unit.systemId, unit.id), unit.id) or spot
+        local post, moon = self:lunarPost(LunarOps.best(unit.systemId, unit.homeKey, unit.id), unit.id)
+        if not post then return nil end
+        spot, lunarMoon = post, moon
     end
     local record = self.npcs:spawn(role, spot, 7919 * unit.id + 101)
     if not record then return nil end
     record.unit = unit
     record.label = unit.name
+    record.lunarMoon = lunarMoon
     if PlayerForces.isCombat(unit.kind) then
         record.assignment = { nodes = function() return self:unitNodes(unit) end }
     end

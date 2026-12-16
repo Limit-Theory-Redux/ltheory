@@ -545,6 +545,7 @@ Config.game = {
             fill = 2.0,
             role = "lunarOperation",
             standoff = Units.km(700), -- off the moon's surface, where a Bakunawa anchors
+            beamRange = Units.km(6000), -- its lance is drawn while the player is this close to it
         },
     },
 

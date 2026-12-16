@@ -436,6 +436,7 @@ function Meridian:destroyScene(keepShip)
     -- beam, a jump drive's charge
     if self.miningJob then self:stopMining() end
     MiningBeam:stop()
+    self:stopLunarBeams()
     self:cancelDockFade()
     if not self.jump then
         self:resetJumpState()
@@ -885,6 +886,9 @@ end
 --- Spawn stations near planets.
 function Meridian:spawnStations()
     self.stations = {}
+    -- What this system's moons hold, for the lunar operations and crews
+    -- (before the trade hub is given its lines)
+    self:recordMoons()
     local cfg = self.cfg
 
     local system = self.galaxy and self.galaxy.systems[self.currentSystemId]

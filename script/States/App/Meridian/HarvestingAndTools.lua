@@ -1224,19 +1224,34 @@ function Meridian:lunarPost(itemId, salt)
     return { x = m.x + dx / len * r, y = m.y + dy / len * r, z = m.z + dz / len * r }, moon
 end
 
+--- Write down what this system's moons hold (LunarOps.record): the minerals
+--- the lunar operations and crews choose from.
+function Meridian:recordMoons()
+    local ids, seen = {}, {}
+    for _, b in ipairs(self.travelBodies or {}) do
+        if b.kind == "moon" and b.entity and b.entity:isValid() then
+            local id = Moons.deposit(b.entity).itemId
+            if not seen[id] then seen[id] = true; ids[#ids + 1] = id end
+        end
+    end
+    table.sort(ids)
+    LunarOps.record(self.currentSystemId or 1, ids)
+end
+
 --- The realm's moon mining operation in this system (LunarOps.at), if it
 --- runs one: its Bakunawa anchored off a moon, the realm's own ship.
 function Meridian:spawnLunarOperation()
+    self:stopLunarBeams()
     self.lunarOp = nil
     if not self.npcs then return end
     local op = LunarOps.at(self.currentSystemId or 1)
     if not op then return end
-    local spot = self:lunarPost(op.itemId, 0)
+    local spot, moon = self:lunarPost(op.itemId, 0)
     if not spot then return end
     local record = self.npcs:spawn(Config.game.moons.ops.role, spot, 7577 + (self.currentSystemId or 1),
         { faction = op.polity.id })
     if record then
-        record.lunarItemId = op.itemId
+        record.lunarMoon = moon
         record.label = string.format("%s Lunar Extraction", op.polity.short)
         record.labelEntry.label = record.label
     end
@@ -1256,6 +1271,59 @@ function Meridian:updateLunarOperation(dt)
     lunar.acc = (lunar.acc or 0) + LunarOps.supply(stock:count(id), StationTradeSystem:targetStock(hub, id), dt)
     if lunar.acc >= 1 then lunar.acc = lunar.acc - stock:add(id, math.floor(lunar.acc)) end
     lunar.acc = math.min(lunar.acc, 1)
+end
+
+--- The lances of the anchored Bakunawas (the realm's operation, the
+--- player's crews), drawn while the player is within `moons.ops.beamRange`
+--- of the ship: each its own beam (MiningBeam.new), from its bow to the
+--- moon's face.
+---@param dt number
+function Meridian:updateLunarBeams(dt)
+    self.lunarBeams = self.lunarBeams or {}
+    local beams = self.lunarBeams
+    local here = self:shipPosition()
+    local range = Config.game.moons.ops.beamRange
+    local live = {}
+    local function consider(record)
+        if not record or record.removed or record.dead or not record.lunarMoon then return end
+        if not (record.entity:isValid() and record.lunarMoon:isValid()) then return end
+        local near = here ~= nil and here:distance(record.body:getPos()) <= range
+        if not near then return end
+        live[record] = true
+        local beam = beams[record]
+        if not beam then
+            beam = MiningBeam.new()
+            beams[record] = beam
+        end
+        beam:start(record.entity, record.lunarMoon, function()
+            -- (from the bow toward the moon: the ship need not face it)
+            local from = record.body:getPos()
+            local rb = record.lunarMoon:get(PhysicsComponents.RigidBody)
+            local mbody = rb and rb:getRigidBody()
+            if not mbody then return from end
+            local to = mbody:getPos()
+            local dx, dy, dz = to.x - from.x, to.y - from.y, to.z - from.z
+            local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if len < 1e-6 then return from end
+            local k = record.body:getBoundingRadius() * 0.6 / len
+            return Position(from.x + dx * k, from.y + dy * k, from.z + dz * k)
+        end, "lance", true)
+        beam:update(dt)
+    end
+    consider(self.lunarOp and self.lunarOp.record)
+    for _, record in pairs(self.forceRecords or {}) do consider(record) end
+    for record, beam in pairs(beams) do
+        if not live[record] then
+            beam:stop()
+            beams[record] = nil
+        end
+    end
+end
+
+--- Put out every Bakunawa's lance (the system is left).
+function Meridian:stopLunarBeams()
+    for _, beam in pairs(self.lunarBeams or {}) do beam:stop() end
+    self.lunarBeams = {}
 end
 
 --- What the pilots can see of the player's ship: nothing while it is docked,

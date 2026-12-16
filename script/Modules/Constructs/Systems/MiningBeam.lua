@@ -13,6 +13,9 @@ local ffi = require("ffi")
 ---
 --- One entity while it runs (a render fn and the light), gone when it stops.
 --- Looks only: what is cut and when is Meridian:updateMining's.
+---
+--- The module is the player's beam; `MiningBeam.new()` makes another, each
+--- with its own entity (the NPC Bakunawas' lances: Meridian:updateLunarBeams).
 ---@class MiningBeam
 ---@field entity Entity|nil
 ---@field state table|nil
@@ -20,6 +23,13 @@ local MiningBeam = {
     entity = nil,
     state = nil,
 }
+local Instance = { __index = MiningBeam }
+
+--- Another beam, apart from the player's.
+---@return MiningBeam
+function MiningBeam.new()
+    return setmetatable({ entity = nil, state = nil }, Instance)
+end
 
 -- `width`: times WIDTH; `steady`: one unbroken beam on one spot, no strikes;
 -- `glow`: the cut light's brightness
@@ -110,9 +120,10 @@ local function strength(s)
     return up * flicker
 end
 
-local function render(_entity, blendMode)
+---@param s table|nil a beam's state
+---@param blendMode BlendMode
+local function draw(s, blendMode)
     if blendMode ~= BlendMode.Additive then return end
-    local s = MiningBeam.state
     if not s then return end
     local a = strength(s)
     if a <= 0.01 then return end
@@ -162,7 +173,7 @@ function MiningBeam:start(ship, rock, source, style, surface)
     self.entity = Entity.Create("MiningBeamEntity",
         Physics.Transform(),
         Rendering.PointLight(lightColor, 0.25, 0),
-        Rendering.Render(render))
+        Rendering.Render(function(_entity, blendMode) draw(self.state, blendMode) end))
 end
 
 --- Stop the beam (mining stopped).

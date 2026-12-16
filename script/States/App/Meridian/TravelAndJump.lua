@@ -814,6 +814,7 @@ function Meridian:enterDeath()
     require("Modules.Constructs.Systems.TravelDriveSystem"):reset(ship)
     if self.miningJob then self:stopMining() end
     MiningBeam:stop()
+    self:stopLunarBeams()
     if self.cloak then self.cloak.active = false end
     self.course = nil
     self:resetJumpState()

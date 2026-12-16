@@ -307,6 +307,10 @@ function PlayerForces:hire(kind, systemId, homeKey, now)
             end
         end
     end
+    local moons = kind == PlayerForces.Kind.Lunar and LunarOps.mineralsIn(systemId)
+    if moons and #moons == 0 then
+        return nil, "this system has no moons to cut"
+    end
     if not PlayerWallet:remove(fee, (kc and kc.label or kind) .. " hired") then
         return nil, "not enough credits for the hire fee"
     end
@@ -727,7 +731,9 @@ function PlayerForces:workUnits(list, now)
                     end
 
                 elseif unit.kind == PlayerForces.Kind.Lunar then
-                    local item = Items:getDefinition(LunarOps.mineralFor(systemId, unit.id))
+                    -- the mineral of its system's moons that pays best at home, now
+                    local best = LunarOps.best(systemId, unit.homeKey, unit.id)
+                    local item = best and Items:getDefinition(best)
                     local units = math.floor(cycles * ((kc and kc.unitsPerCycle) or 14)
                         * (1 + require("Modules.Economy.Managers.Logistics"):crewBonus(unit)))
                     if item and units > 0 then

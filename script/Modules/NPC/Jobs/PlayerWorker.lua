@@ -550,7 +550,8 @@ return function(_npc, _ctx)
         -- A Lunar Extraction Crew holds its post off its moon; what it cuts
         -- is shuttled home in the background (PlayerForces.worksUnseen)
         if unit.kind == PlayerForces.Kind.Lunar then
-            local def = Items:getDefinition(LunarOps.mineralFor(unit.systemId, unit.id))
+            local best = LunarOps.best(unit.systemId, unit.homeKey, unit.id)
+            local def = best and Items:getDefinition(best)
             return { Actions.Wait(60, "Cutting " .. (def and def.displayName or "the moon")) }
         end
         local cargo = ensureCargo(worker)

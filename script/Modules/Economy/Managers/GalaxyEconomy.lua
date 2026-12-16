@@ -82,6 +82,7 @@ local GalaxyEconomy = {
 ---@class GalaxySystemState
 ---@field at number|nil the game clock it was last moved on to
 ---@field oreIds integer[]|nil the ores of its belts
+---@field moonIds integer[]|nil the minerals of its moons, once visited (LunarOps.record)
 ---@field nextProject number|nil seconds to its next expansion
 ---@field haulAcc number fraction of a hauler run owed
 ---@field miningShare number share of the miners' places mining, last step
