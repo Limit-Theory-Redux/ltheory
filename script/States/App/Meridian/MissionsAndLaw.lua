@@ -96,7 +96,7 @@ function Meridian:spawnBountyTarget(offer)
         local tr = self.starEntity:get(PhysicsComponents.Transform)
         if tr then
             local sp = tr:getPos()
-            local minDist = math.max((tr:getScale() or 1) * 6.0, 20.0)
+            local minDist = math.max((tr:getScale() or 1) * Config.game.starHazard.outer * 1.25, 20.0)
             local dx, dy, dz = spawnSpot.x - sp.x, spawnSpot.y - sp.y, spawnSpot.z - sp.z
             local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
             if dist < minDist then

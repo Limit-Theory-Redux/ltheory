@@ -619,7 +619,7 @@ function Meridian:mapNpcs()
                 lead.source = "updated sweep"
                 if self.notify and (not contract._lastLeadRefresh or now - contract._lastLeadRefresh > 6) then
                     contract._lastLeadRefresh = now
-                    self:logMessage(string.format("'%s' has moved from where it was last seen: the marker follows it now.",
+                    self:logMessage(string.format("'%s' has left the vicinity. Coordinates have been updated.",
                         contract.callsign), { 1.0, 0.82, 0.3 })
                 end
             end

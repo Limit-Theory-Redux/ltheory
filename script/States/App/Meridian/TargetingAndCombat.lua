@@ -426,7 +426,7 @@ function Meridian:updateTargeting()
         local destroyed = not self.target:isValid()
         self.target, self.targetName, self.targetFaction, self.attacking = nil, nil, nil, false
         if destroyed and name then
-            self:notify(string.format("Target destroyed: %s", name), { 0.75, 0.8, 0.85 })
+            self:notify(string.format("Target destroyed: %s", (name:gsub("^BOUNTY: ", ""))), { 0.75, 0.8, 0.85 })
         end
     end
 

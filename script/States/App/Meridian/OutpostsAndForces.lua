@@ -618,11 +618,7 @@ function Meridian:onNpcDestroyed(record)
             if roll < wreckChance then
                 local ang = (self.lootRng and self.lootRng:getUniform() or math.random()) * math.pi * 2
                 local wreckPos = { x = p.x + math.cos(ang) * 0.04, y = p.y, z = p.z + math.sin(ang) * 0.04 }
-                local hulk = SalvageSites:spawnShipWreck(self, wreckPos, record, self.lootRng)
-                if hulk and (record.killedByPlayer or distSq <= 6 * 6) then
-                    self:notify(string.format("%s left a salvageable wreck (requires salvage beam).",
-                        record.label or "Destroyed ship"), { 0.30, 0.92, 0.85 })
-                end
+                SalvageSites:spawnShipWreck(self, wreckPos, record, self.lootRng)
             end
         end
     end

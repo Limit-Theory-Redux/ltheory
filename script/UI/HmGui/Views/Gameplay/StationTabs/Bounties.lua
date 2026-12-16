@@ -39,7 +39,7 @@ function StationTabs.cashVouchers(g)
     local paid = BountyBoard:cash()
     if not paid then return end
     S.Sfx.play("trade_sell", 0.75)
-    S.UIJuice.action("sell", "+" .. S.PlayerWallet.format(paid.credits), "VOUCHERS CASHED", "")
+    S.UIJuice.action("sell")
     g:logMessage(string.format("Cashed %d bounty voucher%s: %s and %d commendations. The law thinks better of you.",
         paid.count, paid.count == 1 and "" or "s", S.PlayerWallet.format(paid.credits), paid.commendations),
         { 1.0, 0.85, 0.35 })
@@ -72,7 +72,7 @@ function StationTabs.bounties(_station, W, H)
         StationFrame.figure("Vouchers", count > 0 and string.format("%d  ·  %s", count, StationFrame.credits(owed))
             or "none", count > 0 and C.AMBER or C.DIM)
         if count > 0 then
-            if button("CASH VOUCHERS", { kind = "primary", width = 140, height = 30, size = 11 }) then
+            if button("CLAIM REWARDS", { kind = "primary", width = 150, height = 30, size = 11 }) then
                 StationTabs.cashVouchers(g)
             end
             StationFrame.gap(10, 1)

@@ -62,14 +62,15 @@ StationFrame.C = {
 }
 local C = StationFrame.C
 
---- The fonts: headings, a clean body, numbers in mono
+--- The fonts: headings and a clean body. Numbers use the body font too
+--- (MONO / MONO_MED are kept as names for the figures' places)
 local F = {
     HEAD = "RobotoMedium",
     HEAD_SEMI = "Roboto",
     BODY = "Roboto",
     BODY_SEMI = "RobotoMedium",
-    MONO = "FiraMono",
-    MONO_MED = "FiraMonoMedium",
+    MONO = "Roboto",
+    MONO_MED = "RobotoMedium",
 }
 StationFrame.F = F
 
@@ -1032,37 +1033,36 @@ local function header(args)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setSpacing(px(28))
+    -- Credits, cargo and ship: one figure each, the same way, so they line up
     local dispCredits, creditTint, deltaText, deltaCol = UIJuice.walletDisplay(PlayerWallet:get())
-    Gui:beginVerticalContainer()
-    Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:setSpacing(px(2))
-    Gui:beginHorizontalContainer()
-    Gui:setSpacing(px(8))
-    Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    if deltaText and deltaCol then
-        txt(deltaText, F.MONO, 11, deltaCol)
-    end
-    kicker("Credits")
-    Gui:endContainer()
-    txt(PlayerWallet.format(dispCredits), F.MONO, 18, creditTint or C.TEXT)
-    Gui:endContainer()
     local used, capacity = PlayerCargo:getLoad()
-    Gui:beginVerticalContainer()
-    Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:setSpacing(px(4))
-    kicker("Cargo")
-    Gui:beginHorizontalContainer()
-    txt(grouped(used), F.MONO, 18, C.TEXT)
-    txt(" / " .. grouped(capacity) .. " t", F.MONO, 18, C.DIM)
-    Gui:endContainer()
-    Gui:endContainer()
     local ship = PlayerFleet:active()
-    Gui:beginVerticalContainer()
-    Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:setSpacing(px(4))
-    kicker("Ship")
-    txt(ship and ship.name or "-", F.BODY, 14, C.SUB)
-    Gui:endContainer()
+    local function figure(label, drawValue, note, noteColor)
+        Gui:beginVerticalContainer()
+        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:setSpacing(px(4))
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(px(8))
+        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        if note and noteColor then txt(note, F.BODY_SEMI, 11, noteColor) end
+        kicker(label)
+        Gui:endContainer()
+        Gui:beginHorizontalContainer()
+        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        drawValue()
+        Gui:endContainer()
+        Gui:endContainer()
+    end
+    figure("Credits", function()
+        txt(PlayerWallet.format(dispCredits), F.BODY_SEMI, 18, creditTint or C.TEXT)
+    end, deltaText, deltaCol)
+    figure("Cargo", function()
+        txt(grouped(used), F.BODY_SEMI, 18, C.TEXT)
+        txt(" / " .. grouped(capacity) .. " t", F.BODY_SEMI, 18, C.DIM)
+    end)
+    figure("Ship", function()
+        txt(ship and ship.name or "-", F.BODY_SEMI, 18, C.TEXT)
+    end)
     if args.onSetHome then
         local homeLabel = args.isHome and "HOME STATION" or "SET HOME"
         if button(homeLabel, { height = 44, size = 12, pad = 16, kind = args.isHome and "on" or nil }) then

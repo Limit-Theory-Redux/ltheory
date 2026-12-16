@@ -952,7 +952,7 @@ local function pushClearOfStar(game, spot)
     if not tr then return spot end
     local sp = tr:getPos()
     local radius = tr:getScale() or 1
-    local minDist = math.max(radius * 6.0, 20.0)
+    local minDist = math.max(radius * Config.game.starHazard.outer * 1.25, 20.0)
     local dx = spot.x - sp.x
     local dy = spot.y - sp.y
     local dz = spot.z - sp.z
@@ -990,7 +990,7 @@ function NpcSystem:startingSpot(role)
         local tr = self.game.starEntity:get(PhysicsComponents.Transform)
         if tr then
             starPos = tr:getPos()
-            minStarDist = math.max((tr:getScale() or 1) * 6.0, 20.0)
+            minStarDist = math.max((tr:getScale() or 1) * Config.game.starHazard.outer * 1.25, 20.0)
         end
     end
     if starPos then

@@ -255,6 +255,8 @@ function AutoPilotSystem:detour(ap, shipPos, target, targetEntity)
             if pos and radius > 0 then
                 local cx, cy, cz = pos.x - shipPos.x, pos.y - shipPos.y, pos.z - shipPos.z
                 local hard = radius * (1 + margin)
+                -- The star: round its radiation, not just its surface
+                if b.kind == "star" then hard = math.max(hard, radius * Config.game.starHazard.outer * 1.05) end
                 -- A target close by the body (a gate in its orbit): only its
                 -- surface is in the way
                 local gx, gy, gz = target.x - pos.x, target.y - pos.y, target.z - pos.z

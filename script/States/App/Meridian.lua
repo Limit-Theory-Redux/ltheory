@@ -700,13 +700,12 @@ function Meridian:onCombatKill(event)
     if self:isOutpostDefense(event.attacker) or self:isPlayerUnit(event.attacker) then
         local record = self.npcs:recordOf(event.target)
         local economy = Config.game.economy
-        local contract, voucher
-        if record then contract, voucher = BountyBoard:claim(record) end
-        if contract then self:announceVoucher(contract, voucher) end
+        local contract = record and BountyBoard:claim(record)
+        if contract then self:announceVoucher(contract) end
         if record and Factions.isHostile(Factions.here(economy.bountyIssuer), record.faction) then
             local bounty = economy.bounties[record.role] or economy.defaultBounty
             PlayerWallet:add(bounty, "Bounty (outpost defences): " .. record.label)
-            self:alert("BOUNTY", string.format("Your forces destroyed %s: bounty +%s", record.label,
+            self:logMessage(string.format("Your forces destroyed %s: bounty +%s", record.label,
                 PlayerWallet.format(bounty)), { 1.0, 0.85, 0.35 })
         end
         return
@@ -715,9 +714,9 @@ function Meridian:onCombatKill(event)
     local record = self.npcs:recordOf(event.target)
     if not record then return end
     record.killedByPlayer = true
-    local contract, voucher = BountyBoard:claim(record)
+    local contract = BountyBoard:claim(record)
     if contract then
-        self:announceVoucher(contract, voucher)
+        self:announceVoucher(contract)
     else
         ShipVoice.play("target_destroyed")
     end
@@ -728,7 +727,7 @@ function Meridian:onCombatKill(event)
         bounty = math.floor(bounty * Renown:payout() + 0.5)
         PlayerWallet:add(bounty, "Bounty: " .. record.label)
         Renown:kill()
-        self:alert("BOUNTY", string.format("Bounty +%s: %s destroyed", PlayerWallet.format(bounty), record.label),
+        self:logMessage(string.format("%s destroyed: bounty +%s", record.label, PlayerWallet.format(bounty)),
             { 1.0, 0.85, 0.35 })
     else
         self:notify(record.label .. " destroyed", { 0.9, 0.9, 0.9 })
@@ -746,13 +745,12 @@ function Meridian:onCombatKill(event)
 end
 
 --- A bounty target down: its voucher, to cash at a station.
-function Meridian:announceVoucher(contract, voucher)
+function Meridian:announceVoucher(contract)
     ShipVoice.play("bounty_eliminated")
-    self:alert("BOUNTY VOUCHER", string.format("%s '%s' destroyed. Its voucher, worth %s and %d commendations, can be cashed at any lawful station.",
-        contract.tierName or "Bounty", contract.callsign, PlayerWallet.format(voucher.credits),
-        voucher.commendations), { 1.0, 0.85, 0.35 })
+    self:logMessage(string.format("%s '%s' destroyed. Return to any lawful station to redeem your reward.",
+        contract.tierName or "Bounty", contract.callsign), { 1.0, 0.85, 0.35 })
     if contract.nemesis then
-        self:alert("NEMESIS DOWN", string.format("Your nemesis '%s' is finished.", contract.callsign), { 1.0, 0.85, 0.35 })
+        self:logMessage(string.format("Your nemesis '%s' is finished.", contract.callsign), { 1.0, 0.85, 0.35 })
     end
     -- A limited-run copy of a schematic in the wreck, now and then
     -- (Config.game.progression.copyDrops)

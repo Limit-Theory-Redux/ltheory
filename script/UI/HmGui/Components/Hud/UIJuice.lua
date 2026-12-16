@@ -69,6 +69,10 @@ local walletState = {
     delta = 0,
     deltaTimer = 0,
     deltaDuration = 1.6,
+    --- The roll to a new total: from what showed, over `rollDuration`
+    from = 0,
+    rollT = 0,
+    rollDuration = 0.9,
 }
 
 local function resolveColor(kindOrRgb)
@@ -194,7 +198,9 @@ end
 function UIJuice.action(kind, floatText, bannerKicker, bannerDetail)
     local col = resolveColor(kind)
     UIJuice.pulse(col)
-    if floatText then UIJuice.float(floatText, col) end
+    -- Money shows on the credits figure (it rolls to the new total), not
+    -- in a tag floating off the cursor
+    if floatText and not floatText:match("^[+-]%d") then UIJuice.float(floatText, col) end
     if bannerKicker then UIJuice.banner(bannerKicker, bannerDetail, col) end
 end
 
@@ -209,6 +215,7 @@ function UIJuice.walletDisplay(actual)
         walletState.initialized = true
         walletState.actual = actual
         walletState.displayed = actual
+        walletState.rollT = walletState.rollDuration
         return actual, nil, nil, nil
     end
 
@@ -221,14 +228,18 @@ function UIJuice.walletDisplay(actual)
         end
         walletState.actual = actual
         walletState.deltaTimer = walletState.deltaDuration
+        -- Roll from what shows now to the new total
+        walletState.from = walletState.displayed
+        walletState.rollT = 0
     end
 
     local dt = lastTime and Math.Clamp(TimeStamp.Now():getDifference(lastTime), 0.001, 0.05) or 0.016
-    local diff = walletState.actual - walletState.displayed
-    if math.abs(diff) < 1 then
-        walletState.displayed = walletState.actual
+    if walletState.rollT < walletState.rollDuration then
+        walletState.rollT = math.min(walletState.rollDuration, walletState.rollT + dt)
+        local u = easeOutCubic(walletState.rollT / walletState.rollDuration)
+        walletState.displayed = walletState.from + (walletState.actual - walletState.from) * u
     else
-        walletState.displayed = walletState.displayed + diff * math.min(1.0, dt * 11.0)
+        walletState.displayed = walletState.actual
     end
 
     local tint, deltaText, deltaColor = nil, nil, nil
