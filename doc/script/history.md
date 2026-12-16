@@ -29,6 +29,7 @@ work at the galaxy's scale, the next three at the systems':
 |---|---|
 | `Economy` | Each holding's stations earn their net and pay their faction's tax, scaled by era, manning and war (an enemy in the system or next door); its people grow toward what its stations and colonies support. |
 | `Investment` | A faction keeps the fleet its stations call for and replaces attrition. Past a reserve, it builds stations where its people are and there is room, settles unowned neighbours within its reach, founds footholds in neighbours' systems and colonies on free worlds. A treasury past ten years of tax flows back into its systems. |
+| `Order` | Each system's order and piracy (below): order follows what its holder pays for security; piracy grows where order is low and trade is worth taking, and roams along the links. Havens rise in lawless space no one holds and may become pirate realms. |
 | `Diplomacy` | Tension builds along shared borders: links between two factions' systems, and more for each system both hold stations in. Past a threshold they go to war; weariness ends a war in a treaty, sooner for a side that has lost half of what it went to war with. |
 | `Deployment` | Fleets: at peace, spread over a faction's holdings by stations. At war, most go to the front: its own systems an enemy fleet came into, then the least defended enemy systems next to its own. |
 | `Conflict` | Battles, system by system, wherever two factions at war are both present: each loses ships to the other's strength there. The side well ahead takes a share of the other's stations and people there each year; a side merely ahead raids. |
@@ -304,11 +305,62 @@ system, `SignalSystem` places them as signals to find, all but resettled ruins
   the event that caused it. Ruins are marked `resettled` once someone settles among them.
 - **wreckage:** stations destroyed in a war, by raids or in a takeover, per system, faction and war.
 - **battlefield:** ships lost in a system's battles of a war, with both sides.
+- **haven:** a pirate haven's den, left when the haven fell; its faction is the one that broke it (or
+  the pirate realm that held it). Found as a "Pirate den" signal.
 
 A remnant grows while its cause goes on: one war's raids on one system make one wreck field.
 
 What comes next, the model as the factions' strategic layer in the live game and what the history
 leaves to discover, is designed in [`ai/history.md`](../../ai/history.md).
+
+### Order and piracy
+
+`OrderProcess` (`Shared/History/Civ/OrderProcess.lua`) gives each system two numbers, 0..1:
+
+- **order:** how well its holder keeps the peace. It moves toward a target each year, closing
+  `orderRate` of the gap.
+  - The target is `heldBase`, plus the rest in the share of full security its owner pays for
+    (`security` against `securityNeed`, which grows with its stations and its piracy).
+  - It is lower where the system is contested or on a war front, and higher in a pirate realm's own
+    space.
+  - A system no one holds sinks toward none.
+  - A lost holder, a new one or a secession knocks order down at once.
+- **piracy:** how much raiding its traffic draws.
+  - It grows where order is low and trade is worth taking: the system's `flow`, the value the market
+    carries through it of late.
+  - It falls where order is high.
+  - A little of it roams to the linked systems each year; three times as much from a pirate realm's.
+
+A system's **lawlessness** is `piracy × (1 − order)`, and it feeds back:
+
+- Its stations make less and its people grow slower, by up to `lawlessOutput` (`Economy`).
+- Its links cost more to carry goods along: the carry cost times up to `1 + lawlessCarry` (`Market`).
+  Trade goes round it, and prices drift apart across it.
+- It is harder to settle (`lawlessSettle`, `Investment`).
+
+**Security is an investment.** After its fleet, a faction pays for order in each system it governs, as
+far as it pays back: up to what the system's lawlessness would cost the stations there, at its piracy,
+and never more than full order costs. A rich, quiet system pays little; a rich system beside pirate
+space pays more; a poor one in lawless space may not be worth it.
+
+**Lawless and cleared.** A system with stations, or ruins, falls into lawlessness past 0.5 (a `lawless`
+event). It is cleared again under 0.15 (`cleared`, with the years it took).
+
+**Havens and pirate realms.**
+
+- A haven rises (`haven` "rose") where piracy stays at least `havenPiracy` for `havenYears` in a
+  system no one holds, beside a held one (prey).
+- After `realmYears` left alone, it may become a **pirate realm** (`haven` "realm"): a faction of the
+  `Freehold` polity, marauders in the live game (`NameCulture.KindOfPolity`).
+  - It holds the system and keeps its own space orderly (`freeholdOrder`).
+  - It takes a toll on the trade through its systems in place of a levy.
+  - It sends its raiders out to its neighbours.
+- A haven whose system is taken, or made orderly, falls (`haven` "fell") and leaves a `haven` remnant.
+
+Cost: one pass over the systems and their links a year, and two numbers a system, saved with the
+systems. `History/LawlessnessHistoryTest` checks all of it, and holds the process to a tenth of a
+year's cost on a history of 3,000 years of 1,000 systems. What the live game makes of it is in
+[law](law.md).
 
 ### Seeding a new universe
 
