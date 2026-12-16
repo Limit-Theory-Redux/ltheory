@@ -16,7 +16,8 @@ pub enum Axis {
     Pitch,
     /// Positive turns the nose to the right.
     Yaw,
-    /// Positive rolls clockwise seen from behind. The controller leaves it at 0.
+    /// Positive rolls clockwise seen from behind. The controller only damps the roll rate (it doesn't hold an
+    /// attitude).
     Roll,
     ThrustForward,
     ThrustRight,

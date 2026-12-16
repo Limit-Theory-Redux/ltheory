@@ -370,7 +370,7 @@ end
 ---@param nav NavWorld
 ---@param ship SandboxShip
 ---@param rules SandboxJudgingRules
----@param planner PlanClient
+---@param planner SandboxPlanClient
 ---@param simTime number
 local function requestPlan(nav, ship, rules, planner, simTime)
     local b = ship.behaviour
@@ -558,7 +558,7 @@ end
 ---@param ships SandboxShip[]
 ---@param obstacles SandboxObstacle[]
 ---@param rules SandboxJudgingRules
----@param planner PlanClient|nil Needed by a Plan ship
+---@param planner SandboxPlanClient|nil Needed by a Plan ship
 function ShipBehaviour.start(nav, ship, ships, obstacles, rules, planner)
     local b, spec = ship.behaviour, ship.behaviour.spec
     b.topSpeed = ConstructComponents.FlightProfile.ProfileOf(ship.entity).maxSpeed
@@ -757,7 +757,7 @@ end
 ---@param nav NavWorld
 ---@param ship SandboxShip
 ---@param rules SandboxJudgingRules
----@param planner PlanClient
+---@param planner SandboxPlanClient
 ---@param simTime number
 function ShipBehaviour.replan(nav, ship, rules, planner, simTime)
     local b = ship.behaviour
