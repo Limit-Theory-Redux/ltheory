@@ -75,6 +75,45 @@ within what GCMs give for Proxima Centauri b (Turbet et al. 2016) and the THAI w
 **The Hadley cells** end where they become baroclinically unstable (Held 2000). Their reach grows as
 the square root of the world's day over its radius, from Earth's 30 degrees.
 
+## The map
+
+`ClimateMap` lays the summary over a cube of 32 × 32 cells a face, about 300 km a cell on an
+Earth. It solves each cell's seasons over its own land and sea:
+
+- **Land and sea.** Each cell's share of land comes from the world's own heights (`PlanetHeight`,
+  4 × 4 read a cell), as does its land's mean height. A world without a terrain's heights (a deck)
+  is land but for its seas' share.
+- **The mean** is the summary's, at the cell's latitude (or its angle from a locked world's
+  substellar point), at its sea's level. Its ground's height cools it by 6.5 K a kilometre where it
+  is read.
+- **The seasons.** Each cell's seasons are the first harmonic's answer, (B + iωC)T₁ − ∇·(D∇T₁) =
+  −i(1 − α)S₁. C is its land's and its sea's heat capacity by its share of each. D is the
+  summary's diffusion, three times over: the seasons' contrast of land and sea is carried on the
+  winds, which the zonal mean's diffusion leaves out. With it, a Eurasia-sized continent's heart
+  at 60° swings about 59 K a year (Siberia's is about 60 K), its coast 25 K and the open sea 8 K.
+- **The solve.** It is Gauss–Seidel sweeps (over-relaxation diverges on this system), from each
+  cell's own answer without its neighbours: about 160 sweeps. `ClimateMap.request` reads the
+  heights from the GPU, then `update` solves a few sweeps a frame.
+- **Determinism.** The solve runs on the CPU, so the same seed gives the same climate on every
+  machine. Only the heights come from the GPU.
+
+A cell's temperature through its year is mean + Re(T₁e^{iωt}), with t from its northern spring
+equinox. `ClimateMap.texture` gives the map to shaders as an RGBA16F cube, a texel a cell:
+its mean, T₁'s real and imaginary parts, and its share of land.
+
+`Gen/ClimateMapTest` draws an Earth-like world's maps to `screenshot/climate/`: its land, its
+mean, June's and December's temperatures, and its range through the year. It checks:
+
+- land swings over twice as far as sea at 45° to 65° N;
+- a continent's heart swings further than its coasts;
+- the tropics barely swing;
+- the hemispheres' seasons are opposite;
+- a locked world's map;
+- the request against the map solved at once.
+
+The terrain's land stands high: on that world its median is about 4 km above the sea, against a
+few hundred metres on Earth. So its continents come out as cold plateaus.
+
 ## What it gives against what is known
 
 `Gen/ClimateTest` checks the model against Earth, Mars and Venus:
@@ -105,3 +144,5 @@ The test also checks orderings:
 - Dry worlds' contrasts are the least certain: Ramirez 2023 finds its 2D model within about 15 K of
   GCMs for them, against about 5 K for wet ones.
 - Moons have no climate yet.
+- The map's seasons mix land and sea within a cell of a coast by their shares, and spread by
+  diffusion alone; the winds that carry a sea's mildness inland come with #843's wind step.
