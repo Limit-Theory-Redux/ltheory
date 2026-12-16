@@ -147,7 +147,8 @@ storage with things nobody needs.
   harvesters homed there.
 - After each plan it sends each crew after a raw material the network is
   short of that the crew can bring in where it works: a miner its system's
-  belt ores, a harvester the gas and salvage of its system's danger level.
+  belt ores, a harvester the gas and vents of any system it can go to
+  (below) and the salvage of its danger level.
   The shortest first, and crews of a kind shared out among the items.
 - A crew it directs deposits at its home station (its own Sell order is
   kept and given back when nothing is wanted, or when the chief is let go).
@@ -155,3 +156,13 @@ storage with things nobody needs.
   in that ore.
 - Own crews first: the Quartermaster waits four times its grace period
   before buying an item crews have been sent after.
+
+### Harvesters travel
+
+- A system's gas fields and radiation vents are known from anywhere
+  (`ExplorationData.survey`: the same seed the system is built from).
+- A harvester whose home has no gas field, or not what its Crew chief sent
+  it after, works the nearest system within `forces.harvester.maxJumps` (2)
+  that has, rerouted each payday. The trip out and back
+  (`travelPerJump` a jump each way) is added to every cycle; it still
+  deposits or sells at home. While away it isn't flown in its home system.

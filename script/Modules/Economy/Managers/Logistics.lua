@@ -1102,8 +1102,12 @@ local function within(unit)
         local sys = GalaxyEconomy.systems[unit.systemId]
         for _, id in ipairs(sys and sys.oreIds or {}) do out[id] = true end
     else
-        local sys = Logistics.galaxy and Logistics.galaxy.systems and Logistics.galaxy.systems[unit.systemId]
-        for _, id in ipairs(PlayerForces.harvestable(sys and sys.hostility or 1)) do out[id] = true end
+        -- Whatever the systems a harvester can go to have
+        local kc = PlayerForces.configOf(PlayerForces.Kind.Harvester)
+        PlayerForces.galaxy = PlayerForces.galaxy or Logistics.galaxy
+        for _, sys in ipairs(PlayerForces.around(unit.systemId, (kc and kc.maxJumps) or 2)) do
+            for _, id in ipairs((PlayerForces.harvestableIn(sys.id))) do out[id] = true end
+        end
     end
     return out
 end
@@ -1157,6 +1161,7 @@ function Logistics:directCrews(key)
                 unit.chiefOrder = nil
             end
         end
+        PlayerForces.route(unit)
     end
 end
 

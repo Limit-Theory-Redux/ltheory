@@ -161,4 +161,46 @@ function ExplorationData.filterByHostility(list, hostility)
     return out
 end
 
+--- What gas fields and radiation vents a star system has, from its seed
+--- alone: the same answer whether or not the system is loaded, so crews and
+--- planners elsewhere know what is there (ResourceZones places them).
+---@param seed number the system's seed
+---@param systemId integer
+---@param hostility integer
+---@return { kind: string, type: table, radius: number, coreRadius: number, capacity: integer }[]
+function ExplorationData.survey(seed, systemId, hostility)
+    local c = ExplorationData.zones()
+    local rng = RNG.Create(math.floor(seed + 441299 + systemId * 6133 + 77))
+    local function pick(list)
+        local total = 0
+        for _, entry in ipairs(list) do total = total + (entry.weight or 1) end
+        local roll = rng:getUniform() * total
+        for _, entry in ipairs(list) do
+            roll = roll - (entry.weight or 1)
+            if roll <= 0 then return entry end
+        end
+        return list[#list]
+    end
+    local out = {}
+    local gasTypes = ExplorationData.filterByHostility(c.gas.types, hostility)
+    if #gasTypes > 0 then
+        for _ = 1, rng:getInt(c.gas.perSystem[1], c.gas.perSystem[2]) do
+            local td = pick(gasTypes)
+            local rad = c.gas.radius[1] + rng:getUniform() * (c.gas.radius[2] - c.gas.radius[1])
+            out[#out + 1] = { kind = "gas", type = td, radius = rad, coreRadius = rad * 0.35,
+                capacity = rng:getInt(c.gas.capacity[1], c.gas.capacity[2]) }
+        end
+    end
+    local radTypes = ExplorationData.filterByHostility(c.radiation.types, hostility)
+    if #radTypes > 0 then
+        for _ = 1, rng:getInt(c.radiation.perSystem[1], c.radiation.perSystem[2]) do
+            local td = pick(radTypes)
+            local rad = c.radiation.radius[1] + rng:getUniform() * (c.radiation.radius[2] - c.radiation.radius[1])
+            out[#out + 1] = { kind = "radiation", type = td, radius = rad, coreRadius = c.radiation.coreRadius,
+                capacity = rng:getInt(c.radiation.capacity[1], c.radiation.capacity[2]) }
+        end
+    end
+    return out
+end
+
 return ExplorationData

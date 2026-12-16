@@ -462,9 +462,12 @@ local function crewsPanel(width, height, key)
     if #crews == 0 then txt("None: hire miners and harvesters in the Crew tab.", F.BODY, 13, C.DIM) end
     for _, unit in ipairs(crews) do
         local item = unit.focus and Items:getDefinition(unit.focus)
-        StationFrame.pair(inner, StationFrame.clip(unit.name, 26),
-            item and ("after " .. StationFrame.clip(item.displayName, 22)) or "own orders",
-            item and C.AMBER or C.DIM)
+        local doing = item and ("after " .. StationFrame.clip(item.displayName, 22)) or "own orders"
+        if unit.awaySystemId then
+            local sys = Logistics.galaxy and Logistics.galaxy.systems and Logistics.galaxy.systems[unit.awaySystemId]
+            doing = doing .. ", in " .. StationFrame.clip(sys and sys.name or "a nearby system", 16)
+        end
+        StationFrame.pair(inner, StationFrame.clip(unit.name, 26), doing, item and C.AMBER or C.DIM)
     end
     StationFrame.endBody()
     StationFrame.endPanel()

@@ -76,18 +76,6 @@ local function distance3(a, b)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
-local function pickWeighted(rng, list)
-    local total = 0
-    for _, t in ipairs(list) do total = total + (t.weight or 1) end
-    local roll = rng:getUniform() * total
-    local acc = 0
-    for _, t in ipairs(list) do
-        acc = acc + (t.weight or 1)
-        if roll <= acc then return t end
-    end
-    return list[1]
-end
-
 local function ensureShaders()
     if not quadMesh then
         quadMesh = Gen.Primitive.Billboard(-1, -1, 1, 1)
@@ -378,7 +366,6 @@ function ResourceZones:enterSystem(game)
     local sys = game.galaxy and game.galaxy.systems and game.galaxy.systems[self.currentSystemId]
     local baseSeed = (sys and sys.seed or game.seed or 42) + 441299 + self.currentSystemId * 6133
     local rng = RNG.Create(baseSeed)
-    local c = cfg()
 
     local nextId = 1
     local function addZone(kind, typeDef, radius, coreRadius, capacity)
@@ -433,26 +420,10 @@ function ResourceZones:enterSystem(game)
     if game.currentHostility then _, hostility = game:currentHostility() end
     hostility = math.floor(tonumber(hostility) or 0)
 
-    local gasTypes = ExplorationData.filterByHostility(c.gas.types, hostility)
-    if #gasTypes > 0 then
-        local gasCount = rng:getInt(c.gas.perSystem[1], c.gas.perSystem[2])
-        for _ = 1, gasCount do
-            local td = pickWeighted(rng, gasTypes)
-            local rad = c.gas.radius[1] + rng:getUniform() * (c.gas.radius[2] - c.gas.radius[1])
-            local cap = rng:getInt(c.gas.capacity[1], c.gas.capacity[2])
-            addZone("gas", td, rad, rad * 0.35, cap)
-        end
-    end
-
-    local radTypes = ExplorationData.filterByHostility(c.radiation.types, hostility)
-    if #radTypes > 0 then
-        local radCount = rng:getInt(c.radiation.perSystem[1], c.radiation.perSystem[2])
-        for _ = 1, radCount do
-            local td = pickWeighted(rng, radTypes)
-            local rad = c.radiation.radius[1] + rng:getUniform() * (c.radiation.radius[2] - c.radiation.radius[1])
-            local cap = rng:getInt(c.radiation.capacity[1], c.radiation.capacity[2])
-            addZone("radiation", td, rad, c.radiation.coreRadius, cap)
-        end
+    -- What is here comes from the system's survey (known from anywhere);
+    -- where each lies, from this system's own draw
+    for _, z in ipairs(ExplorationData.survey(sys and sys.seed or game.seed or 42, self.currentSystemId, hostility)) do
+        addZone(z.kind, z.type, z.radius, z.coreRadius, z.capacity)
     end
 end
 

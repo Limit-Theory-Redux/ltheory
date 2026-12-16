@@ -16,6 +16,9 @@ local OreData = require("Shared.Data.OreData")
 --- destroyed by pirates.
 ---@class PlayerForces
 local PlayerForces = {
+    --- The galaxy's map, set by the game (harvesters' trips out)
+    ---@type table|nil
+    galaxy = nil,
     ---@type table<integer, PlayerUnit>
     units = {},
     nextId = 1,
@@ -41,6 +44,8 @@ local PlayerForces = {
 ---@field lastTick number|nil simTime of last credited cycle / live presence
 ---@field focus integer|nil the item a Crew chief sent it after (Logistics)
 ---@field chiefOrder string|nil its own order, while a Crew chief has it depositing
+---@field awaySystemId integer|nil a harvester working another system than its home's
+---@field awayJumps integer|nil how far that is
 
 PlayerForces.Kind = {
     Drone     = "drone",
@@ -433,17 +438,108 @@ local function pickOffscreenOre(systemId, hostility, seed)
     return Items:getDefinition(list[idx].id)
 end
 
---- The gas and salvage a harvester can bring in at a danger level, by id.
----@param hostility integer
----@return integer[]
-function PlayerForces.harvestable(hostility)
-    local h = math.max(0, math.min(4, math.floor(hostility or 1)))
-    local out = {}
-    for _, name in ipairs(HARVEST_POOL_BY_TIER[h] or HARVEST_POOL_BY_TIER[1]) do
-        local def = Items:getByName(name)
-        if def then out[#out + 1] = def.id end
+local SALVAGE = { ["Hull Scrap"] = true, ["Salvaged Electronics"] = true, ["Encrypted Field Array"] = true }
+
+--- A system's danger level and seed, from the galaxy's map.
+---@param systemId integer
+---@return integer hostility, number seed
+local function systemOf(systemId)
+    local sys = PlayerForces.galaxy and PlayerForces.galaxy.systems and PlayerForces.galaxy.systems[systemId]
+    return sys and sys.hostility or 1, sys and sys.seed or 42
+end
+
+--- What a harvester can bring in in a system: its gas fields' and radiation
+--- vents' yields (ExplorationData.survey: known from anywhere), and the
+--- salvage of its danger level.
+---@param systemId integer
+---@return integer[] ids, boolean gas whether it has a gas field
+function PlayerForces.harvestableIn(systemId)
+    local h, seed = systemOf(systemId)
+    local ids, seen, gas = {}, {}, false
+    local function add(def)
+        if def and not seen[def.id] then
+            seen[def.id] = true
+            ids[#ids + 1] = def.id
+        end
+    end
+    for _, zone in ipairs(require("Shared.Data.ExplorationData").survey(seed, systemId, h)) do
+        if zone.kind == "gas" then gas = true end
+        add(zone.type.item)
+        add(zone.type.secondary)
+    end
+    for _, name in ipairs(HARVEST_POOL_BY_TIER[math.max(0, math.min(4, h))] or HARVEST_POOL_BY_TIER[1]) do
+        if SALVAGE[name] then add(Items:getByName(name)) end
+    end
+    return ids, gas
+end
+
+--- The systems within `jumps` of one, nearest first: `{ id, jumps }`.
+---@param systemId integer
+---@param jumps integer
+---@return { id: integer, jumps: integer }[]
+function PlayerForces.around(systemId, jumps)
+    local links = {}
+    for _, link in pairs(PlayerForces.galaxy and PlayerForces.galaxy.links or {}) do
+        links[link.a] = links[link.a] or {}
+        links[link.b] = links[link.b] or {}
+        table.insert(links[link.a], link.b)
+        table.insert(links[link.b], link.a)
+    end
+    local out, seen, head = { { id = systemId, jumps = 0 } }, { [systemId] = true }, 1
+    while head <= #out do
+        local at = out[head]
+        head = head + 1
+        if at.jumps < jumps then
+            local next = links[at.id] or {}
+            table.sort(next)
+            for _, id in ipairs(next) do
+                if not seen[id] then
+                    seen[id] = true
+                    out[#out + 1] = { id = id, jumps = at.jumps + 1 }
+                end
+            end
+        end
     end
     return out
+end
+
+--- Where a harvester works: at home, unless home has nothing for it (no
+--- gas field, or not what a Crew chief sent it after); then the nearest
+--- system within reach that has.
+---@param unit PlayerUnit
+---@return integer systemId, integer jumps
+function PlayerForces.harvestSite(unit)
+    local kc = PlayerForces.configOf(PlayerForces.Kind.Harvester)
+    for _, sys in ipairs(PlayerForces.around(unit.systemId, (kc and kc.maxJumps) or 2)) do
+        local ids, gas = PlayerForces.harvestableIn(sys.id)
+        if unit.focus then
+            for _, id in ipairs(ids) do
+                if id == unit.focus then return sys.id, sys.jumps end
+            end
+        elseif gas then
+            return sys.id, sys.jumps
+        end
+    end
+    return unit.systemId, 0
+end
+
+--- Send a harvester where it should work (`harvestSite`).
+---@param unit PlayerUnit
+function PlayerForces.route(unit)
+    if unit.kind ~= PlayerForces.Kind.Harvester then return end
+    local site, jumps = PlayerForces.harvestSite(unit)
+    if site ~= unit.systemId then
+        unit.awaySystemId, unit.awayJumps = site, jumps
+    else
+        unit.awaySystemId, unit.awayJumps = nil, nil
+    end
+end
+
+--- Whether a unit is working away from its home system (so not flying there).
+---@param unit PlayerUnit
+---@return boolean
+function PlayerForces.isAway(unit)
+    return unit.awaySystemId ~= nil
 end
 
 --- Pick a deterministic tier-appropriate salvage/gas item for an offscreen harvester.
@@ -458,12 +554,13 @@ local function pickOffscreenHarvest(hostility, seed)
     return Items:getByName("Hull Scrap") or Items:getByName("Steel")
 end
 
---- Mark live workers in `systemId` as up to date: they work as ships there.
+--- Mark live workers in `systemId` as up to date: they work as ships there
+--- (not a harvester working elsewhere).
 ---@param systemId integer
 ---@param now number
 function PlayerForces:markLive(systemId, now)
     for _, unit in pairs(self.units) do
-        if unit.systemId == systemId and not PlayerForces.isCombat(unit.kind) then
+        if unit.systemId == systemId and not PlayerForces.isCombat(unit.kind) and not PlayerForces.isAway(unit) then
             unit.lastTick = now
         end
     end
@@ -475,19 +572,33 @@ end
 --- carries).
 ---@param systemId integer
 ---@param now number
----@param hostility integer|nil
 ---@return table[] events `{ text = string }`
-function PlayerForces:workSystem(systemId, now, hostility)
+function PlayerForces:workSystem(systemId, now)
+    local list = {}
+    for _, unit in ipairs(self:inSystem(systemId)) do
+        if not PlayerForces.isAway(unit) then list[#list + 1] = unit end
+    end
+    return self:workUnits(list, now)
+end
+
+--- The background work of some units, each where it works (a harvester's
+--- trip out and back added to every cycle).
+---@param list PlayerUnit[]
+---@param now number
+---@return table[] events
+function PlayerForces:workUnits(list, now)
     local events = {}
-    local h = hostility ~= nil and hostility or 1
-    local riskMult = ({ [0] = 0.95, [1] = 1.0, [2] = 1.15, [3] = 1.45, [4] = 1.80 })[h] or 1.0
     local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
     local Productions = require("Shared.Registries.Productions")
 
-    for _, unit in ipairs(self:inSystem(systemId)) do
+    for _, unit in ipairs(list) do
+        local systemId = unit.awaySystemId or unit.systemId
+        local h = systemOf(systemId)
+        local riskMult = ({ [0] = 0.95, [1] = 1.0, [2] = 1.15, [3] = 1.45, [4] = 1.80 })[h] or 1.0
         if not PlayerForces.isCombat(unit.kind) and unit.kind ~= PlayerForces.Kind.Worker then
             local kc = PlayerForces.configOf(unit.kind)
-            local cycle = (kc and kc.cycleSeconds) or 180
+            local cycle = ((kc and kc.cycleSeconds) or 180)
+                + 2 * (unit.awayJumps or 0) * ((kc and kc.travelPerJump) or 0)
             local last = unit.lastTick or now
             local elapsed = math.max(0, now - last)
             local cycles = math.floor(elapsed / cycle)
@@ -526,7 +637,9 @@ function PlayerForces:workSystem(systemId, now, hostility)
                     end
 
                 elseif unit.kind == PlayerForces.Kind.Harvester then
+                    local here = PlayerForces.harvestableIn(systemId)
                     local item = unit.focus and Items:getDefinition(unit.focus)
+                        or (#here > 0 and Items:getDefinition(here[(unit.id * 47 + unit.cycles) % #here + 1]))
                         or pickOffscreenHarvest(h, unit.id * 47 + unit.cycles)
                     local units = cycles * ((kc and kc.unitsPerCycle) or 6)
                     if item and units > 0 then
@@ -613,18 +726,16 @@ end
 ---@param galaxy table|nil
 ---@return table[] events
 function PlayerForces:workOffscreen(currentSystemId, now, galaxy)
-    local events, seen = {}, {}
+    self.galaxy = galaxy or self.galaxy
+    local list = {}
     for _, unit in pairs(self.units) do
-        if unit.systemId and unit.systemId ~= currentSystemId and not seen[unit.systemId] then
-            seen[unit.systemId] = true
-            local sys = galaxy and galaxy.systems and galaxy.systems[unit.systemId]
-            local h = sys and sys.hostility or 1
-            for _, ev in ipairs(self:workSystem(unit.systemId, now, h)) do
-                events[#events + 1] = ev
-            end
+        PlayerForces.route(unit)
+        if unit.systemId and (unit.systemId ~= currentSystemId or PlayerForces.isAway(unit)) then
+            list[#list + 1] = unit
         end
     end
-    return events
+    table.sort(list, function(a, b) return a.id < b.id end)
+    return self:workUnits(list, now)
 end
 
 ------------------------------------------------------------------------------
@@ -652,6 +763,8 @@ function PlayerForces:snapshot()
             lastTick = unit.lastTick or 0,
             focus = unit.focus,
             chiefOrder = unit.chiefOrder,
+            awaySystemId = unit.awaySystemId,
+            awayJumps = unit.awayJumps,
         }
     end
     table.sort(units, function(a, b) return a.id < b.id end)

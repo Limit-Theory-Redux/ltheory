@@ -1800,6 +1800,11 @@ Config.game = {
             wagePerHour = 1050,
             cycleSeconds = 210,
             unitsPerCycle = 6,
+            -- With no gas at home (or not what it was sent after) it works
+            -- a system up to `maxJumps` away, `travelPerJump` seconds each
+            -- way a jump added to every cycle
+            maxJumps = 2,
+            travelPerJump = 90,
             description = "Strips wrecks & gas/solar zones — deposits or auto-sells loot.",
         },
     },

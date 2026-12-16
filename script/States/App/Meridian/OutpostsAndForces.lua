@@ -357,8 +357,8 @@ function Meridian:spawnPlayerForces()
     self.forceRecords = {}
     local sysId = self.currentSystemId or 1
     local now = self.simTime or 0
-    local _, hostilityIdx = self:currentHostility()
-    for _, ev in ipairs(PlayerForces:workSystem(sysId, now, hostilityIdx)) do
+    PlayerForces.galaxy = self.galaxy
+    for _, ev in ipairs(PlayerForces:workSystem(sysId, now)) do
         self:logMessage(ev.text, { 0.55, 0.92, 0.78 })
     end
     PlayerForces:markLive(sysId, now)
@@ -366,7 +366,8 @@ function Meridian:spawnPlayerForces()
     local spawned = {}
     for _, unit in ipairs(PlayerForces:inSystem(sysId)) do
         spawned[unit.id] = true
-        self:spawnUnit(unit)
+        -- A harvester gone to another system's gas isn't here
+        if not PlayerForces.isAway(unit) then self:spawnUnit(unit) end
     end
     for _, unit in ipairs(PlayerForces:escorts()) do
         if not spawned[unit.id] then
@@ -469,6 +470,17 @@ function Meridian:updatePlayerForces(dt)
             self:logMessage(ev.text, { 0.55, 0.92, 0.78 })
         end
         PlayerForces:markLive(curSys, now)
+        -- Harvesters (re)routed this payday: off to work elsewhere, or home
+        self.forceRecords = self.forceRecords or {}
+        for _, unit in ipairs(PlayerForces:inSystem(curSys)) do
+            local record = self.forceRecords[unit.id]
+            if PlayerForces.isAway(unit) then
+                if record and not record.removed then self.npcs:remove(record, "off to harvest") end
+                self.forceRecords[unit.id] = nil
+            elseif not record and unit.kind == PlayerForces.Kind.Harvester and self.npcs then
+                self:spawnUnit(unit)
+            end
+        end
     end
     -- Keep escort wingmen regrouped near the player after warp/long flights
     if not self.docked and not self.jump and self.forceRecords then
