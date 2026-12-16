@@ -103,6 +103,12 @@ function ShipFittingSystem:computeStats(ship)
             stats[stat] = (stats[stat] or 1) * value
         end
     end
+    -- The player's own ship: their faction's hull refit (SovereignResearch)
+    if loadout.flownByPlayer then
+        local scale, add = require("Modules.NPC.SovereignResearch"):shipEffects()
+        for stat, value in pairs(add) do stats[stat] = (stats[stat] or 0) + value end
+        for stat, value in pairs(scale) do stats[stat] = (stats[stat] or 1) * value end
+    end
     return stats
 end
 

@@ -1562,6 +1562,106 @@ Config.game = {
               items = { { "Carbon-Titanium Alloy", 30 }, { "Quantum Core Lattice", 6 }, { "Overcharged Core Fragment", 4 } } },
         },
         buildFactor = 0.8,
+        -- Projects researched at the hub, one at a time like the ranks
+        -- (Modules/NPC/SovereignResearch.lua). A project with a `group` is
+        -- one of three to specialise in: researching it shuts the others.
+        -- `path` limits a project to the lawful or the pirate faction;
+        -- `requires` names one that must be done first. Effects: `scale`
+        -- multiplies, `add` adds, per key (what each key reaches is listed
+        -- with SovereignResearch:scale / :bonus); ship keys reach the
+        -- player's ship's fit (ShipFittingSystem).
+        projects = {
+            -- Doctrine: how the faction holds its systems
+            { id = "doctrine_bastion", category = "Doctrine", group = "doctrine", name = "Bastion Doctrine",
+              text = "Your holds dig in: fortifying costs 40% less and gains half again, garrisons reinforce "
+                  .. "half again as fast, and raids on your systems bite 30% less.",
+              credits = 120000, minutes = 12, systems = 1,
+              items = { { "Steel", 200 }, { "Polymer Composite", 60 } },
+              scale = { fortifyCost = 0.6, fortifyGain = 1.5, garrison = 1.5, borderLoss = 0.7 } },
+            { id = "doctrine_mercantile", category = "Doctrine", group = "doctrine", name = "Mercantile Doctrine",
+              text = "Your systems pay: tariffs and tribute up 25%, and claiming a system costs 25% less.",
+              credits = 120000, minutes = 12, systems = 1,
+              items = { { "Salvaged Electronics", 80 }, { "Guidance Chip", 10 } },
+              scale = { tariff = 1.25, claimCost = 0.75 } },
+            { id = "doctrine_vanguard", category = "Doctrine", group = "doctrine", name = "Vanguard Doctrine",
+              text = "Your fleets: 20% stronger and 20% cheaper to keep, and the ships defending a system "
+                  .. "you besiege come out 20% weaker.",
+              credits = 120000, minutes = 12, systems = 1,
+              items = { { "Capacitor Cell", 30 }, { "Sublight Thruster Assembly", 4 } },
+              scale = { fleetPower = 1.2, fleetUpkeep = 0.8, siegeDefenders = 0.8 } },
+            -- Stations: every one of the player's own
+            { id = "station_refinery", category = "Stations", name = "Refinery Upgrade",
+              text = "Reprocessing at your stations yields 4% more.",
+              credits = 70000, minutes = 8, systems = 1,
+              items = { { "Steel", 150 }, { "Capacitor Cell", 10 } },
+              add = { reprocessYield = 0.04 } },
+            { id = "station_industry", category = "Stations", name = "Assembly Lines",
+              text = "Your production lines at your own stations run 30% faster.",
+              credits = 90000, minutes = 10, systems = 1,
+              items = { { "Polymer Composite", 80 }, { "Guidance Chip", 12 } },
+              scale = { industrySpeed = 1.3 } },
+            { id = "station_storage", category = "Stations", name = "Storage Expansion",
+              text = "Storage at each of your stations holds twice as much.",
+              credits = 80000, minutes = 8, systems = 1,
+              items = { { "Steel", 250 }, { "Carbon-Titanium Alloy", 10 } },
+              scale = { storage = 2 } },
+            -- Hulls: a refit of every ship the player flies
+            { id = "hull_freighter", category = "Hull refit", group = "hull", name = "Freighter Refit",
+              text = "Every ship you fly: 35% more hold, and mining 15% faster.",
+              credits = 150000, minutes = 15, systems = 2,
+              items = { { "Carbon-Titanium Alloy", 20 }, { "Sublight Thruster Assembly", 4 } },
+              scale = { holdCapacity = 1.35 }, ship = { scale = { miningRate = 1.15 } } },
+            { id = "hull_pathfinder", category = "Hull refit", group = "hull", name = "Pathfinder Refit",
+              text = "Every ship you fly: scanners 25% further, signatures 20% further, warp spools 25% "
+                  .. "faster, and a jump drive reaches 20% further.",
+              credits = 150000, minutes = 15, systems = 2,
+              items = { { "Optics Matrix", 20 }, { "Guidance Chip", 15 } },
+              ship = { scale = { scanRange = 1.25, signatureRange = 1.2, warpSpool = 1.25, jumpRange = 1.2 } } },
+            { id = "hull_gunship", category = "Hull refit", group = "hull", name = "Gunship Refit",
+              text = "Every ship you fly: guns 12% harder, shields 15% deeper, hull 10% stronger.",
+              credits = 150000, minutes = 15, systems = 2,
+              items = { { "Plasma Injector", 15 }, { "Capacitor Cell", 25 } },
+              ship = { scale = { weaponDamage = 1.12, maxShield = 1.15, maxHealth = 1.1 } } },
+            -- Intelligence
+            { id = "scanner_arrays", category = "Intelligence", name = "Scanner Arrays",
+              text = "Post scanner arrays in the systems you hold (the Factions tab, in the system): raids "
+                  .. "there bite half as hard, and you hear of every one at once.",
+              credits = 100000, minutes = 10, systems = 2,
+              items = { { "Optics Matrix", 15 }, { "Salvaged Electronics", 60 } } },
+            -- Diplomacy
+            { id = "envoys", category = "Diplomacy", name = "Envoy Corps",
+              text = "Reparations cost 40% less, and grudges against you cool twice as fast and sooner.",
+              credits = 90000, minutes = 10, systems = 1,
+              items = { { "Guidance Chip", 10 }, { "Optics Matrix", 5 } },
+              scale = { reparations = 0.6, drift = 2, calm = 0.5 } },
+            -- Logistics
+            { id = "pooled_storage", category = "Logistics", name = "Pooled Storage", requires = "station_storage",
+              text = "Every station of yours shares one store, half again the size of their storage put "
+                  .. "together: what is in one is in all.",
+              credits = 400000, minutes = 30, systems = 4,
+              items = { { "Quantum Core Lattice", 4 }, { "Superconductor Coil", 30 }, { "Carbon-Titanium Alloy", 40 } } },
+            -- The Black Flag's (seized dens serve as hubs too)
+            { id = "pirate_tribute", category = "Black Flag", path = "pirate", name = "Tribute Collectors",
+              text = "Tribute from your systems up 25%, and your raiders' hauls 30% richer.",
+              credits = 100000, minutes = 10, systems = 2,
+              items = { { "Salvaged Electronics", 60 }, { "Capacitor Cell", 15 } },
+              scale = { tariff = 1.25, plunder = 1.3 } },
+            { id = "pirate_fences", category = "Black Flag", path = "pirate", name = "Fence Network",
+              text = "Your fences pay 8% more of what stolen goods are worth, and 10% more for contraband.",
+              credits = 90000, minutes = 10, systems = 1,
+              items = { { "Guidance Chip", 8 }, { "Salvaged Electronics", 40 } },
+              add = { fenceRate = 0.08, contrabandSell = 0.1 } },
+        },
+        -- Reverse-engineering a captured realm's or clan's fitting into its
+        -- Mk II pattern (res/data/modules.toml `pattern`): the fitting is
+        -- used up, plus these per rank of it
+        patterns = { creditsPerRank = 25000, minutesPerRank = 4 },
+        -- A scanner array posted in a held system, and what it does there
+        arrays = { credits = 40000, items = { { "Optics Matrix", 6 }, { "Salvaged Electronics", 25 } },
+                   borderLoss = 0.5 },
+        -- Pooled storage: the shared store is this times the storage of the
+        -- stations in it put together
+        poolFactor = 1.5,
     },
 
     -- The action bar (Modules/Constructs/Managers/ActionBar.lua): how many

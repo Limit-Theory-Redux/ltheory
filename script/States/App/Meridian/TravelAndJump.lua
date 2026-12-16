@@ -118,7 +118,9 @@ end
 function Meridian:assignHostility()
     local start = self.scenario and self.scenario.start
     Polities.announce = function(text, color, systemId, urgent)
-        if urgent then
+        if urgent == "alert" then
+            self:alert("SCANNER ARRAY", text, color)
+        elseif urgent then
             self:notify(text, color)
         else
             require("Modules.Economy.Managers.MarketNews"):post(self, systemId, text, color)

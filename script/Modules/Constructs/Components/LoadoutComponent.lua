@@ -15,6 +15,7 @@ local Fittings = require("Shared.Registries.Fittings")
 ---@field base table|nil
 ---@field baseCargoMass number|nil
 ---@field hullClass string|nil
+---@field flownByPlayer boolean|nil the player's own ship: their faction's hull refit reaches it
 ---@overload fun(self: LoadoutComponent, moduleSlots: integer|nil): LoadoutComponent subclass internal
 ---@overload fun(moduleSlots: integer|nil): LoadoutComponent subclass external
 local LoadoutComponent = Subclass("LoadoutComponent", Component, function(self, moduleSlots)

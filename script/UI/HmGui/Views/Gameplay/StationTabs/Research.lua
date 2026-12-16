@@ -12,11 +12,25 @@ local RIGHT = AlignHorizontal.Right
 local game, stationKey, notify = S.game, S.stationKey, S.notify
 
 ------------------------------------------------------------------------------
--- RESEARCH: the player's own faction's gear line (Modules/NPC/SovereignResearch).
--- At one of the player's stations. On the left the line, rank by rank: what
--- is researched, and building more of it at the hub. On the right, at the
--- hub, the next rank's research (its cost, the systems it needs, the time
--- left); anywhere else, making this station the hub.
+-- RESEARCH: the player's own faction's research (Modules/NPC/SovereignResearch).
+-- At one of the player's stations, in three views:
+--   Gear line: the faction's own fittings rank by rank, built at the hub; on
+--     the right the next rank's research, or (away from the hub) making this
+--     station the hub.
+--   Projects: doctrines, station upgrades, hull refits and the rest; the one
+--     picked is on the right.
+--   Mk II patterns: the realms' and clans' gear, reverse-engineered from a
+--     captured one and then built at the hub.
+
+local ui = {
+    view = "gear", ---@type "gear"|"projects"|"patterns"
+    ---@type string|nil the project picked
+    project = nil,
+    ---@type integer|nil the pattern picked (its item id)
+    pattern = nil,
+}
+
+local ROW = 56
 
 ---@param seconds number
 ---@return string
@@ -40,6 +54,32 @@ local function costLines(width, cost, hangar)
     end
 end
 
+--- The three views' buttons, in a panel's title bar.
+local function viewSwitcher()
+    for _, v in ipairs({ { "gear", "GEAR LINE" }, { "projects", "PROJECTS" }, { "patterns", "MK II PATTERNS" } }) do
+        if button(v[2], { height = 28, size = 12, pad = 10, kind = ui.view == v[1] and "primary" or nil }) then
+            ui.view = v[1]
+        end
+    end
+end
+
+--- What is being researched, if anything: its name and the time left.
+---@param inner number
+---@return boolean running
+local function runningBlock(inner)
+    local a = SovereignResearch.active
+    if #SovereignResearch.owed > 0 then
+        StationFrame.para(inner, string.format("%d finished fitting%s waiting for room: clear space in storage "
+            .. "at the hub and it comes in.", #SovereignResearch.owed, #SovereignResearch.owed == 1 and "" or "s"),
+            14, C.ERROR)
+    end
+    if not a then return false end
+    StationFrame.pair(inner, "Researching", SovereignResearch.activeName(a), C.AMBER)
+    StationFrame.pair(inner, "Time left", clock(a.left), C.TEXT)
+    StationFrame.para(inner, "It runs on while you fly. You will hear when it is done.", 13, C.DIM)
+    return true
+end
+
 --- The line, rank by rank.
 ---@param width number
 ---@param height number
@@ -49,7 +89,8 @@ local function gearPanel(width, height, atHub, hangar)
     local dock = game().docked
     local rank = SovereignResearch.rank
     StationFrame.panel(width, height)
-    StationFrame.titleBar(PlayerFaction.founded and PlayerFaction.name or "Your faction", "Sovereign gear")
+    StationFrame.titleBar(PlayerFaction.founded and PlayerFaction.name or "Your faction", "Sovereign gear",
+        viewSwitcher)
     StationFrame.body(10)
     StationFrame.para(width - 2 * StationFrame.BODY_PAD,
         "Your own line, researched at your hub one rank at a time. A finished rank leaves one in the "
@@ -91,21 +132,12 @@ local function hubPanel(width, height, hangar)
     StationFrame.panel(width, height)
     StationFrame.titleBar("Research hub", SovereignResearch.hubLabel)
     StationFrame.body(10)
-    if #SovereignResearch.owed > 0 then
-        StationFrame.para(inner, string.format("%d finished fitting%s waiting for room: clear space in storage "
-            .. "here and it comes in.", #SovereignResearch.owed, #SovereignResearch.owed == 1 and "" or "s"),
-            14, C.ERROR)
-    end
-    local a = SovereignResearch.active
     local nextRank = SovereignResearch:nextRank()
-    if a then
-        local f = SovereignResearch.gearAt(a.rank)
-        StationFrame.pair(inner, "Researching", f and f.displayName or ("Rank " .. a.rank), C.AMBER)
-        StationFrame.pair(inner, "Time left", clock(a.left), C.TEXT)
-        StationFrame.para(inner, "It runs on while you fly. You will hear when it is done.", 13, C.DIM)
-    elseif not nextRank then
+    -- (one research at a time)
+    local running = runningBlock(inner)
+    if not running and not nextRank then
         StationFrame.para(inner, "Every rank is researched. Build the line from the table.", 14, C.SUB)
-    else
+    elseif not running and nextRank then
         local f = SovereignResearch.gearAt(nextRank.rank)
         StationFrame.pair(inner, "Next", string.format("Rank %d: %s", nextRank.rank, f and f.displayName or "?"),
             C.TEXT)
@@ -158,16 +190,211 @@ local function designatePanel(width, height, hangar)
     StationFrame.endPanel()
 end
 
+------------------------------------------------------------------------------
+-- Projects
+
+--- A project's state, in a word, and its colour.
+---@param p SovereignProject
+---@return string, Color
+local function projectState(p)
+    local a = SovereignResearch.active
+    if a and a.project == p.id then return "Researching " .. clock(a.left), C.AMBER end
+    if SovereignResearch:has(p.id) then return "Researched", C.GREEN end
+    local open, why = SovereignResearch:projectOpen(p)
+    if not open then
+        return (why and why:find("^you specialised")) and "Shut" or "Locked", C.DIM
+    end
+    return StationFrame.credits(p.credits), C.TEXT
+end
+
+--- Every project, a row each; picking one shows it on the right.
+---@param width number
+---@param height number
+local function projectsPanel(width, height)
+    local list = SovereignResearch.projects()
+    local doneCount = 0
+    for _, p in ipairs(list) do if SovereignResearch:has(p.id) then doneCount = doneCount + 1 end end
+    StationFrame.panel(width, height)
+    StationFrame.titleBar("Projects", string.format("%d of %d researched", doneCount, #list), viewSwitcher)
+    StationFrame.columns({ { width - 40 - 200 - 32, "PROJECT" }, { 200, "", RIGHT } })
+    local visible = math.max(3, math.floor((height - 130) / ROW))
+    local first, last = StationFrame.list("research_projects", #list, visible, ROW)
+    for i = first, last do
+        local p = list[i]
+        if ui.project == nil then ui.project = p.id end
+        local _, click = StationFrame.row(ROW, ui.project == p.id)
+        Gui:beginVerticalContainer()
+        Gui:setFixedWidth(StationFrame.px(width - 40 - 200 - 32))
+        Gui:setSpacing(StationFrame.px(1))
+        txt(p.name, F.BODY_SEMI, 15, C.TEXT)
+        txt(p.group and (p.category .. "  ·  one of three") or p.category, F.BODY, 12, C.DIM)
+        Gui:endContainer()
+        local word, color = projectState(p)
+        cell(200, word, F.BODY_SEMI, 13, color, RIGHT)
+        StationFrame.endRow()
+        if click then ui.project = p.id end
+    end
+    StationFrame.endList()
+    StationFrame.more(#list, last)
+    StationFrame.endPanel()
+end
+
+--- The picked project: what it does, what it costs, and researching it.
+---@param width number
+---@param height number
+---@param hangar StockComponent|nil
+local function projectDetail(width, height, hangar)
+    local dock = game().docked
+    local inner = width - 2 * StationFrame.BODY_PAD
+    local p = ui.project and SovereignResearch.project(ui.project) or nil
+    StationFrame.panel(width, height)
+    StationFrame.titleBar(p and p.name or "Project", p and p.category or nil)
+    StationFrame.body(10)
+    local running = runningBlock(inner)
+    if p then
+        if running then StationFrame.rule() end
+        StationFrame.para(inner, p.text, 14, C.SUB)
+        if p.group then
+            StationFrame.para(inner, "One of three to specialise in: researching it shuts the other two.", 13, C.AMBER)
+        end
+        if SovereignResearch:has(p.id) then
+            StationFrame.para(inner, "Researched: in force across your faction.", 14, C.GREEN)
+        else
+            local held = #PlayerFaction:ownedSystems()
+            StationFrame.pair(inner, "Systems held", string.format("%d / %d", math.min(held, p.systems), p.systems),
+                held >= p.systems and C.GREEN or C.RED)
+            StationFrame.pair(inner, "Takes", string.format("%d minutes", p.minutes), C.TEXT)
+            costLines(inner, p, hangar)
+            StationFrame.para(inner, "Materials come from the hub's storage.", 12, C.DIM)
+            local can, why = SovereignResearch:canProject(dock, hangar, p)
+            if button("RESEARCH", { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
+                local ok, reason = SovereignResearch:startProject(dock, hangar, p)
+                notify(ok and string.format("Research started: %s.", p.name)
+                    or ("Cannot research: " .. (reason or "no")), ok)
+            end
+            if not can and why then txt(why, F.BODY, 13, C.RED) end
+        end
+    end
+    StationFrame.endBody()
+    StationFrame.endPanel()
+end
+
+------------------------------------------------------------------------------
+-- Mk II patterns
+
+--- Every pattern, a row each: the Mk II, what it is made from, and how
+--- many of those are captured here.
+---@param width number
+---@param height number
+---@param hangar StockComponent|nil
+local function patternsPanel(width, height, hangar)
+    local list = SovereignResearch.allPatterns()
+    local known = 0
+    for _, e in ipairs(list) do if SovereignResearch:knows(e.pattern) then known = known + 1 end end
+    StationFrame.panel(width, height)
+    StationFrame.titleBar("Mk II patterns", string.format("%d of %d researched", known, #list), viewSwitcher)
+    local nameW = width - 40 - 170 - 32
+    StationFrame.columns({ { nameW, "PATTERN" }, { 170, "", RIGHT } })
+    local visible = math.max(3, math.floor((height - 130) / ROW))
+    local first, last = StationFrame.list("research_patterns", #list, visible, ROW)
+    local a = SovereignResearch.active
+    for i = first, last do
+        local e = list[i]
+        local id = e.pattern.itemId
+        if ui.pattern == nil then ui.pattern = id end
+        local _, click = StationFrame.row(ROW, ui.pattern == id)
+        local captured = hangar and e.from.itemId and hangar:count(e.from.itemId) or 0
+        StationFrame.itemTwoLine(nameW, id, string.format("from the %s%s", e.from.displayName,
+            captured > 0 and string.format("  ·  %d captured here", captured) or ""), 40)
+        local word, color
+        if a and a.pattern == id then
+            word, color = "Researching " .. clock(a.left), C.AMBER
+        elseif SovereignResearch:knows(e.pattern) then
+            word, color = "Researched", C.GREEN
+        elseif captured > 0 then
+            word, color = "Can research", C.TEXT
+        else
+            word, color = "Capture one", C.DIM
+        end
+        cell(170, word, F.BODY_SEMI, 13, color, RIGHT)
+        StationFrame.endRow()
+        if click then ui.pattern = id end
+    end
+    StationFrame.endList()
+    StationFrame.more(#list, last)
+    StationFrame.endPanel()
+end
+
+--- The picked pattern: reverse-engineering it, or building it once known.
+---@param width number
+---@param height number
+---@param hangar StockComponent|nil
+local function patternDetail(width, height, hangar)
+    local dock = game().docked
+    local inner = width - 2 * StationFrame.BODY_PAD
+    local entry
+    for _, e in ipairs(SovereignResearch.allPatterns()) do
+        if e.pattern.itemId == ui.pattern then entry = e end
+    end
+    StationFrame.panel(width, height)
+    StationFrame.titleBar(entry and entry.pattern.displayName or "Mk II pattern", "Reverse-engineering")
+    StationFrame.body(10)
+    local running = runningBlock(inner)
+    if entry then
+        local f, from = entry.pattern, entry.from
+        if running then StationFrame.rule() end
+        StationFrame.para(inner, f.description or "", 14, C.SUB)
+        StationFrame.pair(inner, "Made from", from.displayName, C.TEXT)
+        if SovereignResearch:knows(f) then
+            local price = SovereignResearch.buildPrice(f)
+            StationFrame.pair(inner, "Build", StationFrame.credits(price), PlayerWallet:has(price) and C.GREEN or C.RED)
+            local can = SovereignResearch:isHub(dock) and hangar ~= nil
+            if button("BUILD ONE", { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
+                local ok, why = SovereignResearch:build(dock, f, hangar)
+                notify(ok and string.format("%s built: in your storage here.", f.displayName)
+                    or ("Cannot build it: " .. (why or "no")), ok, ok and "trade_buy" or nil)
+            end
+            if not can then txt("Built at the hub.", F.BODY, 13, C.RED) end
+        else
+            local cost, minutes = SovereignResearch.patternCost(from)
+            local captured = hangar and from.itemId and hangar:count(from.itemId) or 0
+            StationFrame.pair(inner, "Captured here", tostring(captured), captured > 0 and C.GREEN or C.RED)
+            StationFrame.pair(inner, "Takes", string.format("%d minutes", minutes), C.TEXT)
+            costLines(inner, cost, hangar)
+            StationFrame.para(inner, "The captured fitting is taken apart: it comes from the hub's storage. "
+                .. "Realm and clan ships drop their gear now and then; hunting stronger ones drops better.",
+                12, C.DIM)
+            local can, why = SovereignResearch:canPattern(dock, hangar, from)
+            if button("REVERSE-ENGINEER", { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
+                local ok, reason = SovereignResearch:startPattern(dock, hangar, from)
+                notify(ok and string.format("Reverse-engineering the %s.", from.displayName)
+                    or ("Cannot: " .. (reason or "no")), ok)
+            end
+            if not can and why then txt(why, F.BODY, 13, C.RED) end
+        end
+    end
+    StationFrame.endBody()
+    StationFrame.endPanel()
+end
+
 return function(_station, W, H)
     local dock = game().docked
     local key = stationKey()
     local hangar = key and PlayerFactories:hangar(key) or nil
     local atHub = SovereignResearch:isHub(dock)
     local sideW = 520
-    gearPanel(W - sideW - 24, H, atHub, hangar)
-    if atHub then
-        hubPanel(sideW, H, hangar)
+    if ui.view == "projects" then
+        projectsPanel(W - sideW - 24, H)
+        projectDetail(sideW, H, hangar)
+    elseif ui.view == "patterns" then
+        patternsPanel(W - sideW - 24, H, hangar)
+        patternDetail(sideW, H, hangar)
     else
-        designatePanel(sideW, H, hangar)
+        gearPanel(W - sideW - 24, H, atHub, hangar)
+        if atHub then
+            hubPanel(sideW, H, hangar)
+        else
+            designatePanel(sideW, H, hangar)
+        end
     end
 end

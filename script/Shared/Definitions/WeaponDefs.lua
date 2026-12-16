@@ -437,6 +437,25 @@ local FACTION_GUNS = {
     { base = Enums.Weapon.Type.LaserBolt, id = Enums.Weapon.Type.SovereignLance, name = "Sovereign Lancer",
         damage = 1.3, cooldown = 0.8, range = 1.15 },
 }
+-- Mk II patterns (the player's hub reverse-engineers a captured gun): a
+-- seventh harder, a twentieth quicker, a little further
+local PATTERN_GUNS = {
+    { from = Enums.Weapon.Type.BulwarkBeam, id = Enums.Weapon.Type.BulwarkBeamMk2 },
+    { from = Enums.Weapon.Type.LanceRail, id = Enums.Weapon.Type.LanceRailMk2 },
+    { from = Enums.Weapon.Type.VanguardPulse, id = Enums.Weapon.Type.VanguardPulseMk2 },
+    { from = Enums.Weapon.Type.ReaverFlak, id = Enums.Weapon.Type.ReaverFlakMk2 },
+    { from = Enums.Weapon.Type.ShadeRail, id = Enums.Weapon.Type.ShadeRailMk2 },
+    { from = Enums.Weapon.Type.CorsairBeam, id = Enums.Weapon.Type.CorsairBeamMk2 },
+}
+for _, p in ipairs(PATTERN_GUNS) do
+    for _, g in ipairs(FACTION_GUNS) do
+        if g.id == p.from then
+            FACTION_GUNS[#FACTION_GUNS + 1] = { base = g.base, id = p.id, name = g.name .. " Mk II",
+                damage = g.damage * 1.15, cooldown = g.cooldown * 0.95, range = g.range * 1.05 }
+            break
+        end
+    end
+end
 for _, v in ipairs(FACTION_GUNS) do
     local base = WeaponRegistry:get(v.base)
     if base then

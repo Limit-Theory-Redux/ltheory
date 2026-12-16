@@ -115,7 +115,9 @@ function Meridian:applyFitToShip()
     local Hulls = require("Shared.Registries.Hulls")
     local active = PlayerFleet:active()
     local hull = active and Hulls:get(active.hullId)
-    local baseCap = (hull and hull.cargoCapacity) or Config.game.cargo.holdCapacity
+    -- (more under a Freighter Refit)
+    local baseCap = ((hull and hull.cargoCapacity) or Config.game.cargo.holdCapacity)
+        * require("Modules.NPC.SovereignResearch"):scale("holdCapacity")
     local added = loadout:getStat("cargoMass", 0)
     PlayerCargo:setCapacity(math.max(200, baseCap + added))
     -- How far out the order books can be read is a fitted thing too: a

@@ -33,6 +33,11 @@ local Reputation = {
     cause = nil,
 }
 
+--- The player's faction's research (an Envoy Corps eases grudges),
+--- required late.
+---@return SovereignResearch
+local function research() return require("Modules.NPC.SovereignResearch") end
+
 --- Standings back to Config.game.reputation.initial.
 function Reputation:reset()
     self.standing = {}
@@ -98,7 +103,10 @@ function Reputation:set(faction, value)
     local old = self:get(faction)
     local new = math.min(math.max(value, Config.game.dispoMin), Config.game.dispoMax)
     if new == old then return end
-    if new < old then self.calm[faction] = Config.game.reputation.drift.calm end
+    if new < old then
+        -- (sooner with an Envoy Corps)
+        self.calm[faction] = Config.game.reputation.drift.calm * research():scale("calm")
+    end
     self.standing[faction] = new
     for _, fn in ipairs(self.listeners) do fn(faction, old, new) end
 end
@@ -148,7 +156,7 @@ function Reputation:update(dt, held)
     for _, faction in ipairs(Reputation.factions()) do
         if self:cooling(faction, held) then
             local old = self:get(faction)
-            local new = math.min(old + cfg.perMinute * dt / 60, self:baseline(faction))
+            local new = math.min(old + cfg.perMinute * research():scale("drift") * dt / 60, self:baseline(faction))
             local line = Config.game.dispoHostileThreshold
             if old < line and new >= line then
                 -- Only the crossing is news: it changes who shoots
@@ -170,7 +178,8 @@ function Reputation:reparations(faction)
     if not self:isHostile(faction) then return nil, nil end
     local cfg = Config.game.reputation.reparations
     local target = Config.game.dispoHostileThreshold + cfg.margin
-    return math.ceil((target - self:get(faction)) * cfg.perPoint / 100) * 100, target
+    local perPoint = cfg.perPoint * research():scale("reparations")
+    return math.ceil((target - self:get(faction)) * perPoint / 100) * 100, target
 end
 
 --- Pay reparations (the credits are the caller's to take).

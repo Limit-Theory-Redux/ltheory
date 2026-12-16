@@ -19,6 +19,12 @@ local Reputation = require("Modules.NPC.Reputation")
 --- Owned systems pay passive sovereignty tariffs every 60s, scaled by the
 --- player's share and deployed outposts, and neighbouring NPC polities push back with border
 --- raids when you encroach on their space.
+
+--- The faction's research (its doctrine and the rest), required late: it
+--- requires this.
+---@return SovereignResearch
+local function research() return require("Modules.NPC.SovereignResearch") end
+
 ---@class PlayerFaction
 local PlayerFaction = {
     founded = false,
@@ -99,7 +105,7 @@ function PlayerFaction:systemTariffPerMin(systemId)
     local outposts = #PlayerStations:inSystem(systemId)
         + require("Modules.Economy.Managers.StationEquity"):majoritiesIn(systemId)
         + require("Modules.NPC.PirateLord"):seizedIn(systemId)
-    return math.floor(1200 * math.max(0.25, ctrl) + 400 * outposts + 0.5)
+    return math.floor((1200 * math.max(0.25, ctrl) + 400 * outposts) * research():scale("tariff") + 0.5)
 end
 
 --- Total tariff income per hour across all owned systems.
@@ -269,7 +275,8 @@ function PlayerFaction:claimCost(systemId)
     end
     local lead = math.max(0, mine - next)
     local perHour = (1200 * math.max(0.25, mine) + 400 * #PlayerStations:inSystem(systemId)) * 60
-    return math.floor((cc.base + perHour * cc.tariffHours * (1 - math.min(1, lead))) / 500 + 0.5) * 500
+    local cost = (cc.base + perHour * cc.tariffHours * (1 - math.min(1, lead))) * research():scale("claimCost")
+    return math.floor(cost / 500 + 0.5) * 500
 end
 
 --- Whether the player may claim a system now, and if not why.
@@ -350,6 +357,12 @@ function PlayerFaction:claim(systemId)
     return true, nil
 end
 
+--- What fortifying a system costs (less under the Bastion Doctrine).
+---@return number
+function PlayerFaction:fortifyCost()
+    return math.floor(self.FORTIFY_COST * research():scale("fortifyCost") + 0.5)
+end
+
 --- Fortify control in an owned system (+15% control for FORTIFY_COST).
 ---@param systemId integer
 ---@return boolean ok, string|nil reason
@@ -360,10 +373,10 @@ function PlayerFaction:fortify(systemId)
     if Polities:controlOf(systemId) >= 0.99 then
         return false, "control is already at 100%"
     end
-    if not PlayerWallet:remove(self.FORTIFY_COST, "System Fortification") then
+    if not PlayerWallet:remove(self:fortifyCost(), "System Fortification") then
         return false, "not enough credits"
     end
-    Polities:fortify(systemId, self.FORTIFY_GAIN)
+    Polities:fortify(systemId, self.FORTIFY_GAIN * research():scale("fortifyGain"))
     return true, nil
 end
 
@@ -403,9 +416,11 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
     }
 
     local records = {}
+    -- (weaker against a Vanguard Doctrine)
+    local weak = research():scale("siegeDefenders")
     local boss = game.npcs:spawn("pirate", spot, rng:get64(), {
-        maxHealth = (base.maxHealth or 300) * 5.2,
-        maxShield = (base.maxShield or 180) * 4.4,
+        maxHealth = (base.maxHealth or 300) * 5.2 * weak,
+        maxShield = (base.maxShield or 180) * 4.4 * weak,
         shieldRegen = (base.shieldRegen or 8) * 3.0,
         scale = (base.scale or 0.025) * 1.65,
         sizeClass = "large",
@@ -419,8 +434,8 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
 
     for i = 1, 3 do
         local escort = game.npcs:spawn("pirate", game.npcs:near(spot, 0.55), rng:get64(), {
-            maxHealth = (base.maxHealth or 300) * 1.6,
-            maxShield = (base.maxShield or 180) * 1.5,
+            maxHealth = (base.maxHealth or 300) * 1.6 * weak,
+            maxShield = (base.maxShield or 180) * 1.5 * weak,
         })
         if escort then
             escort.label = string.format("%s Defender %d", owner and owner.short or "System", i)
@@ -511,7 +526,8 @@ function PlayerFaction:update(game, dt)
         for _, sysId in ipairs(owned) do
             totalEarned = totalEarned + self:systemTariffPerMin(sysId) * ticks
             -- Stationed outposts + combat garrisons gently reinforce control
-            local boost = (#PlayerStations:inSystem(sysId) * 0.008) + (self:garrisonCount(sysId) * 0.006)
+            local boost = ((#PlayerStations:inSystem(sysId) * 0.008) + (self:garrisonCount(sysId) * 0.006))
+                * research():scale("garrison")
             if boost > 0 then Polities:fortify(sysId, boost * ticks) end
         end
         if totalEarned > 0 then

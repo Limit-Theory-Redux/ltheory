@@ -1139,4 +1139,242 @@ description = "The flagship's heart: more damage from every gun, faster shields,
 effects.add = { maxHealth = 180 }
 effects.scale = { weaponDamage = 1.15, shieldRegen = 1.35, maxShield = 1.1 }
 
-# The next free module id: 110
+# Mk II patterns: the realms' and clans' gear, reverse-engineered at the
+# player's research hub from a captured one (Modules/NPC/SovereignResearch.lua).
+# `pattern` names the fitting it is made from. Bonuses up a third, penalties
+# halved, abilities stronger and quicker, guns a notch hotter.
+
+[[module]]
+id = 110
+name = "Bulwark Plating Mk II"
+item = "Bulwark Plating Mk II"
+pattern = "Bulwark Plating"
+slot = "module"
+description = "The Bulwark Plating, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.add = { armor = 9, maxHealth = 300 }
+effects.scale = { thrust = 0.98, turn = 0.98 }
+
+[[module]]
+id = 111
+name = "Bulwark Shield Lattice Mk II"
+item = "Bulwark Shield Lattice Mk II"
+pattern = "Bulwark Shield Lattice"
+slot = "module"
+class = "M"
+description = "The Bulwark Shield Lattice, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.add = { maxShield = 150, shieldResist = 0.15 }
+effects.scale = { shieldRegen = 1.33, thrust = 0.98 }
+
+[[module]]
+id = 112
+name = "Bulwark Starbolt Turret Mk II"
+item = "Bulwark Starbolt Turret Mk II"
+pattern = "Bulwark Starbolt Turret"
+slot = "weapon"
+size = "M"
+description = "The Bulwark Starbolt Turret, reverse-engineered by your hub: hits harder and cycles faster."
+weapon = "BulwarkBeamMk2"
+
+[[module]]
+id = 113
+name = "Bulwark Aegis Projector Mk II"
+item = "Bulwark Aegis Projector Mk II"
+pattern = "Bulwark Aegis Projector"
+slot = "module"
+description = "The Bulwark Aegis Projector, reverse-engineered by your hub: stronger and quicker."
+effects.add = { maxShield = 50 }
+ability = { key = "shieldBoost", cooldown = 15, magnitude = 1.02 }
+
+[[module]]
+id = 114
+name = "Lance Targeting Suite Mk II"
+item = "Lance Targeting Suite Mk II"
+pattern = "Lance Targeting Suite"
+slot = "module"
+description = "The Lance Targeting Suite, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.scale = { scanRange = 2.2, weaponRange = 1.16 }
+
+[[module]]
+id = 115
+name = "Lance Hunter Array Mk II"
+item = "Lance Hunter Array Mk II"
+pattern = "Lance Hunter Array"
+slot = "module"
+class = "M"
+description = "The Lance Hunter Array, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.scale = { signatureRange = 1.8, signatureAccuracy = 1.8 }
+
+[[module]]
+id = 116
+name = "Lance Railgun Mk II"
+item = "Lance Railgun Mk II"
+pattern = "Lance Railgun"
+slot = "weapon"
+size = "L"
+description = "The Lance Railgun, reverse-engineered by your hub: hits harder and cycles faster."
+weapon = "LanceRailMk2"
+
+[[module]]
+id = 117
+name = "Lance Fire Computer Mk II"
+item = "Lance Fire Computer Mk II"
+pattern = "Lance Fire Computer"
+slot = "module"
+description = "The Lance Fire Computer, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.scale = { weaponDamage = 1.19, shieldRegen = 1.53, scanRange = 1.2 }
+
+[[module]]
+id = 118
+name = "Vanguard Vectoring Thrusters Mk II"
+item = "Vanguard Vectoring Thrusters Mk II"
+pattern = "Vanguard Vectoring Thrusters"
+slot = "module"
+description = "The Vanguard Vectoring Thrusters, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.scale = { turn = 1.67 }
+
+[[module]]
+id = 119
+name = "Vanguard Drive Mk II"
+item = "Vanguard Drive Mk II"
+pattern = "Vanguard Drive"
+slot = "module"
+class = "M"
+description = "The Vanguard Drive, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.scale = { thrust = 1.73, turn = 0.97 }
+
+[[module]]
+id = 120
+name = "Vanguard Ember Repeater Mk II"
+item = "Vanguard Ember Repeater Mk II"
+pattern = "Vanguard Ember Repeater"
+slot = "weapon"
+size = "M"
+description = "The Vanguard Ember Repeater, reverse-engineered by your hub: hits harder and cycles faster."
+weapon = "VanguardPulseMk2"
+
+[[module]]
+id = 121
+name = "Vanguard Overburner Mk II"
+item = "Vanguard Overburner Mk II"
+pattern = "Vanguard Overburner"
+slot = "module"
+description = "The Vanguard Overburner, reverse-engineered by your hub: stronger and quicker."
+ability = { key = "afterburner", cooldown = 11, duration = 8, magnitude = 3.24 }
+
+[[module]]
+id = 122
+name = "Reaver Ram Plating Mk II"
+item = "Reaver Ram Plating Mk II"
+pattern = "Reaver Ram Plating"
+slot = "module"
+description = "The Reaver Ram Plating, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.add = { armor = 10, maxHealth = 250 }
+effects.scale = { turn = 0.95 }
+
+[[module]]
+id = 123
+name = "Reaver Scattergun Mk II"
+item = "Reaver Scattergun Mk II"
+pattern = "Reaver Scattergun"
+slot = "weapon"
+size = "M"
+description = "The Reaver Scattergun, reverse-engineered by your hub: hits harder and cycles faster."
+weapon = "ReaverFlakMk2"
+
+[[module]]
+id = 124
+name = "Reaver Hull Welder Mk II"
+item = "Reaver Hull Welder Mk II"
+pattern = "Reaver Hull Welder"
+slot = "module"
+class = "M"
+description = "The Reaver Hull Welder, reverse-engineered by your hub: stronger and quicker."
+ability = { key = "repairPulse", cooldown = 38, magnitude = 0.38 }
+
+[[module]]
+id = 125
+name = "Reaver Plunder Hold Mk II"
+item = "Reaver Plunder Hold Mk II"
+pattern = "Reaver Plunder Hold"
+slot = "module"
+class = "M"
+description = "The Reaver Plunder Hold, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.add = { cargoMass = 1750, hiddenCargo = 100 }
+effects.scale = { thrust = 0.98 }
+
+[[module]]
+id = 126
+name = "Shade Baffled Hold Mk II"
+item = "Shade Baffled Hold Mk II"
+pattern = "Shade Baffled Hold"
+slot = "module"
+description = "The Shade Baffled Hold, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.add = { hiddenCargo = 88 }
+
+[[module]]
+id = 127
+name = "Shade Sniffer Mk II"
+item = "Shade Sniffer Mk II"
+pattern = "Shade Sniffer"
+slot = "module"
+description = "The Shade Sniffer, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.scale = { signatureRange = 2.06, signatureAccuracy = 1.4 }
+
+[[module]]
+id = 128
+name = "Shade Needle Rail Mk II"
+item = "Shade Needle Rail Mk II"
+pattern = "Shade Needle Rail"
+slot = "weapon"
+size = "L"
+description = "The Shade Needle Rail, reverse-engineered by your hub: hits harder and cycles faster."
+weapon = "ShadeRailMk2"
+
+[[module]]
+id = 129
+name = "Shade Ghost Engine Mk II"
+item = "Shade Ghost Engine Mk II"
+pattern = "Shade Ghost Engine"
+slot = "module"
+description = "The Shade Ghost Engine, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.scale = { thrust = 1.53, turn = 1.27 }
+
+[[module]]
+id = 130
+name = "Corsair Gutter Pod Mk II"
+item = "Corsair Gutter Pod Mk II"
+pattern = "Corsair Gutter Pod"
+slot = "module"
+description = "The Corsair Gutter Pod, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.add = { cargoMass = 2000 }
+effects.scale = { thrust = 0.97, turn = 0.96 }
+
+[[module]]
+id = 131
+name = "Corsair Prospector Rig Mk II"
+item = "Corsair Prospector Rig Mk II"
+pattern = "Corsair Prospector Rig"
+slot = "module"
+description = "The Corsair Prospector Rig, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.scale = { miningRate = 1.47, scanRange = 1.27 }
+
+[[module]]
+id = 132
+name = "Corsair Burst Laser Mk II"
+item = "Corsair Burst Laser Mk II"
+pattern = "Corsair Burst Laser"
+slot = "weapon"
+size = "M"
+description = "The Corsair Burst Laser, reverse-engineered by your hub: hits harder and cycles faster."
+weapon = "CorsairBeamMk2"
+
+[[module]]
+id = 133
+name = "Corsair Fence Link Mk II"
+item = "Corsair Fence Link Mk II"
+pattern = "Corsair Fence Link"
+slot = "module"
+description = "The Corsair Fence Link, reverse-engineered by your hub: stronger, with half the drawbacks."
+effects.add = { marketReach = 4, hiddenCargo = 38 }
+
+# The next free module id: 134

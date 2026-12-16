@@ -1625,4 +1625,176 @@ group = "Equipment"
 mass = 90
 price = 12500
 
-# The next free item id: 211
+# Mk II patterns: each realm's and clan's fitting, reverse-engineered at the
+# player's research hub from a captured one (SovereignResearch). Off the
+# markets; the hub builds them once researched.
+
+[[item]]
+id = 211
+name = "Bulwark Plating Mk II"
+group = "Equipment"
+mass = 90
+price = 4200
+
+[[item]]
+id = 212
+name = "Bulwark Shield Lattice Mk II"
+group = "Equipment"
+mass = 70
+price = 6200
+
+[[item]]
+id = 213
+name = "Bulwark Starbolt Turret Mk II"
+group = "Equipment"
+mass = 120
+price = 13800
+
+[[item]]
+id = 214
+name = "Bulwark Aegis Projector Mk II"
+group = "Equipment"
+mass = 80
+price = 9900
+
+[[item]]
+id = 215
+name = "Lance Targeting Suite Mk II"
+group = "Equipment"
+mass = 40
+price = 6700
+
+[[item]]
+id = 216
+name = "Lance Hunter Array Mk II"
+group = "Equipment"
+mass = 60
+price = 9000
+
+[[item]]
+id = 217
+name = "Lance Railgun Mk II"
+group = "Equipment"
+mass = 1500
+price = 34400
+
+[[item]]
+id = 218
+name = "Lance Fire Computer Mk II"
+group = "Equipment"
+mass = 30
+price = 10200
+
+[[item]]
+id = 219
+name = "Vanguard Vectoring Thrusters Mk II"
+group = "Equipment"
+mass = 50
+price = 5300
+
+[[item]]
+id = 220
+name = "Vanguard Drive Mk II"
+group = "Equipment"
+mass = 90
+price = 7400
+
+[[item]]
+id = 221
+name = "Vanguard Ember Repeater Mk II"
+group = "Equipment"
+mass = 100
+price = 10900
+
+[[item]]
+id = 222
+name = "Vanguard Overburner Mk II"
+group = "Equipment"
+mass = 70
+price = 9600
+
+[[item]]
+id = 223
+name = "Reaver Ram Plating Mk II"
+group = "Equipment"
+mass = 110
+price = 3800
+
+[[item]]
+id = 224
+name = "Reaver Scattergun Mk II"
+group = "Equipment"
+mass = 110
+price = 12200
+
+[[item]]
+id = 225
+name = "Reaver Hull Welder Mk II"
+group = "Equipment"
+mass = 120
+price = 10600
+
+[[item]]
+id = 226
+name = "Reaver Plunder Hold Mk II"
+group = "Equipment"
+mass = 160
+price = 11500
+
+[[item]]
+id = 227
+name = "Shade Baffled Hold Mk II"
+group = "Equipment"
+mass = 50
+price = 8300
+
+[[item]]
+id = 228
+name = "Shade Sniffer Mk II"
+group = "Equipment"
+mass = 40
+price = 8000
+
+[[item]]
+id = 229
+name = "Shade Needle Rail Mk II"
+group = "Equipment"
+mass = 1400
+price = 36000
+
+[[item]]
+id = 230
+name = "Shade Ghost Engine Mk II"
+group = "Equipment"
+mass = 80
+price = 11200
+
+[[item]]
+id = 231
+name = "Corsair Gutter Pod Mk II"
+group = "Equipment"
+mass = 120
+price = 4500
+
+[[item]]
+id = 232
+name = "Corsair Prospector Rig Mk II"
+group = "Equipment"
+mass = 50
+price = 7000
+
+[[item]]
+id = 233
+name = "Corsair Burst Laser Mk II"
+group = "Equipment"
+mass = 110
+price = 12500
+
+[[item]]
+id = 234
+name = "Corsair Fence Link Mk II"
+group = "Equipment"
+mass = 30
+price = 10900
+
+# The next free item id: 235

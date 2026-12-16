@@ -325,7 +325,7 @@ local function chip(value, color)
 end
 StationFrame.chip = chip
 
---- A two-letter item badge
+--- An item badge: its kind's icon in a frame of its tier's colour
 function StationFrame.badge(item, size)
     local color = StationFrame.itemColor(item)
     Gui:beginStackContainer()
@@ -333,7 +333,10 @@ function StationFrame.badge(item, size)
     Gui:setBackgroundColor(Color(color.r, color.g, color.b, 0.14))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(color)
-    txt(StationFrame.itemCode(item.displayName), F.MONO_MED, 12, color)
+    -- The kind's icon (StationFrame.iconKind), in the tier's frame
+    local inner = math.floor((size or 36) * 0.68)
+    Gui:image(Cache.Texture("ui/item_" .. StationFrame.iconKind(item), true))
+    Gui:setFixedSize(px(inner), px(inner))
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
 end
@@ -534,14 +537,18 @@ end
 ---@param itemOrId ItemRef|nil
 ---@param bottom string|nil subtitle
 ---@param maxChars integer|nil
-function StationFrame.itemTwoLine(width, itemOrId, bottom, maxChars)
-    local ICON, GAP = 26, 10
+---@param noIcon boolean|nil true where a badge already leads the row
+function StationFrame.itemTwoLine(width, itemOrId, bottom, maxChars, noIcon)
+    -- (no icon where a badge already leads the row)
+    local ICON, GAP = noIcon and 0 or 26, noIcon and 0 or 10
     Gui:beginHorizontalContainer()
     if width then Gui:setFixedWidth(px(width)) end
     Gui:setSpacing(px(GAP))
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:image(Cache.Texture("ui/item_" .. StationFrame.iconKind(ItemTiers.resolveItem(itemOrId)), true))
-    Gui:setFixedSize(px(ICON), px(ICON))
+    if not noIcon then
+        Gui:image(Cache.Texture("ui/item_" .. StationFrame.iconKind(ItemTiers.resolveItem(itemOrId)), true))
+        Gui:setFixedSize(px(ICON), px(ICON))
+    end
     Gui:beginVerticalContainer()
     if width then Gui:setFixedWidth(px(width - ICON - GAP)) end
     Gui:setSpacing(px(1))
@@ -966,7 +973,7 @@ function StationFrame.activeShip(width, height, opts)
         local row = rows[i]
         local _, click = StationFrame.row(56, opts.selected == row.item.id)
         badge(row.item, 36)
-        StationFrame.itemTwoLine(nameW, row.item, row.item.group, 26)
+        StationFrame.itemTwoLine(nameW, row.item, row.item.group, 26, true)
         cell(90, grouped(row.units), F.MONO, 14, C.TEXT, AlignHorizontal.Right)
         cell(80, grouped((row.item.mass or 0) * row.units) .. " t", F.MONO, 14, C.SUB, AlignHorizontal.Right)
         StationFrame.endRow()

@@ -35,12 +35,65 @@ local Reputation = require("Modules.NPC.Reputation")
 local PlayerFactories = {
     ---@type table<string, table>
     stations = {},
+    --- Pooled Storage (SovereignResearch): the one store every station of
+    --- the player's own shares, once researched
+    ---@type StockComponent|nil
+    pool = nil,
 }
+
+--- The faction's research, required late (it requires this).
+---@return SovereignResearch
+local function research() return require("Modules.NPC.SovereignResearch") end
 
 --- A new game: no hangars, no leases, starter blueprints only.
 function PlayerFactories:reset()
     self.stations = {}
+    self.pool = nil
     PlayerBlueprints:reset()
+end
+
+--- What one station's storage holds: more at the player's own once
+--- Storage Expansion is researched.
+---@param key string
+---@return number
+function PlayerFactories:capacityFor(key)
+    local cap = Config.game.factory.hangarCapacity
+    if research().isOwnKey(key) then cap = cap * research():scale("storage") end
+    return cap
+end
+
+--- The pooled store's size: half again the storage of the player's
+--- stations put together.
+---@return number
+function PlayerFactories:poolCapacity()
+    local per = Config.game.factory.hangarCapacity * research():scale("storage")
+    return per * math.max(1, research().ownStationCount()) * Config.game.sovereignGear.poolFactor
+end
+
+--- Move everything from one store into the pool, room or not (it was
+--- held before; hot goods stay hot).
+---@param pool StockComponent
+---@param from StockComponent
+local function merge(pool, from)
+    local cap = pool:getCapacity()
+    pool:setCapacity(nil)
+    for _, row in ipairs(from:list()) do from:moveTo(pool, row.item.id, row.units, 0) end
+    pool:setCapacity(cap)
+end
+
+--- Pooled Storage researched: every station of the player's own takes its
+--- storage into one shared store.
+function PlayerFactories:poolStorage()
+    if self.pool then return end
+    local pool = StockComponent(self:poolCapacity())
+    pool:setBerths(true)
+    for key, record in pairs(self.stations) do
+        if research().isOwnKey(key) then
+            merge(pool, record.hangar)
+            record.hangar = pool
+        end
+    end
+    self.pool = pool
 end
 
 --- The player's things at one station, made on demand.
@@ -50,12 +103,25 @@ function PlayerFactories:at(key)
     local record = self.stations[key]
     if not record then
         record = {
-            hangar = StockComponent(Config.game.factory.hangarCapacity),
+            hangar = StockComponent(self:capacityFor(key)),
             leases = {},
         }
         -- Hulls bought or built here wait in berths beside the hangar
         record.hangar:setBerths(true)
         self.stations[key] = record
+    end
+    if research().isOwnKey(key) then
+        local pool = self.pool
+        if pool then
+            -- A station that became the player's after pooling joins it
+            if record.hangar ~= pool then
+                merge(pool, record.hangar)
+                record.hangar = pool
+            end
+            pool:setCapacity(self:poolCapacity())
+        else
+            record.hangar:setCapacity(self:capacityFor(key))
+        end
     end
     return record
 end
@@ -336,7 +402,7 @@ end
 function PlayerFactories:reprocessRates(station, key)
     local cfg = Config.game.factory
     if PlayerStations.isOwnedKey(key) then
-        return cfg.reprocessOutpostYield or 0.88, 0.0
+        return math.min(0.98, (cfg.reprocessOutpostYield or 0.88) + research():bonus("reprocessYield")), 0.0
     end
     local yield = cfg.reprocessBaseYield or 0.72
     -- Refinery stations give a +5% bonus
@@ -527,6 +593,8 @@ function PlayerFactories:update(station, key, dt)
             lease.crewed = not workforce or workforce:claim(needed)
             local mastery = PlayerBlueprints:mastery(recipe.id)
             local speedMult = lease.isCopy and PlayerBlueprints.copyBonus().speedMult or (mastery.speedMult or 1.0)
+            -- (faster at the player's own stations with Assembly Lines)
+            if research().isOwnKey(key) then speedMult = speedMult * research():scale("industrySpeed") end
             local left = lease.crewed and (scaled * speedMult) or 0
             -- A long step (coming back to a system) can finish several runs
             while left > 0 do
@@ -684,8 +752,11 @@ end
 ---@return integer stations, integer units
 function PlayerFactories:totals()
     local count, units = 0, 0
+    local seen = {}
     for _, record in pairs(self.stations) do
-        local total = record.hangar:getTotalUnits()
+        -- (the pooled store once, however many stations share it)
+        local total = seen[record.hangar] and 0 or record.hangar:getTotalUnits()
+        seen[record.hangar] = true
         if total > 0 or #record.leases > 0 then
             count = count + 1
             units = units + total

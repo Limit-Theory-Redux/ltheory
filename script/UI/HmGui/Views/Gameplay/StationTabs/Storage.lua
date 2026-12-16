@@ -123,7 +123,7 @@ function StationTabs.storage(station, W, H)
         local price = priceById[row.item.id]
         local hover, click = StationFrame.row(56, st.where == "storage" and st.itemId == row.item.id)
         StationFrame.badge(row.item, 36)
-        StationFrame.itemTwoLine(nameW, row.item, row.item.group, 30)
+        StationFrame.itemTwoLine(nameW, row.item, row.item.group, 30, true)
         cell(110, grouped(row.units), F.MONO, 14, C.TEXT, RIGHT)
         cell(110, grouped((row.item.mass or 0) * row.units) .. " t", F.MONO, 14, C.SUB, RIGHT)
         cell(150, price and grouped(price * row.units) or "-", F.MONO, 14, price and C.CYAN or C.DIM, RIGHT)

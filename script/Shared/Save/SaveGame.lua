@@ -45,7 +45,7 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 6
+SaveGame.SCHEMA = 7
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
@@ -226,9 +226,13 @@ function SaveGame.capture(game)
     if game.playerShip and not game.playerDead then PlayerFleet:record(game.playerShip) end
 
     local factories = {}
+    local pool = PlayerFactories.pool
     for key, record in pairs(PlayerFactories.stations or {}) do
+        local pooled = pool ~= nil and record.hangar == pool
         factories[key] = {
-            hangar = stockOut(record.hangar),
+            -- (a station sharing the pooled store keeps none of its own)
+            hangar = not pooled and stockOut(record.hangar) or nil,
+            pooled = pooled or nil,
             leases = copy(record.leases, "leases"),
             lastTick = record.lastTick,
         }
@@ -259,6 +263,7 @@ function SaveGame.capture(game)
         reputationCalm = copy(Reputation.calm),
         polities = require("Modules.NPC.Polities"):snapshot(),
         factories = factories,
+        factoryPool = PlayerFactories.pool and stockOut(PlayerFactories.pool) or nil,
         orders = ordersOut(game),
         intel = copy(MarketIntel.stations, "intel"),
         galaxyEconomy = copy(GalaxyEconomy:snapshot(), "galaxyEconomy"),
@@ -370,13 +375,16 @@ function SaveGame.restoreManagers(game, state)
     PlayerFleet.nextId = state.fleet.nextId
     PlayerFleet.activeId = state.fleet.activeId
     PlayerFactories.stations = {}
+    PlayerFactories.pool = state.factoryPool and stockIn(state.factoryPool) or nil
+    if PlayerFactories.pool then PlayerFactories.pool:setBerths(true) end
     for key, record in pairs(state.factories) do
+        local hangar = record.pooled and PlayerFactories.pool or stockIn(record.hangar)
         PlayerFactories.stations[key] = {
-            hangar = stockIn(record.hangar),
+            hangar = hangar,
             leases = copy(record.leases),
             lastTick = record.lastTick,
         }
-        PlayerFactories.stations[key].hangar:setBerths(true)
+        hangar:setBerths(true)
     end
     MarketSystem.parked = copy(state.orders)
     MarketIntel.stations = copy(state.intel)

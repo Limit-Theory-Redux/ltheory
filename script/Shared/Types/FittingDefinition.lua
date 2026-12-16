@@ -37,6 +37,7 @@
 ---@field blackMarket boolean|nil
 ---@field line string|nil faction gear: its line (Config.game.factionGear.lines)
 ---@field rank integer|nil faction gear: the rank that awards it, 1..4
+---@field pattern string|nil a Mk II pattern: the fitting it is reverse-engineered from
 ---@overload fun(args: table): FittingDefinition
 local FittingDefinition = Class("FittingDefinition")
 
@@ -99,6 +100,8 @@ function FittingDefinition.new(args)
     -- Faction gear: awarded for rank with a realm or clan, made by no recipe
     self.line = args.line
     self.rank = args.rank
+    -- A Mk II pattern: reverse-engineered at the player's hub (SovereignResearch)
+    self.pattern = args.pattern
     return self
 end
 

@@ -98,7 +98,9 @@ function PirateLord:fenceRates(dock)
     local h = Config.game.hideouts
     if self:ownsFence(dock) then
         local f = cfg().fence
-        return f.rate, f.contrabandSell, f.contrabandBuy
+        -- (better with a Fence Network)
+        local R = require("Modules.NPC.SovereignResearch")
+        return math.min(1, f.rate + R:bonus("fenceRate")), f.contrabandSell + R:bonus("contrabandSell"), f.contrabandBuy
     end
     return h.fenceRate, h.contrabandSell, h.contrabandBuy
 end
@@ -277,6 +279,8 @@ function PirateLord:haul(game)
     local c = cfg().plunder
     local total = 0
     for _, systemId in ipairs(playerFaction():ownedSystems()) do total = total + self:haulValue(systemId) end
+    -- (richer with Tribute Collectors)
+    total = total * require("Modules.NPC.SovereignResearch"):scale("plunder")
     if total <= 0 then return end
     local hangar = require("Modules.Economy.Managers.PlayerFactories"):hangar(key)
     local StolenGoods = require("Modules.Economy.Managers.StolenGoods")

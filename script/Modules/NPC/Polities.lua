@@ -55,7 +55,7 @@ local Polities = {
     pending = nil,
     ---@type integer|nil the start's own level for the home system (the Sandbox's Peaceful)
     homeLevel = nil,
-    ---@type fun(text: string, color: number[], systemId: integer|nil, urgent: boolean|nil)|nil
+    ---@type fun(text: string, color: number[], systemId: integer|nil, urgent: boolean|string|nil)|nil
     announce = nil,
     ---@type table<integer, {owner: string, control: number}>|nil generation's holds, before shares
     seeds = nil,
@@ -723,7 +723,7 @@ end
 ---@param text string
 ---@param color number[]
 ---@param systemId integer|nil where it happened
----@param urgent boolean|nil
+---@param urgent boolean|string|nil true: to the log as urgent; "alert": a banner
 function Polities:say(text, color, systemId, urgent)
     if self.announce then self.announce(text, color, systemId, urgent) end
     Log.Info("Polities: %s", text)
@@ -855,7 +855,9 @@ function Polities:tick(rng)
                 local enemy = owner.kind == PIRATE and SECURITY or PIRATE
                 local raider, raids = self:pressureOn(id, enemy)
                 if raider then
-                    self:move(id, owner.id, raider.id, (enemy == PIRATE and c.raid or c.patrol) * raids)
+                    -- (less under a Bastion Doctrine, and where a scanner array watches)
+                    self:move(id, owner.id, raider.id, (enemy == PIRATE and c.raid or c.patrol) * raids
+                        * require("Modules.NPC.SovereignResearch"):borderLoss(id))
                 end
             elseif owner.kind == SECURITY then
                 self:influence(id, owner.id, c.regen * (self:realmTarget(owner, id) - share), PLAYER_POLITY_ID)
@@ -922,9 +924,17 @@ function Polities:tick(rng)
                 end
                 local targetOwner = self.byId[self.hold[t.id].owner]
                 local hit = (strike.hit[1] + rng:getUniform() * (strike.hit[2] - strike.hit[1])) * (0.5 + 0.5 * t.from)
+                local Research = require("Modules.NPC.SovereignResearch")
+                local watched = targetOwner.isPlayer and Research:hasArray(t.id)
+                if targetOwner.isPlayer then hit = hit * Research:borderLoss(t.id) end
                 hit = self:move(t.id, targetOwner.id, polity.id, hit)
                 local sysName = self.galaxy and self.galaxy.systems[t.id].name or tostring(t.id)
-                if targetOwner.isPlayer then
+                if watched then
+                    -- The array saw them coming: a banner, and half the loss
+                    self:say(string.format("Your scanner array at %s caught %s's raid: your hold there fell by "
+                        .. "only %d points.", sysName, polity.name, math.floor(hit * 100 + 0.5)),
+                        { 1.0, 0.6, 0.3 }, t.id, "alert")
+                elseif targetOwner.isPlayer then
                     self:say(string.format("%s raided %s: your hold there fell by %d points.",
                         polity.name, sysName, math.floor(hit * 100 + 0.5)), { 1.0, 0.38, 0.30 }, t.id, true)
                 else

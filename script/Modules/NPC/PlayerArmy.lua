@@ -196,7 +196,8 @@ function PlayerArmy.fleetPower(fleet)
             total = total + s.power * math.max(0.25, s.hp / math.max(1, s.maxHp))
         end
     end
-    return math.floor(total + 0.5)
+    -- (stronger under a Vanguard Doctrine)
+    return math.floor(total * require("Modules.NPC.SovereignResearch"):scale("fleetPower") + 0.5)
 end
 
 ---@param fleet ArmyFleet|nil
@@ -207,7 +208,7 @@ function PlayerArmy.fleetUpkeep(fleet)
     for _, s in ipairs(fleet.ships) do
         total = total + (s.upkeep or 0)
     end
-    return total
+    return total * require("Modules.NPC.SovereignResearch"):scale("fleetUpkeep")
 end
 
 ---@param fleet ArmyFleet|nil

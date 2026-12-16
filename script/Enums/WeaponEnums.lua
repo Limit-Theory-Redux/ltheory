@@ -31,6 +31,13 @@ Enums.Weapon = {
         CorsairBeam = 22,
         -- The player's own faction's (SovereignResearch)
         SovereignLance = 23,
+        -- Mk II patterns of the faction guns (SovereignResearch reverse-engineering)
+        BulwarkBeamMk2 = 24,
+        LanceRailMk2 = 25,
+        VanguardPulseMk2 = 26,
+        ReaverFlakMk2 = 27,
+        ShadeRailMk2 = 28,
+        CorsairBeamMk2 = 29,
     },
     LaserFamily = {
         Red = 1,

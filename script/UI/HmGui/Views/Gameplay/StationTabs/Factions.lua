@@ -493,17 +493,39 @@ local function renderEmpire(W, H)
         garrisonHere, garrisonHere == 1 and "" or "s"), F.BODY, 13, C.SUB)
     local SovereignResearch = require("Modules.NPC.SovereignResearch")
     txt(SovereignResearch.hubKey
-        and string.format("Your gear line: rank %d of 4 researched at %s (the Research tab at your stations).",
-            SovereignResearch.rank, SovereignResearch.hubLabel or "your hub")
-        or "Your own gear line: make one of your stations a research hub (its Research tab).",
+        and string.format("Research: gear rank %d of 4, and doctrines, refits and patterns, at %s "
+            .. "(the Research tab at your stations).", SovereignResearch.rank, SovereignResearch.hubLabel or "your hub")
+        or "Research: make one of your stations a research hub (its Research tab).",
         F.BODY, 13, C.AMBER)
+    -- A scanner array here (once researched)
+    if SovereignResearch:has("scanner_arrays") and PlayerFaction:ownsSystem(sysId) then
+        if SovereignResearch:hasArray(sysId) then
+            txt("Scanner array posted here: raids on this system bite half as hard, and you hear of each.",
+                F.BODY, 13, C.GREEN)
+        else
+            local cost = SovereignResearch.arrayCost()
+            local key = stationKey()
+            local hangar = key and PlayerFactories:hangar(key) or nil
+            local parts = {}
+            for _, e in ipairs(cost.items) do parts[#parts + 1] = string.format("%d %s", e[2], e[1]) end
+            if button(string.format("POST SCANNER ARRAY  (%s)", StationFrame.credits(cost.credits)),
+                    { width = 360, height = 34, size = 12 }) then
+                local ok, why = SovereignResearch:postArray(sysId, hangar)
+                notify(ok and string.format("Scanner array posted in %s.", sysName)
+                    or ("Cannot post it: " .. (why or "no")), ok, ok and "trade_buy" or nil)
+            end
+            txt("Also takes " .. table.concat(parts, ", ") .. " from storage here.", F.BODY, 12, C.DIM)
+        end
+    end
 
     if isYoursHere then
         local tariffHr = PlayerFaction:systemTariffPerMin(sysId) * 60
         txt(string.format(PlayerFaction:isPirate() and "Tribute here: +%s/hr" or "System tariff yield: +%s/hr",
             StationFrame.credits(tariffHr)), F.BODY_SEMI, 14, C.GREEN)
-        local canFort = ctrlHere < 0.99 and PlayerWallet.balance >= PlayerFaction.FORTIFY_COST
-        if button(string.format("FORTIFY  +15%% SHARE  (%s)", StationFrame.credits(PlayerFaction.FORTIFY_COST)), {
+        local canFort = ctrlHere < 0.99 and PlayerWallet.balance >= PlayerFaction:fortifyCost()
+        local gain = math.floor(PlayerFaction.FORTIFY_GAIN
+            * require("Modules.NPC.SovereignResearch"):scale("fortifyGain") * 100 + 0.5)
+        if button(string.format("FORTIFY  +%d%% SHARE  (%s)", gain, StationFrame.credits(PlayerFaction:fortifyCost())), {
                 width = 320, height = 38, size = 13,
                 kind = canFort and "primary" or nil,
                 enabled = canFort,
