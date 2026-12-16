@@ -179,13 +179,62 @@ function Meridian:fittedAbility(abilityKey)
     return loadout:findAbility(abilityKey)
 end
 
+--- The market of the system in the scene, for the Quartermasters
+--- (Logistics.liveMarket): the asks on its stations' books, and buying off
+--- them as an NPC would (the Quartermaster pays and takes delivery).
+---@return LogisticsMarket
+function Meridian:logisticsMarket()
+    if self.liveLogisticsMarket then return self.liveLogisticsMarket end
+    local game = self
+    ---@param systemId integer
+    ---@param itemId integer
+    ---@return LogisticsOffer[]|nil
+    local function quote(systemId, itemId)
+        if systemId ~= (game.currentSystemId or 1) or not game.npcs then return nil end
+        local out = {}
+        for _, dock in ipairs(game.npcs.places and game.npcs.places.docks or {}) do
+            if dock.key and not PlayerStations.isOwnedKey(dock.key) and not dock.hideout and dock.entity:isValid()
+                and not MarketSystem.playerRates(dock.key).embargo then
+                local q = MarketSystem:quote(dock.entity, itemId)
+                if q.ask and (q.askUnits or 0) > 0 then
+                    out[#out + 1] = { ask = math.ceil(q.ask), units = math.floor(q.askUnits), dock = dock }
+                end
+            end
+        end
+        return out
+    end
+    self.liveLogisticsMarket = {
+        quote = quote,
+        buy = function(systemId, itemId, units, maxPrice)
+            local offers = quote(systemId, itemId) or {}
+            table.sort(offers, function(a, b) return a.ask < b.ask end)
+            local bought, cost = 0, 0
+            for _, offer in ipairs(offers) do
+                local dock = offer.dock
+                if bought >= units or offer.ask > maxPrice then break end
+                if dock then
+                    local got, spent = MarketSystem:npcBuyItem(dock.entity, dock.key, itemId, units - bought, maxPrice)
+                    bought, cost = bought + got, cost + spent
+                end
+            end
+            return bought, cost
+        end,
+    }
+    return self.liveLogisticsMarket
+end
+
 --- The player's rented lines at this system's stations, after the stations'
 --- own lines have claimed the crew (ProductionSystem:update); and every
 --- outpost of theirs, in this system or not.
 ---@param dt number
 function Meridian:updatePlayerFactories(dt)
+    require("Modules.Economy.Managers.Logistics").liveMarket = self:logisticsMarket()
     for _, event in ipairs(PlayerFactories:runOutposts(dt)) do
-        self:notify(event.text, { 1.0, 0.7, 0.3 })
+        if event.alert then
+            self:alert(event.alert, event.text, { 1.0, 0.45, 0.3 })
+        else
+            self:notify(event.text, { 1.0, 0.7, 0.3 })
+        end
         if event.kind == "job_done" then ShipVoice.play("job_complete") end
     end
     -- The markets of the outposts in other systems trade on (every few seconds)

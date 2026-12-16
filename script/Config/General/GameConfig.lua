@@ -1689,6 +1689,13 @@ Config.game = {
         maxRuns = 20,
         -- How far a shortfall is followed back through its inputs
         depth = 4,
+        -- The Quartermaster: one to a network (a station, or every station
+        -- sharing Pooled Storage). Buys from the NPC stations of its own
+        -- system what nobody of the player's can make, once it has been short
+        -- for `grace` seconds; a buy dearer than the threshold (the player
+        -- sets it, from `threshold`) waits for approval
+        quartermaster = { hire = 30000, wagePerHour = 1500, grace = 300, threshold = 25000,
+                          thresholdStep = 5000, maxThreshold = 500000, denyFor = 1800 },
     },
 
     -- The action bar (Modules/Constructs/Managers/ActionBar.lua): how many

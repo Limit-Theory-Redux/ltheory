@@ -113,3 +113,21 @@ storage with things nobody needs.
 - An order whose input no Foreman can make says why: "yours to build"
   (another ship, module or weapon), "no line here makes it", or "none in
   storage" for raw materials.
+
+## Phase 3: the Quartermaster
+
+- One to a network (a station, or every station sharing Pooled Storage),
+  hired in the Logistics tab (QUARTERMASTER) for a signing fee and a wage.
+- After each plan it looks at what the network wants that nobody of the
+  player's can make: raw materials, goods no line there makes, a ship or
+  module a kit needs, or anything at all when no Foreman is hired. Once an
+  item has been short for the grace period (5 minutes) it buys the
+  shortfall from the NPC stations of its own system, cheapest ask first, and
+  has it delivered to storage.
+- A buy that costs up to the player's threshold goes ahead. A dearer one
+  waits in the approval list with a STALLED alert; APPROVE buys at the prices
+  of the moment, REFUSE stops it asking about that item for half an hour.
+- Live stations sell off their order books, like any NPC buyer. A system
+  not in the scene sells off its stations' shelves as the background economy
+  keeps them, so a buy there empties those shelves.
+- Not yet: buying in neighbouring systems, and selling surplus.
