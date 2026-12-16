@@ -1,4 +1,5 @@
 local Registry = require("Core.ECS.Registry")
+local StarHazard = require("Modules.Exploration.Managers.StarHazard")
 local SignalTracker = require("Modules.Sensors.SignalTracker")
 local PhysicalEntity = require("Modules.PhysicalEntity")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -263,11 +264,11 @@ local function pickSitePosition(game, rng, existing)
                 end
             end
         end
-        if ok then return pos end
+        if ok then return StarHazard.keepOut(game, pos) end
     end
     local r = AU * (1.2 + rng:getUniform() * 2.5)
     local angle = rng:getUniform() * math.pi * 2
-    return { x = math.cos(angle) * r, y = 0, z = math.sin(angle) * r }
+    return StarHazard.keepOut(game, { x = math.cos(angle) * r, y = 0, z = math.sin(angle) * r })
 end
 
 --- Reset all salvage state for a new galaxy.

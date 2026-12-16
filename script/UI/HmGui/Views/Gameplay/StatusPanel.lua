@@ -187,7 +187,7 @@ function StatusPanel.render()
         Gui:endContainer()
         local mine = Polities:shareOf(game.currentSystemId or 1, Polities.PLAYER)
         if mine >= 0.005 then
-            Gui:text(string.format("Your share %d%%", math.floor(mine * 100 + 0.5)), E.font(11), E.color.dim)
+            Gui:text(string.format("System Influence: %d%%", math.floor(mine * 100 + 0.5)), E.font(11), E.color.dim)
         end
     end
 

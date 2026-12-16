@@ -786,7 +786,8 @@ function Meridian:updateSensors(dt)
             local bc = BountyBoard:contractOn(npc.record)
             if bc then
                 local tc = BountyBoard.tierColor(bc.tier)
-                npc.record.label = string.format("Bounty: '%s'", bc.callsign)
+                -- (no "Bounty" in the name: a badge marks it, UI/BountyBadge)
+                npc.record.label = string.format("'%s'", bc.callsign)
                 entry.label = npc.record.label
                 entry.color = { tc[1], tc[2], tc[3] }
             elseif npc.record.convoy and npc.record.convoy.contract then

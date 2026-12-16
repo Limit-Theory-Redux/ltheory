@@ -14,6 +14,7 @@
 --- Drawn by Meridian under the UI, in window pixels.
 local PoiIcons = require("UI.PoiIcons")
 local DrawEx = require("UI.DrawEx")
+local BountyBadge = require("UI.BountyBadge")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PhysicsComponents = require("Modules.Physics.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -137,7 +138,18 @@ function TargetBrackets.draw(game, w, h)
                     local distSize = math.max(9, math.floor(11 * s + 0.5))
                     local tw = 400 * s
                     if t.kind ~= "rock" then
-                        DrawEx.TextAlpha(FONT, t.name or "Target", nameSize, px - tw / 2, py - half - 18 * s, tw, 14 * s,
+                        -- its name over the square, after the bounty badge when there is one on it
+                        local name = t.name or "Target"
+                        local ny = py - half - 11 * s
+                        local badge = BountyBadge.of(entity)
+                        local nx = px
+                        if badge then
+                            local r = 7 * s
+                            local nameW = Cache.Font(FONT, nameSize):getSize(name).z
+                            BountyBadge.draw(px - (nameW + 2 * r + 4 * s) / 2 + r, ny, r, badge, a)
+                            nx = px + r + 2 * s
+                        end
+                        DrawEx.TextAlpha(FONT, name, nameSize, nx - tw / 2, ny - 7 * s, tw, 14 * s,
                             PALE[1], PALE[2], PALE[3], a, 0.5, 0.5)
                     end
                     local dx, dy, dz = p.x - here.x, p.y - here.y, p.z - here.z

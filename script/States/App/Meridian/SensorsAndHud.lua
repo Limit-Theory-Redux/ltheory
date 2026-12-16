@@ -20,7 +20,6 @@ return function(MeridianClass, D)
     local CursorManager = D.CursorManager
     local SystemOverview = D.SystemOverview
     local SystemMap = D.SystemMap
-    local ActionBar = D.ActionBar
     local BountyBoard = D.BountyBoard
     local ContractBoard = D.ContractBoard
     local SalvageSites = D.SalvageSites
@@ -578,7 +577,7 @@ function Meridian:mapNpcs()
                 npc = {
                     entity = npc.entity, faction = npc.faction, role = npc.role, record = record,
                     sizeClass = npc.sizeClass, color = { 1.0, 0.82, 0.3 },
-                    label = string.format("BOUNTY: '%s'", contract.callsign),
+                    label = string.format("'%s'", contract.callsign),
                     bounty = true,
                 }
             end
@@ -591,7 +590,7 @@ function Meridian:mapNpcs()
             for _, step in ipairs(cfg.strength) do
                 if loud < step[1] then strength = step[2] break end
             end
-            local label = contract and string.format("Bounty '%s' (%s signature)", contract.callsign, strength:lower())
+            local label = contract and string.format("'%s' (%s signature)", contract.callsign, strength:lower())
                 or (strength .. " signature")
             -- Entity ids are 64-bit integers (FFI cdata): reduced and made a
             -- plain number before any maths
@@ -629,7 +628,7 @@ function Meridian:mapNpcs()
             local age = math.max(0, now - lead.t)
             out[#out + 1] = {
                 entity = npc.entity, signature = true, lead = true, sizeClass = npc.sizeClass,
-                label = string.format("Bounty '%s' last seen %d min ago (%s)", contract.callsign,
+                label = string.format("'%s' last seen %d min ago (%s)", contract.callsign,
                     math.floor(age / 60), lead.source),
                 color = { 1.0, 0.82, 0.3 },
                 offset = offset, uncertainty = self:bountyLeadSigma(lead),
@@ -1021,44 +1020,8 @@ function Meridian:drawNavigation(dt)
             table.insert(lines, { text = string.format("Jump drive  ·  %s in %ds  ·  J on the galaxy map cancels",
                 self.galaxy.systems[self.driveJump.to].name, math.ceil(self.driveJump.time)), color = { 0.6, 0.9, 1.0 } })
         end
-        -- Mining: the laser's cycle, or what is in reach of it
-        local job = self.miningJob
-        local laser, laserMount = self:miningMount()
-        local activeShip = PlayerFleet:active()
-        local barSlot = laserMount and activeShip
-            and ActionBar.slotOf(activeShip, ActionBar.mountRef(laserMount))
-        if job then
-            local def = self:miningMount(job.mountId)
-            local info = job.rock
-            local pct = def and math.floor(100 * job.progress / self:miningCycle(def)) or 0
-            table.insert(lines, {
-                text = string.format("Mining %s  %d%%  ·  %d left in the rock  ·  hold %s%s",
-                    self:knowsRock(info) and info.rock.item or "an unsurveyed rock", pct,
-                    math.floor(info.rock.yield), PlayerCargo:describeLoad(),
-                    barSlot and string.format("  ·  %d: stop", barSlot) or ""),
-                color = { 0.5, 1.0, 0.7 },
-            })
-        else
-            local rock = self.miningTarget
-            if not rock and not laser and self.miningNoLaserHint then
-                table.insert(lines, { text = "A rock, and nothing fitted to cut it: a Mining Laser Mk I goes on a weapon mount",
-                    color = { 1.0, 0.7, 0.3 } })
-            end
-            if rock and laser then
-                local what = self:knowsRock(rock)
-                    and string.format("%s (%d left)", rock.rock.item, math.floor(rock.rock.yield))
-                    or "an unsurveyed rock"
-                local scanner, _ = self:fittedAbility("surveyScan")
-                local scan = (not self:knowsRock(rock) and scanner)
-                    and string.format("  ·  survey it from the action bar") or ""
-                table.insert(lines, {
-                    text = string.format("In reach: %s  ·  %s%s", what,
-                        barSlot and string.format("%d: mine", barSlot) or "put the mining laser on the action bar",
-                        scan),
-                    color = { 0.6, 0.9, 1.0 },
-                })
-            end
-        end
+        -- (Mining shows on the rock itself, UI/InteractMarkers; what blocks
+        -- it goes to the log with the error sound: Meridian:blocked)
     end
     if self.arrivalGrace and not self.docked then
         table.insert(lines, { text = string.format("Arrival cover  %ds  ·  unseen while you hold still",

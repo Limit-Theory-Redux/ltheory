@@ -72,7 +72,7 @@ function Meridian:targetNextRock()
         if rock.yield >= 1 then rocks[#rocks + 1] = r.info end
     end
     if #rocks == 0 then
-        self:notify("No rock with ore left within the laser's reach.", { 0.75, 0.8, 0.85 })
+        self:blocked("No rock with ore left within the laser's reach.")
         return
     end
     local current = self.rockTarget and self.rockTarget.entity
@@ -168,7 +168,7 @@ function Meridian:updateMining(dt)
     if not self:isTravelGame() then return end
     if self.docked or self.mapMode ~= 0 or self.jump then
         if self.miningJob then self:stopMining() end
-        self.miningTarget, self.miningScan, self.miningNoLaserHint = nil, nil, false
+        self.miningTarget, self.miningScan = nil, nil
         return
     end
     -- What is in reach, for the HUD: looking walks the spawned asteroids, so
@@ -176,13 +176,7 @@ function Meridian:updateMining(dt)
     self.miningScan = (self.miningScan or 0) - dt
     if self.miningScan <= 0 then
         self.miningScan = Config.game.mining.playerScanInterval
-        if self:miningMount() then
-            self.miningTarget = self:mineableRock()
-            self.miningNoLaserHint = false
-        else
-            self.miningTarget = nil
-            self.miningNoLaserHint = self:mineableRock(true) ~= nil
-        end
+        self.miningTarget = self:miningMount() and self:mineableRock() or nil
     end
 
     -- Cool mining laser heat whenever not actively cutting
@@ -364,11 +358,14 @@ function Meridian:toggleMining(mountId)
         return
     end
     if self.docked then
-        self:notify("Undock first.", { 1.0, 0.7, 0.3 })
+        self:blocked("Undock first.")
         return
     end
     local def, laserMount = self:miningMount(mountId)
-    if not def or not laserMount then return end
+    if not def or not laserMount then
+        self:blocked("No mining laser fitted: a Mining Laser Mk I goes on a weapon mount.")
+        return
+    end
     mountId = laserMount
     ---@type table|nil
     local info = self.rockTarget
@@ -379,13 +376,12 @@ function Meridian:toggleMining(mountId)
     -- The rock targeted for mining, if there is one (targets are only ever
     -- the player's choice); else the nearest in reach, untargeted
     if info and not self:rockInReach(info) then
-        self:notify("The targeted rock is out of the laser's reach: approach it, or clear it from the targets to mine the nearest.",
-            { 1.0, 0.7, 0.3 })
+        self:blocked("The targeted rock is out of the laser's reach: approach it, or clear it from the targets to mine the nearest.")
         return
     end
     info = info or self:mineableRock()
     if not info then
-        self:notify("No rock in the mining laser's reach.", { 1.0, 0.7, 0.3 })
+        self:blocked("No rock in the mining laser's reach.")
         return
     end
     if PlayerCargo:get():getRoomFor(info.rock.itemId) < 1 then
@@ -478,11 +474,14 @@ function Meridian:toggleSalvage(mountId)
         return
     end
     if self.docked then
-        self:notify("Undock first.", { 1.0, 0.7, 0.3 })
+        self:blocked("Undock first.")
         return
     end
     local def, beamMount = self:salvageMount(mountId)
-    if not def then return end
+    if not def then
+        self:blocked("No salvager fitted: a Tractor Beam Mk I goes on a mount.")
+        return
+    end
     mountId = beamMount
     local shipPos = self:shipPosition()
     local scan = self:fitStat("scanRange", 1)
@@ -495,12 +494,12 @@ function Meridian:toggleSalvage(mountId)
         hulk = nil
     end
     if hulk and not SalvageSites:hulkInReach(shipPos, hulk, scan) then
-        self:notify("Targeted wreck is out of salvager reach: approach closer.", { 1.0, 0.7, 0.3 })
+        self:blocked("Targeted wreck is out of salvager reach: approach closer.")
         return
     end
     hulk = hulk or SalvageSites:nearestHulk(shipPos, scan)
     if not hulk then
-        self:notify("No salvageable wreck in reach.", { 1.0, 0.7, 0.3 })
+        self:blocked("No salvageable wreck in reach.")
         return
     end
     if self.miningJob then self:stopMining() end
@@ -586,13 +585,16 @@ function Meridian:toggleScoop(mountId)
         return
     end
     if self.docked then
-        self:notify("Undock first.", { 1.0, 0.7, 0.3 })
+        self:blocked("Undock first.")
         return
     end
-    if not def then return end
+    if not def then
+        self:blocked("No Nebula Siphon fitted.")
+        return
+    end
     local zone = ResourceZones:activeGasZone(self:shipPosition())
     if not zone then
-        self:notify("Fly into a gas cloud to run the " .. label .. ".", { 1.0, 0.7, 0.3 })
+        self:blocked("Fly into a gas cloud to run the " .. label .. ".")
         return
     end
     self.scoopJob = { mountId = id, zone = zone, progress = 0, label = label }
@@ -613,13 +615,16 @@ function Meridian:toggleCollector(mountId)
         return
     end
     if self.docked then
-        self:notify("Undock first.", { 1.0, 0.7, 0.3 })
+        self:blocked("Undock first.")
         return
     end
-    if not def then return end
+    if not def then
+        self:blocked("No Sunwell Collector fitted.")
+        return
+    end
     local zone = ResourceZones:activeRadiationZone(self:shipPosition())
     if not zone then
-        self:notify("Fly into a pulsar or radiation zone to run the " .. label .. ".", { 1.0, 0.7, 0.3 })
+        self:blocked("Fly into a pulsar or radiation zone to run the " .. label .. ".")
         return
     end
     self.collectorJob = { mountId = id, zone = zone, progress = 0, label = label }

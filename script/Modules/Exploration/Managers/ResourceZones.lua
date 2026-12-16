@@ -1,4 +1,5 @@
 local ffi = require("ffi")
+local StarHazard = require("Modules.Exploration.Managers.StarHazard")
 local SignalTracker = require("Modules.Sensors.SignalTracker")
 local Registry = require("Core.ECS.Registry")
 local PhysicalEntity = require("Modules.PhysicalEntity")
@@ -206,11 +207,11 @@ local function pickZonePosition(game, rng, existing, isRadiation)
                 if distance3(pos, other.position) < 4.0e6 then ok = false break end
             end
         end
-        if ok then return pos end
+        if ok then return StarHazard.keepOut(game, pos) end
     end
     local r = AU * (minAU + rng:getUniform() * 2.0)
     local ang = rng:getUniform() * math.pi * 2
-    return { x = math.cos(ang) * r, y = 0, z = math.sin(ang) * r }
+    return StarHazard.keepOut(game, { x = math.cos(ang) * r, y = 0, z = math.sin(ang) * r })
 end
 
 function ResourceZones:reset()

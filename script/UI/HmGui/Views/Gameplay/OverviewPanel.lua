@@ -1,4 +1,5 @@
 local UIMouse = require("Input.UIMouse")
+local BountyBadge = require("UI.BountyBadge")
 local SystemOverview = require("Modules.Navigation.Systems.SystemOverview")
 local ConstructComponents = require("Modules.Constructs.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -145,12 +146,37 @@ end
 --- A text in a column of fixed width, aligned in it. The width is on a
 --- container around the text, as the Button does it: the column holds its
 --- width whatever the text's length.
+local nameCell
 local function cell(value, width, color, size, align)
     Gui:beginStackContainer()
     Gui:setFixedWidth(width)
     Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
     Gui:text(value, font(size), color)
     Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+end
+
+--- The name column: what is pointed at it, then (a ship with a bounty on
+--- it) the bounty badge, then its name.
+---@param marker string
+---@param entry table an overview entry
+---@param maxChars integer
+---@param width number
+---@param color Color
+---@param size number
+nameCell = function(marker, entry, maxChars, width, color, size)
+    local badge = BountyBadge.of(entry.entity)
+    if not badge then
+        cell(marker .. clip(entry.name, maxChars), width, color, size)
+        return
+    end
+    Gui:beginHorizontalContainer()
+    Gui:setFixedWidth(width)
+    Gui:setSpacing(4)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    if marker ~= "" then Gui:text(marker, font(size), color) end
+    BountyBadge.gui(size + 2, badge)
+    Gui:text(clip(entry.name, maxChars - 2), font(size), color)
     Gui:endContainer()
 end
 
@@ -471,7 +497,7 @@ local function drawRow(entry, apTarget)
     elseif same(game.lookingAt, entry.entity) then
         marker = "o "
     end
-    cell(marker .. clip(entry.name, 30), COL_NAME, targeted and GOLD or colorOf(entry), 13)
+    nameCell(marker, entry, 30, COL_NAME, targeted and GOLD or colorOf(entry), 13)
     cell(string.upper(entry.kind), COL_KIND, DIM, 10)
     Gui:beginStackContainer()
     Gui:setFixedWidth(COL_DIST)
@@ -582,7 +608,7 @@ drawBrief = function()
     for i = 1, math.min(#list, BRIEF_ROWS) do
         local entry = list[i]
         Gui:beginHorizontalContainer()
-        cell(clip(entry.name, 24), 202, colorOf(entry), 12)
+        nameCell("", entry, 24, 202, colorOf(entry), 12)
         cell(entry.distance and UniverseScaleConfig:formatDistance(entry.distance) or "",
             306 - 20 - 202, GREY, 12, AlignHorizontal.Right)
         Gui:endContainer()

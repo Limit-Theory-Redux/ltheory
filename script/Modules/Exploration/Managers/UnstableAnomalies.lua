@@ -1,4 +1,5 @@
 local ffi = require("ffi")
+local StarHazard = require("Modules.Exploration.Managers.StarHazard")
 local Registry = require("Core.ECS.Registry")
 local PhysicalEntity = require("Modules.PhysicalEntity")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -324,7 +325,7 @@ function UnstableAnomalies:enterSystem(game)
         local r = AU * (1.4 + rng:getUniform() * 3.8)
         local ang = rng:getUniform() * math.pi * 2
         local y = (rng:getUniform() * 2 - 1) * AU * 0.14
-        local pos = { x = math.cos(ang) * r, y = y, z = math.sin(ang) * r }
+        local pos = StarHazard.keepOut(game, { x = math.cos(ang) * r, y = y, z = math.sin(ang) * r })
         local key = anomKey(self.currentSystemId, i)
         local saved = self.persisted[key]
 

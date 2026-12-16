@@ -152,6 +152,13 @@ local CelestialLightingSystem = require('Modules.Rendering.Systems.CelestialLigh
 local LensFlareSystem = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem = require('Modules.UI.Systems.WorldLabelRenderSystem')
 local TargetBrackets = require('UI.TargetBrackets')
+-- General actions read (updated) by their own systems, not Meridian's input
+local UPDATED_ELSEWHERE = {
+    CycleCamera = true,       -- PlayerController
+    SensorPulse = true,       -- MeridianSensors
+    SensorScan = true,        -- MeridianSensors
+    RenderInfoOverlay = true, -- Application
+}
 local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local CursorManager = require('Input.CursorManager')
@@ -581,6 +588,14 @@ end
 ---@param color table|nil {r, g, b}
 function Meridian:notify(text, color)
     self:logMessage(text, color)
+end
+
+--- Something the player tried was blocked (no tool fitted, out of reach,
+--- docked): the reason in the log, in red, and the error sound.
+---@param text string
+function Meridian:blocked(text)
+    Sfx.play("ui_error", 0.6)
+    self:logMessage(text, { 1.0, 0.45, 0.38 })
 end
 
 -- Seconds an alert's banner stays up
@@ -1034,21 +1049,13 @@ function Meridian:onInput(data)
     -- The ship lost: nothing but the camera (and the death screen's buttons)
     if self.playerDead then return end
 
-    GeneralActions.CycleMapMode:update(dt)
-    GeneralActions.AutoPilotToggle:update(dt)
-    GeneralActions.OrbitTarget:update(dt)
-    GeneralActions.OrbitHold:update(dt)
-    GeneralActions.HoldPosition:update(dt)
-    GeneralActions.ReloadShaders:update(dt)
-    GeneralActions.Jump:update(dt)
-    GeneralActions.Interact:update(dt)
-    GeneralActions.Cloak:update(dt)
-    GeneralActions.Overview:update(dt)
-    GeneralActions.Inventory:update(dt)
-    GeneralActions.Ship:update(dt)
-    GeneralActions.Standings:update(dt)
-    GeneralActions.MessageLog:update(dt)
-    GeneralActions.TargetNearest:update(dt)
+    -- Every general action reads its keys once a frame here, but the ones
+    -- read where they are used (UPDATED_ELSEWHERE) and the action bar's
+    -- (below). An action left out of both never fires: B (the Academy), K, P
+    -- and H once did nothing for that.
+    for name, binding in pairs(GeneralActions) do
+        if not UPDATED_ELSEWHERE[name] and not name:match("^Module%d$") then binding:update(dt) end
+    end
     local mapTyping = (self.mapMode == 2 and self.galaxyMapState and self.galaxyMapState.searchFocused)
     for slot, binding in ipairs({ GeneralActions.Module1, GeneralActions.Module2,
                                   GeneralActions.Module3, GeneralActions.Module4,

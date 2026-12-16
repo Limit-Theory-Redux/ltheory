@@ -1,4 +1,5 @@
 local PhysicsComponents = require("Modules.Physics.Components")
+local StarHazard = require("Modules.Exploration.Managers.StarHazard")
 local GameRules = require("Shared.GameRules")
 local CoreComponents = require("Modules.Core.Components")
 local Actions = require("Modules.NPC.Actions")
@@ -715,7 +716,8 @@ end
 ---  tougher, bigger), and `label`
 ---@return table|nil record
 function NpcSystem:spawn(role, position, seed, overrides)
-    position = self:clearSpawnPosition(position)
+    -- Never in the star's radiation, then clear of bodies and docks
+    position = self:clearSpawnPosition(StarHazard.keepOut(self.game, position))
     local stats = Config.game.npc.roles[role]
     if not stats then
         Log.Warn("NPC: no role %s in Config.game.npc.roles", tostring(role))

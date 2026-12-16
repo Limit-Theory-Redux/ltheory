@@ -54,6 +54,7 @@ local TEAL = { 0.30, 0.94, 0.86 }
 local ROCK = { 0.85, 0.72, 0.55 }
 local VIOLET = { 0.68, 0.50, 1.00 }
 local GREY = { 0.55, 0.60, 0.65 }
+local BLOCKED = { 1.0, 0.40, 0.34 } -- a hint saying what is missing ("Needs a ...")
 
 --- The action bar's key for a mount, or nil when it isn't on the bar.
 ---@param mountId string|nil
@@ -84,7 +85,7 @@ end
 --- What a marker shows under its brackets, and its colour; nil: no marker.
 ---@param game Meridian
 ---@param e OverviewEntry
----@return string|nil hint, table|nil color
+---@return string|nil hint, table|nil color, boolean|nil blocked a tool is missing
 local function describe(game, e)
     local d = e.distance
     local cache, zone = e.salvageCache, e.resourceZone
@@ -93,7 +94,7 @@ local function describe(game, e)
         local job = game.salvageJob
         if job and job.hulk == e.salvageHulk then return "Salvaging...", TEAL end
         local def, mount = game:salvageMount()
-        if not def then return "Needs a Tractor Beam Mk I", TEAL end
+        if not def then return "Needs a Tractor Beam Mk I", TEAL, true end
         local SalvageSites = require("Modules.Exploration.Managers.SalvageSites")
         if not SalvageSites:hulkInReach(game:shipPosition(), e.salvageHulk, game:fitStat("scanRange", 1)) then
             return "Fly closer to salvage", TEAL
@@ -127,7 +128,7 @@ local function describe(game, e)
             or (not gas and game.collectorJob and game.collectorJob.zone == zone) then
             return gas and "Scooping..." or "Collecting...", color
         end
-        if not def then return "Needs a " .. tool, color end
+        if not def then return "Needs a " .. tool, color, true end
         if d > 0 then return gas and "Fly inside to scoop" or "Fly inside to collect", color end
         return keyHint(mount, gas and "scoop" or "collect", tool), color
     elseif e.anomaly then
@@ -141,7 +142,7 @@ end
 ---@param game Meridian
 ---@param e OverviewEntry
 ---@param reach number the laser's reach off a rock's surface
----@return string, table
+---@return string hint, table color, boolean|nil blocked a tool is missing
 local function describeRock(game, e, reach)
     local job = game.miningJob
     if job and job.rock and SystemOverview.same(job.rock.entity, e.entity) then
@@ -157,7 +158,7 @@ local function describeRock(game, e, reach)
         return string.format("Mining... (%d%%)", pct), ROCK
     end
     local def, mount = game:miningMount()
-    if not def then return "Needs a Mining Laser Mk I", ROCK end
+    if not def then return "Needs a Mining Laser Mk I", ROCK, true end
     if e.distance > reach then return "Fly closer to mine", ROCK end
     return keyHint(mount, "mine", "Mining Laser Mk I"), ROCK
 end
@@ -194,14 +195,14 @@ function InteractMarkers.draw(game, w, h)
             if e.category == "asteroid" then
                 if not e.asteroidField and not e.spent and rocks < MAX_ROCKS and e.distance <= reach * ROCK_REACH then
                     rocks = rocks + 1
-                    local hint, color = describeRock(game, e, reach)
-                    list[#list + 1] = { e = e, hint = hint, color = color }
+                    local hint, color, blocked = describeRock(game, e, reach)
+                    list[#list + 1] = { e = e, hint = hint, color = color, blocked = blocked }
                 end
             elseif things < MAX_THINGS then
-                local hint, color = describe(game, e)
+                local hint, color, blocked = describe(game, e)
                 if hint then
                     things = things + 1
-                    list[#list + 1] = { e = e, hint = hint, color = color or GREY }
+                    list[#list + 1] = { e = e, hint = hint, color = color or GREY, blocked = blocked }
                 end
             end
         end
@@ -313,7 +314,7 @@ function InteractMarkers.draw(game, w, h)
         local alpha = keep and 1 or 0.85
         local hint = item.hint
         local working = hint:find("%.%.%.$") ~= nil or hint:find("%%$") ~= nil
-        if not (hot or item == teach or working) then
+        if not (hot or item == teach or working or item.blocked) then
             hint = nil
         end
 
@@ -379,7 +380,7 @@ function InteractMarkers.draw(game, w, h)
                     local barW = math.max(76 * s, math.min(textW, 140 * s))
                     WorldMarker.bar(x, py + lineH * 0.45, barW, harvestFrac, item.color, alpha, s)
                 end
-                if hint then WorldMarker.hint(x, py + barExtra, hint, s, alpha) end
+                if hint then WorldMarker.hint(x, py + barExtra, hint, s, alpha, item.blocked and BLOCKED or nil) end
             end
         end
     end

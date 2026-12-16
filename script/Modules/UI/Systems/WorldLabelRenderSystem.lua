@@ -5,6 +5,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PoiIcons            = require("UI.PoiIcons")
 local WorldMarker         = require("UI.WorldMarker")
 local Moons               = require("Modules.CelestialObjects.Managers.Moons")
+local BountyBadge         = require("UI.BountyBadge")
 
 --- WorldLabelRenderSystem — marks what is listed in `labeledEntities` in the
 --- view: ships, stations, gates, the star, planets and moons, each the one
@@ -18,6 +19,8 @@ local WorldLabelRenderSystem = {}
 local NUDGE_OFFSETS  = { 0, -18, 18, -36, 36 }
 local PAD_X          = 5
 local PAD_Y          = 3
+local BADGE_R        = 7   -- the bounty badge's radius, and its gap to the name
+local BADGE_GAP      = 4
 local ICON_UNTIL     = 22  -- a celestial's icon only while it is under this many pixels (radius) on screen
 
 local PRIORITY = {
@@ -147,6 +150,8 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
                 entry.shownDistText = UniverseScaleConfig:formatDistance(dist)
                 entry.shownWidth = WorldMarker.width(entry.label, entry.shownDistText, s)
             end
+            -- A ship with a bounty on it: the badge before its name
+            local badge = entry.npcRecord ~= nil and BountyBadge.of(entity) or nil
 
             -- Its icon: a ship's always, a celestial's while it is too small
             -- on screen to read by itself
@@ -165,7 +170,8 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
                 py = py,
                 dist = dist,
                 priority = entryPriority(entry),
-                width = entry.shownWidth,
+                width = entry.shownWidth + (badge and BADGE_R * 2 * s + BADGE_GAP * s or 0),
+                badge = badge,
                 icon = kind,
                 ship = ship,
             }
@@ -241,7 +247,12 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
         if placedY then
             -- The name pale, but a threat's in its colour
             local nameColor = item.priority >= PRIORITY.enemy and WorldMarker.soften(entry.color) or nil
-            WorldMarker.text(baseX, placedY, entry.label, entry.shownDistText, s, nameColor, 1)
+            local textX = baseX
+            if item.badge then
+                BountyBadge.draw(baseX + BADGE_R * s, placedY, BADGE_R * s, item.badge, 0.95)
+                textX = baseX + BADGE_R * 2 * s + BADGE_GAP * s
+            end
+            WorldMarker.text(textX, placedY, entry.label, entry.shownDistText, s, nameColor, 1)
         end
         ::next_text::
     end

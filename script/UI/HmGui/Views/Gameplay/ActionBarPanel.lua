@@ -1,7 +1,7 @@
 local UIMouse = require("Input.UIMouse")
 
 -- The action bar, bottom centre: the number keys 1..8 and what is on each
--- (Meridian:actionSlot). A slot shows its key, what is in it, and
+-- (Meridian:actionSlot), as many slots as the ship has abilities on it. A slot shows its key, what is in it, and
 -- what it is doing: a module's cooldown and burn, the mining laser's cycle,
 -- as a bar filling from the bottom and the seconds left.
 --
@@ -90,9 +90,17 @@ function ActionBarPanel.render()
         press = nil
         return
     end
-    local n = require("Modules.Constructs.Managers.ActionBar").slots()
+    local most = require("Modules.Constructs.Managers.ActionBar").slots()
     local slots = {}
-    for i = 1, n do slots[i] = game:actionSlot(i) end
+    -- As many slots as there are abilities: up to the last one filled (the
+    -- keys stay theirs), one more while dragging so it can move there; none
+    -- with nothing to put on the bar, the guns alone in the middle
+    local n = 0
+    for i = 1, most do
+        slots[i] = game:actionSlot(i)
+        if slots[i] then n = i end
+    end
+    if press and press.dragging then n = math.min(most, n + 1) end
 
     local s = E.hudScale()
     local mouse = Input:mouse()
@@ -115,7 +123,7 @@ function ActionBarPanel.render()
         if drawSlot(i, slots[i], target) then hovered = i end
     end
     local guns = WeaponsPanel.mounts()
-    if guns then
+    if guns and n > 0 then
         Gui:beginStackContainer()
         Gui:setFixedSize(GUNS_GAP, WeaponsPanel.SIZE)
         Gui:beginStackContainer()
@@ -124,6 +132,8 @@ function ActionBarPanel.render()
         Gui:setBackgroundColor(C.edge)
         Gui:endContainer()
         Gui:endContainer()
+    end
+    if guns then
         Gui:beginHorizontalContainer()
         Gui:setSpacing(6)
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)

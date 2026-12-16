@@ -50,6 +50,32 @@ function StarHazard.heatAt(game, pos)
     return math.min(1, t) ^ 2, radii
 end
 
+--- How far from the star's centre nothing is placed (spawns, places ships
+--- fly to, points of interest): a margin past where its radiation starts,
+--- so nothing the player is sent to sets off the warning.
+local KEEP_OUT = 1.25 -- of `outer`
+
+--- `pos`, or (inside the keep-out round the star) the point straight out from
+--- the star's centre at the keep-out's edge. Always a fresh table.
+---@param game table|nil Meridian (nil, or no star: `pos` as it is)
+---@param pos {x: number, y: number, z: number}
+---@return {x: number, y: number, z: number}
+function StarHazard.keepOut(game, pos)
+    local out = { x = pos.x, y = pos.y, z = pos.z }
+    local star = game and game.starEntity
+    if not (star and star:isValid()) then return out end
+    local c, radius = placeOf(star)
+    if not c or radius <= 0 then return out end
+    local minDist = radius * Config.game.starHazard.outer * KEEP_OUT
+    local dx, dy, dz = pos.x - c.x, pos.y - c.y, pos.z - c.z
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if d >= minDist then return out end
+    if d < 1e-6 then dx, dy, dz, d = 1, 0, 0, 1 end
+    local k = minDist * 1.05 / d
+    -- (flattened toward the system's plane, where everything else is)
+    return { x = c.x + dx * k, y = c.y + dy * k * 0.3, z = c.z + dz * k }
+end
+
 --- Each frame in flight: burn the player's ship while it is too close.
 ---@param game Meridian
 ---@param dt number

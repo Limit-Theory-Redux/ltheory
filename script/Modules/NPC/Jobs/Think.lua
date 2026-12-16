@@ -1,4 +1,5 @@
 local Factions = require("Modules.NPC.Factions")
+local StarHazard = require("Modules.Exploration.Managers.StarHazard")
 local Patrolling = require("Modules.NPC.Jobs.Patrolling")
 local Marauding = require("Modules.NPC.Jobs.Marauding")
 local Transport = require("Modules.NPC.Jobs.Transport")
@@ -491,6 +492,7 @@ function Think.chooseJob(npc, ctx)
         if Factions.isPirate(npc.faction) and rng:getUniform() < 0.6 then
             local spot = Think.lurkSpot(places, rng)
             if spot then
+                spot = StarHazard.keepOut(ctx.game, spot)
                 npc.lurkSpot = spot
                 return Marauding(spot, 1.2)
             end
@@ -499,7 +501,7 @@ function Think.chooseJob(npc, ctx)
         for _, gate in ipairs(places.gates) do grounds[#grounds + 1] = gate.position end
         for _, p in ipairs(places.pointsOfInterest) do grounds[#grounds + 1] = p end
         if #grounds == 0 then return nil end
-        return Marauding(grounds[rng:getInt(1, #grounds)], 2.5)
+        return Marauding(StarHazard.keepOut(ctx.game, grounds[rng:getInt(1, #grounds)]), 2.5)
     end
 end
 

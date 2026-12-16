@@ -86,9 +86,13 @@ function Meridian:populateSystem()
             table.insert(places.pointsOfInterest, Position(p.x + safe, p.y, p.z))
         end
     end
-    for _, belt in ipairs(self.beltEntities or {}) do
-        local transform = belt:get(PhysicsComponents.Transform)
-        if transform then table.insert(places.pointsOfInterest, transform:getPos()) end
+    -- (No belt here: a belt rings the star, so its centre is the star's.
+    -- Pirates lie in wait among a belt's rocks instead: Think.lurkSpot.)
+    -- Nothing in the star's radiation (StarHazard.keepOut)
+    local StarHazard = require("Modules.Exploration.Managers.StarHazard")
+    for i, p in ipairs(places.pointsOfInterest) do
+        local safe = StarHazard.keepOut(self, p)
+        places.pointsOfInterest[i] = Position(safe.x, safe.y, safe.z)
     end
     -- Stations are docks (Legacy Dockable), owned by Config.game.docking.owner
     local system = self.galaxy and self.galaxy.systems[self.currentSystemId]

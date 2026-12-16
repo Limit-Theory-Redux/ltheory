@@ -135,11 +135,13 @@ end
 ---@param hint string
 ---@param s number
 ---@param alpha number
-function WorldMarker.hint(x, y, hint, s, alpha)
+---@param color table|nil its colour (nil: the usual hint grey; red when something is missing)
+function WorldMarker.hint(x, y, hint, s, alpha, color)
     local size = px(HINT_SIZE, s)
     local h = LINE * s
+    local c = color or HINT
     DrawEx.TextAlpha(WorldMarker.FONT, hint, size, x, y + h / 2, measure(hint, size) + 4, h,
-        HINT[1], HINT[2], HINT[3], 0.85 * alpha, 0.0, 0.5)
+        c[1], c[2], c[3], (color and 0.95 or 0.85) * alpha, 0.0, 0.5)
 end
 
 --- A slim harvest/health progress bar starting at `(x, y)` (below the name line).
