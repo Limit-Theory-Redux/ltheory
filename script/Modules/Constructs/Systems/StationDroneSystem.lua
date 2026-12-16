@@ -54,14 +54,16 @@ end
 
 ---The station's routes: pairs of its bays (in turn, round its ports), each with the shape of its arc
 ---in the station's radii: the bays' angle (round the axis), distance from it and height along it, how
----far the arc swings out, and its length.
+---far the arc swings out, and its length. The large berths, outside the hull, are not bays.
 local function routesOf(ports)
     local bays, reach = {}, 0
-    for i, port in ipairs(ports) do
-        local a = port.approachRadii
-        local rho = math.sqrt(a.right * a.right + a.up * a.up)
-        bays[i] = { theta = math.atan2(a.up, a.right), rho = rho, h = a.forward }
-        reach = math.max(reach, rho)
+    for _, port in ipairs(ports) do
+        if not port.berth then
+            local a = port.approachRadii
+            local rho = math.sqrt(a.right * a.right + a.up * a.up)
+            bays[#bays + 1] = { theta = math.atan2(a.up, a.right), rho = rho, h = a.forward }
+            reach = math.max(reach, rho)
+        end
     end
     local routes = {}
     if #bays < 2 then return routes end
@@ -130,7 +132,11 @@ function StationDroneSystem:pick(eye)
     for station in Registry:view(Constructs.SpaceStation) do
         local body = bodyOf(station)
         local ports = station:get(Docking.DockingPorts)
-        if body and ports and #ports:getPorts() >= 2 then
+        local bays = 0
+        for _, port in ipairs(ports and ports:getPorts() or {}) do
+            if not port.berth then bays = bays + 1 end
+        end
+        if body and bays >= 2 then
             local p = body:getPos()
             local d = math.sqrt((p.x - eye.x) ^ 2 + (p.y - eye.y) ^ 2 + (p.z - eye.z) ^ 2) - body:getBoundingRadius()
             if d < near then found[#found + 1] = { entity = station, d = d, ports = ports } end

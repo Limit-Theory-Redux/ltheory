@@ -188,8 +188,10 @@ scenario.update = function(game, dt)
         local reach, height = 0, 0
         for _, port in ipairs(data.station:get(DockingComponents.DockingPorts):getPorts()) do
             local a = port.approachRadii
-            reach = math.max(reach, math.sqrt(a.right * a.right + a.up * a.up))
-            height = math.max(height, math.abs(a.forward))
+            if not port.berth then
+                reach = math.max(reach, math.sqrt(a.right * a.right + a.up * a.up))
+                height = math.max(height, math.abs(a.forward))
+            end
         end
         local limit = math.sqrt((reach * 1.12) ^ 2 + height * height) + 0.05
         check(data, flying > 0 and farthest < limit,

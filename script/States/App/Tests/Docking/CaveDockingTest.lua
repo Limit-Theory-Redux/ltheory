@@ -211,6 +211,8 @@ function CaveDockingTest:checkStationGlides()
     }
     local equal, compared = true, 0
     for index, port in ipairs(ports:getPorts()) do
+        -- The large berths place ships by size, past the frozen copy's ports (`BerthDockingTest`).
+        if port.berth then goto continue end
         local inPort = { right = port.offsetRadii.right * radius, up = port.offsetRadii.up * radius,
             forward = port.offsetRadii.forward * radius }
         for _, phase in ipairs({ Enums.DockingPhase.Entering, Enums.DockingPhase.Leaving }) do
@@ -231,6 +233,7 @@ function CaveDockingTest:checkStationGlides()
                 end
             end
         end
+        ::continue::
     end
     self:check(equal, "an ordinary station's glides are unchanged (%d points compared)", compared)
     Log.Info("CaveDockingTest: station glides compared at %d points", compared)
