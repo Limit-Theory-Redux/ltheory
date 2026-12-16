@@ -226,11 +226,12 @@ Config.game = {
             reaction = 0.4,  -- seconds of travel allowed on top of the coast
         },
         -- While the drive is engaged the asteroid rocks are only drawn, not
-        -- there to hit (AsteroidFieldSystem), except within this many metres
-        -- of where the autopilot is taking the ship; none are put back
-        -- closer to the ship than `asteroidClearance` metres beyond its hull.
-        asteroidKeepRadius = 10000,
-        asteroidClearance  = 50,
+        -- there to hit (AsteroidFieldSystem), except within this distance of
+        -- where the autopilot is taking the ship; none are put back closer to
+        -- the ship than `asteroidClearance` beyond its hull. Game units (10 km
+        -- each, UniverseScaleConfig.globalScale): 600 km and 500 m.
+        asteroidKeepRadius = 60,
+        asteroidClearance  = 0.05,
     },
 
     -- The galaxy around the played star system: other systems as nodes, and
