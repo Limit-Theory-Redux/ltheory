@@ -103,7 +103,7 @@ function PhotoModeSystem:defaultLook()
         shadows     = 0,
         midtones    = 0,
         highlights  = 0,
-        grain       = post.film.grain,
+        grain       = post.film.enable and post.film.grain or 0,
         frameIndex  = 1,
         dof         = false,
         aperture    = Config.render.photo.dof.aperture,

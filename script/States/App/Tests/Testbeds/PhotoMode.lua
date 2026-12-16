@@ -24,6 +24,11 @@ local UIPageGameplay    = require('UI.HmGui.Pages.Gameplay')
 local PhotoModeTest = Subclass("PhotoModeTestbed", Game)
 
 local SHOTS = os.getenv('LTHEORY_PHOTO_SHOTS') or '.'
+-- The game look's grain, where photo mode's Reset look returns (0 with the Film Grain setting off)
+local function lookGrain()
+    local film = Config.render.postFx.film
+    return film.enable and film.grain or 0
+end
 -- Frames the game gets between two steps at least, whatever the wall clock says (a screenshot's
 -- frame takes long): enough for a key's press and its release to be read.
 local MIN_FRAMES = 3
@@ -362,7 +367,7 @@ local STEPS = {
         self:shot("05-square")
         PhotoModeSystem:resetLook()
         -- Reset look starts from the game's look, whose grain a look may set (the Limit Theory look's is not 0)
-        self:check(fx().grain == Config.render.postFx.film.grain and fx().letterbox == 0 and not fx().dof,
+        self:check(fx().grain == lookGrain() and fx().letterbox == 0 and not fx().dof,
             "Reset look clears the look")
         tap(K.KeyboardJ)
     end },
@@ -455,7 +460,7 @@ local STEPS = {
     end },
     { wait = 0.2, run = function(self)
         release()
-        self:check(fx().grain == Config.render.postFx.film.grain and fx().letterbox == 0
+        self:check(fx().grain == lookGrain() and fx().letterbox == 0
             and near(PhotoModeSystem:get("exposure"), 0),
             "a click on Reset look clears the look")
         self:check(PhotoModeSystem:get("showShip") and shipVisible(self), "a click on the ship's box hides it: before")

@@ -50,8 +50,8 @@ their passes, like every other value a look sets.
 
 The rules for a look's fields (`Looks` warns and skips a field that breaks them):
 - it may set only fields the config files have, so that switching can put them back;
-- it may not set a player setting's field: `tonemap.exposure` (Brightness), `bloom.enable`, `fxaa.enable` and
-  `spaceLight.haze` (Space Haze);
+- it may not set a player setting's field: `tonemap.exposure` (Brightness), `bloom.enable`, `fxaa.enable`,
+  `film.enable` (Film Grain) and `spaceLight.haze` (Space Haze);
 - it may not set a field that sizes render targets: `autoExposure.grid` and `autoExposure.bands`;
 - a list (a colour, a curve's points) is one value: a look replaces it whole.
 
@@ -99,7 +99,8 @@ the LUT's name.
 
 `film.grain` lays film grain over the finished picture (`filter/film.glsl`), strongest in the mid-tones and new
 every frame; PhotoConfig's `grainSize` is its size. 0 is none and costs nothing. A look may set it, and photo mode's
-grain starts from it. The noise comes from an integer hash: a `fract` or sine hash of the screen's coordinates loses
+grain starts from it. The player's Film Grain setting (Settings → Graphics, `film.enable`) turns every look's grain
+off; photo mode's own grain still works. The noise comes from an integer hash: a `fract` or sine hash of the screen's coordinates loses
 its precision across the screen and weaves a regular pattern into the grain.
 
 ## The Limit Theory look

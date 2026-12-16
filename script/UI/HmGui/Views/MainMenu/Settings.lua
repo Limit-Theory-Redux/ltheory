@@ -367,6 +367,14 @@ local graphicsTab = flatten {
             GameState.render.bloom = v
             UserSettings.applyPostFx()
         end),
+    checkRow(272, 894, "Film Grain",
+        "The fine film grain the Limit Theory and Deep Space looks lay over the picture.\n"
+            .. "Photo mode's own grain still works with it off.",
+        function() return GameState.render.filmGrain end,
+        function(v)
+            GameState.render.filmGrain = v
+            UserSettings.applyPostFx()
+        end),
     dropdownRow(972, 214, 260, "Effect Quality", {
         toolTip = "How finely explosions are drawn.\nLower is much cheaper when an explosion fills the screen.",
         selections = names(UserSettings.effectQualities),

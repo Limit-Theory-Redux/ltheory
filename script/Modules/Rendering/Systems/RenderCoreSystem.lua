@@ -2699,8 +2699,10 @@ end
 --- Film grain and letterbox bars (`photoFx`), last in the chain.
 function RenderCoreSystem:film()
     local fx = self.photoFx
-    -- The photo look's grain and bars over the settings' grain (PostFxConfig `film`, a look's)
-    local grain = fx.active and fx.grain or self.postSettings.film.grain
+    -- The photo look's grain and bars over the settings' grain (PostFxConfig `film`, a look's, unless the player
+    -- turned Film Grain off)
+    local film = self.postSettings.film
+    local grain = fx.active and fx.grain or (film.enable and film.grain or 0)
     local letterbox = fx.active and fx.letterbox or 0
     if grain <= 0 and letterbox <= 0 then return end
     self:applyFilter('film', function(p)

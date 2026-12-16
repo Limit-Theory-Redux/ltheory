@@ -147,7 +147,9 @@ Config.render.postFx = {
     },
     -- Film grain on the finished image (filter/film), strongest in the mid-tones and new every frame, its size
     -- PhotoConfig `grainSize`. 0 is none and costs nothing; a look may set it, and photo mode starts from it.
+    -- `enable` is the player's Film Grain setting (Settings > Graphics), which no look sets: off, no look has grain.
     film = {
-        grain = 0.0
+        enable = true,
+        grain  = 0.0
     }
 }
