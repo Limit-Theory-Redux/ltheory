@@ -34,6 +34,8 @@ Enums.Gen.Condition = {
     GalaxyShape = 18,    -- the galaxy's drawn shape (`Enums.Gen.GalaxyShapes`), matched by `types`
     Context = 19,        -- any number in the generation context, named by the condition's `key`
                          -- (e.g. "resourceMetals" in a galaxy's system), matched by `ranges`
+    -- Industry (`EconomyPlanner`): what is known of the faction a rule is drawn for
+    FactionType = 20,    -- the faction's type (`Enums.FactionType`), matched by `types`
     Combined = 100
 }
 

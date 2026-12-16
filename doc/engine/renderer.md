@@ -374,13 +374,14 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
   rods' luminance (blue brighter, red darker) in `nightTint`, without colour; pixels bright enough for the cones
   (`coneLo`..`coneHi`) keep theirs.
 
-Switches: `LTHEORY_AUTO_EXPOSURE=0` turns it off for a run, and captures (`LTHEORY_CAPTURE`) have it off unless
-`LTHEORY_AUTO_EXPOSURE=1`. `ExposureManager:setCompensation(ev)` sets a scene's bias; `ExposureManager:reset()`
-exposes the next frame at once (a cut); a gap of half a second and several presented frames without the scene
-does the same (a single long frame does not, and one frame adapts by at most a quarter of a second).
-`RenderCoreSystem:adaptToStar` is not applied while it is on: the star's disc is a surface, and the meter darkens for
-it. Diagnostics: `LTHEORY_EXPOSURE_LOG=<seconds>` logs the state, `LTHEORY_EXPOSURE_AB=<frames>` turns it on and off
-by turns and logs the GPU frame time of each.
+Switches: it is on (`autoExposure.enable`), and a look may set its values (`Config.render.looks`; a look switch
+exposes the next frame at once). `LTHEORY_AUTO_EXPOSURE=0` turns it off for a run, and captures (`LTHEORY_CAPTURE`)
+have it off unless `LTHEORY_AUTO_EXPOSURE=1`. `ExposureManager:setCompensation(ev)` sets a scene's bias;
+`ExposureManager:reset()` exposes the next frame at once (a cut); a gap of half a second and several presented
+frames without the scene does the same (a single long frame does not, and one frame adapts by at most a quarter
+of a second). `RenderCoreSystem:adaptToStar` is not applied while it is on: the star's disc is a surface, and
+the meter darkens for it. Diagnostics: `LTHEORY_EXPOSURE_LOG=<seconds>` logs the state,
+`LTHEORY_EXPOSURE_AB=<frames>` turns it on and off by turns and logs the GPU frame time of each.
 
 ## Debugging
 

@@ -34,6 +34,7 @@ layout(std140) uniform DebrisParams {
   vec4 clearSphere;   // xyz the player's ship (camera-relative), w its clear radius (0: none)
   vec4 fieldOrigin[2];  // xyz origin (camera-relative), w band mid radius
   vec4 fieldAxis[2];    // xyz plane normal, w band half width
+  vec4 fieldSigma;      // x, y each band's spread across its plane (AsteroidBeltData:getSigma)
   vec4 halos[16];       // xyz centre (camera-relative), w radius
   vec4 surfA;         // the variant's surface (AsteroidProcMesh.writeSurface)
   vec4 surfB;
@@ -142,7 +143,8 @@ float dbBand(vec3 p) {
   float d = 0.0;
   for (int i = 0; i < 2; i++) {
     if (float(i) >= haloParams.w) break;
-    d = max(d, fieldBand(p - fieldOrigin[i].xyz, fieldAxis[i].xyz, fieldOrigin[i].w, fieldAxis[i].w));
+    d = max(d, fieldBand(p - fieldOrigin[i].xyz, fieldAxis[i].xyz, fieldOrigin[i].w, fieldAxis[i].w,
+                         fieldSigma[i]));
   }
   return smoothstep(0.0, fieldParams.x, d);
 }
