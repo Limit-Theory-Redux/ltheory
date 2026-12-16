@@ -62,24 +62,18 @@ end
 ---@param config { position: Position, rotation: Quat|nil, world: Physics|nil, collisionLod: integer|nil }
 ---@return Entity station, table info
 function AsteroidBaseConstruct.create(base, config)
-    Profiler.Begin('Gen.AsteroidBase')
+    AsteroidBaseGenerator.beginScope()
     local meshes = AsteroidBaseGenerator:meshes(base, 1)
-    Profiler.End()
     FrameScheduler:checkpoint()
-    Profiler.Begin('Gen.AsteroidBase')
     -- Its triangles collide (copies: `addMesh` copies vertices). Made before the entity, so no frame
     -- drawn between them sees a station without its body.
     local lods = AsteroidBaseGenerator:hostLods(base)
     local whole = Mesh.Create()
     whole:addMesh(lods[config.collisionLod or AsteroidBaseGenerator.RAY_LOD] or base.host.rayMesh)
     if base.kit and base.kit.mesh then whole:addMesh(base.kit.mesh) end
-    Profiler.End()
     FrameScheduler:checkpoint()
-    Profiler.Begin('Gen.AsteroidBase')
     local rb = RigidBody.CreateTrimeshFromMesh(whole)
-    Profiler.End()
     FrameScheduler:checkpoint()
-    Profiler.Begin('Gen.AsteroidBase')
 
     local list = {}
     if meshes.kit then list[1] = meshes.kit end
@@ -128,7 +122,7 @@ function AsteroidBaseConstruct.create(base, config)
         clearanceRadius = AsteroidBaseConstruct.clearanceOf(station, info), scale = scale,
         hostEntry = meshes.host, lods = lods, lod = 1, lights = { light }, base = base,
     }))
-    Profiler.End()
+    AsteroidBaseGenerator.endScope()
     return station, info
 end
 

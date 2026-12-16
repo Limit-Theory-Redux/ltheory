@@ -267,13 +267,20 @@ end
 
 -- Host ------------------------------------------------------------------------------------------------
 
--- A task's turn may end here (`FrameScheduler`): the profiler's scope is closed across the yield, as a
--- scope open across one would be closed by whatever ran meanwhile.
+-- The profiler's scope of a base built in one frame. A build in a task opens none: it yields inside the
+-- engine's and the kit's own steps too, and a scope open across a yield would be closed by whatever ran
+-- meanwhile. The scheduler times a task's turns itself.
+function AsteroidBaseGenerator.beginScope()
+    if not FrameScheduler:inTask() then Profiler.Begin('Gen.AsteroidBase') end
+end
+
+function AsteroidBaseGenerator.endScope()
+    if not FrameScheduler:inTask() then Profiler.End() end
+end
+
+-- A task's turn may end here (`FrameScheduler`).
 local function pause()
-    if not FrameScheduler:inTask() then return end
-    Profiler.End()
     FrameScheduler:checkpoint()
-    Profiler.Begin('Gen.AsteroidBase')
 end
 
 -- Rocks generated, by fingerprint, while a base uses one: {lodMesh, xform, rayMesh}.
@@ -299,8 +306,8 @@ local function makeHost(seed, opts)
         rayMesh = made.rayMesh, rays = rays, cave = cave, made = made }
 end
 
----The rock: its archetype with the cave; without the cave should that fail; a plain chunk last. Called
----outside the profiler's scope: in a task, it yields between the steps of the rock's levels.
+---The rock: its archetype with the cave; without the cave should that fail; a plain chunk last. In a
+---task, it yields between the steps of the rock's levels.
 local function hostOf(seed, archetype, carve, fallbacks)
     local tries = {
         { { sizeClass = "large", archetype = archetype, carve = carve } },
@@ -363,9 +370,7 @@ end
 ---@return AsteroidBase
 function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
     opts = opts or {}
-    -- A task yields only between the profiler's scopes: a scope open across a yield would be closed by
-    -- whatever runs meanwhile.
-    Profiler.Begin('Gen.AsteroidBase')
+    AsteroidBaseGenerator.beginScope()
     local types = Rulesets.Bases.Standard.types
     local fallbacks = { dropped = 0, struts = 0, retried = 0, extraBatteries = 0, berthsShort = 0, outerShort = 0,
         socketsDropped = 0 }
@@ -399,10 +404,8 @@ function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
     for _, key in ipairs({ "tunnelR", "capsules", "bend", "chamberR", "shafts" }) do
         if rules.cave[key] then carve[key] = draw(carveRng, rules.cave[key], key) end
     end
-    Profiler.End()
     local host = hostOf(hostSeed, archetype, carve, fallbacks)
     base.host = host
-    Profiler.Begin('Gen.AsteroidBase')
     if host then
         local ok, err = pcall(self.build, self, base, rules, draw, host, style, kitRng, placeRng)
         if not ok then
@@ -410,7 +413,7 @@ function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
             Log.Warn("AsteroidBaseGenerator: base %d (%s) failed past its rock: %s", seed, baseType, fallbacks.error)
         end
     end
-    Profiler.End()
+    AsteroidBaseGenerator.endScope()
     return base
 end
 
@@ -1216,11 +1219,9 @@ function AsteroidBaseGenerator:sockets(p)
         ::next_slot::
     end
     -- Each socket checked as its turret's mount will be (`HullMountDiscovery`): one that would not stand
-    -- would leave the whole base unarmed. Out of the profiler's scope: in a task, the check yields.
+    -- would leave the whole base unarmed.
     if kitRays and #base.sockets > 0 then
-        Profiler.End()
         local stands = HullMountDiscovery:socketsStand(base.kit.mesh, base.sockets, SOCKET_FACING, SOCKET_TOLERANCE)
-        Profiler.Begin('Gen.AsteroidBase')
         local kept = {}
         for i, socket in ipairs(base.sockets) do
             if stands[i] then
@@ -1272,8 +1273,7 @@ end
 ---The meshes a base is drawn with: its rock at `lod` (the finest by default) in the asteroid material
 ---and its ore, its kit in its style's hull material grimed as its look has it (occlusion and albedo set
 ---once), and its moving parts' meshes, each with its part; and the wear its kit is drawn with
----(`HullMaterials.setWear` on the entity that draws it). Called in the profiler's `Gen.AsteroidBase` scope:
----in a task, it yields between its meshes.
+---(`HullMaterials.setWear` on the entity that draws it). In a task, it yields between its meshes.
 ---@param base AsteroidBase
 ---@param lod integer|nil
 ---@return table { host = MeshWithMaterial, kit = MeshWithMaterial|nil, parts = { {mesh, material, part} },
