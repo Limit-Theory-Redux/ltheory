@@ -178,6 +178,16 @@ stateDiagram-v2
   up (its escrow back to the station) after 30 minutes. The board adds the fee to every route to that
   station's bid, so a route the spread alone wouldn't pay opens when `bid + fee > ask`.
 
+## Price history
+
+`PriceHistorySystem` samples every market's mid price of each item it trades (halfway between the
+best bid and the best ask, or the one there is) on the economy clock, for charts: every two minutes
+into a fine tier that keeps a day, and every hour into a coarse tier that keeps 30 days. `read`
+gives a market's prices of an item over a span in even buckets, from the coarse tier where the fine
+one doesn't reach back; `span(range)` shortens a range to what the history holds while it is younger;
+`priceSince` is the price a span ago. Markets that are gone are dropped, and sampling starts once
+the markets post their first orders. It is saved (`economy.priceHistory`), so charts survive a load.
+
 ## The ledger
 
 Credit moves name a category (`AccountManager:deposit`, `withdraw`, `transfer`): `income` (a

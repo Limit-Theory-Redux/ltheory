@@ -4,9 +4,10 @@
 -- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
 -- market, Data & intel, Cartographic Agency), drawing each for a while, and checks that each draws
 -- (no Lua error ends the run) and shows what it should; an operation whose step names the hauler
--- assigns it while it runs, and the ledger books the ships bought; the Cargo hold's sale sells part of
--- a stack (the hold, the credits and the ledger follow); an Escort task fails when the ship is lost,
--- and an emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
+-- assigns it while it runs, the ledger books the ships bought, the price history samples the markets
+-- and a course plotted while docked is kept; the Cargo hold's sale sells part of a stack (the hold,
+-- the credits and the ledger follow); an Escort task fails when the ship is lost, and an emptied
+-- operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
 -- screenshot of each screen there.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
@@ -28,6 +29,7 @@ local PlayerOperations    = require('Modules.Player.Managers.PlayerOperations')
 local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem')
 local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
+local PriceHistory        = require('Modules.Economy.Systems.PriceHistorySystem')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
 local Game                = require('States.App.LTheoryRedux')
@@ -110,6 +112,23 @@ function DockedScreensTest:captureTick()
 end
 
 ---@param data EventData
+---The Global market's data: the price history has each market's prices, and a course plotted while
+---docked is kept for undocking.
+function DockedScreensTest:checkGlobalMarket()
+    local sampled = false
+    for _, row in ipairs(PlayerIntel:market()) do
+        for _, price in ipairs(row.prices) do
+            sampled = sampled or PriceHistory:priceSince(price.station.id, row.itemId, 3600) ~= nil
+        end
+    end
+    self:check(sampled, "the price history samples the markets' prices")
+    local target = PlayerIntel:stations()[1]
+    PlayerDockingSystem:setCourse(target and target.station)
+    self:check(target ~= nil and PlayerDockingSystem:getCourse() == target.station,
+        "a course plotted while docked is kept")
+    PlayerDockingSystem:setCourse(nil)
+end
+
 function DockedScreensTest:onPreSim(data)
     Game.onPreSim(self, data)
     if self.testDone or not self.playerShip then return end
@@ -201,6 +220,7 @@ function DockedScreensTest:onPreSim(data)
                 if row.bestBid and row.bestAsk then priced = priced + 1 end
             end
             self:check(priced > 0, "the global market lists items bid and asked across markets")
+            self:checkGlobalMarket()
             local stations = PlayerIntel:stations()
             self:check(#stations > 0 and stations[1].distance < math.huge, "the intel lists the stations by distance")
             if self.run then

@@ -8,6 +8,8 @@
 -- mouse was over it in the last frame's layout, and reports a click when the left button went down
 -- there this frame.
 
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+
 local Style = {}
 
 ---@param hex string "rrggbb"
@@ -92,6 +94,12 @@ Style.Icon = {
     Bars = "\u{f0c9}",
 }
 
+-- Colours told apart in charts, one a series (a station's line), in this order.
+Style.Series = {
+    rgb("3987e5"), rgb("d95926"), rgb("199e70"), rgb("c98500"),
+    rgb("d55181"), rgb("8d6be0"), rgb("4fb3bf"), rgb("a3a63a"),
+}
+
 local CHAMFER = 15 -- the panels' cut top-left corner, pixels
 Style.CHAMFER = CHAMFER
 
@@ -129,6 +137,16 @@ end
 function Style.mass(kg)
     if math.abs(kg) < 1000 then return Style.thousands(kg) .. " kg" end
     return string.format("%.1f t", kg / 1000)
+end
+
+---Game units as real distance: "850 m", "12,300 km"; a dash for none.
+---@param units number
+---@return string
+function Style.distance(units)
+    if units == math.huge then return "-" end
+    local metres = units / ScaleConfig:toGameUnits(1, "starSystem")
+    if metres < 10000 then return Style.thousands(math.floor(metres)) .. " m" end
+    return Style.thousands(math.floor(metres / 1000)) .. " km"
 end
 
 ------------------------------------------------------------------------------

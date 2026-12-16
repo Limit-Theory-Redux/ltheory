@@ -47,7 +47,9 @@ SaveSchema.component(Economy.PlayerList, { version = 1, fields = { players = "an
 
 SaveSchema.component(Economy.Fence, {
     version = 1,
-    fields = { buyShare = "number", sellShare = "number", stockCap = "number", interval = "number", nextRepostAt = "number" },
+    fields = {
+        buyShare = "number", sellShare = "number", stockCap = "number", interval = "number", nextRepostAt = "number",
+    },
 })
 
 SaveSchema.component(Economy.MarketMaker, {
@@ -203,6 +205,59 @@ SaveGame.section {
         -- No ledger saved: nothing took it, so it stays unkept.
         Accounts.ledger = data.ledger and (idMap.load(data.ledger, ctx, Accounts.ledger) or {}) or nil
         Accounts.books = idMap.load(data.books or {}, ctx, Accounts.books) or {}
+    end,
+}
+
+-- Each market's prices over time (`PriceHistorySystem`): each tier's sample times and schedule, and
+-- each market's prices by item, slot for slot. Markets that weren't saved are left out.
+SaveGame.section {
+    id = "economy.priceHistory",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local PriceHistory = require("Modules.Economy.Systems.PriceHistorySystem")
+        local tiers = {}
+        for _, tier in ipairs(PriceHistory.tiers) do
+            local markets = {}
+            for marketId, items in pairs(tier.series) do
+                local ref = ctx:refOf(marketId)
+                if ref then
+                    local list = {}
+                    for itemId, values in pairs(items) do
+                        local slots = {}
+                        for slot = 1, math.min(tier.count, tier.keep) do slots[slot] = values[slot] or 0 end
+                        list[#list + 1] = { item = itemId, values = slots }
+                    end
+                    table.sort(list, function(a, b) return a.item < b.item end)
+                    markets[#markets + 1] = { market = ref, items = list }
+                end
+            end
+            table.sort(markets, function(a, b) return tostring(a.market) < tostring(b.market) end)
+            tiers[#tiers + 1] = { step = tier.step, keep = tier.keep, count = tier.count, nextAt = tier.nextAt,
+                times = tier.times, markets = markets }
+        end
+        return { tiers = tiers }
+    end,
+    load = function(data, ctx)
+        local PriceHistory = require("Modules.Economy.Systems.PriceHistorySystem")
+        local Marketplace = require("Modules.Economy.Systems.MarketplaceSystem")
+        PriceHistory:clear()
+        PriceHistory.lastNow = Marketplace:now()
+        for i, saved in ipairs(data.tiers or {}) do
+            local tier = PriceHistory.tiers[i]
+            -- A tier whose shape changed since starts over.
+            if tier and saved.step == tier.step and saved.keep == tier.keep then
+                tier.count, tier.nextAt, tier.times = saved.count, saved.nextAt, saved.times
+                for _, market in ipairs(saved.markets) do
+                    local marketId = ctx:idOf(market.market)
+                    if marketId then
+                        local items = {}
+                        for _, item in ipairs(market.items) do items[item.item] = item.values end
+                        tier.series[marketId] = items
+                    end
+                end
+            end
+        end
     end,
 }
 
