@@ -197,6 +197,13 @@ local function dead(entity)
     return health ~= nil and health:isDestroyed()
 end
 
+---Whether the entity of this id is gone or destroyed (an attack's or a guard's target: the order ends).
+---@param id integer|nil
+---@return boolean
+function AgentCommands.targetGone(id)
+    return dead(id and Registry:alive(id))
+end
+
 ---The station the ship docks at: `wanted` when it isn't hostile and has a port free for it, else the
 ---nearest such station of the system; nil when none will have it. Asks for the port.
 ---@param ship Entity

@@ -1826,10 +1826,11 @@ function LimitTheoryRedux:onInput(data)
         end
         if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then PlayerAim:clearTarget() end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
-        -- The fleet's groups (digits; Ctrl+digit makes one), unless the HUD modes' wheel or photo mode
-        -- has the digits.
+        -- The fleet's groups (digits; Ctrl+digit makes one; a held digit opens the order wheel while
+        -- flying), unless the HUD modes' wheel or photo mode has the digits.
         if self.mapMode == 0 then
-            FleetGroupKeys:update(dt, not typing and not GeneralActions.HudModes:isDown() and not PhotoModeSystem:isActive())
+            FleetGroupKeys:update(dt, not typing and not GeneralActions.HudModes:isDown() and not PhotoModeSystem:isActive(),
+                not PlayerDockingSystem:isDocked())
         end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update()

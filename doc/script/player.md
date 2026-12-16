@@ -223,6 +223,19 @@ refineries, ore works and power plants.
   A docked ship undocks first. The order stands through a save; when the player leaves the system
   every order is lifted and the ships fly their standing orders (fleet jumps come later). The map's
   right-click menu gives the orders to the picked ships or the one selected.
+- **Order wheel** (`FleetGroupKeys`, `FleetOrderWheel`, `orderSlots`): in flight, holding a group's
+  digit (`FleetGroupKeys.HOLD_S`) opens a wheel of the orders round the reticle for that group, as the
+  HUD mode wheel does; the mouse points, and letting go of the digit gives the order to that group only
+  (in the middle, none). A tap only picks; a double tap and hold is the wheel for every ship. An order
+  none of the ships can take now (Attack without a hostile target, Resume with no order standing) is
+  dim and says why. The gamepad's Guide button (`SquadScramble`) holds the wheel for the picked ships,
+  the right stick points; `SquadAttackTarget` (unbound by default) sends them at the player's target.
+- **Answers** (`acknowledge`, `tell`, `feed`; the `fleet-strip` HUD element): every order is answered
+  in one line from its lead ship ("Group 2, Fighter 4: engaging Marauder 3 (3 ships)", with any that
+  can't or gave up a contract), shown as a notice and on the HUD's group strip, which lists each group,
+  how many ships and what they do. An order that ends by itself is answered too (its target down, the
+  ships docked). The strip is the `fleet` feed (`HudFeeds`), refreshed twice a second; it pops up with
+  its news in the Limited preset and stays in its Combat mode.
 - **Picking** (`select`, `selectGroup`, `selectAll`, `togglePicked`, `selected`, `isPicked`): the ships
   picked now are the ones Ctrl+digit makes a group and direct orders go to. On the Command tab a
   click on one of the player's ships picks it, a shift click adds it or takes it out, a box dragged
@@ -455,4 +468,7 @@ patrolled, and that Dock docks the group. `Tests/Player/FleetGroupsTest`
 buys three ships, makes two groups that share one with Ctrl+1 and Ctrl+2, picks them again with the
 digits and every ship with a double tap, checks the groups through a save and a load, a box on the
 Command tab that picks the three for the menu, the digits still switching views on the other tabs,
-and that a sold or lost ship leaves its groups.
+and that a sold or lost ship leaves its groups. `Tests/Player/FleetCommandInputTest` checks that a tap
+of a digit only picks, that holding it opens the wheel for that group, that the order the mouse
+points at goes to that group only and is answered, that the strip shows both groups, and that letting
+go in the middle or holding an empty group orders nothing (`LTHEORY_FLEET_SHOTS`: the wheel and strip).
