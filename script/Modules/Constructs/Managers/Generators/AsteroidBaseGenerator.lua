@@ -835,6 +835,7 @@ function AsteroidBaseGenerator:module(p, kindName, wide)
         end
     end
     local box = boxOf(mb)
+    pause()
     local s = p.s
     -- Its ground: its lowest point, or above it what it is sunk by.
     local floor = box.min[3] + math.min(info.sink or 0, (box.max[3] - box.min[3]) * 0.8)
@@ -946,6 +947,7 @@ function AsteroidBaseGenerator:innerBerths(p, count)
     local near, open = {}, {}
     for _, at in ipairs(candidates) do
         if walled(at) then near[#near + 1] = at else open[#open + 1] = at end
+        pause()
     end
     candidates = near
     for _, at in ipairs(open) do candidates[#candidates + 1] = at end
@@ -973,6 +975,7 @@ function AsteroidBaseGenerator:innerBerths(p, count)
             base.berths[#base.berths + 1] = berth
             self:berthLights(p, berth)
         end
+        pause()
     end
     base.fallbacks.berthsShort = base.fallbacks.berthsShort + (count - placed)
     if cave.mode == "tunnel" then self:tunnelLights(p) end
@@ -1169,6 +1172,7 @@ function AsteroidBaseGenerator:sockets(p)
     local Weapon = Enums.Weapon
     local kitRays = base.kit.mesh and HullRays.of(base.kit.mesh)
     for i, slot in ipairs(p.slots) do
+        pause()
         local at, n = slot.at, slot.normal
         if kitRays then
             local lift = slot.radius
