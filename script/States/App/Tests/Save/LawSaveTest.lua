@@ -1,12 +1,13 @@
 -- The law's books in a running game and through a save (`LawSystem`, `Shared/Law/LawLedger`,
--- doc/script/law.md): starts the Galaxy scenario with its history, puts the player's ship beside a
--- ship of a faction the history knows, and has the player's ship hit it past the stray-shot tolerance
--- through the damage feed. Checks that a stray hit or two writes nothing; that the assault is reported
--- after the witnesses' delay, not before, as a fine in the history's ledger (`model.player.ledger`) with
--- the player's standing lowered and an `Offence` world event; that destroying the ship then writes a
--- murder bounty, making the player wanted; that no row with a key of the live system only is in the
--- history's ledger; and that the history's section saves and loads the rows as they were. Logs each
--- failed check and ends with a failure exit code.
+-- doc/script/law.md): starts the Galaxy scenario with its history, puts the player's ship beside what
+-- a faction the history knows has under its law (a ship of its own where its law covers its ships, else
+-- one of its stations), and has the player's ship hit it past the stray-shot tolerance through the
+-- damage feed. Checks that a stray hit or two writes nothing; that the attack (an assault, or a station
+-- attack) is reported after the witnesses' delay, not before, with the law's fine and bounty in the
+-- history's ledger (`model.player.ledger`), the player's standing lowered and an `Offence` world event;
+-- that destroying the ship then writes a murder bounty, making the player wanted; that no row with a key
+-- of the live system only is in the history's ledger; and that the history's section saves and loads the
+-- rows as they were. Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr Save/LawSaveTest
 local Scenarios = require('Config.Scenarios')
@@ -69,23 +70,27 @@ function LawSaveTest:elapsed() return MarketplaceSystem:now() - (self.stepStart 
 local function model() return Genesis.last and Genesis.last.model end
 local function ledger() local m = model() return m and m.player and m.player.ledger end
 
----A live ship of a faction the history knows, sworn to no one, whose law reaches its ships, and that
----isn't the player's enemy; its history id and its faction's entry.
-local function pickVictim()
+---A faction the history knows, sworn to no one and not marauders, whose law is enforced: one whose law
+---covers its ships first. Its history id, its entry, and whether its law covers its ships.
+local function pickRealm()
+    local fallback
     for id, entry in pairs(LiveHistory.liveOf) do
-        if not FactionManager:isMarauders(entry.entity) and not FactionManager:liegeOf(entry.entity)
-            and LawSystem:lawOfRealm(id).enforces == "realm" then
-            for _, ship in ipairs(SpawnerSystem:getAgents()) do
-                local e = ship.entity
-                local own = Registry:hasEntity(e) and e:get(Economy.Ownership)
-                local health = own and e:get(CoreComponents.Health)
-                if own and own:getOwner() == entry.leader.id and health and not health:isDestroyed() then
-                    return e, id, entry
-                end
-            end
+        if entry.entity and not FactionManager:isMarauders(entry.entity) and not FactionManager:liegeOf(entry.entity) then
+            local enforces = LawSystem:lawOfRealm(id).enforces
+            if enforces == "realm" then return id, entry, true end
+            if enforces == "stations" and #(entry.stations or {}) > 0 then fallback = fallback or { id, entry } end
         end
     end
+    if fallback then return fallback[1], fallback[2], false end
     return nil
+end
+
+---A live station of a faction's entry.
+local function stationOf(entry)
+    for _, station in ipairs(entry.stations or {}) do
+        local e = station.entity or station
+        if Registry:hasEntity(e) then return e end
+    end
 end
 
 function LawSaveTest:hit(times)
@@ -102,12 +107,22 @@ function LawSaveTest:onPreSim(data)
     local step = self.step or "start"
     if step == "start" then
         if not LiveHistory.system or not model() then return end
-        local entry
-        self.victim, self.realm, entry = pickVictim()
-        if not self:check(self.victim ~= nil, "a ship of a faction the history knows, whose law covers its ships (%s)",
-                tostring(self.realm)) then
+        local realm, entry, ships = pickRealm()
+        self.realm, self.ships = realm, ships
+        if not self:check(realm ~= nil, "a faction the history knows, whose law is enforced (%s)", tostring(realm)) then
             return self:finish()
         end
+        -- Where its law covers its ships, a hauler of its own to hit; else one of its stations.
+        local home = stationOf(entry)
+        local near = home and EntityPosition.Get(home) or EntityPosition.Get(self.playerShip)
+        if ships then
+            self.victim = SpawnerSystem:spawnAgent({ kind = "Hauler", owner = entry.leader, economy = false,
+                position = Position(near.x + ScaleConfig:toGameUnits(20000, "starSystem"), near.y, near.z) })
+        else
+            self.victim = home
+        end
+        self.firstCrime = ships and "assault" or "stationAttack"
+        if not self:check(self.victim ~= nil, "a %s of it to hit", ships and "ship" or "station") then return self:finish() end
         -- The player's ship beside it, so the hits come from near; a hauler of its faction beside it to
         -- see the murder (the victim can't report its own).
         local at = EntityPosition.Get(self.victim)
@@ -139,13 +154,21 @@ function LawSaveTest:onPreSim(data)
         if self:elapsed() < self.law.reportDelayS + 1 then return end
         local book = ledger()
         local row = book and LawLedger.row(book, "player", self.realm)
-        self:check(row ~= nil and row.fine == self.law.crimes.assault.fine,
-            "the assault is written as a fine in the history's ledger after %d s (%s)", self.law.reportDelayS,
-            row and row.fine or "none")
+        local crime = self.law.crimes[self.firstCrime]
+        self:check(row ~= nil and row.fine == crime.fine and row.bounty == crime.bounty,
+            "the %s is written in the history's ledger after %d s (fine %s, bounty %s)", self.firstCrime,
+            self.law.reportDelayS, row and row.fine or "none", row and math.floor(row.bounty) or "none")
         local standing = model().player.standing[self.realm] or 0
         self:check(standing < self.standing0, "the player's standing with the realm fell (%.3f -> %.3f)", self.standing0, standing)
-        self:check(#self.offences == 1 and self.offences[1].crime == "assault" and self.offences[1].owner == "player",
+        self:check(#self.offences == 1 and self.offences[1].crime == self.firstCrime and self.offences[1].owner == "player",
             "an Offence world event told of it (%d)", #self.offences)
+        if not self.ships then
+            -- A station's law: no murder to write; the books go through the save as they are.
+            self:check(LawLedger.status(row, self.law) == (row.bounty >= self.law.wantedBounty and "wanted" or "fined"),
+                "the player's status there follows the books (%s)", LawLedger.status(row, self.law))
+            self:saveAndLoad(row)
+            return self:finish()
+        end
         -- The ship is destroyed: the player's hits made the player its killer.
         self:hit(1)
         self.victim:get(CoreComponents.Health):setCurrentHealth(0)
@@ -153,7 +176,7 @@ function LawSaveTest:onPreSim(data)
     elseif step == "murder" then
         local row = LawSystem:rowOf("player", self.realm)
         if not (row and row.bounty > 0) and self:elapsed() < self.law.reportDelayS + 10 then return end
-        self:check(row and row.bounty == self.law.crimes.murder.bounty,
+        self:check(row and row.bounty == self.law.crimes.assault.bounty + self.law.crimes.murder.bounty,
             "the murder is written as a bounty (%s)", row and math.floor(row.bounty) or "none")
         self:check(row and LawLedger.status(row, self.law) == "wanted", "the player is wanted there (%s)",
             row and LawLedger.status(row, self.law) or "-")
