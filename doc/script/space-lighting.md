@@ -12,8 +12,18 @@ Settings live in `script/Config/Render/SpaceLightConfig.lua` (`Config.render.spa
 A ring is a flat annulus (`Primitive.Ring`) in its planet's equatorial plane, tilted with the planet. `SolarSystemVisualizer` builds it and gives it the `PlanetRing` material:
 - inner and outer radius;
 - a seed;
-- a thickness of 4% of its width;
+- its optics and thickness (below);
 - the planet's radius, for its shadow.
+
+**Ring classes.** `AsteroidFieldGenerator.ring` draws how a ring takes the light from the ruleset's `asteroidRings.optics` (`Config/Gen/Rulesets/Shared/RingOptics.lua` without one), after the ring's other aspects. It sets a `RingOptics` component (class, optical depth, albedo) and a `Thickness`. The numbers follow the Solar System's rings:
+
+| class | like | optical depth | albedo (icy / rocky) | thickness |
+|---|---|---|---|---|
+| dense | Saturn's A and B rings | 1.6..5 | 0.5..0.85 / 0.1..0.3 | 8..15 km |
+| sheer | Saturn's C ring, the Cassini Division | 0.1..0.4 | 0.15..0.4 / 0.05..0.15 | 8..15 km |
+| faint | Neptune's, Saturn's dusty rings | 1e-4..1e-2 | 0.3..0.6 / 0.03..0.1 | 15..50 km |
+
+The optical depth is that of the ring's densest zones. Its structure thins it down to a twentieth in its other zones, ringlets and gaps. A giant's ring is dense a quarter of the time, sheer a quarter and faint half the time. A smaller world's ring is sheer or faint. Real rings are much thinner than these thicknesses: Saturn's main rings are some ten metres thick. The game's are thick enough to fly through, and thin enough to see as a sheet from close up. The belt's rocks fill the same slab, a gaussian of a quarter of the thickness (`AsteroidBeltData:getSigma`), and so do the fields' dust (`include/field_band`, `AsteroidFieldSystem.bandDensity`) and the debris round the eye. A star's belt keeps its spread of 8% of its width.
 
 `res/shader/fragment/material/planetring.glsl` shades it as a thin layer of particles.
 
@@ -25,11 +35,11 @@ A ring is a flat annulus (`Primitive.Ring`) in its planet's equatorial plane, ti
   - a sharp outer edge with a narrow outer ringlet.
 
   Octaves finer than a pixel fade to their mean, so far bands don't shimmer. All per-ring randomness comes from an integer hash of the seed's bits, not from `sin`-based `noise()`, which drivers folded differently from one draw to the next and made the gaps jump. A faint variation along the orbit turns with the ring's Keplerian speed.
-- **Light.**
-  - **Lit side:** single scattering through the layer, which reflects the light.
-  - **Far side:** the light is transmitted, so thin parts glow and dense parts stay dark.
-  - **Phase function:** dusty, thin parts scatter forward, so they brighten when you look toward the star through them.
-  - **Unlit-side glow:** a soft glow stands in for light scattered many times inside the ring.
+- **Light.** It uses the same convention as the planet's surface, where a Lambert surface is albedo × μ0 under the star's light. So a ring's brightness is directly comparable to its planet's day side.
+  - **Lit side:** single scattering through the layer, I/F = ϖ P/4 · μ0/(μ0+μ) · (1 − exp(−τ(1/μ0 + 1/μ))). Here ϖ is the ring's albedo and P is its particles' phase, with a mean of 1 over the sphere.
+  - **Far side:** the transmitted counterpart. Thin parts let the light through and dense parts stay dark.
+  - **Phase function:** the rocks scatter like Lambert spheres: bright with the star behind the eye, dark looking toward it. The dust has two Henyey-Greenstein lobes, a sharp forward one (g 0.95) and a broad one (g 0.5), as Saturn's dusty rings do (Hedman & Stark 2015). Dust is all of a faint ring and the thin parts of a dense one. So a faint ring is barely there, except looking toward the star through it.
+  - **Many scatterings:** a dense ring of bright rocks adds a near-Lambert term on its lit side, which makes a dense icy ring about as bright as its planet. On its unlit side, a soft glow comes through its middling parts.
   - **Ambient:** the nebula's irradiance on the face toward the eye. It is lifted 2.5×, the same as ships and rocks, so a dense band seen from its unlit side is dark but not black.
 - **The planet's shadow on the ring.** Each fragment casts a ray toward the star and tests it against the planet's sphere. The penumbra widens with distance behind the planet and reddens, as light through an atmosphere would. The planet's day side also lights the ring a little (planetshine).
 - **The ring's shadow on the planet.** `material/planet` includes the same `planet_ring` structure. Each surface point casts a ray toward the star, finds where it crosses the ring plane, and dims the light by the ring's optical depth there. So the bands the ring lays across the planet match its own gaps. `PlanetMaterials.planetRing` gives the planet the ring's normal, radii and seed.

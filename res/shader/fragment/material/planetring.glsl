@@ -15,10 +15,20 @@
        bands do not shimmer from far away.
      * A faint broad variation along the orbit at mid distances; no finer
        grain (it read as flakes): the belt's rocks are the grain up close.
-     * Light: single scattering through the layer, from the lit side (reflected)
-       or seen from the other side (transmitted: thin parts glow, dense parts
-       are dark), with a phase function where dusty thin parts scatter forward
-       (bright when looking toward the sun through them).
+     * The ring's class (RingOptics) scales the structure's optical depth: a
+       dense ring's densest zones are some 3 (Saturn's B ring), a faint ring's
+       1e-4..1e-2 (Neptune's rings, Saturn's dusty ones); its
+       thinner zones and gaps are down to a twentieth of that.
+     * Light: single scattering through the layer, I/F = albedo P/4 mu0/(mu0+mu)
+       (1 - exp(-tau (1/mu0 + 1/mu))) on the lit side (reflected) and its
+       transmitted counterpart from the other side, the planet's own convention
+       (a Lambert surface is albedo mu0). Its particles' phase P (mean 1 over the
+       sphere) is a Lambert sphere's for the rocks (bright with the sun behind the
+       eye, dark looking toward it) and two Henyey-Greenstein lobes for the dust
+       (a sharp forward one and a broad one: Hedman & Stark 2015), so a faint
+       ring is near invisible but looking toward the sun through it. Dense rings
+       scatter many times among their bright rocks: a near-Lambert term on the
+       lit side, and a soft glow through middling parts on the unlit side.
      * The planet's shadow is a ray from the fragment toward the sun against the
        planet's sphere, with a penumbra that widens with the distance behind the
        planet and reddens like light through an atmosphere.
@@ -46,6 +56,8 @@ layout(std140) uniform MaterialParams {
   float seed;
   float rotationSpeed;  // radians per unit of `time` at the inner edge
   float thickness;      // full thickness of the volume (object units); 0: always flat
+  float depthScale;     // its densest zones' optical depth (RingOptics: some 3 dense, 1e-4..1e-2 faint)
+  float ringAlbedo;     // its particles' single-scattering albedo (RingOptics)
   int enableDebug;
   int debugMode;
 };
@@ -86,7 +98,13 @@ float clumps(vec2 p, float M, float N, uint salt) {
 
 // Henyey-Greenstein, scaled so the isotropic phase is 1.
 float hg(float g, float c) {
-    return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
+    return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-6), 1.5);
+}
+
+// A Lambert sphere's phase at phase angle acos(c) (0: the sun behind the eye), mean 1 over the sphere.
+float lambertSphere(float c) {
+    float a = acos(clamp(c, -1.0, 1.0));
+    return 8.0 / (3.0 * PI) * (sin(a) + (PI - a) * c);
 }
 
 void main() {
@@ -105,7 +123,7 @@ void main() {
 
     // --- Optical depth ---
     float fine;
-    float tau = opticalDepth(x, dr, salt, fine);
+    float tau = opticalDepth(x, dr, salt, fine) * depthScale;
     float tauRadial = tau;
 
     // A faint, broad variation along the orbit (no finer grain: a noise grain on
@@ -137,7 +155,9 @@ void main() {
     float aV = max(abs(V.y), 0.02);
 
     // --- Coverage: a slanted view crosses more of the layer ---
-    float perspectiveFade = clamp(1.0 - viewDist / 1e5, 0.0, 1.0);
+    // Seen from so far that its whole band is under a pixel across, it fades out (its light would be a
+    // shimmering line); nearer it is drawn at its full light, however far.
+    float perspectiveFade = 1.0 - smoothstep(0.5, 1.0, dr);
     float coverage = 1.0 - exp(-tau / aV);
 
     // --- Planet shadow: the ray toward the sun against the planet ---
@@ -164,18 +184,24 @@ void main() {
     // Which side the eye is on, blended where the sun crosses the plane.
     float S = mix(St, Sr, smoothstep(-0.08, 0.08, L.y * sign(V.y)));
 
-    // Phase: rocks scatter back toward the sun, dust (more of it where the ring
-    // is thin) scatters forward.
+    // Phase, over 4 (the single-scattering I/F's): rocks scatter back toward the
+    // sun, dust (all of a faint ring, more of a dense one where it is thin)
+    // forward, sharply.
     float cosT = dot(-L, V);
-    float dust = mix(0.1, 0.8, exp(-2.5 * tau));
-    float phase = min(mix(hg(-0.3, cosT), hg(0.6, cosT), dust), 2.5);
+    float dust = mix(0.05, 0.95, exp(-25.0 * tau));
+    float dustPhase = 0.5 * hg(0.95, cosT) + 0.5 * hg(0.5, cosT);
+    float phase = 0.25 * mix(lambertSphere(-cosT), dustPhase, dust);
 
-    // --- Albedo: icy to dusty per ring, denser parts warmer ---
-    vec3 icy = vec3(0.62, 0.58, 0.52);
-    vec3 dusty = vec3(0.6, 0.45, 0.3);
+    // --- Albedo: icy to dusty per ring, denser parts warmer, at the ring's own albedo ---
+    vec3 icy = vec3(1.0, 0.94, 0.84);
+    vec3 dusty = vec3(1.0, 0.75, 0.5);
     float warm = ringRandom(0, 7) + 0.4 * (bandNoise(x * 7.0, salt ^ 0xabcdefu) - 0.5)
                + 0.12 * log(tau + 0.05);
-    vec3 albedo = mix(icy, dusty, clamp(warm, 0.0, 1.0)) * (0.6 + 0.8 * fine);
+    vec3 albedo = ringAlbedo * mix(icy, dusty, clamp(warm, 0.0, 1.0)) * (0.6 + 0.8 * fine);
+    float bright = dot(albedo, vec3(0.3, 0.59, 0.11));
+    // Light among bright rocks scatters many times: near Lambert, about as much again as a bright layer's
+    // single scattering, where the layer is dense from both the sun and the eye
+    float multiple = bright * aL * (1.0 - exp(-tau / aL)) * (1.0 - exp(-tau / aV));
 
     // --- Planetshine: the planet's lit fraction seen from here ---
     float planetshine = 0.0;
@@ -185,9 +211,10 @@ void main() {
         planetshine = 0.3 * solid * solid * lit * lit;
     }
 
-    const float sunIntensity = 1.0;
-    vec3 sunLight = sunIntensity * shadow * shadowTint * nebulaLightTint(normalize(starDir), spaceLightTint);
+    // The star's light as the planet takes it (material/planet: 1.5 for the Sun's brightness)
+    vec3 sunLight = ubo_starLight.xyz * shadow * shadowTint * nebulaLightTint(normalize(starDir), spaceLightTint);
     vec3 sun = phase * sunLight;
+    float litSide = smoothstep(-0.08, 0.08, L.y * sign(V.y));
 
     // A soft glow on the unlit side: light scattered many times inside the
     // layer comes through it diffusely (single scattering alone leaves a dense
@@ -195,10 +222,10 @@ void main() {
     // density (thin parts let the light straight through, dense ones keep it),
     // and brighter looking toward the star, as dust scatters forward.
     const float ringGlow = 0.2;
-    float unlit = 1.0 - smoothstep(-0.08, 0.08, L.y * sign(V.y));
+    float unlit = 1.0 - litSide;
     float diffuseT = (1.0 - exp(-tau / aL)) * exp(-0.35 * tau / aL);
     float glowPhase = 0.6 + 0.8 * pow2(max(cosT, 0.0));
-    vec3 glow = sunLight * (unlit * ringGlow * diffuseT * glowPhase * coverage);
+    vec3 glow = sunLight * (unlit * ringGlow * bright * diffuseT * glowPhase * coverage + litSide * multiple);
     // Ambient: planetshine, and the nebula's light on the face toward the eye,
     // lifted as on ships and rocks (light/global's ambientScale), so a dense
     // band seen from its unlit side is dark but not black.
@@ -227,8 +254,8 @@ void main() {
         float fineIgnored;
         vec3 qa = e + D * t0;
         vec3 qb = e + D * t1;
-        float tauA = opticalDepth((length(qa.xz) - rMin) / width, dr, salt, fineIgnored);
-        float tauB = opticalDepth((length(qb.xz) - rMin) / width, dr, salt, fineIgnored);
+        float tauA = opticalDepth((length(qa.xz) - rMin) / width, dr, salt, fineIgnored) * depthScale;
+        float tauB = opticalDepth((length(qb.xz) - rMin) / width, dr, salt, fineIgnored) * depthScale;
         float tP = clamp(distObj, t0, t1);
         float sunSign = L.y >= 0.0 ? 1.0 : -1.0;
 
@@ -253,7 +280,7 @@ void main() {
             T *= 1.0 - a;
         }
         float volAlpha = 1.0 - T;
-        vec3 volColor = albedo * (sun * scat + ambient * volAlpha) / max(volAlpha, 1e-3);
+        vec3 volColor = albedo * (sun * scat + glow + ambient * volAlpha) / max(volAlpha, 1e-3);
         color = mix(color, volColor, volW);
         outAlpha = mix(outAlpha, volAlpha, volW);
     }

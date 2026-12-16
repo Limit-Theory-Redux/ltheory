@@ -11,12 +11,30 @@ marauders come. `UniverseManager` has `EconomyPlanner` plan it when it makes the
 seed of its own drawn last (the bodies' draws stay as they were), and keeps the plan on the system
 as an `EconomyLayoutComponent`.
 
-The plan always trades: with four stations or more it has a power plant, a refinery, a foundry and
-a colony before any more. Each further station makes what the stations so far run shortest of, by
-their recipes' rates (ore aside: the miners bring it), or, when nothing runs short, is another
-consumer, a colony most often, that the stations after it then supply. With fewer than four, a power
-plant and outposts that live on its energy. Stations
-are dealt round the factions and placed round the planets, clear of the rings. A colony is its
+Which station kinds it plans comes from the ruleset's `industry` section
+(`Config/Gen/Rulesets/IndustryDefaults.lua` for each rule a ruleset leaves out). The rules are evaluated
+like the others, so a rule may carry a condition on the system (its resources, `Danger`, `Region`).
+By default the plan always trades:
+- **The chain.** With four stations or more (`chain`) it has a power plant, a refinery, a foundry and a
+  colony before any more.
+- **The tiers.** In a system that builds ships (`productionTiers`, or `shipyardAt` stations) the `tiers`
+  come next: a shipyard and what it builds from.
+- **Further stations.** Each is the first of the `producers` that makes what the stations so far run
+  shortest of, by their recipes' rates (ore aside: the miners bring it). When nothing runs short it is
+  one of the `consumers`, a colony most often, that the stations after it then supply.
+- **Small systems.** With fewer stations than the chain: a power plant (`firstSmall`) and outposts that
+  live on its energy (`restSmall`).
+
+The kind rules are Fixed by default, so they draw nothing and the rest of the plan stays as it was for a
+seed (`Economy/IndustryRulesTest` checks this against the planner before the rules).
+
+**Alternate recipes.** The `recipes` rules give, per recipe, the recipe a faction's modules run instead.
+They can be conditioned on the faction's type (`FactionType`). Each faction draws them from its own seed
+after the rest of the plan, and keeps them as `LayoutFaction.recipes`. `populate` hands them to the
+faction's stations, whose modules run them (`ProductionModules.withAlternates`): an alternate must make
+what the recipe makes. There are none by default.
+
+Stations are dealt round the factions and placed round the planets, clear of the rings. A colony is its
 planet's port: `populate` places it in a low orbit over the equator, tied to the
 surface by shuttle lanes ([colonies](colonies.md)). A colony from the history goes to the planet
 its world is, and its size sets its market's lines.
