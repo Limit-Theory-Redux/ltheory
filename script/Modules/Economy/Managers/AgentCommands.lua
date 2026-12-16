@@ -31,6 +31,12 @@ local AgentCommands = {
     -- A guarded station is patrolled this many of its radii out, on this many points (as a guard job's).
     guardRadii = 8,
     guardPoints = 16,
+    -- A follower farther than this from its leader (metres; the leader went off on the travel drive)
+    -- leaves the wing and flies to the leader on its own plan, drive and all, aimed again every
+    -- `catchUpReplanS` (economy seconds); within `rejoinM` it takes its slot again.
+    catchUpM = 20000,
+    rejoinM = 4000,
+    catchUpReplanS = 10,
 }
 
 -- Each order, and the target it takes: none, a ship to follow, one to attack, a ship or station to
@@ -42,6 +48,14 @@ AgentCommands.ArmedOnly = { attack = true, guard = true }
 local function agentSystem() return require("Modules.Economy.Systems.EconomyAgentSystem") end
 local function combatSystem() return require("Modules.Factions.Systems.CombatAgentSystem") end
 local function combatComponent() return require("Modules.Factions.Components").CombatAgent end
+
+---How far apart two entities are, in metres.
+---@param a Entity
+---@param b Entity
+---@return number
+local function metresBetween(a, b)
+    return ScaleConfig:toRealMeters(EntityPosition.Get(a):distance(EntityPosition.Get(b)), "starSystem")
+end
 
 ---@param ship Entity
 ---@return boolean
@@ -146,6 +160,7 @@ function AgentCommands:lift(ship, agent, quiet)
     if not kind then return end
     agent.command, agent.commandTargetId, agent.commandAt, agent.commandIssuedAt, agent.commandApplied =
         nil, nil, nil, nil, nil
+    agent.catchingUp, agent.catchUpAt = nil, nil
     if ship and Registry:hasEntity(ship) then
         if kind == "follow" then self:leaveWing(ship) end
         if ship:get(combatComponent()) then combatSystem():release(ship) end
@@ -264,6 +279,8 @@ function AgentCommands:apply(ship, agent)
     elseif kind == "follow" then
         local leader = Registry:alive(agent.commandTargetId)
         if not leader then return self:lift(ship, agent) end
+        agent.commandApplied = true
+        if metresBetween(ship, leader) > self.catchUpM then return self:catchUp(ship, agent, leader) end
         FormationSystem:join(self:wingOf(leader), ship)
         agent.activity = "following " .. nameOf(leader)
     elseif kind == "attack" then
@@ -304,6 +321,26 @@ function AgentCommands:apply(ship, agent)
     agent.commandApplied = true
 end
 
+---Out of the wing and after the leader on the ship's own plan (the travel drive takes it there), or
+---the plan aimed again at where the leader is now.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param leader Entity
+function AgentCommands:catchUp(ship, agent, leader)
+    local order = agent.order
+    local status = order and Registry:hasEntity(order) and order:get(Nav.Components.OrderStatus)
+    if agent.catchingUp and status and not status:hasEnded() and order:get(Nav.Components.MoveToOrder) then
+        Nav.retarget(order, leader)
+    else
+        self:leaveWing(ship)
+        agentSystem():dropOrder(agent)
+        agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = leader })
+    end
+    agent.catchingUp = true
+    agent.catchUpAt = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    agent.activity = "catching up with " .. nameOf(leader)
+end
+
 ---The ship's step while it has an order (`EconomyAgentSystem:step`): keeps it flying the order. An
 ---attack ends with its target, a guard with its ward; a docked ship stays docked.
 ---@param ship Entity
@@ -315,6 +352,19 @@ function AgentCommands:step(ship, agent)
     if kind == "follow" then
         local leader = Registry:alive(agent.commandTargetId)
         if not leader then return self:lift(ship, agent) end
+        local d = metresBetween(ship, leader)
+        if agent.catchingUp then
+            if d <= self.rejoinM then
+                agent.catchingUp, agent.catchUpAt = nil, nil
+                agentSystem():dropOrder(agent)
+                FormationSystem:join(self:wingOf(leader), ship)
+                agent.activity = "following " .. nameOf(leader)
+            elseif require("Modules.Economy.Systems.MarketplaceSystem"):now() - (agent.catchUpAt or 0) >= self.catchUpReplanS then
+                self:catchUp(ship, agent, leader)
+            end
+            return
+        end
+        if d > self.catchUpM then return self:catchUp(ship, agent, leader) end
         local lead = FormationSystem:leaderOf(ship)
         if not lead or lead.id ~= leader.id then FormationSystem:join(self:wingOf(leader), ship) end
     elseif kind == "attack" then

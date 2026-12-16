@@ -102,6 +102,12 @@ function FleetAttackTest:onPreSim(data)
     elseif step == "crewed" then
         for _, ship in ipairs(self.fighters) do if not agentOf(ship) then return end end
         if not agentOf(self.hauler) then return end
+        -- The player's ships are made tough too: the test is about whom they fight, not who wins.
+        for _, ship in ipairs({ self.fighters[1], self.fighters[2], self.fighters[3], self.hauler }) do
+            local tough = ship:get(CoreComponents.Health)
+            tough:setMaxHealth(1e7)
+            tough:setCurrentHealth(1e7)
+        end
         -- Two marauders 3 km off: the target, tough, and a decoy a little nearer the fighters.
         local _, boss = SpawnerSystem:spawnFaction({ type = Enums.FactionType.Marauders, seed = 12, credits = 0 })
         local at = EntityPosition.Get(self.fighters[1])
@@ -144,7 +150,14 @@ function FleetAttackTest:onPreSim(data)
         self:go("resume")
     elseif step == "resume" then
         local ordered = 0
-        for _, ship in ipairs(self.fighters) do if agentOf(ship).command then ordered = ordered + 1 end end
+        for _, ship in ipairs(self.fighters) do
+            local agent = agentOf(ship)
+            if not agent then
+                self:check(false, "%s is still there", tostring(ship))
+                return self:finish()
+            end
+            if agent.command then ordered = ordered + 1 end
+        end
         if ordered > 0 then
             if self:elapsed() > RESUME_S then
                 self:check(false, "with the target dead they resume within %d s (%d still ordered)", RESUME_S, ordered)

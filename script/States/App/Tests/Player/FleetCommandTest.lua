@@ -3,7 +3,7 @@
 -- fighters, gives the hauler trade orders, the first fighter escort orders and assigns the second to a
 -- Guard project of the player's, and once they work orders them all to follow the player. Checks that
 -- the patrol contract given up is reported, that the three form on the player's ship and keep apart,
--- under the travel drive too (the log gives how far behind they fall and how soon they form again),
+-- under the travel drive too (the log gives how far behind they fall; they catch up on their own drives),
 -- that Hold keeps each within 500 m of its spot while the player flies off, and that Resume has the
 -- hauler trading, the first fighter escorting and the second guarding again within 10 s. Logs each
 -- failed check and ends with a failure exit code.
@@ -33,7 +33,9 @@ local FleetCommandTest = Subclass("FleetCommandTest", Game)
 -- Simulated seconds a step may take before it counts as failed.
 local STEP_S = 900
 -- Simulated seconds the wing has to form, on the drive, to form again after it, and on hold.
-local FORM_S, DRIVE_S, REFORM_S, HOLD_S = 120, 20, 120, 60
+local FORM_S, DRIVE_S, REFORM_S, HOLD_S = 120, 20, 300, 60
+-- Simulated seconds a formed wing settles before its spacing is checked.
+local SETTLE_S = 10
 -- Seconds Resume has to set them working again, and how far a held ship may stray (metres).
 local RESUME_S, HOLD_M = 10, 500
 -- How close to the player's ship a formed wing keeps, in spacings.
@@ -157,7 +159,17 @@ function FleetCommandTest:onPreSim(data)
         if spacing and far <= FORMED_SPACINGS * spacing and self:elapsed() > 5 then
             Log.Info("FleetCommandTest: formed in %.0f s, the farthest %.0f m from the player (spacing %.0f m), closest at %.2f of its room",
                 self:elapsed(), far, spacing, room)
-            self:check(room >= 1, "the formed wing keeps apart (%.2f)", room)
+            self:go("settle")
+        elseif self:elapsed() > FORM_S then
+            self:check(false, "the wing forms within %d s (the farthest %.0f m off, spacing %s m)", FORM_S, far, tostring(spacing))
+            return self:finish()
+        end
+    elseif step == "settle" then
+        -- Ships still sliding into their slots may pass close by; a settled wing keeps apart.
+        if self:elapsed() < SETTLE_S then return end
+        local _, room = self:measure()
+        self:check(room >= 1, "the formed wing keeps apart once settled (%.2f)", room)
+        do
             local lead = FormationSystem:leaderOf(self.hauler)
             self:check(lead ~= nil and lead.id == self.playerShip.id, "the player's ship leads the wing")
             -- The travel drive, straight on.
@@ -165,9 +177,6 @@ function FleetCommandTest:onPreSim(data)
             input:setDriveRequest(Enums.TravelDriveRequest.Engage)
             self.driveFar, self.driveRoom = 0, math.huge
             self:go("drive")
-        elseif self:elapsed() > FORM_S then
-            self:check(false, "the wing forms within %d s (the farthest %.0f m off, spacing %s m)", FORM_S, far, tostring(spacing))
-            return self:finish()
         end
     elseif step == "drive" then
         local far, room = self:measure()
@@ -189,7 +198,7 @@ function FleetCommandTest:onPreSim(data)
         local drive = self.playerShip:get(ConstructComponents.TravelDrive)
         if drive and drive:getState() ~= "idle" then return end
         if spacing and far <= FORMED_SPACINGS * spacing then
-            Log.Info("FleetCommandTest: formed again %.0f s after the drive", self:elapsed())
+            Log.Info("FleetCommandTest: formed again %.0f s after the drive (they caught up on their own drives)", self:elapsed())
             self:check(room >= 1, "and keeps apart (%.2f)", room)
             local result = PlayerFleet:command({ self.hauler, self.fighterA, self.fighterB }, "hold")
             self:check(#result.ordered == 3, "all three take the order to hold (%d)", #result.ordered)

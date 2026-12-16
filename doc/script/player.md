@@ -207,7 +207,9 @@ refineries, ore works and power plants.
   ship's groups as toggles.
 - **Direct orders** (`command`, `commandOf`; `AgentCommands`, `EconomyAgentComponent.command`): on top
   of the standing orders, the player orders picked ships to **follow** them (a wedge led by the
-  player's ship, unpaced, the Follow slots of `FormationSystem`), to **hold** where they are (an armed
+  player's ship, unpaced, the Follow slots of `FormationSystem`; a follower more than 20 km behind,
+  after the player's travel drive, leaves its slot and flies to the player on its own plan, drive and
+  all, aimed again every 10 s, and takes its slot again within 4 km), to **hold** where they are (an armed
   ship patrols a 150 m circle round its spot, so it still fights; another flies back to its spot and
   holds there), to **attack** the player's target (armed ships only, a hostile target: the
   `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
