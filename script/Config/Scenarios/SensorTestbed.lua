@@ -236,8 +236,9 @@ local function signCelestials(game)
         })
     end
     for _, labeled in ipairs(game.labeledEntities or {}) do
-        if labeled.entity:get(CelestialComponents.Moon) and not labeled.entity:get(SensorComponents.SensorSignature) then
-            labeled.entity:add(SensorComponents.SensorSignature {
+        local entity = labeled.entity
+        if entity:get(CelestialComponents.Moon) and not entity:get(SensorComponents.SensorSignature) then
+            entity:add(SensorComponents.SensorSignature {
                 kind = "planet", label = "Moon", fixedHeat = PLANET_HEAT, name = "MOON",
                 contents = { "SURFACE: BARREN" },
             })

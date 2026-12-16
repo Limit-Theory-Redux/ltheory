@@ -43,23 +43,32 @@ local EXPECT = {
         fighter = {
             ["Fighter at 1 km"] = 1, ["Freighter at 1 km"] = 2, ["Capital ship at 1 km"] = 3, ["Station at 1 km"] = 3,
             ["Fighter at 3 km"] = 1, ["Freighter at 3 km"] = 1, ["Capital ship at 3 km"] = 3, ["Station at 3 km"] = 3,
-            ["Fighter at 10 km"] = 1, ["Freighter at 10 km"] = 1, ["Capital ship at 10 km"] = 2, ["Station at 10 km"] = 2,
-            ["Fighter at 30 km"] = 0, ["Freighter at 30 km"] = 1, ["Capital ship at 30 km"] = 1, ["Station at 30 km"] = 2,
-            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0, ["Capital ship at 100 km"] = 1, ["Station at 100 km"] = 1,
+            ["Fighter at 10 km"] = 1, ["Freighter at 10 km"] = 1,
+            ["Capital ship at 10 km"] = 2, ["Station at 10 km"] = 2,
+            ["Fighter at 30 km"] = 0, ["Freighter at 30 km"] = 1,
+            ["Capital ship at 30 km"] = 1, ["Station at 30 km"] = 2,
+            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0,
+            ["Capital ship at 100 km"] = 1, ["Station at 100 km"] = 1,
         },
         frigate = {
             ["Fighter at 1 km"] = 2, ["Freighter at 1 km"] = 3, ["Capital ship at 1 km"] = 3, ["Station at 1 km"] = 3,
             ["Fighter at 3 km"] = 2, ["Freighter at 3 km"] = 2, ["Capital ship at 3 km"] = 3, ["Station at 3 km"] = 3,
-            ["Fighter at 10 km"] = 1, ["Freighter at 10 km"] = 1, ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
-            ["Fighter at 30 km"] = 0, ["Freighter at 30 km"] = 1, ["Capital ship at 30 km"] = 2, ["Station at 30 km"] = 3,
-            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0, ["Capital ship at 100 km"] = 1, ["Station at 100 km"] = 2,
+            ["Fighter at 10 km"] = 1, ["Freighter at 10 km"] = 1,
+            ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
+            ["Fighter at 30 km"] = 0, ["Freighter at 30 km"] = 1,
+            ["Capital ship at 30 km"] = 2, ["Station at 30 km"] = 3,
+            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0,
+            ["Capital ship at 100 km"] = 1, ["Station at 100 km"] = 2,
         },
         capital = {
             ["Fighter at 1 km"] = 3, ["Freighter at 1 km"] = 3, ["Capital ship at 1 km"] = 3, ["Station at 1 km"] = 3,
             ["Fighter at 3 km"] = 2, ["Freighter at 3 km"] = 3, ["Capital ship at 3 km"] = 3, ["Station at 3 km"] = 3,
-            ["Fighter at 10 km"] = 2, ["Freighter at 10 km"] = 2, ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
-            ["Fighter at 30 km"] = 1, ["Freighter at 30 km"] = 2, ["Capital ship at 30 km"] = 3, ["Station at 30 km"] = 3,
-            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 1, ["Capital ship at 100 km"] = 2, ["Station at 100 km"] = 3,
+            ["Fighter at 10 km"] = 2, ["Freighter at 10 km"] = 2,
+            ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
+            ["Fighter at 30 km"] = 1, ["Freighter at 30 km"] = 2,
+            ["Capital ship at 30 km"] = 3, ["Station at 30 km"] = 3,
+            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 1,
+            ["Capital ship at 100 km"] = 2, ["Station at 100 km"] = 3,
         },
     },
     hiding = {
@@ -174,7 +183,8 @@ local function checkExpectations(game, setup, hull)
         end
         local r = readings[label]
         if not r then
-            failures[#failures + 1] = string.format("%s, %s: %s isn't among the sensor's objects", setup.name, hull, label)
+            failures[#failures + 1] = string.format("%s, %s: %s isn't among the sensor's objects", setup.name, hull,
+                label)
         else
             local p, bg = r.passive, "?"
             if p then
@@ -255,14 +265,16 @@ for index, setup in ipairs(Setups) do
         step(SETTLE_FRAMES, function(game)
             local heard = heardBy(game)
             for label, want in pairs(HEARD.listening) do
-                check(heard[label] == want, "%s, listening: %s %s you", setup.name, label, heard[label] and "hears" or "doesn't hear")
+                check(heard[label] == want, "%s, listening: %s %s you", setup.name, label,
+                    heard[label] and "hears" or "doesn't hear")
             end
             scanHeld = true
         end)
         step(SETTLE_FRAMES, function(game)
             local heard = heardBy(game)
             for label, want in pairs(HEARD.scanning) do
-                check(heard[label] == want, "%s, scanning: %s %s you", setup.name, label, heard[label] and "hears" or "doesn't hear")
+                check(heard[label] == want, "%s, scanning: %s %s you", setup.name, label,
+                    heard[label] and "hears" or "doesn't hear")
             end
             scanHeld = false
         end)

@@ -87,7 +87,9 @@ SensorModel.hullNames = { fighter = "Fighter", frigate = "Frigate", capital = "C
 
 --- What surrounds the sensor: open space, or something that smears signals.
 SensorModel.surroundingsOrder = { "open", "nebula", "debris", "radiation" }
-SensorModel.surroundingsNames = { open = "Open space", nebula = "Nebula", debris = "Debris field", radiation = "Radiation belt" }
+SensorModel.surroundingsNames = {
+    open = "Open space", nebula = "Nebula", debris = "Debris field", radiation = "Radiation belt",
+}
 
 --- Resolution rules. "background": resolution decides how much background
 --- shares the target's cell (a coarse sensor loses small ships in clutter
