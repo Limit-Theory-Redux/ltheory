@@ -4,8 +4,8 @@
 --   where order is low and falls where it is high, and roams along the links;
 -- - lawlessness feeds back: a lawless system's stations make less, its link carries less trade, and it
 --   is harder to settle;
--- - a faction pays for security as far as it pays back: more where piracy is high, nothing where it
---   governs nothing;
+-- - a faction pays for security as far as it pays back: more where piracy is high, between 1 and 10 %
+--   of its tax in all, nothing when broke;
 -- - a haven rises in a lawless system no one holds beside a held one, becomes a pirate realm (a
 --   `Freehold`, marauders in the live game, keeping its own space orderly and taking a toll), and falls
 --   when the system is taken, leaving a den to find;
@@ -149,6 +149,13 @@ function LawlessnessTest:security()
         wild.security, quiet.security)
     self:check(wild.security <= Order.securityNeed(model, wild) + 1e-6, "and no more than full order costs")
     self:check(faction.treasury < before, "security comes out of the treasury")
+    -- In all between the floor and the cap of its tax.
+    local tax = 0
+    for _, entry in ipairs(held) do tax = tax + entry[2].stations * model.rates.stationTax end
+    local spent = quiet.security + wild.security
+    self:check(spent <= tax * investment.securityCap + 1e-6 and spent >= tax * investment.securityFloor * 0.99,
+        "security stays between %.0f%% and %.0f%% of tax (%.1f%%)", investment.securityFloor * 100,
+        investment.securityCap * 100, spent / tax * 100)
     -- A broke faction pays nothing.
     faction.treasury = 0
     investment:security(model, faction, held, 1)

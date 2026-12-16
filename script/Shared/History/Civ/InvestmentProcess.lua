@@ -20,7 +20,8 @@
 ---
 ---Security is an investment like the rest: after its fleet, a faction pays for order in each system it
 ---governs (`security`, which `CivOrderProcess` turns into order) as far as it pays back, up to what the
----system's lawlessness would cost its stations, and no more than its piracy calls for. A lawless
+---system's lawlessness would cost its stations, and no more than its piracy calls for; in all between
+---1 and 10 % of its tax. A lawless
 ---system is harder to settle (`lawlessSettle`).
 ---@class CivInvestmentProcess
 local Order = require("Shared.History.Civ.OrderProcess")
@@ -38,11 +39,17 @@ local CivInvestmentProcess = Class("CivInvestmentProcess", function(self)
     -- An insular faction's footholds, and a prospector's research, against another's.
     self.insularFootholds = 0.5
     self.prospectorResearch = 1.3
+    -- What a faction spends on security a year, at least and at most, as shares of its tax.
+    self.securityFloor = 0.01
+    self.securityCap = 0.1
 end)
 
----Pays for order in each system the faction governs: what its lawlessness would cost the stations
----there at the system's piracy (their tax and net, times `lawlessOutput`), no more than full order
----costs (`CivOrderProcess.securityNeed`), as far as the treasury goes. Sets each system's `security`.
+---Pays for order in each system the faction governs, as far as it pays back: what its lawlessness
+---would cost the stations there at the system's piracy (their tax and net, times `lawlessOutput`), no
+---more than full order costs (`CivOrderProcess.securityNeed`). The whole is kept between
+---`securityFloor` and `securityCap` of the faction's tax (owner's answer 17 on #884), so no faction
+---goes bare or broke on it, and comes out of the treasury as far as it goes. Sets each system's
+---`security`, credits a year.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param held table[] Its holdings, `{ system, holding }`
@@ -50,15 +57,35 @@ end)
 function CivInvestmentProcess:security(model, faction, held, years)
     local rates = model.rates
     local perStation = (rates.stationTax + rates.stationNet) * (rates.lawlessOutput or 0)
-    for _, entry in ipairs(held) do
+    local wants, total, stations = self.wants or {}, 0, 0
+    self.wants = wants
+    for i, entry in ipairs(held) do
+        local s, h = entry[1], entry[2]
+        local want = 0
+        if s.owner == faction.id then
+            want = math.min(Order.securityNeed(model, s), (s.stations or 0) * perStation * math.max(s.piracy or 0, 0.1))
+        end
+        wants[i] = want
+        total = total + want
+        stations = stations + h.stations
+    end
+    if total <= 0 then
+        for _, entry in ipairs(held) do entry[1].security = entry[1].owner == faction.id and 0 or entry[1].security end
+        return
+    end
+    local tax = stations * rates.stationTax
+    local budget = math.max(tax * self.securityFloor, math.min(tax * self.securityCap, total))
+    local afford = years > 0 and math.min(1, math.max(0, faction.treasury) / (budget * years)) or 0
+    local scale = budget / total * afford
+    local spent = 0
+    for i, entry in ipairs(held) do
         local s = entry[1]
         if s.owner == faction.id then
-            local want = math.min(Order.securityNeed(model, s), (s.stations or 0) * perStation * math.max(s.piracy or 0, 0.1))
-            local pay = math.max(0, math.min(want * years, faction.treasury))
-            faction.treasury = faction.treasury - pay
-            s.security = years > 0 and pay / years or 0
+            s.security = math.min(wants[i] * scale, Order.securityNeed(model, s))
+            spent = spent + s.security * years
         end
     end
+    faction.treasury = faction.treasury - spent
 end
 
 ---@param model CivModel
