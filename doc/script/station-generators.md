@@ -68,7 +68,9 @@ each built through a `HullBuilder` (`part`, `socket`, `port`) in the shape of th
 | `reactor`, `tanks`, `smelter` | a power plant's reactor, a refinery's tank cluster, a foundry's smelter block (radiator fins) |
 | `radar` | the radar mast and its turning bar |
 | `hardpoints` | the weapon sockets in mirrored pairs on the decks |
-| `footing`, `strut`, `dockFrame` | a drum a module stands on, a support strut, a lit docking frame round a mouth with struts and arms (asteroid bases, `doc/script/asteroid-bases.md`) |
+| `footing`, `strut` | a drum a module stands on, a support strut (asteroid bases, `doc/script/asteroid-bases.md`) |
+| `block`, `orientedBox`, `bar`, `lattice`, `stripes` | a block of eight corners, a box turned any way, a square bar, a lattice girder, hazard stripes |
+| `blastDoor`, `hangarSlot`, `headframe` | an asteroid base's entrance cut into its cave's throat: a bulkhead out to the walls round a slot (a den's and a hideout's set back in the throat, outlined to its rim, uneven and grimed), and a blast door's leaves and broken lintel, a hangar's raised door sections and containers, or a mine's gantry |
 
 A piece builds alone in its local frame and returns the footprint of what it added: `{min, max, center,
 radius}`, the box of its vertices and the sphere about it (nil when it adds none). It draws from the

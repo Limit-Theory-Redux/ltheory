@@ -2,10 +2,9 @@
 
 In belts, rings and ore fields some stations are built into a big rock: a pirate den in a hollow
 crag, hard to find; a mining outpost on a belt's biggest body; a smuggler's hideout. A base is a
-large carved asteroid (its host), a lit docking frame round its cave's mouth, berths in its chamber
-for small ships and outside the mouth for larger ones,
-and station-kit modules standing on the rock around the mouth, all in the style of the faction that
-built it.
+large carved asteroid (its host), an entrance cut into its cave's throat, berths in its chamber for
+small ships and outside the mouth for larger ones, and station-kit modules standing on the rock around
+the mouth, all in the style of the faction that built it, and as rough as the people who keep it.
 
 `AsteroidBaseGenerator` (`Modules/Constructs/Managers/Generators`) builds one from a seed, a base type,
 a hull style and a station kind. `Testbeds/AsteroidBaseGallery` shows them; `Gen/AsteroidBaseTest`
@@ -32,16 +31,20 @@ What a base type is built of is data: `Config/Gen/Rulesets/Bases/StandardBases.l
 | `berths`, `outerBerths` | berths in the cave (a den 2 to 4, an outpost 3 to 6), and outside on the docking frame |
 | `caveShipRadiusM`, `outerShipRadiusM` | the largest ship (its radius, metres) a berth in the cave takes (fighters and haulers), and one outside it (frigates) |
 | `minSockets` | the fewest weapon sockets it has |
+| `look` | how it looks (see "Look"): its `entrance`, its `lamp` and how many `lamps` round the entrance, its tunnel's `guide` and its `berthLight`, how `rough` it is, its hull's `age`, `upkeep` and `grime`, how far back its entrance is cut into the throat (`sink`) and how far its outline follows the rim (`rim`) |
 
 The types:
 
-- **den**: a crag or a broken chunk, a long bent tunnel to a small chamber, a habitat block, a mast
-  and guns low round the mouth; a faint signal (`stealth` 0.35).
-- **smugglerHideout**: a den variant kept by independents: a little more room (storage tanks, more
-  berths), a slightly louder signal.
+- **den**: a crag or a broken chunk, a long bent tunnel to a small chamber behind a blast door; a
+  half-sunk bunker, an antenna cluster, guns behind blast walls, scrap, a salvaged hull section, armour
+  plates and camouflage netting low round the mouth; a faint signal (`stealth` 0.35), a few dim lamps.
+- **smugglerHideout**: a den variant kept by independents behind a hangar door: cobbled together from
+  containers, scrap and salvage, a little more room (storage tanks, more berths), a slightly louder
+  signal.
 - **miningOutpost**: a large chunk or cratered body, a short wide tunnel to a large chamber with light
-  shafts, industrial modules spread over the rock (a smelter, tanks, a reactor), a sensor tower and
-  piers; it wants to be found.
+  shafts under a headframe; industrial modules spread over the rock (a smelter, tanks, a reactor, ore
+  hoppers, conveyors and pipes into the rock, floodlight masts), a sensor tower and piers; it wants to
+  be found, and is lit bright.
 
 Elongated, metallic and slab rocks are mostly too thin for a tunnel (their caves fall back to dents),
 so the types weigh them low.
@@ -70,13 +73,28 @@ the others' alone:
    | `smelter` | a smelter block round a core, long radiator fins above it |
    | `reactor` | a reactor sphere in containment rings, radiator fins |
    | `antenna` | a long needle with a strobe, short ones round its foot |
-   | `battery` | a low drum with a socket on its face and lights round its rim |
+   | `battery` | a low drum with a socket on its face and lights round its rim; on a rough base, blast walls round it and one lamp |
    | `pier` | a block and the style's docking pier out to its berth (a port) |
+   | `bunker` | a low blockhouse half sunk into the rock, slit windows, plates leant on its walls, a cupola in the style's section with a socket |
+   | `antennas` | needles of drawn heights and lean, a small dish, a lamp on the tallest |
+   | `scrap` | boxes, girders and tube sections of the style's tumbled into a mound |
+   | `hullChunk` | a length of hull in the style's section on its side, half buried, frames out of its break, a dark canopy |
+   | `plating` | armour plates laid over the rock, some in the accent, bolt heads along their edges |
+   | `camo` | camouflage netting draped over poles down to the ground, crates under it |
+   | `containers` | freight containers stacked one to three high, a walkway girder, a lamp |
+   | `conveyor` | an enclosed belt gallery from its head house on trestles down into the rock |
+   | `pipes` | pipes arching over the rock on bents, diving into it at both ends |
+   | `hopper` | an ore bin in the style's section on four legs, a chute, a work light |
+   | `floodMast` | a lattice mast with work lights across its top |
+
+   A module may be sunk into the rock (`sink`): its ground is that far above its lowest point.
 
    A Legacy style builds in the industrial form.
 4. **Placement.** Rays on the rock's 64³ level (`HullRays`): see below. The docking frame first,
    with the berths outside it, then the modules (the large first), then the berths inside; then each
    berth's glide is checked and its clamp built.
+5. **Look.** The type's `look` rules, drawn on a stream of their own: the entrance and its shape, the
+   lamps, how rough the base is and its hull's wear (see "Look").
 
 The kit's mesh is finished in the rock's coordinates (its radius `Config.gen.asteroids.radius`), so
 the rock and the kit are drawn on one body at the scale of the rock's radius. The result holds:
@@ -121,11 +139,10 @@ occlusion and albedo set once).
 - **Footing.** Each module stands on a footing sunk a little into the rock (the rock it is drawn on
   near the camera is finer than the one it was placed on).
 - **Docking frame.** From outside the mouth inward, the first ring of rays across the axis that meets
-  the throat's walls far enough off holds the frame: a ring in the style a little wider than the
-  tunnel, struts out to every other wall, green guides round its inner rim, red and amber beacons round
-  its outer one. A dent's throat is a third of its rim. A dent's frame is fitted to its hollow: as wide
-  as the walls round the throat allow (a few rays may miss, as a dent opens wide), up to a little past
-  the rim.
+  the throat's walls far enough off holds the frame: the way through a little wider than the tunnel,
+  struts out to every other wall. The entrance is built there (see "Look"). A dent's throat is a third
+  of its rim. A dent's frame is fitted to its hollow: as wide as the walls round the throat allow (a few
+  rays may miss, as a dent opens wide), up to a little past the rim.
 - **Berths outside.** Beside the mouth's rim, out along its axis, each on an arm from the frame, clear
   round it (for a ship of `outerShipRadiusM`) and of a straight way out; a quarter turn apart at least.
 - **Berths inside.** For ships of `caveShipRadiusM` at most, as many as the type's `berths`. A tunnel's
@@ -144,6 +161,48 @@ occlusion and albedo set once).
   moving part (`info.kind` `clamp`, rate 0) that stands open (`info.open`) until the docking closes it.
 - **Piers.** A pier's port is a berth when it is clear round it and of its way out.
 
+## Look
+
+A base is not a station glued onto a rock, and its entrance is no jump gate: nothing of it is a ring
+standing free in the mouth, nothing is lit evenly round the way in. What it looks like is the type's
+`look` rules (`Rulesets.Bases.Standard`), drawn on the look's own stream:
+
+- **Entrance** (`StationKit`), built in the throat where the frame stands, its axis the cave's: a
+  bulkhead round a slot, plates from a jamb round the slot out to the throat's walls (the frame's rays
+  found them) and a little into the rock, so its face is flush with it, jagged where the rock is (no
+  further out than about the way through's radius: the struts reach walls past that). The
+  slot is a rectangle, wider than high, its corners cut unevenly, turned at a drawn angle; never nearer
+  the axis than the frame's ring was, so the berths' ways out keep their room. A share of the plates is
+  missing (girders show), askew, patched in the accent or patched over with a smaller plate, as
+  `rough` has it.
+- **Cut into the rock** (a den's and a hideout's entrance): set back `sink` radii of the way through
+  in the throat (from the mouth where the frame stands out past it), so the rock's lip stands round
+  it; its slot's outline drawn out a share `rim` of the way to the throat's walls, so it follows the
+  cave's rim, not a rectangle (never in nearer the axis than the slot); its jamb heavier on one side, its beams uneven, a length or two of it gone; its faces
+  grimed (`grime`) past the hull material's wear. The struts and arms still reach from the jamb, where
+  it sits, to the walls and berths.
+  - `blastDoor` (a den's): a narrow slot, two thick door leaves run in from pockets in the bulkhead
+    over its sides (their leading edges clear of the tunnel), one shut nearly to it, the other further
+    open; a heavy lintel broken in two, one half run back into the rock, the other sagging.
+  - `hangarSlot` (a hideout's): a wide, low slot, its door hauled up over it in sections hanging
+    unevenly (one gone on a rough enough base), containers stacked against the bulkhead under it.
+  - `headframe` (a mine's): a clean bulkhead, hazard stripes along its sill and lintel, a lattice
+    gantry rising from it out of the mouth beside the slot, braced back to the rock, work lights on its
+    tops and a conveyor gallery from it down into the rock.
+  Lamps (`lamp`, `lamps`) stand at drawn places round the jamb, none near another; the arms out to the
+  berths outside end in one each.
+- **Lights.** The hull shader's light patterns include a bright white work light (`Work`) and a dim red
+  and a dim amber lamp (`DimRed`, `DimAmber`, steady): a den's few lamps are dim red or amber, a mine's
+  work lights bright. The tunnel's guides and the berths' rows take the look's `guide` and `berthLight`.
+- **Modules.** The type's `kit` picks them: rough ones for a den or a hideout, a mine's works for an
+  outpost; each in the faction's form (sections, needles, the hull material), so a faction still reads.
+- **Wear.** `age` and `upkeep` are the kit's wear (`meshes` returns them as `wear`; the entity that
+  draws the kit sets them, `HullMaterials.setWear`): a den's hull is old and neglected (faded, chipped,
+  rusted, patched), a mine's worked but kept up. Age fades paint pale, so grime, not age, is what
+  darkens a base: `grime` darkens the style's paint, accent and bare metal, lights fewer of its
+  windows and weathers it (`meshes` draws the kit in that grimed material): a den's is dark, a mine's
+  near its style's own.
+
 ## Fallbacks
 
 Nothing fails; each stage falls back, and `fallbacks` counts it:
@@ -152,7 +211,7 @@ Nothing fails; each stage falls back, and `fallbacks` counts it:
 |---|---|
 | `host` = `plain`, `chunk` | the carved roll failed: the rock without a cave, then a plain chunk |
 | `cave` = `dent`, `none` | no tunnel held (after the roll's re-rolls, `caveRerolls`): a hangar dent, else a surface base |
-| `frame` = `loose` | no ring of rays held the frame: it stands just outside the mouth, its struts leaning back to the rock behind it |
+| `frame` = `loose` | no ring of rays held the frame: the frame stands just outside the mouth, its struts leaning back to the rock behind it (a cut-in entrance is still set back into the throat, from the mouth) |
 | `retried` | a module stood at a later try than its first |
 | `struts` | struts added under modules standing off uneven ground |
 | `dropped` | a module that stood nowhere (or failed to build) |

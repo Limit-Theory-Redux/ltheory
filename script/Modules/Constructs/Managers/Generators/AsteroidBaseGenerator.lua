@@ -1,11 +1,12 @@
 -- An asteroid base (doc/script/asteroid-bases.md): a large rock carved with a cave, and station-kit
--- modules standing on it in a faction's style, a lit docking frame round the cave's mouth and berths in
--- its chamber. What a base type is built of comes from `Rulesets.Bases.Standard`, drawn by
--- `RuleEvaluator`. Built from (seed, type, style, kind) alone, on one random stream per stage:
+-- modules standing on it in a faction's style, an entrance cut into the cave's throat and berths in its
+-- chamber. What a base type is built of comes from `Rulesets.Bases.Standard`, drawn by `RuleEvaluator`.
+-- Built from (seed, type, style, kind) alone, on one random stream per stage:
 --   host       the rock's archetype and size (`AsteroidProcMesh.roll` and `generate`, a large rock);
 --   carve      its cave's parameters (`carve`; the rock's roll falls back to a dent, then none);
 --   kit        the modules and what they are (`BaseModules`, `StationKit` pieces);
---   placement  where each stands on the rock, rays on its 64^3 trimesh (`HullRays`).
+--   placement  where each stands on the rock, rays on its 64^3 trimesh (`HullRays`);
+--   look       its entrance, lamps, roughness and wear (the type's `look`), and the entrance's shape.
 -- Every stage falls back rather than failing: a module with no footing is dropped, a base short of
 -- sockets gets more emplacements, a cave without room for berths has them outside; the fallbacks taken
 -- are counted in the result.
@@ -32,7 +33,7 @@ local AsteroidBaseGenerator = Class("AsteroidBaseGenerator", function() end)
 -- The rock's level its modules are placed on and its paths tested against (64^3).
 AsteroidBaseGenerator.RAY_LOD = 2
 -- The stages' random streams, by number (`streamOf`).
-local HOST, CARVE, KIT, PLACE = 1, 2, 3, 4
+local HOST, CARVE, KIT, PLACE, LOOK = 1, 2, 3, 4, 5
 -- How many places a module is tried at before it is dropped.
 local TRIES = 18
 -- A footprint's rays: its middle and four corners (shares of its half sizes). A module stands when at
@@ -54,6 +55,8 @@ local DENT_THROAT = 0.35
 -- The rays round the frame that find the throat's walls, how far they reach (in the throat's radius) and
 -- how many may miss (where a broken rim opens wide).
 local FRAME_RAYS, FRAME_REACH, FRAME_MISSES = 10, 6, 2
+-- How far from the axis an entrance's bulkhead reaches out to the throat's walls, in the frame's radius.
+local BULKHEAD_REACH = 3.2
 -- How far a loose frame's struts reach back to the rock behind it (in the throat's radius).
 local LEAN_REACH = 5
 -- How far from the axis a berth outside the frame stands, past the rim (in the throat's radius), and how
@@ -406,6 +409,9 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
     }
     placer.spreadFrom = math.rad(draw(placeRng, rules.spread.from, "spread"))
     placer.spreadTo = math.rad(draw(placeRng, rules.spread.to, "spread"))
+    placer.lookRng = streamOf(base.seed, LOOK)
+    placer.look = self:lookOf(rules.look, draw, placer.lookRng)
+    base.look = placer.look
     self:front(placer)
     base.front = { axis = placer.axis, mouth = placer.mouth }
 
@@ -432,6 +438,7 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
         self:module(placer, "battery", true)
     end
 
+    local lightsFrom = #builder.vertices
     -- The berths: at the piers' ends, in the cave; a surface base without a pier gets one over its modules.
     self:pierBerths(placer)
     if cave.mode ~= "none" then
@@ -442,6 +449,7 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
     if cave.mode == "none" then
         fallbacks.berthsShort = fallbacks.berthsShort + math.max(0, outerCount - #base.berths)
     end
+    self:relight(placer, lightsFrom)
 
     -- The kit's mesh, in the rock's coordinates.
     base.kit = { form = form, generation = generation, parts = {} }
@@ -480,9 +488,9 @@ function AsteroidBaseGenerator:front(p)
     p.spreadFrom = 0
 end
 
----The docking frame round the mouth: a ring in the throat where its walls close round it, struts out to
----them, arms out to the berths outside it. A tunnel's ring is a set size a little wider than the tunnel;
----a dent's is fitted to its hollow (a hangar door as wide as its walls allow, up to its rim).
+---The docking frame round the mouth: the look's entrance in the throat where its walls close round it,
+---struts out to them, arms out to the berths outside it. A tunnel's frame is a set size a little wider
+---than the tunnel; a dent's is fitted to its hollow (as wide as its walls allow, up to its rim).
 function AsteroidBaseGenerator:dockFrame(p, outerCount)
     local cave, rays, s, axis = p.cave, p.rays, p.s, p.axis
     local dent = cave.mode == "dent"
@@ -573,10 +581,73 @@ function AsteroidBaseGenerator:dockFrame(p, outerCount)
     p.base.fallbacks.outerShort = p.base.fallbacks.outerShort + (outerCount - #arms)
     local frameBuilder = BaseModules:builder(p.form)
     local ctx = StationKit:context(frameBuilder, p.kitRng, p.form, 10, 1)
-    StationKit:dockFrame(ctx, rf / s, tr / s, th / s, struts, arms)
+    self:entrance(p, ctx, rf, tr, th, struts, arms, walls, centre)
     merge(p.builder, frameBuilder, frameOf(centre, e1, e2, axis, s))
     p.base.cave.frame = { centre = centre, axis = axis, radius = rf, throat = throat }
     p.throat, p.rim, p.frameCentre = throat, rim, centre
+end
+
+---The base's look from its type's `look` rules, drawn on its own stream in a set order: its entrance
+---(a `StationKit` entrance's name), its lamps' pattern and count, its guides' and berth lights' patterns
+---(`HullBuilder.Light`), how rough it is (0..1), its hull's wear {age, upkeep} and how grimed (0..1), and
+---how its entrance is cut into the rock: how far back in the throat it sits (`sink`, in the way through's
+---radii) and how far its slot's outline follows the throat's rim (`rim`, 0..1).
+function AsteroidBaseGenerator:lookOf(rules, draw, rng)
+    rules = rules or {}
+    local function pick(key, default)
+        if rules[key] then return draw(rng, rules[key], key) end
+        return default
+    end
+    local function light(name) return HullBuilder.Light[name] or HullBuilder.Light.Steady end
+    local look = {}
+    look.entrance = pick("entrance", "blastDoor")
+    look.lamp = light(pick("lamp", "Steady"))
+    look.lamps = pick("lamps", 3)
+    look.guide = light(pick("guide", "Green"))
+    look.berthLight = light(pick("berthLight", "Amber"))
+    look.rough = pick("rough", 0)
+    look.wear = { pick("age", 0.5), pick("upkeep", 0.5) }
+    look.grime = pick("grime", 0)
+    look.sink = pick("sink", 0)
+    look.rim = pick("rim", 0)
+    return look
+end
+
+---The entrance in the cave's throat, of the look's kind (`StationKit` `blastDoor`, `hangarSlot` or
+---`headframe`), in `ctx` (the frame's builder, about `centre` along the axis): a bulkhead round its slot out
+---to the throat's walls (`walls`: how far they are along the frame's rays, rock units; nil for a frame on
+---none; and rays at any depth for its plates), the way through as wide as the frame's (`rf`, `tr`, `th`), the frame's `struts` and its `arms`
+---out to the berths outside it. Draws on the look's stream.
+function AsteroidBaseGenerator:entrance(p, ctx, rf, tr, th, struts, arms, walls, centre)
+    local s, look = p.s, p.look
+    ctx.rng = p.lookRng
+    local wallsK = {}
+    for i = 1, FRAME_RAYS do wallsK[i] = walls and walls[i] and walls[i] / s or false end
+    -- The walls along any angle at any depth, in kit units: rays across the axis on the rock, as far as
+    -- a bulkhead reaches.
+    local e1, e2 = across(p.axis, 0)
+    local reach = rf * BULKHEAD_REACH
+    local function wallAt(a, z)
+        local d = add(mul(e1, math.cos(a)), mul(e2, math.sin(a)))
+        local t = cast(p.rays, madd(centre, p.axis, z * s), d, reach)
+        return t and t / s
+    end
+    local build = StationKit[look.entrance] or StationKit.blastDoor
+    build(StationKit, ctx, { r = rf / s, tr = tr / s, th = th / s, struts = struts, arms = arms, walls = wallsK,
+        wallAt = wallAt, mouthZ = dot(sub(p.mouth, centre), p.axis) / s, lamp = look.lamp, lamps = look.lamps,
+        rough = look.rough, grime = look.grime, sink = look.sink, rim = look.rim })
+end
+
+---The cave's lights built since vertex `from` (its tunnel's guides, green, and its berths' rows, amber)
+---in the look's patterns.
+function AsteroidBaseGenerator:relight(p, from)
+    local Tag, Light = HullBuilder.Tag, HullBuilder.Light
+    local map = { [Tag.Light + Light.Green] = Tag.Light + p.look.guide, [Tag.Light + Light.Amber] = Tag.Light + p.look.berthLight }
+    local vs = p.builder.vertices
+    for i = from + 1, #vs do
+        local to = map[vs[i][5]]
+        if to then vs[i][5] = to end
+    end
 end
 
 ---Whether a module's sphere (`c`, radius `r`) stands clear of the cave, the frame's berths and the
@@ -702,7 +773,7 @@ end
 ---@param wide boolean|nil Anywhere round the front (an emplacement added for sockets)
 function AsteroidBaseGenerator:module(p, kindName, wide)
     local mb = BaseModules:builder(p.form)
-    local ok, info = pcall(BaseModules.build, BaseModules, kindName, mb, p.kitRng, p.form)
+    local ok, info = pcall(BaseModules.build, BaseModules, kindName, mb, p.kitRng, p.form, p.look)
     if not ok or not info or #mb.vertices == 0 then
         if not ok then Log.Warn("AsteroidBaseGenerator: module %s failed: %s", kindName, tostring(info)) end
         p.base.fallbacks.dropped = p.base.fallbacks.dropped + 1
@@ -721,9 +792,11 @@ function AsteroidBaseGenerator:module(p, kindName, wide)
     end
     local box = boxOf(mb)
     local s = p.s
+    -- Its ground: its lowest point, or above it what it is sunk by.
+    local floor = box.min[3] + math.min(info.sink or 0, (box.max[3] - box.min[3]) * 0.8)
     local hx, hy = (box.max[1] - box.min[1]) * 0.5 * s, (box.max[2] - box.min[2]) * 0.5 * s
-    local height = (box.max[3] - box.min[3]) * s
-    local shift = { (box.min[1] + box.max[1]) * 0.5, (box.min[2] + box.max[2]) * 0.5, box.min[3] }
+    local height = (box.max[3] - floor) * s
+    local shift = { (box.min[1] + box.max[1]) * 0.5, (box.min[2] + box.max[2]) * 0.5, floor }
     local place
     for attempt = 1, TRIES do
         place = self:tryPlace(p, hx, hy, height, wide)
@@ -741,13 +814,13 @@ function AsteroidBaseGenerator:module(p, kindName, wide)
     local ctx = StationKit:context(mb, p.kitRng, p.form, 10, 1)
     local sink = (place.deepest + SINK) / s
     local footR = math.max(math.min(box.max[1] - box.min[1], box.max[2] - box.min[2]) * 0.3, 0.35)
-    StationKit:footing(ctx, box.min[3] - sink, box.min[3] + 0.15, footR)
+    StationKit:footing(ctx, floor - sink, floor + 0.15, footR)
     for _, st in ipairs(place.struts) do
         local dx, dy = st[1] / s, st[2] / s
         local d = math.sqrt(dx * dx + dy * dy)
         local rim = d > 1e-6 and math.min(footR * 0.8, d) / d or 0
-        StationKit:strut(ctx, { shift[1] + dx * rim, shift[2] + dy * rim, box.min[3] + 0.05 },
-            { shift[1] + dx, shift[2] + dy, box.min[3] - (st[3] + SINK) / s }, 0.18)
+        StationKit:strut(ctx, { shift[1] + dx * rim, shift[2] + dy * rim, floor + 0.05 },
+            { shift[1] + dx, shift[2] + dy, floor - (st[3] + SINK) / s }, 0.18)
         p.base.fallbacks.struts = p.base.fallbacks.struts + 1
     end
     local f = frameOf(place.base, place.e1, place.e2, place.up, s, shift)
@@ -1067,18 +1140,39 @@ function AsteroidBaseGenerator:sockets(p)
     end
 end
 
+---A station generation's hull material grimed by `grime` (0..1): its paint and accent darker, fewer of
+---its windows lit, weathered at least as much; the generation itself when there is nothing to grime.
+local function grimed(generation, grime)
+    if not (generation and generation.material) or not grime or grime <= 0 then return generation end
+    local g = {}
+    for k, v in pairs(generation) do g[k] = v end
+    local material = {}
+    for k, v in pairs(generation.material) do material[k] = { v[1], v[2], v[3], v[4] } end
+    local dim = 1 - grime
+    for _, key in ipairs({ "hullColor", "accentColor" }) do
+        local c = material[key]
+        if c then c[1], c[2], c[3] = c[1] * dim, c[2] * dim, c[3] * dim end
+    end
+    if material.windows then material.windows[2] = material.windows[2] * dim end
+    if material.features then material.features[3] = math.max(material.features[3], grime) end
+    g.material = material
+    return g
+end
+
 ---The meshes a base is drawn with: its rock at `lod` (the finest by default) in the asteroid material
----and its ore, its kit in its style's hull material (occlusion and albedo set once), and its moving
----parts' meshes, each with its part.
+---and its ore, its kit in its style's hull material grimed as its look has it (occlusion and albedo set
+---once), and its moving parts' meshes, each with its part; and the wear its kit is drawn with
+---(`HullMaterials.setWear` on the entity that draws it).
 ---@param base AsteroidBase
 ---@param lod integer|nil
----@return table { host = MeshWithMaterial, kit = MeshWithMaterial|nil, parts = { {mesh, material, part} } }
+---@return table { host = MeshWithMaterial, kit = MeshWithMaterial|nil, parts = { {mesh, material, part} },
+---wear = {age, upkeep}|nil }
 function AsteroidBaseGenerator:meshes(base, lod)
     local Materials = require("Shared.Registries.Materials")
     local AsteroidOre = require("Modules.CelestialObjects.Systems.AsteroidOre")
     local HullMaterials = require("Shared.Helpers.HullMaterials")
     local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
-    local out = { parts = {} }
+    local out = { parts = {}, wear = base.look and base.look.wear }
     local host = base.host
     if not host then return out end
     local rock = Materials.AsteroidProc:instance()
@@ -1092,15 +1186,18 @@ function AsteroidBaseGenerator:meshes(base, lod)
         if not kit.prepared then
             -- Occlusion over about a module's girth: a longer reach would darken a module by its neighbours.
             local reach = base.kitUnitM / base.hostRadiusM * 1.5
+            -- A grimed kit is darker all over, its paint and its bare metal.
+            local albedo = 0.15 * (1 - 0.85 * (base.look and base.look.grime or 0))
             GenUtil.ComputeAO(kit.mesh, reach)
-            HullMaterials.scaleAlbedo(kit.mesh, 0.15)
+            HullMaterials.scaleAlbedo(kit.mesh, albedo)
             for _, part in ipairs(kit.parts) do
                 GenUtil.ComputeAO(part.mesh, reach)
-                HullMaterials.scaleAlbedo(part.mesh, 0.15)
+                HullMaterials.scaleAlbedo(part.mesh, albedo)
             end
             kit.prepared = true
         end
-        local material = HullMaterials.of(base.seed, kit.generation) or Materials.Metal:instance()
+        local material = HullMaterials.of(base.seed, grimed(kit.generation, base.look and base.look.grime))
+            or Materials.Metal:instance()
         out.kit = { mesh = kit.mesh, material = material }
         for _, part in ipairs(kit.parts) do out.parts[#out.parts + 1] = { mesh = part.mesh, material = material, part = part } end
     end
