@@ -13,5 +13,7 @@ Enums.Target = {
         Medium = "medium",
         Large = "large",
         Capital = "capital",
+        -- A missile in flight (`Config.weapons.munition`)
+        Munition = "munition",
     },
 }

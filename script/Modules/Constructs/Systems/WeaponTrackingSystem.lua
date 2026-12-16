@@ -4,6 +4,7 @@
 ---and produces ready/fireSolution state consumed by WeaponSystem:update.
 ---See AIWeaponSystem.lua header for the owned tick order.
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+local FieldMark = require("Shared.Helpers.FieldMark")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
@@ -42,6 +43,8 @@ local OUT_AIM_ERROR, OUT_WITHIN_LIMITS, OUT_READY = 26, 27, 28
 local DEFAULT_POINT_AMPLITUDE, DEFAULT_POINT_FREQUENCY, DEFAULT_MIN_FACING = 0.05, 0.5, 0.15
 
 local EMPTY = {}
+-- A missile's aimed point off its centre: none (read only).
+local ZERO_OFFSET = Vec3f(0, 0, 0)
 
 local function copyVector(value)
     return Vec3f(value.x, value.y, value.z)
@@ -530,6 +533,12 @@ function WeaponTrackingSystem:update(state, dt)
         local mountTargetBody = state.mountTargetByMount
             and state.mountTargetByMount[mount.mountId]
             or targetBody
+        if not mountTargetBody then
+            -- Nothing its role engages (another mount's missile, say): it holds, with no solution.
+            turret.ready = false
+            turret.aimError = math.huge
+            goto continue
+        end
         local mountSurface = state.mountSurfaces
             and state.mountSurfaces[mount.mountId]
         local pointSeed = state.mountTargetPointSeeds
@@ -546,7 +555,19 @@ function WeaponTrackingSystem:update(state, dt)
 
         local sourcePosition = mount.body:getPos()
         local kind
-        if isBeam then
+        -- A missile in flight (`FieldMark`) has no body for the aim field: its centre is the point, and a
+        -- shot's lead is solved here from its track.
+        local markLead = nil
+        local marked = FieldMark.is(mountTargetBody)
+        if marked then
+            local c = mountTargetBody:getPos()
+            out[OUT_POINT], out[OUT_POINT + 1], out[OUT_POINT + 2] = c.x, c.y, c.z
+            out[OUT_ON_SURFACE] = 0
+            if not isBeam then
+                markLead = self:solveIntercept(sourcePosition, getBodyVelocity(mount.body), mountTrack, ZERO_OFFSET,
+                    1, effect.speed, trackingConfig, weapon.range, self:warmOf(state, mount.mountId))
+            end
+        elseif isBeam then
             field:point(mountIndex - 1, sourcePosition, mountTargetBody, mountSurface, pointSeed, time, amplitude,
                 frequency, minFacing, out, OUT_SIZE)
         else
@@ -629,7 +650,26 @@ function WeaponTrackingSystem:update(state, dt)
             aim = WeaponSystem:aimTurret(turret, sourcePosition, aimPosition, dt, weapon, mountRotation,
                 trackingConfig)
             mount.body:setRot(mountRotation * Quat.FromEuler(aim.yaw, aim.pitch, 0))
-        elseif kind ~= 0 then
+        elseif markLead then
+            local accurateAim = WeaponSystem:applyAccuracy(sourcePosition, markLead.position, weapon, mountIndex)
+            solution = {
+                time = markLead.time,
+                position = accurateAim.position,
+                aimOffset = accurateAim.offset,
+                aimAngles = accurateAim.angles,
+                targetPoint = targetPoint,
+                swayPhase = 0,
+                swayTime = time,
+                confidence = mountTrack.confidence,
+                model = markLead.model,
+            }
+            aimPosition = solution.position
+            local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()
+            local mountRotation = parentRotation * turret:getLocalRotation()
+            aim = WeaponSystem:aimTurret(turret, sourcePosition, aimPosition, dt, weapon, mountRotation,
+                trackingConfig)
+            mount.body:setRot(mountRotation * Quat.FromEuler(aim.yaw, aim.pitch, 0))
+        elseif not marked and kind ~= 0 then
             solution = {
                 time = out[OUT_TIME],
                 position = Position(out[OUT_AIM], out[OUT_AIM + 1], out[OUT_AIM + 2]),
@@ -679,6 +719,7 @@ function WeaponTrackingSystem:update(state, dt)
                 and state.mountTargetEntities[mountTargetBody].entity
                 or nil,
         }
+        ::continue::
     end
 
     component.mountSolutions = trackingByMount

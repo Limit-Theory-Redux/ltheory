@@ -31,6 +31,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SensorComponents = require("Modules.Sensors.Components")
 local SensorSystem = require("Modules.Sensors.Systems.SensorSystem")
 local SensorModel = require("Modules.Sensors.SensorModel")
+local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
 local HudFeeds = require("Modules.UI.HudFeeds")
 local Setups = require("Config.Scenarios.SensorTestbedSetups")
@@ -73,7 +74,7 @@ local function currentSetup(game)
 end
 
 local function newAsteroid(game, seed, position, scale)
-    local entity = Entity.Create("AsteroidEntity",
+    local entity = Entity.CreateKind("AsteroidEntity",
         CoreComponents.Seed(seed),
         CoreComponents.Type("Asteroid"),
         PhysicsComponents.Transform())
@@ -235,7 +236,7 @@ local function signCelestials(game)
         })
     end
     for _, labeled in ipairs(game.labeledEntities or {}) do
-        if tostring(labeled.entity):find("MoonEntity") and not labeled.entity:get(SensorComponents.SensorSignature) then
+        if labeled.entity:get(CelestialComponents.Moon) and not labeled.entity:get(SensorComponents.SensorSignature) then
             labeled.entity:add(SensorComponents.SensorSignature {
                 kind = "planet", label = "Moon", fixedHeat = PLANET_HEAT, name = "MOON",
                 contents = { "SURFACE: BARREN" },

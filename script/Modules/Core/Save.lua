@@ -1,13 +1,22 @@
 local SaveSchema = require("Core.Save.SaveSchema")
+local SaveMigrations = require("Core.Save.SaveMigrations")
 local Components = require("Modules.Core.Components")
 
 -- What the Core module's components save. Rules: doc/script/savegame.md
 
 SaveSchema.component(require("Modules.Core.Components.NameComponent"), {
-    version = 1,
+    version = 2,
+    -- Its own name only: the kind it was made as comes back with the entity's maker.
     fields = { name = "string" },
     incidental = true,
 })
+
+-- Version 1 kept the kind an unnamed entity was made as ("PlanetEntity") as its name: such a name is
+-- none of its own.
+SaveMigrations.register("NameComponent", 1, function(rec)
+    if type(rec.name) == "string" and (rec.name == "" or rec.name:find("Entity$")) then rec.name = nil end
+    return rec
+end)
 
 SaveSchema.component(Components.Seed, {
     version = 1,

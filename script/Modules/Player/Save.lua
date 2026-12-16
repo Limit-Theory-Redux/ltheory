@@ -3,8 +3,9 @@ local SaveGame = require("Core.Save.SaveGame")
 local SaveMigrations = require("Core.Save.SaveMigrations")
 local Player = require("Modules.Player.Components")
 
--- What the Player module saves: the player's contracts, who the player and the player's ship are,
--- and what the player owns in the systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
+-- What the Player module saves: the player's contracts, the fleet groups of the player's ships, who the
+-- player and the player's ship are, and what the player owns in the systems they are not in
+-- (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
     version = 1,
@@ -24,6 +25,9 @@ SaveSchema.component(Player.Contract, {
     end,
 })
 
+-- The fleet groups a ship of the player's is in (`PlayerFleet:assignGroup`), with the ship.
+SaveSchema.component(Player.FleetGroup, { version = 1, fields = { mask = "number" } })
+
 SaveGame.section {
     id = "player",
     version = 1,
@@ -36,6 +40,26 @@ SaveGame.section {
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         PlayerManager.player = ctx:entityOf(data.player)
         PlayerManager.ship = ctx:entityOf(data.ship)
+    end,
+}
+
+-- The player's faction (`PlayerFaction`): the faction itself is an entity saved with the world.
+SaveGame.section {
+    id = "player.faction",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
+        if not PlayerFaction:get() then return nil end
+        return { faction = ctx:refOf(PlayerFaction.faction), lastBalance = PlayerFaction.lastBalance,
+            nextLevyAt = PlayerFaction.nextLevyAt, levyPaid = PlayerFaction.levyPaid }
+    end,
+    load = function(data, ctx)
+        local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
+        PlayerFaction:clear()
+        PlayerFaction.faction = ctx:idOf(data.faction)
+        PlayerFaction.lastBalance, PlayerFaction.nextLevyAt = data.lastBalance, data.nextLevyAt
+        PlayerFaction.levyPaid = data.levyPaid or 0
     end,
 }
 

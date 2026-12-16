@@ -482,7 +482,9 @@ function MarketplaceSystem:onSettle(listener)
 end
 
 ---The market tax on a trade of `value`: a trader that is not the market's station pays it the
----market's tax (`taxPercentFor`), out of its account, as far as it can.
+---market's tax (`taxPercentFor`), out of its account, as far as it can. In space another faction
+---governs (`TerritoryManager`), at peace with the station's, the governor's levy of it goes to the
+---governor instead.
 ---@param marketplace MarketplaceComponent
 ---@param trader Entity
 ---@param value number
@@ -491,11 +493,32 @@ function MarketplaceSystem:levyTax(marketplace, trader, value)
     if not stationId or trader.id == stationId then return end
     local station = Registry:getEntityById(stationId)
     if not station then return end
-    AccountManager:payUpTo(trader, station, value * self:taxPercentFor(marketplace, trader) / 100, "taxes")
+    local tax = value * self:taxPercentFor(marketplace, trader) / 100
+    if tax <= 0 then return end
+    local levy, governor = self:levyFor(station)
+    if levy > 0 then
+        local paid = AccountManager:payUpTo(trader, governor, tax * levy, "taxes")
+        tax = tax - paid
+    end
+    AccountManager:payUpTo(trader, station, tax, "taxes")
+end
+
+---The governor's share of the market taxes a station takes, and the governor: none when its own faction
+---governs, or the two are hostile.
+---@param station Entity
+---@return number share, Entity|nil governor
+function MarketplaceSystem:levyFor(station)
+    local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
+    local FactionManager = require("Modules.Factions.Managers.FactionManager")
+    local governor = TerritoryManager:governorOf(station)
+    local own = FactionManager:factionOf(station)
+    if not governor or not own or governor == own or FactionManager:isHostile(own, governor) then return 0, nil end
+    return TerritoryManager:levyOf(governor), governor
 end
 
 ---The market tax a trader pays on its trades at a market, in percent: the market's tax (`tax`, else
----`defaultTaxPercent`), `foreignTaxFactor` times that for a trader of another faction or of none.
+---`defaultTaxPercent`), `foreignTaxFactor` times that for a trader of another realm or of none (a
+---faction, those sworn to it and those sworn to the same liege are one realm: `FactionManager:sameRealm`).
 ---The market's own station pays none.
 ---@param market Entity|MarketplaceComponent
 ---@param trader Entity
@@ -508,7 +531,7 @@ function MarketplaceSystem:taxPercentFor(market, trader)
     local FactionManager = require("Modules.Factions.Managers.FactionManager")
     local own, theirs = FactionManager:factionOf(trader), station and FactionManager:factionOf(station)
     local percent = marketplace:getTax() or self.defaultTaxPercent
-    if not (own and theirs and own == theirs) then percent = percent * self.foreignTaxFactor end
+    if not FactionManager:sameRealm(own, theirs) then percent = percent * self.foreignTaxFactor end
     return percent
 end
 

@@ -5,7 +5,7 @@ local Spatial = require("Modules.Spatial.Components")
 
 ---@return Entity
 return function()
-    return Entity.Create(
+    return Entity.CreateKind(
         "TriggerEntity",
         Physics.Transform(),
         Spatial.Shape(),

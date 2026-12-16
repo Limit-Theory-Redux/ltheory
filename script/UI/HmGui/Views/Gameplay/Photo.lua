@@ -12,6 +12,8 @@ local Photo = UICore.View {
 
 local PhotoModeSystem = require("Modules.Cameras.Systems.PhotoModeSystem")
 local PhotoActions    = require("Input.ActionBindings.PhotoActions")
+local GeneralActions  = require("Input.ActionBindings.GeneralActions")
+local Looks           = require("Shared.Rendering.Looks")
 local CameraActions   = require("Input.ActionBindings.CameraActions")
 local ControlsHelp    = require("Input.ControlsHelp")
 local MenuStyle       = require("UI.HmGui.Styles.MenuStyle")
@@ -42,6 +44,7 @@ local Q = {
 }
 
 local photo = Config.render.photo
+local looks = Config.render.looks
 
 ---@param binding ActionBinding
 ---@return string
@@ -167,6 +170,32 @@ local function choices(text, shortcut, names, name, toolTip)
     end)
 end
 
+---A row stepping through a list with < and >: `setting` the PhotoModeSystem setting (an index into the list),
+---`nameOf(i)` the name shown, `action` what > does (PhotoModeSystem:act: the key's), `toolTip` the >'s.
+local function stepper(text, shortcut, count, nameOf, setting, action, toolTip)
+    row(text, shortcut, function(x, ry, w)
+        local arrow = ROW
+        place(text .. ":<", x, ry, arrow, ROW)
+        place(text .. ":>", x + w - arrow, ry, arrow, ROW)
+        add(UIComponent.MenuButton {
+            x = x, y = ry, w = arrow, h = ROW, size = 15, title = "<", uppercase = false,
+            callback = function()
+                local i = PhotoModeSystem:get(setting) - 1
+                PhotoModeSystem:set(setting, i < 1 and count() or i)
+            end,
+        })
+        add(UIComponent.MenuLabel {
+            x = x + arrow, y = ry, w = w - 2 * arrow, h = ROW, size = TEXT, align = "center", color = C.text,
+            text = function() return nameOf(PhotoModeSystem:get(setting)) end,
+        })
+        add(UIComponent.MenuButton {
+            x = x + w - arrow, y = ry, w = arrow, h = ROW, size = 15, title = ">", uppercase = false,
+            toolTip = toolTip,
+            callback = function() PhotoModeSystem:act(action) end,
+        })
+    end)
+end
+
 begin("CAMERA", true)
 slider {
     label = "Field of view", min = photo.camera.fovMin, max = photo.camera.fovMax, increment = 1, shortcut = PhotoActions.Fov,
@@ -244,27 +273,15 @@ slider {
 finish()
 
 begin("LOOK", false)
-row("Colour grade", PhotoActions.Grade, function(x, ry, w)
-    local arrow = ROW
-    place("Colour grade:<", x, ry, arrow, ROW)
-    place("Colour grade:>", x + w - arrow, ry, arrow, ROW)
-    add(UIComponent.MenuButton {
-        x = x, y = ry, w = arrow, h = ROW, size = 15, title = "<", uppercase = false,
-        callback = function()
-            local i = PhotoModeSystem:get("grade") - 1
-            PhotoModeSystem:set("grade", i < 1 and #photo.grades or i)
-        end,
-    })
-    add(UIComponent.MenuLabel {
-        x = x + arrow, y = ry, w = w - 2 * arrow, h = ROW, size = TEXT, align = "center", color = C.text,
-        text = function() return photo.grades[PhotoModeSystem:get("grade")] end,
-    })
-    add(UIComponent.MenuButton {
-        x = x + w - arrow, y = ry, w = arrow, h = ROW, size = 15, title = ">", uppercase = false,
-        toolTip = function() return "The next colour grade (" .. keys(PhotoActions.Grade) .. ")." end,
-        callback = function() PhotoModeSystem:act("Grade") end,
-    })
-end)
+stepper("Look", GeneralActions.CycleLook, function() return #looks.order end,
+    function(i) return Looks.name(looks.order[i]) end, "look", "Look",
+    function()
+        return "The game's look under the photo's: Realistic, Limit Theory Redux or Limit Theory ("
+            .. keys(GeneralActions.CycleLook) .. "). The grade and the sliders below start from it."
+    end)
+stepper("Colour grade", PhotoActions.Grade, function() return #photo.grades end,
+    function(i) return photo.grades[i] end, "grade", "Grade",
+    function() return "The next colour grade (" .. keys(PhotoActions.Grade) .. ")." end)
 slider {
     label = "Saturation", min = 0, max = 2, increment = 0.01, get = get("saturation"), set = set("saturation"),
     format = percent, toolTip = "Colour strength: 0 is black and white.",
@@ -276,6 +293,30 @@ slider {
 slider {
     label = "Temperature", min = -1, max = 1, increment = 0.01, get = get("temperature"), set = set("temperature"),
     format = signedPercent, toolTip = "Cooler (blue) to warmer (orange).",
+}
+slider {
+    label = "Shadows", min = -photo.shadowsRange, max = photo.shadowsRange, increment = 0.001,
+    get = get("shadows"), set = set("shadows"), format = function(v) return signedPercent(v / photo.shadowsRange) end,
+    toolTip = "Lifts or sinks the darkest parts (the grade's lift).",
+}
+slider {
+    label = "Midtones", min = -photo.midtonesRange, max = photo.midtonesRange, increment = 0.05,
+    get = get("midtones"), set = set("midtones"), format = function(v) return string.format("%+.2f", v) end,
+    toolTip = "Brightens or darkens the middle of the range, in stops of the grade's gamma.",
+}
+slider {
+    label = "Highlights", min = -photo.highlightsRange, max = photo.highlightsRange, increment = 0.01,
+    get = get("highlights"), set = set("highlights"), format = signedPercent,
+    toolTip = "Brightens or darkens the bright parts (the grade's gain).",
+}
+slider {
+    label = "Split tone", min = 0, max = 1, increment = 0.01, get = get("splitTone"), set = set("splitTone"),
+    format = percent, toolTip = "The original Limit Theory's grade: blue shadows and warm highlights across the frame.",
+}
+slider {
+    label = "Glow", min = 0, max = photo.glowMax, increment = 0.01, get = get("glow"), set = set("glow"),
+    format = function(v) return percent(v / photo.glowMax) end,
+    toolTip = "The soft glow round bright light (the bloom's HDR glow).",
 }
 slider {
     label = "Vignette", min = 0, max = 1, increment = 0.01, get = get("vignette"), set = set("vignette"),

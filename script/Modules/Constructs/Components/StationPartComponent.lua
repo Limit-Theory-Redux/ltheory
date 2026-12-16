@@ -1,9 +1,12 @@
 local Component = require("Core.ECS.Component")
 
---- A moving part of a station (a habitat ring): drawn as an entity of its own, turned about the
---- station's own axes. Its rotation at time t is the station's turned by `sign` * rate * t + `phase`
---- about `axis`; the rate is the one that pulls `gravity` g at its rim (`radius`, in the station mesh's
---- units, times the station's scale), or a steady `rate`. `StationMotionSystem` places it.
+--- A moving part of a station (a habitat ring) or of a big ship (a crane, a boom, a drill): drawn as an
+--- entity of its own, turned about its owner's own axes (`station` is the owner, a ship's too). Its
+--- rotation at time t is the owner's turned by `sign` * rate * t + `phase` about `axis`; the rate is the
+--- one that pulls `gravity` g at its rim (`radius`, in the owner mesh's units, times the owner's scale),
+--- or a steady `rate`. A part with a `swing` swings to and fro that far either side of where it was
+--- built, in place of turning. A part with a `when` moves only while its owner does that ("docked": in
+--- a port; "mining": at a rock) and comes to rest when it stops. `StationMotionSystem` places it.
 ---@class StationPartComponent: Component
 ---@field station Entity the station it belongs to
 ---@field pivot Vec3f where it turns about, in the station mesh's units
@@ -13,10 +16,12 @@ local Component = require("Core.ECS.Component")
 ---@field sign number 1 or -1: which way it turns
 ---@field phase number radians at time 0
 ---@field rate number|nil radians a second, steady (a radar's), in place of the gravity's
----@overload fun(self: StationPartComponent, station: Entity, pivot: Vec3f, axis: Vec3f, radius: number, gravity: number, sign: number, phase: number, rate: number|nil): StationPartComponent subclass internal
----@overload fun(station: Entity, pivot: Vec3f, axis: Vec3f, radius: number, gravity: number, sign: number, phase: number, rate: number|nil): StationPartComponent subclass external
+---@field swing number|nil radians either side it swings to, in place of turning
+---@field when string|nil "docked" or "mining": what its owner does while it moves
+---@overload fun(self: StationPartComponent, station: Entity, pivot: Vec3f, axis: Vec3f, radius: number, gravity: number, sign: number, phase: number, rate: number|nil, swing: number|nil, when: string|nil): StationPartComponent subclass internal
+---@overload fun(station: Entity, pivot: Vec3f, axis: Vec3f, radius: number, gravity: number, sign: number, phase: number, rate: number|nil, swing: number|nil, when: string|nil): StationPartComponent subclass external
 local StationPartComponent = Subclass("StationPartComponent", Component,
-    function(self, station, pivot, axis, radius, gravity, sign, phase, rate)
+    function(self, station, pivot, axis, radius, gravity, sign, phase, rate, swing, when)
         self:setComponentName("StationPart")
         self.station = station
         self.pivot = pivot
@@ -26,6 +31,8 @@ local StationPartComponent = Subclass("StationPartComponent", Component,
         self.sign = sign
         self.phase = phase
         self.rate = rate
+        self.swing = swing
+        self.when = when
     end)
 
 return StationPartComponent

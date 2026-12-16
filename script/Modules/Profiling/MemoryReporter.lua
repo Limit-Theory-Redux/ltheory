@@ -68,13 +68,6 @@ end
 
 --- Report the current census into the Rust store.
 function MemoryReporter.sample()
-    -- Debug: log every sample so failures are visible in the game log
-    -- (the pcall swallow hid a broken binding).
-    local mrGlobal = _G.MemoryReport
-    local mrGen = Core and Core.FFI and Core.FFI.Gen and Core.FFI.Gen.MemoryReport
-    -- Log.Info('MemoryReporter: sampling, _G.MemoryReport=%s Core.FFI.Gen.MemoryReport=%s',
-    --     tostring(mrGlobal), tostring(mrGen))
-
     local byClass, rigidBodies, renders, transforms, meshes = censusEntities()
 
     -- MemoryReport is the ffi_gen-generated binding (injected into the

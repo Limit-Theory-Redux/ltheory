@@ -41,5 +41,7 @@ SaveSchema.component(Components.GravityWell, {
 -- The engine's body: rebuilt by the entity's archetype (`SaveArchetypes`), which restores its
 -- position, rotation and velocities.
 SaveSchema.transient(Components.RigidBody, { reason = "engine body, rebuilt by the archetype" })
+SaveSchema.transient(Components.FieldBody,
+    { entity = true, reason = "stands for an item in a field (a missile in flight)" })
 
 return true
