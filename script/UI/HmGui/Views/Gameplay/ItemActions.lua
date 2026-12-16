@@ -127,6 +127,7 @@ function ItemActions.open(item, where, units)
     end
     ContextMenu.open(item.displayName or "Item", function() return ItemActions.list(item, where) end, {
         qty = where ~= "link" and units or nil,
+        info = { kind = "item", id = item.id, name = item.displayName or "Item" },
         -- Gone once there is none left where it was
         alive = where ~= "link" and function()
             local s = store()

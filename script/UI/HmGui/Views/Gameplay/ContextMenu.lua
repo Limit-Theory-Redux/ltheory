@@ -22,6 +22,7 @@ local C = E.color
 ---@field y number|nil
 ---@field qty integer|nil how many there are: the menu asks how many (all, by default)
 ---@field alive (fun(): boolean)|nil the menu closes once this is false
+---@field info RichRef|nil what it is about: "Show info" is added for it (ShowInfo)
 
 ---@class ContextMenu
 local ContextMenu = {}
@@ -40,6 +41,7 @@ local MENU_BG = Color(0.03, 0.05, 0.09, 0.96)
 ---@field qty integer
 ---@field field table|nil the quantity's text view
 ---@field alive (fun(): boolean)|nil
+---@field info RichRef|nil
 ---@field fresh boolean|nil
 
 ---@type ContextMenuState|nil
@@ -73,7 +75,7 @@ function ContextMenu.open(title, actions, opts)
     end
     local max = opts.qty and math.max(1, math.floor(opts.qty)) or nil
     menu = { title = title, build = actions, x = x + 4, y = y + 4, max = max, qty = max or 1,
-        alive = opts.alive, fresh = true }
+        alive = opts.alive, info = opts.info, fresh = true }
 end
 
 --- Close it. Returns whether one was open.
@@ -155,6 +157,11 @@ function ContextMenu.render()
     local m = menu
     local actions = type(m.build) == "function" and m.build() or m.build
     ---@cast actions ContextMenuAction[]
+    if m.info then
+        local withInfo = { require("UI.HmGui.Views.Gameplay.ShowInfo").action(m.info) }
+        for _, a in ipairs(actions) do withInfo[#withInfo + 1] = a end
+        actions = withInfo
+    end
     local s = hudScale()
     -- Kept on the screen
     local h = (ROW_H + 10 + #actions * (ROW_H + 1) + (m.max and 30 or 0)) * s

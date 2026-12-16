@@ -485,6 +485,10 @@ InGame:addContent({ render = function() AckAlertsPanel.render() end })
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 InGame:addContent({ render = function() UIJuice.renderOverlay() end })
 
+-- Show info (a name clicked), docked on the right; the menu over it
+local ShowInfo = require("UI.HmGui.Views.Gameplay.ShowInfo")
+InGame:addContent({ render = function() ShowInfo.render() end })
+
 -- The right-click menu (ContextMenu), over everything
 local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
 InGame:addContent({ render = function() ContextMenu.render() end })

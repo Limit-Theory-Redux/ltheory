@@ -635,8 +635,18 @@ end
 ---@param x number screen pixels
 ---@param y number
 function OverviewPanel.openMenu(entry, x, y)
+    ---@type RichRef|nil
+    local info = nil
+    if entry.category == "ship" and not entry.signature then
+        info = { kind = "ship", entity = entry.entity, name = entry.name }
+    elseif entry.dock then
+        info = { kind = "station", key = entry.dock.key, name = entry.name,
+            systemId = Meridian and Meridian.currentSystemId or nil }
+    elseif entry.gate and entry.gate.destination then
+        info = { kind = "system", id = entry.gate.destination.id, name = entry.gate.destination.name }
+    end
     ContextMenu.open(entry.name, function() return actionsFor(entry) end, {
-        x = x, y = y,
+        x = x, y = y, info = info,
         alive = function() return entry.entity:isValid() and not (Meridian and Meridian.docked) end,
     })
 end

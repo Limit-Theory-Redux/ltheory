@@ -250,6 +250,7 @@ Station:addContent({ render = function() UIJuice.renderOverlay() end })
 
 -- The right-click menu (ContextMenu), over everything
 local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
+Station:addContent({ render = function() require("UI.HmGui.Views.Gameplay.ShowInfo").render() end })
 Station:addContent({ render = function() ContextMenu.render() end })
 
 -- Floating WoW/EVE-style [Item] tooltip overlay over the station screen

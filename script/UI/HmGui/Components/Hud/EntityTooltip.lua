@@ -67,7 +67,7 @@ end
 --- What the card says about a name.
 ---@param ref RichRef
 ---@return EntityCard|nil
-local function describe(ref)
+function EntityTooltip.describe(ref)
     local Polities = require("Modules.NPC.Polities")
     local g = rawget(_G, "Meridian")
     if ref.kind == "system" then
@@ -161,7 +161,7 @@ function EntityTooltip.renderOverlay()
     hovered = nil
     if not ref then return end
     if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then return end
-    local card = describe(ref)
+    local card = EntityTooltip.describe(ref)
     if not card then return end
     local note = card.note and wrap(card.note, INNER_W) or nil
 

@@ -246,7 +246,10 @@ function TargetsPanel.render()
         ContextMenu.open(actionEntry.name or "target", function()
             local entry = game:findTarget(entity)
             return entry and actionsFor(game, entry) or {}
-        end, { alive = function() return game:findTarget(entity) ~= nil and entity:isValid() end })
+        end, {
+            alive = function() return game:findTarget(entity) ~= nil and entity:isValid() end,
+            info = actionEntry.kind ~= "rock" and { kind = "ship", entity = entity, name = actionEntry.name or "Ship" } or nil,
+        })
     end
 
     if over then UIMouse.claim() end

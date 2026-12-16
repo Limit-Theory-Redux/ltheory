@@ -13,11 +13,12 @@ local ItemTiers = require("Shared.Definitions.ItemTiers")
 local RichText = {}
 
 ---@class RichRef
----@field kind string "system" | "faction" | "station" | "item"
+---@field kind string "system" | "faction" | "station" | "item" (or "ship", for ShowInfo)
 ---@field id integer|string|nil a system id, a polity id, an item id
 ---@field key string|nil a station's key
 ---@field systemId integer|nil a station's system
 ---@field name string what the text said
+---@field entity Entity|nil a ship's (kind "ship": ShowInfo)
 
 ---@class RichToken
 ---@field text string
@@ -247,6 +248,10 @@ function RichText.renderLink(tok, font, base)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
     if not over then return end
+    -- A left click: all that is known of it (ShowInfo)
+    if Input:mouse():isPressed(MouseControl.Left) then
+        require("UI.HmGui.Views.Gameplay.ShowInfo").open(ref)
+    end
     if ref.kind == "item" then
         local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
         ItemTooltip.hover(ref.id)
@@ -311,7 +316,8 @@ end
 --- Open the right-click menu for a name.
 ---@param ref RichRef
 function RichText.openMenu(ref)
-    require("UI.HmGui.Views.Gameplay.ContextMenu").open(ref.name or "?", function() return RichText.actions(ref) end)
+    require("UI.HmGui.Views.Gameplay.ContextMenu").open(ref.name or "?", function() return RichText.actions(ref) end,
+        { info = ref })
 end
 
 -- One-line texts by text and font: their tokens, and whether any is a name
