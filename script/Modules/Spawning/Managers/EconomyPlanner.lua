@@ -38,6 +38,9 @@ local MINED = { [Items.RawMaterials.IronOre.id] = true, [Items.RawMaterials.Sili
 -- colony's hydroponics).
 local ORES = { Items.RawMaterials.IronOre, Items.Consumables.WaterIce, Items.RawMaterials.SilicateOre,
     Items.RawMaterials.AluminumOre }
+---The ores the planner places fields for: what its stations can count on the miners for.
+---@type ItemDefinition[]
+EconomyPlanner.ORES = ORES
 -- Stations are placed this many planet radii from the planet's centre, give or take, at this height.
 local STATION_RADII, STATION_RADII_SPREAD, HEIGHT_RADII = 3.0, 0.6, 1.2
 

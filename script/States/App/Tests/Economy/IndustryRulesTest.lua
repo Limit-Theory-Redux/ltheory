@@ -396,7 +396,7 @@ function IndustryRulesTest:checkDefaults()
                     local d = difference(before, now)
                     if d then first = first or string.format("seed %d, %d planets: %s", seed, planets, d) else same = same + 1 end
                 end
-                for kind in pairs(now and countKinds(now) or {}) do kinds[kind] = true end
+                for kind, n in pairs(now and countKinds(now) or {}) do kinds[kind] = (kinds[kind] or 0) + n end
             end
         end
         local total = SEEDS * #PLANET_COUNTS
@@ -407,6 +407,10 @@ function IndustryRulesTest:checkDefaults()
         local names = {}
         for kind in pairs(kinds) do names[#names + 1] = kind end
         table.sort(names)
+        local totals = {}
+        for i, kind in ipairs(names) do totals[i] = string.format("%s %d", kind, kinds[kind]) end
+        Log.Info("EconomyIndustryRulesTest: %s: stations by kind over %d layouts: %s", economy.name, SEEDS * #PLANET_COUNTS,
+            table.concat(totals, ", "))
         Log.Info("EconomyIndustryRulesTest: %s: %d layouts as before, %d drew consumers (%d with other kinds, %d "
             .. "with other places, fields or ships); kinds %s", economy.name, same, drew, kindsChanged, placesMoved,
             table.concat(names, ", "))

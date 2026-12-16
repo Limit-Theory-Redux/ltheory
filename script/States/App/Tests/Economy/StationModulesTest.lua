@@ -37,14 +37,15 @@ local StationModulesTest = Subclass("EconomyStationModulesTest", Application)
 
 local STEP_S = 1 / 60
 
--- The recipes each station kind ran before stations had modules, one line each.
+-- The recipes each station kind ran before stations had modules, one line each; since the hub intermediates
+-- (M5b), a fabricator also makes circuitry and structural alloy.
 local KINDS_BEFORE = {
     Den = {},
     PowerPlant = { "SolarArray", "SolarArray", "ThoriumReactor" },
     Refinery = { "IronRefinery", "CopperRefinery" },
     Foundry = { "SteelFoundry", "ScrapSmelter" },
     OreWorks = { "SilicateRefinery", "AluminumRefinery", "BerylRefinery" },
-    Fabricator = { "GlassironWorks", "TransparentAluminumWorks" },
+    Fabricator = { "GlassironWorks", "TransparentAluminumWorks", "CircuitryWorks", "AlloyFoundry" },
     PartsFactory = { "ShipComputerAssembly", "ShipSensorAssembly", "ThrusterAssembly" },
     Shipyard = { "SoloHullDrydock" },
     Outpost = { "OutpostUpkeep" },
@@ -225,7 +226,7 @@ end
 
 function StationModulesTest:checkSaves()
     local schema = SaveSchema.of(Economy.Production)
-    self:check(schema ~= nil and schema.version == 2, "production saves at version 2")
+    self:check(schema ~= nil and schema.version == 3, "production saves at version 3")
     if not schema then return end
 
     -- Round trip.
@@ -267,6 +268,34 @@ function StationModulesTest:checkSaves()
     self:check(lines[2] and lines[2].module == ProductionModules.SolarArray, "a second version-1 line gets its type")
     local reported = (ctx.report.missingContent.recipe or {})["NoSuchRecipe"]
     self:check(reported == 1, "a recipe the game no longer has is reported")
+
+    -- A version-2 fabricator gains the hub modules (v3), at its largest module's size; other stations don't.
+    local fabricator = { stockCapCycles = 6, lines = {
+        { module = "Fabricator", size = 2, recipe = "GlassironWorks", running = true, progress = 5, cycles = 3, time = {} },
+        { module = "Fabricator", size = 1, recipe = "TransparentAluminumWorks", running = false, progress = 0, cycles = 1,
+            time = {} },
+    } }
+    local refinery = { lines = { { module = "Smelter", size = 1, recipe = "IronRefinery", running = false, progress = 0,
+        cycles = 0, time = {} } } }
+    self:check(SaveMigrations.canMigrate(schema.id, 2, 3), "a version-2 production save migrates")
+    local f = Economy.Production()
+    SaveSchema.apply(schema, f, SaveMigrations.migrate(schema.id, 2, 3, fabricator, SaveContext("load")), SaveContext("load"))
+    local fl = f:getLines()
+    self:check(#fl == 4 and fl[1].running and fl[1].progress == 5 and fl[1].size == 2,
+        "a version-2 fabricator keeps its modules and their cycles (%d lines)", #fl)
+    self:check(fl[3] and fl[3].recipe == Recipes.CircuitryWorks and fl[3].module == ProductionModules.ElectronicsWorks
+        and fl[3].size == 2, "a version-2 fabricator gains a circuitry works at its largest module's size")
+    self:check(fl[4] and fl[4].recipe == Recipes.AlloyFoundry and fl[4].module == ProductionModules.Foundry
+        and fl[4].size == 2, "a version-2 fabricator gains an alloy foundry at its largest module's size")
+    local g = Economy.Production()
+    SaveSchema.apply(schema, g, SaveMigrations.migrate(schema.id, 2, 3, refinery, SaveContext("load")), SaveContext("load"))
+    self:check(#g:getLines() == 1, "a version-2 refinery keeps its modules as they were")
+    local twice = SaveMigrations.migrate(schema.id, 2, 3, SaveMigrations.migrate(schema.id, 2, 3, {
+        lines = { { module = "Fabricator", size = 1, recipe = "GlassironWorks", time = {} },
+            { module = "ElectronicsWorks", size = 1, recipe = "CircuitryWorks", time = {} } } }, SaveContext("load")),
+        SaveContext("load"))
+    self:check(#twice.lines == 3, "a fabricator that already makes circuitry only gains the alloy foundry (%d lines)",
+        #twice.lines)
 
     -- A renamed module type loads through its alias.
     SaveContent.alias("productionModule", "OreSmelter", "Smelter")
