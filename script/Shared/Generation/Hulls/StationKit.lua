@@ -699,10 +699,11 @@ local function wallOf(m, a, zf, zb)
 end
 
 ---An entrance's spec as seen from where it is cut into the rock, `m.sink` radii (`m.r`) back in the
----throat: its walls looked for that far back. Returns it and how far back that is (0 when not sunk).
+---throat from its frame's middle, or from the mouth (`m.mouthZ`) where the frame stands out past it: its
+---walls looked for that far back. Returns it and how far back that is (0 when not sunk).
 local function cutIn(m)
-    local sink = m.r * (m.sink or 0)
-    if sink <= 0 then return m, 0 end
+    if (m.sink or 0) <= 0 then return m, 0 end
+    local sink = m.r * m.sink + math.max(0, -(m.mouthZ or 0))
     local c = {}
     for k, v in pairs(m) do c[k] = v end
     local at = m.wallAt
@@ -945,7 +946,8 @@ end
 ---@field lamps integer How many lamps round its slot
 ---@field rough number 0..1: how patched and broken it is
 ---@field grime number|nil 0..1: how grimed a cut-in entrance's faces are (`HullBuilder.grimed`)
----@field sink number|nil How far back in the throat a cut-in entrance sits, in `r`s (0 by default)
+---@field sink number|nil How far back in the throat a cut-in entrance sits, in `r`s (0 by default), from
+---the frame's middle or from the mouth where the frame stands out past it
 ---@field rim number|nil 0..1: how far a cut-in entrance's slot outline follows the throat's rim
 
 ---A pirate den's blast door, cut into the rock: set back in the throat (`m.sink`), a narrow slot whose

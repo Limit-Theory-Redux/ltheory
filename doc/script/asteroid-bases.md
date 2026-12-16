@@ -176,9 +176,9 @@ standing free in the mouth, nothing is lit evenly round the way in. What it look
   missing (girders show), askew, patched in the accent or patched over with a smaller plate, as
   `rough` has it.
 - **Cut into the rock** (a den's and a hideout's entrance): set back `sink` radii of the way through
-  in the throat, so the rock's lip stands round it; its slot's outline drawn out a share `rim` of the
-  way to the throat's walls, so it follows the cave's rim, not a rectangle (never in nearer the axis
-  than the slot); its jamb heavier on one side, its beams uneven, a length or two of it gone; its faces
+  in the throat (from the mouth where the frame stands out past it), so the rock's lip stands round
+  it; its slot's outline drawn out a share `rim` of the way to the throat's walls, so it follows the
+  cave's rim, not a rectangle (never in nearer the axis than the slot); its jamb heavier on one side, its beams uneven, a length or two of it gone; its faces
   grimed (`grime`) past the hull material's wear. The struts and arms still reach from the jamb, where
   it sits, to the walls and berths.
   - `blastDoor` (a den's): a narrow slot, two thick door leaves run in from pockets in the bulkhead
@@ -211,7 +211,7 @@ Nothing fails; each stage falls back, and `fallbacks` counts it:
 |---|---|
 | `host` = `plain`, `chunk` | the carved roll failed: the rock without a cave, then a plain chunk |
 | `cave` = `dent`, `none` | no tunnel held (after the roll's re-rolls, `caveRerolls`): a hangar dent, else a surface base |
-| `frame` = `loose` | no ring of rays held the frame: the entrance stands just outside the mouth, its struts leaning back to the rock behind it |
+| `frame` = `loose` | no ring of rays held the frame: the frame stands just outside the mouth, its struts leaning back to the rock behind it (a cut-in entrance is still set back into the throat, from the mouth) |
 | `retried` | a module stood at a later try than its first |
 | `struts` | struts added under modules standing off uneven ground |
 | `dropped` | a module that stood nowhere (or failed to build) |
