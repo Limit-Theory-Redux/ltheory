@@ -7,7 +7,8 @@
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
 -- first visit. A ship the player bought there before the first jump waits there while they are away
 -- (`FarAssets`) and is back on their return, where it was, with its cargo and crew;
--- given books that earn, it pays the player while away and its books show it when they are back. A
+-- given books that earn, it pays the player while away, as time passes there and not only at the
+-- jump home (`FarAssetsSystem`, which the game runs), and its books show it when they are back. A
 -- second ship bought with it is lost while the player is away: it is gone on their return.
 --
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
@@ -253,6 +254,11 @@ function SystemSwitchTest:checkFleet()
         self:check(data ~= nil and data.systems ~= nil and #data.systems == 1, "the record is in a save (%s)", tostring(err or (data and "read") or "missing"))
         if data then SaveGame.sections["player.farAssets"].load(data, nil) end
         os.remove(path)
+        -- Paid as time passes here: the game runs FarAssetsSystem (not loaded here, to see that it
+        -- is), told to settle often for the test.
+        local system = package.loaded['Modules.Player.Systems.FarAssetsSystem']
+        if system then system.settleS, system.untilSettle = 0.5, 0.5 end
+        f.awayBook = PlayerFinances.book[FarAssets.category] or 0
         return
     end
     self:check(here ~= nil and FarAssets.bySystem[self.home] == nil, "back home, the bought ship is in the player's fleet again")
@@ -464,6 +470,12 @@ function SystemSwitchTest:onInput(data)
         if #links == 0 then return self:finish() end
         self:jump(links[1])
     elseif self.phase == "away" then
+        local f = self.fleet
+        if f and f.awayBook then
+            local paid = (PlayerFinances.book[FarAssets.category] or 0) - f.awayBook
+            self:check(package.loaded['Modules.Player.Systems.FarAssetsSystem'] ~= nil and paid > 0,
+                "away, the far ships are paid as time passes, before the trip home (%.1f)", paid)
+        end
         self:jump(self.home)
     elseif self.phase == "back" then
         local again = self:measure()
