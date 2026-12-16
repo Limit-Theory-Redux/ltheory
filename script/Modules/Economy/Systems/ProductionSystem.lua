@@ -42,7 +42,8 @@ local function inputValue(recipe)
 end
 
 --- Whether a recipe takes a moon mineral (Config.game.moons.minerals): only
---- a Selene's lance brings those in, so no NPC station runs such a line.
+--- a Bakunawa's lance brings those in, so a station runs such a line only
+--- when a lunar operation supplies it (`station.lunarMineral`).
 ---@param recipe ProductionDefinition
 ---@return boolean
 local function needsMoonMineral(recipe)
@@ -228,6 +229,19 @@ function ProductionSystem:assign(station, rng, allowDrydock, oreIds, archetype)
         end
         if allowDrydock and rng:getUniform() < cfg.drydockChance then
             addUnique(pick(Class.Drydock))
+        end
+    end
+
+    -- The trade hub of a capital with a moon mining operation
+    -- (LunarOps.at) runs every line that takes its mineral
+    if station.lunarMineral then
+        for _, recipe in ipairs(Productions:getAll()) do
+            for _, entry in ipairs(recipe.inputs) do
+                if entry.item.id == station.lunarMineral then
+                    addUnique(recipe)
+                    break
+                end
+            end
         end
     end
 

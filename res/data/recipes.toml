@@ -2338,7 +2338,7 @@ outputs = [
 
 [[recipe]]
 id = 153
-name = "Selene Hull Drydock"
+name = "Bakunawa Hull Drydock"
 class = "Drydock"
 duration = 420
 inputs = [
@@ -2352,8 +2352,68 @@ inputs = [
     { item = "Energy Cell", count = 30 },
 ]
 outputs = [
-    { item = "Selene Hull", count = 1 },
+    { item = "Bakunawa Hull", count = 1 },
     { item = "Waste", count = 3000 },
 ]
 
-# The next free recipe id: 154
+[[recipe]]
+id = 154
+name = "Helium-3 Isotope Breeder"
+class = "Refinery"
+duration = 50
+inputs = [
+    { item = "Helium-3", count = 5 },
+    { item = "Lithium", count = 2 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Radioactive Isotopes", count = 2 },
+    { item = "Waste", count = 2 },
+]
+
+[[recipe]]
+id = 155
+name = "Cryonite Coil Winding"
+class = "Factory"
+duration = 45
+inputs = [
+    { item = "Cryonite", count = 3 },
+    { item = "Copper", count = 2 },
+    { item = "Energy Cell", count = 2 },
+]
+outputs = [
+    { item = "Superconductor Coil", count = 3 },
+    { item = "Waste", count = 2 },
+]
+
+[[recipe]]
+id = 156
+name = "Titanite Thorium Leach"
+class = "Refinery"
+duration = 40
+inputs = [
+    { item = "Titanite", count = 2 },
+    { item = "Energy Cell", count = 2 },
+]
+outputs = [
+    { item = "Thorium", count = 2 },
+    { item = "Radioactive Waste", count = 1 },
+    { item = "Waste", count = 2 },
+]
+
+[[recipe]]
+id = 157
+name = "Neodymite Separation"
+class = "Refinery"
+duration = 60
+inputs = [
+    { item = "Neodymite", count = 2 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Iridium", count = 1 },
+    { item = "Gold", count = 2 },
+    { item = "Anodised Sludge", count = 1 },
+]
+
+# The next free recipe id: 158

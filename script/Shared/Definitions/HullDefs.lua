@@ -363,11 +363,11 @@ Hulls:add({
 
 Hulls:add({
     id = 15,
-    name = "Selene",
+    name = "Bakunawa",
     class = "L",
     role = "Moon Extractor",
     description = "A stationary moon-mining platform: an anchoring frame around one spinal Lunar Lance and a deep ore hold. Slow, costly and the only hull that can cut a moon.",
-    item = Items.Constructs.SeleneHull,
+    item = Items.Constructs.BakunawaHull,
     moduleSlots = 5,
     cargoCapacity = 4200,
     bonuses = { miningRate = 1.15 },

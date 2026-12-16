@@ -110,7 +110,7 @@ local HULL_CLASS_STATS = {
 local HULL_ARCHETYPE = {
     [1] = "solo", [2] = "small", [3] = "compact", [4] = "medium", [5] = "large", [6] = "capital",
     [7] = "scarab", [8] = "behemoth", [9] = "sphinx", [10] = "titan",
-    [11] = "phoenix", [12] = "wraith", [13] = "basilisk", [14] = "minotaur", [15] = "selene",
+    [11] = "phoenix", [12] = "wraith", [13] = "basilisk", [14] = "minotaur", [15] = "bakunawa",
 }
 
 local ORDINALS = { "1st", "2nd", "3rd", "4th", "5th", "6th" }

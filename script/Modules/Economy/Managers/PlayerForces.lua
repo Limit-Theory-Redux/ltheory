@@ -1,12 +1,14 @@
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Items = require("Shared.Registries.Items")
 local OreData = require("Shared.Data.OreData")
+local LunarOps = require("Modules.Economy.Managers.LunarOps")
 
 --- The ships and crew that work for the player:
 ---   * Combat units: drones (launched from an outpost hangar) and hired
 ---     mercenaries (guard home base, patrol, or escort the player).
 ---   * Industrial & economic crew: autonomous miners, traders, station crew
----     (adding Workforce hands to their home station), and salvagers/harvesters.
+---     (adding Workforce hands to their home station), salvagers/harvesters,
+---     and Lunar Extraction Crews (a Bakunawa anchored off a home moon).
 ---
 --- Recruited at any docked station or outpost and homed at either an NPC
 --- station hangar or a player outpost (up to `maxPerBase` per base). They fly
@@ -19,6 +21,9 @@ local PlayerForces = {
     --- The galaxy's map, set by the game (harvesters' trips out)
     ---@type table|nil
     galaxy = nil,
+    --- The system the player is in, as of the last background pass
+    ---@type integer|nil
+    liveSystemId = nil,
     ---@type table<integer, PlayerUnit>
     units = {},
     nextId = 1,
@@ -55,6 +60,7 @@ PlayerForces.Kind = {
     Trader    = "trader",
     Worker    = "worker",
     Harvester = "harvester",
+    Lunar     = "lunar",
 }
 
 PlayerForces.Order = {
@@ -71,6 +77,7 @@ PlayerForces.HIREABLE_ORDER = {
     PlayerForces.Kind.Trader,
     PlayerForces.Kind.Worker,
     PlayerForces.Kind.Harvester,
+    PlayerForces.Kind.Lunar,
     PlayerForces.Kind.Mercenary,
 }
 
@@ -291,12 +298,60 @@ function PlayerForces:hire(kind, systemId, homeKey, now)
     end
     local kc = PlayerForces.configOf(kind)
     local fee = (kc and kc.hireCost) or 5000
+    local gear = PlayerForces.gearOf(kind)
+    local hangar = #gear > 0 and require("Modules.Economy.Managers.PlayerFactories"):hangar(homeKey)
+    if hangar then
+        for _, def in ipairs(gear) do
+            if hangar:count(def.id) < 1 then
+                return nil, string.format("needs a %s in this station's storage", def.displayName)
+            end
+        end
+    end
     if not PlayerWallet:remove(fee, (kc and kc.label or kind) .. " hired") then
         return nil, "not enough credits for the hire fee"
+    end
+    if hangar then
+        for _, def in ipairs(gear) do hangar:remove(def.id, 1) end
     end
     -- Settle accrued wages before adding a new earner
     if (self.paidUntil or 0) < (now or 0) then self:payWages(now or 0) end
     return newUnit(self, kind, systemId, homeKey, now or 0)
+end
+
+--- What a crew takes out of storage to be hired, and gives back when
+--- dismissed: a Lunar Extraction Crew its Bakunawa Hull and Lunar Lance.
+---@param kind string
+---@return ItemDefinition[]
+function PlayerForces.gearOf(kind)
+    local kc = PlayerForces.configOf(kind)
+    local gear = {}
+    for _, name in ipairs({ kc and kc.hull, kc and kc.tool }) do
+        local def = Items:getByName(name)
+        if def then gear[#gear + 1] = def end
+    end
+    return gear
+end
+
+--- A crew leaving the player's service leaves what it was hired with
+--- (`gearOf`) in its home station's storage, as far as there is room.
+---@param unit PlayerUnit
+---@return integer returned
+function PlayerForces.returnGear(unit)
+    local gear = PlayerForces.gearOf(unit.kind)
+    if #gear == 0 then return 0 end
+    local hangar = require("Modules.Economy.Managers.PlayerFactories"):hangar(unit.homeKey)
+    local n = 0
+    for _, def in ipairs(gear) do n = n + hangar:add(def.id, 1) end
+    return n
+end
+
+--- Whether a crew's work is always settled in the background, even in the
+--- system the player is in: a Lunar Extraction Crew's ship stays anchored
+--- off its moon, its deliveries shuttled home.
+---@param unit PlayerUnit
+---@return boolean
+function PlayerForces.worksUnseen(unit)
+    return unit.kind == PlayerForces.Kind.Lunar
 end
 
 --- Backwards-compatible helper for hiring a mercenary.
@@ -392,6 +447,7 @@ function PlayerForces:payWages(now)
     for _, entry in ipairs(earners) do
         local share = math.max(1, math.ceil(entry.wage * scale))
         if not PlayerWallet:remove(share, "Crew wages") then
+            PlayerForces.returnGear(entry.unit)
             self.units[entry.unit.id] = nil
             left[#left + 1] = entry.unit.id
             events[#events + 1] = {
@@ -586,7 +642,8 @@ end
 ---@param now number
 function PlayerForces:markLive(systemId, now)
     for _, unit in pairs(self.units) do
-        if unit.systemId == systemId and not PlayerForces.isCombat(unit.kind) and not PlayerForces.isAway(unit) then
+        if unit.systemId == systemId and not PlayerForces.isCombat(unit.kind) and not PlayerForces.isAway(unit)
+            and not PlayerForces.worksUnseen(unit) then
             unit.lastTick = now
         end
     end
@@ -629,7 +686,9 @@ function PlayerForces:workUnits(list, now)
             local elapsed = math.max(0, now - last)
             local cycles = math.floor(elapsed / cycle)
             local lost = false
-            if cycles >= 1 then
+            -- (a lunar crew in the player's system is a ship there: it is
+            -- attacked as one, not rolled for)
+            if cycles >= 1 and not (PlayerForces.worksUnseen(unit) and systemId == self.liveSystemId) then
                 lost = self:ambush(unit, systemId, h, cycles, now, events)
             end
             if cycles >= 1 and not lost then
@@ -663,6 +722,35 @@ function PlayerForces:workUnits(list, now)
                             events[#events + 1] = {
                                 text = string.format("%s sold %d %s for %s.",
                                     unit.name, units, ore.displayName, PlayerWallet.format(cr)),
+                            }
+                        end
+                    end
+
+                elseif unit.kind == PlayerForces.Kind.Lunar then
+                    local item = Items:getDefinition(LunarOps.mineralFor(systemId, unit.id))
+                    local units = math.floor(cycles * ((kc and kc.unitsPerCycle) or 14)
+                        * (1 + require("Modules.Economy.Managers.Logistics"):crewBonus(unit)))
+                    if item and units > 0 then
+                        local unitPrice = math.max(1, math.floor((item.startEquilibriumPrice or 200) * riskMult))
+                        if unit.order == PlayerForces.Order.Deposit then
+                            local added = hangar:add(item.id, units)
+                            unit.delivered = (unit.delivered or 0) + added
+                            local overflow = units - added
+                            if overflow > 0 then
+                                local cr = overflow * unitPrice
+                                PlayerWallet:add(cr, unit.name .. " mineral overflow")
+                                unit.earned = (unit.earned or 0) + cr
+                            end
+                            events[#events + 1] = {
+                                text = string.format("%s shuttled %d %s into storage.", unit.name, added, item.displayName),
+                            }
+                        else
+                            local cr = units * unitPrice
+                            PlayerWallet:add(cr, unit.name .. " mineral sales")
+                            unit.earned = (unit.earned or 0) + cr
+                            events[#events + 1] = {
+                                text = string.format("%s sold %d %s for %s.",
+                                    unit.name, units, item.displayName, PlayerWallet.format(cr)),
                             }
                         end
                     end
@@ -802,10 +890,12 @@ end
 ---@return table[] events
 function PlayerForces:workOffscreen(currentSystemId, now, galaxy)
     self.galaxy = galaxy or self.galaxy
+    self.liveSystemId = currentSystemId
     local list = {}
     for _, unit in pairs(self.units) do
         PlayerForces.route(unit)
-        if unit.systemId and (unit.systemId ~= currentSystemId or PlayerForces.isAway(unit)) then
+        if unit.systemId and (unit.systemId ~= currentSystemId or PlayerForces.isAway(unit)
+            or PlayerForces.worksUnseen(unit)) then
             list[#list + 1] = unit
         end
     end

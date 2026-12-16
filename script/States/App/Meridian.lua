@@ -1378,6 +1378,7 @@ function Meridian:onStateSim(data)
     self.npcs:update(dt)
     self:updateOutpostDefenses(dt)
     self:updatePlayerForces(dt)
+    self:updateLunarOperation(dt)
     self:updateLoot(dt)
     Profiler.End()
     -- The stations' factory floors, and the goods they cannot make arriving

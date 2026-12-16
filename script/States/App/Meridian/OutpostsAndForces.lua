@@ -19,6 +19,7 @@ return function(MeridianClass, D)
     local Wanted = D.Wanted
     local StolenGoods = D.StolenGoods
     local PlayerForces = D.PlayerForces
+    local LunarOps = D.LunarOps
     local Logistics = require("Modules.Economy.Managers.Logistics")
     local LootSystem = D.LootSystem
     local SalvageSites = D.SalvageSites
@@ -350,6 +351,10 @@ function Meridian:spawnUnit(unit)
     local a = unit.id * 2.39996
     local r = math.max(0.35, (radius or 0.4) * 2.2)
     local spot = { x = home.x + math.cos(a) * r, y = home.y + (radius or 0.4) * 0.5, z = home.z + math.sin(a) * r }
+    -- A Lunar Extraction Crew anchors off one of this system's moons
+    if unit.kind == PlayerForces.Kind.Lunar then
+        spot = self:lunarPost(LunarOps.mineralFor(unit.systemId, unit.id), unit.id) or spot
+    end
     local record = self.npcs:spawn(role, spot, 7919 * unit.id + 101)
     if not record then return nil end
     record.unit = unit
@@ -875,7 +880,21 @@ function Meridian:releaseUnit(unit)
         end
         self:notify(unit.name .. " recalled to storage.", { 0.6, 0.9, 1.0 })
     else
-        self:notify(unit.name .. " dismissed from your service.", { 0.6, 0.9, 1.0 })
+        local gear = PlayerForces.gearOf(unit.kind)
+        if #gear > 0 then
+            local names = {}
+            for _, def in ipairs(gear) do names[#names + 1] = def.displayName end
+            local back = PlayerForces.returnGear(unit)
+            if back == #gear then
+                self:notify(string.format("%s dismissed: its %s are back in storage.",
+                    unit.name, table.concat(names, " and ")), { 0.6, 0.9, 1.0 })
+            else
+                self:notify(string.format("%s dismissed: storage had no room for all of its %s.",
+                    unit.name, table.concat(names, " and ")), { 1.0, 0.7, 0.3 })
+            end
+        else
+            self:notify(unit.name .. " dismissed from your service.", { 0.6, 0.9, 1.0 })
+        end
     end
     PlayerForces:remove(unit.id)
     if record and not record.removed then self.npcs:remove(record, "recalled or dismissed") end

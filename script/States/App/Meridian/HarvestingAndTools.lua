@@ -24,6 +24,9 @@ return function(MeridianClass, D)
     local Moons = require("Modules.CelestialObjects.Managers.Moons")
     local Hulls = require("Shared.Registries.Hulls")
     local Units = require("Shared.Units")
+    local LunarOps = D.LunarOps
+    local EconomyComponents = D.EconomyComponents
+    local StationTradeSystem = D.StationTradeSystem
 
 --- How far off the crosshair a point is, as the angle (radians) between the
 --- camera's view and the way to it; nil without a camera.
@@ -302,7 +305,7 @@ function Meridian:miningReach(moon)
     return base * self:fitStat("scanRange", 1)
 end
 
---- Whether the active hull can anchor and power a Lunar Lance (a Selene).
+--- Whether the active hull can anchor and power a Lunar Lance (a Bakunawa).
 ---@return boolean
 function Meridian:hasLanceFrame()
     local active = PlayerFleet:active()
@@ -414,7 +417,7 @@ function Meridian:toggleMining(mountId)
     end
     mountId = laserMount
     if info and info.moon then
-        self:blocked("A mining laser cannot cut a moon: that takes a Lunar Lance on a Selene.")
+        self:blocked("A mining laser cannot cut a moon: that takes a Lunar Lance on a Bakunawa.")
         return
     end
     -- The rock targeted for mining, if there is one (targets are only ever
@@ -441,7 +444,7 @@ function Meridian:toggleMining(mountId)
 end
 
 --- Fire the Lunar Lance at a moon (the given one, else the nearest in its
---- reach): only from a Selene's frame, only from a near stop. The ship
+--- reach): only from a Bakunawa's frame, only from a near stop. The ship
 --- anchors, the lance charges for `deploySeconds`, then cuts a cycle at a
 --- time until stopped; the ship is held still until then.
 ---@param mountId string the lance's mount
@@ -449,7 +452,7 @@ end
 function Meridian:startLance(mountId, moon)
     local cfg = Config.game.moons
     if not self:hasLanceFrame() then
-        self:blocked("A Lunar Lance needs a Selene's anchoring frame to fire.")
+        self:blocked("A Lunar Lance needs a Bakunawa's anchoring frame to fire.")
         return
     end
     local info = moon or self:moonInReach()
@@ -1175,6 +1178,84 @@ end
 function Meridian:moveAction(from, to)
     local ship = PlayerFleet:active()
     if ship then ActionBar.move(ship, from, to) end
+end
+
+------------------------------------------------------------------------------
+-- Standing moon mining: the realms' operations and the player's crews
+------------------------------------------------------------------------------
+
+--- Where a standing moon mining ship anchors: off a moon of this system
+--- (one holding `itemId`, if any does; else the `salt`-th), on its far side
+--- from the planet, `Config.game.moons.ops` standoff off the surface.
+---@param itemId integer|nil
+---@param salt integer
+---@return {x: number, y: number, z: number}|nil spot, Entity|nil moon
+function Meridian:lunarPost(itemId, salt)
+    local moons, holding = {}, {}
+    for _, b in ipairs(self.travelBodies or {}) do
+        if b.kind == "moon" and b.entity and b.entity:isValid() then
+            moons[#moons + 1] = b.entity
+            if itemId and Moons.deposit(b.entity).itemId == itemId then holding[#holding + 1] = b.entity end
+        end
+    end
+    local pool = #holding > 0 and holding or moons
+    if #pool == 0 then return nil end
+    local moon = pool[(math.abs(salt) % #pool) + 1]
+    local rb = moon:get(PhysicsComponents.RigidBody)
+    local body = rb and rb:getRigidBody()
+    if not body then return nil end
+    local m = body:getPos()
+    local planet = Moons.parentOf(moon)
+    local prb = planet and planet:isValid() and planet:get(PhysicsComponents.RigidBody)
+    local pbody = prb and prb:getRigidBody()
+    local p = pbody and pbody:getPos()
+    local dx, dy, dz = 1, 0, 0
+    if p then
+        dx, dy, dz = m.x - p.x, m.y - p.y, m.z - p.z
+        local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if len > 1e-6 then dx, dy, dz = dx / len, dy / len, dz / len else dx, dy, dz = 1, 0, 0 end
+    end
+    -- Spread several ships around the far side
+    local a = salt * 0.9
+    local c, sn = math.cos(a) * 0.35, math.sin(a) * 0.35
+    dx, dz = dx + c, dz + sn
+    local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local r = body:getBoundingRadius() + Config.game.moons.ops.standoff
+    return { x = m.x + dx / len * r, y = m.y + dy / len * r, z = m.z + dz / len * r }, moon
+end
+
+--- The realm's moon mining operation in this system (LunarOps.at), if it
+--- runs one: its Bakunawa anchored off a moon, the realm's own ship.
+function Meridian:spawnLunarOperation()
+    self.lunarOp = nil
+    if not self.npcs then return end
+    local op = LunarOps.at(self.currentSystemId or 1)
+    if not op then return end
+    local spot = self:lunarPost(op.itemId, 0)
+    if not spot then return end
+    local record = self.npcs:spawn(Config.game.moons.ops.role, spot, 7577 + (self.currentSystemId or 1),
+        { faction = op.polity.id })
+    if record then
+        record.lunarItemId = op.itemId
+        record.label = string.format("%s Lunar Extraction", op.polity.short)
+        record.labelEntry.label = record.label
+    end
+    self.lunarOp = { op = op, record = record, acc = 0 }
+end
+
+--- The operation stocks the capital's trade hub while the player is here.
+---@param dt number
+function Meridian:updateLunarOperation(dt)
+    local lunar = self.lunarOp
+    local hub = self.stations and self.stations[1]
+    if not lunar or not hub or not hub:isValid() then return end
+    local stock = hub:get(EconomyComponents.Stock)
+    if not stock then return end
+    local id = lunar.op.itemId
+    -- (whole units onto the shelf: the part of one carries)
+    lunar.acc = (lunar.acc or 0) + LunarOps.supply(stock:count(id), StationTradeSystem:targetStock(hub, id), dt)
+    if lunar.acc >= 1 then lunar.acc = lunar.acc - stock:add(id, math.floor(lunar.acc)) end
+    lunar.acc = math.min(lunar.acc, 1)
 end
 
 --- What the pilots can see of the player's ship: nothing while it is docked,

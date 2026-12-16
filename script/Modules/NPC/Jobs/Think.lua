@@ -473,7 +473,10 @@ function Think.chooseJob(npc, ctx)
     end
 
     local stats = npc.pilot.stats
-    if stats.job == "mine" then
+    if stats.job == "lunar" then
+        -- A Bakunawa anchored off its moon holds its post
+        return Actions.Wait(60, "Lance on the surface")
+    elseif stats.job == "mine" then
         -- Mining while a station wants the ore; hauling when none does
         if next(ctx:oreWanted(npc)) == nil then return minerHaulJob(npc, ctx) end
         return Mining(npc, ctx)

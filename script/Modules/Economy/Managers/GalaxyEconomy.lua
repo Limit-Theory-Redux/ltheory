@@ -1,6 +1,7 @@
 local Items = require("Shared.Registries.Items")
 local Productions = require("Shared.Registries.Productions")
 local OreData = require("Shared.Data.OreData")
+local LunarOps = require("Modules.Economy.Managers.LunarOps")
 
 --- The economies of the systems the player is not in, kept going cheaply:
 --- the same economy as the live system's, on plain data.
@@ -208,6 +209,7 @@ end
 ---@field comps table<table, table> component type -> component
 ---@field stationArchetype string|nil
 ---@field isTradeHub boolean|nil
+---@field lunarMineral integer|nil the moon mineral a lunar operation supplies it with (a capital's trade hub: LunarOps)
 ---@field isHideout boolean|nil
 ---@field systemHostility integer|nil
 ---@field marketRefreshedAt number|nil
@@ -279,6 +281,8 @@ function GalaxyEconomy:seedGalaxy(galaxy, currentSystemId, now)
                 station.isTradeHub = (i == 1)
                 station.stationArchetype = archPool[i] or "outpost"
                 station.systemHostility = system.hostility
+                local op = i == 1 and require("Modules.Economy.Managers.LunarOps").at(system.id)
+                station.lunarMineral = op and op.itemId or nil
                 ProductionSystem:assign(station, rng, i == 1 or station.stationArchetype == "shipyard", oreIds, station.stationArchetype)
                 StationTradeSystem:stock(station, rng, oreIds)
                 local key = string.format("%d:%d", system.id, i)
@@ -1093,6 +1097,9 @@ end
 ---@async
 local function stepSystem(self, id, systems, links, keys)
     local own = systems[id]
+    -- A capital's moon mining operation stocks its trade hub
+    local lunar = LunarOps.at(id)
+    local hubKey = string.format("%d:1", id)
     for _, ledger in ipairs(own) do
         local dt = catchUp(ledger, self.now)
         if dt > 0 then
@@ -1106,6 +1113,10 @@ local function stepSystem(self, id, systems, links, keys)
                 runLine(ledger, item, dt)
             end
             runPeople(ledger, dt)
+            if lunar and keys[ledger] == hubKey then
+                put(ledger, lunar.itemId,
+                    LunarOps.supply(ledger.stock[lunar.itemId] or 0, targetOf(ledger, lunar.itemId), dt))
+            end
         end
     end
     pause()

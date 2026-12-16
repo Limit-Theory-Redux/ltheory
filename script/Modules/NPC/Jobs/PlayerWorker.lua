@@ -9,6 +9,7 @@ local EconomyComponents = require("Modules.Economy.Components")
 local Items = require("Shared.Registries.Items")
 local OreData = require("Shared.Data.OreData")
 local Productions = require("Shared.Registries.Productions")
+local LunarOps = require("Modules.Economy.Managers.LunarOps")
 
 --- Autonomous in-system job runner for player-hired industrial & economic crew:
 ---   * `miner`     -- mines asteroid rocks, then deposits ore into home hangar
@@ -20,6 +21,8 @@ local Productions = require("Shared.Registries.Productions")
 ---   * `harvester` -- flies to Salvage Sites or Gas/Radiation Resource Zones
 ---                    (or belt fallback), harvests tier-appropriate salvage/gas,
 ---                    and deposits at home hangar or sells for credits.
+---   * `lunar`     -- holds its post anchored off a moon (Meridian:lunarPost);
+---                    its minerals are shuttled home in the background.
 ---
 --- All player workers watch for nearby pirates and flee (while broadcasting
 --- distress so nearby security / player guards can respond).
@@ -544,6 +547,12 @@ return function(_npc, _ctx)
     local job = Actions.Repeat(function(worker, system)
         local unit = worker.unit
         if not unit then return nil end
+        -- A Lunar Extraction Crew holds its post off its moon; what it cuts
+        -- is shuttled home in the background (PlayerForces.worksUnseen)
+        if unit.kind == PlayerForces.Kind.Lunar then
+            local def = Items:getDefinition(LunarOps.mineralFor(unit.systemId, unit.id))
+            return { Actions.Wait(60, "Cutting " .. (def and def.displayName or "the moon")) }
+        end
         local cargo = ensureCargo(worker)
         local homeDock = findHomeDock(system, unit.homeKey)
 

@@ -102,6 +102,7 @@ local Deps = {
     MarketIntel = require('Modules.Economy.Managers.MarketIntel'),
     StationTradeSystem = require('Modules.Economy.Systems.StationTradeSystem'),
     ProductionSystem = require('Modules.Economy.Systems.ProductionSystem'),
+    LunarOps = require('Modules.Economy.Managers.LunarOps'),
     AsteroidOre = require('Shared.Helpers.AsteroidOre'),
     Factions = require('Modules.NPC.Factions'),
     GunshipRecipe = require('Modules.NPC.Managers.GunshipRecipe'),

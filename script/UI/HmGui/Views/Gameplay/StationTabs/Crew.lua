@@ -2,6 +2,7 @@ local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
 local PlayerWallet = S.PlayerWallet
 local PlayerStations = S.PlayerStations
 local PlayerForces = S.PlayerForces
+local PlayerFactories = S.PlayerFactories
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt = StationFrame.px, StationFrame.txt
@@ -25,13 +26,15 @@ local KIND_COLOR = {
     trader    = C.CYAN,
     worker    = C.GREEN,
     harvester = C.VIOLET,
+    lunar     = C.GREEN,
     mercenary = C.AMBER,
     drone     = C.AMBER,
 }
 
 local function orderSummary(unit, g)
     local O = PlayerForces.Order
-    if unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester then
+    if unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester
+        or unit.kind == PlayerForces.Kind.Lunar then
         return unit.order == O.Deposit and "Deposit to storage" or "Auto-sell for cr"
     elseif unit.kind == PlayerForces.Kind.Trader then
         return unit.order == O.Deposit and "Supply home factory" or "Trade for profit"
@@ -130,12 +133,23 @@ local function drawCrew(_station, W, H)
         local fee = kc.hireCost or 0
         local wage = kc.wagePerHour or 0
         local canHire = room > 0 and PlayerWallet:has(fee)
+        -- A crew that is hired with gear (a Bakunawa Hull and Lunar Lance)
+        -- needs it in this station's storage
+        local costSub = StationFrame.credits(wage) .. "/hr"
+        local gear = PlayerForces.gearOf(kind)
+        if #gear > 0 then
+            local hangar = PlayerFactories:hangar(key)
+            for _, def in ipairs(gear) do
+                if hangar:count(def.id) < 1 then canHire = false end
+            end
+            costSub = costSub .. " + gear"
+        end
         entries[#entries + 1] = {
             kind = kind,
             label = kc.label or kind,
             desc = kc.description or "",
             costTop = StationFrame.credits(fee),
-            costSub = StationFrame.credits(wage) .. "/hr",
+            costSub = costSub,
             canAct = canHire,
             color = KIND_COLOR[kind] or C.TEXT,
             actionLabel = "HIRE",
@@ -215,7 +229,7 @@ local function drawCrew(_station, W, H)
         Gui:beginHorizontalContainer()
         Gui:setPadding(px(20), px(22))
         txt(st.scope == "all"
-            and "No crew or forces hired yet. Recruit miners, traders, station crew, harvesters, or mercenaries on the left."
+            and "No crew or forces hired yet. Recruit miners, traders, station crew, harvesters, lunar crews, or mercenaries on the left."
             or "No crew homed at this station yet. Hire on the left or switch to ALL BASES to reassign existing crew here.",
             F.BODY, 14, C.DIM)
         Gui:endContainer()
@@ -284,7 +298,8 @@ local function drawCrew(_station, W, H)
                 if button(grd and "PATROL" or "GUARD", { height = 26, size = 11, pad = 8 }) then
                     g:setUnitOrder(unit, grd and O.Patrol or O.Guard)
                 end
-            elseif unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester then
+            elseif unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester
+                or unit.kind == PlayerForces.Kind.Lunar then
                 local dep = unit.order == O.Deposit
                 if button(dep and "MODE: DEPOSIT" or "MODE: SELL", { height = 26, size = 11, pad = 8,
                         kind = dep and "primary" or nil }) then

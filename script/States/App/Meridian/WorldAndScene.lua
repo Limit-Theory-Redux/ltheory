@@ -50,6 +50,7 @@ return function(MeridianClass, D)
     local MarketIntel = D.MarketIntel
     local StationTradeSystem = D.StationTradeSystem
     local ProductionSystem = D.ProductionSystem
+    local LunarOps = D.LunarOps
     local Factions = D.Factions
     local GunshipRecipe = D.GunshipRecipe
     local PlayerFleet = D.PlayerFleet
@@ -163,6 +164,8 @@ function Meridian:populateSystem()
     end
     -- The player's own ships in this system, back at their posts
     self:spawnPlayerForces()
+    -- A capital's moon mining operation, anchored off its moon
+    self:spawnLunarOperation()
     -- Salvage sites, resource zones & unstable anomalies in this system
     SalvageSites:enterSystem(self)
     ResourceZones:enterSystem(self)
@@ -933,6 +936,8 @@ function Meridian:spawnStations()
         local _, hostilityIdx = self:currentHostility()
         station.systemHostility = hostilityIdx
         local oreIds = self:systemOreIds()
+        local op = i == 1 and LunarOps.at(self.currentSystemId or 1)
+        station.lunarMineral = op and op.itemId or nil
         ProductionSystem:assign(station, self.rng, i == 1 or station.stationArchetype == "shipyard", oreIds, station.stationArchetype)
         StationTradeSystem:stock(station, self.rng, oreIds)
 

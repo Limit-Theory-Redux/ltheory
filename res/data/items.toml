@@ -1784,7 +1784,7 @@ id = 237
 name = "Titanite"
 group = "Raw Materials"
 mass = 6
-price = 300
+price = 220
 
 [[item]]
 id = 238
@@ -1802,7 +1802,7 @@ price = 68000
 
 [[item]]
 id = 240
-name = "Selene Hull"
+name = "Bakunawa Hull"
 group = "Constructs"
 mass = 1400
 price = 145000

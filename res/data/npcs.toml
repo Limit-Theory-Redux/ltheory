@@ -337,3 +337,44 @@ turnRate    = 0.70
 fleeFrom    = ["pirate"]
 fleeRange   = 3.5
 cargo       = 14
+
+# A Bakunawa anchored off a moon (Config.game.moons.ops; the player's Lunar
+# Extraction Crews): it holds its post, lance on the surface, and flies only
+# to get away. `archetype` picks its hull's model (ShipModels).
+[npc.roles.hiredLunar]
+faction     = "player"
+label       = "Lunar Extraction Crew"
+job         = "lunar"
+gunship     = false
+hull        = 15
+archetype   = "bakunawa"
+scale       = 0.036
+sizeClass   = "large"
+maxHealth   = 2600
+maxShield   = 900
+shieldRegen = 14
+maxSpeed    = 0.12
+accel       = 0.03
+turnRate    = 0.25
+fleeFrom    = ["pirate"]
+fleeRange   = 3.5
+cargo       = 40
+
+[npc.roles.lunarOperation]
+faction     = "security"
+label       = "Lunar Extraction"
+job         = "lunar"
+gunship     = false
+hull        = 15
+archetype   = "bakunawa"
+scale       = 0.036
+sizeClass   = "large"
+maxHealth   = 3200
+maxShield   = 1200
+shieldRegen = 16
+maxSpeed    = 0.12
+accel       = 0.03
+turnRate    = 0.25
+fleeFrom    = ["pirate"]
+fleeRange   = 3.5
+cargo       = 40

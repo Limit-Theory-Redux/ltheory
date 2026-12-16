@@ -10,6 +10,7 @@ local NameComponent     = require("Modules.Core.Components.NameComponent")
 ---@field id EntityId
 ---@field stationArchetype string|nil
 ---@field isTradeHub boolean|nil
+---@field lunarMineral integer|nil the moon mineral a lunar operation supplies it with (a capital's trade hub: LunarOps)
 ---@field isHideout boolean|nil
 ---@field systemHostility integer|nil
 ---@field _baseRenderMeshes table|nil

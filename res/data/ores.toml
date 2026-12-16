@@ -128,7 +128,7 @@ ores = [
 
 # Moons: one deposit each (Modules/CelestialObjects/Managers/Moons.lua), its
 # ore picked by weight from the moon's seed. Moon minerals are found nowhere
-# else and only a Lunar Lance on a Selene cuts them: an icy moon holds
+# else and only a Lunar Lance on a Bakunawa cuts them: an icy moon holds
 # Cryonite or Helium-3, a rocky one Titanite or Neodymite.
 [composition.moon_icy]
 ores = [

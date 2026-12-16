@@ -772,6 +772,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
                 shipType = Enums.ShipType.Basic,
                 hull = stats.hull,
                 role = role,
+                archetype = stats.archetype,
                 faction = kind,
                 position = Position(position.x, position.y, position.z),
                 scale = stats.scale,

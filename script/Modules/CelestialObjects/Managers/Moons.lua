@@ -12,7 +12,7 @@ local Items = require("Shared.Registries.Items")
 --- Each moon holds one deposit of a moon mineral found nowhere else: an icy
 --- moon Cryonite or Helium-3, a rocky one Titanite or Neodymite, picked from
 --- the moon's seed (res/data/ores.toml [composition.moon_icy],
---- [composition.moon_rocky]). Only a Lunar Lance on a Selene cuts it, from
+--- [composition.moon_rocky]). Only a Lunar Lance on a Bakunawa cuts it, from
 --- far off and anchored (Meridian:startLance). It holds `units` untouched and
 --- grows back slowly, like a rock (MiningField).
 ---@class Moons

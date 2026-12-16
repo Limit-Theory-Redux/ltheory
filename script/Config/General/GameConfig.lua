@@ -516,11 +516,12 @@ Config.game = {
     -- of a moon mineral found nowhere else (res/data/ores.toml
     -- [composition.moon_icy], [composition.moon_rocky]). A mining laser
     -- cannot cut a moon: it takes a Lunar Lance (tool kind "moon") on a hull
-    -- with a lance frame (the Selene). The lance reaches `lanceRange` off the
+    -- with a lance frame (the Bakunawa). The lance reaches `lanceRange` off the
     -- surface; the ship must hold below `anchorSpeed` (a share of its top
     -- speed) to fire, spends `deploySeconds` anchoring and charging, and is
     -- held in place until the lance stops. Only the trade hubs deal in the
-    -- `minerals`, and no NPC station runs a line that needs them.
+    -- `minerals`, and only a hub supplied by a lunar operation (`ops`)
+    -- runs a line that needs them.
     -- A moon is listed and labelled only near its planet: within `showWithin`
     -- times its orbit of the planet's centre.
     moons = {
@@ -532,6 +533,19 @@ Config.game = {
         anchorSpeed = 0.08,
         deploySeconds = 6.0,
         minerals = { "Helium-3", "Cryonite", "Titanite", "Neodymite" },
+        -- A realm holding at least `minRealmSystems` systems runs one moon
+        -- mining operation in its capital (Modules/Economy/Managers/LunarOps.lua):
+        -- a Bakunawa anchored off a moon there, and the capital's trade hub
+        -- runs the refinery lines of that mineral. It brings in
+        -- `unitsPerHour`, kept on the hub's shelves up to `fill` times what
+        -- the hub likes to hold.
+        ops = {
+            minRealmSystems = 3,
+            unitsPerHour = 150,
+            fill = 2.0,
+            role = "lunarOperation",
+            standoff = Units.km(700), -- off the moon's surface, where a Bakunawa anchors
+        },
     },
 
     -- Credits (Modules/Economy/Managers/PlayerWallet.lua): bounties and repairs.
@@ -941,7 +955,7 @@ Config.game = {
                       items = { { name = "Sunwell Collector", count = 1 } },
                       hint = "Fit the Nebula Siphon and fly into a gas cloud." },
                     { id = "moonSurvey", text = "Survey a moon's deposit", event = "moonSurvey", goal = 1, credits = 600,
-                      hint = "Fly near a moon and fire a Lodestar Scanner: a Selene's Lunar Lance can cut what it finds." },
+                      hint = "Fly near a moon and fire a Lodestar Scanner: a Bakunawa's Lunar Lance can cut what it finds." },
                     { id = "collectSolar", text = "Collect 10 units in a radiation zone", event = "solar", goal = 10,
                       credits = 600, hint = "Fit the Sunwell Collector and fly into a pulsar or radiation zone." },
                     { id = "identifySignal", text = "Identify a signal", event = "signal", goal = 1, credits = 600,
@@ -1795,6 +1809,21 @@ Config.game = {
             maxJumps = 2,
             travelPerJump = 90,
             description = "Strips wrecks & gas/solar zones — deposits or auto-sells loot.",
+        },
+        -- A crew put into a Bakunawa: the hire takes a Bakunawa Hull and a
+        -- Lunar Lance out of the home station's storage (given back on
+        -- dismissal). It anchors off a moon of its home system and its
+        -- deliveries are shuttled home every cycle, seen or not.
+        lunar = {
+            role = "hiredLunar",
+            label = "Lunar Extraction Crew",
+            hireCost = 12000,
+            wagePerHour = 1800,
+            cycleSeconds = 300,
+            unitsPerCycle = 14,
+            hull = "Bakunawa Hull",
+            tool = "Lunar Lance",
+            description = "Takes a Bakunawa Hull + Lunar Lance from storage; anchors off a home moon for its minerals.",
         },
     },
 
