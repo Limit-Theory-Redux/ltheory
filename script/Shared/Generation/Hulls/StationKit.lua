@@ -774,7 +774,7 @@ end
 ---than about the way through's radius: struts reach the walls past that); a share
 ---`rough` of them are missing (girders show where they were), askew, patched in the accent or patched
 ---over with a smaller plate. `cut` (a den's, a hideout's): its jamb uneven, heavier on one side and
----broken in a place or two, its faces grimed (`m.grime`). Returns the jamb's half width and half depth.
+---broken in a place or two, no plate where no wall is met, its faces grimed (`m.grime`). Returns the jamb's half width and half depth.
 local function bulkhead(self, ctx, m, slot, cut)
     local builder, rng = ctx.builder, ctx.rng
     local rough = m.rough or 0
@@ -838,6 +838,9 @@ local function bulkhead(self, ctx, m, slot, cut)
         local o1 = math.min(i1 + m.tr * rng:getUniformRange(1.5, 3.5 + rough * 1.5), i1 + most)
         if w0 then o0 = math.min(o0, w0 + embed) end
         if w1 then o1 = math.min(o1, w1 + embed) end
+        -- Cut into the rock, a plate stands only where it has rock to stand in: none out over an open
+        -- side of the mouth.
+        if cut and not w0 and not w1 then o0, o1 = i0, i1 end
         local skew = rough * m.th * 0.45
         local tilt = { rng:getUniformRange(-skew, skew), rng:getUniformRange(-skew, skew) }
         local patch = rng:getUniform() < rough * 0.25
