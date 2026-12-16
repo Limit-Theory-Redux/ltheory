@@ -46,10 +46,11 @@ stations. Marauders, and space nobody governs, enforce nothing.
     are kept only while the system is live.
 - **Jurisdiction** is the victim's realm: its faction's liege, or the faction itself. For an independent
   victim it is the faction governing the space (`TerritoryManager:governorOf`).
-- **No crime** when the two sides are already enemies (`FactionManager:teamsHostile`), except for
-  marauders: they are outlaws everywhere, so their raids and kills fill the books. A fight that began
-  lawful stays a crime when the hits turn the sides hostile: the watch remembers how it began for
-  `LawLedger.MEMORY_S`.
+- **No crime** when the two sides are already enemies (`FactionManager:isHostile` of their factions),
+  except for marauders: they are outlaws everywhere, so their raids and kills fill the books. A fight
+  that began as a crime stays one when the hits turn the sides hostile: the watch keeps it, by attacker
+  and victim id, for `LawLedger.MEMORY_S` after its last hit, and keeps nothing of fights between
+  enemies.
 - **Tolerance**: a few stray hits within `toleranceS` are forgiven (friendly fire, a crossing line of
   fire). One more is an assault, or a station attack, reported once per window.
 - **Witnesses**: at the offence, one `ContactIndex` query finds the realm's ships and stations within
@@ -57,7 +58,9 @@ stations. Marauders, and space nobody governs, enforce nothing.
   - The report goes in after `reportDelayS`.
   - If every witness is dead by then, nothing is written: killing the witnesses works.
   - An offence nobody saw is never written.
-- **Cost**: a table lookup per hit, one query per offence. Nothing per ship per frame.
+- **Cost**: a hit between enemies, most hits of a battle, costs two table lookups (is the pair watched)
+  and the walk up to both factions, and makes nothing. A crime's hits cost a lookup of the realm and
+  its law, and count in a table the pair keeps. One query per offence. Nothing per ship per frame.
 
 ## The books (`LawLedger`)
 

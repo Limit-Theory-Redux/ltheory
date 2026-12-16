@@ -126,13 +126,15 @@ function LawSystem:realmOf(victim)
 end
 
 ---Whether attacking the victim is a crime for the attacker now: not when their sides are already
----enemies, unless the attacker is a marauder.
+---enemies, unless the attacker is a marauder. Two walks up to the factions and a relation lookup; no
+---strings are made.
 ---@param attacker Entity
 ---@param victim Entity
 ---@return boolean
-function LawSystem:lawful(attacker, victim)
-    if FactionManager:isMarauders(FactionManager:factionOf(attacker)) then return true end
-    return not FactionManager:teamsHostile(FactionManager:teamOf(attacker), FactionManager:teamOf(victim))
+function LawSystem:isCrime(attacker, victim)
+    local faction = FactionManager:factionOf(attacker)
+    if FactionManager:isMarauders(faction) then return true end
+    return not FactionManager:isHostile(faction, FactionManager:factionOf(victim))
 end
 
 ---Whether the realm's law reaches a victim: everywhere in the realm, or at its own stations only (a
@@ -214,12 +216,17 @@ function LawSystem:onHit(victim, attacker, amount)
     if not attacker or amount <= 0 then return end
     victim = DamageEvents:rootOf(victim)
     if not victim or victim.id == attacker.id or not victim:get(Economy.Ownership) then return end
+    -- A hit on an enemy is no crime: most hits of a battle end here, with nothing made or kept. A fight
+    -- that began as a crime goes on being watched.
+    local now = self:now()
+    if not LawLedger.watching(self.watch, attacker.id, victim.id, now) and not self:isCrime(attacker, victim) then
+        return
+    end
     local _, law = self:realmOf(victim)
     if law.enforces == "none" then return end
     local station = isStation(victim)
     if station then self.lastHitBy[victim.id] = attacker.id end
-    local pair = attacker.id .. ":" .. victim.id
-    if LawLedger.hit(self.watch, law, pair, self:now(), self:lawful(attacker, victim)) then
+    if LawLedger.hit(self.watch, law, attacker.id, victim.id, now) then
         self:offence(station and "stationAttack" or "assault", attacker, victim)
     end
 end
@@ -228,9 +235,9 @@ end
 function LawSystem:onShipLost(e)
     local killer = e.record and e.record.killer
     if not killer or not Registry:hasEntity(killer) or killer.id == e.ship.id then return end
-    local was = LawLedger.wasLawful(self.watch, killer.id .. ":" .. e.ship.id, self:now())
-    if was == nil then was = self:lawful(killer, e.ship) end
-    if was then self:offence("murder", killer, e.ship) end
+    if LawLedger.watching(self.watch, killer.id, e.ship.id, self:now()) or self:isCrime(killer, e.ship) then
+        self:offence("murder", killer, e.ship)
+    end
 end
 
 ---@param e { station: Entity }
@@ -238,16 +245,16 @@ function LawSystem:onStationLost(e)
     local killer = Registry:alive(self.lastHitBy[e.station.id])
     self.lastHitBy[e.station.id] = nil
     if not killer then return end
-    local was = LawLedger.wasLawful(self.watch, killer.id .. ":" .. e.station.id, self:now())
-    if was == nil then was = self:lawful(killer, e.station) end
-    if was then self:offence("stationDestroyed", killer, e.station) end
+    if LawLedger.watching(self.watch, killer.id, e.station.id, self:now()) or self:isCrime(killer, e.station) then
+        self:offence("stationDestroyed", killer, e.station)
+    end
 end
 
 ---A raider took cargo from a ship (`CombatAgentSystem:raid`): theft.
 ---@param victim Entity
 ---@param raider Entity
 function LawSystem:onRaid(victim, raider)
-    if self:lawful(raider, victim) then self:offence("theft", raider, victim) end
+    if self:isCrime(raider, victim) then self:offence("theft", raider, victim) end
 end
 
 ---The law of a row's realm, from its kind of state: a live faction by its entity, a history one by
