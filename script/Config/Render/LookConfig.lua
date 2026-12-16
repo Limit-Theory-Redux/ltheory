@@ -1,0 +1,51 @@
+-- The game's looks (Shared/Looks, doc/script/post-fx.md): named sets of post-processing and lighting values
+-- the player switches between (Settings > Graphics > Look, the Look key in flight and in photo mode), as
+-- photo mode switches colour grades. A look holds only what it changes, in the shape of the config it
+-- changes: `postFx` over Config.render.postFx, `spaceLight` over Config.render.spaceLight. Switching puts
+-- those configs' own values back first, so a look's fields start from the defaults in PostFxConfig and
+-- SpaceLightConfig. A look may set only fields those files have, and none of a player setting's
+-- (Brightness, Bloom, Smoothing, Space Haze). A list (a colour, a curve's points) is one value.
+Config.render.looks = {
+    -- The look of a new player
+    default = Enums.Looks.Redux,
+    -- What the Look key and the Settings dropdown step through, in order, and the names they show
+    order = { Enums.Looks.Realistic, Enums.Looks.Redux, Enums.Looks.LimitTheory },
+    names = {
+        [Enums.Looks.Realistic]   = "Realistic",
+        [Enums.Looks.Redux]       = "Limit Theory Redux",
+        [Enums.Looks.LimitTheory] = "Limit Theory",
+    },
+    -- Short names for LTHEORY_LOOK (case is ignored; a look's own id works too)
+    aliases = {
+        realistic = Enums.Looks.Realistic,
+        redux     = Enums.Looks.Redux,
+        lt        = Enums.Looks.LimitTheory,
+    },
+    presets = {
+        -- Physically based: the scene's own colour, no stylised grade, a little lens
+        [Enums.Looks.Realistic] = {
+            postFx = {
+                colorgrade = {
+                    mode        = Enums.ColorGrades.Neutral,
+                    temperature = 0.0,
+                    saturation  = 1.0,
+                    brightness  = 0.0,
+                    vibrance    = 0.0,
+                    lift        = { 0.0, 0.0, 0.0 },
+                },
+                aberration = { strength = 0.1 },
+                vignette   = { strength = 0.2 },
+            },
+        },
+        -- The game's own look: the configs as they are
+        [Enums.Looks.Redux] = {},
+        -- The original Limit Theory's painterly look, as Josh Parnell made it (doc/script/post-fx.md). His
+        -- vignette's strength and hardness; no colour fringes over the whole frame.
+        [Enums.Looks.LimitTheory] = {
+            postFx = {
+                aberration = { strength = 0.0 },
+                vignette   = { strength = 0.25, hardness = 32.0 },
+            },
+        },
+    },
+}

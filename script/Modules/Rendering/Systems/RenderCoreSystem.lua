@@ -133,6 +133,9 @@ function RenderCoreSystem:registerVars()
     self.shadowFrame   = nil
     self.cullStats = { submitted = 0, visible = 0, culled = 0 }
 
+    -- The player's look (or LTHEORY_LOOK's) onto the post settings below: the game applies the saved one
+    -- again once user.ini is read (`UserSettings.applyAll`); test apps keep this one
+    UserSettings.applyLook()
     self.postSettings    = {
         aberration = Config.render.postFx.aberration,
         bloom      = Config.render.postFx.bloom,
