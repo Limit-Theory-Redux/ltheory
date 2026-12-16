@@ -151,6 +151,7 @@ local GravityWellSystem = require('Modules.Physics.Systems.GravityWellSystem')
 local CelestialLightingSystem = require('Modules.Rendering.Systems.CelestialLightingSystem')
 local LensFlareSystem = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem = require('Modules.UI.Systems.WorldLabelRenderSystem')
+local TargetBrackets = require('UI.TargetBrackets')
 local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local CursorManager = require('Input.CursorManager')
@@ -890,10 +891,14 @@ function Meridian:onRender(data)
             local showLabels = showHud and GameState.ui.showIndicatorNames
             -- (cleared even with no labels: the markers drawn later keep off them)
             WorldLabelRenderSystem:beginFrame()
+            TargetBrackets.update(self)
             if showLabels then
-                -- (none for the locked target: its brackets carry its name and distance)
-                local target = self.target and self.target:isValid() and self.target or nil
-                WorldLabelRenderSystem:draw(self.labeledEntities, target)
+                -- (none for a locked target: its reticle carries its name and distance)
+                WorldLabelRenderSystem:draw(self.labeledEntities, TargetBrackets.covers)
+            end
+            -- The reticles round the locked targets
+            if showHud and self.mapMode == 0 and self:isTravelGame() then
+                TargetBrackets.draw(self, Window:width(), Window:height())
             end
             -- (the nearest rocks are marked with the other things to work:
             -- UI/InteractMarkers)

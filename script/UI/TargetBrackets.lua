@@ -1,0 +1,153 @@
+--- The targeting reticles: a square of corner brackets round every target
+--- the player has locked (the target list: up to as many as the ship's
+--- targeting allows, `Meridian:maxTargets`), at any range -- a lock is the
+--- ship's own fix on it, so the reticle never waits for the sensors to hear
+--- it. In the middle of a ship's square its icon, large and red; its name
+--- over the square and its distance under it. The active target's square is
+--- bright, the others' dimmer. A rock's square has no icon: its marker
+--- (UI/InteractMarkers) is in it already.
+---
+--- A locked thing carries nothing else on it: the world's labels, the sensor
+--- HUD's icons and the radial guides all leave it to its reticle
+--- (`TargetBrackets.covers`).
+---
+--- Drawn by Meridian under the UI, in window pixels.
+local PoiIcons = require("UI.PoiIcons")
+local DrawEx = require("UI.DrawEx")
+local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local PhysicsComponents = require("Modules.Physics.Components")
+local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+
+---@class TargetBrackets
+local TargetBrackets = {}
+
+-- Sizes in 1080p pixels
+local HALF = 30          -- the square's half side at least
+local ARM = 11           -- each corner's arm
+local ICON_R = 17        -- the ship icon, centre to edge
+local MARGIN = 20        -- how far inside the window's edge a square still counts as on screen
+local FONT = "RobotoMedium"
+local RED = { 1.0, 0.27, 0.22 }
+local PALE = { 0.75, 0.88, 1.0 }
+
+-- The entities locked this frame, by id (as text)
+---@type table<string, boolean>
+local locked = {}
+-- Of those, the ones whose square is on screen this frame
+---@type table<string, boolean>
+local framed = {}
+
+---@param entity Entity
+---@return string
+local function key(entity) return tostring(entity.id) end
+
+--- Whether `entity` is locked, so its reticle marks it.
+---@param entity Entity|nil
+---@return boolean
+function TargetBrackets.covers(entity)
+    return entity ~= nil and locked[key(entity)] == true
+end
+
+--- Whether `entity`'s reticle is on screen this frame.
+---@param entity Entity|nil
+---@return boolean
+function TargetBrackets.framed(entity)
+    return entity ~= nil and framed[key(entity)] == true
+end
+
+--- Note what is locked (call every frame, before anything asks `covers`).
+---@param game Meridian
+function TargetBrackets.update(game)
+    locked = {}
+    if game.docked or game.jump then return end
+    for _, t in ipairs(game:targetList()) do
+        if t.entity:isValid() then locked[key(t.entity)] = true end
+    end
+end
+
+---@param entity Entity
+---@return Position|nil pos, number radius
+local function place(entity)
+    local rb = entity:get(PhysicsComponents.RigidBody)
+    local body = rb and rb:getRigidBody()
+    if body then return body:getPos(), body:getBoundingRadius() end
+    local tf = entity:get(PhysicsComponents.Transform)
+    return tf and tf:getPos() or nil, 0
+end
+
+---@param x0 number
+---@param y0 number
+---@param x1 number
+---@param y1 number
+---@param c table
+---@param a number
+---@param width number
+local function line(x0, y0, x1, y1, c, a, width)
+    DrawEx.SimpleLine(x0, y0, x1, y1, Color(c[1], c[2], c[3], a), width)
+end
+
+--- Draw the reticles.
+---@param game Meridian
+---@param w number window width
+---@param h number window height
+function TargetBrackets.draw(game, w, h)
+    framed = {}
+    if game.docked or game.jump or game.playerDead then return end
+    local list = game:targetList()
+    if #list == 0 then return end
+    local here = game:shipPosition()
+    local camEntity = CameraManager:getActiveCameraEntity()
+    local camTransform = camEntity and camEntity:get(PhysicsComponents.Transform)
+    if not here or not camTransform then return end
+    local cam = camTransform:getPos()
+    local rot = CameraManager:getViewRot()
+    local fwd, rt, up = rot:getForward(), rot:getRight(), rot:getUp()
+    local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
+    local cx, cy = w / 2, h / 2
+    local s = h / 1080
+
+    for _, t in ipairs(list) do
+        local entity = t.entity
+        local p, radius = nil, 0
+        if entity:isValid() then p, radius = place(entity) end
+        if p then
+            local rx, ry, rz = p.x - cam.x, p.y - cam.y, p.z - cam.z
+            local depth = rx * fwd.x + ry * fwd.y + rz * fwd.z
+            if depth > 0 then
+                local k = cy / (depth * tanHalf) -- pixels per game unit there
+                local px = cx + (rx * rt.x + ry * rt.y + rz * rt.z) * k
+                local py = cy - (rx * up.x + ry * up.y + rz * up.z) * k
+                local edge = MARGIN * s
+                if px > edge and px < w - edge and py > edge and py < h - edge then
+                    framed[key(entity)] = true
+                    local active = game:isActiveTarget(t)
+                    local a = active and 0.95 or 0.6
+                    local width = (active and 1.8 or 1.3) * s
+                    local half = math.max(HALF * s, radius * k + 8 * s)
+                    local arm = ARM * s
+                    for _, sgn in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+                        local ex, ey = px + sgn[1] * half, py + sgn[2] * half
+                        line(ex, ey, ex, ey - sgn[2] * arm, PALE, a, width)
+                        line(ex, ey, ex - sgn[1] * arm, ey, PALE, a, width)
+                    end
+                    if t.kind ~= "rock" then
+                        PoiIcons.draw(PoiIcons.shipKind(entity), px, py, ICON_R * s, RED, active and 1 or 0.8)
+                    end
+                    local nameSize = math.max(9, math.floor(12 * s + 0.5))
+                    local distSize = math.max(9, math.floor(11 * s + 0.5))
+                    local tw = 400 * s
+                    if t.kind ~= "rock" then
+                        DrawEx.TextAlpha(FONT, t.name or "Target", nameSize, px - tw / 2, py - half - 18 * s, tw, 14 * s,
+                            PALE[1], PALE[2], PALE[3], a, 0.5, 0.5)
+                    end
+                    local dx, dy, dz = p.x - here.x, p.y - here.y, p.z - here.z
+                    local d = math.max(0, math.sqrt(dx * dx + dy * dy + dz * dz) - radius)
+                    DrawEx.TextAlpha(FONT, UniverseScaleConfig:formatDistance(d), distSize, px - tw / 2, py + half + 4 * s,
+                        tw, 14 * s, PALE[1], PALE[2], PALE[3], a * 0.85, 0.5, 0.5)
+                end
+            end
+        end
+    end
+end
+
+return TargetBrackets

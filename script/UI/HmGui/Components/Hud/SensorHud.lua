@@ -58,6 +58,7 @@
 local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorText = require("Modules.Sensors.SensorText")
 local PoiIcons = require("UI.PoiIcons")
+local TargetBrackets = require("UI.TargetBrackets")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
@@ -887,7 +888,9 @@ local function new(_, args)
                         local shown = math.max(r.tier, c.known, threat and 2 or 0)
                         local col = contactColor(o, shown)
                         local small = onScreen and size < MARKER_MAX_SIZE and o.kind ~= "planet" and o.kind ~= "star"
-                        if onScreen and isTarget then
+                        -- A locked target on screen: its reticle marks it (UI/TargetBrackets)
+                        local reticled = onScreen and o.entity ~= nil and TargetBrackets.covers(o.entity)
+                        if onScreen and isTarget and not reticled then
                             -- brackets, its icon inside while it's small on screen, its
                             -- distance under them and its name over them once it's identified
                             local half, arm = math.max(BRACKET.half, size + 8), BRACKET.arm
@@ -911,7 +914,7 @@ local function new(_, args)
                                 text(o.name, px - half, py - half - 11, 12, style.pale, 0.95 * alpha, "left")
                             end
                             text(SensorText.distance(c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
-                        elseif small and not ((o.kind == "station" or o.labelled) and placeLabels) then
+                        elseif small and not reticled and not ((o.kind == "station" or o.labelled) and placeLabels) then
                             -- (a station's, and a named ship's, icon comes from the world's labels)
                             if shown <= 1 then
                                 blob(style.unknown, 0.9, px, py, MARKER_BLOB * 0.8)

@@ -38,6 +38,7 @@ return function(MeridianClass, D)
     local AbilitySystem = D.AbilitySystem
     local UniverseScaleConfig = D.UniverseScaleConfig
     local SignalTracker = require("Modules.Sensors.SignalTracker")
+    local TargetBrackets = require("UI.TargetBrackets")
     local PirateIntel = require("Modules.Sensors.PirateIntel")
 
 ------------------------------------------------------------------------------
@@ -833,9 +834,6 @@ function Meridian:drawRadialGuides(w, h, font)
     local aspect = w / h
     local cx, cy = w / 2, h / 2
     local R = h * 0.15
-    -- How far inside the window's edge the sensor HUD still brackets the
-    -- target (its ON_SCREEN_MARGIN, 1080p pixels)
-    local BRACKET_MARGIN = 20 * h / 1080
 
     local ringDrawn = false
     for _, it in ipairs(items) do
@@ -858,10 +856,9 @@ function Meridian:drawRadialGuides(w, h, font)
                     dx = sx / (depth * tanHalf * aspect) * cx
                     dy = -sy / (depth * tanHalf) * cy
                     onAxis = math.sqrt(dx * dx + dy * dy)
-                    -- The active target on screen is in the sensor HUD's
-                    -- brackets already: no guide to it as well
-                    bracketed = it.entity == self.target
-                        and math.abs(dx) < cx - BRACKET_MARGIN and math.abs(dy) < cy - BRACKET_MARGIN
+                    -- A locked target on screen is in its reticle already:
+                    -- no guide to it as well
+                    bracketed = TargetBrackets.framed(it.entity)
                 else
                     -- Behind: the way round
                     dx, dy = sx, -sy

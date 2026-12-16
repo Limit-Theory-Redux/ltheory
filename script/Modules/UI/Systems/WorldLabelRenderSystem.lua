@@ -82,7 +82,7 @@ end
 
 --- Mark the entries in the view.
 ---@param labeledEntities table Array of { entity, label, isMoon, category, priority, npcRecord, color, hidden, poi }
----@param skip Entity|nil none for this one (the locked target: the sensor HUD's brackets mark it)
+---@param skip (fun(entity: Entity): boolean)|nil none for these (the locked targets: their reticles mark them)
 function WorldLabelRenderSystem:draw(labeledEntities, skip)
     if not labeledEntities then return end
 
@@ -115,7 +115,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
     for _, entry in ipairs(labeledEntities) do
         -- A ship beyond sensor range carries no label (Meridian:updateSensors)
         if entry.hidden then goto next_label end
-        if skip and entry.entity and entry.entity.id == skip.id then goto next_label end
+        if skip and entry.entity and skip(entry.entity) then goto next_label end
         -- A moon only near its planet
         if entry.isMoon and not Moons.shown(entry.entity, camPos) then goto next_label end
 
