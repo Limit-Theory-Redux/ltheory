@@ -144,6 +144,9 @@ Config.render.spaceLight = {
         steps     = 12,   -- samples through each band's slab
         ambient   = 0.05, -- how much of the nebula's light it scatters (its shade's floor)
         phaseMax  = 1.5,  -- the most its forward scattering brightens it toward the star (x its mean)
+        -- The share of the star's light its dust scatters: thin dust glows faintly, so a band seen from
+        -- inside its belt (edge-on all round the eye) is a soft glow, never a bright wall
+        albedo    = 0.2,
     },
     -- Light shafts from the star past whatever stands in front of it
     godRays = {
