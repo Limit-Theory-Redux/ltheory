@@ -3,8 +3,8 @@ local NameComponent = require("Modules.Core.Components.NameComponent")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
 
----Gives entities their part in the economy: a station its production, market making, credits and
----stock; an asteroid a regrowing yield; a ship an agent's equipment and credits.
+---Gives entities their part in the economy: a station its production modules, market making, credits
+---and stock; an asteroid a regrowing yield; a ship an agent's equipment and credits.
 ---@class EconomySetup
 local EconomySetup = {}
 
@@ -14,7 +14,7 @@ local EconomySetup = {}
 function EconomySetup.equipStation(station, definition, name)
     if name then station:get(NameComponent):setName(name) end
     station:add(Economy.PlayerBankAccount(definition.credits))
-    station:add(Economy.Production(definition.recipes, definition.stockCapCycles))
+    station:add(Economy.Production(definition.modules, definition.stockCapCycles))
     -- A fence keeps a black market's orders instead of a producer's (`FenceSystem`).
     if definition.fence then station:add(Economy.Fence()) else station:add(Economy.MarketMaker()) end
     local inventory = station:get(Economy.Inventory)

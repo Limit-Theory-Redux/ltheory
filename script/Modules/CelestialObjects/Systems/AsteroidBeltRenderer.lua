@@ -59,7 +59,8 @@ function AsteroidBeltRenderer.setRenderDistSq(distSq)
 end
 
 --- Generate asteroid transforms for a belt
----@param params table { orbitRadius, width, count, inclination, seed, minScale, maxScale, sizePower }
+---@param params table { orbitRadius, width, count, inclination, seed, minScale, maxScale, sizePower, sigma }
+--- (sigma: the rocks' spread across the plane; 8% of the width without)
 ---@return table asteroids Array of { px, py, pz, rotSeed, scale }
 function AsteroidBeltRenderer.generateBeltAsteroids(params)
     local rng = RNG.Create(params.seed or 12345)
@@ -76,7 +77,7 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
     -- rings are a gaussian core with a long sparse tail. ~1.5% of rocks
     -- get a 3-8x sigma boost -> a few visible outliers above/below the
     -- plane, the rest hug the mid-plane (engine RNG provides gaussian).
-    local sigma = width * 0.08
+    local sigma = params.sigma or width * 0.08
     local cosIncl, sinIncl = math.cos(inclination), math.sin(inclination)
     for i = 1, count do
         local angle = rng:getUniform() * math.pi * 2

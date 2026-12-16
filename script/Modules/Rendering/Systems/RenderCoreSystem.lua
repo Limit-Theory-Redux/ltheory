@@ -918,9 +918,15 @@ function RenderCoreSystem:buildPassLists(dt)
 
             local index = t.index
             local meshes = rend:getMeshes()
+            -- A hull with levels of detail draws the one its size on screen asks for (`lodOf`), and leaves
+            -- out what is only detail (`detail`: a big ship's cargo) while it draws a coarser one.
+            local hullMesh = rend.lods and t.scale > 0 and self:lodOf(rend, meshes[1].mesh, t) or nil
+            local coarse = hullMesh ~= nil and hullMesh ~= meshes[1].mesh
             for mi = 1, #meshes do
                 local meshmat = meshes[mi]
-                scene:addItem(index, meshmat.mesh, meshmat.material, entity)
+                if not (coarse and meshmat.detail) then
+                    scene:addItem(index, (mi == 1 and hullMesh) or meshmat.mesh, meshmat.material, entity)
+                end
             end
         end
         ::next_entity::
@@ -932,10 +938,40 @@ function RenderCoreSystem:buildPassLists(dt)
     SubscriberProfile:count("render: scene transforms", tonumber(scene:getTransformCount()))
 end
 
+--- The mesh a hull with levels of detail (`RenderComponent:setLods`) draws: its own while its radius
+--- covers `Config.render.lods.px[1]` pixels or more, else the coarsest level whose threshold it still
+--- covers. A level is kept until the size passes its threshold by the hysteresis share either way, so a
+--- hull at the threshold doesn't flicker between them.
+---@param rend RenderComponent
+---@param mesh Mesh the finest
+---@param t table the body's scene transform (camera-relative centre, scale)
+---@return Mesh
+function RenderCoreSystem:lodOf(rend, mesh, t)
+    local cfg, ppu = Config.render.lods, self.pxPerUnit
+    if not cfg or not ppu then return mesh end
+    local d = math.sqrt(t.cx * t.cx + t.cy * t.cy + t.cz * t.cz)
+    local px = d > 0 and mesh:getRadius() * t.scale / d * ppu or math.huge
+    local levels, thresholds, at = rend.lods, cfg.px, rend.lodAt or 0
+    local want = 0
+    for k = 1, math.min(#levels, #thresholds) do
+        if px < thresholds[k] then want = k end
+    end
+    if want ~= at then
+        -- Moving finer needs the size above the threshold by the share; coarser, below it by the share.
+        local edge = thresholds[math.max(want, at)]
+        local h = cfg.hysteresis or 0
+        if (want < at and px > edge * (1 + h)) or (want > at and px < edge * (1 - h)) then at = want end
+        rend.lodAt = at
+    end
+    return at == 0 and mesh or levels[at]
+end
+
 --- The scene list's rule for far bodies as dots (`Config.render.farDots`), in the scene pass's pixels
 --- (the supersampled resolution). Off for a jump's lane scene (`only`) and when the config says so.
 function RenderCoreSystem:setFarDots()
     local cfg = Config.render.farDots
+    -- The screen's pixels per unit of size over distance: what the levels of detail are picked by.
+    self.pxPerUnit = self.resY and 0.5 * self.resY / math.tan(math.rad(CameraManager:getFov()) * 0.5) or nil
     if not cfg or not cfg.enabled or self.only or not self.resY then
         self.scene:setDots(0, 0, 0, 0)
         return
@@ -1290,14 +1326,16 @@ function RenderCoreSystem:packDustBands(p)
         local b, k = bands[i], (i - 1) * 4
         p.bandOrigin[k], p.bandOrigin[k + 1], p.bandOrigin[k + 2], p.bandOrigin[k + 3] = b.x, b.y, b.z, b.radius
         p.bandAxis[k], p.bandAxis[k + 1], p.bandAxis[k + 2], p.bandAxis[k + 3] = b.nx, b.ny, b.nz, b.halfWidth
-        -- Its extinction where densest: `depth` straight across its plane (a gaussian of sigma
-        -- 0.16 x its half width: include/field_band), by its density; never denser than the dust
-        -- round the eye
-        local sigma = 0.16 * b.halfWidth
-        local ext = cfg.depth * (b.density / 0.5) / (sigma * math.sqrt(2 * math.pi))
+        -- Its extinction where densest: `depth` straight across its plane (a gaussian of its sigma:
+        -- include/field_band), by its density and, a ring's, by its optical depth's share of a dense
+        -- ring's (a faint ring's dust is faint from afar too); never denser than the dust round the eye
+        local depth = cfg.depth * (b.density / 0.5) * (b.depth and math.min(1, b.depth) or 1)
+        local ext = depth / (b.sigma * math.sqrt(2 * math.pi))
         if shadows.shaftDust > 0 then ext = math.min(ext, shadows.shaftDust) end
         p.bandLook[k], p.bandLook[k + 1] = ext, near[b.entity.id] and 1 or 0
-        p.bandLook[k + 2], p.bandLook[k + 3] = cfg.albedo, 0
+        -- The share of the light it scatters: `albedo` for an icy ring's or a belt's dust, a ring's by its
+        -- particles' albedo (`RingOptics`) against an icy ring's 0.6
+        p.bandLook[k + 2], p.bandLook[k + 3] = cfg.albedo * (b.albedo and b.albedo / 0.6 or 1), b.sigma
     end
     p.bandCount = n
     p.bandSteps = cfg.steps
@@ -2030,6 +2068,7 @@ function RenderCoreSystem:fogGrid(eye)
         local f, k = fields[i], (i - 1) * 4
         p.dustOrigin[k], p.dustOrigin[k + 1], p.dustOrigin[k + 2], p.dustOrigin[k + 3] = f.x, f.y, f.z, f.radius
         p.dustAxis[k], p.dustAxis[k + 1], p.dustAxis[k + 2], p.dustAxis[k + 3] = f.nx, f.ny, f.nz, f.halfWidth
+        if i == 1 then p.dustSigma.x = f.sigma else p.dustSigma.y = f.sigma end
     end
     p.dustFieldCount = nf
     p.shaftDust, p.dustAmbient = shadows.shaftDust, shadows.dustAmbient

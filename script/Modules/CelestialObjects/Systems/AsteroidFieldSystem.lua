@@ -593,6 +593,7 @@ end
 ---@field nz number
 ---@field radius number its band's mid radius
 ---@field halfWidth number half its band's width
+---@field sigma number its band's spread across its plane (`AsteroidBeltData:getSigma`)
 ---@field plane number how far the point is from its plane
 ---@field r number its distance from the field's axis, in the plane
 ---@field entity Entity the belt or ring
@@ -614,11 +615,11 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
             local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
             local x, y, z = pos.x - ox, pos.y - oy, pos.z - oz
             local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
-            local R = beltCmp:getOrbitRadius()
-            if math.abs(h) < 4 * 0.08 * w + reach and math.abs(r - R) < 0.5 * w + reach then
+            local R, sigma = beltCmp:getOrbitRadius(), beltCmp:getSigma()
+            if math.abs(h) < 4 * sigma + reach and math.abs(r - R) < 0.5 * w + reach then
                 fields[#fields + 1] = {
                     x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
-                    radius = R, halfWidth = 0.5 * w, plane = math.abs(h), r = r, entity = beltEntity,
+                    radius = R, halfWidth = 0.5 * w, sigma = sigma, plane = math.abs(h), r = r, entity = beltEntity,
                 }
             end
         end
@@ -633,7 +634,10 @@ end
 ---@field nx number @field ny number @field nz number its plane's normal
 ---@field radius number its band's mid radius
 ---@field halfWidth number
+---@field sigma number its spread across its plane (`AsteroidBeltData:getSigma`)
 ---@field density number its Density (0..1), or its ring's; 0.5 without one
+---@field depth number|nil its ring's densest bands' normal optical depth (`RingOptics`); nil for a belt
+---@field albedo number|nil its ring's particles' albedo (`RingOptics`); nil for a belt
 ---@field entity Entity
 
 --- Every ring's and belt's band as the space fog draws its dust from afar (light/fog_detail), at
@@ -654,14 +658,17 @@ function AsteroidFieldSystem:dustBands(pos, maxCount)
             local R = beltCmp:getOrbitRadius()
             local off = math.max(0, math.abs(r - R) - 0.5 * w)
             -- A ring's rocks are a field of their own, a child of the ring: the ring holds the density
+            -- and its optics
             local densityCmp = beltEntity:get(CelestialComponents.Density)
             local parentCmp = not densityCmp and beltEntity:get(CoreComponents.Parent)
             local parent = parentCmp and parentCmp:getParent()
             densityCmp = densityCmp or (parent and parent:get(CelestialComponents.Density))
+            local optics = parent and parent:get(CelestialComponents.RingOptics)
             bands[#bands + 1] = {
                 x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
-                radius = R, halfWidth = 0.5 * w,
+                radius = R, halfWidth = 0.5 * w, sigma = beltCmp:getSigma(),
                 density = densityCmp and densityCmp:getDensity() or 0.5,
+                depth = optics and optics:getOpticalDepth(), albedo = optics and optics:getAlbedo(),
                 near = math.sqrt(off * off + h * h) / (R + 0.5 * w), entity = beltEntity,
             }
         end
@@ -731,18 +738,20 @@ end
 
 --- How dense a field's band is (0..1) at `h` off its plane and `r` from its axis
 --- (bandFrame), laid out as its rocks are: a triangle across the band's width and
---- a gaussian across its plane, with a sigma of 8% of the width (include/field_band
---- in the shaders). With `reach`, the most anywhere within that of the point.
+--- a gaussian across its plane, of the field's sigma (`AsteroidBeltData:getSigma`;
+--- include/field_band in the shaders). With `reach`, the most anywhere within that
+--- of the point.
 ---@param h number @param r number
 ---@param radius number the band's mid radius
 ---@param halfWidth number
+---@param sigma number
 ---@param reach number|nil
 ---@return number
-function AsteroidFieldSystem.bandDensity(h, r, radius, halfWidth, reach)
+function AsteroidFieldSystem.bandDensity(h, r, radius, halfWidth, sigma, reach)
     reach = reach or 0
     local across = 1 - math.max(0, math.abs(r - radius) - reach) / halfWidth
     if across <= 0 then return 0 end
-    local off = math.max(0, math.abs(h) - reach) / (0.16 * halfWidth)
+    local off = math.max(0, math.abs(h) - reach) / sigma
     return across * math.exp(-0.5 * off * off)
 end
 

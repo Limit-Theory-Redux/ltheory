@@ -31,7 +31,36 @@ local PARTS = {
     Hauler = { engines = 4, bridge = true, greebles = 48, plates = 36 },
     Miner = { engines = 2, greebles = 30, plates = 20 },
     Frigate = { engines = 4, bridge = true, fin = true, greebles = 70, plates = 50 },
+    -- The big working ships: no parts of a small craft (their crew drums and drives are their own), details
+    -- on their crew drums and drive blocks.
+    Big = { greebles = 120, plates = 90 },
 }
+-- The big working ships' sizes (their radius in metres, drawn by the design's seed): medium freighters,
+-- tankers and barges; heavy bulk and container ships; industry ships and constructors up to a kilometre
+-- long.
+local BIG_KINDS = {
+    Freighter = { radiusM = { 125, 200 } },
+    Tanker = { radiusM = { 125, 200 } },
+    MiningBarge = { radiusM = { 125, 175 } },
+    BulkFreighter = { radiusM = { 250, 400 } },
+    ContainerShip = { radiusM = { 250, 400 } },
+    IndustryShip = { radiusM = { 300, 500 } },
+    Constructor = { radiusM = { 300, 450 } },
+}
+-- The big working ships' kinds, in a fixed order (the gallery's rows).
+local BIG_KIND_ORDER = { "Freighter", "Tanker", "MiningBarge", "BulkFreighter", "ContainerShip", "IndustryShip",
+    "Constructor" }
+-- How sharp a form's big ships are: below this angle their facets are smoothed (crystal stays faceted).
+local BIG_SMOOTH = { crystalline = 12 }
+---A big working ship's generation in a style's form: the freighter generator with the kind's size, its
+---details, its cranes, boom and drill as moving parts, and its layout rules from the ruleset (laid on in
+---`generationOf`).
+local function big(kind, form)
+    local size = BIG_KINDS[kind]
+    return { id = "freighter", params = { role = kind, form = form, radiusM = size.radiusM, parts = PARTS.Big,
+        smoothAngle = BIG_SMOOTH[form], movingParts = true } }
+end
+
 ---`base` with `extra`'s fields laid over it (a kind's parts with a hood, say).
 local function with(base, extra)
     local merged = {}
@@ -331,6 +360,15 @@ local HullStyles = {
     },
 }
 
+-- Every style's big working ships, built in its stations' form: Industrial octagons and truss, Crystalline
+-- hex shards, Alien grown forms, Ancient terraced blocks (the ruleset's `styleLayouts` give each its build).
+for _, style in pairs(HullStyles) do
+    local form = style.stations and style.stations.params and style.stations.params.form
+    if form then
+        for _, kind in ipairs(BIG_KIND_ORDER) do style.kinds[kind] = big(kind, form) end
+    end
+end
+
 -- Each style's ship hulls build their mounts' pads in its stations' form, the form its turrets are built
 -- in (`TurretLooks:formOf`), whichever generator builds them (a crystalline style's ships are hard-surface).
 for _, style in pairs(HullStyles) do
@@ -350,7 +388,10 @@ local byFactionType = {
 local independent = "Industrial"
 
 ---@class HullStyleDefs
-local HullStyleDefs = { styles = HullStyles, ruleset = ShipRulesets.StandardShips }
+local HullStyleDefs = { styles = HullStyles, ruleset = ShipRulesets.StandardShips, bigKinds = BIG_KINDS }
+
+---The big working ships' kinds, in a fixed order (the gallery's rows).
+HullStyleDefs.BIG_KIND_ORDER = BIG_KIND_ORDER
 
 ---Roll hull features by another ship-generation ruleset (`Config.Gen.ShipRulesets`) from now on.
 ---@param ruleset table
@@ -453,7 +494,19 @@ function HullStyleDefs.generationOf(style, kindName)
         end
         -- Its drives' plume (`EngineExhaustSystem`): the kind's own, else the style's.
         local plumes = style.plumes or {}
-        generation = { id = kind.id, params = kind.params, material = material, features = features,
+        -- A big working ship's layout rules (`layouts`): the kind's, its style's (`styleLayouts`) laid over
+        -- them, into its params for its generator.
+        local params = kind.params
+        local layout = ruleset.layouts and ruleset.layouts[kindName]
+        if layout then
+            local merged = {}
+            for k, v in pairs(layout) do merged[k] = v end
+            for k, v in pairs(ruleset.styleLayouts and ruleset.styleLayouts[style.name] or {}) do merged[k] = v end
+            params = {}
+            for k, v in pairs(kind.params) do params[k] = v end
+            params.layout = merged
+        end
+        generation = { id = kind.id, params = params, material = material, features = features,
             style = style.name, plume = plumes[kindName] or plumes.default }
         style.generations[kindName] = generation
     end

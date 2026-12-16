@@ -42,6 +42,13 @@ Config.render.farDots = {
     footprint = 0.5,   -- the dot's width over the bounding sphere's: a hull covers less than its sphere
     brightness = 0.7,  -- of the star's light: a hull's average lit share, seen from afar
 }
+-- Levels of detail of a hull that has them (`RenderComponent:setLods`): it draws its k-th level while its
+-- radius covers fewer than px[k] pixels (a big hull's envelope below 30), and changes level only once past a
+-- threshold by the hysteresis share. Below the dots' threshold the dot takes over.
+Config.render.lods = {
+    px = { 30 },
+    hysteresis = 0.15,
+}
 -- Bodies fade rather than pop (`SceneList:setFade`): a ship, station or rock fades in as it appears
 -- (built, woken), and its mesh and its far dot cross-fade, over `seconds`.
 Config.render.fade = {

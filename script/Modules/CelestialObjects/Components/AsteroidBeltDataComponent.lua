@@ -1,8 +1,9 @@
 local Component = require("Core.ECS.Component")
 
 ---@class AsteroidBeltDataComponent: Component
----@overload fun(asteroidData: table, orbitRadius: number, width: number, lodMesh: LodMesh|nil, inclination: number|nil): AsteroidBeltDataComponent
-local AsteroidBeltDataComponent = Subclass("AsteroidBeltDataComponent", Component, function(self, asteroidData, orbitRadius, width, lodMesh, inclination)
+---@overload fun(data: table, orbitRadius: number, width: number, lodMesh: LodMesh|nil, incl: number|nil, sigma: number|nil): AsteroidBeltDataComponent
+local AsteroidBeltDataComponent = Subclass("AsteroidBeltDataComponent", Component,
+    function(self, asteroidData, orbitRadius, width, lodMesh, inclination, sigma)
     self:setComponentName("AsteroidBeltData")
 
     self._asteroidData = asteroidData or {}
@@ -12,6 +13,9 @@ local AsteroidBeltDataComponent = Subclass("AsteroidBeltDataComponent", Componen
     -- The field's plane is turned about +x by this (radians), like
     -- AsteroidBeltRenderer.generateBeltAsteroids lays the rocks out
     self._inclination  = inclination or 0
+    -- The rocks' spread across the plane (a gaussian's sigma, game units): a belt's 8% of its width, a
+    -- planetary ring's its own few km (AsteroidBeltRenderer.generateBeltAsteroids)
+    self._sigma        = sigma
 end)
 
 function AsteroidBeltDataComponent:getAsteroidData()  return self._asteroidData end
@@ -19,6 +23,7 @@ function AsteroidBeltDataComponent:getOrbitRadius()    return self._orbitRadius 
 function AsteroidBeltDataComponent:getWidth()          return self._width end
 function AsteroidBeltDataComponent:getLodMesh()        return self._lodMesh end
 function AsteroidBeltDataComponent:getInclination()    return self._inclination end
+function AsteroidBeltDataComponent:getSigma()          return self._sigma or 0.08 * self._width end
 
 function AsteroidBeltDataComponent:setAsteroidData(v)  self._asteroidData, self._index, self._buckets = v, nil, nil end
 function AsteroidBeltDataComponent:setOrbitRadius(v)   self._orbitRadius = v end
