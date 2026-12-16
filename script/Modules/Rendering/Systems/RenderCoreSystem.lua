@@ -2348,11 +2348,20 @@ function RenderCoreSystem:bloom(radius)
         pass:finish()
     end
 
+    -- Each round blurs the last round's blur again (wider each time) and composites it: the glow added
+    -- three times over three widths falls off with a long, soft tail
+    local settings = self.postSettings.bloom
+    local tint = settings.glowTint
     for i = 1, 3 do
         self:blur(B, A, 1, 0, radius, width)
         self:blur(A, B, 0, 1, radius, width)
 
-        self:applyFilter('bloomcomposite', nil, A:mipView(0))
+        self:applyFilter('bloomcomposite', function(p)
+            p.spread = settings.spread
+            p.haze = settings.haze
+            p.glow = settings.glow / 3
+            p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
+        end, A:mipView(0))
     end
 end
 

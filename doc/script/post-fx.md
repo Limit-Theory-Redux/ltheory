@@ -73,7 +73,8 @@ screen, and a soft glow round bright light. The Limit Theory look brings that ba
 
 Josh Parnell's 2019 shaders are in the git history (commit `4f6c91c35`): `filter/tonemap`, `filter/bloomcomposite`,
 `filter/bloom2`, `filter/colorgrade` and the bezier LUTs of `Gen/ColorLUT.lua`. The Limit Theory look takes back his
-curve, his grade and his vignette's strength and hardness, and leaves out the colour fringes over the whole frame.
+curve, his grade, his glow and his vignette's strength and hardness, and leaves out the colour fringes over the whole
+frame.
 
 What he wrote about the look, in the forum archive:
 - the colour grade, varying across the screen:
@@ -112,6 +113,16 @@ Josh's points give:
 - highlights that turn warmer toward the top right.
 
 `strength` blends it in: 0 is none, 1 is his.
+
+### Bloom
+
+`bloom`, in `filter/bloomcomposite.glsl`, over three rounds of a wider blur at a quarter of the resolution
+(`radius` taps). It adds Josh's two blooms:
+- `spread`: how much of the blur's colour spreads into the dark parts of the frame;
+- `haze`: a geometric average with the blur where it is dark, a soft haze that keeps detail;
+- `glow`: the HDR glow round bright light, the blur weighted by its luminance to the power 1.5 and added over
+  the three rounds. `glowTint` pulls its hue toward a colour, by the tint's fourth value. It is 0 but in the
+  Limit Theory look.
 
 ### Fitting to the original
 
