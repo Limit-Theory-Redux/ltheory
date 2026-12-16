@@ -7,6 +7,7 @@ Its input and output are display values (gamma-encoded, 0..1), as the tonemap pa
 Each grade below is a few named steps in Oklab, so a grade is a handful of numbers instead of an image:
   tint_shadows, tint_mids, tint_highlights  an (a, b) Oklab offset, weighted toward that band
   sat_shadows, sat_mids, sat_highlights  how much colour (chroma) each band keeps, 1 = unchanged
+  gamma      a power on lightness, above 1 sinks the mid-tones (a darker frame), 1 = none
   contrast   an S-curve on lightness round 0.5, 0 = none
   fade       lifts the black point (lightness), 0 = none; fade_tint colours what it lifts, an (a, b) offset
 A grade made in another tool on a capture can replace one of these files: run its LUT over identity.png and save the
@@ -51,6 +52,26 @@ GRADES = {
     "bleach": {
         "tint_shadows": (-0.004, -0.010), "tint_highlights": (0.0, 0.004),
         "sat_shadows": 0.55, "sat_mids": 0.45, "sat_highlights": 0.5, "contrast": 0.35,
+    },
+    # Deep space: low key and cold, mid-tones sunk, the blacks a blue-black void, light kept clean and white
+    "deepspace": {
+        "tint_shadows": (-0.006, -0.026), "tint_highlights": (-0.002, 0.002),
+        "sat_shadows": 0.85, "sat_mids": 0.7, "sat_highlights": 0.9, "contrast": 0.18, "gamma": 1.35,
+    },
+    # Abyss: near black and near monochrome, steel blue, only the brightest light survives
+    "abyss": {
+        "tint_shadows": (-0.008, -0.018), "tint_mids": (-0.004, -0.010),
+        "sat_shadows": 0.45, "sat_mids": 0.35, "sat_highlights": 0.5, "contrast": 0.3, "gamma": 1.6,
+    },
+    # Grim: a dirty war, olive-brown greys, hard contrast, sunk mid-tones
+    "grim": {
+        "tint_shadows": (-0.004, 0.010), "tint_mids": (0.002, 0.014), "tint_highlights": (0.004, 0.012),
+        "sat_shadows": 0.5, "sat_mids": 0.45, "sat_highlights": 0.55, "contrast": 0.3, "gamma": 1.3,
+    },
+    # Void violet: violetdust gone dark, violet blacks crushed instead of lifted, the mid-tones sunk
+    "voidviolet": {
+        "tint_shadows": (0.016, -0.030), "tint_highlights": (-0.004, -0.006),
+        "sat_shadows": 0.85, "sat_mids": 0.65, "sat_highlights": 0.8, "contrast": 0.15, "gamma": 1.4,
     },
     # Faded film: an old print, warm and soft, the blacks never quite black
     "fadedfilm": {
@@ -105,6 +126,7 @@ def grade(rgb, p):
     ts, tm, th = p.get("tint_shadows", (0, 0)), p.get("tint_mids", (0, 0)), p.get("tint_highlights", (0, 0))
     a += ts[0] * shadow + tm[0] * mid + th[0] * highlight
     b += ts[1] * shadow + tm[1] * mid + th[1] * highlight
+    L = max(L, 0.0) ** p.get("gamma", 1.0)
     k = p.get("contrast", 0.0)
     L += k * (L - 0.5) * (1 - abs(2 * L - 1)) if 0 <= L <= 1 else 0
     fade, ft = p.get("fade", 0.0), p.get("fade_tint", (0, 0))
