@@ -87,10 +87,13 @@ Config.render.postFx = {
         gamma       = { 1.0, 1.0, 1.0 },
         gain        = { 1.0, 1.0, 1.0 }
     },
+    -- `beforeCurve`: the tonemap darkens the corners on the HDR light, before its curve, in place of the
+    -- vignette pass after it (the original game's: a bright light near a corner still shows through)
     vignette = {
-        enable   = true,
-        strength = 0.35,
-        hardness = 17.0
+        enable      = true,
+        strength    = 0.35,
+        hardness    = 17.0,
+        beforeCurve = false
     },
     fxaa = {
         enable           = true,
