@@ -44,22 +44,29 @@ Config.render.looks = {
         [Enums.Looks.Redux] = {},
         -- The original Limit Theory's painterly look, as Josh Parnell made it (doc/script/post-fx.md): his tonemap
         -- curve (`tonemap.limitTheory`), split tone (`tonemap.splitTone`) and HDR glow (`bloom.glow`), his vignette
-        -- (its strength and hardness, on the HDR light before the curve), and no colour fringes over the whole frame.
+        -- (its hardness, on the HDR light before the curve), and no colour fringes over the whole frame. Over them the
+        -- owner's pick of the variants tried: a stronger split tone and glow, a muted grade, grain.
         -- The original's frames are strongly saturated (HSV 0.58 on the median shot): 0.94 with the Space grade's 0.95
         -- leaves the scene about 0.9 of its own colour, as fitted to them with the curve.
         [Enums.Looks.LimitTheory] = {
             postFx = {
                 tonemap    = {
-                    mode      = Enums.Tonemappers.LimitTheory,
-                    splitTone = { enable = true },
+                    mode        = Enums.Tonemappers.LimitTheory,
+                    splitTone   = { enable = true, strength = 1.25 },
+                    -- A lit hull or an engine flare keeps most of its colour as it rolls off to white
+                    limitTheory = { keepHue = 0.75 },
                     -- The owner's pick of the grades (tools/lut/make_lut.py): muted colour, violet-grey mist in
                     -- the blacks
-                    lut       = { file = "violetdust" },
+                    lut         = { file = "violetdust", strength = 0.75 },
                 },
                 colorgrade = { saturation = 0.94 },
-                bloom      = { glow = 0.25 },
+                -- The owner's "dreamy grittiness": big soft glows in the light's own colour, a haze over the dark,
+                -- crisp edges under a fine film grain
+                bloom      = { glow = 0.6, haze = 0.25, spread = 0.25, glowTint = { 0.1, 0.3, 1.0, 0.15 } },
+                sharpen    = { strength = 1.0 },
+                film       = { grain = 0.04 },
                 aberration = { strength = 0.0 },
-                vignette   = { strength = 0.25, hardness = 32.0, beforeCurve = true },
+                vignette   = { strength = 0.35, hardness = 32.0, beforeCurve = true },
                 -- His curve rolls the highlights off later (white near +3.5 EV over mid-grey): more room over the key
                 autoExposure = { headroom = 1.9 },
             },
