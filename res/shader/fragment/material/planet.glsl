@@ -8,6 +8,7 @@
 #include lava_field
 #include planet_detail
 #include planet_height
+#include planet_climate
 #include scattering2
 #include draw_block
 #include planet_ring
@@ -52,6 +53,11 @@ layout(std140) uniform MaterialParams {
   float maria;
   float cities;      // its settlements' records in `cityData` (include/city_lights); 0 none
   float roads;       // the highways' records after them
+  vec3 dryColor;     // a world with plants: its bare ground where too dry or too cold for them
+  float hasClimate;  // 1 once its climate map is given (`climate`, `climateWind`: `PlanetClimate`)
+  float climateRelief; // m of height per unit of its surface map's (`ClimateMap.relief`)
+  float season;      // 0..1 of its year from its northern spring equinox, its climate's
+  float plants;      // how much of its ground plants cover where warm and wet enough
 };
 
 // The sunlight left past the planet's ring: the ray from this point toward the
@@ -73,6 +79,8 @@ float ringTransmittance(vec3 p, vec3 L) {
   return exp(-tau / sqrt(Ln * Ln + 0.04));
 }
 uniform samplerCube surface;
+uniform samplerCube climate;      // its climate map (`ClimateMap.cubes`), a texel a cell
+uniform samplerCube climateWind;  // and its winds
 uniform sampler2D cityLights;  // its settlements' light maps (include/city_lights), a tile each
 uniform sampler2D cityData;   // its settlements (include/city_lights), read texel by texel
 #include city_lights
@@ -146,15 +154,16 @@ vec2 ashAt(vec3 p, float t, float fine) {
   return ash;
 }
 
-// The cloud cover's density at `p`: two layers of the cloud field, drifting at their own speeds.
-float cloudDensity(vec3 p, float t) {
+// The cloud cover's density at `p`, of `amount` (0..1): two layers of the cloud field, drifting at
+// their own speeds.
+float cloudDensity(vec3 p, float t, float amount) {
   float lat = asin(clamp(p.y, -1.0, 1.0));
   float wind = 0.6 + 0.4 * cos(lat * 6.0);
   float a = texture(surface, turned(p, wind * t * 0.0012)).z;
   float b = texture(surface, turned(p.zyx * vec3(1.0, 1.0, -1.0), wind * t * 0.0007)).z;
   float field = 0.7 * a + 0.3 * b;
-  float level = levelFor(1.0 - clouds);
-  return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, clouds);
+  float level = levelFor(1.0 - amount);
+  return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, amount);
 }
 
 void main() {
@@ -175,6 +184,7 @@ void main() {
     float sea = 0.0;
     float cover = 0.0;    // cloud over it
     float shadow = 1.0;   // its clouds' and mountains' shadow
+    float cloudAmount = clouds; // its cloud cover here: its climate's (`cloudiness`), else its look's
     vec3 cityLight = vec3(0.0); // its settlements' lights here
 
     if (style > 1.5) {
@@ -231,9 +241,33 @@ void main() {
         vec2 rock = lava > 0.0 ? rockDetail(n0, 160.0, foot, 11u) : vec2(0.0);
         float bumpH = rock.x * relief;
 
-        // The ground: lowlands to highlands to peaks, bare rock on steep slopes, its variation.
+        // Its climate here (include/planet_climate), at its ground's height and the sea's.
         float v = map.y;
-        vec3 ground = mix(colorLow, colorHigh, smoothstep(0.0, 0.45, land + 0.35 * (v - 0.5)));
+        bool climateHere = hasClimate > 0.5;
+        PlanetClimate cl, clSea;
+        vec3 low = colorLow, high = colorHigh;
+        float jitter = 0.0;   // breaks up its climate's edges (-1..1)
+        if (climateHere) {
+            // Read a fraction of a cell off, by noise: its cells' straight edges never show in its snow
+            // lines and its deserts' edges.
+            vec3 wobble = vec3(gradNoise(n0 * 20.0, 71u), gradNoise(n0 * 20.0, 72u), gradNoise(n0 * 20.0, 73u));
+            vec4 texel = texture(climate, normalize(n0 + 0.03 * wobble));
+            jitter = clamp(1.2 * (v - 0.5) + 0.7 * gradNoise(n0 * 80.0, 74u), -1.0, 1.0);
+            cl = planetClimate(texel, (h - 0.5) * climateRelief, season);
+            clSea = planetClimate(texel, 0.0, season);
+            cloudAmount = saturate(clouds * cloudiness(cl));
+            // Plants where it is warm and wet enough (the palette's ground), elsewhere bare ground: sand and
+            // dust where it is dry, the highlands' scrub and tundra where it is cold.
+            if (plants > 0.0) {
+                float cover = plants * plantCover(cl, jitter);
+                vec3 bare = mix(colorHigh, dryColor, smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
+                low = mix(bare, colorLow, cover);
+                high = mix(bare * 1.05, colorHigh, cover);
+            }
+        }
+
+        // The ground: lowlands to highlands to peaks, bare rock on steep slopes, its variation.
+        vec3 ground = mix(low, high, smoothstep(0.0, 0.45, land + 0.35 * (v - 0.5)));
         ground = mix(ground, colorPeak, smoothstep(0.45, 0.85, land + 0.2 * (v - 0.5)));
         ground = mix(ground, colorPeak * 0.85, smoothstep(0.25, 0.6, slope));
         ground *= (0.82 + 0.36 * v) * (1.0 + 0.22 * rock.y);
@@ -252,15 +286,20 @@ void main() {
         vec3 water = mix(shallow, oceanColor, 1.0 - exp(-depth * 14.0));
         albedo = mix(ground, water, sea);
 
-        // Ice: polar caps, reaching further over high ground, over the sea as well.
-        if (ice > 0.0) {
+        // Ice: by its climate on a world with seas (snow needs their water): ice sheets, snow lying where
+        // it is freezing, colder up its mountains, and sea ice. Else polar caps, reaching further over high
+        // ground, over the sea as well.
+        float iceMask = 0.0;
+        if (climateHere && ocean > 0.0) {
+            iceMask = mix(landSnow(cl, jitter), seaIce(clSea, jitter), sea);
+        } else if (ice > 0.0) {
             float edge = 1.0 - ice;
             float polar = abs(n0.y) + 0.08 * (v - 0.5) + 0.45 * ice * land;
-            float iceMask = smoothstep(edge - 0.03, edge + 0.05, polar);
-            albedo = mix(albedo, kIce, iceMask);
-            sea *= 1.0 - iceMask;
-            bumpH *= 1.0 - 0.6 * iceMask;
+            iceMask = smoothstep(edge - 0.03, edge + 0.05, polar);
         }
+        albedo = mix(albedo, kIce, iceMask);
+        sea *= 1.0 - iceMask;
+        bumpH *= 1.0 - 0.6 * iceMask;
 
         // Its settlements' lights, on its night side, on dry land.
         if (cities > 0.5 && NL < 0.1) {
@@ -372,9 +411,9 @@ void main() {
     }
 
     // Clouds, and their shadows on the ground beneath (the cloud toward the star).
-    if (clouds > 0.0) {
-        cover = cloudDensity(n0, time);
-        float shade = cloudDensity(normalize(n0 + Lp * 0.012), time);
+    if (cloudAmount > 0.0) {
+        cover = cloudDensity(n0, time, cloudAmount);
+        float shade = cloudDensity(normalize(n0 + Lp * 0.012), time, cloudAmount);
         shadow *= 1.0 - 0.55 * shade * (1.0 - cover);
     }
 
