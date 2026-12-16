@@ -63,8 +63,11 @@ for its outputs, and after the recipe's duration adds the outputs and pays the r
 economy's only source of new credits (a colony's earnings). A line idles while the station already
 holds `stockCapCycles` cycles' worth of every one of its outputs (its asks on its own market
 included; a cycle's worth is what all its lines make of the item), so a plant nobody buys from stops
-piling up stock, and a station with several recipes keeps making what runs short. It also regrows
-yields.
+piling up stock, and a station with several recipes keeps making what runs short. A line that waits
+(stocked, starved or blocked) looks at its inventory and market again only every `waitCheckS` (1 s of
+simulated time) and counts the time between under what it waits for, so waiting lines cost a frame
+almost nothing (`Economy/ProductionWaitTest` checks that they make as much as when they looked every
+step). It also regrows yields.
 
 ### Production tiers
 
