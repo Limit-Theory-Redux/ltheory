@@ -5,8 +5,9 @@ each one it switches through the three hulls and checks the readings that
 show what the setup is for, such as how far each hull hears, classes and
 identifies the same ships, which hiding places work, and whether five fighters
 merge into one blob. On top of that it fires a pulse and runs a scan in
-"Passive against active", and checks who hears the player's ship in "Being
-heard", listening and scanning. After the last setup, Regenerate must start
+"Passive against active", checks who hears the player's ship in "Being
+heard", listening and scanning, and that the frigate classes every ship in
+"Hull classes" and knows its hull size. After the last setup, Regenerate must start
 the first one again.
 
 Nobody flies the ship meanwhile: the test watches from the orbit camera, where
@@ -234,6 +235,18 @@ for index, setup in ipairs(Setups) do
                 return true
             end
             return false
+        end)
+    end
+
+    if setup.id == "classes" then
+        step(0, function(game) setHull(game, "frigate") end)
+        step(SETTLE_FRAMES, function(game)
+            local readings = readingsByLabel(game)
+            for name, hull in pairs(Enums.ShipHulls) do
+                local r = readings[name .. " hull"]
+                check(r and r.tier >= 2 and r.object.hull == hull, "%s: the %s hull is T%s with hull %s", setup.name,
+                    name, r and r.tier, r and tostring(r.object.hull))
+            end
         end)
     end
 
