@@ -310,11 +310,11 @@ end
 -- Each direct order: what its slot on the order wheel says, what the lead ship answers when it is
 -- taken, and what the HUD's group strip says the ships are doing (`%s`: the target's name).
 local COMMAND_NAMES = { follow = "Follow me", hold = "Hold", attack = "Attack", guard = "Guard", dock = "Dock",
-    resume = "Resume" }
+    jump = "Jump", resume = "Resume" }
 local ACK = { follow = "forming on you", hold = "holding here", attack = "engaging %s", guard = "guarding %s",
-    dock = "docking at %s", resume = "back to standing orders" }
+    dock = "docking at %s", jump = "jumping to %s", resume = "back to standing orders" }
 local DOING = { follow = "following you", hold = "holding", attack = "attacking %s", guard = "guarding %s",
-    dock = "docking at %s" }
+    dock = "docking at %s", jump = "jumping to %s" }
 -- The order wheel's slots, clockwise from the top.
 PlayerFleet.WHEEL = { "attack", "guard", "dock", "resume", "hold", "follow" }
 -- How long the latest acknowledgement stays news (HUD feeds' seconds).
@@ -412,6 +412,9 @@ end
 local function phrase(phrases, kind, target)
     local text = phrases[kind] or kind
     if not text:find("%%s") then return text end
+    if type(target) == "number" then
+        return string.format(text, require("Modules.Player.Managers.FarAssets"):systemName(target))
+    end
     if target then return string.format(text, nameOf(target)) end
     return string.format(text, kind == "dock" and "the nearest station" or "?")
 end
@@ -494,7 +497,7 @@ end
 function PlayerFleet:doing(ship)
     local agent = self:owns(ship) and agentOf(ship)
     if not agent or not agent.command then return nil end
-    local target = agent.commandTargetId and Registry:alive(agent.commandTargetId)
+    local target = agent.commandSystem or (agent.commandTargetId and Registry:alive(agent.commandTargetId))
     if agent.command == "dock" and agent.activity and agent.activity:find("^docked at") then return agent.activity end
     return phrase(DOING, agent.command, target)
 end
@@ -569,6 +572,19 @@ function PlayerFleet:watchOrders(own)
         end
         self:tell(text)
     end
+end
+
+---The systems the player's ships here can be told to jump to: those linked to the player's system,
+---each with its name.
+---@return { id: integer, name: string }[]
+function PlayerFleet:jumpTargets()
+    local FarAssets = require("Modules.Player.Managers.FarAssets")
+    local game = FarAssets.game
+    local here = game and game.galaxy and game.galaxySystem and game.galaxy.systems[game.galaxySystem]
+    local out = {}
+    for _, id in ipairs(here and here.links or {}) do out[#out + 1] = { id = id, name = FarAssets:systemName(id) } end
+    table.sort(out, function(a, b) return a.name < b.name end)
+    return out
 end
 
 ---Forgets the picked ships and the fleet's lines (a load, a new game).

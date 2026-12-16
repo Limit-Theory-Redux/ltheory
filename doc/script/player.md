@@ -221,8 +221,17 @@ refineries, ore works and power plants.
   of work (`EconomyAgentSystem:step` hands the ship to `AgentCommands` first, in the `Commanded`
   state), so the job planner never sees it, and an assignment to a project waits until it is lifted.
   A docked ship undocks first. The order stands through a save; when the player leaves the system
-  every order is lifted and the ships fly their standing orders (fleet jumps come later). The map's
+  every order but Follow is lifted and the ships fly their standing orders (see fleet jumps). The map's
   right-click menu gives the orders to the picked ships or the one selected.
+- **Fleet jumps** (`FarAssets:carry`, `landCarried`, `gateToward`, `depart`): ships following the
+  player within `FarAssets.carryM` (30 km) go through the player's jump with them: they are written
+  as records as the old system goes, and come out of the far gate behind the player in a wedge, at
+  its speed, still following. **Jump to** (the map's menu, a row for each linked system; the order
+  "jump" with a system) sends ships without the player: each flies to the gate toward the next system
+  on the route (else that edge of the system) and there goes on as a record in transit (`jumpS`, 180 s
+  a jump), queued for `FarAssetsSystem` so no ship goes inside the economy's step. It is live again
+  when it arrives where the player is, or one of that system's records elsewhere, on its standing
+  orders. In transit it is saved with the far fleet.
 - **Order wheel** (`FleetGroupKeys`, `FleetOrderWheel`, `orderSlots`): in flight, holding a group's
   digit (`FleetGroupKeys.HOLD_S`) opens a wheel of the orders round the reticle for that group, as the
   HUD mode wheel does; the mouse points, and letting go of the digit gives the order to that group only
@@ -472,3 +481,8 @@ and that a sold or lost ship leaves its groups. `Tests/Player/FleetCommandInputT
 of a digit only picks, that holding it opens the wheel for that group, that the order the mouse
 points at goes to that group only and is answered, that the strip shows both groups, and that letting
 go in the middle or holding an empty group orders nothing (`LTHEORY_FLEET_SHOTS`: the wheel and strip).
+`Tests/Player/FleetJumpTest` has two fighters and a hauler follow the player through a jump and checks
+that they come out beside the player still following and take their slots, then orders them back to
+the system the player came from and checks that they go on as records in transit at the gate, that a
+save and a load mid-transit keep them, and that they are live there on their standing orders once the
+player is back and their time is up.

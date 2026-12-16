@@ -35,13 +35,15 @@ local AgentCommands = {
 
 -- Each order, and the target it takes: none, a ship to follow, one to attack, a ship or station to
 -- guard, or a station to dock at (nil: the nearest that will have it).
-AgentCommands.Kinds = { hold = "none", follow = "ship", attack = "ship", guard = "any", dock = "station" }
+AgentCommands.Kinds = { hold = "none", follow = "ship", attack = "ship", guard = "any", dock = "station", jump = "system" }
 -- The orders only an armed ship takes.
 AgentCommands.ArmedOnly = { attack = true, guard = true }
 
 local function agentSystem() return require("Modules.Economy.Systems.EconomyAgentSystem") end
 local function combatSystem() return require("Modules.Factions.Systems.CombatAgentSystem") end
 local function combatComponent() return require("Modules.Factions.Components").CombatAgent end
+-- A jump order flies to the gate and goes on as a record in transit (`FarAssets:depart`).
+local function farAssets() return require("Modules.Player.Managers.FarAssets") end
 
 ---@param ship Entity
 ---@return boolean
@@ -109,6 +111,10 @@ function AgentCommands:canTake(ship, kind, target)
     if kind == "attack" and not FactionManager:isHostile(FactionManager:factionOf(ship), FactionManager:factionOf(target)) then
         return "not hostile"
     end
+    if wants == "system" then
+        if type(target) ~= "number" then return "no system" end
+        if not farAssets():gateToward(target) then return "no way there" end
+    end
     return nil
 end
 
@@ -116,7 +122,7 @@ end
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 ---@param kind string A key of `AgentCommands.Kinds`
----@param target Entity|nil What the order is about: the ship to follow or attack, the ship or station to guard, the station to dock at
+---@param target Entity|integer|nil What the order is about: the ship to follow or attack, the ship or station to guard, the station to dock at, the system to jump to
 ---@return string|nil gaveUp The contract it gave up, if its job was one
 function AgentCommands:issue(ship, agent, kind, target)
     assert(self.Kinds[kind], "AgentCommands: no order " .. tostring(kind))
@@ -125,7 +131,11 @@ function AgentCommands:issue(ship, agent, kind, target)
     local gaveUp = self:stopWork(ship, agent)
     local at = EntityPosition.Get(ship)
     agent.command = kind
-    agent.commandTargetId = target and target.id or nil
+    if self.Kinds[kind] == "system" then
+        agent.commandTargetId, agent.commandSystem = nil, target
+    else
+        agent.commandTargetId, agent.commandSystem = target and target.id or nil, nil
+    end
     agent.commandAt = { x = at.x, y = at.y, z = at.z }
     agent.commandIssuedAt = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     agent.commandApplied = false
@@ -146,6 +156,7 @@ function AgentCommands:lift(ship, agent, quiet)
     if not kind then return end
     agent.command, agent.commandTargetId, agent.commandAt, agent.commandIssuedAt, agent.commandApplied =
         nil, nil, nil, nil, nil
+    agent.commandSystem = nil
     if ship and Registry:hasEntity(ship) then
         if kind == "follow" then self:leaveWing(ship) end
         if ship:get(combatComponent()) then combatSystem():release(ship) end
@@ -300,6 +311,11 @@ function AgentCommands:apply(ship, agent)
         end
         agent.commandTargetId = station.id
         agent.activity = "docking at " .. nameOf(station)
+    elseif kind == "jump" then
+        local point = farAssets():gateToward(agent.commandSystem)
+        if not point then return self:lift(ship, agent) end
+        agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = point })
+        agent.activity = "jumping to " .. farAssets():systemName(agent.commandSystem)
     end
     agent.commandApplied = true
 end
@@ -333,6 +349,18 @@ function AgentCommands:step(ship, agent)
             if phase then DockingSystem:release(ship) end
             agent.commandApplied = false
         end
+    elseif kind == "jump" then
+        -- At the gate it goes on as a record in transit; if the way is gone, back to standing orders.
+        local point, reach = farAssets():gateToward(agent.commandSystem)
+        if not point then return self:lift(ship, agent) end
+        local at = EntityPosition.Get(ship)
+        local dx, dy, dz = at.x - point.x, at.y - point.y, at.z - point.z
+        if dx * dx + dy * dy + dz * dz <= reach * reach then
+            return farAssets():queueDeparture(ship, agent, agent.commandSystem)
+        end
+        local order = agent.order
+        local status = order and Registry:hasEntity(order) and order:get(Nav.Components.OrderStatus)
+        if not status or status:hasEnded() then agent.commandApplied = false end
     elseif kind == "hold" then
         if armed(ship) then
             if not ship:get(combatComponent()) then agent.commandApplied = false end

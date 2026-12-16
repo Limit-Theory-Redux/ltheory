@@ -36,6 +36,11 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---lost: it earns no more, the player is told (`losses`), and it and its crew are gone when the player
 ---comes back.
 ---
+---Fleet jumps: ships of the player's following them (`AgentCommands`, "follow") within `carryM` go
+---with them through a jump (`carry` as they leave, `landCarried` as they come out of the far gate),
+---still following. A ship told to jump to another system (`AgentCommands`, "jump") flies to the gate
+---toward it (`gateToward`) and goes on from there as a record in transit (`depart`), `jumpS` a jump.
+---
 ---A record refers to the player and the ship they fly by name (`game:player`, `game:ship`), so it
 ---outlives a save and a load (`player.farAssets`); a reference to anything else outside it (a station
 ---of the system, a ship it followed) is not kept, as a save keeps no reference to what it doesn't hold.
@@ -44,6 +49,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---@field travelling FarAssetsTravel[] Ships flying between systems on an order
 ---@field notices string[] What the player is told: orders that reached a ship, arrivals, no routes
 ---@field game LimitTheoryRedux|nil The running game: its galaxy and the system the player is in
+---@field carried FarAssetsRecord[] Ships going through the player's jump with them, until they land
 local FarAssets = Class("FarAssets", function(self)
     self:clear()
 end)
@@ -96,6 +102,10 @@ FarAssets.dangerUnheld = 2
 FarAssets.linkS = 20
 -- Seconds of game time a far ship takes for a jump on an order: flying to the gate and the lane.
 FarAssets.jumpS = 180
+-- Metres from the player's ship a follower may be and still go through the player's jump with them.
+FarAssets.carryM = 30000
+-- How far apart the followers come out of the gate, in their hull radii.
+FarAssets.landSpacing = 8
 -- Losses the player has not been told of yet, the oldest first.
 ---@type { name: string, system: integer, at: number }[]
 FarAssets.losses = {}
@@ -125,6 +135,8 @@ end
 function FarAssets:clear()
     self.bySystem = {}
     self.travelling = {}
+    self.carried = {}
+    self.departing = {}
     self.losses = {}
     self.notices = {}
 end
@@ -148,8 +160,10 @@ end
 
 ---What the player owns in the system they are in, but the ship they fly: their ships' and stations'
 ---roots, each with every entity that goes with it (parts, cargo stacks, crew).
+---@param roots table<integer, boolean>|nil Only these ships and stations (by id), when given
+---@param skip table<integer, boolean>|nil Not these
 ---@return { root: Entity, only: table<integer, boolean> }[]
-function FarAssets:collect()
+function FarAssets:collect(roots, skip)
     local player, flown = PlayerManager:getPlayer(), PlayerManager:getShip()
     local out, only = {}, nil
     if not player then return out end
@@ -175,6 +189,7 @@ function FarAssets:collect()
     local seen = {}
     local function root(entity)
         if seen[entity.id] or not Registry:hasEntity(entity) or not owned(entity) then return end
+        if (roots and not roots[entity.id]) or (skip and skip[entity.id]) then return end
         seen[entity.id] = true
         only = {}
         take(entity)
@@ -366,11 +381,12 @@ end
 ---each; the teardown then destroys it with the system.
 ---@param systemId integer
 ---@param game LimitTheoryRedux|nil
+---@param skip table<integer, boolean>|nil Ships not to keep here (by id): they go along (`carry`)
 ---@return integer count The ships and stations written
-function FarAssets:leave(systemId, game)
+function FarAssets:leave(systemId, game, skip)
     if game then self:setGame(game) end
     if not systemId then return 0 end
-    local roots = self:collect()
+    local roots = self:collect(nil, skip)
     if #roots == 0 then return 0 end
     SaveGame.loadSchemas()
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
@@ -585,6 +601,164 @@ function FarAssets:advance(now)
             end
         end
     end
+end
+
+---Destroys a ship of the player's that went on as a record: it, its parts and cargo, and its crew.
+---@param root Entity
+---@param only table<integer, boolean>
+local function removeLive(root, only)
+    for _, member in ipairs(PeopleManager:membersOf(root)) do
+        if Registry:hasEntity(member.person) then Registry:destroyEntity(member.person) end
+    end
+    -- Anyone else it carried that is no child of it (a commander not on the crew list).
+    local Person = require("Modules.People.Components").Person
+    for id in pairs(only) do
+        local e = Entity(id)
+        if id ~= root.id and Registry:hasEntity(e) and e:get(Person) then Registry:destroyEntity(e) end
+    end
+    if Registry:hasEntity(root) then Registry:destroyEntity(root, Enums.Registry.EntityDestroyMode.DestroyChildren) end
+end
+
+---The point a ship flies to on its way to system `to` (in front of the gate toward the next system on
+---the route, else the system's edge that way) and how near it counts as there; nil when there is no
+---route from the system the player is in.
+---@param to integer|nil
+---@return Position|nil point, number reach
+function FarAssets:gateToward(to)
+    local game = self.game
+    local here = game and game.galaxySystem
+    if not to or not here or to == here then return nil, 0 end
+    local path = self:route(here, to)
+    local next = path and path[2]
+    if not next then return nil, 0 end
+    local gate = game.gates and game.gates[next]
+    if gate and Registry:hasEntity(gate) then
+        local GateManager = require("Modules.Travel.Managers.GateManager")
+        local mouth, radius = GateManager:mouthOf(gate)
+        local body = gate:get(require("Modules.Physics.Components").RigidBody):getRigidBody()
+        local inward = body:getRot():getForward()
+        local out = radius * 2
+        return Position(mouth.x + inward.x * out, mouth.y + inward.y * out, mouth.z + inward.z * out), radius * 3
+    end
+    local edge = game:systemEdgeToward(next)
+    return edge, require("Config.Gen.UniverseScaleConfig"):toGameUnits(5000, "starSystem")
+end
+
+---A ship of the player's on a jump order reached the gate: it goes on as a record at the next step of
+---`FarAssetsSystem` (`departQueued`), not inside the economy's step that saw it there.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param to integer
+function FarAssets:queueDeparture(ship, agent, to)
+    for _, d in ipairs(self.departing) do if d.ship.id == ship.id then return end end
+    self.departing[#self.departing + 1] = { ship = ship, agent = agent, to = to }
+    agent.activity = "at the gate"
+end
+
+---The ships that reached their gate (`queueDeparture`) go on as records in transit (`depart`).
+function FarAssets:departQueued()
+    local list = self.departing
+    self.departing = {}
+    for _, d in ipairs(list) do
+        if Registry:hasEntity(d.ship) and d.agent.command == "jump" and d.agent.commandSystem == d.to then
+            self:depart(d.ship, d.agent, d.to)
+        end
+    end
+end
+
+---A ship of the player's on a jump order reached the gate: its order ends, and it goes on as a record
+---in transit to system `to` (`jumpS` a jump of the route), live again when it arrives where the player
+---is, among that system's records elsewhere (`advance`). Returns the journey, or nil with no route.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param to integer
+---@return FarAssetsTravel|nil
+function FarAssets:depart(ship, agent, to)
+    local here = self.game and self.game.galaxySystem
+    local path = here and self:route(here, to)
+    local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
+    AgentCommands:lift(ship, agent)
+    if not path then return nil end
+    SaveGame.loadSchemas()
+    local found = self:collect({ [ship.id] = true })[1]
+    if not found then return nil end
+    local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    local record = self:write(here, found.root, found.only, now)
+    local journey = { record = record, from = here, to = to, path = path, arriveAt = now + self.jumpS * (#path - 1) }
+    self.travelling[#self.travelling + 1] = journey
+    removeLive(found.root, found.only)
+    self.notices[#self.notices + 1] = format("%s jumped for %s", record.names[1], self:systemName(to))
+    Log.Info("FarAssets: %s left system %d for %d, arriving in %.0f s", record.names[1], here, to, journey.arriveAt - now)
+    return journey
+end
+
+---Writes the ships of the player's that follow `leader` (the ship they fly) and are near enough to go
+---through its jump with it (`carryM`), with their order, before the system they leave is torn down.
+---Returns their ids, for `leave` to skip.
+---@param leader Entity|nil
+---@return table<integer, boolean> ids
+function FarAssets:carry(leader)
+    local ids = {}
+    self.carried = {}
+    if not leader or not Registry:hasEntity(leader) then return ids end
+    local EntityPosition = require("Shared.Helpers.EntityPosition")
+    local reach = require("Config.Gen.UniverseScaleConfig"):toGameUnits(self.carryM, "starSystem")
+    local lp = EntityPosition.Get(leader)
+    for _, r in ipairs(self:collect()) do
+        local commander = PeopleManager:commanderOf(r.root)
+        local agent = commander and commander:get(Economy.EconomyAgent)
+        if agent and agent.command == "follow" and agent.commandTargetId == leader.id then
+            local p = EntityPosition.Get(r.root)
+            local dx, dy, dz = p.x - lp.x, p.y - lp.y, p.z - lp.z
+            if dx * dx + dy * dy + dz * dz <= reach * reach then ids[r.root.id] = true end
+        end
+    end
+    if not next(ids) then return ids end
+    SaveGame.loadSchemas()
+    local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    for _, r in ipairs(self:collect(ids)) do
+        self.carried[#self.carried + 1] = (self:write(self.game and self.game.galaxySystem or 0, r.root, r.only, now))
+    end
+    Log.Info("FarAssets: %d ships follow the player through the jump", #self.carried)
+    return ids
+end
+
+---Brings the ships that went through the jump with the player (`carry`) into the system they came
+---to, beside `leader` as it comes out of the gate: behind it in a wedge, at its speed and heading,
+---still following it (their order flies again on load).
+---@param leader Entity
+---@return Entity[] ships
+function FarAssets:landCarried(leader)
+    local carried = self.carried or {}
+    self.carried = {}
+    local out = {}
+    if #carried == 0 then return out end
+    local PhysicsComponents = require("Modules.Physics.Components")
+    local lead = leader:get(PhysicsComponents.RigidBody)
+    local body = lead and lead:getRigidBody()
+    if not body then return out end
+    local p, rot = body:getPos(), body:getRot()
+    local forward, right = rot:getForward(), rot:getRight()
+    local v = body:getVelocity()
+    local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    for i, record in ipairs(carried) do
+        record.paidTo = now
+        local ship = self:load(record)
+        local rb = ship and ship:get(PhysicsComponents.RigidBody)
+        local sb = rb and rb:getRigidBody()
+        if sb then
+            local gap = math.max(body:getBoundingRadius(), sb:getBoundingRadius()) * self.landSpacing
+            local row, side = math.ceil(i / 2), (i % 2 == 1) and -1 or 1
+            local back, across = gap * row, gap * row * side
+            sb:setPos(Position(p.x - forward.x * back + right.x * across, p.y - forward.y * back + right.y * across,
+                p.z - forward.z * back + right.z * across))
+            sb:setRot(rot)
+            sb:setVelocity(v, Vec3f(0, 0, 0))
+            out[#out + 1] = ship
+        end
+    end
+    Log.Info("FarAssets: %d ships came through the jump with the player", #out)
+    return out
 end
 
 ---What the player is told of their far ships (orders carried out, arrivals), taken off the list.
