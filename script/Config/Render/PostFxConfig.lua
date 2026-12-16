@@ -22,6 +22,19 @@ Config.render.postFx = {
         enable     = true,
         mode       = Enums.Tonemappers.Illustris,
         exposure   = 1.2,
+        -- The LimitTheory tonemapper's curve (the Limit Theory look's, LookConfig), Josh Parnell's from the original
+        -- game: `1 - exp(-k * g^(power + g))` on the gamma-encoded value g. Shadows stay close to plain sRGB (the
+        -- nebula's hue survives in them) and highlights roll off to white instead of clipping. k = 2.3 and power = 1.25
+        -- are his. Before it the scene (times `exposure`) is scaled by `scale` and goes through a black point,
+        -- x^2 / (x + black), which sinks the space haze's veil toward black as the original's frames were (their 1st
+        -- percentile is near black, ours sat at a grey veil). `scale` and `black` were fitted to 100 of the original's
+        -- shots: median luma, saturation and shadow colour (doc/script/post-fx.md).
+        limitTheory = {
+            k     = 2.3,
+            power = 1.25,
+            scale = 0.8,
+            black = 0.8
+        },
         autoExpose = {
             enable    = false,
             speedUp   = 0.5,

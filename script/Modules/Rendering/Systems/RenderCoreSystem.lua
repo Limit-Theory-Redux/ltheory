@@ -73,6 +73,24 @@ end
 local MOTION_BLUR_REACH = 4           -- radial blur streak length, x the setting's
 local MOTION_ABERRATION_SPLIT = 0.016 -- red/blue split, share of the distance from the centre
 
+-- The filter/tonemap shader's `mode` of each tonemapper (any other: Linear's)
+local TONEMAPPER_IDS = {
+    [Enums.Tonemappers.Linear]        = 0,
+    [Enums.Tonemappers.Reinhard]      = 1,
+    [Enums.Tonemappers.ACES]          = 2,
+    [Enums.Tonemappers.Filmic]        = 3,
+    [Enums.Tonemappers.Uncharted2]    = 4,
+    [Enums.Tonemappers.Lottes]        = 5,
+    [Enums.Tonemappers.Uchimura]      = 6,
+    [Enums.Tonemappers.GranTurismo]   = 7,
+    [Enums.Tonemappers.NarkowiczACES] = 8,
+    [Enums.Tonemappers.ReinhardExt]   = 9,
+    [Enums.Tonemappers.ReinhardLum]   = 10,
+    [Enums.Tonemappers.AgX]           = 11,
+    [Enums.Tonemappers.Illustris]     = 12,
+    [Enums.Tonemappers.LimitTheory]   = 13,
+}
+
 -- The filter/colorgrade shader's `mode` of each grade (Custom and any other: Neutral's)
 local COLOR_GRADE_IDS = {
     [Enums.ColorGrades.Neutral]   = 0,
@@ -257,7 +275,7 @@ end
 -- The post filters (`applyFilter`): warmed with the first frames, so the first that runs late (the
 -- travel drive's, the interference's) does not wait on its shaders.
 local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
-    "panini", "radialblur", "sharpen_cas", "tonemap", "tonemap_limittheory", "traveldrive", "vignette" }
+    "panini", "radialblur", "sharpen_cas", "tonemap", "traveldrive", "vignette" }
 
 -- How many pipelines a frame sends to be made ahead (`warm`): their shaders load on this thread and
 -- the render thread prepares them, a little each.
@@ -2565,49 +2583,13 @@ function RenderCoreSystem:tonemap(dt)
         -- exposure = math.max(exposure, settings.exposure * 0.05)
     end
 
-    -- Legacy path
-    if settings.mode == Enums.Tonemappers.Legacy then
-        self:applyFilter('tonemap_limittheory', function(p)
-            p.exposure = exposure
-            p.size.x, p.size.y = self.resX, self.resY
-        end)
-        return
-    end
-
-    -- Modern tonemappers
-    local modeId = 0
-    if settings.mode == Enums.Tonemappers.Linear then
-        modeId = 0
-    elseif settings.mode == Enums.Tonemappers.Reinhard then
-        modeId = 1
-    elseif settings.mode == Enums.Tonemappers.ACES then
-        modeId = 2
-    elseif settings.mode == Enums.Tonemappers.Filmic then
-        modeId = 3
-    elseif settings.mode == Enums.Tonemappers.Uncharted2 then
-        modeId = 4
-    elseif settings.mode == Enums.Tonemappers.Lottes then
-        modeId = 5
-    elseif settings.mode == Enums.Tonemappers.Uchimura then
-        modeId = 6
-    elseif settings.mode == Enums.Tonemappers.GranTurismo then
-        modeId = 7
-    elseif settings.mode == Enums.Tonemappers.NarkowiczACES then
-        modeId = 8
-    elseif settings.mode == Enums.Tonemappers.ReinhardExt then
-        modeId = 9
-    elseif settings.mode == Enums.Tonemappers.ReinhardLum then
-        modeId = 10
-    elseif settings.mode == Enums.Tonemappers.AgX then
-        modeId = 11
-    elseif settings.mode == Enums.Tonemappers.Illustris then
-        modeId = 12
-    end
-
+    local modeId = TONEMAPPER_IDS[settings.mode] or 0
+    local curve = settings.limitTheory
     self:applyFilter('tonemap', function(p)
         p.mode = modeId
         p.exposure = exposure
         p.size.x, p.size.y = self.resX, self.resY
+        p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
     end)
 end
 

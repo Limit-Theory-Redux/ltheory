@@ -7,6 +7,8 @@ layout(std140) uniform Params {
     int mode;
     float exposure;
     vec2 size;
+    // LimitTheory's curve: x = k, y = the power p, z = the input scale, w = the black point (see LimitTheory())
+    vec4 ltCurve;
 };
 #group 3
 uniform sampler2D src;
@@ -162,6 +164,20 @@ vec3 AgX(vec3 val) {
     return agx_mat_inv * val;
 }
 
+// Josh Parnell's tonemap from the original Limit Theory (filter/tonemap.glsl, 2019): an exponential
+// shoulder `1 - exp(-k * g^(p + g))` on the gamma-encoded value g. Near black it is close to plain sRGB,
+// so dim, coloured nebulae keep their hue instead of crushing to black, and highlights roll off to white
+// over a wide range instead of clipping. Before it, the scaled value x goes through a black point b,
+// x^2 / (x + b): values well under b sink toward black (the space haze's veil), values well over it lose
+// b. Returns linear (main() encodes it again).
+vec3 LimitTheory(vec3 x) {
+    x = max(x * ltCurve.z, vec3(0.0));
+    x = x * x / (x + max(ltCurve.w, 1e-6));
+    vec3 g = pow(x, vec3(1.0 / 2.2));
+    vec3 c = 1.0 - exp(-ltCurve.x * pow(g, vec3(ltCurve.y) + g));
+    return pow(c, vec3(2.2));
+}
+
 vec3 Illustris(vec3 x) {
     // Designed for space rendering: deep blacks, bright highlights, stellar contrast
     
@@ -223,6 +239,7 @@ void main() {
     else if (mode == 10) color = ReinhardLuminance(color);
     else if (mode == 11) color = AgX(color);
     else if (mode == 12) color = Illustris(color);
+    else if (mode == 13) color = LimitTheory(color);
 
     // The saturation boost of Illustris (and the other curves) can push a channel
     // below zero, and pow() of a negative is NaN. The NaN used to leak to the
