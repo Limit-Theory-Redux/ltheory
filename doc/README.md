@@ -38,5 +38,6 @@
    - [The star's shadow map](script/star-shadows.md)
    - [Local nebula and dust clouds](script/nebula-clouds.md)
    - [Space lighting: rings, haze, god rays and ambient light](script/space-lighting.md)
+   - [Post-processing and the game's looks](script/post-fx.md)
 1. [Full structure](LTheory%20Full%20Restructure.md)
 1. [Control keys](GameControlKeys.txt)
