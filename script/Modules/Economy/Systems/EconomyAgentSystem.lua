@@ -615,6 +615,12 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     -- A ship that comes to trade may send one that only waits there out of its port; one that comes
     -- to wait may not.
     if not DockingSystem:requestDock(ship, targetEntity, stage ~= "park") then
+        if not DockingSystem:canTake(ship, targetEntity) then
+            -- No port of the station takes a ship this size (a big one at a base's cave berths).
+            Log.Debug("[EconomyAgent] %s fits no port of %s", tostring(ship), nameOf(target))
+            self:endJob(agent)
+            return self:wait(agent, now, self.idleRetryS, false)
+        end
         -- Every port is taken: try again shortly, keeping the job.
         return self:wait(agent, now, self.idleRetryS * 0.5, true)
     end

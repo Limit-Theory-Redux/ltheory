@@ -24,6 +24,9 @@ local Constructs = require("Modules.Constructs.Components")
 ---ship flies to a holding slot outside the base and waits there for a berth and the lane, glides in
 ---along its port's path (`pathRadii`) on a smooth curve, slowing at the mouth and in the tunnel, and
 ---leaves by the same path when the lane is free, a launch going before an arrival.
+---Ports take ships by size: a ship of `berthShipM` or more takes one of the station's large berths
+---(`DockingPort.berth`), where it holds outside the hull, its stern to it, and a smaller one any other
+---port. A ship that fits no port of a station can't dock there (`canTake`).
 ---@class DockingSystem
 local DockingSystem = Class("DockingSystem", function(self)
     self:registerVars()
@@ -58,6 +61,13 @@ function DockingSystem:registerVars()
     ---@type (fun(ship: Entity): boolean)|nil Whether a docked ship gives its port up to one that needs it
     self.yieldRule = nil
 end
+
+-- Ships this large (radius, metres) or larger dock at large berths, smaller ones at the other ports. A
+-- berth holds its ship's stern `berthGapM` off the hull, and its approach starts `berthApproachM` past its
+-- outer end. On the class: the port rules read them.
+DockingSystem.berthShipM = 100
+DockingSystem.berthGapM = 40
+DockingSystem.berthApproachM = 600
 
 ---Sets which docked ships give their port up (`yieldRule`): a ship that asks to dock with `evict` at a
 ---station whose ports are all held sends one docked ship the rule names on its way, and takes its
@@ -105,12 +115,17 @@ local function isHeld(port, stationId, index)
     return false
 end
 
----Whether a port takes a ship of radius `radiusM` (metres): any ship, when it has no size limit.
+---Whether a port takes a ship of radius `radiusM` (metres): a large berth a ship of `berthShipM` or more
+---up to its limit, another port a smaller one, or any up to its own limit when it has one. A ship of no
+---known size (nil) takes the ports a small one does.
 ---@param port DockingPort
 ---@param radiusM number|nil
 ---@return boolean
 local function fits(port, radiusM)
-    return not (port.maxShipRadiusM and radiusM and radiusM > port.maxShipRadiusM)
+    local big = radiusM and radiusM >= DockingSystem.berthShipM
+    if port.berth then return big and radiusM <= port.maxShipRadiusM or false end
+    if port.maxShipRadiusM then return not (radiusM and radiusM > port.maxShipRadiusM) end
+    return not big
 end
 
 ---The free port that takes the ship (any ship when `radiusM` is nil): of those, the one whose size
@@ -156,7 +171,8 @@ end
 ---@param ship Entity The ship that needs a port
 ---@param station Entity
 ---@param ports DockingPortsComponent
-function DockingSystem:evictFor(ship, station, ports)
+---@param radiusM number|nil The ship's radius (metres): only a port it fits is emptied for it
+function DockingSystem:evictFor(ship, station, ports, radiusM)
     if not self.yieldRule then return end
     for _, port in ipairs(ports:getPorts()) do
         local holder = port.occupant and Registry:alive(port.occupant)
@@ -166,7 +182,8 @@ function DockingSystem:evictFor(ship, station, ports)
         end
     end
     for _, port in ipairs(ports:getPorts()) do
-        local holder = port.occupant and port.occupant ~= ship.id and Registry:alive(port.occupant)
+        local holder = port.occupant and port.occupant ~= ship.id and fits(port, radiusM)
+            and Registry:alive(port.occupant)
         local docking = holder and holder:get(Docking.Docking)
         if docking and docking:getPhase() == Enums.DockingPhase.Docked and self.yieldRule(holder) then
             Log.Debug("[Docking] %s leaves its port at %s for %s", tostring(holder), tostring(station), tostring(ship))
@@ -178,15 +195,28 @@ function DockingSystem:evictFor(ship, station, ports)
 end
 
 ---@param station Entity
+---@param radiusM number|nil Count the ports that take a ship this large (metres); a small one's when nil
 ---@return integer free, integer total Ports of the station
-function DockingSystem:countPorts(station)
+function DockingSystem:countPorts(station, radiusM)
     local ports = station:get(Docking.DockingPorts)
     if not ports then return 0, 0 end
-    local free = 0
+    local free, total = 0, 0
     for index, port in ipairs(ports:getPorts()) do
-        if not isHeld(port, station.id, index) then free = free + 1 end
+        if fits(port, radiusM) then
+            total = total + 1
+            if not isHeld(port, station.id, index) then free = free + 1 end
+        end
     end
-    return free, #ports:getPorts()
+    return free, total
+end
+
+---Whether the station has a port the ship fits, free or not.
+---@param ship Entity
+---@param station Entity
+---@return boolean
+function DockingSystem:canTake(ship, station)
+    local ports = station:get(Docking.DockingPorts)
+    return ports ~= nil and anyFits(ports, radiusOf(ship))
 end
 
 ---Takes the port of the ship farthest from the station among those still flying to one of its
@@ -232,7 +262,7 @@ function DockingSystem:requestDock(ship, station, evict, preempt)
     local index = freePort(station, ports, radiusM)
     if not index and preempt then index = self:bumpApproaching(station, ports, radiusM) end
     if not index and evict then
-        self:evictFor(ship, station, ports)
+        self:evictFor(ship, station, ports, radiusM)
         index = freePort(station, ports, radiusM)
     end
     local traffic = ports.traffic
@@ -413,13 +443,39 @@ local function scaled(offset, radius)
     return { right = offset.right * radius, up = offset.up * radius, forward = offset.forward * radius }
 end
 
+---Where a ship docks in a port and the radius of the ring it comes in from, along the station's axes in
+---game units. In a large berth its stern is `berthGapM` off the hull and its ring `berthApproachM` past
+---the berth's outer end; in another port both are the port's.
+---@param port DockingPort
+---@param radius number The station's
+---@param shipM number|nil The ship's radius, metres
+---@return { right: number, up: number, forward: number } inPort, number ring
+local function portPlace(port, radius, shipM)
+    local inPort = scaled(port.offsetRadii, radius)
+    local berth = port.berth
+    if not berth then
+        local a = scaled(port.approachRadii, radius)
+        return inPort, math.sqrt(a.right * a.right + a.up * a.up + a.forward * a.forward)
+    end
+    local m = ScaleConfig:toGameUnits(1, "starSystem")
+    local hull = math.sqrt(inPort.right * inPort.right + inPort.up * inPort.up + inPort.forward * inPort.forward)
+    local k = 1 / math.max(hull, 1e-12)
+    local inner = hull + DockingSystem.berthGapM * m
+    local at = inner + math.min(shipM or berth.lengthM / 2, berth.lengthM / 2) * m
+    local place = { right = inPort.right * k * at, up = inPort.up * k * at, forward = inPort.forward * k * at }
+    return place, inner + (berth.lengthM + DockingSystem.berthApproachM) * m
+end
+DockingSystem.portPlace = portPlace
+
 ---The orientation of a ship in the port, relative to the station: nose out of the port.
 ---@param port DockingPort
 ---@return Quat
 local function portFacing(port)
     local o = port.offsetRadii
     local length = math.sqrt(o.right * o.right + o.up * o.up + o.forward * o.forward)
-    return Quat.FromLook(Vec3f(o.right / length, o.up / length, o.forward / length), Vec3f(0, 1, 0))
+    -- A port out along the up axis (a large berth) has its ship's back to the station's forward.
+    local up = math.abs(o.up) > 0.99 * length and Vec3f(0, 0, 1) or Vec3f(0, 1, 0)
+    return Quat.FromLook(Vec3f(o.right / length, o.up / length, o.forward / length), up)
 end
 
 ---@param v { right: number, up: number, forward: number }
@@ -467,10 +523,10 @@ end
 ---@param radius number The station's
 ---@param phase DockingPhase Entering: out or in to the approach ring, round it to the port and into
 ---the port; Leaving: from the port straight out to the ring
+---@param shipM number|nil The ship's radius (metres), where the port places it by size (a large berth)
 ---@return table[] legs, number total
-local function gliderPath(from, port, radius, phase)
-    local inPort = scaled(port.offsetRadii, radius)
-    local ring = length(scaled(port.approachRadii, radius))
+local function gliderPath(from, port, radius, phase, shipM)
+    local inPort, ring = portPlace(port, radius, shipM)
     local portDir = times(inPort, 1 / length(inPort))
     local legs = {}
     if phase == Enums.DockingPhase.Leaving then
@@ -681,7 +737,7 @@ function DockingSystem:beginGlide(ship, docking, station, phase)
         self:caveGlide(docking, port, radius, phase)
         return
     end
-    docking.path, docking.pathLength = gliderPath(docking.from, port, radius, phase)
+    docking.path, docking.pathLength = gliderPath(docking.from, port, radius, phase, docking.radiusM)
     docking.duration = math.max(self.minGlideS, math.min(self.maxGlideS, docking.pathLength / self.glideSpeed))
 end
 
@@ -910,7 +966,7 @@ function DockingSystem:updateDocking(ship, docking, dt)
     local pos, rot, radius = frameOf(station, dt)
     local port = station:get(Docking.DockingPorts):getPort(docking:getPort())
     if port.pathRadii then return self:updateCave(ship, docking, station, port, pos, rot, radius, dt) end
-    local inPort = scaled(port.offsetRadii, radius)
+    local inPort = portPlace(port, radius, docking.radiusM)
     local facing = portFacing(port)
 
     if phase == Enums.DockingPhase.Docked then
