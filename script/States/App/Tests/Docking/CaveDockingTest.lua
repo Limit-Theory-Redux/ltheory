@@ -205,7 +205,7 @@ end
 function CaveDockingTest:checkStationGlides()
     local ports = Docking.DockingPorts()
     local radius = 2.5
-    local froms = {
+    local fromPorts = {
         { right = 9, up = 1, forward = -4 }, { right = -3, up = -2, forward = 7 }, { right = 0, up = 0, forward = -6 },
         { right = 0.1, up = 6, forward = 0 }, { right = 0, up = 0, forward = 0 },
     }
@@ -214,7 +214,7 @@ function CaveDockingTest:checkStationGlides()
         local inPort = { right = port.offsetRadii.right * radius, up = port.offsetRadii.up * radius,
             forward = port.offsetRadii.forward * radius }
         for _, phase in ipairs({ Enums.DockingPhase.Entering, Enums.DockingPhase.Leaving }) do
-            local list = phase == Enums.DockingPhase.Leaving and { inPort } or froms
+            local list = phase == Enums.DockingPhase.Leaving and { inPort } or fromPorts
             for _, from in ipairs(list) do
                 local legsA, totalA = DockingSystem.gliderPath(from, port, radius, phase)
                 local legsB, totalB = Frozen.gliderPath(from, port, radius, phase)
