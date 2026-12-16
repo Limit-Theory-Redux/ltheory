@@ -103,7 +103,8 @@ the rock and the kit are drawn on one body at the scale of the rock's radius. Th
 - `kit`: the kit's mesh, its moving parts (each a mesh about its pivot, its axis and rate), the
   style's station generation;
 - `modules`: where each stands (its base point, up, sideways axes, half sizes, height, struts);
-- `sockets`: weapon sockets in a station hull's shape;
+- `sockets`: weapon sockets in a station hull's shape, each on the kit's deck under its slot and facing
+  as the deck does;
 - `berths`: where a ship lies, its way out (unit), its path out to open space, how far round it is
   clear (the largest ship it takes), whether it is outside the cave, the wall its lights stand on, its
   way in (`via`: its gate outside the mouth, the docking frame's middle, then the cave's path to the
@@ -216,6 +217,7 @@ Nothing fails; each stage falls back, and `fallbacks` counts it:
 | `struts` | struts added under modules standing off uneven ground |
 | `dropped` | a module that stood nowhere (or failed to build) |
 | `extraBatteries` | emplacements added to reach the type's fewest sockets |
+| `socketsDropped` | slots with no deck of the kit under them, or a deck turned too far from the slot |
 | `berthsShort` | berths the type asked for that found no clear place |
 | `outerShort` | berths outside the frame that found no place; a surface base's berth over its modules |
 | `berthsDropped` | berths whose glide met the rock or the kit, or passed another berth's ship |
@@ -261,10 +263,16 @@ mesh, so its turrets' mounts are walled in by the rock as well as the kit.
 rock (`buildBase`): a base of that type from the station's seed, in its owner's style, turned as its
 seed has it (or `base.rotation`), as large as its rock; armed on its sockets with a station's turrets of
 its kind (`turretRadius`: their size and least pads those of its kind's station, not of its rock),
-shielded and equipped as any station of its kind, and its guns' line of fire tested against the rock and the kit.
-`base.hostSeed` and `base.archetype` force its rock (a saved base's). In a task (New Game's, a load's)
-the frames are drawn between the rock, the kit and its placement, the meshes and the body; the rock's
-meshes are cached on disk, the kit's are made once per base.
+shielded and equipped as any station of its kind, and its guns' line of fire tested against the rock
+and the kit. `base.hostSeed` and `base.archetype` force its rock (a saved base's).
+
+The game builds bases only in its tasks (`FrameScheduler`): New Game's, a jump's and a load's. There the
+frames are drawn between the steps of each of the rock's levels (its volume read back, its surface, its
+occlusion), the kit's modules, their tries and stages, the kit's occlusion, the collision mesh, the
+entity, the field rocks cleared and the turrets' mounts. The rock's steps are single engine calls, each
+far longer than the rest (`Save/AsteroidBaseSaveTest` measures both). A direct call outside a task
+(a test, a testbed) builds the whole base in one frame. A rock is made once while a base uses it, not
+cached on disk: each base has a rock of its own.
 
 ### Levels of detail and shadows
 
