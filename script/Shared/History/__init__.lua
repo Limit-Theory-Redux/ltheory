@@ -23,11 +23,12 @@ local History = {
         Allegiance = require("Shared.History.Civ.AllegianceProcess"),
         People = require("Shared.History.Civ.PeopleProcess"),
         Stats = require("Shared.History.Civ.StatsProcess"),
+        Order = require("Shared.History.Civ.OrderProcess"),
     },
 }
 
 ---A model with the standard processes, in order: the market (goods made, used and traded), the
----economy, spending, diplomacy, then the systems' part of it (fleets to garrisons and fronts, battles,
+---economy, spending, order and piracy, diplomacy, then the systems' part of it (fleets to garrisons and fronts, battles,
 ---who controls each system), then events, allegiance, rulers and the census.
 ---@param options table|nil As `CivModel`'s
 ---@return CivModel
@@ -36,6 +37,7 @@ function History.standard(options)
     model:register(History.Processes.Market())
     model:register(History.Processes.Economy())
     model:register(History.Processes.Investment())
+    model:register(History.Processes.Order())
     model:register(History.Processes.Diplomacy())
     model:register(History.Processes.Deployment())
     model:register(History.Processes.Conflict())

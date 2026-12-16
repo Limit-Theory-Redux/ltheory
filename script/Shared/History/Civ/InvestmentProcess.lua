@@ -17,7 +17,14 @@
 ---
 ---Now and then a faction with means founds a colony on a free world of a system it holds stations in
 ---(`colonyChance`): the system where its people are most, at a station's cost.
+---
+---Security is an investment like the rest: after its fleet, a faction pays for order in each system it
+---governs (`security`, which `CivOrderProcess` turns into order) as far as it pays back, up to what the
+---system's lawlessness would cost its stations, and no more than its piracy calls for. A lawless
+---system is harder to settle (`lawlessSettle`).
 ---@class CivInvestmentProcess
+local Order = require("Shared.History.Civ.OrderProcess")
+
 local CivInvestmentProcess = Class("CivInvestmentProcess", function(self)
     self.name = "investment"
     self.minorityShare = 0.5
@@ -32,6 +39,27 @@ local CivInvestmentProcess = Class("CivInvestmentProcess", function(self)
     self.insularFootholds = 0.5
     self.prospectorResearch = 1.3
 end)
+
+---Pays for order in each system the faction governs: what its lawlessness would cost the stations
+---there at the system's piracy (their tax and net, times `lawlessOutput`), no more than full order
+---costs (`CivOrderProcess.securityNeed`), as far as the treasury goes. Sets each system's `security`.
+---@param model CivModel
+---@param faction CivFaction
+---@param held table[] Its holdings, `{ system, holding }`
+---@param years number
+function CivInvestmentProcess:security(model, faction, held, years)
+    local rates = model.rates
+    local perStation = (rates.stationTax + rates.stationNet) * (rates.lawlessOutput or 0)
+    for _, entry in ipairs(held) do
+        local s = entry[1]
+        if s.owner == faction.id then
+            local want = math.min(Order.securityNeed(model, s), (s.stations or 0) * perStation * math.max(s.piracy or 0, 0.1))
+            local pay = math.max(0, math.min(want * years, faction.treasury))
+            faction.treasury = faction.treasury - pay
+            s.security = years > 0 and pay / years or 0
+        end
+    end
+end
 
 ---@param model CivModel
 ---@param years number
@@ -64,6 +92,7 @@ function CivInvestmentProcess:step(model, years)
             faction.fleet = math.max(0, math.min(wanted, kept))
             faction.brokeYears = faction.brokeYears + years
         end
+        self:security(model, faction, held, years)
         local research = rates.researchShare * (model:fromOrigin(faction, model.Origin.Prospector) and self.prospectorResearch or 1)
         faction.research = faction.research + tax * research * years
         -- Stations: once the reserve is kept, the rest builds stations where people are most, in systems
@@ -129,6 +158,7 @@ end
 ---@return number
 function CivInvestmentProcess:hardness(model, from, system)
     local h = (1 - system.habitability) * (1 + (system.danger or 0)) * model:reach(from, system)
+        * (1 + (model.rates.lawlessSettle or 0) * Order.lawlessness(system))
     if system.freeStations > 0 then h = h * 0.5 end
     return h
 end

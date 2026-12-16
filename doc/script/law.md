@@ -4,7 +4,7 @@ Law is left to the factions: a realm wants its space safe, for its own sake and 
 keeps books of who broke its law, with fines and bounties, apart from its standing with each and from
 the relations between factions. Plan: issue #884 (steps L1–L10); this page grows with each step.
 
-**Done: L1, the offence feed and the books.**
+**Done: L1, the offence feed and the books; L7, lawlessness in the history.**
 
 ## Two axes
 
@@ -82,11 +82,22 @@ The books are plain data with no entities, in shared code, and tested headless (
   fine and bounty).
 - **Clocks**: times are economy seconds (`MarketplaceSystem:now()`), saved and continuous across jumps.
 
+## Lawlessness in the history (L7)
+
+The law starts from the history. Each system has an `order` and a `piracy` there, and havens and
+pirate realms ([history](history.md#order-and-piracy)):
+
+- lawless space costs its holders output, makes trade through it dearer, and is harder to settle;
+- factions pay for security where it pays back;
+- havens rise in lawless space no one holds, become pirate realms that keep order inside and raid
+  outside, and leave dens to find when they fall.
+
+L8 hands this to the live game and back.
+
 ## Next steps
 
 - L2: standing levels read in prices (a markup line), docking and contracts.
 - L3: patrols engage the wanted; fines are hailed at docking.
 - L4: bounties and hunters (#764).
-- L7: lawlessness in the history (`order`, `piracy`).
 - L8–L10: hand-off to the live game, risk prices, pirate realms.
 - L5–L6: contraband and scans.
