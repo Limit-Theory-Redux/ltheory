@@ -39,10 +39,12 @@ Config.render.looks = {
         },
         -- The game's own look: the configs as they are
         [Enums.Looks.Redux] = {},
-        -- The original Limit Theory's painterly look, as Josh Parnell made it (doc/script/post-fx.md). His
-        -- vignette's strength and hardness; no colour fringes over the whole frame.
+        -- The original Limit Theory's painterly look, as Josh Parnell made it (doc/script/post-fx.md): his
+        -- tonemap curve (`tonemap.limitTheory`), his vignette's strength and hardness, and no colour fringes
+        -- over the whole frame.
         [Enums.Looks.LimitTheory] = {
             postFx = {
+                tonemap    = { mode = Enums.Tonemappers.LimitTheory },
                 aberration = { strength = 0.0 },
                 vignette   = { strength = 0.25, hardness = 32.0 },
             },

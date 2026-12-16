@@ -62,3 +62,74 @@ Photo mode's look (RenderCoreSystem's `photoFx`, see [cameras](cameras.md#photo-
 It starts from the game's look: its colour grade, saturation, contrast, temperature, vignette and aberration are
 the look's. Its Look row (and the Look key while it is open) switches the game's look under it; the grade and those
 sliders then start from the new look. When photo mode closes, the game's own look is back.
+
+## The Limit Theory look
+
+The original Limit Theory was not photoreal. Its frames read as paintings: dark space with a deep, saturated nebula
+hue in the shadows, highlights that roll off to white instead of clipping, a blue-to-warm split tone across the
+screen, and a soft glow round bright light. The Limit Theory look brings that back.
+
+### Where it comes from
+
+Josh Parnell's 2019 shaders are in the git history (commit `4f6c91c35`): `filter/tonemap`, `filter/bloomcomposite`,
+`filter/bloom2`, `filter/colorgrade` and the bezier LUTs of `Gen/ColorLUT.lua`. The Limit Theory look takes back his
+curve and his vignette's strength and hardness, and leaves out the colour fringes over the whole frame.
+
+What he wrote about the look, in the forum archive:
+- the colour grade, varying across the screen:
+  [Week of October 19, 2014](https://limit-theory-redux.github.io/forum-archive-public/t/3717/) and
+  [Week of November 23, 2014](https://limit-theory-redux.github.io/forum-archive-public/t/3875/);
+- a grade for every system, made procedurally:
+  [May 5, 2017](https://limit-theory-redux.github.io/forum-archive-public/t/6050/);
+- the HDR glow and the tonemap:
+  [Week of October 13, 2013](https://limit-theory-redux.github.io/forum-archive-public/t/1534/) and
+  [Week of April 20, 2014](https://limit-theory-redux.github.io/forum-archive-public/t/2790/).
+
+### The tonemap curve
+
+The look sets `tonemap.mode = Enums.Tonemappers.LimitTheory` (mode 13 in `filter/tonemap.glsl`); its curve's
+values are `tonemap.limitTheory`.
+
+The curve works on the gamma-encoded value g: `1 - exp(-k * g^(power + g))`. Shadows stay close to plain sRGB, so
+the nebula's hue survives in them, and highlights roll off to white. `k = 2.3` and `power = 1.25` are Josh's.
+
+Two settings go before it:
+- `scale` multiplies the exposed scene;
+- `black` is a black point, `x^2 / (x + black)`. It sinks the space haze's grey veil toward black, as the
+  original's frames were: their darkest pixels are near black, where the haze left Redux's at a grey floor.
+
+### Fitting to the original
+
+The settings were fitted to 100 of the original's published shots. The shots are copyrighted: use them only as
+a reference, and never commit them. Their measurements:
+
+| Measure | Median | 10th–90th percentile |
+|---|---|---|
+| mean luma (0–255) | 33 | 23–50 |
+| 1st percentile | 4 | |
+| median luma | 27 | |
+| 99.9th percentile | 218 | |
+| clipped pixels | 0.11% | |
+| HSV saturation | 0.58 | |
+| shadow chroma | 0.61 | |
+| mid-tone chroma | 0.49 | |
+| highlight chroma | 0.26 | |
+| hue in its best 60° band | 95% | |
+| vignette | 0.78 | |
+
+A star's glow on those shots:
+- a white core out to 2–4% of the screen's height;
+- half of its peak at 6–10%;
+- the background reached at 20–30%.
+
+The tonemap's `scale` and `black` came from a search over captures of the same scenes
+(game start, a station, a nebula, a planet, the ship gallery), scored against the spread above.
+
+To compare a capture with the reference, capture fixed scenes with `LTHEORY_CAPTURE`, `LTHEORY_CAPTURE_FRAME`,
+`LTHEORY_CAPTURE_SIZE` and `LTHEORY_CAPTURE_SEED`, then measure them the same way.
+
+### Exposure
+
+Exposure is applied before the curve and is not part of the fit. Under the LimitTheory curve, a scene value of 0.18
+(before the colour grade's `preExposure` and the tonemap's `exposure`, 1.2 each) comes out at about 61 of 255, and
+white (250 of 255) is reached about 3.4 stops above it.
