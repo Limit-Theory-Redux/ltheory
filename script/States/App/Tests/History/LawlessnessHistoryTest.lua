@@ -153,7 +153,9 @@ function LawlessnessTest:feedback()
     local easy = investment:hardness(m, m.systems[1], target)
     target.order, target.piracy = 0, 1
     local hard = investment:hardness(m, m.systems[1], target)
-    self:check(hard > easy * 1.5, "a lawless system is harder to settle (%.2f against %.2f)", hard, easy)
+    local settle = m.rates.lawlessSettle
+    self:check(settle > 0 and math.abs(hard - easy * (1 + settle)) < 1e-6 * easy,
+        "a lawless system is harder to settle by the rate (%.2f against %.2f, x%.2f)", hard, easy, 1 + settle)
 end
 
 function LawlessnessTest:security()
