@@ -71,6 +71,8 @@ function LawlessnessTest:order()
     local held, free = model.systems[1], model.systems[3]
     Order.ensure(held)
     Order.ensure(free)
+    -- Trade through all three, for pirates to take.
+    model.market = { flow = { 10, 10, 10 } }
     -- Paid in full, the held system's order climbs; unpaid it settles at the base; no one's sinks.
     held.security = Order.securityNeed(model, held)
     for _ = 1, 20 do process:step(model, 1) end
@@ -89,6 +91,13 @@ function LawlessnessTest:order()
     free.piracy, mid.piracy = 1, 0
     process:step(model, 0.1)
     self:check(mid.piracy > 0, "piracy roams along the links (%.3f, was %.3f)", mid.piracy, before)
+    -- Wild space with no trade through it stays quiet: its piracy drains away.
+    local wild = row(5, 3, {})
+    local w = wild:process("order")
+    for _, s in ipairs(wild.systems) do Order.ensure(s) s.piracy = 0.5 end
+    for _ = 1, 20 do w:step(wild, 1) end
+    self:check(wild.systems[2].piracy < 0.2, "piracy drains from wild space with nothing to take (%.2f)",
+        wild.systems[2].piracy)
     -- Stepped in tenths, a year comes out about as one step of a year.
     local a = row(4, 3, { 1 })
     local b = row(4, 3, { 1 })
