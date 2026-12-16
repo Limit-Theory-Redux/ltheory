@@ -22,6 +22,7 @@ layout(std140) uniform Params {
   float maria;
   float volcanoes;
   float dunes;
+  float lowlands;
 };
 
 // The direction at `f` over the face (its uv), as include/texcube's `cubeMapDir`.
@@ -33,7 +34,7 @@ vec3 faceDir(vec2 f) {
 
 void main() {
   vec3 p = faceDir(rect.xy + uv * rect.zw);
-  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
   vec3 base = planetBaseHeight(p, s);
   outColor = vec4(base.x + planetDetail(p, base.x, foot, s), base.x, base.z, 0.0);
 }

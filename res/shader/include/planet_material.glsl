@@ -38,6 +38,7 @@ layout(std140) uniform MaterialParams {
   float craters;     // its terrain's craters and maria (include/planet_height), for its detail close up
   float maria;
   float dunes;       // its sand's supply: its sand seas and dunes
+  float lowlands;    // how far its continents are worn down (include/planet_height)
   float life;        // how much of its land plants cover (0..1)
   vec3 plantColor;   // theirs, close up
 };

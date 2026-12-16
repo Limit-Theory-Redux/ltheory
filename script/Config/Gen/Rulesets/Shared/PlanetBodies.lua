@@ -20,7 +20,9 @@
 -- - `air` (how thick its atmosphere looks, 0 none), `sky` (its scattering by colour, Earth's 1, 1, 1)
 --   and `haze` (dust and droplets: a paler, whiter limb);
 -- - `relief` (its shadows' depth), `craters` (0..1), `bands` (belts round a giant) and `storms` (0..1);
--- - `life` (how much of its land plants cover, 0..1) and `plantColor` (theirs, seen close up).
+-- - `life` (how much of its land plants cover, 0..1) and `plantColor` (theirs, seen close up);
+-- - `lowlands` (how far its continents are worn down to low plains, 0..1: Earth's 1, most of its land low
+--   near its coasts; 0 their full relief).
 -- Design: doc/script/planets.md
 
 local Rule, Condition = Enums.Gen.Rule, Enums.Gen.Condition
@@ -70,6 +72,9 @@ return {
             clouds = range(0.1, 0.5), cloudColor = WHITE_CLOUDS,
             air = range(0.4, 1.0), sky = EARTH_SKY, haze = range(0.1, 0.4),
             relief = range(0.7, 1.2), craters = range(0, 0.2), bands = NO, storms = NO,
+            -- Worn low where water ran (from 250 K, where it holds seas); a cold world keeps most of its
+            -- relief, as Mars does; a hot dry one lies in plains, as Venus does.
+            lowlands = byTemperature(fixed(1), { { max = 250, value = 0.3 } }),
         },
     },
     [T.Terran] = {
@@ -87,6 +92,7 @@ return {
             clouds = range(0.35, 0.6), cloudColor = WHITE_CLOUDS,
             air = range(0.8, 1.1), sky = EARTH_SKY, haze = range(0.15, 0.3),
             relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO,
+            lowlands = fixed(1),
             life = range(0.75, 1.0), plantColor = fixed({ 0.1, 0.17, 0.05 }),
         },
     },
@@ -110,6 +116,7 @@ return {
             clouds = range(0.45, 0.7), cloudColor = WHITE_CLOUDS,
             air = range(0.9, 1.2), sky = EARTH_SKY, haze = range(0.2, 0.35),
             relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO,
+            lowlands = fixed(1),
             life = range(0.5, 0.9), plantColor = fixed({ 0.1, 0.17, 0.06 }),
         },
     },
@@ -131,6 +138,7 @@ return {
             clouds = range(0, 0.1), cloudColor = fixed({ 0.85, 0.78, 0.68 }),
             air = range(0.15, 0.5), sky = fixed({ 0.6, 0.55, 0.5 }), haze = range(0.5, 0.9),
             relief = range(0.8, 1.3), craters = range(0, 0.3), bands = NO, storms = NO,
+            lowlands = fixed(0.4),
             -- Sand seas on its low ground, their dunes built by its winds.
             dunes = range(0.3, 1.0),
         },

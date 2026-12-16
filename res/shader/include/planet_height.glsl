@@ -34,6 +34,7 @@ struct PlanetSurface {
   float maria;      // 0..1: basins of dark basalt that flooded the craters in them
   float volcanoes;  // 0..1: the share of its volcanoes that are active (include/volcano)
   float dunes;      // 0..1: its sand's supply (0 none): sand seas on its low ground and their dunes
+  float lowlands;   // 0..1: how far its continents are worn down to low plains (Earth 1; 0 their full relief)
 };
 
 // The seed's own place in the noise.
@@ -376,12 +377,12 @@ vec2 planetTerrain(PlanetPoint p, vec3 so, PlanetSurface s) {
   float c = planetFbmAt(p, qf, so, 1.6 * warp, 7, 0.52);
   float level = s.ocean > 0.0 ? planetSeaLevel(s.ocean) : 0.2;
   float shape = (c - level) / max(0.05, 0.8 - level);
-  // A world with seas wears its continents down: they lie mostly low, rising slowly inland to uplands of
-  // ~2 km on an Earth (its land's mean ~0.8 km), and the high ground is its mountain belts'. A dry world
-  // keeps its continents' full relief.
+  // Worn continents (`lowlands`) lie mostly low, rising slowly inland to uplands of ~2..3 km on an Earth,
+  // and the high ground is their mountain belts' (Earth's land: median ~420 m, mean ~800 m, a tenth above
+  // ~2 km). Unworn ones keep their full relief.
   float inland = clamp(shape, 0.0, 1.0);
   float land = shape;
-  if (s.ocean > 0.0 && shape > 0.0) land = 0.09 * inland + 0.13 * inland * inland * inland;
+  if (shape > 0.0) land = mix(shape, 0.09 * inland + 0.35 * inland * inland * inland, s.lowlands);
   // Mountains: belts where plates meet (`planetBelt`). The belt's uplift is only how high its ground can
   // reach; under it massifs (~45 km on an Earth) carved by erosion's gullies into ridges and spurs stand
   // over their valleys, and the major valleys down its flanks cut it further. Elsewhere old hills worn low.
@@ -410,7 +411,7 @@ vec2 planetTerrain(PlanetPoint p, vec3 so, PlanetSurface s) {
     mountains += top * (0.4 + 0.15 * r) + planetErosion(p, so, n, grad, fade, kBeltValleys, 0.7 * top, 7, 2);
   }
   float oldHills = 0.1 * planetRidgedAt(p, qf * 3.0, so * 3.0 + 80.0, 6) * (1.0 - belt.x);
-  land += (mountains + oldHills) * smoothstep(-0.02, 0.12, shape) + 0.06 * belt.x;
+  land += (mountains + oldHills) * smoothstep(-0.02, 0.12, shape) + 0.12 * belt.x;
   // The highest summits ease toward the top of the range rather than flattening at it.
   if (land > 0.85) land = 0.85 + 0.15 * tanh((land - 0.85) / 0.15);
   // Maria: broad basins, lowered and smoothed (lava filled them and the craters in them).
