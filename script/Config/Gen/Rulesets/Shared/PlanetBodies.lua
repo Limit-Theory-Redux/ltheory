@@ -15,6 +15,8 @@
 -- - `style`: 0 terrain (a surface seen through its air), 1 bands (a giant's cloud belts), 2 deck (a
 --   cloud deck that hides the surface);
 -- - `palette`: { low, high, peak }: lowlands, highlands, peaks (terrain); belts, zones, storms (bands);
+--   on a world with plants, its plant-covered ground, and `dry`: its bare ground where its climate is too
+--   dry or too cold for them;
 -- - `ocean` (share of the surface under it) and `oceanColor` (its deep colour);
 -- - `ice` (how far the polar caps reach, 0..1; snow on high ground with it), `cracks` (lines across
 --   an icy crust), `lava` (how much of a cracked crust's lava shows: its cracks open, lakes where they
@@ -23,7 +25,9 @@
 -- - `clouds` (cover, 0..1) and `cloudColor`;
 -- - `air` (how thick its atmosphere looks, 0 none), `sky` (its scattering by colour, Earth's 1, 1, 1)
 --   and `haze` (dust and droplets: a paler, whiter limb);
--- - `relief` (its shadows' depth), `craters` (0..1), `bands` (belts round a giant) and `storms` (0..1).
+-- - `relief` (its shadows' depth), `craters` (0..1), `bands` (belts round a giant) and `storms` (0..1);
+-- - `plants` (0..1): how much of its ground plants cover where its climate is warm and wet enough
+--   (`PlanetClimate`); a fixed rule, so it draws nothing from its RNG.
 -- Design: doc/script/planets.md
 
 local Rule, Condition = Enums.Gen.Rule, Enums.Gen.Condition
@@ -84,14 +88,16 @@ return {
             style = fixed(0),
             palette = palettes {
                 -- forest, steppe, rock
-                { low = { 0.04, 0.07, 0.03 }, high = { 0.12, 0.11, 0.07 }, peak = { 0.25, 0.23, 0.2 } },
-                { low = { 0.06, 0.08, 0.03 }, high = { 0.2, 0.16, 0.1 }, peak = { 0.28, 0.25, 0.22 } },  -- savanna
+                { low = { 0.04, 0.07, 0.03 }, high = { 0.12, 0.11, 0.07 }, peak = { 0.25, 0.23, 0.2 },
+                  dry = { 0.36, 0.27, 0.17 } },
+                { low = { 0.06, 0.08, 0.03 }, high = { 0.2, 0.16, 0.1 }, peak = { 0.28, 0.25, 0.22 },
+                  dry = { 0.4, 0.28, 0.16 } }, -- savanna
             },
             ocean = range(0.55, 0.75), oceanColor = DEEP_WATER,
             ice = range(0.1, 0.3), lava = NO, lavaHeat = NO,
             clouds = range(0.35, 0.6), cloudColor = WHITE_CLOUDS,
             air = range(0.8, 1.1), sky = EARTH_SKY, haze = range(0.15, 0.3),
-            relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO,
+            relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO, plants = fixed(1),
         },
     },
     [T.Ocean] = {
@@ -102,8 +108,11 @@ return {
             style = fixed(0),
             palette = palettes {
                 -- beaches, green isles
-                { low = { 0.3, 0.27, 0.2 }, high = { 0.08, 0.1, 0.05 }, peak = { 0.22, 0.2, 0.18 } },
-                { low = { 0.2, 0.18, 0.15 }, high = { 0.12, 0.1, 0.08 }, peak = { 0.2, 0.19, 0.18 } }, -- volcanic isles
+                { low = { 0.3, 0.27, 0.2 }, high = { 0.08, 0.1, 0.05 }, peak = { 0.22, 0.2, 0.18 },
+                  dry = { 0.3, 0.27, 0.2 } },
+                -- volcanic isles
+                { low = { 0.2, 0.18, 0.15 }, high = { 0.12, 0.1, 0.08 }, peak = { 0.2, 0.19, 0.18 },
+                  dry = { 0.2, 0.18, 0.15 } },
             },
             ocean = range(0.88, 0.97),
             oceanColor = palettes {
@@ -114,7 +123,7 @@ return {
             lava = NO, lavaHeat = NO,
             clouds = range(0.45, 0.7), cloudColor = WHITE_CLOUDS,
             air = range(0.9, 1.2), sky = EARTH_SKY, haze = range(0.2, 0.35),
-            relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO,
+            relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO, plants = fixed(1),
         },
     },
     [T.Desert] = {

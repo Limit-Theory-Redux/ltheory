@@ -297,43 +297,62 @@ local SAMPLES = 4
 -- as the terrain's geometry stands them.
 local GROUND_RELIEF = 0.25
 
+---One face's cells' shares of land and their land's mean heights above the sea (m), into `land` and
+---`elevation`, from the face's heights (`PlanetHeight`'s patch over it, `n * SAMPLES` a side; nil: a
+---world without a terrain's heights, a deck's, land but for its seas' share).
+---@param look PlanetLookValues
+---@param heights number[]|nil
+---@param face integer 1..6
+---@param n integer
+---@param radius number m
+---@param land number[]
+---@param elevation number[]
+function ClimateMap.landFace(look, heights, face, n, radius, land, elevation)
+    local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
+    local m = n * SAMPLES
+    local perUnit = PlanetHeight.scale(look) * GROUND_RELIEF * radius
+    for j = 0, n - 1 do
+        for i = 0, n - 1 do
+            local k = (face - 1) * n * n + j * n + i + 1
+            if not heights then
+                land[k], elevation[k] = 1 - (look.ocean or 0), 0
+            else
+                local count, high = 0, 0
+                for b = 0, SAMPLES - 1 do
+                    for a = 0, SAMPLES - 1 do
+                        local h = heights[(j * SAMPLES + b) * m + i * SAMPLES + a + 1]
+                        if h >= 0.5 then count, high = count + 1, high + (h - 0.5) * perUnit end
+                    end
+                end
+                land[k] = count / (SAMPLES * SAMPLES)
+                elevation[k] = count > 0 and high / count or 0
+            end
+        end
+    end
+end
+
 ---Each cell's share of land and its land's mean height above the sea (m), from its world's heights
----(`PlanetHeight`'s patches, one a face of `n * SAMPLES` a side): a world without a terrain's heights
----(a deck's) is land but for its seas' share.
+---(`PlanetHeight`'s patches, one a face): see `ClimateMap.landFace`.
 ---@param look PlanetLookValues
 ---@param patches table[]|nil each face's heights (`PlanetHeight.poll`), nil without a terrain
 ---@param n integer
 ---@param radius number m
 ---@return number[] land, number[] elevation
 function ClimateMap.landFrom(look, patches, n, radius)
-    local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
     local land, elevation = {}, {}
-    local m = n * SAMPLES
     for face = 1, 6 do
-        local heights = patches and patches[face].heights
-        for j = 0, n - 1 do
-            for i = 0, n - 1 do
-                local k = (face - 1) * n * n + j * n + i + 1
-                if not heights then
-                    land[k], elevation[k] = 1 - (look.ocean or 0), 0
-                else
-                    local count, high = 0, 0
-                    for b = 0, SAMPLES - 1 do
-                        for a = 0, SAMPLES - 1 do
-                            local h = heights[(j * SAMPLES + b) * m + i * SAMPLES + a + 1]
-                            if h >= 0.5 then
-                                count = count + 1
-                                high = high + PlanetHeight.altitude(look, h) * GROUND_RELIEF * radius
-                            end
-                        end
-                    end
-                    land[k] = count / (SAMPLES * SAMPLES)
-                    elevation[k] = count > 0 and high / count or 0
-                end
-            end
-        end
+        ClimateMap.landFace(look, patches and patches[face].heights, face, n, radius, land, elevation)
     end
     return land, elevation
+end
+
+---Metres of height per unit of the surface map's height (0.5 the sea's level) on a world of `look`
+---and `radius` (m): the heights the map's land is read at, for its readers to cool the air by.
+---@param look PlanetLookValues
+---@param radius number m
+---@return number
+function ClimateMap.relief(look, radius)
+    return require("Modules.CelestialObjects.PlanetHeight").scale(look) * GROUND_RELIEF * radius
 end
 
 ---Starts making the map of a world of look `look` and climate `inputs`, `summary`: its heights are
@@ -389,38 +408,72 @@ function ClimateMap.update(request, sweeps)
     return request.map
 end
 
----A cube, a texel a cell, of four of the map's fields.
-local function cubeOf(map, r, g, b, a)
+-- Floats a texel holds.
+local TEXEL = 4
+
+---Four of the map's fields as a cube's texels: RGBA32F, face by face (+x, -x, +y, -y, +z, -z), a
+---face's rows in turn.
+---@return ffi.cdata* floats, integer bytes
+local function texels(map, r, g, b, a)
     local ffi = require("ffi")
-    local n = map.n
+    local count = 6 * map.n * map.n
+    local data = ffi.new("float[?]", count * TEXEL)
+    for c = 0, count - 1 do
+        local k = c + 1
+        data[TEXEL * c], data[TEXEL * c + 1], data[TEXEL * c + 2], data[TEXEL * c + 3] = r[k], g[k], b[k], a[k]
+    end
+    return data, count * TEXEL * 4
+end
+
+---The map's cubes' texels (`ClimateMap.cubes`): its temperatures and rain, and its winds.
+---@param map ClimateMapValues
+---@return ffi.cdata* climate, ffi.cdata* wind, integer bytes each one's size
+function ClimateMap.texels(map)
+    local climate, bytes = texels(map, map.mean, map.re, map.im, map.rain)
+    local wind = texels(map, map.u, map.v, map.variability, map.juneShare)
+    return climate, wind, bytes
+end
+
+---A cube of `n` texels a side from `data`'s texels (`ClimateMap.texels`'s, from `offset` bytes on).
+---@param data ffi.cdata* bytes
+---@param offset integer
+---@param n integer
+---@return TexCube
+local function cubeFrom(data, offset, n)
+    local ffi = require("ffi")
     local cube = TexCube.Create(n, TexFormat.RGBA16F)
     local faces = { CubeFace.PX, CubeFace.NX, CubeFace.PY, CubeFace.NY, CubeFace.PZ, CubeFace.NZ }
+    local faceBytes = n * n * TEXEL * 4
     for face = 1, 6 do
-        local data = ffi.new("float[?]", n * n * 4)
-        for c = 0, n * n - 1 do
-            local k = (face - 1) * n * n + c + 1
-            data[4 * c], data[4 * c + 1], data[4 * c + 2], data[4 * c + 3] = r[k], g[k], b[k], a[k]
-        end
-        local bytes = Bytes.FromData(ffi.cast("uint8_t*", data), n * n * 16)
+        local bytes = Bytes.FromData(ffi.cast("uint8_t*", data) + offset + (face - 1) * faceBytes, faceBytes)
         cube:setDataBytes(bytes, faces[face], 0, TexFormat.RGBA32F, DataFormat.Float)
     end
     return cube
 end
 
----The map's temperatures and rain as a cube for shaders, a texel a cell: its mean (K), its seasons'
----harmonic (re, im; K) and its rain (mm a year).
----@param map ClimateMapValues
----@return TexCube
-function ClimateMap.texture(map)
-    return cubeOf(map, map.mean, map.re, map.im, map.rain)
+---The map's cubes for shaders, a texel a cell, from its texels (`ClimateMap.texels`, as one run of
+---bytes: the climate's, then the wind's):
+--- - climate: its mean at its sea's level (K: its readers cool it by their height, `LAPSE`), its
+---   seasons' harmonic (re, im; K) and its rain (mm a year);
+--- - wind: toward its east and its north (m/s), how far it turns between its solstices, and the share
+---   of its rain about its June solstice.
+---@param data ffi.cdata* the bytes
+---@param n integer the map's cells a face's side
+---@return TexCube climate, TexCube wind
+function ClimateMap.cubes(data, n)
+    return cubeFrom(data, 0, n), cubeFrom(data, 6 * n * n * TEXEL * 4, n)
 end
 
----The map's winds as a cube for shaders, a texel a cell: toward its east and its north (m/s), how far
----they turn between its solstices, and the share of its rain about its June solstice.
+---The map's cubes for shaders (`ClimateMap.cubes`).
 ---@param map ClimateMapValues
----@return TexCube
-function ClimateMap.windTexture(map)
-    return cubeOf(map, map.u, map.v, map.variability, map.juneShare)
+---@return TexCube climate, TexCube wind
+function ClimateMap.textures(map)
+    local ffi = require("ffi")
+    local climate, wind, bytes = ClimateMap.texels(map)
+    local data = ffi.new("uint8_t[?]", 2 * bytes)
+    ffi.copy(data, climate, bytes)
+    ffi.copy(data + bytes, wind, bytes)
+    return ClimateMap.cubes(data, map.n)
 end
 
 return ClimateMap

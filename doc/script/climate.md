@@ -93,23 +93,31 @@ Earth. It solves each cell's seasons over its own land and sea:
   at 60° swings about 59 K a year (Siberia's is about 60 K), its coast 25 K and the open sea 8 K.
 - **The solve.** It is Gauss–Seidel sweeps (over-relaxation diverges on this system), from each
   cell's own answer without its neighbours: about 160 sweeps. `ClimateMap.request` reads the
-  heights from the GPU, then `update` solves a few sweeps a frame.
+  heights from the GPU, then `update` solves a few sweeps a frame. A drawn world's map is solved on
+  a worker instead (see Readers).
 - **Determinism.** The solve runs on the CPU, so the same seed gives the same climate on every
   machine. Only the heights come from the GPU.
 
 A cell's temperature through its year is mean + Re(T₁e^{iωt}), with t from its northern spring
-equinox. `ClimateMap.texture` gives the map to shaders as an RGBA16F cube, a texel a cell:
-its mean, T₁'s real and imaginary parts, and its share of land.
+equinox. `ClimateMap.textures` gives the map to shaders as two RGBA16F cubes, a texel a cell:
+
+- **climate:** its mean at its sea's level (K), T₁'s real and imaginary parts (K), and its rain
+  (mm a year);
+- **wind:** toward its east and its north (m/s), how far it turns between its solstices, and the
+  share of its rain about its June solstice.
 
 `Gen/ClimateMapTest` draws an Earth-like world's maps to `screenshot/climate/`: its land, its
-mean, June's and December's temperatures, and its range through the year. It checks:
+mean, June's and December's temperatures, its range through the year, its rain and its winds. It
+checks:
 
 - land swings over twice as far as sea at 45° to 65° N;
 - a continent's heart swings further than its coasts;
 - the tropics barely swing;
 - the hemispheres' seasons are opposite;
 - a locked world's map;
-- the request against the map solved at once.
+- the request against the map solved at once;
+- the winds and rain (see Wind and Rain);
+- its cubes against its map.
 
 The terrain's land stands high: on that world its median is about 4 km above the sea, against a
 few hundred metres on Earth. So its continents come out as cold plateaus.
@@ -174,6 +182,46 @@ On an Earth-like world it gives about 1000 mm a year in all:
 The ITCZ is narrower and wetter than Earth's because the zonal mean moves only about ±5° with the
 seasons, so its rain is not spread.
 
+## Readers
+
+A drawn world's map shades its surface (`PlanetClimate`):
+
+1. Its heights are read back from the GPU when it is drawn (`ClimateMap.request`).
+2. Its cells' land and heights are found a face a frame.
+3. Its seasons, winds and rain are solved on a worker (`ClimateWorker.lua`), which writes its cubes'
+   texels to a file.
+4. The cubes are given to its material (`PlanetMaterials.climate`) and kept with its climate, so
+   drawing it again reuses them.
+
+Until they come, and on a world without a map, the material shades it as before. Only planets with a
+terrain have a map, and a tidally locked world's waits until its drawing faces its star the way its
+map does.
+
+The material reads its climate where it shades (`include/planet_climate`). Each pixel's own height
+cools the cell's sea-level temperatures by the lapse rate, so mountains are colder than the cell
+round them:
+
+- **Plants.** On a world with plants (its look's `plants`), they cover the ground where it is wet
+  and warm enough; elsewhere its palette's `dry` ground shows, or its highland scrub where it is
+  cold.
+  - *Wet enough* is rain against the potential evapotranspiration, from Holdridge's life zones
+    (Holdridge 1967): 58.93 mm a year for each degree of biotemperature, the year's mean of the
+    temperature held between 0 and 30 °C. Forest grows where the rain is past it, grass and
+    shrubs down to a quarter of it, and desert lies below an eighth.
+  - *Warm enough* is a warmest season past 10 °C, the tree line (Köppen's polar climates; Körner
+    2012). Tundra's sparse cover goes down to 0 °C.
+- **Ice and snow.** On a world with seas, whose water snow needs:
+  - ice sheets where even the warmest season stays below freezing (Köppen's EF) and any snow falls;
+  - snow lying where it is freezing at the season and 30 mm a year or more falls;
+  - sea ice where the sea's surface is below −1.8 °C, sea water's freezing point.
+
+  A dry world keeps its look's polar caps.
+- **Clouds.** The look's cover is weighted by the rain: from 0.45 of it where it is driest to 1.4
+  where it is wettest. That follows the satellite cloud climatology (ISCCP): over 80% cover along
+  the ITCZ and the storm tracks, under 30% over the great deserts.
+
+The season is the material's `season`, 0 until the year turns in time (#843's last step).
+
 ## What it gives against what is known
 
 `Gen/ClimateTest` checks the model against Earth, Mars and Venus:
@@ -200,10 +248,12 @@ The test also checks orderings:
 - Each band holds the day's mean starlight. An airless or slowly turning world swings far about it
   through its day: the Moon runs from about 100 K to 390 K, which the summary does not give.
 - Heat moves only by diffusion. Jets, monsoons and ocean currents are not in it. The climate map's
-  wind (#843's later steps) is worked out from the temperature, not from the summary's transport.
+  wind is worked out from the temperature, not from the summary's transport.
 - Dry worlds' contrasts are the least certain: Ramirez 2023 finds its 2D model within about 15 K of
   GCMs for them, against about 5 K for wet ones.
-- Moons have no climate yet.
+- Moons have no climate yet, and a tidally locked world's map does not yet shade it.
+- Clouds follow the rain only: the low decks over cool subtropical seas (stratocumulus), cloudy
+  though dry, are thinner than they should be.
 - The map's seasons mix land and sea within a cell of a coast by their shares, and spread by
   diffusion alone: the winds do not yet carry a sea's mildness inland.
 - The winds are worked out, not simulated: no jets, storms or ocean currents, and the thermal

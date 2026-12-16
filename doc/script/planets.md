@@ -88,8 +88,16 @@ its temperature.
 | `air`, `sky`, `haze` | its air's thickness, its Rayleigh scattering by colour (Earth's 1, 1, 1), its dust |
 | `relief`, `craters` | the terrain's shading depth, and how cratered it is |
 | `bands`, `storms` | a giant's belts, and its storms |
+| `plants` | how much of its ground plants cover where it is warm and wet enough (Terran, Ocean: 1) |
 
 A world without air draws its look without sky, haze or clouds (`PlanetLook.withoutAir`).
+
+A world's climate map ([climate.md](climate.md), Readers) shades its look where it has one:
+
+- on a world with plants, its palette is its plant-covered ground, and its palette's `dry` colour its
+  bare ground where its climate is too dry or too cold for plants;
+- on a world with seas, its climate's ice and snow take the place of its `ice` caps;
+- its clouds gather where it rains.
 
 Colours are albedos: real reflectances (basalt, regolith, iron-oxide dust, water ice, ammonia
 and sulphuric-acid clouds), low in saturation. The colour cast comes from the atmosphere's

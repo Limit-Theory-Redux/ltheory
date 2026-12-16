@@ -17,7 +17,7 @@
 -- - its rain: about Earth's in all, every drop evaporated somewhere, wet tropics and dry subtropics,
 --   more on mountains' windward slopes than their lee; none on a world without seas;
 -- - a request advanced a few sweeps a frame gives the map solved at once;
--- - its texture holds the map.
+-- - its textures hold the map, and its cells lie where its surface's cube map's texels do.
 -- Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Gen/ClimateMapTest
@@ -216,15 +216,71 @@ function ClimateMapTest:checkEarth()
     self:checkWinds(map, grid)
     self:checkRain(map, grid, land, elevation)
 
-    local cube = ClimateMap.texture(map)
-    local bytes = cube:getDataBytes(CubeFace.PX, 0, TexFormat.RGBA32F, DataFormat.Float)
-    bytes:rewind()
-    local t = bytes:readF32()
-    self:check(cube:getSize() == n and math.abs(t - map.mean[1]) < 0.5, "its texture holding its map (%.2f, %.2f)",
-        t, map.mean[1])
+    local cube, windCube = ClimateMap.textures(map)
+    local last = n * n
+    local bytes = cube:getDataBytes(CubeFace.NZ, 0, TexFormat.RGBA32F, DataFormat.Float)
+    local windBytes = windCube:getDataBytes(CubeFace.NZ, 0, TexFormat.RGBA32F, DataFormat.Float)
+    -- The last face's last texel: its map's last cell.
+    bytes:setCursor((last - 1) * 16)
+    windBytes:setCursor((last - 1) * 16)
+    local t, _, _, rain = bytes:readF32(), bytes:readF32(), bytes:readF32(), bytes:readF32()
+    local u = windBytes:readF32()
+    local k = 6 * n * n
+    -- Half floats: 11 bits of precision.
+    self:check(cube:getSize() == n and math.abs(t - map.mean[k]) < 0.5
+        and math.abs(rain - map.rain[k]) < 1 + 0.002 * map.rain[k] and math.abs(u - map.u[k]) < 0.01,
+        "its textures holding its map (%.2f, %.2f; rain %.0f, %.0f; wind %.2f, %.2f)", t, map.mean[k], rain,
+        map.rain[k], u, map.u[k])
+
+    self:checkAlignment(map)
 
     self.request = ClimateMap.request(LOOK, EARTH, summary)
     self.waitFrom = self.frame
+end
+
+---Its cells against its surface's own cube map (`PlanetLook.bake`, as shaders sample it): each cell's
+---land as the bake's texels over it give it, for the cells all land or all sea.
+function ClimateMapTest:checkAlignment(map)
+    local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
+    local n, per = map.n, 4
+    local m = n * per
+    local bake = PlanetLook.bake(LOOK, m)
+    local faces = { CubeFace.PX, CubeFace.NX, CubeFace.PY, CubeFace.NY, CubeFace.PZ, CubeFace.NZ }
+    local agree, compared = {}, {}
+    for face = 1, 6 do
+        local bytes = bake:getDataBytes(faces[face], 0, TexFormat.RGBA32F, DataFormat.Float)
+        bytes:rewind()
+        local heights = {}
+        for t = 1, m * m do
+            heights[t] = bytes:readF32()
+            bytes:readF32(); bytes:readF32(); bytes:readF32()
+        end
+        agree[face], compared[face] = 0, 0
+        for j = 0, n - 1 do
+            for i = 0, n - 1 do
+                local count = 0
+                for b = 0, per - 1 do
+                    for a = 0, per - 1 do
+                        if heights[(j * per + b) * m + i * per + a + 1] >= 0.5 then count = count + 1 end
+                    end
+                end
+                local share = map.land[(face - 1) * n * n + j * n + i + 1]
+                if share == 0 or share == 1 then
+                    compared[face] = compared[face] + 1
+                    if math.abs(count / (per * per) - share) < 0.5 then agree[face] = agree[face] + 1 end
+                end
+            end
+        end
+    end
+    local worst = 1
+    local shares = {}
+    for face = 1, 6 do
+        local share = agree[face] / math.max(compared[face], 1)
+        worst = math.min(worst, share)
+        shares[face] = string.format("%.2f", share)
+    end
+    Log.Info("GenClimateMapTest: cells against the surface's cube map, by face: %s", table.concat(shares, " "))
+    self:check(worst > 0.9, "its cells lying where its surface's cube map's texels do (worst face %.2f)", worst)
 end
 
 ---The mean of `values` over the cells whose latitude (degrees, both hemispheres) is within `lo`..`hi`
