@@ -74,6 +74,7 @@ Two guards keep a single bad pixel from spreading:
 - **One radiance model.** The light passes read the albedo and write radiance; the composite takes it as it is. What a surface scatters is its albedo times the light. What it reflects (the sky, the star's highlight) is in its specular colour (`specularColor`, `include/deferred.glsl`):
   - a metal (`Material_Metal`) reflects in its own colour, F0 near 1;
   - a dielectric reflects light as it comes, white, F0 about 0.04: rock (`Material_Diffuse`), ice, and paint (`Material_Paint`).
+  - White is an albedo of 1 (`whiteAlbedo`), the scale a dielectric writes: a hull's paint ends up the albedo its colour says. The metal materials' 3 × 2π output scale is no white, so a dielectric's reflection must not take it: it would be nearly 19 times its paint's own light.
   - A hull writes `Material_Paint` where its coat covers the metal and `Material_Metal` where scratches cut through to bare metal (`shiphull`).
   - So painted hulls show their colour with a satin sheen, and the bare metal shows in its scratches.
   - Each material's lanes (`ambient`, `starSpecular` in `SpaceLightConfig`) set how much of each term it takes.
