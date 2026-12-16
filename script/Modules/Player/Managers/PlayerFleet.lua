@@ -308,19 +308,53 @@ function PlayerFleet:isPicked(ship)
 end
 
 -- What each direct order is called when the player is told it was taken.
-local COMMAND_NAMES = { follow = "Following you", hold = "Holding position", resume = "Back to standing orders" }
+local COMMAND_NAMES = { follow = "Following you", hold = "Holding position", attack = "Attacking", guard = "Guarding",
+    dock = "Docking", resume = "Back to standing orders" }
+
+---@param entity Entity|nil
+---@return string
+local function nameOf(entity)
+    local name = entity and entity:get(NameComponent)
+    return name and name:getName() or tostring(entity)
+end
+
+---The target an order goes to when the caller names none: the player's ship for "follow"; the
+---player's target for "attack"; for "guard" the player's target when it isn't hostile, else the
+---player's ship; for "dock" the player's target when it is a station (else the nearest that will have
+---them).
+---@param kind string
+---@return Entity|nil
+function PlayerFleet:targetFor(kind)
+    local own = PlayerManager:getShip()
+    local picked = require("Modules.Player.Managers.PlayerAim"):getPicked()
+    if kind == "follow" then return own end
+    if kind == "attack" then return picked end
+    if kind == "guard" then
+        local FactionManager = require("Modules.Factions.Managers.FactionManager")
+        local friendly = picked and not FactionManager:isHostile(FactionManager:factionOf(PlayerManager:getPlayer()),
+            FactionManager:factionOf(picked))
+        return friendly and picked or own
+    end
+    if kind == "dock" then
+        return picked and picked:get(require("Modules.Docking.Components").DockingPorts) and picked or nil
+    end
+    return nil
+end
 
 ---Gives the player's ships a direct order (`AgentCommands`): "follow" the player's ship, "hold" where
----they are, or "resume" their standing orders. Each ordered ship ends its job first; a contract job is
----given up, and the player is told. Ships not the player's (or not in the system) are skipped.
+---they are, "attack" a target (the player's, by default) until it dies, "guard" a ship or station,
+---"dock" at a station, or "resume" their standing orders. Each ordered ship ends its job first; a
+---contract job is given up, and the player is told. A ship that can't take the order (an unarmed
+---one told to attack or guard) is skipped and says why. Ships not the player's are skipped.
 ---@param ships Entity[]
----@param kind string "follow", "hold" or "resume"
----@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[] }
-function PlayerFleet:command(ships, kind)
+---@param kind string "follow", "hold", "attack", "guard", "dock" or "resume"
+---@param target Entity|nil What the order is about (`targetFor` when nil)
+---@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[] }
+function PlayerFleet:command(ships, kind, target)
     local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
-    local result = { ordered = {}, gaveUp = {} }
-    local leader = PlayerManager:getShip()
-    if not COMMAND_NAMES[kind] or (kind == "follow" and not leader) then return result end
+    local result = { ordered = {}, gaveUp = {}, cant = {} }
+    if not COMMAND_NAMES[kind] then return result end
+    target = target or self:targetFor(kind)
     for _, ship in ipairs(ships) do
         local agent = self:owns(ship) and agentOf(ship)
         if agent and kind == "resume" then
@@ -329,18 +363,24 @@ function PlayerFleet:command(ships, kind)
                 result.ordered[#result.ordered + 1] = ship
             end
         elseif agent then
-            local what = AgentCommands:issue(ship, agent, kind, kind == "follow" and leader or nil)
-            result.ordered[#result.ordered + 1] = ship
-            if what then result.gaveUp[#result.gaveUp + 1] = { ship = ship, what = what } end
+            local why = AgentCommands:canTake(ship, kind, target)
+            if why then
+                result.cant[#result.cant + 1] = { ship = ship, why = why }
+            else
+                local what = AgentCommands:issue(ship, agent, kind, target)
+                result.ordered[#result.ordered + 1] = ship
+                if what then result.gaveUp[#result.gaveUp + 1] = { ship = ship, what = what } end
+            end
         end
     end
     local InGame = require("UI.HmGui.Views.Gameplay.InGame")
     local n = #result.ordered
-    if n > 0 then InGame:noticef("%s: %s", COMMAND_NAMES[kind], n == 1 and "1 ship" or string.format("%d ships", n)) end
-    for _, g in ipairs(result.gaveUp) do
-        local name = g.ship:get(NameComponent)
-        InGame:noticef("%s gave up its %s", name and name:getName() or tostring(g.ship), g.what)
+    if n > 0 then
+        local about = (kind == "attack" or kind == "guard") and target and (" " .. nameOf(target)) or ""
+        InGame:noticef("%s%s: %s", COMMAND_NAMES[kind], about, n == 1 and "1 ship" or string.format("%d ships", n))
     end
+    for _, g in ipairs(result.gaveUp) do InGame:noticef("%s gave up its %s", nameOf(g.ship), g.what) end
+    for _, c in ipairs(result.cant) do InGame:noticef("%s can't: %s", nameOf(c.ship), c.why) end
     return result
 end
 
