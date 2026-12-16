@@ -1,6 +1,7 @@
 --- Navigation estimates: what a flight from one point to another would take, without planning it.
 --- The straight line, lengthened by a detour factor, is timed with the travel-drive law, slowed
---- where the line crosses a body's drive zone; the risk is the cost of the cost zones the line
+--- where the line crosses a body's drive zone, with the jump out (charging and the climb) for a drive
+--- not yet running; the risk is the cost of the cost zones the line
 --- crosses. Positions are those of the moment the scene was taken: bodies and zones don't move
 --- during an estimate. Pure numbers in and out (no entities, no globals), so it runs inline and on a
 --- worker.
@@ -21,6 +22,9 @@ local TravelDriveMath = require("Shared.Helpers.TravelDriveMath")
 ---@field linearDrag number Per second
 ---@field openCap number|nil The drive multiplier in open space; nil for a ship with no drive
 ---@field rampDownSpeed number|nil The drive multiplier's fall rate, per second
+---@field rampUpSpeed number|nil The drive multiplier's climb rate (`TravelDriveMath.rise`); nil when the
+---drive is already running, so the flight pays no jump out
+---@field charge number|nil Seconds of charging left before the drive engages
 ---@field detourFactor number Path length over straight distance, 1 or more
 
 ---@class NavEstimateResult
@@ -181,7 +185,16 @@ local function estimateOne(scene, ship, start, goals, index)
     local driveUsed = ship.openCap ~= nil and distance > goals[base + GOAL_DRIVE_MIN]
     local time = TravelDriveMath.travelTime(distance, goals[base + GOAL_ARRIVAL], ship.maxSpeed,
         ship.rampDownSpeed or 1, ship.linearDrag, ship.openCap or 1, driveUsed)
-    if driveUsed then time = time + zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length) end
+    if driveUsed then
+        time = time + zoneDelay(scene, ship, ax, ay, az, ux, uy, uz, length)
+        if ship.rampUpSpeed then
+            -- The jump out: charging, then the climb to what the braking law wants at the start.
+            local braking = TravelDriveMath.brakingTime(ship.rampDownSpeed or 1, ship.linearDrag)
+            local peak = TravelDriveMath.cappedMultiplier(
+                TravelDriveMath.brakingMultiplier(distance, ship.maxSpeed, braking), ship.openCap)
+            time = time + TravelDriveMath.jumpOutDelay(ship.charge or 0, ship.rampUpSpeed, peak)
+        end
+    end
     return { reachable = true, time = time, distance = distance, risk = riskAlong(scene, ax, ay, az, ux, uy, uz, length) }
 end
 

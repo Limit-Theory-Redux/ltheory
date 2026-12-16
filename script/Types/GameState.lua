@@ -47,6 +47,7 @@ GameState.render = {
     vsync               = Config.render.general.vsync,
     brightness          = Config.render.general.brightness,
     spaceHaze           = Config.render.spaceLight.haze,
+    look                = Config.render.looks.default, -- Settings > Graphics > Look (Enums.Looks)
     bloom               = Config.render.postFx.bloom.enable,
     smoothing           = Config.render.postFx.fxaa.enable,
     textureQuality      = Config.render.general.textureQuality,

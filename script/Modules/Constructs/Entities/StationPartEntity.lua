@@ -3,12 +3,12 @@ local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local Constructs = require("Modules.Constructs.Components")
 
---- A station's moving part (`StationPartComponent`): its mesh drawn on a body of its own that nothing
---- collides with (the station's body holds the part at rest for that) and that is not in the physics
---- world; `StationMotionSystem` places it.
----@param station Entity
+--- A station's or big ship's moving part (`StationPartComponent`): its mesh drawn on a body of its own
+--- that nothing collides with (its owner's body stands in for it) and that is not in the physics world;
+--- `StationMotionSystem` places it.
+---@param station Entity its owner
 ---@param meshes MeshWithMaterial[]
----@param part table {pivot: Vec3f, axis: Vec3f, radius, gravity, sign, phase, rate}
+---@param part table {pivot: Vec3f, axis: Vec3f, radius, gravity, sign, phase, rate, swing, when}
 ---@return Entity
 return function(station, meshes, part)
     local entity = Entity.CreateKind(
@@ -17,7 +17,7 @@ return function(station, meshes, part)
         Physics.RigidBody(),
         Rendering.Render(meshes),
         Constructs.StationPart(station, part.pivot, part.axis, part.radius, part.gravity, part.sign, part.phase,
-            part.rate)
+            part.rate, part.swing, part.when)
     )
     local rb = RigidBody.CreateBox()
     rb:setKinematic(true)

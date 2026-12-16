@@ -36,6 +36,7 @@
 1. [Contacts and the contact index](contacts.md)
 1. [Asteroids](asteroids.md)
 1. [Asteroid debris](asteroid-debris.md)
+1. [Asteroid bases](asteroid-bases.md)
 1. [HmGui](../../script/UI/HmGui/README.md)
 1. [Sensors](sensors.md)
 1. [HUD holograms](hud-holograms.md)

@@ -74,7 +74,8 @@ layout(std140) uniform Params {
     vec4 bandOrigin[4];   // the rings' and belts' bands: camera-relative origin, w the band's mid radius
     vec4 bandAxis[4];     // the plane's normal, w half the band's width
     vec4 bandLook[4];     // x the dust's extinction where densest, y 1 where the froxel grid holds
-                          // this field's dust round the eye (light/fog_fill)
+                          // this field's dust round the eye (light/fog_fill), z the share of the
+                          // star's light its dust scatters, w its spread across its plane (sigma)
     int bandCount;
     int bandSteps;        // samples through each band's slab
     float bandReach;      // where the grid's dust round the eye thins out: 0.8..1.5 x this
@@ -199,7 +200,7 @@ vec2 bandSpan(int i, vec3 V) {
   if (disc <= 0.0) return vec2(1e30, -1e30);
   float s = sqrt(disc);
   vec2 span = vec2(b - s, b + s);
-  float H = 3.0 * 0.16 * bandAxis[i].w;
+  float H = 3.0 * bandLook[i].w;
   float h0 = -dot(o, n); // the eye's height over the plane
   float c = dot(V, n);
   if (abs(c) < 1e-7) return abs(h0) < H ? span : vec2(1e30, -1e30);
@@ -344,7 +345,7 @@ void main() {
     // The grid's dust's milder forward lobe (Henyey-Greenstein, mean 1)
     const float g = 0.3;
     float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), bandPhaseMax);
-    vec3 sun = lightColor * nebulaLightTint(lightDir, spaceLightTint) * phase;
+    vec3 sun = lightColor * nebulaLightTint(lightDir, spaceLightTint) * (phase * bandLook[i].z);
     vec3 ambient = spaceFogColor(V) * bandAmbient;
     vec3 S = vec3(0.0);
     float tau = 0.0;
@@ -354,7 +355,8 @@ void main() {
       vec2 st = spanStep(k, n, t1 - t0, jitter, false);
       float t = t0 + st.x;
       vec3 p = V * t;
-      float dens = bandLook[i].x * fieldBand(p - bandOrigin[i].xyz, bandAxis[i].xyz, bandOrigin[i].w, bandAxis[i].w);
+      float dens = bandLook[i].x * fieldBand(p - bandOrigin[i].xyz, bandAxis[i].xyz, bandOrigin[i].w, bandAxis[i].w,
+                                             bandLook[i].w);
       if (nearGrid) dens *= smoothstep(0.8 * bandReach, 1.5 * bandReach, t);
       if (dens <= 0.0) continue;
       float a = dens * st.y;

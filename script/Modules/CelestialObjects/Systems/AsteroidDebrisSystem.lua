@@ -265,7 +265,7 @@ end
 -- The most of a field's band within `reach` of a point (as dbBand has it):
 -- what a tier near the point may need at most
 local function bandWithin(f, reach)
-    local d = AsteroidFieldSystem.bandDensity(f.plane, f.r, f.radius, f.halfWidth, reach)
+    local d = AsteroidFieldSystem.bandDensity(f.plane, f.r, f.radius, f.halfWidth, f.sigma, reach)
     return smoothstep(0, Config.render.asteroidDebris.bandFull, d)
 end
 
@@ -490,6 +490,7 @@ local function writeCommon(p, debris)
         local o, a = p.fieldOrigin, p.fieldAxis
         o[k], o[k + 1], o[k + 2], o[k + 3] = f.x, f.y, f.z, f.radius
         a[k], a[k + 1], a[k + 2], a[k + 3] = f.nx, f.ny, f.nz, f.halfWidth
+        if i == 1 then p.fieldSigma.x = f.sigma else p.fieldSigma.y = f.sigma end
     end
     local eye = CameraManager:getEye()
     local nh = debris.haloCount
