@@ -5,10 +5,10 @@ A LUT is size^3 entries stored as a strip size wide and size^2 tall: slice b fro
 Its input and output are display values (gamma-encoded, 0..1), as the tonemap pass has them after its curve.
 
 Each grade below is a few named steps in Oklab, so a grade is a handful of numbers instead of an image:
-  tint_shadows, tint_highlights  an (a, b) Oklab offset, weighted toward the dark or the bright end
+  tint_shadows, tint_mids, tint_highlights  an (a, b) Oklab offset, weighted toward that band
   sat_shadows, sat_mids, sat_highlights  how much colour (chroma) each band keeps, 1 = unchanged
   contrast   an S-curve on lightness round 0.5, 0 = none
-  fade       lifts the black point (lightness), 0 = none
+  fade       lifts the black point (lightness), 0 = none; fade_tint colours what it lifts, an (a, b) offset
 A grade made in another tool on a capture can replace one of these files: run its LUT over identity.png and save the
 result under the look's name.
 
@@ -27,13 +27,36 @@ GRADES = {
     # (the original's highlight chroma is twice ours) and a little taken from the mid-tones, which its curve already
     # saturates, a gentle S-curve. Fitted by eye and by measure to the original's shots (#899).
     "limittheory": {
-        "tint_shadows": (0.006, -0.022),
-        "tint_highlights": (0.004, 0.016),
-        "sat_shadows": 1.0,
-        "sat_mids": 0.9,
-        "sat_highlights": 1.25,
-        "contrast": 0.12,
-        "fade": 0.0,
+        "tint_shadows": (0.006, -0.022), "tint_highlights": (0.004, 0.016),
+        "sat_shadows": 1.0, "sat_mids": 0.9, "sat_highlights": 1.25, "contrast": 0.12,
+    },
+    # Dreamy violet dust: muted colour, blacks lifted into a violet-grey mist, soft contrast, pale cool light
+    "violetdust": {
+        "tint_shadows": (0.018, -0.030), "tint_highlights": (-0.004, -0.006),
+        "sat_shadows": 0.8, "sat_mids": 0.65, "sat_highlights": 0.8, "contrast": -0.05,
+        "fade": 0.05, "fade_tint": (0.012, -0.022),
+    },
+    # Teal haze: green-teal shadows and mid-tones, warm white light, a little contrast
+    "tealhaze": {
+        "tint_shadows": (-0.028, -0.010), "tint_mids": (-0.014, 0.002), "tint_highlights": (0.006, 0.012),
+        "sat_shadows": 0.95, "sat_mids": 0.85, "sat_highlights": 1.0, "contrast": 0.1,
+        "fade": 0.02, "fade_tint": (-0.015, -0.004),
+    },
+    # Ember: the cinematic split of teal shadows and orange light, more contrast
+    "ember": {
+        "tint_shadows": (-0.020, -0.024), "tint_highlights": (0.016, 0.034),
+        "sat_shadows": 1.0, "sat_mids": 0.95, "sat_highlights": 1.2, "contrast": 0.2,
+    },
+    # Bleach bypass: gritty, most colour gone, hard contrast, cold steel
+    "bleach": {
+        "tint_shadows": (-0.004, -0.010), "tint_highlights": (0.0, 0.004),
+        "sat_shadows": 0.55, "sat_mids": 0.45, "sat_highlights": 0.5, "contrast": 0.35,
+    },
+    # Faded film: an old print, warm and soft, the blacks never quite black
+    "fadedfilm": {
+        "tint_shadows": (0.004, -0.008), "tint_mids": (0.004, 0.010), "tint_highlights": (0.002, 0.018),
+        "sat_shadows": 0.8, "sat_mids": 0.8, "sat_highlights": 0.85, "contrast": 0.08,
+        "fade": 0.07, "fade_tint": (0.004, 0.006),
     },
 }
 
@@ -79,12 +102,14 @@ def grade(rgb, p):
     mid = max(0.0, 1.0 - shadow - highlight)
     keep = shadow * p.get("sat_shadows", 1) + mid * p.get("sat_mids", 1) + highlight * p.get("sat_highlights", 1)
     a, b = a * keep, b * keep
-    ts, th = p.get("tint_shadows", (0, 0)), p.get("tint_highlights", (0, 0))
-    a += ts[0] * shadow + th[0] * highlight
-    b += ts[1] * shadow + th[1] * highlight
+    ts, tm, th = p.get("tint_shadows", (0, 0)), p.get("tint_mids", (0, 0)), p.get("tint_highlights", (0, 0))
+    a += ts[0] * shadow + tm[0] * mid + th[0] * highlight
+    b += ts[1] * shadow + tm[1] * mid + th[1] * highlight
     k = p.get("contrast", 0.0)
     L += k * (L - 0.5) * (1 - abs(2 * L - 1)) if 0 <= L <= 1 else 0
-    L = p.get("fade", 0.0) + L * (1 - p.get("fade", 0.0))
+    fade, ft = p.get("fade", 0.0), p.get("fade_tint", (0, 0))
+    L = fade + L * (1 - fade)
+    a, b = a + ft[0] * (1 - L), b + ft[1] * (1 - L)
     return tuple(to_display(c) for c in from_oklab(L, a, b))
 
 
