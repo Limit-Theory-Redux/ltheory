@@ -340,7 +340,8 @@ A system's **lawlessness** is `piracy × (1 − order)`, and it feeds back:
 
 **Security is an investment.** After its fleet, a faction pays for order in each system it governs, as
 far as it pays back: up to what the system's lawlessness would cost the stations there, at its piracy,
-and never more than full order costs. A rich, quiet system pays little; a rich system beside pirate
+and never more than full order costs. In all it spends between 1 and 10 % of its tax
+(`securityFloor`, `securityCap`), so no faction goes bare or broke on it. A rich, quiet system pays little; a rich system beside pirate
 space pays more; a poor one in lawless space may not be worth it.
 
 **Lawless and cleared.** A system with stations, or ruins, falls into lawlessness past 0.5 (a `lawless`
