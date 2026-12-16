@@ -33,8 +33,9 @@ Config.render.looks = {
                     vibrance    = 0.0,
                     lift        = { 0.0, 0.0, 0.0 },
                 },
-                aberration = { strength = 0.1 },
-                vignette   = { strength = 0.2 },
+                aberration   = { strength = 0.1 },
+                vignette     = { strength = 0.2 },
+                autoExposure = { enable = true },
             },
         },
         -- The game's own look: the configs as they are
@@ -54,6 +55,8 @@ Config.render.looks = {
                 bloom      = { glow = 0.25 },
                 aberration = { strength = 0.0 },
                 vignette   = { strength = 0.25, hardness = 32.0, beforeCurve = true },
+                -- His curve rolls the highlights off later (white near +3.5 EV over mid-grey): more room over the key
+                autoExposure = { headroom = 1.9 },
             },
         },
     },
