@@ -918,11 +918,15 @@ function RenderCoreSystem:buildPassLists(dt)
 
             local index = t.index
             local meshes = rend:getMeshes()
-            -- A hull with levels of detail draws the one its size on screen asks for (`lodOf`).
+            -- A hull with levels of detail draws the one its size on screen asks for (`lodOf`), and leaves
+            -- out what is only detail (`detail`: a big ship's cargo) while it draws a coarser one.
             local hullMesh = rend.lods and t.scale > 0 and self:lodOf(rend, meshes[1].mesh, t) or nil
+            local coarse = hullMesh ~= nil and hullMesh ~= meshes[1].mesh
             for mi = 1, #meshes do
                 local meshmat = meshes[mi]
-                scene:addItem(index, (mi == 1 and hullMesh) or meshmat.mesh, meshmat.material, entity)
+                if not (coarse and meshmat.detail) then
+                    scene:addItem(index, (mi == 1 and hullMesh) or meshmat.mesh, meshmat.material, entity)
+                end
             end
         end
         ::next_entity::
