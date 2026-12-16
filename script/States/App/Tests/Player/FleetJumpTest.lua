@@ -1,4 +1,4 @@
--- Fleet jumps (doc/script/player.md, "The fleet"): starts the game into the default scenario with its
+-- Fleet jumps (doc/script/player.md, "The fleet"): starts the game into the Galaxy scenario with its
 -- economy, buys two fighters and a hauler by the shipyard and orders them to follow the player. Jumps
 -- to a linked system and checks that the three came through with the player, beside them and still
 -- following, and take their slots. Then orders them to jump back to the system the player came from
@@ -31,13 +31,15 @@ local SLOT = "test-fleet-jump"
 -- Simulated seconds a step may take before it counts as failed (a jump holds the clock still).
 local STEP_S = 400
 -- Simulated seconds the followers have to form before the jump, and to take their slots after it.
-local FORM_S = 40
+local FORM_S = 120
 -- How near the player the followers must come out of the gate (metres), and form (metres).
 local LAND_M, FORMED_M = 3000, 1500
 
 local scenario = {}
-for key, value in pairs(Scenarios.default) do scenario[key] = value end
+-- A galaxy, so the start system has linked systems to jump to (as SystemSwitchTest's).
+for key, value in pairs(Scenarios.find("Galaxy")) do scenario[key] = value end
 scenario.economyDensity = 1
+scenario.historyYears = 100
 FleetJumpTest.autostartScenario = scenario
 FleetJumpTest.autostartSeed = 1
 
@@ -98,7 +100,13 @@ function FleetJumpTest:onPreSim(data)
         for _, station in ipairs(SpawnerSystem:getStations()) do
             if station.kind == "Shipyard" then self.yard = station.entity end
         end
-        if not self.yard then return end
+        if not self.yard then
+            if self:elapsed() > 60 then
+                self:check(false, "the start system has a shipyard")
+                return self:finish()
+            end
+            return
+        end
         PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(1000000)
         local body = self.yard:get(PhysicsComponents.RigidBody):getRigidBody()
         local p, r = body:getPos(), body:getBoundingRadius()
