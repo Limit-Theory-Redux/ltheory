@@ -145,7 +145,8 @@ Config.render.spaceLight = {
         ambient   = 0.05, -- how much of the nebula's light it scatters (its shade's floor)
         phaseMax  = 1.5,  -- the most its forward scattering brightens it toward the star (x its mean)
         -- The share of the star's light its dust scatters: thin dust glows faintly, so a band seen from
-        -- inside its belt (edge-on all round the eye) is a soft glow, never a bright wall
+        -- inside its belt (edge-on all round the eye) is a soft glow, never a bright wall. A planetary
+        -- ring's scales by its particles' albedo (`RingOptics`) against an icy ring's 0.6
         albedo    = 0.2,
     },
     -- Light shafts from the star past whatever stands in front of it. The march averages the scene

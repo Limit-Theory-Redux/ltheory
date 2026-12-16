@@ -110,6 +110,7 @@ return {
 ---@class RingRules
 ---@field count Rule
 ---@field aspects { type: Rule, composition: Rule, density?: Rule, width?: Rule, profile?: Rule }
+---@field optics? table how its rings take the light, by class (default `Shared/RingOptics`)
 
 ---@class AsteroidBeltRules
 ---@field count Rule

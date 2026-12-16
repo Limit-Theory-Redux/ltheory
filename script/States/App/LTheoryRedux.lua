@@ -12,6 +12,7 @@ local SoundManager = require('Legacy.Systems.SFX.SoundManager')
 local MusicPlayer  = require('Shared.Audio.MusicPlayer')
 local InitFiles    = require('Legacy.Systems.Files.InitFiles')
 local UserSettings = require('Shared.UserSettings')
+local Looks = require('Shared.Rendering.Looks')
 
 -- UI pages (HmGui): the Main_Menu page before a game, the Gameplay page in
 -- game (In_Game view with the HUD text, Paused and Controls views for the pause
@@ -1800,6 +1801,7 @@ function LimitTheoryRedux:onInput(data)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
+    GeneralActions.CycleLook:update(dt)
     -- Only where a game can be saved: a testbed scenario binds these keys to its own actions (the
     -- Weapon Testbed's AI toggle and trigger).
     if not (self.scenario and self.scenario.setup) then
@@ -1817,6 +1819,7 @@ function LimitTheoryRedux:onInput(data)
     if GeneralActions.Codex:isPressed() and not typing then self:toggleMenu("codex") end
     if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
     if GeneralActions.Assets:isPressed() and not typing then self:toggleAssets() end
+    if GeneralActions.CycleLook:isPressed() and not typing then self:cycleLook() end
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
@@ -1886,6 +1889,13 @@ function LimitTheoryRedux:onInput(data)
         Cache.ReloadShaders()
         Material.ReloadAll()
     end
+end
+
+--- The next look (Config.render.looks), as the Settings' Look: kept in user.ini with the other settings.
+function LimitTheoryRedux:cycleLook()
+    GameState.render.look = Looks.next(Looks.current())
+    UserSettings.applyLook()
+    UIViewInGame:notice("Look: " .. Looks.name(Looks.current()))
 end
 
 --- Photo mode (O) and the cinematic camera (U): their keys while one is on,
