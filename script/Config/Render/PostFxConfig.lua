@@ -136,5 +136,10 @@ Config.render.postFx = {
     dither = {
         enable   = true,
         strength = 0.3
+    },
+    -- Film grain on the finished image (filter/film), strongest in the mid-tones and new every frame, its size
+    -- PhotoConfig `grainSize`. 0 is none and costs nothing; a look may set it, and photo mode starts from it.
+    film = {
+        grain = 0.0
     }
 }

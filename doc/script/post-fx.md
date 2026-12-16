@@ -98,8 +98,14 @@ the nebula's hue survives in them, and highlights roll off to white. `k = 2.3` a
 
 Two settings go before it:
 - `scale` multiplies the exposed scene;
-- `black` is a black point, `x^2 / (x + black)`. It sinks the space haze's grey veil toward black, as the
-  original's frames were: their darkest pixels are near black, where the haze left Redux's at a grey floor.
+- `black` is a black point, `x * x^toe / (x^toe + black^toe)`. It sinks the space haze's grey veil toward black,
+  as the original's frames were: their darkest pixels are near black, where the haze left Redux's at a grey floor.
+  With `toe = 1` (`x^2 / (x + black)`) a bright value loses about `black`; a higher toe leaves it nearly whole and
+  sinks the shadows harder.
+
+One setting goes after it: `keepHue`. Per channel, the shoulder turns a bright colour white, so a lit hull or an
+engine flare loses its colour. `keepHue` blends in the curve applied to the brightest channel alone, the others
+scaled with it, which keeps the hue: 0 is per channel, 1 keeps it whole.
 
 ### The split tone
 

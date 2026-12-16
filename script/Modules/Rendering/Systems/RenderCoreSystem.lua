@@ -198,6 +198,7 @@ function RenderCoreSystem:registerVars()
         fxaa       = Config.render.postFx.fxaa,
         dither     = Config.render.postFx.dither,
         colorgrade = Config.render.postFx.colorgrade,
+        film       = Config.render.postFx.film,
     }
 
     -- Extra strengths on top of the post settings, set every frame by
@@ -2655,13 +2656,16 @@ end
 --- Film grain and letterbox bars (`photoFx`), last in the chain.
 function RenderCoreSystem:film()
     local fx = self.photoFx
-    if not fx.active or (fx.grain <= 0 and fx.letterbox <= 0) then return end
+    -- The photo look's grain and bars over the settings' grain (PostFxConfig `film`, a look's)
+    local grain = fx.active and fx.grain or self.postSettings.film.grain
+    local letterbox = fx.active and fx.letterbox or 0
+    if grain <= 0 and letterbox <= 0 then return end
     self:applyFilter('film', function(p)
         p.size.x, p.size.y = self.resX, self.resY
-        p.grain = fx.grain
+        p.grain = grain
         -- The grain keeps its size on screen in a hi-res shot
         p.grainSize = Config.render.photo.grainSize * self.shotScale
-        p.letterbox = fx.letterbox
+        p.letterbox = letterbox
         p.seed = (Engine:getTime() * 7.31) % 61
     end)
 end
