@@ -8,7 +8,7 @@ the mouth, all in the style of the faction that built it, and as rough as the pe
 
 `AsteroidBaseGenerator` (`Modules/Constructs/Managers/Generators`) builds one from a seed, a base type,
 a hull style and a station kind. `Testbeds/AsteroidBaseGallery` shows them; `Gen/AsteroidBaseTest`
-checks them.
+checks them. `SpawnerSystem:spawnStation{ base }` builds one into the world as a station.
 
 ## Data
 
@@ -239,21 +239,76 @@ clamps stand open. `LTHEORY_BASE_TOUR=<dir>` saves a turntable and a close-up of
 
 ## As a station
 
-`AsteroidBaseConstruct.create(base, { position, rotation, world })` makes a base a station entity: the
-rock and the kit drawn on one body, its moving parts (radars, clamps) as station parts, a kinematic
-body whose collision is the triangles of the rock's 64³ level and the kit (a decomposition would close
-the cave), a warm light in a tunnel's chamber, and its berths as docking ports with traffic control
-(`doc/script/docking.md`): each port's way in and size, a holding ring past the planner's safe sphere,
-the guide lights. It is the minimal base for docking; the game does not spawn bases yet.
+`AsteroidBaseConstruct.create(base, { position, rotation, world, collisionLod })` makes a base a station
+entity: the kit and the rock drawn on one body (the kit first, so what reads a hull's first mesh, its
+death's explosions and its weapons' line of fire, finds the station's modules), its kit worn as its
+look has it (`HullMaterials.setWear` on the station and its moving parts), its moving parts (radars,
+clamps) as station parts, a kinematic body whose collision is the triangles of the rock at
+`collisionLod` (the 64³ level its kit was placed on by default) and the kit (a decomposition would
+close the cave), a warm light in a tunnel's chamber, and its berths as docking ports with traffic
+control (`doc/script/docking.md`): each port's way in and size, a holding ring past the planner's safe
+sphere, the guide lights. It carries an `AsteroidBase` component: its type, its rock's seed, archetype
+and fingerprint, its stealth, its clearance (how far round it its traffic flies: its ports' gates and
+exits and its holding rings, with a margin) and its rock's levels of detail.
 
-`Docking/CaveDockingTest` docks ships at bases built so (`doc/script/docking.md`).
+`ConstructManager:createAsteroidBase` builds one in a construction scope, its handle a station's: its
+hardpoints the base's sockets, its hull (`generatedMesh`) the rock's collision level and the kit as one
+mesh, so its turrets' mounts are walled in by the rock as well as the kit.
+
+### Spawning
+
+`SpawnerSystem:spawnStation{ kind, position, owner, base = { type } }` builds a station of a kind into a
+rock (`buildBase`): a base of that type from the station's seed, in its owner's style, turned as its
+seed has it (or `base.rotation`), as large as its rock; armed on its sockets with a station's turrets of
+its kind (`turretRadius`: their size and least pads those of its kind's station, not of its rock),
+shielded and equipped as any station of its kind, and its guns' line of fire tested against the rock and the kit.
+`base.hostSeed` and `base.archetype` force its rock (a saved base's). In a task (New Game's, a load's)
+the frames are drawn between the rock, the kit and its placement, the meshes and the body; the rock's
+meshes are cached on disk, the kit's are made once per base.
+
+### Levels of detail and shadows
+
+`AsteroidBaseSystem` (at `PreRender`) gives each base's rock the coarsest level whose grid still has a
+cell every `lodPixelsPerCell` pixels across it on screen, one distance per base, as the field rocks
+measure theirs; the kit is one mesh. Into the star's shadow map a base casts its rock's collision level
+and its kit while it is large in the map, and its rock's coarser levels alone where its kit would be a
+few texels. Its work each frame is timed (`frameMs`) under the profiler's `Gen.AsteroidBase`, as the
+generator's is.
+
+### Clearance
+
+No belt or ring rock stands within a base's clearance: rocks rolled after the base (its system built
+again) are cleared as they are rolled, and a base built in a field already rolled clears it then
+(`AsteroidBaseSystem:clearFields`, `AsteroidFieldSystem:clearSphere`). A cleared rock keeps its place in
+its field's list, so every rock keeps its index and what was mined from it; it is neither drawn, cast
+into the shadow map, bucketed nor made an entity, and the field's draw is built again without it.
+
+### Discovery
+
+A base is a station to discovery, as large a thing as its `stealth` (a station is 1): a den (0.35) is
+heard and located that share as far off.
+
+### Saves
+
+The station's recipe (`spawner.station`, version 2) holds `base = { type, hostSeed, archetype,
+fingerprint }`; everything else is built again from the station's seed, its kind and its owner's style.
+A station saved before bases (a version 1 recipe) is none; a base type gone since is reported and the
+station built as one that is no base. Docking saves nothing, so a ship docked in a base's cave loads in
+its berth: once the loaded world is in place, `AsteroidBaseSystem` moves the ships inside the rock out to
+its holding slots, at rest, beside the base as a ship docked at any station loads beside it.
+
+### Destroyed
+
+A base dies as a station does (`DestructionSystem`): its last seconds' explosions go off on its kit's
+plates and blow its plates and girders off, its final blast, and it burns out. Its rock stays round its
+burnt kit, with its body: `AsteroidBaseSystem` puts out its lights, its chamber's and every light it
+carries. Its economy goes as any station's (`SpawnerSystem:loseStation`).
+
+`Docking/CaveDockingTest` docks ships at bases built so (`doc/script/docking.md`); `Save/AsteroidBaseSaveTest`
+spawns, saves, loads, finds and destroys them.
 
 ## What later steps add
 
-- **Spawning and saves**: a base spawned as a station (from `AsteroidBaseConstruct`, its sockets
-  armed), an `AsteroidBase` component and system (LOD swaps), a save record that rebuilds it from its
-  seed, belt rocks kept out of its clearance, its stealth in discovery.
 - **Placement rules**: belts, rings and ore fields in the economy plan's context, a late-drawn
   `asteroidBases` rule, dens and outposts turned into bases.
-- **Live dens**: pirates docking in the cave, selling loot and launching; the base fighting, burning
-  and dying like any station.
+- **Live dens**: pirates docking in the cave, selling loot and launching.
