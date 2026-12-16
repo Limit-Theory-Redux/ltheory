@@ -29,12 +29,13 @@ local ui = {
     ---@type integer|nil the item picked for a new order
     pick = nil,
     count = 1,
-    staff = "foremen", ---@type "foremen"|"quartermaster"|"crews" the right panel's view
+    staff = "foremen", ---@type "foremen"|"quartermaster"|"crews"|"security" the right panel's view
 }
 
 --- The right panel's views, in its title bar.
 local function staffSwitcher()
-    for _, v in ipairs({ { "foremen", "FOREMEN" }, { "quartermaster", "QUARTERMASTER" }, { "crews", "CREWS" } }) do
+    for _, v in ipairs({ { "foremen", "FOREMEN" }, { "quartermaster", "QUARTERMASTER" }, { "crews", "CREWS" },
+        { "security", "SECURITY" } }) do
         if button(v[2], { height = 28, size = 12, pad = 10, kind = ui.staff == v[1] and "primary" or nil }) then
             ui.staff = v[1]
         end
@@ -487,6 +488,78 @@ local function crewsPanel(width, height, key)
     StationFrame.endPanel()
 end
 
+--- The Security chief: hire and dismiss, how many warships go with the
+--- crews, who escorts whom, and the losses.
+---@param width number
+---@param height number
+---@param key string
+local function securityPanel(width, height, key)
+    local inner = width - 2 * StationFrame.BODY_PAD
+    local c = Config.game.logistics.security
+    local record = Logistics.stations[key]
+    local chief = record and record.security
+    StationFrame.panel(width, height)
+    StationFrame.titleBar("Staff", nil, staffSwitcher)
+    StationFrame.body(10)
+    if not Logistics.unlocked() then
+        StationFrame.para(inner, "Research the Logistics Office (the Research tab, Projects) to hire a Security chief.",
+            14, C.SUB)
+        StationFrame.endBody()
+        StationFrame.endPanel()
+        return
+    end
+    StationFrame.para(inner, string.format("Sends the warships homed here (not those flying with you) with the "
+        .. "crews homed here, the most dangerous work first. Pirates ambush crews at work in dangerous systems; "
+        .. "each escort beats off %d%% of them.", math.floor(c.escortCover * 100)), 13, C.DIM)
+    if not chief or not record then
+        if button("HIRE A SECURITY CHIEF", { kind = "primary", width = 240, height = 36, size = 12,
+                enabled = PlayerWallet:has(c.hire) }) then
+            local ok, why = Logistics:hireSecurity(key)
+            notify(ok and "A Security chief is hired here." or ("Cannot hire: " .. (why or "no")), ok,
+                ok and "trade_buy" or nil)
+        end
+        txt(string.format("Hiring: %s, then %s an hour", StationFrame.credits(c.hire),
+            StationFrame.credits(c.wagePerHour)), F.BODY, 12, C.DIM)
+        StationFrame.endBody()
+        StationFrame.endPanel()
+        return
+    end
+    if record.unpaid then StationFrame.para(inner, "Unpaid: stopped work until wages are met.", 13, C.ERROR) end
+    txt("WARSHIPS WITH THE CREWS", F.BODY_SEMI, 12, C.SUB)
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(StationFrame.px(8))
+    for _, v in ipairs({ { "crews", "ALL" }, { "split", "HALF" }, { "station", "NONE: GUARD HERE" } }) do
+        if button(v[2], { height = 28, size = 12, pad = 10, kind = record.posture == v[1] and "primary" or nil }) then
+            Logistics:setPosture(key, v[1])
+        end
+    end
+    Gui:endContainer()
+    StationFrame.rule()
+    local ships = Logistics.warshipsAt(key)
+    txt(string.format("WARSHIPS HOMED HERE (%d)", #ships), F.BODY_SEMI, 12, C.SUB)
+    if #ships == 0 then txt("None: hire mercenaries or launch drones in the Crew tab.", F.BODY, 13, C.DIM) end
+    local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    for _, ship in ipairs(ships) do
+        local ward = ship.ward and PlayerForces:get(ship.ward)
+        StationFrame.pair(inner, StationFrame.clip(ship.name, 26),
+            ward and ("escorting " .. StationFrame.clip(ward.name, 20)) or "own orders", ward and C.AMBER or C.DIM)
+    end
+    StationFrame.rule()
+    txt(string.format("REPORT (%d ambushes beaten off)", record.repelled), F.BODY_SEMI, 12, C.SUB)
+    if #record.losses == 0 then txt("Nothing to report.", F.BODY, 13, C.DIM) end
+    for _, loss in ipairs(record.losses) do
+        StationFrame.pair(inner, StationFrame.clip(loss.name, 24),
+            (loss.repelled and "beat off pirates in " or "lost in ") .. StationFrame.clip(loss.where, 16),
+            loss.repelled and C.GREEN or C.RED)
+    end
+    if button("DISMISS", { width = 150, height = 32, size = 12 }) then
+        Logistics:dismissSecurity(key)
+        notify("The Security chief is let go.", true)
+    end
+    StationFrame.endBody()
+    StationFrame.endPanel()
+end
+
 return function(_station, W, H)
     local key = stationKey()
     if not key or not PlayerStations.isOwnedKey(key) then
@@ -507,6 +580,8 @@ return function(_station, W, H)
         quartermasterPanel(sideW, H, key)
     elseif ui.staff == "crews" then
         crewsPanel(sideW, H, key)
+    elseif ui.staff == "security" then
+        securityPanel(sideW, H, key)
     else
         staffPanel(sideW, H, key)
     end

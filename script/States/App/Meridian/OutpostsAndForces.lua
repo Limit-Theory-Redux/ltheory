@@ -19,6 +19,7 @@ return function(MeridianClass, D)
     local Wanted = D.Wanted
     local StolenGoods = D.StolenGoods
     local PlayerForces = D.PlayerForces
+    local Logistics = require("Modules.Economy.Managers.Logistics")
     local LootSystem = D.LootSystem
     local SalvageSites = D.SalvageSites
     local LootData = D.LootData
@@ -278,6 +279,20 @@ function Meridian:unitNodes(unit)
             nodes[#nodes + 1] = { x = p.x + math.cos(a) * r, y = p.y, z = p.z + math.sin(a) * r }
         end
     end
+    -- Sent with a crew by a Security chief: around that crew's ship
+    local ward = unit.ward and self.forceRecords and self.forceRecords[unit.ward]
+    if ward and not ward.removed and ward.entity:isValid() then
+        local rbCmp = ward.entity:get(PhysicsComponents.RigidBody)
+        local body = rbCmp and rbCmp:getRigidBody()
+        if body then
+            local p = body:getPos()
+            for i = 0, 3 do
+                local a = (i + unit.id) * math.pi / 2
+                nodes[#nodes + 1] = { x = p.x + math.cos(a) * 0.35, y = p.y + 0.05, z = p.z + math.sin(a) * 0.35 }
+            end
+            return nodes
+        end
+    end
     if unit.order == PlayerForces.Order.Escort then
         local p = self:shipPosition()
         if p then
@@ -351,6 +366,19 @@ function Meridian:spawnUnit(unit)
     return record
 end
 
+--- What the crews' background work tells the player: losses as alerts.
+---@param events table[]
+function Meridian:crewEvents(events)
+    for _, ev in ipairs(events) do
+        if ev.alert then
+            self:alert(ev.alert, ev.text, { 1.0, 0.4, 0.3 })
+            ShipVoice.play("crew_lost")
+        else
+            self:logMessage(ev.text, { 0.55, 0.92, 0.78 })
+        end
+    end
+end
+
 --- The player's units in this system (plus any escorts following the player).
 --- Their background work is settled to now (the part of a payday since the last).
 function Meridian:spawnPlayerForces()
@@ -358,9 +386,7 @@ function Meridian:spawnPlayerForces()
     local sysId = self.currentSystemId or 1
     local now = self.simTime or 0
     PlayerForces.galaxy = self.galaxy
-    for _, ev in ipairs(PlayerForces:workSystem(sysId, now)) do
-        self:logMessage(ev.text, { 0.55, 0.92, 0.78 })
-    end
+    self:crewEvents(PlayerForces:workSystem(sysId, now))
     PlayerForces:markLive(sysId, now)
 
     local spawned = {}
@@ -466,9 +492,7 @@ function Meridian:updatePlayerForces(dt)
         end
         -- The work of the crews homed in other star systems
         local curSys = self.currentSystemId or 1
-        for _, ev in ipairs(PlayerForces:workOffscreen(curSys, now, self.galaxy)) do
-            self:logMessage(ev.text, { 0.55, 0.92, 0.78 })
-        end
+        self:crewEvents(PlayerForces:workOffscreen(curSys, now, self.galaxy))
         PlayerForces:markLive(curSys, now)
         -- Harvesters (re)routed this payday: off to work elsewhere, or home
         self.forceRecords = self.forceRecords or {}
@@ -506,9 +530,12 @@ function Meridian:updatePlayerForces(dt)
     for id, record in pairs(self.forceRecords or {}) do
         local unit = PlayerForces:get(id)
         if not unit or record.removed then
+            -- Lost elsewhere (an escort with a crew off-screen)
+            if not record.removed then self.npcs:remove(record, "lost") end
             self.forceRecords[id] = nil
         elseif record.dead then
             PlayerForces:remove(id)
+            Logistics:reportLoss(unit, self.galaxy.systems[self.currentSystemId or 1].name, self.simTime or 0)
             self.forceRecords[id] = nil
             self:alert("SHIP LOST", string.format("%s was destroyed.", unit.name), { 1.0, 0.4, 0.3 })
             ShipVoice.play("crew_lost")

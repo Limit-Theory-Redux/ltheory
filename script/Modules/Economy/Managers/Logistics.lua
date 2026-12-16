@@ -105,6 +105,17 @@ local Logistics = {
 ---@field sellSurplus boolean the Quartermaster sells the surplus
 ---@field crewChief boolean
 ---@field directed table<integer, integer> crews the Crew chief has sent after each item
+---@field security boolean a Security chief
+---@field posture "crews"|"split"|"station" how many of the station's warships escort its crews
+---@field losses LogisticsLoss[] the Security chief's report, newest first
+---@field repelled integer ambushes the escorts beat off
+
+---@class LogisticsLoss
+---@field name string
+---@field kind string the unit's kind
+---@field where string
+---@field at number game time
+---@field repelled boolean|nil an ambush beaten off, not a loss
 
 ---@class LogisticsShipment
 ---@field itemId integer
@@ -161,7 +172,7 @@ function Logistics:at(key)
         record = { foremen = 0, use = {}, taken = {}, clock = 0, owed = 0, unpaid = false, stalls = {}, pulled = {},
             orders = {}, quartermaster = false, threshold = cfg().quartermaster.threshold, approvals = {},
             shortFor = {}, denied = {}, wants = {}, bought = {}, inbound = {}, outbound = {}, sellSurplus = false,
-            crewChief = false, directed = {} }
+            crewChief = false, directed = {}, security = false, posture = "split", losses = {}, repelled = 0 }
         self.stations[key] = record
     end
     return record
@@ -670,6 +681,7 @@ function Logistics:tick(key, dt, events)
         self:plan(key)
         if record.quartermaster and not record.unpaid then self:supply(key, elapsed, events) end
         self:directCrews(key)
+        self:directSecurity(key)
     end
 end
 
@@ -679,7 +691,7 @@ end
 function Logistics.wageOf(record)
     local c = cfg()
     return record.foremen * c.foreman.wagePerHour + (record.quartermaster and c.quartermaster.wagePerHour or 0)
-        + (record.crewChief and c.crewChief.wagePerHour or 0)
+        + (record.crewChief and c.crewChief.wagePerHour or 0) + (record.security and c.security.wagePerHour or 0)
 end
 
 ------------------------------------------------------------------------------
@@ -1425,6 +1437,134 @@ end
 ------------------------------------------------------------------------------
 -- Saving
 
+
+------------------------------------------------------------------------------
+-- The Security chief
+
+--- Hire a Security chief here, for the warships and crews homed at this
+--- station.
+---@param key string
+---@return boolean hired, string|nil reason
+function Logistics:hireSecurity(key)
+    if not PlayerStations.isOwnedKey(key) then return false, "a Security chief works at your own stations" end
+    if not Logistics.unlocked() then return false, "research the Logistics Office first" end
+    local record = self:at(key)
+    if record.security then return false, "this station has a Security chief" end
+    if not PlayerWallet:remove(cfg().security.hire, "Security chief hired") then return false, "not enough credits" end
+    factories():at(key)
+    record.security = true
+    self:directSecurity(key)
+    return true
+end
+
+--- Let the Security chief go: the warships go back to their own orders.
+---@param key string
+---@return boolean
+function Logistics:dismissSecurity(key)
+    local record = self.stations[key]
+    if not record or not record.security then return false end
+    record.security = false
+    self:directSecurity(key)
+    return true
+end
+
+--- How many of the station's warships escort its crews.
+---@param key string
+---@param posture "crews"|"split"|"station"
+function Logistics:setPosture(key, posture)
+    self:at(key).posture = posture
+    self:directSecurity(key)
+end
+
+--- The warships homed at a station that a Security chief can send (not
+--- those flying with the player), by id.
+---@param key string
+---@return PlayerUnit[]
+function Logistics.warshipsAt(key)
+    local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    local out = {}
+    for _, unit in pairs(PlayerForces.units) do
+        if unit.homeKey == key and PlayerForces.isCombat(unit.kind) and unit.order ~= PlayerForces.Order.Escort then
+            out[#out + 1] = unit
+        end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+end
+
+--- The crews homed at a station that can be ambushed at work: miners,
+--- harvesters and traders (not station hands), the most dangerous first.
+---@param key string
+---@return PlayerUnit[]
+function Logistics.exposedAt(key)
+    local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    local out, danger = {}, {}
+    for _, unit in pairs(PlayerForces.units) do
+        if unit.homeKey == key and not PlayerForces.isCombat(unit.kind) and unit.kind ~= PlayerForces.Kind.Worker then
+            local h = PlayerForces.dangerOf(unit)
+            if (PlayerForces.ambushChance(h)) > 0 then
+                out[#out + 1] = unit
+                danger[unit.id] = h
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if danger[a.id] ~= danger[b.id] then return danger[a.id] > danger[b.id] end
+        return a.id < b.id
+    end)
+    return out
+end
+
+--- The Security chief's round: the posture's share of the station's
+--- warships each escort a crew (`ward`), the most dangerous work first;
+--- the rest keep their own orders (guarding, patrolling). Without one, or
+--- unpaid, no warship is sent with a crew.
+---@param key string
+function Logistics:directSecurity(key)
+    local record = self.stations[key]
+    if not record then return end
+    local ships = Logistics.warshipsAt(key)
+    local crews = Logistics.exposedAt(key)
+    local active = record.security and not record.unpaid and Logistics.unlocked()
+    local share = ({ crews = 1, split = 0.5, station = 0 })[record.posture] or 0.5
+    local sent = active and #crews > 0 and math.ceil(#ships * share) or 0
+    for index, ship in ipairs(ships) do
+        ship.ward = index <= sent and crews[((index - 1) % #crews) + 1].id or nil
+    end
+end
+
+--- How well a crew is escorted off-screen: the chance an ambush on it is
+--- beaten off, and one of its escorts.
+---@param unit PlayerUnit
+---@return number cover, PlayerUnit|nil escort
+function Logistics:coverOf(unit)
+    local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    local record = self.stations[unit.homeKey]
+    if not (record and record.security and not record.unpaid) then return 0, nil end
+    local n, escort = 0, nil
+    for _, ship in pairs(PlayerForces.units) do
+        if ship.ward == unit.id then
+            n = n + 1
+            escort = escort or ship
+        end
+    end
+    return 1 - (1 - cfg().security.escortCover) ^ n, escort
+end
+
+--- Put a loss (or an ambush beaten off) in the Security chief's report at
+--- the unit's home, if it has one.
+---@param unit PlayerUnit
+---@param where string
+---@param now number
+---@param repelled boolean|nil
+function Logistics:reportLoss(unit, where, now, repelled)
+    local record = unit.homeKey and self.stations[unit.homeKey]
+    if not (record and record.security) then return end
+    if repelled then record.repelled = record.repelled + 1 end
+    table.insert(record.losses, 1, { name = unit.name, kind = unit.kind, where = where, at = now, repelled = repelled })
+    while #record.losses > 10 do table.remove(record.losses) end
+end
+
 ---@return table
 function Logistics:snapshot()
     local out = {}
@@ -1444,6 +1584,10 @@ function Logistics:snapshot()
         for _, parcel in ipairs(record.inbound) do
             inbound[#inbound + 1] = { itemId = parcel.itemId, units = parcel.units, eta = parcel.eta }
         end
+        local losses = {}
+        for _, l in ipairs(record.losses) do
+            losses[#losses + 1] = { name = l.name, kind = l.kind, where = l.where, at = l.at, repelled = l.repelled }
+        end
         local outbound = {}
         for _, p in ipairs(record.outbound) do
             outbound[#outbound + 1] = { itemId = p.itemId, units = p.units, credits = p.credits, eta = p.eta,
@@ -1456,7 +1600,8 @@ function Logistics:snapshot()
         out[key] = { foremen = record.foremen, use = use, taken = taken, clock = record.clock,
             owed = record.owed, unpaid = record.unpaid, orders = orders, quartermaster = record.quartermaster,
             threshold = record.threshold, approvals = approvals, shortFor = shortFor, denied = denied,
-            inbound = inbound, outbound = outbound, sellSurplus = record.sellSurplus, crewChief = record.crewChief }
+            inbound = inbound, outbound = outbound, sellSurplus = record.sellSurplus, crewChief = record.crewChief,
+            security = record.security, posture = record.posture, losses = losses, repelled = record.repelled }
     end
     return { stations = out, nextOrder = self.nextOrder, nextApproval = self.nextApproval }
 end
@@ -1485,6 +1630,10 @@ function Logistics:restore(saved)
             for _, parcel in ipairs(s.outbound) do record.outbound[#record.outbound + 1] = parcel end
             record.sellSurplus = s.sellSurplus == true
             record.crewChief = s.crewChief == true
+            record.security = s.security == true
+            record.posture = s.posture
+            for _, l in ipairs(s.losses) do record.losses[#record.losses + 1] = l end
+            record.repelled = s.repelled
         end
     end
 end

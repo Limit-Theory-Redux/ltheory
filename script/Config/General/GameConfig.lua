@@ -1713,6 +1713,10 @@ Config.game = {
         -- A Crew chief sends the station's miners and harvesters after the
         -- raw material the network is shortest of, in their own system
         crewChief = { hire = 15000, wagePerHour = 800 },
+        -- A Security chief sends the station's warships with its crews:
+        -- each escort beats off `escortCover` of the ambushes on its crew,
+        -- and is lost itself in `escortLoss` of those it fights
+        security = { hire = 20000, wagePerHour = 1000, escortCover = 0.75, escortLoss = 0.1 },
     },
 
     -- The action bar (Modules/Constructs/Managers/ActionBar.lua): how many
@@ -1764,6 +1768,10 @@ Config.game = {
         maxPerOutpost     = 6,     -- legacy alias for maxPerBase
         guardRadius       = 3.0,   -- how far around its base a guard flies
         wageInterval      = 60,    -- seconds of game time between paydays
+        -- Off-screen, each work cycle of a miner, harvester or trader may be
+        -- ambushed by pirates, by its work system's danger: the crew and its
+        -- cargo are lost unless an escort beats them off (Security chief)
+        ambush = { [0] = 0, [1] = 0.001, [2] = 0.0025, [3] = 0.005, [4] = 0.009 },
         drone = { item = "Assault Drone", role = "drone", label = "Assault Drone" },
         mercenary = {
             role = "hiredMercenary",

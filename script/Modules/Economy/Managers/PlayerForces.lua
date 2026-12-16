@@ -46,6 +46,7 @@ local PlayerForces = {
 ---@field chiefOrder string|nil its own order, while a Crew chief has it depositing
 ---@field awaySystemId integer|nil a harvester working another system than its home's
 ---@field awayJumps integer|nil how far that is
+---@field ward integer|nil the crew a Security chief has this warship escort
 
 PlayerForces.Kind = {
     Drone     = "drone",
@@ -535,6 +536,31 @@ function PlayerForces.route(unit)
     end
 end
 
+--- The danger level of where a unit works.
+---@param unit PlayerUnit
+---@return integer
+function PlayerForces.dangerOf(unit)
+    return (systemOf(unit.awaySystemId or unit.systemId))
+end
+
+--- The chance a work cycle at a danger level is ambushed off-screen.
+---@param hostility integer
+---@return number
+function PlayerForces.ambushChance(hostility)
+    return cfg().ambush[math.max(0, math.min(4, hostility))] or 0
+end
+
+--- A repeatable roll in [0, 1) for a unit's cycle (off-screen work is
+--- settled the same way however often it is settled).
+---@param unitId integer
+---@param cycle integer
+---@param salt integer
+---@return number
+local function roll(unitId, cycle, salt)
+    local v = math.sin(unitId * 12.9898 + cycle * 78.233 + salt * 37.719) * 43758.5453
+    return v - math.floor(v)
+end
+
 --- Whether a unit is working away from its home system (so not flying there).
 ---@param unit PlayerUnit
 ---@return boolean
@@ -602,7 +628,11 @@ function PlayerForces:workUnits(list, now)
             local last = unit.lastTick or now
             local elapsed = math.max(0, now - last)
             local cycles = math.floor(elapsed / cycle)
+            local lost = false
             if cycles >= 1 then
+                lost = self:ambush(unit, systemId, h, cycles, now, events)
+            end
+            if cycles >= 1 and not lost then
                 unit.lastTick = last + cycles * cycle
                 unit.cycles = (unit.cycles or 0) + cycles
                 local hangar = PlayerFactories:hangar(unit.homeKey)
@@ -720,6 +750,49 @@ function PlayerForces:workUnits(list, now)
     return events
 end
 
+--- Pirates on a crew's cycles off-screen (`forces.ambush`): its escorts
+--- (Security chief) may beat them off, and may be lost doing it; else the
+--- crew is lost, with its cargo.
+---@param unit PlayerUnit
+---@param systemId integer where it works
+---@param h integer that system's danger
+---@param cycles integer
+---@param now number
+---@param events table[]
+---@return boolean lost
+function PlayerForces:ambush(unit, systemId, h, cycles, now, events)
+    local chance = PlayerForces.ambushChance(h)
+    if chance <= 0 then return false end
+    local Logistics = require("Modules.Economy.Managers.Logistics")
+    local sc = Config.game.logistics.security
+    local sys = self.galaxy and self.galaxy.systems and self.galaxy.systems[systemId]
+    local where = sys and sys.name or "deep space"
+    for i = 1, cycles do
+        local n = (unit.cycles or 0) + i
+        if roll(unit.id, n, 1) < chance then
+            local cover, escort = Logistics:coverOf(unit)
+            if escort and roll(unit.id, n, 2) < cover then
+                Logistics:reportLoss(unit, where, now, true)
+                events[#events + 1] = { text = string.format("%s beat off pirates attacking %s in %s.", escort.name,
+                    unit.name, where) }
+                if roll(unit.id, n, 3) < sc.escortLoss then
+                    self:remove(escort.id)
+                    Logistics:reportLoss(escort, where, now)
+                    events[#events + 1] = { alert = "SHIP LOST",
+                        text = string.format("%s was destroyed escorting %s in %s.", escort.name, unit.name, where) }
+                end
+            else
+                self:remove(unit.id)
+                Logistics:reportLoss(unit, where, now)
+                events[#events + 1] = { alert = "SHIP LOST",
+                    text = string.format("Pirates destroyed %s in %s.", unit.name, where) }
+                return true
+            end
+        end
+    end
+    return false
+end
+
 --- The background work of every system but `currentSystemId`.
 ---@param currentSystemId integer
 ---@param now number
@@ -765,6 +838,7 @@ function PlayerForces:snapshot()
             chiefOrder = unit.chiefOrder,
             awaySystemId = unit.awaySystemId,
             awayJumps = unit.awayJumps,
+            ward = unit.ward,
         }
     end
     table.sort(units, function(a, b) return a.id < b.id end)

@@ -77,7 +77,8 @@ storage with things nobody needs.
 3. **Network Quartermaster.** Planning across Pooled Storage, market buys
    and the approval list.
 4. **Crew chiefs.** Raw supply from the player's own crews.
-5. **Security chief.**
+5. **Security chief.** Escorts for the crews, ambushes off-screen, and the
+   loss report.
 6. **Staff skills and station roles.** Experience, and the Refinery,
    Factory and Shipyard role bonuses.
 
@@ -174,3 +175,28 @@ storage with things nobody needs.
   that has, rerouted each payday. The trip out and back
   (`travelPerJump` a jump each way) is added to every cycle; it still
   deposits or sells at home. While away it isn't flown in its home system.
+
+## Phase 5: the Security chief
+
+- **Ambushes.** Off-screen, every work cycle of a miner, harvester or
+  trader may be ambushed by pirates, by the danger of the system it works
+  (`forces.ambush`: none in safe space, about one ambush in 5 hours of work
+  in the most dangerous). An ambushed crew is lost with its cargo unless an
+  escort beats the pirates off. Live, crews face the pirates that are
+  there. Rolls are keyed to the unit and its cycle count, so settling more
+  or less often does not change the outcome. Losses are alerts.
+- **The Security chief**, one per station (Logistics tab, SECURITY), sends
+  the warships homed there (mercenaries and drones; not those flying with
+  the player) with the crews homed there, the most dangerous work first,
+  each warship with one crew (`ward`). The posture sets how many go: all,
+  half (the default) or none (all keep their own orders, guarding the
+  station). It reassigns after each plan, and when hired or the posture
+  changes.
+- An escorted crew's ambush is beaten off with `1 - (1 - escortCover)^n`
+  (n escorts; 75% for one). An escort is lost in 10% of the fights it wins.
+- Live, an escort flies around its crew's ship; once that crew is gone or
+  out of the scene, it falls back to its own order.
+- **The report**: the station's losses (off-screen and live) and ambushes
+  beaten off, the last ten. Only stations with a Security chief keep one.
+- Outposts themselves are still never attacked off-screen; station guards
+  matter where the player is.

@@ -1,5 +1,5 @@
 {
-  "schema": 13,
+  "schema": 14,
   "functions": {
     "Modules/Constructs/Managers/PlayerFleet.lua:PlayerFleet:restore": "07e72cf3ec66a502",
     "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "71c750ea25078a19",
@@ -10,8 +10,8 @@
     "Modules/Economy/Managers/GalaxyEconomy.lua:GalaxyEconomy:restore": "5e1bf7a551a7a491",
     "Modules/Economy/Managers/GalaxyEconomy.lua:GalaxyEconomy:restoreState": "3665a33a1b5c726a",
     "Modules/Economy/Managers/GalaxyEconomy.lua:GalaxyEconomy:snapshot": "310ead32fb86ea75",
-    "Modules/Economy/Managers/Logistics.lua:Logistics:restore": "77657a6d2002603b",
-    "Modules/Economy/Managers/Logistics.lua:Logistics:snapshot": "f781f96979996995",
+    "Modules/Economy/Managers/Logistics.lua:Logistics:restore": "93cfae0cc5b80c90",
+    "Modules/Economy/Managers/Logistics.lua:Logistics:snapshot": "930af1ff7973b83b",
     "Modules/Economy/Managers/MarketEvents.lua:MarketEvents:restore": "8444422915445adc",
     "Modules/Economy/Managers/MarketEvents.lua:MarketEvents:snapshot": "f6e0dbddeb0e8ece",
     "Modules/Economy/Managers/MarketNews.lua:MarketNews:restore": "7ef2bcfb03229369",
@@ -19,7 +19,7 @@
     "Modules/Economy/Managers/PlayerBlueprints.lua:PlayerBlueprints:restore": "7ee4eeee6fd0b3b2",
     "Modules/Economy/Managers/PlayerBlueprints.lua:PlayerBlueprints:save": "e491c5d67ffab994",
     "Modules/Economy/Managers/PlayerForces.lua:PlayerForces:restore": "731803fb73dd0c32",
-    "Modules/Economy/Managers/PlayerForces.lua:PlayerForces:snapshot": "69c2ffcc8c2c1580",
+    "Modules/Economy/Managers/PlayerForces.lua:PlayerForces:snapshot": "818cbaf663cae53f",
     "Modules/Economy/Managers/PlayerStations.lua:PlayerStations:restore": "841791ea60974a5b",
     "Modules/Economy/Managers/PlayerStations.lua:PlayerStations:snapshot": "0398fd0578102cac",
     "Modules/Economy/Managers/PriceHistory.lua:PriceHistory:restore": "c7630fa0603a97d4",
