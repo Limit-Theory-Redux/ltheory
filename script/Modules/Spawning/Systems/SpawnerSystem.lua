@@ -139,9 +139,9 @@ function SpawnerSystem:reset()
     self.factions = {}
     self.pending = {}
     -- What the factions' fleet buying came to (`upkeepFleets`), for the economy's samples: the ships unfilled
-    -- work called for, those bought, and why the others weren't (at the kind's cap, no hull built at the
-    -- system's shipyards, or too little in the leader's account).
-    self.fleetStats = { wanted = 0, bought = 0, capped = 0, noHull = 0, noMoney = 0 }
+    -- work called for, those bought (from outside a system with a shipyard, `imported`), and why the others
+    -- weren't (at the kind's cap, or too little in the leader's account).
+    self.fleetStats = { wanted = 0, bought = 0, capped = 0, noMoney = 0, imported = 0, byKind = {} }
     self.counts = {}
     self.nextFleetAt = nil
     ---@type Entity[] The people who man the ships it spawned, while they live
@@ -1305,9 +1305,9 @@ end
 ---Buys ships for the factions the spawner made, where there is work for them: the most valuable
 ---unfilled work of the job board (trade, mining) at a value of at least `fleetDemand`, a
 ---ship of the kind it calls for, while the faction has fewer than `maxFleetPerKind` of that kind and
----it can pay: a hull from a shipyard at its asking price when the system has one (`buyHull`), else
----`shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice
----as much prey as their fighters; they don't buy from shipyards.
+---it can pay: a hull from the system's shipyard at its asking price when one is built (`buyHull`), else a
+---ship from outside at `shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost),
+---while there is twice as much prey as their fighters; they don't buy from shipyards.
 ---Lost ships are replaced the same way. A faction's defense fleet is a standing Fleet project kept
 ---at what its defense budget pays for and its unarmed ships call for (`defenseFleetOf`,
 ---`keepFleetProject`), which orders the
@@ -1389,23 +1389,30 @@ function SpawnerSystem:upkeepFleets()
         end
         local paid = nil
         local stats = not marauders and kind and origin and self.fleetStats
-        if stats then stats.wanted = stats.wanted + 1 end
+        local byKind = stats and stats.byKind
+        if stats then
+            stats.wanted = stats.wanted + 1
+            byKind[kind] = byKind[kind] or { wanted = 0, bought = 0 }
+            byKind[kind].wanted = byKind[kind].wanted + 1
+        end
         if kind and origin and (fleet[kind] or 0) < self.maxFleetPerKind then
-            if not marauders and yards then
-                local inStock = self:hullInStock()
-                paid = inStock and self:buyHull(entry.leader) or nil
-                if stats and not paid then
-                    if inStock then stats.noMoney = stats.noMoney + 1 else stats.noHull = stats.noHull + 1 end
-                end
+            -- A hull built at the system's shipyard first; with none built (or no shipyard), a ship from
+            -- outside at `shipCost`: a shipyard starved of the ore its miners bring would otherwise never
+            -- see the miners that feed it.
+            if not marauders and yards and self:hullInStock() then
+                paid = self:buyHull(entry.leader)
             elseif AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost, "ships") then
                 paid = self.shipCost
-            elseif stats then
-                stats.noMoney = stats.noMoney + 1
+                if stats and yards then stats.imported = stats.imported + 1 end
             end
+            if stats and not paid then stats.noMoney = stats.noMoney + 1 end
         elseif stats then
             stats.capped = stats.capped + 1
         end
-        if stats and paid then stats.bought = stats.bought + 1 end
+        if stats and paid then
+            stats.bought = stats.bought + 1
+            byKind[kind].bought = byKind[kind].bought + 1
+        end
         if paid then
             local ship = self:spawnAgent({ kind = kind, position = origin, owner = entry.leader })
             Log.Debug("[Spawner] %s bought %s for %d", tostring(entry.entity), tostring(ship), paid)

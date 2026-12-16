@@ -266,8 +266,12 @@ function EconomySampler:summary()
     lines[#lines + 1] = string.format("unfilled trade: mean %.0f, last %.0f; unfilled mining last %.0f",
         (self.unfilledSum or 0) / math.max(1, self.samples), last.unfilledTrade or 0, last.unfilledMining or 0)
     local stats = SpawnerSystem.fleetStats or {}
-    lines[#lines + 1] = string.format("fleet buying: %d wanted, %d bought, %d at cap, %d without a hull, %d without credits",
-        stats.wanted or 0, stats.bought or 0, stats.capped or 0, stats.noHull or 0, stats.noMoney or 0)
+    local wanted = {}
+    for kind, counts in pairs(stats.byKind or {}) do wanted[#wanted + 1] = string.format("%s %d/%d", kind, counts.bought, counts.wanted) end
+    table.sort(wanted)
+    lines[#lines + 1] = string.format("fleet buying: %d wanted, %d bought (%d from outside), %d at cap, "
+        .. "%d without credits; bought/wanted by kind: %s", stats.wanted or 0, stats.bought or 0, stats.imported or 0,
+        stats.capped or 0, stats.noMoney or 0, table.concat(wanted, ", "))
     local t = last.productionTime or {}
     local all = (t.running or 0) + (t.stocked or 0) + (t.starved or 0) + (t.blocked or 0)
     if all > 0 then
