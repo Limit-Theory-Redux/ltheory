@@ -16,6 +16,8 @@ local PoiIcons = require("UI.PoiIcons")
 local WorldMarker = {}
 
 WorldMarker.FONT = "RobotoMedium"
+--- Distances in a mono face, so their digits hold still as they count
+WorldMarker.DIST_FONT = "FiraMono"
 WorldMarker.ICON_R = 8       -- non-ship icon, centre to edge
 WorldMarker.SHIP_ICON_R = 12 -- ship icon, centre to edge (matches SensorHud MARKER_ICON)
 local NAME_SIZE = 12
@@ -46,6 +48,11 @@ end
 ---@param size integer
 ---@return number
 local function measure(text, size) return Cache.Font(WorldMarker.FONT, size):getSize(text).z end
+
+---@param text string
+---@param size integer
+---@return number
+local function measureDist(text, size) return Cache.Font(WorldMarker.DIST_FONT, size):getSize(text).z end
 
 --- A colour made light and soft, as the place icons are: part way to white.
 ---@param rgb table|nil { r, g, b } or { [1], [2], [3] }
@@ -86,7 +93,7 @@ function WorldMarker.lineH(s) return LINE * s end
 ---@return number
 function WorldMarker.width(name, dist, s)
     local w = measure(name, px(NAME_SIZE, s))
-    if dist and dist ~= "" then w = w + GAP * s + measure(dist, px(DIST_SIZE, s)) end
+    if dist and dist ~= "" then w = w + GAP * s + measureDist(dist, px(DIST_SIZE, s)) end
     return w
 end
 
@@ -124,8 +131,8 @@ function WorldMarker.text(x, y, name, dist, s, color, alpha)
         c[1], c[2], c[3], 0.92 * alpha, 0.0, 0.5)
     if dist and dist ~= "" then
         local dx = x + nameW + GAP * s
-        DrawEx.TextAlpha(WorldMarker.FONT, dist, distSize, dx, y - h / 2, measure(dist, distSize) + 4, h,
-            DIM[1], DIM[2], DIM[3], 0.9 * alpha, 0.0, 0.5)
+        DrawEx.TextAlpha(WorldMarker.DIST_FONT, dist, distSize, dx, y - h / 2, measureDist(dist, distSize) + 4, h,
+            DIM[1], DIM[2], DIM[3], 0.8 * alpha, 0.0, 0.5)
     end
 end
 

@@ -21,6 +21,12 @@ impl<T> Rf<T> {
         Self(Rc::new(RefCell::new(value)))
     }
 
+    /// Whether both are the same value (not merely equal ones).
+    #[inline]
+    pub fn ptr_eq(&self, other: &Rf<T>) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+
     #[track_caller]
     #[inline]
     pub fn as_ref(&self) -> Ref<'_, T> {

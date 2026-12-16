@@ -703,7 +703,9 @@ function StationTabs.market(station, W, H)
     -- Do it
     local canNow = buying and (quote.ask ~= nil) or (inH > 0)
     if button(buying and string.format("BUY %s NOW", grouped(st.qty)) or string.format("SELL %s NOW", grouped(st.qty)),
-            { kind = "primary", width = tradeW, height = 46, size = 14, enabled = canNow }) then
+            { kind = "primary", width = tradeW, height = 46, size = 14, enabled = canNow,
+              -- selling a hull or a module is held, not clicked
+              hold = not buying and StationFrame.iconKind(item) ~= "cargo" and StationFrame.iconKind(item) ~= "resource" }) then
         if buying then buyNow(station, item.id, st.qty) else sellNow(station, item.id, math.min(st.qty, inH)) end
     end
     local canOrder = buying and PlayerWallet:has(orderValue + fee) or (not buying and inH >= st.qty and PlayerWallet:has(fee))

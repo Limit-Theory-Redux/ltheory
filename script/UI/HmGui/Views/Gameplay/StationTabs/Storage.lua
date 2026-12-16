@@ -186,7 +186,10 @@ function StationTabs.storage(station, W, H)
         if st.where == "hold" then st.itemId = nil end
     end
     if item and st.where == "storage" and station then
-        if button("SELL ALL", { width = 120, height = 36, size = 12 }) then sellNow(station, item.id, have) end
+        local kind = StationFrame.iconKind(item)
+        if button("SELL ALL", { width = 120, height = 36, size = 12, hold = kind == "ship" or kind == "module" }) then
+            sellNow(station, item.id, have)
+        end
     end
     Gui:endContainer()
 

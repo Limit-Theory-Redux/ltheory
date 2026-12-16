@@ -109,6 +109,44 @@ mod tests {
     }
 
     #[test]
+    fn group_alpha_reaches_top_widgets_and_layers_once() {
+        let (mut gui, input, mut r) = init_test();
+
+        gui.begin_gui(300.0, 200.0);
+        gui.set_group_alpha(0.5);
+        gui.begin_stack_container();
+        gui.rect();
+        // a layer begun inside a dimmed panel: its root carries the panel's alpha
+        gui.begin_layer();
+        let inner_root = gui.root_of_current_layer();
+        gui.rect();
+        gui.end_layer();
+        gui.end_container();
+        // a layer begun at the top, in the group
+        gui.begin_layer();
+        let top_root = gui.root_of_current_layer();
+        gui.end_layer();
+        gui.set_group_alpha(1.0);
+        gui.begin_stack_container();
+        gui.end_container();
+        gui.end_gui(&mut r, &input);
+
+        let root_rf = gui.root();
+        let root = root_rf.as_ref();
+        let children = &root.get_container_item().children;
+        let dimmed = children[0].as_ref();
+        assert_eq!(dimmed.group_alpha, 0.5);
+        // its child is not dimmed again
+        assert_eq!(
+            dimmed.get_container_item().children[0].as_ref().group_alpha,
+            1.0
+        );
+        assert_eq!(children[1].as_ref().group_alpha, 1.0);
+        assert_eq!(inner_root.as_ref().group_alpha, 0.5);
+        assert_eq!(top_root.as_ref().group_alpha, 0.5);
+    }
+
+    #[test]
     fn test_hmgui_stack_layout_basic() {
         let (mut gui, input, mut r) = init_test();
 

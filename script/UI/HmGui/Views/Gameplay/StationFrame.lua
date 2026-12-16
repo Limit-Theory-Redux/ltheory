@@ -303,13 +303,44 @@ function StationFrame.sentence(s)
     return (out:gsub("^(%W*)(%l)", function(pre, c) return pre .. c:upper() end))
 end
 
+-- Hold-to-confirm: the button pressed and held (its key), and since when
+---@type { key: string, at: number, fired: boolean }|nil
+local holding = nil
+
+--- How far a hold button is held (0..1), and whether it went off this
+--- frame. A press starts it, letting go or leaving the button stops it.
+---@param key string
+---@param hover boolean
+---@return number progress, boolean fired, boolean tapped let go early
+local function holdState(key, hover)
+    local mouse = Input:mouse()
+    if hover and mouse:isPressed(MouseControl.Left) then
+        holding = { key = key, at = Motion.now(), fired = false }
+        Sfx.play("ui_click", 0.4)
+    end
+    if not holding or holding.key ~= key then return 0, false, false end
+    if not mouse:isDown(MouseControl.Left) or not hover then
+        local early = not holding.fired
+        holding = nil
+        return 0, false, early
+    end
+    if holding.fired then return 1, false, false end
+    local held = (Motion.now() - holding.at) / Config.ui.general.holdToConfirm
+    if held >= 1 then
+        holding.fired = true
+        return 1, true, false
+    end
+    return held, false, false
+end
+
 --- A button. opts: kind "primary" (accent fill), "outline" (accent edge),
 --- "on" (selected: accent on slate), else plain; width, height, size,
---- enabled. Returns whether it was clicked. A label in capitals is shown
---- in sentence case (`sentence`).
+--- enabled; hold (held for a moment to go off, a ring filling: for what
+--- is hard to take back). Returns whether it was clicked (or held through).
+--- A label in capitals is shown in sentence case (`sentence`).
 ---@return boolean
 ---@param label string
----@param opts table|nil { kind, width, height, size, pad, enabled }
+---@param opts table|nil { kind, width, height, size, pad, enabled, hold }
 function StationFrame.button(label, opts)
     opts = opts or {}
     local enabled = opts.enabled ~= false
@@ -340,17 +371,52 @@ function StationFrame.button(label, opts)
         Gui:setBorderColor((on and enabled) and C.ACCENT or C.DASH)
         color = not enabled and C.DIM or (on and C.ACCENT or C.TEXT)
     end
-    txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    local progress, fired, tapped = 0, false, false
+    if opts.hold and enabled then
+        progress, fired, tapped = holdState(index .. "|" .. label, hover)
+    end
+    if opts.hold then
+        -- the label, and the hold ring after it: a faint track, and how far
+        -- it is held
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:setSpacing(px(8))
+        txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
+        local d = px(12)
+        Gui:beginStackContainer()
+        Gui:setFixedSize(d, d)
+        Gui:arc(enabled and C.DASH or C.RULE, math.max(1, px(1.5)), 0, 360)
+        Gui:setFixedSize(d, d)
+        if progress > 0 then
+            Gui:arc(C.ACCENT_HI, math.max(1.5, px(2)), 0, 360 * progress)
+            Gui:setFixedSize(d, d)
+        end
+        Gui:endContainer()
+        Gui:endContainer()
+    else
+        txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    end
     Gui:endContainer()
     if why then
         txt(why, F.BODY_SEMI, 13, C.ERROR)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()
     end
-    local wasClicked = clicked(hover)
+    local wasClicked
+    if opts.hold then
+        wasClicked = fired
+        if tapped and not fired then
+            lastClick = { frame = frameNo, index = index, label = label }
+            StationFrame.failed("Hold to confirm")
+        end
+    else
+        wasClicked = clicked(hover)
+    end
+    if fired then Sfx.play("ui_confirm", 0.6) end
     if wasClicked then
-        Sfx.play("ui_click", 0.7)
+        if not opts.hold then Sfx.play("ui_click", 0.7) end
         lastClick = { frame = frameNo, index = index, label = label }
         if why then failure = nil end
     end
@@ -1246,7 +1312,7 @@ local function header(args)
             args.onSetHome()
         end
     end
-    if button("UNDOCK", { height = 44, size = 13, pad = 26 }) and args.onUndock then
+    if button("UNDOCK", { height = 44, size = 13, pad = 26, hold = true }) and args.onUndock then
         args.onUndock()
     end
     Gui:endContainer()

@@ -80,6 +80,7 @@ end
 
 ---@class MeridianInteraction
 ---@field kind string "undock", "dock", "refused", "gate", "slow" (in reach, too fast) or "anomaly"
+---@field hold boolean|nil F is held to do it (`Config.ui.general.holdToConfirm`), not tapped
 ---@field key string the key that does it
 ---@field label string what it does
 ---@field sub string|nil a second line
@@ -114,7 +115,8 @@ function Meridian:interaction()
             kind = spool and "spooling" or (slow and "gate" or "slow"), key = "F", gate = gate,
             position = gate.position,
             label = spool and string.format("Entering %s in %.1fs", dest.name, math.max(0, spool.left))
-                or ("Jump to " .. dest.name),
+                or ((slow and "Hold to jump to " or "Jump to ") .. dest.name),
+            hold = slow and not spool,
             sub = level.name .. " space",
             subColor = level.color,
             sub2 = held,
@@ -129,8 +131,8 @@ function Meridian:interaction()
     local UnstableAnomalies = require("Modules.Exploration.Managers.UnstableAnomalies")
     local anom = UnstableAnomalies:inRange(self:shipPosition())
     if anom then
-        return { kind = "anomaly", key = "F", anomaly = anom, position = anom.position,
-            label = "Enter the anomaly", sub = string.format("To %s  ·  %s space", anom.destName, anom.destHostilityName),
+        return { kind = "anomaly", key = "F", anomaly = anom, position = anom.position, hold = true,
+            label = "Hold to enter the anomaly", sub = string.format("To %s  ·  %s space", anom.destName, anom.destHostilityName),
             subColor = { 0.68, 0.50, 1.00 } }
     end
     local dock, refused = self:dockInRange()

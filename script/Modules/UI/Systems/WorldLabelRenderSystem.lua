@@ -6,6 +6,7 @@ local PoiIcons            = require("UI.PoiIcons")
 local WorldMarker         = require("UI.WorldMarker")
 local Moons               = require("Modules.CelestialObjects.Managers.Moons")
 local BountyBadge         = require("UI.BountyBadge")
+local Units               = require("Shared.Units")
 
 --- WorldLabelRenderSystem — marks what is listed in `labeledEntities` in the
 --- view: ships, stations, gates, the star, planets and moons, each the one
@@ -13,6 +14,11 @@ local BountyBadge         = require("UI.BountyBadge")
 --- distance beside. Priority orders who keeps its place when they crowd
 --- (enemies > ships > stations/gates > celestials > moons); a label nudges up
 --- or down to a free slot, or (anything but an enemy) shows its icon alone.
+---
+--- The icon is always there; its name and distance only when they matter:
+--- under the mouse, close by, a threat, or just revealed by a sensor pulse.
+--- A pulse (`pulse`) sweeps out from the ship: markers appear as it reaches
+--- them, near first, their names showing for a moment.
 ---@class WorldLabelRenderSystem
 local WorldLabelRenderSystem = {}
 
@@ -22,6 +28,10 @@ local PAD_Y          = 3
 local BADGE_R        = 7   -- the bounty badge's radius, and its gap to the name
 local BADGE_GAP      = 4
 local ICON_UNTIL     = 22  -- a celestial's icon only while it is under this many pixels (radius) on screen
+local HOVER_R        = 10  -- the mouse this near an icon (pixels beyond its edge) shows its name
+local CLOSE          = Units.km(150) -- nearer than this, a name always shows
+local PULSE_TIME     = 1.2 -- seconds a pulse takes to sweep out to the farthest marker
+local PULSE_NAMES    = 2.0 -- seconds after it the names it revealed stay
 
 local PRIORITY = {
     enemy     = 50,
@@ -36,6 +46,14 @@ local PRIORITY = {
 
 ---@type table[]|nil
 local frameOccupied = nil
+
+---@type TimeStamp|nil when the last sensor pulse went out
+local pulseAt = nil
+
+--- A sensor pulse went out: the markers are revealed as it sweeps out.
+function WorldLabelRenderSystem.pulse()
+    pulseAt = TimeStamp.Now()
+end
 
 --- Reset shared per-frame label occupancy. Call once per frame before one or
 --- more `draw()` calls so lower-priority passes (e.g. asteroids) respect
@@ -186,6 +204,34 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
         return a.dist < b.dist
     end)
 
+    -- A pulse sweeping out: what it has not reached yet is not shown, what
+    -- it just reached fades in; for a while after, the names it revealed show
+    local sweep, names = nil, false
+    if pulseAt then
+        local t = pulseAt:getElapsed()
+        if t < PULSE_TIME then
+            local far = 0
+            for i = 1, #candidates do far = math.max(far, candidates[i].dist) end
+            local u = t / PULSE_TIME
+            sweep = { radius = far * (1 - (1 - u) * (1 - u)), fade = far * 0.08 + 1e-6 }
+        end
+        names = t < PULSE_TIME + PULSE_NAMES
+        if not names then pulseAt = nil end
+    end
+
+    local mouse = Input:mouse():position()
+    for i = 1, #candidates do
+        local c = candidates[i]
+        c.alpha = 1
+        if sweep then
+            c.alpha = math.max(0, math.min(1, (sweep.radius - c.dist) / sweep.fade))
+        end
+        local reach = (c.icon and WorldMarker.iconR(s, c.icon) or 0) + HOVER_R * s
+        local dx, dy = mouse.x - c.px, mouse.y - c.py
+        c.hovered = dx * dx + dy * dy <= reach * reach
+        c.named = c.hovered or c.dist <= CLOSE or c.priority >= PRIORITY.enemy or names
+    end
+
     -- The icons first, under the text; each keeps text off itself. Far off,
     -- places crowd onto one spot (a planet and its moons): the one first in
     -- the order (station, then planet or star, then moon; nearer first)
@@ -194,7 +240,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
     local places = {}
     for i = 1, #candidates do
         local c = candidates[i]
-        if c.icon then
+        if c.icon and c.alpha > 0 then
             local iconR = WorldMarker.iconR(s, c.icon)
             local gap = iconR * 0.6
             local box = { c.px - iconR, c.py - iconR, c.px + iconR, c.py + iconR }
@@ -205,7 +251,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
                 occupied[#occupied + 1] = box
                 local col = c.entry.color
                 local tint = c.ship and col or ((c.icon == "planet" or c.icon == "moon") and WorldMarker.soften(col) or nil)
-                WorldMarker.icon(c.icon, c.px, c.py, s, tint, 0.98)
+                WorldMarker.icon(c.icon, c.px, c.py, s, tint, 0.98 * c.alpha)
             end
         end
     end
@@ -213,7 +259,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
     local lineH = WorldMarker.lineH(s)
     for i = 1, #candidates do
         local item = candidates[i]
-        if item.covered then goto next_text end
+        if item.covered or not item.named or item.alpha <= 0 then goto next_text end
         local entry = item.entry
         local textW = item.width
         local clearance = WorldMarker.clearance(s, item.icon)
@@ -249,10 +295,10 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
             local nameColor = item.priority >= PRIORITY.enemy and WorldMarker.soften(entry.color) or nil
             local textX = baseX
             if item.badge then
-                BountyBadge.draw(baseX + BADGE_R * s, placedY, BADGE_R * s, item.badge, 0.95)
+                BountyBadge.draw(baseX + BADGE_R * s, placedY, BADGE_R * s, item.badge, 0.95 * item.alpha)
                 textX = baseX + BADGE_R * 2 * s + BADGE_GAP * s
             end
-            WorldMarker.text(textX, placedY, entry.label, entry.shownDistText, s, nameColor, 1)
+            WorldMarker.text(textX, placedY, entry.label, entry.shownDistText, s, nameColor, item.alpha)
         end
         ::next_text::
     end

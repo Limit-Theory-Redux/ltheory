@@ -19,6 +19,8 @@ Config.ui.general = {
     overviewFilterOrder              = "celestial,station,gate,ship,asteroid,salvage,resource", -- the filter buttons, as dragged
     showIndicatorNames               = true, -- names next to ships, stations, gates and celestials in the view
     hudPopupTime                     = 5,    -- seconds a HUD popup stays after its news (Settings > HUD)
+    hudFade                          = true, -- the HUD dims when idle, then hides (Settings > HUD)
+    holdToConfirm                    = 0.6,  -- seconds a hold-to-confirm takes (a jump, undocking, dismissing, selling a hull)
 
     rangeDistances = {3000.0, 6000.0, 10000.0}, -- maximum distances within which objects appear on tactical map
 

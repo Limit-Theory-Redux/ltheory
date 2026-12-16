@@ -101,6 +101,7 @@ function Loader.defineType()
             void  HmGui_SetBackgroundColor             (HmGui const*, Color const* color);
             void  HmGui_SetOpacity                     (HmGui const*, float opacity);
             void  HmGui_SetAlpha                       (HmGui const*, float alpha);
+            void  HmGui_SetGroupAlpha                  (HmGui*, float alpha);
             void  HmGui_SetBackdropBlur                (HmGui const*, float frost);
             void  HmGui_SetBackgroundFade              (HmGui const*, cstr side, float solid, float fade);
             void  HmGui_SetClipping                    (HmGui const*, bool clip);
@@ -212,6 +213,7 @@ function Loader.defineType()
                 setBackgroundColor             = libphx.HmGui_SetBackgroundColor,
                 setOpacity                     = libphx.HmGui_SetOpacity,
                 setAlpha                       = libphx.HmGui_SetAlpha,
+                setGroupAlpha                  = libphx.HmGui_SetGroupAlpha,
                 setBackdropBlur                = libphx.HmGui_SetBackdropBlur,
                 setBackgroundFade              = libphx.HmGui_SetBackgroundFade,
                 setClipping                    = libphx.HmGui_SetClipping,

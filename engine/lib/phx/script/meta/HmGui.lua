@@ -522,6 +522,12 @@ function HmGui:setOpacity(opacity) end
 ---@param alpha number
 function HmGui:setAlpha(alpha) end
 
+-- Set how opaque what is begun from now on at the top of the screen is,
+-- 0 to 1, until set again (1 at the start of each frame): a set of
+-- panels, the layers they begin included, dimmed together.
+---@param alpha number
+function HmGui:setGroupAlpha(alpha) end
+
 -- Put the blurred scene behind the last widget's background (frosted
 -- glass): `frost` of it (0..1; 0, the default, none). The background
 -- colour then tints the blur as much as its alpha. Where no scene is

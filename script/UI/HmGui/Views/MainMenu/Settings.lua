@@ -213,6 +213,12 @@ local hudTab = flatten {
         get = function() return GameState.ui.hudPopupTime end,
         set = function(v) GameState.ui.hudPopupTime = v end
     }),
+    hudRow(276, "Fade when idle", "Dims after a few quiet seconds, then hides; combat, a hit,\na target or a key brings it back.", UIComponent.MenuCheckbox {
+        x = HUD_COLUMNS.shows + HUD_COLUMNS.showsW / 2 - 20, y = 276,
+        toolTip = "The HUD dims after 4 s with nothing happening and hides after 10 s.",
+        get = function() return GameState.ui.hudFade end,
+        set = function(v) GameState.ui.hudFade = v end
+    }),
     resetButton("hud"),
 }
 

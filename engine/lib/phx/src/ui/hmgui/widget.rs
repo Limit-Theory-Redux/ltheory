@@ -109,6 +109,9 @@ pub struct HmGuiWidget {
     /// How opaque the whole widget is, its content and children included
     /// (`set_alpha`), 0..1; times its parents'.
     pub alpha: f32,
+    /// The group alpha it was made in (`HmGui::set_group_alpha`), on a
+    /// widget at the top of the base layer or on a layer's root; times `alpha`.
+    pub group_alpha: f32,
     /// How much of the blurred scene shows through the background (frosted
     /// glass, `set_backdrop_blur`); 0 for none.
     pub frost: f32,
@@ -154,6 +157,7 @@ impl HmGuiWidget {
             background_color: Color::TRANSPARENT,
             opacity: 1.0,
             alpha: 1.0,
+            group_alpha: 1.0,
             frost: 0.0,
             fade_side: UIFadeSide::None,
             fade_solid: 0.0,
@@ -433,10 +437,11 @@ impl HmGuiWidget {
     pub fn draw(&self, hmgui: &mut HmGui) {
         let size = self.inner_size;
 
-        if size.x > 0.0 && size.y > 0.0 && self.alpha > 0.0 {
+        let alpha = self.alpha * self.group_alpha;
+        if size.x > 0.0 && size.y > 0.0 && alpha > 0.0 {
             let parent_alpha = hmgui.renderer.alpha();
-            if self.alpha < 1.0 {
-                hmgui.renderer.set_alpha(parent_alpha * self.alpha);
+            if alpha < 1.0 {
+                hmgui.renderer.set_alpha(parent_alpha * alpha);
             }
             self.draw_content(hmgui, size);
             hmgui.renderer.set_alpha(parent_alpha);

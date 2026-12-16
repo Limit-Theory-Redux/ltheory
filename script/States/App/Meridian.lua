@@ -42,6 +42,8 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public lawRng RNG|nil
 ---@field public hunterTimer number|nil
 ---@field public drawerTab string|nil the drawer tab open (WindowsPanel), nil when shut
+---@field public interactHold number|nil seconds F has been held on a hold-to-do interaction
+---@field public interactHeld boolean|nil it went off and F is still down
 ---@field public academyPoll number|nil seconds to the Academy's next poll
 ---@field public cloak MeridianCloak|nil
 ---@field public attacking boolean|nil
@@ -121,6 +123,7 @@ local SoundManager = require('Shared.Audio.SoundManager')
 local MusicPlayer = require('Shared.Audio.MusicPlayer')
 local MusicDirector = require('Shared.Audio.MusicDirector')
 local Sfx = require('Shared.Audio.Sfx')
+local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
 local ShipVoice = require('Shared.Audio.ShipVoice')
 local InitFiles = require('Core.Util.InitFiles')
 local UserSettings = require('Shared.UserSettings')
@@ -675,6 +678,7 @@ end
 ---@param event table
 function Meridian:onCombatHit(event)
     if self.playerShip and (event.attacker == self.playerShip or event.target == self.playerShip) then
+        HudFocus.wake()
         local isHull = (event.hullDamage or 0) > 0.5
         local incoming = event.target == self.playerShip
         Sfx.play(isHull and "hull_hit" or "shield_hit", incoming and 0.85 or 0.50, 0.08)
@@ -1230,9 +1234,24 @@ function Meridian:onInput(data)
         end
     end
 
-    -- F: whatever is in reach (Meridian:interaction; its prompt is pinned on it)
-    if GeneralActions.Interact:isPressed() and self:isTravelGame() and self.mapMode == 0 then
-        self:interact()
+    -- F: whatever is in reach (Meridian:interaction; its prompt is pinned on
+    -- it). A jump is held for a moment, not tapped (its prompt's ring fills).
+    local fDown = GeneralActions.Interact:isDown()
+    if not fDown then self.interactHold, self.interactHeld = nil, nil end
+    if self:isTravelGame() and self.mapMode == 0 then
+        local it = (fDown or GeneralActions.Interact:isPressed()) and self:interaction() or nil
+        if it and it.hold then
+            if fDown and not self.interactHeld then
+                self.interactHold = (self.interactHold or 0) + dt
+                if self.interactHold >= Config.ui.general.holdToConfirm then
+                    self.interactHold, self.interactHeld = nil, true
+                    Sfx.play("ui_confirm", 0.6)
+                    self:interact()
+                end
+            end
+        elseif it and GeneralActions.Interact:isPressed() then
+            self:interact()
+        end
     end
 
     if GeneralActions.Hail:isPressed() and self:isTravelGame() and not self.docked then

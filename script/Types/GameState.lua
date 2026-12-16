@@ -89,6 +89,7 @@ GameState.ui = {
     overviewFilterOrder              = Config.ui.general.overviewFilterOrder,
     showIndicatorNames               = Config.ui.general.showIndicatorNames,
     hudPopupTime                     = Config.ui.general.hudPopupTime,
+    hudFade                          = Config.ui.general.hudFade,
 
     -- Trackers
     showTrackers                     = Config.ui.general.showTrackers,

@@ -20,6 +20,8 @@ pub struct HmGui {
     layers: Vec<HmGuiLayer>,
     /// Current layer index in layers vector
     layer_index: usize,
+    /// How opaque the panels begun now are (`set_group_alpha`)
+    group_alpha: f32,
 
     data: HashMap<u64, HmGuiData>,
     mouse_over_widget_hash: [u64; 2],
@@ -51,6 +53,7 @@ impl HmGui {
             scale_factor,
             layers: vec![],
             layer_index: UNDEFINED_LAYER_INDEX,
+            group_alpha: 1.0,
             data: HashMap::with_capacity(128),
             mouse_over_widget_hash: [0; 2],
             focus_pos: Vec2::ZERO,
@@ -158,6 +161,33 @@ impl HmGui {
     }
 
     /// The UI scale of the current container (1 before the first layer).
+    /// How opaque a new layer begun now is: the widgets it is begun in,
+    /// their alphas multiplied, or the group alpha at the top of the base
+    /// layer.
+    fn current_alpha(&self) -> f32 {
+        if self.layer_index == UNDEFINED_LAYER_INDEX {
+            return 1.0;
+        }
+        let container = self.container();
+        if self.layer_index == 0 && container.ptr_eq(&self.layers[0].root) {
+            return self.group_alpha;
+        }
+        let mut alpha = 1.0;
+        let mut next = Some(container);
+        while let Some(widget_rf) = next {
+            let widget = widget_rf.as_ref();
+            alpha *= widget.alpha * widget.group_alpha;
+            next = widget.parent.as_ref().and_then(WeakRf::upgrade);
+        }
+        alpha
+    }
+
+    /// The current layer's root widget.
+    #[cfg(test)]
+    pub(crate) fn root_of_current_layer(&self) -> Rf<HmGuiWidget> {
+        self.layers[self.layer_index].root.clone()
+    }
+
     fn current_scale(&self) -> f32 {
         if self.layer_index == UNDEFINED_LAYER_INDEX {
             1.0
@@ -201,6 +231,12 @@ impl HmGui {
             parent_hash,
             parent_container.children_hash.to_le_bytes().as_slice(),
         );
+
+        // At the top of the base layer: in the group alpha (a nested
+        // layer's root carries it for what is in that layer)
+        if self.layer_index == 0 && parent_rf.ptr_eq(&self.layers[0].root) {
+            widget.group_alpha = self.group_alpha;
+        }
 
         let widget_rf = Rf::new(widget);
 
@@ -309,6 +345,7 @@ impl HmGui {
         // TODO: [optimization idea] do not clear all layers but reuse unchanged widgets
         self.layers.clear();
         self.screen_size = Vec2::new(sx, sy);
+        self.group_alpha = 1.0;
 
         self.begin_layer();
     }
@@ -404,7 +441,9 @@ impl HmGui {
     pub fn begin_layer(&mut self) {
         let layer_index = self.layers.len();
         let scale = self.current_scale();
+        let alpha = self.current_alpha();
         let layer = HmGuiLayer::new_fixed(self.layer_index, Vec2::ZERO, self.screen_size, scale);
+        layer.root.as_mut().group_alpha = alpha;
 
         self.layers.push(layer);
         self.layer_index = layer_index;
@@ -418,7 +457,9 @@ impl HmGui {
         let layer_index = self.layers.len();
         // TODO: process situation when position is outside of the screen.
         let scale = self.current_scale();
+        let alpha = self.current_alpha();
         let layer = HmGuiLayer::new_fixed(self.layer_index, pos, self.screen_size - pos, scale);
+        layer.root.as_mut().group_alpha = alpha;
 
         self.layers.push(layer);
         self.layer_index = layer_index;
@@ -433,7 +474,9 @@ impl HmGui {
 
         let layer_index = self.layers.len();
         let scale = self.scale_of(&widget);
+        let alpha = self.current_alpha();
         let layer = HmGuiLayer::new_below(self.layer_index, widget, scale);
+        layer.root.as_mut().group_alpha = alpha;
 
         self.layers.push(layer);
         self.layer_index = layer_index;
@@ -1249,6 +1292,13 @@ impl HmGui {
         let mut widget = last.as_mut();
 
         widget.alpha = alpha.clamp(0.0, 1.0);
+    }
+
+    /// Set how opaque what is begun from now on at the top of the screen is,
+    /// 0 to 1, until set again (1 at the start of each frame): a set of
+    /// panels, the layers they begin included, dimmed together.
+    pub fn set_group_alpha(&mut self, alpha: f32) {
+        self.group_alpha = alpha.clamp(0.0, 1.0);
     }
 
     /// Put the blurred scene behind the last widget's background (frosted

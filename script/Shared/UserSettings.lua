@@ -85,6 +85,7 @@ local defaults = {
         cursorStyle        = Config.ui.general.cursorStyle,
         hudStyle           = Config.ui.general.hudStyle,
         hudPopupTime       = Config.ui.general.hudPopupTime,
+        hudFade            = Config.ui.general.hudFade,
     },
 }
 
@@ -237,7 +238,7 @@ local groups = {
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" },
     },
     hud = {
-        { "ui", "hudPopupTime" },
+        { "ui", "hudPopupTime" }, { "ui", "hudFade" },
     },
     graphics = {
         -- not resX/resY: they are the window's current size (see applyResolution)

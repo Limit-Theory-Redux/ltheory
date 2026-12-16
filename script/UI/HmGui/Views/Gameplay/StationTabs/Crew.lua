@@ -303,7 +303,7 @@ local function drawCrew(_station, W, H)
             -- Recall / Dismiss
             local isDrone = unit.kind == PlayerForces.Kind.Drone
             local canRelease = (not isDrone) or (unit.homeKey == key and status.here)
-            if button(isDrone and "RECALL" or "DISMISS", { height = 26, size = 11, pad = 8,
+            if button(isDrone and "RECALL" or "DISMISS", { height = 26, size = 11, pad = 8, hold = not isDrone,
                     kind = "danger", enabled = canRelease }) then
                 g:releaseUnit(unit)
             end

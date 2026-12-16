@@ -11,6 +11,9 @@
 --- HUD's icons and the radial guides all leave it to its reticle
 --- (`TargetBrackets.covers`).
 ---
+--- A new lock closes in: its square starts wide and faint and tightens
+--- onto the target over `LOCK_TIME`.
+---
 --- Drawn by Meridian under the UI, in window pixels.
 local PoiIcons = require("UI.PoiIcons")
 local DrawEx = require("UI.DrawEx")
@@ -28,6 +31,9 @@ local ARM = 11           -- each corner's arm
 local ICON_R = 17        -- the ship icon, centre to edge
 local MARGIN = 20        -- how far inside the window's edge a square still counts as on screen
 local FONT = "RobotoMedium"
+local DIST_FONT = "FiraMono"
+local LOCK_TIME = 0.4    -- seconds a new lock's square takes to close in
+local LOCK_SPREAD = 1.8  -- how much wider than its rest it starts
 local RED = { 1.0, 0.27, 0.22 }
 local PALE = { 0.75, 0.88, 1.0 }
 
@@ -37,6 +43,10 @@ local locked = {}
 -- Of those, the ones whose square is on screen this frame
 ---@type table<string, boolean>
 local framed = {}
+-- When each was locked (seconds on `clock`)
+---@type table<string, number>
+local lockedAt = {}
+local clock = TimeStamp.Now()
 
 ---@param entity Entity
 ---@return string
@@ -60,10 +70,20 @@ end
 ---@param game Meridian
 function TargetBrackets.update(game)
     locked = {}
-    if game.docked or game.jump then return end
-    for _, t in ipairs(game:targetList()) do
-        if t.entity:isValid() then locked[key(t.entity)] = true end
+    if game.docked or game.jump then
+        lockedAt = {}
+        return
     end
+    local now = clock:getElapsed()
+    local since = {}
+    for _, t in ipairs(game:targetList()) do
+        if t.entity:isValid() then
+            local k = key(t.entity)
+            locked[k] = true
+            since[k] = lockedAt[k] or now
+        end
+    end
+    lockedAt = since
 end
 
 ---@param entity Entity
@@ -122,9 +142,12 @@ function TargetBrackets.draw(game, w, h)
                 if px > edge and px < w - edge and py > edge and py < h - edge then
                     framed[key(entity)] = true
                     local active = game:isActiveTarget(t)
-                    local a = active and 0.95 or 0.6
+                    -- closing in: eased out over LOCK_TIME from wide and faint
+                    local u = math.min(1, (clock:getElapsed() - (lockedAt[key(entity)] or 0)) / LOCK_TIME)
+                    local close = 1 - (1 - u) * (1 - u) * (1 - u)
+                    local a = (active and 0.95 or 0.6) * (0.3 + 0.7 * close)
                     local width = (active and 1.8 or 1.3) * s
-                    local half = math.max(HALF * s, radius * k + 8 * s)
+                    local half = math.max(HALF * s, radius * k + 8 * s) * (1 + LOCK_SPREAD * (1 - close))
                     local arm = ARM * s
                     for _, sgn in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
                         local ex, ey = px + sgn[1] * half, py + sgn[2] * half
@@ -154,7 +177,7 @@ function TargetBrackets.draw(game, w, h)
                     end
                     local dx, dy, dz = p.x - here.x, p.y - here.y, p.z - here.z
                     local d = math.max(0, math.sqrt(dx * dx + dy * dy + dz * dz) - radius)
-                    DrawEx.TextAlpha(FONT, UniverseScaleConfig:formatDistance(d), distSize, px - tw / 2, py + half + 4 * s,
+                    DrawEx.TextAlpha(DIST_FONT, UniverseScaleConfig:formatDistance(d), distSize, px - tw / 2, py + half + 4 * s,
                         tw, 14 * s, PALE[1], PALE[2], PALE[3], a * 0.85, 0.5, 0.5)
                 end
             end

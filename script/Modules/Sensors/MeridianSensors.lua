@@ -6,6 +6,7 @@
 -- priority and run unmodified.
 
 local SensorModel      = require("Modules.Sensors.SensorModel")
+local WorldLabelRenderSystem = require("Modules.UI.Systems.WorldLabelRenderSystem")
 local SensorPicture    = require("Modules.Sensors.SensorPicture")
 local SensorComponents = require("Modules.Sensors.Components")
 local SensorSystem     = require("Modules.Sensors.Systems.SensorSystem")
@@ -379,6 +380,7 @@ function MeridianSensors:handleInput(game, dt)
         local fired, msg = SignalTracker:pulse(game)
         if fired then
             if sensor then sensor:requestPulse() end
+            WorldLabelRenderSystem.pulse()
             if Sfx and Sfx.play then Sfx.play("sonar_ping", 0.8) end
             -- Active pulse briefly breaks stealth emission discipline
             if game.cloak and game.cloak.active then msg = msg .. " Cloak given away for a moment." end

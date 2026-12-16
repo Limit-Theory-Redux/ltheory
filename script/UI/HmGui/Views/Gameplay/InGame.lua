@@ -388,12 +388,27 @@ local scenarioHud = {
     render = function() UICore.View.renderContents(InGame.scenarioHud or {}) end,
 }
 
+-- The HUD steps back when idle (HudFocus): the panels between `dimmed()`
+-- and `solid()` are drawn in its alpha; what asks for an answer, the drawer
+-- and what is news (the battle text, the travel drive) are not.
+local UIMouse = require("Input.UIMouse")
+local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
+local ContextMenuView = require("UI.HmGui.Views.Gameplay.ContextMenu")
+local function dimmed() Gui:setGroupAlpha(HudFocus.alpha()) end
+local function solid() Gui:setGroupAlpha(1) end
+InGame:addContent({ render = function()
+    local game = Meridian
+    HudFocus.update(game, (game and game.drawerTab ~= nil) or ContextMenuView.isOpen() or UIMouse.overPanel)
+    dimmed()
+end })
+
 -- The dark strip along the bottom edge, under every panel
 local MenuBarPanel = require("UI.HmGui.Views.Gameplay.MenuBarPanel")
 InGame:addContent({ render = function() MenuBarPanel.strip() end })
 
 local RadialFlightHud = require("UI.HmGui.Components.Hud.RadialFlightHud")
 InGame:addContent({ render = function() RadialFlightHud.render() end })
+InGame:addContent({ render = solid })
 InGame:addContent(scenarioHud)
 InGame:addContent(travelBlock)
 InGame:addContent(scenarioText)
@@ -402,8 +417,7 @@ InGame:addContent(pausedText)
 
 -- The panels: each claims the mouse while the cursor is on it (Input/UIMouse),
 -- and the answer is published after the last one
-local UIMouse = require("Input.UIMouse")
-InGame:addContent({ render = function() UIMouse.beginFrame() end })
+InGame:addContent({ render = function() UIMouse.beginFrame(); dimmed() end })
 
 -- The action bar, bottom centre (the number keys), the guns after it
 local ActionBarPanel = require("UI.HmGui.Views.Gameplay.ActionBarPanel")
@@ -418,7 +432,7 @@ InGame:addContent({ render = function() MessageLogPanel.render() end })
 
 -- The scrolling battle text right of the middle
 local BattleTextPanel = require("UI.HmGui.Views.Gameplay.BattleTextPanel")
-InGame:addContent({ render = function() BattleTextPanel.render() end })
+InGame:addContent({ render = function() solid(); BattleTextPanel.render(); dimmed() end })
 
 -- Top left: the system, its hostility, and active contracts
 local StatusPanel = require("UI.HmGui.Views.Gameplay.StatusPanel")
@@ -430,7 +444,7 @@ InGame:addContent({ render = function() TargetSensorPanel.render() end })
 
 -- The drawer (I, U, Y, K, P), on the left edge
 local WindowsPanel = require("UI.HmGui.Views.Gameplay.WindowsPanel")
-InGame:addContent({ render = function() WindowsPanel.render() end })
+InGame:addContent({ render = function() solid(); WindowsPanel.render() end })
 
 -- The debug menu (~), top right
 local DebugMenu = require("UI.HmGui.Views.Gameplay.DebugMenu")
@@ -438,7 +452,7 @@ InGame:addContent({ render = function() DebugMenu.render() end })
 
 -- The targets, top centre (X clears one; right click for its menu)
 local TargetsPanel = require("UI.HmGui.Views.Gameplay.TargetsPanel")
-InGame:addContent({ render = function() TargetsPanel.render() end })
+InGame:addContent({ render = function() dimmed(); TargetsPanel.render() end })
 
 -- The overview (R): drawn after the bar and the windows, so its context menu
 -- sits over them
@@ -446,6 +460,7 @@ local OverviewPanel = require("UI.HmGui.Views.Gameplay.OverviewPanel")
 InGame:addContent({
     render = function()
         OverviewPanel.render()
+        solid()
     end
 })
 

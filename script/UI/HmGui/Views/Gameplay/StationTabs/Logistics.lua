@@ -304,7 +304,7 @@ local function staffPanel(width, height, key)
         local ok, why = Logistics:hire(key)
         notify(ok and "A Foreman is hired here." or ("Cannot hire: " .. (why or "no")), ok, ok and "trade_buy" or nil)
     end
-    if button("DISMISS ONE", { width = 150, height = 36, size = 12, enabled = foremen > 0 }) then
+    if button("DISMISS ONE", { width = 150, height = 36, size = 12, hold = true, enabled = foremen > 0 }) then
         Logistics:dismiss(key)
         notify("A Foreman is let go.", true)
     end
@@ -458,7 +458,7 @@ local function quartermasterPanel(width, height, key)
             item and StationFrame.clip(item.displayName, 22) or "?"),
             (b.sold and "+" or "-") .. StationFrame.credits(b.cost), b.sold and C.GAIN or C.TEXT)
     end
-    if here and button("DISMISS", { width = 150, height = 32, size = 12 }) then
+    if here and button("DISMISS", { width = 150, height = 32, size = 12, hold = true }) then
         Logistics:dismissQuartermaster(key)
         notify("The Quartermaster is let go.", true)
     end
@@ -499,7 +499,7 @@ local function crewsPanel(width, height, key)
             StationFrame.credits(c.wagePerHour)), F.BODY, 12, C.DIM)
     else
         if record then rankRow(inner, record, "crewChief") end
-        if button("DISMISS", { width = 150, height = 32, size = 12 }) then
+        if button("DISMISS", { width = 150, height = 32, size = 12, hold = true }) then
             Logistics:dismissCrewChief(key)
             notify("The Crew chief is let go.", true)
         end
@@ -586,7 +586,7 @@ local function securityPanel(width, height, key)
             (loss.repelled and "beat off pirates in " or "lost in ") .. StationFrame.clip(loss.where, 16),
             loss.repelled and C.GAIN or C.WARN)
     end
-    if button("DISMISS", { width = 150, height = 32, size = 12 }) then
+    if button("DISMISS", { width = 150, height = 32, size = 12, hold = true }) then
         Logistics:dismissSecurity(key)
         notify("The Security chief is let go.", true)
     end
