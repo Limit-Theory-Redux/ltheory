@@ -189,6 +189,38 @@ The terrain's patches build their points from their centre and a small offset fr
 ground is precise to well under a centimetre. The detail stops at `kPlanetDetailMaxFreq`, about
 3 m on an Earth-sized world: finer ground is for the materials and scatter drawn on it.
 
+### Drainage
+
+Where a world's rain runs is not local: a river's size depends on everything upstream of it, so no function
+of one point can say it. `PlanetDrainage` (in `Modules/CelestialObjects`) solves it once per world over a cube
+of coarse cells (256 a face's side, ~39 km on an Earth), from the heights `PlanetHeight` reads back at their
+centres:
+- The depressions are filled to their spill points, with a tiny slope over the filled ground so that flats
+  and filled basins drain toward their outlets (Priority-Flood, Barnes, Lehman & Mulla 2014). The flood
+  starts from the sea's coasts, or on a world without seas from its lowest cell.
+- Each cell flows to its steepest neighbour of eight over the filled ground, across the cube's edges as on a
+  face. The flood's order puts every cell after the one it flows to, so each cell's drainage area and
+  discharge are summed in one pass back through it.
+- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake; smaller ones are
+  flats the rivers cross, as sediment fills such pits on Earth. A lake's catchment's runoff meets its surface's
+  evaporation. An open lake fills to its spill point and passes on what it does not evaporate. A closed
+  (endorheic) lake stands over its lowest ground where the two balance and passes on nothing; the flat floor
+  just above its water is a playa or salt flat. A world without seas ends in a closed lake round its lowest
+  cell.
+- Closed lakes' water is where a next pass of the flood ends, so their basins drain over the ground into them
+  rather than across a fill to a spill point the water never reaches; a lake that then fills opens again and
+  stays open. The passes go on until no lake closes or opens.
+
+Rain comes from the look's `rain` (runoff at the wettest latitudes, m a year) and `evaporation` (a lake's net
+loss, m a year), laid out by latitude as Earth's circulation lays them: wet at the equator and at the
+mid-latitudes' storm tracks, dry under the subtropics' sinking air and at the cold poles, varied by a smooth
+field from the seed. A climate's precipitation can be given in their place. Terran, Ocean and temperate Rocky
+worlds rain enough for rivers that run and lakes that overflow; Desert and cold Rocky worlds rain little, so
+their beds are mostly dry and their basins closed; Barren, Lava and Icy worlds have no rain and no drainage.
+
+The solve runs a slice at a time (`request`, then `update` once a frame for a few milliseconds), or at once
+for tests and tools (`solve`).
+
 ## The terrain: the ground as geometry
 
 Close to a terrain world (`PlanetLook.Styles.Terrain`), the ground is drawn as a mesh
@@ -323,6 +355,15 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - a patch's vertices morph onto its parent's ground;
   - each tile's range read back is its vertices' lowest and highest;
   - the ground stays within the terrain's relief.
+- `Gen/PlanetDrainageTest` solves the drainage of several worlds of each type and checks that every land cell
+  drains to the sea or a closed basin without cycles; that lakes lie at or below their spill points and close
+  only where their inflow fails, a few held open where it about meets their loss; that rivers cross the cube's
+  edges and its edges hold no more lakes than its faces' middles; that the networks of the big basins
+  (Strahler order 4 and up), averaged over a type's worlds, follow Horton's bifurcation ratio (2.7..5, Earth's
+  3..5 with a coarse grid's few orders at the low end) and, on wet worlds, Hack's law (exponent 0.45..0.65; a
+  dry world's rivers end spreading on fans and playas); that wet worlds' lakes are few and dry worlds end in
+  many closed basins; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
+  type's map as an equirectangular image.
 - `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
   low ahead, with the terrain's patches, tiles and level of detail on screen;
   `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves views from

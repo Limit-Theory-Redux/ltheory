@@ -1,0 +1,671 @@
+local ffi = require("ffi")
+
+--- A terrain planet's drainage: where its rain runs, solved once over a cube of coarse cells from its surface's
+--- heights (`PlanetHeight`, read back at each cell's centre).
+--- - Its depressions are filled to their spill points, with a slope of `EPS` a cell over the filled ground so
+---   that every cell drains (Priority-Flood, Barnes et al. 2014). The flood starts from the sea (`h` below 0.5
+---   on a world with seas), else from the lowest cell.
+--- - Each cell flows to its steepest neighbour over the filled ground (of its eight). The flood's order is a
+---   topological one (a cell's receiver comes before it), so drainage areas and discharges are summed in one
+---   pass, from the last cell back to the first.
+--- - A depression filled deeper than `MIN_LAKE_DEPTH` over `MIN_LAKE_CELLS` cells holds a lake; its water
+---   gathers at its exit, where its catchment's runoff meets its surface's evaporation. An open lake passes on
+---   what its surface does not evaporate. A lake its inflow cannot fill to its spill point is closed
+---   (endorheic): its water stands over its lowest cells where the two balance, its floor (`PLAYA_DEPTH` above
+---   that) is a playa where it dries, and it passes nothing on. A world without seas ends in a closed lake round
+---   its lowest cell.
+--- - Closed lakes' water is a sink in a next pass of the flood, so their basins drain over the ground into them,
+---   not across a fill to a spill point they never reach; a lake that then fills opens again, for good (a lake
+---   whose inflow about meets its loss is either). The passes go on until no lake closes or opens (`MAX_PASSES`
+---   at most).
+--- Rain comes from `PlanetDrainage.rain` (the look's `rain` and `evaporation` by latitude belts) unless the
+--- caller gives its own (a climate's).
+---
+--- Cells are numbered from 0: cell `(face - 1) * n * n + j * n + i` lies at the face's uv `(i + 0.5) / n`,
+--- `(j + 0.5) / n` (as `PlanetHeight`'s texels).
+--- Design: doc/script/planets.md (Drainage)
+local PlanetDrainage = {}
+
+-- Cells a face's side.
+PlanetDrainage.N = 256
+-- The filled ground's slope (`h` a cell) that lets flats and lakes drain toward their outlets.
+local EPS = 1e-9
+-- How deep (planet radii) and how many cells wide a filled depression must be to hold a lake (~130 m on an
+-- Earth); smaller ones are flats the rivers cross, as sediment fills them.
+local MIN_LAKE_DEPTH = 2e-5
+local MIN_LAKE_CELLS = 3
+-- How far (planet radii) a closed lake's floor reaches above its water: the flat it leaves where it dries
+-- (~30 m on an Earth).
+local PLAYA_DEPTH = 5e-6
+-- The most passes of the flood, each routing the water into the lakes the last one found closed.
+local MAX_PASSES = 8
+-- How far (`h`) the filled ground must stand above a cell's own for the cell to lie in a depression (~1.5 m on
+-- an Earth), above the flats' `EPS` slopes.
+local FILLED = 2e-5
+-- Cells a coroutine slice handles between its checks of the time.
+local SLICE = 16384
+
+local FACES = {}
+for f, face in ipairs(require("Modules.CelestialObjects.PlanetHeight").FACES) do
+    local look, up = face.look, face.up
+    local right = up:cross(look):normalize()
+    FACES[f] = { look.x, look.y, look.z, right.x, right.y, right.z, up.x, up.y, up.z }
+end
+
+---The unit direction at face coordinates `x`, `y` (-1..1, beyond them onto the next faces) over `face`.
+local function direction(face, x, y)
+    local f = FACES[face]
+    local dx, dy, dz = f[1] + f[4] * x - f[7] * y, f[2] + f[5] * x - f[8] * y, f[3] + f[6] * x - f[9] * y
+    local l = math.sqrt(dx * dx + dy * dy + dz * dz)
+    return dx / l, dy / l, dz / l
+end
+
+---The cell (from 0) of a unit direction on a cube of `n` cells a side.
+local function cellOf(n, x, y, z)
+    local ax, ay, az = math.abs(x), math.abs(y), math.abs(z)
+    local face
+    if ax >= ay and ax >= az then
+        face = x > 0 and 1 or 2
+    elseif ay >= az then
+        face = y > 0 and 3 or 4
+    else
+        face = z > 0 and 5 or 6
+    end
+    local f = FACES[face]
+    local along = x * f[1] + y * f[2] + z * f[3]
+    local fx = (x * f[4] + y * f[5] + z * f[6]) / along
+    local fy = -(x * f[7] + y * f[8] + z * f[9]) / along
+    local i = math.min(n - 1, math.max(0, math.floor((fx + 1) * 0.5 * n)))
+    local j = math.min(n - 1, math.max(0, math.floor((fy + 1) * 0.5 * n)))
+    return (face - 1) * n * n + j * n + i
+end
+PlanetDrainage.cellOf = cellOf
+
+local grids = {}
+
+---The cells of a cube of `n` a side: each one's direction, solid angle (sr) and up to eight neighbours (-1 where
+---a cube's corner leaves fewer), with the angle to each. Neighbours are mutual, across the faces' edges too.
+---@param n integer
+---@param yield function|nil called between slices of its making (a coroutine's)
+---@return table
+function PlanetDrainage.grid(n, yield)
+    if grids[n] then return grids[n] end
+    local count = 6 * n * n
+    local g = {
+        n = n, count = count,
+        x = ffi.new("double[?]", count), y = ffi.new("double[?]", count), z = ffi.new("double[?]", count),
+        area = ffi.new("double[?]", count),
+        near = ffi.new("int32_t[?]", count * 8), dist = ffi.new("float[?]", count * 8),
+    }
+    local x, y, z, area, near, dist = g.x, g.y, g.z, g.area, g.near, g.dist
+    local cell = 2 / n
+    for face = 1, 6 do
+        for j = 0, n - 1 do
+            for i = 0, n - 1 do
+                local k = (face - 1) * n * n + j * n + i
+                local a, b = (i + 0.5) * cell - 1, (j + 0.5) * cell - 1
+                x[k], y[k], z[k] = direction(face, a, b)
+                area[k] = cell * cell * (1 + a * a + b * b) ^ -1.5
+            end
+        end
+    end
+    for face = 1, 6 do
+        local base = (face - 1) * n * n
+        for j = 0, n - 1 do
+            for i = 0, n - 1 do
+                local k = base + j * n + i
+                local s = 0
+                for dj = -1, 1 do
+                    for di = -1, 1 do
+                        if di ~= 0 or dj ~= 0 then
+                            local ii, jj, m = i + di, j + dj, nil
+                            if ii >= 0 and ii < n and jj >= 0 and jj < n then
+                                m = base + jj * n + ii
+                            else
+                                m = cellOf(n, direction(face, (ii + 0.5) * cell - 1, (jj + 0.5) * cell - 1))
+                            end
+                            for t = 0, s - 1 do
+                                if near[k * 8 + t] == m then m = nil break end
+                            end
+                            if m and m ~= k then
+                                near[k * 8 + s] = m
+                                s = s + 1
+                            end
+                        end
+                    end
+                end
+                for t = s, 7 do near[k * 8 + t] = -1 end
+            end
+            if yield and j % 32 == 31 then yield() end
+        end
+    end
+    -- Across a cube's edges and corners the mapping is not symmetric: a cell keeps each that lists it.
+    local unpaired = 0
+    for k = 0, count - 1 do
+        for t = 0, 7 do
+            local m = near[k * 8 + t]
+            if m >= 0 then
+                local found, free = false, -1
+                for u = 0, 7 do
+                    local o = near[m * 8 + u]
+                    if o == k then found = true break end
+                    if o < 0 and free < 0 then free = u end
+                end
+                if not found then
+                    if free >= 0 then near[m * 8 + free] = k else unpaired = unpaired + 1 end
+                end
+            end
+        end
+        if yield and k % SLICE == SLICE - 1 then yield() end
+    end
+    for k = 0, count - 1 do
+        for t = 0, 7 do
+            local m = near[k * 8 + t]
+            if m >= 0 then
+                local d = x[k] * x[m] + y[k] * y[m] + z[k] * z[m]
+                dist[k * 8 + t] = math.acos(math.min(1, d))
+            end
+        end
+    end
+    g.unpaired = unpaired
+    grids[n] = g
+    return g
+end
+
+-- A smooth field over the sphere (-1..1, a few lobes across it) from the planet's seed: rain's and evaporation's
+-- variation away from the belts.
+local function noiseOf(seed)
+    local rng = RNG.Create(math.floor((seed or 0) * 2147483647) + 7717)
+    local lobes = {}
+    for i = 1, 6 do
+        local x, y, z = rng:getUniformRange(-1, 1), rng:getUniformRange(-1, 1), rng:getUniformRange(-1, 1)
+        local l = math.max(1e-6, math.sqrt(x * x + y * y + z * z))
+        lobes[i] = { x / l, y / l, z / l, rng:getUniformRange(1.5, 4), rng:getUniformRange(0, 2 * math.pi) }
+    end
+    return function(px, py, pz)
+        local s = 0
+        for _, o in ipairs(lobes) do s = s + math.cos(o[4] * (px * o[1] + py * o[2] + pz * o[3]) + o[5]) end
+        return s / #lobes * 2
+    end
+end
+
+---The planet's rain without a climate: its look's `rain` (runoff at the wettest belts, m a year) and
+---`evaporation` (a lake's surface's loss less the rain on it, m a year) by latitude, as Earth's circulation lays
+---them: wet under the rising air at the equator and at the mid-latitudes' storm tracks, dry under the subtropics'
+---sinking air (~25°) and the cold poles; varied by a field from the seed.
+---@param look PlanetLookValues
+---@return fun(x: number, y: number, z: number): number, number runoff and evaporation at a unit direction
+function PlanetDrainage.rain(look)
+    local rain, evaporation = look.rain or 0, look.evaporation or 0
+    local noise = noiseOf(look.seed)
+    return function(x, y, z)
+        local lat = math.deg(math.asin(math.max(-1, math.min(1, y))))
+        local a = math.abs(lat)
+        local wet = 0.12 + 0.88 * math.exp(-(lat / 13) ^ 2) + 0.6 * math.exp(-((a - 52) / 13) ^ 2)
+        local c = math.cos(math.rad(lat))
+        local n = noise(x, y, z)
+        local runoff = rain * wet * (0.4 + 0.6 * c) * math.max(0, 1 + 0.45 * n)
+        local evap = evaporation * math.max(0.1, 1.2 - 0.7 * math.min(1, wet)) * (0.3 + 0.7 * c * c) * (1 - 0.2 * n)
+        return runoff, evap
+    end
+end
+
+---Whether a planet of look `look` has drainage to solve: a terrain world its rules give rain.
+---@param look PlanetLookValues
+---@return boolean
+function PlanetDrainage.wanted(look)
+    return look.style == 0 and (look.rain or 0) > 0
+end
+
+---@class PlanetDrainageLake
+---@field level number `h` of its water (below `spill` if closed)
+---@field spill number `h` of the point it overflows at (math.huge: a world's terminal lake, no outlet)
+---@field closed boolean whether its inflow fails to fill it to its spill point
+---@field held boolean? whether it stays open though its inflow falls short, as it filled in an earlier pass
+---@field floor number `h` its floor reaches (a closed lake's: a playa above its water; an open one's, its level)
+---@field exit integer its cell its water leaves from (or collects at, closed)
+---@field cells integer its cells filled to its spill point (a world's terminal lake: its water's)
+---@field area number sr: those cells'
+---@field inflow number its catchment's runoff reaching it (m a year sr)
+---@field loss number what its surface at its spill point would evaporate (m a year sr)
+
+---@class PlanetDrainageMap
+---@field n integer
+---@field count integer
+---@field h ffi.cdata* each cell's height
+---@field filled ffi.cdata* its height with depressions filled to their spill points
+---@field receiver ffi.cdata* the cell it flows to (-1: one of the sea's, of a closed lake's water, the lowest)
+---@field order ffi.cdata* the cells in the flood's order, receivers first (`ordered` of them; no sea or lake water)
+---@field ordered integer
+---@field area ffi.cdata* sr: the area draining through it, its own included
+---@field flow ffi.cdata* m a year sr: the runoff passing through it, after its lakes' evaporation
+---@field lake ffi.cdata* its lake's index (from 1), 0 none
+---@field lakes PlanetDrainageLake[]
+---@field sea boolean whether the world has seas (its `h` below 0.5)
+---@field terminal ffi.cdata* 1 for the sea's cells
+---@field sink ffi.cdata* a closed lake's index (from 1) for its water's cells, where rivers end; 0 none
+---@field passes integer the flood's passes
+---@field settled boolean whether its last pass closed or opened no lake
+---@field seconds number the solve's time, its reads excluded
+
+-- A binary heap of cells by priority, its arrays from 1.
+local function heapPush(hp, hc, size, p, c)
+    size = size + 1
+    local i = size
+    while i > 1 do
+        local parent = math.floor(i / 2)
+        if hp[parent] <= p then break end
+        hp[i], hc[i] = hp[parent], hc[parent]
+        i = parent
+    end
+    hp[i], hc[i] = p, c
+    return size
+end
+
+local function heapPop(hp, hc, size)
+    local p, c = hp[1], hc[1]
+    local lp, lc = hp[size], hc[size]
+    size = size - 1
+    local i = 1
+    while true do
+        local child = 2 * i
+        if child > size then break end
+        if child < size and hp[child + 1] < hp[child] then child = child + 1 end
+        if hp[child] >= lp then break end
+        hp[i], hc[i] = hp[child], hc[child]
+        i = child
+    end
+    if size > 0 then hp[i], hc[i] = lp, lc end
+    return p, c, size
+end
+
+---Floods the cells from their seeds: the sea's coasts and the closed lakes' water (`sink`), else the lowest cell.
+---Each cell is filled to at least `EPS` over the cell the flood reached it from. Returns the cells it ordered
+---and the lowest cell it started from (-1: it started from seeds).
+local function flood(s)
+    local count, near, h, yield = s.count, s.g.near, s.h, s.yield
+    local filled, receiver, order, closed, sink, terminal = s.filled, s.receiver, s.order, s.closed, s.sink,
+        s.terminal
+    local hp, hc = s.hp, s.hc
+    local size, ordered, root = 0, 0, -1
+    for k = 0, count - 1 do
+        receiver[k], closed[k] = -1, 0
+        if terminal[k] == 1 then
+            closed[k], filled[k] = 1, h[k]
+        elseif sink[k] > 0 then
+            closed[k], filled[k] = 1, s.sinks[sink[k]].level
+        end
+    end
+    for k = 0, count - 1 do
+        if closed[k] == 1 then
+            for t = 0, 7 do
+                local m = near[k * 8 + t]
+                if m >= 0 and closed[m] == 0 then
+                    size = heapPush(hp, hc, size, terminal[k] == 1 and 0.5 or filled[k], k)
+                    break
+                end
+            end
+        end
+    end
+    if size == 0 then
+        for k = 0, count - 1 do
+            if closed[k] == 0 and (root < 0 or h[k] < h[root]) then root = k end
+        end
+        if root < 0 then return 0, -1 end
+        closed[root], filled[root] = 1, h[root]
+        order[0], ordered = root, 1
+        size = heapPush(hp, hc, size, h[root], root)
+    end
+    local slice = 0
+    while size > 0 do
+        local p, c
+        p, c, size = heapPop(hp, hc, size)
+        for t = 0, 7 do
+            local m = near[c * 8 + t]
+            if m >= 0 and closed[m] == 0 then
+                closed[m] = 1
+                local f = p + EPS
+                if h[m] > f then f = h[m] end
+                filled[m] = f
+                receiver[m] = c
+                order[ordered] = m
+                ordered = ordered + 1
+                size = heapPush(hp, hc, size, f, m)
+            end
+        end
+        slice = slice + 1
+        if yield and slice >= SLICE then
+            slice = 0
+            yield()
+        end
+    end
+    -- Each cell flows to its steepest neighbour over the filled ground (its flood parent at the least).
+    local dist = s.g.dist
+    for o = 0, ordered - 1 do
+        local c = order[o]
+        if c ~= root then
+            local fc, best, steep = filled[c], receiver[c], -1
+            for t = 0, 7 do
+                local m = near[c * 8 + t]
+                if m >= 0 and filled[m] < fc then
+                    local slope = (fc - filled[m]) / dist[c * 8 + t]
+                    if slope > steep then best, steep = m, slope end
+                end
+            end
+            receiver[c] = best
+        end
+    end
+    return ordered, root
+end
+
+---The depressions deep and wide enough to hold a lake: each a set of joined cells the flood filled, its exit the
+---first of them it reached, its cells by height. Every cell of one gets its index in `s.depression`.
+local function depressions(s, ordered)
+    local near, h, filled, order, basin, area = s.g.near, s.h, s.filled, s.order, s.basin, s.g.area
+    local mark, stack = s.depression, s.stack
+    ffi.fill(mark, ffi.sizeof("int32_t") * s.count)
+    local found = {}
+    for o = 0, ordered - 1 do
+        local c = order[o]
+        if mark[c] == 0 and basin[c] == 0 and filled[c] - h[c] > FILLED then
+            local id = #found + 1
+            local top, members, sum, deepest, level = 1, {}, 0, 0, 0
+            stack[0], mark[c] = c, id
+            while top > 0 do
+                top = top - 1
+                local k = stack[top]
+                members[#members + 1] = k
+                sum = sum + area[k]
+                if filled[k] - h[k] > deepest then deepest = filled[k] - h[k] end
+                if filled[k] > level then level = filled[k] end
+                for t = 0, 7 do
+                    local m = near[k * 8 + t]
+                    if m >= 0 and mark[m] == 0 and basin[m] == 0 and s.terminal[m] == 0
+                        and filled[m] - h[m] > FILLED then
+                        mark[m] = id
+                        stack[top] = m
+                        top = top + 1
+                    end
+                end
+            end
+            found[id] = { exit = c, members = members, area = sum, level = level, spill = level, deepest = deepest }
+        end
+    end
+    local kept = {}
+    for id, d in ipairs(found) do
+        if d.deepest >= s.lakeDepth and #d.members >= MIN_LAKE_CELLS then
+            table.sort(d.members, function(a, b) return h[a] < h[b] end)
+            d.loss = 0
+            for _, k in ipairs(d.members) do d.loss = d.loss + s.evap[k] end
+            d.cells = #d.members
+            kept[#kept + 1] = d
+            d.index = #kept
+        else
+            found[id] = false
+        end
+    end
+    for k = 0, s.count - 1 do
+        local id = mark[k]
+        mark[k] = id > 0 and found[id] and found[id].index or 0
+    end
+    return kept
+end
+
+---Sums each cell's drainage area and runoff down the receivers, from the last cell the flood ordered back to the
+---first. Areas follow the receivers. Water reaching a lake's cells goes to its exit (the filled ground is near
+---flat there, so its own slopes could lead past the exit), which passes on what its surface does not evaporate;
+---water reaching a closed lake's water stops there, adding to its inflow. A lake's own cells (to its spill
+---point) add no runoff, whether it is filled or not, so a lake closes and opens on the same inflow. A lake that
+---opened in an earlier pass stays open.
+local function accumulate(s, ordered, lakes)
+    local order, receiver, mark, sink, basin, area = s.order, s.receiver, s.depression, s.sink, s.basin, s.g.area
+    local flow, drained, runoff = s.flow, s.drained, s.runoff
+    for o = 0, ordered - 1 do
+        local c = order[o]
+        drained[c] = area[c]
+        flow[c] = (mark[c] == 0 and basin[c] == 0) and runoff[c] or 0
+    end
+    for _, l in ipairs(s.sinks) do l.inflow = 0 end
+    for o = ordered - 1, 0, -1 do
+        local c = order[o]
+        local id, r = mark[c], receiver[c]
+        local w = r
+        if id > 0 then
+            local l = lakes[id]
+            if l.exit == c then
+                l.inflow = flow[c]
+                l.held = l.inflow < l.loss and s.opened[c] == 1
+                l.closed = l.inflow < l.loss and not l.held
+                flow[c] = math.max(0, l.inflow - l.loss)
+            else
+                w = l.exit
+            end
+        end
+        if r >= 0 then drained[r] = drained[r] + drained[c] end
+        if w >= 0 then
+            flow[w] = flow[w] + flow[c]
+            local into = sink[w]
+            if into > 0 then s.sinks[into].inflow = s.sinks[into].inflow + flow[c] end
+        end
+    end
+end
+
+---A closed lake's water: its first cells (`members`, in the order it fills them), filled until their surface
+---evaporates its inflow, the first one at least. Its level is the highest of them; its floor (a playa or salt
+---flat where it dries) reaches `playa` above it.
+local function lower(s, l)
+    local h, evap, spent = s.h, s.evap, 0
+    l.water, l.level = 0, -math.huge
+    for i, k in ipairs(l.members) do
+        if i > 1 and spent + evap[k] > l.inflow then break end
+        spent = spent + evap[k]
+        l.level, l.water = math.max(l.level, h[k]), i
+    end
+    l.level = math.min(l.spill, l.level)
+    l.floor = l.level + s.playa
+end
+
+---The solve's body, yielding (if `yield`) between slices.
+local function solve(job)
+    local look, n, yield = job.look, job.n, job.yield
+    local g = PlanetDrainage.grid(n, yield)
+    if yield then yield() end
+    local started = os.clock()
+    local count = g.count
+    local h = job.heights
+    local relief = 0.012 * (look.relief or 1)
+    local s = {
+        g = g, count = count, h = h, yield = yield, sinks = {},
+        lakeDepth = MIN_LAKE_DEPTH / relief, playa = PLAYA_DEPTH / relief,
+        filled = ffi.new("double[?]", count), receiver = ffi.new("int32_t[?]", count),
+        order = ffi.new("int32_t[?]", count), closed = ffi.new("uint8_t[?]", count),
+        terminal = ffi.new("uint8_t[?]", count), sink = ffi.new("int32_t[?]", count),
+        basin = ffi.new("int32_t[?]", count), opened = ffi.new("uint8_t[?]", count),
+        depression = ffi.new("int32_t[?]", count), stack = ffi.new("int32_t[?]", count),
+        hp = ffi.new("double[?]", count + 1), hc = ffi.new("int32_t[?]", count + 1),
+        flow = ffi.new("double[?]", count), drained = ffi.new("double[?]", count),
+        runoff = ffi.new("double[?]", count), evap = ffi.new("double[?]", count),
+    }
+    local anySea = false
+    if (look.ocean or 0) > 0 then
+        for k = 0, count - 1 do
+            if h[k] < 0.5 then s.terminal[k], anySea = 1, true end
+        end
+    end
+    local rain = job.rain or PlanetDrainage.rain(look)
+    local x, y, z, area = g.x, g.y, g.z, g.area
+    for k = 0, count - 1 do
+        local r, e = rain(x[k], y[k], z[k])
+        s.runoff[k], s.evap[k] = r * area[k], e * area[k]
+    end
+    -- Closed lakes are the sinks of the next pass, their basins draining into their water over the ground; a
+    -- lake whose inflow then fills it opens again, for good. Passes until no lake closes or opens.
+    local ordered, lakes, passes, settled = 0, {}, 0, false
+    for pass = 1, MAX_PASSES do
+        passes = pass
+        ffi.fill(s.sink, ffi.sizeof("int32_t") * count)
+        ffi.fill(s.basin, ffi.sizeof("int32_t") * count)
+        for i, l in ipairs(s.sinks) do
+            for _, k in ipairs(l.members) do s.basin[k] = i end
+            for w = 1, l.water do s.sink[l.members[w]] = i end
+        end
+        local root
+        ordered, root = flood(s)
+        if yield then yield() end
+        lakes = depressions(s, ordered)
+        accumulate(s, ordered, lakes)
+        if yield then yield() end
+        local changed, kept = false, {}
+        for _, l in ipairs(s.sinks) do
+            if l.spill < math.huge and l.inflow >= l.loss then
+                for _, k in ipairs(l.members) do s.opened[k] = 1 end
+                changed = true
+            else
+                lower(s, l)
+                kept[#kept + 1] = l
+            end
+        end
+        for _, l in ipairs(lakes) do
+            if l.closed then
+                lower(s, l)
+                kept[#kept + 1] = l
+                changed = true
+            end
+        end
+        if root >= 0 then
+            -- No sea: the world ends in its lowest basin, filled in the flood's order from its lowest cell until
+            -- its surface evaporates its inflow; its floor is the cells the flood reaches next below it.
+            local members, spent, top, inflow = {}, 0, h[root], s.flow[root]
+            for o = 0, ordered - 1 do
+                local k = s.order[o]
+                if o > 0 and spent + s.evap[k] > inflow then break end
+                spent, top, members[o + 1] = spent + s.evap[k], math.max(top, h[k]), k
+            end
+            for o = #members, ordered - 1 do
+                local k = s.order[o]
+                if s.filled[k] > top + s.playa then break end
+                members[o + 1] = k
+            end
+            local terminal = { level = h[root], spill = math.huge, closed = true, exit = root, members = members,
+                inflow = inflow, loss = 0, area = 0 }
+            lower(s, terminal)
+            for w = 1, terminal.water do
+                terminal.loss, terminal.area = terminal.loss + s.evap[members[w]], terminal.area + area[members[w]]
+            end
+            terminal.cells = terminal.water
+            kept[#kept + 1] = terminal
+            changed = true
+        end
+        s.sinks = kept
+        if not changed then
+            settled = true
+            break
+        end
+    end
+    -- The lakes: the closed ones' water and floors, the open ones' filled depressions.
+    local lake = ffi.new("int32_t[?]", count)
+    local all = {}
+    for _, l in ipairs(lakes) do
+        if not l.closed then
+            all[#all + 1] = l
+            for _, k in ipairs(l.members) do lake[k] = #all end
+        end
+    end
+    for _, l in ipairs(s.sinks) do
+        all[#all + 1] = l
+        for _, k in ipairs(l.members) do
+            if h[k] <= l.floor then lake[k] = #all end
+        end
+    end
+    for _, l in ipairs(all) do l.members, l.deepest, l.index = nil, nil, nil end
+    job.map = {
+        n = n, count = count, h = h, filled = s.filled, receiver = s.receiver, order = s.order, ordered = ordered,
+        area = s.drained, flow = s.flow, lake = lake, lakes = all, sea = anySea, terminal = s.terminal,
+        sink = s.sink, passes = passes, settled = settled,
+        seconds = os.clock() - started,
+    }
+    return job.map
+end
+
+---The heights (by cell) from `PlanetHeight`'s reads of each face (`n` texels a side), as an array.
+---@param patches table[] each face's read (`PlanetHeight.poll` or `readNow`)
+---@param n integer
+---@return ffi.cdata*
+function PlanetDrainage.heightsFrom(patches, n)
+    local h = ffi.new("double[?]", 6 * n * n)
+    for face = 1, 6 do
+        local heights = patches[face].heights
+        local base = (face - 1) * n * n
+        for c = 0, n * n - 1 do h[base + c] = heights[c + 1] end
+    end
+    return h
+end
+
+---Solves the drainage of a world of look `look` from its cells' heights now, in one go: for tests and tools.
+---@param look PlanetLookValues
+---@param heights ffi.cdata* by cell (`heightsFrom`)
+---@param n integer|nil cells a face's side (default `PlanetDrainage.N`)
+---@param rain function|nil runoff and evaporation by direction (default `PlanetDrainage.rain(look)`)
+---@return PlanetDrainageMap
+function PlanetDrainage.solve(look, heights, n, rain)
+    return solve({ look = look, heights = heights, n = n or PlanetDrainage.N, rain = rain })
+end
+
+---Starts making the drainage of a world of look `look`: its heights are read from the GPU, then it is solved a
+---slice at a time. Advance it with `update`, once a frame.
+---@param look PlanetLookValues
+---@param n integer|nil
+---@param rain function|nil
+---@return table request
+function PlanetDrainage.request(look, n, rain)
+    local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
+    n = n or PlanetDrainage.N
+    local request = { look = look, n = n, rain = rain, reads = {} }
+    for face = 1, 6 do
+        request.reads[face] = PlanetHeight.request(look, face, { x = 0, y = 0, w = 1, h = 1 }, n, math.pi / 2 / n)
+    end
+    return request
+end
+
+---Advances a request by its reads or by its solve for up to `seconds`; its map once done, else nil; false if its
+---heights could not be read.
+---@param request table from `request`
+---@param seconds number
+---@return PlanetDrainageMap|false|nil
+function PlanetDrainage.update(request, seconds)
+    if request.map ~= nil then return request.map end
+    if not request.job then
+        local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
+        local patches = {}
+        for face, read in ipairs(request.reads) do
+            local result = PlanetHeight.poll(read)
+            if result == false then
+                request.map = false
+                return false
+            end
+            if not result then return nil end
+            patches[face] = result
+        end
+        local job = { look = request.look, n = request.n, rain = request.rain, yield = coroutine.yield,
+            heights = PlanetDrainage.heightsFrom(patches, request.n) }
+        job.thread = coroutine.create(function() return solve(job) end)
+        request.job = job
+        return nil
+    end
+    local deadline = os.clock() + seconds
+    repeat
+        local ok, err = coroutine.resume(request.job.thread)
+        if not ok then
+            Log.Error("PlanetDrainage: %s", tostring(err))
+            request.map = false
+            return false
+        end
+        if coroutine.status(request.job.thread) == "dead" then
+            request.map = request.job.map
+            return request.map
+        end
+    until os.clock() >= deadline
+    return nil
+end
+
+return PlanetDrainage
