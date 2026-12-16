@@ -18,8 +18,8 @@
 --     out and stays a dark hulk: its rock, its body, its lights out;
 --   * three dens and three outposts built in a task, as the game builds them: no stretch of a build
 --     between two of its checkpoints runs past `SLICE_MS`, but for its rock's meshing (single engine calls:
---     a volume read back, a surface, its occlusion), logged on its own; each frame's most and the whole
---     build logged.
+--     a volume read back, a surface, its occlusion) and its kit's occlusion job's steps
+--     (`GenUtil.STEP_SECONDS` each), logged on their own; each frame's most and the whole build logged.
 -- Every base is built from a fixed seed, so a run builds the same rocks as the last.
 -- `LTHEORY_BASE_SHOTS=<dir>` saves pictures of the den near, from far and as a hulk.
 --
@@ -590,7 +590,7 @@ end
 ---with where each began and ended. Other tasks' checkpoints are not counted.
 function AsteroidBaseSaveTest:watchScheduler()
     local probe = {}
-    local checkpoint, run = FrameScheduler.checkpoint, FrameScheduler.run
+    local checkpoint, nextFrame, run = FrameScheduler.checkpoint, FrameScheduler.nextFrame, FrameScheduler.run
     -- Where the build stood: the line calling the checkpoint, or its caller's when that is a helper
     -- that only pauses (`AsteroidBaseGenerator`'s `pause`).
     local function where(level)
@@ -614,6 +614,9 @@ function AsteroidBaseSaveTest:watchScheduler()
         -- read back, a surface or its occlusion made.
         if to:find("AsteroidProcMesh", 1, true) then
             probe.rock = math.max(probe.rock, ms)
+        elseif to:find("GenUtil", 1, true) then
+            -- A step of an occlusion job (`GenUtil.ComputeAO`), as long as `GenUtil.STEP_SECONDS` allows.
+            probe.ao = math.max(probe.ao, ms)
         else
             probe.longest = math.max(probe.longest, ms)
             keep(probe.rest, 5, { ms, probe.at, to })
@@ -627,13 +630,17 @@ function AsteroidBaseSaveTest:watchScheduler()
     probe.stop = function()
         stretch("end")
     end
-    FrameScheduler.checkpoint = function(fs)
-        if not probe.task or coroutine.running() ~= probe.task.co then return checkpoint(fs) end
-        local here = where(3)
-        stretch(here)
-        checkpoint(fs)
-        probe.since, probe.at = TimeStamp.Now(), here
+    -- A checkpoint, or a wait for the next frame (an occlusion job's steps), ends a stretch.
+    local function watched(yield)
+        return function(fs)
+            if not probe.task or coroutine.running() ~= probe.task.co then return yield(fs) end
+            local here = where(3)
+            stretch(here)
+            yield(fs)
+            probe.since, probe.at = TimeStamp.Now(), here
+        end
     end
+    FrameScheduler.checkpoint, FrameScheduler.nextFrame = watched(checkpoint), watched(nextFrame)
     FrameScheduler.run = function(fs)
         probe.frameMs = 0
         run(fs)
@@ -646,7 +653,7 @@ function AsteroidBaseSaveTest:watchScheduler()
 end
 
 function AsteroidBaseSaveTest:unwatchScheduler()
-    FrameScheduler.checkpoint, FrameScheduler.run = nil, nil
+    FrameScheduler.checkpoint, FrameScheduler.nextFrame, FrameScheduler.run = nil, nil, nil
     self.probe = nil
 end
 
@@ -655,7 +662,7 @@ end
 function AsteroidBaseSaveTest:measureSlices()
     if self.stepFrames == 1 then
         self:watchScheduler()
-        self.sliceIndex, self.sliceWorst, self.rockWorst = 0, 0, 0
+        self.sliceIndex, self.sliceWorst, self.rockWorst, self.aoWorst = 0, 0, 0, 0
     end
     local probe = self.probe
     if probe.task and not probe.task:isDone() then return end
@@ -671,27 +678,31 @@ function AsteroidBaseSaveTest:measureSlices()
             longest[#longest + 1] = string.format("rest %.1f ms %s -> %s", t[1], t[2], t[3])
         end
         Log.Info("AsteroidBaseSaveTest: slices: %s seed %d (%s rock, %s cave): %d frames, %.0f ms in all over %.0f ms; "
-            .. "most a frame %.1f ms; longest stretch of the rock's meshing %.1f ms, of the rest %.1f ms; longest: %s",
+            .. "most a frame %.1f ms; longest stretch of the rock's meshing %.1f ms, of an occlusion step %.1f ms, "
+            .. "of the rest %.1f ms; longest: %s",
             spec.type, spec.seed, base and base.base.host and base.base.host.archetype or "?", base and base.base.cave
             and base.base.cave.mode or "?", probe.frames, probe.sum, probe.wall:getElapsed() * 1000, probe.frameMax,
-            probe.rock, probe.longest, table.concat(longest, "; "))
+            probe.rock, probe.ao, probe.longest, table.concat(longest, "; "))
         self.sliceWorst = math.max(self.sliceWorst, probe.longest)
         self.rockWorst = math.max(self.rockWorst, probe.rock)
+        self.aoWorst = math.max(self.aoWorst, probe.ao)
     end
     self.sliceIndex = self.sliceIndex + 1
     local spec = TASK_BASES[self.sliceIndex]
     if not spec then
         self:unwatchScheduler()
         self:check(self.sliceWorst <= SLICE_MS,
-            "no stretch of a base's build past its rock's meshing runs past %d ms (longest %.1f ms)", SLICE_MS,
+            "no stretch of a base's build but its engine calls runs past %d ms (longest %.1f ms)", SLICE_MS,
             self.sliceWorst)
-        Log.Info("AsteroidBaseSaveTest: slices: the longest stretch of a rock's meshing %.1f ms", self.rockWorst)
+        Log.Info("AsteroidBaseSaveTest: slices: the longest stretch of a rock's meshing %.1f ms, of an occlusion step "
+            .. "%.1f ms", self.rockWorst, self.aoWorst)
         return self:finish()
     end
     local start = bodyOf(self.playerShip):getPos()
     local at = Position(start.x + metres(400e3) * self.sliceIndex, start.y + metres(300e3), start.z)
     local owner = leaderOf(Enums.FactionType.Marauders) or leaderOf(Enums.FactionType.Marauders, true)
     probe.frames, probe.sum, probe.frameMax, probe.longest, probe.rock, probe.top, probe.rest = 0, 0, 0, 0, 0, {}, {}
+    probe.ao = 0
     probe.frameMs, probe.wall = 0, TimeStamp.Now()
     probe.task = FrameScheduler:spawn("asteroid base", function()
         probe.start()
