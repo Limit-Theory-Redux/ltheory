@@ -6,6 +6,9 @@ local Component = require("Core.ECS.Component")
 ---@field progress number Simulated seconds of the running cycle
 ---@field cycles integer Cycles finished
 ---@field time ProductionTime Simulated seconds spent in each state, since it was added
+---@field waiting string|nil What it waits for until its next look (`ProductionSystem`): "stocked",
+---"starved" or "blocked"; nil while it runs or before its first look. Not saved.
+---@field checkAt number|nil When its next look is due, on `ProductionSystem.time`. Not saved.
 
 ---What a line's time went to: a cycle under way (`running`); idle with its outputs stocked up
 ---(`stocked`: nobody is buying); idle short of an input (`starved`); or held up for room in the
