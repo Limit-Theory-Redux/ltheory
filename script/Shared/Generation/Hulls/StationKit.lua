@@ -59,6 +59,9 @@ local function footprintSince(builder, first)
         radius = math.sqrt(dx * dx + dy * dy + dz * dz) / 2 }
 end
 
+-- Other kits (`CargoKit`) report their pieces' footprints the same way.
+StationKit.footprintSince = footprintSince
+
 ---The context the pieces share.
 ---@param builder HullBuilder
 ---@param rng RNG
