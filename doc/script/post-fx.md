@@ -27,7 +27,7 @@ In order, on the HDR scene:
 |---|---|
 | Realistic | The scene's own colour: the Neutral grade, no tint or lift, a little lens |
 | Limit Theory Redux | The game's own look: the configs as they are |
-| Limit Theory | The original Limit Theory's painterly look, as Josh Parnell made it |
+| Limit Theory | The original Limit Theory's painterly look, as Josh Parnell made it: soft glows, a violet mist, grain |
 | Deep Space | Darker and grimmer: the original's curve, graded low key and cold by the `deepspace` LUT |
 
 The player picks one in Settings → Graphics → Look (`GameState.render.look`, kept in user.ini) or steps through
@@ -65,6 +65,42 @@ starts from the game's look: its colour grade, saturation, contrast, temperature
 glow are the look's, and its shadows, midtones and highlights move the look's lift, gamma and gain. Its Look row (and
 the Look key while it is open) switches the game's look under it; the grade and those sliders then start from the new
 look. When photo mode closes, the game's own look is back.
+
+## Colour LUTs
+
+`tonemap.lut` grades the finished colour with a lookup table, last in the tonemap pass, on the display value (after
+the curve, the split tone and gamma). `file` names `res/lut/<file>.png`; `""` is none and costs nothing. `strength`
+blends it in, 0 to 1.
+
+A LUT is 32³ entries, stored as a PNG strip 32 wide and 1024 tall: slice blue from the top, red across, green down.
+`res/lut/identity.png` changes nothing. `RenderCoreSystem:colorLut` loads a file once into a 3D texture; a file
+that is missing or the wrong shape logs a warning and grades nothing.
+
+The grades are a few numbers each in `tools/lut/make_lut.py` (tints, saturation per band, contrast, a power on
+lightness, a lifted black point, all in Oklab), baked by running it:
+
+| LUT | What it does |
+|---|---|
+| `violetdust` | Muted colour, the blacks lifted into a violet-grey mist, soft contrast: the Limit Theory look's |
+| `limittheory` | Violet-blue shadows, warm light, colour kept in the highlights |
+| `tealhaze` | Green-teal shadows and mid-tones, warm white light |
+| `ember` | The cinematic split: teal shadows, orange light, more contrast |
+| `bleach` | Bleach bypass: most colour gone, hard contrast, cold steel |
+| `fadedfilm` | An old print, warm and soft, the blacks never quite black |
+| `deepspace` | Sunk mid-tones, a blue-black void, clean white light: the Deep Space look's |
+| `voidviolet` | `violetdust` gone dark: violet blacks crushed, mid-tones sunk |
+| `abyss` | Near black and near monochrome, steel blue, only the brightest light survives |
+| `grim` | A dirty war: olive-brown greys, hard contrast, sunk mid-tones |
+
+A grade made in another tool on a capture can replace one: run its LUT over `identity.png` and save the result under
+the LUT's name.
+
+## Film grain
+
+`film.grain` lays film grain over the finished picture (`filter/film.glsl`), strongest in the mid-tones and new
+every frame; PhotoConfig's `grainSize` is its size. 0 is none and costs nothing. A look may set it, and photo mode's
+grain starts from it. The noise comes from an integer hash: a `fract` or sine hash of the screen's coordinates loses
+its precision across the screen and weaves a regular pattern into the grain.
 
 ## The Limit Theory look
 
@@ -139,6 +175,20 @@ wherever the split tone is on: in the Limit Theory look.
 - `glow`: the HDR glow round bright light, the blur weighted by its luminance to the power 1.5 and added over
   the three rounds. `glowTint` pulls its hue toward a colour, by the tint's fourth value. It is 0 but in the
   Limit Theory look.
+
+### Dreamy grittiness
+
+The original's frames are grittier than ours and still soft: on a reference shot the owner chose, the fine detail
+(the mean of a Laplacian) is several times ours, while the light around stars and lit hulls blooms wide. Over Josh's
+values the look adds, as picked by the owner from captures of stronger and weaker sets:
+- a stronger split tone (`strength` 1.25) and HDR glow (`glow` 0.6, `glowTint` 0.15), and Josh's `haze` and
+  `spread` blooms at 0.25: big soft glows in the light's own colour and a haze over the dark;
+- `keepHue` 0.75: a lit hull keeps most of its colour as it rolls off to white;
+- the `violetdust` LUT at 0.75: muted colour and a violet-grey mist in the blacks;
+- sharpening (`sharpen.strength` 1.0) and film grain (`film.grain` 0.04): crisp edges under fine grain;
+- a vignette of 0.35.
+
+With them the frames' fine detail is about 1.5 to 4.5 times the look's without, still under the reference's.
 
 ### The vignette before the curve
 
