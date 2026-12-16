@@ -259,12 +259,31 @@ carry hatches.
 The result's `cargo` lists the bays, hoppers and gantries in the finished hull's coordinates, each with its
 `roll` about the axis, so that the cargo can be built apart from the hull.
 
+### Envelope: level of detail and collision
+
+The generator also builds an **envelope**: the same zones as blocks and tubes of six or eight sides, a few
+hundred triangles. It is finished with the hull's own move and scale (`finish`'s `center.s`), so the two line
+up. The result returns it twice:
+
+- `lods = { envelope }`: `ShipGenerator` hands it to the ship's render component (`setLods`). The scene
+  collection draws it in place of the hull while the hull's radius covers fewer than
+  `Config.render.lods.px[1]` pixels, with hysteresis. Below the far-dot threshold the dot takes over, cross-faded
+  as for every body.
+- `collision = envelope`: the ship's convex decomposition is built from it, not from the full hull, so a big
+  design's collision is cheap to build and step.
+
+A virtual (dormant) ship is drawn out to a range that grows with its size: out to where its radius covers half
+a pixel (`DormantShipSystem:showRangeOf`), and never less than the fixed `showRange`. A big hull no longer
+vanishes while it is still several pixels tall.
+
 `Gen/FreighterHullTest` builds every style's big kinds at three seeds and checks each design:
 
 - it stays within its triangle budget;
 - its size is the one its seed gives;
 - it has engines;
 - its cargo slots lie within the hull;
+- its envelope is at most 1500 triangles and an eighth of the hull's, is its collision shape, and lines up
+  with the hull;
 - the same seed builds the same hull, and it matches a golden digest.
 
 `LTHEORY_GALLERY_BIG=1` shows the big ships at their true sizes, under the style's frigates and

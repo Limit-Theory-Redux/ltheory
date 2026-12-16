@@ -918,9 +918,11 @@ function RenderCoreSystem:buildPassLists(dt)
 
             local index = t.index
             local meshes = rend:getMeshes()
+            -- A hull with levels of detail draws the one its size on screen asks for (`lodOf`).
+            local hullMesh = rend.lods and t.scale > 0 and self:lodOf(rend, meshes[1].mesh, t) or nil
             for mi = 1, #meshes do
                 local meshmat = meshes[mi]
-                scene:addItem(index, meshmat.mesh, meshmat.material, entity)
+                scene:addItem(index, (mi == 1 and hullMesh) or meshmat.mesh, meshmat.material, entity)
             end
         end
         ::next_entity::
@@ -932,10 +934,40 @@ function RenderCoreSystem:buildPassLists(dt)
     SubscriberProfile:count("render: scene transforms", tonumber(scene:getTransformCount()))
 end
 
+--- The mesh a hull with levels of detail (`RenderComponent:setLods`) draws: its own while its radius
+--- covers `Config.render.lods.px[1]` pixels or more, else the coarsest level whose threshold it still
+--- covers. A level is kept until the size passes its threshold by the hysteresis share either way, so a
+--- hull at the threshold doesn't flicker between them.
+---@param rend RenderComponent
+---@param mesh Mesh the finest
+---@param t table the body's scene transform (camera-relative centre, scale)
+---@return Mesh
+function RenderCoreSystem:lodOf(rend, mesh, t)
+    local cfg, ppu = Config.render.lods, self.pxPerUnit
+    if not cfg or not ppu then return mesh end
+    local d = math.sqrt(t.cx * t.cx + t.cy * t.cy + t.cz * t.cz)
+    local px = d > 0 and mesh:getRadius() * t.scale / d * ppu or math.huge
+    local levels, thresholds, at = rend.lods, cfg.px, rend.lodAt or 0
+    local want = 0
+    for k = 1, math.min(#levels, #thresholds) do
+        if px < thresholds[k] then want = k end
+    end
+    if want ~= at then
+        -- Moving finer needs the size above the threshold by the share; coarser, below it by the share.
+        local edge = thresholds[math.max(want, at)]
+        local h = cfg.hysteresis or 0
+        if (want < at and px > edge * (1 + h)) or (want > at and px < edge * (1 - h)) then at = want end
+        rend.lodAt = at
+    end
+    return at == 0 and mesh or levels[at]
+end
+
 --- The scene list's rule for far bodies as dots (`Config.render.farDots`), in the scene pass's pixels
 --- (the supersampled resolution). Off for a jump's lane scene (`only`) and when the config says so.
 function RenderCoreSystem:setFarDots()
     local cfg = Config.render.farDots
+    -- The screen's pixels per unit of size over distance: what the levels of detail are picked by.
+    self.pxPerUnit = self.resY and 0.5 * self.resY / math.tan(math.rad(CameraManager:getFov()) * 0.5) or nil
     if not cfg or not cfg.enabled or self.only or not self.resY then
         self.scene:setDots(0, 0, 0, 0)
         return

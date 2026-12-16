@@ -287,7 +287,8 @@ end
 ---@param smoothAngle number|nil
 ---@param center table|nil {x, y, z}: the hull's centre where given (the middle of its box on an axis not
 ---given). Its mount pairs are mirrored about x = 0, so a hull mirrored about its own axis (a station's
----spire, its box lopsided by its piers) keeps that axis at x = 0.
+---spire, its box lopsided by its piers) keeps that axis at x = 0. Its `s`, where given, is the scale in place
+---of `radius`'s: a coarser build of a hull finished as the hull was (its `finishedTransform`) lines up with it.
 ---@return Mesh mesh, table[] sockets
 function HullBuilder:finish(radius, flat, smoothAngle, center)
     radius = radius or 1
@@ -305,7 +306,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         local dx, dy, dz = v[1] - cx, v[2] - cy, v[3] - cz
         far = math.max(far, dx * dx + dy * dy + dz * dz)
     end
-    local s = radius / math.max(math.sqrt(far), 1e-9)
+    local s = (center and center.s) or radius / math.max(math.sqrt(far), 1e-9)
     -- How the hull was moved and scaled, for what a generator placed by it (cargo slots).
     self.finishedTransform = { cx = cx, cy = cy, cz = cz, s = s }
 

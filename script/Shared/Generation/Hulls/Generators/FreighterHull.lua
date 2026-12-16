@@ -115,8 +115,24 @@ local function cargoModule(builder, form, y0, a, h, z0, z1)
     return a * 0.85, y0 + h
 end
 
+---A tube along z through rings of few sides (six on crystal, eight otherwise): { {z, rx, ry}, ... }.
+local function lowTube(builder, form, profile, cx, cy)
+    local sides = form == "crystalline" and 6 or 8
+    local rings = {}
+    for _, p in ipairs(profile) do
+        local points = {}
+        for i = 0, sides - 1 do
+            local a = math.pi / 2 + i / sides * math.pi * 2
+            points[#points + 1] = { (cx or 0) + math.cos(a) * p[2], (cy or 0) + math.sin(a) * (p[3] or p[2]) }
+        end
+        rings[#rings + 1] = { z = p[1], points = points }
+    end
+    builder:loft(rings)
+end
+
 ---@param params table {role, form, radiusM, layout, parts, albedo, smoothAngle, movingParts}
----@return table {mesh, sockets, exhausts, ports, parts, cargo, generator}
+---@return table {mesh, sockets, exhausts, ports, parts, cargo, generator, lods, collision}: `lods` the coarser
+---meshes, finest first, finished as the hull was; `collision` the shape its body takes (the envelope)
 function FreighterHull:generate(seed, params)
     params = params or {}
     local rng = RNG.Create(seed)
@@ -303,8 +319,52 @@ function FreighterHull:generate(seed, params)
 
     -- Centred on its axis along its length, so the cargo slots' rolls stay about the axis.
     local mesh, sockets = builder:finish(1, true, params.smoothAngle or 30, { x = 0, y = 0 })
-    -- Where the cargo goes, in the finished hull's coordinates (each slot rolled by its `roll`).
     local t = builder.finishedTransform
+
+    -- The envelope: the same zones as blocks and tubes of few sides, a few hundred triangles. It draws
+    -- the ship small on screen (its level of detail) and is its collision shape.
+    local env = HullBuilder()
+    env.mountForm = form
+    if layout.drill then lowTube(env, form, { { zFront, R * 0.12 }, { nose0, R * 0.45 } }) end
+    env:tagged(crewFore and env.Tag.Body or env.Tag.Hull, function()
+        lowTube(env, form, { { nose0, R * 0.35 }, { nose0 + noseLen * 0.25, R * (crewFore and 0.6 or 0.8) },
+            { nose1, R * (crewFore and 0.6 or 0.5) } })
+    end)
+    box(env, 0, 0, (nose1 + drive0) / 2, sr, sr, (drive0 - nose1) / 2 + W)
+    for k = 1, n do
+        local z0, z1 = cargo0 + pitch * (k - 1) + W, cargo0 + pitch * k - W
+        local kind = layout.cargo
+        if layout.mix and k % 2 == 0 then kind = layout.secondary end
+        local around = (kind == layout.cargo and layout.around) or AROUND[kind] or 4
+        local a = sr * math.min(0.95, math.tan(math.pi / around) * 0.95)
+        for i = 1, around do
+            env:rolled((i - 1) * math.pi * 2 / around, function()
+                box(env, 0, sr + depth * 0.45, (z0 + z1) / 2, a, depth * 0.45, (z1 - z0) / 2)
+            end)
+        end
+    end
+    lowTube(env, form, { { shieldZ - W, R * 0.7 }, { shieldZ, R * 0.85 }, { shieldZ + W, R * 0.7 } })
+    for i = 1, layout.radiators do
+        local z = shieldZ + neckLen * (i - 0.3) / (layout.radiators + 0.2)
+        local chord = math.min(neckLen / (layout.radiators + 1), L * 0.05)
+        for _, roll in ipairs({ math.pi / 4, -math.pi / 4 }) do
+            env:rolled(roll, function()
+                for _, side in ipairs({ -1, 1 }) do
+                    box(env, side * (sr + reach * 0.56), 0, z, reach * 0.44, W * 0.06, chord * 0.46)
+                end
+            end)
+        end
+    end
+    if crewAft then
+        env:tagged(env.Tag.Body, function()
+            lowTube(env, form, { { aft0, R * 0.55 }, { aft0 + (drive0 - aft0) * 0.25, R * 0.75 },
+                { drive0, R * 0.75 } })
+        end)
+    end
+    lowTube(env, form, { { drive0, R * 0.82 }, { drive1, R * 0.82 }, { drive1 + driveLen * 0.3, R * 0.5 } })
+    local envelope = env:finish(1, true, 30, { x = t.cx, y = t.cy, z = t.cz, s = t.s })
+
+    -- Where the cargo goes, in the finished hull's coordinates (each slot rolled by its `roll`).
     local function moved(slot)
         local out = {}
         for key, v in pairs(slot) do out[key] = v end
@@ -323,7 +383,8 @@ function FreighterHull:generate(seed, params)
     -- Occlusion over a short reach: a long hull's would darken its whole middle.
     generator.aoReach = 0.06
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), ports = builder:getPorts(),
-        parts = builder:getParts(), cargo = cargoOut, generator = generator }
+        parts = builder:getParts(), cargo = cargoOut, generator = generator, lods = { envelope },
+        collision = envelope }
 end
 
 return FreighterHull()
