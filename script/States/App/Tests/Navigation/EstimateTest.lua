@@ -92,9 +92,17 @@ end
 ---@param driveUsed boolean
 ---@return number seconds
 local function lawTime(profile, length, arrival, driveUsed)
-    return TravelDriveMath.travelTime(length * NavConfig.estimateDetourFactor, arrival, profile.maxSpeed,
-        Config.game.travelDrive.rampDownSpeed, profile.linearDrag,
-        Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace], driveUsed)
+    local cfg = Config.game.travelDrive
+    local openCap = cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
+    local distance = length * NavConfig.estimateDetourFactor
+    local time = TravelDriveMath.travelTime(distance, arrival, profile.maxSpeed, cfg.rampDownSpeed, profile.linearDrag,
+        openCap, driveUsed)
+    if not driveUsed then return time end
+    -- A ship standing still with its drive idle: the jump out, charging and the climb.
+    local braking = TravelDriveMath.brakingTime(cfg.rampDownSpeed, profile.linearDrag)
+    local wanted = TravelDriveMath.brakingMultiplier(distance, profile.maxSpeed, braking)
+    local peak = TravelDriveMath.cappedMultiplier(wanted, openCap)
+    return time + TravelDriveMath.jumpOutDelay(cfg.chargeRequired, cfg.rampUpSpeed, peak)
 end
 
 ---Flights in open space: the lengthened distance, top speed for a near point and the drive for a far
@@ -123,6 +131,29 @@ function EstimateTest:caseOpenSpace()
     local noDrive = Nav.estimate(Position(0, 0, 0), Position(FAR, 0, 0), profile)
     self:check(same(noDrive.time, lawTime(profile, FAR, arrival, false)), name .. "a start that is a point flies with no drive")
     self:check(noDrive.time > far.time, name .. "the drive is faster")
+
+    -- The jump out: about the charge and the climb on a far flight; less while the drive charges,
+    -- none once it runs.
+    local cfg = Config.game.travelDrive
+    local lawOnly = TravelDriveMath.travelTime(FAR * NavConfig.estimateDetourFactor, arrival, profile.maxSpeed,
+        cfg.rampDownSpeed, profile.linearDrag, cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace], true)
+    local jumpOut = far.time - lawOnly
+    self:check(jumpOut > cfg.chargeRequired and jumpOut < cfg.chargeRequired + 1 / cfg.rampUpSpeed + 1e-6,
+        name .. "a standing start pays the jump out: the charge and the climb", tostring(jumpOut))
+    local drive = ship.entity:get(ConstructComponents.TravelDrive)
+    drive:setState("charging")
+    drive:setChargeTime(cfg.chargeRequired * 0.5)
+    local charging = Nav.estimate(ship.entity, Position(FAR, 0, 0))
+    -- Half the charge left saves about half of it (less its share flown at the peak).
+    self:check(math.abs(far.time - charging.time - cfg.chargeRequired * 0.5) < 1e-3,
+        name .. "a charging drive pays what is left",
+        tostring(far.time - charging.time))
+    drive:setState("active")
+    local running = Nav.estimate(ship.entity, Position(FAR, 0, 0))
+    self:check(same(far.time - running.time, jumpOut), name .. "a running drive pays no jump out",
+        tostring(far.time - running.time))
+    drive:setState("idle")
+    drive:setChargeTime(0)
 
     local here = Nav.estimate(ship.entity, ship.rb:getPos())
     self:check(here.reachable and here.time == 0 and here.distance == 0, name .. "a ship at its goal needs no time")

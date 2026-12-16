@@ -10,9 +10,11 @@
 ---  6. WeaponSystem:update     <- fire planning, capacitor, spawning
 ---  7. ProjectileSystem/BeamSystem updates <- effect simulation (post-sim)
 local PhysicsComponents = require("Modules.Physics.Components")
+local FieldMark = require("Shared.Helpers.FieldMark")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 
 ---@class AIWeaponSystem
 local AIWeaponSystem = {}
@@ -29,7 +31,11 @@ local function isValidTarget(entity)
         and (not health or not health:isDestroyed())
 end
 
-local function targetRecord(entity)
+---A record of `entity` as a target, from its rigid body; one with none (a missile in flight) is its
+---candidate's own record, when that holds a mark of it (`FieldMark`).
+---@param entity Entity
+---@param candidate table|nil
+local function targetRecord(entity, candidate)
     if not isValidTarget(entity) then
         return nil
     end
@@ -37,6 +43,8 @@ local function targetRecord(entity)
     local rigidBodyComponent = entity:get(PhysicsComponents.RigidBody)
     local body = rigidBodyComponent and rigidBodyComponent:getRigidBody()
     if not body then
+        local mark = candidate and candidate.body
+        if FieldMark.is(mark) and mark:isCurrent() then return candidate end
         return nil
     end
 
@@ -75,17 +83,24 @@ function AIWeaponSystem:getWeaponAIConfig(state)
     return {}
 end
 
--- Acquire target candidates from the ECS registry: every live entity with
--- a Targetable component (and a rigid body) is a potential contact. This
+-- Acquire target candidates from the contact index (`ContactIndex`): every
+-- enabled, intact contact with a rigid body is a potential contact. This
 -- keeps weapon targeting generic - no scenario table required.
 function AIWeaponSystem:getCandidatesFromRegistry()
-    local Registry = require("Core.ECS.Registry")
+    local rows, count = ContactIndex:all()
     local candidates = {}
-    for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
-        local record = targetRecord(entity)
-        if record then
-            record.label = targetable:getTeam() .. ":" .. targetable:getSizeClass()
-            candidates[#candidates + 1] = record
+    for i = 1, count do
+        local row = rows[i]
+        if row.enabled and row.source == "body" and not row.destroyed and row.entity:isValid() then
+            candidates[#candidates + 1] = {
+                id = row.id,
+                entity = row.entity,
+                body = row.body,
+                position = row.position,
+                enabled = true,
+                sizeClass = row.sizeClass,
+                label = row.team .. ":" .. row.sizeClass,
+            }
         end
     end
     return candidates
@@ -96,6 +111,8 @@ end
 ---   external coordinator) - deduplicated into a candidate set.
 ---2. state.targetCandidates (explicit list supplied by the host state).
 ---3. ECS registry scan over Targetable entities.
+---@return table[] candidates
+---@return boolean assigned Whether they are the mounts' own assignments (1.)
 function AIWeaponSystem:getCandidates(state)
     -- 1. Per-mount assignments: collect distinct contacts already engaged.
     local assigned = {}
@@ -108,7 +125,7 @@ function AIWeaponSystem:getCandidates(state)
         end
     end
     if #candidates > 0 then
-        return candidates
+        return candidates, true
     end
 
     -- 2. Host-supplied explicit list.
@@ -150,7 +167,7 @@ function AIWeaponSystem:update(state, dt)
     -- batteries prefer larger hulls; distance breaks ties. The current
     -- target is kept unless a candidate scores decisively better OR the
     -- rotation timer expires (spreads damage across contacts).
-    local candidates = self:getCandidates(state)
+    local candidates, assigned = self:getCandidates(state)
     local current = targeting and targeting:getTarget()
     state.aiTargetRotationTimer = (state.aiTargetRotationTimer or 0) + dt
     local rotate = state.aiTargetRotationTimer >= (state.aiTargetRotationInterval or 8.0)
@@ -194,7 +211,13 @@ function AIWeaponSystem:update(state, dt)
         range,
         state.aiWeaponCombatRole,
         rotate and nil or current)
-    local currentRecord = selected and targetRecord(selected.entity) or nil
+    -- Nothing the battery's own role engages: the nearest contact one of its mounts took by its own
+    -- role (point defence's missile, on a battery of line guns), so the trigger serves the mounts
+    -- that have work.
+    if not selected and assigned then
+        selected = WeaponSystem:selectNearestTarget(origin, pool, range)
+    end
+    local currentRecord = selected and targetRecord(selected.entity, selected) or nil
 
     if not currentRecord then
         if targeting then

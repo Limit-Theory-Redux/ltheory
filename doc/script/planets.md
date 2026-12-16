@@ -15,7 +15,7 @@ colour, so a ruleset alone can retune a type or add one.
 | Rocky | mixed terrain, seas when it is warm enough, ice caps when it is cold |
 | Desert | dunes, dry basins and dust, no sea, thin dusty air |
 | Barren | airless grey rock, cratered |
-| Lava | a dark crust, glowing rifts and pools, close to its star |
+| Lava | close to its star: a dark crust in plates, glowing cracks, lakes and seas; volcanoes and ash |
 | Toxic | a thick yellow-brown cloud deck hides the surface |
 | Icy | white and blue ice crossed by reddish cracks |
 | Ice giant | blue-green, faint bands |
@@ -56,6 +56,12 @@ Each type's body is a table of rules: `planets.bodies[type]` in the ruleset, els
 The temperature is the body's equilibrium temperature, with no greenhouse warming: Earth's is
 about 255 K.
 
+**Names.** A galaxy system's bodies are named after it as they are made (`BodyNames`): its star
+the system's name ("Bropo"; "Bropo A", "Bropo B" with more stars), its planets the system's with
+their number by orbit, nearest the star first ("Bropo I", "Bropo II"), and a planet's moons the
+planet's with a letter ("Bropo I a"). A system without a name (a scenario's own) leaves its bodies
+unnamed, and the UI labels them by their kind.
+
 ## Looks
 
 A body's `look` rules (`PlanetLook.draw`) give its look. They are drawn with an RNG of the planet's
@@ -70,7 +76,8 @@ its temperature.
 | `ocean`, `oceanColor` | the share of the surface under the sea, and the deep sea's colour |
 | `ice` | how far the polar caps reach (snow on high ground with them) |
 | `cracks` | lines across an icy crust |
-| `lava`, `lavaColor` | how much of the low ground glows, and the glow's colour |
+| `lava`, `lavaHeat` | how much of a cracked crust's lava shows, and its hottest lava's temperature (K) |
+| `volcanoes` | the share of its eight volcano sites that are active (0 none) |
 | `clouds`, `cloudColor` | cloud cover, and the clouds' colour |
 | `air`, `sky`, `haze` | its air's thickness, its Rayleigh scattering by colour (Earth's 1, 1, 1), its dust |
 | `relief`, `craters` | the terrain's shading depth, and how cratered it is |
@@ -95,7 +102,7 @@ Moons are drawn as planets are, with looks of their own. Their types (`Enums.Gen
 |---|---|
 | Rocky | grey and cratered, dark basalt basins (maria), bright ray craters |
 | Icy | a bright crust of ice crossed by cracks, few craters |
-| Volcanic | sulphur plains and glowing vents: its giant's tides heat it |
+| Volcanic | sulphur plains, glowing cracks and active volcanoes: its giant's tides heat it |
 | Hazy | an orange haze hides its surface |
 | Captured | a small, dark, lumpy rock its planet caught |
 
@@ -130,16 +137,80 @@ texel holds:
 - **z**: the cloud field: weather systems times their billows, more cloud at the equator and the
   sixtieth parallels, less at the thirtieth. For giants, the streaks along the flow. For a body
   with ray craters (and so no clouds), the rays.
-- **w**: crack lines (an icy crust's cracks, a lava world's rifts).
+- **w**: crack lines across an icy crust. On a world with lava, the signed distance (hundredths of
+  a radian) to its molten lava, below 0 within it (`lavaField`, `volcanoField`, in
+  `include/lava_field`):
+  - the crust's plates are the cells of a warped cellular field; each border between two plates
+    opens to its own width and narrows along its length, and the more lava shows, the more
+    borders open;
+  - thinner cracks, the borders of smaller cells, branch off the open ones and taper out within
+    the plates;
+  - lakes pool along the open borders, and seas fill the lowest ground on the most molten worlds;
+  - each active volcano (`include/volcano`) raises a shield in the height, with a lava lake in its
+    caldera and flows winding down its flanks.
+  A distance, not a mask: the material finds the lava's edge between texels. Close up, where a
+  texel spans several pixels, it evaluates the same field again at each pixel near the lava, so
+  cracks narrower than a texel stay sharp as well.
+
+### One height function
+
+A terrain world's height is one function, `planetHeight` in `include/planet_height`, used by
+everything that needs the ground:
+- `planetBaseHeight` is the terrain the bake stores: continents, mountain chains, craters, maria and
+  volcanoes' shields. The bake (`gen/planet`) calls it and nothing finer, so the map is the same
+  texel for texel as before the function was shared.
+- `planetDetail` adds what is finer than the map: ridged octaves, and small craters at several
+  scales. Its relief grows with the ground's height and varies by region, plains beside broken
+  country; it is 0 on the sea floor. Each octave averages 0, so the detail roughens the ground
+  without lifting it, and fading it in or out leaves the ground's mean where it was. Each octave fades
+  out where it is finer than the given footprint (the size, in radians, of what one sample covers),
+  so a sample taken from afar sees only the map's terrain and nothing aliases.
+- `planetHeight` is their sum.
+
+The CPU reads the same function through the GPU (`PlanetHeight`, in `Modules/CelestialObjects`):
+`gen/planet_height` draws a patch of one cube face, a rectangle of the face's uv at a size and
+footprint of its own, into a texture, and `PlanetHeight.request` / `poll` read it back a few frames
+later without stalling a frame (`readNow` waits, for tests and tools). Each texel holds the height
+with its detail, the map's height and the variation. So colliders, landing and the terrain's mesh all
+stand on the ground the shading shows. `PlanetHeight.altitude` turns a height into a distance over the
+sphere in the planet's radii, at the same scale the shading's slopes use.
+
+A unit direction in 32-bit floats resolves about 6e-8 radians, under a metre on an Earth-sized
+world, so the detail stops at that wavelength (`kPlanetDetailMaxFreq`); anything finer needs
+positions taken from a nearby origin.
+
+### Shading
 
 `material/planet` shades it each frame:
 - The slope from the map round the point turns the light, and a few steps toward the star give
-  the mountains their shadows.
+  the mountains their shadows. Close up, where a texel of the map spans several pixels, the slope of
+  `planetDetail` across a pixel turns the light as well, so the ground keeps its relief as it
+  nears.
 - Lowlands, highlands and peaks follow the height and its variation, with bare rock on steep
   slopes.
+- On a lava world, detail finer than the map (`include/planet_detail`): rough ground whose bumps
+  turn the light, and flows of their own ages as darker and paler lobes. Each octave fades out where a pixel
+  would cover it, so a body seen from afar pays for none of it and nothing shimmers.
 - The sea darkens with depth (light absorbed on its way down and up) and shows the sun's glint.
 - Polar caps reach further over high ground, and over the sea as well.
-- Lava glows on the night side too.
+- Lava is a black body (`include/blackbody`), its emission in HDR:
+  - across a crack its temperature climbs from about 950 K at the edge to the look's `lavaHeat`
+    at the middle of its widest openings, and its brightness with it (T^4): deep red edges,
+    white-yellow middles that bloom;
+  - the crust beside it is darker, glows dull red as it cools, and is broken by cooling joints
+    that glow where it is still hot; levees line the cracks and the cracks sink into the ground;
+  - narrow cracks crust over in places; slabs of their own sizes float on the lakes, the seams
+    between them molten or crusted over again, finer cracks across each slab;
+  - the molten lava churns slowly;
+  - it glows the same by day and by night, so on the night side the plates' network shows.
+  The edges are smoothed over the pixel's footprint and follow the rock's detail close up; the
+  slabs, joints and churn fade out where a pixel would cover them, so none of it aliases.
+- Active volcanoes (`ashAt`) pour out ash:
+  - under air, a column over the vent that the wind blows into a plume, which widens and billows
+    as it drifts and shades the ground beneath;
+  - under none, an umbrella of frost that falls back round the vent;
+  - each eruption waxes and wanes on its own, and its vent lights the ash from below;
+  - close up, finer billows show, darker where denser ash shades them from the star.
 - An airless body's regolith scatters the light back toward the star (Lommel-Seeliger): its disk
   is lit evenly to the limb, and brighter still opposite the star (the opposition surge).
 - The clouds drift along the latitudes, in two layers at their own speeds, and shade the ground
@@ -155,10 +226,19 @@ texel holds:
   - that every planet and moon type appears across many standard systems, each where its rules
     put it, with bodies that fit their type and looks within their bounds;
   - that a seed gives the same planets, moons and looks twice.
+- `Gen/PlanetHeightTest` checks that a patch over a whole face, with no detail, is the baked face
+  texel for texel on several worlds; that the detail is there close up and not at the bake's
+  footprint, about 0 on average and rougher on high ground; and that a request read later gives
+  the heights read at once.
+- `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
+  low ahead; `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves
+  views from 10 km, 1 km, 100 m and 10 m.
 - `Testbeds/PlanetGallery` draws:
   - every type side by side;
   - one type at six seeds;
   - one close up;
   - every moon type at two seeds, and each close up.
 
-  `LTHEORY_PLANET_TOUR=<dir>` saves all of them.
+  `LTHEORY_PLANET_TOUR=<dir>` saves all of them; `LTHEORY_PLANET_TOUR_TYPES=Lava,Volcanic` narrows it
+  to those types, each from the day side, across the terminator, from the night side and from low
+  over its surface.

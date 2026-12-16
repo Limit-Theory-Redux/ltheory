@@ -4,6 +4,7 @@
 ---and produces ready/fireSolution state consumed by WeaponSystem:update.
 ---See AIWeaponSystem.lua header for the owned tick order.
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+local FieldMark = require("Shared.Helpers.FieldMark")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
@@ -22,13 +23,28 @@ local interceptOut = require("ffi").new("double[5]")
 -- A track step's result (`Intercept.StepTrack`): position, velocity, acceleration, confidence.
 local stepOut = require("ffi").new("double[10]")
 
-local EMPTY = {}
+-- A mount's aim (`AimField`): its inputs and its outputs, refilled for every mount. The indices are
+-- the field's `AIM_*` and `OUT_*` (engine/lib/phx/src/physics/aim_field.rs), from 0.
+local AIM_INPUTS, OUT_SIZE = 34, 29
+local aimIn = require("ffi").new("double[?]", AIM_INPUTS)
+local aimOut = require("ffi").new("double[?]", OUT_SIZE)
+local IN_TIME, IN_AMPLITUDE, IN_FREQUENCY, IN_MIN_FACING, IN_TRACK = 0, 1, 2, 3, 4
+local IN_SHOT_SPEED, IN_HORIZON, IN_RANGE, IN_TURN_FLOOR, IN_TURN_LIMIT, IN_DAMPING = 13, 14, 15, 16, 17, 18
+local IN_SPREAD, IN_JITTER, IN_LOCAL_ROT = 19, 20, 21
+local IN_YAW_MIN, IN_YAW_MAX, IN_PITCH_MIN, IN_PITCH_MAX, IN_YAW, IN_PITCH = 25, 26, 27, 28, 29, 30
+local IN_TRAVERSE, IN_TOLERANCE, IN_DT = 31, 32, 33
+local OUT_POINT, OUT_LOCAL, OUT_NORMAL, OUT_TRIANGLE, OUT_ON_SURFACE = 0, 3, 6, 9, 10
+local OUT_TIME, OUT_AIM, OUT_OFFSET, OUT_ANGLES = 11, 12, 15, 18
+local OUT_YAW, OUT_PITCH, OUT_DESIRED_YAW, OUT_DESIRED_PITCH, OUT_RAW_YAW, OUT_RAW_PITCH = 20, 21, 22, 23, 24, 25
+local OUT_AIM_ERROR, OUT_WITHIN_LIMITS, OUT_READY = 26, 27, 28
 
--- (x, y, z) turned by the unit quaternion (qx, qy, qz, qw).
-local function rotate(qx, qy, qz, qw, x, y, z)
-    local tx, ty, tz = 2 * (qy * z - qz * y), 2 * (qz * x - qx * z), 2 * (qx * y - qy * x)
-    return x + qw * tx + (qy * tz - qz * ty), y + qw * ty + (qz * tx - qx * tz), z + qw * tz + (qx * ty - qy * tx)
-end
+-- The target point's drift on its triangle and how far a triangle may face away, when the battery
+-- sets none (`state.targetPointOptions`).
+local DEFAULT_POINT_AMPLITUDE, DEFAULT_POINT_FREQUENCY, DEFAULT_MIN_FACING = 0.05, 0.5, 0.15
+
+local EMPTY = {}
+-- A missile's aimed point off its centre: none (read only).
+local ZERO_OFFSET = Vec3f(0, 0, 0)
 
 local function copyVector(value)
     return Vec3f(value.x, value.y, value.z)
@@ -343,60 +359,6 @@ function WeaponTrackingSystem:solveIntercept(
     }
 end
 
----@param cache table|nil the mount's own table, where the pick of the target's triangles is kept
-function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPosition, targetBody, seed, time, surfaceOverride, cache)
-    local surface = surfaceOverride or state.targetSurface
-    if not surface then
-        -- No known surface: aim at body center.
-        return targetPosition, nil, nil
-    end
-    -- The battery's sampling options, kept and refilled: nothing is made a mount.
-    local options = state.trackingPointOptions
-    if not options then
-        options = { view = Vec3f(0, 0, 0) }
-        state.trackingPointOptions = options
-    end
-    local pointOptions = state.targetPointOptions or EMPTY
-    options.motionAmplitude = pointOptions.motionAmplitude
-    options.motionFrequency = pointOptions.motionFrequency
-    options.minFacingDot = pointOptions.minFacingDot or 0.15
-    -- The view (target to source) in the target's own axes, which its surface's normals are in.
-    local q = targetBody.getRot and targetBody:getRot() or nil
-    local dx, dy, dz = sourcePosition.x - targetPosition.x, sourcePosition.y - targetPosition.y,
-        sourcePosition.z - targetPosition.z
-    local toSourceLength = math.sqrt(dx * dx + dy * dy + dz * dz)
-    if toSourceLength > ROOT_EPSILON then
-        dx, dy, dz = dx / toSourceLength, dy / toSourceLength, dz / toSourceLength
-        if q then dx, dy, dz = rotate(-q.x, -q.y, -q.z, q.w, dx, dy, dz) end
-        local view = options.view
-        view.x, view.y, view.z = dx, dy, dz
-        options.viewDirection = view
-    else
-        options.viewDirection = nil
-    end
-    local sample = WeaponSystem:sampleTargetPoint(surface, seed, time, options, cache)
-    -- Into the world: scaled, turned with the target, from its centre.
-    local p = sample.position
-    local s = targetBody.getScale and targetBody:getScale() or 1
-    local wx, wy, wz = p.x * s, p.y * s, p.z * s
-    if q then wx, wy, wz = rotate(q.x, q.y, q.z, q.w, wx, wy, wz) end
-    return Position(targetPosition.x + wx, targetPosition.y + wy, targetPosition.z + wz), p, sample
-end
-
----The table where a mount keeps its pick of the target's triangles (`WeaponSystem:sampleTargetPoint`).
----@param state table
----@param mountId string
----@return table
-function WeaponTrackingSystem:pickCacheOf(state, mountId)
-    state.trackingPickByMount = state.trackingPickByMount or {}
-    local cache = state.trackingPickByMount[mountId]
-    if not cache then
-        cache = {}
-        state.trackingPickByMount[mountId] = cache
-    end
-    return cache
-end
-
 ---The distance between two points.
 local function distance(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
@@ -547,42 +509,41 @@ function WeaponTrackingSystem:update(state, dt)
 
     local trackingByMount = {}
     local targetPointByMount = {}
-    local targetPointRng = streamOf(state, "targetPoint", state.targetPointSeed or 0)
+    -- Every mount takes the battery's target-point stream's next seed, in order (`AimField`).
+    local field = state.aimField
+    if not field then
+        field = AimField.Create()
+        state.aimField = field
+    end
+    field:beginFrame(state.targetPointSeed or 0)
     local beamSwayRng = streamOf(state, "beamSway", state.beamSwaySeed or 0)
+    local pointOptions = state.targetPointOptions or EMPTY
+    local amplitude = pointOptions.motionAmplitude or DEFAULT_POINT_AMPLITUDE
+    local frequency = pointOptions.motionFrequency or DEFAULT_POINT_FREQUENCY
+    local minFacing = pointOptions.minFacingDot or DEFAULT_MIN_FACING
+    local time = state.targetPointTime
+    local out = aimOut
     for mountIndex, mount in ipairs(state.turrets or {}) do
         local turret = mount.component
         local weapon = resolveWeapon(turret)
         local effect = weapon.effect
         assert(effect, "ship weapon has no effect definition: " .. tostring(turret.weaponId))
-        local sourcePosition = mount.body:getPos()
-        local sourceVelocity = getBodyVelocity(mount.body)
+        local isBeam = effect.kind == Enums.Weapon.Effect.Beam
         -- Per-mount target: role groups may engage different contacts.
         local mountTargetBody = state.mountTargetByMount
             and state.mountTargetByMount[mount.mountId]
             or targetBody
-        local targetPosition = mountTargetBody:getPos()
+        if not mountTargetBody then
+            -- Nothing its role engages (another mount's missile, say): it holds, with no solution.
+            turret.ready = false
+            turret.aimError = math.huge
+            goto continue
+        end
         local mountSurface = state.mountSurfaces
             and state.mountSurfaces[mount.mountId]
         local pointSeed = state.mountTargetPointSeeds
             and state.mountTargetPointSeeds[mount.mountId]
             or state.targetPointSeed or 0
-        local targetPoint, targetPointLocal, targetPointSample = self:getTargetPoint(
-            state,
-            sourcePosition,
-            targetPosition,
-            mountTargetBody,
-            targetPointRng:get64() + (pointSeed % 1000),
-            state.targetPointTime,
-            mountSurface,
-            self:pickCacheOf(state, mount.mountId))
-        if targetPointSample then
-            targetPointByMount[mount.mountId] = {
-                position = targetPoint,
-                triangleIndex = targetPointSample.triangleIndex,
-                normal = targetPointSample.normal,
-            }
-        end
-
         local trackingConfig = getTrackingConfig(weapon, turret, component)
         -- Each mount solves against ITS OWN target's motion track so role
         -- groups engaging different contacts get correct intercept leads.
@@ -591,87 +552,151 @@ function WeaponTrackingSystem:update(state, dt)
         local mountTrack = mountTrackKey
             and self:contactTrack(mountTargetBody, mountTrackKey, trackingConfig)
             or self:updateContactTrack(state, mountTargetBody, tostring(mountTargetBody), dt, trackingConfig)
-        local targetScale = mountTargetBody.getScale
-            and mountTargetBody:getScale() or 1
-        local solution
-        local beamSwayPhase = 0
-        local beamSwayBasis
-        if effect.kind == Enums.Weapon.Effect.Beam then
-            beamSwayPhase = beamSwayRng:getUniform() * math.pi * 2
-            beamSwayBasis = BeamAimHelper.getBasis(
+
+        local sourcePosition = mount.body:getPos()
+        local kind
+        -- A missile in flight (`FieldMark`) has no body for the aim field: its centre is the point, and a
+        -- shot's lead is solved here from its track.
+        local markLead = nil
+        local marked = FieldMark.is(mountTargetBody)
+        if marked then
+            local c = mountTargetBody:getPos()
+            out[OUT_POINT], out[OUT_POINT + 1], out[OUT_POINT + 2] = c.x, c.y, c.z
+            out[OUT_ON_SURFACE] = 0
+            if not isBeam then
+                markLead = self:solveIntercept(sourcePosition, getBodyVelocity(mount.body), mountTrack, ZERO_OFFSET,
+                    1, effect.speed, trackingConfig, weapon.range, self:warmOf(state, mount.mountId))
+            end
+        elseif isBeam then
+            field:point(mountIndex - 1, sourcePosition, mountTargetBody, mountSurface, pointSeed, time, amplitude,
+                frequency, minFacing, out, OUT_SIZE)
+        else
+            local inp = aimIn
+            inp[IN_TIME], inp[IN_AMPLITUDE], inp[IN_FREQUENCY], inp[IN_MIN_FACING] = time, amplitude, frequency,
+                minFacing
+            local p, v, a = mountTrack.position, mountTrack.velocity, mountTrack.acceleration
+            inp[IN_TRACK], inp[IN_TRACK + 1], inp[IN_TRACK + 2] = p.x, p.y, p.z
+            inp[IN_TRACK + 3], inp[IN_TRACK + 4], inp[IN_TRACK + 5] = v.x, v.y, v.z
+            inp[IN_TRACK + 6], inp[IN_TRACK + 7], inp[IN_TRACK + 8] = a.x, a.y, a.z
+            inp[IN_SHOT_SPEED], inp[IN_HORIZON], inp[IN_RANGE] = effect.speed or 0,
+                trackingConfig.predictionHorizon, weapon.range or 0
+            inp[IN_TURN_FLOOR], inp[IN_TURN_LIMIT], inp[IN_DAMPING] = trackingConfig.turnRateFloor,
+                trackingConfig.turnRateLimit, trackingConfig.predictionDamping
+            local accuracy = weapon.accuracy or EMPTY
+            inp[IN_SPREAD], inp[IN_JITTER] = accuracy.spread or 0, accuracy.trackingJitter or 0
+            local q = turret:getLocalRotation()
+            inp[IN_LOCAL_ROT], inp[IN_LOCAL_ROT + 1], inp[IN_LOCAL_ROT + 2], inp[IN_LOCAL_ROT + 3] = q.x, q.y, q.z, q.w
+            inp[IN_YAW_MIN], inp[IN_YAW_MAX] = turret.yawMin, turret.yawMax
+            inp[IN_PITCH_MIN], inp[IN_PITCH_MAX] = turret.pitchMin, turret.pitchMax
+            inp[IN_YAW], inp[IN_PITCH] = turret.yaw, turret.pitch
+            inp[IN_TRAVERSE] = trackingConfig.traverseRate or turret.traverseRate
+            inp[IN_TOLERANCE] = trackingConfig.aimTolerance or 0.01
+            inp[IN_DT] = dt
+            kind = field:aim(mountIndex - 1, mount.body, mount.parentBody, mountTargetBody, mountSurface, pointSeed,
+                state.aimStep * 17 + mountIndex, inp, AIM_INPUTS, out, OUT_SIZE)
+        end
+
+        local targetPoint = Position(out[OUT_POINT], out[OUT_POINT + 1], out[OUT_POINT + 2])
+        local targetPointLocal, targetPointSample
+        if out[OUT_ON_SURFACE] ~= 0 then
+            targetPointLocal = Vec3f(out[OUT_LOCAL], out[OUT_LOCAL + 1], out[OUT_LOCAL + 2])
+            targetPointSample = {
+                position = targetPointLocal,
+                normal = Vec3f(out[OUT_NORMAL], out[OUT_NORMAL + 1], out[OUT_NORMAL + 2]),
+                triangleIndex = out[OUT_TRIANGLE],
+            }
+            targetPointByMount[mount.mountId] = {
+                position = targetPoint,
+                triangleIndex = targetPointSample.triangleIndex,
+                normal = targetPointSample.normal,
+            }
+        end
+
+        local solution, aim
+        local aimPosition = mountTargetBody:getPos()
+        if isBeam then
+            local beamSwayPhase = beamSwayRng:getUniform() * math.pi * 2
+            local beamSwayBasis = BeamAimHelper.getBasis(
                 sourcePosition,
                 targetPoint,
                 state.beamSwayBasisByMount[mount.mountId])
             state.beamSwayBasisByMount[mount.mountId] = beamSwayBasis
             -- Beams are instantaneous: aim at the raw current surface point.
             -- Filtered-track prediction would make the beam lag fast ships.
+            local accurateAim = WeaponSystem:applyAccuracy(sourcePosition, targetPoint, weapon, mountIndex)
             solution = {
                 time = 0,
-                position = targetPoint,
-                confidence = 1.0,
-                model = "beam-direct",
-            }
-        else
-            solution = self:solveIntercept(
-                sourcePosition,
-                sourceVelocity,
-                mountTrack,
-                targetPointLocal or Vec3f(0, 0, 0),
-                targetScale,
-                effect.speed,
-                trackingConfig,
-                weapon.range,
-                -- The mount's last intercept, to start from.
-                self:warmOf(state, mount.mountId))
-        end
-
-        local aimPosition = solution and solution.position or targetPosition
-        local aim = nil
-        if solution then
-            local accuracySeed = effect.kind == Enums.Weapon.Effect.Beam
-                and mountIndex
-                or state.aimStep * 17 + mountIndex
-            local accurateAim = WeaponSystem:applyAccuracy(
-                sourcePosition,
-                solution.position,
-                weapon,
-                accuracySeed)
-            if effect.kind == Enums.Weapon.Effect.Beam then
-                accurateAim.position = BeamAimHelper.computeEndpoint(
+                position = BeamAimHelper.computeEndpoint(
                     sourcePosition,
                     targetPoint,
                     effect,
-                    state.targetPointTime,
+                    time,
                     beamSwayPhase,
                     accurateAim.angles,
-                    beamSwayBasis)
-            end
-            solution = {
-                time = solution.time,
-                position = accurateAim.position,
+                    beamSwayBasis),
                 aimOffset = accurateAim.offset,
                 aimAngles = accurateAim.angles,
                 targetPoint = targetPoint,
                 targetPointLocal = targetPointLocal,
                 swayPhase = beamSwayPhase,
-                swayTime = state.targetPointTime,
+                swayTime = time,
                 swayBasis = beamSwayBasis,
-                confidence = solution.confidence,
-                model = solution.model,
+                confidence = 1.0,
+                model = "beam-direct",
             }
             aimPosition = solution.position
             local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()
             local mountRotation = parentRotation * turret:getLocalRotation()
-            aim = WeaponSystem:aimTurret(
-                turret,
-                sourcePosition,
-                aimPosition,
-                dt,
-                weapon,
-                mountRotation,
+            aim = WeaponSystem:aimTurret(turret, sourcePosition, aimPosition, dt, weapon, mountRotation,
                 trackingConfig)
-            local turretRotation = Quat.FromEuler(aim.yaw, aim.pitch, 0)
-            mount.body:setRot(mountRotation * turretRotation)
+            mount.body:setRot(mountRotation * Quat.FromEuler(aim.yaw, aim.pitch, 0))
+        elseif markLead then
+            local accurateAim = WeaponSystem:applyAccuracy(sourcePosition, markLead.position, weapon, mountIndex)
+            solution = {
+                time = markLead.time,
+                position = accurateAim.position,
+                aimOffset = accurateAim.offset,
+                aimAngles = accurateAim.angles,
+                targetPoint = targetPoint,
+                swayPhase = 0,
+                swayTime = time,
+                confidence = mountTrack.confidence,
+                model = markLead.model,
+            }
+            aimPosition = solution.position
+            local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()
+            local mountRotation = parentRotation * turret:getLocalRotation()
+            aim = WeaponSystem:aimTurret(turret, sourcePosition, aimPosition, dt, weapon, mountRotation,
+                trackingConfig)
+            mount.body:setRot(mountRotation * Quat.FromEuler(aim.yaw, aim.pitch, 0))
+        elseif not marked and kind ~= 0 then
+            solution = {
+                time = out[OUT_TIME],
+                position = Position(out[OUT_AIM], out[OUT_AIM + 1], out[OUT_AIM + 2]),
+                aimOffset = Vec3f(out[OUT_OFFSET], out[OUT_OFFSET + 1], out[OUT_OFFSET + 2]),
+                aimAngles = Vec3f(out[OUT_ANGLES], out[OUT_ANGLES + 1], 0),
+                targetPoint = targetPoint,
+                targetPointLocal = targetPointLocal,
+                swayPhase = 0,
+                swayTime = time,
+                confidence = mountTrack.confidence,
+                model = kind == 1 and "intercept" or "closest-approach",
+            }
+            aimPosition = solution.position
+            aim = {
+                yaw = out[OUT_YAW],
+                pitch = out[OUT_PITCH],
+                desiredYaw = out[OUT_DESIRED_YAW],
+                desiredPitch = out[OUT_DESIRED_PITCH],
+                rawDesiredYaw = out[OUT_RAW_YAW],
+                rawDesiredPitch = out[OUT_RAW_PITCH],
+                aimError = out[OUT_AIM_ERROR],
+                withinLimits = out[OUT_WITHIN_LIMITS] ~= 0,
+                ready = out[OUT_READY] ~= 0,
+            }
+            turret.yaw, turret.pitch = aim.yaw, aim.pitch
+            turret.desiredYaw, turret.desiredPitch = aim.desiredYaw, aim.desiredPitch
+            turret.ready, turret.aimError, turret.withinAimLimits = aim.ready, aim.aimError, aim.withinLimits
         else
             turret.ready = false
             turret.aimError = math.huge
@@ -694,6 +719,7 @@ function WeaponTrackingSystem:update(state, dt)
                 and state.mountTargetEntities[mountTargetBody].entity
                 or nil,
         }
+        ::continue::
     end
 
     component.mountSolutions = trackingByMount

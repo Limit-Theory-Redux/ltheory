@@ -1,10 +1,12 @@
 -- Collects a hull's geometry in Lua before it becomes a `Mesh`: closed lofts (rings of a cross-section
 -- along the length, joined, with end caps), boxes (wings, pads) and mount sockets. `finish` centres
 -- the hull and scales it to a radius (the legacy fighter's 1 by default), the sockets with it, and
--- writes the mesh. The nose is at -z (the engine's forward), right is +x, up is +y.
+-- writes the mesh, with each socket's pad built onto it (`MountPads`, in `mountForm`). The nose is at
+-- -z (the engine's forward), right is +x, up is +y.
 -- Design: doc/script/ship-generators.md
 
 local HullRays = require("Shared.Helpers.HullRays")
+local MountPads = require("Shared.Generation.Hulls.MountPads")
 
 -- How far a socket's view is judged (`HullRays.openness`), a share of the hull's radius, and how
 -- open it must be for its first place to do.
@@ -58,6 +60,10 @@ local HullBuilder = Class("HullBuilder", function(self)
     self.ports = {}
     -- Moving parts (`part`): each its pivot {x, y, z}, axis {x, y, z} and what the caller says of it.
     self.parts = {}
+    -- The hull style's form its mounts' pads are built in (`HullShapes:formSection`), and its axis
+    -- {x, y, z} (`MountPads:onFlank`: a socket across it gets a cradle): up, or a station's spire.
+    self.mountForm = nil
+    self.mountAxis = nil
 end)
 
 -- What a part is, for the hull material (the second texture coordinate): the main body (where
@@ -66,9 +72,22 @@ end)
 -- fittings).
 HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3, Inlay = 4, Engine = 5, Wing = 6, Light = 8 }
 
--- A light's pattern, added to `Tag.Light` (the hull shader's `navLight`): steady in the hull's glow, red
--- and amber beacons, a white strobe, a green guide.
-HullBuilder.Light = { Steady = 0, Red = 6 * 0.05, Amber = 7 * 0.05, Strobe = 8 * 0.05, Green = 9 * 0.05 }
+-- A light's pattern, added to `Tag.Light` (the hull shader's `navLight`): steady in the hull's glow, a
+-- bright white work light, a dim red and a dim amber lamp (steady), red and amber beacons, a white
+-- strobe, a green guide.
+HullBuilder.Light = { Steady = 0, Work = 1 * 0.05, DimRed = 2 * 0.05, DimAmber = 3 * 0.05, Red = 6 * 0.05,
+    Amber = 7 * 0.05, Strobe = 8 * 0.05, Green = 9 * 0.05 }
+
+-- The most grime a hull-tagged face carries: its tag over `Tag.Hull`, up to this (the hull shader darkens
+-- the face by it).
+local GRIME_MOST = 0.4
+
+---The tag of a hull face grimed by `grime` (0 clean .. 1 sooted near black).
+---@param grime number
+---@return number
+function HullBuilder.grimed(grime)
+    return HullBuilder.Tag.Hull + math.max(0, math.min(1, grime)) * GRIME_MOST
+end
 
 ---@return integer index 0-based, as the mesh counts
 function HullBuilder:vertex(x, y, z, u, v)
@@ -525,6 +544,25 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         if sockets[i] then kept[#kept + 1] = sockets[i] end
     end
     sockets = kept
+    -- Each socket's pad (`MountPads`), built onto the hull where the socket ended up, sunk no deeper
+    -- than the hull under it is thick; its turret stands on the middle of the pad's deck, where the
+    -- socket moves (`padded`: an empty mount can be shown on it, `TurretLoadoutGenerator:showEmpty`).
+    if #sockets > 0 then
+        local rays = HullRays.of(mesh)
+        local pads = {}
+        for i, socket in ipairs(sockets) do
+            local p, n = socket.localPosition, socket.surfaceNormal
+            local at, normal = { p.x, p.y, p.z }, { n.x, n.y, n.z }
+            pads[i] = { at = at, normal = normal, sunk = MountPads:sunk(rays, at, normal, socket.footprintRadius) }
+        end
+        for i, socket in ipairs(sockets) do
+            local pad = pads[i]
+            local top = MountPads:add(mesh, self.mountForm, socket.mountRole == Enums.Weapon.MountRole.Missile,
+                pad.at, pad.normal, socket.footprintRadius, pad.sunk, rays, self.mountAxis)
+            socket.localPosition = Position(top[1], top[2], top[3])
+            socket.padded = true
+        end
+    end
     self.finishedPorts = {}
     for i, p in ipairs(self.ports) do
         self.finishedPorts[i] = { x = (p[1] - cx) * s, y = (p[2] - cy) * s, z = (p[3] - cz) * s, dx = p[4], dy = p[5], dz = p[6] }

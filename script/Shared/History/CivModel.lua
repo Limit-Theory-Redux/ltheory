@@ -36,6 +36,16 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field danger number 0..1, how hostile it is to settle (the galaxy's; 0 on a stand-in disc)
 ---@field region string|nil The galaxy's part it lies in (`fromGalaxy`)
 ---@field resources table<string, number>|nil Richness by kind, 0..1 (`fromGalaxy`)
+---@field worlds integer How many of its planets people can live on (`worldsFor`), the best first
+---@field colonies CivColony[] The colonies on its worlds, at most one a world
+
+---A colony: people living on one of a system's worlds (doc/script/history.md#colonies). Its people are
+---its faction's holding's there, shared among the faction's colonies and stations by what each supports
+---(`colonyPop`); a colony whose faction left is free, for the next settler to take.
+---@class CivColony
+---@field faction integer|nil Whose it is; nil when no one's
+---@field world integer Which of the system's worlds, 1 the most habitable
+---@field founded number The year it was founded
 
 ---@class CivFaction
 ---@field id integer
@@ -56,6 +66,12 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field foundingEvent integer|nil The event that founded it (a founding or a schism)
 ---@field cradle integer|nil The system it rose in: a founder's first capital, a breakaway's own system
 ---@field origin string[] What its cradle made it (`CivModel.Origin`): traits that bend what it does
+---@field liege integer|nil The faction it holds allegiance to (`pledge`), or nil while it stands alone
+---@field loyalty number|nil 0..1, how loyal it is to its liege (nil without one)
+---@field swornAt number|nil The year it swore to its liege
+---@field levyShare number|nil The share of its station tax it pays in levies, of late (0..1)
+---@field levyIn number|nil The levies it takes a year, of late
+---@field temper number|nil -0.1..0.1, how much more (or less) loyal it is by nature than its lot makes it
 
 -- The modulus of the subjects' random streams (`CivModel:draw`): the prime 2^31 - 1.
 local STREAM_M = 2147483647
@@ -221,6 +237,9 @@ CivModel.Kind = {
     Schism = "schism", Collapse = "collapse", Extinction = "extinction",
     Discovery = "discovery", Plague = "plague",
     Succession = "succession", Coup = "coup", Assassination = "assassination",
+    -- A faction founds another inside its own space, sworn to it (`pledge`); a faction's allegiance
+    -- changes (`AllegianceProcess`: outcome independent, switched or absorbed).
+    Charter = "charter", Allegiance = "allegiance",
     -- A system's own events: a station founded in another's system, stations raided or seized in a
     -- war, and a system coming under another faction without a war.
     Foothold = "foothold", Raid = "raid", Seizure = "seizure", Dominance = "dominance",
@@ -377,8 +396,9 @@ function CivModel:generate(count, founders, links)
         self.systems[id] = {
             id = id, x = math.cos(angle) * r, y = math.sin(angle) * r, z = 0, links = {}, owner = nil, holdings = {},
             freeStations = 0, freePop = 0, contested = false, stations = 0, pop = 0, credits = 0,
-            habitability = 0.3 + 0.7 * rng:getUniform(), capital = false, danger = 0,
+            habitability = 0.3 + 0.7 * rng:getUniform(), capital = false, danger = 0, colonies = {},
         }
+        self.systems[id].worlds = self:worldsFor(self.systems[id])
     end
     -- Each system's nearest neighbours, both ways. A grid of cells keeps it near linear in `count`.
     local cell = 20
@@ -429,7 +449,9 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
             freeStations = 0, freePop = 0, contested = false, stations = 0, pop = 0, credits = 0,
             habitability = minHabitability + (1 - minHabitability) * g.habitability, capital = false,
             cluster = g.cluster, danger = g.danger or 0, region = g.region, resources = g.resources,
+            colonies = {},
         }
+        self.systems[id].worlds = self:worldsFor(self.systems[id])
     end
     for _, l in ipairs(graph.links) do self:link(self.systems[l.a], self.systems[l.b]) end
     local takenCluster = {}
@@ -490,10 +512,11 @@ function CivModel:link(a, b)
 end
 
 ---A new faction, from `parent`'s era, research and (drifting) naming culture when it splits off one,
----with its founder as its first ruler.
+---with its founder as its first ruler: a "founder", or for one split off a "rebel" unless `role` says.
 ---@param parent CivFaction|nil
+---@param role string|nil
 ---@return CivFaction
-function CivModel:found(parent)
+function CivModel:found(parent, role)
     local id = self.nextFactionId
     self.nextFactionId = id + 1
     -- A faction broken away draws from its parent's stream (its schism is an event of the parent's).
@@ -507,7 +530,7 @@ function CivModel:found(parent)
     }
     self.factions[id] = faction
     self:changed()
-    local founder = self:newFigure(faction, parent and "rebel" or "founder")
+    local founder = self:newFigure(faction, role or (parent and "rebel" or "founder"))
     faction.ruler = founder.id
     if not parent then
         faction.foundingEvent = self:record(CivModel.Kind.Founding, { actors = { id }, figures = { founder.id }, magnitude = 1 })
@@ -532,6 +555,7 @@ function CivModel:settle(system, faction, stations)
         end
     end
     system.freeStations, system.freePop = 0, 0
+    if #self:coloniesOf(system, faction.id) == 0 then self:colonize(system, faction) end
     system.name = system.name or faction.culture:placeName(self:streamOf(faction))
     if not system.owner then
         system.owner = faction.id
@@ -597,6 +621,8 @@ function CivModel:shift(system, from, toFaction, share, kept)
     local to = self:hold(system, toFaction)
     local stations, pop = from.stations * share, from.pop * share
     from.stations, from.pop = from.stations - stations, from.pop - pop
+    -- Driven out, its colonies there pass to the taker.
+    if share >= 1 and to then self:takeColonies(system, from.faction, toFaction) end
     if to then
         to.stations = to.stations + stations * kept
         to.pop = to.pop + pop * math.min(1, kept + 0.05)
@@ -622,6 +648,7 @@ function CivModel:release(system, factionId, cause)
             break
         end
     end
+    self:freeColonies(system, factionId)
     if system.owner == factionId then system.owner, system.capital = nil, false end
     self:changed()
     self:tally(system)
@@ -645,7 +672,91 @@ function CivModel:collapse(faction, kind, fields)
         if s.owner == faction.id or self:holding(s, faction.id) then self:release(s, faction.id, event) end
     end
     if ruler then self:retire(ruler, "fell with " .. faction.name) end
+    -- Its sub-factions stand alone.
+    for _, f in ipairs(self.factions) do
+        if f.liege == faction.id then self:pledge(f, nil) end
+    end
     return event
+end
+
+-- Allegiance ----------------------------------------------------------------------------------------
+
+---Makes `liege` the faction's liege, `loyalty` loyal (0..1), or (no liege) frees it. Governing and
+---being a sub-faction are relations a faction holds now, not kinds of faction; any faction can be either.
+---@param faction CivFaction
+---@param liege CivFaction|nil
+---@param loyalty number|nil
+function CivModel:pledge(faction, liege, loyalty)
+    faction.liege = liege and liege.id or nil
+    faction.loyalty = liege and math.max(0, math.min(1, loyalty or 0.5)) or nil
+    faction.swornAt = liege and self.year or nil
+    faction.temper = liege and (self:draw(faction) - 0.5) * 0.2 or nil
+    self:changed()
+end
+
+---The faction's liege, while it has one that stands.
+---@param faction CivFaction
+---@return CivFaction|nil
+function CivModel:liegeOf(faction)
+    local liege = faction.liege and self.factions[faction.liege]
+    return liege and liege.alive and liege or nil
+end
+
+---The living factions sworn to the faction (not theirs in turn).
+---@param faction CivFaction
+---@return CivFaction[]
+function CivModel:subjectsOf(faction)
+    local subjects = {}
+    for _, f in ipairs(self.factions) do
+        if f.alive and f.liege == faction.id then subjects[#subjects + 1] = f end
+    end
+    return subjects
+end
+
+---Whether one of the two factions is the other's liege.
+---@param a integer
+---@param b integer
+---@return boolean
+function CivModel:sworn(a, b)
+    local fa, fb = self.factions[a], self.factions[b]
+    return (fa and fa.liege == b) or (fb and fb.liege == a) or false
+end
+
+---Whether two factions share an origin (`Origin`): a trait in common, or none either. A faction founded
+---in a governor's space that shares its origin starts as its sub-faction.
+---@param a CivFaction
+---@param b CivFaction
+---@return boolean
+function CivModel:sameOrigin(a, b)
+    local oa, ob = a.origin or {}, b.origin or {}
+    if #oa == 0 and #ob == 0 then return true end
+    for _, t in ipairs(oa) do
+        if self:fromOrigin(b, t) then return true end
+    end
+    return false
+end
+
+---The faction's realm: the systems it governs (owns) and those its sub-factions govern, theirs in turn
+---too. A system's governor is its owner (`ControlProcess`); the space round a planet is the live game's
+---(the history has no planets).
+---@param faction CivFaction
+---@return CivSystem[]
+function CivModel:realm(faction)
+    local _, owned = self:territory()
+    local systems, seen, queue = {}, { [faction.id] = true }, { faction }
+    local head = 1
+    while head <= #queue do
+        local f = queue[head]
+        head = head + 1
+        for _, s in ipairs(owned[f.id] or {}) do systems[#systems + 1] = s end
+        for _, sub in ipairs(self:subjectsOf(f)) do
+            if not seen[sub.id] then
+                seen[sub.id] = true
+                queue[#queue + 1] = sub
+            end
+        end
+    end
+    return systems
 end
 
 -- Origins and remnants ------------------------------------------------------------------------------
@@ -737,15 +848,17 @@ local function byStations(a, b)
     return a.faction < b.faction
 end
 
----The system's totals from its holdings: drops the empty ones, orders the rest by stations (most
----first, then by faction id), and finds its rival (the strongest present after the owner) and whether
----it is contested: the rival weighs `contestShare` of the owner or more. The owner itself is the
----control process's to change.
+---The system's totals from its holdings: frees the colonies of those without stations, drops the
+---empty ones, orders the rest by stations (most first, then by faction id), and finds its rival (the
+---strongest present after the owner) and whether it is contested: the rival weighs `contestShare` of
+---the owner or more. The owner itself is the control process's to change.
 ---@param system CivSystem
 function CivModel:tally(system)
     local holdings = system.holdings
     for i = #holdings, 1, -1 do
         local h = holdings[i]
+        -- A colony lives by its faction's stations there: with them gone, its people are on their own.
+        if h.stations < MIN_STATIONS then self:freeColonies(system, h.faction) end
         if h.stations < MIN_STATIONS and h.fleet < MIN_FLEET then
             system.freeStations = system.freeStations + h.stations
             system.freePop = system.freePop + h.pop
@@ -805,6 +918,166 @@ end
 ---@return boolean
 function CivModel:atWar(a, b)
     return a ~= b and self.activeWars[CivModel.pairKey(a, b)] == true
+end
+
+-- Colonies -----------------------------------------------------------------------------------------
+
+-- The tag of a system's worlds' stream (`worldsFor`).
+local WORLDS_TAG = 7001
+-- No colonies, for a system made without them.
+local NONE = {}
+
+---How many worlds a system has that people can live on: about three at the best habitability, none
+---to one at the poorest, at most `maxWorlds`; drawn from the system's own stream, so no other draw
+---moves.
+---@param system CivSystem
+---@return integer
+function CivModel:worldsFor(system)
+    local u = streamStart(self.streamSeed, system.id, WORLDS_TAG) / STREAM_M
+    return math.max(0, math.min(self.rates.maxWorlds, math.floor(system.habitability * 3 + u)))
+end
+
+---How habitable a system's `world` is: the system's habitability for its best, less for each after.
+---@param system CivSystem
+---@param world integer
+---@return number
+function CivModel:worldHabitability(system, world)
+    return system.habitability * math.max(0.25, 1 - 0.3 * (world - 1))
+end
+
+---The faction's colonies in the system.
+---@param system CivSystem
+---@param factionId integer
+---@return CivColony[]
+function CivModel:coloniesOf(system, factionId)
+    local out = {}
+    for _, c in ipairs(system.colonies or NONE) do
+        if c.faction == factionId then out[#out + 1] = c end
+    end
+    return out
+end
+
+---Founds the faction a colony on the system's best world without one, or takes over the best free
+---colony there, as it chooses first. Nil when every world is lived on (or the system has none).
+---@param system CivSystem
+---@param faction CivFaction
+---@return CivColony|nil
+function CivModel:colonize(system, faction)
+    system.colonies = system.colonies or {}
+    local taken, best = {}, nil
+    for _, c in ipairs(system.colonies or NONE) do
+        taken[c.world] = c
+        if not c.faction and (not best or c.world < best.world) then best = c end
+    end
+    for world = 1, system.worlds or 0 do
+        if not taken[world] and (not best or world < best.world) then
+            best = { faction = nil, world = world, founded = self.year }
+            system.colonies[#system.colonies + 1] = best
+            break
+        end
+    end
+    if not best then return nil end
+    best.faction = faction.id
+    return best
+end
+
+---Gives every system its worlds and colonies when it has none (a model saved before colonies): each
+---faction holding stations there gets a colony, the largest first, as settling would have given it.
+function CivModel:ensureColonies()
+    for _, system in ipairs(self.systems) do
+        if not system.colonies then
+            system.colonies = {}
+            system.worlds = self:worldsFor(system)
+            for _, h in ipairs(system.holdings) do
+                if h.stations > 0 then self:colonize(system, self.factions[h.faction]) end
+            end
+        end
+    end
+end
+
+---The faction's colonies in the system are free: its people left them.
+---@param system CivSystem
+---@param factionId integer
+function CivModel:freeColonies(system, factionId)
+    for _, c in ipairs(system.colonies or NONE) do
+        if c.faction == factionId then c.faction = nil end
+    end
+end
+
+---The faction's colonies in the system pass to another, which holds stations there (a conquest, or a
+---holding that breaks away).
+---@param system CivSystem
+---@param from integer
+---@param to integer
+function CivModel:takeColonies(system, from, to)
+    for _, c in ipairs(system.colonies or NONE) do
+        if c.faction == from then c.faction = to end
+    end
+end
+
+---How many people a colony supports: `colonyPop` on a world of full habitability.
+---@param system CivSystem
+---@param colony CivColony
+---@return number
+function CivModel:colonyCapacity(system, colony)
+    return self.rates.colonyPop * self:worldHabitability(system, colony.world)
+end
+
+---How many people a holding's stations and colonies support: its stations' crews and its colonies.
+---@param system CivSystem
+---@param h CivHolding
+---@return number
+function CivModel:supported(system, h)
+    local n = h.stations * self.rates.popPerStation * system.habitability
+    for _, c in ipairs(system.colonies or NONE) do
+        if c.faction == h.faction then n = n + self:colonyCapacity(system, c) end
+    end
+    return n
+end
+
+---A colony's people: its share of its faction's people in the system, by what it supports.
+---@param system CivSystem
+---@param colony CivColony
+---@return number Millions
+function CivModel:colonyPop(system, colony)
+    local h = colony.faction and self:holding(system, colony.faction)
+    if not h then return 0 end
+    return h.pop * self:colonyCapacity(system, colony) / math.max(self:supported(system, h), 1e-9)
+end
+
+---All the people living on the system's colonies.
+---@param system CivSystem
+---@return number Millions
+function CivModel:colonyPeople(system)
+    local n = 0
+    for _, c in ipairs(system.colonies or NONE) do
+        if c.faction then n = n + self:colonyPop(system, c) end
+    end
+    return n
+end
+
+---A colony's size by its people: "outpost", "settlement" or "city".
+---@param system CivSystem
+---@param colony CivColony
+---@return string
+function CivModel:colonySize(system, colony)
+    local pop = self:colonyPop(system, colony)
+    if pop >= self.rates.cityPop then return "city" end
+    if pop >= self.rates.settlementPop then return "settlement" end
+    return "outpost"
+end
+
+---What a holding weighs in who controls its system: its stations, and each colony of its there as
+---`colonyWeight` stations.
+---@param system CivSystem
+---@param h CivHolding
+---@return number
+function CivModel:standing(system, h)
+    local n = h.stations
+    for _, c in ipairs(system.colonies or NONE) do
+        if c.faction == h.faction then n = n + self.rates.colonyWeight end
+    end
+    return n
 end
 
 ---The most stations the system can hold, from its habitability.

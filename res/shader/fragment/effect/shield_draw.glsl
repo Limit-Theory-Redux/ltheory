@@ -11,13 +11,16 @@
 // a flash where the shot struck, a ring of lit cell edges spreading out from it and slowing, and sparks
 // of energy wandering the cells round it, the cells they cross flickering on, all within a patch round
 // the hit that fades out over the hit's second. Drawn additively.
-//   drawUser[0]: rgb colour, w unused
+//   drawUser[0]: rgb colour, w brightness (lower with the eye near the bubble and with a hit's patch
+//                large on screen: the hits by it, the faint bubble round them by its square)
 //   drawUser[1]: xyz the bubble's centre (camera-relative), w seconds (wrapped)
-//   drawUser[2..5]: a hit each: xyz direction from the centre (the mesh's axes), w seconds since, in
-//                   its life (>= 1: none)
+//   drawUser[2..5]: a hit each: xyz direction from the centre (the mesh's axes, in the bubble's half
+//                   extents: on the unit sphere it is stretched from), w seconds since, in its life
+//                   (>= 1: none)
 //   drawUser[6]: xyz the bubble's half extents (along its axes), w a metre (game units)
 
 #define color (drawUser[0].xyz)
+#define brightness (drawUser[0].w)
 #define center (drawUser[1].xyz)
 #define time (drawUser[1].w)
 #define extents (drawUser[6].xyz)
@@ -135,6 +138,7 @@ void main() {
   vec3 white = mix(color, vec3(1.0), 0.5);
   // The bubble round the hits, faintly: a glow brightest where the shell turns away, and a trace of
   // its lattice, so a hit reads as on the shell and not in the air.
+  lit *= brightness;
   glow += lit * (rim * BUBBLE_RIM + BUBBLE_FILL);
   lattice += lit * (BUBBLE_LATTICE + rim * BUBBLE_LATTICE * 3.0);
   vec3 c = color * glow
@@ -143,6 +147,6 @@ void main() {
     + color * cells * shows
     // Cells too small to draw: their light, evened out.
     + color * (1.0 - shows) * lattice * 0.18;
-  outColor = vec4(applyFogLight(clamp(c * 0.6, 0.0, 64.0), pos), 1.0);
+  outColor = vec4(applyFogLight(clamp(c * 0.6 * brightness, 0.0, 64.0), pos), 1.0);
   FRAGMENT_CORRECT_DEPTH;
 }

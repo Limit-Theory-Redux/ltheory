@@ -76,15 +76,43 @@ deterministic identity in `ProceduralCatalog`.
 - **Impacts**: `ImpactEffectEntity` plays a burst (`effect/impact_burst.glsl`) by
   the preset's `kind`: energy (flash and ring), kinetic (sparks), shield (a soft
   glow; the bubble shows the hit), ion (crawling arcs) or blast (fireball).
+  A burst dims once it covers much of the screen, and a hit on the ship the
+  camera follows bursts smaller and dimmer and lights little of the hull
+  (`Shared/Helpers/ImpactGlare.lua`): hits next to the camera do not blind.
 - **Shields**: `ShieldSystem` lights the shield bubble round the hull where it
   is hit, with a spreading ring and a hexagonal lattice that flares as the ring
-  passes (`effect/shield_draw.glsl`).
+  passes (`effect/shield_draw.glsl`). The nearer the eye is to a bubble, the
+  less of it lights (`ImpactGlare.bubbleDim`). `ImpactGlareTest` holds the
+  player's ship under a hail of hits and checks that the picture stays near
+  its brightness without them.
 - **Deaths**: the volumetric fireball (`ExplosionEffectEntity`,
   `effect/explosion_volume_draw.glsl`) emits HDR light that rises steeply with
   its heat; near or inside its sphere its quad fills the screen.
 
 A shot never hits the ship that fired it (`Shot.sourceShip`):
 its mounts sit inside the ship's own bounds.
+
+### Aiming
+
+Turrets aim at points on a target's hull, not at its centre. A hull's
+`TargetSurface` (its mesh's triangles by area, made once per mesh by
+`WeaponSystem:targetSurfaceOf` and freed with the mesh) is what the points are
+drawn from. Each battery has an `AimField`
+(`engine/lib/phx/src/physics/aim_field.rs`) that `WeaponTrackingSystem:update`
+calls once per mount a frame:
+
+- `AimField:aim`, for shot weapons, picks a triangle facing the mount (kept
+  while the mount's view of the target turns less than about 25 degrees), places
+  the point on it, solves the intercept of the target's track
+  (`Intercept::solve`), applies the weapon's spread and jitter, turns the turret
+  toward the result at its traverse rate within its limits, and sets the mount
+  body's rotation.
+- `AimField:point` gives only the point, for beams, which the script aims
+  itself (`BeamAimHelper`).
+
+Each mount takes the next seed of the battery's target-point stream, in mount
+order, so a battery's picks repeat from run to run. Aiming by hand
+(`WeaponTrackingSystem:updateManual`) stays in the script.
 
 ## What each style fits
 

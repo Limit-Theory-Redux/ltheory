@@ -1,17 +1,20 @@
 #include fragment
 #include math
 #include noise
+#include planet_detail
 #include draw_block
 
 // The light round a star, drawn additively on a shell `halo` of its radii round it, seen from outside
 // or inside (`StarLook`, `PlanetMaterials.star`):
-// - its corona: the faint, hot glow round its limb, its streamers fanning out unevenly;
+// - its corona: the faint, hot glow round its limb, its streamers fanning out unevenly, fixed to it;
+// - its chromosphere: a thin pink rim over its limb, fringed with spicules, and prominences: loops of
+//   glowing gas standing on its surface, seen over its limb;
 // - a pulsar's two beams, sweeping round its spin axis, flashing when one turns toward the eye;
 // - flares: bursts that brighten its corona and beams (a magnetar's);
 // - its wind's nebula: a clumpy shell of glowing gas (a Wolf-Rayet star's);
 // - a dusty disc round it, lit by it (a protostar's).
-// Each is found along the eye's ray analytically (its closest approach to the star, to a beam's line,
-// its crossing of the disc's plane): no marching.
+// Each is found along the eye's ray analytically (its closest approach to the star, to a beam's line, to a
+// loop's segments, its crossing of the disc's plane): no marching. What is finer than a pixel fades out.
 
 #define origin (mWorld[3].xyz)  // camera-relative position of the star
 #define rStar (drawScale.x)     // the star's radius
@@ -29,7 +32,69 @@ layout(std140) uniform MaterialParams {
   float flares;     // 0..1 how often and how bright it bursts
   float wind;       // 0..1 its wind's nebula
   float disc;       // 0..1 its dusty disc
+  float prominences; // 0..1 its chromosphere's rim, spicules and prominence loops
 };
+
+// Hydrogen's red line, the colour of a chromosphere and its prominences.
+const vec3 kHAlpha = vec3(1.0, 0.27, 0.33);
+const int kMaxLoops = 7;
+
+// The distance from the ray (`ro`, unit `rd`) to the segment `a`..`b`: `t` how far along the ray, `u`
+// where along the segment (0..1).
+float raySegment(vec3 ro, vec3 rd, vec3 a, vec3 b, out float t, out float u) {
+  vec3 ab = b - a, ao = a - ro;
+  float A = dot(ab, ab), B = dot(ab, rd), C = dot(ao, rd), D = dot(ab, ao);
+  float den = A - B * B;
+  u = den > 1e-9 ? clamp((B * C - D) / den, 0.0, 1.0) : 0.0;
+  vec3 p = a + u * ab;
+  t = dot(p - ro, rd);
+  return length(cross(p - ro, rd));
+}
+
+// Prominences: `count` loops of glowing gas arching from the active belts, each a chain of segments the
+// ray passes by, `foot` a pixel's size there (star radii); their light, ahead of the eye and in front of
+// what hides them (`tHit`).
+float loops(vec3 ro, vec3 rd, float tHit, float count, float foot, uint salt, float t) {
+  float light = 0.0;
+  for (int i = 0; i < kMaxLoops; ++i) {
+    if (float(i) >= count) break;
+    vec3 h = cellHash(vec3(float(i), 7.0, 3.0), salt);
+    vec3 h2 = cellHash(vec3(float(i), 11.0, 5.0), salt);
+    float lon = h.x * 6.2832 + t * 0.0004;
+    float lat = (h.y - 0.5) * 1.3;
+    vec3 m = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon));
+    vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), m));
+    vec3 north = cross(m, east);
+    float turn = (h.z - 0.5) * 1.2;
+    vec3 e = cos(turn) * east + sin(turn) * north;
+    float span = mix(0.05, 0.16, h2.x);
+    float height = mix(0.05, 0.24, h2.y) * (0.85 + 0.15 * sin(t * 0.03 + h2.z * 6.2832));
+    float width = 0.006 + 0.05 * height;
+    // A loop the ray passes far from is skipped.
+    vec3 top = m * (1.0 + 0.5 * height);
+    if (length(cross(top - ro, rd)) > span + height + 4.0 * width) continue;
+    // Finer than a pixel: wider and fainter, so it fades rather than flickers.
+    float w = max(width, foot);
+    float dim = width / w;
+    vec3 prev = m * cos(span) - e * sin(span);
+    float best = 1e9, along = 0.0;
+    for (int k = 1; k <= 10; ++k) {
+      float s = float(k) / 10.0;
+      float a = (s * 2.0 - 1.0) * span;
+      vec3 p = (m * cos(a) + e * sin(a)) * (1.0 + height * sin(PI * s));
+      float tr, u;
+      float d = raySegment(ro, rd, prev, p, tr, u);
+      if (tr > 0.0 && tr < tHit && d < best) { best = d; along = (float(k) - 1.0 + u) / 10.0; }
+      prev = p;
+    }
+    if (best > 4.0 * w) continue;
+    // Knotted and threaded along it, its feet brightest, a faint sheath round it.
+    float knots = 0.55 + 0.45 * gradNoise(vec3(along * 9.0, float(i) * 3.1, t * 0.04), salt + 50u);
+    float feet = 1.0 + 0.6 * (1.0 - smoothstep(0.0, 0.25, min(along, 1.0 - along)));
+    light += dim * (exp(-best * best / (w * w)) * knots * feet + 0.18 * exp(-best * best / (9.0 * w * w)));
+  }
+  return light;
+}
 
 // How far a ray (from `ro`, along `rd`) runs inside a sphere of radius `r` round the origin, ahead
 // of its start.
@@ -55,6 +120,8 @@ float cloud(vec3 q) {
 }
 
 void main() {
+  // How far the eye's ray turns from one pixel to the next (taken before any pixel is discarded).
+  float pixelTurn = length(fwidth(normalize(pos - eye)));
   // One layer of the shell (it faces inward): from outside its far side, from within all of it.
   if (!gl_FrontFacing) discard;
 
@@ -79,19 +146,40 @@ void main() {
 
   vec3 c = vec3(0.0);
 
-  // The corona, round the limb.
+  uint salt = uint(seed * 65535.0);
+  // The direction from its centre to the ray's closest approach (fixed to the star: its streamers and
+  // spicules stay where they stand as the eye moves round it), and a pixel's size there (star radii).
+  vec3 q = closest / max(d, 1e-6);
+  float foot = pixelTurn * max(tc, 1.0);
+  float hgt = max(0.0, d - 1.0);
+
+  // The corona, round the limb: helmet streamers, broad and tapering, their gas flowing out.
   if (activity > 0.0 && !hitsStar) {
-    vec3 up = abs(rd.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-    vec3 a1 = normalize(cross(up, rd));
-    vec3 a2 = cross(rd, a1);
-    float angle = atan(dot(closest, a2), dot(closest, a1));
-    float streamers = 0.55 + 0.45 * smoothNoise(vec3(angle * 3.0, seed * 31.7, time * 0.01))
-      * smoothNoise(vec3(angle * 11.0, seed * 7.3, d * 2.0 - time * 0.02));
-    float hgt = max(0.0, d - 1.0);
-    float glow = (exp(-hgt * 9.0) * 0.6 + exp(-hgt * 2.2) * 0.25 * streamers) * activity * (1.0 + flare);
+    float broad = 0.5 + 0.5 * gradNoise(q * 2.2, salt + 40u);
+    float fine = 0.5 + 0.5 * gradNoise(q * 9.0 + vec3(d * 1.2 - time * 0.02), salt + 41u);
+    float streamers = 0.35 + 0.65 * broad * broad * (0.6 + 0.4 * fine);
+    float glow = (exp(-hgt * 9.0) * 0.6 + exp(-hgt * 2.2 / (0.5 + broad)) * 0.3 * streamers)
+      * activity * (1.0 + flare);
     glow *= 1.0 - smoothstep(min(halo, 4.0) * 0.7, min(halo, 4.0), d);
     // Whiter than its disc: the corona is millions of degrees hot.
     c += mix(color, vec3(1.0), 0.5) * glow * 2.0;
+  }
+
+  // The chromosphere: a thin rim over the limb, fringed with spicules (jets standing on it, each along
+  // its own radius), and the prominences.
+  if (prominences > 0.0) {
+    vec3 hot = mix(kHAlpha, color, 0.2);
+    if (!hitsStar) {
+      float rim = 0.006;
+      float wr = max(rim, foot);
+      float spicules = smoothstep(0.1, 0.7, gradNoise(q * 420.0 + vec3(time * 0.01), salt + 30u))
+        * detailFade(foot, 420.0);
+      float reach = mix(0.012, 0.035, spicules);
+      float chromo = exp(-hgt / wr) * (rim / wr) + 0.5 * spicules * exp(-hgt / max(reach, foot));
+      c += hot * chromo * (0.6 + 0.8 * prominences) * 0.7;
+    }
+    float count = 2.0 + prominences * float(kMaxLoops - 2);
+    c += hot * loops(ro, rd, hitsStar ? tHit : 1e9, count, foot, salt + 60u, time) * prominences * 0.9;
   }
 
   // Its spin axis, leaning by its seed, and two axes across it.

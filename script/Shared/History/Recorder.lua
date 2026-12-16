@@ -2,8 +2,9 @@
 
 ---Records a history as it runs (`CivModel`), for a timelapse: a snapshot every `every` years of who
 ---controls each system, its rival (the strongest other faction present, 0 for none) and whether it is
----contested, the capitals, each system's stations, and the wars on, with the number of events up to
----then. Plain data, cheap (a few array copies a snapshot), so it runs with the history at generation.
+---contested, the capitals, each system's stations, the wars on and each living sworn faction's liege
+---(faction id -> liege id), with the number of events up to then. Plain data, cheap (a few array
+---copies a snapshot), so it runs with the history at generation.
 ---@class HistoryRecorder
 local Recorder = {}
 
@@ -18,8 +19,12 @@ function Recorder.snapshot(model)
     local wars = {}
     for key in pairs(model.activeWars) do wars[#wars + 1] = key end
     table.sort(wars)
+    local lieges = {}
+    for _, f in ipairs(model.factions) do
+        if f.alive and f.liege then lieges[f.id] = f.liege end
+    end
     return { year = model.year, owners = owners, capitals = capitals, stations = stations, rivals = rivals,
-        contested = contested, wars = wars, events = #model.events }
+        contested = contested, wars = wars, lieges = lieges, events = #model.events }
 end
 
 ---Runs the model `years` more years, a snapshot after every `every` (and one before), and returns them.

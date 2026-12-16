@@ -62,10 +62,11 @@ These are screen-space shafts from the star past whatever stands in front of it.
    - The tap is weighted by how close to the star it is seen (`glowPower`, a power of the cosine to it) and falls off by `decay` per tap.
    - A planet, rock, ship or station gives nothing, so its shadow streaks away from the star past its edges.
    - The march starts at a per-texel random offset (interleaved gradient noise), so its steps show as fine grain rather than bands.
-2. **Apply** (`light/godray_apply`): the rays are upsampled with a tent over the 3x3 texels round each pixel (four bilinear taps), which averages the march's grain away, and added to the HDR scene before bloom, times `strength` (1.6). Their colour is already the star's: the march gathers the scene's own pixels round it.
+2. **Apply** (`light/godray_apply`): the rays are upsampled with a tent over the 3x3 texels round each pixel (four bilinear taps), which averages the march's grain away, and added to the HDR scene before bloom, times `strength` (0.8). Their colour is already the star's: the march gathers the scene's own pixels round it.
+   - The rays add the scene round the star on top of that same scene, so near the star they lift its own glow by up to `strength` × `sourceCap`. Kept under 1 × white, the star reads as a bright disc with a modest glow. Much above it, the glow within several disc radii clips to a white blob, the wider the bigger the star looks.
 
 Two guards keep a single bad pixel from spreading:
-- **`sourceCap`:** a tap counts at most 8 per channel, so one very bright pixel can't flood the rays.
+- **`sourceCap`:** a tap counts at most 1 per channel (white, as the tone mapping shows it), so neither the disc's light past white (the bloom spreads that) nor one very bright pixel can flood the rays.
 - **NaN guard:** a tap that isn't a number is skipped (`c == c` fails for NaN), and the apply pass never adds a NaN or an infinity to the scene. Every pixel's march runs toward the star, so one bad texel near it would otherwise reach almost the whole screen, and bloom would then spread it further.
 
 ## Ambient light
@@ -74,9 +75,16 @@ Two guards keep a single bad pixel from spreading:
 - **One radiance model.** The light passes read the albedo and write radiance; the composite takes it as it is. What a surface scatters is its albedo times the light. What it reflects (the sky, the star's highlight) is in its specular colour (`specularColor`, `include/deferred.glsl`):
   - a metal (`Material_Metal`) reflects in its own colour, F0 near 1;
   - a dielectric reflects light as it comes, white, F0 about 0.04: rock (`Material_Diffuse`), ice, and paint (`Material_Paint`).
+  - White is an albedo of 1 (`whiteAlbedo`), the scale a dielectric writes: a hull's paint ends up the albedo its colour says. The metal materials' 3 × 2π output scale is no white, so a dielectric's reflection must not take it: it would be nearly 19 times its paint's own light.
   - A hull writes `Material_Paint` where its coat covers the metal and `Material_Metal` where scratches cut through to bare metal (`shiphull`).
   - So painted hulls show their colour with a satin sheen, and the bare metal shows in its scratches.
   - Each material's lanes (`ambient`, `starSpecular` in `SpaceLightConfig`) set how much of each term it takes.
+- **The clouds' light.** The local nebula clouds and the ion storms glow, but the nebula's maps hold only the backdrop, not them. So `light/global` also takes their light from the fog's froxel grid (`cloudLight`):
+  - It reads the media `light/fog_fill` put in the froxel at the surface, in those either side of it across the screen, and in those just in front of it and behind it. In front and behind count alike, so the side a ship is seen from doesn't change its light: behind a hull's sunlit side lies its own shadow, behind its dark side the sunlit medium. RenderCoreSystem fills the grid before the lighting pass for this.
+  - It takes each froxel's light as it shines every way: `fog_fill` also stores the share of its light that is alike in every direction (its dust's scattering without the forward lobe, in the haze atlas's alpha). So a hull is no brighter for being seen toward the star.
+  - Their glow, added up over `cloudReach` and less what their own gas and dust hide of it, lights the surface the same from every side. It shows in what the surface scatters and in what it reflects.
+  - A hull inside or beside a glowing cloud takes on its colour, its dark side too, and one silhouetted against a cloud gets the cloud's light. In open space it adds nothing.
+  - Each material's `cloud` lane sets its share; `LTHEORY_NO_CLOUD_LIGHT=1` turns it off for A/B captures (`Testbeds/LightScenes`, shot `fighter-cloud`).
 - **Ambient occlusion** keeps that lift out of creases and contact points, so forms read without flattening the dark.
   - `light/ssao` works at a quarter of the resolution on each axis: 12 taps in the hemisphere round each normal, compared with the depth buffer.
   - Its radius is at most 30 km (`radius`) and at most 8% of the point's distance from the eye (`radiusPerDistance`), so up close it stays at a ship's scale.

@@ -111,8 +111,8 @@ impl HmGui {
     }
 
     /// The root widget of a layer (0 = the base layer), for the layout tests
-    /// (which only run on Linux, see `mod tests`).
-    #[cfg(all(test, target_os = "linux"))]
+    /// (`mod tests`).
+    #[cfg(test)]
     pub(in crate::ui::hmgui) fn layer_root(&self, index: usize) -> Rf<HmGuiWidget> {
         self.layers[index].root.clone()
     }

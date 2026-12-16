@@ -23,9 +23,12 @@ local function fromEntry(rng, rule, entry)
     return nil
 end
 
--- Conditions on a number in the context, matched by `ranges` ({ min, max, ... }, first match wins).
+-- Conditions on a number in the context, matched by `ranges` (ConditionRange, first match wins).
 ---@type table<integer, string>
 local rangeKeys = {
+    [Enums.Gen.Condition.OrbitRadius] = "orbitRadius",
+    [Enums.Gen.Condition.PlanetSize] = "planetSize",
+    [Enums.Gen.Condition.StarMass] = "starMass",
     [Enums.Gen.Condition.Density] = "density",
     [Enums.Gen.Condition.GalacticRadius] = "galacticRadius",
     [Enums.Gen.Condition.Habitability] = "habitability",
@@ -85,25 +88,6 @@ end
 
 ---@type table<integer, fun(rng: RNG, rule: Rule, context: GenerationContext, ruleLabel: string|nil): any>
 local conditionHandlers = {
-    [Enums.Gen.Condition.OrbitRadius] = function(rng, rule, context)
-        local orbitRadius = context:get("orbitRadius")
-        if not orbitRadius then return nil end
-        for _, range in ipairs(rule.condition.ranges) do
-            if orbitRadius >= range.min and orbitRadius <= range.max then
-                if rule.type == Enums.Gen.Rule.Range then
-                    return rng:getUniformRange(
-                        range.minSize or range.minTemp or range.minGravity or range.minWidth or range.minDensity or range.minDistance or
-                        range.min,
-                        range.maxSize or range.maxTemp or range.maxGravity or range.maxWidth or range.maxDensity or range.maxDistance or
-                        range.max
-                    )
-                elseif rule.type == Enums.Gen.Rule.Weighted then
-                    return RuleEvaluator.evaluateWeighted(rng, rule.values, range.weights)
-                end
-            end
-        end
-        return nil
-    end,
     [Enums.Gen.Condition.PlanetType] = function(rng, rule, context)
         local planetType = context:get("planetType")
         if planetType and rule.condition.types[planetType] then
@@ -131,16 +115,6 @@ local conditionHandlers = {
             return RuleEvaluator.evaluateWeighted(rng, rule.values, nil)
         end
         return rule.default or nil
-    end,
-    [Enums.Gen.Condition.PlanetSize] = function(rng, rule, context)
-        local planetSize = context:get("planetSize")
-        if not planetSize then return nil end
-        for _, range in ipairs(rule.condition.ranges) do
-            if planetSize >= range.min and planetSize <= range.max then
-                return rng:getUniformRange(range.minGravity or range.minDistance, range.maxGravity or range.maxDistance)
-            end
-        end
-        return nil
     end,
     [Enums.Gen.Condition.SystemAge] = function(rng, rule, context)
         local systemAge = context:get("systemAge")
@@ -178,16 +152,6 @@ local conditionHandlers = {
         local typeRules = rule.condition.types[starType]
         if typeRules then
             return rng:getUniformRange(typeRules.min, typeRules.max)
-        end
-        return nil
-    end,
-    [Enums.Gen.Condition.StarMass] = function(rng, rule, context)
-        local starMass = context:get("starMass")
-        if not starMass then return nil end
-        for _, range in ipairs(rule.condition.ranges) do
-            if starMass >= range.min and starMass <= range.max then
-                return rng:getUniformRange(range.minLuminosity, range.maxLuminosity)
-            end
         end
         return nil
     end,
@@ -387,12 +351,12 @@ function RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
         if min > max then min, max = max, min end
         return rng:getInt(min, max)
     elseif rule.type == Enums.Gen.Rule.ByType then
-        -- ByType should use the input value itself to determine which type to pick
-        -- If 'value' exists in the rule, use it; otherwise look in context using the parent key
+        -- The entry of `types` for a type: the rule's `value`, else the context's value at `parentKey`.
+        -- Without a type it gives nil, so the caller's default applies.
         local typeValue = rule.value or context:get(rule.parentKey)
         if not typeValue then
             Log.Warn("ByType rule: no type value found in context for parentKey '%s'", tostring(rule.parentKey))
-            return {}
+            return nil
         end
 
         local values = rule.types[typeValue] or {}

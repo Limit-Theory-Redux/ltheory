@@ -101,7 +101,8 @@ MaterialType {
     -- cool), 0 for a ship in service. drawUser[1]: x its damage (0..1), y seconds since it was last
     -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull. drawUser[2]: x its
     -- age (0..1), y its upkeep (0..1), z where its patches and chips lie, w 1 for a turret (its
-    -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`).
+    -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`). drawUser[3]: the colour its emitters
+    -- glow in, w its brightness (a laser turret's), 0 for none (`HullMaterials.emitterOf`).
     perDraw  = function(entity, user)
         ---@cast entity Entity
         if not Salvage then
@@ -121,6 +122,7 @@ MaterialType {
             user[1].x, user[1].y, user[1].z = 0, 1e4, 0
         end
         user[2].x, user[2].y, user[2].z, user[2].w = HullMaterials.wearOf(entity)
+        user[3].x, user[3].y, user[3].z, user[3].w = HullMaterials.emitterOf(entity)
     end,
 }
 
@@ -144,6 +146,8 @@ MaterialType {
     defaults = { heightMult = 1.0 },
     textures = {
         surface = { sampler = Samplers.LinearMipClamp }, -- set per planet
+        cityData = { sampler = Samplers.Point },          -- its settlements, set per planet
+        cityLights = { sampler = Samplers.LinearMipClamp }, -- its settlements' light maps, set per planet
     },
     -- drawUser[0].x: the time of the cloud motion
     perDraw  = function(entity, user)
@@ -222,31 +226,5 @@ MaterialType {
     -- drawUser[0].x: time
     perDraw  = function(_, user)
         user[0].x = Engine:getTime()
-    end,
-}
-
----@class Materials
----@field TravelDrive MaterialType
-MaterialType {
-    name     = "TravelDrive",
-    shader   = { "traveldrive", "material/traveldrive" },
-    state    = { blend = BlendMode.Additive },
-    defaults = { effectScale = 1.5 }, -- inflation distance along normals
-    -- drawUser[0].x: time, .y: intensity, .z: driveSpeed
-    perDraw  = function(_, user)
-        local TDS = require("Modules.Constructs.Systems.TravelDriveSystem")
-        user[0].x = Engine:getTime()
-
-        local intensity = 0
-        local state = TDS:getState()
-        if state == "charging" then
-            intensity = TDS:getChargeProgress()
-        elseif state == "active" then
-            intensity = 0.7 + 0.3 * math.min(1, TDS:getMultiplier() / 50)
-        elseif state == "decelerating" then
-            intensity = math.max(0, (TDS:getMultiplier() - 1) / 50)
-        end
-        user[0].y = intensity
-        user[0].z = TDS:getMultiplier()
     end,
 }

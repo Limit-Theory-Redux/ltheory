@@ -58,6 +58,59 @@ Each LOD is its own grid: `lodResolutions = { 144, 64, 43, 28, 19, 13, 8, 6 }`. 
 enough for chips and caves up close; the rest match the legacy meshes' grids, so a belt of mostly
 distant rocks draws no more vertices than the legacy one.
 
+### Carved caves
+
+`roll(seed, { carve = true })` (or a table that overrides any field of `Config.gen.asteroids.carve`)
+gives the rock a cave a base can sit in and ships can fly into, `spec.shape.carve`:
+
+- **Mouth.** Where the lobes reach farthest along a direction that points away from where two lobes
+  overlap the most (a neck or crease makes a poor door), jittered by the seed, pulled under the cut
+  planes. A rock of one lobe faces anywhere.
+- **Chamber.** An ellipsoid at the point deepest in the noiseless rock (lobes, cuts, crater bowls),
+  drawn a little toward the lobes' centre. The archetype's own caves (a crag's) are left out where
+  they would run into it. It is as large as the depth there holds after the wall and the surface
+  noise (`chamberR`).
+- **Tunnel.** A polyline of 3–5 capsules (`capsules`) of radius `tunnelR`: from outside the mouth
+  straight in under it, then bent sideways (`bend`) to the chamber's centre.
+- **Light shafts.** 0–3 thin capsules (`shafts`, `shaftR`) from the chamber out to the surface, never
+  toward the mouth. With the tunnel, at most eight capsules.
+- **Flared mouth.** Natural openings (collapse pits on comets, lunar and Martian skylights, eroded cave
+  entrances) widen outward, have irregular outlines and broken, blocky rims. The mouth is a funnel round
+  its axis, from the tunnel's radius `flareDepth` tunnel radii under the surface to `flare` (1.9–2.7)
+  tunnel radii at the rim. Its depth is measured from the rock's own surface (the density before the
+  cave), so it opens wherever the tunnel meets it. Toward the rim its outline wanders round the axis
+  (`outline`) and steps out by voronoi blocks and lumps (`rimBlocks`): ledges and small overhangs. The
+  throat under it wanders too. Boulders the funnel would undercut are left out.
+
+The density shader carves the cave **last**, after the craters, boulders and bumps, in unwarped
+coordinates, and its wall noise (`noise`, `noiseFreq`) only widens it: nothing refills it, and the
+tunnel's core line is clear by construction. A rock without a cave skips the block, and its uniforms
+stay zero.
+
+The cave is rolled on a random stream of its own, after the rest of the shape: a plain rock's spec
+and fingerprint (its disk cache) are the same whether the generator can carve or not, and a carved
+rock differs from its plain twin only by the cave (and the archetype caves it fills). The cave sits
+in `spec.shape`, so the fingerprint and the disk cache cover it.
+
+**Fallbacks.** A tunnel whose path past the mouth comes closer to the noiseless surface than its
+radius, wall and the surface noise allow (it would break out of the rock) is rolled again, up to
+`rerolls` (3) times. Then the cave becomes a shallow hangar `dent`, where the rock behind its floor is
+thick enough: the same broken funnel, shallow and wide (`dent`), its axis tilted so the hollow is
+lopsided, with no tunnel or chamber behind it. Else there is none.
+`carve.mode` records which: `"tunnel"`, `"dent"` or `"none"`, with `carve.rerolls`.
+
+**The cave's frame.** `generate` returns it in the mesh's own coordinates (`stats.cave`, through the
+same recentring and scale as the vertices; `AsteroidProcMesh.caveFrame(spec, xform)` makes it from a
+spec and its xform): `mode`, `rerolls`, `mouth`, `axis` (outward, unit), `path` (outside the mouth
+to the chamber's centre), `radius` (the tunnel's; its walls are only wider), `rimRadius` (the mouth
+funnel's at the surface), `chamber` (`centre`,
+`radii`, `rotation`) and `shafts` (`from`, `to`, `radius`). A cached mesh gives the same frame.
+
+`Tests/Gen/AsteroidCaveTest` rolls every archetype with a cave over six seeds: each generates; rays
+along the path at the 64³ LOD meet no rock; at least 80 % of rays out from a tunnel's chamber meet
+rock; the fingerprints are deterministic, a carved roll's differs from the plain one, and the plain
+one's matches its golden value. It logs how many caves fell back.
+
 ## Surface and albedo
 
 The material is `AsteroidProc` (`res/shader/fragment/material/asteroid_proc.glsl`; belts use
@@ -125,7 +178,12 @@ rock, not in an icy one).
 - **Along a belt** (`assignBelt`): each ore of the belt's composition, or of the profile's `mix`,
   swells and fades in `regions` along the belt (a smooth noise over the circle), keeping
   `regionFloor` of its share between them. So mining finds iron-rich stretches and silicate ones.
-  Richness follows its own regions.
+  Richness follows its own regions. The composition is the ruleset's `composition` rule (`ByType`)
+  for the field's type, `Rocky` or `Icy` (`UniverseManager/AsteroidFieldGenerator.lua`): a ring's
+  type is the planet's `asteroidRings.aspects.type` roll, a belt's its `asteroidBelts.aspects.type`,
+  rolled with the belt's own orbit. Whether a planet has a ring at all is `asteroidRings.count`, a
+  chance (or a number of rings) drawn with an RNG of its own, so a planet without one keeps its moons
+  where they are: in the standard rulesets most gas and ice giants have one and few other worlds do. An ore without a look (water ice, the gases) shows no veins.
 - **Outside a belt** (`forComposition`): by the rock's composition (`ore.byComposition`).
 
 The veins are fractures filled with mineral, as real ones are (`AsteroidProcMesh.veins`):
@@ -227,5 +285,6 @@ variants fill the space between its rocks: [Asteroid debris](asteroid-debris.md)
 
   Other variables: `LTHEORY_ASTEROID_ROCK=<row>,<col>`, `_SEED`, `_COLUMNS`, `_ORE=<item>`,
   `_CAM=<yaw,pitch>`, `_KEY=<x,y,z>` (key light direction), `_FILL=<fill,rim>` (0 turns them off),
-  `_SKY` (nebula brightness), `_VEINDEBUG=1` (red: near a vein, blue: inside one) and
+  `_SKY` (nebula brightness), `_VEINDEBUG=1` (red: near a vein, blue: inside one),
+  `_CARVE=1` (every rock large with a carved cave; the close-up looks into its mouth) and
   `_TOUR=<dir>` (saves a turntable and a close-up of every rock, then quits).

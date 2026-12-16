@@ -87,13 +87,13 @@ end
 ---@param options { moon: boolean|nil, wellRadius: gameunit|nil }|nil `moon`: the body is a moon, not a planet (its zone caps the drive lower); `wellRadius`: the well's radius, `WELL_RADIUS` when nil
 ---@return table well `planetBody` is the planet as a target: its entity and rigid body
 function FlightScene.buildWell(world, planetPos, radius, speedup, options)
-    local star = Entity.Create("StarEntity", CelestialComponents.Star())
+    local star = Entity.CreateKind("StarEntity", CelestialComponents.Star())
     local starRb = FlightScene.giveKinematicBody(world, star,
         Position(planetPos.x - FlightScene.WELL_ORBIT_RADIUS, planetPos.y, planetPos.z), 1)
 
     local isMoon = options and options.moon
-    local planet = isMoon and Entity.Create("MoonEntity", CelestialComponents.Moon())
-        or Entity.Create("PlanetEntity", CelestialComponents.Planet())
+    local planet = isMoon and Entity.CreateKind("MoonEntity", CelestialComponents.Moon())
+        or Entity.CreateKind("PlanetEntity", CelestialComponents.Planet())
     local planetRb = FlightScene.giveKinematicBody(world, planet, planetPos, radius)
     planet:add(PhysicsComponents.Transform()):setPos(planetPos)
     planet:add(SpatialComponents.Orbit(FlightScene.WELL_ORBIT_RADIUS))
@@ -123,7 +123,7 @@ end
 ---@param wellRadius gameunit|nil The well's radius, `WELL_RADIUS` when nil
 ---@return { entity: Entity, rb: RigidBody, zone: Entity }
 function FlightScene.spawnMoon(world, position, radius, wellRadius)
-    local moon = Entity.Create("MoonEntity", CelestialComponents.Moon())
+    local moon = Entity.CreateKind("MoonEntity", CelestialComponents.Moon())
     local rb = FlightScene.giveKinematicBody(world, moon, position, radius)
     moon:add(PhysicsComponents.Transform()):setPos(position)
     local zone = SpatialEntities.Zone()

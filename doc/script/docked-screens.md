@@ -139,8 +139,14 @@ operation's log.
   module's maker, revision, year, health, power, heat, mass, space and stats; a weapon's mount; an
   empty slot's size and what it takes; for the mining laser, the models it can be refitted with
   here (`PlayerMining:fit`). Read only otherwise: modules and weapons can't be changed yet.
-- **Factions** (`FactionManager`): each faction's kind, stations, ships, stance toward the player and
-  wars, and the relations of the station owner's faction, -1 to 1.
+- **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`): the factions as realms, each
+  sub-faction under its liege with its loyalty, each with its kind, stations, ships, what it governs
+  here and its levy, its stance toward the player (or the player's faction) and its wars. **Your
+  faction**: the charter (its fee, the governor here and its levy, a button) or, once chartered, the
+  liege, loyalty, the levy of earnings and the levy paid, the standing toward the liege, and what
+  declaring independence would bring (war or a cold split, a button). And the relations of the
+  station owner's faction, -1 to 1. Each faction's colonies here and their people, and a
+  **Colonies** panel (`ColonyInfo`): each colony's planet, size, people, owner, port and needs.
 - **Finances** (`PlayerFinancesSystem`): the balance over time, money in and out in the last hour,
   the ledger by category with each one's share, and each ship's earnings.
 - **Global market** (`PlayerIntel:market`): each item's best bid and best ask in the system and

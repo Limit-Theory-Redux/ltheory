@@ -59,21 +59,11 @@ local DEFAULT_LOOK = "laser"
 -- A form's unit section (points {x, y} round its axis), how sharp its edges shade (degrees between faces
 -- shaded as one) and how far its tubes swell and shrink along their length (grown ones).
 local FORM_OF = {
-    industrial = { section = HullShapes:circle(8, 1, 1, math.pi / 8), smooth = 25 },
-    crystalline = { section = HullShapes:circle(6, 1, 1, math.pi / 2), smooth = 10 },
-    ancient = { section = HullShapes:circle(16, 1, 1, 0), smooth = 50 },
-    organic = { smooth = 60, lumps = 0.1 },
+    industrial = { section = HullShapes:formSection("industrial"), smooth = 25 },
+    crystalline = { section = HullShapes:formSection("crystalline"), smooth = 10 },
+    ancient = { section = HullShapes:formSection("ancient"), smooth = 50 },
+    organic = { section = HullShapes:formSection("organic"), smooth = 60, lumps = 0.1 },
 }
-do
-    local lobed = {}
-    for i = 0, 11 do
-        local a = i / 12 * math.pi * 2
-        -- Its lobes reach 1, as the other forms' corners do.
-        local r = (1 + 0.08 * math.cos(3 * a)) / 1.08
-        lobed[#lobed + 1] = { math.cos(a) * r, math.sin(a) * r }
-    end
-    FORM_OF.organic.section = lobed
-end
 -- A box's section, for blocks in every form.
 local SQUARE = { { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }
 

@@ -4,7 +4,7 @@ local Cameras = require("Modules.Cameras.Components")
 
 ---@return Entity
 return function()
-    return Entity.Create(
+    return Entity.CreateKind(
         "CameraEntity",
         Physics.RigidBody(),
         Physics.Transform(),

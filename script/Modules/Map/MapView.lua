@@ -327,15 +327,10 @@ local function posOf(e)
     return e.transform:getPos()
 end
 
--- Names that say only what a thing is: such a thing is labelled by its kind and a number instead.
-local GENERIC = { Entity = true, Planet = true, Moon = true, Star = true, Station = true, Ship = true }
-
----An entity's own name, or nil when it has only a generic one.
+---An entity's own name, or nil while nothing has named it: it is labelled by its kind and a number.
 local function nameOf(entity)
     local c = entity:get(NameComponent)
-    local name = c and c:getName()
-    if not name or GENERIC[name] or name:find("Entity$") then return nil end
-    return name
+    return c and c:getOwnName()
 end
 
 ---A body entry for `entity` of `kind`, or nil without a place.
@@ -666,6 +661,11 @@ function MapView:historyFactionColors()
             local r, g, b = MapData.factionColor(id)
             colors[f.name] = { r, g, b }
             ids[f.name] = id
+            -- The live faction's name is the short one (`NameCulture.shortName`); a living faction's first.
+            local short = f.name:gsub("^the ", "")
+            if short ~= f.name and (ids[short] == nil or f.alive) then
+                colors[short], ids[short] = colors[f.name], id
+            end
         end
     end
     return colors, ids

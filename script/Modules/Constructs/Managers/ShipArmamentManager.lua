@@ -4,7 +4,8 @@
 ---(using its structural sockets when present), planLoadout runs
 ---LoadoutGenerator with a WeaponResolver, and installLoadout lifts the mounts
 ---off the surface by a hull-relative clearance, stamps weapon/tracking data
----onto them, then spawns the turret entities.
+---onto them, then spawns the turret entities; the mounts left without a weapon
+---show empty on their pads.
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local HullMountDiscovery = require("Modules.Constructs.Managers.Generators.HullMountDiscovery")
@@ -160,6 +161,12 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
     end
 
     local generatedTurrets = self.turretGenerator:create(shipHandle.root, installedMounts, { style = args.style })
+    -- The mounts left without a weapon show empty on their pads.
+    local emptyMounts = {}
+    for _, mount in ipairs(mounts) do
+        if not installedById[mount.mountId] then emptyMounts[#emptyMounts + 1] = mount end
+    end
+    if #emptyMounts > 0 then self.turretGenerator:showEmpty(shipHandle.root, emptyMounts, { style = args.style }) end
     local turrets = {}
     local turretsById = {}
     for index, generatedTurret in ipairs(generatedTurrets) do
@@ -184,6 +191,8 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
             localRotation = generatedTurret.localRotation
                 or turretComponent:getLocalRotation(),
             surfaceNormal = generatedTurret.surfaceNormal,
+            footprintRadius = generatedTurret.footprintRadius,
+            padded = generatedTurret.padded,
             pairId = generatedTurret.pairId,
             mountSizeClass = generatedTurret.mountSizeClass,
             mountRole = generatedTurret.mountRole,

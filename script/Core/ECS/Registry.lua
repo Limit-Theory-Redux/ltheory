@@ -88,12 +88,26 @@ function Entity:remove(componentType)
 end
 
 -- This function constructs a new entity with the specified name and list of components.
----@param name string
+---@param name string|nil its name as players read it
 ---@param ... any
 ---@return Entity
 function Entity.Create(name, ...)
     local entity = Registry.Instance:createEntity()
-    entity:add(NameComponent(name or "Entity"))
+    entity:add(NameComponent(name))
+    for _, component in ipairs({ ... }) do
+        entity:add(component)
+    end
+    return entity
+end
+
+-- Constructs a new entity of a kind ("PlanetEntity") that nothing has named yet: its `NameComponent`
+-- holds the kind for logs and no name of its own until one is set (`NameComponent:setName`).
+---@param kind string
+---@param ... any
+---@return Entity
+function Entity.CreateKind(kind, ...)
+    local entity = Registry.Instance:createEntity()
+    entity:add(NameComponent(nil, kind))
     for _, component in ipairs({ ... }) do
         entity:add(component)
     end
@@ -220,6 +234,7 @@ function Registry:destroyEntity(entity, mode)
                 entityMap[entityId] = nil
             end
             sparse[entityId] = nil
+            store.changes = (store.changes or 0) + 1
         end
     end
 
@@ -233,6 +248,17 @@ function Registry:destroyEntity(entity, mode)
     end
 
     return true
+end
+
+---A count that changes whenever a component of `componentType` is added, replaced or removed (its
+---entity destroyed too), and with the registry's clearing: a cache of a component's entities is
+---stale once it differs.
+---@param componentType any
+---@return table|nil storage The store it counts in (another after a clear)
+---@return integer changes
+function Registry:changesOf(componentType)
+    local storage = self.components[componentType]
+    return storage, storage and storage.changes or 0
 end
 
 ---@param entity Entity
@@ -369,6 +395,7 @@ function Registry:add(entity, component)
         dense[n] = component
         entityMap[entityId] = n
     end
+    storage.changes = (storage.changes or 0) + 1
 
     sparse[entityId] = component
     component:setEntityId(entityId)
@@ -402,6 +429,7 @@ function Registry:remove(entity, componentType)
     end
 
     sparse[entityId] = nil
+    storage.changes = (storage.changes or 0) + 1
 
     local entityComponentIndex = self.entities[entityId]
     if entityComponentIndex then

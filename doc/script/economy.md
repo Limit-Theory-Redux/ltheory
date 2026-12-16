@@ -63,8 +63,11 @@ for its outputs, and after the recipe's duration adds the outputs and pays the r
 economy's only source of new credits (a colony's earnings). A line idles while the station already
 holds `stockCapCycles` cycles' worth of every one of its outputs (its asks on its own market
 included; a cycle's worth is what all its lines make of the item), so a plant nobody buys from stops
-piling up stock, and a station with several recipes keeps making what runs short. It also regrows
-yields.
+piling up stock, and a station with several recipes keeps making what runs short. A line that waits
+(stocked, starved or blocked) looks at its inventory and market again only every `waitCheckS` (1 s of
+simulated time) and counts the time between under what it waits for, so waiting lines cost a frame
+almost nothing (`Economy/ProductionWaitTest` checks that they make as much as when they looked every
+step). It also regrows yields.
 
 ### Production tiers
 
@@ -97,7 +100,9 @@ its other lines leave of its budget, never asks for them by contract (a Supply p
 planner doesn't count on it (`EconomyPlanner` leaves it out of the chain's rates). Idle, it doesn't
 count against the station's uptime.
 
-Each stage makes about a fifth more than its inputs cost at the start prices. A system plans a
+Each stage makes about a fifth more than its inputs cost at the start prices. `Economy/RecipeChainTest` checks the
+chain's content: every input is mined, salvaged or made, every stage pays at the start prices, everything
+made is used or an end product, and every recipe runs at some station kind. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
 The factions of a system with a shipyard buy their ships' hulls from it at its asking price
@@ -244,3 +249,50 @@ into its hold at `salvageRate` (`EconomyAgentSystem`) until its load, a full hol
 and sells it. A wreck salvaged empty is gone. The run works on the wreck's data, so it goes on where
 nobody sees it; in view, its laser plays on the hulk or the debris field's largest piece. The player
 salvages by hand (`PlayerSalvageSystem`, `doc/script/presence.md`).
+
+## Interdependence and services (proposal, undecided)
+
+Nothing in the economy yet makes factions need each other: any agent trades anywhere, and a ship that
+can't fly on has nobody to come for it. So a war or an embargo costs a faction only the stations it
+loses, and a faction that serves others would have no customers. This section collects what is
+proposed to change that (#780). Nothing in it is decided: each part gets a plan the project agrees
+on before any of it is built.
+
+What is settled:
+
+- **No fuel.** Ships burn none: flight and the travel drive stay free, and distance costs a ship
+  time, which the planner weighs (a job's profit a second; a route twice as long takes twice the
+  ships for the same trade). Fuel for jumps between systems is left open until ships jump between
+  systems on their own; today they cross by gates.
+- **Wear is a look.** A hull's age and upkeep (`HullMaterials.wearOf`: its owner's faction kind,
+  varied per hull) show on it as weathering and patches; they change nothing in play. A ship
+  disabled in a fight is another matter, below.
+
+The economy's sinks today are what play uses up: munitions, the part of a wreck salvage leaves behind,
+and lost ships.
+
+### Proposal: towing, rescue and abandoning ship
+
+From the community's proposal of that name (Discord, "Towing, rescue and abandoning ship"), the
+direction #780 follows:
+
+- **A disabled ship calls a tow.** The owner's own tug comes free; otherwise the call is a contract
+  for NPC towing firms or players, paid by distance and mass, and dearer the more dangerous the
+  rescue and the lower the caller's standing with the firm. A tow runs in real time.
+- **NPC ships call too**, and their calls become tow or repair jobs; a player's tugs can take them on
+  a standing order.
+- **Abandoning ship.** The pilot respawns at the last dock, the crew take pods, and the hull stays as
+  a derelict its owner keeps a claim on.
+- **Lures.** A raider can fake a call where help is far away, never in secure space; one caught is
+  flagged a pirate, and its own tows then come only with an armed escort, at a much higher price.
+- **Towing and service factions.** Towing, repair and recovery as a faction's specialisation, often a
+  sub-faction inside a realm ([factions](factions.md#allegiance-and-governed-space)), selling to
+  everyone at peace with it; war cuts its services to the enemy.
+- **Tractor beam** (from the modules proposal): whether a beam can hold a ship depends on the beam's
+  rating against the ship's mass, its shields, and whether its drives fight back.
+
+Open questions (from the proposal and its thread): whether NPC firms wait until no hostile is on
+sensors; how a player hops to another owned ship; how long a yard holds a ship whose tow went unpaid;
+how long an abandoned ship stays its owner's; capture by disabling a ship until its crew abandon it;
+whether the pirate flag follows the ship or its owner and how it ends; and when the game is over (no
+assets left that could buy a ship).

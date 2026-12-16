@@ -163,6 +163,21 @@ local function hullWearOf(entity, weapon)
     return { age, upkeep, uniform(h) * 1000, weapon }
 end
 
+---The colour `entity`'s emitters glow in (`Materials.ShipHull`'s `drawUser[3]`): its render's
+---`emitterTint` {r, g, b, brightness}, else 0, 0, 0, 0 (its inlays in its hull's accent).
+---@param entity Entity
+---@return number r
+---@return number g
+---@return number b
+---@return number brightness
+function HullMaterials.emitterOf(entity)
+    if not Rendering then bindModules() end
+    local render = entity:get(Rendering.Render)
+    local tint = render and render.emitterTint
+    if tint then return tint[1], tint[2], tint[3], tint[4] end
+    return 0, 0, 0, 0
+end
+
 ---A hull's age and upkeep, for its wear (`Materials.ShipHull`'s `drawUser[2]`): from its name (the
 ---same hull always looks as old) and its owner's faction kind (how well it is kept up), each
 ---varied a little per hull. Nothing of it is saved: a loaded game's hulls look as old as before.

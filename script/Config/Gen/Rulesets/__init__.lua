@@ -18,6 +18,10 @@ return {
     Sites = {
         Standard = require("Config.Gen.Rulesets.Sites.StandardSites"),
     },
+    -- What an asteroid base is built of, by its type (`Modules/Constructs/Managers/Generators/AsteroidBaseGenerator`).
+    Bases = {
+        Standard = require("Config.Gen.Rulesets.Bases.StandardBases"),
+    },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")
     }
@@ -32,11 +36,26 @@ return {
 ---@field fn? fun(rng: RNG, rule: Rule, context: GenerationContext): any
 ---@field condition? Condition
 ---@field default? any
+---@field types? table<string, any> ByType: the value for each type
+---@field parentKey? string ByType: the context key that holds the type, when `value` gives none
 
 ---@class Condition
 ---@field type GenCondition
----@field ranges? { min: number, max: number, minSize?: number, maxSize?: number, minTemp?: number, maxTemp?: number, minGravity?: number, maxGravity?: number, minWidth?: number, maxWidth?: number, minDensity?: number, maxDensity?: number, minDistance?: number, maxDistance?: number, minLuminosity?: number, maxLuminosity?: number, weights?: table<integer, number>, itemWeights?: table<integer, table<string, number>>, value?: any }[]
+---@field ranges? ConditionRange[]
 ---@field types? table<integer, { min?: number, max?: number, chance?: number, weights?: table<integer, number> }>
+
+---One of a condition's `ranges`: the first that holds the condition's value gives what the rule's
+---type takes from it, whatever the condition (RuleEvaluator).
+---@class ConditionRange
+---@field min? number the lowest value it holds; left out, no bound (SystemAge, StarCount, StarIndex,
+---SystemMetallicity and PlanetCount need both bounds)
+---@field max? number the highest value it holds; left out, no bound
+---@field from? number Range and Count: the lowest value drawn; left out, the rule's `min`
+---@field to? number Range and Count: the highest value drawn; left out, the rule's `max`
+---@field value? any Fixed: the value
+---@field weights? table<any, number> Weighted: the weight of each of the rule's values, by value (a
+---table value by its `type`), in place of the rule's own; SystemMetallicity: multipliers on them
+---@field chance? number Chance: the chance of true
 
 ---@class Ruleset
 ---@field name string
@@ -67,8 +86,21 @@ return {
 
 ---@class PlanetRules
 ---@field count Rule
----@field aspects { orbitRadius: Rule, size: Rule, type: Rule, atmosphere: Rule, asteroidRing: Rule, temperature: Rule, gravity: Rule, rotationPeriod: Rule, eccentricity: Rule, magneticField: Rule, inclination: Rule }
+---@field aspects PlanetAspects
 ---@field bodies? table<string, table> each type's body and look rules (default `Shared/PlanetBodies`)
+
+---@class PlanetAspects
+---@field orbitRadius Rule
+---@field size Rule
+---@field type Rule
+---@field atmosphere Rule
+---@field asteroidRing Rule
+---@field temperature Rule
+---@field gravity Rule
+---@field rotationPeriod Rule
+---@field eccentricity Rule
+---@field magneticField Rule
+---@field inclination Rule
 
 ---@class MoonRules
 ---@field count Rule
@@ -77,8 +109,8 @@ return {
 
 ---@class RingRules
 ---@field count Rule
----@field aspects { composition: Rule, thickness: Rule }
+---@field aspects { type: Rule, composition: Rule, density?: Rule, width?: Rule, profile?: Rule }
 
 ---@class AsteroidBeltRules
 ---@field count Rule
----@field aspects { density: Rule, composition: Rule, width: Rule }
+---@field aspects { orbitRadius: Rule, type?: Rule, density: Rule, composition: Rule, width: Rule, profile?: Rule }

@@ -4,6 +4,7 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Nav = require("Modules.Navigation")
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
@@ -214,16 +215,11 @@ end
 ---@param includeVirtual boolean|nil Virtual ships too (their targets are disabled)
 ---@return Entity|nil, number|nil
 local function nearest(from, range, accept, includeVirtual)
-    local best, bestDistance = nil, range
-    for ship, targetable in Registry:view(ConstructComponents.Targetable) do
+    local row, d = ContactIndex:nearest(from, range, function(row)
         -- A disabled target (a virtual ship's, out of the scene) is passed by, unless asked for.
-        local pos = (targetable:isEnabled() or includeVirtual) and positionOf(ship)
-        if pos then
-            local d = distance(from, pos)
-            if d < bestDistance and accept(ship) then best, bestDistance = ship, d end
-        end
-    end
-    return best, best and bestDistance or nil
+        return row.source == "body" and (row.enabled or includeVirtual) and accept(row.entity)
+    end)
+    return row and row.entity, d
 end
 
 ---A captain's own lean in choosing among targets, fixed per ship: a share around 1 (from 0.85 to
@@ -250,22 +246,17 @@ function CombatAgentSystem:chooseEnemy(ship, from, own, range)
     local best, bestScore = nil, math.huge
     -- A virtual ship (`DormantShipSystem`) fights virtual ships too; one in the scene only those in it.
     local virtual = require("Modules.Presence").DormantShips:isDormant(ship)
-    for other, otherTarget in Registry:view(ConstructComponents.Targetable) do
-        local pos = other ~= ship and (otherTarget:isEnabled() or virtual) and positionOf(other)
-        if pos then
-            local d = distance(from, pos)
-            if d < range then
-                local score = d * (1 + crowding * (engagers[other.id] or 0)) * lean
-                if prefers then
-                    local targetable = other:get(ConstructComponents.Targetable)
-                    if targetable and prefers[targetable:getSizeClass()] then score = score * 0.25 end
-                end
-                if score < bestScore and FactionManager:isHostile(own, FactionManager:factionOf(other)) then
-                    best, bestScore = other, score
-                end
+    ContactIndex:visit(from.x, from.y, from.z, range, function(row, d2)
+        local other = row.entity
+        if other ~= ship and row.source == "body" and (row.enabled or virtual) then
+            local score = math.sqrt(d2) * (1 + crowding * (engagers[other.id] or 0)) * lean
+            if prefers and prefers[row.sizeClass] then score = score * 0.25 end
+            if (score < bestScore or (score == bestScore and best and other.id < best.id))
+                and FactionManager:isHostile(own, FactionManager:factionOf(other)) then
+                best, bestScore = other, score
             end
         end
-    end
+    end)
     return best
 end
 

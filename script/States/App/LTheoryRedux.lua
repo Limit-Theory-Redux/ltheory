@@ -82,6 +82,8 @@ local ConstructManager         = require('Modules.Constructs.Managers.ConstructM
 local StationGenerator         = require('Modules.Constructs.Managers.Generators.StationGenerator')
 local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem')
 local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
+-- Clamps and guide lights at stations with traffic control (it subscribes when loaded).
+require('Modules.Docking.Systems.DockingEffectsSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')
@@ -557,6 +559,7 @@ function LimitTheoryRedux:endGame()
     MissionSystem:clear()
     PlayerAssets:clear()
     require('Modules.Player.Managers.FarAssets'):clear()
+    require('Modules.Player.Managers.PlayerFaction'):clear()
     PlayerArmament:clear()
     PlayerAim:clear()
     Discovery.Signals:clear()
@@ -867,6 +870,8 @@ function LimitTheoryRedux:setupScenario()
     require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):enable(self)
     -- Wrecks' pieces hit the player's ship, and the nearest are pushed aside
     require('Modules.Salvage.Systems.DebrisContactSystem'):enable(self)
+    -- A star's heat drains the shields and hulls of ships too close to it
+    require('Modules.CelestialObjects.Systems.StarHeatSystem'):enable()
     if self.scenario.setup then
         self.scenario.setup(self)
     end
@@ -1077,6 +1082,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
     require('Modules.CelestialObjects.Systems.AsteroidRubbleSystem'):disable()
     require('Modules.Salvage.Systems.DebrisContactSystem'):disable()
+    require('Modules.CelestialObjects.Systems.StarHeatSystem'):disable()
     require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):disable()
     if self.scenario and self.scenario.teardown then
         self.scenario.teardown(self)
@@ -1147,7 +1153,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
 
     self.planets = {}
     self.labeledEntities = {}
-    self.starEntity = nil
+    self.starEntity, self.starEntities = nil, {}
     self.beltEntities = {}
     AsteroidFieldSystem:cleanup(self.world)
 
@@ -1171,8 +1177,10 @@ function LimitTheoryRedux:collectEntities()
         moons = moons + 1
         table.insert(self.labeledEntities, { entity = entity, label = "Moon " .. moons })
     end
+    self.starEntities = {}
     for entity in Registry:view(CelestialComponents.Star) do
         self.starEntity = entity
+        table.insert(self.starEntities, entity)
     end
     for entity in Registry:view(CelestialComponents.AsteroidBelt) do
         table.insert(self.beltEntities, entity)
@@ -1499,7 +1507,9 @@ function LimitTheoryRedux:onRender(data)
         self:immediateUI(function()
             -- The flares go under the HUD and the pause menu
             local th = Engine:getTime()
-            LensFlareSystem:draw(self.starEntity, self.labeledEntities)
+            for _, star in ipairs(self.starEntities or {}) do
+                LensFlareSystem:drawStar(star, self.labeledEntities)
+            end
             ExplosionEffectSystem:drawFlares()
             SubscriberProfile:mark("hud: flares", th) th = Engine:getTime()
             Gui:draw()

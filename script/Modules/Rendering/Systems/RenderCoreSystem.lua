@@ -109,6 +109,8 @@ function RenderCoreSystem:registerVars()
         ambientOcclusion = Config.render.spaceLight.ambientOcclusion.enable and os.getenv('LTHEORY_NO_AO') == nil,
         godRays         = Config.render.spaceLight.godRays.enable and os.getenv('LTHEORY_NO_GODRAYS') == nil,
         nebulaClouds    = Config.render.spaceLight.nebulaClouds.enable and os.getenv('LTHEORY_NO_CLOUDS') == nil,
+        -- The clouds' and storms' light on the surfaces round them (light/global `cloudLight`)
+        cloudLight      = os.getenv('LTHEORY_NO_CLOUD_LIGHT') == nil,
         starShadows     = Config.render.spaceLight.shadows.enable and os.getenv('LTHEORY_NO_SHADOWS') == nil,
         frustumCulling  = Config.render.general.frustumCulling,
     }
@@ -1260,6 +1262,49 @@ function RenderCoreSystem:setDustFields(fields)
     self.dustFields = fields
 end
 
+-- LTHEORY_NO_DUST_BANDS=1 leaves the rings' and belts' dust from afar out (for before/after captures)
+local NO_DUST_BANDS = os.getenv('LTHEORY_NO_DUST_BANDS') == '1'
+
+--- Every ring's and belt's band (AsteroidFieldSystem:dustBands): the space fog draws their dust
+--- from afar (light/fog_detail), past the reach of the dust round the eye (`setDustFields`).
+---@param bands AsteroidDustBand[]|nil
+function RenderCoreSystem:setDustBands(bands)
+    self.dustBands = bands
+end
+
+--- The rings' and belts' bands into light/fog_detail's Params: where each lies (camera-relative),
+--- its dust's extinction where densest, whether the froxel grid holds its dust round the eye, and the
+--- share of the star's light its dust scatters.
+---@param p ffi.cdata*
+function RenderCoreSystem:packDustBands(p)
+    local cfg = Config.render.spaceLight.dustBands
+    local shadows = Config.render.spaceLight.shadows
+    local bands = cfg.enable and not NO_DUST_BANDS and self.dustBands
+    local n = bands and math.min(#bands, cfg.maxBands, 4) or 0
+    -- The fields whose dust the grid holds round the eye (light/fog_fill)
+    local near = {}
+    if shadows.shaftDust > 0 and self.dustFields then
+        for i = 1, math.min(#self.dustFields, 2) do near[self.dustFields[i].entity.id] = true end
+    end
+    for i = 1, n do
+        local b, k = bands[i], (i - 1) * 4
+        p.bandOrigin[k], p.bandOrigin[k + 1], p.bandOrigin[k + 2], p.bandOrigin[k + 3] = b.x, b.y, b.z, b.radius
+        p.bandAxis[k], p.bandAxis[k + 1], p.bandAxis[k + 2], p.bandAxis[k + 3] = b.nx, b.ny, b.nz, b.halfWidth
+        -- Its extinction where densest: `depth` straight across its plane (a gaussian of sigma
+        -- 0.16 x its half width: include/field_band), by its density; never denser than the dust
+        -- round the eye
+        local sigma = 0.16 * b.halfWidth
+        local ext = cfg.depth * (b.density / 0.5) / (sigma * math.sqrt(2 * math.pi))
+        if shadows.shaftDust > 0 then ext = math.min(ext, shadows.shaftDust) end
+        p.bandLook[k], p.bandLook[k + 1] = ext, near[b.entity.id] and 1 or 0
+        p.bandLook[k + 2], p.bandLook[k + 3] = cfg.albedo, 0
+    end
+    p.bandCount = n
+    p.bandSteps = cfg.steps
+    p.bandReach = shadows.cascades[#shadows.cascades]
+    p.bandAmbient, p.bandPhaseMax, p.bandMaxDepth = cfg.ambient, cfg.phaseMax, cfg.maxDepth
+end
+
 --- Enable or disable the deferred lighting pass for the active scene
 ---@param enabled boolean
 function RenderCoreSystem:setDeferredLightingEnabled(enabled)
@@ -1313,13 +1358,32 @@ function RenderCoreSystem:deferredLighting()
     local albedo = buffer0:mipView(0)
     if LIGHT_VIEW == 'light' then albedo = self.whiteTex:view() end
 
+    -- The space fog's froxel grid, before the lighting pass opens: the global light takes the light
+    -- of the clouds and storms round each surface from its media (light/global `cloudLight`), and
+    -- every pass after the lighting reads the fog itself (include/fog)
+    local fogOn = self.settings.volumetricFog and self:fogNoise()
+    local sky = fogOn and self:fogGrid(eye) or nil
+    local cur = fogOn and self.fogAtlas.frame % 2 + 1
+    local media = fogOn and self.fogAtlas.media[cur]:mipView(0) or nil
+    local mediaHaze = fogOn and self.fogAtlas.haze[cur]:mipView(0) or nil
+    if not media then
+        if not self.noMediaTex then
+            -- No media anywhere: no clouds' light (a grid of 0 cells tells the shader as much)
+            self.noMediaTex = Tex2D.Create(1, 1, TexFormat.RGBA16F)
+            self.noMediaTex:clear(0, 0, 0, 0)
+        end
+        media = self.noMediaTex:view()
+        mediaHaze = media
+    end
+
     -- 1. Global lighting (environment from irMap/envMap), per material (SpaceLightConfig `ambient`)
     local pass = Renderer:beginPass(self:colorPassDesc('Lighting', buffer2, 0, true))
     local globalShader = Cache.Shader('fullscreen_ray', 'light/global')
     pass:setPipeline(Pipelines.get(globalShader, FullscreenState))
     pass:setInputs(albedo, Samplers.LinearClamp,                                  -- texAlbedo
         normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp,             -- texNormalMat, texDepth
-        aoView, Samplers.LinearClamp)                                             -- texAO
+        aoView, Samplers.LinearClamp,                                             -- texAO
+        media, Samplers.LinearClamp, mediaHaze, Samplers.LinearClamp)             -- texMedia, texHaze
     local ambient = Config.render.spaceLight.ambient
     local gp = pass:alloc(globalShader:blockType('Params'))
     packMaterialLanes(gp.ambientDiffuse, ambient.diffuse)
@@ -1333,6 +1397,14 @@ function RenderCoreSystem:deferredLighting()
     r.x, r.y, r.z, r.w = r.x * sr, r.y * sr, r.z * sr, r.w * sr
     packMaterialLanes(gp.ambientF0, ambient.f0)
     packMaterialLanes(gp.ambientHaze, ambient.haze)
+    packMaterialLanes(gp.ambientCloud, ambient.cloud)
+    local cloudGrid = gp.cloudGrid
+    if fogOn and self.settings.cloudLight then
+        cloudGrid.x, cloudGrid.y = self.fogAtlas.x, self.fogAtlas.y
+        cloudGrid.z, cloudGrid.w = ambient.cloudReach, ambient.cloudSpread
+    else
+        cloudGrid.x, cloudGrid.y, cloudGrid.z, cloudGrid.w = 0, 0, 0, 0
+    end
     -- The star that lights the haze (the first directional light)
     local star = self.directionalLights and self.directionalLights[1]
     if star then
@@ -1386,11 +1458,11 @@ function RenderCoreSystem:deferredLighting()
     end
     pass:finish()
 
-    -- 4. The space fog's froxel grid: every pass from here on reads it (include/fog)
-    -- and the nebulae's and storms' detail with the backdrop's terms for the composite
+    -- 4. The nebulae's and storms' detail with the backdrop's terms for the composite (the grid is
+    -- filled before the lighting pass)
     local detail
-    if self.settings.volumetricFog and self:fogNoise() then
-        detail = self:fogDetail(depth, self:fogGrid(eye), eye)
+    if fogOn then
+        detail = self:fogDetail(depth, sky, eye)
     else
         detail = self.buffers[Enums.BufferName.dsBuffer0]
         self:clearTarget('Fog.detail', detail, 0, 0, 0, 1) -- no detail, everything seen through
@@ -1879,6 +1951,7 @@ function RenderCoreSystem:fogDetail(depth, sky, eye)
     packOccluders(p, light and light.occluders)
     self:packNebulae(p, eye)
     self:packStorms(p, eye)
+    self:packDustBands(p)
     pass:drawFullscreen()
     pass:finish()
 
@@ -2439,6 +2512,17 @@ function RenderCoreSystem:autoExposureTarget(settings, bytes, w, h, dt)
     return Math.Clamp(targetExposure, minTarget, maxTarget)
 end
 
+-- How fast the exposure follows a star's adaptation (`adaptToStar`): the share of the way a second.
+local STAR_ADAPT_RATE = 4
+
+---Adapts the exposure to a bright star filling the view (`LensFlareSystem:drawStar`), as an eye does:
+---`exposure` multiplies the tonemap's, the lowest asked for since the last tonemap; it eases there
+---and back to 1 once no star asks.
+---@param exposure number
+function RenderCoreSystem:adaptToStar(exposure)
+    self.starExposureWanted = math.min(self.starExposureWanted or 1, exposure)
+end
+
 ---@param dt number
 function RenderCoreSystem:tonemap(dt)
     if not self.postSettings.tonemap.enable then return end
@@ -2446,6 +2530,10 @@ function RenderCoreSystem:tonemap(dt)
     local settings = self.postSettings.tonemap
     local exposure = settings.exposure
     if self.photoFx.active then exposure = exposure * self.photoFx.exposure end
+    local wanted, current = self.starExposureWanted or 1, self.starExposure or 1
+    self.starExposureWanted = nil
+    self.starExposure = current + (wanted - current) * math.min(dt * STAR_ADAPT_RATE, 1)
+    exposure = exposure * self.starExposure
 
     -- Space-game optimized auto-exposure: extremely stable, ignores bright stars/sun, very slow adaptation
     if settings.autoExpose.enable then

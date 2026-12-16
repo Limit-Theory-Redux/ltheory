@@ -39,6 +39,26 @@ SaveGame.section {
     end,
 }
 
+-- The player's faction (`PlayerFaction`): the faction itself is an entity saved with the world.
+SaveGame.section {
+    id = "player.faction",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
+        if not PlayerFaction:get() then return nil end
+        return { faction = ctx:refOf(PlayerFaction.faction), lastBalance = PlayerFaction.lastBalance,
+            nextLevyAt = PlayerFaction.nextLevyAt, levyPaid = PlayerFaction.levyPaid }
+    end,
+    load = function(data, ctx)
+        local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
+        PlayerFaction:clear()
+        PlayerFaction.faction = ctx:idOf(data.faction)
+        PlayerFaction.lastBalance, PlayerFaction.nextLevyAt = data.lastBalance, data.nextLevyAt
+        PlayerFaction.levyPaid = data.levyPaid or 0
+    end,
+}
+
 -- The records of the player's ships and stations in other systems, and of those flying between
 -- systems on an order: each as `EntitySerializer` wrote it, so its sections migrate as a save's do
 -- when it comes back. Version 2: a record a ship or station.

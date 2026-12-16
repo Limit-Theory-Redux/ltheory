@@ -73,23 +73,23 @@ function OrbitTest:buildScene()
     local origin = Position(0, 0, 0)
     local inclination = math.rad(PLANET_INCLINATION_DEG)
 
-    self.star = Entity.Create("StarEntity", CelestialComponents.Star())
+    self.star = Entity.CreateKind("StarEntity", CelestialComponents.Star())
     self.starRb = self:giveBody(self.star, origin)
 
     local planetPos = placed(origin, PLANET_RADIUS, PLANET_PHASE, inclination)
-    self.planet = Entity.Create("PlanetEntity", CelestialComponents.Planet())
+    self.planet = Entity.CreateKind("PlanetEntity", CelestialComponents.Planet())
     self.planetRb = self:giveBody(self.planet, planetPos)
     self.planet:add(PhysicsComponents.Transform())
     self.planet:add(SpatialComponents.Orbit(PLANET_RADIUS))
     self.planet:add(SpatialComponents.Inclination(PLANET_INCLINATION_DEG))
     Registry:attachEntity(self.star, self.planet)
 
-    self.moon = Entity.Create("MoonEntity", CelestialComponents.Moon())
+    self.moon = Entity.CreateKind("MoonEntity", CelestialComponents.Moon())
     self.moonRb = self:giveBody(self.moon, placed(planetPos, MOON_RADIUS, MOON_PHASE, 0))
     self.moon:add(SpatialComponents.Orbit(MOON_RADIUS))
     Registry:attachEntity(self.planet, self.moon)
 
-    self.ring = Entity.Create("RingEntity", CelestialComponents.AsteroidRing())
+    self.ring = Entity.CreateKind("RingEntity", CelestialComponents.AsteroidRing())
     self.ringRb = self:giveBody(self.ring, planetPos)
     Registry:attachEntity(self.planet, self.ring)
 

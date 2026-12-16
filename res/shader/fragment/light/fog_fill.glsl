@@ -59,7 +59,10 @@
              (the extinction times how much of the star's light reaches here past
              the planets, moons, ships, rocks and stations: the light shafts); b
              what scatters the nebula's colour (light/fog_integrate lights both
-             per view ray)
+             per view ray); a how much of outColor's light the media send out
+             alike in every direction (their dust's scattering without its
+             forward lobe, over outColor's: light/global `cloudLight` lights the
+             surfaces round them with it)
 ----------------------------------------------------------------------------- */
 
 layout(location = 1) out vec4 outHaze;
@@ -248,6 +251,7 @@ void main() {
   float sigmaHaze = spaceFogDensity * hazeMedium(p, footprint);
 
   vec3 light = vec3(0.0);
+  vec3 iso = vec3(0.0);
   float sigma = sigmaHaze;
 
   // The local nebulae
@@ -256,6 +260,7 @@ void main() {
     float nebSigma;
     nebulaMedia(p, V, footprint, vis, nebLight, nebSigma);
     light += nebLight;
+    iso += nebulaIsoLight;
     sigma += nebSigma;
   }
 
@@ -270,6 +275,7 @@ void main() {
       float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), dustPhaseMax);
       vec3 sunLight = lightColor * nebulaLightTint(lightDir, spaceLightTint);
       light += dens * (sunLight * (phase * vis) + spaceFogColor(V) * dustAmbient);
+      iso += dens * (sunLight * vis + spaceFogColor(V) * dustAmbient);
       sigma += dens;
     }
   }
@@ -289,8 +295,13 @@ void main() {
   float floorT = 1.0 - spaceFogMax;
   float hazeT = exp(-sigmaHaze * t);
   float fill = floorT > 0.0 ? smoothstep(floorT * 0.85, floorT * 1.15, hazeT) : 1.0;
-  vec4 media = vec4(light + stormSum * max(hazeT, floorT), sigma);
-  vec4 haze = vec4(sigmaHaze, sigmaHaze * vis, sigmaHaze * fill, 0.0);
+  vec3 storms = stormSum * max(hazeT, floorT);
+  vec4 media = vec4(light + storms, sigma);
+  // The share of it alike in every direction (the storms glow alike every way)
+  const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+  float seen = dot(media.rgb, luma);
+  float alike = seen > 1e-12 ? clamp(dot(iso + storms, luma) / seen, 0.0, 8.0) : 1.0;
+  vec4 haze = vec4(sigmaHaze, sigmaHaze * vis, sigmaHaze * fill, alike);
 
   // Blended with the same place in the previous frame's grid
   if (kept) {

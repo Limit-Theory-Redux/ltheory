@@ -1,10 +1,9 @@
--- Local nebula and dust clouds (NebulaCloudSystem:populate): soft ellipsoid
--- blobs that thicken the space haze round some planets. Sizes are in the
--- planet's radii, so a cloud keeps its look whatever scale the system has.
+-- Local dust clouds (NebulaCloudSystem:populate): soft ellipsoid blobs that thicken the space
+-- haze at the Lagrange points L4 and L5 of some planets. Where they are, and how large, comes from
+-- the rules (`Config/Gen/Rulesets/Shared/NebulaClouds`); this is how they are built and drawn.
 Config.gen.nebulaClouds = {
-    chancePerPlanet = 0.6,           -- a planet has a cloud this often (by the system's seed)
-    distance        = { 10, 24 },    -- the cloud's centre from the planet's, in its radii
-    size            = { 12, 28 },    -- the cloud's radius, in the planet's radii: it dwarfs the planet
+    clearRadii      = 40,            -- no cloud comes nearer a planet or moon than this many of its radii
+    minScale        = 0.35,          -- a cloud shrunk below this share of its size to stay clear is left out
     blobs           = { 9, 12 },     -- additive blobs per cloud
     carves          = { 2, 3 },      -- carving blobs per cloud (lanes and holes)
     flatten         = { 0.15, 0.55 },-- a blob's shorter radii against its longest: walls and sheets

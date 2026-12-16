@@ -102,10 +102,11 @@ end
 local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible }
 
 local elements = {}
-for i, id in ipairs({ "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "aim-reticle" }) do
+for i, id in ipairs({ "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "aim-reticle",
+    "heat-warning" }) do
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
-local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle = unpack(elements)
+local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning = unpack(elements)
 -- The mods' elements that are on (HudMods), with the flight HUD
 local modElements = HudModHost.new { scale = elementScale, visible = flightHudVisible }
 
@@ -376,6 +377,7 @@ InGame:addContent(travelInfo)
 InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)
 InGame:addContent(cameraLabel)
+InGame:addContent(heatWarning)
 InGame:addContent(modElements)
 InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)

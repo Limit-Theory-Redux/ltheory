@@ -1,7 +1,8 @@
 -- Checks the rule evaluator's conditions: a Combined criterion's `min` and `max` bound what a Range
--- rule draws, a range condition's matching bounds do not, a condition missing its bounds matches
--- instead of failing, and a negative weight counts as none. Logs each failed check and ends with a
--- failure exit code.
+-- rule draws, a range condition's matching bounds do not, OrbitRadius, PlanetSize and StarMass draw
+-- from their range's `from` and `to` as the other range conditions do, a condition missing its
+-- bounds matches instead of failing, and a negative weight counts as none. Logs each failed check
+-- and ends with a failure exit code.
 --
 -- Run: LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Gen/RuleConditionsTest
 local Application = require("States.Application")
@@ -54,6 +55,13 @@ function RuleConditionsTest:onInit()
     } }), context, 30, 31, 50), "a Combined criterion with from and to draws between them")
     self:check(self:spans(ranged({ type = Enums.Gen.Condition.Density, ranges = { { min = 0.5, max = 1 } } }),
         context, 2, 3, 50), "a range condition's matching bounds are not what is drawn")
+    local fromTo = { { min = 1, max = 3, from = 40, to = 41 } }
+    for name, key in pairs({ OrbitRadius = "orbitRadius", PlanetSize = "planetSize", StarMass = "starMass" }) do
+        local valued = GenerationContext()
+        valued:set(key, 2)
+        self:check(self:spans(ranged({ type = Enums.Gen.Condition[name], ranges = fromTo }), valued, 40, 41, 50),
+            name .. "'s range draws between its from and to")
+    end
     self:check(self:spans(ranged({ type = Enums.Gen.Condition.Combined, criteria = {
         { conditions = { { type = Enums.Gen.Condition.Density } }, min = 20, max = 21 },
     } }), context, 20, 21, 50), "a Combined condition without bounds matches")

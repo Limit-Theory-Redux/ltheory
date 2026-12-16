@@ -185,6 +185,25 @@ impl WgpuCommandExecutor {
         });
     }
 
+    /// Attach the surface (render-thread startup path). Its swapchain is made
+    /// at the first present and remade on `Resize` and `SetPresentMode`.
+    pub fn with_surface(
+        mut self,
+        surface: wgpu::Surface<'static>,
+        surface_config: wgpu::SurfaceConfiguration,
+        width: u32,
+        height: u32,
+    ) -> Self {
+        self.surface = Some(surface);
+        self.surface_config = Some(surface_config);
+        self.surface_size = (width.max(1), height.max(1));
+        self
+    }
+
+    /// Sizes the swapchain to the window. Before the first present only the
+    /// configuration changes: a run that ends without presenting has no
+    /// swapchain, because NVIDIA's Vulkan driver on Windows crashes destroying
+    /// a device whose swapchain never presented (exception 0x87D).
     fn reconfigure_surface(&mut self) {
         let (Some(surface), Some(config)) = (self.surface.as_ref(), self.surface_config.as_mut())
         else {
@@ -192,7 +211,9 @@ impl WgpuCommandExecutor {
         };
         config.width = self.surface_size.0;
         config.height = self.surface_size.1;
-        surface.configure(&self.device, config);
+        if self.surface_configured {
+            surface.configure(&self.device, config);
+        }
     }
 
     pub(super) fn cmd_resize(&mut self, width: u32, height: u32) {
@@ -309,6 +330,26 @@ impl WgpuCommandExecutor {
         }
     }
 
+    /// The swapchain image to present into, the swapchain made at the first
+    /// call (see `reconfigure_surface`). None without a surface, and none when
+    /// the swapchain gives no image (outdated, lost): it is then reconfigured
+    /// and the frame skipped.
+    fn acquire_frame(&mut self) -> Option<wgpu::SurfaceTexture> {
+        if !self.surface_configured {
+            self.surface_configured = true;
+            self.reconfigure_surface();
+        }
+        let frame = match self.surface.as_ref()?.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => Some(frame),
+            _ => None,
+        };
+        if frame.is_none() {
+            self.reconfigure_surface();
+        }
+        frame
+    }
+
     /// Present: submit the frame's work, copy the backbuffer onto the
     /// swapchain image and hand the image over.
     pub(super) fn cmd_swap_buffers(&mut self) -> CommandReply {
@@ -322,22 +363,7 @@ impl WgpuCommandExecutor {
         self.ensure_backbuffer();
 
         let present_started = Instant::now();
-        let frame = self
-            .surface
-            .as_ref()
-            .and_then(|surface| match surface.get_current_texture() {
-                wgpu::CurrentSurfaceTexture::Success(frame)
-                | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => Some(frame),
-                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                    Some(None).flatten()
-                }
-                _ => None,
-            });
-        // An outdated or lost swapchain is reconfigured and the frame skipped.
-        if frame.is_none() && self.surface.is_some() {
-            self.reconfigure_surface();
-        }
-        if let Some(frame) = frame {
+        if let Some(frame) = self.acquire_frame() {
             let format = frame.texture.format();
             self.present_blit(format);
             let view = frame.texture.create_view(&Default::default());

@@ -96,7 +96,8 @@ pub fn wanted_features(available: wgpu::Features) -> wgpu::Features {
 }
 
 /// Create instance → adapter → device/queue → surface (owned) from the winit
-/// window, and configure the swapchain for `present_mode`.
+/// window, and the swapchain's configuration for `present_mode`. The render
+/// thread makes the swapchain at its first present.
 pub fn create_surface_bundle(
     window: Arc<winit::window::Window>,
     present_mode: PresentMode,
@@ -165,9 +166,8 @@ pub fn create_surface_bundle(
     {
         config.usage |= wgpu::TextureUsages::COPY_SRC;
     }
-    surface.configure(&device, &config);
     info!(
-        "wgpu surface configured: {}x{} format {:?} present {:?}",
+        "wgpu surface: {}x{} format {:?} present {:?}",
         width, height, config.format, config.present_mode
     );
 

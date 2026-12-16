@@ -14,6 +14,7 @@
 ---in order each frame. The battery never destroys its ship: the ship is a
 ---ConstructManager handle owned by whoever built it.
 local Registry = require("Core.ECS.Registry")
+local FieldMark = require("Shared.Helpers.FieldMark")
 local Entity = require("Core.ECS.Entity")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -29,7 +30,7 @@ local Rendering = require("Modules.Rendering.Components")
 local SELF_OCCLUSION_MIN_RADIUS_M = 400
 
 -- Where surface target points wander and how far they may face away from the
--- shooter (see WeaponSystem:sampleTargetPoint).
+-- shooter (see AimField).
 local DEFAULT_TARGET_POINT = {
     motionAmplitude = 0.08,
     motionFrequency = 0.60,
@@ -239,10 +240,9 @@ function WeaponBattery:getCapacitorSummary()
     return summary
 end
 
----The surface triangles and target-point seed of a contact: weapons aim at points on a ship's hull
----rather than at its centre. A hull's surface is built over a few frames the first time a ship of its
----design is a target (`WeaponSystem:targetSurfaceOf`); till then, and for contacts without a
----generated mesh, they aim at its centre.
+---The target surface and target-point seed of a contact: weapons aim at points on a ship's hull
+---rather than at its centre (`WeaponSystem:targetSurfaceOf`); at a contact without a generated mesh,
+---at its centre.
 ---@param candidate table a target candidate record (cached by WeaponCombatSystem)
 local function resolveTargetShape(candidate)
     if candidate.shapeResolved then
@@ -259,10 +259,8 @@ local function resolveTargetShape(candidate)
     local mesh = shipData and shipData:getGeneratedMesh()
     if mesh then
         candidate.surface = WeaponSystem:targetSurfaceOf(mesh)
-        candidate.shapeResolved = candidate.surface ~= nil
-    else
-        candidate.shapeResolved = true
     end
+    candidate.shapeResolved = true
 end
 
 ---Spread the mounts over the contacts (each mount picks the best contact for
@@ -329,8 +327,9 @@ function WeaponBattery:assignTargets()
                 range,
                 self.weaponRoleByMount[mountId],
                 self.focusTargetEntity)
-                -- Nothing in range: track the nearest so the turret stays ready
-                or WeaponSystem:selectNearestTarget(origin, candidates, math.huge)
+                -- Nothing in range: track the nearest so the turret stays ready (of the contacts
+                -- its role engages)
+                or WeaponSystem:selectNearestTarget(origin, candidates, math.huge, self.weaponRoleByMount[mountId])
             if chosen then
                 resolveTargetShape(chosen)
                 mountTargetByMount[mountId] = chosen.body
@@ -402,7 +401,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         "projectile weapons cannot spawn beams")
     local presentation = WeaponRegistry:getPresentation(weapon)
     local beamTargetPoint = solution.targetPoint or solution.position
-    local target = (self:getMountTarget(mount.mountId))
+    local target, targetBody = self:getMountTarget(mount.mountId)
     local entity = ConstructEntities.Beam(shotSerial, {}, {
         source = mount.entity,
         target = target,
@@ -428,6 +427,8 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         lightColor = presentation.lightColor,
         lightRadius = presentation.lightRadius,
         lightIntensity = presentation.lightIntensity,
+        -- A missile in flight has no body of its own: the beam follows its mark (`FieldMark`).
+        targetBody = FieldMark.is(targetBody) and targetBody or nil,
     }
     -- Fired at nothing (aimed by hand): a free beam along where the mount points (`BeamSystem`).
     if not target and solution.fireDirection then

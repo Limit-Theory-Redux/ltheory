@@ -16,6 +16,7 @@ local NavZoneSystem       = require("Modules.Navigation.Systems.NavZoneSystem")
 local NavRateSystem       = require("Modules.Navigation.Systems.NavRateSystem")
 local Stagger             = require("Shared.Helpers.Stagger")
 local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
+local EstimateRequest     = require("Shared.Helpers.EstimateRequest")
 
 local Phase   = PlanFlight.Phase
 local Status  = Enums.NavOrderStatus
@@ -467,6 +468,109 @@ local function switchTracking(world, head, spec, flight)
     return flight.tracking
 end
 
+-- The ships' order across their approach, and up it (the grid's columns, and each column's rows).
+local function acrossOrder(a, b)
+    if a.spreadA ~= b.spreadA then return a.spreadA < b.spreadA end
+    return a.ship.id < b.ship.id
+end
+
+local function upOrder(a, b)
+    if a.spreadB ~= b.spreadB then return a.spreadB < b.spreadB end
+    return a.ship.id < b.ship.id
+end
+
+-- The ships of one column of the grid, reused.
+local column = {}
+
+---Gives the ships that fly a `MoveTo` to one entity each its own place beside the stand-off point
+---(`head.spreadU`, `head.spreadV`: its column and row, centred on 0, along `head.spreadAxes`). Without
+---one they all stop at the point on their line to it, and ships coming in from about the same side meet
+---there. The places form a grid across their mean approach, filled in the order the ships lie across it,
+---so none crosses another's path to reach its own.
+---@param heads OrderHead[]
+local function spreadApproaches(heads)
+    local groups
+    for _, head in ipairs(heads) do
+        head.spreadU, head.spreadV, head.spreadAxes = nil, nil, nil
+        local moveTo = head.handler and head.order:get(Components.MoveToOrder)
+        local targetId = moveTo and moveTo:getTargetEntityId()
+        if targetId and not head.order:get(Components.OrderStatus):hasEnded() then
+            groups = groups or {}
+            local group = groups[targetId]
+            if not group then
+                group = {}
+                groups[targetId] = group
+            end
+            group[#group + 1] = head
+        end
+    end
+    if not groups then return end
+    for targetId, group in pairs(groups) do
+        local target = #group > 1 and Registry:getEntityById(targetId)
+        if target then
+            local at = EntityPosition.Get(target)
+            -- The mean direction the ships come in from.
+            local mx, my, mz = 0, 0, 0
+            for _, head in ipairs(group) do
+                local p = bodyOf(head.ship):getPos()
+                local dx, dy, dz = p.x - at.x, p.y - at.y, p.z - at.z
+                local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+                if d > 0 then mx, my, mz = mx + dx / d, my + dy / d, mz + dz / d end
+                head.spreadAt = p
+            end
+            -- Across it: the mean crossed with up (or with x, when the ships come in along up); and the
+            -- second axis of the grid, across both.
+            local ax, ay, az = -mz, 0, mx
+            if ax * ax + az * az < 1e-6 * (mx * mx + my * my + mz * mz) then ax, ay, az = 0, mz, -my end
+            local al = math.sqrt(ax * ax + ay * ay + az * az)
+            if al > 0 then
+                ax, ay, az = ax / al, ay / al, az / al
+                local bx, by, bz = my * az - mz * ay, mz * ax - mx * az, mx * ay - my * ax
+                local bl = math.sqrt(bx * bx + by * by + bz * bz)
+                bx, by, bz = bx / bl, by / bl, bz / bl
+                for _, head in ipairs(group) do
+                    local p = head.spreadAt
+                    local dx, dy, dz = p.x - at.x, p.y - at.y, p.z - at.z
+                    head.spreadA, head.spreadB = dx * ax + dy * ay + dz * az, dx * bx + dy * by + dz * bz
+                end
+                table.sort(group, acrossOrder)
+                local n = #group
+                local columns = math.ceil(math.sqrt(n))
+                local rows = math.ceil(n / columns)
+                local axes = { ax, ay, az, bx, by, bz }
+                for c = 1, columns do
+                    for i = #column, 1, -1 do column[i] = nil end
+                    for k = (c - 1) * rows + 1, math.min(c * rows, n) do column[#column + 1] = group[k] end
+                    table.sort(column, upOrder)
+                    for r, head in ipairs(column) do
+                        head.spreadU, head.spreadV = c - (columns + 1) / 2, r - (#column + 1) / 2
+                        head.spreadAxes = axes
+                    end
+                end
+                for i = #column, 1, -1 do column[i] = nil end
+            end
+            for _, head in ipairs(group) do head.spreadAt, head.spreadA, head.spreadB = nil, nil, nil end
+        end
+    end
+end
+
+---Where a goal order's ship stops: the stand-off point on its line to the target, moved to its place
+---beside it when it shares the target (`spreadApproaches`). The places are `approachSpread` ship radii
+---apart, and no less than the arrival radius, inside which a ship may stop anywhere.
+---@param head OrderHead
+---@param shipPos Position
+---@param dist gameunit
+---@return Position
+local function stopOf(head, shipPos, dist)
+    local goal = head.goal
+    local stop = PlanFlight.standOffGoal(shipPos, goal.targetPos, dist, dist, goal.safeRange)
+    local e = head.spreadAxes
+    if not e or dist <= goal.safeRange then return stop end
+    local step = math.max(NavConfig.approachSpread * PlanFlight.radiusOf(head.ship), goal.arrivalRadius)
+    local u, v = head.spreadU * step, head.spreadV * step
+    return Position(stop.x + e[1] * u + e[4] * v, stop.y + e[2] * u + e[5] * v, stop.z + e[3] * u + e[6] * v)
+end
+
 ---Before the step of a goal order: its plan, and its goal on the world unless the plan's corners are flown.
 ---A tracking order has neither: the world holds its behaviour.
 ---@param world NavWorldComponent
@@ -498,8 +602,7 @@ local function aimGoal(world, head, dt)
     if plan.phase == Phase.Plan then return end
     local shipPos = rb:getPos()
     local dist = shipPos:distance(goal.targetPos)
-    PlanFlight.setGoal(world:getNav(), head.slot, goal.frameBody,
-        PlanFlight.standOffGoal(shipPos, goal.targetPos, dist, dist, goal.safeRange), goal.arrivalRadius)
+    PlanFlight.setGoal(world:getNav(), head.slot, goal.frameBody, stopOf(head, shipPos, dist), goal.arrivalRadius)
 end
 
 ---After the step, with the plan's corners flown: moves the follower on and drives the legs.
@@ -521,13 +624,47 @@ local function flyCorners(head, plan, flight, arrived, zoneMax)
     return math.max(0, plan.goal.time - plan.snapshot.age)
 end
 
+-- The ETA the player reads (the HUD's and the route overlay's, of a ship with an autopilot) on the way
+-- to the goal: estimated along the line to the stop, through every drive zone it crosses and with the
+-- jump out still to come (`EstimateRequest.flight`), every `ETA_REFRESH_S` of the order's flight and
+-- counted down between; the scene of bodies is taken again every `ETA_SCENE_S`. Other ships' ETAs,
+-- which nobody reads, take the zone they are in.
+local ETA_REFRESH_S, ETA_SCENE_S = 0.5, 2
+local etaScene, etaSceneAt = nil, -math.huge
+
+---The ETA of a ship with an autopilot to its goal along the way, through the zones it will cross.
+---@param head OrderHead
+---@param flight OrderFlightComponent
+---@param profile FlightProfile
+---@param dist gameunit Distance to the target's centre
+---@param driven boolean
+---@param fallback number The ETA from the zone the ship is in
+---@return number eta Seconds
+local function playerEta(head, flight, profile, dist, driven, fallback)
+    local goal = head.goal
+    if flight.etaAt and flight.etaGoal == goal and flight.elapsed - flight.etaAt < ETA_REFRESH_S then
+        return math.max(0, flight.eta - (flight.elapsed - flight.etaAt))
+    end
+    local now = os.clock()
+    if now - etaSceneAt >= ETA_SCENE_S or not etaScene then
+        etaScene, etaSceneAt = EstimateRequest.scene(), now
+    end
+    local start = EntityPosition.Get(head.ship)
+    local stop = PlanFlight.standOffGoal(start, goal.targetPos, dist, dist, goal.safeRange)
+    local estimate = EstimateRequest.flight(etaScene, head.ship, profile, stop, goal.arrivalRadius, driven)
+    flight.eta = estimate.reachable and estimate.time or fallback
+    flight.etaAt, flight.etaGoal = flight.elapsed, goal
+    return flight.eta
+end
+
 ---After the step, on the way to the goal: the drive follows the braking law.
 ---@param head OrderHead
 ---@param plan PlanFlightState
+---@param flight OrderFlightComponent
 ---@param dist gameunit Distance to the target's centre
 ---@param zoneMax number
 ---@return number eta Seconds
-local function flyApproach(head, plan, dist, zoneMax)
+local function flyApproach(head, plan, flight, dist, zoneMax)
     local ship, goal = head.ship, head.goal
     local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
     local drive = ship:get(ConstructComponents.TravelDrive)
@@ -538,8 +675,13 @@ local function flyApproach(head, plan, dist, zoneMax)
     if driven then
         PlanFlight.updateDrive(drive, input, profile, zoneMax, dist, goal.safeRange)
     end
-    return PlanFlight.travelTime(math.max(0, dist - goal.safeRange), goal.arrivalRadius, profile, zoneMax,
-        not head.facing and PlanFlight.driveWillRun(drive, profile, math.max(0, dist - goal.safeRange)))
+    local willDrive = not head.facing and PlanFlight.driveWillRun(drive, profile, math.max(0, dist - goal.safeRange))
+    local eta = PlanFlight.travelTime(math.max(0, dist - goal.safeRange), goal.arrivalRadius, profile, zoneMax,
+        willDrive)
+    if ship:get(ConstructComponents.AutoPilot) then
+        eta = playerEta(head, flight, profile, dist, willDrive, eta)
+    end
+    return eta
 end
 
 ---Announces a stall of the flight: no progress for the stall window toward the leg being flown (the
@@ -599,7 +741,7 @@ local function finishGoal(world, head)
     if atCorners then
         eta = flyCorners(head, plan, flight, arrived, zoneMax)
     else
-        eta = flyApproach(head, plan, dist, zoneMax)
+        eta = flyApproach(head, plan, flight, dist, zoneMax)
     end
     checkBlocked(order, flight, plan, rb:getPos(), dist)
     local input = ship:get(ConstructComponents.ControlInput)
@@ -759,6 +901,7 @@ function NavOrderSystem:update(dt)
     local heads = collectHeads(world)
     self:releaseEnded()
     local zoneSignature = CostZones.signature()
+    spreadApproaches(heads)
     for _, head in ipairs(heads) do
         head.zoneSignature = zoneSignature
         beginOrder(world, head)

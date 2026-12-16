@@ -3,6 +3,7 @@
 ---Runs after ProjectileSystem in the tick order owned by the host state's
 ---Sim handler (see AIWeaponSystem.lua header).
 local CoreComponents = require("Modules.Core.Components")
+local FieldMark = require("Shared.Helpers.FieldMark")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RenderingComponents = require("Modules.Rendering.Components")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
@@ -225,6 +226,14 @@ local function validateBeam(state, sourceBody, targetBody, sourcePosition, targe
     if not sourceBody or not targetBody or not sourcePosition or not targetPoint then
         return false, "missing_context", nil
     end
+    if FieldMark.is(targetBody) then
+        -- A missile in flight is in no physics world: the beam strikes it when nothing stands between.
+        local hit = RaycastHelper:castSegment(state.world, sourcePosition, targetPoint,
+            { ignoreBody = state.losIgnoreBody or sourceBody })
+        local hitBody = hit and hit.body
+        if hitBody == nil or hitBody == NULL_RIGID_BODY then return true, "target", targetPoint end
+        return false, "blocked", hit.position
+    end
     return BeamSystem:validateHit(
         state.world,
         sourceBody,
@@ -291,7 +300,11 @@ function BeamSystem:update(state, dt)
         local targetBodyComponent = target and target:get(PhysicsComponents.RigidBody)
         local targetBody = beam.targetBody
             or (targetBodyComponent and targetBodyComponent:getRigidBody())
-        if not baseTargetPoint and targetBody and targetBody.getPos then
+        if beam.targetBody then
+            -- A missile in flight (`FieldMark`): the beam stays on its centre as it flies.
+            baseTargetPoint = targetBody:getPos()
+            component.baseTargetPoint = baseTargetPoint
+        elseif not baseTargetPoint and targetBody and targetBody.getPos then
             baseTargetPoint = targetBody:getPos()
             component.baseTargetPoint = baseTargetPoint
         end
@@ -510,6 +523,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
         duration = preset.duration,
         kind = shieldUp and "shield" or preset.kind,
         damage = damage,
+        targetId = targetId,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

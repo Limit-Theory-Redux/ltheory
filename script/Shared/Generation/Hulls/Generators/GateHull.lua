@@ -595,6 +595,8 @@ function GateHull:generate(seed, params)
     local size = math.max(1, math.min(3, params.size or 1))
     local state = params.state or "active"
     local builder = HullBuilder()
+    -- Its mounts' pads in its style's form (`MountPads`).
+    builder.mountForm = params.form
     local style = STYLES[form] or STYLES.industrial
     local ctx = { builder = builder, rng = rng, form = form, style = style, count = style.segments,
         R = MOUTH[size], t = MOUTH[size] * RING_SHARE, state = state, lit = state ~= "derelict" and state ~= "closed" }

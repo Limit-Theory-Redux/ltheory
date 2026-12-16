@@ -218,7 +218,7 @@ pass descriptors, and makes them again when the screen's aspect changes them.
 | Pass | Shader | Targets | What it does |
 |---|---|---|---|
 | `Fog.noise` | `gen/fog_noise` | `fogNoise` (128³ RGBA8, a slice per pass) | Once per run, a FrameScheduler task over the first frames (8 slices a frame, behind the menu or a loading screen; the fog is off until it is done): a tiling noise volume (smooth, ridged, billowed and a second smooth fBm), then its mips |
-| `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula |
+| `Fog.fill` | `light/fog_fill` | `media`, `haze` (RGBA16F, one of two pairs) | Per froxel: the clouds' and storms' light and everyone's extinction, the haze's own extinction and its share lit by the star and by the nebula. `light/global` reads this frame's `media`, and the share of it alike every way (`haze`'s alpha), for the clouds' light on surfaces, so the grid is filled before the `Lighting` pass |
 | `Fog.segment` | `light/fog_segment` | `segment`, `segmentHaze` | Accumulated within each row of tiles (8 slices) |
 | `Fog.integrate` | `light/fog_integrate` | `fog` (RGBA16F), `sky` (RG16F) | The rows chained from the eye; the haze lit per view ray. `fog` is what `setFogGrid` binds |
 | `Fog.detail` | `light/fog_detail` | its own `march` target (the quality's `detailScale` per axis; with `detailSparse` half that, one pixel of each 2x2 a frame) | Per pixel, the nebulae's and storms' detail the grid can't hold (their gas marched at the pixel's size and at the froxel's, the difference), and the backdrop's terms from `sky`, with the distance it lies at (`dist`, R32F) |
@@ -248,7 +248,8 @@ pass descriptors, and makes them again when the screen's aspect changes them.
   a slice left alone this frame keeps its reprojected history.
 - **Detail.** Froxels hold the nebulae and storms only as finely as a froxel.
   `Fog.detail` marches them along each pixel's ray (the quality's `detail` steps
-  through the blobs' span, and through each storm's sphere, up to the surface)
+  through the blobs' span, placed by the blobs' envelope where the gas can be,
+  and up to 8 through each storm's sphere, up to the surface)
   with their noise at the pixel's size and at the froxel's, under the same light,
   and keeps the difference: light to add and a transmittance ratio. What stands
   in front of a nebula (a storm) hides it as it hides the nebula (the grid's
@@ -279,6 +280,27 @@ the same grid ([Light shafts through ring and belt dust](../script/ring-dust-sha
 shadow map frame (`shadowCascades[3]`, `shadowInfo.x` the cascade count). The
 dust is lit by the froxel's star visibility, so the shadow map's casters carve
 shafts into it with no pass of their own.
+
+Past the shadow map's reach that dust thins out, and the grid ends at
+`fogGridFar`. So every ring and belt also has its dust drawn from afar, in
+`Fog.detail`. `RenderCoreSystem:setDustBands` takes the fields
+(`AsteroidFieldSystem:dustBands`: at most `dustBands.maxBands`, those nearest
+the eye for their size first), and `packDustBands` writes them into
+`fog_detail`'s `Params`:
+- `bandOrigin`, `bandAxis`: where each band lies;
+- `bandLook.x`: its extinction where densest, so that a ray straight across
+  the band's plane meets an optical depth of `depth` at density 0.5;
+- `bandLook.y`: 1 where the grid holds this field's dust round the eye;
+- `bandCount`, `bandSteps`, `bandReach`, `bandAmbient`, `bandPhaseMax`,
+  `bandMaxDepth`.
+
+Each band is marched in `bandSteps` jittered steps through the slab within three
+sigmas of its plane (`include/field_band`'s profile), lit as the grid lights
+its dust (the same phase lobe and the bodies' shadows). The result adds to the
+detail's light and dims what lies behind, by at most `maxDepth`, so a band seen
+edge-on is a glowing line, not a wall. Where the grid holds a field's dust, the
+band starts at 0.8 x the outermost cascade and ramps in as the grid's dust
+thins out (0.8 to 1.5 x), so leaving a ring never switches its dust off.
 
 Things drawn by a render function (texture-fetch instanced belt and ring
 rocks) cast into the shadow map through the `RenderComponent`'s `shadowFn`:

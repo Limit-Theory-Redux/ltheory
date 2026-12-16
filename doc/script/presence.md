@@ -19,6 +19,9 @@ as data and builds their construct only where they are seen.
   dematerialize })`: it builds the construct where the virtual body is and returns its body, and
   takes it down again. The entity itself stays.
 
+A ship kept as data stays a contact: the [contact index](contacts.md) takes its position from its
+virtual body.
+
 The two drives:
 
 | Drive | While materialized | Used by |

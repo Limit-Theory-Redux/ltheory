@@ -1,0 +1,95 @@
+#ifndef include_planet_detail
+#define include_planet_detail
+
+/* -- Planet surface detail -------------------------------------------------------
+   Detail finer than a planet's baked surface map, from noise over the unit sphere,
+   added per pixel. Every layer fades out where the pixel's footprint over the
+   surface (radians) grows past a fraction of its wavelength, so nothing aliases,
+   tiles or shimmers, and a body seen from afar pays for none of it. The hashes
+   are integer ones (pcg3d): sine hashes lose their precision at these frequencies.
+---------------------------------------------------------------------------------- */
+
+// Jarzynski and Olano's pcg3d: three well mixed words from three.
+uvec3 pcg3d(uvec3 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return v;
+}
+
+// Three values in 0..1 for the integer cell `c`, salted.
+vec3 cellHash(vec3 c, uint salt) {
+  return vec3(pcg3d(uvec3(ivec3(c)) + uvec3(salt, salt * 7u, salt * 13u))) * (1.0 / 4294967295.0);
+}
+
+// Gradient noise, about -1..1, smooth to its second derivative (quintic fade).
+float gradNoise(vec3 p, uint salt) {
+  vec3 i = floor(p), f = fract(p);
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float n000 = dot(cellHash(i, salt) * 2.0 - 1.0, f);
+  float n100 = dot(cellHash(i + vec3(1.0, 0.0, 0.0), salt) * 2.0 - 1.0, f - vec3(1.0, 0.0, 0.0));
+  float n010 = dot(cellHash(i + vec3(0.0, 1.0, 0.0), salt) * 2.0 - 1.0, f - vec3(0.0, 1.0, 0.0));
+  float n110 = dot(cellHash(i + vec3(1.0, 1.0, 0.0), salt) * 2.0 - 1.0, f - vec3(1.0, 1.0, 0.0));
+  float n001 = dot(cellHash(i + vec3(0.0, 0.0, 1.0), salt) * 2.0 - 1.0, f - vec3(0.0, 0.0, 1.0));
+  float n101 = dot(cellHash(i + vec3(1.0, 0.0, 1.0), salt) * 2.0 - 1.0, f - vec3(1.0, 0.0, 1.0));
+  float n011 = dot(cellHash(i + vec3(0.0, 1.0, 1.0), salt) * 2.0 - 1.0, f - vec3(0.0, 1.0, 1.0));
+  float n111 = dot(cellHash(i + vec3(1.0, 1.0, 1.0), salt) * 2.0 - 1.0, f - vec3(1.0, 1.0, 1.0));
+  return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+             mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z) * 1.6;
+}
+
+// How much of a layer of `freq` cycles a radian shows at the footprint `foot` (radians): all of it while its
+// wavelength spans several pixels, none once a pixel covers more than half a wave.
+float detailFade(float foot, float freq) {
+  return 1.0 - smoothstep(0.12, 0.45, foot * freq);
+}
+
+// Rough ground from `freq` cycles a radian up, at the unit direction `n`: x its height in radians over the
+// surface (each octave as high as a fraction of its wavelength: as rough at every scale), y its shade (about
+// -1..1). Octaves stop where the footprint `foot` hides them.
+vec2 rockDetail(vec3 n, float freq, float foot, uint salt) {
+  vec2 d = vec2(0.0);
+  float amp = 1.0;
+  for (int i = 0; i < 6; ++i) {
+    float fade = detailFade(foot, freq);
+    if (fade <= 0.0) break;
+    float g = gradNoise(n * freq, salt + uint(i));
+    d.x += fade * g * 0.12 / freq;
+    d.y += fade * amp * g;
+    amp *= 0.6;
+    freq *= 2.13;
+  }
+  return d;
+}
+
+// The borders of a cellular field round `p` (cell units): the distance to the nearest one, half the gap
+// between the nearest and next nearest cell centres, and a value of the nearest cell's own.
+vec2 cellBorder(vec3 p, uint salt) {
+  vec3 f = floor(p);
+  float d1 = 1e30, d2 = 1e30, id = 0.0;
+  for (int x = -1; x <= 1; ++x)
+  for (int y = -1; y <= 1; ++y)
+  for (int z = -1; z <= 1; ++z) {
+    vec3 c = f + vec3(float(x), float(y), float(z));
+    vec3 h = cellHash(c, salt);
+    vec3 r = c + 0.1 + 0.8 * h;
+    vec3 dv = p - r;
+    float d = dot(dv, dv);
+    if (d < d1) { d2 = d1; d1 = d; id = h.z; } else if (d < d2) { d2 = d; }
+  }
+  return vec2(0.5 * (sqrt(d2) - sqrt(d1)), id);
+}
+
+// A normal turned by a height field over the surface (Mikkelsen's surface gradient, from the screen-space
+// derivatives of the position `p` and the height `h`, both in world units): the bump of detail no map holds.
+vec3 bumped(vec3 N, vec3 p, float h) {
+  vec3 dpdx = dFdx(p), dpdy = dFdy(p);
+  float dhdx = dFdx(h), dhdy = dFdy(h);
+  vec3 r1 = cross(dpdy, N), r2 = cross(N, dpdx);
+  float det = dot(dpdx, r1);
+  vec3 grad = sign(det) * (dhdx * r1 + dhdy * r2);
+  return normalize(abs(det) * N - grad);
+}
+
+#endif
