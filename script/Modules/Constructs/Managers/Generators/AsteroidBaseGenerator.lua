@@ -293,8 +293,10 @@ local function makeHost(seed, opts)
     end
     local rays = HullRays.of(made.rayMesh)
     FrameScheduler:checkpoint()
+    local cave = AsteroidProcMesh.caveFrame(spec, made.xform)
+    FrameScheduler:checkpoint()
     return { seed = seed, spec = spec, fingerprint = fp, lodMesh = made.lodMesh, xform = made.xform,
-        rayMesh = made.rayMesh, rays = rays, cave = AsteroidProcMesh.caveFrame(spec, made.xform), made = made }
+        rayMesh = made.rayMesh, rays = rays, cave = cave, made = made }
 end
 
 ---The rock: its archetype with the cave; without the cave should that fail; a plain chunk last. Called
@@ -444,6 +446,7 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
     base.look = placer.look
     self:front(placer)
     base.front = { axis = placer.axis, mouth = placer.mouth }
+    pause()
 
     -- The docking frame and the berths outside it first: the modules keep clear of them.
     local innerCount = draw(placeRng, rules.berths, "berths")
@@ -561,6 +564,7 @@ function AsteroidBaseGenerator:dockFrame(p, outerCount)
             centre, walls = c, dists
             break
         end
+        pause()
     end
     if not centre then
         p.base.fallbacks.frame = "loose"
@@ -615,6 +619,7 @@ function AsteroidBaseGenerator:dockFrame(p, outerCount)
                     clear = clear, outer = true, anchor = tip }
                 p.keepOut[#p.keepOut + 1] = { at, clear + throat * 0.3 }
             end
+            pause()
         end
     end
     p.base.fallbacks.outerShort = p.base.fallbacks.outerShort + (outerCount - #arms)
