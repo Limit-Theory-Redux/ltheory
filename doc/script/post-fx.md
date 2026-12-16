@@ -74,8 +74,8 @@ screen, and a soft glow round bright light. The Limit Theory look brings that ba
 
 Josh Parnell's 2019 shaders are in the git history (commit `4f6c91c35`): `filter/tonemap`, `filter/bloomcomposite`,
 `filter/bloom2`, `filter/colorgrade` and the bezier LUTs of `Gen/ColorLUT.lua`. The Limit Theory look takes back his
-curve, his grade, his glow and his vignette's strength and hardness, and leaves out the colour fringes over the whole
-frame.
+curve, his grade, his glow and his vignette (its strength and hardness, before the curve), and leaves out the colour
+fringes over the whole frame.
 
 What he wrote about the look, in the forum archive:
 - the colour grade, varying across the screen:
@@ -131,6 +131,12 @@ wherever the split tone is on: in the Limit Theory look.
 - `glow`: the HDR glow round bright light, the blur weighted by its luminance to the power 1.5 and added over
   the three rounds. `glowTint` pulls its hue toward a colour, by the tint's fourth value. It is 0 but in the
   Limit Theory look.
+
+### The vignette before the curve
+
+The look sets `vignette.beforeCurve`: the tonemap darkens the corners on the HDR light, before its curve, in place of
+the vignette pass after it, as the original did. A light near a corner bright enough still shows through and blooms,
+where the pass after the curve caps it. Photo mode's vignette slider works on either.
 
 ### Fitting to the original
 

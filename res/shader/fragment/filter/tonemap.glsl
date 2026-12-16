@@ -10,6 +10,8 @@ layout(std140) uniform Params {
     vec2 size;
     // LimitTheory's curve: x = k, y = the power p, z = the input scale, w = the black point (see LimitTheory())
     vec4 ltCurve;
+    // The vignette before the curve (PostFxConfig vignette.beforeCurve): x = its strength (0 = none), y = its hardness
+    vec4 vignette;
     // The split-tone grade after the curve (see splitTone()): x = its strength, 0 = none. Per control
     // point i of the quartic (one lane per channel): its value at the bottom-left of the screen (gradeI),
     // and how it changes across the screen (gradeIu), up it (gradeIv) and along the diagonal, by
@@ -255,6 +257,14 @@ vec3 Illustris(vec3 x) {
 
 void main() {
     vec3 color = texture(src, uv).rgb * exposure;
+
+    // The vignette on the HDR light, before the curve, as the original game had it: the corners darken, yet a
+    // light there bright enough still shows through and blooms (the vignette pass after the curve caps it)
+    if (vignette.x > 0.0) {
+        vec2 uvp = vec2(1.0) - 2.0 * abs(vec2(0.5) - uv);
+        color *= 1.0 - vignette.x * exp(-vignette.y * uvp.x);
+        color *= 1.0 - vignette.x * exp(-vignette.y * uvp.y);
+    }
 
     if (mode == 0)      color = Linear(color);
     else if (mode == 1) color = Reinhard(color);

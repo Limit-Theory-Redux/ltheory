@@ -2621,12 +2621,15 @@ function RenderCoreSystem:tonemap(dt)
     local grade = settings.splitTone
     local strength = grade.enable and grade.strength or 0
     if self.photoFx.active and self.photoFx.splitTone then strength = self.photoFx.splitTone end
+    local vignette = self.postSettings.vignette
+    local vignetteStrength = vignette.beforeCurve and self:vignetteStrength() or 0
     self:applyFilter('tonemap', function(p)
         p.mode = modeId
         p.exposure = exposure
         p.size.x, p.size.y = self.resX, self.resY
         p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
         p.grade.x = strength
+        p.vignette.x, p.vignette.y = vignetteStrength, vignette.hardness
         if p.grade.x > 0 then packSplitTone(p, grade, self.systemGrade) end
     end)
 end
@@ -2646,10 +2649,17 @@ function RenderCoreSystem:setSystemGrade(rng)
     end
 end
 
+---@return number the vignette's strength: the setting's, or a photo's in its place (0: none)
+function RenderCoreSystem:vignetteStrength()
+    local settings = self.postSettings.vignette
+    if self.photoFx.active and self.photoFx.vignette then return self.photoFx.vignette end
+    return settings.enable and settings.strength or 0
+end
+
 function RenderCoreSystem:vignette()
     local settings = self.postSettings.vignette
-    local strength = settings.enable and settings.strength or 0
-    if self.photoFx.active and self.photoFx.vignette then strength = self.photoFx.vignette end
+    -- Before the curve (`beforeCurve`), the tonemap darkens the corners in its place
+    local strength = settings.beforeCurve and 0 or self:vignetteStrength()
     -- The speed part is round (the setting's darkens per axis: squarish)
     local round = math.min(1, self.motionFx.vignette)
     if strength <= 0 and round <= 0 then return end
