@@ -73,6 +73,44 @@ end
 local MOTION_BLUR_REACH = 4           -- radial blur streak length, x the setting's
 local MOTION_ABERRATION_SPLIT = 0.016 -- red/blue split, share of the distance from the centre
 
+-- The filter/tonemap shader's `mode` of each tonemapper (any other: Linear's)
+local TONEMAPPER_IDS = {
+    [Enums.Tonemappers.Linear]        = 0,
+    [Enums.Tonemappers.Reinhard]      = 1,
+    [Enums.Tonemappers.ACES]          = 2,
+    [Enums.Tonemappers.Filmic]        = 3,
+    [Enums.Tonemappers.Uncharted2]    = 4,
+    [Enums.Tonemappers.Lottes]        = 5,
+    [Enums.Tonemappers.Uchimura]      = 6,
+    [Enums.Tonemappers.GranTurismo]   = 7,
+    [Enums.Tonemappers.NarkowiczACES] = 8,
+    [Enums.Tonemappers.ReinhardExt]   = 9,
+    [Enums.Tonemappers.ReinhardLum]   = 10,
+    [Enums.Tonemappers.AgX]           = 11,
+    [Enums.Tonemappers.Illustris]     = 12,
+    [Enums.Tonemappers.LimitTheory]   = 13,
+}
+
+-- Writes the split-tone grade's control points (PostFxConfig `tonemap.splitTone`) into the tonemap's Params:
+-- for point i, `p.gradeI` its value at the screen's bottom-left and `p.gradeIu`, `p.gradeIv`, `p.gradeId`
+-- how it changes across, up and along the diagonal.
+local SPLIT_TONE_FIELDS = {
+    { "grade1", "grade1u", "grade1v", "grade1d" },
+    { "grade2", "grade2u", "grade2v", "grade2d" },
+    { "grade3", "grade3u", "grade3v", "grade3d" },
+}
+-- `mood` (the star system's own grade, `RenderCoreSystem:setSystemGrade`) moves the points.
+local function packSplitTone(p, grade, mood)
+    for i, f in ipairs(SPLIT_TONE_FIELDS) do
+        for k, src in ipairs({ grade.points[i], grade.across[i], grade.up[i], grade.diagonal[i] }) do
+            local v = p[f[k]]
+            v.x, v.y, v.z = src[1], src[2], src[3]
+        end
+        local v, m = p[f[1]], mood[i]
+        v.x, v.y, v.z = v.x + m[1], v.y + m[2], v.z + m[3]
+    end
+end
+
 -- The filter/colorgrade shader's `mode` of each grade (Custom and any other: Neutral's)
 local COLOR_GRADE_IDS = {
     [Enums.ColorGrades.Neutral]   = 0,
@@ -133,6 +171,9 @@ function RenderCoreSystem:registerVars()
     self.shadowFrame   = nil
     self.cullStats = { submitted = 0, visible = 0, culled = 0 }
 
+    -- The player's look (or LTHEORY_LOOK's) onto the post settings below: the game applies the saved one
+    -- again once user.ini is read (`UserSettings.applyAll`); test apps keep this one
+    UserSettings.applyLook()
     self.postSettings    = {
         aberration = Config.render.postFx.aberration,
         bloom      = Config.render.postFx.bloom,
@@ -223,6 +264,8 @@ function RenderCoreSystem:registerVars()
     self.dsResY          = self.resY / self.settings.downSampleRate
 
     self.ds              = 4  -- downsample factor for bloom (matches old pipeline)
+    -- The star system's moves of the split-tone grade's control points (`setSystemGrade`)
+    self.systemGrade     = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }
 
     self.buffers         = {}
     -- Single-color-attachment pass descriptors, cached per texture (weak, so
@@ -254,7 +297,7 @@ end
 -- The post filters (`applyFilter`): warmed with the first frames, so the first that runs late (the
 -- travel drive's, the interference's) does not wait on its shaders.
 local FILTERS = { "aberration", "bloomcomposite", "colorgrade", "dither", "film", "fxaa", "interference",
-    "panini", "radialblur", "sharpen_cas", "tonemap", "tonemap_limittheory", "traveldrive", "vignette" }
+    "panini", "radialblur", "sharpen_cas", "tonemap", "traveldrive", "vignette" }
 
 -- How many pipelines a frame sends to be made ahead (`warm`): their shaders load on this thread and
 -- the render thread prepares them, a little each.
@@ -2310,11 +2353,22 @@ function RenderCoreSystem:bloom(radius)
         pass:finish()
     end
 
+    -- Each round blurs the last round's blur again (wider each time) and composites it: the glow added
+    -- three times over three widths falls off with a long, soft tail
+    local settings = self.postSettings.bloom
+    local tint = settings.glowTint
+    local photo = self.photoFx.active and self.photoFx or nil
+    local glow = photo and photo.glow or settings.glow
     for i = 1, 3 do
         self:blur(B, A, 1, 0, radius, width)
         self:blur(A, B, 0, 1, radius, width)
 
-        self:applyFilter('bloomcomposite', nil, A:mipView(0))
+        self:applyFilter('bloomcomposite', function(p)
+            p.spread = settings.spread
+            p.haze = settings.haze
+            p.glow = glow / 3
+            p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
+        end, A:mipView(0))
     end
 end
 
@@ -2601,56 +2655,50 @@ function RenderCoreSystem:tonemap(dt)
         -- exposure = math.max(exposure, settings.exposure * 0.05)
     end
 
-    -- Legacy path
-    if settings.mode == Enums.Tonemappers.Legacy then
-        self:applyFilter('tonemap_limittheory', function(p)
-            p.exposure = exposure
-            p.size.x, p.size.y = self.resX, self.resY
-        end)
-        return
-    end
-
-    -- Modern tonemappers
-    local modeId = 0
-    if settings.mode == Enums.Tonemappers.Linear then
-        modeId = 0
-    elseif settings.mode == Enums.Tonemappers.Reinhard then
-        modeId = 1
-    elseif settings.mode == Enums.Tonemappers.ACES then
-        modeId = 2
-    elseif settings.mode == Enums.Tonemappers.Filmic then
-        modeId = 3
-    elseif settings.mode == Enums.Tonemappers.Uncharted2 then
-        modeId = 4
-    elseif settings.mode == Enums.Tonemappers.Lottes then
-        modeId = 5
-    elseif settings.mode == Enums.Tonemappers.Uchimura then
-        modeId = 6
-    elseif settings.mode == Enums.Tonemappers.GranTurismo then
-        modeId = 7
-    elseif settings.mode == Enums.Tonemappers.NarkowiczACES then
-        modeId = 8
-    elseif settings.mode == Enums.Tonemappers.ReinhardExt then
-        modeId = 9
-    elseif settings.mode == Enums.Tonemappers.ReinhardLum then
-        modeId = 10
-    elseif settings.mode == Enums.Tonemappers.AgX then
-        modeId = 11
-    elseif settings.mode == Enums.Tonemappers.Illustris then
-        modeId = 12
-    end
-
+    local modeId = TONEMAPPER_IDS[settings.mode] or 0
+    local curve = settings.limitTheory
+    local grade = settings.splitTone
+    local strength = grade.enable and grade.strength or 0
+    if self.photoFx.active and self.photoFx.splitTone then strength = self.photoFx.splitTone end
+    local vignette = self.postSettings.vignette
+    local vignetteStrength = vignette.beforeCurve and self:vignetteStrength() or 0
     self:applyFilter('tonemap', function(p)
         p.mode = modeId
         p.exposure = exposure
         p.size.x, p.size.y = self.resX, self.resY
+        p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
+        p.grade.x = strength
+        p.vignette.x, p.vignette.y = vignetteStrength, vignette.hardness
+        if p.grade.x > 0 then packSplitTone(p, grade, self.systemGrade) end
     end)
+end
+
+---The star system's own mood, as the original Limit Theory gave every system (Josh Parnell, dev logs of
+---October 2014 and May 2017): its split-tone grade's control points (PostFxConfig `tonemap.splitTone`)
+---each moved by a Gaussian of `splitTone.perSystem.amplitude`, at most 2.5 of them, drawn from `rng`.
+---nil: no mood, the points as configured.
+---@param rng RNG|nil
+function RenderCoreSystem:setSystemGrade(rng)
+    local amplitude = Config.render.postFx.tonemap.splitTone.perSystem.amplitude
+    for i = 1, 3 do
+        local m = self.systemGrade[i]
+        for c = 1, 3 do
+            m[c] = rng and amplitude * Math.Clamp(rng:getGaussian(), -2.5, 2.5) or 0
+        end
+    end
+end
+
+---@return number the vignette's strength: the setting's, or a photo's in its place (0: none)
+function RenderCoreSystem:vignetteStrength()
+    local settings = self.postSettings.vignette
+    if self.photoFx.active and self.photoFx.vignette then return self.photoFx.vignette end
+    return settings.enable and settings.strength or 0
 end
 
 function RenderCoreSystem:vignette()
     local settings = self.postSettings.vignette
-    local strength = settings.enable and settings.strength or 0
-    if self.photoFx.active and self.photoFx.vignette then strength = self.photoFx.vignette end
+    -- Before the curve (`beforeCurve`), the tonemap darkens the corners in its place
+    local strength = settings.beforeCurve and 0 or self:vignetteStrength()
     -- The speed part is round (the setting's darkens per axis: squarish)
     local round = math.min(1, self.motionFx.vignette)
     if strength <= 0 and round <= 0 then return end
@@ -2694,6 +2742,10 @@ function RenderCoreSystem:colorgrade()
     local saturation = photo and photo.saturation or settings.saturation
     local contrast = photo and photo.contrast or settings.contrast
     local temperature = photo and photo.temperature or settings.temperature
+    -- A photo's shadows, midtones and highlights move the setting's lift, gamma and gain on every channel
+    local lift = photo and photo.shadows or 0
+    local gamma = 2 ^ (photo and photo.midtones or 0)
+    local gain = 1 + (photo and photo.highlights or 0)
 
     local modeId = COLOR_GRADE_IDS[mode] or 0
 
@@ -2706,9 +2758,10 @@ function RenderCoreSystem:colorgrade()
         p.contrast = contrast
         p.brightness = settings.brightness
         p.vibrance = settings.vibrance
-        p.lift.x, p.lift.y, p.lift.z = settings.lift[1], settings.lift[2], settings.lift[3]
-        p.gamma.x, p.gamma.y, p.gamma.z = settings.gamma[1], settings.gamma[2], settings.gamma[3]
-        p.gain.x, p.gain.y, p.gain.z = settings.gain[1], settings.gain[2], settings.gain[3]
+        p.lift.x, p.lift.y, p.lift.z = settings.lift[1] + lift, settings.lift[2] + lift, settings.lift[3] + lift
+        p.gamma.x, p.gamma.y, p.gamma.z =
+            settings.gamma[1] * gamma, settings.gamma[2] * gamma, settings.gamma[3] * gamma
+        p.gain.x, p.gain.y, p.gain.z = settings.gain[1] * gain, settings.gain[2] * gain, settings.gain[3] * gain
     end)
 end
 
@@ -2769,6 +2822,11 @@ function RenderCoreSystem:resetPhotoFx()
     fx.contrast    = nil   -- the colour grade's contrast (0..2) in place of the setting's
     fx.temperature = nil   -- the colour grade's temperature (-1 blue .. 1 orange) in place of the setting's
     fx.aberration  = nil   -- the chromatic aberration's strength (0..1) in place of the setting's
+    fx.glow        = nil   -- the bloom's HDR glow in place of the setting's (bloom.glow)
+    fx.splitTone   = nil   -- the split tone's strength (0..1) in place of the setting's (0 when it is off)
+    fx.shadows     = 0     -- added to the colour grade's lift on every channel
+    fx.midtones    = 0     -- the colour grade's gamma times 2^this on every channel (stops)
+    fx.highlights  = 0     -- the colour grade's gain times 1 + this on every channel
     fx.dof         = false -- depth of field on
     fx.focus       = 100   -- focus distance, world units
     fx.aperture    = 12    -- blur at infinity, pixels of the screen
