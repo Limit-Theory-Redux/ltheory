@@ -1859,8 +1859,8 @@ Config.game = {
     -- Exploration/Managers/AsteroidFields.lua)
     ---@type AsteroidFieldSpec
     asteroidFields = {
-        count         = 8,    -- fields per belt, spread around it
-        rocksPerField = 260,
+        count         = 5,    -- fields per belt, spread around it
+        rocksPerField = 140,
         maxShare      = 0.6,  -- of the belt's rocks, at most
         radiusMin     = 35,
         radiusMax     = 70,

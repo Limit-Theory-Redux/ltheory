@@ -472,7 +472,7 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, _physicsWorld)
 
     -- Asteroid count: proportional to belt circumference and density
     local circumference = 2 * math.pi * orbitRadius
-    local count = math.min(20000, math.max(2000, math.floor(circumference * density * 0.01)))
+    local count = math.min(8000, math.max(1200, math.floor(circumference * density * 0.004)))
 
     -- Get shared asteroid mesh from pool (no per-belt generation)
     local lodMesh = AsteroidMeshPool:getFromSeed(seed)
@@ -597,7 +597,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     local beltTransform = beltEntity:get(PhysicsComponents.Transform)
     if beltTransform and transform then beltTransform:setPos(transform:getPos()) end
     local lodMesh = AsteroidMeshPool:getFromSeed(seed)
-    local beltCount = math.min(2000, math.max(200, math.floor(density * 2000)))
+    local beltCount = math.min(1000, math.max(150, math.floor(density * 1000)))
     local asteroids = AsteroidBeltRenderer.generateBeltAsteroids({
         orbitRadius = orbitRadius,
         width = width,

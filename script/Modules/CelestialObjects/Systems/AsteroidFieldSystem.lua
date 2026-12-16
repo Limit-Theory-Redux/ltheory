@@ -25,8 +25,8 @@ local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem"
 ---@class AsteroidFieldSystem
 local AsteroidFieldSystem = {}
 
-local SPAWN_RADIUS    = 50000    -- Spawn entities within this distance
-local DESPAWN_RADIUS  = 80000    -- Remove beyond this (wide hysteresis)
+local SPAWN_RADIUS    = 120      -- Spawn entities within this distance (game units, past the overview's radar)
+local DESPAWN_RADIUS  = 160      -- Remove beyond this (hysteresis)
 local MAX_SPAWNED_TOTAL = 150    -- Max concurrent spawned entities ACROSS ALL belts/rings
 local MAX_SPAWN_PER_UPDATE = 12  -- Max new entities to spawn per update
 -- Just out of warp (or the first check in a system) the ship may be in
@@ -145,33 +145,32 @@ local function collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, re
     return n
 end
 
---- Find the currently-spawned rock farthest from the reference point
---- (across all belts) so the cap can make room for closer candidates.
----@param asteroids table
----@param beltPosX number
----@param beltPosY number
----@param beltPosZ number
+--- The real rock farthest from the reference point, across all belts, so
+--- the cap can make room for closer ones.
 ---@param refX number
 ---@param refY number
 ---@param refZ number
----@param spawned table
----@return integer|nil idx, number farthestDistSq
-local function findFarthestSpawned(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned)
-    local farthestIdx, farthestDistSq = nil, -1
-    for idx, _ in pairs(spawned) do
-        local a = asteroids[idx]
-        if a then
-            local dx = beltPosX + a.px - refX
-            local dy = beltPosY + a.py - refY
-            local dz = beltPosZ + a.pz - refZ
-            local distSq = dx*dx + dy*dy + dz*dz
-            if distSq > farthestDistSq then
-                farthestDistSq = distSq
-                farthestIdx = idx
+---@return Entity|nil belt
+---@return integer|nil idx
+---@return number farthestDistSq
+local function findFarthestSpawned(refX, refY, refZ)
+    local farBelt, farIdx, farDistSq = nil, nil, -1
+    for beltEntity, spawned in pairs(spawnedAsteroids) do
+        local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
+        if beltCmp then
+            local asteroids = beltCmp:getAsteroidData()
+            local bx, by, bz = getRenderOrigin(beltEntity)
+            for idx in pairs(spawned) do
+                local a = asteroids[idx]
+                if a then
+                    local dx, dy, dz = bx + a.px - refX, by + a.py - refY, bz + a.pz - refZ
+                    local distSq = dx * dx + dy * dy + dz * dz
+                    if distSq > farDistSq then farBelt, farIdx, farDistSq = beltEntity, idx, distSq end
+                end
             end
         end
     end
-    return farthestIdx, farthestDistSq
+    return farBelt, farIdx, farDistSq
 end
 
 -- Eviction gap: only evict when the candidate is at least this much
@@ -187,6 +186,83 @@ local function despawnAsteroid(entity, physicsWorld)
         physicsWorld:removeRigidBody(rbCmp:getRigidBody())
     end
     Registry:destroyEntity(entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+end
+
+--- Make one rock of a belt real: solid, targetable and mineable.
+---@param beltEntity Entity
+---@param idx integer
+---@param physicsWorld Physics|nil
+---@return boolean spawned
+local function spawnAsteroid(beltEntity, idx, physicsWorld)
+    local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
+    local a = beltCmp and beltCmp:getAsteroidData()[idx]
+    if not beltCmp or not a then return false end
+    local spawned = spawnedAsteroids[beltEntity]
+    local beltPosX, beltPosY, beltPosZ = getRenderOrigin(beltEntity)
+    -- Simple static asteroid entity
+    local worldX = beltPosX + a.px
+    local worldY = beltPosY + a.py
+    local worldZ = beltPosZ + a.pz
+
+    -- What the rock holds, so it can be asked (a prospecting scanner
+    -- reads these components): the same answer MiningField gives for
+    -- this asteroid of this field.
+    local ore, units = AsteroidOre.forAsteroid(beltEntity, a)
+
+    local entity = Entity.Create("AsteroidEntity",
+        CoreComponents.Seed(a.rotSeed),
+        CoreComponents.Type("Asteroid"),
+        PhysicsComponents.Transform(),
+        EconomyComponents.Item(ore.id),
+        EconomyComponents.Quantity(units)
+    )
+
+    -- Where its drift has it now, turned as the far rock was drawn
+    local mx, my, mz, rot = AsteroidMotion.at(a)
+    worldX, worldY, worldZ = worldX + mx, worldY + my, worldZ + mz
+    local transform = assert(entity:get(PhysicsComponents.Transform))
+    transform:setPos(Position(worldX, worldY, worldZ))
+    transform:setRot(rot)
+    transform:setScale(a.scale)
+
+    -- Mesh from pool + asteroid material
+    local lodMesh = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
+    local mesh = lodMesh and lodMesh:get(0)
+    if mesh then
+        local render = entity:add(RenderComp({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
+        -- It takes the place of the rock the field drew: no fade in
+        if render then render:appearAtOnce() end
+    end
+
+    -- Sphere collider
+    local rb = RigidBody.CreateSphere()
+    rb:setKinematic(true)
+    rb:setPos(Position(worldX, worldY, worldZ))
+    rb:setRot(rot)
+    rb:setScale(a.scale)
+    -- Something to bump against, not a trampoline: no friction to
+    -- twist a hull scraping past, little bounce
+    rb:setFriction(0)
+    rb:setRestitution(0.1)
+    local rbCmp = assert(entity:add(PhysicsComponents.RigidBody()))
+    rbCmp:setRigidBody(rb)
+    if physicsWorld then
+        physicsWorld:addRigidBody(rb)
+    end
+
+    -- Attach to belt entity so map/label systems find it
+    Registry:attachEntity(beltEntity, entity)
+
+    spawned[idx] = entity
+    a.spawned = true
+    totalSpawned = totalSpawned + 1
+
+    if totalSpawned <= 5 then
+        Log.Info("AsteroidField: spawned entity %d at (%.0f, %.0f, %.0f) scale=%.1f",
+            idx, beltPosX + a.px, beltPosY + a.py, beltPosZ + a.pz, a.scale)
+    end
+
+    return true
 end
 
 --- Update: check distances, spawn/despawn asteroid entities
@@ -245,6 +321,7 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
         end
     end
 
+    local pool = {}
     for _, beltEntity in ipairs(beltEntities) do
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
         if not beltCmp then goto next_belt end
@@ -293,108 +370,42 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             end
         end
 
-        -- Spawn nearby asteroids (rate-limited, global cap), nearest first:
-        -- the cap is spent on the closest candidates, and when the cap is
-        -- full the farthest spawned rock is evicted (with a hysteresis gap)
-        -- so the real-entity set tracks the player's near field instead of
-        -- leaving close rocks rendered as fake instanced ones.
-        local candidateCount = spawnRadius > 0
-            and collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned,
+        -- Its rocks nearest the ship that are not real yet, for the pick
+        -- across all belts below
+        if spawnRadius > 0 then
+            local n = collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned,
                 spawnRadius, clear, budget)
-            or 0
-        local spawnedThisUpdate = 0
-        for c = 1, candidateCount do
-            if spawnedThisUpdate >= budget then break end
-
-            if totalSpawned >= MAX_SPAWNED_TOTAL then
-                -- Make room: evict the farthest currently-spawned rock if
-                -- the candidate is meaningfully closer (4x in distSq).
-                local farthestIdx, farthestDistSq = findFarthestSpawned(
-                    asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned)
-                if farthestIdx and farthestDistSq > candidateDistSq[c] * (1.0 / EVICT_GAP_SQ) then
-                    local farEntity = spawned[farthestIdx]
-                    if farEntity then
-                        despawnAsteroid(farEntity, physicsWorld)
-                        spawned[farthestIdx] = nil
-                        totalSpawned = totalSpawned - 1
-                        local farA = asteroids[farthestIdx]
-                        if farA then farA.spawned = false end
-                    end
-                else
-                    break -- cap reached, no meaningful room: stop
-                end
+            for c = 1, n do
+                pool[#pool + 1] = { belt = beltEntity, idx = candidateIdx[c], distSq = candidateDistSq[c] }
             end
-
-            local idx = candidateIdx[c]
-            local a = asteroids[idx]
-            if not a then goto next_candidate end
-
-            -- Simple static asteroid entity
-            local worldX = beltPosX + a.px
-            local worldY = beltPosY + a.py
-            local worldZ = beltPosZ + a.pz
-
-            -- What the rock holds, so it can be asked (a prospecting scanner
-            -- reads these components): the same answer MiningField gives for
-            -- this asteroid of this field.
-            local ore, units = AsteroidOre.forAsteroid(beltEntity, a)
-
-            local entity = Entity.Create("AsteroidEntity",
-                CoreComponents.Seed(a.rotSeed),
-                CoreComponents.Type("Asteroid"),
-                PhysicsComponents.Transform(),
-                EconomyComponents.Item(ore.id),
-                EconomyComponents.Quantity(units)
-            )
-
-            -- Where its drift has it now, turned as the far rock was drawn
-            local mx, my, mz, rot = AsteroidMotion.at(a)
-            worldX, worldY, worldZ = worldX + mx, worldY + my, worldZ + mz
-            local transform = assert(entity:get(PhysicsComponents.Transform))
-            transform:setPos(Position(worldX, worldY, worldZ))
-            transform:setRot(rot)
-            transform:setScale(a.scale)
-
-            -- Mesh from pool + asteroid material
-            local lodMesh = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
-            local mesh = lodMesh and lodMesh:get(0)
-            if mesh then
-                entity:add(RenderComp({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
-            end
-
-            -- Sphere collider
-            local rb = RigidBody.CreateSphere()
-            rb:setKinematic(true)
-            rb:setPos(Position(worldX, worldY, worldZ))
-            rb:setRot(rot)
-            rb:setScale(a.scale)
-            -- Something to bump against, not a trampoline: no friction to
-            -- twist a hull scraping past, little bounce
-            rb:setFriction(0)
-            rb:setRestitution(0.1)
-            local rbCmp = assert(entity:add(PhysicsComponents.RigidBody()))
-            rbCmp:setRigidBody(rb)
-            if physicsWorld then
-                physicsWorld:addRigidBody(rb)
-            end
-
-            -- Attach to belt entity so map/label systems find it
-            Registry:attachEntity(beltEntity, entity)
-
-            spawned[idx] = entity
-            a.spawned = true
-            totalSpawned = totalSpawned + 1
-            spawnedThisUpdate = spawnedThisUpdate + 1
-
-            if totalSpawned <= 5 then
-                Log.Info("AsteroidField: spawned entity %d at (%.0f, %.0f, %.0f) scale=%.1f",
-                    idx, beltPosX + a.px, beltPosY + a.py, beltPosZ + a.pz, a.scale)
-            end
-
-            ::next_candidate::
         end
 
         ::next_belt::
+    end
+
+    -- Make real the rocks nearest the ship, whichever belt or ring they are
+    -- in (a system has several, and the one the ship is in must not wait on
+    -- another's), within the global cap: when it is full, the farthest real
+    -- rock anywhere makes room for one meaningfully closer.
+    table.sort(pool, function(x, y) return x.distSq < y.distSq end)
+    local spawnedThisUpdate = 0
+    for c = 1, #pool do
+        if spawnedThisUpdate >= budget then break end
+        local cand = pool[c]
+        if totalSpawned >= MAX_SPAWNED_TOTAL then
+            local farBelt, farIdx, farDistSq = findFarthestSpawned(refX, refY, refZ)
+            if not farBelt or not farIdx or farDistSq <= cand.distSq * (1.0 / EVICT_GAP_SQ) then break end
+            local farSpawned = spawnedAsteroids[farBelt]
+            despawnAsteroid(farSpawned[farIdx], physicsWorld)
+            farSpawned[farIdx] = nil
+            totalSpawned = totalSpawned - 1
+            local farCmp = farBelt:get(CelestialComponents.AsteroidBelt)
+            local farA = farCmp and farCmp:getAsteroidData()[farIdx]
+            if farA then farA.spawned = false end
+        end
+        if spawnAsteroid(cand.belt, cand.idx, physicsWorld) then
+            spawnedThisUpdate = spawnedThisUpdate + 1
+        end
     end
 end
 

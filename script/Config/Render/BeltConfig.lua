@@ -5,6 +5,7 @@ Config.render.belt = {
     -- than ~20k asteroids always run inline. Env MERIDIAN_BELT_WORKERS overrides.
     workers = 0,
     -- A rock switching level of detail cross-fades its two meshes while it is within
-    -- this factor of the switch's size in pixels (1: switches at once).
-    lodBlend = 1.2,
+    -- this factor of the switch's size in pixels (1: switches at once). Off: the
+    -- dithered blend of two different shapes reads as see-through rocks.
+    lodBlend = 1,
 }
