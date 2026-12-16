@@ -101,16 +101,43 @@ function EconomySim:onPreSim(data)
     if self.sampler.samples ~= samples then
         Log.Info("EconomySim: %.0f s simulated, x%.1f real time, %d steps a frame", now, self.speed, self.simStepsPerFrame)
         self:reportStuck(now)
+        self:countBulk()
     end
     self:destroyDue(now)
     if HOURS and now >= HOURS * 3600 and not self.finished then
         self.finished = true
+        local b = self.bulk
+        if b then
+            Log.Info("EconomySim: bulk trades (over a light hold, %.0f mass) on the board in %d of %d samples, "
+                .. "%d offers of %d in all, the largest %.0f mass", b.floor, b.samplesWith, b.samples, b.offers,
+                b.trades, b.largest)
+        end
         self.sampler:finish()
         self:quit()
     end
 end
 
 local DESTROY_NAME, DESTROY_AT = (os.getenv('LTHEORY_ECONOMY_DESTROY') or ""):match("^(.-)@(%d+)$")
+
+---Counts the job board's trade offers of bulk: a load (the lesser of supply and demand) of more mass than
+---a light hold carries, the hauler's (`ShipKindDefs`), which only big ships take. Logged at the end.
+function EconomySim:countBulk()
+    local Items = require('Shared.Registries.Items')
+    local floor = require('Shared.Definitions.ShipKindDefs').Hauler.capacity
+    local b = self.bulk or { floor = floor, samples = 0, samplesWith = 0, offers = 0, trades = 0, largest = 0 }
+    self.bulk = b
+    local found = 0
+    for _, offer in ipairs(require('Modules.Economy.Systems.JobBoardSystem'):getTrades()) do
+        local definition = Items:getDefinition(offer.itemId)
+        local load = math.min(offer.supply, offer.demand) * (definition and definition.mass or 1)
+        b.trades = b.trades + 1
+        b.largest = math.max(b.largest, load)
+        if load > floor then found = found + 1 end
+    end
+    b.samples = b.samples + 1
+    b.offers = b.offers + found
+    if found > 0 then b.samplesWith = b.samplesWith + 1 end
+end
 
 ---Destroys the station `LTHEORY_ECONOMY_DESTROY` names, once, at its time: its hull's health to none.
 ---@param now number
