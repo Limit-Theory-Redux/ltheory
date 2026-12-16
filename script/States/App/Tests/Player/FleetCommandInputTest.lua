@@ -244,6 +244,7 @@ steps[#steps + 1] = function(self)
 end
 
 steps[#steps + 1] = function(self)
+    self.orderedAt = HudFeeds.time
     self:check(wheel() and not wheel().isOpen, "letting go closes the wheel")
     local s = self.ships
     self:check(commandOf(s[1]) == "attack" and commandOf(s[2]) == "attack", "group 1 takes the attack (%s, %s)",
@@ -269,7 +270,11 @@ steps[#steps + 1] = function(self)
     self:check(byN[2] and byN[2].count == 2 and byN[2].doing == "standing orders",
         "the strip: group 2, 2 ships, %s", byN[2] and byN[2].doing or "missing")
     self:check(fleet and fleet.ack ~= nil, "the strip shows the answer: %s", fleet and tostring(fleet.ack) or "-")
-    self:check(HudFeeds:since("fleet") < 2, "the order is news for the HUD (%.1f s ago)", HudFeeds:since("fleet"))
+    -- The strip waits 60 frames, which can take a few seconds in the background: the news came with
+    -- the order, not since.
+    self:check(HudFeeds:since("fleet") <= HudFeeds.time - self.orderedAt + 0.5,
+        "the order is news for the HUD (%.1f s ago, the order %.1f s ago)", HudFeeds:since("fleet"),
+        HudFeeds.time - self.orderedAt)
     if SHOTS then self.shot = SHOTS .. "/fleet-strip.png" end
     return true
 end
