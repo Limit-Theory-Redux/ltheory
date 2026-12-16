@@ -4,9 +4,19 @@ Config.render.postFx = {
         enable   = true,
         strength = 0.3
     },
+    -- Josh Parnell's two blooms from the original game, over three rounds of a wider blur each
+    -- (filter/bloomcomposite): `radius` the blur's taps at a quarter of the resolution; `spread` how much
+    -- of the blur's colour spreads into dark parts; `haze` the geometric average with the blur where it
+    -- is dark (a soft haze that keeps detail); `glow` the HDR glow round bright light (the blur by its
+    -- luminance^1.5, added over the three rounds), its hue pulled toward `glowTint` by its 4th value; none
+    -- but in the Limit Theory look (LookConfig).
     bloom = {
-        enable = true,
-        radius = 128
+        enable   = true,
+        radius   = 128,
+        spread   = 0.15,
+        haze     = 0.10,
+        glow     = 0.0,
+        glowTint = { 0.1, 0.3, 1.0, 0.4 }
     },
     radialblur = {
         enable    = false,
