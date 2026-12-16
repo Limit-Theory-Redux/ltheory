@@ -95,6 +95,8 @@ function HullBuilder:vertex(x, y, z, u, v)
     local roll = self.roll
     if roll then x, y = x * roll[1] - y * roll[2], x * roll[2] + y * roll[1] end
     vertices[#vertices + 1] = { x, y, z, u or 0, v or self.tag or 0, self.partIndex }
+    -- A large hull is built over frames in a task.
+    if #vertices % 1024 == 0 then checkpoint() end
     return #vertices - 1
 end
 
