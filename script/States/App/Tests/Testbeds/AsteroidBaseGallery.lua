@@ -1,6 +1,7 @@
 -- Asteroid base gallery: bases built by `AsteroidBaseGenerator` (doc/script/asteroid-bases.md), each at
 -- its true size, lit like a studio (the star behind and above the camera as the key, point lights as
--- fill, rim and bounces), as the asteroid gallery is. Their moving parts (radar bars) turn. Views:
+-- fill, rim and bounces), as the asteroid gallery is. Their moving parts (radar bars) turn; berth clamps
+-- stand open. Views:
 --   grid       a row per hull style, a column per base type and seed (the same rock down a column)
 --   turntable  one base six times, turned to six sides (LTHEORY_BASE_INDEX=<row>,<col>)
 --   close      one base close up, looking into its mouth at a slant (LTHEORY_BASE_VIEW=close)
@@ -168,7 +169,8 @@ function AsteroidBaseGalleryTestbed:place(entry, pos, rot)
             pivot = Vec3f(p.part.pivot.x, p.part.pivot.y, p.part.pivot.z),
             axis = Vec3f(p.part.axis.x, p.part.axis.y, p.part.axis.z),
             radius = p.mesh:getRadius(), gravity = info.gravity or 0.5, sign = info.sign or 1,
-            phase = (entry.seed * 0.618034 + i * 2.399963) % (2 * math.pi), rate = info.rate,
+            -- A berth's clamp stands open; the rest start at angles of their own.
+            phase = info.open or (entry.seed * 0.618034 + i * 2.399963) % (2 * math.pi), rate = info.rate,
         })
         Registry:attachEntity(entity, child)
     end

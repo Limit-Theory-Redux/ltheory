@@ -69,8 +69,12 @@ local den = {
     -- How large a thing its signal is (`DiscoveryThings`: a station is 1): heard and located only near.
     stealth = fixed(0.35),
     -- Berths in its chamber (its hangar's on a dent), and outside on its docking frame.
-    berths = count(2, 3),
+    berths = count(2, 4),
     outerBerths = count(1, 1),
+    -- The largest ship a berth in the cave takes (its radius, metres): fighters and haulers dock inside;
+    -- frigates and larger only outside, on berths sized for `outerShipRadiusM`.
+    caveShipRadiusM = fixed(40),
+    outerShipRadiusM = fixed(130),
     -- The fewest weapon sockets it has: emplacements are added until it has them.
     minSockets = fixed(2),
 }
@@ -98,7 +102,7 @@ return {
                 { module = "battery", count = count(2, 2) },
             },
             stealth = fixed(0.45),
-            berths = count(3, 4),
+            berths = count(3, 5),
         }),
 
         -- A mining outpost on a belt's biggest bodies: a short wide tunnel to a large chamber with shafts,
@@ -134,8 +138,10 @@ return {
             spread = { from = range(18, 22), to = range(60, 75) },
             mount = MOUNTS,
             stealth = fixed(1.0),
-            berths = count(3, 5),
+            berths = count(3, 6),
             outerBerths = count(2, 2),
+            caveShipRadiusM = fixed(40),
+            outerShipRadiusM = fixed(130),
             minSockets = fixed(3),
         },
     },
