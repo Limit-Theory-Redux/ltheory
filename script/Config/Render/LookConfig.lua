@@ -50,6 +50,8 @@ Config.render.looks = {
                 tonemap    = {
                     mode      = Enums.Tonemappers.LimitTheory,
                     splitTone = { enable = true },
+                    -- The owner's pick of the grades (tools/lut/make_lut.py): muted colour, violet-grey mist in the blacks
+                    lut       = { file = "violetdust" },
                 },
                 colorgrade = { saturation = 0.94 },
                 bloom      = { glow = 0.25 },
