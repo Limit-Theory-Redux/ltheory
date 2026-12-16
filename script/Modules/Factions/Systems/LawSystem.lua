@@ -135,15 +135,29 @@ function LawSystem:lawful(attacker, victim)
     return not FactionManager:teamsHostile(FactionManager:teamOf(attacker), FactionManager:teamOf(victim))
 end
 
----Whether the realm's law reaches a victim: everywhere in the realm, or at its own stations only.
+---Whether the realm's law reaches a victim: everywhere in the realm, or at its own stations only (a
+---station of the realm, or a ship of the realm within its witness range of one: one spatial query, per
+---offence).
 ---@param law Law
 ---@param realm Entity
 ---@param victim Entity
 ---@return boolean
 local function reaches(law, realm, victim)
     if law.enforces == "none" then return false end
-    if law.enforces == "stations" then return isStation(victim) and FactionManager:factionOf(victim) == realm end
-    return true
+    if law.enforces ~= "stations" then return true end
+    local own = FactionManager:factionOf(victim)
+    if not own or not FactionManager:sameRealm(own, realm) then return false end
+    if isStation(victim) then return true end
+    local at = EntityPosition.Get(victim)
+    if not at then return false end
+    local near = false
+    local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
+    ContactIndex:visit(at.x, at.y, at.z, ScaleConfig:toGameUnits(law.witnessM, "starSystem"), function(row)
+        local entity = row.entity
+        if near or row.destroyed or not entity or not Registry:hasEntity(entity) or not isStation(entity) then return end
+        if FactionManager:sameRealm(FactionManager:factionOf(entity), realm) then near = true end
+    end)
+    return near
 end
 
 ---An offence happened: the realm's witnesses near the victim are found, and it waits for them.
