@@ -17,13 +17,13 @@ orders and prints its price development.
 | `MarketplaceComponent` | a station | Open bids and asks (order entities) and the price state of each item: trade history, emergent price, shifting equilibrium, pull timeout, conditions. |
 | `InventoryComponent` | a station, a ship | Item stacks by item id, with an optional mass capacity. Changed through `InventoryManager`. |
 | `PlayerBankAccount` | a station, a ship, a player | Credits. `AccountManager:accountOf(entity)` is the entity's own account, or its `Ownership` owner's. |
-| `ProductionComponent` | a station | Production lines, each running a recipe of `Shared/Definitions/RecipeDefs.lua`. |
+| `ProductionComponent` | a station | Production modules, one line each: a type of `Shared/Definitions/ProductionModuleDefs.lua` and a size, running a recipe of `Shared/Definitions/RecipeDefs.lua`. |
 | `MarketMakerComponent` | a station | Makes the station keep bids for its recipes' inputs and asks for their outputs. |
 | `YieldComponent` | an asteroid | A deposit that regrows: its `QuantityComponent` is what is left. |
 | `EconomyAgentComponent` | a ship | A trader or a miner, its job and its state. |
 
-`EconomySetup` gives entities their part: `equipStation(station, definition, name)` with a definition
-of `Shared/Definitions/StationEconomyDefs.lua`, `equipAsteroid(asteroid, item, quantity, regrow)`,
+`EconomySetup` gives entities their part: `equipStation(station, definition, name)` with a station
+template of `Shared/Definitions/StationEconomyDefs.lua` (its modules, credits and stock), `equipAsteroid(asteroid, item, quantity, regrow)`,
 and `equipAgent(ship, { role, capacity, credits | owner, name })`.
 
 ## Markets
@@ -58,18 +58,31 @@ and `equipAgent(ship, { role, capacity, credits | owner, name })`.
 
 ## Stations
 
-`ProductionSystem` starts a line's cycle when the inventory holds the recipe's inputs and has room
-for its outputs, and after the recipe's duration adds the outputs and pays the recipe's `income`, the
-economy's only source of new credits (a colony's earnings). A line idles while the station already
+A station's production is a set of modules. Each is of a type (`ProductionModuleDefs`: a smelter, a
+foundry, an assembly hall, a drydock, a settlement, ...), runs one recipe its type can run, and has a size
+from 1 to its type's `maxSize`. Every recipe is run by exactly one type. Size multiplies a cycle's inputs,
+outputs and income at the same duration, so a size-3 smelter makes what three of size 1 make, as one
+line. A station kind (`StationEconomyDefs`) is a template: the modules, credits and stock a station
+starts with; after that the station is what its modules are. Saves keep each module's type, size and
+recipe by key (`Economy.Production` version 2; a version-1 line loads as a module of size 1 of the type
+that runs its recipe). `Economy/StationModulesTest` checks the types, the templates, sizes and saves.
+
+`ProductionSystem` starts a line's cycle when the inventory holds the recipe's inputs (times the
+module's size) and has room for its outputs, and after the recipe's duration adds the outputs and pays
+the recipe's `income`, both times its size, the economy's only source of new credits (a colony's
+earnings). A line idles while the station already
 holds `stockCapCycles` cycles' worth of every one of its outputs (its asks on its own market
 included; a cycle's worth is what all its lines make of the item), so a plant nobody buys from stops
-piling up stock, and a station with several recipes keeps making what runs short. It also regrows
-yields.
+piling up stock, and a station with several recipes keeps making what runs short. A line that waits
+(stocked, starved or blocked) looks at its inventory and market again only every `waitCheckS` (1 s of
+simulated time) and counts the time between under what it waits for, so waiting lines cost a frame
+almost nothing (`Economy/ProductionWaitTest` checks that they make as much as when they looked every
+step). It also regrows yields.
 
 ### Production tiers
 
 The recipes (`RecipeDefs`, after Bart Stewart's chains, scaled to the game's fleets) make a chain of
-tiers; a station kind (`StationEconomyDefs`) runs one stage:
+tiers; a station kind (`StationEconomyDefs`) starts with modules for one stage:
 
 | Station | Makes | From |
 |---|---|---|
@@ -97,7 +110,9 @@ its other lines leave of its budget, never asks for them by contract (a Supply p
 planner doesn't count on it (`EconomyPlanner` leaves it out of the chain's rates). Idle, it doesn't
 count against the station's uptime.
 
-Each stage makes about a fifth more than its inputs cost at the start prices. A system plans a
+Each stage makes about a fifth more than its inputs cost at the start prices. `Economy/RecipeChainTest` checks the
+chain's content: every input is mined, salvaged or made, every stage pays at the start prices, everything
+made is used or an end product, and every recipe runs at some station kind. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
 The factions of a system with a shipyard buy their ships' hulls from it at its asking price

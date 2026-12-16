@@ -22,6 +22,10 @@
 -- LTHEORY_PLANET_TOUR_VIEWS=stars saves only the star views: each star type (those of
 -- LTHEORY_PLANET_TOUR_TYPES, if given) from every distance (approach_<type>_<distance>.png) and the
 -- occlusion's steps (occlusion_<step>.png).
+-- LTHEORY_PLANET_TOUR_VIEWS=rings saves a gas giant at its true size with a ring (materialized as the
+-- game does: its band, its rocks and their far dust) of each class in LTHEORY_RING_CLASSES (`RingOptics`;
+-- default dense,faint) from `RING_VIEWS`' sides (ring_<class>_<side>.png), each also without the ring
+-- (ring_<class>_<side>_bare.png), so the ring's light can be told from the planet's.
 --
 -- Launch: ./bin/ltr Testbeds/PlanetGallery
 -- Camera: right mouse turns, the wheel zooms. Keys: numpad 6 4 next / previous type (close-up),
@@ -40,9 +44,11 @@ local PhysicsComponents       = require("Modules.Physics.Components")
 local CoreComponents          = require("Modules.Core.Components")
 local CelestialEntities       = require("Modules.CelestialObjects.Entities")
 local CelestialComponents     = require("Modules.CelestialObjects.Components")
+local SpatialComponents       = require("Modules.Spatial.Components")
 local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
 local RuleEvaluator           = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext       = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
+local AsteroidFieldGenerator  = require("Modules.CelestialObjects.Managers.UniverseManager.AsteroidFieldGenerator")
 local PlanetLook              = require("Modules.CelestialObjects.PlanetLook")
 local Climate                 = require("Modules.CelestialObjects.Climate")
 local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
@@ -87,6 +93,18 @@ local APPROACH = {
 -- their centres, in the star's angular radii past the planet's (from clear of it to behind it).
 local COVER_SIZE, COVER_STEPS = 2.5, { 1.3, 0.5, 0, -0.5, -1.3 }
 local HIDDEN = Position(0, -1e9, 0) -- beyond the far plane
+-- The ringed giant: its radius (Jupiter radii), and the sides its ring is seen from (yaw and pitch round
+-- it, the star's at yaw -0.99 and 17.5 degrees above the ring's plane; distance in its radii): the lit
+-- face, the lit face nearly edge-on, the unlit face, the unlit face with the star behind the planet, and
+-- from inside the ring (in its plane, in its outer part).
+local RING_PLANET_RADIUS = 0.85
+local RING_VIEWS = {
+    { name = "lit", yaw = -0.4, pitch = 0.4, distance = 15 },
+    { name = "edge", yaw = -0.4, pitch = 0.04, distance = 15 },
+    { name = "unlit", yaw = -0.4, pitch = -0.4, distance = 15 },
+    { name = "backlit", yaw = 2.15, pitch = -0.305, distance = 15 },
+    { name = "inside", yaw = -0.4, pitch = 0, distance = 4.2 },
+}
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -353,6 +371,52 @@ function PlanetGalleryTestbed:showClose(planetType, moon, yaw, pitch, distance)
         zoomRatio = 0.15 })
 end
 
+---A gas giant at its true size (`RING_PLANET_RADIUS`) with a ring, materialized as the game does (its
+---band, its rocks and their dust: `SolarSystemVisualizer`) of `class` (`RingOptics`), seen from `side` (a
+---`RING_VIEWS` entry); `bare` hides the ring.
+function PlanetGalleryTestbed:showRinged(class, side, bare)
+    self:clearScene()
+    self.view, self.planetType, self.moon = "ring", Enums.Gen.PlanetTypes.GasGiant, false
+    self.ringClass = class
+    local planetType, seed = Enums.Gen.PlanetTypes.GasGiant, self.firstSeed
+    local rng = RNG.Create(seed * 7919 + #planetType)
+    local body = PlanetLook.body(nil, planetType)
+    local context = GenerationContext()
+    context:set("planetType", planetType)
+    context:set("temperature", 120)
+    local look = PlanetLook.draw(rng, body.look or {}, context, planetType)
+    local radius = ScaleConfig:jupiterRadiiToGameUnits(RING_PLANET_RADIUS)
+    local planet = CelestialEntities.Planet(seed)
+    planet:add(CoreComponents.Type(planetType))
+    planet:add(CelestialComponents.Gen.Planet(look))
+    local t = planet:get(PhysicsComponents.Transform)
+    t:setPos(Position(0, 0, 0))
+    t:setScale(radius)
+
+    -- Without the ring when `bare` (and so without its rocks, their dust and its shadow on the planet)
+    if not bare then
+        local ring = CelestialEntities.AsteroidRing(seed + 1)
+        ring:get(PhysicsComponents.Transform):setPos(Position(0, 0, 0))
+        ring:add(CoreComponents.Type(Enums.Gen.AsteroidRingTypes.Icy))
+        ring:add(CelestialComponents.Density(0.1))
+        ring:add(SpatialComponents.Inclination(0))
+        local _, depth, albedo, thickness = AsteroidFieldGenerator.ringOptics(RNG.Create(seed + 1), nil, context,
+            Enums.Gen.AsteroidRingTypes.Icy, class)
+        ring:add(CelestialComponents.RingOptics(class, depth, albedo))
+        ring:add(CelestialComponents.Thickness(thickness))
+        Registry:attachEntity(planet, ring)
+    end
+
+    local saved = Config.game.planetTexRes
+    Config.game.planetTexRes = CLOSE_RES
+    SolarSystemVisualizer:materializeEntity(planet, self.world)
+    Config.game.planetTexRes = saved
+    self.shown[#self.shown + 1] = planet
+    self.camera:setAngles(side.yaw, side.pitch)
+    self.camera:setDistances({ distance = radius * side.distance, minDistance = radius * 1.02,
+        maxDistance = radius * 100, zoomRatio = 0.15 })
+end
+
 -- The sides a narrowed tour shows each type from: yaw and pitch round it, distance in radii.
 local TOUR_SIDES = {
     { name = "day", yaw = -0.5, pitch = 0.2, distance = 2.1 },
@@ -405,7 +469,17 @@ function PlanetGalleryTestbed:onInit()
         self.tour = {}
         local only = os.getenv("LTHEORY_PLANET_TOUR_TYPES")
         RenderCoreSystem.spaceHazeOverride = tonumber(os.getenv("LTHEORY_PLANET_HAZE") or "")
-        if os.getenv("LTHEORY_PLANET_TOUR_VIEWS") == "stars" then
+        if os.getenv("LTHEORY_PLANET_TOUR_VIEWS") == "rings" then
+            for class in (os.getenv("LTHEORY_RING_CLASSES") or "dense,faint"):gmatch("[^,]+") do
+                for _, side in ipairs(RING_VIEWS) do
+                    self.tour[#self.tour + 1] = { view = "ring", class = class, side = side }
+                    self.tour[#self.tour + 1] = { view = "ring", class = class, side = side, bare = true }
+                end
+            end
+            self.tourStep = 0
+            self:nextTourStep()
+            return
+        elseif os.getenv("LTHEORY_PLANET_TOUR_VIEWS") == "stars" then
             local types = {}
             for name in (only or ""):gmatch("[^,%s]+") do types[#types + 1] = name end
             if #types == 0 then
@@ -479,6 +553,7 @@ function PlanetGalleryTestbed:nextTourStep()
     elseif step.view == "approach" then self:showApproach(step.type, step.at)
     elseif step.view == "occlusion" then self:showOcclusion(step.at)
     elseif step.view == "seeds" then self:showSeeds(step.type)
+    elseif step.view == "ring" then self:showRinged(step.class, step.side, step.bare)
     elseif step.side then
         self:showClose(step.type, step.moon, step.side.yaw, step.side.pitch, step.side.distance)
     else self:showClose(step.type, step.moon) end
@@ -542,6 +617,8 @@ function PlanetGalleryTestbed:onRender(data)
             lines[#lines + 1] = string.format("%.0f%% of its disc visible", 100 * self.cover.share)
         end
         lines[#lines + 1] = string.format("exposure x%.2f", RenderCoreSystem.starExposure or 1)
+    elseif self.view == "ring" then
+        lines = { string.format("Planet gallery: a gas giant with a %s ring, seed %d", self.ringClass, self.firstSeed) }
     elseif self.moon then
         local name = PlanetTypes.moonOf(self.planetType).name
         lines = { string.format("Planet gallery: %s, seed %d", name, self.firstSeed) }
@@ -574,6 +651,8 @@ function PlanetGalleryTestbed:onPostRender(data)
             or step.view == "moons" and string.format("moons_%d", step.seed)
             or step.view == "stars" and "stars"
             or step.view == "star" and string.format("star_%s_%s", step.type, step.inside and "inside" or "close")
+            or step.view == "ring"
+                and string.format("ring_%s_%s%s", step.class, step.side.name, step.bare and "_bare" or "")
             or step.side and string.format("%s_%s", step.type, step.side.name)
             or step.view == "approach" and string.format("approach_%s_%s", step.type, APPROACH[step.at].name)
             or step.view == "occlusion" and string.format("occlusion_%d", step.at)

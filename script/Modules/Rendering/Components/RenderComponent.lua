@@ -3,6 +3,7 @@ local Component = require("Core.ECS.Component")
 ---@class MeshWithMaterial
 ---@field mesh Mesh
 ---@field material Material
+---@field detail boolean|nil only detail: left out while the hull draws a coarser level (`setLods`)
 
 ---@class RenderComponent: Component
 ---@field materialState table|nil what its material's `perDraw` keeps for this entity between draws,
@@ -69,6 +70,15 @@ end
 ---@return Mesh[]|nil
 function RenderComponent:getShadowLods()
     return self.shadowLods
+end
+
+---Coarser meshes of its first mesh (the hull), finest first, finished as the hull was: it draws the one its
+---size on screen asks for (`RenderCoreSystem:lodOf`, `Config.render.lods`), and leaves out its meshes marked
+---`detail` while it draws a coarser one. Nil draws the hull always.
+---@param lods Mesh[]|nil
+function RenderComponent:setLods(lods)
+    self.lods = lods
+    self.lodAt = nil
 end
 
 ---Sets Visibility of Mesh

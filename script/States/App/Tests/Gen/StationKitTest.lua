@@ -9,7 +9,7 @@ local Application = require('States.Application')
 local HullBuilder = require('Shared.Generation.Hulls.HullBuilder')
 local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGenerators')
 local StationKit = require('Shared.Generation.Hulls.StationKit')
-local bit = require('bit')
+local MeshDigest = require('Shared.Tools.MeshDigest')
 
 ---@class StationKitTest: Application
 local StationKitTest = Subclass('StationKitTest', Application)
@@ -147,115 +147,8 @@ local GOLDEN = {
     ["ancient/Shipyard/987654"] = "71ddb069919bc506",
 }
 
----A running 32-bit FNV-1a hash of strings, two of them from different bases (a 64-bit digest).
-local function newHash()
-    return { a = 0x811c9dc5, b = 0x9747b28c }
-end
-
-local function feed(h, text)
-    local a, b = h.a, h.b
-    for i = 1, #text do
-        local c = text:byte(i)
-        -- The prime 0x01000193 is 2^24 + 403: multiplied in parts, below a double's exact integers.
-        a = bit.bxor(a, c)
-        a = bit.tobit(bit.lshift(a, 24) + a * 403)
-        b = bit.bxor(b, c)
-        b = bit.tobit(bit.lshift(b, 24) + b * 403)
-    end
-    h.a, h.b = a, b
-end
-
-local function digestOf(h)
-    return bit.tohex(h.a) .. bit.tohex(h.b)
-end
-
--- How a number is written: the precision of the digest (the mesh's are 32-bit floats), or in full for the
--- `.full` file.
-local PRECISE, FULL = "%.9g", "%.17g"
-
----Writes a value to a list of strings: tables by sorted keys, numbers at `fmt`, other values by type.
-local function write(out, value, fmt)
-    local t = type(value)
-    if t == "number" then
-        out[#out + 1] = string.format(fmt, value)
-    elseif t == "table" then
-        local keys = {}
-        for k in pairs(value) do keys[#keys + 1] = k end
-        table.sort(keys, function(x, y)
-            if type(x) == type(y) and (type(x) == "number" or type(x) == "string") then return x < y end
-            return tostring(x) < tostring(y)
-        end)
-        out[#out + 1] = "{"
-        for _, k in ipairs(keys) do
-            local v = value[k]
-            -- A part's mesh is written as a mesh, apart from its record.
-            if k ~= "mesh" then
-                write(out, k, fmt)
-                out[#out + 1] = "="
-                write(out, v, fmt)
-                out[#out + 1] = ","
-            end
-        end
-        out[#out + 1] = "}"
-    elseif t == "boolean" or t == "string" then
-        out[#out + 1] = tostring(value)
-    elseif t == "cdata" then
-        -- A vector (Vec3, Quat ...): its components.
-        local parts = {}
-        for _, field in ipairs({ "x", "y", "z", "w" }) do
-            local ok, v = pcall(function() return value[field] end)
-            if ok and type(v) == "number" then parts[#parts + 1] = string.format(fmt, v) end
-        end
-        out[#out + 1] = "<" .. table.concat(parts, ",") .. ">"
-    else
-        out[#out + 1] = "<" .. t .. ">"
-    end
-end
-
----A mesh's vertex positions and normals, then its indices, as lines of text.
-local function meshLines(mesh, fmt)
-    local lines = {}
-    for i = 0, mesh:getVertexCount() - 1 do
-        local v = mesh:getVertex(i)
-        lines[#lines + 1] = string.format("v %s %s %s %s %s %s", fmt:format(v.px), fmt:format(v.py),
-            fmt:format(v.pz), fmt:format(v.nx), fmt:format(v.ny), fmt:format(v.nz))
-    end
-    local tri = {}
-    for i = 0, mesh:getIndexCount() - 1 do
-        tri[#tri + 1] = mesh:getIndex(i)
-        if #tri == 3 then
-            lines[#lines + 1] = "i " .. table.concat(tri, " ")
-            tri = {}
-        end
-    end
-    if #tri > 0 then lines[#lines + 1] = "i " .. table.concat(tri, " ") end
-    return lines
-end
-
----Every line of a built station: its mesh, its parts' meshes, then its other records.
-local function stationLines(result, fmt)
-    local lines = { "mesh" }
-    for _, l in ipairs(meshLines(result.mesh, fmt)) do lines[#lines + 1] = l end
-    for k, part in ipairs(result.parts or {}) do
-        lines[#lines + 1] = "part " .. k
-        for _, l in ipairs(meshLines(part.mesh, fmt)) do lines[#lines + 1] = l end
-    end
-    for _, name in ipairs({ "sockets", "ports", "exhausts", "parts", "generator" }) do
-        local out = {}
-        write(out, result[name], fmt)
-        lines[#lines + 1] = name .. " " .. table.concat(out)
-    end
-    return lines
-end
-
-local function digestOfStation(result)
-    local h = newHash()
-    for _, line in ipairs(stationLines(result, PRECISE)) do
-        feed(h, line)
-        feed(h, "\n")
-    end
-    return digestOf(h)
-end
+local stationLines, digestOfStation = MeshDigest.lines, MeshDigest.digest
+local FULL = MeshDigest.FULL
 
 function StationKitTest:onInit()
     self.passed, self.failed = 0, 0
@@ -369,6 +262,39 @@ function StationKitTest:checkPieces()
         piece("smelter", function(ctx) return StationKit:smelter(ctx, girth, girth) end)
         piece("radar", function(ctx) return StationKit:radar(ctx, decks, girth) end,
             function(builder) return #builder.parts == 1 end)
+        piece("footing", function(ctx) return StationKit:footing(ctx, -0.5, 0.5, 1) end)
+        piece("strut", function(ctx) return StationKit:strut(ctx, { 0, 0, 0 }, { 1, 2, 3 }, 0.2) end)
+        piece("block", function(_, builder)
+            return StationKit:block(builder, { { 0, 0, 1 }, { 1, 0, 1 }, { 1, 1, 1.2 }, { 0, 1, 1 }, { 0, 0, 0 }, { 1, 0, 0 },
+                { 1, 1, 0 }, { 0, 1, 0 } })
+        end, function(builder) return #builder.tris == 12 end)
+        piece("bar", function(_, builder) return StationKit:bar(builder, { 0, 0, 0 }, { 1, 2, 3 }, 0.1) end)
+        piece("lattice", function(ctx) return StationKit:lattice(ctx, { 0, 0, 0 }, { 1, 2, 6 }, 0.3, 0.05) end)
+        piece("stripes", function(ctx, builder)
+            return StationKit:stripes(builder, { 0, 0, 0 }, { 4, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, 0.5, 0.1, 8)
+        end)
+        -- The entrances: walls round the throat (one ray missing), struts to two, an arm to a berth; the
+        -- den's and the hideout's also cut into the rock (set back, outline to the rim, grimed).
+        local walls = { 7, 6.5, 8, false, 7.5, 6, 6.8, 7.2, 9, 6.6 }
+        for _, name in ipairs({ "blastDoor", "hangarSlot", "headframe" }) do
+            for _, cut in ipairs({ false, true }) do
+                piece(name .. (cut and " cut in" or ""), function(ctx)
+                    return StationKit[name](StationKit, ctx, { r = 4, tr = 0.4, th = 0.6, walls = walls,
+                        struts = { { 0, 7 }, { 2, 6.5 } }, arms = { { 1, 8, 5 } }, mouthZ = 3,
+                        lamp = HullBuilder.Light.DimRed, lamps = 3, rough = 0.5,
+                        sink = cut and 0.4 or nil, rim = cut and 0.5 or nil, grime = cut and 0.5 or nil })
+                end, function(builder)
+                    -- The way through kept clear (nothing nearer the axis than r - tr / 2); a cut-in
+                    -- den's or hideout's faces grimed.
+                    local grimed = false
+                    for _, v in ipairs(builder.vertices) do
+                        if v[1] * v[1] + v[2] * v[2] < 3.8 * 3.8 - 1e-6 then return false end
+                        if v[5] > 0 and v[5] < 0.5 then grimed = true end
+                    end
+                    return grimed == (cut and name ~= "headframe")
+                end)
+            end
+        end
         -- The hardpoints are sockets on the decks' hull: built over decks, they come out of `finish`.
         local _, builder = alone(form, function(ctx, b)
             for _, d in ipairs(decks) do StationKit:deck(ctx, d.z, d.h, d.r) end

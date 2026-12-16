@@ -1,15 +1,38 @@
 -- Asteroid belts (around a star system) and rings (around a planet) for UniverseManager: the
 -- entity with its place, size, density, composition and profile, from a ruleset's `asteroidBelts`
--- and `asteroidRings` aspects.
+-- and `asteroidRings` aspects; a ring's optics from `asteroidRings.optics`.
 local CelestialEntities = require("Modules.CelestialObjects.Entities")
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 local SpatialComponents = require("Modules.Spatial.Components")
 local CoreComponents = require("Modules.Core.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
+local RingOptics = require("Config.Gen.Rulesets.Shared.RingOptics")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 ---@class AsteroidFieldGenerator
 local AsteroidFieldGenerator = {}
+
+---How a ring of `ringType` takes the light, by the ruleset's `asteroidRings.optics` (`Shared/RingOptics`
+---without one): its class, the normal optical depth of its densest bands, its particles' albedo and its
+---full thickness (game units). Drawn with `rng` in `context` (the planet's type as `planetType`); with
+---`class`, of that class.
+---@param rng RNG
+---@param cfg Ruleset|nil
+---@param context GenerationContext
+---@param ringType GenAsteroidRingTypes
+---@param class string|nil
+---@return string class, number depth, number albedo, number thickness
+function AsteroidFieldGenerator.ringOptics(rng, cfg, context, ringType, class)
+    local optics = cfg and cfg.asteroidRings and cfg.asteroidRings.optics or RingOptics
+    class = class or RuleEvaluator.evaluate(rng, optics.class, context, "asteroidRings.optics.class")
+    local rules = optics.classes[class] or optics.classes.faint
+    local depth = 10 ^ RuleEvaluator.evaluate(rng, rules.depth, context, "asteroidRings.optics.depth")
+    local albedoRule = rules.albedo[ringType] or rules.albedo[Enums.Gen.AsteroidRingTypes.Rocky]
+    local albedo = RuleEvaluator.evaluate(rng, albedoRule, context, "asteroidRings.optics.albedo")
+    local thickness = RuleEvaluator.evaluate(rng, rules.thickness, context, "asteroidRings.optics.thickness")
+    return class, depth, albedo, ScaleConfig:toGameUnits(thickness, "asteroidRing")
+end
 
 --- A belt's type (the ruleset's `type` aspect, Rocky without one) and its composition (the
 --- `composition` rule's list of { id, weight } for the type). Drawn after the belt's other aspects,
@@ -149,6 +172,10 @@ function AsteroidFieldGenerator.ring(scaleConfig, rng, cfg, context, ringType)
     local ringWidthGame = math.min(scaleConfig:auToGameUnits(widthAU, "planet"), ringRadius * 0.5)
     ring:add(SpatialComponents.Width(ringWidthGame))
     ring:add(SpatialComponents.Inclination(ringInclination))
+    -- How it takes the light, drawn after its other aspects so that they leave those draws as they were
+    local class, depth, albedo, thickness = AsteroidFieldGenerator.ringOptics(rRNG, cfg, context, ringType)
+    ring:add(CelestialComponents.RingOptics(class, depth, albedo))
+    ring:add(CelestialComponents.Thickness(thickness))
 
     return ring
 end

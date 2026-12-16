@@ -21,6 +21,7 @@ return {
     FieldRock = require("Modules.CelestialObjects.Components.FieldRockComponent"),
     Spin = require("Modules.CelestialObjects.Components.SpinComponent"),
     NebulaCloud = require("Modules.CelestialObjects.Components.NebulaCloudComponent"),
+    RingOptics = require("Modules.CelestialObjects.Components.RingOpticsComponent"),
 
     -- Kind markers: no data, one per kind of entity that systems view.
     Star = require("Modules.CelestialObjects.Components.StarComponent"),

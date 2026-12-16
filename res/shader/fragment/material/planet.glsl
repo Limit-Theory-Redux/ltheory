@@ -58,6 +58,7 @@ layout(std140) uniform MaterialParams {
   float climateRelief; // m of height per unit of its surface map's (`ClimateMap.relief`)
   float season;      // 0..1 of its year from its northern spring equinox, its climate's
   float plants;      // how much of its ground plants cover where warm and wet enough
+  float ringDepth;   // its ring's densest zones' optical depth (RingOptics: a dense ring's ~3, a faint one's far less)
 };
 
 // The sunlight left past the planet's ring: the ray from this point toward the
@@ -74,7 +75,7 @@ float ringTransmittance(vec3 p, vec3 L) {
   if (x <= 0.0 || x >= 1.0) return 1.0;
   ringSeedBits = floatBitsToUint(ringSeed);
   float fine;
-  float tau = opticalDepth(x, 0.002, ringStructureSalt(), fine);
+  float tau = opticalDepth(x, 0.002, ringStructureSalt(), fine) * ringDepth;
   // The same slant floor as the ring's own lighting (it has a thickness).
   return exp(-tau / sqrt(Ln * Ln + 0.04));
 }

@@ -12,6 +12,7 @@ local Component = require("Core.ECS.Component")
 ---@field offset Vec3d|nil Where it waits from the station's centre
 ---@field position Position Where it is
 ---@field hidden boolean|nil Its render was hidden (and is shown again when it comes back)
+---@field showRange number|nil How far off it is drawn (`DormantShipSystem:showRangeOf`, by its size)
 ---@field orderId integer|nil The order whose leg `speed` is for
 ---@field speed number|nil Game units a second along that leg
 ---@field jumped boolean|nil That leg is long enough to be a jump (`JumpEvents`): its end is an arrival
