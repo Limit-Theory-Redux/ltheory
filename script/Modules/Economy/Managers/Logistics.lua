@@ -20,6 +20,14 @@ local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 --- from the bottom. Final assembly (hulls, modules, weapons: Drydock recipes
 --- and anything that makes Equipment) is never automated.
 ---
+--- Phase 2: orders. A kit order asks the Foremen to have everything ready
+--- for N of a ship, module or weapon this station builds: the inputs of its
+--- recipe, times N, are kept on top of the learned stock, and pulled through
+--- the chain like any shortfall. When they are all in storage the order is
+--- ready and the player presses Build (a line of their own: final assembly
+--- stays theirs). A standing order keeps at least N of a good in stock,
+--- used or not.
+---
 --- Before Pooled Storage each station plans for itself. After it, the
 --- stations that share the pool plan as one: their use and what their lines
 --- have in hand are counted together.
@@ -30,6 +38,7 @@ local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local Logistics = {
     ---@type table<string, LogisticsStation>
     stations = {},
+    nextOrder = 1,
 }
 
 ---@class LogisticsStation
@@ -41,6 +50,13 @@ local Logistics = {
 ---@field unpaid boolean the last wage went unpaid: the Foremen are idle
 ---@field stalls LogisticsStall[] what is under target and why (not saved)
 ---@field pulled table<integer, number> shortfalls pulled from inputs at the last plan (not saved)
+---@field orders LogisticsOrder[]
+
+---@class LogisticsOrder
+---@field id integer
+---@field kind "kit"|"stock"
+---@field itemId integer
+---@field count integer kits wanted, or the stock kept
 
 ---@class LogisticsStall
 ---@field itemId integer
@@ -58,6 +74,7 @@ local function research() return require("Modules.NPC.SovereignResearch") end
 --- A new game: no staff.
 function Logistics:reset()
     self.stations = {}
+    self.nextOrder = 1
 end
 
 --- Whether the Logistics Office is researched.
@@ -72,7 +89,8 @@ end
 function Logistics:at(key)
     local record = self.stations[key]
     if not record then
-        record = { foremen = 0, use = {}, taken = {}, clock = 0, owed = 0, unpaid = false, stalls = {}, pulled = {} }
+        record = { foremen = 0, use = {}, taken = {}, clock = 0, owed = 0, unpaid = false, stalls = {}, pulled = {},
+            orders = {} }
         self.stations[key] = record
     end
     return record
@@ -217,15 +235,42 @@ function Logistics:useOf(key, itemId)
     return rate
 end
 
---- The stock the Foremen keep of an item (0: none, it has not been used).
+--- What the orders of a network ask to be kept, by item id: the standing
+--- orders' stock, and the kit orders' inputs (on top).
+---@param key string
+---@return table<integer, integer> floors, table<integer, integer> reserved
+function Logistics:ordered(key)
+    local floors, reserved = {}, {}
+    for _, other in ipairs(self:network(key)) do
+        local record = self.stations[other]
+        for _, order in ipairs(record and record.orders or {}) do
+            if order.kind == "stock" then
+                floors[order.itemId] = math.max(floors[order.itemId] or 0, order.count)
+            else
+                local recipe = Logistics.kitRecipe(other, order.itemId)
+                for _, entry in ipairs(recipe and recipe.inputs or {}) do
+                    local id = entry.item.id
+                    reserved[id] = (reserved[id] or 0) + entry.count * order.count
+                end
+            end
+        end
+    end
+    return floors, reserved
+end
+
+--- The stock the Foremen keep of an item (0: none): a few hours of its
+--- recent use, at least a standing order's, plus what kit orders need of it.
 ---@param key string
 ---@param itemId integer
+---@param floors table<integer, integer>|nil (`ordered`, when already worked out)
+---@param reserved table<integer, integer>|nil
 ---@return integer
-function Logistics:target(key, itemId)
+function Logistics:target(key, itemId, floors, reserved)
+    if not floors or not reserved then floors, reserved = self:ordered(key) end
     local b = cfg().buffer
     local rate = self:useOf(key, itemId)
-    if rate < b.minRate then return 0 end
-    return math.max(b.floor, math.ceil(rate * b.hours))
+    local learned = rate >= b.minRate and math.max(b.floor, math.ceil(rate * b.hours)) or 0
+    return math.max(learned, floors[itemId] or 0) + (reserved[itemId] or 0)
 end
 
 --- Every item with a target across the network: `{ item, target, have, rate }`,
@@ -238,10 +283,13 @@ function Logistics:buffers(key)
         local record = self.stations[other]
         for id in pairs(record and record.use or {}) do ids[id] = true end
     end
+    local floors, reserved = self:ordered(key)
+    for id in pairs(floors) do ids[id] = true end
+    for id in pairs(reserved) do ids[id] = true end
     local hangar = factories():hangar(key)
     local rows = {}
     for id in pairs(ids) do
-        local target = self:target(key, id)
+        local target = self:target(key, id, floors, reserved)
         local item = Items:getDefinition(id)
         if target > 0 and item then
             rows[#rows + 1] = { item = item, target = target, have = hangar:count(id), rate = self:useOf(key, id) }
@@ -326,6 +374,7 @@ local function reason(why, itemId)
         else
             parts[#parts + 1] = w.kind == "line" and "no free line"
                 or w.kind == "noline" and "no line here makes it"
+                or w.kind == "final" and "yours to build"
                 or "none in storage"
             w = nil
         end
@@ -399,9 +448,12 @@ function Logistics:plan(key)
         local o = self.stations[other]
         for id in pairs(o and o.use or {}) do seen[id] = true end
     end
+    local floors, reserved = self:ordered(key)
+    for id in pairs(floors) do seen[id] = true end
+    for id in pairs(reserved) do seen[id] = true end
     for id in pairs(pulledHere) do seen[id] = true end
     for id in pairs(seen) do
-        local target = self:target(key, id) + (pulledHere[id] or 0)
+        local target = self:target(key, id, floors, reserved) + (pulledHere[id] or 0)
         local short = target - avail[id] - (flight[id] or 0)
         if short > 0 then
             demand[#demand + 1] = { id = id, short = short, depth = 0, urgency = short / math.max(1, target) }
@@ -421,7 +473,9 @@ function Logistics:plan(key)
         head = head + 1
         local options = recipesFor[d.id]
         if not options then
-            why[d.id] = why[d.id] or { kind = madeAnywhere(d.id) and "noline" or "raw" }
+            local item = Items:getDefinition(d.id)
+            why[d.id] = why[d.id] or { kind = (item and Logistics.isFinal(item)) and "final"
+                or madeAnywhere(d.id) and "noline" or "raw" }
         elseif not queued[d.id] then
             queued[d.id] = true
             -- The recipe with the most runs in storage
@@ -527,6 +581,162 @@ function Logistics:tick(key, dt, events)
 end
 
 ------------------------------------------------------------------------------
+-- Orders
+
+--- Whether an item is final assembly: a ship, module or weapon.
+---@param item ItemDefinition
+---@return boolean
+function Logistics.isFinal(item)
+    if item.group == "Equipment" then return true end
+    for _, recipe in ipairs(Productions:getAll()) do
+        if recipe.class == ProductionDefinition.Class.Drydock and makes(recipe, item.id) > 0 then return true end
+    end
+    return false
+end
+
+--- The recipe a station builds a final item with, if its lines can.
+---@param key string
+---@param itemId integer
+---@return ProductionDefinition|nil
+function Logistics.kitRecipe(key, itemId)
+    for _, recipe in ipairs(PlayerStations:recipes(key)) do
+        if not Logistics.automatable(recipe) and makes(recipe, itemId) > 0 then return recipe end
+    end
+    return nil
+end
+
+--- What can be ordered here: the final items its lines build (kits), and
+--- the goods its Foremen can make (standing orders), each by name.
+---@param key string
+---@return ItemDefinition[] kits, ItemDefinition[] goods
+function Logistics.orderable(key)
+    local kits, goods, seen = {}, {}, {}
+    for _, recipe in ipairs(PlayerStations:recipes(key)) do
+        local auto = Logistics.automatable(recipe)
+        for _, entry in ipairs(recipe.outputs) do
+            local item = entry.item
+            if not seen[item.id] and item.group ~= "Waste" then
+                seen[item.id] = true
+                if auto then goods[#goods + 1] = item
+                elseif entry == recipe.outputs[1] then kits[#kits + 1] = item end
+            end
+        end
+    end
+    local byName = function(a, b) return a.displayName < b.displayName end
+    table.sort(kits, byName)
+    table.sort(goods, byName)
+    return kits, goods
+end
+
+--- Place an order here: a kit of `count` of a final item, or a standing
+--- order keeping `count` of a good (one per good: a new one replaces it).
+---@param key string
+---@param kind "kit"|"stock"
+---@param itemId integer
+---@param count integer
+---@return boolean placed, string|nil reason
+function Logistics:order(key, kind, itemId, count)
+    if not Logistics.unlocked() then return false, "research the Logistics Office first" end
+    if not PlayerStations.isOwnedKey(key) then return false, "orders are for your own stations" end
+    if count < 1 then return false, "order at least one" end
+    if kind == "kit" and not Logistics.kitRecipe(key, itemId) then
+        return false, "this station's lines do not build that"
+    end
+    local record = self:at(key)
+    if kind == "stock" then
+        for _, order in ipairs(record.orders) do
+            if order.kind == "stock" and order.itemId == itemId then
+                order.count = count
+                record.clock = cfg().planEvery
+                return true
+            end
+        end
+    end
+    record.orders[#record.orders + 1] = { id = self.nextOrder, kind = kind, itemId = itemId, count = count }
+    self.nextOrder = self.nextOrder + 1
+    record.clock = cfg().planEvery -- (planned at once)
+    return true
+end
+
+--- Take an order back.
+---@param key string
+---@param id integer
+---@return boolean
+function Logistics:cancel(key, id)
+    local record = self.stations[key]
+    for index, order in ipairs(record and record.orders or {}) do
+        if order.id == id then
+            table.remove(record.orders, index)
+            return true
+        end
+    end
+    return false
+end
+
+--- Why the Foremen are not making an item here, if they said at their last
+--- plan.
+---@param key string
+---@param itemId integer
+---@return string|nil
+function Logistics:why(key, itemId)
+    local record = self.stations[key]
+    for _, stall in ipairs(record and record.stalls or {}) do
+        if stall.itemId == itemId then return stall.text end
+    end
+    return nil
+end
+
+--- How a kit order stands: whether all of it is in storage (the kits
+--- before it in the list served first), and if not, the first input short
+--- and how many.
+---@param key string
+---@param order LogisticsOrder
+---@return boolean ready, ItemDefinition|nil short, integer|nil missing
+function Logistics:kitStatus(key, order)
+    local recipe = Logistics.kitRecipe(key, order.itemId)
+    if not recipe then return false, nil, nil end
+    local hangar = factories():hangar(key)
+    local used = {}
+    for _, other in ipairs(self:network(key)) do
+        local record = self.stations[other]
+        for _, o in ipairs(record and record.orders or {}) do
+            if o == order then break end
+            local r = o.kind == "kit" and Logistics.kitRecipe(other, o.itemId)
+            for _, entry in ipairs(r and r.inputs or {}) do
+                used[entry.item.id] = (used[entry.item.id] or 0) + entry.count * o.count
+            end
+        end
+    end
+    for _, entry in ipairs(recipe.inputs) do
+        local need = entry.count * order.count
+        local have = math.max(0, hangar:count(entry.item.id) - (used[entry.item.id] or 0))
+        if have < need then return false, entry.item, need - have end
+    end
+    return true, nil, nil
+end
+
+--- Build a ready kit: its runs go on a line of the player's own here (final
+--- assembly is theirs), and the order is done.
+---@param key string
+---@param id integer
+---@return boolean built, string|nil reason
+function Logistics:build(key, id)
+    local record = self.stations[key]
+    for index, order in ipairs(record and record.orders or {}) do
+        if order.id == id then
+            local recipe = Logistics.kitRecipe(key, order.itemId)
+            if not recipe then return false, "this station's lines do not build that" end
+            if not self:kitStatus(key, order) then return false, "the kit is not ready" end
+            local ok, why = factories():lease(key, recipe.id, order.count)
+            if not ok then return false, why end
+            table.remove(record.orders, index)
+            return true
+        end
+    end
+    return false, "no such order"
+end
+
+------------------------------------------------------------------------------
 -- Saving
 
 ---@return table
@@ -537,16 +747,21 @@ function Logistics:snapshot()
         for id, rate in pairs(record.use) do use[tostring(id)] = rate end
         local taken = {}
         for id, n in pairs(record.taken) do taken[tostring(id)] = n end
+        local orders = {}
+        for _, order in ipairs(record.orders) do
+            orders[#orders + 1] = { id = order.id, kind = order.kind, itemId = order.itemId, count = order.count }
+        end
         out[key] = { foremen = record.foremen, use = use, taken = taken, clock = record.clock,
-            owed = record.owed, unpaid = record.unpaid }
+            owed = record.owed, unpaid = record.unpaid, orders = orders }
     end
-    return out
+    return { stations = out, nextOrder = self.nextOrder }
 end
 
 ---@param saved table|nil
 function Logistics:restore(saved)
     self.stations = {}
-    for key, s in pairs(saved or {}) do
+    self.nextOrder = saved and saved.nextOrder or 1
+    for key, s in pairs(saved and saved.stations or {}) do
         if PlayerStations:byKey(key) then
             local record = self:at(key)
             record.foremen = s.foremen or 0
@@ -555,6 +770,7 @@ function Logistics:restore(saved)
             record.clock = s.clock or 0
             record.owed = s.owed or 0
             record.unpaid = s.unpaid == true
+            for _, order in ipairs(s.orders or {}) do record.orders[#record.orders + 1] = order end
         end
     end
 end

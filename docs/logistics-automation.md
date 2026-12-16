@@ -96,3 +96,20 @@ storage with things nobody needs.
   other systems work a cycle at a time from their system's own belts; an
   outpost's market keeps trading with its system's miners and traders. There
   is no catch-up for player-owned structures.
+
+## Phase 2: orders
+
+- **Kit orders** are placed in the Logistics tab (NEW ORDER) for a ship,
+  module or weapon the station's lines build, with a count. The inputs of
+  its recipe times the count are kept on top of the learned stock and pulled
+  back through the chain like any shortfall. Kits are served in the order
+  they were placed. When everything is in storage the order reads Ready and
+  BUILD puts the runs on one of the player's own lines; the order is then
+  done.
+- **Standing orders** keep at least N of a good in stock, used or not. One
+  per good; placing another replaces it.
+- With Pooled Storage, the orders of every station in the pool count
+  toward the shared targets.
+- An order whose input no Foreman can make says why: "yours to build"
+  (another ship, module or weapon), "no line here makes it", or "none in
+  storage" for raw materials.

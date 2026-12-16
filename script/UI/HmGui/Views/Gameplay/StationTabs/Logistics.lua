@@ -3,6 +3,7 @@ local Logistics = require("Modules.Economy.Managers.Logistics")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Productions = require("Shared.Registries.Productions")
+local Items = require("Shared.Registries.Items")
 local PlayerFactories = S.PlayerFactories
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
@@ -13,11 +14,31 @@ local stationKey, notify = S.stationKey, S.notify
 
 ------------------------------------------------------------------------------
 -- LOGISTICS: the staff at one of the player's own stations
--- (Modules/Economy/Managers/Logistics.lua). On the left, what the Foremen
--- keep in stock (learned from use) and how each item stands; on the right,
--- the Foremen, their wages and the lines they run.
+-- (Modules/Economy/Managers/Logistics.lua). On the left, in three views:
+--   Stock: what the Foremen keep (learned from use, and ordered) and how
+--     each item stands.
+--   Orders: kits being got ready (BUILD when they are) and standing orders.
+--   New order: what can be ordered here, with how many.
+-- On the right, the Foremen, their wages and the lines they run.
 
 local ROW = 52
+
+local ui = {
+    view = "stock", ---@type "stock"|"orders"|"new"
+    kind = "kit", ---@type "kit"|"stock" what the new-order list shows
+    ---@type integer|nil the item picked for a new order
+    pick = nil,
+    count = 1,
+}
+
+--- The views' buttons, in the left panel's title bar.
+local function viewSwitcher()
+    for _, v in ipairs({ { "stock", "STOCK" }, { "orders", "ORDERS" }, { "new", "NEW ORDER" } }) do
+        if button(v[2], { height = 28, size = 12, pad = 10, kind = ui.view == v[1] and "primary" or nil }) then
+            ui.view = v[1]
+        end
+    end
+end
 
 --- What the Foremen's lines here are making, by item id: runs left.
 ---@param key string
@@ -61,7 +82,7 @@ local function stockPanel(width, height, key)
     local network = #Logistics:network(key)
     StationFrame.panel(width, height)
     StationFrame.titleBar("Stock", network > 1 and string.format("Pooled across %d stations", network)
-        or "Learned from use here")
+        or "Learned from use here", viewSwitcher)
     local itemW = 300
     local useW, stockW = 100, 150
     local whyW = width - 40 - itemW - useW - stockW - 48
@@ -90,6 +111,135 @@ local function stockPanel(width, height, key)
     end
     StationFrame.endList()
     StationFrame.more(#rows, last)
+    StationFrame.endPanel()
+end
+
+--- The orders here: kits first, then standing orders.
+---@param width number
+---@param height number
+---@param key string
+local function ordersPanel(width, height, key)
+    local record = Logistics.stations[key]
+    local orders = record and record.orders or {}
+    StationFrame.panel(width, height)
+    StationFrame.titleBar("Orders", string.format("%d placed here", #orders), viewSwitcher)
+    local itemW = 300
+    local actW = 230
+    local whyW = width - 40 - itemW - actW - 48
+    StationFrame.columns({ { itemW, "ORDER" }, { whyW, "" }, { actW, "", RIGHT } })
+    if #orders == 0 then
+        StationFrame.body(8)
+        StationFrame.para(width - 2 * StationFrame.BODY_PAD,
+            "No orders. NEW ORDER: a kit has the Foremen get everything ready for so many of a ship, "
+            .. "module or weapon built here, then you press BUILD; a standing order keeps so many of a good "
+            .. "in stock, used or not.", 14, C.SUB)
+        StationFrame.endBody()
+    end
+    local visible = math.max(3, math.floor((height - 130) / ROW))
+    local first, last = StationFrame.list("logistics_orders", #orders, visible, ROW)
+    for i = first, last do
+        local order = orders[i]
+        local item = Items:getDefinition(order.itemId)
+        if item then
+            StationFrame.row(ROW, false)
+            StationFrame.itemTwoLine(itemW, item, order.kind == "kit"
+                and string.format("Kit for %d", order.count) or string.format("Keep %d in stock", order.count), 30)
+            local word, color
+            local ready = false
+            if order.kind == "kit" then
+                local short, missing
+                ready, short, missing = Logistics:kitStatus(key, order)
+                if ready then
+                    word, color = "Ready: everything is in storage", C.GREEN
+                elseif short then
+                    local why = Logistics:why(key, short.id)
+                    word = string.format("%d %s short%s", missing or 0, short.displayName, why and (": " .. why) or "")
+                    color = why and C.ERROR or C.AMBER
+                else
+                    word, color = "This station no longer builds it", C.ERROR
+                end
+            else
+                local have = PlayerFactories:hangar(key):count(order.itemId)
+                local why = have < order.count and Logistics:why(key, order.itemId)
+                word = why and string.format("%d / %d: %s", have, order.count, why)
+                    or string.format("%d / %d", have, order.count)
+                color = have >= order.count and C.GREEN or (why and C.ERROR or C.AMBER)
+            end
+            cell(whyW, StationFrame.clip(word, 64), F.BODY_SEMI, 13, color)
+            Gui:beginHorizontalContainer()
+            Gui:setFixedWidth(StationFrame.px(actW))
+            Gui:setSpacing(StationFrame.px(8))
+            if order.kind == "kit" and button("BUILD", { kind = "primary", width = 100, height = 30, size = 12,
+                    enabled = ready }) then
+                local ok, why = Logistics:build(key, order.id)
+                notify(ok and string.format("Building %d %s on a line here.", order.count, item.displayName)
+                    or ("Cannot build: " .. (why or "no")), ok)
+            end
+            if button("CANCEL", { width = 100, height = 30, size = 12 }) then
+                Logistics:cancel(key, order.id)
+                notify("Order taken back.", true)
+            end
+            Gui:endContainer()
+            StationFrame.endRow()
+        end
+    end
+    StationFrame.endList()
+    StationFrame.more(#orders, last)
+    StationFrame.endPanel()
+end
+
+--- A new order: what can be ordered here, how many, and the button.
+---@param width number
+---@param height number
+---@param key string
+local function newOrderPanel(width, height, key)
+    local inner = width - 2 * StationFrame.BODY_PAD
+    local kits, goods = Logistics.orderable(key)
+    local list = ui.kind == "kit" and kits or goods
+    StationFrame.panel(width, height)
+    StationFrame.titleBar("New order", nil, viewSwitcher)
+    StationFrame.body(10)
+    local pick = StationFrame.filters({ { id = "kit", label = "Kits: ships, modules, weapons" },
+        { id = "stock", label = "Standing orders: goods" } }, ui.kind)
+    if pick then
+        ui.kind = pick
+        ui.pick = nil
+    end
+    local picked = ui.pick and Items:getDefinition(ui.pick)
+    Gui:beginHorizontalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setSpacing(StationFrame.px(14))
+    txt(picked and picked.displayName or "Pick one below", F.BODY_SEMI, 15, picked and C.TEXT or C.DIM)
+    ui.count = math.max(1, StationFrame.stepper(ui.count, ui.kind == "kit"
+        and { { "-1", -1 }, { "+1", 1 }, { "+5", 5 } }
+        or { { "-50", -50 }, { "-10", -10 }, { "+10", 10 }, { "+50", 50 } }))
+    if button(ui.kind == "kit" and "GET A KIT READY" or "KEEP IN STOCK",
+            { kind = "primary", width = 200, height = 36, size = 12, enabled = picked ~= nil }) and picked then
+        local ok, why = Logistics:order(key, ui.kind, picked.id, ui.count)
+        notify(ok and (ui.kind == "kit" and string.format("Kit ordered: %d %s.", ui.count, picked.displayName)
+            or string.format("Keeping %d %s in stock.", ui.count, picked.displayName))
+            or ("Cannot order: " .. (why or "no")), ok)
+        if ok then ui.view = "orders" end
+    end
+    Gui:endContainer()
+    if not Logistics.unlocked() then
+        StationFrame.para(inner, "Research the Logistics Office to place orders.", 13, C.ERROR)
+    end
+    StationFrame.endBody()
+    local visible = math.max(3, math.floor((height - 230) / ROW))
+    local first, last = StationFrame.list("logistics_new_" .. ui.kind, #list, visible, ROW)
+    for i = first, last do
+        local item = list[i]
+        local _, click = StationFrame.row(ROW, ui.pick == item.id)
+        StationFrame.itemTwoLine(width - 80, item, item.group or "", 50)
+        StationFrame.endRow()
+        if click then
+            ui.pick = item.id
+            if ui.kind == "stock" and ui.count < 10 then ui.count = 50 end
+        end
+    end
+    StationFrame.endList()
+    StationFrame.more(#list, last)
     StationFrame.endPanel()
 end
 
@@ -167,6 +317,12 @@ return function(_station, W, H)
         return
     end
     local sideW = 520
-    stockPanel(W - sideW - 24, H, key)
+    if ui.view == "orders" then
+        ordersPanel(W - sideW - 24, H, key)
+    elseif ui.view == "new" then
+        newOrderPanel(W - sideW - 24, H, key)
+    else
+        stockPanel(W - sideW - 24, H, key)
+    end
     staffPanel(sideW, H, key)
 end
