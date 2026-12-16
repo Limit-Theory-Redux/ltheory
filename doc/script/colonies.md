@@ -19,7 +19,7 @@ gets the colony (`Colony` component, saved), and its market asks for what the co
 
 | Size | People | Port's market |
 |---|---|---|
-| outpost | under 0.2 M | its colony line alone (no wiring); shuttles, too small for an elevator |
+| outpost | under 0.2 M | its colony line alone (no wiring) |
 | settlement | from 0.2 M | as any colony station |
 | city | from 1 M | a second colony line: twice the steel and energy it buys, and twice the income |
 
@@ -115,29 +115,35 @@ Still to come: the terminator by the sunlight through the air (with the terrain'
 
 A colony station is its planet's port: the station ships dock at for the colony below. Docking, the
 market and the job board are those of any station, and the port's market speaks for the colony. A
-port is named after its planet: the planet's own name, else the system's with the planet's number by
-its orbit ("Zyzound II Highport", a second port there "Zyzound II Highport B").
+port is named after its planet ("Zyzound II Highport", a second port there "Zyzound II Highport B");
+a port over a planet without a name of its own has none.
 
-`ColonyPortSystem` ties each port to the surface, where it can be seen:
+`SpawnerSystem.populate` places every port in a low orbit over its planet's equator (`PORT_RADII`,
+1.35 planet radii, at its planned angle), inside any ring (a ring's inner edge is at least 1.7 radii
+out), so the hop to the ground is short. `ColonyPortSystem` ties it to the surface by shuttle lanes:
+shuttles fly between the port and landing sites on the surface round the point under it, down and
+back, slowing at either end. There is no space elevator: a tether would have to reach the
+synchronous orbit, far beyond a low port, and no material we know would hold it on an Earth-sized
+world.
 
-- **Space elevator.** Over a world with ground, `SpawnerSystem.populate` places the port in a low
-  orbit over the equator (`PORT_RADII`, 1.35 planet radii, at its planned angle), inside any ring (a
-  ring's inner edge is at least 1.7 radii out). A cable
-  with two rails runs from an anchor on the ground straight up to the port, banded along its length.
-  Climbers ride up one rail and down the other, spread along the cable.
-- **Shuttle lanes.** A giant has no ground to anchor in, so there the port stays where its station
-  was planned. Shuttles fly between it and landing sites on the surface
-  round the point under it, down and back, slowing at either end.
-
-Which tie a port gets is the planet's (ground or none) and its colony's: an outpost's port is placed
-as planned, so it gets shuttles.
-
-The parts are meshes in the port's hull material, each at a body of its own outside the physics
+The shuttles are meshes in the port's hull material, each at a body of its own outside the physics
 world, so nothing collides with them. Nothing of the tie is saved: it is drawn from the port and its
 planet, and `onPreSim` ties every colony station of the spawner's that is not yet tied, so a loaded or
-revisited system's ports are tied again. A colony station that is farther than 1.6 radii from its
-planet (one placed before the ports were) gets shuttles. The system's parts go with the spawner's
-scene (`SpawnerSystem:clear`).
+revisited system's ports are tied again (a port saved where it orbited farther out keeps its place
+and gets its shuttles there). The system's shuttles go with the spawner's scene
+(`SpawnerSystem:clear`).
+
+## In the UI
+
+`ColonyInfo` reads each colony off its port: its owner, people and size, its planet, its port, its
+settlements on the planet and what its port's colony lines need, with
+how many of each the port holds. The UI shows it in three places:
+
+- the map's selection panel: a colony's port, or a surveyed planet, lists its colonies (owner in
+  its colour, size and people, settlements, port, needs);
+- the map's system overview: a Colonies section with each colony's planet, size and people;
+- the docked Factions screen: each faction's colonies and people, and a Colonies panel with each
+  colony's planet, size, people, owner, port and needs.
 
 ## Testing
 
@@ -145,18 +151,20 @@ scene (`SpawnerSystem:clear`).
 start has none) and checks:
 
 - every colony station is a port, named after its planet;
-- an elevator's port orbits low, the elevator stands on the ground and runs straight up to the port,
-  and its climbers ride between the two;
-- a shuttle port's shuttles fly between it and the surface;
+- every port orbits low over its planet, its shuttles flying between it and the surface;
 - ports trade like any station;
-- the climbers and shuttles move;
+- the shuttles move;
 - a port's tie is drawn again from the port and its planet alone;
 - the history's colonies in the system have their ports: one each, its faction's, over a planet of
   the system, its market running its size's lines;
 - each colony's planet has settlements its material lights (`cityData`): the capital the largest, the
   colonies' people housed by them, their highways joining them all;
 - every town's light map has come (within `LIGHT_FRAMES`), with light in it, its world's atlas made;
-- every town's streets are kept, grown on its ground (their heights differ), none under the sea.
+- every town's streets are kept, grown on its ground (their heights differ), none under the sea;
+- the UI knows every colony (`ColonyInfo`), each with its planet, owner, people and needs, and the
+  map's panel shows it on its planet; docked at a colony's port, the Factions screen opens.
 
-With `LTHEORY_PORT_SHOTS=<dir>` it saves a view of each kind of port, and of a colony's largest settlement
-on its planet's night side from high orbit, from 0.3, 0.05, 0.01 and 0.003 planet radii up.
+With `LTHEORY_PORT_SHOTS=<dir>` it saves its port over its planet and a shuttle up close; a
+colony's largest settlement on its planet's night side from high orbit, from 0.3, 0.05, 0.01 and
+0.003 planet radii up; then the map's system overview, the map with that colony's planet selected
+and the Factions screen at its port.

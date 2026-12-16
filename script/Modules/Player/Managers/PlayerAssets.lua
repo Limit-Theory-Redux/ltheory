@@ -49,14 +49,12 @@ local function hullOf(entity)
     return Math.Clamp(health:getCurrentHealth() / math.max(1e-6, health:getMaxHealth()), 0, 1)
 end
 
----An entity's own name, or nil when it has only its entity type's ("SpaceshipEntity").
+---An entity's own name, or nil while nothing has named it.
 ---@param entity Entity
 ---@return string|nil
 local function nameOf(entity)
     local c = entity:get(NameComponent)
-    local name = c and c:getName()
-    if not name or name:find("Entity$") then return nil end
-    return name
+    return c and c:getOwnName()
 end
 
 ---Rebuilds the list now.

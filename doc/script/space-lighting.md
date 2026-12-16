@@ -62,10 +62,11 @@ These are screen-space shafts from the star past whatever stands in front of it.
    - The tap is weighted by how close to the star it is seen (`glowPower`, a power of the cosine to it) and falls off by `decay` per tap.
    - A planet, rock, ship or station gives nothing, so its shadow streaks away from the star past its edges.
    - The march starts at a per-texel random offset (interleaved gradient noise), so its steps show as fine grain rather than bands.
-2. **Apply** (`light/godray_apply`): the rays are upsampled with a tent over the 3x3 texels round each pixel (four bilinear taps), which averages the march's grain away, and added to the HDR scene before bloom, times `strength` (1.6). Their colour is already the star's: the march gathers the scene's own pixels round it.
+2. **Apply** (`light/godray_apply`): the rays are upsampled with a tent over the 3x3 texels round each pixel (four bilinear taps), which averages the march's grain away, and added to the HDR scene before bloom, times `strength` (0.8). Their colour is already the star's: the march gathers the scene's own pixels round it.
+   - The rays add the scene round the star on top of that same scene, so near the star they lift its own glow by up to `strength` × `sourceCap`. Kept under 1 × white, the star reads as a bright disc with a modest glow. Much above it, the glow within several disc radii clips to a white blob, the wider the bigger the star looks.
 
 Two guards keep a single bad pixel from spreading:
-- **`sourceCap`:** a tap counts at most 8 per channel, so one very bright pixel can't flood the rays.
+- **`sourceCap`:** a tap counts at most 1 per channel (white, as the tone mapping shows it), so neither the disc's light past white (the bloom spreads that) nor one very bright pixel can flood the rays.
 - **NaN guard:** a tap that isn't a number is skipped (`c == c` fails for NaN), and the apply pass never adds a NaN or an infinity to the scene. Every pixel's march runs toward the star, so one bad texel near it would otherwise reach almost the whole screen, and bloom would then spread it further.
 
 ## Ambient light
@@ -74,6 +75,7 @@ Two guards keep a single bad pixel from spreading:
 - **One radiance model.** The light passes read the albedo and write radiance; the composite takes it as it is. What a surface scatters is its albedo times the light. What it reflects (the sky, the star's highlight) is in its specular colour (`specularColor`, `include/deferred.glsl`):
   - a metal (`Material_Metal`) reflects in its own colour, F0 near 1;
   - a dielectric reflects light as it comes, white, F0 about 0.04: rock (`Material_Diffuse`), ice, and paint (`Material_Paint`).
+  - White is an albedo of 1 (`whiteAlbedo`), the scale a dielectric writes: a hull's paint ends up the albedo its colour says. The metal materials' 3 × 2π output scale is no white, so a dielectric's reflection must not take it: it would be nearly 19 times its paint's own light.
   - A hull writes `Material_Paint` where its coat covers the metal and `Material_Metal` where scratches cut through to bare metal (`shiphull`).
   - So painted hulls show their colour with a satin sheen, and the bare metal shows in its scratches.
   - Each material's lanes (`ambient`, `starSpecular` in `SpaceLightConfig`) set how much of each term it takes.

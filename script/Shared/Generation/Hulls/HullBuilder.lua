@@ -72,9 +72,22 @@ end)
 -- fittings).
 HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3, Inlay = 4, Engine = 5, Wing = 6, Light = 8 }
 
--- A light's pattern, added to `Tag.Light` (the hull shader's `navLight`): steady in the hull's glow, red
--- and amber beacons, a white strobe, a green guide.
-HullBuilder.Light = { Steady = 0, Red = 6 * 0.05, Amber = 7 * 0.05, Strobe = 8 * 0.05, Green = 9 * 0.05 }
+-- A light's pattern, added to `Tag.Light` (the hull shader's `navLight`): steady in the hull's glow, a
+-- bright white work light, a dim red and a dim amber lamp (steady), red and amber beacons, a white
+-- strobe, a green guide.
+HullBuilder.Light = { Steady = 0, Work = 1 * 0.05, DimRed = 2 * 0.05, DimAmber = 3 * 0.05, Red = 6 * 0.05,
+    Amber = 7 * 0.05, Strobe = 8 * 0.05, Green = 9 * 0.05 }
+
+-- The most grime a hull-tagged face carries: its tag over `Tag.Hull`, up to this (the hull shader darkens
+-- the face by it).
+local GRIME_MOST = 0.4
+
+---The tag of a hull face grimed by `grime` (0 clean .. 1 sooted near black).
+---@param grime number
+---@return number
+function HullBuilder.grimed(grime)
+    return HullBuilder.Tag.Hull + math.max(0, math.min(1, grime)) * GRIME_MOST
+end
 
 ---@return integer index 0-based, as the mesh counts
 function HullBuilder:vertex(x, y, z, u, v)

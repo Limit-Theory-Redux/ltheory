@@ -78,14 +78,12 @@ local function mountsOf(ship, data)
     return mounts
 end
 
----The ship's name; "Your ship" while it has only its entity kind's (a ship made without a name).
+---The ship's name; "Your ship" while nothing has named it.
 ---@param ship Entity
 ---@param name NameComponent|nil
 ---@return string
 function PlayerShipInfo:nameOf(ship, name)
-    local text = name and name:getName()
-    if not text or text == "" or text:match("Entity$") then return "Your ship" end
-    return text
+    return name and name:getOwnName() or "Your ship"
 end
 
 ---The player's ship, or nil without one.

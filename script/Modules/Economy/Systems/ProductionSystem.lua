@@ -12,7 +12,10 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---a cycle's worth is all its lines make of the item a cycle): a station with several recipes keeps
 ---making what runs short and stops making what piles up. Each line counts the time it spends running,
 ---stocked up, starved of an input or blocked for room (`ProductionLine.time`, its station's uptime).
----Also regrows natural yields (`YieldComponent`). Runs on simulated time, at PreSim.
+---A line that waits (stocked, starved or blocked) looks at its inventory and market again only every
+---`waitCheckS`, and counts the time between under what it waits for: the looks cost far more than a
+---frame's bookkeeping, and a cycle lasts many seconds. Also regrows natural yields (`YieldComponent`).
+---Runs on simulated time, at PreSim.
 ---@class ProductionSystem
 local ProductionSystem = Class("ProductionSystem", function(self)
     self:registerVars()
@@ -21,6 +24,10 @@ end)
 
 function ProductionSystem:registerVars()
     self.profiler = QuickProfiler("ProductionSystem", false, false)
+    -- Simulated seconds this system has run; a waiting line's next look is due on it.
+    self.time = 0
+    -- Simulated seconds between a waiting line's looks at its inventory and market (0: every step).
+    self.waitCheckS = 1
 end
 
 function ProductionSystem:registerEvents()
@@ -56,14 +63,16 @@ end
 function ProductionSystem:update(dt)
     if dt <= 0 then return end
     self.profiler:start()
+    self.time = self.time + dt
     for entity, production, inventory in Registry:iterEntities(Economy.Production, Economy.Inventory) do
         for _, line in ipairs(production:getLines()) do
-            if not line.running and #line.recipe.outputs > 0 and self:isStocked(entity, production, inventory, line.recipe) then
-                line.time.stocked = line.time.stocked + dt
-                goto next_line
+            local waiting = line.waiting
+            if waiting and self.time < line.checkAt then
+                line.time[waiting] = line.time[waiting] + dt
+            else
+                waiting = self:stepLine(entity, production, inventory, line, dt)
+                line.waiting, line.checkAt = waiting, waiting and self.time + self.waitCheckS or nil
             end
-            self:updateLine(entity, inventory, line, dt)
-            ::next_line::
         end
     end
     for _, yield, quantity in Registry:iterEntities(Economy.Yield, Economy.Quantity) do
@@ -99,20 +108,36 @@ function ProductionSystem:isStocked(entity, production, inventory, recipe)
     return any
 end
 
+---One step of a line: idle while its outputs are stocked up, else `updateLine`.
+---@param entity Entity
+---@param production ProductionComponent
+---@param inventory InventoryComponent
+---@param line ProductionLine
+---@param dt number
+---@return string|nil waiting "stocked", "starved" or "blocked" while the line waits; nil while it runs
+function ProductionSystem:stepLine(entity, production, inventory, line, dt)
+    if not line.running and #line.recipe.outputs > 0 and self:isStocked(entity, production, inventory, line.recipe) then
+        line.time.stocked = line.time.stocked + dt
+        return "stocked"
+    end
+    return self:updateLine(entity, inventory, line, dt)
+end
+
 ---@param entity Entity
 ---@param inventory InventoryComponent
 ---@param line ProductionLine
 ---@param dt number
+---@return string|nil waiting "starved" or "blocked" while the line waits; nil while it runs
 function ProductionSystem:updateLine(entity, inventory, line, dt)
     local recipe = line.recipe
     if not line.running then
         if not hasInputs(inventory, recipe) then
             line.time.starved = line.time.starved + dt
-            return
+            return "starved"
         end
         if not hasRoomForOutputs(inventory, recipe) then
             line.time.blocked = line.time.blocked + dt
-            return
+            return "blocked"
         end
         for _, stack in ipairs(recipe.inputs) do
             InventoryManager:remove(inventory, stack.item.id, stack.count)
@@ -123,7 +148,7 @@ function ProductionSystem:updateLine(entity, inventory, line, dt)
     -- A cycle past its duration whose outputs don't fit waits for room: the cycle ends when there is.
     if line.progress >= recipe.duration and not hasRoomForOutputs(inventory, recipe) then
         line.time.blocked = line.time.blocked + dt
-        return
+        return "blocked"
     end
     line.time.running = line.time.running + dt
     line.progress = line.progress + dt

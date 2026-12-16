@@ -14,6 +14,8 @@ local AsteroidFieldGenerator = require("Modules.CelestialObjects.Managers.Univer
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
 local StarLook = require("Modules.CelestialObjects.StarLook")
+local BodyNames = require("Modules.CelestialObjects.BodyNames")
+local NameComponent = require("Modules.Core.Components.NameComponent")
 
 ---@class UniverseManager
 ---@field profiler QuickProfiler
@@ -134,6 +136,8 @@ function UniverseManager:createGalaxySystem(graph, id)
     local known = context:getAll()
     known.galaxyPosition = { x = system.x, y = system.y, z = system.z }
     known.galaxySystem = id
+    -- Its bodies are named after it (`BodyNames`).
+    known.systemName = system.name
     return self:createUniverse(ruleset, system.seed, known)
 end
 
@@ -270,6 +274,7 @@ function UniverseManager:_generateStarSystem(rng, cfg, context, systemIndex)
         context:set("starIndex", i)
         local star = self:_generateStar(ssRNG, cfg, context)
         if star then
+            star:get(NameComponent):setName(BodyNames.star(context:get("systemName"), i, starCount))
             Registry:attachEntity(starSystem, star)
         end
     end
@@ -280,6 +285,8 @@ function UniverseManager:_generateStarSystem(rng, cfg, context, systemIndex)
     local orbits = self:_calculateOrbits(ssRNG, cfg.planets.aspects.orbitRadius, planetCount)
     for i = 1, planetCount do
         context:set("orbitRadius", orbits[i])
+        -- Named before it is made: its moons are named after it.
+        context:set("planetName", BodyNames.planet(context:get("systemName"), i))
         local planet = self:_generatePlanet(ssRNG, cfg, context)
         if planet then
             Registry:attachEntity(starSystem, planet)
@@ -595,8 +602,16 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
 
     attachZone(self, planet, pRNG, cfg, context, "planet")
 
+    -- Whether it has a ring (`asteroidRings.count`: a chance, or a number of rings) is drawn with an
+    -- RNG of its own. The ring's type and seed come from the planet's stream whether it has one or
+    -- not, so the draws after them (its moons) are the same either way.
     local asteroidRingType = RuleEvaluator.evaluate(pRNG, cfg.asteroidRings.aspects.type, context, "asteroidRings.aspects.type")
-    if asteroidRingType and asteroidRingType ~= Enums.Gen.AsteroidRingTypes.None then
+    local ringCount = RuleEvaluator.evaluate(RNG.Create(pSeed + 2), cfg.asteroidRings.count, context,
+        "asteroidRings.count")
+    local hasRing = ringCount == true or (type(ringCount) == "number" and ringCount > 0)
+    if asteroidRingType and asteroidRingType ~= Enums.Gen.AsteroidRingTypes.None and not hasRing then
+        pRNG:get64() -- the seed the ring would have drawn
+    elseif asteroidRingType and asteroidRingType ~= Enums.Gen.AsteroidRingTypes.None then
         -- Set parent position to planet for ring placement
         local savedParentPos = context:get("parentPosition")
         context:set("parentPosition", planetAbsPos)
@@ -607,8 +622,9 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
         end
     end
 
+    planet:get(NameComponent):setName(context:get("planetName"))
     local moonCount = RuleEvaluator.evaluate(pRNG, cfg.moons.count, context) or 0
-    for _ = 1, moonCount do
+    for m = 1, moonCount do
         local moonContext = GenerationContext()
         moonContext:set("parentPosition", planetAbsPos)
         moonContext:set("planetType", planetType)
@@ -619,6 +635,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
 
         local moon = self:_generateMoon(pRNG, cfg, moonContext)
         if moon then
+            moon:get(NameComponent):setName(BodyNames.moon(context:get("planetName"), m))
             Registry:attachEntity(planet, moon)
         end
     end

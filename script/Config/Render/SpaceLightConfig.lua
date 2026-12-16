@@ -144,14 +144,23 @@ Config.render.spaceLight = {
         steps     = 12,   -- samples through each band's slab
         ambient   = 0.05, -- how much of the nebula's light it scatters (its shade's floor)
         phaseMax  = 1.5,  -- the most its forward scattering brightens it toward the star (x its mean)
+        -- The share of the star's light its dust scatters: thin dust glows faintly, so a band seen from
+        -- inside its belt (edge-on all round the eye) is a soft glow, never a bright wall
+        albedo    = 0.2,
     },
-    -- Light shafts from the star past whatever stands in front of it
+    -- Light shafts from the star past whatever stands in front of it. The march averages the scene
+    -- round the star (its disc, its corona, the haze it lights) and the rays add that on top of the
+    -- same scene, so near the star they lift its own glow by up to `strength` times `sourceCap`.
     godRays = {
         enable    = true,
         glowPower = 2000, -- how tightly the light source hugs the star (a power of the cosine to it)
-        sourceCap = 8,    -- the brightest a source tap counts (one bright pixel can't flood the rays)
+        -- The brightest a source tap counts: white (the tone mapping's), so the disc's light past
+        -- white can't flood the rays (spreading that is the bloom's) and one bright pixel can't either
+        sourceCap = 1,
         reach     = 0.95, -- share of the way to the star each texel marches
         decay     = 0.99, -- falloff per tap of the march
-        strength  = 1.6,  -- of the shafts on the scene
+        -- Of the shafts on the scene: under 1, the glow round the star stays under twice its own,
+        -- a bright disc with a modest glow, never a blown-out blob as wide as the star is near
+        strength  = 0.8,
     },
 }

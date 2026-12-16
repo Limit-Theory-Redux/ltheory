@@ -31,12 +31,14 @@ local HullStyles              = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds               = require("Shared.Definitions.ShipKindDefs")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
+local StationMotionSystem     = require("Modules.Constructs.Systems.StationMotionSystem")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
 local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataComponent")
 -- Required for its event subscriptions: it moves the orbit camera and reads its input.
 local _                       = require("Modules.Cameras.Systems.CameraSystem")
 local Skybox                  = require("Shared.Generation.Skybox")
 local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
+local StudioLights            = require("States.App.Tests.Support.StudioLights")
 
 ---@class ShipGeneratorsTestbed: Application
 local ShipGeneratorsTestbed = Subclass("ShipGeneratorsTestbed", Application)
@@ -70,6 +72,8 @@ local HULL_SCALE, SPACING_PER_SCALE = 0.01, 3.2
 local GATE_STATES = { "active", "building", "damaged", "derelict", "closed" }
 -- Save a screenshot to this path after a few seconds, then quit (LTHEORY_GALLERY_SHOT).
 local SHOT = os.getenv("LTHEORY_GALLERY_SHOT")
+-- The fill's and the rim's light at the gallery's centre (`StudioLights`): the star, the key, is about 1.5.
+local STUDIO_FILL, STUDIO_RIM = 0.4, 0.5
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -236,17 +240,10 @@ function ShipGeneratorsTestbed:onInit()
     CameraManager:setActiveCamera(CAMERA_NAME)
     self.camera:enable()
     -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape.
-    local Rendering = require("Modules.Rendering.Components")
-    local span = SPACING * math.max(COLUMNS, rowCount)
-    for _, light in ipairs({
-        { Position(-span, -span * 0.3, span * 0.8), Color(0.55, 0.7, 1.0, 1.0), span * 3, 2.5 },
-        { Position(span * 0.2, span * 0.6, -span * 1.2), Color(1.0, 0.8, 0.6, 1.0), span * 3, 3.0 },
-    }) do
-        local entity = Registry:createEntity()
-        Registry:add(entity, PhysicsComponents.Transform())
-        entity:get(PhysicsComponents.Transform):setPos(light[1])
-        Registry:add(entity, Rendering.PointLight(light[2], light[3], light[4]))
-    end
+    StudioLights.add(SPACING * math.max(COLUMNS, rowCount), {
+        { offset = { -1, -0.3, 0.8 }, color = Color(0.55, 0.7, 1.0, 1.0), level = STUDIO_FILL },
+        { offset = { 0.2, 0.6, -1.2 }, color = Color(1.0, 0.8, 0.6, 1.0), level = STUDIO_RIM },
+    })
     -- What the camera orbits: the gallery's centre.
     self.focus = Registry:createEntity()
     Registry:add(self.focus, PhysicsComponents.Transform())
@@ -272,6 +269,9 @@ function ShipGeneratorsTestbed:onRender(data)
                 Position(p.x + dir.x * r, p.y + dir.y * r * 0.3, p.z + dir.z * r))
         end
     end
+    -- The stations' moving parts (their habitat rings) are entities of their own, placed on their
+    -- station, at its scale, and turned by the station motion system as in the game.
+    StationMotionSystem:update()
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
     local lines = { "Ship generators (rows from the top):" }

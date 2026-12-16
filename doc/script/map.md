@@ -281,6 +281,14 @@ under the cursor shows where the cursor meets it, with a drop line to the eclipt
 Dropping cargo puts it in a canister thrown clear of the ship (`CanisterSystem`, doc/script/player.md);
 venting it destroys it, and venting all of an item asks for a second click.
 
+## Panels
+
+The selection panel and the system's overview at the right reach down to the flight strip (or the
+scale) at most. Rows that do not fit scroll under the panel's title (`MapScroll`): the wheel over
+them scrolls them a row at a time instead of zooming the map, and a bar at the panel's edge shows
+where they are. Rows scroll whole, so none is cut; the selection panel's footer (its autopilot
+button) stays.
+
 ## The system's overview
 
 While the system shows and nothing is selected, the selection panel's place holds the system's
@@ -293,6 +301,7 @@ overview (`MapSystemInfo`), in sections, each a few rows, bars or swatches in th
 | Economy | wealth, people and credits | the history (`MapData.wealth`, `civ`) |
 | Security | security, danger, a war front | `MapData.security`, `atWar` |
 | Resources | the galaxy's richness by kind, then each surveyed ore with what its fields' rocks hold now over the most they hold | the galaxy (`resources`, the Resources mode's kinds); `SpawnerSystem.fields` and `.rocks` |
+| Colonies | each colony: its planet, size and people, in its owner's colour | `ColonyInfo.all` |
 | Traffic | the ships in contact by stance, as a bar and counts | the entries' stances |
 
 The live sections come from the map's entries, so they hold only what the player knows; the
