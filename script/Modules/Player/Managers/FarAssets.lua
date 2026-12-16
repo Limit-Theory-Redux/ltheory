@@ -1,4 +1,5 @@
 local Registry = require("Core.ECS.Registry")
+local Entity = require("Core.ECS.Entity")
 local SaveGame = require("Core.Save.SaveGame")
 local SaveContext = require("Core.Save.SaveContext")
 local EntitySerializer = require("Core.Save.EntitySerializer")
