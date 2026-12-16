@@ -91,6 +91,8 @@ storage with things nobody needs.
 - A station's staff go with it if the station is ever lost. Outposts cannot
   be lost yet (only their defences can), so this waits for the Security
   chief.
-- Foremen work while a station's lines are running: live when the player is
-  in its system, and in the catch-up when they come back (planned first, so
-  the catch-up runs the jobs the Foremen chose).
+- Nothing the player owns waits for them to come back. Every outpost's
+  lines and Foremen run every frame wherever the player is; crews homed in
+  other systems work a cycle at a time from their system's own belts; an
+  outpost's market keeps trading with its system's miners and traders. There
+  is no catch-up for player-owned structures.

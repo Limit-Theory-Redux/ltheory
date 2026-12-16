@@ -52,6 +52,8 @@ end
 --     |               |---cancel--------> cancelled   (final)
 --     |               |---lapse---------> expired     (final)
 --     |               '---park----------> parked --unpark--> open
+--     |                                    parked --fill (all), lapse--> filled, expired
+--     |                                      (an outpost's market trades on unseen: `tradeParked`)
 --     '--fill (all) --> filled; a market order's remainder --> cancelled
 --
 -- Every change of state goes through `transition`, which refuses any other
@@ -76,7 +78,7 @@ local S = MarketSystem.OrderState
 local TRANSITIONS = {
     [S.New] = { [S.Open] = true, [S.Filled] = true, [S.Cancelled] = true },
     [S.Open] = { [S.Filled] = true, [S.Cancelled] = true, [S.Expired] = true, [S.Parked] = true },
-    [S.Parked] = { [S.Open] = true },
+    [S.Parked] = { [S.Open] = true, [S.Filled] = true, [S.Expired] = true },
 }
 
 --- Whether a player's order holds what it should for what is left of it.
@@ -741,15 +743,22 @@ end
 --- are destroyed with their system on a jump and built again from its seed
 --- on the way back. Without this, every order the player left in a system --
 --- and the credits or goods it held in escrow -- went with it. They wait
---- here instead, untouched (nothing trades at a station nobody simulates),
---- and go back in the book when the station does. A saved game keeps them
---- from here too.
+--- here instead, and go back in the book when the station does. At a
+--- generated station they wait untouched; at the player's own outposts they
+--- keep trading (`tradeParked`), and anywhere they lapse on time. A saved
+--- game keeps them from here too.
 ---@type table<string, MarketOrder[]>
 MarketSystem.parked = {}
+
+--- The miners' ore and traders' calls run up at each outpost not in the
+--- scene, toward the next fill (not saved: under a unit or a visit each)
+---@type table<string, { ore: number, visits: number }>
+MarketSystem.offscreenTrade = {}
 
 --- A new game: nothing waiting anywhere.
 function MarketSystem:resetParked()
     self.parked = {}
+    self.offscreenTrade = {}
 end
 
 --- Take the player's orders out of a station that is leaving the scene.
@@ -771,6 +780,84 @@ function MarketSystem:park(station, key)
     end
     self.parked[key] = list
     return #orders
+end
+
+--- The market of an outpost of the player's in a system that is not
+--- simulated: its waiting orders trade on with the system's NPCs, as they
+--- would at the dock. Miners sell their belts' ores into the owner's bids
+--- (at the bid, down to `minerFloor`; the owner keeps the tax), traders buy
+--- from the listings (up to `traderMaxMarkup` of the base price). And any
+--- parked order anywhere lapses on time.
+---@param now number the game clock
+---@param dt number game seconds since the last call
+---@param oresOf fun(key: string): integer[] the belt ores of a station's system
+function MarketSystem:tradeParked(now, dt, oresOf)
+    local cfg = Config.game.outposts
+    local off = cfg.offscreen
+    self.offscreenTrade = self.offscreenTrade or {}
+    for key, list in pairs(self.parked) do
+        local owned = PlayerStations.isOwnedKey(key)
+        local acc = self.offscreenTrade[key] or { ore = 0, visits = 0 }
+        self.offscreenTrade[key] = acc
+        local ores, budget = {}, 0
+        if owned then
+            for _, id in ipairs(oresOf(key)) do ores[id] = true end
+            acc.ore = acc.ore + off.minerUnitsPerHour * dt / 3600
+            acc.visits = acc.visits + off.traderVisitsPerHour * dt / 3600
+            local visits = math.floor(acc.visits)
+            acc.visits = acc.visits - visits
+            budget = visits * cfg.traderBudget
+        end
+        local oreUnits = math.floor(acc.ore)
+        local hangar = self:playerStore(key)
+        local index = 1
+        while index <= #list do
+            local order = list[index]
+            local done = false
+            if order.expiresAt and now >= order.expiresAt then
+                release(key, order)
+                MarketSystem.transition(order, S.Expired)
+                done = true
+            elseif owned and order.side == "buy" and ores[order.itemId] and hangar
+                and order.price >= self:minerFloor(order.itemId) then
+                local units = math.min(order.units, oreUnits, hangar:getRoomFor(order.itemId))
+                if units > 0 then
+                    local gross = units * order.price
+                    hangar:add(order.itemId, units)
+                    order.units = order.units - units
+                    order.escrowCredits = math.max(0, (order.escrowCredits or gross) - gross)
+                    PlayerStations:recordIncome(key, "purchases", gross)
+                    local tax = math.floor(gross * Config.game.market.salesTax)
+                    if tax > 0 then
+                        PlayerWallet:add(tax, "Outpost tax")
+                        PlayerStations:recordIncome(key, "taxes", tax)
+                    end
+                    acc.ore = acc.ore - units
+                    oreUnits = oreUnits - units
+                end
+            elseif owned and order.side == "sell" and budget >= order.price then
+                local def = Items:getDefinition(order.itemId)
+                local base = def and def.startEquilibriumPrice or Config.game.trade.defaultPrice
+                if order.price <= math.floor(base * cfg.traderMaxMarkup) then
+                    local units = math.min(order.units, math.floor(budget / order.price))
+                    local gross = units * order.price
+                    order.units = order.units - units
+                    order.escrowUnits = math.max(0, (order.escrowUnits or units) - units)
+                    PlayerWallet:add(gross, "Market sale")
+                    PlayerStations:recordIncome(key, "sales", gross)
+                    budget = budget - gross
+                end
+            end
+            if not done and order.units <= 0 then
+                MarketSystem.transition(order, S.Filled)
+                done = true
+            end
+            if done then table.remove(list, index) else index = index + 1 end
+        end
+        if #list == 0 then self.parked[key] = nil end
+        -- (a miner does not wait with ore nobody bid for)
+        acc.ore = math.min(acc.ore, off.minerUnitsPerHour)
+    end
 end
 
 --- Put the player's waiting orders back in a station that has come back.

@@ -1320,6 +1320,10 @@ Config.game = {
         minerMinPrice = 0.6,
         traderMaxMarkup = 1.3,
         traderBudget = 20000,
+        -- While the player is in another system the outpost's market still
+        -- trades: the system's miners bring this many units an hour into
+        -- each bid for one of its belt ores, and traders call this often
+        offscreen = { minerUnitsPerHour = 240, traderVisitsPerHour = 3 },
         -- Passive NPC docking & brokerage fees earned per interval (seconds)
         passiveIncome = {
             interval      = 60,
@@ -1736,7 +1740,6 @@ Config.game = {
         maxPerOutpost     = 6,     -- legacy alias for maxPerBase
         guardRadius       = 3.0,   -- how far around its base a guard flies
         wageInterval      = 60,    -- seconds of game time between paydays
-        offlineCatchUpMax = 3600,  -- max offscreen seconds credited per catch-up pass
         drone = { item = "Assault Drone", role = "drone", label = "Assault Drone" },
         mercenary = {
             role = "hiredMercenary",

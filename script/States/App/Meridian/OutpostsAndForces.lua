@@ -167,8 +167,8 @@ end
 ------------------------------------------------------------------------------
 -- The player's crew & forces (PlayerForces): combat units (drones, hired
 -- mercenaries) and autonomous industrial crew (miners, traders, station crew,
--- harvesters), flown as live NPC ships in-system with offscreen catch-up
--- while the player is in another star system.
+-- harvesters), flown as live NPC ships in-system, and working in the
+-- background while the player is in another star system.
 ------------------------------------------------------------------------------
 
 --- Where an outpost is, for its units.
@@ -352,13 +352,13 @@ function Meridian:spawnUnit(unit)
 end
 
 --- The player's units in this system (plus any escorts following the player).
---- Settles any offscreen work accrued while the player was in other systems.
+--- Their background work is settled to now (the part of a payday since the last).
 function Meridian:spawnPlayerForces()
     self.forceRecords = {}
     local sysId = self.currentSystemId or 1
     local now = self.simTime or 0
     local _, hostilityIdx = self:currentHostility()
-    for _, ev in ipairs(PlayerForces:catchUpSystem(sysId, now, hostilityIdx)) do
+    for _, ev in ipairs(PlayerForces:workSystem(sysId, now, hostilityIdx)) do
         self:logMessage(ev.text, { 0.55, 0.92, 0.78 })
     end
     PlayerForces:markLive(sysId, now)
@@ -445,7 +445,7 @@ function Meridian:syncArmyShips()
     end
 end
 
---- Each frame: wages, offscreen crew catch-up, live state sync, and permanent
+--- Each frame: wages, offscreen crew work, live state sync, and permanent
 --- loss handling when a unit is destroyed.
 ---@param dt number
 function Meridian:updatePlayerForces(dt)
@@ -463,9 +463,9 @@ function Meridian:updatePlayerForces(dt)
             if record and not record.removed then self.npcs:remove(record, "wages unpaid") end
             if self.forceRecords then self.forceRecords[id] = nil end
         end
-        -- Background catch-up for workers homed in other star systems
+        -- The work of the crews homed in other star systems
         local curSys = self.currentSystemId or 1
-        for _, ev in ipairs(PlayerForces:catchUpOffscreen(curSys, now, self.galaxy)) do
+        for _, ev in ipairs(PlayerForces:workOffscreen(curSys, now, self.galaxy)) do
             self:logMessage(ev.text, { 0.55, 0.92, 0.78 })
         end
         PlayerForces:markLive(curSys, now)
@@ -943,8 +943,8 @@ function Meridian:playerStationDock(entry)
     }
 end
 
---- Open the doors of an outpost that has just been built: its dock, the
---- owner's orders back in its book, what its lines made meanwhile.
+--- Open the doors of an outpost that has just been built: its dock and the
+--- owner's orders back in its book (its lines never stopped: runOutposts).
 ---@param entry OutpostEntry
 ---@param docks StationDock[] the list to add the dock to
 ---@return StationDock|nil dock
@@ -953,9 +953,6 @@ function Meridian:openPlayerStation(entry, docks)
     if not dock then return nil end
     table.insert(docks, dock)
     MarketSystem:unpark(entry.entity, dock.key)
-    for _, event in ipairs(PlayerFactories:catchUp(entry.entity, dock.key, self.simTime or 0)) do
-        self:logMessage(event.text, { 0.6, 0.9, 1.0 })
-    end
     return dock
 end
 

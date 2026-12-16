@@ -10,9 +10,10 @@ local OreData = require("Shared.Data.OreData")
 ---
 --- Recruited at any docked station or outpost and homed at either an NPC
 --- station hangar or a player outpost (up to `maxPerBase` per base). They fly
---- as physical ships when you are in their system, and accrue background
---- catch-up work (`catchUpSystem` / `catchUpOffscreen`) while you are in
---- another star system. Permanent loss if destroyed by pirates.
+--- as physical ships when you are in their system, and work on in the
+--- background (`workSystem` / `workOffscreen`, every payday, a cycle at a time
+--- from their system's own belts) while you are in another. Permanent loss if
+--- destroyed by pirates.
 ---@class PlayerForces
 local PlayerForces = {
     ---@type table<integer, PlayerUnit>
@@ -406,8 +407,19 @@ local HARVEST_POOL_BY_TIER = {
     [4] = { "Salvaged Electronics", "Proton Condensate", "Xenon Gas", "Fullerene Vapor", "Higgs Condensate" },
 }
 
---- Pick a deterministic tier-appropriate ore for offscreen miner catch-up.
-local function pickOffscreenOre(hostility, seed)
+--- The ore an offscreen miner brings in: one of its system's own belt ores
+--- (GalaxyEconomy keeps them), else a tier-appropriate one.
+---@param systemId integer
+---@param hostility integer
+---@param seed number
+---@return ItemDefinition|nil
+local function pickOffscreenOre(systemId, hostility, seed)
+    local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local sys = GalaxyEconomy.systems and GalaxyEconomy.systems[systemId]
+    local ids = sys and sys.oreIds
+    if ids and #ids > 0 then
+        return Items:getDefinition(ids[(math.abs(math.floor(seed)) % #ids) + 1])
+    end
     local list = {}
     for _, ore in ipairs(OreData.fallback()) do
         if OreData.allowedAtHostility(ore.id, hostility, ore.minHostility, ore.maxHostility) then
@@ -419,7 +431,7 @@ local function pickOffscreenOre(hostility, seed)
     return Items:getDefinition(list[idx].id)
 end
 
---- Pick a deterministic tier-appropriate salvage/gas item for offscreen harvester catch-up.
+--- Pick a deterministic tier-appropriate salvage/gas item for an offscreen harvester.
 local function pickOffscreenHarvest(hostility, seed)
     local h = math.max(0, math.min(4, math.floor(hostility or 1)))
     local names = HARVEST_POOL_BY_TIER[h] or HARVEST_POOL_BY_TIER[1]
@@ -431,7 +443,7 @@ local function pickOffscreenHarvest(hostility, seed)
     return Items:getByName("Hull Scrap") or Items:getByName("Steel")
 end
 
---- Mark live workers in `systemId` as up-to-date so returning doesn't double-credit.
+--- Mark live workers in `systemId` as up to date: they work as ships there.
 ---@param systemId integer
 ---@param now number
 function PlayerForces:markLive(systemId, now)
@@ -442,16 +454,16 @@ function PlayerForces:markLive(systemId, now)
     end
 end
 
---- Credit simplified offscreen work for all non-combat crew homed in `systemId`
---- for elapsed time since `unit.lastTick` (capped at `offlineCatchUpMax`).
+--- The work of the non-combat crew homed in `systemId` while it is not
+--- simulated: whole cycles since `unit.lastTick` (run every payday, so this
+--- is never more than a payday's worth; the part of a cycle left over
+--- carries).
 ---@param systemId integer
 ---@param now number
 ---@param hostility integer|nil
 ---@return table[] events `{ text = string }`
-function PlayerForces:catchUpSystem(systemId, now, hostility)
+function PlayerForces:workSystem(systemId, now, hostility)
     local events = {}
-    local c = cfg()
-    local maxSec = (c and c.offlineCatchUpMax) or 3600
     local h = hostility ~= nil and hostility or 1
     local riskMult = ({ [0] = 0.95, [1] = 1.0, [2] = 1.15, [3] = 1.45, [4] = 1.80 })[h] or 1.0
     local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
@@ -462,7 +474,7 @@ function PlayerForces:catchUpSystem(systemId, now, hostility)
             local kc = PlayerForces.configOf(unit.kind)
             local cycle = (kc and kc.cycleSeconds) or 180
             local last = unit.lastTick or now
-            local elapsed = math.min(maxSec, math.max(0, now - last))
+            local elapsed = math.max(0, now - last)
             local cycles = math.floor(elapsed / cycle)
             if cycles >= 1 then
                 unit.lastTick = last + cycles * cycle
@@ -470,7 +482,7 @@ function PlayerForces:catchUpSystem(systemId, now, hostility)
                 local hangar = PlayerFactories:hangar(unit.homeKey)
 
                 if unit.kind == PlayerForces.Kind.Miner then
-                    local ore = pickOffscreenOre(h, unit.id * 31 + unit.cycles)
+                    local ore = pickOffscreenOre(systemId, h, unit.id * 31 + unit.cycles)
                     local units = cycles * ((kc and kc.unitsPerCycle) or 18)
                     if ore and units > 0 then
                         local unitPrice = math.max(1, math.floor((ore.startEquilibriumPrice or 15) * riskMult))
@@ -578,19 +590,19 @@ function PlayerForces:catchUpSystem(systemId, now, hostility)
     return events
 end
 
---- Run offscreen catch-up for all systems other than `currentSystemId`.
+--- The background work of every system but `currentSystemId`.
 ---@param currentSystemId integer
 ---@param now number
 ---@param galaxy table|nil
 ---@return table[] events
-function PlayerForces:catchUpOffscreen(currentSystemId, now, galaxy)
+function PlayerForces:workOffscreen(currentSystemId, now, galaxy)
     local events, seen = {}, {}
     for _, unit in pairs(self.units) do
         if unit.systemId and unit.systemId ~= currentSystemId and not seen[unit.systemId] then
             seen[unit.systemId] = true
             local sys = galaxy and galaxy.systems and galaxy.systems[unit.systemId]
             local h = sys and sys.hostility or 1
-            for _, ev in ipairs(self:catchUpSystem(unit.systemId, now, h)) do
+            for _, ev in ipairs(self:workSystem(unit.systemId, now, h)) do
                 events[#events + 1] = ev
             end
         end

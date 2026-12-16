@@ -569,18 +569,17 @@ local function hasRoomForOutputs(hangar, recipe)
     return true
 end
 
---- Move the player's rented lines on at one station. Call it after
---- `ProductionSystem:update`, which claims the station's crew for its own
---- lines first.
----@param station Entity the station entity, for its crew and its cut
+--- Move the player's lines on at one station. At a generated station, call
+--- it after `ProductionSystem:update`, which claims the station's crew for
+--- its own lines first. The player's own outposts need no entity (their
+--- lines are always crewed): `runOutposts` moves them on wherever the
+--- player is.
+---@param station Entity|nil the station entity, for its crew and its cut (nil: an outpost)
 ---@param key string the station key
 ---@param dt number real seconds
----@param planned boolean|nil the Foremen here have had their time (a catch-up does that first)
 ---@return table[] events `{ text = string, good = boolean }` for the player to be told about
-function PlayerFactories:update(station, key, dt, planned)
+function PlayerFactories:update(station, key, dt)
     local events = {}
-    -- The Foremen at an outpost plan before its lines move
-    if not planned and PlayerStations.isOwnedKey(key) then logistics():tick(key, dt, events) end
     local record = self.stations[key]
     if not record or #record.leases == 0 then return events end
     local cfg = Config.game.production
@@ -588,7 +587,7 @@ function PlayerFactories:update(station, key, dt, planned)
     if scaled <= 0 then return events end
 
     local hangar = record.hangar
-    local workforce = station:get(Economy.Workforce)
+    local workforce = station and station:get(Economy.Workforce)
     local needed = cfg.workersPerLine
 
     local index = 1
@@ -639,12 +638,15 @@ function PlayerFactories:update(station, key, dt, planned)
                                     good = true,
                                 }
                             end
-                            if added < qty then
+                            if added < qty and station then
                                 StationTradeSystem:deliver(station, entry.item.id, qty - added)
                                 events[#events + 1] = {
                                     text = string.format("Storage full: %d %s went to the station",
                                         qty - added, entry.item.displayName),
                                 }
+                            elseif added < qty then
+                                -- (an outpost's own: kept, over the top)
+                                hangar:restore(entry.item.id, qty - added)
                             end
                         end
                         -- A job of so many runs ends with its last
@@ -662,7 +664,7 @@ function PlayerFactories:update(station, key, dt, planned)
                         end
                     else
                         for _, entry in ipairs(recipe.outputs) do
-                            StationTradeSystem:deliver(station, entry.item.id, entry.count)
+                            if station then StationTradeSystem:deliver(station, entry.item.id, entry.count) end
                         end
                         table.remove(record.leases, index)
                         released = true
@@ -683,7 +685,8 @@ function PlayerFactories:update(station, key, dt, planned)
     return events
 end
 
---- Credit the time the player was away: a lease keeps working while they are
+--- Credit the time the player was away from a generated station's system
+--- (the station is not simulated meanwhile): a lease keeps working while they are
 --- out of the system, up to `Config.game.factory.offlineCatchUpMax` seconds
 --- of it. Called when a system is populated again.
 ---@param station Entity
@@ -693,19 +696,30 @@ end
 function PlayerFactories:catchUp(station, key, now)
     local record = self.stations[key]
     if not record then return {} end
+    -- (the player's own outposts never stop: `runOutposts`)
+    if PlayerStations.isOwnedKey(key) then return {} end
     local last = record.lastTick
     record.lastTick = now
     if not last then return {} end
     local away = math.min(now - last, Config.game.factory.offlineCatchUpMax)
     if away <= 0 then return {} end
-    -- The Foremen's wages and plan for the time away, before the lines run it
-    local events = {}
-    if PlayerStations.isOwnedKey(key) then logistics():tick(key, away, events) end
-    if #record.leases == 0 then return events end
+    if #record.leases == 0 then return {} end
     local workforce = station:get(Economy.Workforce)
     if workforce then workforce:beginTick() end
-    for _, event in ipairs(self:update(station, key, away / Config.game.production.timeScale, true)) do
-        events[#events + 1] = event
+    return self:update(station, key, away / Config.game.production.timeScale)
+end
+
+--- Every outpost of the player's, wherever the player is: the Foremen's
+--- wages and plans, then the lines. Nothing about an outpost waits for the
+--- player to come back.
+---@param dt number game seconds
+---@return table[] events
+function PlayerFactories:runOutposts(dt)
+    local events = {}
+    for _, outpost in ipairs(PlayerStations:all()) do
+        local key = PlayerStations.keyOf(outpost.id)
+        logistics():tick(key, dt, events)
+        for _, event in ipairs(self:update(nil, key, dt)) do events[#events + 1] = event end
     end
     return events
 end

@@ -29,6 +29,9 @@ return function(MeridianClass, D)
     local PlayerWallet = D.PlayerWallet
     local PlayerCargo = D.PlayerCargo
     local PlayerFactories = D.PlayerFactories
+    local PlayerStations = D.PlayerStations
+    local MarketSystem = D.MarketSystem
+    local GalaxyEconomy = D.GalaxyEconomy
     local MarketIntel = D.MarketIntel
     local Factions = D.Factions
     local PlayerFleet = D.PlayerFleet
@@ -177,12 +180,27 @@ function Meridian:fittedAbility(abilityKey)
 end
 
 --- The player's rented lines at this system's stations, after the stations'
---- own lines have claimed the crew (ProductionSystem:update).
+--- own lines have claimed the crew (ProductionSystem:update); and every
+--- outpost of theirs, in this system or not.
 ---@param dt number
 function Meridian:updatePlayerFactories(dt)
+    for _, event in ipairs(PlayerFactories:runOutposts(dt)) do
+        self:notify(event.text, { 1.0, 0.7, 0.3 })
+        if event.kind == "job_done" then ShipVoice.play("job_complete") end
+    end
+    -- The markets of the outposts in other systems trade on (every few seconds)
+    self.parkedTradeTimer = (self.parkedTradeTimer or 0) + dt
+    if self.parkedTradeTimer >= 5 then
+        MarketSystem:tradeParked(self.simTime or 0, self.parkedTradeTimer, function(key)
+            local outpost = PlayerStations:byKey(key)
+            local sys = outpost and GalaxyEconomy.systems[outpost.systemId]
+            return sys and sys.oreIds or {}
+        end)
+        self.parkedTradeTimer = 0
+    end
     local places = self.npcs and self.npcs.places
     for _, dock in ipairs(places and places.docks or {}) do
-        if dock.key and dock.entity:isValid() then
+        if dock.key and not PlayerStations.isOwnedKey(dock.key) and dock.entity:isValid() then
             for _, event in ipairs(PlayerFactories:update(dock.entity, dock.key, dt)) do
                 self:notify(event.text, { 1.0, 0.7, 0.3 })
                 if event.kind == "job_done" then
