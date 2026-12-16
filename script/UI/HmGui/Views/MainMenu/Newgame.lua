@@ -133,6 +133,21 @@ local seedView = UIComponent.TextView {
     callback = function() end,
 }
 
+local nameView = UIComponent.TextView {
+    text = "",
+    editable = true,
+    multiline = false,
+    style = {
+        font = { size = 24, family = "Unageo" },
+        brush = MenuStyle.color.fieldText,
+        selectionBrush = MenuStyle.color.selection,
+        cursorBrush = MenuStyle.color.text,
+    },
+    width = FIELD_W - 20,
+    align = { AlignHorizontal.Left, AlignVertical.Center },
+    callback = function() end,
+}
+
 local function rollSeed()
     seedView.state.textData():setText(seedToText(rng:get64()))
 end
@@ -155,24 +170,31 @@ local function startNewGame()
     -- Rulesets + SolarSystemVisualizer) via the seam the state exposes
     -- in onInit (GameState.startGame).
     if GameState.startGame then
-        GameState.startGame(seed, isCustom() and Scenarios.find("Custom", custom) or Scenarios.default)
+        GameState.startGame(seed, isCustom() and Scenarios.find("Custom", custom) or Scenarios.default,
+            textOf(nameView))
     end
 end
 
-local seedField = UIComponent.MenuRaw {
-    x = 305, y = 236, w = FIELD_W, h = FIELD_H,
-    fn = function(_ctx)
-        local C = MenuStyle.color
-        Gui:setBackgroundColor(C.field)
-        Gui:setBorderWidth(2)
-        Gui:setBorderColor(C.fieldBorder)
-        Gui:beginStackContainer()
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setMarginEx(10, 0, 0, 0)
-        seedView:render()
-        Gui:endContainer()
-    end
-}
+---A text field at a row of the panel.
+---@param y number
+---@param view table the field's TextView
+---@return table
+local function field(y, view)
+    return UIComponent.MenuRaw {
+        x = 305, y = y, w = FIELD_W, h = FIELD_H,
+        fn = function(_ctx)
+            local C = MenuStyle.color
+            Gui:setBackgroundColor(C.field)
+            Gui:setBorderWidth(2)
+            Gui:setBorderColor(C.fieldBorder)
+            Gui:beginStackContainer()
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:setMarginEx(10, 0, 0, 0)
+            view:render()
+            Gui:endContainer()
+        end
+    }
+end
 
 NewgameView:addContent(UIComponent.MenuScreen {
     contents = {
@@ -195,98 +217,100 @@ NewgameView:addContent(UIComponent.MenuScreen {
         UIComponent.MenuPanel {
             x = 432, y = 52, w = 1508, h = 1018,
             contents = {
-                UIComponent.MenuLabel { x = 100, y = 130, h = 40, text = "Mode" },
+                UIComponent.MenuLabel { x = 100, y = 128, h = 40, text = "Pilot Name" },
+                field(128, nameView),
+                UIComponent.MenuLabel { x = 100, y = 202, h = 40, text = "Mode" },
                 UIComponent.MenuSegmented {
-                    x = 305, y = 128, w = 510,
+                    x = 305, y = 200, w = 510,
                     choices = { "Sandbox", "Custom" },
                     toolTip = "Sandbox: the standard start.\nCustom: pick your home system, the galaxy, its danger and your start.",
                     getIndex = function() return mode end,
                     setIndex = function(index) mode = index end
                 },
                 UIComponent.MenuLabel {
-                    x = 305, y = 180, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                    x = 305, y = 252, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                     text = function()
                         return isCustom() and "Pick your home system, the galaxy, its danger and your start below."
                             or Scenarios.default.description or ""
                     end
                 },
-                UIComponent.MenuLabel { x = 100, y = 236, h = 40, text = "Universe Seed" },
-                seedField,
+                UIComponent.MenuLabel { x = 100, y = 308, h = 40, text = "Universe Seed" },
+                field(308, seedView),
                 UIComponent.MenuButton {
-                    x = 665, y = 235, w = 150, h = 42, size = 26, uppercase = false, title = "New Seed",
+                    x = 665, y = 307, w = 150, h = 42, size = 26, uppercase = false, title = "New Seed",
                     toolTip = "Picks a new random seed.\nYou can also type a number, or any text.",
                     callback = rollSeed
                 },
                 UIComponent.MenuGroup {
                     visible = isCustom,
                     contents = {
-                        UIComponent.MenuLabel { x = 100, y = 336, h = 30, size = 22, color = MenuStyle.color.dim, text = "UNIVERSE" },
-                        UIComponent.MenuLabel { x = 100, y = 380, h = 40, text = "Home System" },
+                        UIComponent.MenuLabel { x = 100, y = 408, h = 30, size = 22, color = MenuStyle.color.dim, text = "UNIVERSE" },
+                        UIComponent.MenuLabel { x = 100, y = 452, h = 40, text = "Home System" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 380, w = FIELD_W,
+                            x = 305, y = 452, w = FIELD_W,
                             toolTip = "The star system you start in. The others are picked from the seed.",
                             selections = namesOf(Custom.systems, Custom.defaults.system),
                             getIndex = function() return custom.system end,
                             setIndex = function(index) custom.system = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 378, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 450, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function() return Custom.systems[custom.system].description end
                         },
-                        UIComponent.MenuLabel { x = 100, y = 440, h = 40, text = "Galaxy Size" },
+                        UIComponent.MenuLabel { x = 100, y = 512, h = 40, text = "Galaxy Size" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 440, w = FIELD_W,
+                            x = 305, y = 512, w = FIELD_W,
                             toolTip = "How many star systems the gates link.",
                             selections = namesOf(Custom.galaxySizes, Custom.defaults.galaxy),
                             getIndex = function() return custom.galaxy end,
                             setIndex = function(index) custom.galaxy = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 446, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 518, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function() return Custom.galaxySizes[custom.galaxy].description end
                         },
-                        UIComponent.MenuLabel { x = 100, y = 500, h = 40, text = "Pirates" },
+                        UIComponent.MenuLabel { x = 100, y = 572, h = 40, text = "Pirates" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 500, w = FIELD_W,
+                            x = 305, y = 572, w = FIELD_W,
                             toolTip = "How many pirate ships every system has.",
                             selections = namesOf(Custom.pirateActivity, Custom.defaults.pirates),
                             getIndex = function() return custom.pirates end,
                             setIndex = function(index) custom.pirates = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 506, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 578, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function() return Custom.pirateActivity[custom.pirates].description end
                         },
-                        UIComponent.MenuLabel { x = 100, y = 560, h = 40, text = "Home Danger" },
+                        UIComponent.MenuLabel { x = 100, y = 632, h = 40, text = "Home Danger" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 560, w = FIELD_W,
+                            x = 305, y = 632, w = FIELD_W,
                             toolTip = "How dangerous your home system is. The rest of the galaxy\nfollows who holds each system.",
                             selections = levelNames,
                             getIndex = function() return custom.homeLevel + 1 end,
                             setIndex = function(index) custom.homeLevel = index - 1 end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 566, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 638, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function()
                                 local level = Config.game.hostility.levels[custom.homeLevel]
                                 return level and level.description or ""
                             end
                         },
-                        UIComponent.MenuLabel { x = 100, y = 636, h = 30, size = 22, color = MenuStyle.color.dim, text = "START" },
-                        UIComponent.MenuLabel { x = 100, y = 680, h = 40, text = "Ship" },
+                        UIComponent.MenuLabel { x = 100, y = 708, h = 30, size = 22, color = MenuStyle.color.dim, text = "START" },
+                        UIComponent.MenuLabel { x = 100, y = 752, h = 40, text = "Ship" },
                         UIComponent.MenuDropdown {
-                            x = 305, y = 680, w = FIELD_W,
+                            x = 305, y = 752, w = FIELD_W,
                             toolTip = "The hull you start in, with one gun and a mining laser.",
                             selections = namesOf(Custom.hulls, Custom.defaults.hull),
                             getIndex = function() return custom.hull end,
                             setIndex = function(index) custom.hull = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 686, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 758, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = shipDescription
                         },
                         UIComponent.MenuSlider {
-                            x = 100, y = 744, label = "Credits",
+                            x = 100, y = 816, label = "Credits",
                             toolTip = "The credits you start with (500 by default).",
                             min = Custom.credits.min, max = Custom.credits.max, increment = Custom.credits.step,
                             format = function(v) return grouped(v) .. " cr" end,

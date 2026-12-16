@@ -111,13 +111,13 @@ end
 ---@return boolean ok, string|nil reason
 function PlayerBlueprints:buyLicense(recipe)
     self:ensureInit()
-    if not recipe then return false, "invalid blueprint" end
+    if not recipe then return false, "invalid recipe" end
     if self.owned[recipe.id] then return false, "already owned" end
     local cost = PlayerBlueprints.licenseCost(recipe)
     if not PlayerWallet:has(cost) then
         return false, string.format("need %s", PlayerWallet.format(cost))
     end
-    PlayerWallet:remove(cost, "Blueprint: " .. recipe.displayName)
+    PlayerWallet:remove(cost, "Recipe: " .. recipe.displayName)
     self.owned[recipe.id] = { runs = 0 }
     require("Modules.Progression.Academy"):note("unlock")
     return true

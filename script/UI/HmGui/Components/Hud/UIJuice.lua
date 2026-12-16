@@ -34,6 +34,8 @@
 ---@field color number[]
 ---@field dismissed boolean|nil clicked away
 
+local UIMouse = require("Input.UIMouse")
+
 ---@class UIJuice
 local UIJuice = {}
 
@@ -53,6 +55,7 @@ local MAX_GAINS = 5
 local GAIN_HOLD = 2.8   -- seconds a card stays after its last gain
 local GAIN_FADE = 0.45  -- seconds it takes to go
 local COUNT_TIME = 0.45 -- seconds a figure takes to count up
+local CARD_W = 300      -- a card's width (before the HUD scale)
 ---@type UIJuiceBanner|nil
 local activeBanner = nil
 -- Banners waiting for the one on screen to go (a few at most: older ones
@@ -298,12 +301,13 @@ function UIJuice.renderGains(dt, s, winW, winH)
                 figure = g.title or g.label
             end
             local label = (g.amount or g.title) and g.label or ""
-            if #label > 30 then label = label:sub(1, 29) .. "…" end
-            local figureW = figureFont:getSize(figure).z
-            local labelW = label ~= "" and labelFont:getSize(label).z or 0
-            local noteW = noteFont:getSize(g.note).z
-            local w = math.floor(math.max(240 * s, math.min(420 * s,
-                math.max(noteW, figureW + (labelW > 0 and labelW + 10 * s or 0)) + stripe + 2 * pad)) + 0.5)
+            -- One width for every card, so they line up as a column
+            local w = math.floor(CARD_W * s + 0.5)
+            local room = w - stripe - 2 * pad - figureFont:getSize(figure).z - 10 * s
+            if label ~= "" and labelFont:getSize(label).z > room then
+                while #label > 1 and labelFont:getSize(label .. "…").z > room do label = label:sub(1, -2) end
+                label = label .. "…"
+            end
             local x = math.floor(winW - right - w + (1 - enter) * 48 * s + leave * 24 * s + 0.5)
             local y = math.floor(g.y + 0.5)
             -- Freshly gained: the card and its stripe lit, fading over a third of a second
@@ -313,6 +317,11 @@ function UIJuice.renderGains(dt, s, winW, winH)
             Gui:beginStackContainer()
             Gui:setFixedSize(w, cardH)
             Gui:setClipping(true)
+            -- A click clears it
+            if Gui:isMouseOver(FocusType.Mouse) then
+                UIMouse.claim()
+                if g.life > 0 and Input:mouse():isPressed(MouseControl.Left) then g.life = 0 end
+            end
             Gui:setBackgroundColor(Color(0.025 + c[1] * 0.06 * lit, 0.035 + c[2] * 0.06 * lit, 0.05 + c[3] * 0.06 * lit,
                 0.92 * alpha))
             Gui:setBorderWidth(1)

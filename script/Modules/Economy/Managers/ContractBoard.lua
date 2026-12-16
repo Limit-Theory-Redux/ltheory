@@ -439,8 +439,13 @@ function ContractBoard:prune(game, dock, b)
     local kinds, total = {}, 0
     for kind, w in pairs(weights) do kinds[#kinds + 1] = { kind = kind, w = w }; total = total + w end
     table.sort(kinds, function(a, c) return a.kind < c.kind end)
+    -- Slots emptied by an accept wait out their delay
+    local now, held = game.simTime or 0, 0
+    for i = #(b.waiting or {}), 1, -1 do
+        if b.waiting[i] > now then held = held + 1 else table.remove(b.waiting, i) end
+    end
     local tries = 0
-    while #b.offers < cfg().offersPerStation and tries < 20 do
+    while #b.offers < cfg().offersPerStation - held and tries < 20 do
         tries = tries + 1
         local roll, acc, kind = random():getUniform() * total, 0, kinds[1].kind
         for _, k in ipairs(kinds) do
@@ -472,20 +477,6 @@ function ContractBoard:board(game, dock)
         self:prune(game, dock, b)
     end
     return b.offers
-end
-
---- When the next offer on a station's board goes stale, seconds from now.
----@param game Meridian
----@param dock StationDock
----@return number|nil
-function ContractBoard:nextStale(game, dock)
-    local b = dock and self.boards[dock.key]
-    local now, soonest = game.simTime or 0, nil
-    for _, o in ipairs(b and b.offers or {}) do
-        local left = (o.postedAt or now) + cfg().refresh - now
-        if not soonest or left < soonest then soonest = left end
-    end
-    return soonest
 end
 
 --- A station's REFRESH: only the offers that no longer stand (stale, or
@@ -537,6 +528,10 @@ function ContractBoard:accept(game, dock, offer)
         SalvageSites:revealSite(offer.siteSystem, offer.siteId, game)
     end
     table.remove(b.offers, index)
+    -- The slot stays empty a while: a board that refills at once is a
+    -- treadmill, not a station's needs
+    b.waiting = b.waiting or {}
+    b.waiting[#b.waiting + 1] = (game.simTime or 0) + c.refillDelay
     offer.id = self.nextId
     self.nextId = self.nextId + 1
     offer.expiresAt = (game.simTime or 0) + offer.duration
@@ -673,8 +668,14 @@ end
 function ContractBoard.releaseConvoy(k)
     local r = k.kind == "escort" and k.record
     if not r then return end
-    r.label = r.plainLabel or "Trader"
-    if r.labelEntry then r.labelEntry.label = r.label end
+    -- No longer escorted: just its name, in its faction's colour
+    r.label = k.convoy and string.format("'%s'", k.convoy) or r.plainLabel or "Trader"
+    if r.convoy then r.convoy.contract = nil end
+    if r.labelEntry then
+        r.labelEntry.label = r.label
+        local cr, cg, cb = require("Modules.NPC.Factions").color(r.faction)
+        r.labelEntry.color = { cr, cg, cb }
+    end
 end
 
 --- A contract whose work is done out there (an escort arrived, a mark

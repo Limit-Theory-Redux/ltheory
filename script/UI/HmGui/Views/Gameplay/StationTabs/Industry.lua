@@ -59,7 +59,7 @@ function StationTabs.industry(station, W, H)
         outpost and "your outpost · 0% tax"
             or string.format("reprocess %d%% · fee %d%%", math.floor(yield * 100 + 0.5), math.floor(taxRate * 100 + 0.5)),
         function()
-            if button("BLUEPRINTS", { height = 28, size = 12, pad = 10,
+            if button("RECIPES", { height = 28, size = 12, pad = 10,
                     kind = st.mode == "manufacture" and "primary" or nil }) then
                 st.mode = "manufacture"
             end
@@ -81,7 +81,7 @@ function StationTabs.industry(station, W, H)
         Gui:setPadding(px(20), px(10))
         Gui:setSpacing(px(12))
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        txt("Decode salvaged data and relics into blueprint runs, Mk II modules and anomaly leads.", F.BODY, 13, C.SUB)
+        txt("Decode salvaged data and relics into recipe runs, Mk II modules and anomaly leads.", F.BODY, 13, C.SUB)
         Gui:endContainer()
         rule()
 
@@ -245,20 +245,20 @@ function StationTabs.industry(station, W, H)
         end
 
         local profitW, statusW, readyW = 84, 92, 54
-        local bpW = math.max(180, leftW - 28 - 48 - profitW - statusW - readyW)
+        local bpW = math.max(180, leftW - 28 - 48 - profitW - statusW - 20 - readyW)
         StationFrame.columns({
-            { bpW, "BLUEPRINT" },
+            { bpW, "RECIPE" },
             { profitW, "PROFIT", RIGHT },
-            { statusW, "LICENSE", RIGHT },
+            { statusW + 20, "PROFICIENCY", RIGHT },
             { readyW, "RUNS", RIGHT },
         })
         local rowH = 48
         local vis = math.max(3, math.floor((H - 180) / (rowH + 1)))
-        local first, last = StationFrame.list("indBlueprints", #filtered, vis, rowH + 1)
+        local first, last = StationFrame.list("indRecipes", #filtered, vis, rowH + 1)
         if #filtered == 0 then
             Gui:beginHorizontalContainer()
             Gui:setPadding(px(20), px(18))
-            txt("No blueprints match this filter.", F.BODY, 14, C.DIM)
+            txt("No recipes match this filter.", F.BODY, 14, C.DIM)
             Gui:endContainer()
         else
             for i = first, last do
@@ -270,12 +270,12 @@ function StationTabs.industry(station, W, H)
                 local selected = st.recipeId == r.id
                 local licLabel, licColor
                 if outpost then
-                    licLabel, licColor = "OUTPOST", C.CYAN
+                    licLabel, licColor = "Outpost", C.CYAN
                 elseif useCopyRow then
                     licLabel, licColor = string.format("%d runs", bpcRuns), C.AMBER
                 elseif owned then
                     local m = PlayerBlueprints:mastery(r.id)
-                    licLabel = m.tier:upper()
+                    licLabel = m.tier
                     licColor = m.tier == "Master" and C.CYAN or (m.tier == "Skilled" and C.GREEN or C.SUB)
                 else
                     licLabel, licColor = StationFrame.credits(PlayerBlueprints.licenseCost(r)), C.DIM
@@ -300,7 +300,7 @@ function StationTabs.industry(station, W, H)
                 Gui:endContainer()
                 cell(profitW, StationFrame.creditsSigned(rowProfit), F.MONO, 12,
                     rowProfit >= 0 and C.GREEN or C.RED, RIGHT)
-                cell(statusW, licLabel, F.MONO, 12, licColor, RIGHT)
+                cell(statusW + 20, licLabel, F.BODY_SEMI, 12, licColor, RIGHT)
                 cell(readyW, canRuns > 0 and ("x" .. tostring(canRuns)) or "-", F.MONO, 13,
                     canRuns > 0 and C.GREEN or C.DIM, RIGHT)
                 StationFrame.endRow()
@@ -342,7 +342,7 @@ function StationTabs.industry(station, W, H)
     -- TOP: Selected Blueprint Detail
     StationFrame.panel(rightW, detailH, { pad = 22, padY = 18, spacing = 10 })
     if not chosen then
-        txt("Select a blueprint on the left.", F.BODY, 15, C.DIM)
+        txt("Select a recipe on the left.", F.BODY, 15, C.DIM)
     else
         local owned = outpost or PlayerBlueprints:owns(chosen.id)
         local bpcRuns = PlayerBlueprints:copyRuns(chosen.id)
@@ -380,12 +380,12 @@ function StationTabs.industry(station, W, H)
             badgeText, badgeColor = string.format("%d runs", bpcRuns), C.AMBER
         elseif owned then
             badgeText = mastery.nextTier
-                and string.format("%s  ·  %d/%d runs to %s", mastery.tier:upper(), mastery.runs, mastery.nextRuns,
+                and string.format("%s  ·  %d/%d runs to %s", mastery.tier, mastery.runs, mastery.nextRuns,
                     mastery.nextTier)
-                or string.format("%s (%d runs)", mastery.tier:upper(), mastery.runs)
+                or string.format("%s (%d runs)", mastery.tier, mastery.runs)
             badgeColor = mastery.tier == "Master" and C.CYAN or (mastery.tier == "Skilled" and C.GREEN or C.SUB)
         else
-            badgeText, badgeColor = "SCHEMATIC LOCKED", C.AMBER
+            badgeText, badgeColor = "NOT LEARNED", C.AMBER
         end
         txt(badgeText, F.MONO, 12, badgeColor)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -440,14 +440,14 @@ function StationTabs.industry(station, W, H)
             Gui:beginHorizontalContainer()
             Gui:setSpacing(px(14))
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            if button(string.format("UNLOCK SCHEMATIC  ·  %s", StationFrame.credits(licCost)), {
+            if button(string.format("LEARN RECIPE  ·  %s", StationFrame.credits(licCost)), {
                     kind = "primary", height = 40, size = 14, pad = 18, enabled = canBuy }) then
                 local ok, why = PlayerBlueprints:buyLicense(chosen)
-                if ok then S.UIJuice.gain("research", { title = chosenLabel, note = "SCHEMATIC UNLOCKED" }) end
-                notify(ok and ("Unlocked blueprint: " .. chosenLabel) or ("Cannot unlock: " .. (why or "no")),
+                if ok then S.UIJuice.gain("research", { title = chosenLabel, note = "RECIPE LEARNED" }) end
+                notify(ok and ("Learned recipe: " .. chosenLabel) or ("Cannot learn: " .. (why or "no")),
                     ok, ok and "trade_buy" or nil)
             end
-            txt("Permanent license · builds Mastery as you craft", F.BODY, 13, C.DIM)
+            txt("Learned for good · builds proficiency as you craft", F.BODY, 13, C.DIM)
             Gui:endContainer()
         else
             local free = PlayerFactories:freeLines(key, station)
@@ -509,7 +509,7 @@ function StationTabs.industry(station, W, H)
     if #leases == 0 then
         Gui:beginHorizontalContainer()
         Gui:setPadding(px(20), px(16))
-        txt("No jobs running. Reprocess ore or select a blueprint above to start manufacturing.", F.BODY, 14, C.DIM)
+        txt("No jobs running. Reprocess ore or select a recipe above to start manufacturing.", F.BODY, 14, C.DIM)
         Gui:endContainer()
     else
         local barW, stopW = 160, 82

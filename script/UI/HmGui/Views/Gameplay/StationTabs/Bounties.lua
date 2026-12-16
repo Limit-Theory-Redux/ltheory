@@ -88,8 +88,8 @@ function StationTabs.bounties(_station, W, H)
         end
         if button("REFRESH", { kind = "outline", width = 96, height = 30, size = 11 }) then
             local n = BountyBoard:redraw(g)
-            notify(n > 0 and string.format("%d lapsed bount%s replaced.", n, n == 1 and "y" or "ies")
-                or "Every bounty still stands.")
+            notify(n > 0 and string.format("%d new bount%s posted.", n, n == 1 and "y" or "ies")
+                or "No new bounties.")
             st.index = 1
         end
     end)
@@ -101,9 +101,7 @@ function StationTabs.bounties(_station, W, H)
     if #offers == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(px(20), px(14))
-        local wait = BountyBoard.refillAt - (g.simTime or 0)
-        txt(wait > 0 and string.format("Nothing posted just now. New postings in %d:%02d.",
-            math.floor(wait / 60), math.floor(wait % 60)) or "Nothing posted just now.", F.BODY, 14, C.DIM)
+        txt("No new bounties just now.", F.BODY, 14, C.DIM)
         Gui:endContainer()
     end
     for i = first, last do

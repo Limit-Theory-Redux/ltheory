@@ -10,6 +10,8 @@
 -- in the pause menu, and the contracts while the drawer is open.
 
 local ContractBoard = require("Modules.Economy.Managers.ContractBoard")
+local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
+local BountyBadge = require("UI.BountyBadge")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local E = require("UI.HmGui.Styles.EdgeStyle")
@@ -131,6 +133,73 @@ local function renderContracts(game)
     Gui:endContainer()
 end
 
+--- Where a bounty's target is, as its second line.
+---@param game Meridian
+---@param k table the bounty contract
+---@return string text, Color color
+local function bountyStatus(game, k)
+    if k.revenge then return "Hunting you", HULL_BAD end
+    if not k.systemId or k.systemId == game.currentSystemId then
+        if k.record and not k.record.dead and not k.record.removed then return "In this system", HULL_BAD end
+        return "Last seen in this system", HULL_LOW
+    end
+    local jumps = BountyBoard.jumpsBetween(game.galaxy, game.currentSystemId, k.systemId)
+    return string.format("In %s%s", clip(k.systemName or "?", 22),
+        jumps and string.format(" · %d jump%s", jumps, jumps == 1 and "" or "s") or ""), DIM
+end
+
+--- The bounties taken, under the contracts: name (with its badge), time
+--- left, and where the target is.
+---@param game Meridian
+local function renderBounties(game)
+    local bounties = BountyBoard.contracts
+    if not bounties or #bounties == 0 then return end
+    if game.windowsShowing and game:windowsShowing() then return end
+
+    local now = game.simTime or 0
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(WIDTH)
+    Gui:setSpacing(8)
+
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(8)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    E.label("Bounties")
+    Gui:text(tostring(#bounties), E.mono(10), DIM)
+    Gui:endContainer()
+
+    for _, k in ipairs(bounties) do
+        local tc = BountyBoard.tierColor(k.tier)
+        local statusText, statusColor = bountyStatus(game, k)
+        local left = k.expiresAt and (k.expiresAt - now) or nil
+
+        Gui:beginVerticalContainer()
+        Gui:setFixedWidth(WIDTH)
+        Gui:setSpacing(2)
+
+        Gui:beginStackContainer()
+        Gui:setFixedWidth(WIDTH)
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(6)
+        BountyBadge.gui(13, tc)
+        Gui:text(clip(string.format("'%s'", k.callsign or "?"), 30), E.font(13, "medium"), Color(tc[1], tc[2], tc[3], 1))
+        Gui:endContainer()
+        if left then
+            local lc = left < 120 and HULL_BAD or (left < 300 and HULL_LOW or DIM)
+            Gui:text(formatClock(left), E.mono(11), lc)
+            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        end
+        Gui:endContainer()
+
+        Gui:text(statusText, E.font(12), statusColor)
+        Gui:endContainer()
+    end
+
+    Gui:endContainer()
+end
+
 function StatusPanel.render()
     local game = Meridian
     if not (game and game.playerShip and game.playerShip:isValid() and game.isTravelGame and game:isTravelGame())
@@ -227,6 +296,7 @@ function StatusPanel.render()
         require("UI.HmGui.Views.Gameplay.AcademyView").tracker(WIDTH)
     end
     renderContracts(game)
+    renderBounties(game)
     Gui:endContainer()
     Gui:endContainer()
 

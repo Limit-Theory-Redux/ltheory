@@ -1038,37 +1038,7 @@ function Meridian:drawNavigation(dt)
         end
     end
     -- (the gravity well is on the flight ring: RadialFlightHud)
-    -- Bounty targets in other systems: where, how far, how long is left
-    for _, k in ipairs(BountyBoard.contracts) do
-        if not k.revenge and k.systemId and k.systemId ~= self.currentSystemId and k.expiresAt then
-            local jumps = BountyBoard.jumpsBetween(self.galaxy, self.currentSystemId, k.systemId)
-            local left = math.max(0, k.expiresAt - (self.simTime or 0))
-            local tc = BountyBoard.tierColor(k.tier)
-            table.insert(lines, {
-                text = string.format("%s '%s'  |  in %s, %s  |  %d:%02d left", k.tierName or "Bounty", k.callsign,
-                    k.systemName or "?", jumps and string.format("%d jump%s", jumps, jumps == 1 and "" or "s") or "?",
-                    math.floor(left / 60), math.floor(left % 60)),
-                color = { tc[1], tc[2], tc[3] },
-            })
-        end
-    end
-    -- Station contracts to finish in other systems, and their time
-    for _, k in ipairs(ContractBoard.contracts) do
-        local _, handLabel, system = ContractBoard.handInAt(k)
-        if system and system ~= self.currentSystemId and k.expiresAt then
-            local jumps = BountyBoard.jumpsBetween(self.galaxy, self.currentSystemId, system)
-            local left = math.max(0, k.expiresAt - (self.simTime or 0))
-            local kc = ContractBoard.kindColor(k.kind)
-            local s = self.galaxy and self.galaxy.systems[system]
-            table.insert(lines, {
-                text = string.format("%s  |  %s in %s, %s  |  %d:%02d left", ContractBoard.KIND_NAMES[k.kind],
-                    handLabel or "?", s and s.name or "?",
-                    jumps and string.format("%d jump%s", jumps, jumps == 1 and "" or "s") or "?",
-                    math.floor(left / 60), math.floor(left % 60)),
-                color = { kc[1], kc[2], kc[3] },
-            })
-        end
-    end
+    -- (bounties and contracts are listed top left: StatusPanel)
     if self.course and #self.course > 0 then
         local names = {}
         for _, id in ipairs(self.course) do table.insert(names, self.galaxy.systems[id].name) end

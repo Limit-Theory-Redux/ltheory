@@ -17,6 +17,7 @@
 -- 1080 and scaled to the window (`StationFrame.scale`). Drawn straight with
 -- Gui, so borders and colours are exact.
 
+local RichText = require("UI.HmGui.Components.Hud.RichText")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
@@ -150,8 +151,9 @@ end
 ---@param name string the font
 ---@param size number
 ---@param color Color|nil
+-- (names in it -- systems, stations, factions, items -- are links: RichText)
 local function txt(value, name, size, color)
-    Gui:text(tostring(value), Cache.Font(name, math.max(8, px(size))), color or C.TEXT)
+    RichText.text(value, Cache.Font(name, math.max(8, px(size))), color or C.TEXT)
 end
 StationFrame.txt = txt
 

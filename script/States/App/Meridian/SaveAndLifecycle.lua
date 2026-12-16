@@ -56,7 +56,7 @@ function Meridian:saveGame(slot, quiet)
     local ok, problem = SaveGame.save(self, slot)
     if ok then
         if not quiet then
-            self:notify(string.format("Saved: %s", SaveGame.SLOT_NAMES[slot] or slot), { 0.6, 0.9, 1.0 })
+            self:notify(string.format("Saved: %s", self.pilotName or slot), { 0.6, 0.9, 1.0 })
         end
     else
         Log.Error("Save to %s failed: %s", slot, tostring(problem))
@@ -83,7 +83,7 @@ function Meridian:loadGame(slot)
     if not meta or type(state) ~= "table" then
         local problem = tostring(state)
         Log.Warn("Load of %s failed: %s", slot, problem)
-        SaveGame.lastProblem = string.format("%s: %s", SaveGame.SLOT_NAMES[slot] or slot, problem)
+        SaveGame.lastProblem = string.format("%s: %s", SaveGame.nameOf(slot), problem)
         if self.playerShip then self:notify("Could not load: " .. problem, { 1.0, 0.4, 0.3 }) end
         return false, problem
     end
@@ -96,11 +96,11 @@ function Meridian:loadGame(slot)
     if self._simTunnel then self:endGame() end
     self:cleanupMenuBackground()
     if GameState.paused then GameState:Unpause() end
-    self.flow:to(Phase.Loading, SaveGame.SLOT_NAMES[slot] or slot)
+    self.flow:to(Phase.Loading, SaveGame.nameOf(slot))
     LoadingScreen.show({
         kind = "load",
         kicker = "Loading",
-        title = SaveGame.SLOT_NAMES[slot] or slot,
+        title = SaveGame.nameOf(slot),
         minTime = 1.2,
         steps = { "Reading the save", "Rebuilding the star system", "Restoring your ship and holdings" },
     })
@@ -166,7 +166,8 @@ end
 --- built behind it once it has been seen (`pendingStart`, onInput).
 ---@param seed GameSeed|nil nil: a new one
 ---@param scenario Scenario|nil
-function Meridian:requestNewGame(seed, scenario)
+---@param pilotName string the new character's name
+function Meridian:requestNewGame(seed, scenario, pilotName)
     Log.Info("New game asked for: scenario %s, seed %s (phase %s)", scenario and scenario.id or "default",
         tostring(seed), self.flow.phase)
     -- A new pilot takes a slot of its own (a pilot is never overwritten
@@ -176,6 +177,11 @@ function Meridian:requestNewGame(seed, scenario)
     if not slot then
         self.newGameProblem = string.format("All %d pilots are taken: delete one under Load Game first.",
             #SaveGame.SLOTS)
+        return
+    end
+    pilotName = (pilotName or ""):match("^%s*(.-)%s*$")
+    if pilotName == "" then
+        self.newGameProblem = "Give your pilot a name."
         return
     end
     self.newGameProblem = nil
@@ -190,7 +196,8 @@ function Meridian:requestNewGame(seed, scenario)
         minTime = 1.4,
         steps = { "Charting the galaxy", "Forming the star system", "Building stations", "Fuelling your ship" },
     })
-    self.pendingStart = { seed = seed, scenario = scenario, slot = slot, frames = REBUILD_DELAY_FRAMES }
+    self.pendingStart = { seed = seed, scenario = scenario, slot = slot, name = pilotName,
+        frames = REBUILD_DELAY_FRAMES }
 end
 
 --- The second half of a load: build the saved game.
@@ -201,17 +208,22 @@ function Meridian:finishLoadGame()
     self.saveSlot = pending.slot
     ---@async
     local function build()
-        self.loading = true
+        self.loading, self.startingUp = true, true
         self:startGame(pending.seed, pending.scenario, pending.state)
-        self.loading = false
+        self.loading, self.startingUp = false, false
         -- A save in another system goes on to it (a jump, its own build)
         if not self.jump then LoadingScreen.finish() end
-        local name = SaveGame.SLOT_NAMES[pending.slot] or pending.slot
-        self:notify(string.format("Loaded: %s%s", name,
-            pending.fromBackup and " (its last save was damaged: the one before it was loaded)" or ""),
-            pending.fromBackup and { 1.0, 0.7, 0.3 } or { 0.6, 0.9, 1.0 })
+        self:welcome()
+        if pending.fromBackup then
+            self:notify("The last save was damaged: the one before it was loaded.", { 1.0, 0.7, 0.3 })
+        end
     end
     self:runBuild(build)
+end
+
+--- The log's first line, on a new game and on a load.
+function Meridian:welcome()
+    self:logMessage(string.format("Welcome to Meridian, %s.", self.pilotName or "pilot"), { 0.6, 0.9, 1.0 })
 end
 
 --- Save the character into its slot, quietly: the only saving there is

@@ -292,18 +292,6 @@ function BountyBoard:redraw(game)
     return self:prune(game)
 end
 
---- When the next offer on the board goes stale, seconds from now.
----@param game Meridian
----@return number|nil
-function BountyBoard:nextStale(game)
-    local now, soonest = game.simTime or 0, nil
-    for _, o in ipairs(self.offers) do
-        local left = (o.postedAt or now) + (cfg().refresh or 300) - now
-        if not soonest or left < soonest then soonest = left end
-    end
-    return soonest
-end
-
 --- Put an offer up: where the target lurks (here, or another system: it is
 --- placed there when the player arrives), its tier, its worth.
 ---@param where integer|nil the system (default here)

@@ -497,7 +497,10 @@ function StationTabs.market(station, W, H)
             F.BODY_SEMI, 12, C.AMBER)
     end
 
-    local viewH = math.max(140, math.min(300, H - 530))
+    -- The view takes what the rest leaves: the header, prices and tabs
+    -- above (~190), the steppers, totals and both buttons below (~470)
+    local viewH = math.max(110, math.min(260, H - 680 - (#news > 0 and 28 or 0)
+        - ((not buying and inC > 0) and 42 or 0)))
     Gui:beginVerticalContainer()
     Gui:setFixedSize(px(tradeW), px(viewH))
     Gui:setSpacing(px(6))

@@ -28,29 +28,43 @@ return function(MeridianClass, D)
     local FactionRanks = require("Modules.NPC.FactionRanks")
 
 --- Docked at a realm's or clan's dock: the faction gear it owes the player,
---- into the hangar here.
-function Meridian:handOverFactionGear()
+--- into the hangar here. One notice for all of it, unless `quiet` (the
+--- caller says so itself).
+---@param quiet boolean|nil
+---@return string[] names what was handed over
+function Meridian:handOverFactionGear(quiet)
     local dock = self.docked
-    if not dock or dock.outpost or not dock.key then return end
-    local given = FactionRanks:handOver(dock.faction, PlayerFactories:hangar(dock.key))
-    for _, f in ipairs(given) do
-        self:alert("FACTION GEAR", string.format("%s gives you a %s: in your storage here.", Factions.name(dock.faction),
-            f.displayName), { 0.45, 0.95, 0.6 })
+    if not dock or dock.outpost or not dock.key then return {} end
+    local names = {}
+    for _, f in ipairs(FactionRanks:handOver(dock.faction, PlayerFactories:hangar(dock.key))) do
+        names[#names + 1] = f.displayName
+    end
+    if #names > 0 and not quiet then
+        self:alert("FACTION GEAR", string.format("%s gives you %s: in your storage here.", Factions.name(dock.faction),
+            table.concat(names, ", ")), { 0.45, 0.95, 0.6 })
     end
     if #FactionRanks:owed(dock.faction) > 0 then
         self:notify("No room in storage here for the rest of your faction gear.", { 1.0, 0.75, 0.35 })
     end
+    return names
 end
 
---- A new rank with a faction: say so, and hand its gear over if docked there.
+--- A new rank with a faction: one notice, with the gear it brings (handed
+--- over at once when docked there, else waiting at their docks).
 ---@param faction string
 ---@param rank integer
 function Meridian:onFactionRankUp(faction, rank)
     local f = FactionRanks.gear(faction)[rank]
+    local given = {}
+    if self.docked and self.docked.faction == faction then given = self:handOverFactionGear(true) end
+    local gear = ""
+    if #given > 0 then
+        gear = string.format(" %s is in your storage here.", table.concat(given, ", "))
+    elseif f then
+        gear = string.format(" A %s waits at their docks.", f.displayName)
+    end
     self:alert("RANK", string.format("%s names you %s.%s", Factions.name(faction),
-        FactionRanks:title(faction, rank) or "one of its own",
-        f and string.format(" A %s waits at their docks.", f.displayName) or ""), { 0.45, 0.95, 0.6 })
-    if self.docked and self.docked.faction == faction then self:handOverFactionGear() end
+        FactionRanks:title(faction, rank) or "one of its own", gear), { 0.45, 0.95, 0.6 })
 end
 
 function Meridian:updatePlayerVisibility()
@@ -250,7 +264,8 @@ function Meridian:completeDockPlayer(dock)
     ShipVoice.play("docking_complete")
     self:updatePlayerVisibility()
     self:setOrbitFocus(dock.entity, self:orbitDistances(dock.radius))
-    self:logMessage("Docked. Shields recharged.", { 0.6, 0.9, 1.0 })
+    -- (not as a game starts or loads in a dock: the welcome comes first)
+    if not self.startingUp then self:logMessage("Docked. Shields recharged.", { 0.6, 0.9, 1.0 }) end
     -- Wanted here: a lawful station takes the fine first (dockRefusal
     -- made sure it can be paid)
     if not Factions.isPirate(dock.faction) and not dock.outpost and Wanted:stars() >= 1 then

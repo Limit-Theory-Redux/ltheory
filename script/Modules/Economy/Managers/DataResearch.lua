@@ -21,7 +21,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 0.08,
         revealLead = "salvage",
         xp = 15,
-        summary = "1-2 runs of a random blueprint, maybe a salvage site's location (+15 Explorer XP)",
+        summary = "1-2 runs of a random recipe, maybe a salvage site's location (+15 Explorer XP)",
     },
     {
         item = "Encrypted Field Array",
@@ -30,7 +30,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 0.18,
         revealLead = "salvage",
         xp = 25,
-        summary = "2-3 runs of a factory or drydock blueprint, sometimes a Mk II module (+25 Explorer XP)",
+        summary = "2-3 runs of a factory or drydock recipe, sometimes a Mk II module (+25 Explorer XP)",
     },
     {
         item = "Encrypted Flight Record",
@@ -39,7 +39,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 0.35,
         revealLead = "anomaly",
         xp = 45,
-        summary = "3-4 runs of a random blueprint, often a Mk II module, and an unstable anomaly's location (+45 Explorer XP)",
+        summary = "3-4 runs of a random recipe, often a Mk II module, and an unstable anomaly's location (+45 Explorer XP)",
     },
     {
         item = "Xeno Relics",
@@ -48,7 +48,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 0.65,
         revealLead = "anomaly",
         xp = 55,
-        summary = "Most likely a rare Mk II module, and runs of a high-grade blueprint (+55 Explorer XP)",
+        summary = "Most likely a rare Mk II module, and runs of a high-grade recipe (+55 Explorer XP)",
     },
     {
         item = "Overcharged Core Fragment",
@@ -57,7 +57,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 1.00,
         revealLead = "anomaly",
         xp = 90,
-        summary = "A Mk II module for certain, 4-5 runs of a random blueprint and an anomaly lead (+90 Explorer XP)",
+        summary = "A Mk II module for certain, 4-5 runs of a random recipe and an anomaly lead (+90 Explorer XP)",
     },
 }
 

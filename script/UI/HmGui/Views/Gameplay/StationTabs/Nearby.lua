@@ -1,4 +1,5 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local PlayerWallet, PlayerCargo = S.PlayerWallet, S.PlayerCargo
 local BountyBoard = S.BountyBoard
 local MarketEvents, MarketIntel = S.MarketEvents, S.MarketIntel
@@ -247,11 +248,15 @@ function StationTabs.nearby(_station, W, H)
             local sp = spreads[i]
             local roiPct = math.floor((sp.roi or 0) * 100 + 0.5)
             StationFrame.row(spRowH)
-            cell(itemW, clip(sp.item.displayName, 22), F.BODY_SEMI, 14, C.TEXT)
+            Gui:beginStackContainer()
+            Gui:setFixedWidth(px(itemW))
+            ItemTooltip.link(sp.item, { font = F.BODY_SEMI, size = px(14), maxChars = 22 })
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:endContainer()
             StationFrame.twoLine(legW, StationFrame.credits(sp.buyPrice),
-                clip(sp.buyAt.label .. " · " .. sp.buyAt.systemName, 28), C.AMBER, F.MONO)
+                clip(sp.buyAt.label .. " · " .. sp.buyAt.systemName, 44), C.AMBER, F.MONO)
             StationFrame.twoLine(legW, StationFrame.credits(sp.sellPrice),
-                clip(sp.sellAt.label .. " · " .. sp.sellAt.systemName, 28), C.GREEN, F.MONO)
+                clip(sp.sellAt.label .. " · " .. sp.sellAt.systemName, 44), C.GREEN, F.MONO)
             if spreadMode == "affordable" then
                 StationFrame.twoLine(marginW, StationFrame.creditsSigned(sp.tripProfit),
                     string.format("x%d  (+%d%%)", sp.units, roiPct), C.CYAN, F.MONO_MED, RIGHT)

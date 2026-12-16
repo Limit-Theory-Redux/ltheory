@@ -35,10 +35,7 @@ end
 
 --- Text that wraps at `width`.
 local function para(text, font, color, width)
-    Gui:text(text, font, color)
-    Gui:setTextWrap(true)
-    Gui:setTextAlign(AlignHorizontal.Left)
-    Gui:setFixedWidth(width)
+    E.para(text, font, color, width)
 end
 
 --- The first chapter with something left to do or claim.
@@ -121,7 +118,7 @@ end
 ---@param open boolean
 local function taskRow(game, t, width, open)
     local n, done, isClaimed = Academy:taskState(t)
-    local btnW = 86
+    local btnW = 64
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(width)
     Gui:setSpacing(3)
@@ -142,14 +139,19 @@ local function taskRow(game, t, width, open)
     if done and not isClaimed and open then
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        if E.button("CLAIM", btnW, true) then
+        if E.rowButton("CLAIM", btnW, true) then
             local ok, why = Academy:claimTask(game, t.id)
             claimed(game, ok, why, Academy.rewardText(t.credits, t.items))
         end
         Gui:endContainer()
     elseif isClaimed then
-        Gui:text("Claimed", E.font(12), C.friendly)
+        -- (as tall as the button it replaces: the row does not move)
+        Gui:beginStackContainer()
+        Gui:setFixedHeight(20)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:text("Claimed", E.font(12), C.friendly)
+        Gui:endContainer()
     end
     Gui:endContainer()
 
@@ -194,13 +196,18 @@ function AcademyView.chapterDetail(game, width)
         Academy.claimed[ch.id] and C.dim or C.gold)
     Gui:endContainer()
     if Academy.claimed[ch.id] then
-        Gui:text("Claimed", E.font(12), C.friendly)
+        -- (as tall as the button it replaces: the row does not move)
+        Gui:beginStackContainer()
+        Gui:setFixedHeight(20)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:text("Claimed", E.font(12), C.friendly)
+        Gui:endContainer()
     else
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         local ready = open and Academy:chapterDone(ch)
-        if E.button("CLAIM", 86, ready, ready) and ready then
+        if E.rowButton("CLAIM", 64, ready, ready) and ready then
             local ok, why = Academy:claimChapter(game, ch.id)
             claimed(game, ok, why, Academy.rewardText(ch.reward.credits, ch.reward.items, ch.reward.blueprintRuns))
         end
@@ -259,7 +266,7 @@ function AcademyView.graduation(game, width, compact)
         if ready then
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if E.button("TAKE", 86, true) then
+            if E.rowButton("TAKE", 64, true) then
                 local ok, why = Academy:graduate(game, h.hull)
                 claimed(game, ok, why, "the " .. h.hull)
             end

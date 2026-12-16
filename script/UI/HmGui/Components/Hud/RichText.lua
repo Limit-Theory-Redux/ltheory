@@ -256,7 +256,98 @@ function RichText.renderLink(tok, font, base)
         end
     else
         require("UI.HmGui.Components.Hud.EntityTooltip").hover(ref)
+        if Input:mouse():isPressed(MouseControl.Right) then RichText.openMenu(ref) end
     end
+end
+
+--- What can be done with a system, station or faction named in text: the
+--- right-click menu on its name.
+---@param ref RichRef
+---@return ContextMenuAction[]
+function RichText.actions(ref)
+    local g = rawget(_G, "Meridian")
+    local out = {}
+    if not g or not g.galaxy then return out end
+    local here = g.currentSystemId
+    ---@param label string
+    ---@param run fun()
+    ---@param enabled boolean|nil
+    local function action(label, run, enabled)
+        out[#out + 1] = { label = label, enabled = enabled ~= false, run = function() run() end }
+    end
+    ---@param systemId integer
+    local function course(systemId)
+        local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
+        local route = GalaxyGenerator:route(g.galaxy, here, systemId)
+        if route and #route > 0 then
+            g:setCourse(route)
+            local s = g.galaxy.systems[systemId]
+            g:logMessage(string.format("Course plotted to %s.", s and s.name or "?"), { 0.6, 0.9, 1.0 })
+        end
+    end
+    if ref.kind == "system" then
+        local id = math.floor(tonumber(ref.id) or 0)
+        action(id == here and "You are here" or "Set course", function() course(id) end, id ~= here)
+    elseif ref.kind == "station" then
+        local docks = g.npcs and g.npcs.places and g.npcs.places.docks or {}
+        local dock = nil
+        for _, d in ipairs(docks) do
+            if d.key == ref.key then dock = d break end
+        end
+        if dock and (not ref.systemId or ref.systemId == here) then
+            local isHere = g.docked and g.docked.key == dock.key
+            action(isHere and "Docked here" or "Approach and dock", function() g:dockAt(dock) end,
+                not isHere and not g.docked)
+        elseif ref.systemId and ref.systemId ~= here then
+            local s = g.galaxy.systems[ref.systemId]
+            action("Set course to " .. (s and s.name or "its system"), function() course(ref.systemId) end)
+        end
+    elseif ref.kind == "faction" then
+        action("Show standings", function() g.drawerTab = "standings" end, not g.docked)
+    end
+    return out
+end
+
+--- Open the right-click menu for a name.
+---@param ref RichRef
+function RichText.openMenu(ref)
+    require("UI.HmGui.Views.Gameplay.ContextMenu").open(ref.name or "?", function() return RichText.actions(ref) end)
+end
+
+-- One-line texts by text and font: their tokens, and whether any is a name
+local lineCache, lineCount = {}, 0
+
+--- Text on one line, names in it coloured, hoverable and right-clickable;
+--- plain text (no names) is drawn as plain text.
+---@param value string|number
+---@param font Font
+---@param color Color
+function RichText.text(value, font, color)
+    local text = tostring(value)
+    -- (every name has a capital in it; an item may be written [Item])
+    if not text:find("[%u%[]") then
+        Gui:text(text, font, color)
+        return
+    end
+    RichText.refresh()
+    local key = tostring(font) .. "|" .. text
+    local c = lineCache[key]
+    if not c or c.version ~= RichText.version then
+        local tokens = RichText.parse(text)
+        local named = false
+        for _, t in ipairs(tokens) do
+            if t.ref then named = true break end
+        end
+        lineCount = lineCount + 1
+        if lineCount > 1500 then lineCache, lineCount = {}, 1 end
+        c = { version = RichText.version, tokens = named and tokens or nil }
+        lineCache[key] = c
+    end
+    if not c.tokens then
+        Gui:text(text, font, color)
+        return
+    end
+    RichText.renderLine(c.tokens, font, color)
 end
 
 ------------------------------------------------------------------------------

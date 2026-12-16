@@ -221,7 +221,7 @@ function Academy.rewardText(credits, items, blueprintRuns)
         parts[#parts + 1] = it.count > 1 and string.format("%d %s", it.count, it.name) or it.name
     end
     if blueprintRuns and blueprintRuns > 0 then
-        parts[#parts + 1] = string.format("%d runs of a blueprint", blueprintRuns)
+        parts[#parts + 1] = string.format("%d runs of a recipe", blueprintRuns)
     end
     return table.concat(parts, " · ")
 end
@@ -290,7 +290,7 @@ function Academy:claimChapter(game, chapterId)
         if recipe then
             PlayerBlueprints:grantCopy(recipe.id, runs)
             if game and game.logMessage then
-                game:logMessage(string.format("%d runs of %s added to your blueprints.", runs, recipe.displayName),
+                game:logMessage(string.format("%d runs of %s added to your recipes.", runs, recipe.displayName),
                     { 0.45, 0.92, 0.85 })
             end
         end

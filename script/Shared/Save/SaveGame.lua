@@ -45,7 +45,7 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 15
+SaveGame.SCHEMA = 16
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
@@ -58,9 +58,16 @@ SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation"
 --- a death, leaving), never by choice, and loading it resumes that
 --- character where it was. There is no going back to an earlier save.
 SaveGame.SLOTS = { "slot1", "slot2", "slot3", "slot4", "slot5" }
-SaveGame.SLOT_NAMES = {
-    slot1 = "Pilot 1", slot2 = "Pilot 2", slot3 = "Pilot 3", slot4 = "Pilot 4", slot5 = "Pilot 5",
-}
+
+--- What a slot is called on the screens: its pilot's name, or "Empty slot".
+---@param slot string
+---@return string
+function SaveGame.nameOf(slot)
+    for _, row in ipairs(SaveGame.listCached()) do
+        if row.slot == slot then return row.name end
+    end
+    return slot
+end
 
 ------------------------------------------------------------------------------
 -- Plain copies
@@ -250,6 +257,7 @@ function SaveGame.capture(game)
             hostilityAccepted = copy(game.hostilityAccepted) or {},
             revealedHideouts = copy(game.revealedHideouts) or {},
             homeStation = copy(game.homeStation),
+            pilotName = game.pilotName,
         },
         player = playerOut(game),
         wallet = { balance = PlayerWallet.balance },
@@ -306,6 +314,7 @@ function SaveGame.summary(game, slot)
     local ship = PlayerFleet:active()
     return {
         slot = slot,
+        name = game.pilotName or "Pilot",
         savedAt = os.time(),
         playTime = math.floor(game.simTime or 0),
         system = system and system.name or "Start system",
@@ -349,6 +358,7 @@ function SaveGame.restoreManagers(game, state)
     game.hostilityAccepted = copy(g.hostilityAccepted)
     game.revealedHideouts = copy(g.revealedHideouts)
     game.homeStation = copy(g.homeStation)
+    game.pilotName = g.pilotName
 
     -- Who holds which system
     require("Modules.NPC.Polities"):restore(state.polities)
@@ -461,7 +471,8 @@ function SaveGame.list()
         local meta, problem = SaveFile.readMeta(SaveGame.path(slot))
         rows[#rows + 1] = {
             slot = slot,
-            name = SaveGame.SLOT_NAMES[slot],
+            name = meta and meta.name or (meta == nil and problem ~= "no file" and "Unreadable pilot")
+                or "Empty slot",
             meta = meta,
             problem = meta == nil and problem ~= "no file" and problem or nil,
         }

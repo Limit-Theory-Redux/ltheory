@@ -242,7 +242,7 @@ function Meridian:onInit()
     self.flow = GameFlow.new()
     self:traceNpcLoss()
     -- Expose the scene builder to the main menu (New Game button)
-    GameState.startGame = function(seed, scenario) self:requestNewGame(seed, scenario) end
+    GameState.startGame = function(seed, scenario, name) self:requestNewGame(seed, scenario, name) end
 
     -- Presentation: borderless fullscreen with VSync off, unless user.ini says
     -- otherwise (exclusive mode forces a mode switch that lowers frame rates).
@@ -989,8 +989,11 @@ function Meridian:onInput(data)
             ---@async
             local function build()
                 self.saveSlot = pending.slot
+                self.pilotName, self.startingUp = pending.name, true
                 self:startGame(pending.seed, pending.scenario)
+                self.startingUp = false
                 LoadingScreen.finish()
+                self:welcome()
                 -- The new pilot is on disk from the start
                 self:autosave()
             end

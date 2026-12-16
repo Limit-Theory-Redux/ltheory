@@ -262,7 +262,7 @@ function PlayerFactories:lease(key, recipeId, runs, useCopy, stageFromHold)
         if useCopy or not PlayerBlueprints:owns(recipeId) then
             local availCopies = PlayerBlueprints:copyRuns(recipeId)
             if availCopies <= 0 then
-                return false, "unlock this schematic first"
+                return false, "learn this recipe first"
             end
             runs = math.min(runs or 1, availCopies)
             for _ = 1, runs do PlayerBlueprints:consumeCopy(recipeId) end

@@ -223,6 +223,70 @@ function EdgeStyle.button(label, width, primary, enabled)
     return hover and Input:mouse():isPressed(MouseControl.Left) or false
 end
 
+--- A compact button for a row of text (CLAIM, TAKE): `height` tall, so the
+--- row is the same height with it or without it. Returns whether clicked.
+---@param label string
+---@param width number
+---@param primary boolean|nil
+---@param enabled boolean|nil
+---@param height number|nil (20)
+---@return boolean clicked
+function EdgeStyle.rowButton(label, width, primary, enabled, height)
+    local C = EdgeStyle.color
+    if enabled == nil then enabled = true end
+    Gui:beginStackContainer()
+    Gui:setFixedSize(width, height or 20)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+    Gui:setBorderWidth(1)
+    if primary and enabled then
+        Gui:setBackgroundColor(hover and C.teal or C.tealSoft)
+        Gui:setBorderColor(C.teal)
+    else
+        Gui:setBackgroundColor(hover and C.hover or C.none)
+        Gui:setBorderColor(hover and C.teal or C.edge)
+    end
+    Gui:text(label, EdgeStyle.font(11, "medium"),
+        not enabled and C.faint or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
+    Gui:endContainer()
+    return hover and Input:mouse():isPressed(MouseControl.Left) or false
+end
+
+local wrapped, wrappedCount = {}, 0
+
+--- Text wrapped to `width`, measured line by line, so the page knows its
+--- real height (a scrolling page needs that; engine-wrapped text reports
+--- one line).
+---@param text string
+---@param font Font
+---@param color Color
+---@param width number
+function EdgeStyle.para(text, font, color, width)
+    local key = tostring(font) .. "|" .. width .. "|" .. text
+    local lines = wrapped[key]
+    if not lines then
+        lines = {}
+        local line = ""
+        for word in text:gmatch("%S+") do
+            local try = #line > 0 and (line .. " " .. word) or word
+            if #line > 0 and font:getSize(try).z > width then
+                lines[#lines + 1] = line
+                line = word
+            else
+                line = try
+            end
+        end
+        if #line > 0 then lines[#lines + 1] = line end
+        wrappedCount = wrappedCount + 1
+        if wrappedCount > 400 then wrapped, wrappedCount = {}, 1 end
+        wrapped[key] = lines
+    end
+    Gui:beginVerticalContainer()
+    Gui:setSpacing(2)
+    for _, l in ipairs(lines) do Gui:text(l, font, color) end
+    Gui:endContainer()
+end
+
 --- A menu entry, `width` wide: its label, lit with a teal bar on its left
 --- edge and a wash when focused or hovered. Returns whether it is hovered
 --- and whether it was clicked.

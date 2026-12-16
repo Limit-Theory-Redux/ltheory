@@ -74,15 +74,13 @@ function StationTabs.contracts(_station, W, H)
     Gui:setSpacing(px(16))
 
     -- What the station asks for
-    local stale = dock and ContractBoard:nextStale(g, dock)
     StationFrame.panel(leftW, tableH)
-    StationFrame.titleBar("STATION REQUESTS", string.format("%d posted%s", #offers,
-        stale and ("  ·  next lapses in " .. clock(math.max(0, stale))) or ""), function()
+    StationFrame.titleBar("STATION CONTRACTS", string.format("%d posted", #offers), function()
         txt(string.format("DONE %d", ContractBoard.completed), F.MONO, 13, C.SUB)
         if dock and button("REFRESH", { kind = "outline", height = 30, size = 11, pad = 10 }) then
             local n = ContractBoard:redraw(g, dock)
-            notify(n > 0 and string.format("%d lapsed request%s replaced.", n, n == 1 and "" or "s")
-                or "Every request still stands.")
+            notify(n > 0 and string.format("%d new contract%s posted.", n, n == 1 and "" or "s")
+                or "No new contracts.")
             st.index = 1
         end
     end)
@@ -169,11 +167,11 @@ function StationTabs.contracts(_station, W, H)
                         if ok then
                             S.Sfx.play("trade_sell", 0.75)
                             S.UIJuice.gain("contract", { amount = k.reward or 0, unit = "cr",
-                                label = k.title or "", note = "CONTRACT PAID" })
+                                label = ContractBoard.KIND_NAMES[k.kind] or "Contract", note = "CONTRACT PAID" })
                         else
                             S.Sfx.play("ui_error", 0.7)
                         end
-                        g:notify(ok and string.format("Contract done: +%s%s.", PlayerWallet.format(k.reward),
+                        g:notify(ok and string.format("Contract paid: +%s%s.", PlayerWallet.format(k.reward),
                             (k.collateral or 0) > 0 and string.format(" (deposit of %s back)", PlayerWallet.format(k.collateral)) or "")
                             or ("Cannot hand it in: " .. (err or "no")), ok and { 0.45, 0.95, 0.6 } or { 1.0, 0.4, 0.3 })
                         if not ok then StationFrame.failed("Cannot hand it in: " .. (err or "no")) end

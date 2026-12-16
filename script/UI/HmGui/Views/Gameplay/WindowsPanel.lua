@@ -509,11 +509,7 @@ local function career(_game)
             local f = tr.nextXp and tr.xp / math.max(1, tr.nextXp) or 1
             E.bar(f, INNER - 24, col)
             Gui:text(tr.perk, E.font(12), C.sub)
-            if tr.description ~= "" then
-                Gui:text(tr.description, E.font(11), C.dim)
-                Gui:setTextWrap(true)
-                Gui:setFixedWidth(INNER - 24)
-            end
+            if tr.description ~= "" then E.para(tr.description, E.font(11), C.dim, INNER - 24) end
         end)
     end
 end
