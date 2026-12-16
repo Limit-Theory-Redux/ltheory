@@ -6,8 +6,9 @@
 ---  where the system is contested or on a war front; a system no one holds sinks toward none. A
 ---  collapse, a secession or a lost holder knocks it down at once (`CivModel:release`, `secede`).
 ---- **piracy**, how much raiding its traffic draws: it grows where order is low and there is trade
----  worth taking (the trade through it, `CivMarketProcess`'s `flow`), falls where order is high, and
----  roams to the linked systems a little.
+---  worth taking (the trade through it, `CivMarketProcess`'s `flow`), falls where order is high and
+---  drains away where there is nothing to take (wild space stays quiet), and roams to the linked
+---  systems a little.
 ---
 ---Its **lawlessness**, `piracy × (1 − order)` (`CivOrderProcess.lawlessness`), costs the holders output
 ---and growth (`CivEconomyProcess`), makes its links dearer to trade along (`CivMarketProcess`) and its
@@ -32,9 +33,11 @@ local CivOrderProcess = Class("CivOrderProcess", function(self)
     -- How far a contested system's order, and a war front's, is pulled down.
     self.contestedPull = 0.3
     self.warPull = 0.15
-    -- Piracy's growth a year at full lure and no order, and its fall a year at full order.
+    -- Piracy's growth a year at full lure and no order; its fall a year at full order, and, as a share
+    -- of that, where there is no trade to take.
     self.piracyGrowth = 0.25
     self.piracyFall = 0.3
+    self.idleFall = 0.3
     -- The share of the linked systems' piracy that roams in a year; from a pirate realm's systems,
     -- `freeholdSpill` times as much.
     self.spill = 0.04
@@ -129,8 +132,8 @@ function CivOrderProcess:step(model, years)
         s.order = clamp(s.order + (clamp(target) - s.order) * close)
         -- Piracy: lured by the trade through the system, held down by order, and roaming in.
         local lure = most > 0 and math.sqrt((flow[s.id] or 0) / most) or 0
-        local grow = self.piracyGrowth * (0.2 + 0.8 * lure) * (1 - s.order) * (1 - s.piracy)
-        local fall = self.piracyFall * s.order * s.piracy
+        local grow = self.piracyGrowth * lure * (1 - s.order) * (1 - s.piracy)
+        local fall = self.piracyFall * s.piracy * (s.order + self.idleFall * (1 - lure))
         s.piracy = clamp(s.piracy + (grow - fall) * years + (roams[s.id] or 0) * years)
         -- A pirate realm's toll on the trade through its systems.
         if owner and CivOrderProcess.isFreehold(owner) then

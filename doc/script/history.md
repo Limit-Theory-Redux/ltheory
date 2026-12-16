@@ -328,7 +328,8 @@ leaves to discover, is designed in [`ai/history.md`](../../ai/history.md).
 - **piracy:** how much raiding its traffic draws.
   - It grows where order is low and trade is worth taking: the system's `flow`, the value the market
     carries through it of late.
-  - It falls where order is high.
+  - It falls where order is high, and drains away where there is nothing to take, so wild space no one
+    trades through stays quiet.
   - A little of it roams to the linked systems each year; three times as much from a pirate realm's.
 
 A system's **lawlessness** is `piracy × (1 − order)`, and it feeds back:
