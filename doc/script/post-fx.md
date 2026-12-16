@@ -1,8 +1,8 @@
 # Post-processing and the game's looks
 
 The picture goes through a chain of post-processing passes after the scene is drawn. Which values those passes
-use is the player's **look**: Realistic, Limit Theory Redux (the default) or Limit Theory. This page explains the
-chain, the looks and how to add or change one.
+use is the player's **look**: Realistic, Limit Theory Redux (the default), Limit Theory or Deep Space. This page
+explains the chain, the looks and how to add or change one.
 
 Settings live in `script/Config/Render/PostFxConfig.lua` (`Config.render.postFx`), the looks in
 `script/Config/Render/LookConfig.lua` (`Config.render.looks`). The passes run in `RenderCoreSystem:render`
@@ -28,10 +28,11 @@ In order, on the HDR scene:
 | Realistic | The scene's own colour: the Neutral grade, no tint or lift, a little lens |
 | Limit Theory Redux | The game's own look: the configs as they are |
 | Limit Theory | The original Limit Theory's painterly look, as Josh Parnell made it |
+| Deep Space | Darker and grimmer: the original's curve, graded low key and cold by the `deepspace` LUT |
 
 The player picks one in Settings → Graphics → Look (`GameState.render.look`, kept in user.ini) or steps through
 them with the Look key, `.` (`GeneralActions.CycleLook`). For captures, `LTHEORY_LOOK` picks one and wins over the
-setting: `realistic`, `redux` or `lt` (the short names are `Config.render.looks.aliases`).
+setting: `realistic`, `redux`, `lt` or `deep` (the short names are `Config.render.looks.aliases`).
 
 ### How a look works
 

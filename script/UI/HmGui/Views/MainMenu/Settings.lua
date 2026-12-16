@@ -330,7 +330,8 @@ local graphicsTab = flatten {
     },
     dropdownRow(272, 638, 320, "Look", {
         toolTip = "How the picture is graded: Realistic (the scene's own colour),\n"
-            .. "Limit Theory Redux (the game's own look) or Limit Theory (the original's painterly look).\n"
+            .. "Limit Theory Redux (the game's own look), Limit Theory (the original's painterly look)\n"
+            .. "or Deep Space (darker and grimmer).\n"
             .. "The Look key (" .. ControlsHelp.keysOf(GeneralActions.CycleLook)
             .. ") switches it in flight and in photo mode.",
         selections = function()
