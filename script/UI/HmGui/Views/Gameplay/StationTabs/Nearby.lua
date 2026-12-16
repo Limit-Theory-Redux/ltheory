@@ -11,10 +11,12 @@ local game = S.game
 
 local MarketNews = require("Modules.Economy.Managers.MarketNews")
 local RichText = require("UI.HmGui.Components.Hud.RichText")
+local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 
 local StationTabs = {}
 -- The news feed's scroll: items skipped from the newest
 local feedSkip = 0
+local feedShown = 1 -- how many news items fitted last frame (the scroll bar's thumb)
 local spreadMode = "affordable" -- "affordable" | "roi" | "all"
 local SPREAD_MODES = {
     { id = "affordable", label = "AFFORDABLE" },
@@ -46,21 +48,34 @@ local function newsFeed(width, height, feed, now)
     local textW = px(width - 2 * padX - timeW - gapW)
     local font = Cache.Font(F.BODY, math.max(8, px(13)))
     local lineH = px(19)
-    Gui:beginVerticalContainer()
+    Gui:beginStackContainer()
     Gui:setFixedSize(px(width), px(height))
+    local scrolled = Gui:isMouseOver(FocusType.Scroll)
+    local frame = { pos = Gui:containerPos(), size = Gui:containerSize(), scale = Gui:containerScale() }
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setPadding(px(padX), px(12))
     Gui:setSpacing(px(10))
     if #feed == 0 then
         txt("Quiet. Price events, relief appeals, ships lost and systems changing hands nearby show here.",
             F.BODY, 13, C.DIM)
         Gui:endContainer()
+        Gui:endContainer()
         return
     end
-    if Gui:isMouseOver(FocusType.Scroll) then
+    if scrolled then
         local wheel = Input:mouse():value(MouseControl.ScrollY)
         if math.abs(wheel) > 0.01 then feedSkip = feedSkip + (wheel > 0 and -1 or 1) end
     end
+    -- The scroll bar: one step per item, the thumb as long as the share last shown
+    if #feed > 1 then
+        local hit = px(16) * frame.scale
+        local f = ScrollBar.drag("nearby:feed", frame.pos.x + frame.size.x - hit, frame.pos.y, hit, frame.size.y,
+            feedSkip / (#feed - 1), feedShown / #feed)
+        if f then feedSkip = math.floor(f * (#feed - 1) + 0.5) end
+    end
     feedSkip = math.max(0, math.min(#feed - 1, feedSkip))
+    local shownNow = 0
     local room = px(height - 24)
     local used = 0
     for i = feedSkip + 1, #feed do
@@ -69,6 +84,7 @@ local function newsFeed(width, height, feed, now)
         local h = #lines * lineH
         if used > 0 and used + h > room then break end
         used = used + h + px(10)
+        shownNow = shownNow + 1
         local c = f.item.color
         Gui:beginHorizontalContainer()
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
@@ -89,6 +105,12 @@ local function newsFeed(width, height, feed, now)
         end
         Gui:endContainer()
         Gui:endContainer()
+    end
+    Gui:endContainer()
+    feedShown = math.max(1, shownNow)
+    if feedShown < #feed then
+        ScrollBar.draw(px(4), px(height), feedSkip / math.max(1, #feed - 1), feedShown / #feed,
+            ScrollBar.dragging("nearby:feed"))
     end
     Gui:endContainer()
 end

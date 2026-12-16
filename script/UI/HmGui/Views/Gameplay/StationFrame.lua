@@ -24,6 +24,7 @@ local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
 
 local Sfx = require("Shared.Audio.Sfx")
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
+local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 
 local StationFrame = {}
 
@@ -577,33 +578,59 @@ function StationFrame.iconKind(item)
 end
 
 --- Scrolling lists: the first row each list shows, moved by the wheel while
---- the cursor is over it.
+--- the cursor is over it or by dragging the scroll bar on its right edge.
 local scrolls = {}
+-- The lists begun and not yet ended (innermost last), for `endList`
+local openLists = {}
+local BAR_W, BAR_HIT = 4, 16 -- the scroll bar's width, and how wide a strip takes a press
 --- Begin a list `visible` rows high (of `rowHeight`); returns the first and
---- last index to draw. End it with `endList`.
+--- last index to draw. End it with `endList`. With more rows than fit, a
+--- scroll bar shows on its right edge.
 function StationFrame.list(id, total, visible, rowHeight)
-    Gui:beginVerticalContainer()
+    Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
-    Gui:setFixedHeight(px(visible * rowHeight))
+    local height = px(visible * rowHeight)
+    Gui:setFixedHeight(height)
     local over = Gui:isMouseOver(FocusType.Scroll)
     local first = scrolls[id] or 1
+    local maxFirst = math.max(1, total - visible + 1)
     if over then
         local wheel = Input:mouse():value(MouseControl.ScrollY)
         if math.abs(wheel) > 0.01 then first = first - (wheel > 0 and 1 or -1) * math.max(1, math.floor(math.abs(wheel))) end
     end
-    first = math.max(1, math.min(first, math.max(1, total - visible + 1)))
+    first = math.max(1, math.min(first, maxFirst))
+    if maxFirst > 1 then
+        local pos, size = Gui:containerPos(), Gui:containerSize()
+        local hit = px(BAR_HIT) * Gui:containerScale()
+        local f = ScrollBar.drag("station:" .. id, pos.x + size.x - hit, pos.y, hit, size.y,
+            (first - 1) / (maxFirst - 1), visible / total)
+        if f then first = 1 + math.floor(f * (maxFirst - 1) + 0.5) end
+    end
     scrolls[id] = first
+    openLists[#openLists + 1] = { id = id, total = total, visible = visible, first = first, maxFirst = maxFirst,
+        height = height }
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     return first, math.min(total, first + visible - 1)
 end
-function StationFrame.endList(_total, _visible)
+--- End a list begun with `list`, with its scroll bar if it has more rows than fit.
+function StationFrame.endList()
+    Gui:endContainer()
+    local l = table.remove(openLists)
+    if l and l.maxFirst > 1 then
+        ScrollBar.draw(px(BAR_W), l.height, (l.first - 1) / (l.maxFirst - 1), l.visible / l.total,
+            ScrollBar.dragging("station:" .. l.id))
+    end
     Gui:endContainer()
 end
---- A line saying how many more there are past the list, if any
+--- A line under a list saying how many more there are past it, if any
 function StationFrame.more(total, last, padX)
     if total > last then
         Gui:beginStackContainer()
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
         Gui:setPadding(px(padX or 20), px(6))
-        txt(string.format("%d more below  ·  scroll", total - last), F.BODY, 12, C.DIM)
+        txt(string.format("%d more below", total - last), F.BODY, 12, C.DIM)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
     end
 end

@@ -14,6 +14,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
+local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 
 -- The drawer: one window on the left edge of the screen, its tabs opened
 -- and closed by key (Meridian:toggleWindow):
@@ -649,8 +650,10 @@ function WindowsPanel.render()
 
     -- The tab's page: as tall as the drawer, the wheel scrolling what does
     -- not fit (a container clips what lies outside it)
-    Gui:beginVerticalContainer()
+    -- (a stack: the scroll bar sits over the page's right edge)
+    Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    local pagePos, pageScale = Gui:containerPos(), Gui:containerScale()
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
@@ -660,11 +663,23 @@ function WindowsPanel.render()
         if tab.id == open then tab.body(game) end
     end
     local size, need = Gui:containerSize(), Gui:containerMinSize()
-    Gui:updateContainerOffset(Vec2f(0, math.max(0, need.y - size.y)))
+    local maxOffset = math.max(0, need.y - size.y)
+    local offset = Gui:updateContainerOffset(Vec2f(0, maxOffset)).y
     Gui:endContainer()
     if over then
         local wheel = Input:mouse():scroll()
         if math.abs(wheel.y) > 0.01 then Gui:updateElementOffset(Vec2f(0, wheel.y * 40)) end
+    end
+    if maxOffset > 0 and need.y > 0 then
+        -- The scroll bar: dragged, it moves the page
+        local shown = size.y / need.y
+        local hit = 16 * pageScale
+        local f = ScrollBar.drag("drawer", pagePos.x + size.x - hit, pagePos.y, hit, size.y, offset / maxOffset, shown)
+        if f then
+            Gui:updateElementOffset(Vec2f(0, offset - f * maxOffset))
+            offset = f * maxOffset
+        end
+        ScrollBar.draw(4, size.y / pageScale, offset / maxOffset, shown, ScrollBar.dragging("drawer"))
     end
     if lastTab ~= open then
         -- A new page starts at its top
