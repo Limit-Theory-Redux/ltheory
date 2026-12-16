@@ -1273,7 +1273,8 @@ function RenderCoreSystem:setDustBands(bands)
 end
 
 --- The rings' and belts' bands into light/fog_detail's Params: where each lies (camera-relative),
---- its dust's extinction where densest, and whether the froxel grid holds its dust round the eye.
+--- its dust's extinction where densest, whether the froxel grid holds its dust round the eye, and the
+--- share of the star's light its dust scatters.
 ---@param p ffi.cdata*
 function RenderCoreSystem:packDustBands(p)
     local cfg = Config.render.spaceLight.dustBands
@@ -1296,7 +1297,7 @@ function RenderCoreSystem:packDustBands(p)
         local ext = cfg.depth * (b.density / 0.5) / (sigma * math.sqrt(2 * math.pi))
         if shadows.shaftDust > 0 then ext = math.min(ext, shadows.shaftDust) end
         p.bandLook[k], p.bandLook[k + 1] = ext, near[b.entity.id] and 1 or 0
-        p.bandLook[k + 2], p.bandLook[k + 3] = 0, 0
+        p.bandLook[k + 2], p.bandLook[k + 3] = cfg.albedo, 0
     end
     p.bandCount = n
     p.bandSteps = cfg.steps
