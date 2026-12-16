@@ -138,6 +138,10 @@ function SpawnerSystem:reset()
     ---@type SpawnedFaction[]
     self.factions = {}
     self.pending = {}
+    -- What the factions' fleet buying came to (`upkeepFleets`), for the economy's samples: the ships unfilled
+    -- work called for, those bought, and why the others weren't (at the kind's cap, no hull built at the
+    -- system's shipyards, or too little in the leader's account).
+    self.fleetStats = { wanted = 0, bought = 0, capped = 0, noHull = 0, noMoney = 0 }
     self.counts = {}
     self.nextFleetAt = nil
     ---@type Entity[] The people who man the ships it spawned, while they live
@@ -1128,6 +1132,19 @@ function SpawnerSystem:buyHull(leader)
     return nil
 end
 
+---Whether a shipyard of the system has a built hull on hand.
+---@return boolean
+function SpawnerSystem:hullInStock()
+    local hullId = Items.Constructs["ShipHull,Solo"].id
+    for _, station in ipairs(self.stations) do
+        if station.kind == "Shipyard" and Registry:hasEntity(station.entity) then
+            local inventory = station.entity:get(Economy.Inventory)
+            if inventory and InventoryManager:count(inventory, hullId) >= 1 then return true end
+        end
+    end
+    return false
+end
+
 ---The shipyard station entry of an entity, or nil.
 ---@param entity Entity
 ---@return SpawnedStation|nil
@@ -1371,13 +1388,24 @@ function SpawnerSystem:upkeepFleets()
             end
         end
         local paid = nil
+        local stats = not marauders and kind and origin and self.fleetStats
+        if stats then stats.wanted = stats.wanted + 1 end
         if kind and origin and (fleet[kind] or 0) < self.maxFleetPerKind then
             if not marauders and yards then
-                paid = self:buyHull(entry.leader)
+                local inStock = self:hullInStock()
+                paid = inStock and self:buyHull(entry.leader) or nil
+                if stats and not paid then
+                    if inStock then stats.noMoney = stats.noMoney + 1 else stats.noHull = stats.noHull + 1 end
+                end
             elseif AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost, "ships") then
                 paid = self.shipCost
+            elseif stats then
+                stats.noMoney = stats.noMoney + 1
             end
+        elseif stats then
+            stats.capped = stats.capped + 1
         end
+        if stats and paid then stats.bought = stats.bought + 1 end
         if paid then
             local ship = self:spawnAgent({ kind = kind, position = origin, owner = entry.leader })
             Log.Debug("[Spawner] %s bought %s for %d", tostring(entry.entity), tostring(ship), paid)
