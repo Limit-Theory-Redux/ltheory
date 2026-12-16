@@ -168,7 +168,26 @@ function FleetJumpTest:onPreSim(data)
     elseif step == "transit" then
         local going = 0
         for _, t in ipairs(FarAssets.travelling) do if t.to == self.home then going = going + 1 end end
-        if going < 3 then return end
+        if going < 3 then
+            -- Every 30 s, how far each ship still in the scene is from the gate's point, and what it does.
+            if self:elapsed() >= (self.transitLogAt or 0) then
+                self.transitLogAt = self:elapsed() + 30
+                local point, reach = FarAssets:gateToward(self.home)
+                local Nav = require("Modules.Navigation")
+                for _, ship in ipairs(self.group) do
+                    local agent = require("Core.ECS.Registry"):hasEntity(ship) and agentOf(ship)
+                    if agent then
+                        local order = agent.order
+                        local live = order and require("Core.ECS.Registry"):hasEntity(order)
+                        Log.Info("FleetJumpTest:   %.0f s: %s %.0f m from the gate's point (reach %.0f m), %s, order %s%s",
+                            self:elapsed(), ship:getName(), point and metres(EntityPosition.Get(ship):distance(point)) or -1,
+                            metres(reach or 0), tostring(agent.activity), live and tostring(Nav.status(order)) or "none",
+                            live and Nav.failure(order) and (" failed " .. tostring(Nav.failure(order))) or "")
+                    end
+                end
+            end
+            return
+        end
         local now = MarketplaceSystem:now()
         local soonest, latest = math.huge, 0
         for _, t in ipairs(FarAssets.travelling) do
