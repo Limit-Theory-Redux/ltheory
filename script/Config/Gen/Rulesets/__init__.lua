@@ -18,6 +18,10 @@ return {
     Sites = {
         Standard = require("Config.Gen.Rulesets.Sites.StandardSites"),
     },
+    -- What an asteroid base is built of, by its type (`Modules/Constructs/Managers/Generators/AsteroidBaseGenerator`).
+    Bases = {
+        Standard = require("Config.Gen.Rulesets.Bases.StandardBases"),
+    },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")
     }

@@ -369,6 +369,11 @@ function StationKitTest:checkPieces()
         piece("smelter", function(ctx) return StationKit:smelter(ctx, girth, girth) end)
         piece("radar", function(ctx) return StationKit:radar(ctx, decks, girth) end,
             function(builder) return #builder.parts == 1 end)
+        piece("footing", function(ctx) return StationKit:footing(ctx, -0.5, 0.5, 1) end)
+        piece("strut", function(ctx) return StationKit:strut(ctx, { 0, 0, 0 }, { 1, 2, 3 }, 0.2) end)
+        piece("docking frame", function(ctx)
+            return StationKit:dockFrame(ctx, 4, 0.4, 0.6, { { 0, 7 }, { 2, 6.5 } }, { { 1, 8, 5 } })
+        end)
         -- The hardpoints are sockets on the decks' hull: built over decks, they come out of `finish`.
         local _, builder = alone(form, function(ctx, b)
             for _, d in ipairs(decks) do StationKit:deck(ctx, d.z, d.h, d.r) end
