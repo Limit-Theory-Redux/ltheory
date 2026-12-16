@@ -2318,6 +2318,8 @@ function RenderCoreSystem:bloom(radius)
     -- three times over three widths falls off with a long, soft tail
     local settings = self.postSettings.bloom
     local tint = settings.glowTint
+    local photo = self.photoFx.active and self.photoFx or nil
+    local glow = photo and photo.glow or settings.glow
     for i = 1, 3 do
         self:blur(B, A, 1, 0, radius, width)
         self:blur(A, B, 0, 1, radius, width)
@@ -2325,7 +2327,7 @@ function RenderCoreSystem:bloom(radius)
         self:applyFilter('bloomcomposite', function(p)
             p.spread = settings.spread
             p.haze = settings.haze
-            p.glow = settings.glow / 3
+            p.glow = glow / 3
             p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
         end, A:mipView(0))
     end
@@ -2617,12 +2619,14 @@ function RenderCoreSystem:tonemap(dt)
     local modeId = TONEMAPPER_IDS[settings.mode] or 0
     local curve = settings.limitTheory
     local grade = settings.splitTone
+    local strength = grade.enable and grade.strength or 0
+    if self.photoFx.active and self.photoFx.splitTone then strength = self.photoFx.splitTone end
     self:applyFilter('tonemap', function(p)
         p.mode = modeId
         p.exposure = exposure
         p.size.x, p.size.y = self.resX, self.resY
         p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
-        p.grade.x = grade.enable and grade.strength or 0
+        p.grade.x = strength
         if p.grade.x > 0 then packSplitTone(p, grade, self.systemGrade) end
     end)
 end
@@ -2689,6 +2693,10 @@ function RenderCoreSystem:colorgrade()
     local saturation = photo and photo.saturation or settings.saturation
     local contrast = photo and photo.contrast or settings.contrast
     local temperature = photo and photo.temperature or settings.temperature
+    -- A photo's shadows, midtones and highlights move the setting's lift, gamma and gain on every channel
+    local lift = photo and photo.shadows or 0
+    local gamma = 2 ^ (photo and photo.midtones or 0)
+    local gain = 1 + (photo and photo.highlights or 0)
 
     local modeId = COLOR_GRADE_IDS[mode] or 0
 
@@ -2701,9 +2709,10 @@ function RenderCoreSystem:colorgrade()
         p.contrast = contrast
         p.brightness = settings.brightness
         p.vibrance = settings.vibrance
-        p.lift.x, p.lift.y, p.lift.z = settings.lift[1], settings.lift[2], settings.lift[3]
-        p.gamma.x, p.gamma.y, p.gamma.z = settings.gamma[1], settings.gamma[2], settings.gamma[3]
-        p.gain.x, p.gain.y, p.gain.z = settings.gain[1], settings.gain[2], settings.gain[3]
+        p.lift.x, p.lift.y, p.lift.z = settings.lift[1] + lift, settings.lift[2] + lift, settings.lift[3] + lift
+        p.gamma.x, p.gamma.y, p.gamma.z =
+            settings.gamma[1] * gamma, settings.gamma[2] * gamma, settings.gamma[3] * gamma
+        p.gain.x, p.gain.y, p.gain.z = settings.gain[1] * gain, settings.gain[2] * gain, settings.gain[3] * gain
     end)
 end
 
@@ -2764,6 +2773,11 @@ function RenderCoreSystem:resetPhotoFx()
     fx.contrast    = nil   -- the colour grade's contrast (0..2) in place of the setting's
     fx.temperature = nil   -- the colour grade's temperature (-1 blue .. 1 orange) in place of the setting's
     fx.aberration  = nil   -- the chromatic aberration's strength (0..1) in place of the setting's
+    fx.glow        = nil   -- the bloom's HDR glow in place of the setting's (bloom.glow)
+    fx.splitTone   = nil   -- the split tone's strength (0..1) in place of the setting's (0 when it is off)
+    fx.shadows     = 0     -- added to the colour grade's lift on every channel
+    fx.midtones    = 0     -- the colour grade's gamma times 2^this on every channel (stops)
+    fx.highlights  = 0     -- the colour grade's gain times 1 + this on every channel
     fx.dof         = false -- depth of field on
     fx.focus       = 100   -- focus distance, world units
     fx.aperture    = 12    -- blur at infinity, pixels of the screen

@@ -76,7 +76,8 @@ function PhotoModeSystem:toggle(subject)
 end
 
 -- The photo look's settings that come from the game's look (`defaultLook`): picked again with a look
-local LOOK_FIELDS = { "gradeIndex", "saturation", "contrast", "temperature", "vignette", "aberration" }
+local LOOK_FIELDS = { "gradeIndex", "saturation", "contrast", "temperature", "vignette", "aberration", "glow",
+    "splitTone" }
 
 --- The look the game has now, from the post settings: the photo look starts from it.
 ---@return table
@@ -97,6 +98,11 @@ function PhotoModeSystem:defaultLook()
         temperature = grade.temperature,
         vignette    = post.vignette.enable and post.vignette.strength or 0,
         aberration  = post.aberration.enable and post.aberration.strength or 0,
+        glow        = post.bloom.glow,
+        splitTone   = post.tonemap.splitTone.enable and post.tonemap.splitTone.strength or 0,
+        shadows     = 0,
+        midtones    = 0,
+        highlights  = 0,
         grain       = 0,
         frameIndex  = 1,
         dof         = false,
@@ -207,6 +213,11 @@ function PhotoModeSystem:applyLook()
     fx.temperature = look.temperature
     fx.vignette = look.vignette
     fx.aberration = look.aberration
+    fx.glow = look.glow
+    fx.splitTone = look.splitTone
+    fx.shadows = look.shadows
+    fx.midtones = look.midtones
+    fx.highlights = look.highlights
     fx.grain = look.grain
     fx.letterbox = photo.letterboxes[look.frameIndex]
     fx.dof = look.dof
@@ -368,7 +379,8 @@ end
 ---  time (index into Config.render.photo.timeScales), exposure (stops), dof (boolean),
 ---  focus (metres, math.huge = infinity), aperture (pixels), look (index into
 ---  Config.render.looks.order), grade (index into the grades),
----  saturation, contrast, temperature, vignette, aberration, grain, frame (index into the
+---  saturation, contrast, temperature, vignette, aberration, glow, splitTone, shadows,
+---  midtones (stops), highlights, grain, frame (index into the
 ---  letterboxes), showShip (boolean).
 ---@param name string
 ---@return number|boolean
@@ -401,6 +413,11 @@ local LOOK_RANGES = {
     vignette    = function() return 0, 1 end,
     aberration  = function() return 0, 1 end,
     grain       = function() return 0, Config.render.photo.grainMax end,
+    glow        = function() return 0, Config.render.photo.glowMax end,
+    splitTone   = function() return 0, 1 end,
+    shadows     = function() local r = Config.render.photo.shadowsRange return -r, r end,
+    midtones    = function() local r = Config.render.photo.midtonesRange return -r, r end,
+    highlights  = function() local r = Config.render.photo.highlightsRange return -r, r end,
 }
 
 --- Changes a setting (see `get` for the names and units); the value is kept to its range.

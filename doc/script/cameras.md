@@ -22,6 +22,9 @@ The look goes through RenderCoreSystem's `photoFx` table, which the post chain r
 - **Look** (`.`, the game's Look key) switches the game's look under the photo's (see
   [the game's looks](post-fx.md#photo-mode)). Photo mode starts from the game's look and puts it back when it closes.
 - **Colour grade** (C) cycles through the `Enums.ColorGrades` presets, or the setting's own.
+- **Shadows, midtones and highlights** move the grade's lift, gamma and gain on every channel; **split tone** and
+  **glow** are the look's split tone and bloom glow (see [the game's looks](post-fx.md)). Their ranges are in
+  `Config.render.photo`.
 - **Vignette** (X), **film grain** (N) and **letterbox** (L, 1.85 or 2.39 : 1). The grain and the bars are the `filter/film` pass at the end of the chain.
 - **Hi-res screenshot** (Enter): `RenderCoreSystem:requestHiResShot` renders the next frame at `Config.render.photo.shotScale` times the window's size, lowered to fit the 8192 px texture limit, without supersampling. It saves buffer0, the finished image without the HUD or the panel, to `screenshot/photo <date>.png`. That frame reallocates the scene buffers for its size and back afterwards.
 
