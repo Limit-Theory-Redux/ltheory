@@ -1644,6 +1644,11 @@ Config.game = {
                   .. "keeping refined goods and parts in stock at what you have been using.",
               credits = 120000, minutes = 12, systems = 1,
               items = { { "Guidance Chip", 20 }, { "Polymer Composite", 60 } } },
+            { id = "trade_network", category = "Logistics", name = "Trade Network", requires = "logistics",
+              text = "Quartermasters sell surplus to stations up to the couriers' reach away when they pay "
+                  .. "better, after the courier's fee: paid when it lands.",
+              credits = 180000, minutes = 15, systems = 2,
+              items = { { "Guidance Chip", 30 }, { "Superconductor Coil", 10 } } },
             { id = "pooled_storage", category = "Logistics", name = "Pooled Storage", requires = "station_storage",
               text = "Every station of yours shares one store, half again the size of their storage put "
                   .. "together: what is in one is in all.",

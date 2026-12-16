@@ -67,6 +67,7 @@ local Logistics = {
 ---@field quote fun(systemId: integer, itemId: integer): LogisticsOffer[]|nil nil: that system is not in the scene
 ---@field buyAt fun(dock: StationDock, itemId: integer, units: integer, maxPrice: integer): integer, integer
 ---@field sell fun(systemId: integer, itemId: integer, units: integer, minPrice: integer): integer, integer
+---@field bid fun(systemId: integer, itemId: integer): integer|nil the best bid there; nil: none, or not in the scene
 
 ---@class LogisticsOffer
 ---@field ask integer
@@ -100,9 +101,17 @@ local Logistics = {
 ---@field wants table<integer, number> what nobody here can make, and how many short (not saved)
 ---@field bought table[] the last buys and sales `{ itemId, units, cost, sold }` (not saved)
 ---@field inbound { itemId: integer, units: integer, eta: number }[] couriers on the way
+---@field outbound LogisticsShipment[] surplus sold to other systems, on its way (Trade Network)
 ---@field sellSurplus boolean the Quartermaster sells the surplus
 ---@field crewChief boolean
 ---@field directed table<integer, integer> crews the Crew chief has sent after each item
+
+---@class LogisticsShipment
+---@field itemId integer
+---@field units integer
+---@field credits integer paid on delivery, after the sales tax
+---@field eta number seconds
+---@field ledgerKey string the buying station's (GalaxyEconomy.stations)
 
 ---@class LogisticsOrder
 ---@field id integer
@@ -136,6 +145,13 @@ function Logistics.unlocked()
     return research():has("logistics")
 end
 
+--- Whether Quartermasters may sell surplus to systems within courier reach
+--- (the Trade Network research).
+---@return boolean
+function Logistics.tradeNetwork()
+    return research():has("trade_network")
+end
+
 --- A station's staff and what it has learned, made on demand.
 ---@param key string
 ---@return LogisticsStation
@@ -144,7 +160,7 @@ function Logistics:at(key)
     if not record then
         record = { foremen = 0, use = {}, taken = {}, clock = 0, owed = 0, unpaid = false, stalls = {}, pulled = {},
             orders = {}, quartermaster = false, threshold = cfg().quartermaster.threshold, approvals = {},
-            shortFor = {}, denied = {}, wants = {}, bought = {}, inbound = {}, sellSurplus = false,
+            shortFor = {}, denied = {}, wants = {}, bought = {}, inbound = {}, outbound = {}, sellSurplus = false,
             crewChief = false, directed = {} }
         self.stations[key] = record
     end
@@ -845,9 +861,31 @@ end
 ---@param events table[]
 function Logistics:deliver(key, dt, events)
     local record = self.stations[key]
-    if not record or #record.inbound == 0 then return end
-    local hangar = factories():hangar(key)
+    if not record then return end
     local index = 1
+    while index <= #record.outbound do
+        local parcel = record.outbound[index]
+        parcel.eta = parcel.eta - dt
+        if parcel.eta <= 0 then
+            -- Landed: the buyer stocks it and pays
+            local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+            local ledger = GalaxyEconomy.stations[parcel.ledgerKey]
+            if ledger then ledger.stock[parcel.itemId] = (ledger.stock[parcel.itemId] or 0) + parcel.units end
+            local item = Items:getDefinition(parcel.itemId)
+            PlayerWallet:add(parcel.credits, "Quartermaster sold " .. (item and item.displayName or "goods"))
+            table.insert(record.bought, 1, { itemId = parcel.itemId, units = parcel.units, cost = parcel.credits,
+                sold = true })
+            while #record.bought > 8 do table.remove(record.bought) end
+            events[#events + 1] = { text = string.format("A courier delivered %d %s to a buyer: %s.", parcel.units,
+                item and item.displayName or "goods", PlayerWallet.format(parcel.credits)) }
+            table.remove(record.outbound, index)
+        else
+            index = index + 1
+        end
+    end
+    if #record.inbound == 0 then return end
+    local hangar = factories():hangar(key)
+    index = 1
     while index <= #record.inbound do
         local parcel = record.inbound[index]
         parcel.eta = parcel.eta - dt
@@ -989,36 +1027,84 @@ function Logistics:sellSurplus(key, events)
     if not outpost then return end
     local record = self:at(key)
     local s = cfg().surplus
+    local courier = cfg().courier
+    local tax = Config.game.market.salesTax
     local hangar = factories():hangar(key)
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local live = self.liveMarket
+    local liveHere = live ~= nil and outpost.systemId == self.liveSystemId
+    -- The systems sold to: this one, and with the Trade Network those
+    -- within courier reach (not the one in the scene, whose docks trade live)
+    local systems = { { id = outpost.systemId, jumps = 0 } }
+    if Logistics.tradeNetwork() then
+        for _, sys in ipairs(self:reach(outpost.systemId)) do
+            if sys.jumps > 0 and sys.id ~= self.liveSystemId then systems[#systems + 1] = sys end
+        end
+    end
     for _, row in ipairs(self:surplus(key)) do
         local id = row.item.id
         local floor = math.max(1, math.floor((row.item.startEquilibriumPrice or 10) * s.minPriceShare))
-        local sold, gross = 0, 0
-        local live = self.liveMarket and self.liveMarket.sell
-        if live and outpost.systemId == self.liveSystemId then
-            sold, gross = live(outpost.systemId, id, row.units, floor)
-        else
-            for _, ledger in pairs(GalaxyEconomy.stations) do
-                if sold >= row.units then break end
-                if ledger.systemId == outpost.systemId and not ledger.isHideout then
-                    local bid = GalaxyEconomy:quote(ledger, id)
-                    local wanted = math.floor((ledger.target[id] or 0) * 1.5 - (ledger.stock[id] or 0))
-                    if bid and bid >= floor and wanted > 0 then
-                        local n = math.min(row.units - sold, wanted)
-                        ledger.stock[id] = (ledger.stock[id] or 0) + n
-                        sold, gross = sold + n, gross + n * math.floor(bid)
+        -- Every buyer, by what a unit fetches here: the bid, less the
+        -- courier's fee for every jump between
+        local outlets = {}
+        for _, sys in ipairs(systems) do
+            if sys.jumps == 0 and liveHere and live then
+                outlets[#outlets + 1] = { net = live.bid(sys.id, id) or floor, jumps = 0, live = true }
+            else
+                for ledgerKey, ledger in pairs(GalaxyEconomy.stations) do
+                    if ledger.systemId == sys.id and not ledger.isHideout then
+                        local bid = GalaxyEconomy:quote(ledger, id)
+                        local wanted = math.floor((ledger.target[id] or 0) * 1.5 - (ledger.stock[id] or 0))
+                        for _, parcel in ipairs(record.outbound) do
+                            if parcel.ledgerKey == ledgerKey and parcel.itemId == id then wanted = wanted - parcel.units end
+                        end
+                        if bid and wanted > 0 then
+                            local net = math.floor(bid) - math.ceil(bid * courier.perJump * sys.jumps)
+                            if net >= floor then
+                                outlets[#outlets + 1] = { net = net, jumps = sys.jumps, ledger = ledger,
+                                    ledgerKey = ledgerKey, wanted = wanted }
+                            end
+                        end
                     end
                 end
             end
         end
+        table.sort(outlets, function(a, b)
+            if a.net ~= b.net then return a.net > b.net end
+            return a.jumps < b.jumps
+        end)
+        local sold, gross, shipped = 0, 0, 0
+        for _, outlet in ipairs(outlets) do
+            local left = row.units - sold - shipped
+            if left <= 0 then break end
+            if outlet.live and live then
+                local n, g = live.sell(outpost.systemId, id, left, floor)
+                sold, gross = sold + n, gross + g
+            else
+                local n = math.min(left, outlet.wanted)
+                if outlet.jumps == 0 then
+                    outlet.ledger.stock[id] = (outlet.ledger.stock[id] or 0) + n
+                    sold, gross = sold + n, gross + n * outlet.net
+                else
+                    local credits = n * outlet.net
+                    record.outbound[#record.outbound + 1] = { itemId = id, units = n,
+                        credits = credits - math.floor(credits * tax),
+                        eta = outlet.jumps * courier.secondsPerJump, ledgerKey = outlet.ledgerKey }
+                    shipped = shipped + n
+                end
+            end
+        end
+        if sold + shipped > 0 then hangar:remove(id, sold + shipped) end
         if sold > 0 then
-            hangar:remove(id, sold)
-            local tax = math.floor(gross * Config.game.market.salesTax)
-            PlayerWallet:add(gross - tax, "Quartermaster sold " .. row.item.displayName)
-            note(record, id, sold, gross - tax, true)
+            local net = gross - math.floor(gross * tax)
+            PlayerWallet:add(net, "Quartermaster sold " .. row.item.displayName)
+            note(record, id, sold, net, true)
             events[#events + 1] = { text = string.format("Quartermaster sold %d surplus %s for %s.", sold,
-                row.item.displayName, PlayerWallet.format(gross - tax)) }
+                row.item.displayName, PlayerWallet.format(net)) }
+        end
+        if shipped > 0 then
+            events[#events + 1] = { text = string.format("Quartermaster shipped %d surplus %s to buyers nearby.",
+                shipped, row.item.displayName) }
         end
     end
 end
@@ -1358,6 +1444,11 @@ function Logistics:snapshot()
         for _, parcel in ipairs(record.inbound) do
             inbound[#inbound + 1] = { itemId = parcel.itemId, units = parcel.units, eta = parcel.eta }
         end
+        local outbound = {}
+        for _, p in ipairs(record.outbound) do
+            outbound[#outbound + 1] = { itemId = p.itemId, units = p.units, credits = p.credits, eta = p.eta,
+                ledgerKey = p.ledgerKey }
+        end
         local approvals = {}
         for _, a in ipairs(record.approvals) do
             approvals[#approvals + 1] = { id = a.id, itemId = a.itemId, units = a.units, cost = a.cost }
@@ -1365,7 +1456,7 @@ function Logistics:snapshot()
         out[key] = { foremen = record.foremen, use = use, taken = taken, clock = record.clock,
             owed = record.owed, unpaid = record.unpaid, orders = orders, quartermaster = record.quartermaster,
             threshold = record.threshold, approvals = approvals, shortFor = shortFor, denied = denied,
-            inbound = inbound, sellSurplus = record.sellSurplus, crewChief = record.crewChief }
+            inbound = inbound, outbound = outbound, sellSurplus = record.sellSurplus, crewChief = record.crewChief }
     end
     return { stations = out, nextOrder = self.nextOrder, nextApproval = self.nextApproval }
 end
@@ -1391,6 +1482,7 @@ function Logistics:restore(saved)
             for id, v in pairs(s.shortFor or {}) do record.shortFor[tonumber(id)] = v end
             for id, v in pairs(s.denied or {}) do record.denied[tonumber(id)] = v end
             for _, parcel in ipairs(s.inbound or {}) do record.inbound[#record.inbound + 1] = parcel end
+            for _, parcel in ipairs(s.outbound) do record.outbound[#record.outbound + 1] = parcel end
             record.sellSurplus = s.sellSurplus == true
             record.crewChief = s.crewChief == true
         end

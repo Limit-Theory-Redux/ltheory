@@ -224,6 +224,18 @@ function Meridian:logisticsMarket()
             end
             return sold, gross
         end,
+        bid = function(systemId, itemId)
+            if systemId ~= (game.currentSystemId or 1) or not game.npcs then return nil end
+            local best = nil
+            for _, dock in ipairs(game.npcs.places and game.npcs.places.docks or {}) do
+                if dock.key and not PlayerStations.isOwnedKey(dock.key) and not dock.hideout
+                    and dock.entity:isValid() and not MarketSystem.playerRates(dock.key).embargo then
+                    local q = MarketSystem:quote(dock.entity, itemId)
+                    if q.bid and (q.bidUnits or 0) > 0 and (not best or q.bid > best) then best = math.floor(q.bid) end
+                end
+            end
+            return best
+        end,
     }
     self.liveLogisticsMarket = market
     return self.liveLogisticsMarket

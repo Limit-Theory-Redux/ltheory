@@ -366,8 +366,11 @@ local function quartermasterPanel(width, height, key)
         record.sellSurplus = not record.sellSurplus
     end
     local s = Config.game.logistics.surplus
-    txt(string.format("Sells what is over %dx its target (or %d of what has none) to this system's stations, "
-        .. "never ships, modules or weapons.", s.keepFactor, s.keepMin), F.BODY, 11, C.DIM)
+    txt(string.format("Sells what is over %dx its target (or %d of what has none) to %s, "
+        .. "never ships, modules or weapons.", s.keepFactor, s.keepMin,
+        Logistics.tradeNetwork() and string.format("the best buyer up to %d jumps away (couriers' fee taken off)",
+            Config.game.logistics.courier.maxJumps)
+        or "this system's stations (Trade Network research: further)"), F.BODY, 11, C.DIM)
     if record.unpaid then StationFrame.para(inner, "Unpaid: stopped work until wages are met.", 13, C.ERROR) end
     txt("BUYS WITHOUT ASKING UP TO", F.BODY_SEMI, 12, C.SUB)
     local step = q.thresholdStep
@@ -402,6 +405,17 @@ local function quartermasterPanel(width, height, key)
                 item and StationFrame.clip(item.displayName, 26) or "?"),
                 parcel.eta > 0 and string.format("%d:%02d", math.floor(parcel.eta / 60), math.floor(parcel.eta % 60))
                     or "no room", parcel.eta > 0 and C.TEXT or C.ERROR)
+        end
+    end
+    if #record.outbound > 0 then
+        StationFrame.rule()
+        txt("SHIPPED TO BUYERS", F.BODY_SEMI, 12, C.SUB)
+        for _, parcel in ipairs(record.outbound) do
+            local item = Items:getDefinition(parcel.itemId)
+            StationFrame.pair(inner, string.format("%d %s", parcel.units,
+                item and StationFrame.clip(item.displayName, 22) or "?"),
+                string.format("+%s  %d:%02d", StationFrame.credits(parcel.credits), math.floor(parcel.eta / 60),
+                    math.floor(parcel.eta % 60)), C.GREEN)
         end
     end
     StationFrame.rule()

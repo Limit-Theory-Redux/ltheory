@@ -140,6 +140,14 @@ storage with things nobody needs.
   stations of its own system that bid for it, never below 80% of the base
   price, paying the system's sales tax. Ships, modules and weapons are never
   surplus.
+- **Trade Network** (research, after the Logistics Office): the
+  Quartermaster also sells to stations within courier reach (not the
+  system in the scene, whose docks trade live). Every buyer is ranked by
+  what a unit fetches: its bid less the courier's fee a jump; the best
+  first, never under the price floor. Remote sales go by courier
+  (`outbound`, saved): the buyer stocks them and pays (less sales tax)
+  when they land, a while a jump. What is on its way counts against what
+  the buyer still wants.
 
 ## Phase 4: Crew chiefs
 
