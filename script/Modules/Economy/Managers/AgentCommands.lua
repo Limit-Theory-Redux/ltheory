@@ -32,11 +32,11 @@ local AgentCommands = {
     guardRadii = 8,
     guardPoints = 16,
     -- A follower farther than this from its leader (metres; the leader went off on the travel drive)
-    -- leaves the wing and flies to the leader on its own plan, drive and all, aimed again every
-    -- `catchUpReplanS` (economy seconds); within `rejoinM` it takes its slot again.
+    -- leaves the wing and flies to the leader on its own plan, drive and all (the order follows the
+    -- leader as it moves, and plans again by itself: aiming it again would restart its plan and keep the
+    -- drive from engaging); within `rejoinM` it takes its slot again.
     catchUpM = 20000,
     rejoinM = 4000,
-    catchUpReplanS = 10,
 }
 
 -- Each order, and the target it takes: none, a ship to follow, one to attack, a ship or station to
@@ -337,21 +337,18 @@ function AgentCommands:apply(ship, agent)
     agent.commandApplied = true
 end
 
----Out of the wing and after the leader on the ship's own plan (the travel drive takes it there), or
----the plan aimed again at where the leader is now.
+---Out of the wing and after the leader on the ship's own plan (the travel drive takes it there). An
+---order already flying after the leader is left alone.
 ---@param ship Entity
 ---@param agent EconomyAgentComponent
 ---@param leader Entity
 function AgentCommands:catchUp(ship, agent, leader)
     local order = agent.order
     local status = order and Registry:hasEntity(order) and order:get(Nav.Components.OrderStatus)
-    if agent.catchingUp and status and not status:hasEnded() and order:get(Nav.Components.MoveToOrder) then
-        Nav.retarget(order, leader)
-    else
-        self:leaveWing(ship)
-        agentSystem():dropOrder(agent)
-        agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = leader })
-    end
+    if agent.catchingUp and status and not status:hasEnded() and order:get(Nav.Components.MoveToOrder) then return end
+    self:leaveWing(ship)
+    agentSystem():dropOrder(agent)
+    agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = leader })
     agent.catchingUp = true
     agent.catchUpAt = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     agent.activity = "catching up with " .. nameOf(leader)
@@ -375,7 +372,8 @@ function AgentCommands:step(ship, agent)
                 agentSystem():dropOrder(agent)
                 FormationSystem:join(self:wingOf(leader), ship)
                 agent.activity = "following " .. nameOf(leader)
-            elseif require("Modules.Economy.Systems.MarketplaceSystem"):now() - (agent.catchUpAt or 0) >= self.catchUpReplanS then
+            else
+                -- Arrived where the leader was, or given up: after it again.
                 self:catchUp(ship, agent, leader)
             end
             return

@@ -197,6 +197,17 @@ function FleetCommandTest:onPreSim(data)
         local far, room = self:measure()
         local drive = self.playerShip:get(ConstructComponents.TravelDrive)
         if drive and drive:getState() ~= "idle" then return end
+        -- Every 30 s, where each follower is and what it does, for a wing slow to come back.
+        if self:elapsed() >= (self.reformLogAt or 0) then
+            self.reformLogAt = self:elapsed() + 30
+            for _, ship in ipairs({ self.hauler, self.fighterA, self.fighterB }) do
+                local agent = agentOf(ship)
+                local d = ship:get(ConstructComponents.TravelDrive)
+                Log.Info("FleetCommandTest:   %.0f s: %s %.0f m off, %s, drive %s", self:elapsed(), ship:getName(),
+                    metres(EntityPosition.Get(ship):distance(EntityPosition.Get(self.playerShip))),
+                    agent and agent.activity or "no captain", d and d:getState() or "none")
+            end
+        end
         if spacing and far <= FORMED_SPACINGS * spacing then
             Log.Info("FleetCommandTest: formed again %.0f s after the drive (they caught up on their own drives)", self:elapsed())
             self:check(room >= 1, "and keeps apart (%.2f)", room)
