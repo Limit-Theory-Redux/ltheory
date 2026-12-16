@@ -31,7 +31,7 @@ What a base type is built of is data: `Config/Gen/Rulesets/Bases/StandardBases.l
 | `berths`, `outerBerths` | berths in the cave (a den 2 to 4, an outpost 3 to 6), and outside on the docking frame |
 | `caveShipRadiusM`, `outerShipRadiusM` | the largest ship (its radius, metres) a berth in the cave takes (fighters and haulers), and one outside it (frigates) |
 | `minSockets` | the fewest weapon sockets it has |
-| `look` | how it looks (see "Look"): its `entrance`, its `lamp` and how many `lamps` round the entrance, its tunnel's `guide` and its `berthLight`, how `rough` it is, its hull's `age`, `upkeep` and `grime` |
+| `look` | how it looks (see "Look"): its `entrance`, its `lamp` and how many `lamps` round the entrance, its tunnel's `guide` and its `berthLight`, how `rough` it is, its hull's `age`, `upkeep` and `grime`, how far back its entrance is cut into the throat (`sink`) and how far its outline follows the rim (`rim`) |
 
 The types:
 
@@ -175,10 +175,17 @@ standing free in the mouth, nothing is lit evenly round the way in. What it look
   the axis than the frame's ring was, so the berths' ways out keep their room. A share of the plates is
   missing (girders show), askew, patched in the accent or patched over with a smaller plate, as
   `rough` has it.
-  - `blastDoor` (a den's): a narrow slot, two thick door leaves half shut over its sides from pockets
-    in the bulkhead (their leading edges clear of the tunnel), a heavy lintel.
-  - `hangarSlot` (a hideout's): a wide, low slot, its door panel hauled up over it, hanging askew,
-    containers stacked against the bulkhead under it.
+- **Cut into the rock** (a den's and a hideout's entrance): set back `sink` radii of the way through
+  in the throat, so the rock's lip stands round it; its slot's outline drawn out a share `rim` of the
+  way to the throat's walls, so it follows the cave's rim, not a rectangle (never in nearer the axis
+  than the slot); its jamb heavier on one side, its beams uneven, a length or two of it gone; its faces
+  grimed (`grime`) past the hull material's wear. The struts and arms still reach from the jamb, where
+  it sits, to the walls and berths.
+  - `blastDoor` (a den's): a narrow slot, two thick door leaves run in from pockets in the bulkhead
+    over its sides (their leading edges clear of the tunnel), one shut nearly to it, the other further
+    open; a heavy lintel broken in two, one half run back into the rock, the other sagging.
+  - `hangarSlot` (a hideout's): a wide, low slot, its door hauled up over it in sections hanging
+    unevenly (one gone on a rough enough base), containers stacked against the bulkhead under it.
   - `headframe` (a mine's): a clean bulkhead, hazard stripes along its sill and lintel, a lattice
     gantry rising from it out of the mouth beside the slot, braced back to the rock, work lights on its
     tops and a conveyor gallery from it down into the rock.

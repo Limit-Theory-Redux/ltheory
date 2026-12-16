@@ -101,6 +101,10 @@ local den = {
         age = range(0.6, 0.8),
         upkeep = range(0.03, 0.15),
         grime = range(0.5, 0.65),
+        -- How its entrance is cut into the rock: how far back in the throat it sits, in the way
+        -- through's radii, and how far its slot's outline follows the throat's rim, 0..1.
+        sink = range(0.3, 0.5),
+        rim = range(0.45, 0.7),
     },
 }
 
@@ -142,6 +146,8 @@ return {
                 age = range(0.55, 0.8),
                 upkeep = range(0.1, 0.3),
                 grime = range(0.4, 0.55),
+                sink = range(0.2, 0.35),
+                rim = range(0.35, 0.6),
             },
             stealth = fixed(0.45),
             berths = count(3, 5),

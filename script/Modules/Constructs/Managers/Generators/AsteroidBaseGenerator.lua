@@ -589,7 +589,9 @@ end
 
 ---The base's look from its type's `look` rules, drawn on its own stream in a set order: its entrance
 ---(a `StationKit` entrance's name), its lamps' pattern and count, its guides' and berth lights' patterns
----(`HullBuilder.Light`), how rough it is (0..1), its hull's wear {age, upkeep} and how grimed (0..1).
+---(`HullBuilder.Light`), how rough it is (0..1), its hull's wear {age, upkeep} and how grimed (0..1), and
+---how its entrance is cut into the rock: how far back in the throat it sits (`sink`, in the way through's
+---radii) and how far its slot's outline follows the throat's rim (`rim`, 0..1).
 function AsteroidBaseGenerator:lookOf(rules, draw, rng)
     rules = rules or {}
     local function pick(key, default)
@@ -606,6 +608,8 @@ function AsteroidBaseGenerator:lookOf(rules, draw, rng)
     look.rough = pick("rough", 0)
     look.wear = { pick("age", 0.5), pick("upkeep", 0.5) }
     look.grime = pick("grime", 0)
+    look.sink = pick("sink", 0)
+    look.rim = pick("rim", 0)
     return look
 end
 
@@ -631,7 +635,7 @@ function AsteroidBaseGenerator:entrance(p, ctx, rf, tr, th, struts, arms, walls,
     local build = StationKit[look.entrance] or StationKit.blastDoor
     build(StationKit, ctx, { r = rf / s, tr = tr / s, th = th / s, struts = struts, arms = arms, walls = wallsK,
         wallAt = wallAt, mouthZ = dot(sub(p.mouth, centre), p.axis) / s, lamp = look.lamp, lamps = look.lamps,
-        rough = look.rough })
+        rough = look.rough, grime = look.grime, sink = look.sink, rim = look.rim })
 end
 
 ---The cave's lights built since vertex `from` (its tunnel's guides, green, and its berths' rows, amber)

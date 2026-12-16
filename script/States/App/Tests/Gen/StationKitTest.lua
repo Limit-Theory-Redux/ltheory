@@ -380,14 +380,27 @@ function StationKitTest:checkPieces()
         piece("stripes", function(ctx, builder)
             return StationKit:stripes(builder, { 0, 0, 0 }, { 4, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, 0.5, 0.1, 8)
         end)
-        -- The entrances: walls round the throat (one ray missing), struts to two, an arm to a berth.
+        -- The entrances: walls round the throat (one ray missing), struts to two, an arm to a berth; the
+        -- den's and the hideout's also cut into the rock (set back, outline to the rim, grimed).
         local walls = { 7, 6.5, 8, false, 7.5, 6, 6.8, 7.2, 9, 6.6 }
         for _, name in ipairs({ "blastDoor", "hangarSlot", "headframe" }) do
-            piece(name, function(ctx)
-                return StationKit[name](StationKit, ctx, { r = 4, tr = 0.4, th = 0.6, walls = walls,
-                    struts = { { 0, 7 }, { 2, 6.5 } }, arms = { { 1, 8, 5 } }, mouthZ = 3,
-                    lamp = HullBuilder.Light.DimRed, lamps = 3, rough = 0.5 })
-            end)
+            for _, cut in ipairs({ false, true }) do
+                piece(name .. (cut and " cut in" or ""), function(ctx)
+                    return StationKit[name](StationKit, ctx, { r = 4, tr = 0.4, th = 0.6, walls = walls,
+                        struts = { { 0, 7 }, { 2, 6.5 } }, arms = { { 1, 8, 5 } }, mouthZ = 3,
+                        lamp = HullBuilder.Light.DimRed, lamps = 3, rough = 0.5,
+                        sink = cut and 0.4 or nil, rim = cut and 0.5 or nil, grime = cut and 0.5 or nil })
+                end, function(builder)
+                    -- The way through kept clear (nothing nearer the axis than r - tr / 2); a cut-in
+                    -- den's or hideout's faces grimed.
+                    local grimed = false
+                    for _, v in ipairs(builder.vertices) do
+                        if v[1] * v[1] + v[2] * v[2] < 3.8 * 3.8 - 1e-6 then return false end
+                        if v[5] > 0 and v[5] < 0.5 then grimed = true end
+                    end
+                    return grimed == (cut and name ~= "headframe")
+                end)
+            end
         end
         -- The hardpoints are sockets on the decks' hull: built over decks, they come out of `finish`.
         local _, builder = alone(form, function(ctx, b)

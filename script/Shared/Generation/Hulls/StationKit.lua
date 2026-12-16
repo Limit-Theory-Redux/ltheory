@@ -698,25 +698,119 @@ local function wallOf(m, a, zf, zb)
     return wallAt(m.walls or {}, a)
 end
 
+---An entrance's spec as seen from where it is cut into the rock, `m.sink` radii (`m.r`) back in the
+---throat: its walls looked for that far back. Returns it and how far back that is (0 when not sunk).
+local function cutIn(m)
+    local sink = m.r * (m.sink or 0)
+    if sink <= 0 then return m, 0 end
+    local c = {}
+    for k, v in pairs(m) do c[k] = v end
+    local at = m.wallAt
+    if at then c.wallAt = function(a, z) return at(a, z - sink) end end
+    return c, sink
+end
+
+---A slot's outline drawn out toward the throat's rim: each corner and two points between it and the
+---next pulled out a share `m.rim` of the way to just inside the walls (never in nearer the middle than
+---the slot itself), unevenly as `m.rough` has it, so the outline follows the cave's rim, not a
+---rectangle. The slot itself where it has no rim to follow.
+local function rimmed(slot, m, rng)
+    local rim, rough = m.rim or 0, m.rough or 0
+    if rim <= 0 then return slot end
+    local two = math.pi * 2
+    local corners = {}
+    for i, p in ipairs(slot.points) do corners[i] = math.atan2(p[2], p[1]) end
+    local samples = {}
+    for i = 1, #corners do
+        local a0, a1 = corners[i], corners[i % #corners + 1]
+        local d = (a1 - a0) % two
+        for k = 0, 2 do samples[#samples + 1] = a0 + d * k / 3 end
+    end
+    local n, base = #samples, samples[1]
+    local us, rs, pts = {}, {}, {}
+    for i, a in ipairs(samples) do
+        local own = slot.at(a)
+        local rr = own
+        local w = wallOf(m, a, 0, -m.th * 2)
+        if w then
+            local want = w - m.tr * 1.4
+            if want > own then rr = own + (want - own) * rim end
+        end
+        rr = rr * (1 + rough * rng:getUniformRange(0, 0.06))
+        us[i], rs[i] = (a - base) % two, rr
+        pts[i] = { math.cos(a) * rr, math.sin(a) * rr, 0 }
+    end
+    local function at(a)
+        local u = (a - base) % two
+        for i = 1, n do
+            local j = i % n + 1
+            local u0, u1 = us[i], j == 1 and two or us[j]
+            if u >= u0 and u <= u1 then
+                local t = (u - u0) / math.max(u1 - u0, 1e-9)
+                return rs[i] + (rs[j] - rs[i]) * t
+            end
+        end
+        return rs[1]
+    end
+    return { points = pts, at = at, A = slot.A, B = slot.B, turn = slot.turn, rot = slot.rot }
+end
+
+---Moves the vertices built since `first` `sink` back along z (into the throat).
+local function sinkSince(builder, first, sink)
+    if sink <= 0 then return end
+    local vs = builder.vertices
+    for i = first + 1, #vs do vs[i][3] = vs[i][3] - sink end
+end
+
+---A grimed hull tag for one of a cut-in entrance's faces: `m.grime`, a little more or less face by face.
+local function grimeTag(m, rng)
+    return HullBuilder.grimed((m.grime or 0) * rng:getUniformRange(0.7, 1.15))
+end
+
 ---The bulkhead an entrance is cut in (`blastDoor`, `hangarSlot`, `headframe`): a jamb of beams round the
 ---slot, and plates from it out to the throat's walls at their front faces (`m.wallAt`, else the frame's
 ---rays) and a little into them, so its face is flush with the rock (where no wall is near, no further out
 ---than about the way through's radius: struts reach the walls past that); a share
 ---`rough` of them are missing (girders show where they were), askew, patched in the accent or patched
----over with a smaller plate. Returns the jamb's half width and half depth.
-local function bulkhead(self, ctx, m, slot)
+---over with a smaller plate. `cut` (a den's, a hideout's): its jamb uneven, heavier on one side and
+---broken in a place or two, its faces grimed (`m.grime`). Returns the jamb's half width and half depth.
+local function bulkhead(self, ctx, m, slot, cut)
     local builder, rng = ctx.builder, ctx.rng
     local rough = m.rough or 0
     local jw, jd = m.tr * 0.9, m.th * 1.1
     local pts = slot.points
-    builder:tagged(builder.Tag.Hull, function()
+    if cut then
+        -- Cut into the rock: one side of the jamb heavier than the rest, its beams uneven, a gap or two
+        -- where a length of it is gone, its faces grimed.
+        local heavy = rng:getUniformRange(0, math.pi * 2)
+        local gaps, lastGap = 0, true
         for i = 1, #pts do
             local p, q = pts[i], pts[i % #pts + 1]
             local d = vnorm(vsub(q, p))
             local n = { d[2], -d[1], 0 }
-            beam(builder, vmadd(vmadd(p, n, jw), d, -jw), vmadd(vmadd(q, n, jw), d, jw), jw, jd)
+            local lean = math.max(0, math.cos(math.atan2(p[2] + q[2], p[1] + q[1]) - heavy))
+            local k = 1 + rough * (1.6 * lean * lean + rng:getUniformRange(-0.15, 0.25))
+            local gap = not lastGap and gaps < 2 and rng:getUniform() < rough * 0.2
+            lastGap = gap
+            if gap then
+                gaps = gaps + 1
+            else
+                local w = jw * k
+                builder:tagged(grimeTag(m, rng), function()
+                    beam(builder, vmadd(vmadd(p, n, w), d, -w), vmadd(vmadd(q, n, w), d, w), w, jd * k)
+                end)
+            end
         end
-    end)
+    else
+        builder:tagged(builder.Tag.Hull, function()
+            for i = 1, #pts do
+                local p, q = pts[i], pts[i % #pts + 1]
+                local d = vnorm(vsub(q, p))
+                local n = { d[2], -d[1], 0 }
+                beam(builder, vmadd(vmadd(p, n, jw), d, -jw), vmadd(vmadd(q, n, jw), d, jw), jw, jd)
+            end
+        end)
+    end
     -- The plates: sectors of drawn widths round the slot.
     local count = rng:getInt(12, 17)
     local widths, total = {}, 0
@@ -757,7 +851,8 @@ local function bulkhead(self, ctx, m, slot)
                 self:bar(builder, p(mid, im, zb * 0.5), p(mid, om, zb * 0.5), m.tr * 0.35)
                 self:bar(builder, p(b0, im, zb * 0.5), p(b1, om, zb * 0.5), m.tr * 0.25)
             else
-                builder:tagged(patch and builder.Tag.Inlay or builder.Tag.Hull, function()
+                local hull = cut and grimeTag(m, rng) or builder.Tag.Hull
+                builder:tagged(patch and builder.Tag.Inlay or hull, function()
                     self:block(builder, {
                         p(b0, i0, zf + tilt[1]), p(b1, i1, zf + tilt[2]), p(b1, o1, zf - tilt[1]), p(b0, o0, zf - tilt[2]),
                         p(b0, i0, zb), p(b1, i1, zb), p(b1, o1, zb), p(b0, o0, zb),
@@ -770,7 +865,7 @@ local function bulkhead(self, ctx, m, slot)
                     local r1 = { i0 + (o0 - i0) * to, i1 + (o1 - i1) * to }
                     local z0 = zf + math.abs(tilt[1]) + math.abs(tilt[2])
                     local z1 = z0 + m.th * 0.25
-                    builder:tagged(patch and builder.Tag.Hull or builder.Tag.Inlay, function()
+                    builder:tagged(patch and hull or builder.Tag.Inlay, function()
                         self:block(builder, { p(c0, r0[1], z1), p(c1, r0[2], z1), p(c1, r1[2], z1), p(c0, r1[1], z1),
                             p(c0, r0[1], z0 - m.th * 0.3), p(c1, r0[2], z0 - m.th * 0.3), p(c1, r1[2], z0 - m.th * 0.3),
                             p(c0, r1[1], z0 - m.th * 0.3) })
@@ -809,15 +904,16 @@ local function entranceLamps(self, ctx, m, slot, jw, jd)
 end
 
 ---An entrance's struts out to the throat's walls (`m.struts`: each {angle, reach, z}) and its arms out
----to the berths outside it (`m.arms`: each {angle, reach, out}), each from the jamb round the slot, a
----lamp at each arm's end.
-local function entranceArms(self, ctx, m, slot, jw)
+---to the berths outside it (`m.arms`: each {angle, reach, out}), each from the jamb round the slot (at z =
+---`z0`, 0 by default), a lamp at each arm's end.
+local function entranceArms(self, ctx, m, slot, jw, z0)
     local builder = ctx.builder
+    z0 = z0 or 0
     for _, s in ipairs(m.struts or {}) do
         local c, sn = math.cos(s[1]), math.sin(s[1])
         local r0 = slot.at(s[1]) + jw
         if s[2] > r0 then
-            self:strut(ctx, { c * r0, sn * r0, 0 }, { c * s[2], sn * s[2], s[3] or 0 }, math.min(m.tr, m.th) * 0.45)
+            self:strut(ctx, { c * r0, sn * r0, z0 }, { c * s[2], sn * s[2], s[3] or 0 }, math.min(m.tr, m.th) * 0.45)
         end
     end
     local light = math.min(m.tr, m.th) * 0.6
@@ -825,7 +921,7 @@ local function entranceArms(self, ctx, m, slot, jw)
         local c, sn = math.cos(a[1]), math.sin(a[1])
         local tip = { c * a[2], sn * a[2], a[3] }
         local r0 = slot.at(a[1]) + jw
-        self:strut(ctx, { c * r0, sn * r0, 0 }, tip, math.min(m.tr, m.th) * 0.4)
+        self:strut(ctx, { c * r0, sn * r0, z0 }, tip, math.min(m.tr, m.th) * 0.4)
         builder:tagged(builder.Tag.Light + (m.lamp or HullBuilder.Light.Steady), function()
             self:cube(builder, tip[1], tip[2], tip[3], light)
         end)
@@ -848,36 +944,45 @@ end
 ---@field lamp number Its lamps' pattern (`HullBuilder.Light`)
 ---@field lamps integer How many lamps round its slot
 ---@field rough number 0..1: how patched and broken it is
+---@field grime number|nil 0..1: how grimed a cut-in entrance's faces are (`HullBuilder.grimed`)
+---@field sink number|nil How far back in the throat a cut-in entrance sits, in `r`s (0 by default)
+---@field rim number|nil 0..1: how far a cut-in entrance's slot outline follows the throat's rim
 
----A pirate den's blast door: a heavy bulkhead with a narrow slot, two thick door leaves half shut over
----its sides from pockets in the bulkhead, a heavy lintel over it, a few dim lamps.
+---A pirate den's blast door, cut into the rock: set back in the throat (`m.sink`), a narrow slot whose
+---outline follows the throat's rim (`m.rim`) in an uneven, grimed bulkhead, two thick door leaves run
+---in from pockets in it over the slot's sides (one shut further than the other), a heavy lintel broken
+---in two (one half run back into the rock, the other sagging), a few dim lamps.
 ---@param m EntranceSpec
 ---@return table|nil footprint
 function StationKit:blastDoor(ctx, m)
     local builder, rng = ctx.builder, ctx.rng
     local first = #builder.vertices
+    local cut, sink = cutIn(m)
     local B = (m.r - m.tr * 0.5) * 1.04
     local A = m.r * rng:getUniformRange(1.25, 1.5)
     local cuts = {}
     for q = 1, 4 do cuts[q] = B * rng:getUniformRange(0.12, 0.5) end
-    local slot = slotOf(A, B, rng:getUniformRange(0, math.pi), cuts)
-    local jw, jd = bulkhead(self, ctx, m, slot)
-    local rot = slot.rot
+    local slot = rimmed(slotOf(A, B, rng:getUniformRange(0, math.pi), cuts), cut, rng)
+    local jw, jd = bulkhead(self, ctx, cut, slot, true)
+    local rot, turn = slot.rot, slot.turn
     local function at(x, y, z)
         local p = rot(x, y)
         p[3] = z
         return p
     end
-    builder:tagged(builder.Tag.Hull, function()
-        -- The leaves, half shut: each run in the slot's plane from its pocket in the bulkhead (where most
-        -- of it stays) over the slot's side, its leading edge clear of the tunnel, each shut a little
-        -- more or less than the other.
-        for _, side in ipairs({ -1, 1 }) do
-            local xi = side * m.r * rng:getUniformRange(1.03, 1.12)
-            local xo = side * (A + jw * 2 + A * rng:getUniformRange(0.3, 0.45))
-            local h = B * rng:getUniformRange(1.0, 1.1)
-            local z1 = -jd * 0.15
-            local z0 = z1 - m.th * rng:getUniformRange(0.7, 1.0)
+    -- The leaves: each run in the slot's plane from its pocket in the bulkhead (where most of it stays)
+    -- over the slot's side, its leading edge clear of the tunnel; one shut nearly to it, one further open.
+    local open = rng:getUniform() < 0.5 and -1 or 1
+    local shut = m.r * 1.03
+    for _, side in ipairs({ -1, 1 }) do
+        local share = side == open and rng:getUniformRange(0.35, 0.85) or rng:getUniformRange(0, 0.2)
+        local xi = side * (shut + (A - shut) * share)
+        local pocket = math.max(A, slot.at(turn + (side < 0 and math.pi or 0))) + jw * 2
+        local xo = side * (pocket + A * rng:getUniformRange(0.3, 0.45))
+        local h = B * rng:getUniformRange(1.0, 1.1)
+        local z1 = -jd * 0.15
+        local z0 = z1 - m.th * rng:getUniformRange(0.7, 1.0)
+        builder:tagged(grimeTag(cut, rng), function()
             self:block(builder, { at(xi, -h, z1), at(xo, -h, z1), at(xo, h, z1), at(xi, h, z1),
                 at(xi, -h, z0), at(xo, -h, z0), at(xo, h, z0), at(xi, h, z0) })
             -- A heavy leading edge and ribs across the leaf's face.
@@ -887,57 +992,93 @@ function StationKit:blastDoor(ctx, m)
                 local y = k * h * 0.55
                 beam(builder, at(xi, y, z1), at(xo, y, z1), m.th * 0.12, m.th * 0.12)
             end
+        end)
+    end
+    -- The lintel, heavier than the jamb, broken in two: one half run on back into the rock past the
+    -- slot, the other sagging at its broken end.
+    local rough = m.rough or 0
+    local y = slot.at(turn + math.pi * 0.5) + jw * 3
+    local x0, x1 = -A - jw * 3, A + jw * 3
+    local at0 = A * rng:getUniformRange(-0.45, 0.45)
+    local gap = A * (0.06 + 0.12 * rough)
+    local deep = rng:getUniform() < 0.5 and -1 or 1
+    local drop = rough * jw * rng:getUniformRange(0.5, 2.0)
+    for _, side in ipairs({ -1, 1 }) do
+        local a, b = x0, at0 - gap * 0.5
+        if side > 0 then a, b = at0 + gap * 0.5, x1 end
+        local ya, yb, z = y, y, jd * 0.5
+        if side == deep then
+            z = -jd * 0.6
+            if side < 0 then a = a - A * 0.3 else b = b + A * 0.3 end
+        elseif side < 0 then
+            yb = y - drop
+        else
+            ya = y - drop
         end
-        -- The lintel, heavier than the jamb.
-        local y = B + jw * 3
-        beam(builder, at(-A - jw * 3, y, jd * 0.5), at(A + jw * 3, y, jd * 0.5), jw * 1.6, jd * 1.4)
-    end)
-    entranceLamps(self, ctx, m, slot, jw, jd)
-    entranceArms(self, ctx, m, slot, jw)
+        builder:tagged(grimeTag(cut, rng), function()
+            beam(builder, at(a, ya, z), at(b, yb, z), jw * 1.6, jd * 1.4)
+        end)
+    end
+    entranceLamps(self, ctx, cut, slot, jw, jd)
+    sinkSince(builder, first, sink)
+    entranceArms(self, ctx, m, slot, jw, -sink)
     return footprintSince(builder, first)
 end
 
----A smugglers' hangar door: a wide, low slot in a bulkhead of mismatched plates (patched, some missing),
----its door panel hauled up over it, containers stacked at its foot, a few dim lamps.
+---A smugglers' hangar door, cut into the rock: set back in the throat (`m.sink`), a wide, low slot whose
+---outline follows the throat's rim (`m.rim`) in an uneven, grimed bulkhead of mismatched plates
+---(patched, some missing), its door hauled up over it in sections hanging unevenly (one gone, as
+---`m.rough` has it), containers stacked at its foot, a few dim lamps.
 ---@param m EntranceSpec
 ---@return table|nil footprint
 function StationKit:hangarSlot(ctx, m)
     local builder, rng = ctx.builder, ctx.rng
     local first = #builder.vertices
+    local cut, sink = cutIn(m)
     local B = (m.r - m.tr * 0.5) * 1.04
     local A = m.r * rng:getUniformRange(1.5, 1.9)
     local cuts = {}
     for q = 1, 4 do cuts[q] = B * rng:getUniformRange(0.05, 0.3) end
-    local slot = slotOf(A, B, rng:getUniformRange(0, math.pi), cuts)
-    local jw, jd = bulkhead(self, ctx, m, slot)
-    local rot = slot.rot
+    local slot = rimmed(slotOf(A, B, rng:getUniformRange(0, math.pi), cuts), cut, rng)
+    local jw, jd = bulkhead(self, ctx, cut, slot, true)
+    local rot, turn = slot.rot, slot.turn
     local function at(x, y, z)
         local p = rot(x, y)
         p[3] = z
         return p
     end
     local rough = m.rough or 0
-    -- The door panel, hauled up over the slot, hanging a little askew.
-    local y0 = B + jw * 2.4
+    -- The door, hauled up over the slot in sections side by side, each hanging a little lower or higher
+    -- and askew; one section gone where it is rough enough.
+    local y0 = slot.at(turn + math.pi * 0.5) + jw * 2.4
     local y1 = y0 + B * rng:getUniformRange(0.6, 0.9)
     local w = A * 0.92
     local z0 = jd * 0.8
     local z1 = z0 + m.th * 0.6
-    local sag = rough * B * rng:getUniformRange(-0.12, 0.12)
-    builder:tagged(builder.Tag.Hull, function()
-        self:block(builder, { at(-w, y0 + sag, z1), at(w, y0 - sag, z1), at(w, y1 - sag, z1), at(-w, y1 + sag, z1),
-            at(-w, y0 + sag, z0), at(w, y0 - sag, z0), at(w, y1 - sag, z0), at(-w, y1 + sag, z0) })
-        local ribs = rng:getInt(3, 5)
-        for k = 1, ribs do
-            local y = y0 + (y1 - y0) * k / (ribs + 1)
-            local s = sag * (1 - 2 * k / (ribs + 1))
-            beam(builder, at(-w, y + s, z1), at(w, y - s, z1), m.th * 0.1, m.th * 0.1)
+    local sections = rng:getInt(3, 4)
+    local gone = rng:getUniform() < rough * 0.6 and rng:getInt(1, sections) or 0
+    local ribs = rng:getInt(3, 5)
+    for k = 1, sections do
+        local xa = -w + 2 * w * (k - 1) / sections + m.tr * 0.1
+        local xb = -w + 2 * w * k / sections - m.tr * 0.1
+        local drop = rough * B * rng:getUniformRange(-0.15, 0.2)
+        local sag = rough * B * rng:getUniformRange(-0.08, 0.08)
+        local ya, yb = y0 + drop + sag, y0 + drop - sag
+        if k ~= gone then
+            builder:tagged(grimeTag(cut, rng), function()
+                self:block(builder, { at(xa, ya, z1), at(xb, yb, z1), at(xb, y1, z1), at(xa, y1, z1),
+                    at(xa, ya, z0), at(xb, yb, z0), at(xb, y1, z0), at(xa, y1, z0) })
+                for r = 1, ribs do
+                    local f = r / (ribs + 1)
+                    beam(builder, at(xa, ya + (y1 - ya) * f, z1), at(xb, yb + (y1 - yb) * f, z1), m.th * 0.1, m.th * 0.1)
+                end
+            end)
         end
-    end)
+    end
     -- Containers stacked at the slot's foot, against the bulkhead: rows down from it, layers out from it.
     local cl = A * rng:getUniformRange(0.3, 0.42)
     local ch = cl * 0.36
-    local yTop = -B - jw * 2.4
+    local yTop = -slot.at(turn - math.pi * 0.5) - jw * 2.4
     local x = -A * rng:getUniformRange(0.4, 1.0)
     local xEnd = A * rng:getUniformRange(0.4, 1.0)
     while x + cl * 2 <= xEnd do
@@ -948,15 +1089,16 @@ function StationKit:hangarSlot(ctx, m)
                 local cx = x + cl + rng:getUniformRange(-0.15, 0.15) * cl
                 local c = at(cx, yTop - ch * (2 * j - 1), jd + ch * (2 * k - 1))
                 local u, v = rot(1, 0), rot(0, 1)
-                builder:tagged(rng:getUniform() < 0.45 and builder.Tag.Inlay or builder.Tag.Hull, function()
+                builder:tagged(rng:getUniform() < 0.45 and builder.Tag.Inlay or grimeTag(cut, rng), function()
                     self:orientedBox(builder, c, u, v, { 0, 0, 1 }, cl * 0.96, ch * 0.94, ch * 0.94)
                 end)
             end
         end
         x = x + cl * 2 + rng:getUniformRange(0, 0.6) * cl
     end
-    entranceLamps(self, ctx, m, slot, jw, jd)
-    entranceArms(self, ctx, m, slot, jw)
+    entranceLamps(self, ctx, cut, slot, jw, jd)
+    sinkSince(builder, first, sink)
+    entranceArms(self, ctx, m, slot, jw, -sink)
     return footprintSince(builder, first)
 end
 

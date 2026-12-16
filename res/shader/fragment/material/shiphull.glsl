@@ -540,6 +540,12 @@ void main() {
   vec3 c = diff;
   c *= 3.0 * radians(360.0);
   c *= uv.x;
+  // Grime (a hull face's tag over 0, up to 0.4: `HullBuilder.grimed`): sooted darker and matte, its paint
+  // and its metal alike.
+  if (tag < 0.5) {
+    c *= 1.0 - 1.75 * tag;
+    gloss = mix(gloss, max(gloss, 0.85), tag * 2.0);
+  }
 
   float material = coat > 0.5 ? Material_Paint : Material_Metal;
   if (lit) {
