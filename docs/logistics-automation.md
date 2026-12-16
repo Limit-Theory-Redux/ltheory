@@ -1,0 +1,96 @@
+# Logistics automation
+
+The end game moves the player from running lines by hand to running a
+network. Hired staff keep low and mid tier goods in stock at the player's
+own stations, so the player can spend their time building ships, modules
+and weapons for the fleet.
+
+## Decisions
+
+| Question | Decision |
+| --- | --- |
+| What gets made | Hybrid. The build queue pulls through the recipe chain, and learned buffers keep a healthy stock. |
+| Raw supply | The player's own crews first, then the market. |
+| How it unlocks | Both. The **Logistics** research project unlocks the roles; staff are then hired per station. |
+| Scope | Everything except final assembly. The network makes refined goods, components and sub-assemblies. The player presses Build on the ship, module or weapon. Drydock recipes and recipes that make Equipment are never automated. |
+| Buffers | Learned from use: recent hourly consumption × a few hours, with a floor. |
+| Lines | The player's own stations only (no fees, no blueprints needed). |
+| Station roles | Optional. Refinery, Factory and Shipyard roles, each with a bonus. |
+| Hauling | Automation spans stations only once **Pooled Storage** is researched. Before that, each station plans for itself. |
+| Queue | One-off orders plus standing orders ("keep N in stock"). |
+| Market budget | Ask above a threshold. Small buys happen on their own; larger ones wait in an approval list. |
+| Interface | A new **Logistics** tab at the player's own stations. Alerts only for stalls and losses. |
+| Staff | Quartermaster, Foremen, Crew chiefs, Security chief. |
+
+## Staff
+
+- **Foreman** (phase 1): runs a number of a station's free lines. Lines the
+  player runs by hand are never touched.
+- **Quartermaster** (phase 3): one per network. Buys what the network is
+  still short of after a grace period, within the budget threshold.
+- **Crew chief** (phase 4): sends the station's miners, harvesters and
+  salvagers after the raw material that is shortest and available in held
+  systems.
+- **Security chief** (phase 5): escorts and guards for the network's crews
+  and stations; reports losses.
+
+Staff are hired in the Logistics tab at the station they work at, for a
+signing fee, and draw an hourly wage. If wages cannot be paid, staff stop
+working until they can be, and the tab says so.
+
+## The planner
+
+The planner runs per network about once a minute. A network is one station
+before Pooled Storage, and every station sharing the pool after it.
+
+1. **Demand.** Items below their buffer target, plus (phase 2) the build
+   queue and standing orders broken down through recipes to raw materials.
+   The target is about `recent use per hour × hours`, at least a floor, for
+   any item the network has used recently.
+2. **Lines.** Free Foreman-run lines are given to the most urgent demand,
+   earliest stage first (refining before manufacturing). A recipe whose
+   inputs are short pulls that shortfall into demand for its inputs, so the
+   chain fills from the bottom.
+3. **Raws** (phase 4). Crew chiefs direct miners, harvesters and salvagers.
+4. **Market** (phase 3). The Quartermaster buys what is still short. Buys
+   over the threshold go to an approval list, with a STALLED alert.
+5. **Reasons.** Each stalled item gets a one-line reason, e.g. "Griffin Hull
+   waits on Superconductor Coil ← Polymer ← no gas crew".
+
+### Learned use
+
+Every input a line takes at a station counts as use of that item there,
+whether the line is the player's or a Foreman's. Use is kept as a rolling
+rate per hour (an exponential average over a few hours of game time), so it
+follows what the player is building now and forgets what they stopped
+building. An item with no recent use has no target, so Foremen never fill
+storage with things nobody needs.
+
+## Phases
+
+1. **Logistics project and Foremen.** Lines run on their own toward learned
+   buffers at one station (or across the pool once Pooled Storage is
+   researched). The Logistics tab shows staff, stock against target, the
+   lines Foremen run, and why anything is stalled.
+2. **Build queue.** One-off orders, standing orders, and the
+   bill-of-materials breakdown into demand.
+3. **Network Quartermaster.** Planning across Pooled Storage, market buys
+   and the approval list.
+4. **Crew chiefs.** Raw supply from the player's own crews.
+5. **Security chief.**
+6. **Staff skills and station roles.** Experience, and the Refinery,
+   Factory and Shipyard role bonuses.
+
+## Settled in phase 1
+
+- Staff are hired in the Logistics tab, not the Crew tab: they belong to
+  the station's industry, not its ships.
+- Wages are hourly, paid from the wallet as game time passes. Staff do not
+  gain skill until phase 6.
+- Surplus is not sold on its own. A Quartermaster may sell surplus later.
+- A station's staff go with it if the station is ever lost. Outposts cannot
+  be lost yet (only their defences can), so this waits for the Security
+  chief.
+- Foremen work while a station's lines are running: live when the player is
+  in its system, and in the catch-up when they come back (planned first, so
+  the catch-up runs the jobs the Foremen chose).

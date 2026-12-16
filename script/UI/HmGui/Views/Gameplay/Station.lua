@@ -94,6 +94,10 @@ local function tabList()
 
     -- Making and keeping things
     local industry = { { id = "storage", label = "Storage" }, { id = "factory", label = "Industry" } }
+    local key = stationKey()
+    if key and not npc and PlayerStations:lines(key) > 0 then
+        industry[#industry + 1] = { id = "logistics", label = "Logistics" }
+    end
     if npc and dock and not hideout and not dock.outpost then
         industry[#industry + 1] = { id = "equity", label = "Equity" }
     end
@@ -154,6 +158,8 @@ local function drawTab(station, W, H)
         StationTabs.factions(station, W, H)
     elseif Station.tab == "research" and require("Modules.NPC.SovereignResearch").isOwnStation(Meridian.docked) then
         StationTabs.research(station, W, H)
+    elseif Station.tab == "logistics" and owned then
+        StationTabs.logistics(station, W, H)
     elseif Station.tab == "factory" then
         StationTabs.industry(station, W, H)
     elseif Station.tab == "nearby" then

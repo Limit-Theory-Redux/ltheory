@@ -45,7 +45,7 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 7
+SaveGame.SCHEMA = 8
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
@@ -291,6 +291,7 @@ function SaveGame.capture(game)
         renown = require("Modules.NPC.Renown"):snapshot(),
         pirateLord = require("Modules.NPC.PirateLord"):snapshot(),
         sovereignResearch = require("Modules.NPC.SovereignResearch"):snapshot(),
+        logistics = require("Modules.Economy.Managers.Logistics"):snapshot(),
         marketNews = require("Modules.Economy.Managers.MarketNews"):snapshot(),
         academy = require("Modules.Progression.Academy"):snapshot(),
     }
@@ -405,6 +406,7 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.NPC.Renown"):restore(state.renown)
     require("Modules.NPC.PirateLord"):restore(state.pirateLord)
     require("Modules.NPC.SovereignResearch"):restore(state.sovereignResearch)
+    require("Modules.Economy.Managers.Logistics"):restore(state.logistics)
     require("Modules.Economy.Managers.MarketNews"):restore(state.marketNews)
     require("Modules.Progression.Academy"):restore(state.academy)
 end

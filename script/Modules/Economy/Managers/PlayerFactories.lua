@@ -45,6 +45,10 @@ local PlayerFactories = {
 ---@return SovereignResearch
 local function research() return require("Modules.NPC.SovereignResearch") end
 
+--- The Foremen at the player's own stations, required late (it requires this).
+---@return Logistics
+local function logistics() return require("Modules.Economy.Managers.Logistics") end
+
 --- A new game: no hangars, no leases, starter blueprints only.
 function PlayerFactories:reset()
     self.stations = {}
@@ -571,9 +575,12 @@ end
 ---@param station Entity the station entity, for its crew and its cut
 ---@param key string the station key
 ---@param dt number real seconds
+---@param planned boolean|nil the Foremen here have had their time (a catch-up does that first)
 ---@return table[] events `{ text = string, good = boolean }` for the player to be told about
-function PlayerFactories:update(station, key, dt)
+function PlayerFactories:update(station, key, dt, planned)
     local events = {}
+    -- The Foremen at an outpost plan before its lines move
+    if not planned and PlayerStations.isOwnedKey(key) then logistics():tick(key, dt, events) end
     local record = self.stations[key]
     if not record or #record.leases == 0 then return events end
     local cfg = Config.game.production
@@ -600,6 +607,7 @@ function PlayerFactories:update(station, key, dt)
             while left > 0 do
                 if not lease.running then
                     if hasRoomForOutputs(hangar, recipe) and takeInputs(hangar, recipe) then
+                        if PlayerStations.isOwnedKey(key) then logistics():used(key, recipe) end
                         lease.running = true
                         lease.progress = 0
                     else
@@ -687,12 +695,19 @@ function PlayerFactories:catchUp(station, key, now)
     if not record then return {} end
     local last = record.lastTick
     record.lastTick = now
-    if not last or #record.leases == 0 then return {} end
+    if not last then return {} end
     local away = math.min(now - last, Config.game.factory.offlineCatchUpMax)
     if away <= 0 then return {} end
+    -- The Foremen's wages and plan for the time away, before the lines run it
+    local events = {}
+    if PlayerStations.isOwnedKey(key) then logistics():tick(key, away, events) end
+    if #record.leases == 0 then return events end
     local workforce = station:get(Economy.Workforce)
     if workforce then workforce:beginTick() end
-    return self:update(station, key, away / Config.game.production.timeScale)
+    for _, event in ipairs(self:update(station, key, away / Config.game.production.timeScale, true)) do
+        events[#events + 1] = event
+    end
+    return events
 end
 
 --- Note that this station is being ticked live, so `catchUp` does not credit

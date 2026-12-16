@@ -1635,6 +1635,11 @@ Config.game = {
               items = { { "Guidance Chip", 10 }, { "Optics Matrix", 5 } },
               scale = { reparations = 0.6, drift = 2, calm = 0.5 } },
             -- Logistics
+            { id = "logistics", category = "Logistics", name = "Logistics Office", requires = "station_industry",
+              text = "Hire Foremen at your stations (the Logistics tab): they run free lines on their own, "
+                  .. "keeping refined goods and parts in stock at what you have been using.",
+              credits = 120000, minutes = 12, systems = 1,
+              items = { { "Guidance Chip", 20 }, { "Polymer Composite", 60 } } },
             { id = "pooled_storage", category = "Logistics", name = "Pooled Storage", requires = "station_storage",
               text = "Every station of yours shares one store, half again the size of their storage put "
                   .. "together: what is in one is in all.",
@@ -1662,6 +1667,24 @@ Config.game = {
         -- Pooled storage: the shared store is this times the storage of the
         -- stations in it put together
         poolFactor = 1.5,
+    },
+
+    -- Logistics staff at the player's own stations
+    -- (Modules/Economy/Managers/Logistics.lua, docs/logistics-automation.md)
+    logistics = {
+        -- A Foreman runs this many of a station's free lines, for a signing
+        -- fee and a wage per game hour
+        foreman = { lines = 2, hire = 12000, wagePerHour = 900 },
+        -- Seconds of game time between plans
+        planEvery = 60,
+        -- What is kept in stock: use per hour (averaged over `window` game
+        -- hours) times `hours`, at least `floor`, for anything used recently
+        -- (above `minRate` units an hour)
+        buffer = { hours = 3, window = 3, floor = 10, minRate = 0.5 },
+        -- The most runs one Foreman's job is given at a time
+        maxRuns = 20,
+        -- How far a shortfall is followed back through its inputs
+        depth = 4,
     },
 
     -- The action bar (Modules/Constructs/Managers/ActionBar.lua): how many
