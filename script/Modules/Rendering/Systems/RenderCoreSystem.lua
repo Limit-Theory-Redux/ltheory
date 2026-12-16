@@ -99,12 +99,15 @@ local SPLIT_TONE_FIELDS = {
     { "grade2", "grade2u", "grade2v", "grade2d" },
     { "grade3", "grade3u", "grade3v", "grade3d" },
 }
-local function packSplitTone(p, grade)
+-- `mood` (the star system's own grade, `RenderCoreSystem:setSystemGrade`) moves the points.
+local function packSplitTone(p, grade, mood)
     for i, f in ipairs(SPLIT_TONE_FIELDS) do
         for k, src in ipairs({ grade.points[i], grade.across[i], grade.up[i], grade.diagonal[i] }) do
             local v = p[f[k]]
             v.x, v.y, v.z = src[1], src[2], src[3]
         end
+        local v, m = p[f[1]], mood[i]
+        v.x, v.y, v.z = v.x + m[1], v.y + m[2], v.z + m[3]
     end
 end
 
@@ -261,6 +264,8 @@ function RenderCoreSystem:registerVars()
     self.dsResY          = self.resY / self.settings.downSampleRate
 
     self.ds              = 4  -- downsample factor for bloom (matches old pipeline)
+    -- The star system's moves of the split-tone grade's control points (`setSystemGrade`)
+    self.systemGrade     = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }
 
     self.buffers         = {}
     -- Single-color-attachment pass descriptors, cached per texture (weak, so
@@ -2618,8 +2623,23 @@ function RenderCoreSystem:tonemap(dt)
         p.size.x, p.size.y = self.resX, self.resY
         p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
         p.grade.x = grade.enable and grade.strength or 0
-        if p.grade.x > 0 then packSplitTone(p, grade) end
+        if p.grade.x > 0 then packSplitTone(p, grade, self.systemGrade) end
     end)
+end
+
+---The star system's own mood, as the original Limit Theory gave every system (Josh Parnell, dev logs of
+---October 2014 and May 2017): its split-tone grade's control points (PostFxConfig `tonemap.splitTone`)
+---each moved by a Gaussian of `splitTone.perSystem.amplitude`, at most 2.5 of them, drawn from `rng`.
+---nil: no mood, the points as configured.
+---@param rng RNG|nil
+function RenderCoreSystem:setSystemGrade(rng)
+    local amplitude = Config.render.postFx.tonemap.splitTone.perSystem.amplitude
+    for i = 1, 3 do
+        local m = self.systemGrade[i]
+        for c = 1, 3 do
+            m[c] = rng and amplitude * Math.Clamp(rng:getGaussian(), -2.5, 2.5) or 0
+        end
+    end
 end
 
 function RenderCoreSystem:vignette()

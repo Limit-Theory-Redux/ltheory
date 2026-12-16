@@ -114,6 +114,13 @@ Josh's points give:
 
 `strength` blends it in: 0 is none, 1 is his.
 
+#### Every system its own mood
+
+`tonemap.splitTone.perSystem.amplitude`. When a system's sky is made (`script/Shared/Generation/Skybox.lua`),
+`RenderCoreSystem:setSystemGrade` moves every control point by a Gaussian of this size, clamped to 2.5 of them. The
+Gaussians come from the system's seed, so a system always looks the same and two systems differ a little. It shows
+wherever the split tone is on: in the Limit Theory look.
+
 ### Bloom
 
 `bloom`, in `filter/bloomcomposite.glsl`, over three rounds of a wider blur at a quarter of the resolution
