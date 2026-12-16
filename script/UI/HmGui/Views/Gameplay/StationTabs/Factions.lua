@@ -789,12 +789,9 @@ local function renderArmy(W, H)
         end
     end
     if #storedHulls == 0 then
-        Gui:beginHorizontalContainer()
-        Gui:setPadding(px(16), px(12))
-        StationFrame.para(sideW - 32,
-            "No spare ship hulls in storage here. Craft hulls at a Drydock or buy them on the Market to commission low-upkeep Navy warships.",
-            12, C.DIM)
-        Gui:endContainer()
+        StationFrame.empty(sideW, "No spare hulls here",
+            "Build hulls at a Drydock or buy them on the Market, then commission them as low-upkeep Navy warships.",
+            "ship")
     else
         local visH = math.max(2, math.floor((H - 390) / StationFrame.CARD))
         local firstH, lastH = StationFrame.list("armyHulls", #storedHulls, visH, StationFrame.CARD)

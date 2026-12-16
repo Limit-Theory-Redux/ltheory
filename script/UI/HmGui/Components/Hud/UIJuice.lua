@@ -33,6 +33,7 @@
 ---@field duration number
 ---@field color number[]
 ---@field dismissed boolean|nil clicked away
+---@field count integer|nil how many times it came (the same again stacks onto it)
 
 local UIMouse = require("Input.UIMouse")
 local Sfx = require("Shared.Audio.Sfx")
@@ -157,6 +158,21 @@ end
 ---@param duration number|nil seconds on screen (default 2.2)
 function UIJuice.banner(kicker, detail, kindOrRgb, duration)
     if not kicker or kicker == "" then return end
+    detail = detail or ""
+    -- The same banner again: counted on the one up (kept up, from the start
+    -- of its time, without sliding in again) or the one waiting
+    if activeBanner and not activeBanner.dismissed and activeBanner.t < activeBanner.duration
+        and activeBanner.kicker == kicker and activeBanner.detail == detail then
+        activeBanner.count = (activeBanner.count or 1) + 1
+        activeBanner.t = math.min(activeBanner.t, 0.2)
+        return
+    end
+    for _, queued in ipairs(queuedBanners) do
+        if queued.kicker == kicker and queued.detail == detail then
+            queued.count = (queued.count or 1) + 1
+            return
+        end
+    end
     ---@type UIJuiceBanner
     local banner = {
         kicker = kicker,
@@ -419,7 +435,8 @@ function UIJuice.renderOverlay()
             local kickFont = Cache.Font("RobotoMedium", math.max(10, math.floor(11 * s + 0.5)))
             local detFont = Cache.Font("Roboto", math.max(12, math.floor(13 * s + 0.5)))
             local maxTextW = 560 * s
-            local kw = kickFont:getSize(b.kicker).z
+            local kickText = (b.count or 1) > 1 and string.format("%s  x%d", b.kicker, b.count) or b.kicker
+            local kw = kickFont:getSize(kickText).z
             local lines = b.detail ~= "" and wrapLines(detFont, b.detail, maxTextW) or {}
             local dw = 0
             for _, line in ipairs(lines) do dw = math.max(dw, detFont:getSize(line).z) end
@@ -454,7 +471,7 @@ function UIJuice.renderOverlay()
             Gui:setPadding(math.floor(14 * s + 0.5), math.floor(6 * s + 0.5))
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setSpacing(math.floor(2 * s + 0.5))
-            Gui:text(b.kicker, kickFont, Color(c[1], c[2], c[3], 0.95 * alpha))
+            Gui:text(kickText, kickFont, Color(c[1], c[2], c[3], 0.95 * alpha))
             for _, line in ipairs(lines) do
                 Gui:text(line, detFont, Color(0.89, 0.91, 0.93, 0.92 * alpha))
             end

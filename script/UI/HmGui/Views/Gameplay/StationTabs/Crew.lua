@@ -190,7 +190,16 @@ local function drawCrew(_station, W, H)
     StationFrame.panel(rightW, H)
     local allUnits = PlayerForces:all()
     local hereUnits = PlayerForces:homedAt(key)
-    local list = st.scope == "all" and allUnits or hereUnits
+    -- (a copy, in the columns' order: the forces' own lists keep theirs)
+    local list = {}
+    for _, unit in ipairs(st.scope == "all" and allUnits or hereUnits) do list[#list + 1] = unit end
+    local rosterSort = StationFrame.sorter("crewRoster", "name")
+    local function unitName(unit) return (unit.name or ""):lower() end
+    local sortNow = g.simTime or 0
+    StationFrame.sortRows(list, rosterSort, {
+        name = unitName,
+        net = function(unit) return PlayerForces.unitNetPerHour(unit, sortNow) end,
+    }, unitName)
 
     StationFrame.titleBar("YOUR CREW & FORCES",
         string.format("%d here  ·  %d total", #hereUnits, #allUnits),
@@ -208,22 +217,18 @@ local function drawCrew(_station, W, H)
     local statW, ctrlW = 210, 290
     local infoW = rightW - 40 - 32 - statW - ctrlW
     StationFrame.columns({
-        { infoW, "UNIT & ASSIGNMENT" },
-        { statW, "STATUS / P&L", RIGHT },
+        { infoW, "UNIT & ASSIGNMENT", nil, "name" },
+        { statW, "STATUS / P&L", RIGHT, "net" },
         { ctrlW, "ORDERS", RIGHT },
-    })
+    }, nil, rosterSort)
 
     local uRowH = StationFrame.CARD
     local visR = math.max(4, math.floor((H - 170) / (uRowH + 1)))
     local firstR, lastR = StationFrame.list("crewRoster", #list, visR, uRowH + 1)
     if #list == 0 then
-        Gui:beginHorizontalContainer()
-        Gui:setPadding(px(20), px(22))
-        txt(st.scope == "all"
-            and "No crew or forces hired yet. Recruit miners, traders, station crew, harvesters, lunar crews, or mercenaries on the left."
-            or "No crew homed at this station yet. Hire on the left or switch to ALL BASES to reassign existing crew here.",
-            F.BODY, 14, C.DIM)
-        Gui:endContainer()
+        StationFrame.empty(rightW, st.scope == "all" and "No crew hired yet" or "No crew homed here",
+            st.scope == "all" and "Recruit miners, traders, station crew, harvesters, lunar crews or mercenaries on the left."
+                or "Hire on the left, or switch to all bases to reassign crew here.", "worker")
     else
         local O = PlayerForces.Order
         for i = firstR, lastR do

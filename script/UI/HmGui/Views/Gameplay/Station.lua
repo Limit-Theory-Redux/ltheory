@@ -6,6 +6,8 @@ local Station = UICore.View {
 
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 
 -- The screen the player sees while docked: what the station has and what it
 -- pays, what the hold is carrying, what its factory floor is making, and the
@@ -206,7 +208,8 @@ local function screen()
         onTab = function(id) Station.tab = id end,
         actions = {
             {
-                label = require("UI.HmGui.Views.Gameplay.MessageLogPanel").shown and "Hide log (L)" or "Log (L)",
+                label = require("UI.HmGui.Views.Gameplay.MessageLogPanel").shown and "Hide log" or "Log",
+                key = ControlsHelp.keyOf(GeneralActions.MessageLog),
                 enabled = true,
                 callback = function() require("UI.HmGui.Views.Gameplay.MessageLogPanel").toggle() end,
             },
@@ -220,6 +223,7 @@ local function screen()
         isHome = game.homeStation ~= nil and dock ~= nil and game.homeStation.key == dock.key,
         onSetHome = dock and function() game:setHomeStation(dock) end or nil,
         onUndock = function() game:undockPlayer() end,
+        undockKey = ControlsHelp.keyOf(GeneralActions.Interact),
         body = function(W, H) drawTab(station, W, H) end,
     })
 end

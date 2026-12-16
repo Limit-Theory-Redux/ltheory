@@ -297,7 +297,7 @@ local function openItemOnMarket(item)
     local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
     local st = S.state.market
     st.itemId = item.id
-    st.search = ""
+    require("UI.HmGui.Views.Gameplay.StationFrame").clearSearch("market")
     st.kinds = {}
     st.onlyHere = false
     st.view = "book"

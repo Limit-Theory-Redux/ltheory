@@ -1,4 +1,6 @@
 local UIMouse = require("Input.UIMouse")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local LineIcon = require("UI.HmGui.Components.LineIcon")
 local BountyBadge = require("UI.BountyBadge")
 local SystemOverview = require("Modules.Navigation.Systems.SystemOverview")
@@ -202,8 +204,10 @@ end
 local function actionsFor(entry)
     local game = Meridian
     local items = {}
-    local function add(label, run, enabled)
-        items[#items + 1] = { label = label, enabled = enabled ~= false, run = run }
+    -- (the scan's own key: the same scan without the menu)
+    local scanKey = ControlsHelp.keyOf(GeneralActions.SensorScan)
+    local function add(label, run, enabled, key)
+        items[#items + 1] = { label = label, enabled = enabled ~= false, run = run, key = key }
     end
 
     -- Ships: lock, attack, release (not the player's own drones and hires)
@@ -309,7 +313,7 @@ local function actionsFor(entry)
             add("Scan", function()
                 SignalTracker:select(game, key)
                 if not SignalTracker.scanning then SignalTracker:toggleScan(game) end
-            end)
+            end, true, scanKey)
             add("Select signal", function() SignalTracker:select(game, key) end)
             add("Approach estimate", function() SignalTracker:approach(game, key) end)
         elseif estimate then
@@ -333,7 +337,7 @@ local function actionsFor(entry)
             if SignalTracker:selectEntity(game, entry.entity) and not SignalTracker.scanning then
                 SignalTracker:toggleScan(game)
             end
-        end)
+        end, true, scanKey)
     end
 
     if same(game.lookingAt, entry.entity) then

@@ -186,7 +186,7 @@ function EdgeStyle.tab(label, key, active)
     Gui:setSpacing(4)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:text(label, EdgeStyle.font(12, "medium"), (active or hover) and C.text or C.dim)
-    if key then Gui:text(key, EdgeStyle.mono(10), C.dim) end
+    if key then EdgeStyle.keycap(key) end
     Gui:endContainer()
     Gui:beginStackContainer()
     Gui:setFixedHeight(2)

@@ -253,7 +253,7 @@ function StationTabs.market(station, W, H)
     st.kinds = st.kinds or {}       -- kind id -> true when switched off
     st.collapsed = st.collapsed or {} -- section -> true when folded
     local shown = {}
-    local query = (st.search or ""):match("^%s*(.-)%s*$"):lower()
+    local query = StationFrame.query("market")
     for _, row in ipairs(rows) do
         row.kind, row.section = sectionOf(row.item)
         row.classLabel, row.isFit = fitClassLabel(row.item)
@@ -327,31 +327,7 @@ function StationTabs.market(station, W, H)
     Gui:endContainer()
     StationFrame.gap(16, 1)
     -- Text search box for filtering commodities, its hint inside it while empty
-    Gui:beginHorizontalContainer()
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setSpacing(px(4))
-    Gui:beginStackContainer()
-    Gui:setFixedSize(px(180), px(28))
-    Gui:setBackgroundColor(C.TILE)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(query ~= "" and C.VALUE or C.RULE)
-    Gui:setPaddingEx(px(6), px(4), px(6), px(4))
-    if (st.search or "") == "" then
-        txt("Search goods", F.BODY, 12, C.DIM)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setMarginEx(px(5), 0, 0, 0)
-    end
-    local searchView = S.textField("marketSearch", st.search or "", 168, function(typed)
-        st.search = typed
-    end)
-    searchView:render()
-    Gui:endContainer()
-    if query ~= "" then
-        if button("x", { height = 28, size = 12, pad = 8 }) then
-            st.search = ""
-        end
-    end
-    Gui:endContainer()
+    StationFrame.search("market", 180, "Search goods")
     Gui:endContainer()
     local showClass = false
     for _, row in ipairs(shown) do
@@ -374,12 +350,14 @@ function StationTabs.market(station, W, H)
     local listH = H - 40 - 30 - 30
     local first = StationFrame.list("market", #lines, math.max(1, math.floor(listH / ROW_H)), ROW_H)
     if #lines == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(px(14), px(14))
-        local emptyMsg = query ~= "" and string.format("No items matching '%s'.", query)
-            or (next(st.kinds) and "Nothing here. Switch a kind of goods back on above." or "Nothing here.")
-        txt(emptyMsg, F.BODY, 14, C.DIM)
-        Gui:endContainer()
+        if query ~= "" then
+            StationFrame.empty(listW, string.format("Nothing matches '%s'", query),
+                "Try part of the name, or clear the search.", "info")
+        elseif next(st.kinds) then
+            StationFrame.empty(listW, "Nothing of these kinds", "Switch a kind of goods back on above.", "cargo")
+        else
+            StationFrame.empty(listW, "Nothing traded here", "This market has no goods on its books just now.", "cargo")
+        end
     end
     -- As many lines as fit: headers are shorter than goods
     local used, last = 0, first - 1
@@ -390,11 +368,17 @@ function StationTabs.market(station, W, H)
         used, last = used + h, i
         if line.header then
             local folded = st.collapsed[line.header]
+            local keyed, enter = StationFrame.navSlot()
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
             Gui:setFixedHeight(px(HEAD_H))
             Gui:setPaddingEx(px(14), px(10), px(14), 0)
-            local hover = Gui:isMouseOver(FocusType.Mouse)
+            local mouseOver = Gui:isMouseOver(FocusType.Mouse)
+            local hover = mouseOver or keyed
+            if keyed then
+                Gui:setBorderWidth(1)
+                Gui:setBorderColor(C.ACCENT)
+            end
             txt(string.format("%s  %s", folded and "+" or "-", line.header:upper()), F.BODY_SEMI, 10,
                 hover and C.TEXT or C.DIM)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
@@ -402,7 +386,7 @@ function StationTabs.market(station, W, H)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
             rule(C.ROW_RULE)
-            if hover and Input:mouse():isPressed(MouseControl.Left) then
+            if enter or (mouseOver and Input:mouse():isPressed(MouseControl.Left)) then
                 st.collapsed[line.header] = not folded or nil
             end
         else

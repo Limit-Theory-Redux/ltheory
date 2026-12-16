@@ -55,9 +55,13 @@ function StationTabs.storage(station, W, H)
     for _, row in ipairs(store:list()) do
         if not store:isBerthed(row.item.id) then all[#all + 1] = row end
     end
+    local query = StationFrame.query("storage")
     local rows = {}
     for _, row in ipairs(all) do
-        if st.filter == "all" or storageKind(row.item) == st.filter then rows[#rows + 1] = row end
+        if (st.filter == "all" or storageKind(row.item) == st.filter)
+            and StationFrame.matches(query, row.item.displayName, row.item.group) then
+            rows[#rows + 1] = row
+        end
     end
     local totalValue = 0
     local priceById = {}
@@ -67,26 +71,14 @@ function StationTabs.storage(station, W, H)
         priceById[row.item.id] = q and (q.bid or q.last) or nil
         totalValue = totalValue + p * row.units
     end
-    st.sort = st.sort or { key = "name", asc = true }
-    table.sort(rows, function(a, b)
-        local va, vb
-        if st.sort.key == "units" then
-            va, vb = a.units or 0, b.units or 0
-        elseif st.sort.key == "mass" then
-            va = (a.item.mass or 0) * a.units
-            vb = (b.item.mass or 0) * b.units
-        elseif st.sort.key == "value" then
-            va = (priceById[a.item.id] or 0) * a.units
-            vb = (priceById[b.item.id] or 0) * b.units
-        else
-            va = string.lower(a.item.displayName or "")
-            vb = string.lower(b.item.displayName or "")
-        end
-        if va == vb then
-            return string.lower(a.item.displayName or "") < string.lower(b.item.displayName or "")
-        end
-        if st.sort.asc then return va < vb else return va > vb end
-    end)
+    local sort = StationFrame.sorter("storage", "name")
+    local function name(row) return string.lower(row.item.displayName or "") end
+    StationFrame.sortRows(rows, sort, {
+        name = name,
+        units = function(row) return row.units or 0 end,
+        mass = function(row) return (row.item.mass or 0) * row.units end,
+        value = function(row) return (priceById[row.item.id] or 0) * row.units end,
+    }, name)
 
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(px(leftW))
@@ -99,6 +91,10 @@ function StationTabs.storage(station, W, H)
     Gui:setPadding(px(20), px(12))
     local pick = StationFrame.filters(STORAGE_FILTERS, st.filter)
     if pick then st.filter = pick end
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    StationFrame.search("storage", 180, "Search storage")
+    Gui:endContainer()
     Gui:endContainer()
     rule()
     local nameW = leftW - 40 - 36 - 110 - 110 - 150 - 64
@@ -108,14 +104,13 @@ function StationTabs.storage(station, W, H)
         { 110, "QTY", RIGHT, "units" },
         { 110, "MASS", RIGHT, "mass" },
         { 150, "EST. VALUE", RIGHT, "value" },
-    }, nil, st.sort)
+    }, nil, sort)
     local visible = math.max(1, math.floor((listH - 62 - 56 - 36 - 50 - 24) / StationFrame.CARD))
     local first, last = StationFrame.list("storage", #rows, visible, StationFrame.CARD)
     if #rows == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(px(20), px(14))
-        txt(#all == 0 and "Nothing in storage here." or "Nothing of that kind.", F.BODY, 14, C.DIM)
-        Gui:endContainer()
+        StationFrame.empty(leftW, #all == 0 and "Nothing in storage here" or "Nothing of that kind",
+            #all == 0 and "Move goods from your hold with the arrows, or buy on the Market: they wait here for you."
+                or "Pick another kind above, or clear the search.", "cargo")
     end
     local menuFor = nil
     for i = first, last do
@@ -199,7 +194,6 @@ function StationTabs.storage(station, W, H)
         selected = st.where == "hold" and st.itemId or nil,
         onPick = function(id) st.where, st.itemId, st.qty = "hold", id, nil end,
         rows = math.floor((H - 380) / StationFrame.CARD),
-        sort = st.holdSort,
     })
 end
 

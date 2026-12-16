@@ -132,6 +132,7 @@ function StationTabs.fitting(_station, W, H)
 
     -- Modules in the hangar
     local avail = {}
+    local query = StationFrame.query("fitAvail")
     for _, row in ipairs(ShipFittingSystem:fittableFrom(ship, hangar)) do
         local keep
         if st.filter == "slot" then
@@ -139,7 +140,7 @@ function StationTabs.fitting(_station, W, H)
         else
             keep = st.filter == "all" or fitKind(row.fitting) == st.filter
         end
-        if keep then avail[#avail + 1] = row end
+        if keep and StationFrame.matches(query, row.fitting.displayName) then avail[#avail + 1] = row end
     end
     StationFrame.panel(leftW, H)
     Gui:beginVerticalContainer()
@@ -150,16 +151,18 @@ function StationTabs.fitting(_station, W, H)
     if st.filter ~= "slot" and st.filter ~= "all" then st.filter = "slot" end
     local pick = StationFrame.filters(FIT_FILTERS, st.filter)
     if pick then st.filter = pick end
+    StationFrame.search("fitAvail", leftW - 32 - 40, "Search modules")
     Gui:endContainer()
     rule()
-    local visible = math.max(1, math.floor((H - 120 - 70) / StationFrame.CARD))
+    local visible = math.max(1, math.floor((H - 120 - 70 - 40) / StationFrame.CARD))
     local first, last = StationFrame.list("fitAvail", #avail, visible, StationFrame.CARD)
-    if #avail == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(px(16), px(14))
-        txt(st.filter == "slot" and "Nothing in inventory fits this slot. Buy parts on the market."
-            or "Nothing here to fit. Buy parts on the market.", F.BODY, 14, C.DIM)
-        Gui:endContainer()
+    if #avail == 0 and query ~= "" then
+        StationFrame.empty(leftW, string.format("Nothing matches '%s'", query),
+            "Try part of the name, or clear the search.", "info")
+    elseif #avail == 0 then
+        StationFrame.empty(leftW, st.filter == "slot" and "Nothing here fits this slot" or "Nothing here to fit",
+            "Buy modules and weapons on the Market, or build them in Industry: they show here once they are in storage.",
+            "module")
     end
     for i = first, last do
         local row = avail[i]

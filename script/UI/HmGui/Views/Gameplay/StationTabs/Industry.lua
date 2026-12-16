@@ -97,10 +97,8 @@ function StationTabs.industry(station, W, H)
         local vis = math.max(3, math.floor((H - 180) / (rowH + 1)))
         local first, last = StationFrame.list("indResearch", #programs, vis, rowH + 1)
         if #programs == 0 then
-            Gui:beginHorizontalContainer()
-            Gui:setPadding(px(20), px(18))
-            txt("No reverse-engineering programs available.", F.BODY, 14, C.DIM)
-            Gui:endContainer()
+            StationFrame.empty(leftW, "No programs to run",
+                "Recovered data from wrecks and anomalies unlocks programs that decode it into recipes.", "info")
         else
             for i = first, last do
                 local row = programs[i]
@@ -140,10 +138,9 @@ function StationTabs.industry(station, W, H)
         local vis = math.max(3, math.floor((H - 134) / (rowH + 1)))
         local first, last = StationFrame.list("indReprocess", #ores, vis, rowH + 1)
         if #ores == 0 then
-            Gui:beginHorizontalContainer()
-            Gui:setPadding(px(20), px(18))
-            txt("No raw ore, salvage, or waste in storage or ship hold.", F.BODY, 14, C.DIM)
-            Gui:endContainer()
+            StationFrame.empty(leftW, "Nothing to reprocess",
+                "Mine rocks, salvage hulks or buy ore on the Market; raw ore, salvage and waste in your hold or storage shows here.",
+                "asteroid")
         else
             for i = first, last do
                 local row = ores[i]
@@ -226,9 +223,15 @@ function StationTabs.industry(station, W, H)
                 kind = st.buildableOnly and "on" or nil }) then
             st.buildableOnly = not st.buildableOnly
         end
+        Gui:beginStackContainer()
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        StationFrame.search("recipes", 170, "Search recipes")
+        Gui:endContainer()
         Gui:endContainer()
         rule()
 
+        local query = StationFrame.query("recipes")
+        local sort = StationFrame.sorter("recipes", "name")
         local filtered = {}
         for _, r in ipairs(allRecipes) do
             local owned = outpost or PlayerBlueprints:canBuild(r.id)
@@ -236,30 +239,40 @@ function StationTabs.industry(station, W, H)
             local catOk = st.filter == "all"
                 or (st.filter == "owned" and owned)
                 or st.filter == cat
-            if catOk then
+            if catOk and StationFrame.matches(query, r.displayName) then
                 local canRuns = PlayerFactories:runsPossible(key, r, true)
                 if not st.buildableOnly or canRuns >= 1 then
-                    filtered[#filtered + 1] = { recipe = r, canRuns = canRuns }
+                    -- (the profit, priced off the market, only when sorting on it)
+                    local profit = 0
+                    if sort.key == "profit" then
+                        local copy = not (outpost or PlayerBlueprints:owns(r.id)) and PlayerBlueprints:copyRuns(r.id) > 0
+                        profit = recipeValue(r.outputs, station) - recipeValue(r.inputs, station)
+                            - PlayerFactories:feeFor(r, key, copy)
+                    end
+                    filtered[#filtered + 1] = { recipe = r, canRuns = canRuns, profit = profit }
                 end
             end
         end
+        local function recipeName(e) return (e.recipe.displayName or ""):lower() end
+        StationFrame.sortRows(filtered, sort, {
+            name = recipeName,
+            profit = function(e) return e.profit end,
+            runs = function(e) return e.canRuns end,
+        }, recipeName)
 
         local profitW, statusW, readyW = 84, 92, 54
         local bpW = math.max(180, leftW - 28 - 48 - profitW - statusW - 20 - readyW)
         StationFrame.columns({
-            { bpW, "RECIPE" },
-            { profitW, "PROFIT", RIGHT },
+            { bpW, "RECIPE", nil, "name" },
+            { profitW, "PROFIT", RIGHT, "profit" },
             { statusW + 20, "PROFICIENCY", RIGHT },
-            { readyW, "RUNS", RIGHT },
-        })
+            { readyW, "RUNS", RIGHT, "runs" },
+        }, nil, sort)
         local rowH = 48
         local vis = math.max(3, math.floor((H - 180) / (rowH + 1)))
         local first, last = StationFrame.list("indRecipes", #filtered, vis, rowH + 1)
         if #filtered == 0 then
-            Gui:beginHorizontalContainer()
-            Gui:setPadding(px(20), px(18))
-            txt("No recipes match this filter.", F.BODY, 14, C.DIM)
-            Gui:endContainer()
+            StationFrame.empty(leftW, "No recipes match", "Pick another filter or clear the search.", "info")
         else
             for i = first, last do
                 local entry = filtered[i]
@@ -507,10 +520,8 @@ function StationTabs.industry(station, W, H)
     local jVis = math.max(1, math.floor((jobsH - 86) / (jRowH + 1)))
     local jFirst, jLast = StationFrame.list("indJobs", #leases, jVis, jRowH + 1)
     if #leases == 0 then
-        Gui:beginHorizontalContainer()
-        Gui:setPadding(px(20), px(16))
-        txt("No jobs running. Reprocess ore or select a recipe above to start manufacturing.", F.BODY, 14, C.DIM)
-        Gui:endContainer()
+        StationFrame.empty(rightW, "No jobs running", "Reprocess ore, or pick a recipe above and start a line.",
+            "worker")
     else
         local barW, stopW = 160, 82
         local jNameW = rightW - 40 - 32 - barW - stopW

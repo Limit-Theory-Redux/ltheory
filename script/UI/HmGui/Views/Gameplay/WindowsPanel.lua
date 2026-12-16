@@ -3,6 +3,8 @@ local Motion = require("UI.HmGui.Components.Motion")
 local UIMouse = require("Input.UIMouse")
 local Sfx = require("Shared.Audio.Sfx")
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
@@ -603,12 +605,12 @@ end
 
 --- The tabs, in order: id, label, key and body.
 WindowsPanel.TABS = {
-    { id = "inventory", label = "Inventory", key = "I", body = inventory },
-    { id = "ship", label = "Ship", key = "U", body = shipTab },
-    { id = "standings", label = "Standings", key = "Y", body = standings },
-    { id = "career", label = "Career", key = "K", body = career },
-    { id = "holdings", label = "Holdings", key = "P", body = holdings },
-    { id = "academy", label = "Academy", key = "B",
+    { id = "inventory", label = "Inventory", binding = GeneralActions.Inventory, body = inventory },
+    { id = "ship", label = "Ship", binding = GeneralActions.Ship, body = shipTab },
+    { id = "standings", label = "Standings", binding = GeneralActions.Standings, body = standings },
+    { id = "career", label = "Career", binding = GeneralActions.Career, body = career },
+    { id = "holdings", label = "Holdings", binding = GeneralActions.Holdings, body = holdings },
+    { id = "academy", label = "Academy", binding = GeneralActions.Academy,
       body = function(game) require("UI.HmGui.Views.Gameplay.AcademyView").column(game, INNER, true) end },
 }
 
@@ -640,7 +642,7 @@ function WindowsPanel.render()
     Gui:beginHorizontalContainer()
     Gui:setPaddingLeft(4)
     for _, tab in ipairs(WindowsPanel.TABS) do
-        local _, click = E.tab(tab.label, tab.key, tab.id == open)
+        local _, click = E.tab(tab.label, ControlsHelp.keyOf(tab.binding), tab.id == open)
         if click then clicked = tab.id end
     end
     Gui:endContainer()

@@ -50,7 +50,22 @@ function StationTabs.bounties(_station, W, H)
     local st = state.bounty
     local g = game()
     BountyBoard:refresh(g)
-    local offers = BountyBoard.offers
+    local posted = BountyBoard.offers
+    -- What the search keeps, in the columns' order (a copy: the board's own
+    -- list keeps its order)
+    local query = StationFrame.query("bounties")
+    local offers = {}
+    for _, o in ipairs(posted) do
+        if StationFrame.matches(query, o.callsign, o.tierName, o.area, o.kind) then offers[#offers + 1] = o end
+    end
+    local sort = StationFrame.sorter("bounties", "reward")
+    local function target(o) return (o.callsign or ""):lower() end
+    StationFrame.sortRows(offers, sort, {
+        tier = function(o) return o.tier or 0 end,
+        target = target,
+        where = function(o) return (o.area or ""):lower() end,
+        reward = function(o) return o.reward or 0 end,
+    }, target)
     local contracts = BountyBoard.contracts
     local maxC = Config.game.bounties.maxContracts
     local detailW = 460
@@ -69,7 +84,7 @@ function StationTabs.bounties(_station, W, H)
     -- The open bounties
     local count, owed, _ = BountyBoard:voucherTotal()
     StationFrame.panel(leftW, tableH)
-    StationFrame.titleBar("OPEN BOUNTIES", string.format("%d posted  ·  in this system", #offers), function()
+    StationFrame.titleBar("OPEN BOUNTIES", string.format("%d posted  ·  in this system", #posted), function()
         StationFrame.figure("Vouchers", count > 0 and string.format("%d  ·  %s", count, StationFrame.credits(owed))
             or "none", count > 0 and C.ACCENT or C.DIM)
         if count > 0 then
@@ -94,15 +109,23 @@ function StationTabs.bounties(_station, W, H)
         end
     end)
     local nameW = leftW - 40 - 150 - 300 - 140 - 48
-    StationFrame.columns({ { 150, "DIFFICULTY" }, { nameW, "TARGET" }, { 300, "LAST SEEN" },
-        { 140, "REWARD", RIGHT } })
-    local visible = math.max(1, math.floor((tableH - 62 - 36 - 20) / StationFrame.CARD))
+    -- (the title bar is full: the search on a line of its own)
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    Gui:setPadding(px(14), px(6))
+    StationFrame.search("bounties", 200, "Search bounties")
+    Gui:endContainer()
+    StationFrame.columns({ { 150, "DIFFICULTY", nil, "tier" }, { nameW, "TARGET", nil, "target" },
+        { 300, "LAST SEEN", nil, "where" }, { 140, "REWARD", RIGHT, "reward" } }, nil, sort)
+    local visible = math.max(1, math.floor((tableH - 62 - 36 - 20 - 40) / StationFrame.CARD))
     local first, last = StationFrame.list("bounties", #offers, visible, StationFrame.CARD)
-    if #offers == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(px(20), px(14))
-        txt("No new bounties just now.", F.BODY, 14, C.DIM)
-        Gui:endContainer()
+    if #offers == 0 and query ~= "" then
+        StationFrame.empty(leftW, string.format("No bounties match '%s'", query),
+            "Try part of a name or a place, or clear the search.", "info")
+    elseif #offers == 0 then
+        StationFrame.empty(leftW, "No new bounties just now",
+            "Wanted ships are posted as the realm learns of them. Check back later, or try a station in a rougher system.",
+            "mercenary")
     end
     for i = first, last do
         local o = offers[i]
@@ -219,7 +242,7 @@ function StationTabs.bounties(_station, W, H)
         notify(msg, ok, ok and "trade_buy" or nil)
     end
     if not o then
-        txt("Nothing selected.", F.BODY, 15, C.DIM)
+        StationFrame.empty(detailW, "Nothing selected", "Pick a bounty on the left (or move with the arrow keys) to see who and where.")
         StationFrame.endPanel()
         return
     end

@@ -17,6 +17,7 @@ local C = E.color
 ---@field label string
 ---@field enabled boolean|nil (default true)
 ---@field run fun(qty: integer)
+---@field key string|nil the key that does it too: a key cap at the row's right
 
 ---@class ContextMenuOptions
 ---@field x number|nil screen pixels (default: the cursor)
@@ -201,6 +202,12 @@ function ContextMenu.render()
         Gui:setBackgroundColor(hover and enabled and C.tealWash or C.none)
         Gui:text(action.label, font(14), enabled and (hover and C.text or C.sub) or C.faint)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        if action.key then
+            Gui:beginStackContainer()
+            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+            E.keycap(action.key)
+            Gui:endContainer()
+        end
         Gui:endContainer()
         if hover and enabled and Input:mouse():isPressed(MouseControl.Left) then
             clicked = action

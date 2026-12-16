@@ -54,6 +54,7 @@ local function buildLines(log)
                 stamp = i == 1 and stamp or "",
                 line = line,
                 color = col,
+                count = i == 1 and (entry.count or 1) or 1,
             }
         end
     end
@@ -188,6 +189,8 @@ function MessageLogPanel.render()
             end
             Gui:endContainer()
             RichText.renderLine(row.line, Cache.Font(FONT_NAME, FONT_SIZE), row.color)
+            -- the same line again: how many times
+            if row.count > 1 then Gui:text("x" .. row.count, E.mono(10), C.teal) end
             Gui:endContainer()
         end
     end

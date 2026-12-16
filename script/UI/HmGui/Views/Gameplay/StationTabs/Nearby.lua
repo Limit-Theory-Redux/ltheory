@@ -125,7 +125,24 @@ function StationTabs.nearby(_station, W, H)
     local wallet = PlayerWallet:get() or 0
     local _, cargoCap = PlayerCargo:getLoad()
 
-    local known = MarketIntel:nearby(galaxy, systemId, now)
+    -- The markets on record, searched and in the columns' order
+    local query = StationFrame.query("markets")
+    local known = {}
+    for _, rec in ipairs(MarketIntel:nearby(galaxy, systemId, now)) do
+        if StationFrame.matches(query, rec.label, rec.systemName) then known[#known + 1] = rec end
+    end
+    local marketSort = StationFrame.sorter("markets", "dist", true)
+    local function station(rec) return (rec.label or ""):lower() end
+    StationFrame.sortRows(known, marketSort, {
+        station = station,
+        dist = function(rec) return rec.jumps or 0 end,
+        goods = function(rec)
+            local n = 0
+            for _ in pairs(rec.quotes) do n = n + 1 end
+            return n
+        end,
+        updated = function(rec) return rec.age or 0 end,
+    }, station)
     local spreadOpts = {
         maxBudget = wallet,
         cargoCapacity = cargoCap,
@@ -159,23 +176,25 @@ function StationTabs.nearby(_station, W, H)
     Gui:setSpacing(px(16))
     StationFrame.panel(leftW, marketsH)
     StationFrame.titleBar("KNOWN MARKETS",
-        string.format("%d within %d jump%s", #known, range, range == 1 and "" or "s"))
+        string.format("%d within %d jump%s", #known, range, range == 1 and "" or "s"),
+        function() StationFrame.search("markets", 170, "Search markets") end)
     local distW, goodsW, updW = 76, 68, 116
     local stW = leftW - 40 - 48 - distW - goodsW - updW
     StationFrame.columns({
-        { stW, "STATION" },
-        { distW, "DIST", RIGHT },
-        { goodsW, "GOODS", RIGHT },
-        { updW, "UPDATED", RIGHT },
-    })
+        { stW, "STATION", nil, "station" },
+        { distW, "DIST", RIGHT, "dist" },
+        { goodsW, "GOODS", RIGHT, "goods" },
+        { updW, "UPDATED", RIGHT, "updated" },
+    }, nil, marketSort)
     local rowH = StationFrame.CARD
     local visible = math.max(2, math.floor((marketsH - 132) / (rowH + 1)))
     local first, last = StationFrame.list("nearbyMarkets", #known, visible, rowH + 1)
-    if #known == 0 then
-        Gui:beginHorizontalContainer()
-        Gui:setPadding(px(20), px(18))
-        txt("No markets recorded yet. Dock at stations to log their prices.", F.BODY, 14, C.DIM)
-        Gui:endContainer()
+    if #known == 0 and query ~= "" then
+        StationFrame.empty(leftW, string.format("No markets match '%s'", query),
+            "Try part of a station's or a system's name, or clear the search.", "info")
+    elseif #known == 0 then
+        StationFrame.empty(leftW, "No markets recorded yet",
+            "Each station you dock at logs its prices here, so you can compare them from afar.", "station")
     else
         for i = first, last do
             local rec = known[i]
@@ -237,12 +256,9 @@ function StationTabs.nearby(_station, W, H)
     local spVis = math.max(2, math.floor((spreadH - 172) / (spRowH + 1)))
     local spFirst, spLast = StationFrame.list("nearbySpreads", #spreads, spVis, spRowH + 1)
     if #spreads == 0 then
-        Gui:beginHorizontalContainer()
-        Gui:setPadding(px(20), px(18))
-        txt(spreadMode ~= "all"
-            and "No affordable spreads yet. Switch to ALL ROUTES or visit more stations."
-            or "Visit more stations to compare prices.", F.BODY, 14, C.DIM)
-        Gui:endContainer()
+        StationFrame.empty(rightW, spreadMode ~= "all" and "No spreads you can afford yet" or "No spreads yet",
+            spreadMode ~= "all" and "Switch to all routes, or dock at more stations to log their prices."
+                or "Dock at more stations: the spreads between their prices show here.", "trader")
     else
         for i = spFirst, spLast do
             local sp = spreads[i]
@@ -290,10 +306,9 @@ function StationTabs.nearby(_station, W, H)
     local nVis = math.max(1, math.floor((newsH - 132) / (nRowH + 1)))
     local nFirst, nLast = StationFrame.list("nearbyNews", #news, nVis, nRowH + 1)
     if #news == 0 then
-        Gui:beginHorizontalContainer()
-        Gui:setPadding(px(20), px(18))
-        txt("Nothing is moving prices nearby just now.", F.BODY, 14, C.DIM)
-        Gui:endContainer()
+        StationFrame.empty(rightW, "All quiet",
+            "Nothing is moving prices nearby just now. Shortages, blockades and battles show here as they happen.",
+            "info")
     else
         for i = nFirst, nLast do
             local n = news[i]

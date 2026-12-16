@@ -144,6 +144,17 @@ local function alternativesText(...)
     return table.concat(texts, ", ")
 end
 
+--- The key an action is on, short, for a key cap beside what it does ("F",
+--- "Tab"): its first keyboard (or mouse) control. Nil when it has none.
+---@param binding ActionBinding
+---@return string|nil
+function ControlsHelp.keyOf(binding)
+    local def = binding and binding.deviceBindings
+    local control = def and ((def.keyboard and def.keyboard[1]) or (def.mouse and def.mouse[1]))
+    if not control then return nil end
+    return controlText(control)
+end
+
 ---@class ControlsHelpRow
 ---@field action string
 ---@field keys string keyboard and mouse

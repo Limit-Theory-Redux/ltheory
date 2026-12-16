@@ -63,7 +63,21 @@ function StationTabs.contracts(_station, W, H)
     local st = state.contracts
     local g = game()
     local dock = g.docked
-    local offers = dock and ContractBoard:board(g, dock) or {}
+    local posted = dock and ContractBoard:board(g, dock) or {}
+    -- What the search keeps, in the columns' order
+    local query = StationFrame.query("contracts")
+    local offers = {}
+    for _, o in ipairs(posted) do
+        if StationFrame.matches(query, o.title, ContractBoard.KIND_NAMES[o.kind]) then offers[#offers + 1] = o end
+    end
+    local sort = StationFrame.sorter("contracts", "reward")
+    local function title(o) return (o.title or ""):lower() end
+    StationFrame.sortRows(offers, sort, {
+        kind = function(o) return (ContractBoard.KIND_NAMES[o.kind] or ""):lower() end,
+        request = title,
+        time = function(o) return o.duration or 0 end,
+        reward = function(o) return o.reward or 0 end,
+    }, title)
     local contracts = ContractBoard.contracts
     local maxC = Config.game.contracts.maxActive
     local detailW = 460
@@ -79,7 +93,8 @@ function StationTabs.contracts(_station, W, H)
 
     -- What the station asks for
     StationFrame.panel(leftW, tableH)
-    StationFrame.titleBar("STATION CONTRACTS", string.format("%d posted", #offers), function()
+    StationFrame.titleBar("STATION CONTRACTS", string.format("%d posted", #posted), function()
+        StationFrame.search("contracts", 180, "Search contracts")
         txt(string.format("DONE %d", ContractBoard.completed), F.MONO, 13, C.SUB)
         if dock and button("REFRESH", { kind = "outline", height = 30, size = 11, pad = 10 }) then
             local n = ContractBoard:redraw(g, dock)
@@ -89,14 +104,17 @@ function StationTabs.contracts(_station, W, H)
         end
     end)
     local titleW = leftW - 40 - 150 - 110 - 140 - 48
-    StationFrame.columns({ { 150, "KIND" }, { titleW, "REQUEST" }, { 110, "TIME", RIGHT }, { 140, "REWARD", RIGHT } })
+    StationFrame.columns({ { 150, "KIND", nil, "kind" }, { titleW, "REQUEST", nil, "request" },
+        { 110, "TIME", RIGHT, "time" }, { 140, "REWARD", RIGHT, "reward" } }, nil, sort)
     local visible = math.max(1, math.floor((tableH - 62 - 36 - 20) / StationFrame.CARD))
     local first, last = StationFrame.list("contracts", #offers, visible, StationFrame.CARD)
-    if #offers == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(px(20), px(14))
-        txt("Nothing asked for just now.", F.BODY, 14, C.DIM)
-        Gui:endContainer()
+    if #offers == 0 and query ~= "" then
+        StationFrame.empty(leftW, string.format("No contracts match '%s'", query),
+            "Try part of a kind or a request, or clear the search.", "info")
+    elseif #offers == 0 then
+        StationFrame.empty(leftW, "Nothing asked for just now",
+            "New work is posted as the station runs short of things. Larger stations post more; try one nearby.",
+            "station")
     end
     for i = first, last do
         local o = offers[i]
@@ -130,10 +148,8 @@ function StationTabs.contracts(_station, W, H)
     local myVisible = math.max(1, math.floor((bottomH - 62 - 10) / (rowH + 8)))
     local mf, ml = StationFrame.list("mycontracts", #contracts, myVisible, rowH + 8)
     if #contracts == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(px(16), px(12))
-        StationFrame.para(leftW - 32, "None.", 13, C.DIM)
-        Gui:endContainer()
+        StationFrame.empty(leftW, "No contracts taken", "Pick one above and sign it: it shows here until done.",
+            "info")
     end
     for i = mf, ml do
         local k = contracts[i]
@@ -196,7 +212,7 @@ function StationTabs.contracts(_station, W, H)
     local o = offers[st.index]
     StationFrame.panel(detailW, H, { pad = 24, padY = 22, spacing = 14 })
     if not o then
-        txt("Nothing selected.", F.BODY, 15, C.DIM)
+        StationFrame.empty(detailW, "Nothing selected", "Pick a contract on the left (or move with the arrow keys) to read its terms.")
         StationFrame.endPanel()
         return
     end

@@ -116,6 +116,8 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 
 -- The game is the application object itself, with the methods below
 ---@class Meridian
+---@field mapFadeMode integer|nil the map mode the last frame drew (drawMapFade)
+---@field mapFadeLeft number|nil seconds left of the map's dip
 Meridian = require('States.Application')
 
 -- Sound / persistence
@@ -574,6 +576,9 @@ function Meridian:currentHostility()
     return levels[index], index
 end
 
+-- Seconds within which the same log line again stacks onto the last
+local LOG_STACK_SECONDS = 60
+
 --- Record a line in the scrollable message log without pushing a fleeting
 --- bottom-of-screen alert (used for alerts routed to AckAlertsPanel).
 ---@param text string
@@ -581,7 +586,14 @@ end
 function Meridian:logMessage(text, color)
     local c = color or { 0.9, 0.9, 0.9 }
     self.messageLog = self.messageLog or {}
-    table.insert(self.messageLog, { text = text, color = c, at = self.simTime or 0 })
+    -- The same line again soon after: one line, counted (x3), at the latest time
+    local now = self.simTime or 0
+    local last = self.messageLog[#self.messageLog]
+    if last and last.text == text and now - last.at < LOG_STACK_SECONDS then
+        last.count, last.at, last.color = (last.count or 1) + 1, now, c
+        return
+    end
+    table.insert(self.messageLog, { text = text, color = c, at = now })
     while #self.messageLog > 120 do table.remove(self.messageLog, 1) end
 end
 
@@ -891,6 +903,7 @@ function Meridian:onRender(data)
         self:clearBackbuffer()
         self:immediateUI(function()
             Gui:draw()
+            self:drawMapFade(data:deltaTime())
             self:drawDockFade(data:deltaTime())
             LoadingScreen.draw()
         end)
@@ -956,6 +969,7 @@ function Meridian:onRender(data)
                 SystemMap:draw(self.mapState, 0, 0, Window:width(), Window:height())
             end
             self:drawMapFrame()
+            self:drawMapFade(data:deltaTime())
             self:drawDockFade(data:deltaTime())
             LoadingScreen.draw()
         end)

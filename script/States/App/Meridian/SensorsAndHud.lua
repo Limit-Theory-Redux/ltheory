@@ -378,6 +378,27 @@ function Meridian:drawDockFade(dt)
     DrawEx.TextAlpha(font, f.label or "", 26, 0, by + 28, w, 34, 1.0, 1.0, 1.0, textAlpha, 0.5, 0.5)
 end
 
+-- Seconds a map's dip takes to clear
+local MAP_FADE = 0.28
+
+--- A map opened, closed or switched (however: M, Esc, a course set, Show on
+--- map): a quick dip to dark that clears, so the cut between the views does
+--- not jump. Drawn over the UI.
+---@param dt number
+function Meridian:drawMapFade(dt)
+    local mode = self.mapMode or 0
+    if self.mapFadeMode == nil then self.mapFadeMode = mode end
+    if mode ~= self.mapFadeMode then
+        self.mapFadeMode = mode
+        self.mapFadeLeft = MAP_FADE
+    end
+    local left = self.mapFadeLeft
+    if not left or left <= 0 then return end
+    self.mapFadeLeft = left - math.min(0.1, math.max(0, dt or 0))
+    local k = left / MAP_FADE
+    DrawEx.SimpleRect(0, 0, Window:width(), Window:height(), Color(0.0, 0.012, 0.024, 0.85 * k * k))
+end
+
 --- Undock (Legacy Undock): smoothly fades to black, then places the ship above
 --- the station and fades back in to space.
 function Meridian:undockPlayer()

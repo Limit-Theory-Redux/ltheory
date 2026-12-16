@@ -263,6 +263,106 @@ local function clicked(hover)
     return hover and Input:mouse():isPressed(MouseControl.Left)
 end
 
+-- Sort keys of text columns: A to Z first (numbers start highest first)
+local TEXT_SORT = { name = true, kind = true, item = true, target = true, where = true, request = true,
+    station = true, role = true }
+
+--- A key cap: `key` in mono in a hairline box (the shortcut beside what it
+--- does)
+---@param key string
+---@param size number|nil
+function StationFrame.keycap(key, size)
+    Gui:beginStackContainer()
+    Gui:setPadding(px(5), px(1))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(C.DASH)
+    txt(key, F.MONO, size or 11, C.DIM)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:endContainer()
+end
+
+-- Keyboard navigation. One list has the keys: the one the mouse last moved
+-- over, else the first drawn (Tab passes them to the next). Up and down move
+-- a cursor down its rows (held, they repeat), Page up / down by a page,
+-- Home and End to the ends, and Enter does what a click on the row does.
+-- Q and E step through the tabs. The cursor shows once a key moves it and
+-- hides when the mouse moves.
+---@class StationNav
+---@field list string|nil the list with the keys
+---@field cursor table<string, integer> each list's cursor row
+---@field delta integer rows to move this frame
+---@field page integer pages to move this frame
+---@field enter boolean
+---@field tab integer tabs to step this frame
+---@field cycle integer lists to step this frame (Tab)
+---@field shown boolean whether the cursor shows
+---@field mouseMoved boolean
+---@field mx number|nil
+---@field my number|nil
+---@field held integer|nil the key repeating
+---@field repeatAt number
+local nav = { cursor = {}, delta = 0, page = 0, enter = false, tab = 0, cycle = 0, shown = false,
+    mouseMoved = false, repeatAt = 0 }
+-- Scrolling lists: each list's first row shown
+local scrolls = {}
+-- The lists begun and not yet ended (innermost last), for `endList` (and
+-- for `row`, which counts its rows)
+local openLists = {}
+-- The lists drawn this frame and last, in order
+local listsNow, listsLast = {}, {}
+
+--- Read the keys, once a frame, before the tab draws.
+local function readNav()
+    listsLast, listsNow = listsNow, {}
+    nav.delta, nav.page, nav.enter, nav.tab, nav.cycle = 0, 0, false, 0, 0
+    local m = Input:mouse():position()
+    nav.mouseMoved = nav.mx ~= nil and (math.abs(m.x - nav.mx) + math.abs(m.y - (nav.my or 0))) > 3
+    nav.mx, nav.my = m.x, m.y
+    if nav.mouseMoved then nav.shown = false end
+    -- A list gone (another tab): the keys go to the first one drawn
+    if nav.list then
+        local still = false
+        for _, id in ipairs(listsLast) do if id == nav.list then still = true end end
+        if not still then nav.list = nil end
+    end
+    -- Typing, a menu or a question up: the keys are theirs
+    if Gui:hasActiveInput() or require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen()
+        or (Meridian and Meridian.confirmationShowing and Meridian:confirmationShowing()) then
+        nav.held = nil
+        return
+    end
+    local now = Motion.now()
+    local function step(key, by)
+        if Input:isPressed(key) then
+            nav.held, nav.repeatAt = key, now + 0.35
+            return by
+        end
+        if nav.held == key and Input:isDown(key) and now >= nav.repeatAt then
+            nav.repeatAt = now + 0.055
+            return by
+        end
+        return 0
+    end
+    nav.delta = step(Button.KeyboardUp, -1) + step(Button.KeyboardDown, 1)
+    nav.page = step(Button.KeyboardPageUp, -1) + step(Button.KeyboardPageDown, 1)
+    if Input:isPressed(Button.KeyboardHome) then nav.delta = -1e6 end
+    if Input:isPressed(Button.KeyboardEnd) then nav.delta = 1e6 end
+    -- (not Alt + Enter: that is the full screen)
+    nav.enter = (Input:isPressed(Button.KeyboardEnter) or Input:isPressed(Button.KeyboardNumpadEnter))
+        and not Input:isKeyboardAltDown()
+    if Input:isPressed(Button.KeyboardTab) then nav.cycle = Input:isKeyboardShiftDown() and -1 or 1 end
+    nav.tab = (Input:isPressed(Button.KeyboardQ) and -1 or 0) + (Input:isPressed(Button.KeyboardE) and 1 or 0)
+    if nav.delta ~= 0 or nav.page ~= 0 or nav.cycle ~= 0 or (nav.enter and nav.list) then nav.shown = true end
+    -- Tab: the next list (of those drawn last frame) has the keys
+    if nav.cycle ~= 0 and #listsLast > 0 then
+        local at = 0
+        for i, id in ipairs(listsLast) do if id == nav.list then at = i end end
+        if at == 0 then at = nav.cycle > 0 and 0 or 1 end
+        nav.list = listsLast[(at - 1 + nav.cycle) % #listsLast + 1]
+        Sfx.play("ui_hover", 0.6)
+    end
+end
+
 -- Failed actions: the reason shows in red beside the button that was
 -- clicked, for a few seconds. Buttons are told apart by their order in
 -- the frame and their label.
@@ -382,24 +482,27 @@ function StationFrame.button(label, opts)
     if opts.hold and enabled then
         progress, fired, tapped = holdState(index .. "|" .. label, hover)
     end
-    if opts.hold then
-        -- the label, and the hold ring after it: a faint track, and how far
-        -- it is held
+    if opts.hold or opts.key then
+        -- the label, its key cap, and the hold ring after them: a faint
+        -- track, and how far it is held
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setSpacing(px(8))
         txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
-        local d = px(12)
-        Gui:beginStackContainer()
-        Gui:setFixedSize(d, d)
-        Gui:arc(enabled and C.DASH or C.RULE, math.max(1, px(1.5)), 0, 360)
-        Gui:setFixedSize(d, d)
-        if progress > 0 then
-            Gui:arc(C.ACCENT_HI, math.max(1.5, px(2)), 0, 360 * progress)
+        if opts.key then StationFrame.keycap(opts.key, 10) end
+        if opts.hold then
+            local d = px(12)
+            Gui:beginStackContainer()
             Gui:setFixedSize(d, d)
+            Gui:arc(enabled and C.DASH or C.RULE, math.max(1, px(1.5)), 0, 360)
+            Gui:setFixedSize(d, d)
+            if progress > 0 then
+                Gui:arc(C.ACCENT_HI, math.max(1.5, px(2)), 0, 360 * progress)
+                Gui:setFixedSize(d, d)
+            end
+            Gui:endContainer()
         end
-        Gui:endContainer()
         Gui:endContainer()
     else
         txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
@@ -699,7 +802,7 @@ function StationFrame.columns(cols, padX, sortState)
                     sortState.asc = not sortState.asc
                 else
                     sortState.key = sortKey
-                    sortState.asc = (sortKey == "name")
+                    sortState.asc = TEXT_SORT[sortKey] == true
                 end
             end
         else
@@ -710,11 +813,180 @@ function StationFrame.columns(cols, padX, sortState)
     rule()
 end
 
+------------------------------------------------------------------------------
+-- Searching and sorting, the same for every list: a search box over the
+-- list (`search`, its words matched with `matches`), and sortable column
+-- heads (`columns` with a sort key in a column's 4th slot, the state from
+-- `sorter`, the rows put in order by `sortRows`). Both are remembered per
+-- list for the session, so a list keeps its order between visits.
+------------------------------------------------------------------------------
+
+---@class StationSort
+---@field key string the column sorted on
+---@field asc boolean
+
+---@type table<string, StationSort>
+local sorts = {}
+
+--- A list's sort (made the first time with `key` and `asc`, then kept).
+---@param id string
+---@param key string
+---@param asc boolean|nil (default: A to Z for text keys, highest first else)
+---@return StationSort
+function StationFrame.sorter(id, key, asc)
+    local s = sorts[id]
+    if not s then
+        if asc == nil then asc = TEXT_SORT[key] == true end
+        s = { key = key, asc = asc }
+        sorts[id] = s
+    end
+    return s
+end
+
+--- Put `rows` in `sort`'s order, in place: `by` gives each sort key's value
+--- of a row (a number, or a lower-cased string); `tie` breaks ties (a name).
+---@generic T
+---@param rows T[]
+---@param sort StationSort
+---@param by table<string, fun(row: T): (number|string)>
+---@param tie (fun(row: T): string)|nil
+---@return T[]
+function StationFrame.sortRows(rows, sort, by, tie)
+    local get = by[sort.key]
+    if not get then return rows end
+    table.sort(rows, function(a, b)
+        local va, vb = get(a), get(b)
+        if va == vb then
+            if tie then return tie(a) < tie(b) end
+            return false
+        end
+        if sort.asc then return va < vb end
+        return va > vb
+    end)
+    return rows
+end
+
+-- The text boxes, by id: their views and the text they last held
+local textFields = {}
+--- A one-line text box (`width` design pixels): `onTyped` hears each change.
+---@param id string
+---@param value string
+---@param width number
+---@param onTyped fun(s: string)
+---@return table UIComponent
+function StationFrame.textField(id, value, width, onTyped)
+    local str = value or ""
+    local f = textFields[id]
+    if f and f.value ~= str then f = nil end
+    if not f then
+        f = {
+            value = str,
+            view = UIComponent.TextView {
+                text = str,
+                editable = true,
+                multiline = false,
+                style = {
+                    font = { size = px(13), family = "Roboto" },
+                    brush = C.TEXT,
+                    selectionBrush = C.SELECT,
+                    cursorBrush = C.TEXT,
+                },
+                width = px(width),
+                backgroundColor = C.NONE,
+                align = { AlignHorizontal.Left, AlignVertical.Center },
+                callback = function() end,
+            },
+        }
+        textFields[id] = f
+    end
+    local ok, typed = pcall(function() return require("ffi").string(f.view.state.textData():text()) end)
+    if ok and typed and typed ~= f.value then
+        f.value = typed
+        onTyped(typed)
+    end
+    return f.view
+end
+
+-- What each list's search box holds
+---@type table<string, string>
+local searches = {}
+
+--- A list's search box: `hint` inside it while empty, an x to clear it.
+--- Returns what to look for, trimmed and lower-cased ("" for everything).
+---@param id string
+---@param width number|nil design pixels (default 200)
+---@param hint string|nil (default "Search")
+---@return string
+function StationFrame.search(id, width, hint)
+    local w = width or 200
+    local value = searches[id] or ""
+    Gui:beginHorizontalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setSpacing(px(4))
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(w), px(28))
+    Gui:setBackgroundColor(C.TILE)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(value ~= "" and C.VALUE or C.RULE)
+    Gui:setPaddingEx(px(6), px(4), px(6), px(4))
+    if value == "" then
+        txt(hint or "Search", F.BODY, 12, C.DIM)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setMarginEx(px(5), 0, 0, 0)
+    end
+    StationFrame.textField("search:" .. id, value, w - 12, function(typed) searches[id] = typed end):render()
+    Gui:endContainer()
+    if value ~= "" and StationFrame.button("x", { height = 28, size = 12, pad = 8 }) then
+        searches[id] = ""
+    end
+    Gui:endContainer()
+    return StationFrame.query(id)
+end
+
+--- What a list's search box holds (as `search` returns it) without drawing
+--- it: for filtering before the box is drawn.
+---@param id string
+---@return string
+function StationFrame.query(id)
+    return ((searches[id] or ""):match("^%s*(.-)%s*$") or ""):lower()
+end
+
+--- Empty a list's search box.
+---@param id string
+function StationFrame.clearSearch(id)
+    searches[id] = ""
+end
+
+--- Whether any of the texts holds `query` (from `search`; "" matches all).
+---@param query string
+---@param ... string|nil
+---@return boolean
+function StationFrame.matches(query, ...)
+    if query == "" then return true end
+    for i = 1, select("#", ...) do
+        local s = select(i, ...)
+        if s and s:lower():find(query, 1, true) then return true end
+    end
+    return false
+end
+
 --- Whether the mouse is inside the current container (as laid out last frame).
 local function mouseInside()
     local pos, size = Gui:containerPos(), Gui:containerSize()
     local m = Input:mouse():position()
     return m.x >= pos.x and m.y >= pos.y and m.x < pos.x + size.x and m.y < pos.y + size.y
+end
+
+--- One line of the list being drawn, counted for the keyboard's cursor (a
+--- row counts itself; a line drawn without `row`, a section's head, calls
+--- this): whether the cursor is on it, and whether Enter was pressed there.
+---@return boolean keyed, boolean enter
+function StationFrame.navSlot()
+    local list = openLists[#openLists]
+    if not list then return false, false end
+    list.row = list.row + 1
+    local keyed = list.keyed and nav.shown and list.row == list.cursor
+    return keyed, keyed and nav.enter
 end
 
 --- Begin a table row: returns hovered, clicked. `selected` lights it (and
@@ -727,6 +999,14 @@ function StationFrame.row(height, selected, padX, spacing)
     -- An [Item] link in the row takes the hover from it: pointing at the
     -- name is still pointing at the row, and a click on it picks the row
     if not hover and ItemTooltip.linkHeldMouse() then hover = mouseInside() end
+    -- The keyboard's cursor, in the list with the keys
+    local keyed, enter = StationFrame.navSlot()
+    local mouseOver = hover
+    if keyed then
+        hover = true
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(C.ACCENT)
+    end
     Gui:setBackgroundColor(selected and C.SELECT or (hover and C.HOVER or C.NONE))
     if selected then
         Gui:beginStackContainer()
@@ -740,7 +1020,11 @@ function StationFrame.row(height, selected, padX, spacing)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setPadding(px(padX or 14), 0)
     Gui:setSpacing(px(spacing or 16))
-    return hover, clicked(hover)
+    if enter then
+        Sfx.play("ui_click", 0.6)
+        return hover, true
+    end
+    return hover, clicked(mouseOver)
 end
 function StationFrame.endRow()
     Gui:endContainer()
@@ -802,11 +1086,8 @@ function StationFrame.iconKind(item)
     return "cargo"
 end
 
---- Scrolling lists: the first row each list shows, moved by the wheel while
---- the cursor is over it or by dragging the scroll bar on its right edge.
-local scrolls = {}
--- The lists begun and not yet ended (innermost last), for `endList`
-local openLists = {}
+-- Scrolling lists: the first row each list shows, moved by the wheel while
+-- the cursor is over it or by dragging the scroll bar on its right edge.
 local BAR_W, BAR_HIT = 4, 16 -- the scroll bar's width, and how wide a strip takes a press
 --- Begin a list `visible` rows high (of `rowHeight`); returns the first and
 --- last index to draw. End it with `endList`. With more rows than fit, a
@@ -823,6 +1104,25 @@ function StationFrame.list(id, total, visible, rowHeight)
         local wheel = Input:mouse():value(MouseControl.ScrollY)
         if math.abs(wheel) > 0.01 then first = first - (wheel > 0 and 1 or -1) * math.max(1, math.floor(math.abs(wheel))) end
     end
+    -- The keys: the first list drawn has them unless another does, and the
+    -- mouse moving over one gives them to it
+    listsNow[#listsNow + 1] = id
+    if not nav.list or (over and nav.mouseMoved) then nav.list = id end
+    local keyed = nav.list == id
+    local cursor = nav.cursor[id] or first
+    if keyed and total > 0 then
+        local before = cursor
+        cursor = cursor + nav.delta + nav.page * visible
+        cursor = math.max(1, math.min(total, cursor))
+        if cursor ~= before then Sfx.play("ui_hover", 0.5, 0.03) end
+        -- keep it in view
+        if nav.shown and (nav.delta ~= 0 or nav.page ~= 0) then
+            if cursor < first then first = cursor end
+            if cursor > first + visible - 1 then first = cursor - visible + 1 end
+        end
+    end
+    cursor = math.max(1, math.min(math.max(1, total), cursor))
+    nav.cursor[id] = cursor
     first = math.max(1, math.min(first, maxFirst))
     if maxFirst > 1 then
         local pos, size = Gui:containerPos(), Gui:containerSize()
@@ -833,7 +1133,7 @@ function StationFrame.list(id, total, visible, rowHeight)
     end
     scrolls[id] = first
     openLists[#openLists + 1] = { id = id, total = total, visible = visible, first = first, maxFirst = maxFirst,
-        height = height }
+        height = height, keyed = keyed, cursor = cursor, row = first - 1 }
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     return first, math.min(total, first + visible - 1)
@@ -1018,15 +1318,27 @@ end
 
 --- What an empty list says: a line on what is missing and a hint at how
 --- to fill it, padded into the list's space
----@param width number design width of the panel
+---@param width number|nil design width of the panel (default 520)
 ---@param title string
 ---@param hint string|nil
-function StationFrame.empty(width, title, hint)
+---@param icon string|nil a LineIcon name, dim beside it
+function StationFrame.empty(width, title, hint, icon)
+    local w = width or 520
+    Gui:beginHorizontalContainer()
+    Gui:setPadding(px(24), px(22))
+    Gui:setSpacing(px(14))
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    if icon then
+        Gui:beginStackContainer()
+        Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        LineIcon.draw(icon, px(26), C.DASH)
+        Gui:endContainer()
+    end
     Gui:beginVerticalContainer()
-    Gui:setPadding(px(24), px(28))
-    Gui:setSpacing(px(8))
+    Gui:setSpacing(px(6))
     txt(title, F.BODY_SEMI, 15, C.SUB)
-    if hint then StationFrame.para(width - 48, hint, 13, C.DIM) end
+    if hint then StationFrame.para(w - 48 - (icon and 40 or 0), hint, 13, C.DIM) end
+    Gui:endContainer()
     Gui:endContainer()
 end
 
@@ -1179,11 +1491,7 @@ function StationFrame.activeShip(width, height, opts)
     Gui:endContainer()
     rule()
     local nameW = width - 40 - 44 - 90 - 80 - 48
-    local holdSort = opts.sort or StationFrame._holdSort
-    if not holdSort then
-        holdSort = { key = "name", asc = true }
-        StationFrame._holdSort = holdSort
-    end
+    local holdSort = StationFrame.sorter("hold", "name")
     StationFrame.columns({
         { 36, "" },
         { nameW, "ITEM", nil, "name" },
@@ -1199,29 +1507,17 @@ function StationFrame.activeShip(width, height, opts)
         local quote = opts.station and MarketSystem:quote(opts.station, row.item.id)
         value = value + (quote and (quote.bid or quote.last) or 0) * row.units
     end
-    table.sort(rows, function(a, b)
-        local va, vb
-        if holdSort.key == "units" then
-            va, vb = a.units or 0, b.units or 0
-        elseif holdSort.key == "mass" then
-            va = (a.item.mass or 0) * a.units
-            vb = (b.item.mass or 0) * b.units
-        else
-            va = string.lower(a.item.displayName or "")
-            vb = string.lower(b.item.displayName or "")
-        end
-        if va == vb then
-            return string.lower(a.item.displayName or "") < string.lower(b.item.displayName or "")
-        end
-        if holdSort.asc then return va < vb else return va > vb end
-    end)
+    local function name(row) return string.lower(row.item.displayName or "") end
+    StationFrame.sortRows(rows, holdSort, {
+        name = name,
+        units = function(row) return row.units or 0 end,
+        mass = function(row) return (row.item.mass or 0) * row.units end,
+    }, name)
     local visible = math.max(1, opts.rows or 6)
     local first, last = StationFrame.list("hold", #rows, visible, StationFrame.CARD)
     if #rows == 0 then
-        Gui:beginStackContainer()
-        Gui:setPadding(px(20), px(14))
-        txt("The hold is empty.", F.BODY, 14, C.DIM)
-        Gui:endContainer()
+        StationFrame.empty(width, "The hold is empty",
+            "Buy goods on the Market, or mine and salvage out there: what you carry shows here.", "cargo")
     end
     for i = first, last do
         local row = rows[i]
@@ -1322,7 +1618,7 @@ local function header(args)
             args.onSetHome()
         end
     end
-    if button("UNDOCK", { height = 44, size = 13, pad = 26, hold = true }) and args.onUndock then
+    if button("UNDOCK", { height = 44, size = 13, pad = 26, hold = true, key = args.undockKey }) and args.onUndock then
         args.onUndock()
     end
     Gui:endContainer()
@@ -1338,6 +1634,12 @@ local function tabStrip(args)
 
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    -- Q and E step through the tabs: their caps at the strip's ends
+    Gui:beginStackContainer()
+    Gui:setMarginEx(px(14), 0, px(2), 0)
+    StationFrame.keycap("Q", 10)
+    Gui:endContainer()
     for _, tab in ipairs(args.tabs or {}) do
         local active = tab.id == args.active
         if tab.divider then
@@ -1369,13 +1671,18 @@ local function tabStrip(args)
             args.onTab(tab.id)
         end
     end
+    Gui:beginStackContainer()
+    Gui:setMarginEx(px(2), 0, 0, 0)
+    StationFrame.keycap("E", 10)
+    Gui:endContainer()
     Gui:endContainer()
 
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setSpacing(px(8))
     for _, action in ipairs(args.actions or {}) do
-        if button(action.label, { enabled = action.enabled, height = 32, size = 12 }) and action.callback then
+        if button(action.label, { enabled = action.enabled, height = 32, size = 12, key = action.key })
+            and action.callback then
             action.callback()
         end
     end
@@ -1395,11 +1702,21 @@ end
 
 --- Draw the docked screen.
 ---@param args table { title, facts = {{label, value, color}}, tabs = {{id, label}},
----   active, onTab(id), actions = {{label, enabled, callback}}, onUndock(),
+---   active, onTab(id), actions = {{label, enabled, callback, key}}, onUndock(), undockKey,
 ---   body = function(width, height) drawing the tab in the main area }
 function StationFrame.draw(args)
     u = StationFrame.scale()
     frameNo, buttonNo = frameNo + 1, 0
+    readNav()
+    -- Q / E: the tab before or after this one
+    if nav.tab ~= 0 and args.onTab and args.tabs and #args.tabs > 1 then
+        local at = 1
+        for i, tab in ipairs(args.tabs) do if tab.id == args.active then at = i end end
+        local tab = args.tabs[(at - 1 + nav.tab) % #args.tabs + 1]
+        Sfx.play("ui_click", 0.7)
+        args.onTab(tab.id)
+        args.active = tab.id
+    end
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setBackgroundColor(C.BG)

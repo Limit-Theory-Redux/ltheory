@@ -24,7 +24,8 @@ function StationTabs.hangar(_station, W, H)
     StationFrame.titleBar("HANGAR", string.format("%d ship%s  ·  berths: no limit", #cards,
         #cards == 1 and "" or "s"))
     if #cards == 0 then
-        txt("No ships here. Build a hull in Industry, or buy one.", F.BODY, 14, C.DIM)
+        StationFrame.empty(W, "No ships here", "Build a hull in Industry or buy one on the Market; it is berthed here.",
+            "ship")
     else
         local fitRows = math.max(1, math.floor((H - 140 + 12) / (S.SHIP_CARD_H + 12)))
         local drawn = S.drawShipCards(cards, W - 48, PER_ROW, fitRows)
