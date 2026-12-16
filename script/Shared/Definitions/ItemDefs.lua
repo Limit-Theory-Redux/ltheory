@@ -152,6 +152,7 @@ end
 ---@field WraithHull ItemDefinition
 ---@field BasiliskHull ItemDefinition
 ---@field MinotaurHull ItemDefinition
+---@field SeleneHull ItemDefinition
 ---@field StarbaseFabricator ItemDefinition
 ---@field RefineryOutpostKit ItemDefinition
 ---@field ManufacturingOutpostKit ItemDefinition

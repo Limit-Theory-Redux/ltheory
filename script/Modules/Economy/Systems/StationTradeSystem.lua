@@ -79,6 +79,13 @@ local function tradedItems(station)
     end
 
     local isHub = station.isTradeHub == true
+    -- Moon minerals: only the hubs deal in them (Config.game.moons)
+    if isHub then
+        for _, name in ipairs(Config.game.moons.minerals) do
+            local def = Items:getByName(name)
+            if def then traded[def.id] = true end
+        end
+    end
     for _, def in pairs(Items.byName) do
         local price = def.startEquilibriumPrice
         if price and price > 0 then

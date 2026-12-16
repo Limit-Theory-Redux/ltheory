@@ -37,6 +37,7 @@ local PALETTES = {
     scarab          = { paint = { 0.94, 0.72, 0.16, 0.72 }, glow = { 1.00, 0.78, 0.24 }, trim = { 1.00, 0.62, 0.12 }, hullTex = "02_tan",   trimTex = "03" },
     phoenix         = { paint = { 0.22, 0.76, 0.82, 0.62 }, glow = { 0.28, 0.96, 1.00 }, trim = { 0.96, 0.74, 0.22 }, hullTex = "02_gray",  trimTex = "03" },
     behemoth        = { paint = { 0.68, 0.72, 0.58, 0.54 }, glow = { 0.95, 0.82, 0.35 }, trim = { 0.95, 0.78, 0.32 }, hullTex = "02_tan",   trimTex = "03" },
+    selene          = { paint = { 0.80, 0.82, 0.86, 0.58 }, glow = { 0.78, 1.00, 0.88 }, trim = { 0.70, 0.95, 0.85 }, hullTex = "02_gray",  trimTex = "03" },
     wraith          = { paint = { 0.22, 0.26, 0.36, 0.72 }, glow = { 0.96, 0.30, 0.42 }, trim = { 0.96, 0.30, 0.42 }, hullTex = "03",       trimTex = "01" },
     sphinx          = { paint = { 0.30, 0.78, 0.86, 0.60 }, glow = { 0.30, 0.96, 0.90 }, trim = { 0.35, 0.95, 1.00 }, hullTex = "02_gray",  trimTex = "03" },
     basilisk        = { paint = { 0.34, 0.58, 0.94, 0.64 }, glow = { 0.35, 0.88, 1.00 }, trim = { 0.45, 0.85, 1.00 }, hullTex = "01",       trimTex = "03" },
@@ -72,6 +73,7 @@ local ARCHETYPE_TEX = {
     scarab          = "02_tan",
     phoenix         = "02_gray",
     behemoth        = "02_tan",
+    selene          = "02_gray",
     wraith          = "03",
     sphinx          = "02_gray",
     basilisk        = "01",
@@ -784,6 +786,40 @@ local function buildBehemothGeometry(hull, glow, trim, dims)
 end
 
 -------------------------------------------------------------------------------
+-- 12b. SELENE (Stationary Moon Extractor: anchoring ring around a spinal lance)
+-------------------------------------------------------------------------------
+local function buildSeleneGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    -- The heavy body aft: reactor, hold and the anchoring frame
+    hull:addBeveledBox({ 0, 0, hL * 0.36 }, { hB * 0.58, hH * 0.62, hL * 0.40 }, 0.08, { ao = 0.90, foreScale = 0.86 })
+    trim:addHullRibs({ 0, 0, hL * 0.36 }, { hB * 0.62, hH * 0.66, hL * 0.34 }, 3, { ao = 0.66 })
+    -- The spinal lance: a long barrel out to the bow, with focusing collars
+    trim:addPrism({ 0, 0, -hL * 0.30 }, L * 0.78, {
+        radiusA = hB * 0.16, radiusB = hB * 0.24, sides = 8, axis = "z", ao = 0.76,
+    })
+    for i, zOff in ipairs({ -hL * 0.92, -hL * 0.62, -hL * 0.32 }) do
+        local r = hB * (0.30 + 0.06 * i)
+        hull:addTorus({ 0, 0, zOff }, r, hB * 0.06, { axis = "z", majorSegs = 20, minorSegs = 6, ao = 0.86 })
+        glow:addTorus({ 0, 0, zOff }, r * 0.82, hB * 0.02, { axis = "z", majorSegs = 20, minorSegs = 4 })
+    end
+    glow:addBox({ 0, 0, -hL * 1.06 }, { hB * 0.10, hB * 0.10, hL * 0.03 })
+    -- The anchoring ring and its four clamps
+    hull:addTorus({ 0, 0, hL * 0.04 }, hB * 0.96, hB * 0.10, { axis = "z", majorSegs = 28, minorSegs = 8, ao = 0.88 })
+    glow:addTorus({ 0, 0, hL * 0.04 }, hB * 0.86, hB * 0.03, { axis = "z", majorSegs = 28, minorSegs = 6 })
+    trim:addBox({ 0, 0, hL * 0.04 }, { hB * 0.92, hH * 0.07, hL * 0.06 }, { ao = 0.72 })
+    trim:addBox({ 0, 0, hL * 0.04 }, { hB * 0.07, hB * 0.92, hL * 0.06 }, { ao = 0.72 })
+    trim:addBeveledBox({ hB * 1.02, 0, hL * 0.10 }, { hB * 0.10, hH * 0.22, hL * 0.16 }, 0.04, { ao = 0.74, mirror = true })
+    -- Bridge on the back of the body
+    hull:addBeveledBox({ 0, hH * 0.78, hL * 0.58 }, { hB * 0.30, hH * 0.22, hL * 0.14 }, 0.05, { ao = 0.94 })
+    glow:addBox({ 0, hH * 0.80, hL * 0.44 }, { hB * 0.24, hH * 0.06, hL * 0.02 })
+    addEngine(engines, trim, glow, hB * 0.36, 0, hL * 0.92, hH * 0.24, hH * 0.30, L * 0.10, true)
+    addEngine(engines, trim, glow, 0, -hH * 0.20, hL * 0.90, hH * 0.20, hH * 0.24, L * 0.09, false)
+    return engines
+end
+
+-------------------------------------------------------------------------------
 -- 13. WRAITH (Stealth Blockade Runner / Smuggler — razor delta dart)
 -------------------------------------------------------------------------------
 local function buildWraithGeometry(hull, glow, trim, dims)
@@ -965,6 +1001,8 @@ function ShipModels.emitArchetype(archetype, hull, glow, dims, rng, trim)
         return buildPhoenixGeometry(hull, glow, t, dims)
     elseif archetype == "behemoth" then
         return buildBehemothGeometry(hull, glow, t, dims)
+    elseif archetype == "selene" then
+        return buildSeleneGeometry(hull, glow, t, dims)
     elseif archetype == "wraith" then
         return buildWraithGeometry(hull, glow, t, dims)
     elseif archetype == "sphinx" then
@@ -1020,6 +1058,8 @@ function ShipModels.defaultDimensions(archetype)
         return { length = 5.2, beam = 3.6, height = 1.50 }
     elseif archetype == "behemoth" then
         return { length = 6.6, beam = 2.8, height = 1.65 }
+    elseif archetype == "selene" then
+        return { length = 7.0, beam = 3.0, height = 1.80 }
     elseif archetype == "wraith" then
         return { length = 5.0, beam = 3.2, height = 0.95 }
     elseif archetype == "sphinx" then

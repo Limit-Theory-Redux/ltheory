@@ -151,7 +151,7 @@ local function describeRock(game, e, reach)
         local pct = math.floor(math.min(1, (job.progress or 0) / math.max(0.01, cycle)) * 100 + 0.5)
         return string.format("Mining... (%d%%)", pct), ROCK
     end
-    local def, mount = game:miningMount()
+    local def, mount = game:miningMount(nil, "mining")
     if not def then return "Needs a Mining Laser Mk I", ROCK, true end
     if e.distance > reach then return "Fly closer to mine", ROCK end
     return keyHint(mount, "mine", "Mining Laser Mk I"), ROCK

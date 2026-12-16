@@ -20,7 +20,10 @@ return function(MeridianClass, D)
     local PlayerFleet = D.PlayerFleet
     local AbilitySystem = D.AbilitySystem
     local CameraManager = D.CameraManager
+    local ShipFlightSystem = D.ShipFlightSystem
     local Moons = require("Modules.CelestialObjects.Managers.Moons")
+    local Hulls = require("Shared.Registries.Hulls")
+    local Units = require("Shared.Units")
 
 --- How far off the crosshair a point is, as the angle (radians) between the
 --- camera's view and the way to it; nil without a camera.
@@ -91,8 +94,8 @@ function Meridian:targetNextRock()
 end
 
 --- A moon as mineableRock describes a rock: its deposit (Moons.deposit),
---- known from the start (a moon's make-up is plain to see), mined from its
---- surface.
+--- known from the start (a moon's make-up is plain to see), cut at its
+--- surface by a Lunar Lance.
 ---@param moon Entity
 ---@return table|nil
 function Meridian:moonInfo(moon)
@@ -105,14 +108,14 @@ function Meridian:moonInfo(moon)
     return info
 end
 
---- The moon whose surface is within the laser's reach, nearest first; nil
---- when there is none.
+--- The moon whose surface is within a Lunar Lance's reach, nearest first;
+--- nil when there is none.
 ---@param reachScale number|nil
 ---@return table|nil
 function Meridian:moonInReach(reachScale)
     local here = self:shipPosition()
     if not here then return nil end
-    local range = Config.game.mining.playerRange * self:fitStat("scanRange", 1) * (reachScale or 1)
+    local range = Config.game.moons.lanceRange * self:fitStat("scanRange", 1) * (reachScale or 1)
     local best, bestD
     for _, b in ipairs(self.travelBodies or {}) do
         if b.kind == "moon" then
@@ -129,7 +132,7 @@ end
 function Meridian:mineableRock(ignoreLaser, reachScale)
     if self.docked or not self.playerShip or not self.npcs or not self.npcs.mining then return nil end
     -- A rock is just a rock without something to cut it with
-    if not ignoreLaser and not self:miningMount() then return nil end
+    if not ignoreLaser and not self:miningMount(nil, "mining") then return nil end
     local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
     if not body then return nil end
@@ -144,9 +147,9 @@ function Meridian:mineableRock(ignoreLaser, reachScale)
         end
     end
     best = best or (rocks[1] and rocks[1].info)
-    -- No rock near: a moon's surface, when the ship is down by one
+    -- No rock near: a moon's surface, for a survey (a laser cannot cut one)
     if not best then
-        local moon = self:moonInReach(reachScale)
+        local moon = ignoreLaser and self:moonInReach(reachScale)
         if moon and moon.rock.yield >= 1 then return moon end
         return nil
     end
@@ -176,12 +179,15 @@ function Meridian:updateMining(dt)
     self.miningScan = (self.miningScan or 0) - dt
     if self.miningScan <= 0 then
         self.miningScan = Config.game.mining.playerScanInterval
-        self.miningTarget = self:miningMount() and self:mineableRock() or nil
+        self.miningTarget = self:miningMount(nil, "mining") and self:mineableRock()
+            or self:miningMount(nil, "moon") and self:moonInReach() or nil
     end
 
     if not self.miningJob then return end
     local job = self.miningJob
     MiningBeam:update(dt)
+    -- The lance holds the ship where it anchored: no drifting off the line
+    if job.lance then self:holdAnchor() end
     -- The laser has to still be there, and the rock still in reach with
     -- something left in it
     local def, _ = self:miningMount(job.mountId)
@@ -196,13 +202,25 @@ function Meridian:updateMining(dt)
         return
     end
     if not self:rockInReach(info) then
-        self:stopMining("Mining stopped: the rock is out of the laser's reach.")
+        self:stopMining(info.moon and "Lance stopped: the moon has moved out of reach."
+            or "Mining stopped: the rock is out of the laser's reach.")
         return
     end
     local hold = PlayerCargo:get()
     if hold:getRoomFor(info.rock.itemId) < 1 then
         self:stopMining("Mining stopped: the hold is full.", { 1.0, 0.4, 0.3 })
         ShipVoice.play("cargo_full")
+        return
+    end
+
+    -- Anchoring and charging: the beam comes on when that is done
+    if job.lance and job.deploy > 0 then
+        job.deploy = job.deploy - dt
+        if job.deploy <= 0 then
+            MiningBeam:start(self.playerShip, info.entity, function()
+                return self:mountPosition(job.mountId)
+            end, "lance", true)
+        end
         return
     end
 
@@ -236,10 +254,13 @@ function Meridian:updateMining(dt)
     end
 end
 
---- The mining laser on a mount (the given one, or the first), or nil.
+--- The mining tool on a mount (the given one, or the first), or nil: a
+--- mining laser (kind "mining") or a Lunar Lance ("moon"); either when no
+--- kind is given.
 ---@param mountId string|nil
+---@param kind "mining"|"moon"|nil
 ---@return FittingDefinition|nil def, string|nil mountId
-function Meridian:miningMount(mountId)
+function Meridian:miningMount(mountId, kind)
     local loadout = self.playerShip and self.playerShip:isValid()
         and self.playerShip:get(ConstructComponents.Loadout)
     if not loadout then return nil end
@@ -249,7 +270,8 @@ function Meridian:miningMount(mountId)
     for _, id in ipairs(ids) do
         if not mountId or id == mountId then
             local def = loadout:getWeapon(id)
-            if def and def.tool and def.tool.kind == "mining" then return def, id end
+            local k = def and def.tool and def.tool.kind
+            if (k == "mining" or k == "moon") and (not kind or k == kind) then return def, id end
         end
     end
     return nil
@@ -265,8 +287,34 @@ end
 function Meridian:miningCycle(def, itemId)
     local job = self.miningJob
     itemId = itemId or (job and job.rock and job.rock.rock and job.rock.rock.itemId)
-    return def.tool.cycle / math.max(0.1, self:fitStat("miningRate", 1))
-        * require("Shared.Data.OreData").cutTime(itemId)
+    local cycle = def.tool.cycle / math.max(0.1, self:fitStat("miningRate", 1))
+    -- A lance's cycle is the same whatever the moon holds
+    if def.tool.kind == "moon" then return cycle end
+    return cycle * require("Shared.Data.OreData").cutTime(itemId)
+end
+
+--- How far off a surface a mining tool reaches: a laser's `playerRange`, a
+--- Lunar Lance's `lanceRange` (both times the fit's scanRange).
+---@param moon boolean|nil a moon (the lance's work)
+---@return number
+function Meridian:miningReach(moon)
+    local base = moon and Config.game.moons.lanceRange or Config.game.mining.playerRange
+    return base * self:fitStat("scanRange", 1)
+end
+
+--- Whether the active hull can anchor and power a Lunar Lance (a Selene).
+---@return boolean
+function Meridian:hasLanceFrame()
+    local active = PlayerFleet:active()
+    local hull = active and Hulls:get(active.hullId)
+    return hull ~= nil and hull.lanceFrame == true
+end
+
+--- Keep the ship still while the lance is anchored.
+function Meridian:holdAnchor()
+    local rbCmp = self.playerShip and self.playerShip:isValid() and self.playerShip:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if rb then rb:setVelocity(Vec3f(0, 0, 0)) end
 end
 
 --- Whether a rock is within the laser's reach of the ship.
@@ -282,8 +330,7 @@ function Meridian:rockInReach(info)
         local mbody = mrb and mrb:getRigidBody()
         if mbody then info.pos = mbody:getPos() end
     end
-    local range = Config.game.mining.playerRange * self:fitStat("scanRange", 1)
-    return body:getPos():distance(info.pos) <= self:rockRadius(info) + range * 1.05
+    return body:getPos():distance(info.pos) <= self:rockRadius(info) + self:miningReach(info.moon) * 1.05
 end
 
 --- How far a rock's surface reaches from its centre: the reach is measured
@@ -322,6 +369,11 @@ function Meridian:targetRock(entity, name)
     if not self:addTarget({ entity = entity, kind = "rock", rock = info,
         name = self:knowsRock(info) and info.rock.item or (name or "Rock") }) then return end
     self.rockTarget = info
+    if info.moon then
+        self:notify(string.format("Moon targeted: %s%s", info.rock.item,
+            self:rockInReach(info) and "" or "  ·  out of a Lunar Lance's reach"), { 0.8, 0.68, 0.52 })
+        return
+    end
     self:notify(string.format("Rock targeted: %s%s", self:knowsRock(info) and info.rock.item or (name or "an unsurveyed rock"),
         self:rockInReach(info) and "" or "  ·  out of the laser's reach"), { 0.8, 0.68, 0.52 })
 end
@@ -338,17 +390,32 @@ function Meridian:toggleMining(mountId)
         self:blocked("Undock first.")
         return
     end
-    local def, laserMount = self:miningMount(mountId)
-    if not def or not laserMount then
-        self:blocked("No mining laser fitted: a Mining Laser Mk I goes on a weapon mount.")
-        return
-    end
-    mountId = laserMount
     ---@type table|nil
     local info = self.rockTarget
     if info and (not info.entity:isValid() or info.rock.yield < 1) then
         self:releaseTarget(info.entity, true)
         info = nil
+    end
+    -- The tool for the target: a lance for a moon, a laser for a rock
+    local def, laserMount
+    if mountId then
+        def, laserMount = self:miningMount(mountId)
+    else
+        def, laserMount = self:miningMount(nil, (info and info.moon) and "moon" or "mining")
+        if not def then def, laserMount = self:miningMount() end
+    end
+    if not def or not laserMount then
+        self:blocked("No mining laser fitted: a Mining Laser Mk I goes on a weapon mount.")
+        return
+    end
+    if def.tool.kind == "moon" then
+        self:startLance(laserMount, (info and info.moon) and info or nil)
+        return
+    end
+    mountId = laserMount
+    if info and info.moon then
+        self:blocked("A mining laser cannot cut a moon: that takes a Lunar Lance on a Selene.")
+        return
     end
     -- The rock targeted for mining, if there is one (targets are only ever
     -- the player's choice); else the nearest in reach, untargeted
@@ -370,10 +437,57 @@ function Meridian:toggleMining(mountId)
     self.miningJob = { mountId = mountId, rock = info, progress = 0 }
     MiningBeam:start(self.playerShip, info.entity, function()
         return self:mountPosition(mountId)
-    end, "mining", info.moon)
+    end, "mining", false)
     self:notify(string.format("Mining %s: a cycle every %.1fs",
         self:knowsRock(info) and info.rock.item or "an unsurveyed rock", self:miningCycle(def)),
         { 0.5, 1.0, 0.7 })
+end
+
+--- Fire the Lunar Lance at a moon (the given one, else the nearest in its
+--- reach): only from a Selene's frame, only from a near stop. The ship
+--- anchors, the lance charges for `deploySeconds`, then cuts a cycle at a
+--- time until stopped; the ship is held still until then.
+---@param mountId string the lance's mount
+---@param moon table|nil the targeted moon (moonInfo)
+function Meridian:startLance(mountId, moon)
+    local cfg = Config.game.moons
+    if not self:hasLanceFrame() then
+        self:blocked("A Lunar Lance needs a Selene's anchoring frame to fire.")
+        return
+    end
+    local info = moon or self:moonInReach()
+    if not info then
+        self:blocked(string.format("No moon within the Lunar Lance's reach (%d km off the surface).",
+            math.floor(Units.toKm(self:miningReach(true)) + 0.5)))
+        return
+    end
+    if not self:rockInReach(info) then
+        self:blocked("The targeted moon is out of the Lunar Lance's reach: close in on it.")
+        return
+    end
+    if info.rock.yield < 1 then
+        self:blocked("This moon's deposit is cut out for now: it grows back slowly.")
+        return
+    end
+    local ship = self.playerShip
+    if not ship then return end
+    local profile = ConstructComponents.FlightProfile
+    local top = profile and profile.ProfileOf(ship).maxSpeed or Config.game.shipFlight.maxSpeedGame
+    if ShipFlightSystem:getSpeed(ship) > cfg.anchorSpeed * top then
+        self:blocked("Come to a stop to anchor the Lunar Lance.")
+        return
+    end
+    if PlayerCargo:get():getRoomFor(info.rock.itemId) < 1 then
+        self:alert("HOLD FULL", "The hold is full.", { 1.0, 0.4, 0.3 })
+        ShipVoice.play("cargo_full")
+        return
+    end
+    if self.salvageJob then self:stopSalvage() end
+    if self.rockTarget ~= info then self:targetRock(info.entity) end
+    self.miningJob = { mountId = mountId, rock = info, progress = 0, lance = true, deploy = cfg.deploySeconds }
+    self:holdAnchor()
+    self:notify(string.format("Anchoring: the Lunar Lance fires on %s in %ds.", info.rock.item,
+        math.floor(cfg.deploySeconds + 0.5)), { 0.78, 1.0, 0.86 })
 end
 
 --- Where a mount on the player's ship is in the world now, or nil.
@@ -393,6 +507,7 @@ end
 ---@param why string|nil
 ---@param color table|nil
 function Meridian:stopMining(why, color)
+    if self.miningJob and self.miningJob.lance and why then why = why .. " Anchor released." end
     self.miningJob = nil
     MiningBeam:stop()
     if why then self:notify(why, color or { 0.75, 0.8, 0.85 }) end
@@ -759,6 +874,14 @@ function Meridian:actionSlot(index)
         end
         local job = self.miningJob
         local running = job ~= nil and job.mountId == where
+        -- A lance anchoring: the charge fills the slot
+        if running and job.lance and job.deploy > 0 then
+            local total = Config.game.moons.deploySeconds
+            return {
+                ref = ref, name = def.displayName, kind = "tool", ready = true, active = true,
+                progress = math.min(1, 1 - job.deploy / total), remaining = math.max(0, job.deploy),
+            }
+        end
         return {
             ref = ref, name = def.displayName, kind = "tool", ready = true, active = running,
             progress = running and math.min(1, job.progress / self:miningCycle(def)) or 0,

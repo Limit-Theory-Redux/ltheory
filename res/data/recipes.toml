@@ -2264,4 +2264,96 @@ outputs = [
     { item = "Expanded Freight Frame", count = 1 },
 ]
 
-# The next free recipe id: 148
+[[recipe]]
+id = 148
+name = "Helium-3 Fusion Cell Plant"
+class = "Refinery"
+duration = 30
+inputs = [
+    { item = "Helium-3", count = 4 },
+    { item = "Energy Cell", count = 1 },
+]
+outputs = [
+    { item = "Energy Cell", count = 60 },
+]
+
+[[recipe]]
+id = 149
+name = "Cryonite Weave Refinery"
+class = "Refinery"
+duration = 40
+inputs = [
+    { item = "Cryonite", count = 4 },
+    { item = "Energy Cell", count = 2 },
+]
+outputs = [
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Waste", count = 3 },
+]
+
+[[recipe]]
+id = 150
+name = "Titanite Alloy Refinery"
+class = "Refinery"
+duration = 45
+inputs = [
+    { item = "Titanite", count = 4 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Carbon-Titanium Alloy", count = 2 },
+    { item = "Waste", count = 4 },
+]
+
+[[recipe]]
+id = 151
+name = "Neodymite Lattice Refinery"
+class = "Refinery"
+duration = 60
+inputs = [
+    { item = "Neodymite", count = 4 },
+    { item = "Energy Cell", count = 4 },
+]
+outputs = [
+    { item = "Quantum Core Lattice", count = 1 },
+    { item = "Waste", count = 4 },
+]
+
+[[recipe]]
+id = 152
+name = "Lunar Lance Factory"
+class = "Factory"
+duration = 600
+inputs = [
+    { item = "Fusion Reactor Core", count = 4 },
+    { item = "Avionics & Sensor Suite", count = 3 },
+    { item = "Carbon-Titanium Alloy", count = 6 },
+    { item = "Quantum Core Lattice", count = 2 },
+    { item = "Energy Cell", count = 40 },
+]
+outputs = [
+    { item = "Lunar Lance", count = 1 },
+    { item = "Waste", count = 60 },
+]
+
+[[recipe]]
+id = 153
+name = "Selene Hull Drydock"
+class = "Drydock"
+duration = 420
+inputs = [
+    { item = "Structural Hull Frame", count = 9 },
+    { item = "Sublight Thruster Assembly", count = 3 },
+    { item = "Fusion Reactor Core", count = 5 },
+    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Armored Keel Section", count = 4 },
+    { item = "Modular Cargo Bay", count = 4 },
+    { item = "Capital Drive Core", count = 2 },
+    { item = "Energy Cell", count = 30 },
+]
+outputs = [
+    { item = "Selene Hull", count = 1 },
+    { item = "Waste", count = 3000 },
+]
+
+# The next free recipe id: 154

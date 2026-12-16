@@ -89,6 +89,7 @@ local HULL_ARCHETYPE_BY_ID = {
     [12] = "wraith",
     [13] = "basilisk",
     [14] = "minotaur",
+    [15] = "selene",
 }
 
 --- What a gunship is built to: its durability, and what picks its look.

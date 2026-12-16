@@ -21,9 +21,14 @@ local MiningBeam = {
     state = nil,
 }
 
+-- `width`: times WIDTH; `steady`: one unbroken beam on one spot, no strikes;
+-- `glow`: the cut light's brightness
 local STYLES = {
-    mining  = { color = { 1.00, 0.55, 0.20 }, light = Color(1.0, 0.6, 0.25, 1.0) },
-    salvage = { color = { 0.20, 0.92, 0.88 }, light = Color(0.25, 0.95, 0.90, 1.0) },
+    mining  = { color = { 1.00, 0.55, 0.20 }, light = Color(1.0, 0.6, 0.25, 1.0), width = 1, glow = 2.5 },
+    salvage = { color = { 0.20, 0.92, 0.88 }, light = Color(0.25, 0.95, 0.90, 1.0), width = 1, glow = 2.5 },
+    -- The Lunar Lance: a siege beam, thick and steady, lighting the moon's face
+    lance   = { color = { 0.78, 1.00, 0.86 }, light = Color(0.80, 1.0, 0.90, 1.0), width = 7, glow = 14,
+                steady = true },
 }
 local WIDTH = 0.004                  -- game units (40 m)
 local STRIKE_MIN, STRIKE_MAX = 2.4, 4.2 -- seconds on one spot
@@ -67,7 +72,8 @@ local function newSpot(s)
     local l = math.sqrt(x * x + y * y + z * z)
     if l < 1e-6 then x, y, z, l = rel.x / len, rel.y / len, rel.z / len, 1 end
     s.spot = { x / l, y / l, z / l }
-    s.strikeTime = STRIKE_MIN + rng:getUniform() * (STRIKE_MAX - STRIKE_MIN)
+    s.strikeTime = (STYLES[s.style] or STYLES.mining).steady and math.huge
+        or STRIKE_MIN + rng:getUniform() * (STRIKE_MAX - STRIKE_MIN)
     s.t = 0
     s.seed = rng:getUniform() * 100
 end
@@ -98,6 +104,8 @@ end
 local function strength(s)
     if s.t < 0 then return 0 end
     local up = math.min(1, s.t / FLARE)
+    -- A steady beam swells and settles, slowly
+    if (STYLES[s.style] or STYLES.mining).steady then return up * (0.90 + 0.10 * math.sin(s.t * 3.1)) end
     local flicker = 0.80 + 0.20 * math.sin(s.t * 47 + s.seed) * math.sin(s.t * 13.7 + s.seed * 2)
     return up * flicker
 end
@@ -131,9 +139,10 @@ local function render(_entity, blendMode)
     local d = pass:alloc(DrawBlock)
     ffi.copy(d.mWorld, matrix, 64)
     local user = d.drawUser
-    local col = (STYLES[s.style] or STYLES.mining).color
+    local style = STYLES[s.style] or STYLES.mining
+    local col = style.color
     user[0], user[1], user[2], user[3] = col[1], col[2], col[3], a
-    user[4], user[5], user[6] = WIDTH * (0.7 + 0.3 * a), length, s.seed
+    user[4], user[5], user[6] = WIDTH * style.width * (0.7 + 0.3 * a), length, s.seed
     pass:drawMesh(beamMesh)
 end
 
@@ -141,7 +150,7 @@ end
 ---@param ship Entity
 ---@param rock Entity
 ---@param source (fun(): Position|nil)|nil where the laser's mount is now (else the ship's nose)
----@param style string|nil "mining" (default) or "salvage"
+---@param style string|nil "mining" (default), "salvage" or "lance"
 ---@param surface boolean|nil a round body (a moon): the beam strikes its surface, close round the point nearest the ship
 function MiningBeam:start(ship, rock, source, style, surface)
     style = style or "mining"
@@ -185,7 +194,9 @@ function MiningBeam:update(dt)
     local transform = entity:get(Physics.Transform)
     if transform and to then transform:setPos(to) end
     local light = entity:get(Rendering.PointLight)
-    if light and light.setIntensity then light:setIntensity(2.5 * strength(s)) end
+    if light and light.setIntensity then
+        light:setIntensity((STYLES[s.style] or STYLES.mining).glow * strength(s))
+    end
 end
 
 return MiningBeam

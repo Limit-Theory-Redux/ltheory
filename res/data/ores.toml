@@ -24,8 +24,8 @@
 [rarity]
 common   = ["Desoxene", "Bauxite", "Chondrite", "Siderite", "Ice", "Hydrogen", "Helium", "Nitrogen"]
 uncommon = ["Pyrite", "Beronite", "Oxygen"]
-rare     = ["Moralite", "Cobaltite"]
-exotic   = ["Iridite", "Degenerate Matter"]
+rare     = ["Moralite", "Cobaltite", "Cryonite", "Helium-3", "Titanite"]
+exotic   = ["Iridite", "Degenerate Matter", "Neodymite"]
 
 # Mining laser cut-time multiplier per rarity tier (1.0 = base cycle time).
 [cut_time]
@@ -127,23 +127,17 @@ ores = [
 ]
 
 # Moons: one deposit each (Modules/CelestialObjects/Managers/Moons.lua), its
-# ore picked by weight from the moon's seed. An icy moon is mostly ice and
-# frozen gases; a rocky one the common ores.
+# ore picked by weight from the moon's seed. Moon minerals are found nowhere
+# else and only a Lunar Lance on a Selene cuts them: an icy moon holds
+# Cryonite or Helium-3, a rocky one Titanite or Neodymite.
 [composition.moon_icy]
 ores = [
-    { item = "Ice", weight = 0.6 },
-    { item = "Nitrogen", weight = 0.15 },
-    { item = "Hydrogen", weight = 0.12 },
-    { item = "Oxygen", weight = 0.08 },
-    { item = "Helium", weight = 0.05 },
+    { item = "Cryonite", weight = 0.65 },
+    { item = "Helium-3", weight = 0.35 },
 ]
 
 [composition.moon_rocky]
 ores = [
-    { item = "Desoxene", weight = 0.35 },
-    { item = "Siderite", weight = 0.25 },
-    { item = "Bauxite", weight = 0.15 },
-    { item = "Chondrite", weight = 0.12 },
-    { item = "Pyrite", weight = 0.08 },
-    { item = "Beronite", weight = 0.05 },
+    { item = "Titanite", weight = 0.7 },
+    { item = "Neodymite", weight = 0.3 },
 ]

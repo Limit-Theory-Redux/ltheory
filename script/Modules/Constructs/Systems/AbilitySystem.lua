@@ -95,7 +95,10 @@ HANDLERS.surveyScan = function(_ship, fitting, game)
     if not info then return false, "nothing in scanner range" end
     local AsteroidOre = require("Shared.Helpers.AsteroidOre")
     if game.markSurveyed then game:markSurveyed(info) end
-    game:notify(string.format("Survey: %s", AsteroidOre.describeEntity(info.entity)),
+    if info.moon then require("Modules.Progression.Academy"):note("moonSurvey", 1) end
+    local found = info.moon and string.format("%s x%d (moon)", info.rock.item, math.floor(info.rock.yield))
+        or AsteroidOre.describeEntity(info.entity)
+    game:notify(string.format("Survey: %s", found),
         { 0.5, 1.0, 0.7 })
     return true
 end

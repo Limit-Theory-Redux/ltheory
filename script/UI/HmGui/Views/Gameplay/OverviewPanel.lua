@@ -217,10 +217,11 @@ local function actionsFor(entry)
         end
     end
 
-    -- Rocks and moons: the mining laser's target (a field is a place, not a
-    -- rock; a moon is cut at its surface: Moons)
+    -- Rocks and moons: the mining laser's or the Lunar Lance's target (a field
+    -- is a place, not a rock; a moon is cut at its surface: Moons)
     if (entry.category == "asteroid" and not entry.asteroidField) or entry.kind == "Moon" then
-        if game:miningMount() then
+        -- A moon takes a Lunar Lance, a rock a mining laser
+        if game:miningMount(nil, entry.kind == "Moon" and "moon" or "mining") then
             if game.miningJob then
                 add("Stop mining", function() game:stopMining("Mining stopped.") end)
             else

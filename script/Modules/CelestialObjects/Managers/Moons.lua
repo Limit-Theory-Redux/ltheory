@@ -9,11 +9,12 @@ local Items = require("Shared.Registries.Items")
 --- times its orbit of the planet's centre. From farther out a planet's moons
 --- are noise.
 ---
---- Each moon holds one deposit the mining laser cuts like a rock's
---- (Meridian:updateMining): an icy moon ice or a frozen gas, a rocky one an
---- ore, picked from the moon's seed (res/data/ores.toml [composition.moon_icy],
---- [composition.moon_rocky]). It holds `units` untouched and grows back
---- slowly, like a rock (MiningField).
+--- Each moon holds one deposit of a moon mineral found nowhere else: an icy
+--- moon Cryonite or Helium-3, a rocky one Titanite or Neodymite, picked from
+--- the moon's seed (res/data/ores.toml [composition.moon_icy],
+--- [composition.moon_rocky]). Only a Lunar Lance on a Selene cuts it, from
+--- far off and anchored (Meridian:startLance). It holds `units` untouched and
+--- grows back slowly, like a rock (MiningField).
 ---@class Moons
 local Moons = {
     ---@type table<Entity, MiningRock> each moon's deposit, made the first time it is asked for

@@ -512,10 +512,15 @@ Config.game = {
         -- What the rocks hold is data: res/data/ores.toml
     },
 
-    -- Moons (Modules/CelestialObjects/Managers/Moons.lua): one deposit each,
-    -- mined with the same laser as the rocks from as far off the surface.
-    -- An icy moon holds ice and frozen gases, a rocky one ore
-    -- (res/data/ores.toml [composition.moon_icy], [composition.moon_rocky]).
+    -- Moons (Modules/CelestialObjects/Managers/Moons.lua): one deposit each
+    -- of a moon mineral found nowhere else (res/data/ores.toml
+    -- [composition.moon_icy], [composition.moon_rocky]). A mining laser
+    -- cannot cut a moon: it takes a Lunar Lance (tool kind "moon") on a hull
+    -- with a lance frame (the Selene). The lance reaches `lanceRange` off the
+    -- surface; the ship must hold below `anchorSpeed` (a share of its top
+    -- speed) to fire, spends `deploySeconds` anchoring and charging, and is
+    -- held in place until the lance stops. Only the trade hubs deal in the
+    -- `minerals`, and no NPC station runs a line that needs them.
     -- A moon is listed and labelled only near its planet: within `showWithin`
     -- times its orbit of the planet's centre.
     moons = {
@@ -523,6 +528,10 @@ Config.game = {
         units      = 600,  -- units a moon's deposit holds untouched
         regrowPerSecond = 0.1,
         showWithin = 2.5,
+        lanceRange = Units.km(1500),
+        anchorSpeed = 0.08,
+        deploySeconds = 6.0,
+        minerals = { "Helium-3", "Cryonite", "Titanite", "Neodymite" },
     },
 
     -- Credits (Modules/Economy/Managers/PlayerWallet.lua): bounties and repairs.
@@ -931,8 +940,8 @@ Config.game = {
                     { id = "siphonGas", text = "Siphon 10 units of gas", event = "gas", goal = 10, credits = 600,
                       items = { { name = "Sunwell Collector", count = 1 } },
                       hint = "Fit the Nebula Siphon and fly into a gas cloud." },
-                    { id = "moonIce", text = "Mine 5 units from a moon", event = "moon", goal = 5, credits = 600,
-                      hint = "Get down close to a moon's surface and use the mining laser." },
+                    { id = "moonSurvey", text = "Survey a moon's deposit", event = "moonSurvey", goal = 1, credits = 600,
+                      hint = "Fly near a moon and fire a Lodestar Scanner: a Selene's Lunar Lance can cut what it finds." },
                     { id = "collectSolar", text = "Collect 10 units in a radiation zone", event = "solar", goal = 10,
                       credits = 600, hint = "Fit the Sunwell Collector and fly into a pulsar or radiation zone." },
                     { id = "identifySignal", text = "Identify a signal", event = "signal", goal = 1, credits = 600,

@@ -1377,4 +1377,13 @@ slot = "module"
 description = "The Corsair Fence Link, reverse-engineered by your hub: stronger, with half the drawbacks."
 effects.add = { marketReach = 4, hiddenCargo = 38 }
 
-# The next free module id: 134
+[[module]]
+id = 134
+name = "Lunar Lance"
+item = "Lunar Lance"
+slot = "weapon"
+size = "XL"
+description = "A siege-scale cutting beam for moons, fired from far off the surface. Only a Selene's anchoring frame can carry and power it: the ship holds still while it fires."
+tool = { kind = "moon", cycle = 20, units = 12 }
+
+# The next free module id: 135

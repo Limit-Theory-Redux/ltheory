@@ -361,6 +361,32 @@ Hulls:add({
     },
 })
 
+Hulls:add({
+    id = 15,
+    name = "Selene",
+    class = "L",
+    role = "Moon Extractor",
+    description = "A stationary moon-mining platform: an anchoring frame around one spinal Lunar Lance and a deep ore hold. Slow, costly and the only hull that can cut a moon.",
+    item = Items.Constructs.SeleneHull,
+    moduleSlots = 5,
+    cargoCapacity = 4200,
+    bonuses = { miningRate = 1.15 },
+    lanceFrame = true,
+    scale = 0.036,
+    stats = { maxHealth = 3400, maxShield = 900, shieldRegen = 14 },
+    capacitor = { maxCharge = 90.0, chargeRate = 40.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeHeavy, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.XL, mountRole = Role.Heavy, z = 0.96, xFactor = 0.34,
+        },
+        {
+            pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.S, mountRole = Role.PointDefense, z = -0.40, xFactor = 0.62,
+        },
+    },
+})
+
 return Hulls
 
--- The next free hull id: 15
+-- The next free hull id: 16

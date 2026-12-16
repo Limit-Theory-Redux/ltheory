@@ -41,6 +41,19 @@ local function inputValue(recipe)
     return value
 end
 
+--- Whether a recipe takes a moon mineral (Config.game.moons.minerals): only
+--- a Selene's lance brings those in, so no NPC station runs such a line.
+---@param recipe ProductionDefinition
+---@return boolean
+local function needsMoonMineral(recipe)
+    for _, entry in ipairs(recipe.inputs) do
+        for _, name in ipairs(Config.game.moons.minerals) do
+            if entry.item.displayName == name then return true end
+        end
+    end
+    return false
+end
+
 --- The recipes of a class a station can keep running. Shipyards get a higher
 --- input-value budget so heavy component and hull drydock lines actually run.
 ---@param class string
@@ -50,7 +63,7 @@ local function affordableRecipes(class, budgetMult)
     local limit = (Config.game.production.maxLineInputValue or 18000) * (budgetMult or 1.0)
     local list = {}
     for _, recipe in ipairs(Productions:ofClass(class)) do
-        if inputValue(recipe) <= limit then list[#list + 1] = recipe end
+        if inputValue(recipe) <= limit and not needsMoonMineral(recipe) then list[#list + 1] = recipe end
     end
     return list
 end

@@ -1765,4 +1765,46 @@ group = "Equipment"
 mass = 13
 price = 10900
 
-# The next free item id: 235
+[[item]]
+id = 235
+name = "Helium-3"
+group = "Raw Materials"
+mass = 1
+price = 180
+
+[[item]]
+id = 236
+name = "Cryonite"
+group = "Raw Materials"
+mass = 3
+price = 220
+
+[[item]]
+id = 237
+name = "Titanite"
+group = "Raw Materials"
+mass = 6
+price = 300
+
+[[item]]
+id = 238
+name = "Neodymite"
+group = "Raw Materials"
+mass = 6
+price = 700
+
+[[item]]
+id = 239
+name = "Lunar Lance"
+group = "Equipment"
+mass = 220
+price = 68000
+
+[[item]]
+id = 240
+name = "Selene Hull"
+group = "Constructs"
+mass = 1400
+price = 145000
+
+# The next free item id: 241

@@ -170,7 +170,8 @@ function ShipFittingSystem:apply(ship)
                 if mount.body and weaponDef and weaponDef.turretScale and not toolKind then
                     mount.body:setScale(weaponDef.turretScale)
                 elseif mount.body and toolKind then
-                    mount.body:setScale(0.00062)
+                    -- The Lunar Lance is a capital-sized array, not a tool head
+                    mount.body:setScale(toolKind == "moon" and 0.0011 or 0.00062)
                 end
             end
         end

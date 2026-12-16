@@ -31,7 +31,7 @@ local FIELDS = { "id", "name", "item", "slot", "description", "weapon", "size", 
 -- A module's size class (EVE's S/M/L/capital): it fits a hull of that class
 -- or bigger (Shared/Definitions/HullDefs.lua); a C module only a capital
 local CLASSES = { S = true, M = true, L = true, C = true }
-local TOOL_KINDS = { mining = true, salvage = true, scoop = true, collector = true }
+local TOOL_KINDS = { mining = true, moon = true, salvage = true, scoop = true, collector = true }
 local ABILITY_FIELDS = { key = true, cooldown = true, duration = true, magnitude = true }
 
 -- The stats a module may name, as their values in FittingDefinition.Stat
@@ -121,7 +121,7 @@ for _, entry in ipairs(file.module) do
                     f:fail("tool has an unknown field '%s' (kind, cycle, units)", tostring(k))
                 end
             end
-            if not TOOL_KINDS[tool.kind] then f:fail("tool.kind must be one of: mining, salvage, scoop, collector") end
+            if not TOOL_KINDS[tool.kind] then f:fail("tool.kind must be one of: mining, moon, salvage, scoop, collector") end
             if type(tool.cycle) ~= "number" or tool.cycle <= 0 then f:fail("tool.cycle must be seconds above 0") end
             if type(tool.units) ~= "number" or tool.units < 1 or tool.units % 1 ~= 0 then
                 f:fail("tool.units must be a whole number of at least 1")
