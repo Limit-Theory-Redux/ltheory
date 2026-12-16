@@ -29,7 +29,7 @@ Config.render.postFx = {
     autoExposure = {
         enable         = true,
         -- The log2 luminance (before the tonemap's exposure) that 0 EV exposes for: sunlit ground of albedo about
-        -- 0.28 under the surfaces' light (1.5 x albedo, `kExposure` in include/planet_surface), so a sunlit day
+        -- 0.28 under the surfaces' light (1.5 x albedo, `kExposure` in material/planet), so a sunlit day
         -- keeps the exposure the art is tuned at. Moves with that light scale.
         key            = -1.25,
         lowCut         = 0.05,  -- the darkest share of the histogram the mean leaves out
