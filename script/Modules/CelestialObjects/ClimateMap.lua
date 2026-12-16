@@ -10,6 +10,9 @@
 --- with C its land's and its sea's heat capacity by its share of each (`Climate`'s, per cell). It is
 --- solved by Gauss-Seidel sweeps, from each cell's own answer without its neighbours.
 ---
+--- Its winds (`ClimateWind`) and its rain (`ClimateRain`) are solved after its seasons, at each of its
+--- solstices.
+---
 --- A tidally locked world has no seasons; its means lie by the angle from its substellar point,
 --- `substellar` (a unit direction in its own axes).
 ---
@@ -17,6 +20,8 @@
 --- (face, i, j) at index (face - 1) n^2 + j n + i + 1, as a face's texels lie.
 --- Design: doc/script/climate.md
 local Climate = require("Modules.CelestialObjects.Climate")
+local ClimateRain = require("Modules.CelestialObjects.ClimateRain")
+local ClimateWind = require("Modules.CelestialObjects.ClimateWind")
 
 local ClimateMap = {}
 
@@ -126,7 +131,12 @@ end
 ---@field re number[] K: its seasons' harmonic, its real part (cos omega t)
 ---@field im number[] K: and its imaginary part (-sin omega t)
 ---@field iterations integer the seasons' solve's sweeps
----@field elevation number[]|nil m: each cell's land's mean height above its sea (`ClimateMap.request`'s)
+---@field elevation number[] m: each cell's land's mean height above its sea
+---@field u number[] m/s: its wind toward its east, the mean of its solstices' (`ClimateWind`)
+---@field v number[] m/s: and toward its north
+---@field variability number[] how far its wind turns between its solstices: 0 the same, 1 reversed
+---@field rain number[] mm a year of rain and snow (`ClimateRain`)
+---@field juneShare number[] the share of it that falls about its June solstice
 
 ---Starts solving the map of a world of climate `inputs`, `summary` and land shares `land` (by cell):
 ---`ClimateMap.step` advances it.
@@ -135,15 +145,20 @@ end
 ---@param land number[]
 ---@param n integer|nil cells a face's side (default `ClimateMap.N`)
 ---@param substellar number[]|nil a locked world's substellar direction (default { 1, 0, 0 })
+---@param elevation number[]|nil each cell's land's mean height above its sea (m; default none)
 ---@return table job
-function ClimateMap.start(inputs, summary, land, n, substellar)
+function ClimateMap.start(inputs, summary, land, n, substellar, elevation)
     n = n or ClimateMap.N
     local grid = ClimateMap.grid(n)
     local p = Climate.parameters(inputs)
     local s = substellar or { 1, 0, 0 }
     local D = p.D * ClimateMap.SEASON_MIXING
-    local map = { n = n, land = land, mean = {}, re = {}, im = {}, iterations = 0 }
-    local job = { map = map, grid = grid, done = false }
+    if not elevation then
+        elevation = {}
+        for k = 1, grid.count do elevation[k] = 0 end
+    end
+    local map = { n = n, land = land, elevation = elevation, mean = {}, re = {}, im = {}, iterations = 0 }
+    local job = { map = map, grid = grid, inputs = inputs, summary = summary, substellar = substellar, done = false }
     local diag = {}
     local force = {}
     for k = 1, grid.count do
@@ -162,18 +177,16 @@ function ClimateMap.start(inputs, summary, land, n, substellar)
         map.re[k], map.im[k] = force[k] * di / q, force[k] * dr / q
     end
     job.diag, job.force, job.D = diag, force, D
-    job.done = summary.locked or p.omega == 0 or p.D == 0
+    job.seasonsDone = summary.locked or p.omega == 0 or p.D == 0
     return job
 end
 
 local TOLERANCE = 0.01 -- K
+local MAX_SWEEPS = 2000 -- sweeps at most, should a solve not settle
 
----Advances a map's solve by up to `sweeps` sweeps; true once it is done (`job.map` then holds it).
----@param job table from `ClimateMap.start`
----@param sweeps integer
----@return boolean
-function ClimateMap.step(job, sweeps)
-    if job.done then return true end
+---Advances the seasons' solve by up to `sweeps` sweeps; true once it is done.
+local function stepSeasons(job, sweeps)
+    if job.seasonsDone then return true end
     local grid, map, diag, force, D = job.grid, job.map, job.diag, job.force, job.D
     local re, im = map.re, map.im
     for _ = 1, sweeps do
@@ -193,18 +206,68 @@ function ClimateMap.step(job, sweeps)
             re[k], im[k] = nr, ni
         end
         map.iterations = map.iterations + 1
-        if change < TOLERANCE then
-            job.done = true
+        if change < TOLERANCE or map.iterations >= MAX_SWEEPS then
+            job.seasonsDone = true
             break
         end
     end
-    return job.done
+    return job.seasonsDone
+end
+
+-- Its year's phases its winds and rain are solved at: its northern summer's and winter's solstices.
+local PHASES = { 0.25, 0.75 }
+
+---Its winds and rain, from their phases' solves, into its map.
+local function finish(job)
+    local map, grid = job.map, job.grid
+    local june, december = job.winds[1], job.winds[2]
+    local wetJune, wetDecember = job.rains[1].P, job.rains[2].P
+    map.u, map.v, map.variability, map.rain, map.juneShare = {}, {}, {}, {}, {}
+    for k = 1, grid.count do
+        local ju, jv, du, dv = june.u[k], june.v[k], december.u[k], december.v[k]
+        map.u[k], map.v[k] = (ju + du) / 2, (jv + dv) / 2
+        local apart = math.sqrt((ju - du) ^ 2 + (jv - dv) ^ 2)
+        map.variability[k] = apart / (math.sqrt(ju * ju + jv * jv) + math.sqrt(du * du + dv * dv) + 0.5)
+        local wj, wd = wetJune[k] or 0, wetDecember[k] or 0
+        map.rain[k] = 365 * (wj + wd) / 2
+        map.juneShare[k] = wj + wd > 1e-6 and wj / (wj + wd) or 0.5
+    end
+end
+
+---Advances a map's solve by up to `sweeps` sweeps: its seasons, then its winds and its rain at each
+---of its solstices. True once it is done (`job.map` then holds it).
+---@param job table from `ClimateMap.start`
+---@param sweeps integer
+---@return boolean
+function ClimateMap.step(job, sweeps)
+    if job.done then return true end
+    if not job.seasonsDone then
+        stepSeasons(job, sweeps)
+        return false
+    end
+    if not job.rains then
+        job.winds, job.rains = {}, {}
+        for i, phase in ipairs(PHASES) do
+            job.winds[i] = ClimateWind.at(job.inputs, job.summary, job.map, job.grid, phase, job.substellar)
+            job.rains[i] = ClimateRain.start(job.inputs, job.map, job.grid, job.winds[i], phase)
+        end
+        return false
+    end
+    for _, rain in ipairs(job.rains) do
+        if not rain.done then
+            ClimateRain.step(rain, sweeps, job.map.land)
+            return false
+        end
+    end
+    finish(job)
+    job.done = true
+    return true
 end
 
 ---The whole map at once: for tests and tools, never in a frame.
 ---@return ClimateMapValues
-function ClimateMap.solve(inputs, summary, land, n, substellar)
-    local job = ClimateMap.start(inputs, summary, land, n, substellar)
+function ClimateMap.solve(inputs, summary, land, n, substellar, elevation)
+    local job = ClimateMap.start(inputs, summary, land, n, substellar, elevation)
     while not ClimateMap.step(job, 64) do end
     return job.map
 end
@@ -318,19 +381,16 @@ function ClimateMap.update(request, sweeps)
             end
         end
         local land, elevation = ClimateMap.landFrom(request.look, patches, request.n, request.inputs.radius)
-        request.job = ClimateMap.start(request.inputs, request.summary, land, request.n, request.substellar)
-        request.job.map.elevation = elevation
+        request.job = ClimateMap.start(request.inputs, request.summary, land, request.n, request.substellar,
+            elevation)
         return nil
     end
     if ClimateMap.step(request.job, sweeps) then request.map = request.job.map end
     return request.map
 end
 
----The map as a cube for shaders, a texel a cell: its mean (K), its seasons' harmonic (re, im; K) and
----its share of land.
----@param map ClimateMapValues
----@return TexCube
-function ClimateMap.texture(map)
+---A cube, a texel a cell, of four of the map's fields.
+local function cubeOf(map, r, g, b, a)
     local ffi = require("ffi")
     local n = map.n
     local cube = TexCube.Create(n, TexFormat.RGBA16F)
@@ -339,13 +399,28 @@ function ClimateMap.texture(map)
         local data = ffi.new("float[?]", n * n * 4)
         for c = 0, n * n - 1 do
             local k = (face - 1) * n * n + c + 1
-            data[4 * c], data[4 * c + 1], data[4 * c + 2], data[4 * c + 3] = map.mean[k], map.re[k], map.im[k],
-                map.land[k]
+            data[4 * c], data[4 * c + 1], data[4 * c + 2], data[4 * c + 3] = r[k], g[k], b[k], a[k]
         end
         local bytes = Bytes.FromData(ffi.cast("uint8_t*", data), n * n * 16)
         cube:setDataBytes(bytes, faces[face], 0, TexFormat.RGBA32F, DataFormat.Float)
     end
     return cube
+end
+
+---The map's temperatures and rain as a cube for shaders, a texel a cell: its mean (K), its seasons'
+---harmonic (re, im; K) and its rain (mm a year).
+---@param map ClimateMapValues
+---@return TexCube
+function ClimateMap.texture(map)
+    return cubeOf(map, map.mean, map.re, map.im, map.rain)
+end
+
+---The map's winds as a cube for shaders, a texel a cell: toward its east and its north (m/s), how far
+---they turn between its solstices, and the share of its rain about its June solstice.
+---@param map ClimateMapValues
+---@return TexCube
+function ClimateMap.windTexture(map)
+    return cubeOf(map, map.u, map.v, map.variability, map.juneShare)
 end
 
 return ClimateMap
