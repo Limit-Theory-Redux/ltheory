@@ -128,6 +128,7 @@ all on the quick switcher; the first mode is in use.
 | Aiming reticle | always | always | always | always | always |
 | Capacitor | popup | hidden | always | always | hidden |
 | Star heat | popup | popup | popup | popup | popup |
+| Missile warning | always | always | always | always | always |
 | Tilted radar | popup | hidden | always | always | popup |
 | Target panel | popup | hidden | always | always | always |
 | Edge glow | always | always | always | always | always |

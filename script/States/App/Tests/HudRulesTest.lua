@@ -119,9 +119,9 @@ function HudRulesTest:onInit()
     says("ship.hull < 50% or nope", '"nope" isn\'t something rules can read')
     says("hurt", "hurt uses itself", CONDITIONS, "hurt")
     says("b", "b leads back to a", CYCLE, "a")
-    local later = HudRules.compile("locked_on or since(scanned) < 8s")
-    check(later.ok and #later.warnings == 2 and later.warnings[1]:find("isn't in the game yet", 1, true),
-        "what isn't in the game yet: warnings, not errors")
+    local later = HudRules.compile("since(lock) < 8s or since(scanned) < 8s")
+    check(later.ok and #later.warnings == 2 and later.warnings[1]:find("nothing in the game sends it yet", 1, true),
+        "what isn't in the game yet: warnings, not errors (" .. table.concat(later.warnings, "; ") .. ")")
     local loop = HudRules.compile("since(mode) < 2s")
     check(loop.ok and #loop.warnings == 1 and loop.warnings[1]:find("since(mode)", 1, true),
         "since(mode), which the rules' own switches set: a warning, not an error")
@@ -185,6 +185,10 @@ function HudRulesTest:onInit()
     v = HudRules.state(f, s).values
     check(v["target.kind"] == "unknown" and v["target.standing"] == "unknown", "a target only heard: unknown")
     check(v["weapons.capacitor"] == nil, "no capacitor: no charge")
+    check(v.locked_on == false, "no missile homing on you: not locked on")
+    f.missiles = { count = 1, impact = 6 }
+    check(HudRules.state(f, s).values.locked_on == true, "a missile homing on you: locked on")
+    f.missiles = nil
     f.weapons = { charge = 0.2, firing = true }
     v = HudRules.state(f, s).values
     local low = HudRules.compile("weapons.capacitor < 25%")

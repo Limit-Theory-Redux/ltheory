@@ -72,8 +72,7 @@ HudRules.VARS = {
     { path = "scanning", type = "bool", group = "Sensor", text = "Your sensor is scanning its target." },
     { path = "heard_within", type = "num", unit = "m", group = "Sensor",
         text = "How far others can hear your ship (no value without a sensor)." },
-    { path = "locked_on", type = "bool", group = "Combat", later = true, needs = "a lock system",
-        text = "Something has locked on to you." },
+    { path = "locked_on", type = "bool", group = "Combat", text = "A guided missile is homing on you." },
     { path = "weapons.capacitor", type = "num", unit = "%", group = "Combat",
         text = "Your weapons' capacitor charge (no value without a capacitor)." },
     { path = "weapons.firing", type = "bool", group = "Combat", text = "You're firing." },
@@ -95,6 +94,7 @@ HudRules.EVENTS = {
     { id = "pulse", text = "your sensor sent a pulse", sensor = true },
     { id = "mode", text = "the HUD's mode changed" },
     { id = "fire", text = "you fired" },
+    { id = "missile", text = "a guided missile homes on you" },
     { id = "lock", text = "something locked on to you", later = true },
     { id = "scanned", text = "someone scanned you", later = true },
 }
@@ -767,6 +767,7 @@ function HudRules.state(feeds, into)
     contactValues(v, feeds.sensor)
     v["weapons.firing"] = feeds.aim ~= nil and feeds.aim.firing
     v["weapons.capacitor"] = feeds.weapons and feeds.weapons.charge
+    v.locked_on = feeds.missiles ~= nil
     return state
 end
 

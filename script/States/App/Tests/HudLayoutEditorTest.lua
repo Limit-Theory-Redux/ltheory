@@ -149,7 +149,7 @@ function HudLayoutEditorTest:onInit()
 
     -- picking
     layout = HudLayout.new("combat", screen1080)
-    check(#layout.ids == 9 and layout.ids[1] == "speed-tape" and layout.ids[9] == "target-panel",
+    check(#layout.ids == 10 and layout.ids[1] == "speed-tape" and layout.ids[10] == "target-panel",
         "the elements with a place, in the profile's order: " .. table.concat(layout.ids, ", "))
     for _, id in ipairs(layout.ids) do check(layout.linked[id], id .. " starts linked: the same in every mode") end
     l, t, r, b = layout:box("radar")

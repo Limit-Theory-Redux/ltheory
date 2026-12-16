@@ -6,6 +6,9 @@
 --   its contact is gone, and its kill goes to the bolt's ship (`DamageEvents`).
 -- - A bolt from the launcher itself passes its own missile.
 -- - A missile nobody struck flies on, and once every shot is removed no missile entity is left.
+-- - A fourth missile homes on the player's ship from far off: the HUD's missiles feed counts it with a
+--   time to impact, the `missile` event happens and `locked_on` holds; once it is removed, the feed
+--   is empty again.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr Constructs/MissileContactTest
 --
@@ -21,6 +24,8 @@ local ProjectileSystem = require('Modules.Constructs.Systems.ProjectileSystem')
 local WeaponBattery = require('Modules.Constructs.Systems.WeaponBattery')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local DamageEvents = require('Shared.Helpers.DamageEvents')
+local HudFeeds = require('Modules.UI.HudFeeds')
+local HudRules = require('UI.HmGui.Components.Hud.HudRules')
 local ProjectileRegistry = require('Shared.Registries.ProjectileRegistry')
 local Game = require('States.App.LTheoryRedux')
 
@@ -70,11 +75,12 @@ local function ship(team)
     return entity
 end
 
----A shot of the projectile `def` (its look and guidance) from `shooter`'s stand-in battery `from`.
-local function fire(from, shooter, def, position, velocity)
+---A shot of the projectile `def` (its look and guidance) from `shooter`'s stand-in battery `from`,
+---homing on `target` if it is guided and has one.
+local function fire(from, shooter, def, position, velocity, target)
     local record = ProjectileSystem:newShot({
         source = shooter, sourceShip = shooter, position = position, velocity = velocity, damage = 5,
-        lifetime = 10, guidance = def.guidance, visual = def.visual,
+        lifetime = 10, guidance = def.guidance, visual = def.visual, targetEntity = target,
     })
     table.insert(from.projectiles, record)
     ProjectileSystem:launch(from, record)
@@ -106,6 +112,9 @@ function MissileContactTest:launch()
         self.missiles[i] = fire(self.batteryA, self.launcher, missile, Position(x, y, z + (i - 1) * gap),
             Vec3f(speed, 0, 0))
     end
+    -- Far ahead of the player, one coming for its ship.
+    self.homing = fire(self.batteryA, self.launcher, missile, Position(p.x + metres(40000), p.y, p.z),
+        Vec3f(-speed, 0, 0), self.playerShip)
     -- Head on into the first missile's path: the other ship's bolt; into the second's: its own ship's.
     self.boltB = fire(self.batteryB, self.shooter, bolt, Position(x + ahead, y, z), Vec3f(-speed, 0, 0))
     self.boltA = fire(self.batteryA, self.launcher, bolt, Position(x + ahead, y, z + gap), Vec3f(-speed, 0, 0))
@@ -129,7 +138,18 @@ function MissileContactTest:launch()
     self:check(self.boltB.entity == nil, "a bolt is no contact")
 end
 
+---The HUD while a missile homes on the player's ship: the feed, its event and `locked_on`.
+function MissileContactTest:checkWarning()
+    local feed = HudFeeds.missiles
+    self:check(feed ~= nil and feed.count == 1 and feed.impact > 0 and feed.impact < math.huge,
+        "the missiles feed counts the one homing on the player (%s, impact in %s s)", feed and feed.count,
+        feed and feed.impact)
+    self:check(HudFeeds:since("missile") < 0.1, "the missile event happens while it homes")
+    self:check(HudRules.state(HudFeeds).values.locked_on == true, "locked_on holds")
+end
+
 function MissileContactTest:afterFlight()
+    self:checkWarning()
     local first, second, third = self.missiles[1], self.missiles[2], self.missiles[3]
     local firstId = self.firstId
     self:check(not holds(self.batteryA.projectiles, first) and first.entity == nil,
@@ -172,8 +192,13 @@ function MissileContactTest:onInput(data)
     ProjectileSystem:update(self.batteryA, dt)
     ProjectileSystem:update(self.batteryB, dt)
     if self.frames < SETTLE_FRAMES + FLY_FRAMES then return end
-
-    self:afterFlight()
+    if self.frames == SETTLE_FRAMES + FLY_FRAMES then
+        self:afterFlight()
+        return
+    end
+    -- The HUD's feeds refreshed after the shots were removed.
+    self:check(HudFeeds.missiles == nil and not HudRules.state(HudFeeds).values.locked_on,
+        "no missile left: the feed is empty and locked_on doesn't hold")
     self.finished = true
     Log.Info("MissileContactTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
     self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

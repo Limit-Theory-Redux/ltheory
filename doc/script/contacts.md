@@ -100,7 +100,8 @@ sets `hitPoints` and `contactRadius`.
   entity transient.
 
 `MissileContactTest` checks the contacts, the strikes, the bursts and that no missile entity is left
-over.
+over; and that a missile homing on the player's ship is in the HUD's `missiles` feed (see
+[HUD feeds](hud-feeds.md)) until it is gone.
 
 ### Point defence
 
