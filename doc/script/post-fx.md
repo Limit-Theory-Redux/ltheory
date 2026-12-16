@@ -97,11 +97,11 @@ the LUT's name.
 
 ## Film grain
 
-`film.grain` lays film grain over the finished picture (`filter/film.glsl`), strongest in the mid-tones and new
-every frame; PhotoConfig's `grainSize` is its size. 0 is none and costs nothing. A look may set it, and photo mode's
-grain starts from it. The player's Film Grain setting (Settings → Graphics, `film.enable`) turns every look's grain
-off; photo mode's own grain still works. The noise comes from an integer hash: a `fract` or sine hash of the screen's coordinates loses
-its precision across the screen and weaves a regular pattern into the grain.
+`film.grain` lays film grain over the finished picture (`filter/film.glsl`), strongest in the mid-tones and new every
+frame; PhotoConfig's `grainSize` is its size. 0 is none and costs nothing. A look may set it, and photo mode's grain
+starts from it. The player's Film Grain setting (Settings → Graphics, `film.enable`) turns every look's grain off; photo
+mode's own grain still works. The noise comes from an integer hash: a `fract` or sine hash of the screen's coordinates
+loses its precision across the screen and weaves a regular pattern into the grain.
 
 ## The Limit Theory look
 
