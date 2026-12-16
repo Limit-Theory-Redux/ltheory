@@ -77,6 +77,8 @@ function SaveContent.manifest()
         recipe = sortedKeys(require("Shared.Definitions.RecipeDefs")),
         shipKind = sortedKeys(require("Shared.Definitions.ShipKindDefs"), function(_, v) return rawtype(v) == "table" end),
         stationKind = sortedKeys(require("Shared.Definitions.StationEconomyDefs"), function(_, v) return rawtype(v) == "table" end),
+        -- Asteroid base types (`Rulesets.Bases.Standard`): a renamed one keeps loading through an alias.
+        baseType = sortedKeys(require("Config.Gen.Rulesets").Bases.Standard.types),
     }
 end
 
