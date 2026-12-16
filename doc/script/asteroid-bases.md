@@ -268,8 +268,9 @@ and the kit. `base.hostSeed` and `base.archetype` force its rock (a saved base's
 
 The game builds bases only in its tasks (`FrameScheduler`): New Game's, a jump's and a load's. There the
 frames are drawn between the steps of each of the rock's levels (its volume read back, its surface, its
-occlusion), the kit's modules, their tries and stages, the kit's occlusion, the collision mesh, the
-entity, the field rocks cleared and the turrets' mounts. The rock's steps are single engine calls, each
+occlusion), the docking frame's rings of rays, the kit's modules, their tries and stages, each berth
+candidate in a cave and each socket, the kit's occlusion, the collision mesh, the entity, the field rocks
+cleared and the turrets' mounts. The rock's steps are single engine calls, each
 far longer than the rest (`Save/AsteroidBaseSaveTest` measures both). A direct call outside a task
 (a test, a testbed) builds the whole base in one frame. A rock is made once while a base uses it, not
 cached on disk: each base has a rock of its own.
