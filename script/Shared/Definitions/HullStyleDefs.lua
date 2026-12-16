@@ -31,7 +31,29 @@ local PARTS = {
     Hauler = { engines = 4, bridge = true, greebles = 48, plates = 36 },
     Miner = { engines = 2, greebles = 30, plates = 20 },
     Frigate = { engines = 4, bridge = true, fin = true, greebles = 70, plates = 50 },
+    -- The big working ships: no parts of a small craft (their crew drums and drives are their own), details
+    -- on their crew drums and drive blocks.
+    Big = { greebles = 120, plates = 90 },
 }
+-- The big working ships' sizes (their radius in metres, drawn by the design's seed): medium freighters,
+-- tankers and barges; heavy bulk and container ships; industry ships and constructors up to a kilometre
+-- long.
+local BIG_KINDS = {
+    Freighter = { radiusM = { 125, 200 } },
+    Tanker = { radiusM = { 125, 200 } },
+    MiningBarge = { radiusM = { 125, 175 } },
+    BulkFreighter = { radiusM = { 250, 400 } },
+    ContainerShip = { radiusM = { 250, 400 } },
+    IndustryShip = { radiusM = { 300, 500 } },
+    Constructor = { radiusM = { 300, 450 } },
+}
+---A big working ship's generation in a style's form: the freighter generator with the kind's size, its
+---details, and its layout rules from the ruleset (laid on in `generationOf`).
+local function big(kind, form)
+    local size = BIG_KINDS[kind]
+    return { id = "freighter", params = { role = kind, form = form, radiusM = size.radiusM, parts = PARTS.Big } }
+end
+
 ---`base` with `extra`'s fields laid over it (a kind's parts with a hood, say).
 local function with(base, extra)
     local merged = {}
@@ -184,6 +206,14 @@ local HullStyles = {
                 nose = { 0.16, 0.22 }, tail = { 0.1, 0.14 },
                 nacelles = { pairs = 2, radius = { 0.2, 0.26 }, length = { 0.2, 0.26 }, at = { 0.86, 0.9 },
                     out = { 0.8, 0.95 }, up = { -0.2, 0.0 } } } },
+            -- The big working ships: octagons and open truss.
+            Freighter = big("Freighter", "industrial"),
+            BulkFreighter = big("BulkFreighter", "industrial"),
+            ContainerShip = big("ContainerShip", "industrial"),
+            Tanker = big("Tanker", "industrial"),
+            MiningBarge = big("MiningBarge", "industrial"),
+            IndustryShip = big("IndustryShip", "industrial"),
+            Constructor = big("Constructor", "industrial"),
         },
     },
     -- Monumental and old: long hulls of chamfered modules, terraced decks, angular prows, swept fins
@@ -350,7 +380,11 @@ local byFactionType = {
 local independent = "Industrial"
 
 ---@class HullStyleDefs
-local HullStyleDefs = { styles = HullStyles, ruleset = ShipRulesets.StandardShips }
+local HullStyleDefs = { styles = HullStyles, ruleset = ShipRulesets.StandardShips, bigKinds = BIG_KINDS }
+
+---The big working ships' kinds, in a fixed order (the gallery's rows).
+HullStyleDefs.BIG_KIND_ORDER = { "Freighter", "Tanker", "MiningBarge", "BulkFreighter", "ContainerShip",
+    "IndustryShip", "Constructor" }
 
 ---Roll hull features by another ship-generation ruleset (`Config.Gen.ShipRulesets`) from now on.
 ---@param ruleset table
@@ -453,7 +487,15 @@ function HullStyleDefs.generationOf(style, kindName)
         end
         -- Its drives' plume (`EngineExhaustSystem`): the kind's own, else the style's.
         local plumes = style.plumes or {}
-        generation = { id = kind.id, params = kind.params, material = material, features = features,
+        -- A big working ship's layout rules (`layouts`), the kind's, laid into its params for its generator.
+        local params = kind.params
+        local layout = ruleset.layouts and ruleset.layouts[kindName]
+        if layout then
+            params = {}
+            for k, v in pairs(kind.params) do params[k] = v end
+            params.layout = layout
+        end
+        generation = { id = kind.id, params = params, material = material, features = features,
             style = style.name, plume = plumes[kindName] or plumes.default }
         style.generations[kindName] = generation
     end

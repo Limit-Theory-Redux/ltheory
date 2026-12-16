@@ -80,7 +80,9 @@ local function hullOf(seed, shipType, config)
     if result.generator and config.generation then result.generator.plume = config.generation.plume end
     -- A generator that set its normals (a faceted or auto-smoothed hull) keeps them.
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
-    GenUtil.ComputeAO(mesh, 0.3 * mesh:getRadius())
+    -- Occlusion over a share of the hull's radius: its generator's own on a long hull (`aoReach`), whose
+    -- middle a long reach would darken.
+    GenUtil.ComputeAO(mesh, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
     FrameScheduler:checkpoint()
     -- The metal shader scales the hull's albedo by the occlusion (the first texture coordinate): a
     -- generator's `albedo` darkens its hull there.

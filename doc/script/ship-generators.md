@@ -192,7 +192,7 @@ the cargo can be built apart from the hull in any amount.
 | Piece | What it builds |
 |---|---|
 | `spine` | a box keel, an open truss (chords, frames, braces) or a lofted keel |
-| `commandBlock` | a windowed deckhouse with a bridge and a mast |
+| `commandBlock` | a windowed deckhouse with a bridge and a mast (for a station's or a hull's deck) |
 | `driveBlock` | a drum with engine bells, marked as exhausts |
 | `hatchDeck`, `containerBay` | hatches with covers; a bay with lashing bridges |
 | `hopper`, `gantry` | an open ore hopper; an open frame of portals |
@@ -210,6 +210,53 @@ the cargo can be built apart from the hull in any amount.
 
 The test also checks the cargo: a bay takes containers up to what it holds, and heaps and girder stacks rise
 with the fill.
+
+A context whose `movingParts` is false builds cranes, booms and drill heads into the hull instead. Ships
+draw one mesh today, so the freighter generator builds them that way.
+
+## Big ships: the freighter generator
+
+`FreighterHull` (generator id `freighter`) builds every big working ship from the kit. It is a
+spacecraft, not a sea ship, so it has no deck and no up:
+
+- A spine runs the ship's length as its mounting bus.
+- Cargo sections are clamped all round the spine at a steady pitch, with a collar and clamps between
+  them. `HullBuilder:rolled` lays a piece built on top of the spine round it at the other sides.
+- The crew lives in a drum at the nose, in a drum ahead of the drive, or both.
+- Aft of the cargo come a shield, a bare stretch of spine with radiator pairs set as an X, and the drive
+  block with its engine bells.
+
+Real transfer-vehicle studies and other games' haulers share this anatomy. NASA's Mars transfer vehicle
+puts the habitat and the propulsion at the two ends of a truss, with tanks along it. In X4 and EVE, cargo
+modules are clamped round a core, and the crew and drive share one heavy block.
+
+Each kind's size is a range of radii in metres (`HullStyleDefs`), drawn by the design's seed. The hull is
+built in metres, so its details keep their true size on every ship. `FreighterHull.radiusOf(seed, params)`
+gives the size without building the hull.
+
+The layout comes from the ship ruleset's `layouts` by kind (`Config/Gen/ShipRulesets/StandardShips.lua`),
+rolled with `RuleEvaluator` from the seed. It sets:
+
+- the spine and how many sections it carries;
+- where the crew lives;
+- the cargo classes (modules, containers, spheres, cylinders, hopper, process, gantry) and how they mix;
+- how many copies of a section stand round the spine;
+- how many radiators, cranes and engine bells there are;
+- the ship's length against its breadth.
+
+The result's `cargo` lists the bays, hoppers and gantries in the finished hull's coordinates, each with its
+`roll` about the axis, so that the cargo can be built apart from the hull.
+
+`Gen/FreighterHullTest` builds every style's big kinds at three seeds and checks each design:
+
+- it stays within its triangle budget;
+- its size is the one its seed gives;
+- it has engines;
+- its cargo slots lie within the hull;
+- the same seed builds the same hull, and it matches a golden digest.
+
+`LTHEORY_GALLERY_BIG=1` shows the big ships at their true sizes, under the style's frigates and
+battleships.
 
 ## Phases
 
