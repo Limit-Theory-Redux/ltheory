@@ -32,8 +32,7 @@ function ItemSalvage.recipeFor(itemId)
 end
 
 -- What is not made but mined or refined does not come apart
-local RAW = { ["Waste"] = true, ["Raw Materials"] = true, ["Refined Materials"] = true, ["Gases"] = true,
-    ["Compressed Ores"] = true }
+local RAW = { ["Waste"] = true, ["Raw Materials"] = true, ["Refined Materials"] = true, ["Gases"] = true }
 
 --- Whether an item can be salvaged at all (not waste or materials, not a hull).
 ---@param item ItemDefinition

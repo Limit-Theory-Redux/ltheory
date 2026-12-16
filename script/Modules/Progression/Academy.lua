@@ -177,7 +177,7 @@ end
 ---@param systemId integer|nil
 function Academy:sold(itemId, systemId)
     local def = Items:getDefinition(itemId)
-    if def and (def.group == "Raw Materials" or def.group == "Compressed Ores") then self:note("sellOre") end
+    if def and def.group == "Raw Materials" then self:note("sellOre") end
     local from = self.bought[itemId]
     if from and systemId and from ~= systemId then
         self.bought[itemId] = nil

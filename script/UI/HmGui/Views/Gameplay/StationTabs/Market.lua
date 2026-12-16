@@ -45,7 +45,6 @@ local function sectionOf(item)
         return "equipment", "Modules"
     end
     local g = tostring(item.group or "Other")
-    if g == "Compressed Ores" then return "ore", "Compressed Ores" end
     if g == "Raw Materials" or g == "Gases" then return "ore", g end
     if g == "Refined Materials" then return "refined", g end
     -- Fold non-fittable legacy equipment parts into Components instead of a random bucket.

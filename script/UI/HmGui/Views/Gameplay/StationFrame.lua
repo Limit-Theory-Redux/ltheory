@@ -561,7 +561,7 @@ function StationFrame.itemTwoLine(width, itemOrId, bottom, maxChars, noIcon)
 end
 
 local RESOURCE_GROUPS = {
-    ["Raw Materials"] = true, ["Refined Materials"] = true, ["Compressed Ores"] = true,
+    ["Raw Materials"] = true, ["Refined Materials"] = true,
     ["Gases"] = true, ["Waste"] = true,
 }
 

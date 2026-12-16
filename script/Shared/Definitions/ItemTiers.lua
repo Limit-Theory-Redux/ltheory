@@ -440,8 +440,6 @@ function ItemTiers.describe(itemOrId)
             if string.lower(g):find("contraband") then
                 stats[#stats + 1] = { label = "Legality", value = "Contraband (Scanned)", tone = "warn" }
                 origin = "Pirate Fence · Illicit"
-            elseif string.lower(g):find("compressed") then
-                origin = "Compressed Ore Concentrate"
             elseif string.lower(g):find("raw") then
                 origin = "Mined / Harvested"
             elseif string.lower(g):find("refined") then

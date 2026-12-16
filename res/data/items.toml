@@ -1165,38 +1165,6 @@ mass = 3
 price = 920
 
 # --------------------------------------------------------------------------
-# Compressed Ore Concentrates (High-Density Hauling & Yield Smelting)
-# --------------------------------------------------------------------------
-
-[[item]]
-id = 149
-name = "Compressed Siderite"
-group = "Compressed Ores"
-mass = 4
-price = 165
-
-[[item]]
-id = 150
-name = "Compressed Pyrite"
-group = "Compressed Ores"
-mass = 5
-price = 190
-
-[[item]]
-id = 151
-name = "Compressed Moralite"
-group = "Compressed Ores"
-mass = 5
-price = 460
-
-[[item]]
-id = 152
-name = "Compressed Iridite"
-group = "Compressed Ores"
-mass = 6
-price = 690
-
-# --------------------------------------------------------------------------
 # Expanded Ship Modules (Gathering, Mk II Utility, Trade-Off, Combat/ECM)
 # --------------------------------------------------------------------------
 
