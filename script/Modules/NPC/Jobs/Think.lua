@@ -30,10 +30,27 @@ local function shuffled(rng, list)
     return copy
 end
 
+--- A patrol's round: a point off each station (outside it: its centre can't
+--- be reached, and a ship sent there circles it at full speed) and each gate.
 local function patrolNodes(places)
     local nodes = {}
-    for _, p in ipairs(places.stations) do nodes[#nodes + 1] = p end
-    for _, gate in ipairs(places.gates) do nodes[#nodes + 1] = gate.position end
+    local docks = places.docks or {}
+    for index, dock in ipairs(docks) do
+        local p = dock.position
+        if p and not dock.hideout then
+            local a = index * 2.39996
+            local r = (dock.radius or 0.5) * 2.5 + 0.5
+            nodes[#nodes + 1] = { x = p.x + math.cos(a) * r, y = p.y, z = p.z + math.sin(a) * r }
+        end
+    end
+    if #docks == 0 then
+        for _, p in ipairs(places.stations) do nodes[#nodes + 1] = { x = p.x + 2.0, y = p.y, z = p.z } end
+    end
+    for index, gate in ipairs(places.gates) do
+        local p = gate.position
+        local a = index * 1.7
+        nodes[#nodes + 1] = { x = p.x + math.cos(a) * 1.5, y = p.y, z = p.z + math.sin(a) * 1.5 }
+    end
     if #nodes == 0 then
         for _, p in ipairs(places.pointsOfInterest) do nodes[#nodes + 1] = p end
     end

@@ -37,7 +37,8 @@ function Patrolling:onUpdate(npc, _ctx, _dt)
         return
     end
     self.next = self.next + 1
-    npc.pilot:pushAction(Actions.MoveTo(node, 0.8, "Patrolling"))
+    -- (at a patrol's pace, not flat out)
+    npc.pilot:pushAction(Actions.MoveTo(node, 0.8, "Patrolling", 0.6))
 end
 
 return Patrolling

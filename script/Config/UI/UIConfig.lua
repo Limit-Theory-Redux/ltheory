@@ -18,7 +18,6 @@ Config.ui.general = {
     overviewSortDescending           = false,
     overviewFilterOrder              = "celestial,station,gate,ship,asteroid,salvage,resource", -- the filter buttons, as dragged
     showIndicatorNames               = true, -- names next to ships, stations, gates and celestials in the view
-    hudShipPanel                     = "popup", -- your ship's panel: "popup" (on a hit) or "on" (Settings > HUD)
     hudPopupTime                     = 5,    -- seconds a HUD popup stays after its news (Settings > HUD)
 
     rangeDistances = {3000.0, 6000.0, 10000.0}, -- maximum distances within which objects appear on tactical map

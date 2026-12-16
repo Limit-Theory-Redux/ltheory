@@ -836,7 +836,8 @@ Config.game = {
     -- hot for `hotTime` seconds: no lawful market buys it. Contraband (the
     -- `contrabandGroup`) never is. A security ship within `scanRange` of
     -- the player for `scanTime` seconds scans the hold (each ship once in
-    -- `scanCooldown`); hot goods or contraband found are confiscated, and it
+    -- `scanCooldown`, and the player at most once in `playerCooldown`,
+    -- whichever ship); hot goods or contraband found are confiscated, and it
     -- is a crime. Cloaked or wanted (they shoot instead), no scan.
     smuggling = {
         hotTime         = 1800,
@@ -844,6 +845,7 @@ Config.game = {
         scanRange       = 3.0,
         scanTime        = 4.0,
         scanCooldown    = 600,
+        playerCooldown  = 300,
     },
 
     -- Pirate hideouts: in a system at least `minHostility` dangerous, one

@@ -892,9 +892,18 @@ function AutoPilotSystem:update(dt, shipEntity)
         if fLen > 1e-9 then rb:applyForce(Vec3f(fx, fy, fz)) end
     end
 
-    -- Steering: point ship toward desired velocity direction
+    -- Steering: point ship toward desired velocity direction. Circling a
+    -- target, the nose stays on it (the engines push it round sideways), so
+    -- the guns, which mostly face forward, bear on it
     local desVelLen = math.sqrt(desVelX * desVelX + desVelY * desVelY + desVelZ * desVelZ)
-    if desVelLen > 1 then
+    if isOrbit and not waypoint and dist < orbitRange * 2.5 then
+        local ax, ay, az = actualTargetPos.x - shipPos.x, actualTargetPos.y - shipPos.y, actualTargetPos.z - shipPos.z
+        local aLen = math.sqrt(ax * ax + ay * ay + az * az)
+        if aLen > 1e-6 then
+            require("Modules.Constructs.Systems.ShipFlightSystem"):steerToward(shipEntity,
+                Vec3f(ax / aLen, ay / aLen, az / aLen), dt)
+        end
+    elseif desVelLen > 1 then
         -- Turned at a rate, like manual flight, damped so it settles on the
         -- course without swinging past it (ShipFlightSystem:steerToward)
         require("Modules.Constructs.Systems.ShipFlightSystem"):steerToward(shipEntity,

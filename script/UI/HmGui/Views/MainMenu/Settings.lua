@@ -191,8 +191,6 @@ local function hudRow(y, name, about, control)
     }
 end
 
-local shipPanelModes = { "popup", "on" }
-
 local hudTab = flatten {
     UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = 80, size = 34, text = "ELEMENT", color = MenuStyle.color.text },
     UIComponent.MenuLabel {
@@ -207,15 +205,8 @@ local hudTab = flatten {
             Gui:setBackgroundColor(MenuStyle.color.rule)
         end
     },
-    hudRow(176, "Your ship", "Its hologram, shields and hull. News: a hit.", UIComponent.MenuSegmented {
-        x = HUD_COLUMNS.shows, y = 182, w = HUD_COLUMNS.showsW,
-        choices = { "Popup", "Always on" },
-        toolTip = "Popup: shows when you're hit, for the popup time.\nAlways on: always shows.",
-        getIndex = function() return GameState.ui.hudShipPanel == "on" and 2 or 1 end,
-        setIndex = function(i) GameState.ui.hudShipPanel = shipPanelModes[i] end,
-    }),
-    hudRow(286, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
-        x = HUD_COLUMNS.shows, y = 256, label = "",
+    hudRow(176, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
+        x = HUD_COLUMNS.shows, y = 146, label = "",
         toolTip = "How long a HUD element that pops up stays after its news.",
         min = 1, max = 15, increment = 1,
         format = function(v) return string.format("%d s", math.floor(v + 0.5)) end,

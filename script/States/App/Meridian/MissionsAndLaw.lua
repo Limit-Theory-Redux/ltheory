@@ -401,6 +401,11 @@ function Meridian:updateScans(dt)
     local here = self:shipPosition()
     if not here then return end
     local now = self.simTime or 0
+    -- Scanned lately (by any ship): not again for a while
+    if self.lastScanAt and now - self.lastScanAt < cfg.playerCooldown then
+        self.scan = nil
+        return
+    end
     -- The nearest security ship in range that may scan
     local scanner, best = nil, cfg.scanRange
     for _, record in ipairs(self.npcs.records) do
@@ -418,12 +423,17 @@ function Meridian:updateScans(dt)
     end
     if not self.scan or self.scan.record ~= scanner then
         self.scan = { record = scanner, t = 0 }
-        self:notify(string.format("%s is scanning your hold...", scanner.label), { 0.75, 0.85, 1.0 })
-        ShipVoice.play("scan_detected")
+        -- (said once a minute at most, however often a scan is broken off)
+        if not self.scanNoticeAt or now - self.scanNoticeAt > 60 then
+            self.scanNoticeAt = now
+            self:notify(string.format("%s is scanning your hold...", scanner.label), { 0.75, 0.85, 1.0 })
+            ShipVoice.play("scan_detected")
+        end
     end
     self.scan.t = self.scan.t + dt
     if self.scan.t < cfg.scanTime then return end
     scanner.scannedAt = now
+    self.lastScanAt = now
     self.scan = nil
     local hold = PlayerCargo:get()
     -- A smuggler's hold hides what it can
