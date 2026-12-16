@@ -58,10 +58,11 @@ if it wants a short name).
 
 ### Photo mode
 
-Photo mode's look (RenderCoreSystem's `photoFx`, see [cameras](cameras.md#photo-mode)) goes on top of the game's.
-It starts from the game's look: its colour grade, saturation, contrast, temperature, vignette and aberration are
-the look's. Its Look row (and the Look key while it is open) switches the game's look under it; the grade and those
-sliders then start from the new look. When photo mode closes, the game's own look is back.
+Photo mode's look (RenderCoreSystem's `photoFx`, see [cameras](cameras.md#photo-mode)) goes on top of the game's. It
+starts from the game's look: its colour grade, saturation, contrast, temperature, vignette, aberration, split tone and
+glow are the look's, and its shadows, midtones and highlights move the look's lift, gamma and gain. Its Look row (and
+the Look key while it is open) switches the game's look under it; the grade and those sliders then start from the new
+look. When photo mode closes, the game's own look is back.
 
 ## The Limit Theory look
 

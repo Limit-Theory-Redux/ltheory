@@ -295,6 +295,30 @@ slider {
     format = signedPercent, toolTip = "Cooler (blue) to warmer (orange).",
 }
 slider {
+    label = "Shadows", min = -photo.shadowsRange, max = photo.shadowsRange, increment = 0.001,
+    get = get("shadows"), set = set("shadows"), format = function(v) return signedPercent(v / photo.shadowsRange) end,
+    toolTip = "Lifts or sinks the darkest parts (the grade's lift).",
+}
+slider {
+    label = "Midtones", min = -photo.midtonesRange, max = photo.midtonesRange, increment = 0.05,
+    get = get("midtones"), set = set("midtones"), format = function(v) return string.format("%+.2f", v) end,
+    toolTip = "Brightens or darkens the middle of the range, in stops of the grade's gamma.",
+}
+slider {
+    label = "Highlights", min = -photo.highlightsRange, max = photo.highlightsRange, increment = 0.01,
+    get = get("highlights"), set = set("highlights"), format = signedPercent,
+    toolTip = "Brightens or darkens the bright parts (the grade's gain).",
+}
+slider {
+    label = "Split tone", min = 0, max = 1, increment = 0.01, get = get("splitTone"), set = set("splitTone"),
+    format = percent, toolTip = "The original Limit Theory's grade: blue shadows and warm highlights across the frame.",
+}
+slider {
+    label = "Glow", min = 0, max = photo.glowMax, increment = 0.01, get = get("glow"), set = set("glow"),
+    format = function(v) return percent(v / photo.glowMax) end,
+    toolTip = "The soft glow round bright light (the bloom's HDR glow).",
+}
+slider {
     label = "Vignette", min = 0, max = 1, increment = 0.01, get = get("vignette"), set = set("vignette"),
     format = percent, shortcut = PhotoActions.Vignette,
     toolTip = function() return "Darkens the corners. " .. keys(PhotoActions.Vignette) .. " steps through a few strengths." end,
