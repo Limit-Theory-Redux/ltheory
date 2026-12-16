@@ -337,7 +337,7 @@ A system's **lawlessness** is `piracy × (1 − order)`, and it feeds back:
 - Its stations make less and its people grow slower, by up to `lawlessOutput` (`Economy`).
 - Its links cost more to carry goods along: the carry cost times up to `1 + lawlessCarry` (`Market`).
   Trade goes round it, and prices drift apart across it.
-- It is harder to settle (`lawlessSettle`, `Investment`).
+- It is harder to settle (`lawlessSettle`, `Investment`): a quarter again as hard at full lawlessness, as frontiers are lawless by nature.
 
 **Security is an investment.** After its fleet, a faction pays for order in each system it governs, as
 far as it pays back: up to what the system's lawlessness would cost the stations there, at its piracy,
