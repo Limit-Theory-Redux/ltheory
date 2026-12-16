@@ -57,7 +57,13 @@ Config.render.postFx = {
             points   = { { 0.25, 0.20, 0.35 }, { 0.40, 0.50, 0.50 }, { 0.80, 0.80, 0.80 } },
             across   = { { 0.00, 0.10, 0.00 }, { 0.00, 0.00, 0.00 }, { 0.00, 0.00, 0.00 } },
             up       = { { 0.00, 0.00, -0.15 }, { 0.00, -0.20, 0.00 }, { 0.20, 0.00, 0.00 } },
-            diagonal = { { 0.00, 0.00, 0.00 }, { 0.00, 0.00, 0.00 }, { 0.00, 0.00, -0.40 } }
+            diagonal = { { 0.00, 0.00, 0.00 }, { 0.00, 0.00, 0.00 }, { 0.00, 0.00, -0.40 } },
+            -- Each star system's own mood: every control point moved by a Gaussian of this size (at most
+            -- 2.5 of them), drawn from the system's seed with its sky (`RenderCoreSystem:setSystemGrade`);
+            -- it shows wherever the split tone is on
+            perSystem = {
+                amplitude = 0.04
+            }
         },
         autoExpose = {
             enable    = false,
