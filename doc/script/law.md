@@ -25,7 +25,8 @@ draws it once per kind:
 - `crimes`: assault, murder, station attack, station destroyed, theft (a raid), contraband and false
   distress. Each has a fine, a bounty and a standing loss, times the kind's `strictness`.
 - `enforces`: "realm" (its own and its sworn factions' ships and stations, and independents in the space
-  it governs), "stations" (its own stations only), or "none".
+  it governs), "stations" (its own stations, and its ships within its witness range of one), or
+  "none".
 - `payoffFactor`, `decayPerDay`, the stray-shot tolerance (`toleranceHits` in `toleranceS`), the witness
   range (`witnessM`) and `reportDelayS`, the fine's grace (`fineGraceS`), and the wanted and hunted
   thresholds.
