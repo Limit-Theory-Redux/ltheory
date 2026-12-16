@@ -149,7 +149,8 @@ function LawLedgerTest:tolerance()
     end
     self:check(offences == 1, "a fight that began as a crime stays one when the sides turn hostile (%d)", offences)
     self:check(not LawLedger.watching(watch, 7, 8, 14 + LawLedger.MEMORY_S + 10), "for %d s", LawLedger.MEMORY_S)
-    LawLedger.due(watch, 14 + LawLedger.MEMORY_S + 10, function() return true end)
+    -- Past the memory of every fight above (the last hits came at 32 s).
+    LawLedger.due(watch, 40 + LawLedger.MEMORY_S, function() return true end)
     self:check(next(watch.hits) == nil, "and forgets them after")
 end
 
