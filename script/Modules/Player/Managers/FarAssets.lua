@@ -196,6 +196,14 @@ function FarAssets:collect(roots, skip)
         for _, member in ipairs(PeopleManager:membersOf(entity)) do take(member.person) end
         out[#out + 1] = { root = entity, only = only }
     end
+    if roots then
+        -- The ships asked for, wherever they came from (one brought in by `load` too).
+        for id in pairs(roots) do
+            local entity = Registry:alive(id)
+            if entity then root(entity) end
+        end
+        return out
+    end
     for _, entry in ipairs(spawner:getAgents()) do root(entry.entity) end
     for station in Registry:view(ConstructComponents.SpaceStation) do root(station) end
     return out
@@ -676,12 +684,14 @@ end
 function FarAssets:depart(ship, agent, to)
     local here = self.game and self.game.galaxySystem
     local path = here and self:route(here, to)
+    local found = path and self:collect({ [ship.id] = true })[1]
     local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
     AgentCommands:lift(ship, agent)
-    if not path then return nil end
+    if not found then
+        Log.Warn("FarAssets: %s can't jump for %s (%s)", tostring(ship), tostring(to), path and "not the player's" or "no route")
+        return nil
+    end
     SaveGame.loadSchemas()
-    local found = self:collect({ [ship.id] = true })[1]
-    if not found then return nil end
     local now = require("Modules.Economy.Systems.MarketplaceSystem"):now()
     local record = self:write(here, found.root, found.only, now)
     local journey = { record = record, from = here, to = to, path = path, arriveAt = now + self.jumpS * (#path - 1) }
