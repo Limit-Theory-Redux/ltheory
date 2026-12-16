@@ -3,6 +3,7 @@ local Cache         = require("Render.Cache")
 local Pipelines     = require("Render.Pipelines")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PlanetHeight  = require("Modules.CelestialObjects.PlanetHeight")
+local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 
 -- The grid's quads a side, the tile's border (texels the vertex stage reads past the edge), a tile's side.
@@ -478,7 +479,7 @@ function PlanetTerrain:wantGrass(r, maxLevel)
     grassTick = grassTick + 1
     local q = self.grassQueue
     q.n = 0
-    if (self.look.life or 0) <= 0 then return end
+    if (self.look.plants or 0) <= 0 then return end
     local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
     local drawn = self.drawn
     for k = 1, drawn.n do
@@ -511,6 +512,12 @@ function PlanetTerrain:makeGrass()
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
     pass:setInput(0, groundNoise():view(), Samplers.LinearMipRepeat)
     pass:setInput(1, atlas:view(), Samplers.Point)
+    -- Its climate, as its material has it (`PlanetMaterials.climate`), else none yet.
+    local mat = self.material
+    local climate = mat and mat.textures.climate
+    local mp = mat and mat:params()
+    local hasClimate = climate and mp and mp.hasClimate or 0
+    pass:setInput(2, (climate or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
     local made = 0
     for k = 1, math.min(GRASS_PER_FRAME, q.n) do
         local d = q[k]
@@ -526,12 +533,15 @@ function PlanetTerrain:makeGrass()
         p.centreHi.x, p.centreLo.x = split(d.dx)
         p.centreHi.y, p.centreLo.y = split(d.dy)
         p.centreHi.z, p.centreLo.z = split(d.dz)
-        p.seed, p.life, p.ice = look.seed or 0, look.life or 0, look.ice or 0
+        p.seed, p.plants, p.ice = look.seed or 0, look.plants or 0, look.ice or 0
+        p.hasClimate = hasClimate
+        p.climateRelief, p.season = mp and mp.climateRelief or 0, mp and mp.season or 0
         pass:drawFullscreen()
         made = made + 1
     end
     pass:clearInput(0)
     pass:clearInput(1)
+    pass:clearInput(2)
     pass:finish()
     q.n = 0
     self.stats.grass = made

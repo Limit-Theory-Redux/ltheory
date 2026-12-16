@@ -194,6 +194,23 @@ refineries, ore works and power plants.
 - **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo. Docked, the
   HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
   button that cycles them.
+- **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
+  0 to 9, the classic way (`FleetGroupKeys`, the `ShipActions.FleetGroup0`-`9` bindings). Ctrl+digit
+  makes group n the ships picked now (none picked: it empties the group), a digit picks group n, and
+  the same digit twice within `DOUBLE_TAP_S` picks every one of the player's ships in the system. A
+  ship may be in several groups; its groups are a bitmask on the ship, saved with it, so they last
+  through a save and through the records of a system the player left (`FarAssets`). A ship sold,
+  lost or gone from the system is simply no longer in any group's list. The keys work in flight (not
+  while typing, and not while the HUD modes' wheel is held: it reads the digits then) and on the
+  map's Command tab, where the digits are the groups and Shift+digit picks a command mode (the
+  other tabs keep the digits for their views). The Fleets screen and the map's Assets panel show each
+  ship's groups as toggles.
+- **Picking** (`select`, `selectGroup`, `selectAll`, `togglePicked`, `selected`, `isPicked`): the ships
+  picked now are the ones Ctrl+digit makes a group and direct orders go to. On the Command tab a
+  click on one of the player's ships picks it, a shift click adds it or takes it out, a box dragged
+  over empty space picks the ships in it (with Shift, adds them), and a click on empty space picks
+  none; the picked ships have a ring. The right-click menu on one of several picked ships gives
+  standing orders to every one of them that can carry them out.
 
 ## What the player leaves in other systems
 
@@ -289,6 +306,33 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 - `escortMe(seconds, budget, takers)`: an Escort project for the ship the player flies; it fails when
   the ship is lost. `escortSpec` builds its spec, which an operation's Escort task uses too.
 
+## The player's faction
+
+`PlayerFaction` gives the player a [faction](factions.md) of their own.
+
+- **Charter.** At a station, for `charterFee` paid to it (`charter(station, name)`; `whyNot` says why
+  the player can't). The faction is of the player's kind (`Enums.FactionType.Player`). The player
+  is its member (`FactionMembershipComponent`), so their ships and stations are its own, and their
+  weapons team becomes the faction's. A player has one faction.
+- **Sworn to the governor.** Chartered in space another faction governs, at peace with it
+  (`TerritoryManager`), it swears to the governor, as a sub-faction of the history does
+  (`AllegianceComponent`, loyalty `startLoyalty`). It starts friendly with its liege. Its traders pay
+  the realm's markets the domestic tax. Every `levyPeriodS` it pays the liege its levy
+  (`TerritoryManager:levyOf`) of what the player earned since the last levy. The liege takes its
+  side: whoever hits the player, the liege turns against too (`FactionSystem.liegeShare`).
+- **Independence.** `declareIndependence` follows the history's rule. A faction with at least
+  `warRatio` of its liege's ships here goes to war with it; a weaker one splits coldly, at a cool
+  disposition.
+- **Notices.** The player is told of the charter, each levy paid, each war the liege enters (as taking
+  their side when the enemy is theirs too; the liege's wars are looked at every `watchPeriodS`) and the
+  independence: cards with the missions' (`MissionRenderSystem`), after any mission's.
+- The faction goes with the player through a jump (`gameEntities`) and is saved (`player.faction`).
+  In another system its liege is the live faction of the same name, when the liege holds stations
+  there (`rebind`, starting from the disposition its loyalty gives); where it holds none, the faction
+  is sworn by name only and pays no levy.
+
+`Player/PlayerFactionTest` checks it in a Galaxy game.
+
 ## Finances
 
 `AccountManager:keepBook` keeps an owner's book: what its moves add up to by category, never taken
@@ -382,4 +426,8 @@ station's ports and checks that the player goes before ships still flying in, wa
 every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the
 shipyard, buys a hauler and a fighter, gives them trade and escort orders, sets an own-ships Supply
 project, and checks that the hauler trades and the fighter escorts the player, then assigns the
-fighter to a Guard project of the player's and checks that it guards the project's station.
+fighter to a Guard project of the player's and checks that it guards the project's station. `Tests/Player/FleetGroupsTest`
+buys three ships, makes two groups that share one with Ctrl+1 and Ctrl+2, picks them again with the
+digits and every ship with a double tap, checks the groups through a save and a load, a box on the
+Command tab that picks the three for the menu, the digits still switching views on the other tabs,
+and that a sold or lost ship leaves its groups.

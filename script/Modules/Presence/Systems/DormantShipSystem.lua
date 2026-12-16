@@ -24,7 +24,7 @@ local STASHED = {
 ---Keeps the AI ships far from the camera as **virtual** ships (`DormantComponent`), the way to 1-2k
 ---ships: a virtual ship's body is out of the physics world, its flight components (`STASHED`) are off
 ---it, so the flight, travel drive, gravity and navigation systems pass it by, its weapons stop and it
----is no target; it is drawn only within `showRange` of the camera (a dot or a speck there). What it
+---is no target; it is drawn only within its show range of the camera (a dot or a speck there). What it
 ---does goes on as data:
 ---
 --- - **Flight**: the head order of its queue (a MoveTo: a job's leg or a docking's approach) is flown
@@ -70,6 +70,11 @@ function DormantShipSystem:registerVars()
     -- along its leg every frame), so a fleet in view doesn't pop in when it wakes; farther off it is
     -- hidden, and costs the renderer nothing.
     self.showRange = ScaleConfig:toGameUnits(80e3, "starSystem")
+    -- A big ship is drawn farther, out to where its radius covers `hidePx` pixels of a 1080-line screen at
+    -- a 60 degree field (`showRangeOf`): an 800 m hull hidden at `showRange` would vanish while still
+    -- several pixels tall. The scene list culls what is smaller than its dots still.
+    self.hidePx = 0.5
+    self.pxPerRadian = 0.5 * 1080 / math.tan(math.rad(30))
     -- The check under way (`checkStep`), nil between checks.
     self.checking = nil
     -- A virtual ship decides every this many frames (by the time since its last decision); it moves
@@ -361,12 +366,20 @@ function DormantShipSystem:collectWaking(c)
     table.sort(waking, function(a, b) return near[a] < near[b] end)
 end
 
----Shows the virtual ships within `showRange` of the eye and hides those farther off (with no eye,
+---How far off a ship of this body is drawn while virtual: `showRange`, or farther for a big one.
+---@param body RigidBody
+---@return number
+function DormantShipSystem:showRangeOf(body)
+    return math.max(self.showRange, body:getBoundingRadius() * self.pxPerRadian / self.hidePx)
+end
+
+---Shows the virtual ships within their show range (`showRangeOf`) of the eye and hides those farther off (with no eye,
 ---none is shown). A ship it shows is drawn where its leg has it.
 ---@param eye Position|nil
 function DormantShipSystem:showNear(eye)
     for ship, dormant in Registry:view(PresenceComponents.Dormant) do
-        local show = eye ~= nil and dormant.position ~= nil and distance(dormant.position, eye) <= self.showRange
+        local show = eye ~= nil and dormant.position ~= nil
+            and distance(dormant.position, eye) <= (dormant.showRange or self.showRange)
         if show == (dormant.hidden == true) then
             local render = ship:get(Rendering.Render)
             if render and (dormant.hidden or render:isVisible()) then
@@ -444,7 +457,8 @@ function DormantShipSystem:sleep(ship)
     local p = body:getPos()
     local render = ship:get(Rendering.Render)
     local eye = observer()
-    if render and render:isVisible() and not (eye and distance(p, eye) <= self.showRange) then
+    dormant.showRange = self:showRangeOf(body)
+    if render and render:isVisible() and not (eye and distance(p, eye) <= dormant.showRange) then
         render:setVisible(false)
         dormant.hidden = true
     end

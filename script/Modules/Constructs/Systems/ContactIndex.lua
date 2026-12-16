@@ -10,9 +10,10 @@ local CoreComponents      = require("Modules.Core.Components")
 ---scanning every contact. A `Targetable` turned on or off, or given another team, is seen after the next
 ---step.
 ---
----A row's position comes from the first source it has: its `RigidBody`'s body (`source` "body"), or
----its virtual body (`source` "virtual", a ship out of the scene: `Modules/Presence`). A `Targetable`
----with neither is no contact.
+---A row's position comes from the first source it has: its `RigidBody`'s body (`source` "body"), its
+---virtual body (`source` "virtual", a ship out of the scene: `Modules/Presence`), or an item in a field it
+---stands for (`source` "field", `FieldBodyComponent`, while its handle is current). A `Targetable` with
+---none of them is no contact.
 ---
 ---Design: doc/script/contacts.md
 ---@class ContactIndex
@@ -37,7 +38,7 @@ end)
 ---@field team string The `Targetable`'s weapons team
 ---@field sizeClass string
 ---@field enabled boolean Its `Targetable` is on (a virtual ship's is off)
----@field source string "body" or "virtual"
+---@field source string "body", "virtual" or "field"
 ---@field body RigidBody|nil Its body, for source "body": as it was at the read; a reader that keeps it, or reads
 ---it after the entity may have lost it, takes it from the entity again
 ---@field position Position
@@ -47,7 +48,7 @@ end)
 ---@field vx number
 ---@field vy number
 ---@field vz number
----@field radius number Its `RigidBody` component's radius (0 without one)
+---@field radius number Its `RigidBody` component's radius, or its field item's (0 without either)
 ---@field health HealthComponent|nil
 ---@field destroyed boolean Its health is gone
 
@@ -92,7 +93,7 @@ function ContactIndex:build(step)
     for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
         local rbComponent = entity:get(PhysicsComponents.RigidBody)
         local body = rbComponent and rbComponent:getRigidBody()
-        local source, position, vx, vy, vz
+        local source, position, vx, vy, vz, fieldBody
         if body then
             source, position = "body", body:getPos()
             local v = body:getVelocity()
@@ -103,6 +104,13 @@ function ContactIndex:build(step)
                 source, position = "virtual", virtual:getPosition()
                 local v = virtual:getVelocity()
                 vx, vy, vz = v.x, v.y, v.z
+            else
+                fieldBody = entity:get(PhysicsComponents.FieldBody)
+                if fieldBody and fieldBody:isCurrent() then
+                    source, position = "field", fieldBody:getPosition()
+                    local v = fieldBody:getVelocity()
+                    vx, vy, vz = v.x, v.y, v.z
+                end
             end
         end
         if source then
@@ -116,7 +124,7 @@ function ContactIndex:build(step)
             row.enabled = targetable:isEnabled()
             row.source, row.body, row.position = source, body, position
             row.x, row.y, row.z, row.vx, row.vy, row.vz = position.x, position.y, position.z, vx, vy, vz
-            row.radius = rbComponent and rbComponent:getRadius() or 0
+            row.radius = rbComponent and rbComponent:getRadius() or (fieldBody and fieldBody:getRadius()) or 0
             row.health, row.destroyed = health, health ~= nil and health:isDestroyed()
             byId[entity.id] = row
             local k = key(math.floor(position.x / CELL), math.floor(position.y / CELL), math.floor(position.z / CELL))

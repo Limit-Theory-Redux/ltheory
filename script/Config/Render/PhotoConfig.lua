@@ -24,6 +24,10 @@ Config.render.photo = {
     -- The sliders' ranges
     exposureEv = 4,        -- stops either way
     grainMax = 0.12,
+    glowMax = 1,           -- the bloom's HDR glow (the Limit Theory look's is 0.25)
+    shadowsRange = 0.03,   -- added to the colour grade's lift, either way (it works on the HDR scene)
+    midtonesRange = 1,     -- stops of the colour grade's gamma, either way
+    highlightsRange = 0.5, -- of the colour grade's gain, either way
     -- The sim's speed in photo mode (0 = frozen), and the names the panel gives them
     timeScales = { 0, 0.1, 0.25, 1 },
     timeNames = { "Frozen", "1/10", "1/4", "Live" },

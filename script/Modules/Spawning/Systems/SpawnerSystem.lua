@@ -18,6 +18,7 @@ local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 local AccountManager      = require("Modules.Economy.Managers.AccountManager")
 local Factions            = require("Modules.Factions.Components")
 local FactionManager      = require("Modules.Factions.Managers.FactionManager")
+local TerritoryManager    = require("Modules.Factions.Managers.TerritoryManager")
 local SpawningComponents  = require("Modules.Spawning.Components")
 -- Required for their event subscriptions: they run the economy, the dockings and the factions.
 local EconomySystems      = require("Modules.Economy.Systems")
@@ -32,6 +33,7 @@ local Salvage             = require("Modules.Salvage.Components")
 local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
+local ColonyPorts         = require("Modules.Colonies.Systems.ColonyPortSystem")
 local WorldEvents         = require("Shared.Helpers.WorldEvents")
 local _                   = require("Modules.People.Systems")
 
@@ -336,6 +338,7 @@ function SpawnerSystem:clear()
     require("Modules.Presence").DormantShips:clear()
     WreckSystem:clear()
     require("Modules.Salvage.Systems.CanisterSystem"):clear()
+    require("Modules.Colonies.Systems.ColonyPortSystem"):clear()
     for _, ship in ipairs(self.agents) do
         if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
         self.constructs:destroy(ship.handle)
@@ -410,7 +413,8 @@ end
 
 ---A station of an economic kind, with its production, market, credits and stock. In a task (New
 ---Game's), the frames are drawn between the steps of its build (`FrameScheduler:checkpoint`).
----@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil }
+---@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil, recipes: table<string, string>|nil }
+---`recipes`: alternate recipes its modules run (its faction's, `LayoutFaction.recipes`)
 ---@return Entity station
 function SpawnerSystem:spawnStation(spec)
     assert(self.world, "SpawnerSystem:spawnStation: no scene attached")
@@ -436,7 +440,7 @@ function SpawnerSystem:spawnStation(spec)
         health:setCurrentHealth(spec.hullHealth or self.stationHullHealth)
     end
     local name = spec.name or self:nextName(definition.name)
-    EconomySetup.equipStation(handle.root, definition, name)
+    EconomySetup.equipStation(handle.root, definition, name, spec.recipes)
     self:shieldStation(handle.root, radius)
     local battery
     if spec.owner then
@@ -971,6 +975,10 @@ function SpawnerSystem:populate(planets, density)
     planets = byOrbit(planets)
 
     local planned = {}
+    -- Who governs what (`TerritoryManager`): the system's governor, and per planet each planned
+    -- faction's stations there.
+    TerritoryManager:clear()
+    local atPlanet = {}
     for i, plan in ipairs(layout.factions) do
         local rng = RNG.Create(plan.seed)
         local faction, leader = self:spawnFaction({ type = plan.type, name = plan.name, seed = plan.seed, credits = plan.credits })
@@ -978,7 +986,27 @@ function SpawnerSystem:populate(planets, density)
         planned[i] = faction
         local stations = {}
         for _, place in ipairs(plan.stations) do
-            stations[#stations + 1] = self:spawnStation({ kind = place.kind, position = positionOf(planets, place), owner = leader, seed = rng:get31() })
+            -- A colony's station is its planet's port (`ColonyPortSystem`), named after it; a history's
+            -- colony's at the planet its world is.
+            local port = place.kind == ColonyPorts.PORT_KIND
+            if port and place.colony then
+                place = DeepClone(place)
+                place.planet = ColonyPorts.planetForWorld(planets, place.colony.world)
+            end
+            local planet = planets[math.min(place.planet, #planets)]
+            if port then place = ColonyPorts.portPlace(place, planet) end
+            local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
+                owner = leader, seed = rng:get31(), recipes = plan.recipes,
+                name = port and ColonyPorts:portName(planet) or nil })
+            stations[#stations + 1] = station
+            if station and port and planet then ColonyPorts:link(station, planet) end
+            if station and port and place.colony then ColonyPorts:settle(station, place.colony) end
+            if station and planet then
+                TerritoryManager:place(station, planet)
+                local counts = atPlanet[planet] or {}
+                atPlanet[planet] = counts
+                counts[i] = (counts[i] or 0) + 1
+            end
             FrameScheduler:checkpoint()
         end
         -- A faction without stations gathers its ships at its place, round it.
@@ -1002,6 +1030,25 @@ function SpawnerSystem:populate(planets, density)
                 end
             end
         end
+    end
+    -- Allegiances (a history's): a liege here by its live faction, else by name.
+    for i, plan in ipairs(layout.factions) do
+        if plan.loyalty and planned[i] then
+            local liege = plan.liege and planned[plan.liege]
+            planned[i]:add(Factions.Allegiance(liege and liege.id or nil, plan.liegeName, plan.loyalty))
+        end
+    end
+    -- The system's governor, and each planet's: the planned faction with the most stations there, the
+    -- earlier on a tie, when that is not the system's governor.
+    local governor = layout.governor and planned[layout.governor]
+    TerritoryManager:setSystemGovernor(governor)
+    for planet, counts in pairs(atPlanet) do
+        local best, bestCount = nil, 0
+        for i = 1, #layout.factions do
+            if (counts[i] or 0) > bestCount then best, bestCount = i, counts[i] end
+        end
+        local holder = best and planned[best]
+        if holder and holder ~= governor then TerritoryManager:setPlanetGovernor(planet, holder) end
     end
     -- Relations between the planned factions (a history's), both ways; the rest stay as made.
     for _, r in ipairs(layout.relations or {}) do

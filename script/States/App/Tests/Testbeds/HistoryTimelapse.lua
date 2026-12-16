@@ -16,6 +16,7 @@
 --   LTHEORY_TIMELAPSE_COUNT    systems in the galaxy (default: the ruleset's)
 --   LTHEORY_TIMELAPSE_RULESET  the galaxy ruleset (default StandardGalaxy)
 --   LTHEORY_TIMELAPSE_SHOTS    a folder: the two screenshots
+--   LTHEORY_TIMELAPSE_REALMS   1: the realms on from the start (the R key turns them on and off)
 -- Design: doc/script/history.md, doc/script/galaxy.md
 
 local Application = require('States.Application')
@@ -47,6 +48,7 @@ function TimelapseTest:onInit()
     local timelapse = HistoryTimelapse(self.graph, nil, frames, nil, { seconds = SECONDS,
         total = 1 + math.ceil(YEARS / EVERY), complete = false })
     self.timelapse = timelapse
+    timelapse.realms = os.getenv('LTHEORY_TIMELAPSE_REALMS') == '1'
     if SHOTS then self.captureMode = true end
     FrameScheduler:spawn("history", function()
         clock = TimeStamp.Now()

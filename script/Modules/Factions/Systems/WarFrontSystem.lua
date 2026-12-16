@@ -20,6 +20,8 @@ local NameCulture = require("Shared.History.NameCulture")
 ---and fight whatever is hostile round it. The defenders answer as to any attack (the threat board's
 ---hotspots, security jobs) and go on a war footing: their battle group (`SpawnerSystem`) needs no
 ---budget, and a war chest pays for its ships once.
+---The enemy's sub-factions that joined its war on a defender (`DiplomacyProcess`) send every other
+---wave in its stead, in turn.
 ---
 ---Nothing is saved: on entering a system (a load included) the fronts are found again, and ships of
 ---an earlier wave still in the scene are counted as the enemy's.
@@ -48,6 +50,7 @@ end)
 ---@field gate Entity
 ---@field enemy integer The history's faction that attacks
 ---@field enemyEntry SpawnedFaction Its live faction here
+---@field allies SpawnedFaction[] The live factions of its sub-factions that joined its war on a defender
 ---@field defenders SpawnedFaction[] The live factions here at war with it
 ---@field waves integer Waves sent
 ---@field nextWaveAt number Sim seconds
@@ -133,12 +136,23 @@ function WarFrontSystem:enter(game)
                 if p.id ~= enemy and model:atWar(enemy, p.id) then defenders[#defenders + 1] = p.entry end
             end
             if #defenders > 0 then
+                -- Its sub-factions that joined its war on one of the defenders.
+                local allies = {}
+                for _, sub in ipairs(model:subjectsOf(model.factions[enemy])) do
+                    for _, p in ipairs(present) do
+                        local r = model:relation(sub.id, p.id)
+                        if sub.alive and r.war and r.joined == model.pairKey(enemy, p.id) then
+                            allies[#allies + 1] = enemyEntryOf(model, sub.id)
+                            break
+                        end
+                    end
+                end
                 local front = { toward = toward, gate = gate, enemy = enemy, enemyEntry = enemyEntryOf(model, enemy),
-                    defenders = defenders, waves = 0, nextWaveAt = self.firstWaveS }
+                    allies = allies, defenders = defenders, waves = 0, nextWaveAt = self.firstWaveS }
                 self.fronts[#self.fronts + 1] = front
                 for _, d in ipairs(defenders) do self:warFooting(d) end
-                Log.Info("[WarFront] %s is on a front: %s attacks through the gate to %s",
-                    tostring(game.galaxySystem), model.factions[enemy].name, tostring(toward))
+                Log.Info("[WarFront] %s is on a front: %s attacks through the gate to %s, %d sub-factions with it",
+                    tostring(game.galaxySystem), model.factions[enemy].name, tostring(toward), #allies)
             end
         end
     end
@@ -187,6 +201,10 @@ function WarFrontSystem:sendWave(front)
     if not target then return end
     front.waves = front.waves + 1
     local wave = WarWaveDefs.forWave(front.waves)
+    -- Every other wave is a sub-faction's that joined the war, in turn.
+    local attacker = front.enemyEntry
+    local allies = front.allies or {}
+    if #allies > 0 and front.waves % 2 == 0 then attacker = allies[(front.waves / 2 - 1) % #allies + 1] end
     local at = EntityPosition.Get(target)
     local patrol = {}
     for i = 0, 3 do
@@ -202,17 +220,17 @@ function WarFrontSystem:sendWave(front)
             local side = ((count % 3) - 1) * self.spacing
             local position = Position(mouth.x + forward.x * along + right.x * side, mouth.y + forward.y * along + right.y * side,
                 mouth.z + forward.z * along + right.z * side)
-            local ship = SpawnerSystem:spawnAgent({ kind = ships.kind, position = position, owner = front.enemyEntry.leader, economy = false })
+            local ship = SpawnerSystem:spawnAgent({ kind = ships.kind, position = position, owner = attacker.leader, economy = false })
             local combat = FactionsComponents.CombatAgent(Enums.CombatTask.Patrol, patrol)
             combat.wingKey = wingKey
             ship:add(combat)
             count = count + 1
         end
     end
-    local enemyName = tostring(front.enemyEntry.entity:get(FactionsComponents.Faction):getName())
+    local enemyName = tostring(attacker.entity:get(FactionsComponents.Faction):getName())
     Log.Info("[WarFront] wave %d (%s, %d ships) of %s through the gate to %s, at %s",
         front.waves, wave.name, count, enemyName, tostring(front.toward), tostring(target))
-    WorldEvents:report("WarStrike", { attacker = front.enemyEntry.entity, target = target, ships = count, wave = wave.name })
+    WorldEvents:report("WarStrike", { attacker = attacker.entity, target = target, ships = count, wave = wave.name })
 end
 
 ---@param e EventData
@@ -225,7 +243,9 @@ function WarFrontSystem:onPostSim(e)
         if self.time >= front.nextWaveAt then
             local jitter = 1 + (math.random() * 2 - 1) * self.waveJitter
             front.nextWaveAt = self.time + self.waveIntervalS * jitter
-            if Registry:hasEntity(front.gate) and shipsOf(front.enemyEntry) < self.maxAttackers then self:sendWave(front) end
+            local attackers = shipsOf(front.enemyEntry)
+            for _, ally in ipairs(front.allies or {}) do attackers = attackers + shipsOf(ally) end
+            if Registry:hasEntity(front.gate) and attackers < self.maxAttackers then self:sendWave(front) end
         end
     end
 end

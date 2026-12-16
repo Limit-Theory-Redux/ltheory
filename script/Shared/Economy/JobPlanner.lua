@@ -303,7 +303,10 @@ function JobPlanner.planAll(s, checkpoint)
     local agents = records(s.agents, L.Agent)
     for index, a in ipairs(agents) do
         local ship = { maxSpeed = a.MaxSpeed, linearDrag = a.Drag, detourFactor = p.detourFactor or 1 }
-        if a.OpenCap > 0 then ship.openCap, ship.rampDownSpeed = a.OpenCap, a.RampDown end
+        if a.OpenCap > 0 then
+            ship.openCap, ship.rampDownSpeed = a.OpenCap, a.RampDown
+            ship.charge, ship.rampUpSpeed = p.driveCharge, p.driveRampUp
+        end
         local profileKey = table.concat({ a.MaxSpeed, a.Drag, a.OpenCap, a.RampDown, a.DriveMin }, ":")
         local fromHere = timesTo(scene, ship, a.DriveMin, a.X, a.Y, a.Z, places)
         local cargo, bad = cargoOf[index] or {}, badRocksOf[index] or {}

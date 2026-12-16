@@ -4,7 +4,7 @@ local Core = require("Modules.Core.Components")
 ---@param seed integer
 ---@return Entity
 return function(seed)
-    return Entity.Create(
+    return Entity.CreateKind(
         "UniverseEntity",
         Core.Seed(seed)
     )

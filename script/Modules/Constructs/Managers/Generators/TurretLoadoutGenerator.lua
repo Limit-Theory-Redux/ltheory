@@ -38,6 +38,25 @@ local TurretLoadoutGenerator = Class("TurretLoadoutGenerator", function() end)
 local turretMeshes = {}
 -- An empty mount's occlusion (`showEmpty`).
 local EMPTY_OCCLUSION = 0.8
+-- How bright a laser turret's emitters glow in its beam's colour (`emitterTintOf`).
+local EMITTER_GLOW = 2.5
+
+---The colour a turret's emitters glow in (`RenderComponent.emitterTint`, {r, g, b, brightness}): a
+---laser's beam's (its profile's firing light, else its beam's body), at its brightest channel 1; nil
+---for a weapon with no laser profile (its emitters in its hull's accent).
+---@param weapon WeaponDefinition
+---@return number[]|nil
+function TurretLoadoutGenerator:emitterTintOf(weapon)
+    local profile = WeaponRegistry:getLaserProfile(weapon)
+    local presentation = profile and profile.presentation
+    local color = presentation and (presentation.firingLight and presentation.firingLight.color
+        or presentation.bodyColor)
+    if not color then return nil end
+    local r, g, b = color.r or color.x, color.g or color.y, color.b or color.z
+    local top = math.max(r, g, b)
+    if not top or top <= 0 then return nil end
+    return { r / top, g / top, b / top, EMITTER_GLOW }
+end
 -- A hull mesh's empty mounts, by which of its mounts are empty and their form (`showEmpty`): weak, so
 -- a hull mesh that is gone takes them with it.
 local emptyMeshes = setmetatable({}, { __mode = "k" })
@@ -215,6 +234,9 @@ function TurretLoadoutGenerator:create(parent, mounts, options)
                 trackingModuleStats = mount.trackingModuleStats,
             })
 
+        -- A laser's emitters glow in its beam's colour: one look for every laser, tinted per draw.
+        local tint = self:emitterTintOf(mountWeapon)
+        if tint then turret:get(Rendering.Render).emitterTint = tint end
         Registry:attachEntity(parent, turret)
         turrets[index] = {
             mountId = mount.mountId,

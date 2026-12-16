@@ -9,6 +9,10 @@
 -- LTHEORY_GALLERY_BREAKUP breaks them up; LTHEORY_GALLERY_FIRE sets them burning;
 -- LTHEORY_GALLERY_SHIELD strikes their shields; LTHEORY_GALLERY_STATIONS=1 shows the styles' stations;
 -- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
+-- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
+-- ships, constructors), each at its size, under the style's frigates and battleships for scale;
+-- LTHEORY_GALLERY_FILL=<0..1|ramp> shows their cargo at that fill (ramp: empty to full along a row).
+-- LTHEORY_GALLERY_WORK=1 moves their cranes, boom and drill as if they worked (docked, mining).
 -- LTHEORY_GALLERY_SHOT=<path> saves a screenshot after a few seconds and quits.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
@@ -31,12 +35,14 @@ local HullStyles              = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds               = require("Shared.Definitions.ShipKindDefs")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
+local StationMotionSystem     = require("Modules.Constructs.Systems.StationMotionSystem")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
 local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataComponent")
 -- Required for its event subscriptions: it moves the orbit camera and reads its input.
 local _                       = require("Modules.Cameras.Systems.CameraSystem")
 local Skybox                  = require("Shared.Generation.Skybox")
 local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
+local StudioLights            = require("States.App.Tests.Support.StudioLights")
 
 ---@class ShipGeneratorsTestbed: Application
 local ShipGeneratorsTestbed = Subclass("ShipGeneratorsTestbed", Application)
@@ -60,6 +66,9 @@ local BURNT = tonumber(os.getenv("LTHEORY_GALLERY_BURNT"))
 local BREAKUP = os.getenv("LTHEORY_GALLERY_BREAKUP") == "1"
 -- Set the hulls burning for that many seconds: LTHEORY_GALLERY_FIRE=<seconds>.
 local FIRE = tonumber(os.getenv("LTHEORY_GALLERY_FIRE"))
+-- The big ships' cargo fill: a number 0..1, or "ramp" for empty to full along each row.
+local FILL = os.getenv("LTHEORY_GALLERY_FILL")
+local WORK = os.getenv("LTHEORY_GALLERY_WORK") == "1"
 -- Strike the hulls' shields every half second at random points: LTHEORY_GALLERY_SHIELD=1.
 local SHIELD = os.getenv("LTHEORY_GALLERY_SHIELD") == "1"
 -- A hull's radius is about 1 before its scale; the gallery's spacing is in game units. Style rows
@@ -70,6 +79,8 @@ local HULL_SCALE, SPACING_PER_SCALE = 0.01, 3.2
 local GATE_STATES = { "active", "building", "damaged", "derelict", "closed" }
 -- Save a screenshot to this path after a few seconds, then quit (LTHEORY_GALLERY_SHOT).
 local SHOT = os.getenv("LTHEORY_GALLERY_SHOT")
+-- The fill's and the rim's light at the gallery's centre (`StudioLights`): the star, the key, is about 1.5.
+local STUDIO_FILL, STUDIO_RIM = 0.4, 0.5
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -143,6 +154,38 @@ function ShipGeneratorsTestbed:onInit()
             end
         end
     end
+    -- The big working ships instead: a row per style and big kind, each design at its own size (drawn by
+    -- its seed), under a row of the style's frigates and battleships for scale.
+    if os.getenv("LTHEORY_GALLERY_BIG") == "1" then
+        local metres = function(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+        local styleNames = {}
+        for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
+        table.sort(styleNames)
+        for _, styleName in ipairs(styleNames) do
+            local style = HullStyles.styles[styleName]
+            local frigate = HullStyles.generationOf(style, "Frigate")
+            if frigate and style.kinds.Freighter then
+                -- Frigates in the odd columns, battleships (the frigate's hull, large) in the even ones.
+                self.rows[#self.rows + 1] = { label = styleName .. " Frigate and Battleship (for scale)",
+                    generation = function() return frigate end,
+                    scale = Config.game.shipHulls.scale[Enums.ShipHulls.Large],
+                    scaleOf = function(_, column)
+                        local hull = column % 2 == 1 and Enums.ShipHulls.Medium or Enums.ShipHulls.Large
+                        return Config.game.shipHulls.scale[hull]
+                    end }
+            end
+            for _, kind in ipairs(HullStyles.BIG_KIND_ORDER) do
+                local generation = HullStyles.generationOf(style, kind)
+                if generation and generation.id == "freighter" then
+                    local freighter = HullGenerators:get("freighter")
+                    self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
+                        generation = function() return generation end,
+                        scale = metres(generation.params.radiusM[2]),
+                        scaleOf = function(seed) return metres(freighter.radiusOf(seed, generation.params)) end }
+                end
+            end
+        end
+    end
     -- The gates instead: a row per style, a column per state, at the size asked for.
     local gateSize = tonumber(os.getenv("LTHEORY_GALLERY_GATES"))
     if gateSize then
@@ -198,15 +241,22 @@ function ShipGeneratorsTestbed:onInit()
                     handle.rigidBody:setScale(handle.rigidBody:getScale() * entry.scale / handle.rigidBody:getBoundingRadius())
                     return
                 end
+                local seed = SEED + row * 101 + column
+                local scale = entry.scaleOf and entry.scaleOf(seed, column) or entry.scale or HULL_SCALE
                 local handle = self.constructs:createShip({
-                    seed = SEED + row * 101 + column,
+                    seed = seed,
                     shipType = generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic or Enums.ShipType.Fighter,
-                    config = { generation = generation, position = position, scale = entry.scale or HULL_SCALE, isKinematic = true, hull = 1,
+                    config = { generation = generation, position = position, scale = scale, isKinematic = true, hull = 1,
                         -- Three-quarter view: nose to the left and toward the camera, from a little above.
                         rotation = Quat.FromEuler(-2.3 + TURN, -0.35, 0) },
                 })
                 -- Its scale whatever its generator's own mesh size.
-                handle.rigidBody:setScale((entry.scale or HULL_SCALE) / math.max(handle.generatedMesh:getRadius(), 1e-6))
+                handle.rigidBody:setScale(scale / math.max(handle.generatedMesh:getRadius(), 1e-6))
+                -- A big ship's cargo at the fill asked for ("ramp": empty to full along the row).
+                if FILL then
+                    local fill = FILL == "ramp" and (column - 1) / math.max(COLUMNS - 1, 1) or tonumber(FILL) or 0
+                    require("Modules.Constructs.Managers.CargoLook"):show(handle.root, fill)
+                end
                 -- Burnt out, as a wreck's hulk is, that many seconds ago.
                 if BURNT then handle.root:add(require("Modules.Salvage.Components").Burnt(require("Shared.Helpers.SimClock"):now() - BURNT)) end
                 -- Burning, as a wreck whose hull keeps burning, for that many seconds.
@@ -236,17 +286,10 @@ function ShipGeneratorsTestbed:onInit()
     CameraManager:setActiveCamera(CAMERA_NAME)
     self.camera:enable()
     -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape.
-    local Rendering = require("Modules.Rendering.Components")
-    local span = SPACING * math.max(COLUMNS, rowCount)
-    for _, light in ipairs({
-        { Position(-span, -span * 0.3, span * 0.8), Color(0.55, 0.7, 1.0, 1.0), span * 3, 2.5 },
-        { Position(span * 0.2, span * 0.6, -span * 1.2), Color(1.0, 0.8, 0.6, 1.0), span * 3, 3.0 },
-    }) do
-        local entity = Registry:createEntity()
-        Registry:add(entity, PhysicsComponents.Transform())
-        entity:get(PhysicsComponents.Transform):setPos(light[1])
-        Registry:add(entity, Rendering.PointLight(light[2], light[3], light[4]))
-    end
+    StudioLights.add(SPACING * math.max(COLUMNS, rowCount), {
+        { offset = { -1, -0.3, 0.8 }, color = Color(0.55, 0.7, 1.0, 1.0), level = STUDIO_FILL },
+        { offset = { 0.2, 0.6, -1.2 }, color = Color(1.0, 0.8, 0.6, 1.0), level = STUDIO_RIM },
+    })
     -- What the camera orbits: the gallery's centre.
     self.focus = Registry:createEntity()
     Registry:add(self.focus, PhysicsComponents.Transform())
@@ -272,6 +315,16 @@ function ShipGeneratorsTestbed:onRender(data)
                 Position(p.x + dir.x * r, p.y + dir.y * r * 0.3, p.z + dir.z * r))
         end
     end
+    -- The stations' moving parts (their habitat rings) are entities of their own, placed on their
+    -- station, at its scale, and turned by the station motion system as in the game.
+    if WORK then
+        -- Parts that move only while their ship works move all the time
+        for entity in Registry:view(require("Modules.Constructs.Components").StationPart) do
+            local part = entity:get(require("Modules.Constructs.Components").StationPart)
+            if part.when then part.when, part.phase = nil, part.phase + 1.3 end
+        end
+    end
+    StationMotionSystem:update()
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
     local lines = { "Ship generators (rows from the top):" }
