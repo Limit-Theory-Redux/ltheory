@@ -259,6 +259,19 @@ carry hatches.
 The result's `cargo` lists the bays, hoppers and gantries in the finished hull's coordinates, each with its
 `roll` about the axis, so that the cargo can be built apart from the hull.
 
+### Cargo you can see
+
+`FreighterHull.cargoMesh(generator, fill, seed)` builds what a design's hull carries at a fill, in the finished
+hull's coordinates, from the slots in its generator record: containers in the bays (laid from the middle column
+out, tier by tier), an ore heap rising in each hopper, girders stacked in each gantry's bay (at most four layers,
+as thick as the bay is deep).
+
+`CargoLook:show(ship, fill)` draws it. The mesh sits beside the hull in the ship's render, the way empty mounts
+do. It is built in five fill buckets (0, 25, 50, 75 and 100%) the first time a design needs each, and shared by
+every ship of the design; changing bucket swaps the mesh and never rebuilds the hull. It is marked `detail`, so
+it is left out while the hull draws its envelope. Nothing is saved: the look follows the fill. The gallery
+shows it with `LTHEORY_GALLERY_FILL` (a fill, or `ramp` for empty to full along each row).
+
 ### Envelope: level of detail and collision
 
 The generator also builds an **envelope**: the same zones as blocks and tubes of six or eight sides, a few
@@ -282,6 +295,8 @@ vanishes while it is still several pixels tall.
 - its size is the one its seed gives;
 - it has engines;
 - its cargo slots lie within the hull;
+- its cargo look draws nothing empty and more as it fills (at most 60k triangles), within the hull, finite,
+  and the same for the same fill (container ships, barges and constructors);
 - its envelope is at most 1500 triangles and an eighth of the hull's, is its collision shape, and lines up
   with the hull;
 - the same seed builds the same hull, and it matches a golden digest.

@@ -10,7 +10,8 @@
 -- LTHEORY_GALLERY_SHIELD strikes their shields; LTHEORY_GALLERY_STATIONS=1 shows the styles' stations;
 -- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
 -- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
--- ships, constructors), each at its size, under the style's frigates and battleships for scale.
+-- ships, constructors), each at its size, under the style's frigates and battleships for scale;
+-- LTHEORY_GALLERY_FILL=<0..1|ramp> shows their cargo at that fill (ramp: empty to full along a row).
 -- LTHEORY_GALLERY_SHOT=<path> saves a screenshot after a few seconds and quits.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
@@ -64,6 +65,8 @@ local BURNT = tonumber(os.getenv("LTHEORY_GALLERY_BURNT"))
 local BREAKUP = os.getenv("LTHEORY_GALLERY_BREAKUP") == "1"
 -- Set the hulls burning for that many seconds: LTHEORY_GALLERY_FIRE=<seconds>.
 local FIRE = tonumber(os.getenv("LTHEORY_GALLERY_FIRE"))
+-- The big ships' cargo fill: a number 0..1, or "ramp" for empty to full along each row.
+local FILL = os.getenv("LTHEORY_GALLERY_FILL")
 -- Strike the hulls' shields every half second at random points: LTHEORY_GALLERY_SHIELD=1.
 local SHIELD = os.getenv("LTHEORY_GALLERY_SHIELD") == "1"
 -- A hull's radius is about 1 before its scale; the gallery's spacing is in game units. Style rows
@@ -247,6 +250,11 @@ function ShipGeneratorsTestbed:onInit()
                 })
                 -- Its scale whatever its generator's own mesh size.
                 handle.rigidBody:setScale(scale / math.max(handle.generatedMesh:getRadius(), 1e-6))
+                -- A big ship's cargo at the fill asked for ("ramp": empty to full along the row).
+                if FILL then
+                    local fill = FILL == "ramp" and (column - 1) / math.max(COLUMNS - 1, 1) or tonumber(FILL) or 0
+                    require("Modules.Constructs.Managers.CargoLook"):show(handle.root, fill)
+                end
                 -- Burnt out, as a wreck's hulk is, that many seconds ago.
                 if BURNT then handle.root:add(require("Modules.Salvage.Components").Burnt(require("Shared.Helpers.SimClock"):now() - BURNT)) end
                 -- Burning, as a wreck whose hull keeps burning, for that many seconds.

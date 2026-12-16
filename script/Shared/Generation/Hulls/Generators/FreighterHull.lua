@@ -380,11 +380,46 @@ function FreighterHull:generate(seed, params)
     end
     local generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.2 }, sockets)
     generator.role, generator.radiusM = params.role, radiusM
+    -- What its cargo look is built from (`cargoMesh`): the slots, the form and the small structure's
+    -- width, in the finished hull's coordinates.
+    generator.cargo, generator.form, generator.cargoW = cargoOut, form, W * t.s
     -- Occlusion over a short reach: a long hull's would darken its whole middle.
     generator.aoReach = 0.06
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), ports = builder:getPorts(),
         parts = builder:getParts(), cargo = cargoOut, generator = generator, lods = { envelope },
         collision = envelope }
+end
+
+---The cargo a design's hull carries at `fill` (0..1), as a mesh of its own in the finished hull's coordinates:
+---its bays' containers laid from the middle column out, an ore heap in each hopper, girders stacked in each
+---gantry's bay. `generator` is the hull's generator record (`cargo`, `form`, `cargoW`). Nil when it carries
+---nothing to show.
+---@param generator table
+---@param fill number
+---@param seed integer the colours and the heaps' lumps
+---@return Mesh|nil
+function FreighterHull.cargoMesh(generator, fill, seed)
+    local cargo = generator and generator.cargo
+    if not cargo or fill <= 0 then return nil end
+    local builder = HullBuilder()
+    local ctx = CargoKit:context(builder, RNG.Create(seed), generator.form or "industrial", generator.cargoW or 0.01)
+    for i, bay in ipairs(cargo.bays or {}) do
+        local count = math.floor(CargoKit:capacityOf(bay) * math.min(fill, 1) + 0.5)
+        builder:rolled(bay.roll or 0, function() CargoKit:containers(ctx, bay, count, seed + i) end)
+    end
+    for i, hopper in ipairs(cargo.hoppers or {}) do
+        builder:rolled(hopper.roll or 0, function() CargoKit:oreHeap(ctx, hopper, fill, seed + 100 + i) end)
+    end
+    for i, gantry in ipairs(cargo.gantries or {}) do
+        -- At most four layers of girders, as thick as the bay's height asks: a deep bay of thin ones would
+        -- be tens of thousands of beams.
+        local W = math.max(ctx.W, (gantry.height or 0) * 0.7 / (4 * 0.8))
+        local girderCtx = CargoKit:context(builder, RNG.Create(seed + 300 + i), ctx.form, W)
+        builder:rolled(gantry.roll or 0, function() CargoKit:girders(girderCtx, gantry, fill, seed + 200 + i) end)
+    end
+    if #builder.tris == 0 then return nil end
+    -- Already in the hull's coordinates: finished in place.
+    return (builder:finish(1, true, 30, { x = 0, y = 0, z = 0, s = 1 }))
 end
 
 return FreighterHull()

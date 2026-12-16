@@ -24,90 +24,90 @@ local HEAVY_FROM_M = 250
 -- The most triangles an envelope (the coarse level and collision shape) may have.
 local ENVELOPE_TRIS = 1500
 local GOLDEN = {
-    ["Alien/BulkFreighter/11"] = "50c4cf19d63b84d2",
-    ["Alien/BulkFreighter/4242"] = "c83ed6f633e598f1",
-    ["Alien/BulkFreighter/987654"] = "0fc31ddfbbf79204",
-    ["Alien/Constructor/11"] = "bbd4455bd1a3f772",
-    ["Alien/Constructor/4242"] = "0d1f97cdc8119be8",
-    ["Alien/Constructor/987654"] = "4c256af57773713c",
-    ["Alien/ContainerShip/11"] = "3b51362139e74046",
-    ["Alien/ContainerShip/4242"] = "bc9042b110ce97de",
-    ["Alien/ContainerShip/987654"] = "ce38cff1f499194a",
-    ["Alien/Freighter/11"] = "6b56e63d1a2dd618",
-    ["Alien/Freighter/4242"] = "46fda397f6361102",
-    ["Alien/Freighter/987654"] = "7be2aac7ea28f5e6",
-    ["Alien/IndustryShip/11"] = "16147523c660ffe6",
-    ["Alien/IndustryShip/4242"] = "12bfa41cbf048c51",
-    ["Alien/IndustryShip/987654"] = "80fd034021a4c513",
-    ["Alien/MiningBarge/11"] = "ef4d21dc8ae27209",
-    ["Alien/MiningBarge/4242"] = "25a4253490a37607",
-    ["Alien/MiningBarge/987654"] = "cc0ab7247c123569",
-    ["Alien/Tanker/11"] = "c225f96718d720fc",
-    ["Alien/Tanker/4242"] = "f9383cb8034b4c41",
-    ["Alien/Tanker/987654"] = "c4ade39208d9ccf3",
-    ["Ancient/BulkFreighter/11"] = "f9b5746eb4407f0f",
-    ["Ancient/BulkFreighter/4242"] = "3b95116efdf20013",
-    ["Ancient/BulkFreighter/987654"] = "e02935d4f7904d89",
-    ["Ancient/Constructor/11"] = "801d3267ea1f7f78",
-    ["Ancient/Constructor/4242"] = "7d5c8b1ea1bad425",
-    ["Ancient/Constructor/987654"] = "050f2dcad54ba87f",
-    ["Ancient/ContainerShip/11"] = "6e0093fb4c884056",
-    ["Ancient/ContainerShip/4242"] = "febe47623cee7fcf",
-    ["Ancient/ContainerShip/987654"] = "0878c654ea4f773d",
-    ["Ancient/Freighter/11"] = "f793c22acd404087",
-    ["Ancient/Freighter/4242"] = "882514373d16ad86",
-    ["Ancient/Freighter/987654"] = "2f8f131faf6f2a5c",
-    ["Ancient/IndustryShip/11"] = "44cffc118c8a6864",
-    ["Ancient/IndustryShip/4242"] = "5f41d4cd07c4d53c",
-    ["Ancient/IndustryShip/987654"] = "1e191e482a08c7e1",
-    ["Ancient/MiningBarge/11"] = "f659ea84c6fdbd89",
-    ["Ancient/MiningBarge/4242"] = "cff667cc97c1bc0d",
-    ["Ancient/MiningBarge/987654"] = "fbd834d3dd946dfc",
-    ["Ancient/Tanker/11"] = "7e54bbbaab868325",
-    ["Ancient/Tanker/4242"] = "ba1daeb28f749469",
-    ["Ancient/Tanker/987654"] = "3234d2e29586001b",
-    ["Crystalline/BulkFreighter/11"] = "c90e815688ab0783",
-    ["Crystalline/BulkFreighter/4242"] = "2f55b4493bc6a946",
-    ["Crystalline/BulkFreighter/987654"] = "cad83f5b289a6232",
-    ["Crystalline/Constructor/11"] = "20fc0e5981eb42b2",
-    ["Crystalline/Constructor/4242"] = "6a0fc43681c3548b",
-    ["Crystalline/Constructor/987654"] = "b7ecbc13963168b2",
-    ["Crystalline/ContainerShip/11"] = "4be5c3739b34d7ee",
-    ["Crystalline/ContainerShip/4242"] = "b58f43da84c8889f",
-    ["Crystalline/ContainerShip/987654"] = "7fc8ff8feeb344ee",
-    ["Crystalline/Freighter/11"] = "3bda6b6a0ed82aa1",
-    ["Crystalline/Freighter/4242"] = "fb4dec1422cd954b",
-    ["Crystalline/Freighter/987654"] = "e1c27e0660412441",
-    ["Crystalline/IndustryShip/11"] = "ee50769923741358",
-    ["Crystalline/IndustryShip/4242"] = "e7fe377d7a2f8eb8",
-    ["Crystalline/IndustryShip/987654"] = "0b7e0cd8c0ad51d9",
-    ["Crystalline/MiningBarge/11"] = "61a633203a284c1f",
-    ["Crystalline/MiningBarge/4242"] = "dbdf1f1a4878ca03",
-    ["Crystalline/MiningBarge/987654"] = "ec37167d0f598052",
-    ["Crystalline/Tanker/11"] = "c8d282c0e161b4a5",
-    ["Crystalline/Tanker/4242"] = "6960974c06766fe5",
-    ["Crystalline/Tanker/987654"] = "4dc216b63c145ead",
-    ["Industrial/BulkFreighter/11"] = "97b85ad06beb9def",
-    ["Industrial/BulkFreighter/4242"] = "b7793c908b75ae7b",
-    ["Industrial/BulkFreighter/987654"] = "757ae200102ab86d",
-    ["Industrial/Constructor/11"] = "4c03c361b5d66974",
-    ["Industrial/Constructor/4242"] = "4391ada11f82d3f8",
-    ["Industrial/Constructor/987654"] = "e53e679ed4edaad1",
-    ["Industrial/ContainerShip/11"] = "dc901c7562ae9fce",
-    ["Industrial/ContainerShip/4242"] = "d7ab9fffcda87588",
-    ["Industrial/ContainerShip/987654"] = "0dc6e46a8bd957e9",
-    ["Industrial/Freighter/11"] = "95a3deb03ae8064b",
-    ["Industrial/Freighter/4242"] = "a0d4cc5c2d1662e9",
-    ["Industrial/Freighter/987654"] = "c0a63cd99ca809ca",
-    ["Industrial/IndustryShip/11"] = "1b0e9be20cb230c3",
-    ["Industrial/IndustryShip/4242"] = "833d6f2bd6d4cbda",
-    ["Industrial/IndustryShip/987654"] = "966a7b0f7ebca8d4",
-    ["Industrial/MiningBarge/11"] = "778636538424c844",
-    ["Industrial/MiningBarge/4242"] = "d26ebd362941dc91",
-    ["Industrial/MiningBarge/987654"] = "4a6c3b7c48292073",
-    ["Industrial/Tanker/11"] = "e8835c21661c0dc2",
-    ["Industrial/Tanker/4242"] = "c27acaac84b8d3d9",
-    ["Industrial/Tanker/987654"] = "dbfab3972d0f0c22",
+    ["Alien/BulkFreighter/11"] = "9aab94f37ec600b2",
+    ["Alien/BulkFreighter/4242"] = "6b543c54fe5d01d7",
+    ["Alien/BulkFreighter/987654"] = "c1c9540eb9eae03f",
+    ["Alien/Constructor/11"] = "07d0dc8b5fbcbc4a",
+    ["Alien/Constructor/4242"] = "7fc50cad785a99fe",
+    ["Alien/Constructor/987654"] = "4c85065687ae61c3",
+    ["Alien/ContainerShip/11"] = "874a6199bf1e0fec",
+    ["Alien/ContainerShip/4242"] = "2e8c93b7f5e744a8",
+    ["Alien/ContainerShip/987654"] = "0653ca887c866dd3",
+    ["Alien/Freighter/11"] = "870449c1684cb012",
+    ["Alien/Freighter/4242"] = "06e3bf09e4c8deaa",
+    ["Alien/Freighter/987654"] = "9501e918b966ba87",
+    ["Alien/IndustryShip/11"] = "c8290d715aaf352a",
+    ["Alien/IndustryShip/4242"] = "98b78ae3544ccc98",
+    ["Alien/IndustryShip/987654"] = "c2a957e2cb322c35",
+    ["Alien/MiningBarge/11"] = "fc05c6709419c179",
+    ["Alien/MiningBarge/4242"] = "2a95f63e8e2909fd",
+    ["Alien/MiningBarge/987654"] = "8b7ef24a91ec4c5d",
+    ["Alien/Tanker/11"] = "262f553167630e78",
+    ["Alien/Tanker/4242"] = "be8231e8bd2edf47",
+    ["Alien/Tanker/987654"] = "e9799049788b1ea2",
+    ["Ancient/BulkFreighter/11"] = "8109e3aea2fc70c9",
+    ["Ancient/BulkFreighter/4242"] = "35765e37a4e06cb4",
+    ["Ancient/BulkFreighter/987654"] = "0c20eb8d1e2ebca0",
+    ["Ancient/Constructor/11"] = "02c4563b6d45d46a",
+    ["Ancient/Constructor/4242"] = "dec27bd611054b1d",
+    ["Ancient/Constructor/987654"] = "48c66eb42114b5e5",
+    ["Ancient/ContainerShip/11"] = "0448c625a917e416",
+    ["Ancient/ContainerShip/4242"] = "473f10e7e37cb358",
+    ["Ancient/ContainerShip/987654"] = "0357f0865e5649bb",
+    ["Ancient/Freighter/11"] = "ca6da3e0ac0b50bd",
+    ["Ancient/Freighter/4242"] = "eb8a9c23a87edc8c",
+    ["Ancient/Freighter/987654"] = "823c5a3c2dda1eaf",
+    ["Ancient/IndustryShip/11"] = "69042c33da4340e4",
+    ["Ancient/IndustryShip/4242"] = "232d772d60dd53aa",
+    ["Ancient/IndustryShip/987654"] = "a4a66136ee4c82a1",
+    ["Ancient/MiningBarge/11"] = "cc0215a502997dd8",
+    ["Ancient/MiningBarge/4242"] = "d1daf3e19c48aafa",
+    ["Ancient/MiningBarge/987654"] = "d063675db6170b7c",
+    ["Ancient/Tanker/11"] = "aa384d9b03a2de0e",
+    ["Ancient/Tanker/4242"] = "178e7d75c62c7c88",
+    ["Ancient/Tanker/987654"] = "c973df89b933b4d2",
+    ["Crystalline/BulkFreighter/11"] = "91ba6f2d3d2e3f8a",
+    ["Crystalline/BulkFreighter/4242"] = "4de1850cef01069f",
+    ["Crystalline/BulkFreighter/987654"] = "753d967de11f938a",
+    ["Crystalline/Constructor/11"] = "d20034b4fdc5ad67",
+    ["Crystalline/Constructor/4242"] = "fbe581530cbbf678",
+    ["Crystalline/Constructor/987654"] = "a061cb8132d9a3b4",
+    ["Crystalline/ContainerShip/11"] = "f103a27f0db8b398",
+    ["Crystalline/ContainerShip/4242"] = "da0a16df48707842",
+    ["Crystalline/ContainerShip/987654"] = "4a3c1a88324a970f",
+    ["Crystalline/Freighter/11"] = "e345116e2347850b",
+    ["Crystalline/Freighter/4242"] = "87c718919a889c2c",
+    ["Crystalline/Freighter/987654"] = "3b4487a3bb537e0a",
+    ["Crystalline/IndustryShip/11"] = "7c1270827b6d288d",
+    ["Crystalline/IndustryShip/4242"] = "834bbf250ebb22e2",
+    ["Crystalline/IndustryShip/987654"] = "e94ed86746e17c08",
+    ["Crystalline/MiningBarge/11"] = "db564181d3ed5c8e",
+    ["Crystalline/MiningBarge/4242"] = "ff2ac9308e52b0df",
+    ["Crystalline/MiningBarge/987654"] = "c610046ffbde7bd0",
+    ["Crystalline/Tanker/11"] = "2f4608203e462fa3",
+    ["Crystalline/Tanker/4242"] = "2bae52a90226a302",
+    ["Crystalline/Tanker/987654"] = "e9d6bc954e3f1348",
+    ["Industrial/BulkFreighter/11"] = "02bbed1cea9a596f",
+    ["Industrial/BulkFreighter/4242"] = "4322078c2bc746d5",
+    ["Industrial/BulkFreighter/987654"] = "233d4b03fabe3b5e",
+    ["Industrial/Constructor/11"] = "a96d0212468567b3",
+    ["Industrial/Constructor/4242"] = "7636d0f7ce6fade0",
+    ["Industrial/Constructor/987654"] = "b8954f13e08202c6",
+    ["Industrial/ContainerShip/11"] = "04a2d557f0753c5c",
+    ["Industrial/ContainerShip/4242"] = "6e119bf633da50af",
+    ["Industrial/ContainerShip/987654"] = "ddfd326259c4e20f",
+    ["Industrial/Freighter/11"] = "69fc4b95f8e308cc",
+    ["Industrial/Freighter/4242"] = "f565401d930d1014",
+    ["Industrial/Freighter/987654"] = "da8c2c42f1c664ed",
+    ["Industrial/IndustryShip/11"] = "796841fdfec852cc",
+    ["Industrial/IndustryShip/4242"] = "1135ab6af6ccaec3",
+    ["Industrial/IndustryShip/987654"] = "c9445e917998a8aa",
+    ["Industrial/MiningBarge/11"] = "c40de7acedce5939",
+    ["Industrial/MiningBarge/4242"] = "85e6e2d5a852d15c",
+    ["Industrial/MiningBarge/987654"] = "f4a8ef6445b181bf",
+    ["Industrial/Tanker/11"] = "dadd45b883f5be3b",
+    ["Industrial/Tanker/4242"] = "b44e74ac1ba4865d",
+    ["Industrial/Tanker/987654"] = "b01b391ad53d8fc7",
 }
 
 function FreighterHullTest:onInit()
@@ -270,12 +270,51 @@ function FreighterHullTest:checkRoles()
     end
 end
 
+-- The most triangles a full cargo look may have.
+local CARGO_TRIS = 60000
+
+---The kinds that carry their cargo in sight draw it (`cargoMesh`): nothing empty, more as they fill, within
+---the hull's radius, and the same for the same fill.
+function FreighterHullTest:checkCargoLook()
+    local freighter = HullGenerators:get("freighter")
+    local function trisOf(mesh) return mesh and mesh:getIndexCount() / 3 or 0 end
+    for _, d in ipairs(designs()) do
+        if d.kind == "ContainerShip" or d.kind == "MiningBarge" or d.kind == "Constructor" then
+            local g = HullGenerators:generate("freighter", SEEDS[1], d.generation.params).generator
+            local empty = freighter.cargoMesh(g, 0, 7)
+            local quarter, full = freighter.cargoMesh(g, 0.25, 7), freighter.cargoMesh(g, 1, 7)
+            local far, finiteAll = 0, true
+            if full then
+                for i = 0, full:getVertexCount() - 1 do
+                    local v = full:getVertex(i)
+                    far = math.max(far, math.sqrt(v.px * v.px + v.py * v.py + v.pz * v.pz))
+                    local n = math.sqrt(v.nx * v.nx + v.ny * v.ny + v.nz * v.nz)
+                    finiteAll = finiteAll and finite(v.px) and finite(v.py) and finite(v.pz) and math.abs(n - 1) < 1e-3
+                end
+            end
+            -- A hopper's heap only rises (as many triangles), the others add pieces.
+            local grows = trisOf(full) > trisOf(quarter)
+            if d.kind == "MiningBarge" then
+                grows = MeshDigest.digest({ mesh = full }) ~= MeshDigest.digest({ mesh = quarter })
+            end
+            self:check(empty == nil and trisOf(quarter) > 0 and grows and far <= 1.001 and trisOf(full) <= CARGO_TRIS,
+                "%s %s: cargo of %d triangles at a quarter, %d full (at most %d), none empty, within the hull (%.3f)",
+                d.style, d.kind, trisOf(quarter), trisOf(full), CARGO_TRIS, far)
+            self:check(finiteAll, "%s %s: the full cargo's positions are finite and its normals unit", d.style, d.kind)
+            local again = freighter.cargoMesh(g, 1, 7)
+            self:check(full ~= nil and MeshDigest.digest({ mesh = again }) == MeshDigest.digest({ mesh = full }),
+                "%s %s: the same fill builds the same cargo", d.style, d.kind)
+        end
+    end
+end
+
 function FreighterHullTest:onInput(data)
     Application.onInput(self, data)
     self.frame = self.frame + 1
     if self.frame == 3 then
         self:checkDesigns()
         self:checkRoles()
+        self:checkCargoLook()
         self:checkFinite()
         Log.Info("FreighterHullTest: %d checks passed, %d failed", self.passed, self.failed)
         self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
