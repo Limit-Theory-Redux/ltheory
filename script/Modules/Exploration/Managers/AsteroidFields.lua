@@ -100,7 +100,7 @@ function AsteroidFields:overviewEntries(shipPos)
                 category = "asteroid",
                 distance = math.max(0, math.sqrt(dx * dx + dy * dy + dz * dz) - radius),
                 radius = radius,
-                color = { 0.78, 0.66, 0.46 },
+                color = { 0.90, 0.55, 0.40 }, -- EdgeStyle rock
                 asteroidField = place.field,
                 -- Stop inside its edge, among the rocks
                 arrivalRange = radius * 0.6,

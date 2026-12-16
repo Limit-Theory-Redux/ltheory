@@ -1,6 +1,6 @@
 -- Manages scale conversions and unit transformations for universe generation
 
----@alias gameunit number ---engine units (m)
+---@alias gameunit number engine distance: 1 game unit = 10 km (globalScale 0.0001). Write config distances with Shared.Units
 
 ---@class UniverseScaleConfig
 local UniverseScaleConfig = {
@@ -52,7 +52,7 @@ end
 ---Convert real meters to game units with object-specific scaling
 ---@param realMeters number Real-world meters
 ---@param objectType string Type of object ("star", "planet", "moon", etc.)
----@return gameunit gameUnits Scaled value in game units (meters)
+---@return gameunit gameUnits Scaled value in game units (1 = 10 km)
 function UniverseScaleConfig:toGameUnits(realMeters, objectType)
     local typeScale = self.objectScales[objectType] or 1.0
     return realMeters * self.globalScale * typeScale
@@ -61,7 +61,7 @@ end
 ---Convert Astronomical Units to game units
 ---@param au number Distance in AU
 ---@param objectType string|nil Type of object (default: "starSystem")
----@return gameunit gameUnits Scaled value in game units (meters)
+---@return gameunit gameUnits Scaled value in game units (1 = 10 km)
 function UniverseScaleConfig:auToGameUnits(au, objectType)
     local meters = au * self.units.AU_TO_METERS
     return self:toGameUnits(meters, objectType or "starSystem")
@@ -70,7 +70,7 @@ end
 ---Convert solar radii to game units
 ---@param solarRadii number Radius in solar radii
 ---@param objectType string|nil Type of object (default: "star")
----@return gameunit gameUnits Scaled value in game units (meters)
+---@return gameunit gameUnits Scaled value in game units (1 = 10 km)
 function UniverseScaleConfig:solarRadiiToGameUnits(solarRadii, objectType)
     local meters = solarRadii * self.units.SOLAR_RADIUS_TO_METERS
     return self:toGameUnits(meters, objectType or "star")
@@ -79,7 +79,7 @@ end
 ---Convert Earth radii to game units
 ---@param earthRadii number Radius in Earth radii
 ---@param objectType string|nil Type of object (default: "planet")
----@return gameunit gameUnits Scaled value in game units (meters)
+---@return gameunit gameUnits Scaled value in game units (1 = 10 km)
 function UniverseScaleConfig:earthRadiiToGameUnits(earthRadii, objectType)
     local meters = earthRadii * self.units.EARTH_RADIUS_TO_METERS
     return self:toGameUnits(meters, objectType or "planet")
@@ -88,7 +88,7 @@ end
 ---Convert Jupiter radii to game units (for gas giants)
 ---@param jupiterRadii number Radius in Jupiter radii
 ---@param objectType string|nil Type of object (default: "planet")
----@return gameunit gameUnits Scaled value in game units (meters)
+---@return gameunit gameUnits Scaled value in game units (1 = 10 km)
 function UniverseScaleConfig:jupiterRadiiToGameUnits(jupiterRadii, objectType)
     local meters = jupiterRadii * self.units.JUPITER_RADIUS_TO_METERS
     return self:toGameUnits(meters, objectType or "planet")
@@ -97,7 +97,7 @@ end
 ---Convert kilometers to game units (for moons)
 ---@param km number Distance in kilometers
 ---@param objectType string|nil Type of object (default: "moon")
----@return gameunit gameUnits Scaled value in game units (meters)
+---@return gameunit gameUnits Scaled value in game units (1 = 10 km)
 function UniverseScaleConfig:kmToGameUnits(km, objectType)
     local meters = km * 1000
     return self:toGameUnits(meters, objectType or "moon")

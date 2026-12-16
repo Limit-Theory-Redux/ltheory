@@ -12,6 +12,8 @@ on:
             - "tools/ci/lua_check.py"
             - "tools/ci/test_lua_check.py"
             - "tools/ci/save_schema.py"
+            - "tools/ci/config_check.py"
+            - "tools/ci/test_config_check.py"
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
     push:
@@ -27,6 +29,8 @@ on:
             - "tools/ci/lua_check.py"
             - "tools/ci/test_lua_check.py"
             - "tools/ci/save_schema.py"
+            - "tools/ci/config_check.py"
+            - "tools/ci/test_config_check.py"
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
     workflow_dispatch:
@@ -64,6 +68,14 @@ jobs:
             # would load and break at runtime, where lint cannot see.
             - name: Save layout matches SaveGame.SCHEMA
               run: python3 tools/ci/save_schema.py
+
+            # Distances in GameConfig say their unit (1 game unit = 10 km),
+            # and every setting is read somewhere: neither is a Lua check.
+            - name: Test the config check
+              run: python3 tools/ci/test_config_check.py
+
+            - name: Game config (distance units, dead settings)
+              run: python3 tools/ci/config_check.py
 
             - name: Run full-repo luacheck
               uses: lunarmodules/luacheck@v1

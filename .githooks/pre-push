@@ -62,6 +62,9 @@ if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.
     echo "==> [pre-push] Checking the save layout against SaveGame.SCHEMA..."
     "$PY_BIN" tools/ci/save_schema.py
 
+    echo "==> [pre-push] Checking the game config (distance units, dead settings)..."
+    "$PY_BIN" tools/ci/config_check.py
+
     echo "==> [pre-push] Running full-repo Lua static & type analysis (luacheck + lua-language-server)..."
     # Downloads the pinned lua-language-server on first use; no luacheck on
     # PATH means CI's luacheck step is the only one (say so, don't fail).

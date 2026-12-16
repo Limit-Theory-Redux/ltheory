@@ -40,12 +40,11 @@ function AutoPilotSystem:engageEntity(shipEntity, targetEntity, arrivalRange)
     local ap = shipEntity:get(ConstructComponents.AutoPilot)
     if not ap then return end
 
-    local cfg = Config.game.autoPilot or {}
     ap:setActive(true)
     ap:clearFlightState()
     ap:setMode("approach", "engageEntity")
     ap:setTargetEntity(targetEntity)
-    ap:setArrivalRange(arrivalRange or cfg.arrivalRange or 500)
+    ap:setArrivalRange(arrivalRange or 0)
     -- A range the caller asked for (docking, deploying) is where it stops
     ap._requestedArrival = arrivalRange
     Log.Info("AutoPilot: engaged to %s", tostring(targetEntity))
@@ -62,11 +61,10 @@ function AutoPilotSystem:engagePosition(shipEntity, pos, arrivalRange, parentEnt
     local ap = shipEntity:get(ConstructComponents.AutoPilot)
     if not ap then return end
 
-    local cfg = Config.game.autoPilot or {}
     ap:clearFlightState()
     ap:setMode("approach", "engagePosition")
     ap:setTargetPos(pos)
-    ap:setArrivalRange(arrivalRange or cfg.arrivalRange or 500)
+    ap:setArrivalRange(arrivalRange or 0)
     ap._requestedArrival = arrivalRange
     ap._parentEntity = parentEntity
     ap._localOffsetX = localOffsetX

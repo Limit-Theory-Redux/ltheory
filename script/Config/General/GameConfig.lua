@@ -1,47 +1,21 @@
 local BalanceData = require("Shared.Data.BalanceData")
+-- Distances: one game unit is 10 km. Write them as Units.km(...) / Units.m(...)
+-- (Shared/Units.lua); tools/ci/config_units.py rejects a bare number for a
+-- distance-named setting. A setting named like one that is not a distance
+-- says what it is in a tag at its comment: [radii] [ratio] [jumps] [screen].
+local Units = require("Shared.Units")
 local npcsData = BalanceData.npcs()
 local missionsData = BalanceData.missions()
 
 Config.game = {
-    boostCost              = 20,
-
-    explosionSize          = 64,
-
     autoTarget             = false,
 
     droneType              = 1, -- 1 = mining drone, 2 = combat drone
-    droneDamage            = 10,
-    droneTarget            = nil,
-    droneSize              = 75,
     droneSpeed             = 50,
-    droneRange             = 5000,
-
-    missileDamage          = 80,
-    missileTarget          = nil,
-    missileSize            = 100,
-    missileSpeed           = 100,
-    missileRange           = 10000,
-
-    torpedoDamage          = 250,
-    torpedoTarget          = nil,
-    torpedoSize            = 64,
-    torpedoSpeed           = 30,
-    torpedoRange           = 14000,
 
     weaponGroup            = 1,
 
-    shieldColor            = Color(0.2, 0.5, 1.0, 1.0),
-
     enemies                = 0,
-    friendlies             = 0,
-    squadSizeEnemy         = 8,
-    squadSizeFriendly      = 8,
-
-    spawnDistance          = 2000,
-    friendlySpawnCount     = 10,
-    timeScaleShipEditor    = 0.0,
-
-    aiFire                 = function(dt, rng) return rng:getExp() ^ 2 < dt end,
 
     autonavRanges          = { 200, -- Unknown
         0,                          -- Reserved
@@ -54,8 +28,6 @@ Config.game = {
         500,                        -- Jumpgate
         2000,                       -- Station
         100 },                      -- Ship
-
-    dockRange              = 50,
 
     shipFlight = (function()
         local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -74,23 +46,11 @@ Config.game = {
         local drag = 2.0
         local thrust = maxSpeedGame * mass * drag
 
-        -- Torque from mass: gives ~10 rad/s² angular acceleration (responsive but not spinny)
-        -- Torque: tuned empirically. The equilibrium turn rate is:
-        --   ω_max = torque / (I × angularDrag)
-        -- where I = 2/5 × m × r² (tiny at small globalScale).
-        -- angularDrag dominates the feel; torque sets responsiveness.
-        local torque = 50
-
         return {
             -- Auto-computed from desired speed/acceleration
             thrustForward  = thrust,
             thrustRight    = thrust * lateralRatio,
             thrustUp       = thrust * verticalRatio,
-
-            -- Rotational torques (derived from mass × desired angular acceleration)
-            torquePitch    = torque,
-            torqueYaw      = torque,
-            torqueRoll     = torque * 0.6,
 
             -- Auto-computed physics
             linearDrag     = drag,
@@ -139,7 +99,7 @@ Config.game = {
             --     screen is the turn rate (chase only; needs a cursor that
             --     stays where it is put).
             chaseSteering  = "virtual",
-            stickRadius    = 0.22,
+            stickRadius    = 0.22,  -- [screen]
             stickDeadZone  = 0.18,
             stickCurve     = 1.6,
             steeringDecay  = 4.0,
@@ -150,7 +110,6 @@ Config.game = {
 
             -- Reference values for other systems
             maxSpeedGame   = maxSpeedGame,
-            maxSpeedReal   = maxSpeedReal,
         }
     end)(),
 
@@ -163,10 +122,6 @@ Config.game = {
         radius = { 0.003, 0.005, 0.008, 0.012, 0.018, 0.025 },
         mass   = { 5000, 10000, 18000, 30000, 50000, 100000 },
         drag   = { 2.0, 2.0, 2.0, 2.0, 2.0, 2.0 },
-        -- Translation speed multiplier (smaller = less lateral/vertical for big ships)
-        tranM  = { 0.8, 0.2, 0.1, 0.06, 0.03, 0.0 },
-        -- Maneuverability multiplier (pitch/yaw/roll scaling)
-        manuM  = { 0.3, 0.5, 0.2, 0.1, 0.06, 1.5 },
     },
 
     -- Gravity wells (Modules/Physics/Systems/GravityWellSystem.lua): every
@@ -228,10 +183,9 @@ Config.game = {
         -- While the drive is engaged the asteroid rocks are only drawn, not
         -- there to hit (AsteroidFieldSystem), except within this distance of
         -- where the autopilot is taking the ship; none are put back closer to
-        -- the ship than `asteroidClearance` beyond its hull. Game units (10 km
-        -- each, UniverseScaleConfig.globalScale): 600 km and 500 m.
-        asteroidKeepRadius = 60,
-        asteroidClearance  = 0.05,
+        -- the ship than `asteroidClearance` beyond its hull.
+        asteroidKeepRadius = Units.km(600),
+        asteroidClearance  = Units.m(500),
     },
 
     -- The galaxy around the played star system: other systems as nodes, and
@@ -281,7 +235,7 @@ Config.game = {
         spoolTime     = 10,
         cooldown      = 120,
         fuelItem      = "Radioactive Isotopes",
-        fuelPerRadius = 120,
+        fuelPerRadius = 120,  -- [ratio]
         minFuel       = 10,
     },
 
@@ -290,20 +244,20 @@ Config.game = {
         -- How many of the system's points of interest (planets, asteroid
         -- belts) the gates gather at; the gates are shared out between them.
         pointsOfInterest = { min = 1, max = 2 },
-        radius           = 0.4,  -- ring radius in game units (~4 km)
+        radius           = Units.km(4),  -- ring radius
         -- Distance from a planet, in planet radii (stations sit at 2.5).
-        planetDistance   = 4.0,
+        planetDistance   = 4.0,  -- [radii]
         -- Distance from an asteroid belt's centre line, in belt widths.
-        beltDistance     = 0.75,
+        beltDistance     = 0.75,  -- [ratio]
         -- Distance from the star, in star radii, when the system has no
         -- planets or belts.
-        starDistance     = 6.0,
+        starDistance     = 6.0,  -- [radii]
         -- Up or down from the point of interest's plane, as a fraction of
         -- the distance above.
         heightJitter     = 0.15,
         -- F (interact) jumps through the nearest gate within this distance of its
         -- centre; a course's autopilot jumps on its own once this close.
-        activationRange  = 8.0,
+        activationRange  = Units.km(80),
         -- A gate takes a ship only out of warp speed and below this many
         -- times its normal top speed (the autopilot slows for it), and
         -- spools up for this long before the jump.
@@ -314,7 +268,7 @@ Config.game = {
         postWarpDelay    = 3.0,
         -- Where a jump arrives: this many ring radii out from the arrival
         -- gate, on the side away from the system the ship came from.
-        arrivalDistance  = 4.0,
+        arrivalDistance  = 4.0,  -- [radii]
         -- Seconds the screen fades back in after a jump.
         fadeTime         = 1.0,
         -- Seconds the view fades into the loading screen before the system
@@ -551,8 +505,8 @@ Config.game = {
         -- miners haul instead (an export out through a gate, or goods between
         -- the stations), coming back to the rocks when one runs short
         surplusAt       = 1.25,
-        playerRange     = 5.0,   -- how far off a rock's surface the mining laser reaches (x scanRange)
-        rockRadiusScale = 1.4,   -- a rock's surface reaches this far out, in its scale (the
+        playerRange     = Units.km(50),   -- how far off a rock's surface the mining laser reaches (x scanRange)
+        rockRadiusScale = 1.4,   -- [ratio] a rock's surface reaches this far out, in its scale (the
                                  -- meshes are lumpy: well past a sphere of radius `scale`)
         playerScanInterval = 0.3, -- seconds between looks for a rock in reach
         -- What the rocks hold is data: res/data/ores.toml
@@ -693,8 +647,8 @@ Config.game = {
     marketEvents = {
         interval  = { 240, 480 },   -- seconds between events
         maxActive = 4,
-        range     = 3,
-        newsRange = 3,
+        range     = 3,  -- [jumps]
+        newsRange = 3,  -- [jumps]
         ramp      = 0.15,
         kinds = {
             { id = "fire", weight = 3, groups = { "Refined Materials" }, count = { 1, 2 },
@@ -821,7 +775,7 @@ Config.game = {
     -- loot table, rolled `rolls` times, scrap left out). Every demand of a
     -- lawful ship is a crime (Config.game.wanted.crimes.demand).
     piracy = {
-        hailRange  = 6.0,
+        hailRange  = Units.km(60),
         roles      = { trader = true, blockadeRunner = true, miner = true, pirateMiner = true, worker = true, pirateMerchant = true },
         gunWeight  = 0.35,
         armedWeight = 1.5,
@@ -843,7 +797,7 @@ Config.game = {
     smuggling = {
         hotTime         = 1800,
         contrabandGroup = "Contraband",
-        scanRange       = 3.0,
+        scanRange       = Units.km(30),
         scanTime        = 4.0,
         scanCooldown    = 600,
         playerCooldown  = 300,
@@ -866,11 +820,10 @@ Config.game = {
     hideouts = {
         minHostility   = 3,
         chance         = 0.75,
-        revealRange    = 12.0,
+        revealRange    = Units.km(120),
         fenceRate      = 0.6,
         contrabandSell = 0.85,
         contrabandBuy  = 1.0,
-        contrabandStock = { 10, 40 },
         -- Smugglers' fittings the fence sells (into the hangar; blackMarket in modules.toml)
         fittings       = { "Shadow Hold", "Enhanced Shadow Hold" },
         bribeFactor    = 2.0,
@@ -882,7 +835,7 @@ Config.game = {
         -- pirate the player killed (`navLogShare`, `navLogChance` of the
         -- time), a tip bought at a lawful station's bounty board
         -- (`tipPrice` credits, `tipShare`).
-        analyseRange   = 2000,
+        analyseRange   = Units.km(20000),
         vectorShare    = 0.25,
         navLogChance   = 0.35,
         navLogShare    = 0.1,
@@ -1140,7 +1093,6 @@ Config.game = {
         minScarcity     = 0.35,  -- a glut never takes the price below this much of equilibrium
         maxScarcity     = 2.5,   -- ...nor a shortage above this much
         spread          = 0.09,  -- the house's cut either side of the price
-        unwantedFactor  = 0.5,   -- what a station pays for something it has no use for
         buyCeiling      = 4.0,   -- a station stops buying a thing at this many targets
         defaultPrice    = 100,   -- for an item with no equilibrium price
         startStockMin   = 0.4,   -- a new station opens with this fraction of target...
@@ -1239,7 +1191,6 @@ Config.game = {
     -- outputs back in it; the station takes a cut of each finished run.
     factory = {
         rentableLines     = 3,     -- lines a station will rent out
-        rentChoices       = 12,    -- legacy fallback
         rentShare         = 0.12,  -- the station's cut of what a run is worth
         rentMinFee        = 5,     -- ...but never less than this
         -- A permanent schematic (Managers/PlayerBlueprints.lua licenseCost)
@@ -1270,7 +1221,7 @@ Config.game = {
     -- it isn't hostile to (for the player: standing with the owner).
     docking = {
         owner       = "security",
-        rangeFactor = 4.0, -- dock from this many station radii away
+        rangeFactor = 4.0, -- [radii] dock from this many station radii away
     },
 
     -- The player's cloak (X; Legacy Elements/Components/Cloak): while it is
@@ -1314,8 +1265,8 @@ Config.game = {
         beltSlots = 8,
         -- How close the ship must be to a slot to deploy there, and how far a
         -- slot must be from any other station or gate to be free (game units)
-        deployRange = 4.0,
-        minSpacing = 1.2,
+        deployRange = Units.km(40),
+        minSpacing = Units.km(12),
         -- The market: miners sell into the owner's bids for their ore at or
         -- above this share of its base price (they go elsewhere for less);
         -- traders buy from the owner's listings at up to this share of the
@@ -1344,7 +1295,7 @@ Config.game = {
         defense = {
             maxHealth = 1500, maxShield = 400, shieldRegen = 12,
             scale = 0.04, sizeClass = "large",
-            offset = 2.2,         -- from the outpost's centre, in its radii
+            offset = 2.2,         -- [radii] from the outpost's centre, in its radii
             rebuildCost = 60000,
         },
     },
@@ -1374,8 +1325,8 @@ Config.game = {
     -- neighbourhood (identify, ~1M km) and a good part of the system (detect,
     -- ~3 AU for an ordinary ship, ~1.4 AU for a pirate hiding in a field).
     sensors = {
-        range       = 6.0e4,  -- ~600k km base identify range (scaled by scanRange & loudness)
-        detectRange = 2.5e6,  -- ~0.17 AU base radar signature threshold (scaled by scanRange * signatureRange)
+        range       = Units.km(6e5),  -- ~600k km base identify range (scaled by scanRange & loudness)
+        detectRange = Units.km(2.5e7),  -- ~0.17 AU base radar signature threshold (scaled by scanRange * signatureRange)
         noiseShare  = 0.10,
         maxNoise    = 3.5e5,  -- ~3.5M km max signature offset
         refresh     = 5,
@@ -1394,14 +1345,14 @@ Config.game = {
         -- for `noticeAfter` seconds notices (Config.game.sensors.pulse.quiet).
         scan = {
             passiveShare = 0.25,
-            reach        = 4.0,
+            reach        = 4.0,  -- [ratio]
             minStrength  = 0.15,
             maxStrength  = 3.0,
             locateRate   = 0.6,
             locatedShare = 0.02,
             locatedFloor = 500,
             identifyTime = { ship = 3, anomaly = 6, salvage = 5, zone = 5, station = 4 },
-            analyseReach = 1.5,
+            analyseReach = 1.5,  -- [ratio]
             analyseTime  = { ship = 4, anomaly = 8, salvage = 6, zone = 6, station = 6 },
             noticeAfter  = 1.5,
         },
@@ -1418,8 +1369,8 @@ Config.game = {
             best        = 0.12,
             goodAngle   = 20,
             fixWindow   = 240,
-            heardRange  = 6.0e5,
-            attackRange = 2,
+            heardRange  = Units.km(6e6),
+            attackRange = 2,  -- [ratio]
             quiet       = { loudness = 0.3, time = 60 },
         },
         -- Approach (the overview's, on a signal) flies to the estimate, aimed
@@ -1435,8 +1386,8 @@ Config.game = {
         -- first sighting is `initialAge` seconds old.
         leads = {
             interval     = 20,
-            stationRange = 3.0e4,
-            patrolRange  = 2.0e4,
+            stationRange = Units.km(3e5),
+            patrolRange  = Units.km(2e5),
             loudAbove    = 0.75,
             base         = 5.0e4,
             drift        = 60,
@@ -1450,8 +1401,8 @@ Config.game = {
         trails = {
             drop        = 8,
             life        = 900,
-            detectRange = 3.0e5,
-            noticeRange = 6.0e4,
+            detectRange = Units.km(3e6),
+            noticeRange = Units.km(6e5),
             renotify    = 180,
         },
     },
@@ -1763,13 +1714,13 @@ Config.game = {
 
     loot = {
         lifetime            = 300,   -- seconds a canister floats before it is gone
-        tractorRange        = 1.5,
-        collectRange        = 0.12,
+        tractorRange        = Units.km(15),
+        collectRange        = Units.km(1.2),
         pullSpeed           = 0.6,   -- units/s at the edge of the range (3x close in)
         fullWarningInterval = 5,     -- seconds between "hold full" warnings at one canister
         scale               = 0.006,
         color               = { 1.0, 0.75, 0.25 },
-        lightRadius         = 0.08,
+        lightRadius         = Units.km(0.8),
         lightIntensity      = 2.0,
     },
 
@@ -1782,7 +1733,7 @@ Config.game = {
     forces = {
         maxPerBase        = 6,     -- ships/crew one station or outpost can be home to
         maxPerOutpost     = 6,     -- legacy alias for maxPerBase
-        guardRadius       = 3.0,   -- how far around its base a guard flies
+        guardRadius       = Units.km(30),   -- how far around its base a guard flies
         wageInterval      = 60,    -- seconds of game time between paydays
         -- Off-screen, each work cycle of a miner, harvester or trader may be
         -- ambushed by pirates, by its work system's danger: the crew and its
@@ -1854,8 +1805,8 @@ Config.game = {
     -- Dense asteroid fields gathered out of each star system's belt: a belt
     -- spreads its rocks around a whole orbit, far too thin to mine, so
     -- these clusters are where the rocks are. Each is listed in the
-    -- overview (Asteroids) to fly to. Distances in game units (10 km each);
-    -- the overview's asteroid radar (overview.asteroidRange) is 45.
+    -- overview (Asteroids) to fly to; the overview's asteroid radar
+    -- (overview.asteroidRange) reaches 450 km.
     -- (CelestialObjects/Systems/AsteroidBeltRenderer.generateBeltAsteroids,
     -- Exploration/Managers/AsteroidFields.lua)
     ---@type AsteroidFieldSpec
@@ -1863,8 +1814,8 @@ Config.game = {
         count         = 5,    -- fields per belt, spread around it
         rocksPerField = 140,
         maxShare      = 0.6,  -- of the belt's rocks, at most
-        radiusMin     = 35,
-        radiusMax     = 70,
+        radiusMin     = Units.km(350),
+        radiusMax     = Units.km(700),
         flatten       = 0.4,  -- vertical spread, as a fraction of the radius
     },
 
@@ -1875,9 +1826,9 @@ Config.game = {
         refreshInterval  = 0.25, -- seconds between rebuilds of the list
         -- Base asteroid radar range (game units, 10 km each) and cap, scaled
         -- by the ship's `scanRange` stat and boosted further by a Lodestar Scanner.
-        asteroidRange    = 45.0,
+        asteroidRange    = Units.km(450),
         maxAsteroids     = 60,
-        surveyRangeBonus = 2.2,
+        surveyRangeBonus = 2.2,  -- [ratio]
         surveyMaxBonus   = 2.0,
         maxRows          = 18,   -- rows in view at once; the wheel scrolls the rest
     },
@@ -1895,11 +1846,10 @@ Config.game = {
     },
 
     autoPilot = {
-        arrivalRange      = 500,    -- distance to target to consider arrived
         -- The nearest the autopilot stops to a target, in game units (10 km
         -- each), whatever its size, unless the caller asks for closer (a
         -- dock, a gate, a deploy). Otherwise it stops at 1.5 target radii.
-        minStandOff       = 0.5,
+        minStandOff       = Units.km(5),
         travelDriveDelay  = 5.0,    -- seconds before auto-engaging travel drive
         enableTravelDrive = true,   -- auto-engage travel drive during autopilot
     },
@@ -1909,17 +1859,17 @@ Config.game = {
     -- (loaded by script/Shared/Data/ExplorationData.lua).
 
     chaseCamera = {
-        minRadius      = 0.5,    -- Min zoom (multiplier on ship radius)
-        maxRadius      = 8.0,    -- Max zoom
-        defaultRadius  = 1.0,    -- Default zoom
+        minRadius      = 0.5,    -- [radii] Min zoom (multiplier on ship radius)
+        maxRadius      = 8.0,    -- [radii] Max zoom
+        defaultRadius  = 1.0,    -- [radii] Default zoom
         zoomSpeed      = 0.15,   -- Zoom per scroll tick
     },
 
     -- Orbit camera (chase view of the player ship)
     orbitCamera = {
-        distance     = 0.015,    -- Default follow distance
-        minDistance  = 0.005,
-        maxDistance  = 5.0,
+        distance     = Units.m(150),    -- Default follow distance
+        minDistance  = Units.m(50),
+        maxDistance  = Units.km(50),
         smoothing    = 0.1,
         zoomSpeed    = 0.01,
         zoomRatio    = 0.15,     -- Each zoom step changes the distance by this fraction (overrides zoomSpeed)

@@ -226,6 +226,28 @@ goods came from and what an hour of mining, hauling or manufacturing pays. `--se
 to set anything in `Config.game.{trade,production,mining,cargo}`; see
 [doc/items.md](doc/items.md).
 
+## Units
+
+**One game unit is 10 km**, not a metre (`globalScale = 0.0001` in
+`script/Config/Gen/UniverseScaleConfig.lua`). For scale: a ship is about 0.02
+units across, a big asteroid about 5 units, and 1 AU is about 15 million units.
+
+- Write a distance in the unit you mean, with `script/Shared/Units.lua`:
+  `Units.km(450)`, `Units.m(500)`, `Units.au(0.2)`. Don't write a bare number
+  and leave the reader to guess. Convert back with `Units.toKm`/`Units.toM`.
+  To show a distance to the player, use `UniverseScaleConfig:formatDistance`.
+- `tools/ci/config_check.py` (run by the pre-push hook and CI) rejects a
+  distance-named setting in `GameConfig.lua` (radius, range, distance,
+  clearance, reach, standoff, spacing, offset) written as a bare number. A
+  setting with such a name that isn't a distance carries a tag in its comment:
+  `[radii]`, `[ratio]`, `[jumps]` or `[screen]`. The same script fails on a
+  setting that nothing reads.
+- 64-bit integers from the engine (seeds from `rng:get64()`, entity ids,
+  GUIDs) are boxed LuaJIT cdata, typed `uint64`/`int64`, not Lua numbers.
+  `+ - * %` work on them; `math.floor`, `math.sin` and `string.format("%d")`
+  don't, so call `tonumber` first. The type checker flags passing one where a
+  number is needed.
+
 ## Lints
 
 `./build.sh --run-tests` runs `cargo clippy -- -D warnings`, so a clippy warning fails CI. Beyond clippy's default groups, the workspace enables a set of correctness lints (pointer casts that can change type or alignment, hash-map iteration order, leftover `todo!`/`dbg!`, lock and resource misuse, and more): see `[workspace.lints]` in the root `Cargo.toml`, which also lists the lints left out and why. Every crate inherits them with `[lints] workspace = true`, except `ltr`, which keeps a copy (its `Cargo.toml` explains why): change both together.

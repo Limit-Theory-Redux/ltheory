@@ -11,6 +11,7 @@ local EconomyComponents = require("Modules.Economy.Components")
 local AsteroidOre       = require("Shared.Helpers.AsteroidOre")
 local AsteroidMotion    = require("Modules.CelestialObjects.Systems.AsteroidMotion")
 local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem")
+local Units             = require("Shared.Units")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
 --- Nearby asteroids become real entities (physics, selectable, mineable).
@@ -25,8 +26,8 @@ local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem"
 ---@class AsteroidFieldSystem
 local AsteroidFieldSystem = {}
 
-local SPAWN_RADIUS    = 120      -- Spawn entities within this distance (game units, past the overview's radar)
-local DESPAWN_RADIUS  = 160      -- Remove beyond this (hysteresis)
+local SPAWN_RADIUS    = Units.km(1200) -- Spawn entities within this distance (past the overview's radar)
+local DESPAWN_RADIUS  = Units.km(1600) -- Remove beyond this (hysteresis)
 local MAX_SPAWNED_TOTAL = 150    -- Max concurrent spawned entities ACROSS ALL belts/rings
 local MAX_SPAWN_PER_UPDATE = 12  -- Max new entities to spawn per update
 -- Just out of warp (or the first check in a system) the ship may be in
