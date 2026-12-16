@@ -97,7 +97,9 @@ its other lines leave of its budget, never asks for them by contract (a Supply p
 planner doesn't count on it (`EconomyPlanner` leaves it out of the chain's rates). Idle, it doesn't
 count against the station's uptime.
 
-Each stage makes about a fifth more than its inputs cost at the start prices. A system plans a
+Each stage makes about a fifth more than its inputs cost at the start prices. `Economy/RecipeChainTest` checks the
+chain's content: every input is mined, salvaged or made, every stage pays at the start prices, everything
+made is used or an end product, and every recipe runs at some station kind. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
 The factions of a system with a shipyard buy their ships' hulls from it at its asking price
