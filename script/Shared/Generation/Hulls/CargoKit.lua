@@ -12,7 +12,8 @@
 --
 -- A context (`CargoKit:context`) holds what the pieces share: the builder, the random stream, the
 -- form and its style, and `W`, the scale of the small structure (beams, posts, lights), in the
--- builder's units.
+-- builder's units. A context whose `movingParts` is false builds cranes, booms and drill heads into the
+-- hull instead of as moving parts.
 
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local HullForms = require("Shared.Generation.Hulls.HullForms")
@@ -45,6 +46,17 @@ CargoKit.STYLES = STYLES
 ---@return table ctx {builder, rng, form, style, W}
 function CargoKit:context(builder, rng, form, W)
     return { builder = builder, rng = rng, form = form, style = STYLES[form] or STYLES.industrial, W = W }
+end
+
+---What `build` adds as a moving part about `pivot` and `axis` (`HullBuilder:part`), or into the hull
+---itself where the context's `movingParts` is false (a hull drawn as one mesh).
+---@return integer|nil part
+local function moving(ctx, pivot, axis, info, build)
+    if ctx.movingParts == false then
+        build()
+        return nil
+    end
+    return ctx.builder:part(pivot, axis, info, build)
 end
 
 ---A box centred at x, y, z, of half sizes hx, hy, hz.
@@ -548,13 +560,13 @@ end
 ---A crane on a pedestal at x, y, z: the pedestal, and on it a moving part turning about the upright
 ---(the jib, `reach` long, and its cab).
 ---@return table|nil footprint
----@return integer part The jib's moving part
+---@return integer|nil part The jib's moving part
 function CargoKit:crane(ctx, x, y, z, height, reach, info)
     local builder, W = ctx.builder, ctx.W
     local first = #builder.vertices
     column(ctx, x, y, z, y + height, W * 0.5)
     local top = y + height
-    local part = builder:part({ x, top, z }, { 0, 1, 0 }, info or { kind = "crane" }, function()
+    local part = moving(ctx, { x, top, z }, { 0, 1, 0 }, info or { kind = "crane" }, function()
         builder:tagged(builder.Tag.Body, function()
             box(builder, x, top + W * 0.6, z, W * 0.7, W * 0.6, W * 0.7)
         end)
@@ -567,12 +579,12 @@ end
 ---A self-unloading boom hinged at x, y, z: a long conveyor along the ship toward -z, `length` long, a
 ---moving part that swings out about the upright.
 ---@return table|nil footprint
----@return integer part
+---@return integer|nil part
 function CargoKit:boom(ctx, x, y, z, length, info)
     local builder, W = ctx.builder, ctx.W
     local first = #builder.vertices
     column(ctx, x, y - W * 1.2, z, y, W * 0.7)
-    local part = builder:part({ x, y, z }, { 0, 1, 0 }, info or { kind = "boom" }, function()
+    local part = moving(ctx, { x, y, z }, { 0, 1, 0 }, info or { kind = "boom" }, function()
         beam(builder, { x, y + W * 0.4, z }, { x, y + W * 0.4, z - length }, W * 0.45, W * 0.3)
         builder:tagged(builder.Tag.Inlay, function()
             beam(builder, { x, y + W * 0.75, z - W }, { x, y + W * 0.75, z - length + W }, W * 0.3, W * 0.06)
@@ -589,7 +601,7 @@ end
 ---A drill head on a boom out ahead of the bow at (0, y, z): the boom `length` long toward -z, and at its
 ---end a cutter (a moving part spinning about the boom) of radius `r`.
 ---@return table|nil footprint
----@return integer part
+---@return integer|nil part
 function CargoKit:drillHead(ctx, z, y, length, r, info)
     local builder, W, form = ctx.builder, ctx.W, ctx.form
     local first = #builder.vertices
@@ -598,7 +610,7 @@ function CargoKit:drillHead(ctx, z, y, length, r, info)
     for _, side in ipairs({ -1, 1 }) do
         beam(builder, { side * W * 2, y - W, z }, { 0, y, tip + r * 1.5 }, W * 0.25, W * 0.25)
     end
-    local part = builder:part({ 0, y, tip }, { 0, 0, 1 }, info or { kind = "drill", rate = 0.8 }, function()
+    local part = moving(ctx, { 0, y, tip }, { 0, 0, 1 }, info or { kind = "drill", rate = 0.8 }, function()
         builder:tagged(builder.Tag.Inlay, function()
             tube(builder, form, { { tip - r * 0.6, r * 0.2 }, { tip - r * 0.3, r * 0.8 }, { tip + r * 0.2, r },
                 { tip + r * 0.6, r * 0.6 } }, 0, y)

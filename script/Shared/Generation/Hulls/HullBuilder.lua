@@ -92,6 +92,8 @@ end
 ---@return integer index 0-based, as the mesh counts
 function HullBuilder:vertex(x, y, z, u, v)
     local vertices = self.vertices
+    local roll = self.roll
+    if roll then x, y = x * roll[1] - y * roll[2], x * roll[2] + y * roll[1] end
     vertices[#vertices + 1] = { x, y, z, u or 0, v or self.tag or 0, self.partIndex }
     return #vertices - 1
 end
@@ -130,6 +132,19 @@ function HullBuilder:tagged(tag, build)
     self.tag = tag
     build()
     self.tag = before
+end
+
+---Rolls what `build` adds about the z axis by `angle` (radians; x' = x cos - y sin, y' = x sin + y cos):
+---a piece built on top of a spine, laid round it at another side. Rolls nest. Only the vertices roll:
+---exhausts, ports, sockets and parts' pivots placed inside keep where they are given.
+---@param angle number
+---@param build fun()
+function HullBuilder:rolled(angle, build)
+    local before = self.roll
+    local total = (before and before.angle or 0) + angle
+    self.roll = { math.cos(total), math.sin(total), angle = total }
+    build()
+    self.roll = before
 end
 
 function HullBuilder:tri(a, b, c)
@@ -291,6 +306,8 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         far = math.max(far, dx * dx + dy * dy + dz * dz)
     end
     local s = radius / math.max(math.sqrt(far), 1e-9)
+    -- How the hull was moved and scaled, for what a generator placed by it (cargo slots).
+    self.finishedTransform = { cx = cx, cy = cy, cz = cz, s = s }
 
     local mesh = Mesh.Create()
     -- The moving parts' meshes, each about its pivot (finished coordinates)

@@ -13,7 +13,32 @@
 ---   * weathering: how much of the hull rust or oxide patches cover (0 none, 1 much; the style's
 ---     material's when not rolled);
 ---   * scratches: how many fine scratches show the bare metal through the paint (0..1).
+---
+--- The big working ships' layouts (`layouts`, by kind; `FreighterHull`), rolled once per design. A big ship
+--- is a spine with its cargo clamped all round it, a crew drum, a shield and a drive block:
+---
+---   * spine: the spine under the cargo ("box", "truss" or "keel");
+---   * sections: how many cargo sections at a steady pitch;
+---   * crew: where the crew drum is ("nose", "aft" ahead of the drive, or "both");
+---   * cargo: the sections' class ("modules", "containers", "spheres", "cylinders", "hopper",
+---     "process", "gantry"); with `mix`, every other section is the `secondary` class;
+---   * around: how many copies of a primary section stand round the spine (by class otherwise);
+---   * tiers: how many containers high a bay is (as many as fit at most);
+---   * nozzles, radiators, cranes: how many engine bells, radiator pairs and cranes;
+---   * boom, pipes, drill, flare: an unloading boom, pipe runs, a drill head at the nose, a flare;
+---   * lengthToBeam: how long the ship is against the cargo's breadth.
 local Rule = Enums.Gen.Rule
+
+---A weighted choice among values, given as a flat list of value, weight pairs.
+local function choose(list)
+    local values = {}
+    for i = 1, #list, 2 do values[#values + 1] = { value = list[i], weight = list[i + 1] } end
+    return { type = Rule.Weighted, values = values }
+end
+local function fixed(value) return { type = Rule.Fixed, value = value } end
+local function count(min, max) return { type = Rule.Count, min = min, max = max } end
+local function range(min, max) return { type = Rule.Range, min = min, max = max } end
+local function chance(value) return { type = Rule.Chance, value = value } end
 
 local Ruleset = {
     name = "StandardShips",
@@ -71,6 +96,65 @@ local Ruleset = {
             decks = { type = Rule.Count, min = 1, max = 3 },
         },
     },
+    layouts = {
+        -- A general freighter: cargo modules or container bays, mixed on some.
+        Freighter = {
+            spine = choose({ "truss", 0.5, "box", 0.3, "keel", 0.2 }), sections = count(4, 7),
+            crew = choose({ "nose", 0.5, "aft", 0.3, "both", 0.2 }),
+            cargo = choose({ "modules", 0.5, "containers", 0.5 }), mix = chance(0.4),
+            secondary = choose({ "containers", 0.5, "cylinders", 0.3, "modules", 0.2 }), tiers = count(2, 4),
+            nozzles = count(2, 4), radiators = count(1, 2), cranes = count(0, 2), lengthToBeam = range(4, 6.5),
+        },
+        -- An ore and bulk carrier: a long run of cargo modules, three or four round the spine, a boom on some.
+        BulkFreighter = {
+            spine = choose({ "box", 0.6, "truss", 0.4 }), sections = count(7, 12),
+            crew = choose({ "aft", 0.5, "both", 0.3, "nose", 0.2 }), cargo = fixed("modules"),
+            around = choose({ 4, 0.6, 3, 0.4 }), mix = chance(0.15), secondary = fixed("hopper"),
+            nozzles = count(3, 6), radiators = count(1, 3), cranes = count(0, 2), boom = chance(0.3),
+            lengthToBeam = range(5, 8),
+        },
+        -- Container bays the whole length, four or six round the spine.
+        ContainerShip = {
+            spine = choose({ "truss", 0.6, "box", 0.4 }), sections = count(6, 10),
+            crew = choose({ "nose", 0.4, "aft", 0.4, "both", 0.2 }), cargo = fixed("containers"),
+            around = choose({ 4, 0.7, 6, 0.3 }), tiers = count(3, 6), nozzles = count(4, 6),
+            radiators = count(1, 3), lengthToBeam = range(4, 6),
+        },
+        -- Spheres or long cylinders round the spine, pipe runs between them.
+        Tanker = {
+            spine = choose({ "truss", 0.6, "keel", 0.4 }), sections = count(3, 6),
+            crew = choose({ "nose", 0.5, "aft", 0.5 }), cargo = choose({ "spheres", 0.6, "cylinders", 0.4 }),
+            mix = chance(0.2), secondary = fixed("cylinders"), pipes = fixed(true), nozzles = count(2, 4),
+            radiators = count(1, 2), lengthToBeam = range(4.5, 7),
+        },
+        -- A short broad ship of ore hoppers round the spine, a drill head out ahead, the crew aft.
+        MiningBarge = {
+            spine = choose({ "box", 0.6, "truss", 0.4 }), sections = count(2, 4), crew = fixed("aft"),
+            cargo = fixed("hopper"), around = choose({ 3, 0.5, 4, 0.5 }), drill = fixed(true),
+            cranes = count(1, 2), nozzles = count(2, 4), radiators = count(1, 2), lengthToBeam = range(3, 4.5),
+        },
+        -- Process stacks among tanks, many radiators, a flare on most.
+        IndustryShip = {
+            spine = choose({ "box", 0.5, "truss", 0.5 }), sections = count(4, 7),
+            crew = choose({ "aft", 0.5, "nose", 0.3, "both", 0.2 }), cargo = fixed("process"), mix = chance(0.6),
+            secondary = choose({ "cylinders", 0.5, "spheres", 0.3, "hopper", 0.2 }), radiators = count(2, 4),
+            flare = chance(0.6), pipes = chance(0.4), nozzles = count(4, 6), lengthToBeam = range(3.5, 5),
+        },
+        -- An open gantry cage round the spine the length of the ship, cranes on it.
+        Constructor = {
+            spine = choose({ "truss", 0.6, "box", 0.4 }), sections = count(3, 5),
+            crew = choose({ "nose", 0.5, "aft", 0.5 }), cargo = fixed("gantry"), cranes = count(2, 4),
+            radiators = count(1, 2), nozzles = count(3, 5), lengthToBeam = range(4, 5.5),
+        },
+    },
 }
+-- The big working ships are crewed and lived in: windows on several decks.
+for kind in pairs(Ruleset.layouts) do
+    Ruleset.kinds[kind] = {
+        windows = fixed(true),
+        litShare = range(0.2, 0.5),
+        decks = count(2, 4),
+    }
+end
 
 return Ruleset
