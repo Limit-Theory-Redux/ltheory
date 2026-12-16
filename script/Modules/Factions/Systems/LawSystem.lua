@@ -457,7 +457,10 @@ end
 function LawSystem:duesAt(station)
     local dues = {}
     local here
-    if station then _, _, here = require("Modules.Factions.Managers.Reputation"):realmOf(station) end
+    if station then
+        local _, _, key = require("Modules.Factions.Managers.Reputation"):realmOf(station)
+        here = key
+    end
     local seen = {}
     local function walk(ledger)
         if not ledger then return end
