@@ -1,0 +1,233 @@
+local Registry = require("Core.ECS.Registry")
+local EntityPosition = require("Shared.Helpers.EntityPosition")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local Nav = require("Modules.Navigation")
+local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+local Presence = require("Modules.Presence")
+local ConstructComponents = require("Modules.Constructs.Components")
+local NameComponent = require("Modules.Core.Components.NameComponent")
+local FormationSystem = require("Modules.Formations.Systems.FormationSystem")
+
+-- Design: doc/script/player.md ("The fleet": direct orders)
+
+---Direct orders to a captain, on top of its owner's standing orders (`EconomyAgentComponent.command`):
+---`hold` (keep to where it is) and `follow` (a slot in a wing led by another ship, the player's);
+---`lift` gives the standing orders back. An order ends the captain's job first: what it carries stays
+---aboard, and a contract job is given up (the caller is told which). While it stands the captain
+---doesn't think (`EconomyAgentSystem:step` hands the ship here first), so the job planner never sees
+---it, and an assignment to a project waits. When it is lifted the captain is idle, and thinks again
+---under its standing orders.
+---@class AgentCommands
+local AgentCommands = {
+    -- A hold keeps an armed ship on a patrol this far round its spot (metres), so it still fights.
+    holdRadiusM = 150,
+    holdPoints = 6,
+    -- The shape of a wing following a leader (`FormationDefs`).
+    wingShape = "Wedge",
+}
+
+AgentCommands.Kinds = { hold = true, follow = true }
+
+local function agentSystem() return require("Modules.Economy.Systems.EconomyAgentSystem") end
+local function combatSystem() return require("Modules.Factions.Systems.CombatAgentSystem") end
+local function combatComponent() return require("Modules.Factions.Components").CombatAgent end
+
+---@param ship Entity
+---@return boolean
+local function armed(ship)
+    return ship:get(ConstructComponents.WeaponControl) ~= nil
+end
+
+---@param entity Entity|nil
+---@return string
+local function nameOf(entity)
+    local name = entity and entity:get(NameComponent)
+    return name and name:getName() or tostring(entity)
+end
+
+---The contract the job works, if it is one: a security contract (patrol, sweep, escort) of a project,
+---or a project's haul or recovery contract for what it sells. A description, or nil.
+---@param ship Entity
+---@param job EconomyJob|nil
+---@return string|nil
+function AgentCommands.contractOf(ship, job)
+    if not job then return nil end
+    if job.projectId and (job.kind == "patrol" or job.kind == "sweep" or job.kind == "escort") then
+        return job.kind .. " contract"
+    end
+    if job.destination and job.itemId and (job.kind == "sale" or job.kind == "trade" or job.kind == "mining") then
+        local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+        local key = job.destination .. ":" .. job.itemId
+        if ProjectMethods.contracts("haul", ship)[key] then
+            return "haul contract to " .. nameOf(Registry:alive(job.destination))
+        end
+        if ProjectMethods.contracts("recover", ship)[key] then return "recovery contract" end
+    end
+    return nil
+end
+
+---Stops what the captain does: no thought waits for it, its fight (an escort's too) and its job end,
+---and a ship flying to a port lets the port go (a docked one stays docked until its order flies it out).
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@return string|nil gaveUp The contract it gave up, if its job was one
+function AgentCommands:stopWork(ship, agent)
+    local system = agentSystem()
+    system.awaiting[ship.id] = nil
+    local gaveUp = self.contractOf(ship, agent.job)
+    if ship:get(combatComponent()) then combatSystem():release(ship) end
+    local phase = DockingSystem:phaseOf(ship)
+    if phase and phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Leaving then
+        DockingSystem:release(ship)
+    end
+    system:endJob(agent)
+    FormationSystem:leave(ship)
+    return gaveUp
+end
+
+---Gives the captain an order: `hold`, or `follow` with `leader`. Ends its job first.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@param kind string A key of `AgentCommands.Kinds`
+---@param leader Entity|nil The ship a `follow` follows
+---@return string|nil gaveUp The contract it gave up, if its job was one
+function AgentCommands:issue(ship, agent, kind, leader)
+    assert(self.Kinds[kind], "AgentCommands: no order " .. tostring(kind))
+    assert(kind ~= "follow" or leader, "AgentCommands: a follow needs a leader")
+    if agent.command then self:lift(ship, agent, true) end
+    local gaveUp = self:stopWork(ship, agent)
+    local at = EntityPosition.Get(ship)
+    agent.command = kind
+    agent.commandTargetId = leader and leader.id or nil
+    agent.commandAt = { x = at.x, y = at.y, z = at.z }
+    agent.commandIssuedAt = require("Modules.Economy.Systems.MarketplaceSystem"):now()
+    agent.commandApplied = false
+    agent.state = Enums.EconomyAgentState.Commanded
+    -- It flies in the scene while ordered.
+    Presence.DormantShips:wake(ship)
+    self:apply(ship, agent)
+    return gaveUp
+end
+
+---Lifts the captain's order: it is idle, and thinks again under its standing orders.
+---@param ship Entity|nil
+---@param agent EconomyAgentComponent
+---@param quiet boolean|nil Another order follows at once: what the order flew ends, nothing more
+function AgentCommands:lift(ship, agent, quiet)
+    local kind = agent.command
+    if not kind then return end
+    agent.command, agent.commandTargetId, agent.commandAt, agent.commandIssuedAt, agent.commandApplied =
+        nil, nil, nil, nil, nil
+    if ship and Registry:hasEntity(ship) then
+        if kind == "follow" then self:leaveWing(ship) end
+        if ship:get(combatComponent()) then combatSystem():release(ship) end
+    end
+    agentSystem():endJob(agent)
+end
+
+---The wing `leader` leads for its followers, made when there is none.
+---@param leader Entity
+---@return Entity formation
+function AgentCommands:wingOf(leader)
+    local formation = FormationSystem:formationOf(leader)
+    local lead = formation and FormationSystem:leaderOf(leader)
+    if lead and lead.id == leader.id then return formation end
+    -- Unpaced: the leader (the player's ship) flies at its own speed, and the wing keeps up as it can.
+    return FormationSystem:create(self.wingShape, { leader }, { paceShare = 0 })
+end
+
+---Takes a follower out of its wing; a wing left with its leader alone ends.
+---@param ship Entity
+function AgentCommands:leaveWing(ship)
+    local formation = FormationSystem:formationOf(ship)
+    FormationSystem:leave(ship)
+    local wing = formation and formation:get(require("Modules.Formations.Components").Formation)
+    if wing and #wing.members <= 1 then FormationSystem:disband(formation) end
+end
+
+-- Points on a flat circle of `radius` round `centre`.
+local function circleRound(centre, radius, count)
+    local points = {}
+    for i = 1, count do
+        local angle = (i - 1) * 2 * math.pi / count
+        points[i] = Position(centre.x + math.cos(angle) * radius, centre.y, centre.z + math.sin(angle) * radius)
+    end
+    return points
+end
+
+---Sets the ship flying its order: out of its port first, then a hold (a small patrol for an armed
+---ship, back to its spot and a Hold for another) or its slot in the leader's wing.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+function AgentCommands:apply(ship, agent)
+    local phase = DockingSystem:phaseOf(ship)
+    if phase == Enums.DockingPhase.Docked then
+        DockingSystem:undock(ship)
+        agent.activity = "undocking"
+        return
+    elseif phase then
+        return
+    end
+    local kind = agent.command
+    -- A fight it still has (one a load brought back) gives way to the order's own.
+    if kind == "hold" and ship:get(combatComponent()) then combatSystem():release(ship) end
+    if kind == "hold" then
+        local at = agent.commandAt
+        local centre = Position(at.x, at.y, at.z)
+        if armed(ship) then
+            local radius = ScaleConfig:toGameUnits(self.holdRadiusM, "starSystem")
+            ship:add(combatComponent()(Enums.CombatTask.Patrol, circleRound(centre, radius, self.holdPoints), nil))
+        else
+            agent.order = Nav.order(ship, Nav.Orders.MoveTo { target = centre })
+        end
+        agent.activity = "holding position"
+    elseif kind == "follow" then
+        local leader = Registry:alive(agent.commandTargetId)
+        if not leader then return self:lift(ship, agent) end
+        FormationSystem:join(self:wingOf(leader), ship)
+        agent.activity = "following " .. nameOf(leader)
+    end
+    agent.commandApplied = true
+end
+
+---The ship's step while it has an order (`EconomyAgentSystem:step`): keeps it flying the order.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+function AgentCommands:step(ship, agent)
+    agent.state = Enums.EconomyAgentState.Commanded
+    if not agent.commandApplied then return self:apply(ship, agent) end
+    local kind = agent.command
+    if kind == "follow" then
+        local leader = Registry:alive(agent.commandTargetId)
+        if not leader then return self:lift(ship, agent) end
+        local lead = FormationSystem:leaderOf(ship)
+        if not lead or lead.id ~= leader.id then FormationSystem:join(self:wingOf(leader), ship) end
+    elseif kind == "hold" then
+        if armed(ship) then
+            if not ship:get(combatComponent()) then agent.commandApplied = false end
+        else
+            -- Back at its spot it holds there.
+            local order = agent.order
+            local status = order and Registry:hasEntity(order) and order:get(Nav.Components.OrderStatus)
+            if not status or status:hasEnded() then
+                agentSystem():dropOrder(agent)
+                agent.order = Nav.order(ship, Nav.Orders.Hold {})
+            end
+        end
+    end
+end
+
+---Lifts every captain's order (the player leaves the system: no wing goes along yet).
+function AgentCommands:liftAll()
+    local Economy = require("Modules.Economy.Components")
+    local PeopleManager = require("Modules.People.Managers.PeopleManager")
+    local ordered = {}
+    for commander, agent in Registry:view(Economy.EconomyAgent) do
+        if agent.command then ordered[#ordered + 1] = { commander = commander, agent = agent } end
+    end
+    for _, entry in ipairs(ordered) do
+        self:lift(PeopleManager:postOf(entry.commander), entry.agent)
+    end
+end
+
+return AgentCommands

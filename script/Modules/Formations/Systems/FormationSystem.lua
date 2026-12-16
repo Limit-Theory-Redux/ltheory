@@ -218,7 +218,8 @@ function FormationSystem:assignSlots(component, leader)
         local before = Registry:alive(component.pacedId)
         if before then Nav.setMaxSpeed(before, nil) end
     end
-    if #component.members > 1 and slowest < math.huge then
+    -- A pace share of 0 leaves the leader unpaced (the player's ship, which its wing keeps up with as it can).
+    if #component.members > 1 and slowest < math.huge and component.paceShare > 0 then
         Nav.setMaxSpeed(leader, slowest * component.paceShare)
         component.pacedId = leader.id
     else
