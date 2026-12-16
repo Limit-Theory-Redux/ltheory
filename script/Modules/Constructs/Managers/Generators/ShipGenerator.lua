@@ -9,6 +9,8 @@
 ---Design: doc/script/ship-generators.md
 
 local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
+local StationPartEntity = require('Modules.Constructs.Entities.StationPartEntity')
+local Registry       = require('Core.ECS.Registry')
 local HullField      = require('Shared.Helpers.HullField')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local ShipComponents = require("Modules.Constructs.Components")
@@ -99,6 +101,12 @@ local function hullOf(seed, shipType, config)
         GenUtil.ComputeAO(lod, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
         if albedo and albedo ~= 1 then HullMaterials.scaleAlbedo(lod, albedo) end
         HullMaterials.scaleAlbedo(lod, shade / math.max(HullMaterials.meanShade(lod), 1e-3))
+        FrameScheduler:checkpoint()
+    end
+    -- Its moving parts (a big ship's cranes, boom and drill) shaded as the hull is.
+    for _, part in ipairs(result.parts or {}) do
+        GenUtil.ComputeAO(part.mesh, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
+        if albedo and albedo ~= 1 then HullMaterials.scaleAlbedo(part.mesh, albedo) end
         FrameScheduler:checkpoint()
     end
     -- Its distance field, for the travel drive's gas: baked once for the design, ready before a
@@ -203,6 +211,23 @@ local function build(seed, shipType, config, stats)
             if config.rotation then rb:setRot(config.rotation) end
             rbCmp:setRigidBody(rb)
         end
+    end
+    -- Its moving parts, each an entity of its own in the hull's material, moved while the ship works
+    -- (`StationMotionSystem`).
+    for i, part in ipairs(generated and generated.parts or {}) do
+        local info = part.info or {}
+        local child = StationPartEntity(entity, { { mesh = part.mesh, material = material } }, {
+            pivot = Vec3f(part.pivot.x, part.pivot.y, part.pivot.z),
+            axis = Vec3f(part.axis.x, part.axis.y, part.axis.z),
+            radius = part.mesh:getRadius(),
+            gravity = 0,
+            sign = info.sign or 1,
+            phase = 0,
+            rate = info.rate or 0.2,
+            swing = info.swing,
+            when = info.when,
+        })
+        Registry:attachEntity(entity, child)
     end
     applyGeneratedShipData(entity, shipType, config, generated, mesh)
     applyFlightProfile(entity, config.flightProfile)

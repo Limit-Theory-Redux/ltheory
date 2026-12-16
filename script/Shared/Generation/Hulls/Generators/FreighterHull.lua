@@ -172,7 +172,7 @@ function FreighterHull:generate(seed, params)
     local cargo0, cargo1 = nose1 + L * 0.02, shieldZ - W * 2
 
     if layout.drill then
-        CargoKit:drillHead(ctx, nose0, 0, drillLen, R * 0.45)
+        CargoKit:drillHead(ctx, nose0, 0, drillLen, R * 0.45, { kind = "drill", rate = 0.8, when = "mining" })
     end
     if crewFore then
         crewDrum(builder, form, nose0, nose1, R * 0.6, 0.3, W)
@@ -268,15 +268,19 @@ function FreighterHull:generate(seed, params)
         end
     end
 
-    -- Cranes on the cargo's outer faces at the sections' ends, round the ship by turns.
+    -- Cranes on the cargo's outer faces at the sections' ends, round the ship by turns. With moving parts
+    -- (`movingParts`) they slew while the ship is docked, the boom too, and the drill turns while it mines
+    -- (`StationMotionSystem`); built into the hull otherwise.
     for i = 1, layout.cranes do
         local z = cargo0 + pitch * math.min(i, n)
         builder:rolled(i * math.pi * 0.5, function()
-            CargoKit:crane(ctx, 0, R, z, depth * 0.6, R * 1.1)
+            CargoKit:crane(ctx, 0, R, z, depth * 0.6, R * 1.1,
+                { kind = "crane", rate = 0.2 + 0.05 * i, swing = 1.2, when = "docked" })
         end)
     end
     if layout.boom then
-        CargoKit:boom(ctx, 0, R, cargo1 - W, (cargo1 - cargo0) * 0.4)
+        CargoKit:boom(ctx, 0, R, cargo1 - W, (cargo1 - cargo0) * 0.4,
+            { kind = "boom", rate = 0.12, swing = 0.5, when = "docked" })
     end
 
     -- The shield between the cargo and the drive, then the bare spine with radiator pairs as an X.

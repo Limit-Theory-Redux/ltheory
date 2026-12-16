@@ -1,7 +1,8 @@
 -- The big working ships' generator (`FreighterHull`), as the styles build them (`HullStyleDefs`, the
 -- ruleset's `layouts`): every style's big kind x three seeds builds within its triangle budget, its
 -- size is the one `radiusOf` gives for its seed, its layout rolls the same every time, its cargo slots
--- lie within the hull, it has engines; and each design is hashed (`MeshDigest`) to a digest compared
+-- lie within the hull, it has engines, its cranes, boom and drill are moving parts that move only while
+-- the ship works (`StationMotionSystem`); and each design is hashed (`MeshDigest`) to a digest compared
 -- with the golden table below, so a design keeps its look.
 --
 --   LTHEORY_FREIGHTER_DUMP=<path>   write the digests as a Lua table to <path> instead of comparing them
@@ -9,6 +10,9 @@ local Application = require('States.Application')
 local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGenerators')
 local HullStyles = require('Shared.Definitions.HullStyleDefs')
 local MeshDigest = require('Shared.Tools.MeshDigest')
+local StationMotionSystem = require('Modules.Constructs.Systems.StationMotionSystem')
+local Docking = require('Modules.Docking.Components')
+local Economy = require('Modules.Economy.Components')
 
 ---@class FreighterHullTest: Application
 local FreighterHullTest = Subclass('FreighterHullTest', Application)
@@ -24,87 +28,87 @@ local HEAVY_FROM_M = 250
 -- The most triangles an envelope (the coarse level and collision shape) may have.
 local ENVELOPE_TRIS = 1500
 local GOLDEN = {
-    ["Alien/BulkFreighter/11"] = "9aab94f37ec600b2",
-    ["Alien/BulkFreighter/4242"] = "6b543c54fe5d01d7",
-    ["Alien/BulkFreighter/987654"] = "c1c9540eb9eae03f",
-    ["Alien/Constructor/11"] = "07d0dc8b5fbcbc4a",
-    ["Alien/Constructor/4242"] = "7fc50cad785a99fe",
-    ["Alien/Constructor/987654"] = "4c85065687ae61c3",
+    ["Alien/BulkFreighter/11"] = "0de201dc54557adb",
+    ["Alien/BulkFreighter/4242"] = "196ccffcec1e7abb",
+    ["Alien/BulkFreighter/987654"] = "726b7bb35b4a69a0",
+    ["Alien/Constructor/11"] = "bb2a1fde86a50773",
+    ["Alien/Constructor/4242"] = "fe1d5a0f37509aa8",
+    ["Alien/Constructor/987654"] = "11b144bd3921a574",
     ["Alien/ContainerShip/11"] = "874a6199bf1e0fec",
     ["Alien/ContainerShip/4242"] = "2e8c93b7f5e744a8",
     ["Alien/ContainerShip/987654"] = "0653ca887c866dd3",
-    ["Alien/Freighter/11"] = "870449c1684cb012",
-    ["Alien/Freighter/4242"] = "06e3bf09e4c8deaa",
+    ["Alien/Freighter/11"] = "d474e3a70073169a",
+    ["Alien/Freighter/4242"] = "647aa18a7ecda98f",
     ["Alien/Freighter/987654"] = "9501e918b966ba87",
     ["Alien/IndustryShip/11"] = "c8290d715aaf352a",
     ["Alien/IndustryShip/4242"] = "98b78ae3544ccc98",
     ["Alien/IndustryShip/987654"] = "c2a957e2cb322c35",
-    ["Alien/MiningBarge/11"] = "fc05c6709419c179",
-    ["Alien/MiningBarge/4242"] = "2a95f63e8e2909fd",
-    ["Alien/MiningBarge/987654"] = "8b7ef24a91ec4c5d",
+    ["Alien/MiningBarge/11"] = "59203c200dc94c27",
+    ["Alien/MiningBarge/4242"] = "602910d1159cf82a",
+    ["Alien/MiningBarge/987654"] = "9e91480aec78ca9f",
     ["Alien/Tanker/11"] = "262f553167630e78",
     ["Alien/Tanker/4242"] = "be8231e8bd2edf47",
     ["Alien/Tanker/987654"] = "e9799049788b1ea2",
-    ["Ancient/BulkFreighter/11"] = "8109e3aea2fc70c9",
+    ["Ancient/BulkFreighter/11"] = "82624952f222afc7",
     ["Ancient/BulkFreighter/4242"] = "35765e37a4e06cb4",
     ["Ancient/BulkFreighter/987654"] = "0c20eb8d1e2ebca0",
-    ["Ancient/Constructor/11"] = "02c4563b6d45d46a",
-    ["Ancient/Constructor/4242"] = "dec27bd611054b1d",
-    ["Ancient/Constructor/987654"] = "48c66eb42114b5e5",
+    ["Ancient/Constructor/11"] = "11de1cbd9710b74a",
+    ["Ancient/Constructor/4242"] = "3ceee8a0edd47a27",
+    ["Ancient/Constructor/987654"] = "7ebc7f0b5fab686c",
     ["Ancient/ContainerShip/11"] = "0448c625a917e416",
     ["Ancient/ContainerShip/4242"] = "473f10e7e37cb358",
     ["Ancient/ContainerShip/987654"] = "0357f0865e5649bb",
-    ["Ancient/Freighter/11"] = "ca6da3e0ac0b50bd",
+    ["Ancient/Freighter/11"] = "b4f8087a9e91128d",
     ["Ancient/Freighter/4242"] = "eb8a9c23a87edc8c",
     ["Ancient/Freighter/987654"] = "823c5a3c2dda1eaf",
     ["Ancient/IndustryShip/11"] = "69042c33da4340e4",
     ["Ancient/IndustryShip/4242"] = "232d772d60dd53aa",
     ["Ancient/IndustryShip/987654"] = "a4a66136ee4c82a1",
-    ["Ancient/MiningBarge/11"] = "cc0215a502997dd8",
-    ["Ancient/MiningBarge/4242"] = "d1daf3e19c48aafa",
-    ["Ancient/MiningBarge/987654"] = "d063675db6170b7c",
+    ["Ancient/MiningBarge/11"] = "2108bcd64b65fbfb",
+    ["Ancient/MiningBarge/4242"] = "ee32b817b834c134",
+    ["Ancient/MiningBarge/987654"] = "9b596d1f97f65c06",
     ["Ancient/Tanker/11"] = "aa384d9b03a2de0e",
     ["Ancient/Tanker/4242"] = "178e7d75c62c7c88",
     ["Ancient/Tanker/987654"] = "c973df89b933b4d2",
-    ["Crystalline/BulkFreighter/11"] = "91ba6f2d3d2e3f8a",
-    ["Crystalline/BulkFreighter/4242"] = "4de1850cef01069f",
-    ["Crystalline/BulkFreighter/987654"] = "753d967de11f938a",
-    ["Crystalline/Constructor/11"] = "d20034b4fdc5ad67",
-    ["Crystalline/Constructor/4242"] = "fbe581530cbbf678",
-    ["Crystalline/Constructor/987654"] = "a061cb8132d9a3b4",
+    ["Crystalline/BulkFreighter/11"] = "73bf2b87780def62",
+    ["Crystalline/BulkFreighter/4242"] = "fe5ab49fd835c66a",
+    ["Crystalline/BulkFreighter/987654"] = "e7e78b41821324d8",
+    ["Crystalline/Constructor/11"] = "821ba5a4c3eba48b",
+    ["Crystalline/Constructor/4242"] = "2340e99120f2535e",
+    ["Crystalline/Constructor/987654"] = "df69d0f6c229996b",
     ["Crystalline/ContainerShip/11"] = "f103a27f0db8b398",
     ["Crystalline/ContainerShip/4242"] = "da0a16df48707842",
     ["Crystalline/ContainerShip/987654"] = "4a3c1a88324a970f",
-    ["Crystalline/Freighter/11"] = "e345116e2347850b",
-    ["Crystalline/Freighter/4242"] = "87c718919a889c2c",
+    ["Crystalline/Freighter/11"] = "b8c88409d44d285c",
+    ["Crystalline/Freighter/4242"] = "6e88ca67ed0939b8",
     ["Crystalline/Freighter/987654"] = "3b4487a3bb537e0a",
     ["Crystalline/IndustryShip/11"] = "7c1270827b6d288d",
     ["Crystalline/IndustryShip/4242"] = "834bbf250ebb22e2",
     ["Crystalline/IndustryShip/987654"] = "e94ed86746e17c08",
-    ["Crystalline/MiningBarge/11"] = "db564181d3ed5c8e",
-    ["Crystalline/MiningBarge/4242"] = "ff2ac9308e52b0df",
-    ["Crystalline/MiningBarge/987654"] = "c610046ffbde7bd0",
+    ["Crystalline/MiningBarge/11"] = "306e3287b444db16",
+    ["Crystalline/MiningBarge/4242"] = "54cc75a34d051d64",
+    ["Crystalline/MiningBarge/987654"] = "a4cafc7034dd9ed9",
     ["Crystalline/Tanker/11"] = "2f4608203e462fa3",
     ["Crystalline/Tanker/4242"] = "2bae52a90226a302",
     ["Crystalline/Tanker/987654"] = "e9d6bc954e3f1348",
-    ["Industrial/BulkFreighter/11"] = "02bbed1cea9a596f",
-    ["Industrial/BulkFreighter/4242"] = "4322078c2bc746d5",
-    ["Industrial/BulkFreighter/987654"] = "233d4b03fabe3b5e",
-    ["Industrial/Constructor/11"] = "a96d0212468567b3",
-    ["Industrial/Constructor/4242"] = "7636d0f7ce6fade0",
-    ["Industrial/Constructor/987654"] = "b8954f13e08202c6",
+    ["Industrial/BulkFreighter/11"] = "e0051cb407b9464d",
+    ["Industrial/BulkFreighter/4242"] = "6966f88b11145fa4",
+    ["Industrial/BulkFreighter/987654"] = "e2ba69fd0d8ef83e",
+    ["Industrial/Constructor/11"] = "a79b88eff09e9fba",
+    ["Industrial/Constructor/4242"] = "7a8662275c340f8a",
+    ["Industrial/Constructor/987654"] = "1a64a0583203bce3",
     ["Industrial/ContainerShip/11"] = "04a2d557f0753c5c",
     ["Industrial/ContainerShip/4242"] = "6e119bf633da50af",
     ["Industrial/ContainerShip/987654"] = "ddfd326259c4e20f",
-    ["Industrial/Freighter/11"] = "69fc4b95f8e308cc",
+    ["Industrial/Freighter/11"] = "a484de53916a0c88",
     ["Industrial/Freighter/4242"] = "f565401d930d1014",
     ["Industrial/Freighter/987654"] = "da8c2c42f1c664ed",
     ["Industrial/IndustryShip/11"] = "796841fdfec852cc",
     ["Industrial/IndustryShip/4242"] = "1135ab6af6ccaec3",
     ["Industrial/IndustryShip/987654"] = "c9445e917998a8aa",
-    ["Industrial/MiningBarge/11"] = "c40de7acedce5939",
-    ["Industrial/MiningBarge/4242"] = "85e6e2d5a852d15c",
-    ["Industrial/MiningBarge/987654"] = "f4a8ef6445b181bf",
+    ["Industrial/MiningBarge/11"] = "ad41bd4cef1d2643",
+    ["Industrial/MiningBarge/4242"] = "a3f360a8c6ef3cd1",
+    ["Industrial/MiningBarge/987654"] = "d559dadd8f8f83e4",
     ["Industrial/Tanker/11"] = "dadd45b883f5be3b",
     ["Industrial/Tanker/4242"] = "b44e74ac1ba4865d",
     ["Industrial/Tanker/987654"] = "b01b391ad53d8fc7",
@@ -152,6 +156,16 @@ local function within(slot)
     return true
 end
 
+---The farthest a mesh's vertex lies from the origin, the mesh moved by (x, y, z).
+local function farthest(mesh, x, y, z)
+    local far = 0
+    for i = 0, mesh:getVertexCount() - 1 do
+        local v = mesh:getVertex(i)
+        far = math.max(far, (v.px + x) ^ 2 + (v.py + y) ^ 2 + (v.pz + z) ^ 2)
+    end
+    return math.sqrt(far)
+end
+
 function FreighterHullTest:checkDesigns()
     local freighter = HullGenerators:get("freighter")
     local list = designs()
@@ -165,9 +179,11 @@ function FreighterHullTest:checkDesigns()
             local radiusM = freighter.radiusOf(seed, d.generation.params)
             local budget = radiusM >= HEAVY_FROM_M and BUDGET.heavy or BUDGET.medium
             self:check(tris > 0 and tris <= budget, "%s: %d triangles within the budget of %d", key, tris, budget)
-            -- Built to a radius of 1 about its axis; the mesh measures from its box's centre, which a crane or a
-            -- mast on one side moves off the axis a little.
-            local r = result.mesh:getRadius()
+            -- Built to a radius of 1 about its axis, its moving parts with it (a barge's drill is its nose).
+            local r = farthest(result.mesh, 0, 0, 0)
+            for _, part in ipairs(result.parts or {}) do
+                r = math.max(r, farthest(part.mesh, part.pivot.x, part.pivot.y, part.pivot.z))
+            end
             self:check(math.abs(r - 1) < 0.05 and result.generator.radiusM == radiusM,
                 "%s: a radius of %.3f (about 1), its size %.0f m the one its seed gives", key, r, radiusM)
             local range = d.generation.params.radiusM
@@ -308,6 +324,73 @@ function FreighterHullTest:checkCargoLook()
     end
 end
 
+---Its cranes, boom and drill are moving parts (`movingParts`): each within the hull, about a unit axis,
+---and a crane's axis rolled with it round the ship (its mast stands along it).
+function FreighterHullTest:checkMovingParts()
+    local kinds = { crane = true, boom = true, drill = true }
+    local withParts, list = 0, designs()
+    for _, d in ipairs(list) do
+        local result = HullGenerators:generate("freighter", SEEDS[1], d.generation.params)
+        local ok, cranes, upright = true, 0, 0
+        for _, part in ipairs(result.parts or {}) do
+            local p, a = part.pivot, part.axis
+            local info = part.info or {}
+            ok = ok and kinds[info.kind] and math.abs(math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z) - 1) < 1e-4
+                and math.sqrt(p.x * p.x + p.y * p.y + p.z * p.z) <= 1.001 and part.mesh:getIndexCount() > 0
+                and (info.when == "docked" or info.when == "mining")
+            if info.kind == "crane" then
+                cranes = cranes + 1
+                local sx, sy, sz, n = 0, 0, 0, part.mesh:getVertexCount()
+                for i = 0, n - 1 do
+                    local v = part.mesh:getVertex(i)
+                    sx, sy, sz = sx + v.px, sy + v.py, sz + v.pz
+                end
+                if (sx * a.x + sy * a.y + sz * a.z) > 0 then upright = upright + 1 end
+            end
+        end
+        withParts = withParts + (#(result.parts or {}) > 0 and 1 or 0)
+        self:check(ok and upright == cranes,
+            "%s %s: %d moving parts, each in the hull about a unit axis; %d of %d cranes stand along theirs",
+            d.style, d.kind, #(result.parts or {}), upright, cranes)
+    end
+    -- Barges, freighters, bulk freighters and constructors carry cranes, a boom or a drill.
+    self:check(withParts >= #list / 2, "%d of %d designs have moving parts", withParts, #list)
+
+    -- Moving only while working: a crane swings while docked and ends its stroke where it was built; a
+    -- drill turns while it mines and stays where it stopped.
+    local docked, mining = false, false
+    local owner = {
+        get = function(_, kind)
+            if kind == Docking.Docking and docked then
+                return { getPhase = function() return Enums.DockingPhase.Docked end }
+            elseif kind == Economy.Mining and mining then
+                return { startedAt = 0 }
+            end
+        end,
+    }
+    local angle = StationMotionSystem.workingAngleOf
+    local crane, craneKey = { phase = 0, sign = 1, swing = 1.2, when = "docked" }, {}
+    local still = angle(craneKey, crane, 1, 0, owner)
+    docked = true
+    local start, mid = angle(craneKey, crane, 1, 10, owner), angle(craneKey, crane, 1, 10.5, owner)
+    docked = false
+    local finishing = angle(craneKey, crane, 1, 11, owner)
+    local rest = angle(craneKey, crane, 1, 10 + math.pi + 0.01, owner)
+    self:check(still == 0 and start == 0 and math.abs(mid - 1.2 * math.sin(0.5)) < 1e-9
+        and math.abs(finishing - 1.2 * math.sin(1)) < 1e-9 and rest == 0,
+        "a crane rests (%.2f), swings while docked (%.2f, %.2f), ends its stroke (%.2f) and rests (%.2f)",
+        still, start, mid, finishing, rest)
+    local drill, drillKey = { phase = 0, sign = 1, when = "mining" }, {}
+    mining = true
+    angle(drillKey, drill, 1, 0, owner)
+    local turning = angle(drillKey, drill, 1, 2, owner)
+    mining = false
+    angle(drillKey, drill, 1, 3, owner)
+    local stopped = angle(drillKey, drill, 1, 5, owner)
+    self:check(math.abs(turning - 2) < 1e-9 and math.abs(stopped - 3) < 1e-9,
+        "a drill turns while mining (%.2f) and stays where it stopped (%.2f)", turning, stopped)
+end
+
 function FreighterHullTest:onInput(data)
     Application.onInput(self, data)
     self.frame = self.frame + 1
@@ -315,6 +398,7 @@ function FreighterHullTest:onInput(data)
         self:checkDesigns()
         self:checkRoles()
         self:checkCargoLook()
+        self:checkMovingParts()
         self:checkFinite()
         Log.Info("FreighterHullTest: %d checks passed, %d failed", self.passed, self.failed)
         self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

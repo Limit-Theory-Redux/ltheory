@@ -108,6 +108,13 @@ end
 ---@param build fun()|nil what to build into it now (more later with `inPart`)
 ---@return integer index the part's, for `inPart`
 function HullBuilder:part(pivot, axis, info, build)
+    -- Inside `rolled`, its pivot and axis roll with what it is built of.
+    local roll = self.roll
+    if roll then
+        local c, s = roll[1], roll[2]
+        pivot = { pivot[1] * c - pivot[2] * s, pivot[1] * s + pivot[2] * c, pivot[3] }
+        axis = { axis[1] * c - axis[2] * s, axis[1] * s + axis[2] * c, axis[3] }
+    end
     self.parts[#self.parts + 1] = { pivot = pivot, axis = axis, info = info or {} }
     if build then self:inPart(#self.parts, build) end
     return #self.parts

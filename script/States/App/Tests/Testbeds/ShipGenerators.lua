@@ -12,6 +12,7 @@
 -- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
 -- ships, constructors), each at its size, under the style's frigates and battleships for scale;
 -- LTHEORY_GALLERY_FILL=<0..1|ramp> shows their cargo at that fill (ramp: empty to full along a row).
+-- LTHEORY_GALLERY_WORK=1 moves their cranes, boom and drill as if they worked (docked, mining).
 -- LTHEORY_GALLERY_SHOT=<path> saves a screenshot after a few seconds and quits.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
@@ -67,6 +68,7 @@ local BREAKUP = os.getenv("LTHEORY_GALLERY_BREAKUP") == "1"
 local FIRE = tonumber(os.getenv("LTHEORY_GALLERY_FIRE"))
 -- The big ships' cargo fill: a number 0..1, or "ramp" for empty to full along each row.
 local FILL = os.getenv("LTHEORY_GALLERY_FILL")
+local WORK = os.getenv("LTHEORY_GALLERY_WORK") == "1"
 -- Strike the hulls' shields every half second at random points: LTHEORY_GALLERY_SHIELD=1.
 local SHIELD = os.getenv("LTHEORY_GALLERY_SHIELD") == "1"
 -- A hull's radius is about 1 before its scale; the gallery's spacing is in game units. Style rows
@@ -315,6 +317,13 @@ function ShipGeneratorsTestbed:onRender(data)
     end
     -- The stations' moving parts (their habitat rings) are entities of their own, placed on their
     -- station, at its scale, and turned by the station motion system as in the game.
+    if WORK then
+        -- Parts that move only while their ship works move all the time
+        for entity in Registry:view(require("Modules.Constructs.Components").StationPart) do
+            local part = entity:get(require("Modules.Constructs.Components").StationPart)
+            if part.when then part.when, part.phase = nil, part.phase + 1.3 end
+        end
+    end
     StationMotionSystem:update()
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)

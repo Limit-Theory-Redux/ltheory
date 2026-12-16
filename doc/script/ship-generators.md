@@ -211,8 +211,9 @@ the cargo can be built apart from the hull in any amount.
 The test also checks the cargo: a bay takes containers up to what it holds, and heaps and girder stacks rise
 with the fill.
 
-A context whose `movingParts` is false builds cranes, booms and drill heads into the hull instead. Ships
-draw one mesh today, so the freighter generator builds them that way.
+A context whose `movingParts` is false builds cranes, booms and drill heads into the hull instead. The big
+kinds turn it on (`HullStyleDefs`), and each piece becomes a part of the result (see "Moving parts" below).
+A part built inside `rolled` gets its pivot and axis rolled with it.
 
 ## Big ships: the freighter generator
 
@@ -272,6 +273,22 @@ every ship of the design; changing bucket swaps the mesh and never rebuilds the 
 it is left out while the hull draws its envelope. Nothing is saved: the look follows the fill. The gallery
 shows it with `LTHEORY_GALLERY_FILL` (a fill, or `ramp` for empty to full along each row).
 
+### Moving parts
+
+A big ship's cranes, boom and drill are parts of its result, as a station's habitat rings are. `ShipGenerator`
+makes each one an entity of its own (`StationPartEntity`) in the hull's material, and `StationMotionSystem`
+places it about the ship's own axes. Each part's `info` says how it moves:
+
+- a crane slews to and fro (`swing`) while the ship is docked (`when = "docked"`), and finishes its stroke
+  where it was built when the ship leaves;
+- the boom does the same, slower and through less;
+- the drill turns while the ship mines (`when = "mining"`) and stays where it stopped.
+
+The angle is found in closed form from the sim clock since the work began, so a part far off is placed only
+when its ship moves. A part is drawn as its ship is: hidden with a hidden (virtual) ship, and left out while the
+ship draws its envelope. A dead ship's parts stay where they were. The gallery moves them all the time with
+`LTHEORY_GALLERY_WORK=1`.
+
 ### Envelope: level of detail and collision
 
 The generator also builds an **envelope**: the same zones as blocks and tubes of six or eight sides, a few
@@ -299,6 +316,9 @@ vanishes while it is still several pixels tall.
   and the same for the same fill (container ships, barges and constructors);
 - its envelope is at most 1500 triangles and an eighth of the hull's, is its collision shape, and lines up
   with the hull;
+- its cranes, boom and drill are moving parts within the hull, each about a unit axis, a crane's rolled with
+  it round the ship; a crane swings only while docked and ends its stroke where it was built, and a drill
+  turns only while mining and stays where it stopped;
 - the same seed builds the same hull, and it matches a golden digest.
 
 `LTHEORY_GALLERY_BIG=1` shows the big ships at their true sizes, under the style's frigates and

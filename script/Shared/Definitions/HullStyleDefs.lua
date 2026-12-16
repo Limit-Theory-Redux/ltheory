@@ -53,11 +53,12 @@ local BIG_KIND_ORDER = { "Freighter", "Tanker", "MiningBarge", "BulkFreighter", 
 -- How sharp a form's big ships are: below this angle their facets are smoothed (crystal stays faceted).
 local BIG_SMOOTH = { crystalline = 12 }
 ---A big working ship's generation in a style's form: the freighter generator with the kind's size, its
----details, and its layout rules from the ruleset (laid on in `generationOf`).
+---details, its cranes, boom and drill as moving parts, and its layout rules from the ruleset (laid on in
+---`generationOf`).
 local function big(kind, form)
     local size = BIG_KINDS[kind]
     return { id = "freighter", params = { role = kind, form = form, radiusM = size.radiusM, parts = PARTS.Big,
-        smoothAngle = BIG_SMOOTH[form] } }
+        smoothAngle = BIG_SMOOTH[form], movingParts = true } }
 end
 
 ---`base` with `extra`'s fields laid over it (a kind's parts with a hood, say).
