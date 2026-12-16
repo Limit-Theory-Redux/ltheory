@@ -105,12 +105,14 @@ end
 ---@param innerRadius number
 ---@param outerRadius number
 ---@param seed integer the ring's seed (as given to `PlanetMaterials.ring`)
-function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius, seed)
+---@param depth number|nil the normal optical depth of its densest zones (`RingOptics`; a dense ring's 3 without)
+function PlanetMaterials.planetRing(matPlanet, normal, innerRadius, outerRadius, seed, depth)
     local p = matPlanet:params()
     p.ringNormal.x, p.ringNormal.y, p.ringNormal.z = normal.x, normal.y, normal.z
     p.ringInner = innerRadius
     p.ringOuter = outerRadius
     p.ringSeed = ringSeedFloat(seed)
+    p.ringDepth = depth or 3
     matPlanet:commit()
 end
 
@@ -152,15 +154,19 @@ end
 ---@param outerRadius number
 ---@param seed integer the ring entity's seed
 ---@param planetRadius number the radius of the planet at the ring's centre (it shades the ring)
+---@param optics { depth: number, albedo: number, thickness: number }|nil how it takes the light
+---(`RingOptics`: its densest zones' normal optical depth, its particles' albedo) and its full thickness; without,
+---a dense icy ring 4% of its width thick
 --- The radii are in the ring mesh's units (the ring entity is not scaled).
-function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetRadius)
+function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetRadius, optics)
     local p = matRing:params()
     p.rMin = innerRadius
     p.rMax = outerRadius
     p.planetRadius = planetRadius
-    -- Up close the band is a volume this thick: far thicker than a real ring,
-    -- so flying through it there is a haze for the belt's rocks to sit in.
-    p.thickness = (outerRadius - innerRadius) * 0.04
+    p.depthScale = optics and optics.depth or 3
+    p.ringAlbedo = optics and optics.albedo or 0.6
+    -- Up close the band is a volume this thick
+    p.thickness = optics and optics.thickness or (outerRadius - innerRadius) * 0.04
     p.seed = ringSeedFloat(seed)
     matRing:commit()
 end

@@ -109,6 +109,7 @@ layout(std140) uniform Params {
     // The dust of the rings and belts round the eye (AsteroidFieldSystem:dustFieldsNear)
     vec4 dustOrigin[2];     // camera-relative origin, w: the band's mid radius
     vec4 dustAxis[2];       // the plane's normal, w: half the band's width
+    vec4 dustSigma;         // x, y: each band's spread across its plane (AsteroidBeltData:getSigma)
     int dustFieldCount;
     float shaftDust;        // extinction per world unit where densest
     float dustAmbient;      // share of the nebula's light it scatters
@@ -179,7 +180,8 @@ float fieldDust(vec3 p) {
   float best = 0.0;
   for (int i = 0; i < 2; i++) {
     if (i >= dustFieldCount) break;
-    best = max(best, fieldBand(p - dustOrigin[i].xyz, dustAxis[i].xyz, dustOrigin[i].w, dustAxis[i].w));
+    best = max(best, fieldBand(p - dustOrigin[i].xyz, dustAxis[i].xyz, dustOrigin[i].w, dustAxis[i].w,
+                               dustSigma[i]));
   }
   return best;
 }
