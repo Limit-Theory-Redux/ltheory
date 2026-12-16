@@ -92,10 +92,13 @@ local function hullOf(seed, shipType, config)
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
     end
-    -- Its coarser levels (and the collision shape among them), shaded as the hull is.
+    -- Its coarser levels (and the collision shape among them), shaded as the hull is and then as light on
+    -- the whole as the hull: a level has fewer nooks to darken it, and would brighten as it takes over.
+    local shade = result.lods and HullMaterials.meanShade(mesh)
     for _, lod in ipairs(result.lods or {}) do
         GenUtil.ComputeAO(lod, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
         if albedo and albedo ~= 1 then HullMaterials.scaleAlbedo(lod, albedo) end
+        HullMaterials.scaleAlbedo(lod, shade / math.max(HullMaterials.meanShade(lod), 1e-3))
         FrameScheduler:checkpoint()
     end
     -- Its distance field, for the travel drive's gas: baked once for the design, ready before a
