@@ -46,12 +46,16 @@ missile = "missile"
 [sizeClass]
 baseLengthM = 20
 
-# A hull's internal slots: one for each `reserved` slot type, then `perSizeClass` internal slots for
-# each size class, and at least `least` slots in all.
+# A hull's internal slots: one for each slot type `reserved` on its kind of hull, then `perSizeClass`
+# internal slots for each size class, and at least `least` slots in all.
 [internal]
-reserved = ["reactor", "maneuvering"]
 perSizeClass = 2
 least = 3
+
+# A station keeps a reactor slot for its power, but has no maneuvering thrusters.
+[internal.reserved]
+ship = ["reactor", "maneuvering"]
+station = ["reactor"]
 
 # The size of a hull's engine and internal slots, by its size class from 0; the last for any larger.
 [slotSizes]

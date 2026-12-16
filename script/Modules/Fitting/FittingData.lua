@@ -15,6 +15,8 @@ FittingData.PATHS = {
 FittingData.SIZES = { "sm", "m", "l", "xl" }
 
 local SIZE_SET = { sm = true, m = true, l = true, xl = true }
+-- The kinds of hull, each with internal slots of its own reserved (`SlotLayout`).
+local HULL_KINDS = { "ship", "station" }
 local STAT_KINDS = { number = true, flag = true, text = true, banks = true }
 
 ---@class ModuleStatSpec
@@ -64,7 +66,7 @@ local STAT_KINDS = { number = true, flag = true, text = true, banks = true }
 ---@field slotTypeOrder string[]
 ---@field mountTypes table<string, string> Mount role (or `default`) -> slot type
 ---@field baseLengthM number
----@field reserved string[] The reserved internal slots' types, in order
+---@field reserved table<string, string[]> The reserved internal slots' types, in order, by hull kind
 ---@field perSizeClass integer
 ---@field least integer
 ---@field slotSizes string[] By size class from 0
@@ -288,6 +290,33 @@ local function buildMountTypes(raw, slotTypes, problems)
     return mountTypes
 end
 
+-- Each hull kind's reserved internal slot types, and the most any kind has.
+local function buildReserved(data, reserved, problems)
+    local byKind, most, known = {}, 0, {}
+    for _, hullKind in ipairs(HULL_KINDS) do
+        known[hullKind] = true
+        local where, list, seen = "internal.reserved." .. hullKind, reserved[hullKind], {}
+        if not isList(list) then problems[#problems + 1] = where .. ": a list of slot types" end
+        byKind[hullKind] = {}
+        for _, slotType in ipairs(isList(list) and list or {}) do
+            if not data.slotTypes[slotType] then
+                problems[#problems + 1] = where .. ": unknown slot type '" .. tostring(slotType) .. "'"
+            elseif seen[slotType] then
+                problems[#problems + 1] = where .. ": '" .. slotType .. "' twice"
+            end
+            seen[slotType] = true
+            byKind[hullKind][#byKind[hullKind] + 1] = slotType
+        end
+        most = math.max(most, #byKind[hullKind])
+    end
+    for hullKind in pairs(reserved) do
+        if not known[hullKind] then
+            problems[#problems + 1] = "internal.reserved: unknown hull kind '" .. tostring(hullKind) .. "'"
+        end
+    end
+    return byKind, most
+end
+
 local function buildRules(data, slots, problems)
     local sizeClass = slots.sizeClass
     if type(sizeClass) ~= "table" or type(sizeClass.baseLengthM) ~= "number" or sizeClass.baseLengthM <= 0 then
@@ -297,22 +326,13 @@ local function buildRules(data, slots, problems)
     end
 
     local internal = slots.internal
-    if type(internal) ~= "table" or not isList(internal.reserved) then
+    if type(internal) ~= "table" or type(internal.reserved) ~= "table" then
         problems[#problems + 1] = "internal: reserved, perSizeClass and least"
     else
-        data.reserved = {}
-        local seen = {}
-        for _, slotType in ipairs(internal.reserved) do
-            if not data.slotTypes[slotType] then
-                problems[#problems + 1] = "internal.reserved: unknown slot type '" .. tostring(slotType) .. "'"
-            elseif seen[slotType] then
-                problems[#problems + 1] = "internal.reserved: '" .. slotType .. "' twice"
-            end
-            seen[slotType] = true
-            data.reserved[#data.reserved + 1] = slotType
-        end
+        local most
+        data.reserved, most = buildReserved(data, internal.reserved, problems)
         if not isCount(internal.perSizeClass) then problems[#problems + 1] = "internal.perSizeClass: a whole number" end
-        if not isCount(internal.least) or internal.least < #data.reserved then
+        if not isCount(internal.least) or internal.least < most then
             problems[#problems + 1] = "internal.least: a whole number, at least the reserved slots"
         end
         data.perSizeClass, data.least = internal.perSizeClass, internal.least

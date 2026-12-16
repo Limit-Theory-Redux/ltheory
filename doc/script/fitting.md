@@ -65,8 +65,9 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
 - **Size class.** 0 for a hull about 20 m long, one more for each doubling of its length:
   `max(0, round(log2(length / 20 m)))`. Its length is its bounding sphere's diameter. Fighters and
   drones (30–36 m) are size 1, bombers and haulers (50 m) 1, frigates (180 m) 3, capital ships 5 to 7.
-- **Internal slots.** One reactor slot and one maneuvering thruster slot, then two internal slots for
-  each size class, and at least three in all: a size 1 hull has 4, a frigate 8.
+- **Internal slots.** The slots reserved on its kind of hull, then two internal slots for each size
+  class, and at least three in all. A ship reserves a reactor slot and a maneuvering thruster slot, so
+  a size 1 ship has 4 and a frigate 8. A station reserves only a reactor slot, for its power.
 - **Slot sizes.** A hull's engine and internal slots are `sm` at size 0 and 1, `m` at 2 and 3, `l`
   at 4 and 5, `xl` from 6.
 
@@ -79,8 +80,8 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
 - for a ship, an **engine** slot for each nozzle its generator marked (`engine.<n>`), at the nozzle.
   A hull with no nozzles (legacy and organic hulls) gets one engine slot at the stern centre, so
   every ship can be given thrust. Stations have no engine slots;
-- its **internal** slots (`internal.<n>`), the reactor and thruster slots first, spread along the
-  hull from the stern forward.
+- its **internal** slots (`internal.<n>`), the reserved ones first, spread along the hull from the
+  stern forward.
 
 Positions are in the hull mesh's space; ids are unique on a hull. The `Slots` component is not saved:
 it is rebuilt with its hull.

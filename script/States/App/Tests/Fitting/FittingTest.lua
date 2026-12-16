@@ -6,11 +6,11 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 - Broken data is refused, each problem named.
 - The fit rules: a module fits a slot whose type takes its type and whose size is its own or larger; a
   weapon fits a mount whose type takes its family.
-- Size classes from a hull's length, and internal slot counts: the two reserved slots plus two per size
-  class, three at least.
-- Every style's ships, its drone and a station get their slots: the reserved two first, internal slots
+- Size classes from a hull's length, and internal slot counts: the slots reserved on its kind of hull
+  (a ship's reactor and thrusters, a station's reactor) plus two per size class, three at least.
+- Every style's ships, its drone and a station get their slots: the reserved ones first, internal slots
   by size class, an engine slot per nozzle (one without a nozzle when the hull marks none), a mount per
-  socket typed by its role; a station has no engine slots.
+  socket typed by its role; a station has no engine or thruster slots.
 - Default loadouts (`res/data/fitting/loadouts.toml`) read and check, broken ones are refused, and every
   ship kind and the player have one. A ship is built with its kind's: a reactor, thrusters and an
   engine in every slot for them, and its internal modules each in a slot it fits.
@@ -109,6 +109,7 @@ function FittingTest:checkBrokenData()
     slots.slotTypes.missile.takes = { "torpedo" }
     slots.slotTypes.internal.takes = { "shield-generator" }
     slots.mountTypes.default = nil
+    slots.internal.reserved = { ship = { "reactor", "warp" }, moon = {} }
     local data, problems = FittingData.build(modules, slots)
     self:check(data == nil, "broken data is refused")
     for _, expected in ipairs({
@@ -122,6 +123,9 @@ function FittingTest:checkBrokenData()
         "slotTypes.missile.takes: 'torpedo' is no module type or weapon family",
         "slotTypes: no slot type takes 'cargo-pod'",
         "mountTypes: a default slot type",
+        "internal.reserved.ship: unknown slot type 'warp'",
+        "internal.reserved.station: a list of slot types",
+        "internal.reserved: unknown hull kind 'moon'",
     }) do
         self:check(anyMatch(problems, expected), "a problem named: " .. expected)
     end
@@ -213,28 +217,37 @@ function FittingTest:checkRules(data)
         self:check(FitRules.sizeClassOf(data, case[1]) == case[2],
             string.format("a %d m hull is size %d: %d", case[1], case[2], FitRules.sizeClassOf(data, case[1])))
     end
-    for _, case in ipairs({ { 0, 3 }, { 1, 4 }, { 2, 6 }, { 3, 8 }, { 5, 12 }, { 7, 16 } }) do
-        self:check(FitRules.internalSlotCount(data, case[1]) == case[2],
-            string.format("size %d has %d internal slots: %d", case[1], case[2],
-                FitRules.internalSlotCount(data, case[1])))
+    local counts = {
+        ship = { { 0, 3 }, { 1, 4 }, { 2, 6 }, { 3, 8 }, { 5, 12 }, { 7, 16 } },
+        station = { { 0, 3 }, { 1, 3 }, { 2, 5 }, { 3, 7 }, { 5, 11 } },
+    }
+    for hullKind, cases in pairs(counts) do
+        for _, case in ipairs(cases) do
+            local count = FitRules.internalSlotCount(data, case[1], hullKind)
+            self:check(count == case[2], string.format("a size %d %s has %d internal slots: %d", case[1], hullKind,
+                case[2], count))
+        end
     end
     self:check(FitRules.slotSize(data, 0) == "sm" and FitRules.slotSize(data, 3) == "m"
         and FitRules.slotSize(data, 5) == "l" and FitRules.slotSize(data, 9) == "xl", "slot sizes by size class")
 end
 
----The slots every hull has, and its mounts by its sockets.
-function FittingTest:checkCommonSlots(name, slots, sockets, data)
+---The slots every hull of `hullKind` has, and its mounts by its sockets.
+function FittingTest:checkCommonSlots(name, slots, sockets, data, hullKind)
     local sizeClass = slots:getSizeClass()
     self:check(sizeClass == FitRules.sizeClassOf(data, slots:getLengthM()), name .. ": its size class from its length")
     local all = slots:getSlots()
-    local internal = FitRules.internalSlotCount(data, sizeClass)
+    local internal = FitRules.internalSlotCount(data, sizeClass, hullKind)
     local internalCount = SlotLayout.count(all, "internal")
     self:check(internalCount == internal,
         string.format("%s: %d internal slots at size %d: %d", name, internal, sizeClass, internalCount))
-    local first, second = slots:getSlot("internal.1"), slots:getSlot("internal.2")
-    self:check(first and first.type == "reactor" and second and second.type == "maneuvering"
-        and SlotLayout.count(all, "internal", "reactor") == 1 and SlotLayout.count(all, "internal", "maneuvering") == 1,
-        name .. ": one reactor slot and one thruster slot, first")
+    local reserved, inOrder = data.reserved[hullKind], true
+    for i, slotType in ipairs(reserved) do
+        local slot = slots:getSlot("internal." .. i)
+        inOrder = inOrder and slot ~= nil and slot.type == slotType and SlotLayout.count(all, "internal", slotType) == 1
+    end
+    self:check(inOrder, string.format("%s: one slot each for %s, first", name, table.concat(reserved, " and ")))
+    local first = slots:getSlot("internal.1")
     self:check(SlotLayout.count(all, "mount") == #sockets,
         string.format("%s: a mount per socket (%d): %d", name, #sockets, SlotLayout.count(all, "mount")))
     local last = slots:getSlot("internal." .. internalCount)
@@ -263,7 +276,7 @@ function FittingTest:checkShip(name, generation, hull, scale, expectedSizeClass,
     if slots then
         local shipData = entity:get(ShipComponents.ShipData)
         local exhausts = (shipData:getGenerationMetadata() or {}).exhausts or {}
-        self:checkCommonSlots(name, slots, shipData:getGeneratedMountSockets(), data)
+        self:checkCommonSlots(name, slots, shipData:getGeneratedMountSockets(), data, "ship")
         if expectedSizeClass then
             self:check(slots:getSizeClass() == expectedSizeClass,
                 string.format("%s: size %d (%.0f m): %d", name, expectedSizeClass, slots:getLengthM(),
@@ -318,8 +331,10 @@ function FittingTest:checkHulls(data)
             local slots = entity:get(Fitting.Slots)
             self:check(slots ~= nil, name .. ": a station has its slots")
             if slots then
-                self:checkCommonSlots(name, slots, hull and hull.sockets or {}, data)
+                self:checkCommonSlots(name, slots, hull and hull.sockets or {}, data, "station")
                 self:check(SlotLayout.count(slots:getSlots(), "engine") == 0, name .. ": a station has no engine slots")
+                self:check(SlotLayout.count(slots:getSlots(), "internal", "maneuvering") == 0,
+                    name .. ": a station has no thruster slot")
             end
             Registry:destroyEntity(entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
         end

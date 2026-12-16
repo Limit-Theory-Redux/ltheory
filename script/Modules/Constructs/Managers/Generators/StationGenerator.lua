@@ -171,8 +171,8 @@ function StationGenerator:createStation(seed, config, stats)
             rbCmp:setRigidBody(rb)
         end
     end
-    -- Its slots: its hardpoints and internal slots (a station has no engines).
-    entity:add(FittingComponents.Slots(SlotLayout.ofHull(mesh, result, config.scale, false)))
+    -- Its slots: its hardpoints and internal slots (a station has no engines or maneuvering thrusters).
+    entity:add(FittingComponents.Slots(SlotLayout.ofHull(mesh, result, config.scale, "station")))
 
     return entity
 end

@@ -31,13 +31,13 @@ local function soleType(data, slotType)
     return only
 end
 
----Does an internal slot of any type take `moduleType`?
+---Does a ship's internal slot of any type take `moduleType`?
 ---@param data FittingTables
 ---@param moduleType string
 ---@return boolean
 local function internalTakes(data, moduleType)
     if FitRules.takes(data, "internal", moduleType) then return true end
-    for _, slotType in ipairs(data.reserved) do
+    for _, slotType in ipairs(data.reserved.ship) do
         if FitRules.takes(data, slotType, moduleType) then return true end
     end
     return false

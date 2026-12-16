@@ -1,8 +1,9 @@
 ---A hull's slots, from what its generator made: a weapon mount for each of its sockets, typed by the
 ---mount's role; for a ship, an engine slot for each nozzle its generator marked (`HullBuilder:exhaust`),
 ---or one with no nozzle when it marked none, so every ship can be given thrust; and its internal slots,
----as many as its size class gives, the reserved ones first (`FitRules`). Engine and internal slots take
----the size its size class gives; a mount keeps its socket's size. Positions are in the hull mesh's space.
+---as many as its size class gives, first the ones reserved on its kind of hull (a ship's reactor and
+---thrusters, a station's reactor; `FitRules`). Engine and internal slots take the size its size class
+---gives; a mount keeps its socket's size. Positions are in the hull mesh's space.
 ---Design: doc/script/fitting.md
 
 local FitRules = require("Modules.Fitting.FitRules")
@@ -33,7 +34,7 @@ local SlotLayout = {}
 ---@field scale number Game units per mesh unit (its body's scale)
 ---@field sockets table[]|nil Its mount sockets (`ShipDataComponent:getGeneratedMountSockets`)
 ---@field exhausts table[]|nil Its nozzles (`{x, y, z, radius}` in mesh space), as its generator marked them
----@field engines boolean Whether it has engine slots: a ship's hull does, a station's doesn't
+---@field hullKind string ship or station: a ship has engine slots, and each kind its own reserved slots
 
 ---@class HullSlotLayout
 ---@field sizeClass integer
@@ -52,9 +53,9 @@ end
 ---@param mesh Mesh
 ---@param record table|nil Its generator's result (`sockets`, and `generator` with its `exhausts`)
 ---@param scale number|nil Its body's scale (1 when nil)
----@param engines boolean
+---@param hullKind string ship or station
 ---@return HullShape
-function SlotLayout.shapeOf(mesh, record, scale, engines)
+function SlotLayout.shapeOf(mesh, record, scale, hullKind)
     local box = mesh:getBound()
     local generator = record and record.generator
     return {
@@ -64,7 +65,7 @@ function SlotLayout.shapeOf(mesh, record, scale, engines)
         scale = scale or 1,
         sockets = record and record.sockets,
         exhausts = generator and generator.exhausts,
-        engines = engines,
+        hullKind = hullKind,
     }
 end
 
@@ -107,7 +108,7 @@ local function addMounts(data, shape, slotSize, slots, taken)
 end
 
 local function addEngines(shape, slotSize, slots)
-    if not shape.engines then return end
+    if shape.hullKind ~= "ship" then return end
     local exhausts = shape.exhausts or {}
     for i, exhaust in ipairs(exhausts) do
         local x, y, z = coords(exhaust)
@@ -122,13 +123,14 @@ local function addEngines(shape, slotSize, slots)
 end
 
 local function addInternal(data, shape, sizeClass, slotSize, slots)
-    local count = FitRules.internalSlotCount(data, sizeClass)
+    local count = FitRules.internalSlotCount(data, sizeClass, shape.hullKind)
+    local reserved = data.reserved[shape.hullKind]
     local cx, cy = (shape.lower.x + shape.upper.x) / 2, (shape.lower.y + shape.upper.y) / 2
     local cz, span = (shape.lower.z + shape.upper.z) / 2, (shape.upper.z - shape.lower.z) * INTERNAL_SPREAD
     for i = 1, count do
-        -- From the stern forward: the reserved ones (the reactor, the thrusters) nearest the engines.
+        -- From the stern forward, the reserved ones (the reactor, the thrusters) aftmost.
         local z = cz + span / 2 - (i - 0.5) / count * span
-        slots[#slots + 1] = { id = "internal." .. i, kind = "internal", type = data.reserved[i] or "internal",
+        slots[#slots + 1] = { id = "internal." .. i, kind = "internal", type = reserved[i] or "internal",
             size = slotSize, position = { x = cx, y = cy, z = z } }
     end
 end
@@ -152,10 +154,10 @@ end
 ---@param mesh Mesh
 ---@param record table|nil Its generator's result (`sockets`, and `generator` with its `exhausts`)
 ---@param scale number|nil Its body's scale (1 when nil)
----@param engines boolean Whether it has engine slots: a ship's hull does, a station's doesn't
+---@param hullKind string ship or station
 ---@return HullSlotLayout
-function SlotLayout.ofHull(mesh, record, scale, engines)
-    return SlotLayout.build(FittingData.get(), SlotLayout.shapeOf(mesh, record, scale, engines))
+function SlotLayout.ofHull(mesh, record, scale, hullKind)
+    return SlotLayout.build(FittingData.get(), SlotLayout.shapeOf(mesh, record, scale, hullKind))
 end
 
 ---How many of `slots` are of `kind` (and of slot type `slotType`, when given).

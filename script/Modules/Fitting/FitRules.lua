@@ -81,12 +81,15 @@ function FitRules.sizeClassOf(data, lengthM)
     return math.max(0, math.floor(doublings + 0.5))
 end
 
----How many internal slots a hull of `sizeClass` has, its reserved ones included.
+---How many internal slots a hull of `sizeClass` and `hullKind` has, the reserved ones of its kind
+---included.
 ---@param data FittingTables
 ---@param sizeClass integer
+---@param hullKind string ship or station
 ---@return integer
-function FitRules.internalSlotCount(data, sizeClass)
-    return math.max(data.least, #data.reserved + data.perSizeClass * sizeClass)
+function FitRules.internalSlotCount(data, sizeClass, hullKind)
+    local reserved = assert(data.reserved[hullKind], "FitRules: no hull kind " .. tostring(hullKind))
+    return math.max(data.least, #reserved + data.perSizeClass * sizeClass)
 end
 
 ---The size of a hull's engine and internal slots.

@@ -194,7 +194,7 @@ local function build(seed, shipType, config, stats)
     end
     applyGeneratedShipData(entity, shipType, config, generated, mesh)
     -- Its slots, from its hull's sockets and nozzles, at its size, and the modules in them.
-    local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, true))
+    local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship"))
     Loadouts.fit(slots, config.loadout)
     entity:add(slots)
     applyFlightProfile(entity, config.flightProfile)
