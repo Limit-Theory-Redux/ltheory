@@ -585,56 +585,61 @@ function AsteroidBaseSaveTest:destroyDen()
     end
 end
 
----Watches the scheduler while a task builds a base: each frame's time in its tasks, and the longest
----stretch between two checkpoints (or a resume and a checkpoint, or the last checkpoint and the task's end),
----with where it began and ended.
+---Watches the scheduler while a task builds a base: the base's own time each frame, and the longest
+---stretches of it between two checkpoints (or the task's start and a checkpoint, or the last one and its end),
+---with where each began and ended. Other tasks' checkpoints are not counted.
 function AsteroidBaseSaveTest:watchScheduler()
     local probe = {}
     local checkpoint, run = FrameScheduler.checkpoint, FrameScheduler.run
+    -- Where the build stood: the line calling the checkpoint, or its caller's when that is a helper
+    -- that only pauses (`AsteroidBaseGenerator`'s `pause`).
     local function where(level)
-        local info = debug.getinfo(level, "Sl")
+        local info = debug.getinfo(level, "Sln")
+        if info and info.name == "pause" then info = debug.getinfo(level + 1, "Sl") end
         return info and string.format("%s:%d", info.short_src:match("[^/]*$"), info.currentline) or "?"
     end
-    -- The longest stretches, longest first: { ms, from, to }.
+    -- Keeps `list` the `n` longest { ms, from, to }, longest first.
+    local function keep(list, n, entry)
+        if #list < n or entry[1] > list[#list][1] then
+            list[#list + 1] = entry
+            table.sort(list, function(a, b) return a[1] > b[1] end)
+            list[n + 1] = nil
+        end
+    end
     local function stretch(to)
-        if not probe.since or not probe.top then return end
+        if not probe.since then return end
         local ms = probe.since:getElapsed() * 1000
+        probe.frameMs = probe.frameMs + ms
         -- A stretch ending in the rock's meshing (`AsteroidProcMesh`) is one engine call there: a volume
         -- read back, a surface or its occlusion made.
         if to:find("AsteroidProcMesh", 1, true) then
             probe.rock = math.max(probe.rock, ms)
         else
             probe.longest = math.max(probe.longest, ms)
-            local rest = probe.rest
-            if #rest < 3 or ms > rest[#rest][1] then
-                rest[#rest + 1] = { ms, probe.at, to }
-                table.sort(rest, function(a, b) return a[1] > b[1] end)
-                rest[4] = nil
-            end
+            keep(probe.rest, 5, { ms, probe.at, to })
         end
-        local top = probe.top
-        if #top < 5 or ms > top[#top][1] then
-            top[#top + 1] = { ms, probe.at, to }
-            table.sort(top, function(a, b) return a[1] > b[1] end)
-            top[6] = nil
-        end
+        keep(probe.top, 3, { ms, probe.at, to })
+        probe.since = nil
+    end
+    probe.start = function()
+        probe.since, probe.at = TimeStamp.Now(), "start"
+    end
+    probe.stop = function()
+        stretch("end")
     end
     FrameScheduler.checkpoint = function(fs)
+        if not probe.task or coroutine.running() ~= probe.task.co then return checkpoint(fs) end
         local here = where(3)
         stretch(here)
         checkpoint(fs)
         probe.since, probe.at = TimeStamp.Now(), here
     end
     FrameScheduler.run = function(fs)
-        local clock = TimeStamp.Now()
-        probe.since, probe.at = clock, "resume"
+        probe.frameMs = 0
         run(fs)
-        if probe.task and probe.task:isDone() then stretch("end") end
-        probe.since = nil
-        if probe.task then
-            local ms = clock:getElapsed() * 1000
-            probe.frames, probe.sum = probe.frames + 1, probe.sum + ms
-            probe.frameMax = math.max(probe.frameMax, ms)
+        if probe.frameMs > 0 then
+            probe.frames, probe.sum = probe.frames + 1, probe.sum + probe.frameMs
+            probe.frameMax = math.max(probe.frameMax, probe.frameMs)
         end
     end
     self.probe = probe
@@ -687,10 +692,13 @@ function AsteroidBaseSaveTest:measureSlices()
     local at = Position(start.x + metres(400e3) * self.sliceIndex, start.y + metres(300e3), start.z)
     local owner = leaderOf(Enums.FactionType.Marauders) or leaderOf(Enums.FactionType.Marauders, true)
     probe.frames, probe.sum, probe.frameMax, probe.longest, probe.rock, probe.top, probe.rest = 0, 0, 0, 0, 0, {}, {}
-    probe.wall = TimeStamp.Now()
+    probe.frameMs, probe.wall = 0, TimeStamp.Now()
     probe.task = FrameScheduler:spawn("asteroid base", function()
-        return SpawnerSystem:spawnStation({ kind = spec.kind, position = at, owner = owner, seed = spec.seed,
+        probe.start()
+        local station = SpawnerSystem:spawnStation({ kind = spec.kind, position = at, owner = owner, seed = spec.seed,
             base = { type = spec.type } })
+        probe.stop()
+        return station
     end)
 end
 
