@@ -2528,6 +2528,7 @@ function RenderCoreSystem:tonemap(dt)
         p.exposure = exposure
         p.size.x, p.size.y = self.resX, self.resY
         p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
+        p.ltShape.x, p.ltShape.y = curve.toe, curve.keepHue
         p.grade.x = strength
         p.vignette.x, p.vignette.y = vignetteStrength, vignette.hardness
         if p.grade.x > 0 then packSplitTone(p, grade, self.systemGrade) end

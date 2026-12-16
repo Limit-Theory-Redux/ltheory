@@ -43,7 +43,13 @@ Config.render.postFx = {
             k     = 2.3,
             power = 1.25,
             scale = 0.8,
-            black = 0.8
+            black = 0.8,
+            -- The black point's toe power n, x * x^n / (x^n + black^n): 1 is the curve above; higher leaves the
+            -- highlights nearly whole and sinks the shadows harder
+            toe = 1.0,
+            -- How much of the highlights' hue to keep, 0..1: per channel, the shoulder turns bright colours white;
+            -- 1 applies it to the brightest channel and scales the others with it
+            keepHue = 0.0
         },
         -- The original game's grade, after the curve (any tonemapper): each channel (r, g, b) through a
         -- quartic bezier with fixed ends 0 and 1 on the display value, its three inner control points
