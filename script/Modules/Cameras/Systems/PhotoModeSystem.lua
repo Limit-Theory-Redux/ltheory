@@ -7,6 +7,8 @@ local PhysicsComponents    = require("Modules.Physics.Components")
 local CelestialComponents  = require("Modules.CelestialObjects.Components")
 local RenderComp           = require("Modules.Rendering.Components").Render
 local PhotoActions         = require("Input.ActionBindings.PhotoActions")
+local GeneralActions       = require("Input.ActionBindings.GeneralActions")
+local Looks                = require("Shared.Rendering.Looks")
 local CursorManager        = require("Input.CursorManager")
 local ScaleConfig          = require("Config.Gen.UniverseScaleConfig")
 
@@ -18,7 +20,8 @@ local NOTE_SECONDS  = 4     -- how long a note (a saved shot) shows
 
 --- Photo mode: a free-fly camera with roll, a lens of its own and a flying speed
 --- of its own (Ctrl + wheel), the sim frozen or in slow motion, the HUD hidden, and
---- the post chain's photo look (RenderCoreSystem's `photoFx`): exposure, depth of
+--- the post chain's photo look (RenderCoreSystem's `photoFx`) over one of the game's
+--- looks (Config.render.looks): exposure, depth of
 --- field with a focus picked on screen, a colour grade with its saturation,
 --- contrast and temperature, vignette, chromatic aberration, film grain and a
 --- frame to crop to. Enter saves a hi-res screenshot.
@@ -26,8 +29,9 @@ local NOTE_SECONDS  = 4     -- how long a note (a saved shot) shows
 --- The game state calls `toggle` on its key, then `handleInput` each frame while
 --- `isActive`, in place of the flight's input and HUD. The Gameplay page's Photo
 --- view is its panel: a slider or a switch per setting, through `get` and `set`.
---- The look stays from one photo session to the next; the lens, the speed and
---- the focus start from the view each time.
+--- The look stays from one photo session to the next while the game's look stays
+--- the same; the lens, the speed and the focus start from the view each time. A
+--- look picked in photo mode is the game's again when photo mode closes.
 ---@class PhotoModeSystem
 ---@overload fun(self: PhotoModeSystem): PhotoModeSystem class internal
 ---@overload fun(): PhotoModeSystem class external
@@ -71,6 +75,9 @@ function PhotoModeSystem:toggle(subject)
     if self.active then self:exit() else self:enter(subject) end
 end
 
+-- The photo look's settings that come from the game's look (`defaultLook`): picked again with a look
+local LOOK_FIELDS = { "gradeIndex", "saturation", "contrast", "temperature", "vignette", "aberration" }
+
 --- The look the game has now, from the post settings: the photo look starts from it.
 ---@return table
 function PhotoModeSystem:defaultLook()
@@ -81,6 +88,8 @@ function PhotoModeSystem:defaultLook()
         if name == grade.mode then gradeIndex = i end
     end
     return {
+        gameLook    = Looks.current(), -- the game's look it started from
+        lookIndex   = Looks.index(Looks.current()), -- into Config.render.looks.order
         exposure    = 0, -- stops
         gradeIndex  = gradeIndex,
         saturation  = grade.saturation,
@@ -119,7 +128,12 @@ function PhotoModeSystem:enter(subject)
     self.wasPaused = GameState.paused
     CursorManager:free()
 
+    -- The look starts from the game's (a look picked in photo mode goes back on exit)
+    self.gameLook = Looks.current()
+    if self.look and self.look.gameLook ~= self.gameLook then self.look = nil end
     self.look = self.look or self:defaultLook()
+    local picked = Config.render.looks.order[self.look.lookIndex]
+    if picked and picked ~= self.gameLook then Looks.apply(picked) end
     local fx = RenderCoreSystem:getPhotoFx()
     fx.active = true
     fx.focus = focus or fx.focus
@@ -141,6 +155,7 @@ end
 function PhotoModeSystem:exit()
     if not self.active then return end
     self.active = false
+    if Looks.current() ~= self.gameLook then Looks.apply(self.gameLook) end
     self.controller:disable()
     self.film:release()
     GameState.timeScale = 1.0
@@ -282,6 +297,9 @@ function PhotoModeSystem:handleInput(realDt)
             self:act(name)
         end
     end
+    -- The game's Look key switches photo mode's look
+    GeneralActions.CycleLook:update(realDt)
+    if GeneralActions.CycleLook:isPressed() then self:act("Look") end
 end
 
 --- Narrows (positive notches) or widens the lens.
@@ -307,6 +325,8 @@ function PhotoModeSystem:act(name)
         self:set("dof", not look.dof)
     elseif name == "FocusPick" then
         self:pickFocus()
+    elseif name == "Look" then
+        self:set("look", nextIndex(Config.render.looks.order, look.lookIndex))
     elseif name == "Grade" then
         self:set("grade", nextIndex(photo.grades, look.gradeIndex))
     elseif name == "Vignette" then
@@ -331,8 +351,9 @@ function PhotoModeSystem:act(name)
     end
 end
 
---- Back to the look the game has outside photo mode (the post settings), depth of field off.
+--- Back to the look the game has outside photo mode (its look and the post settings), depth of field off.
 function PhotoModeSystem:resetLook()
+    if self.active and Looks.current() ~= self.gameLook then Looks.apply(self.gameLook) end
     self.look = self:defaultLook()
     self:applyLook()
 end
@@ -345,7 +366,8 @@ end
 --- A setting of photo mode, as the panel shows it:
 ---  fov (degrees, vertical), roll (degrees, right positive), speed (metres per second),
 ---  time (index into Config.render.photo.timeScales), exposure (stops), dof (boolean),
----  focus (metres, math.huge = infinity), aperture (pixels), grade (index into the grades),
+---  focus (metres, math.huge = infinity), aperture (pixels), look (index into
+---  Config.render.looks.order), grade (index into the grades),
 ---  saturation, contrast, temperature, vignette, aberration, grain, frame (index into the
 ---  letterboxes), showShip (boolean).
 ---@param name string
@@ -363,6 +385,7 @@ function PhotoModeSystem:get(name)
         if fx.focus >= INFINITY then return math.huge end
         return fx.focus / perMetre()
     elseif name == "aperture" then return look.aperture
+    elseif name == "look" then return look.lookIndex
     elseif name == "grade" then return look.gradeIndex
     elseif name == "frame" then return look.frameIndex
     elseif name == "showShip" then return self.showShip
@@ -413,6 +436,15 @@ function PhotoModeSystem:set(name, value)
         end
     elseif name == "aperture" then
         look.aperture = Math.Clamp(value, 1, photo.dof.apertureMax)
+    elseif name == "look" then
+        -- The game's look under the photo look: its grade, saturation, vignette and the rest start from it
+        local order = Config.render.looks.order
+        look.lookIndex = Math.Clamp(math.floor(value), 1, #order)
+        if self.active then
+            Looks.apply(order[look.lookIndex])
+            local own = self:defaultLook()
+            for _, field in ipairs(LOOK_FIELDS) do look[field] = own[field] end
+        end
     elseif name == "grade" then
         look.gradeIndex = Math.Clamp(math.floor(value), 1, #photo.grades)
     elseif name == "frame" then
