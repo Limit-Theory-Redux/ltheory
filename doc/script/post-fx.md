@@ -73,7 +73,7 @@ screen, and a soft glow round bright light. The Limit Theory look brings that ba
 
 Josh Parnell's 2019 shaders are in the git history (commit `4f6c91c35`): `filter/tonemap`, `filter/bloomcomposite`,
 `filter/bloom2`, `filter/colorgrade` and the bezier LUTs of `Gen/ColorLUT.lua`. The Limit Theory look takes back his
-curve and his vignette's strength and hardness, and leaves out the colour fringes over the whole frame.
+curve, his grade and his vignette's strength and hardness, and leaves out the colour fringes over the whole frame.
 
 What he wrote about the look, in the forum archive:
 - the colour grade, varying across the screen:
@@ -97,6 +97,21 @@ Two settings go before it:
 - `scale` multiplies the exposed scene;
 - `black` is a black point, `x^2 / (x + black)`. It sinks the space haze's grey veil toward black, as the
   original's frames were: their darkest pixels are near black, where the haze left Redux's at a grey floor.
+
+### The split tone
+
+`tonemap.splitTone`, after the curve, for any tonemapper; off but in the Limit Theory look. On the display value,
+each channel goes through a quartic bezier with its ends fixed at 0 and 1. Its three inner control points (`points`,
+one red-green-blue triple each) are those at the screen's bottom-left corner. They move by `across` toward the right
+edge, by `up` toward the top and by `diagonal` times `sqrt(u v)`. An identity curve has the points 0.25, 0.5 and
+0.75.
+
+Josh's points give:
+- blue, lifted shadows, more at the bottom of the screen;
+- an S-curve on red;
+- highlights that turn warmer toward the top right.
+
+`strength` blends it in: 0 is none, 1 is his.
 
 ### Fitting to the original
 
@@ -122,8 +137,8 @@ A star's glow on those shots:
 - half of its peak at 6–10%;
 - the background reached at 20–30%.
 
-The tonemap's `scale` and `black` came from a search over captures of the same scenes
-(game start, a station, a nebula, a planet, the ship gallery), scored against the spread above.
+The tonemap's `scale` and `black` and the look's `colorgrade.saturation` came from a search over captures of the
+same scenes (game start, a station, a nebula, a planet, the ship gallery), scored against the spread above.
 
 To compare a capture with the reference, capture fixed scenes with `LTHEORY_CAPTURE`, `LTHEORY_CAPTURE_FRAME`,
 `LTHEORY_CAPTURE_SIZE` and `LTHEORY_CAPTURE_SEED`, then measure them the same way.
