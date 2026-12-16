@@ -99,4 +99,55 @@ function ProductionModules.runs(module, recipe)
     return false
 end
 
+---Recipe -> its key in `RecipeDefs`, built on first use.
+---@type table<RecipeDefinition, string>|nil
+local recipeKeys = nil
+
+---Whether recipe `b` makes everything recipe `a` makes (so it can stand in for it).
+---@param a RecipeDefinition
+---@param b RecipeDefinition
+---@return boolean
+local function makesWhat(a, b)
+    for _, want in ipairs(a.outputs) do
+        local found = false
+        for _, have in ipairs(b.outputs) do
+            if have.item == want.item then found = true break end
+        end
+        if not found then return false end
+    end
+    return true
+end
+
+---A station's modules with alternate recipes in place of the ones they run: `alternates` maps a
+---recipe's key to the key of the recipe to run instead. A module whose type doesn't run the alternate
+---becomes the type that does, at the same size. An alternate that doesn't exist, makes less than the
+---recipe it replaces or is run by no type is logged and left out. Gives `modules` itself when nothing
+---changes.
+---@param modules StationModule[]
+---@param alternates table<string, string>|nil
+---@return StationModule[]
+function ProductionModules.withAlternates(modules, alternates)
+    if not alternates or next(alternates) == nil then return modules end
+    if not recipeKeys then
+        recipeKeys = {}
+        for key, recipe in pairs(Recipes) do recipeKeys[recipe] = key end
+    end
+    local out = nil
+    for i, m in ipairs(modules) do
+        local key = recipeKeys[m.recipe]
+        local altKey = key and alternates[key]
+        if altKey and altKey ~= key then
+            local alt = Recipes[altKey]
+            local module = alt and (ProductionModules.runs(m.module, alt) and m.module or ProductionModules.forRecipe(alt))
+            if not alt or not module or not makesWhat(m.recipe, alt) then
+                Log.Warn("ProductionModules: %s can't stand in for %s; the module keeps it", tostring(altKey), key)
+            else
+                out = out or { table.unpack(modules) }
+                out[i] = { module = module, recipe = alt, size = math.min(m.size, module.maxSize) }
+            end
+        end
+    end
+    return out or modules
+end
+
 return ProductionModules

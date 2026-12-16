@@ -28,6 +28,8 @@ local Component = require("Core.ECS.Component")
 ---@field name string|nil Its name (a history's faction's); drawn from its seed without one
 ---@field history integer|nil The history's faction it is (`CivFaction.id`)
 ---@field place LayoutPlace|nil Where its ships gather when it has no stations
+---@field recipes table<string, string>|nil Alternate recipes its stations' modules run, by the key of the
+---recipe each replaces (`RecipeDefs`; the industry rules' `recipes`); none without one
 
 ---@class LayoutOreField: LayoutPlace
 ---@field count integer Rocks
