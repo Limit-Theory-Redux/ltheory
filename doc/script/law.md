@@ -135,9 +135,40 @@ pirate realms ([history](history.md#order-and-piracy)):
 
 L8 hands this to the live game and back.
 
+## Police and fines (L3)
+
+An offender a realm wants (a bounty past `wantedBounty`) is **hunted**: the realm's ships treat that
+owner's ships as enemies, whatever the factions' relations.
+
+- **An owner-level override.** `LawSystem` makes `FactionManager.hunts` from the books when a row changes
+  (and every `tickS`): each wanted offender's weapons' teams, hunted by the realm's factions in the
+  system (the realm and those sworn to it). `teamsHostile` reads it first, one table lookup per team
+  pair, inside the weapons' per-frame memo.
+- **The player's teams.** An independent player's ships have teams of their own so the hunt can single
+  them out: `PLAYER_TEAM` for the ship they fly, `PLAYER_FLEET_TEAM` for the rest. The flown ship is a
+  target (it gets a `Targetable` as a chartered player's ship does), but only of those hunting the
+  player; the fleet's ships stay an independent's (marauders' enemies). A chartered player's ships fly
+  their faction's team.
+- **Patrols and guards engage through the code they already run.** `CombatAgentSystem` picks and keeps
+  enemies by `FactionManager:engages` (a faction's enemy, or an owner it hunts); a target no longer an
+  enemy is let go at its next decision, so a paid bounty stops the chase. Far ships (`DormantShipSystem`)
+  ask the same.
+- **No crime in the chase.** A hunter's hits on the hunted are no crime (`LawSystem:isCrime`); the
+  hunted firing back is.
+- **Paying.** A fine is paid at the realm's stations, which hail the player on docking: "X hails you:
+  you owe it 300 cr". Everything owed there (a fine, a bounty short of wanted) is settled at its sum. A
+  bounty is paid off at a station outside the realm at the realm's `payoffFactor`. The docked Factions
+  screen lists what can be settled at the station, each with a button (`duesAt`, `settle`); the credits
+  go to the station's owner and are booked as "fines".
+- **Notices.** A card "WANTED" when a realm starts hunting the player, and a line high on the HUD while
+  it lasts: "Wanted by the Heivrei Syndicate (1,800)".
+
+`Factions/PoliceResponseTest` checks it in a Galaxy game: a guild's patrol leaves the player alone,
+a fine for hitting its hauler, a bounty for destroying it, the patrol engaging, and the pay-off that
+ends it.
+
 ## Next steps
 
-- L3: patrols engage the wanted; fines are hailed at docking.
 - L4: bounties and hunters (#764).
 - L8–L10: hand-off to the live game, risk prices, pirate realms.
 - L5–L6: contraband and scans.

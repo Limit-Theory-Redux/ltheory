@@ -301,6 +301,26 @@ local noticeLabel = UIComponent.Container {
     },
 }
 
+-- The realms hunting the player and their bounties ("Wanted by ... (4,200)", `LawSystem.notice`), high
+-- on the left, while it lasts.
+local LawSystem = require("Modules.Factions.Systems.LawSystem")
+local wantedLabel = UIComponent.Container {
+    visible = function() return flightHudVisible() and LawSystem.notice ~= nil end,
+    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+    childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
+    scale = hudScale,
+    padding = { 0, 96 },
+    contents = {
+        UIComponent.Text {
+            text = function() return LawSystem.notice or "" end,
+            font = "Unageo-Medium",
+            size = 18,
+            color = Color(1.0, 0.42, 0.36, 1.0),
+            outline = true,
+        },
+    },
+}
+
 -- While a save is under way (`SaveGame.saving`): what it does and how far it is. The world holds
 -- still while it is captured, then the game runs on while the file is written.
 local SaveGame = require("Core.Save.SaveGame")
@@ -382,6 +402,7 @@ InGame:addContent(modElements)
 InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)
 InGame:addContent(savingLabel)
+InGame:addContent(wantedLabel)
 InGame:addContent(pausedText)
 InGame:addContent(switcher)
 

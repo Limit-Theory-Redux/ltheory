@@ -30,7 +30,7 @@ local DIAMOND_HALF = 8
 local EDGE_MARGIN = 36
 local RING_SEGMENTS = 72
 -- Seconds a card stays, by its notice's kind, and its fades.
-local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5, charter = 5, independence = 5, levy = 3, war = 5 }
+local CARD_SECONDS = { new = 5, step = 3, ["end"] = 5, charter = 5, independence = 5, levy = 3, war = 5, wanted = 6 }
 local FADE_IN, FADE_OUT = 0.25, 0.6
 
 -- The eyebrow of an end card, by the mission's outcome.

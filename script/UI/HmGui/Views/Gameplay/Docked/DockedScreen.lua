@@ -139,6 +139,14 @@ function DockedScreen.update(station)
     local data = faction and faction:get(Factions.Faction)
     ownerName = data and data:getName() or "Independent"
     Commodities.resetVisit()
+    -- The realm hails a player who owes it a fine.
+    local LawSystem = require("Modules.Factions.Systems.LawSystem")
+    for _, due in ipairs(LawSystem:duesAt(station)) do
+        if due.factor == 1 then
+            DockedScreen.notify(string.format("%s hails you: you owe it %s cr. Settle on the Factions screen, or it "
+                .. "becomes a bounty.", due.name, Style.thousands(due.credits)))
+        end
+    end
 end
 
 -- The scale the frame was drawn at last frame, and the `wanted` scale it was found for.
