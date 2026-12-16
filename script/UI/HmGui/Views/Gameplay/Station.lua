@@ -244,7 +244,7 @@ Station:addContent({ render = function() AckAlertsPanel.render() end })
 local MessageLogPanel = require("UI.HmGui.Views.Gameplay.MessageLogPanel")
 Station:addContent({ render = function() MessageLogPanel.render() end })
 
--- Subtle UI action feedback (pulses, floating deltas, milestone banners)
+-- What the player gains (the gain feed) and milestone banners
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 Station:addContent({ render = function() UIJuice.renderOverlay() end })
 

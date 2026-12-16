@@ -39,7 +39,8 @@ function StationTabs.cashVouchers(g)
     local paid = BountyBoard:cash()
     if not paid then return end
     S.Sfx.play("trade_sell", 0.75)
-    S.UIJuice.action("sell")
+    S.UIJuice.gain("bounty", { amount = paid.credits, unit = "cr", note = "BOUNTY PAID",
+        label = string.format("%d voucher%s", paid.count, paid.count == 1 and "" or "s") })
     g:logMessage(string.format("Cashed %d bounty voucher%s: %s and %d commendations. The law thinks better of you.",
         paid.count, paid.count == 1 and "" or "s", S.PlayerWallet.format(paid.credits), paid.commendations),
         { 1.0, 0.85, 0.35 })
@@ -293,11 +294,10 @@ function StationTabs.bounties(_station, W, H)
         local ok, why = BountyBoard:accept(o, g)
         if ok then
             S.Sfx.play("ui_confirm", 0.75)
-            S.UIJuice.action("bounty", "BOUNTY TRACKED", "BOUNTY ACCEPTED",
-                string.format("%s '%s'  ·  %s", t.name, o.callsign, StationFrame.credits(o.reward or 0)))
+            S.UIJuice.banner("BOUNTY ACCEPTED",
+                string.format("%s '%s'  ·  %s", t.name, o.callsign, StationFrame.credits(o.reward or 0)), "bounty")
         else
             S.Sfx.play("ui_error", 0.7)
-            S.UIJuice.pulse("error")
         end
         g:notify(ok and string.format("Contract taken: %s '%s' -- tracked in gold on the HUD and the maps.",
             t.name, o.callsign) or ("Cannot take it: " .. (why or "no")),

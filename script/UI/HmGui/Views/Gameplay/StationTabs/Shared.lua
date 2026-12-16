@@ -186,14 +186,13 @@ function Shared.buyNow(station, itemId, units)
     if result.filled > 0 then
         local game = Shared.game()
         require("Modules.Progression.Academy"):noteBought(itemId, game and game.currentSystemId)
-        UIJuice.action("buy", "-" .. PlayerWallet.format(result.credits))
+        UIJuice.gain("buy", { key = "bought:" .. itemId, amount = result.filled,
+            label = def and def.displayName or "?", note = "PURCHASED" })
         Shared.notify(string.format("Bought %d %s for %s (%s each).", result.filled, def and def.displayName or "?",
             PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0)), true, "trade_buy")
     elseif result.reason == "Not enough credits" then
-        UIJuice.pulse("error")
         Shared.notify("Not enough credits.", false)
     else
-        UIJuice.pulse("error")
         Shared.notify("Nothing on offer: " .. (result.reason or "no sellers"), false)
     end
 end
@@ -205,7 +204,6 @@ function Shared.sellNow(station, itemId, units)
     local why
     units, why = Shared.lawfulLimit(itemId, units)
     if units <= 0 then
-        UIJuice.pulse("error")
         Shared.notify("Cannot sell it here: " .. why, false)
         return
     end
@@ -215,14 +213,14 @@ function Shared.sellNow(station, itemId, units)
     if sold > 0 then
         local game = Shared.game()
         require("Modules.Progression.Academy"):sold(itemId, game and game.currentSystemId)
-        UIJuice.action("sell", "+" .. PlayerWallet.format(result.credits))
+        UIJuice.gain("sell", { key = "sold:" .. itemId, amount = result.credits or 0, unit = "cr",
+            label = def and def.displayName or "?", note = "SOLD" })
         require("Modules.Progression.ProfessionTracks"):addXp("industrialist", math.max(1, math.floor((result.credits or 0) / 500)), Shared.game())
         local note = (result.scrapped or 0) > 0
             and string.format(" (%d of it as scrap: nobody was bidding)", result.scrapped) or ""
         Shared.notify(string.format("Sold %d %s for %s (%s each)%s.", sold, def and def.displayName or "?",
             PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0), note), true, "trade_sell")
     else
-        UIJuice.pulse("error")
         Shared.notify("Could not sell: " .. (result.reason or "nothing to sell"), false)
     end
 end
@@ -234,32 +232,34 @@ function Shared.placeOrder(station, side, itemId, units, price)
         local why
         units, why = Shared.lawfulLimit(itemId, units)
         if units <= 0 then
-            UIJuice.pulse("error")
             Shared.notify("Cannot sell it here: " .. why, false)
             return
         end
     end
     local result = MarketSystem:placeOrder(station, key, side, itemId, units, price)
     local tradeSfx = side == "sell" and "trade_sell" or "trade_buy"
+    if result.filled > 0 then
+        local def = Items:getDefinition(itemId)
+        if side == "sell" then
+            UIJuice.gain("sell", { key = "sold:" .. itemId, amount = result.credits or 0, unit = "cr",
+                label = def and def.displayName or "?", note = "SOLD" })
+        else
+            UIJuice.gain("buy", { key = "bought:" .. itemId, amount = result.filled,
+                label = def and def.displayName or "?", note = "PURCHASED" })
+        end
+    end
     if result.filled > 0 and result.resting then
-        UIJuice.action(side == "sell" and "sell" or "buy",
-            string.format("%d FILLED · %d LISTED", result.filled, result.resting.units))
         Shared.notify(string.format("%d filled at once, %d standing at %s", result.filled, result.resting.units,
             PlayerWallet.format(price)), true, tradeSfx)
     elseif result.filled > 0 then
-        UIJuice.action(side == "sell" and "sell" or "buy",
-            string.format("%d FILLED", result.filled))
         Shared.notify(string.format("Filled %d at an average of %s", result.filled,
             PlayerWallet.format(result.average or 0)), true, tradeSfx)
     elseif result.resting then
-        UIJuice.action("craft", (side == "buy" and "BUY" or "SELL") .. " ORDER POSTED")
         Shared.notify(string.format("%s order standing: %d at %s", side == "buy" and "Buy" or "Sell",
             result.resting.units, PlayerWallet.format(price)))
     elseif result.reason == "Not enough credits" then
-        UIJuice.pulse("error")
         Shared.notify("Not enough credits.", false)
     else
-        UIJuice.pulse("error")
         Shared.notify("Order refused: " .. (result.reason or "no"), false)
     end
 end

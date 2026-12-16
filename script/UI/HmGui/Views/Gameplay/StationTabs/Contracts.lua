@@ -168,11 +168,10 @@ function StationTabs.contracts(_station, W, H)
                         local ok, err = ContractBoard:deliver(g, dock, k)
                         if ok then
                             S.Sfx.play("trade_sell", 0.75)
-                            S.UIJuice.action("sell", "+" .. PlayerWallet.format(k.reward),
-                                "CONTRACT COMPLETE", k.title or "")
+                            S.UIJuice.gain("contract", { amount = k.reward or 0, unit = "cr",
+                                label = k.title or "", note = "CONTRACT PAID" })
                         else
                             S.Sfx.play("ui_error", 0.7)
-                            S.UIJuice.pulse("error")
                         end
                         g:notify(ok and string.format("Contract done: +%s%s.", PlayerWallet.format(k.reward),
                             (k.collateral or 0) > 0 and string.format(" (deposit of %s back)", PlayerWallet.format(k.collateral)) or "")
@@ -180,7 +179,6 @@ function StationTabs.contracts(_station, W, H)
                         if not ok then StationFrame.failed("Cannot hand it in: " .. (err or "no")) end
                     else
                         k.expiresAt = g.simTime or 0 -- lapses (a courier's deposit with it) on the next step
-                        S.UIJuice.pulse("error")
                         g:notify("Contract abandoned" .. ((k.collateral or 0) > 0 and ": the deposit is forfeit." or "."),
                             { 1.0, 0.6, 0.35 })
                     end
@@ -277,11 +275,10 @@ function StationTabs.contracts(_station, W, H)
         if dock then ok, why = ContractBoard:accept(g, dock, o) end
         if ok then
             S.Sfx.play("ui_confirm", 0.75)
-            S.UIJuice.action("contract", "CONTRACT ACCEPTED", "CONTRACT SIGNED",
-                string.format("%s  ·  %s", o.title or "Contract", StationFrame.credits(o.reward or 0)))
+            S.UIJuice.banner("CONTRACT SIGNED",
+                string.format("%s  ·  %s", o.title or "Contract", StationFrame.credits(o.reward or 0)), "contract")
         else
             S.Sfx.play("ui_error", 0.7)
-            S.UIJuice.pulse("error")
         end
         g:notify(ok and ("Contract taken: " .. o.title) or ("Cannot take it: " .. (why or "no")),
             ok and { 0.45, 0.95, 0.6 } or { 1.0, 0.4, 0.3 })

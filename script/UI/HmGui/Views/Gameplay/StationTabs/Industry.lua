@@ -117,7 +117,6 @@ function StationTabs.industry(station, W, H)
                 Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
                 if button("DECODE", { height = 28, size = 12, pad = 12, kind = canRun and "primary" or nil, enabled = canRun }) then
                     local ok, msg = DataResearch.decode(g, key, row.program)
-                    S.UIJuice.pulse(ok and "research" or "error")
                     notify(msg, ok, ok and "industry_craft" or nil)
                 end
                 Gui:endContainer()
@@ -196,7 +195,6 @@ function StationTabs.industry(station, W, H)
                 local canRep = hasBatch and (fee == 0 or PlayerWallet:has(fee))
                 if button("REPROCESS", { height = 30, size = 12, pad = 10, kind = canRep and "primary" or nil, enabled = canRep }) then
                     local ok, msg = PlayerFactories:reprocess(station, key, row.item.id, row.total)
-                    S.UIJuice.pulse(ok and "craft" or "error")
                     notify(msg, ok, ok and "industry_reprocess" or nil)
                 end
                 Gui:endContainer()
@@ -445,7 +443,7 @@ function StationTabs.industry(station, W, H)
             if button(string.format("UNLOCK SCHEMATIC  ·  %s", StationFrame.credits(licCost)), {
                     kind = "primary", height = 40, size = 14, pad = 18, enabled = canBuy }) then
                 local ok, why = PlayerBlueprints:buyLicense(chosen)
-                S.UIJuice.pulse(ok and "research" or "error")
+                if ok then S.UIJuice.gain("research", { title = chosenLabel, note = "SCHEMATIC UNLOCKED" }) end
                 notify(ok and ("Unlocked blueprint: " .. chosenLabel) or ("Cannot unlock: " .. (why or "no")),
                     ok, ok and "trade_buy" or nil)
             end
@@ -476,9 +474,11 @@ function StationTabs.industry(station, W, H)
                     for _, m in ipairs(missingItems) do
                         local res = MarketSystem:buyAtMarket(station, key, m.item.id, m.short)
                         if not res or (res.filled or 0) < m.short then boughtAll = false end
+                        if res and (res.filled or 0) > 0 then
+                            S.UIJuice.gain("buy", { key = "bought:" .. m.item.id, amount = res.filled,
+                                label = m.item.displayName or "?", note = "PURCHASED" })
+                        end
                     end
-                    S.UIJuice.action(boughtAll and "buy" or "error",
-                        boughtAll and ("-" .. StationFrame.credits(totalMissingCost)) or "PARTIAL FILL")
                     notify(boughtAll and "Bought missing materials into storage."
                         or "Some materials were unavailable on this station's market.", boughtAll,
                         boughtAll and "trade_buy" or nil)
@@ -490,7 +490,6 @@ function StationTabs.industry(station, W, H)
                 or "START JOB"
             if button(startLabel, { kind = "primary", height = 36, size = 13, pad = 16, enabled = canStart }) then
                 local ok, why = PlayerFactories:lease(key, chosen.id, runs, useCopy, true)
-                S.UIJuice.pulse(ok and "craft" or "error")
                 notify(ok and string.format("Started %s (%d run%s).", chosenLabel, runs, runs == 1 and "" or "s")
                     or ("Cannot start job: " .. (why or "no")), ok, ok and "industry_craft" or nil)
             end

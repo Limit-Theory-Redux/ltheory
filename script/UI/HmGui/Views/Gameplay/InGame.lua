@@ -466,7 +466,7 @@ InGame:addContent({ render = function() DeathPanel.render() end })
 local AckAlertsPanel = require("UI.HmGui.Views.Gameplay.AckAlertsPanel")
 InGame:addContent({ render = function() AckAlertsPanel.render() end })
 
--- Subtle UI action feedback (pulses, floating deltas, milestone banners)
+-- What the player gains (the gain feed) and milestone banners
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 InGame:addContent({ render = function() UIJuice.renderOverlay() end })
 

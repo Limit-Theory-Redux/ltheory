@@ -33,8 +33,9 @@ local function fenceSell(itemId, price, contraband, key, now)
     local credits = math.floor(taken * price)
     PlayerWallet:add(credits, "Fence")
     require("Modules.NPC.Infamy"):fenced(credits)
-    S.UIJuice.action("sell", "+" .. PlayerWallet.format(credits))
     local def = Items:getDefinition(itemId)
+    S.UIJuice.gain("sell", { key = "fenced:" .. itemId, amount = credits, unit = "cr",
+        label = def and def.displayName or "?", note = "FENCED" })
     notify(string.format("The fence takes %d %s: +%s, no questions asked.", taken, def and def.displayName or "?",
         PlayerWallet.format(credits)), true, "trade_sell")
 end

@@ -1,29 +1,30 @@
---- Subtle, restrained UI feedback ("juice") for station & gameplay actions:
----   * Hairline confirmation frame pulse at the cursor on click
----   * Rising, fading floating delta / status tags near the cursor
----   * Sleek top-center milestone toast banner (contracts, bounties, crafting)
----   * Smooth ticking wallet counter with fading +/- credit delta tint
+--- What the player gets, shown with some weight:
+---   * The gain feed: a card for each thing gained (goods bought, credits from
+---     a sale, a contract paid, a schematic unlocked), stacked at the right
+---     of the screen. It slides in with a sheen across it, its figure counts
+---     up, and the same gain again adds to its card (the figure rolls on, the
+---     card flashes) rather than stacking a new one. Cards drift up as newer
+---     ones come in and fade out after a few seconds.
+---   * A top-centre banner for milestones (a contract signed, a bounty taken).
+---   * The wallet's total rolling to its new value, its change tinted.
 ---
 --- Rendered via `UIJuice.renderOverlay()` in Station.lua and InGame.lua.
 
----@class UIJuicePulse
----@field x number
----@field y number
----@field t number
----@field duration number
+---@class UIJuiceGain
+---@field key string what merges into it
+---@field kind string
 ---@field color number[]
----@field startW number
----@field startH number
----@field endW number
----@field endH number
-
----@class UIJuiceFloat
----@field x number
----@field y number
----@field text string
----@field t number
----@field duration number
----@field color number[]
+---@field note string the small line over the figure ("PURCHASED")
+---@field label string what it is ("Iron Ore")
+---@field title string|nil the figure when there is no amount
+---@field amount number|nil
+---@field unit string|nil after the amount ("cr")
+---@field from number the figure the count-up started from
+---@field countT number seconds into the count-up
+---@field t number seconds on screen
+---@field life number seconds left to hold before fading
+---@field flash number seconds since it last gained (the flash and the sheen)
+---@field y number|nil its place on screen, easing to its slot
 
 ---@class UIJuiceBanner
 ---@field kicker string
@@ -46,10 +47,12 @@ UIJuice.COLORS = {
     error    = { 0.94, 0.42, 0.32 }, -- muted red-coral
 }
 
----@type UIJuicePulse[]
-local pulses = {}
----@type UIJuiceFloat[]
-local floats = {}
+---@type UIJuiceGain[]
+local gains = {} -- oldest first
+local MAX_GAINS = 5
+local GAIN_HOLD = 2.8   -- seconds a card stays after its last gain
+local GAIN_FADE = 0.45  -- seconds it takes to go
+local COUNT_TIME = 0.45 -- seconds a figure takes to count up
 ---@type UIJuiceBanner|nil
 local activeBanner = nil
 -- Banners waiting for the one on screen to go (a few at most: older ones
@@ -97,52 +100,46 @@ local function stepDt()
     return dt
 end
 
---- Spawn a restrained expanding hairline confirmation frame at the cursor.
----@param kindOrRgb string|number[]|nil
----@param opts table|nil { x, y, duration, endW, endH }
-function UIJuice.pulse(kindOrRgb, opts)
-    opts = opts or {}
-    local mp = Input:mouse():position()
-    local x = opts.x or (mp and mp.x) or (Window:width() * 0.5)
-    local y = opts.y or (mp and mp.y) or (Window:height() * 0.5)
-    if #pulses >= 8 then table.remove(pulses, 1) end
-    pulses[#pulses + 1] = {
-        x = x,
-        y = y,
-        t = 0,
-        duration = opts.duration or 0.40,
-        color = resolveColor(kindOrRgb),
-        startW = opts.startW or 20,
-        startH = opts.startH or 16,
-        endW = opts.endW or 86,
-        endH = opts.endH or 50,
-    }
+--- A number with thousands separators.
+---@param n number
+---@return string
+local function grouped(n)
+    local v = tostring(math.floor(math.abs(n) + 0.5))
+    return (v:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
 end
 
---- Spawn a floating, fading feedback pill near the cursor.
----@param text string
----@param kindOrRgb string|number[]|nil
----@param opts table|nil { x, y, duration }
-function UIJuice.float(text, kindOrRgb, opts)
-    if not text or text == "" then return end
-    opts = opts or {}
-    local mp = Input:mouse():position()
-    local x = opts.x or (mp and mp.x) or (Window:width() * 0.5)
-    local y = (opts.y or (mp and mp.y) or (Window:height() * 0.5)) - 16
-    -- Nudge slightly if another recent float is right on top of this spot
-    for _, f in ipairs(floats) do
-        if f.t < 0.35 and math.abs(f.x - x) < 40 and math.abs(f.y - y) < 22 then
-            y = y - 24
+--- Something the player gained, as a card in the gain feed. With `amount`,
+--- the card shows "+amount unit" and a gain with the same `key` while it is
+--- up adds to it; without, it shows `title`.
+---@param kind string "buy"|"sell"|"craft"|"contract"|"bounty"|"research"
+---@param opts { key: string|nil, amount: number|nil, unit: string|nil, title: string|nil, label: string|nil, note: string|nil }
+function UIJuice.gain(kind, opts)
+    local key = opts.key or (kind .. ":" .. (opts.label or opts.title or ""))
+    for _, g in ipairs(gains) do
+        if g.key == key and g.life > 0 then
+            if opts.amount and g.amount then
+                g.from = g.from + (g.amount - g.from) * easeOutCubic(g.countT / COUNT_TIME)
+                g.amount = g.amount + opts.amount
+                g.countT = 0
+            end
+            g.life, g.flash = GAIN_HOLD, 0
+            return
         end
     end
-    if #floats >= 6 then table.remove(floats, 1) end
-    floats[#floats + 1] = {
-        x = x,
-        y = y,
-        text = text,
-        t = 0,
-        duration = opts.duration or 1.15,
-        color = resolveColor(kindOrRgb),
+    if #gains >= MAX_GAINS then
+        -- the oldest makes room: it goes at once
+        for _, g in ipairs(gains) do
+            if g.life > 0 then
+                g.life = 0
+                break
+            end
+        end
+    end
+    gains[#gains + 1] = {
+        key = key, kind = kind, color = resolveColor(kind),
+        note = opts.note or "", label = opts.label or "", title = opts.title,
+        amount = opts.amount, unit = opts.unit, from = 0, countT = 0,
+        t = 0, life = GAIN_HOLD, flash = 0,
     }
 end
 
@@ -188,20 +185,6 @@ local function wrapLines(font, text, maxW)
     end
     if line ~= "" then lines[#lines + 1] = line end
     return lines
-end
-
---- Trigger a coordinated pulse + floating tag + optional milestone banner.
----@param kind string "sell"|"buy"|"craft"|"contract"|"bounty"|"research"|"error"
----@param floatText string|nil
----@param bannerKicker string|nil
----@param bannerDetail string|nil
-function UIJuice.action(kind, floatText, bannerKicker, bannerDetail)
-    local col = resolveColor(kind)
-    UIJuice.pulse(col)
-    -- Money shows on the credits figure (it rolls to the new total), not
-    -- in a tag floating off the cursor
-    if floatText and not floatText:match("^[+-]%d") then UIJuice.float(floatText, col) end
-    if bannerKicker then UIJuice.banner(bannerKicker, bannerDetail, col) end
 end
 
 --- Smoothly animate a displayed wallet total toward `actual` credits.
@@ -270,89 +253,144 @@ function UIJuice.walletDisplay(actual)
     return math.floor(walletState.displayed + 0.5), tint, deltaText, deltaColor
 end
 
+--- The gain feed: cards stacked up from a little below the middle of the
+--- screen's right side, newest at the bottom.
+---@param dt number
+---@param s number scale
+---@param winW number
+---@param winH number
+function UIJuice.renderGains(dt, s, winW, winH)
+    local cardH, gap, right = math.floor(58 * s + 0.5), math.floor(8 * s + 0.5), math.floor(28 * s + 0.5)
+    local bottom = math.floor(winH * 0.78)
+    local noteFont = Cache.Font("RobotoMedium", math.max(9, math.floor(10 * s + 0.5)))
+    local figureFont = Cache.Font("RobotoMedium", math.max(14, math.floor(21 * s + 0.5)))
+    local labelFont = Cache.Font("Roboto", math.max(11, math.floor(13 * s + 0.5)))
+    local stripe = math.max(2, math.floor(3 * s + 0.5))
+    local pad = math.floor(16 * s + 0.5)
+
+    -- Age them; the gone leave
+    for i = #gains, 1, -1 do
+        local g = gains[i]
+        g.t, g.flash = g.t + dt, g.flash + dt
+        g.countT = math.min(COUNT_TIME, g.countT + dt)
+        g.life = g.life - dt
+        if g.life <= -GAIN_FADE then table.remove(gains, i) end
+    end
+
+    local slot = 0
+    for i = #gains, 1, -1 do
+        local g = gains[i]
+        local c = g.color
+        -- Its slot from the bottom; it eases there (cards drift up as new ones come)
+        local targetY = bottom - (slot + 1) * cardH - slot * gap
+        slot = slot + 1
+        g.y = g.y and (g.y + (targetY - g.y) * math.min(1, dt * 12)) or targetY
+
+        local enter = easeOutCubic(math.min(1, g.t / 0.32))
+        local leave = g.life < 0 and math.min(1, -g.life / GAIN_FADE) or 0
+        local alpha = math.min(1, g.t / 0.16) * (1 - leave)
+        if alpha > 0.01 then
+            local figure
+            if g.amount then
+                local shown = g.from + (g.amount - g.from) * easeOutCubic(g.countT / COUNT_TIME)
+                figure = (g.amount >= 0 and "+" or "-") .. grouped(shown) .. (g.unit and (" " .. g.unit) or "")
+            else
+                figure = g.title or g.label
+            end
+            local label = (g.amount or g.title) and g.label or ""
+            if #label > 30 then label = label:sub(1, 29) .. "…" end
+            local figureW = figureFont:getSize(figure).z
+            local labelW = label ~= "" and labelFont:getSize(label).z or 0
+            local noteW = noteFont:getSize(g.note).z
+            local w = math.floor(math.max(240 * s, math.min(420 * s,
+                math.max(noteW, figureW + (labelW > 0 and labelW + 10 * s or 0)) + stripe + 2 * pad)) + 0.5)
+            local x = math.floor(winW - right - w + (1 - enter) * 48 * s + leave * 24 * s + 0.5)
+            local y = math.floor(g.y + 0.5)
+            -- Freshly gained: the card and its stripe lit, fading over a third of a second
+            local lit = math.max(0, 1 - g.flash / 0.35)
+
+            Gui:beginLayerAtPos(Vec2f(x, y))
+            Gui:beginStackContainer()
+            Gui:setFixedSize(w, cardH)
+            Gui:setClipping(true)
+            Gui:setBackgroundColor(Color(0.025 + c[1] * 0.06 * lit, 0.035 + c[2] * 0.06 * lit, 0.05 + c[3] * 0.06 * lit,
+                0.92 * alpha))
+            Gui:setBorderWidth(1)
+            Gui:setBorderColor(Color(c[1], c[2], c[3], (0.22 + 0.5 * lit) * alpha))
+
+            -- A soft wash of its colour from the stripe in
+            Gui:beginStackContainer()
+            Gui:setFixedSize(math.floor(w * 0.45), cardH)
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+            Gui:setBackgroundColor(Color(c[1], c[2], c[3], 0.06 * alpha))
+            Gui:endContainer()
+
+            Gui:beginHorizontalContainer()
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+            Gui:beginStackContainer()
+            Gui:setFixedSize(stripe, cardH)
+            Gui:setBackgroundColor(Color(math.min(1, c[1] + 0.3 * lit), math.min(1, c[2] + 0.3 * lit),
+                math.min(1, c[3] + 0.3 * lit), alpha))
+            Gui:endContainer()
+            Gui:beginVerticalContainer()
+            Gui:setFixedHeight(cardH)
+            Gui:setPadding(pad, math.floor(9 * s + 0.5))
+            Gui:setSpacing(math.floor(1 * s + 0.5))
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:text(g.note, noteFont, Color(c[1], c[2], c[3], 0.85 * alpha))
+            Gui:beginHorizontalContainer()
+            Gui:setSpacing(math.floor(10 * s + 0.5))
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:text(figure, figureFont, Color(math.min(1, c[1] + 0.12), math.min(1, c[2] + 0.12),
+                math.min(1, c[3] + 0.12), alpha))
+            if label ~= "" then
+                Gui:text(label, labelFont, Color(0.86, 0.89, 0.92, 0.9 * alpha))
+            end
+            Gui:endContainer()
+            Gui:endContainer()
+            Gui:endContainer()
+
+            -- The sheen: a pale band sweeping across as it arrives or gains again
+            local sweep = g.flash / 0.55
+            if sweep < 1 then
+                local band = math.floor(56 * s + 0.5)
+                local bx = math.floor(-band + (w + band) * easeOutCubic(sweep) + 0.5)
+                local fade = (1 - sweep) * alpha
+                for k, a in ipairs({ 0.03, 0.07, 0.03 }) do
+                    local part = math.floor(band / 3 + 0.5)
+                    local px0 = bx + (k - 1) * part
+                    if px0 + part > 0 and px0 < w then
+                        Gui:beginStackContainer()
+                        Gui:setFixedSize(part, cardH)
+                        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+                        Gui:setMarginEx(math.max(0, px0), 0, 0, 0)
+                        Gui:setBackgroundColor(Color(1, 1, 1, a * fade))
+                        Gui:endContainer()
+                    end
+                end
+            end
+
+            Gui:endContainer()
+            Gui:endLayer()
+        end
+    end
+end
+
 --- Render all active UI juice overlays in window-pixel coordinates.
 function UIJuice.renderOverlay()
     local dt = stepDt()
     if not activeBanner and #queuedBanners > 0 then
         activeBanner = table.remove(queuedBanners, 1)
     end
-    if #pulses == 0 and #floats == 0 and not activeBanner then return end
+    if #gains == 0 and not activeBanner then return end
 
     local win = Window:size()
     local winW, winH = win.x, win.y
     local s = math.max(0.75, math.min(1.25, winH / 1080)) * (GameState and GameState.ui and GameState.ui.hudScale or 1)
 
-    -- 1. Expanding hairline frame pulses
-    for i = #pulses, 1, -1 do
-        local p = pulses[i]
-        p.t = p.t + dt
-        if p.t >= p.duration then
-            table.remove(pulses, i)
-        else
-            local u = p.t / p.duration
-            local e = easeOutCubic(u)
-            local alpha = (1 - u) * (1 - u)
-            local w = (p.startW + (p.endW - p.startW) * e) * s
-            local h = (p.startH + (p.endH - p.startH) * e) * s
-            local x = math.floor(p.x - w * 0.5 + 0.5)
-            local y = math.floor(p.y - h * 0.5 + 0.5)
-            local c = p.color
-            Gui:beginLayerAtPos(Vec2f(x, y))
-            Gui:beginStackContainer()
-            Gui:setFixedSize(w, h)
-            Gui:setBackgroundColor(Color(c[1], c[2], c[3], alpha * 0.08))
-            Gui:setBorderWidth(1)
-            Gui:setBorderColor(Color(c[1], c[2], c[3], alpha * 0.78))
-            Gui:endContainer()
-            Gui:endLayer()
-        end
-    end
+    UIJuice.renderGains(dt, s, winW, winH)
 
-    -- 2. Rising floating feedback pills
-    local floatFont = Cache.Font("FiraMonoMedium", math.max(11, math.floor(12 * s + 0.5)))
-    for i = #floats, 1, -1 do
-        local f = floats[i]
-        f.t = f.t + dt
-        if f.t >= f.duration then
-            table.remove(floats, i)
-        else
-            local u = f.t / f.duration
-            local e = easeOutCubic(u)
-            local fadeIn = math.min(1, f.t / 0.08)
-            local fadeOut = u > 0.55 and (1 - (u - 0.55) / 0.45) or 1
-            local alpha = math.max(0, math.min(1, fadeIn * fadeOut))
-            local textW = floatFont:getSize(f.text).z
-            local pillW = textW + 18 * s
-            local pillH = 24 * s
-            local x = math.max(12, math.min(winW - pillW - 12, f.x - pillW * 0.5))
-            local y = math.max(12, f.y - e * 38 * s - pillH * 0.5)
-            local c = f.color
-
-            Gui:beginLayerAtPos(Vec2f(x, y))
-            Gui:beginHorizontalContainer()
-            Gui:setBackgroundColor(Color(0.03, 0.04, 0.055, 0.90 * alpha))
-            Gui:setBorderWidth(1)
-            Gui:setBorderColor(Color(c[1], c[2], c[3], 0.45 * alpha))
-
-            Gui:beginStackContainer()
-            Gui:setFixedSize(math.max(2, math.floor(2 * s + 0.5)), pillH)
-            Gui:setBackgroundColor(Color(c[1], c[2], c[3], 0.95 * alpha))
-            Gui:endContainer()
-
-            Gui:beginStackContainer()
-            Gui:setFixedHeight(pillH)
-            Gui:setPadding(math.floor(8 * s + 0.5), 0)
-            Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-            Gui:text(f.text, floatFont, Color(c[1], c[2], c[3], alpha))
-            Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-            Gui:endContainer()
-
-            Gui:endContainer()
-            Gui:endLayer()
-        end
-    end
-
-    -- 3. Top-center milestone action banner
+    -- The milestone banner, top centre
     if activeBanner then
         local b = activeBanner
         b.t = b.t + dt
