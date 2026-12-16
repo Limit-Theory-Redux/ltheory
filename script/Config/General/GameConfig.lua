@@ -1717,6 +1717,19 @@ Config.game = {
         -- each escort beats off `escortCover` of the ambushes on its crew,
         -- and is lost itself in `escortLoss` of those it fights
         security = { hire = 20000, wagePerHour = 1000, escortCover = 0.75, escortLoss = 0.1 },
+        -- Staff rank up with the game hours they work at a station (lost
+        -- when they go). A rank above Green, each: Foremen's lines
+        -- `foremanSpeed` faster, the Quartermaster's courier fee
+        -- `courierDiscount` less, crews a Crew chief sent `crewYield` more a
+        -- cycle off-screen, escorts `escortCover` likelier to beat off pirates
+        skill = {
+            ranks = { 0, 2, 6, 15, 40 },
+            names = { "Green", "Trained", "Seasoned", "Veteran", "Master" },
+            foremanSpeed = 0.05, courierDiscount = 0.1, crewYield = 0.06, escortCover = 0.04,
+        },
+        -- A station's role: its lines of that class run `bonus` faster. The
+        -- first is free; changing it costs `change`
+        roles = { bonus = 0.25, change = 25000 },
     },
 
     -- The action bar (Modules/Constructs/Managers/ActionBar.lua): how many

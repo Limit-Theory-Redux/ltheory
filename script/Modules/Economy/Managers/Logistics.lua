@@ -109,6 +109,10 @@ local Logistics = {
 ---@field posture "crews"|"split"|"station" how many of the station's warships escort its crews
 ---@field losses LogisticsLoss[] the Security chief's report, newest first
 ---@field repelled integer ambushes the escorts beat off
+---@field xp table<LogisticsStaff, number> game hours each staff has worked here
+---@field role "Refinery"|"Factory"|"Drydock"|nil the station's role: its lines of that class run faster
+
+---@alias LogisticsStaff "foremen"|"quartermaster"|"crewChief"|"security"
 
 ---@class LogisticsLoss
 ---@field name string
@@ -172,7 +176,8 @@ function Logistics:at(key)
         record = { foremen = 0, use = {}, taken = {}, clock = 0, owed = 0, unpaid = false, stalls = {}, pulled = {},
             orders = {}, quartermaster = false, threshold = cfg().quartermaster.threshold, approvals = {},
             shortFor = {}, denied = {}, wants = {}, bought = {}, inbound = {}, outbound = {}, sellSurplus = false,
-            crewChief = false, directed = {}, security = false, posture = "split", losses = {}, repelled = 0 }
+            crewChief = false, directed = {}, security = false, posture = "split", losses = {}, repelled = 0,
+            xp = { foremen = 0, quartermaster = 0, crewChief = 0, security = 0 }, role = nil }
         self.stations[key] = record
     end
     return record
@@ -230,6 +235,7 @@ function Logistics:dismiss(key)
     local record = self.stations[key]
     if not record or record.foremen <= 0 then return false end
     record.foremen = record.foremen - 1
+    if record.foremen == 0 then record.xp.foremen = 0 end
     self:trim(key)
     return true
 end
@@ -682,7 +688,113 @@ function Logistics:tick(key, dt, events)
         if record.quartermaster and not record.unpaid then self:supply(key, elapsed, events) end
         self:directCrews(key)
         self:directSecurity(key)
+        self:gain(key, elapsed)
     end
+end
+
+------------------------------------------------------------------------------
+-- Skills and station roles
+
+--- A staff's rank here (0 to the last of `skill.ranks`), by the hours worked.
+---@param record LogisticsStation
+---@param staff LogisticsStaff
+---@return integer
+function Logistics.rank(record, staff)
+    local hours, rank = record.xp[staff], 0
+    for index, at in ipairs(cfg().skill.ranks) do
+        if hours >= at then rank = index - 1 end
+    end
+    return rank
+end
+
+--- A rank's name, and the hours to the next (nil at the top).
+---@param record LogisticsStation
+---@param staff LogisticsStaff
+---@return string name, number|nil toNext
+function Logistics.rankOf(record, staff)
+    local s = cfg().skill
+    local rank = Logistics.rank(record, staff)
+    local next = s.ranks[rank + 2]
+    return s.names[rank + 1], next and (next - record.xp[staff]) or nil
+end
+
+--- Experience for the staff who did their work over a plan's time: Foremen
+--- running lines, a paid Quartermaster, a Crew chief with crews sent out, a
+--- Security chief with escorts out.
+---@param key string
+---@param elapsed number game seconds
+function Logistics:gain(key, elapsed)
+    local record = self.stations[key]
+    if not record or record.unpaid or not Logistics.unlocked() then return end
+    local hours = elapsed / 3600
+    local running = false
+    for _, lease in ipairs(factories():leases(key)) do
+        if lease.auto and lease.running then running = true end
+    end
+    if record.foremen > 0 and running then record.xp.foremen = record.xp.foremen + hours end
+    if record.quartermaster then record.xp.quartermaster = record.xp.quartermaster + hours end
+    if record.crewChief and next(record.directed) then record.xp.crewChief = record.xp.crewChief + hours end
+    if record.security then
+        for _, ship in ipairs(Logistics.warshipsAt(key)) do
+            if ship.ward then
+                record.xp.security = record.xp.security + hours
+                break
+            end
+        end
+    end
+end
+
+--- The courier's fee a jump for a station's buys and sales: less with a
+--- seasoned Quartermaster.
+---@param key string
+---@return number
+function Logistics:perJump(key)
+    local home = self:quartermasterOf(key) or key
+    local record = self.stations[home]
+    local rank = record and Logistics.rank(record, "quartermaster") or 0
+    return cfg().courier.perJump * (1 - rank * cfg().skill.courierDiscount)
+end
+
+--- How much faster a line runs at a station: its role's bonus for lines of
+--- that class, and the Foremen's for theirs.
+---@param key string
+---@param recipe table the line's recipe
+---@param auto boolean|nil a Foreman's line
+---@return number
+function Logistics:speedFor(key, recipe, auto)
+    local record = self.stations[key]
+    if not record or not Logistics.unlocked() then return 1 end
+    local mult = 1
+    if record.role and recipe.class == record.role then mult = mult * (1 + cfg().roles.bonus) end
+    if auto then mult = mult * (1 + Logistics.rank(record, "foremen") * cfg().skill.foremanSpeed) end
+    return mult
+end
+
+--- The extra a crew brings in a cycle when its home's Crew chief sent it
+--- (a share: 0 if not).
+---@param unit PlayerUnit
+---@return number
+function Logistics:crewBonus(unit)
+    local record = unit.homeKey and self.stations[unit.homeKey]
+    if not (record and record.crewChief and unit.focus and not record.unpaid) then return 0 end
+    return Logistics.rank(record, "crewChief") * cfg().skill.crewYield
+end
+
+--- Give a station a role (or none). The first is free; changing one costs
+--- `roles.change`.
+---@param key string
+---@param role "Refinery"|"Factory"|"Drydock"|nil
+---@return boolean set, string|nil reason
+function Logistics:setRole(key, role)
+    if not PlayerStations.isOwnedKey(key) then return false, "roles are for your own stations" end
+    if not Logistics.unlocked() then return false, "research the Logistics Office first" end
+    local record = self:at(key)
+    if record.role == role then return true end
+    if record.role and not PlayerWallet:remove(cfg().roles.change, "Station role changed") then
+        return false, "not enough credits"
+    end
+    record.role = role
+    return true
 end
 
 --- What a station's staff are paid an hour.
@@ -732,6 +844,7 @@ function Logistics:dismissQuartermaster(key)
     local record = self.stations[key]
     if not record or not record.quartermaster then return false end
     record.quartermaster = false
+    record.xp.quartermaster = 0
     record.approvals = {}
     return true
 end
@@ -778,15 +891,15 @@ end
 --- first: each station's ask, plus the courier's fee for every jump between.
 ---@param systemId integer
 ---@param itemId integer
+---@param perJump number the courier's fee a jump, a share of the price (`perJump`)
 ---@return LogisticsOffer[]
-function Logistics:offers(systemId, itemId)
+function Logistics:offers(systemId, itemId, perJump)
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
-    local courier = cfg().courier
     local out = {}
     for _, sys in ipairs(self:reach(systemId)) do
         local function add(offer)
             offer.jumps = sys.jumps
-            offer.landed = offer.ask + math.ceil(offer.ask * courier.perJump * sys.jumps)
+            offer.landed = offer.ask + math.ceil(offer.ask * perJump * sys.jumps)
             out[#out + 1] = offer
         end
         local live = self.liveMarket and self.liveMarket.quote(sys.id, itemId)
@@ -839,7 +952,7 @@ function Logistics:buy(key, itemId, units)
     local hangar = factories():hangar(key)
     local name = (Items:getDefinition(itemId) or { displayName = "goods" }).displayName
     local bought, cost = 0, 0
-    for _, offer in ipairs(self:offers(outpost.systemId, itemId)) do
+    for _, offer in ipairs(self:offers(outpost.systemId, itemId, self:perJump(key))) do
         if bought >= units then break end
         local landed = offer.landed or offer.ask
         local take = math.min(units - bought, offer.units, math.floor(PlayerWallet.balance / math.max(1, landed)))
@@ -978,7 +1091,7 @@ function Logistics:supply(key, elapsed, events)
         record.shortFor[id] = (record.shortFor[id] or 0) + elapsed
         local grace = self:crewsOn(key, id) and q.grace * q.crewGrace or q.grace
         if record.shortFor[id] >= grace and not record.denied[id] then
-            local units, cost = price(self:offers(outpost.systemId, id), wants[id])
+            local units, cost = price(self:offers(outpost.systemId, id, self:perJump(key)), wants[id])
             local item = Items:getDefinition(id)
             local name = item and item.displayName or "goods"
             local pending = nil
@@ -1045,6 +1158,7 @@ function Logistics:sellSurplus(key, events)
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
     local live = self.liveMarket
     local liveHere = live ~= nil and outpost.systemId == self.liveSystemId
+    local perJump = self:perJump(key)
     -- The systems sold to: this one, and with the Trade Network those
     -- within courier reach (not the one in the scene, whose docks trade live)
     local systems = { { id = outpost.systemId, jumps = 0 } }
@@ -1071,7 +1185,7 @@ function Logistics:sellSurplus(key, events)
                             if parcel.ledgerKey == ledgerKey and parcel.itemId == id then wanted = wanted - parcel.units end
                         end
                         if bid and wanted > 0 then
-                            local net = math.floor(bid) - math.ceil(bid * courier.perJump * sys.jumps)
+                            local net = math.floor(bid) - math.ceil(bid * perJump * sys.jumps)
                             if net >= floor then
                                 outlets[#outlets + 1] = { net = net, jumps = sys.jumps, ledger = ledger,
                                     ledgerKey = ledgerKey, wanted = wanted }
@@ -1130,7 +1244,7 @@ function Logistics:approve(key, id)
     local outpost = PlayerStations:byKey(key)
     for index, a in ipairs(record and record.approvals or {}) do
         if a.id == id and outpost then
-            local units, cost = price(self:offers(outpost.systemId, a.itemId), a.units)
+            local units, cost = price(self:offers(outpost.systemId, a.itemId, self:perJump(key)), a.units)
             if units <= 0 then return false, "none for sale within reach now" end
             if not PlayerWallet:has(cost) then return false, "not enough credits" end
             local bought, paid = self:buy(key, a.itemId, units)
@@ -1169,6 +1283,7 @@ function Logistics:dismissCrewChief(key)
     local record = self.stations[key]
     if not record or not record.crewChief then return false end
     record.crewChief = false
+    record.xp.crewChief = 0
     self:directCrews(key)
     return true
 end
@@ -1464,6 +1579,7 @@ function Logistics:dismissSecurity(key)
     local record = self.stations[key]
     if not record or not record.security then return false end
     record.security = false
+    record.xp.security = 0
     self:directSecurity(key)
     return true
 end
@@ -1548,7 +1664,8 @@ function Logistics:coverOf(unit)
             escort = escort or ship
         end
     end
-    return 1 - (1 - cfg().security.escortCover) ^ n, escort
+    local each = math.min(0.95, cfg().security.escortCover + Logistics.rank(record, "security") * cfg().skill.escortCover)
+    return 1 - (1 - each) ^ n, escort
 end
 
 --- Put a loss (or an ambush beaten off) in the Security chief's report at
@@ -1601,7 +1718,9 @@ function Logistics:snapshot()
             owed = record.owed, unpaid = record.unpaid, orders = orders, quartermaster = record.quartermaster,
             threshold = record.threshold, approvals = approvals, shortFor = shortFor, denied = denied,
             inbound = inbound, outbound = outbound, sellSurplus = record.sellSurplus, crewChief = record.crewChief,
-            security = record.security, posture = record.posture, losses = losses, repelled = record.repelled }
+            security = record.security, posture = record.posture, losses = losses, repelled = record.repelled,
+            xp = { foremen = record.xp.foremen, quartermaster = record.xp.quartermaster,
+                crewChief = record.xp.crewChief, security = record.xp.security }, role = record.role }
     end
     return { stations = out, nextOrder = self.nextOrder, nextApproval = self.nextApproval }
 end
@@ -1634,6 +1753,8 @@ function Logistics:restore(saved)
             record.posture = s.posture
             for _, l in ipairs(s.losses) do record.losses[#record.losses + 1] = l end
             record.repelled = s.repelled
+            record.xp = s.xp
+            record.role = s.role
         end
     end
 end

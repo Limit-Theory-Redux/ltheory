@@ -32,6 +32,18 @@ local ui = {
     staff = "foremen", ---@type "foremen"|"quartermaster"|"crews"|"security" the right panel's view
 }
 
+--- A staff's rank here, and the hours to the next.
+---@param inner number
+---@param record LogisticsStation
+---@param staff LogisticsStaff
+local function rankRow(inner, record, staff)
+    local name, toNext = Logistics.rankOf(record, staff)
+    StationFrame.pair(inner, "Rank", toNext and string.format("%s · next in %.1f h", name, toNext) or name,
+        Logistics.rank(record, staff) > 0 and C.GREEN or C.TEXT)
+end
+
+local ROLES = { { nil, "NONE" }, { "Refinery", "REFINERY" }, { "Factory", "FACTORY" }, { "Drydock", "SHIPYARD" } }
+
 --- The right panel's views, in its title bar.
 local function staffSwitcher()
     for _, v in ipairs({ { "foremen", "FOREMEN" }, { "quartermaster", "QUARTERMASTER" }, { "crews", "CREWS" },
@@ -284,6 +296,7 @@ local function staffPanel(width, height, key)
     if record and record.unpaid then
         StationFrame.para(inner, "Unpaid: they stopped work until wages are met.", 13, C.ERROR)
     end
+    if record and foremen > 0 then rankRow(inner, record, "foremen") end
     Gui:beginHorizontalContainer()
     Gui:setSpacing(StationFrame.px(10))
     if button("HIRE A FOREMAN", { kind = "primary", width = 200, height = 36, size = 12,
@@ -298,6 +311,22 @@ local function staffPanel(width, height, key)
     Gui:endContainer()
     txt(string.format("Hiring: %s, then %s an hour each", StationFrame.credits(c.foreman.hire),
         StationFrame.credits(c.foreman.wagePerHour)), F.BODY, 12, C.DIM)
+    StationFrame.rule()
+    txt("STATION ROLE", F.BODY_SEMI, 12, C.SUB)
+    local role = record and record.role
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(StationFrame.px(8))
+    for _, v in ipairs(ROLES) do
+        if button(v[2], { height = 28, size = 12, pad = 10, kind = role == v[1] and "primary" or nil }) then
+            local ok, why = Logistics:setRole(key, v[1])
+            if not ok then notify("Cannot change the role: " .. (why or "no"), false) end
+        end
+    end
+    Gui:endContainer()
+    txt(string.format("Its %s lines run %d%% faster. %s", role == "Drydock" and "shipyard"
+        or (role and role:lower() or "role's"), math.floor(c.roles.bonus * 100),
+        role and ("Changing it costs " .. StationFrame.credits(c.roles.change) .. ".") or "The first is free."),
+        F.BODY, 11, C.DIM)
     StationFrame.rule()
     txt("THEIR LINES", F.BODY_SEMI, 12, C.SUB)
     local any = false
@@ -360,6 +389,7 @@ local function quartermasterPanel(width, height, key)
     local homeStation = PlayerStations:byKey(home)
     StationFrame.pair(inner, "Quartermaster", here and "here" or ("at " .. (homeStation and homeStation.name or "?")),
         C.TEXT)
+    rankRow(inner, record, "quartermaster")
     StationFrame.pair(inner, "Buys in", string.format("this system and %d jumps out",
         Config.game.logistics.courier.maxJumps), C.TEXT)
     if button(record.sellSurplus and "SELLING SURPLUS: ON" or "SELLING SURPLUS: OFF",
@@ -467,9 +497,12 @@ local function crewsPanel(width, height, key)
         end
         txt(string.format("Hiring: %s, then %s an hour", StationFrame.credits(c.hire),
             StationFrame.credits(c.wagePerHour)), F.BODY, 12, C.DIM)
-    elseif button("DISMISS", { width = 150, height = 32, size = 12 }) then
-        Logistics:dismissCrewChief(key)
-        notify("The Crew chief is let go.", true)
+    else
+        if record then rankRow(inner, record, "crewChief") end
+        if button("DISMISS", { width = 150, height = 32, size = 12 }) then
+            Logistics:dismissCrewChief(key)
+            notify("The Crew chief is let go.", true)
+        end
     end
     StationFrame.rule()
     local crews = Logistics.crewsAt(key)
@@ -525,6 +558,7 @@ local function securityPanel(width, height, key)
         return
     end
     if record.unpaid then StationFrame.para(inner, "Unpaid: stopped work until wages are met.", 13, C.ERROR) end
+    rankRow(inner, record, "security")
     txt("WARSHIPS WITH THE CREWS", F.BODY_SEMI, 12, C.SUB)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(StationFrame.px(8))

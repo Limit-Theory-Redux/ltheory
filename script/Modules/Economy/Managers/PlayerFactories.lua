@@ -601,6 +601,8 @@ function PlayerFactories:update(station, key, dt)
             local speedMult = lease.isCopy and PlayerBlueprints.copyBonus().speedMult or (mastery.speedMult or 1.0)
             -- (faster at the player's own stations with Assembly Lines)
             if research().isOwnKey(key) then speedMult = speedMult * research():scale("industrySpeed") end
+            -- (its role's lines, and seasoned Foremen's, faster)
+            if PlayerStations.isOwnedKey(key) then speedMult = speedMult * logistics():speedFor(key, recipe, lease.auto) end
             local left = lease.crewed and (scaled * speedMult) or 0
             -- A long step (coming back to a system) can finish several runs
             while left > 0 do

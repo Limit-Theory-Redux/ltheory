@@ -86,8 +86,8 @@ storage with things nobody needs.
 
 - Staff are hired in the Logistics tab, not the Crew tab: they belong to
   the station's industry, not its ships.
-- Wages are hourly, paid from the wallet as game time passes. Staff do not
-  gain skill until phase 6.
+- Wages are hourly, paid from the wallet as game time passes. Staff gain
+  rank with the hours they work (phase 6).
 - Surplus is not sold on its own. A Quartermaster may sell surplus later.
 - A station's staff go with it if the station is ever lost. Outposts cannot
   be lost yet (only their defences can), so this waits for the Security
@@ -200,3 +200,24 @@ storage with things nobody needs.
   beaten off, the last ten. Only stations with a Security chief keep one.
 - Outposts themselves are still never attacked off-screen; station guards
   matter where the player is.
+
+## Phase 6: skills and station roles
+
+- **Rank.** Each staff at a station gains experience in game hours while
+  actually working: Foremen while one of their lines runs, a paid
+  Quartermaster, a Crew chief with crews sent out, a Security chief with
+  escorts out. Unpaid staff learn nothing. Ranks: Green, Trained (2 h),
+  Seasoned (6 h), Veteran (15 h), Master (40 h). Experience goes with the
+  staff: dismissing them (the last Foreman, for Foremen) starts again.
+- Each rank above Green:
+  - Foremen: their lines run 5% faster.
+  - Quartermaster: the courier fee a jump 10% less, for buys and remote
+    sales across its network.
+  - Crew chief: crews it sent bring in 6% more a cycle off-screen.
+  - Security chief: each escort 4% likelier to beat off an ambush (at most
+    95%).
+- **Station roles.** An own station may be a Refinery, Factory or Shipyard
+  (Drydock recipes): every line of that class there runs 25% faster,
+  whoever runs it. The first role is free; changing it costs 25,000. Set in
+  the Logistics tab (FOREMEN).
+- The staff panels show each one's rank and the hours to the next.

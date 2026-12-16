@@ -640,7 +640,8 @@ function PlayerForces:workUnits(list, now)
                 if unit.kind == PlayerForces.Kind.Miner then
                     local ore = unit.focus and Items:getDefinition(unit.focus)
                         or pickOffscreenOre(systemId, h, unit.id * 31 + unit.cycles)
-                    local units = cycles * ((kc and kc.unitsPerCycle) or 18)
+                    local units = math.floor(cycles * ((kc and kc.unitsPerCycle) or 18)
+                        * (1 + require("Modules.Economy.Managers.Logistics"):crewBonus(unit)))
                     if ore and units > 0 then
                         local unitPrice = math.max(1, math.floor((ore.startEquilibriumPrice or 15) * riskMult))
                         if unit.order == PlayerForces.Order.Deposit then
@@ -671,7 +672,8 @@ function PlayerForces:workUnits(list, now)
                     local item = unit.focus and Items:getDefinition(unit.focus)
                         or (#here > 0 and Items:getDefinition(here[(unit.id * 47 + unit.cycles) % #here + 1]))
                         or pickOffscreenHarvest(h, unit.id * 47 + unit.cycles)
-                    local units = cycles * ((kc and kc.unitsPerCycle) or 6)
+                    local units = math.floor(cycles * ((kc and kc.unitsPerCycle) or 6)
+                        * (1 + require("Modules.Economy.Managers.Logistics"):crewBonus(unit)))
                     if item and units > 0 then
                         local unitPrice = math.max(1, math.floor((item.startEquilibriumPrice or 60) * riskMult))
                         if unit.order == PlayerForces.Order.Deposit then
