@@ -111,6 +111,8 @@ function JobSnapshot.build(ships, board, claims, params)
     local s = EstimateRequest.scene(nil)
     s.params = params
     params.detourFactor = NavConfig.estimateDetourFactor
+    -- A jump out of the drive (`NavEstimate`): every ship plans from a standing start.
+    params.driveCharge, params.driveRampUp = Config.game.travelDrive.chargeRequired, Config.game.travelDrive.rampUpSpeed
     s.claims = claims
 
     -- The stations of the markets, and the rocks of the mining offers.
@@ -310,7 +312,7 @@ function JobSnapshot.build(ships, board, claims, params)
         local driven = driveOn and ship:get(ConstructComponents.TravelDrive) ~= nil
         push(agents, L.Agent, {
             Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed, Drag = profile.linearDrag,
-            OpenCap = driven and Config.game.travelDrive.maxSpeedByZone.openSpace or 0,
+            OpenCap = driven and Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace] or 0,
             RampDown = driven and Config.game.travelDrive.rampDownSpeed or 0,
             DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,

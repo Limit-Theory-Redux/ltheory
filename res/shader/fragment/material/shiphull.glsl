@@ -38,6 +38,8 @@
 //     replaced, in fresh paint or bare primer, a patchwork. Large, faint patches of tone on every
 //     hull, the newest too: no hull is one even colour. A turret (drawUser[2].w 1) wears as its ship,
 //     its muzzles sooted and heat-tinted in place of the engines.
+//   * emitters (per draw: drawUser[3] rgb, w brightness): a laser turret's inlays glow in its beam's
+//     colour (emissive), one look tinted per laser.
 // Sizes are in metres: the mesh is drawn at `scale` game units and a game unit is 10 km, so a detail
 // keeps its size on a small hull and a large one. Positions are the mesh's: radius about 1, nose at
 // -z, tail at +z. The first texture coordinate is the hull's occlusion (scaled by its albedo), as for
@@ -61,7 +63,7 @@
 #define TAG_INLAY 4.0
 #define TAG_ENGINE 5.0
 #define TAG_CUT 7.0
-// A light (a station's): 8 plus a twentieth per pattern, 0..9 (`navLight`).
+// A light (a station's, a base's): 8 plus a twentieth per pattern, 0..9 (`navLight`).
 #define TAG_LIGHT 8.0
 
 #group 1
@@ -109,12 +111,17 @@ float hullFbm(vec3 p) {
   return sum / 0.9375;
 }
 
-// A light's glow by its pattern (0..9), on the shaders' time: 0-5 steady in the hull's glow colour;
-// 6 a red beacon and 7 an amber one, each lit 0.6 s of every 2 s (7 a second later); 8 a white strobe,
-// a double flash every 1.5 s; 9 a steady green (a docking bay's guide). Unlit, a light keeps a glint of
-// its colour. Every period divides the hour the time wraps at.
+// A light's glow by its pattern (0..9), on the shaders' time: 0, 4 and 5 steady in the hull's glow
+// colour; 1 a bright, warm white work light (floodlights over a mine's works); 2 a dim steady red and
+// 3 a dim steady amber (a hideout's few lamps); 6 a red beacon and 7 an amber one, each lit 0.6 s of
+// every 2 s (7 a second later); 8 a white strobe, a double flash every 1.5 s; 9 a steady green (a
+// docking bay's guide). Unlit, a light keeps a glint of its colour. Every period divides the hour the
+// time wraps at.
 vec3 navLight(float pattern, vec3 glow) {
   float t = shaderTime;
+  if (pattern > 0.5 && pattern < 1.5) return vec3(9.0, 8.4, 7.0);
+  if (pattern > 1.5 && pattern < 2.5) return vec3(1.3, 0.09, 0.05);
+  if (pattern > 2.5 && pattern < 3.5) return vec3(1.2, 0.5, 0.08);
   if (pattern < 5.5) return glow;
   if (pattern < 7.5) {
     float on = step(fract((t + (pattern - 6.0)) / 2.0), 0.3);
@@ -533,6 +540,12 @@ void main() {
   vec3 c = diff;
   c *= 3.0 * radians(360.0);
   c *= uv.x;
+  // Grime (a hull face's tag over 0, up to 0.4: `HullBuilder.grimed`): sooted darker and matte, its paint
+  // and its metal alike.
+  if (tag < 0.5) {
+    c *= 1.0 - 1.75 * tag;
+    gloss = mix(gloss, max(gloss, 0.85), tag * 2.0);
+  }
 
   float material = coat > 0.5 ? Material_Paint : Material_Metal;
   if (lit) {
@@ -558,6 +571,13 @@ void main() {
   // Lights: all their faces glow, in the pattern their tag picks (`navLight`).
   if (!burnt && abs(tag - TAG_LIGHT) < 0.5) {
     c = navLight(floor((tag - TAG_LIGHT) * 20.0 + 0.5), engine.xyz * engine.w);
+    material = Material_NoShade;
+  }
+
+  // A laser turret's emitters (its inlays) glow in its beam's colour (drawUser[3]: rgb, w its
+  // brightness; 0 on any other mesh, whose inlays stay in the accent).
+  if (!burnt && drawUser[3].w > 0.0 && abs(tag - TAG_INLAY) < 0.5) {
+    c = drawUser[3].xyz * drawUser[3].w;
     material = Material_NoShade;
   }
 

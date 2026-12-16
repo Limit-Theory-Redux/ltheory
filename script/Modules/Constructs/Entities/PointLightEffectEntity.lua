@@ -9,7 +9,7 @@ local Rendering = require("Modules.Rendering.Components")
 return function(seed, config)
     config = config or {}
     local pointLight = config.pointLight or {}
-    local entity = Entity.Create(
+    local entity = Entity.CreateKind(
         "PointLightEffectEntity",
         Core.Seed(seed or 0),
         Physics.Transform(),

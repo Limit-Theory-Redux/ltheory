@@ -1242,19 +1242,24 @@ function WeaponSystem:selectFireMode(sizeClass, aiConfig)
     return mode
 end
 
+---The nearest candidate in range; with `combatRole`, of those the role engages (weight above 0,
+---`Config.weapons.targetPriorityByRole`).
 ---@param origin Vec3f
 ---@param candidates table[]
 ---@param range number
+---@param combatRole string|nil
 ---@return table|nil
-function WeaponSystem:selectNearestTarget(origin, candidates, range)
+function WeaponSystem:selectNearestTarget(origin, candidates, range, combatRole)
     assert(origin and candidates and range >= 0)
 
     local rangeSquared = range * range
     local best = nil
     local bestDistanceSquared = math.huge
+    local weights = combatRole and Config.weapons.targetPriorityByRole[combatRole]
 
     for _, candidate in ipairs(candidates) do
-        if candidate.enabled ~= false and candidate.position then
+        if candidate.enabled ~= false and candidate.position
+            and not (weights and weights[candidate.sizeClass] == 0) then
             local dx = candidate.position.x - origin.x
             local dy = candidate.position.y - origin.y
             local dz = candidate.position.z - origin.z
@@ -1303,9 +1308,9 @@ function WeaponSystem:selectPriorityTarget(
             local dy = candidate.position.y - origin.y
             local dz = candidate.position.z - origin.z
             local distanceSquared = dx * dx + dy * dy + dz * dz
-            if distanceSquared <= rangeSquared then
+            local weight = weights[candidate.sizeClass] or 1.0
+            if distanceSquared <= rangeSquared and weight > 0 then
                 local distance = math.sqrt(distanceSquared)
-                local weight = weights[candidate.sizeClass] or 1.0
                 -- Weight dominates; distance applies a soft falloff so a
                 -- high-priority large hull beats a close low-priority one,
                 -- and among equals the nearer wins (a capped falloff made
@@ -1379,11 +1384,10 @@ function WeaponSystem:chooseBestTarget(
             local dy = candidate.position.y - origin.y
             local dz = candidate.position.z - origin.z
             local distanceSquared = dx*dx + dy*dy + dz*dz
-            if distanceSquared <= range * range then
+            -- Threat: how dangerous is this contact class? (0: not this role's to engage)
+            local threat = weights[candidate.sizeClass] or 1.0
+            if distanceSquared <= range * range and threat > 0 then
                 local distance = math.max(math.sqrt(distanceSquared), 0.0001)
-
-                -- Threat: how dangerous is this contact class?
-                local threat = weights[candidate.sizeClass] or 1.0
 
                 -- Kill ease: weakened contacts are attractive finishes.
                 local killEase = 1.0
@@ -1396,7 +1400,8 @@ function WeaponSystem:chooseBestTarget(
                 -- big hulls; mismatched pairings are penalized.
                 local roleMatch = 1.0
                 if combatRole == Enums.Weapon.CombatRole.PointDefense then
-                    roleMatch = candidate.sizeClass == Enums.Target.SizeClass.Small and 2.0
+                    roleMatch = candidate.sizeClass == Enums.Target.SizeClass.Munition and 2.5
+                        or candidate.sizeClass == Enums.Target.SizeClass.Small and 2.0
                         or candidate.sizeClass == Enums.Target.SizeClass.Medium and 1.0
                         or 0.35
                 elseif combatRole == Enums.Weapon.CombatRole.CapitalHeavy then

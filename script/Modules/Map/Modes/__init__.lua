@@ -9,4 +9,5 @@ return {
     require("Modules.Map.Modes.History"),
     require("Modules.Map.Modes.Exploration"),
     require("Modules.Map.Modes.Stars"),
+    require("Modules.Map.Modes.Realms"),
 }

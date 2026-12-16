@@ -17,7 +17,7 @@ local KEYS = {
     { "clouds", "number" }, { "cloudColor", "color" }, { "air", "number" }, { "sky", "color" },
     { "haze", "number" }, { "relief", "number" }, { "craters", "number" }, { "bands", "number" },
     { "storms", "number" }, { "maria", "number" }, { "rays", "number" }, { "lumpy", "number" },
-    { "volcanoes", "number" }, { "life", "number" }, { "plantColor", "color" }, { "dunes", "number" },
+    { "volcanoes", "number" }, { "plants", "number" }, { "plantColor", "color" }, { "dunes", "number" },
     { "lowlands", "number" },
 }
 PlanetLook.KEYS = KEYS
@@ -73,11 +73,13 @@ function PlanetLook.draw(rng, rules, context, label)
         else
             local p = type(v) == "table" and v or {}
             look.low, look.high, look.peak = color(p.low), color(p.high), color(p.peak)
+            look.dry = p.dry and color(p.dry) or nil
         end
     end
     -- Nudges within the palette, so two worlds of one palette differ.
     local shade = 0.85 + 0.3 * rng:getUniform()
     look.low, look.high, look.peak = look.low * shade, look.high * shade, look.peak * shade
+    if look.dry then look.dry = look.dry * shade end
     look.atmoScale = 1.1
     return look
 end

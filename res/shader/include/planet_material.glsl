@@ -39,9 +39,20 @@ layout(std140) uniform MaterialParams {
   float maria;
   float dunes;       // its sand's supply: its sand seas and dunes
   float lowlands;    // how far its continents are worn down (include/planet_height)
-  float life;        // how much of its land plants cover (0..1)
+  float plants;      // how much of its land plants cover where warm and wet enough (0..1)
   vec3 plantColor;   // theirs, close up
+  float cities;      // its settlements' records in `cityData` (include/city_lights); 0 none
+  float roads;       // the highways' records after them
+  vec3 dryColor;     // a world with plants: its bare ground where too dry or too cold for them
+  float hasClimate;  // 1 once its climate map is given (`climate`, `climateWind`: `PlanetClimate`)
+  float climateRelief; // m of height per unit of its surface map's (`ClimateMap.relief`)
+  float season;      // 0..1 of its year from its northern spring equinox, its climate's
+  float ringDepth;   // its ring's densest zones' optical depth (RingOptics: a dense ring's ~3, a faint one's far less)
 };
 uniform samplerCube surface;
+uniform samplerCube climate;      // its climate map (`ClimateMap.cubes`), a texel a cell
+uniform samplerCube climateWind;  // and its winds
+uniform sampler2D cityLights;  // its settlements' light maps (include/city_lights), a tile each
+uniform sampler2D cityData;   // its settlements (include/city_lights), read texel by texel
 
 #endif

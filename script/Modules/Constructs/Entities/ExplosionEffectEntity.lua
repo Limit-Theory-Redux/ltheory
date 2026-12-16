@@ -113,7 +113,7 @@ end
 return function(seed, config)
     config = config or {}
 
-    local entity = Entity.Create(
+    local entity = Entity.CreateKind(
         "ExplosionEffectEntity",
         Core.Seed(seed or 0),
         Physics.Transform(),

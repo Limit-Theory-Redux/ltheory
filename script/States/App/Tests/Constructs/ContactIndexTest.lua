@@ -6,6 +6,8 @@
 --   from inside a cell to beyond the system, give the contacts a scan finds, nearest first.
 -- - Reads: at most one read for each physics step, and one more for each `Targetable` added or
 --   removed.
+-- - Field items: an entity standing for a shot in a `ShotField` (`FieldBody`) is a contact at the shot's
+--   place while its handle is current, and none once the shot is removed and its slot reused.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr Constructs/ContactIndexTest
 --
@@ -150,6 +152,31 @@ function ContactIndexTest:look()
         end)(), asked)
 end
 
+---An entity standing for a shot in a field: a contact where the shot is, until its handle goes stale.
+function ContactIndexTest:fieldLook()
+    local field = ShotField.Create()
+    local slot = field:add(1234.5, -50, 7000, 10, 0, -20, 60, 0, 0, 0, 0)
+    local entity = Registry:createEntity()
+    Registry:add(entity, ConstructComponents.Targetable("FieldTest", "small"))
+    Registry:add(entity, PhysicsComponents.FieldBody(field, slot, field:getGeneration(slot), 3))
+
+    local row = ContactIndex:get(entity.id)
+    if self:check(row ~= nil, "a field item is a contact") then
+        self:check(row.source == "field" and row.radius == 3 and row.x == 1234.5 and row.y == -50 and row.z == 7000
+            and row.vx == 10 and row.vz == -20, "the field item's row is the shot's (source %s, at %.1f %.1f %.1f)",
+            row.source, row.x, row.y, row.z)
+        local found = ContactIndex:within({ x = 1230, y = -50, z = 7000 }, 10, function(r) return r.id == entity.id end)
+        self:check(#found == 1, "a range question finds the field item")
+    end
+
+    -- The shot is removed and another takes its slot: the handle is stale.
+    field:remove(slot)
+    self:check(field:add(0, 0, 0, 1, 0, 0, 60, 0, 0, 0, 0) == slot, "the slot is reused")
+    ContactIndex:invalidate()
+    self:check(ContactIndex:get(entity.id) == nil, "a stale field handle is no contact")
+    Registry:destroyEntity(entity)
+end
+
 function ContactIndexTest:onInput(data)
     Game.onInput(self, data)
     if self.finished or not self.playerShip or self.historyTimelapse or self.loadJob then return end
@@ -169,6 +196,7 @@ function ContactIndexTest:onInput(data)
     self:check(self.reads <= steps + changes + 1, "%d reads for %d steps and %d Targetable changes", self.reads,
         steps, changes)
     Log.Info("ContactIndexTest: %d reads over %d steps, %d Targetable changes", self.reads, steps, changes)
+    self:fieldLook()
     self.finished = true
     Log.Info("ContactIndexTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
     self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)

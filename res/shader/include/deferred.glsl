@@ -18,8 +18,10 @@ float materialLane(vec4 lanes, float mat) {
   return i < 0.5 ? lanes.x : i < 1.5 ? lanes.y : i < 2.5 ? lanes.z : lanes.w;
 }
 
-// The albedo a white surface writes: the lit materials' output scale (shiphull and metal: 3 x 2 pi).
-const float whiteAlbedo = 3.0 * 2.0 * PI;
+// The albedo a white dielectric writes: 1, as the light passes count it (a hull's paint ends up the
+// albedo its colour says, shiphull `PAINT_SCALE`; a rock's and its ice's are their colour). The
+// metal materials' 3 x 2 pi output scale is no white: a metal reflects in its own albedo.
+const float whiteAlbedo = 1.0;
 
 // The colour a surface reflects light in (its specular colour, the light passes' `albedo` being what
 // it scatters): a metal reflects in its own colour, paint, rock and ice reflect light as it comes.

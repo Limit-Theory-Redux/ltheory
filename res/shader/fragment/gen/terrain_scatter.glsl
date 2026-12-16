@@ -2,6 +2,7 @@
 #include math
 #include noise
 #include planet_height
+#include planet_climate
 #define PLANET_GROUND_VOLUME
 #include planet_ground
 #include terrain_grid
@@ -26,12 +27,16 @@ layout(std140) uniform Params {
   vec4 centreHi;   // xyz: the patch's centre on the sphere (unit), `PlanetPoint`'s high part
   vec4 centreLo;   // xyz: and the rest
   float seed;      // the planet's surface
-  float life;      // how much of its land plants cover (0..1)
+  float plants;    // how much of its land plants cover where warm and wet enough (0..1)
   float ice;       // how far its polar caps reach (0..1; the snow line's latitude)
+  float hasClimate;    // 1 once its climate map is given (`climate`, as its material's), else 0
+  float climateRelief; // m of height per unit of its surface map's (`ClimateMap.relief`)
+  float season;        // 0..1 of its year, its climate's
 };
 
 #group 3
 uniform sampler2D terrainAtlas;
+uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a cell
 
 const int kBorder = 2;
 
@@ -77,7 +82,13 @@ void main() {
   float m1 = groundNoiseValue(pp, 9.0, radiusM, 0.0, salt + 1u);
   float patchy = 0.6 * groundNoiseValue(pp, 40.0, radiusM, 0.0, salt) + 0.4 * m1;
   float rough = groundNoiseValue(pp, 2.2, radiusM, 0.0, salt + 2u);
-  GroundLayers l = groundLayers(h, steep, patchy, rough, life, groundSnowLine(dir.y, ice));
+  // Plants where its climate is warm and wet enough, as its material has them (include/planet_surface).
+  float cover = plants;
+  if (hasClimate > 0.5) {
+    PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * climateRelief, season);
+    cover *= plantCover(cl, clamp(patchy, -1.0, 1.0));
+  }
+  GroundLayers l = groundLayers(h, steep, patchy, rough, cover, groundSnowLine(dir.y, ice));
   // Taller where it is thick, a little by chance; none where plants are few.
   float height = l.plants * (0.18 + 0.32 * smoothstep(-0.3, 0.6, patchy)) * (0.7 + 0.6 * jitter.z);
   height *= smoothstep(0.25, 0.6, l.plants);

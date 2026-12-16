@@ -14,6 +14,9 @@
 ---link). A faction settles the easiest unowned neighbour whose hardness, times the model's
 ---`settleDifficulty`, stays within `settleReach`, at a cost that grows with it; ruins are half as hard.
 ---What lies beyond stays uncivilized. A hardy faction (from a harsh cradle) finds settling easier.
+---
+---Now and then a faction with means founds a colony on a free world of a system it holds stations in
+---(`colonyChance`): the system where its people are most, at a station's cost.
 ---@class CivInvestmentProcess
 local CivInvestmentProcess = Class("CivInvestmentProcess", function(self)
     self.name = "investment"
@@ -107,6 +110,9 @@ function CivInvestmentProcess:step(model, years)
         -- in a neighbour's system.
         if faction.treasury > rates.stationCost then
             if model:happens(faction, "colonize", rates.colonizeChance, years) then self:settleNeighbour(model, faction, held) end
+            if model:happens(faction, "colonyWorld", rates.colonyChance, years) then
+                self:foundColony(model, faction, held)
+            end
             local footholds = self.footholdChance * (model:fromOrigin(faction, model.Origin.Insular) and self.insularFootholds or 1)
             if faction.treasury > rates.stationCost * 2 and model:happens(faction, "foothold", footholds, years) then
                 self:foothold(model, faction, held)
@@ -155,6 +161,28 @@ function CivInvestmentProcess:settleNeighbour(model, faction, held)
     faction.treasury = faction.treasury - cost
     model:settle(best, faction, 1)
     model:record(model.Kind.Colony, { actors = { faction.id }, place = best.id, magnitude = 1 })
+end
+
+---Founds a colony on a free world in the system the faction has the most people in, among those it
+---holds stations in and that have a world no one lives on, at a station's cost.
+---@param model CivModel
+---@param faction CivFaction
+---@param held { [1]: CivSystem, [2]: CivHolding }[]
+function CivInvestmentProcess:foundColony(model, faction, held)
+    local best, bestPop
+    for _, entry in ipairs(held) do
+        local s, h = entry[1], entry[2]
+        if h.stations > 0 and (not best or h.pop > bestPop) then
+            local free = #s.colonies < (s.worlds or 0)
+            for _, c in ipairs(s.colonies) do if not c.faction then free = true end end
+            if free then best, bestPop = s, h.pop end
+        end
+    end
+    if not best then return end
+    local colony = model:colonize(best, faction)
+    if not colony then return end
+    faction.treasury = faction.treasury - model.rates.stationCost
+    model:record(model.Kind.Colony, { actors = { faction.id }, place = best.id, outcome = "world", magnitude = 0.5 })
 end
 
 ---Founds a station in the most habitable system next to the faction's that another faction controls,

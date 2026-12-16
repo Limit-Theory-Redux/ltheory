@@ -4,7 +4,8 @@ local Component = require("Core.ECS.Component")
 ---phase (`Enums.DockingPhase`), and the glide in or out. `DockingSystem` adds, runs and removes it.
 ---@class DockingComponent: Component
 ---@field station integer Entity id of the station
----@field port integer Index of the port in the station's `DockingPortsComponent`
+---@field port integer|nil Index of the port in the station's `DockingPortsComponent` (nil while it waits
+---for one at a station with traffic control)
 ---@field phase DockingPhase
 ---@field order Entity|nil The navigation order that flies the ship to the approach point
 ---@field progress number 0 to 1 through the glide in or out
@@ -12,6 +13,16 @@ local Component = require("Core.ECS.Component")
 ---@field from table|nil Where the glide starts: `{ right, up, forward }` in game units along the station's axes
 ---@field fromRot Quat|nil The ship's orientation, relative to the station's, where the glide starts
 ---@field evictedFor integer|nil The ship it was sent out of its port for (`DockingSystem:evictFor`)
+---@field radiusM number|nil The ship's radius, metres, when it asked (which ports take it)
+---@field slot integer|nil Its holding slot at a station with traffic control, while it waits there
+---@field arrived boolean|nil At its holding slot (traffic control): waiting for a berth and the lane
+---@field waitSince number|nil Simulated time it asked to dock (traffic control: its turn)
+---@field wantsOut boolean|nil Asked to leave, waiting for the lane (traffic control)
+---@field wantsOutSince number|nil Simulated time it asked to leave
+---@field cave table|nil A path port's glide: { pts, s, t, v, q, total, entering } (`DockingSystem:caveGlide`)
+---@field elapsed number|nil Seconds into the path glide (below zero while a clamp lets go)
+---@field cursor integer|nil The glide's sample last reached
+---@field dockedAt number|nil Simulated time it came to rest in its port
 ---@overload fun(self: DockingComponent, station: integer, port: integer): DockingComponent subclass internal
 ---@overload fun(station: integer, port: integer): DockingComponent subclass external
 local DockingComponent = Subclass("DockingComponent", Component, function(self, station, port)

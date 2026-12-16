@@ -88,12 +88,26 @@ function Entity:remove(componentType)
 end
 
 -- This function constructs a new entity with the specified name and list of components.
----@param name string
+---@param name string|nil its name as players read it
 ---@param ... any
 ---@return Entity
 function Entity.Create(name, ...)
     local entity = Registry.Instance:createEntity()
-    entity:add(NameComponent(name or "Entity"))
+    entity:add(NameComponent(name))
+    for _, component in ipairs({ ... }) do
+        entity:add(component)
+    end
+    return entity
+end
+
+-- Constructs a new entity of a kind ("PlanetEntity") that nothing has named yet: its `NameComponent`
+-- holds the kind for logs and no name of its own until one is set (`NameComponent:setName`).
+---@param kind string
+---@param ... any
+---@return Entity
+function Entity.CreateKind(kind, ...)
+    local entity = Registry.Instance:createEntity()
+    entity:add(NameComponent(nil, kind))
     for _, component in ipairs({ ... }) do
         entity:add(component)
     end

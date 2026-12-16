@@ -82,6 +82,14 @@ end)
 
 NameCulture.Voices = VOICES
 
+-- The kind of state each polity's word names (`Enums.FactionType`'s names).
+NameCulture.KindOfPolity = {
+    Compact = "DemocraticUnion", Concord = "DemocraticUnion", League = "DemocraticUnion", Republic = "DemocraticUnion",
+    Union = "DemocraticUnion", Assembly = "DemocraticUnion", Commonwealth = "DemocraticUnion", Covenant = "TribalUnion",
+    Dominion = "Empire", Hegemony = "Empire", Ascendancy = "Empire", Mandate = "Empire", Throne = "Kingdom",
+    Directorate = "Corporation", Syndicate = "TradingGuild",
+}
+
 ---The culture's sounds for a word of `syllables` syllables, lower case.
 ---@param rng RNG
 ---@param syllables integer
