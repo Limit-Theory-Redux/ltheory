@@ -181,6 +181,36 @@ Each mount socket is modelled on its hull (`Shared/Generation/Hulls/MountPads`),
   shared, and that each style's outpost stands its flank sockets on cradles. `LTHEORY_ARSENAL_SHOW=mounts Testbeds/Arsenal` shows a fighter, a bomber and a frigate of
   two styles, each fully armed, empty and half fitted, with close ups, and a station of each style.
 
+## Big ships: the cargo kit
+
+Big working ships (freighters, tankers, barges, industry ships) are built from `CargoKit`
+(`Shared/Generation/Hulls/CargoKit.lua`), along z like every hull, in a style's form. It is the ships'
+counterpart of the station kit. Each piece builds alone through the context's `HullBuilder` and returns
+its footprint (`StationKit.footprintSince`). Pieces that hold cargo also return where the cargo goes, so
+the cargo can be built apart from the hull in any amount.
+
+| Piece | What it builds |
+|---|---|
+| `spine` | a box keel, an open truss (chords, frames, braces) or a lofted keel |
+| `commandBlock` | a windowed deckhouse with a bridge and a mast |
+| `driveBlock` | a drum with engine bells, marked as exhausts |
+| `hatchDeck`, `containerBay` | hatches with covers; a bay with lashing bridges |
+| `hopper`, `gantry` | an open ore hopper; an open frame of portals |
+| `containers`, `oreHeap`, `girders` | the cargo of a bay, a hopper or a gantry, in any amount |
+| `tankRow`, `pipeRack` | spheres on skirts or lying cylinders; pipes on supports |
+| `processStack`, `radiators` | columns round a block of plant, a flare; radiator panels |
+| `crane`, `boom`, `drillHead` | moving parts: a jib on a pedestal, an unloading boom, a spinning cutter |
+| `runningLights` | lights along the ship, with red and amber beacons |
+
+`Gen/CargoKitTest` checks every piece in every form for three things:
+
+- It builds alone with a footprint.
+- It is closed: every edge of its triangles is shared by two of them.
+- It matches a golden digest (`MeshDigest`, shared with `Gen/StationKitTest`).
+
+The test also checks the cargo: a bay takes containers up to what it holds, and heaps and girder stacks rise
+with the fill.
+
 ## Phases
 
 1. **Built.** Registry with the old generators, one create path with the cache, building blocks, the
