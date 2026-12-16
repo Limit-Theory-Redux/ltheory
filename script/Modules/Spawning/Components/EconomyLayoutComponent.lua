@@ -24,6 +24,7 @@ local Component = require("Core.ECS.Component")
 ---@field haulers integer
 ---@field miners integer
 ---@field fighters integer
+---@field bigShips table<string, integer>|nil Big working ships by kind (`ShipKindDefs`' big kinds)
 ---@field credits integer|nil Its leader's credits at the start (a history's seeding sets them)
 ---@field name string|nil Its name (a history's faction's); drawn from its seed without one
 ---@field history integer|nil The history's faction it is (`CivFaction.id`)

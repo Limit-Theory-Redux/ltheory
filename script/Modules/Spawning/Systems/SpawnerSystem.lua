@@ -105,6 +105,12 @@ function SpawnerSystem:registerVars()
     -- kind a faction runs.
     self.fleetDemand = 1500
     self.maxFleetPerKind = 8
+    -- Big working ships (a kind's `big`): a faction that runs `bigAfterLight` light ships for trade buys a
+    -- big one instead when the largest open trade fills `bigFill` of its hold, at most `maxBigPerKind` of
+    -- a kind, each taking its `hullCost` in shipyard hulls.
+    self.bigAfterLight = 3
+    self.bigFill = 0.3
+    self.maxBigPerKind = 2
     -- Faction defense: a faction (not marauders) sets `defenseShare` of what it earns aside for its
     -- fighters, each costing `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays
     -- for (at most `maxFleetPerKind`); it buys them before ships for other work.
@@ -543,7 +549,6 @@ function SpawnerSystem:buildHull(kind, spec, name)
     local config = {
         hull = hull,
         position = spec.position,
-        scale = Config.game.shipHulls.scale[hull],
         isKinematic = false,
         flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
         sizeClass = kind.sizeClass,
@@ -553,10 +558,28 @@ function SpawnerSystem:buildHull(kind, spec, name)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
     config.generation = HullStyles.generationOf(style, kind.style or kind.name)
     local seed = spec.seed or self:designSeed(spec.owner, kind)
+    config.scale = SpawnerSystem.scaleOf(config, seed)
     if spec.owner and not spec.seed then self:prepareDesigns(spec.owner, kind, config) end
     local team = spec.owner and FactionManager:teamOf(spec.owner) or FactionManager.INDEPENDENT_TEAM
     local handle, battery = self:constructHull(kind, config, seed, name, team)
     return handle, battery, seed, config
+end
+
+---A hull's scale (its radius, game units): the size its generator gives the seed, for a generator that
+---sizes its hulls (`radiusM`, the freighter's), else its hull size's (`Config.game.shipHulls.scale`).
+---@param config table `hull` and `generation`, as `buildHull` makes them
+---@param seed integer
+---@return number
+function SpawnerSystem.scaleOf(config, seed)
+    local generation = config.generation
+    local params = generation and generation.params
+    if params and params.radiusM then
+        local generator = require("Modules.Constructs.Managers.Generators.HullGenerators"):get(generation.id)
+        if generator and generator.radiusOf then
+            return ScaleConfig:toGameUnits(generator.radiusOf(seed, params), "starSystem")
+        end
+    end
+    return Config.game.shipHulls.scale[config.hull or Enums.ShipHulls.Solo]
 end
 
 ---Builds a hull (`buildHull`) from its design: its kind, its config (size, flight profile, style), its
@@ -906,7 +929,8 @@ function SpawnerSystem:startPending()
         if Registry:hasEntity(ship.entity) then
             local kind = ShipKinds[ship.kind]
             EconomySetup.equipAgent(ship.entity, {
-                kind = ship.kind, capacity = kind.capacity, miningLaser = kind.miningLaser, name = ship.name,
+                kind = ship.kind, capacity = kind.capacity, accepts = kind.accepts, miningLaser = kind.miningLaser,
+                name = ship.name,
                 owner = ship.owner, credits = not ship.owner and kind.credits or nil,
             })
             local agent = ship.projectId and PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
@@ -1012,7 +1036,15 @@ function SpawnerSystem:populate(planets, density)
         local gather = #stations == 0 and plan.place and positionOf(planets, plan.place)
         local spread = ScaleConfig:toGameUnits(8e3, "starSystem")
         local index = 0
-        for _, ships in ipairs({ { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Fighter", plan.fighters } }) do
+        local kinds = { { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Fighter", plan.fighters } }
+        -- Its big haulers, by kind in name order
+        local big = {}
+        for name in pairs(plan.bigShips or {}) do
+            if ShipKinds[name] then big[#big + 1] = name end
+        end
+        table.sort(big)
+        for _, name in ipairs(big) do kinds[#kinds + 1] = { name, plan.bigShips[name] } end
+        for _, ships in ipairs(kinds) do
             for _ = 1, scaled(ships[2] or 0, density) do
                 index = index + 1
                 local position
@@ -1097,15 +1129,21 @@ end
 
 -- The kind of ship each kind of work calls for.
 local KIND_FOR_WORK = { trade = "Hauler", mining = "Miner", patrol = "Fighter" }
+-- The big kinds that take on work too large for a light hold, the largest first (those a faction buys:
+-- not `buys = false`).
+local BIG_FOR_WORK = { trade = { "BulkFreighter", "ContainerShip", "Freighter" } }
 -- The work whose unfilled value buys ships: fighters come from the defense Fleet project instead.
 local DEMAND_WORK = { "trade", "mining" }
 
----Takes a Solo hull from a shipyard that has one built (its asks for hulls on its own market taken
----back): the faction's leader pays the shipyard its asking price and the hull is used up, so lost
----ships drain the production chain. Nil when no shipyard has a hull, or the leader can't pay it.
+---Takes `hulls` Solo hulls (a kind's `hullCost`, 1 by default) from a shipyard that has them built (its
+---asks for hulls on its own market taken back): the faction's leader pays the shipyard its asking price
+---for each and the hulls are used up, so lost ships drain the production chain. Nil when no shipyard has
+---that many, or the leader can't pay for them.
 ---@param leader Entity
+---@param hulls integer|nil
 ---@return number|nil price
-function SpawnerSystem:buyHull(leader)
+function SpawnerSystem:buyHull(leader, hulls)
+    hulls = hulls or 1
     local Marketplace = EconomySystems.Marketplace
     local hullId = Items.Constructs["ShipHull,Solo"].id
     for _, station in ipairs(self.stations) do
@@ -1115,10 +1153,10 @@ function SpawnerSystem:buyHull(leader)
                 if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(yard, order) end
             end
             local inventory = yard:get(Economy.Inventory)
-            if inventory and InventoryManager:count(inventory, hullId) >= 1 then
-                local price = Marketplace:getSuggestedAskPrice(yard, hullId)
+            if inventory and InventoryManager:count(inventory, hullId) >= hulls then
+                local price = Marketplace:getSuggestedAskPrice(yard, hullId) * hulls
                 if AccountManager:transfer(AccountManager:accountOf(leader), AccountManager:accountOf(yard), price, "ships") then
-                    InventoryManager:remove(inventory, hullId, 1)
+                    InventoryManager:remove(inventory, hullId, hulls)
                     return price
                 end
                 return nil
@@ -1356,6 +1394,19 @@ function SpawnerSystem:upkeepFleets()
             end
         end
         local kind = work and KIND_FOR_WORK[work]
+        -- A big ship in place of a light one, for a faction that runs enough light ones for the work, when
+        -- the largest open job fills enough of its hold
+        if kind and not marauders and (fleet[kind] or 0) >= self.bigAfterLight and BIG_FOR_WORK[work] then
+            local load = board:largestTradeLoad(claimed)
+            for _, name in ipairs(BIG_FOR_WORK[work]) do
+                local def = ShipKinds[name]
+                if def and def.buys ~= false and load >= def.capacity * self.bigFill
+                    and (fleet[name] or 0) < self.maxBigPerKind then
+                    kind = name
+                    break
+                end
+            end
+        end
         local home = nil
         for _, station in ipairs(entry.stations) do
             if Registry:hasEntity(station) then home = station break end
@@ -1371,11 +1422,20 @@ function SpawnerSystem:upkeepFleets()
             end
         end
         local paid = nil
-        if kind and origin and (fleet[kind] or 0) < self.maxFleetPerKind then
-            if not marauders and yards then
-                paid = self:buyHull(entry.leader)
-            elseif AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost, "ships") then
-                paid = self.shipCost
+        -- The big kind, else the light one when its hulls can't be had or paid for
+        local light = work and KIND_FOR_WORK[work]
+        for _, choice in ipairs(kind ~= light and { kind, light } or { kind }) do
+            if choice and origin and (fleet[choice] or 0) < self.maxFleetPerKind then
+                local hulls = math.max(1, (ShipKinds[choice] or {}).hullCost or 1)
+                if not marauders and yards then
+                    paid = self:buyHull(entry.leader, hulls)
+                elseif AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost * hulls, "ships") then
+                    paid = self.shipCost * hulls
+                end
+            end
+            if paid then
+                kind = choice
+                break
             end
         end
         if paid then

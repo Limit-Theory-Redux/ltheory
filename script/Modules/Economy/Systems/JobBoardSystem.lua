@@ -334,4 +334,20 @@ function JobBoardSystem:unfilledValue(kind, claimed)
     return total
 end
 
+---The largest load one trade job still offers after the claims on it (its open quantity's mass): what a
+---hold bought for the work would carry on the best of them (`SpawnerSystem:upkeepFleets`).
+---@param claimed fun(key: string): integer The agent system's claims
+---@return number mass
+function JobBoardSystem:largestTradeLoad(claimed)
+    local largest = 0
+    for _, offer in ipairs(self.trades) do
+        local key = offer.source.id .. ":" .. offer.itemId
+        local open = math.min(offer.supply - claimed("ask:" .. key),
+            offer.demand - claimed("bid:" .. offer.destination.id .. ":" .. offer.itemId))
+        local definition = Items:getDefinition(offer.itemId)
+        largest = math.max(largest, math.max(0, open) * (definition and definition.mass or 0))
+    end
+    return largest
+end
+
 return JobBoardSystem()

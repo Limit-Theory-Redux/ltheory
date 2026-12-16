@@ -74,6 +74,7 @@ function EconomySetup.equipAgent(ship, spec)
     if spec.name then ship:get(NameComponent):setName(spec.name) end
     local inventory = ship:get(Economy.Inventory) or ship:add(Economy.Inventory())
     inventory:setCapacity(spec.capacity)
+    inventory:setAccepts(spec.accepts)
     if spec.miningLaser and not ship:get(Economy.MiningLaser) then ship:add(Economy.MiningLaser()) end
     if spec.owner then
         if not ship:get(Economy.Ownership) then ship:add(Economy.Ownership(spec.owner.id)) end

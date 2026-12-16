@@ -83,8 +83,14 @@ end
 ---How many units of an item fit in the inventory's free capacity.
 ---@param inventory InventoryComponent
 ---@param itemId integer
----@return integer|number quantity `math.huge` when the inventory has no capacity or the item no mass
+---@return integer|number quantity `math.huge` when the inventory has no capacity or the item no mass; 0
+---for an item it does not take (`InventoryComponent:setAccepts`)
 function InventoryManager:getRoomFor(inventory, itemId)
+    local accepts = inventory.accepts
+    if accepts then
+        local definition = Items:getDefinition(itemId)
+        if not (definition and (accepts[definition.group] or accepts[definition.name])) then return 0 end
+    end
     local mass = unitMass(itemId)
     local free = self:getFreeMass(inventory)
     if mass <= 0 or free == math.huge then return math.huge end
