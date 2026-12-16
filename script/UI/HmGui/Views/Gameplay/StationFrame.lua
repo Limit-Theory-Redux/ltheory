@@ -24,6 +24,7 @@ local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
 
 local Sfx = require("Shared.Audio.Sfx")
+local LineIcon = require("UI.HmGui.Components.LineIcon")
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 
@@ -36,31 +37,33 @@ local function hex(h, a)
     return Color(r, g, b, a or 1)
 end
 
---- The palette: the Edge look (UI/HmGui/Styles/EdgeStyle) -- near-black
---- panels, hairlines, neutral greys and one teal accent for what you act on
+--- The palette: the Edge look (UI/HmGui/Styles/EdgeStyle), the same
+--- tokens as the HUD. Colour means something or is absent: ACCENT is what
+--- you act on, VALUE a figure worth reading, GAIN and WARN profit and
+--- trouble, ERROR a failed action. What kind a thing is (a crew, a module)
+--- is told by its icon, not a colour.
+local EC = require("UI.HmGui.Styles.EdgeStyle").color
 StationFrame.C = {
     BG = hex("#06080C"),        -- the screen
     HEAD = hex("#090C11"),      -- the header bar
-    PANEL = Color(0, 0, 0, 0),  -- a panel: open, on the screen
+    PANEL = EC.none,            -- a panel: open, on the screen
     TILE = hex("#080B10"),      -- a stat tile, a field
-    SELECT = Color(0.25, 0.82, 0.75, 0.14), -- a selected row, a pressed button
-    HOVER = Color(1, 1, 1, 0.04), -- a row under the cursor
-    RULE = Color(1, 1, 1, 0.08),  -- a panel's border, a rule
-    ROW_RULE = Color(1, 1, 1, 0.05), -- between rows
-    EDGE = Color(1, 1, 1, 0.14),  -- a button's or a field's border
-    DASH = Color(1, 1, 1, 0.16),  -- an empty slot's border
-    TEXT = hex("#E3E7EC"),
-    SUB = hex("#C3C9D0"),
-    DIM = hex("#8B939D"),
-    AMBER = hex("#3FD0C0"),     -- what you act on (the accent)
-    AMBER_HI = hex("#86E6DB"),
-    CYAN = hex("#A9DCD6"),      -- values, the ship
-    VIOLET = hex("#A99BF5"),
-    ORE = hex("#D9C07A"),
-    RED = hex("#F08A4B"),
+    SELECT = EC.tealWash,       -- a selected row, a pressed button
+    HOVER = EC.hover,           -- a row under the cursor
+    RULE = EC.hair,             -- a panel's border, a rule
+    ROW_RULE = EC.hairSoft,     -- between rows
+    EDGE = EC.edge,             -- a button's or a field's border
+    DASH = Color(1, 1, 1, 0.16), -- an empty slot's border
+    TEXT = EC.text,
+    SUB = EC.sub,
+    DIM = EC.dim,
+    ACCENT = EC.teal,           -- what you act on
+    ACCENT_HI = Color(0.53, 0.90, 0.86, 1.0),
+    VALUE = Color(0.66, 0.86, 0.84, 1.0), -- a figure worth reading, the ship
+    WARN = EC.hostile,          -- hostile, damaged, short
     ERROR = hex("#F2555A"),     -- a failed action
-    GREEN = hex("#7AD98C"),
-    NONE = Color(0, 0, 0, 0),
+    GAIN = EC.friendly,         -- profit, done, friendly
+    NONE = EC.none,
 }
 local C = StationFrame.C
 
@@ -227,9 +230,25 @@ local function failureFor(index, label)
     return failure.text
 end
 
---- A button. opts: kind "primary" (amber fill), "outline" (amber edge),
---- "on" (selected: amber on slate), else plain; width, height, size,
---- enabled. Returns whether it was clicked.
+-- Words kept in capitals when a label is put in sentence case
+local ACRONYMS = { ai = "AI", hq = "HQ", xl = "XL", id = "ID", ok = "OK", eta = "ETA" }
+
+--- A label written in capitals, in sentence case ("THIS BASE (3)" ->
+--- "This base (3)"): capitals are for the small section labels only
+--- (`label`, `columns`, `pair`). Text with any lower case is left as is.
+---@param s string
+---@return string
+function StationFrame.sentence(s)
+    s = tostring(s or "")
+    if s:find("%l") or #s <= 3 then return s end
+    local out = s:lower():gsub("%a+", function(w) return ACRONYMS[w] or w end)
+    return (out:gsub("^(%W*)(%l)", function(pre, c) return pre .. c:upper() end))
+end
+
+--- A button. opts: kind "primary" (accent fill), "outline" (accent edge),
+--- "on" (selected: accent on slate), else plain; width, height, size,
+--- enabled. Returns whether it was clicked. A label in capitals is shown
+--- in sentence case (`sentence`).
 ---@return boolean
 ---@param label string
 ---@param opts table|nil { kind, width, height, size, pad, enabled }
@@ -254,16 +273,16 @@ function StationFrame.button(label, opts)
             and (hover and Color(0.25, 0.82, 0.75, 0.34) or Color(0.25, 0.82, 0.75, 0.20))
             or C.SELECT)
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(enabled and (hover and C.AMBER_HI or C.AMBER) or C.RULE)
+        Gui:setBorderColor(enabled and (hover and C.ACCENT_HI or C.ACCENT) or C.RULE)
         color = enabled and C.TEXT or C.DIM
     else
         local on = opts.kind == "on"
         Gui:setBackgroundColor((on or hover) and C.SELECT or C.NONE)
         Gui:setBorderWidth(1)
-        Gui:setBorderColor((on and enabled) and C.AMBER or C.DASH)
-        color = not enabled and C.DIM or (on and C.AMBER or C.TEXT)
+        Gui:setBorderColor((on and enabled) and C.ACCENT or C.DASH)
+        color = not enabled and C.DIM or (on and C.ACCENT or C.TEXT)
     end
-    txt(label, opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
+    txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     if why then
@@ -280,6 +299,45 @@ function StationFrame.button(label, opts)
     return wasClicked
 end
 local button = StationFrame.button
+
+--- A segmented switch: the options side by side in one hairline frame,
+--- the current one lit. Returns the id clicked (not the current one), if
+--- any. In place of a button that names its state ("MODE: DEPOSIT").
+---@param options table[] { id, label }
+---@param current string
+---@param opts table|nil { height, size, pad }
+---@return string|nil
+function StationFrame.segmented(options, current, opts)
+    opts = opts or {}
+    local picked = nil
+    Gui:beginHorizontalContainer()
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(C.EDGE)
+    for i, o in ipairs(options) do
+        local on = o.id == current
+        Gui:beginStackContainer()
+        Gui:setFixedHeight(px(opts.height or 26))
+        Gui:setPadding(px(opts.pad or 10), 0)
+        local hover = not on and Gui:isMouseOver(FocusType.Mouse)
+        Gui:setBackgroundColor(on and C.SELECT or (hover and C.HOVER or C.NONE))
+        txt(o.label, F.BODY_SEMI, opts.size or 12, on and C.ACCENT or (hover and C.TEXT or C.DIM))
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:endContainer()
+        if i < #options then
+            Gui:beginStackContainer()
+            Gui:setFixedWidth(1)
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
+            Gui:setBackgroundColor(C.RULE)
+            Gui:endContainer()
+        end
+        if clicked(hover) then
+            Sfx.play("ui_click", 0.7)
+            picked = o.id
+        end
+    end
+    Gui:endContainer()
+    return picked
+end
 
 --- A row of filter chips; returns the one clicked, if any.
 ---@param list table[] { id, label }
@@ -302,7 +360,7 @@ function StationFrame.filters(list, current, width)
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
             Gui:setFixedHeight(1)
-            Gui:setBackgroundColor(C.AMBER)
+            Gui:setBackgroundColor(C.ACCENT)
             Gui:endContainer()
         end
         Gui:endContainer()
@@ -357,6 +415,39 @@ function StationFrame.letter(value, color, size)
     Gui:endContainer()
 end
 
+--- A kind's icon in a hairline square (what a row is: a crew, a module),
+--- neutral: the icon tells the kind, not a colour.
+---@param name string a LineIcon name
+---@param size number|nil design pixels (default 32)
+---@param color Color|nil the icon's tint (default SUB)
+function StationFrame.iconBadge(name, size, color)
+    local d = size or 32
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(d), px(d))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(C.EDGE)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    LineIcon.draw(name, px(d * 0.58), color or C.SUB)
+    Gui:endContainer()
+end
+
+--- Two lines of text led by a kind's icon (`twoLine` with an icon).
+---@param width number|nil design width, icon included
+---@param icon string a LineIcon name
+---@param top string
+---@param bottom string|nil
+---@param topFont string|nil
+function StationFrame.iconLine(width, icon, top, bottom, topFont)
+    local ICON, GAP = 22, 10
+    Gui:beginHorizontalContainer()
+    if width then Gui:setFixedWidth(px(width)) end
+    Gui:setSpacing(px(GAP))
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    LineIcon.draw(icon, px(ICON), C.SUB)
+    StationFrame.twoLine(width and (width - ICON - GAP) or nil, top, bottom, C.TEXT, topFont)
+    Gui:endContainer()
+end
+
 --- A label over a value
 function StationFrame.stat(label, value, valueColor, align, size)
     Gui:beginVerticalContainer()
@@ -392,7 +483,7 @@ function StationFrame.bar(width, height, frac, color)
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
         Gui:setPercentWidth(math.max(0.5, frac * 100))
-        Gui:setBackgroundColor(color or C.CYAN)
+        Gui:setBackgroundColor(color or C.VALUE)
         Gui:endContainer()
     end
     Gui:endContainer()
@@ -408,7 +499,7 @@ function StationFrame.panel(width, height, opts)
     Gui:setBackgroundColor(opts.fill or C.PANEL)
     if opts.accent then
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(C.AMBER)
+        Gui:setBorderColor(C.ACCENT)
     end
     if opts.pad then Gui:setPadding(px(opts.pad), px(opts.padY or opts.pad)) end
     if opts.spacing then Gui:setSpacing(px(opts.spacing)) end
@@ -466,7 +557,7 @@ function StationFrame.columns(cols, padX, sortState)
             Gui:setChildrenAlignment(align, AlignVertical.Center)
             local hover = Gui:isMouseOver(FocusType.Mouse)
             if hover then Gui:setBackgroundColor(C.HOVER) end
-            txt(label, F.BODY_SEMI, 10, active and C.CYAN or (hover and C.TEXT or C.DIM))
+            txt(label, F.BODY_SEMI, 10, active and C.VALUE or (hover and C.TEXT or C.DIM))
             Gui:setAlignment(align, AlignVertical.Center)
             Gui:endContainer()
             if clicked(hover) then
@@ -508,7 +599,7 @@ function StationFrame.row(height, selected, padX, spacing)
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
         Gui:setFixedWidth(px(3))
-        Gui:setBackgroundColor(C.AMBER)
+        Gui:setBackgroundColor(C.ACCENT)
         Gui:endContainer()
     end
     Gui:beginHorizontalContainer()
@@ -550,8 +641,7 @@ function StationFrame.itemTwoLine(width, itemOrId, bottom, maxChars, noIcon)
     Gui:setSpacing(px(GAP))
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     if not noIcon then
-        Gui:image(Cache.Texture("ui/item_" .. StationFrame.iconKind(ItemTiers.resolveItem(itemOrId)), true))
-        Gui:setFixedSize(px(ICON), px(ICON))
+        LineIcon.draw(StationFrame.iconKind(ItemTiers.resolveItem(itemOrId)), px(ICON - 4), C.SUB)
     end
     Gui:beginVerticalContainer()
     if width then Gui:setFixedWidth(px(width - ICON - GAP)) end
@@ -567,8 +657,8 @@ local RESOURCE_GROUPS = {
     ["Gases"] = true, ["Waste"] = true,
 }
 
---- Which placeholder icon an item gets (res/tex2d/ui/item_<kind>.png):
---- "module", "ship", "resource" or "cargo".
+--- Which icon an item gets (a LineIcon): "module", "ship", "resource" or
+--- "cargo".
 ---@param item ItemDefinition|nil
 ---@return string
 function StationFrame.iconKind(item)
@@ -645,7 +735,7 @@ function StationFrame.footer(label, value, color)
     Gui:setPadding(px(20), px(12))
     txt(label, F.MONO, 14, C.DIM)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    txt(value, F.MONO, 14, color or C.CYAN)
+    txt(value, F.MONO, 14, color or C.VALUE)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:endContainer()
 end
@@ -820,7 +910,7 @@ local function segment(label, width)
     Gui:setFixedSize(px(width), px(StationFrame.STEP_H))
     local hover = Gui:isMouseOver(FocusType.Mouse)
     Gui:setBackgroundColor(hover and C.SELECT or C.NONE)
-    txt(label, F.MONO, 13, hover and C.AMBER or C.SUB)
+    txt(label, F.MONO, 13, hover and C.ACCENT or C.SUB)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     local wasClicked = clicked(hover)
@@ -896,7 +986,7 @@ function StationFrame.activeShip(width, height, opts)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(px(12))
-    txt("ACTIVE SHIP", F.BODY_SEMI, 12, C.CYAN)
+    txt("ACTIVE SHIP", F.BODY_SEMI, 12, C.VALUE)
     Gui:beginStackContainer()
     Gui:setFixedSize(px(width - 160), 1)
     Gui:setBackgroundColor(C.RULE)
@@ -927,7 +1017,7 @@ function StationFrame.activeShip(width, height, opts)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(12))
     StationFrame.tile(tileW, "HULL", health and pct(health:getCurrentHealth(), health:getMaxHealth()) or "-",
-        health and health:getCurrentHealth() < health:getMaxHealth() and C.RED or C.TEXT)
+        health and health:getCurrentHealth() < health:getMaxHealth() and C.WARN or C.TEXT)
     StationFrame.tile(tileW, "SHIELDS", defense and pct(defense:getCurrentShield(), defense:getMaxShield()) or "-")
     StationFrame.tile(tileW, "FITTED", tostring(fitted))
     Gui:endContainer()
@@ -951,7 +1041,7 @@ function StationFrame.activeShip(width, height, opts)
     Gui:endContainer()
     Gui:endContainer()
     local frac = capacity > 0 and used / capacity or 0
-    StationFrame.bar(nil, 2, frac, frac > 0.9 and C.RED or C.AMBER)
+    StationFrame.bar(nil, 2, frac, frac > 0.9 and C.WARN or C.ACCENT)
     Gui:endContainer()
     rule()
     local nameW = width - 40 - 44 - 90 - 80 - 48
@@ -1044,7 +1134,7 @@ local function header(args)
     Gui:setSpacing(px(28))
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(4))
-    kicker("Docked", C.AMBER)
+    kicker("Docked", C.ACCENT)
     txt(args.title or "Station", F.BODY_SEMI, 24, C.TEXT)
     Gui:endContainer()
     for _, f in ipairs(args.facts or {}) do
@@ -1135,7 +1225,7 @@ local function tabStrip(args)
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
             Gui:setFixedHeight(px(2))
-            Gui:setBackgroundColor(C.AMBER)
+            Gui:setBackgroundColor(C.ACCENT)
             Gui:endContainer()
         end
         Gui:endContainer()

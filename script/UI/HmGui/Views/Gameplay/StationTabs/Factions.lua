@@ -103,7 +103,7 @@ local function editField(id, label, value, width, onTyped)
     local focus = fieldFocus[id]
     Gui:setBackgroundColor(focus and Color(1, 1, 1, 0.08) or Color(1, 1, 1, hover and 0.07 or 0.045))
     Gui:setBorderWidth(1)
-    Gui:setBorderColor(focus and C.AMBER or (hover and C.AMBER_HI or C.DASH))
+    Gui:setBorderColor(focus and C.ACCENT or (hover and C.ACCENT_HI or C.DASH))
     Gui:setPaddingEx(px(10), px(6), px(10), px(6))
     S.textField(id, value, width - 20, onTyped):render()
     fieldFocus[id] = Gui:hasFocus()
@@ -123,11 +123,11 @@ local function checkLine(met, text, note)
     Gui:beginStackContainer()
     Gui:setFixedSize(px(16), px(16))
     Gui:setBorderWidth(1)
-    Gui:setBorderColor(met and C.AMBER or C.DASH)
+    Gui:setBorderColor(met and C.ACCENT or C.DASH)
     if met then
         Gui:beginStackContainer()
         Gui:setFixedSize(px(8), px(8))
-        Gui:setBackgroundColor(C.AMBER)
+        Gui:setBackgroundColor(C.ACCENT)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
     end
@@ -157,7 +157,7 @@ local function standingLine(faction)
     Gui:setSpacing(px(10))
     local word = Reputation:describe(faction)
     txt(string.format("%s %+.2f", word:sub(1, 1):upper() .. word:sub(2), value), F.BODY, 13,
-        hostile and C.RED or (Reputation:isFriendly(faction) and C.GREEN or C.SUB))
+        hostile and C.WARN or (Reputation:isFriendly(faction) and C.GAIN or C.SUB))
     if note ~= "" then txt(note, F.BODY, 12, C.DIM) end
     local cost = Reputation:reparations(faction)
     if cost and not held then
@@ -289,8 +289,8 @@ local function influenceList(width, height, here)
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(8))
         txt(name, F.BODY_SEMI, 14, held and rgbColor(PlayerFaction:color()) or C.TEXT)
-        if held then txt("HELD", F.BODY_SEMI, 10, C.GREEN) end
-        if e.id == here then txt("HERE", F.BODY_SEMI, 10, C.CYAN) end
+        if held then txt("HELD", F.BODY_SEMI, 10, C.GAIN) end
+        if e.id == here then txt("HERE", F.BODY_SEMI, 10, C.VALUE) end
         Gui:endContainer()
         sharesBar(width - 170, 6, e.id)
         txt(sharesText(e.id), F.BODY, 12, C.SUB)
@@ -356,7 +356,7 @@ local function renderEmpire(W, H)
         local ladder = require(pirate and "Modules.NPC.Infamy" or "Modules.NPC.Renown")
         local rank, nextRank = ladder:rank()
         StationFrame.label(pirate and "Infamy" or "Renown")
-        txt(rank.name, F.BODY_SEMI, 14, pirate and C.RED or C.AMBER)
+        txt(rank.name, F.BODY_SEMI, 14, pirate and C.WARN or C.ACCENT)
         txt(string.format("%s%s", grouped(math.floor(ladder.points)),
             nextRank and string.format(" of %s", grouped(nextRank.at)) or ""), F.BODY, 13, C.DIM)
         Gui:endContainer()
@@ -459,7 +459,7 @@ local function renderEmpire(W, H)
     local figures = {
         { "Systems held", tostring(#owned), fCol },
         { pirateFaction and "Tribute" or "Tariff income", StationFrame.credits(PlayerFaction:totalTariffPerHour()) .. " / h",
-            C.GREEN },
+            C.GAIN },
         { pirateFaction and "Lifetime tribute" or "Lifetime tariffs", StationFrame.credits(PlayerFaction.totalTaxEarned or 0),
             C.TEXT },
     }
@@ -467,8 +467,8 @@ local function renderEmpire(W, H)
     if pirateFaction then
         local PirateLord = require("Modules.NPC.PirateLord")
         figures[4] = { "Hideouts held", tostring(#PirateLord:dens()), fCol }
-        figures[5] = { "Plunder brought home", StationFrame.credits(math.floor(PirateLord.plunderTotal)), C.AMBER }
-        figures[6] = { "Bounty on your head", StationFrame.credits(PirateLord:bounty()), C.RED }
+        figures[5] = { "Plunder brought home", StationFrame.credits(math.floor(PirateLord.plunderTotal)), C.ACCENT }
+        figures[6] = { "Bounty on your head", StationFrame.credits(PirateLord:bounty()), C.WARN }
     end
     StationFrame.tiles(mainW - 2 * StationFrame.BODY_PAD, figures, 3)
 
@@ -496,12 +496,12 @@ local function renderEmpire(W, H)
         and string.format("Research: gear rank %d of 4, and doctrines, refits and patterns, at %s "
             .. "(the Research tab at your stations).", SovereignResearch.rank, SovereignResearch.hubLabel or "your hub")
         or "Research: make one of your stations a research hub (its Research tab).",
-        F.BODY, 13, C.AMBER)
+        F.BODY, 13, C.ACCENT)
     -- A scanner array here (once researched)
     if SovereignResearch:has("scanner_arrays") and PlayerFaction:ownsSystem(sysId) then
         if SovereignResearch:hasArray(sysId) then
             txt("Scanner array posted here: raids on this system bite half as hard, and you hear of each.",
-                F.BODY, 13, C.GREEN)
+                F.BODY, 13, C.GAIN)
         else
             local cost = SovereignResearch.arrayCost()
             local key = stationKey()
@@ -521,7 +521,7 @@ local function renderEmpire(W, H)
     if isYoursHere then
         local tariffHr = PlayerFaction:systemTariffPerMin(sysId) * 60
         txt(string.format(PlayerFaction:isPirate() and "Tribute here: +%s/hr" or "System tariff yield: +%s/hr",
-            StationFrame.credits(tariffHr)), F.BODY_SEMI, 14, C.GREEN)
+            StationFrame.credits(tariffHr)), F.BODY_SEMI, 14, C.GAIN)
         local canFort = ctrlHere < 0.99 and PlayerWallet.balance >= PlayerFaction:fortifyCost()
         local gain = math.floor(PlayerFaction.FORTIFY_GAIN
             * require("Modules.NPC.SovereignResearch"):scale("fortifyGain") * 100 + 0.5)
@@ -663,11 +663,11 @@ local function renderArmy(W, H)
         Gui:setSpacing(px(24))
         Gui:beginVerticalContainer()
         txt("COMBAT POWER", F.MONO, 10, C.DIM)
-        txt(tostring(power), F.HEAD, 22, C.CYAN)
+        txt(tostring(power), F.HEAD, 22, C.VALUE)
         Gui:endContainer()
         Gui:beginVerticalContainer()
         txt("FLEET HULL", F.MONO, 10, C.DIM)
-        txt(string.format("%d%%", hpPct), F.HEAD, 22, hpPct < 50 and C.RED or C.GREEN)
+        txt(string.format("%d%%", hpPct), F.HEAD, 22, hpPct < 50 and C.WARN or C.GAIN)
         Gui:endContainer()
         Gui:beginVerticalContainer()
         txt("SHIPS", F.MONO, 10, C.DIM)
@@ -675,11 +675,11 @@ local function renderArmy(W, H)
         Gui:endContainer()
         Gui:beginVerticalContainer()
         txt("UPKEEP", F.MONO, 10, C.DIM)
-        txt(StationFrame.credits(upkeep) .. "/hr", F.HEAD, 22, C.AMBER)
+        txt(StationFrame.credits(upkeep) .. "/hr", F.HEAD, 22, C.VALUE)
         Gui:endContainer()
         Gui:endContainer()
 
-        txt(statusTxt, F.MONO, 12, inTransit and C.AMBER or C.CYAN)
+        txt(statusTxt, F.MONO, 12, inTransit and C.ACCENT or C.VALUE)
         if fleet.lastReport then
             txt("Last report: " .. fleet.lastReport, F.BODY, 13, C.SUB)
         end
@@ -733,9 +733,9 @@ local function renderArmy(W, H)
             StationFrame.row(rH, false, 16, 8)
             StationFrame.twoLine(mainW - 40 - 110 - 110 - 90, s.name,
                 s.commissioned and "Commissioned Navy" or "Mercenary Squadron",
-                s.commissioned and C.CYAN or C.TEXT, F.BODY_SEMI)
-            cell(110, tostring(s.power), F.MONO, 13, C.CYAN, RIGHT)
-            cell(110, string.format("%d%%", sPct), F.MONO, 13, sPct < 45 and C.RED or C.GREEN, RIGHT)
+                s.commissioned and C.VALUE or C.TEXT, F.BODY_SEMI)
+            cell(110, tostring(s.power), F.MONO, 13, C.VALUE, RIGHT)
+            cell(110, string.format("%d%%", sPct), F.MONO, 13, sPct < 45 and C.WARN or C.GAIN, RIGHT)
             cell(90, StationFrame.credits(s.upkeep) .. "/h", F.MONO, 11, C.DIM, RIGHT)
             StationFrame.endRow()
         end
@@ -752,7 +752,7 @@ local function renderArmy(W, H)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setPadding(px(16), px(12))
     Gui:setSpacing(px(8))
-    StationFrame.label("Recruit mercenary squadrons", C.AMBER)
+    StationFrame.label("Recruit mercenary squadrons", C.ACCENT)
     Gui:endContainer()
 
     for _, cKey in ipairs(PlayerArmy.SQUADRON_ORDER) do
@@ -762,7 +762,7 @@ local function renderArmy(W, H)
         StationFrame.twoLine(sideW - 32 - 20 - 72 - 80 - 8, spec.name,
             string.format("Pwr %d  ·  %s/hr upkeep", spec.power, StationFrame.credits(spec.upkeep)),
             C.TEXT, F.BODY_SEMI)
-        cell(72, StationFrame.credits(spec.cost), F.MONO, 12, canHire and C.AMBER or C.DIM, RIGHT)
+        cell(72, StationFrame.credits(spec.cost), F.MONO, 12, canHire and C.VALUE or C.DIM, RIGHT)
         if button("RECRUIT", { width = 80, pad = 8, height = 28, size = 11, kind = canHire and "primary" or nil, enabled = canHire }) then
             local ok, err = PlayerArmy:recruitSquadron(fleet and fleet.id or nil, cKey, sysId)
             if ok and g.syncArmyShips then g:syncArmyShips() end
@@ -776,7 +776,7 @@ local function renderArmy(W, H)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setPadding(px(16), px(12))
     Gui:setSpacing(px(4))
-    StationFrame.label("Commission hulls from storage (low upkeep)", C.CYAN)
+    StationFrame.label("Commission hulls from storage (low upkeep)", C.VALUE)
     Gui:endContainer()
 
     local storedHulls = {}
@@ -808,7 +808,7 @@ local function renderArmy(W, H)
             StationFrame.row(54, false, 16, 10)
             StationFrame.twoLine(sideW - 216, string.format("%s  (x%d)", hull.name, entry.qty),
                 string.format("Class %s  ·  Crew fee %s", hull.class or "S", StationFrame.credits(crewFee)),
-                C.CYAN, F.BODY_SEMI)
+                C.VALUE, F.BODY_SEMI)
             if button("COMMISSION", { width = 104, height = 28, size = 11, kind = canCom and "primary" or nil, enabled = canCom }) then
                 local ok, err = PlayerArmy:commissionHull(fleet and fleet.id or nil, hull, hangar, sysId)
                 if ok and g.syncArmyShips then g:syncArmyShips() end
@@ -878,9 +878,9 @@ local function factions(_station, W, H)
                 cell(130, FactionRanks:title(faction, need) or "", F.BODY_SEMI, 13, C.DIM, RIGHT)
             else
                 local price = FactionRanks.price(f)
-                cell(140, StationFrame.credits(price), F.MONO, 14, can and C.AMBER or C.DIM, RIGHT)
+                cell(140, StationFrame.credits(price), F.MONO, 14, can and C.VALUE or C.DIM, RIGHT)
                 if need > given then
-                    cell(130, "Owed", F.BODY_SEMI, 13, C.GREEN, RIGHT)
+                    cell(130, "Owed", F.BODY_SEMI, 13, C.GAIN, RIGHT)
                 elseif button("BUY", { width = 130, height = 30, size = 12, enabled = can and hangar ~= nil }) then
                     local ok, reason = FactionRanks:buy(faction, f, hangar)
                     notify(ok and string.format("%s bought: in your storage here.", f.displayName)
@@ -889,7 +889,7 @@ local function factions(_station, W, H)
             end
             StationFrame.endRow()
             if rank >= need and not can and why then
-                txt("  " .. why, F.BODY, 12, C.RED)
+                txt("  " .. why, F.BODY, 12, C.WARN)
             end
         end
         StationFrame.endPanel()

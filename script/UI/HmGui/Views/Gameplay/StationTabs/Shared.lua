@@ -415,7 +415,7 @@ function Shared.drawShipCards(cards, width, perRow, maxRows)
             Gui:setFixedSize(px(cardW), px(Shared.SHIP_CARD_H))
             Gui:setBackgroundColor(card.current and C.SELECT or C.TILE)
             Gui:setBorderWidth(1)
-            Gui:setBorderColor(card.current and C.AMBER or C.RULE)
+            Gui:setBorderColor(card.current and C.ACCENT or C.RULE)
             Gui:setPadding(px(16), 0)
             Gui:beginVerticalContainer()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
@@ -428,7 +428,7 @@ function Shared.drawShipCards(cards, width, perRow, maxRows)
             if card.label then
                 if button(card.label, { kind = "outline", height = 40, size = 14 }) and card.act then card.act() end
             else
-                txt("FLYING", F.BODY_SEMI, 12, C.AMBER)
+                txt("FLYING", F.BODY_SEMI, 12, C.ACCENT)
             end
             Gui:endContainer()
             Gui:endContainer()

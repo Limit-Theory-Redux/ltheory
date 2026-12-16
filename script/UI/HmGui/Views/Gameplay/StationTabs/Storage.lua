@@ -126,7 +126,7 @@ function StationTabs.storage(station, W, H)
         StationFrame.itemTwoLine(nameW, row.item, row.item.group, 30, true)
         cell(110, grouped(row.units), F.MONO, 14, C.TEXT, RIGHT)
         cell(110, grouped((row.item.mass or 0) * row.units) .. " t", F.MONO, 14, C.SUB, RIGHT)
-        cell(150, price and grouped(price * row.units) or "-", F.MONO, 14, price and C.CYAN or C.DIM, RIGHT)
+        cell(150, price and grouped(price * row.units) or "-", F.MONO, 14, price and C.VALUE or C.DIM, RIGHT)
         StationFrame.endRow()
         if click then st.where, st.itemId, st.qty = "storage", row.item.id, nil end
         if hover and Input:mouse():isPressed(MouseControl.Right) then menuFor = row end
@@ -151,7 +151,7 @@ function StationTabs.storage(station, W, H)
     txt("SELECTED", F.BODY_SEMI, 12, C.DIM)
     if item then
         StationFrame.badge(item, 44)
-        txt(clip(item.displayName, 16), F.HEAD_SEMI, 15, C.AMBER)
+        txt(clip(item.displayName, 16), F.HEAD_SEMI, 15, C.TEXT)
         txt(st.where == "hold" and "in your hold" or "in storage", F.BODY, 12, C.DIM)
         st.qty = math.max(1, math.min(st.qty or have, have))
         txt("QTY", F.BODY_SEMI, 12, C.DIM)

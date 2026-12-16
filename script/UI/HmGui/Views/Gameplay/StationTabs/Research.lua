@@ -45,12 +45,12 @@ end
 ---@param hangar StockComponent|nil
 local function costLines(width, cost, hangar)
     StationFrame.pair(width, "Credits", StationFrame.credits(cost.credits),
-        PlayerWallet:has(cost.credits) and C.GREEN or C.RED)
+        PlayerWallet:has(cost.credits) and C.GAIN or C.WARN)
     for _, entry in ipairs(cost.items) do
         local def = Items:getByName(entry[1])
         local have = (def and hangar) and hangar:count(def.id) or 0
         StationFrame.pair(width, entry[1], string.format("%d / %d", math.min(have, entry[2]), entry[2]),
-            have >= entry[2] and C.GREEN or C.RED)
+            have >= entry[2] and C.GAIN or C.WARN)
     end
 end
 
@@ -74,7 +74,7 @@ local function runningBlock(inner)
             14, C.ERROR)
     end
     if not a then return false end
-    StationFrame.pair(inner, "Researching", SovereignResearch.activeName(a), C.AMBER)
+    StationFrame.pair(inner, "Researching", SovereignResearch.activeName(a), C.ACCENT)
     StationFrame.pair(inner, "Time left", clock(a.left), C.TEXT)
     StationFrame.para(inner, "It runs on while you fly. You will hear when it is done.", 13, C.DIM)
     return true
@@ -104,7 +104,7 @@ local function gearPanel(width, height, atHub, hangar)
         StationFrame.row(64, false, 20, 16)
         cell(70, tostring(need), F.MONO, 16, rank >= need and C.TEXT or C.DIM)
         StationFrame.itemTwoLine(fitW, f.itemId, f.description or "", 40)
-        cell(140, StationFrame.credits(price), F.MONO, 14, rank >= need and C.AMBER or C.DIM, RIGHT)
+        cell(140, StationFrame.credits(price), F.MONO, 14, rank >= need and C.VALUE or C.DIM, RIGHT)
         if rank < need then
             local a = SovereignResearch.active
             cell(130, (a and a.rank == need) and ("Researching " .. clock(a.left)) or "Not researched",
@@ -143,7 +143,7 @@ local function hubPanel(width, height, hangar)
             C.TEXT)
         local held = #PlayerFaction:ownedSystems()
         StationFrame.pair(inner, "Systems held", string.format("%d / %d", math.min(held, nextRank.systems),
-            nextRank.systems), held >= nextRank.systems and C.GREEN or C.RED)
+            nextRank.systems), held >= nextRank.systems and C.GAIN or C.WARN)
         StationFrame.pair(inner, "Takes", string.format("%d minutes", nextRank.minutes), C.TEXT)
         costLines(inner, nextRank, hangar)
         StationFrame.para(inner, "Materials come from this station's storage.", 12, C.DIM)
@@ -153,7 +153,7 @@ local function hubPanel(width, height, hangar)
             notify(ok and string.format("Research started: %s.", f and f.displayName or "the next rank")
                 or ("Cannot research: " .. (reason or "no")), ok)
         end
-        if not can and why then txt(why, F.BODY, 13, C.RED) end
+        if not can and why then txt(why, F.BODY, 13, C.WARN) end
     end
     StationFrame.endBody()
     StationFrame.endPanel()
@@ -184,7 +184,7 @@ local function designatePanel(width, height, hangar)
             local ok, reason = SovereignResearch:designate(dock, hangar)
             notify(ok and "This station is your research hub." or ("Cannot: " .. (reason or "no")), ok)
         end
-        if not can and why then txt(why, F.BODY, 13, C.RED) end
+        if not can and why then txt(why, F.BODY, 13, C.WARN) end
     end
     StationFrame.endBody()
     StationFrame.endPanel()
@@ -198,8 +198,8 @@ end
 ---@return string, Color
 local function projectState(p)
     local a = SovereignResearch.active
-    if a and a.project == p.id then return "Researching " .. clock(a.left), C.AMBER end
-    if SovereignResearch:has(p.id) then return "Researched", C.GREEN end
+    if a and a.project == p.id then return "Researching " .. clock(a.left), C.ACCENT end
+    if SovereignResearch:has(p.id) then return "Researched", C.GAIN end
     local open, why = SovereignResearch:projectOpen(p)
     if not open then
         return (why and why:find("^you specialised")) and "Shut" or "Locked", C.DIM
@@ -255,14 +255,14 @@ local function projectDetail(width, height, hangar)
         if running then StationFrame.rule() end
         StationFrame.para(inner, p.text, 14, C.SUB)
         if p.group then
-            StationFrame.para(inner, "One of three to specialise in: researching it shuts the other two.", 13, C.AMBER)
+            StationFrame.para(inner, "One of three to specialise in: researching it shuts the other two.", 13, C.ACCENT)
         end
         if SovereignResearch:has(p.id) then
-            StationFrame.para(inner, "Researched: in force across your faction.", 14, C.GREEN)
+            StationFrame.para(inner, "Researched: in force across your faction.", 14, C.GAIN)
         else
             local held = #PlayerFaction:ownedSystems()
             StationFrame.pair(inner, "Systems held", string.format("%d / %d", math.min(held, p.systems), p.systems),
-                held >= p.systems and C.GREEN or C.RED)
+                held >= p.systems and C.GAIN or C.WARN)
             StationFrame.pair(inner, "Takes", string.format("%d minutes", p.minutes), C.TEXT)
             costLines(inner, p, hangar)
             StationFrame.para(inner, "Materials come from the hub's storage.", 12, C.DIM)
@@ -272,7 +272,7 @@ local function projectDetail(width, height, hangar)
                 notify(ok and string.format("Research started: %s.", p.name)
                     or ("Cannot research: " .. (reason or "no")), ok)
             end
-            if not can and why then txt(why, F.BODY, 13, C.RED) end
+            if not can and why then txt(why, F.BODY, 13, C.WARN) end
         end
     end
     StationFrame.endBody()
@@ -308,9 +308,9 @@ local function patternsPanel(width, height, hangar)
             captured > 0 and string.format("  ·  %d captured here", captured) or ""), 40)
         local word, color
         if a and a.pattern == id then
-            word, color = "Researching " .. clock(a.left), C.AMBER
+            word, color = "Researching " .. clock(a.left), C.ACCENT
         elseif SovereignResearch:knows(e.pattern) then
-            word, color = "Researched", C.GREEN
+            word, color = "Researched", C.GAIN
         elseif captured > 0 then
             word, color = "Can research", C.TEXT
         else
@@ -347,18 +347,18 @@ local function patternDetail(width, height, hangar)
         StationFrame.pair(inner, "Made from", from.displayName, C.TEXT)
         if SovereignResearch:knows(f) then
             local price = SovereignResearch.buildPrice(f)
-            StationFrame.pair(inner, "Build", StationFrame.credits(price), PlayerWallet:has(price) and C.GREEN or C.RED)
+            StationFrame.pair(inner, "Build", StationFrame.credits(price), PlayerWallet:has(price) and C.GAIN or C.WARN)
             local can = SovereignResearch:isHub(dock) and hangar ~= nil
             if button("BUILD ONE", { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
                 local ok, why = SovereignResearch:build(dock, f, hangar)
                 notify(ok and string.format("%s built: in your storage here.", f.displayName)
                     or ("Cannot build it: " .. (why or "no")), ok, ok and "trade_buy" or nil)
             end
-            if not can then txt("Built at the hub.", F.BODY, 13, C.RED) end
+            if not can then txt("Built at the hub.", F.BODY, 13, C.WARN) end
         else
             local cost, minutes = SovereignResearch.patternCost(from)
             local captured = hangar and from.itemId and hangar:count(from.itemId) or 0
-            StationFrame.pair(inner, "Captured here", tostring(captured), captured > 0 and C.GREEN or C.RED)
+            StationFrame.pair(inner, "Captured here", tostring(captured), captured > 0 and C.GAIN or C.WARN)
             StationFrame.pair(inner, "Takes", string.format("%d minutes", minutes), C.TEXT)
             costLines(inner, cost, hangar)
             StationFrame.para(inner, "The captured fitting is taken apart: it comes from the hub's storage. "
@@ -370,7 +370,7 @@ local function patternDetail(width, height, hangar)
                 notify(ok and string.format("Reverse-engineering the %s.", from.displayName)
                     or ("Cannot: " .. (reason or "no")), ok)
             end
-            if not can and why then txt(why, F.BODY, 13, C.RED) end
+            if not can and why then txt(why, F.BODY, 13, C.WARN) end
         end
     end
     StationFrame.endBody()

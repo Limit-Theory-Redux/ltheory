@@ -132,7 +132,7 @@ return function(_station, W, H)
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:setSpacing(px(4))
         txt(string.format("you %d%%", math.floor(Relief.progress(a) * 100 + 0.5)), F.MONO, 13,
-            Relief.progress(a) > 0 and C.GREEN or C.DIM)
+            Relief.progress(a) > 0 and C.GAIN or C.DIM)
         progressBar(130, 6, a)
         Gui:endContainer()
         StationFrame.endRow()
@@ -160,7 +160,7 @@ return function(_station, W, H)
             Gui:beginHorizontalContainer()
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
             Gui:setSpacing(px(12))
-            StationFrame.letter(tostring(n), C.AMBER, 26)
+            StationFrame.letter(tostring(n), C.ACCENT, 26)
             Gui:beginVerticalContainer()
             Gui:setSpacing(px(3))
             txt(step[1], F.BODY_SEMI, 14, C.TEXT)
@@ -182,7 +182,7 @@ return function(_station, W, H)
     local owner = Polities:ownerOf(a.systemId)
     pair("Where", clip(whereText(g, a), 40))
     pair("Held by", owner and owner.name or "?")
-    pair("Time left", clock(a.expiresAt - t), C.AMBER)
+    pair("Time left", clock(a.expiresAt - t), C.VALUE)
     if a.kind == "blockade" then
         pair("Pirates down", string.format("%d of %d", math.floor(a.got), a.need))
     else
@@ -191,15 +191,15 @@ return function(_station, W, H)
         pair("Handed in", string.format("%d by you, %d by convoy", math.floor(a.got), math.floor(a.funded)))
         if def and def.startEquilibriumPrice then
             pair("Pays", string.format("%s a unit", StationFrame.credits(math.floor(def.startEquilibriumPrice
-                * Config.game.relief.payMult))), C.AMBER)
+                * Config.game.relief.payMult))), C.VALUE)
         end
     end
     pair("Your part", string.format("%d%% met  ·  %d%% credit  ·  others %d%%",
         math.floor(Relief.progress(a) * 100 + 0.5), math.floor(Relief.credit(a) * 100 + 0.5),
-        math.floor(a.rivals * 100 + 0.5)), C.GREEN)
+        math.floor(a.rivals * 100 + 0.5)), C.GAIN)
     progressBar(bodyW, 8, a)
     pair("Influence", string.format("up to +%.1f%% share there",
-        Relief.influenceOf(a) * Polities:resist(a.systemId) * 100), C.GREEN)
+        Relief.influenceOf(a) * Polities:resist(a.systemId) * 100), C.GAIN)
     StationFrame.gap(1, 6)
     rule()
     StationFrame.gap(1, 4)
@@ -234,7 +234,7 @@ return function(_station, W, H)
         end
         txt(string.format("%d %s  ·  arrives in %s  ·  %d%% risk  ·  counts %d%%", q.units,
             a.kind == "blockade" and "kills" or "units", clock(q.eta), math.floor(q.loss * 100 + 0.5),
-            math.floor(Config.game.relief.convoyWeight * 100 + 0.5)), F.BODY, 12, enough and C.SUB or C.RED)
+            math.floor(Config.game.relief.convoyWeight * 100 + 0.5)), F.BODY, 12, enough and C.SUB or C.WARN)
     elseif qwhy then
         txt(qwhy, F.BODY, 12, C.DIM)
     end

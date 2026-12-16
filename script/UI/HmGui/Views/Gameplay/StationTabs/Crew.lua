@@ -21,15 +21,6 @@ local game, stationKey = S.game, S.stationKey
 ---                  (Deposit/Sell, Profit/Supply, Guard/Patrol/Escort),
 ---                  reassign home base, or dismiss/recall.
 
-local KIND_COLOR = {
-    miner     = C.ORE,
-    trader    = C.CYAN,
-    worker    = C.GREEN,
-    harvester = C.VIOLET,
-    lunar     = C.GREEN,
-    mercenary = C.AMBER,
-    drone     = C.AMBER,
-}
 
 local function orderSummary(unit, g)
     local O = PlayerForces.Order
@@ -123,7 +114,7 @@ local function drawCrew(_station, W, H)
             costTop = "FROM STORAGE",
             costSub = "0 cr/hr",
             canAct = drones > 0 and room > 0,
-            color = C.AMBER,
+            icon = "drone",
             actionLabel = "LAUNCH",
             onAct = function() g:launchDrone() end,
         }
@@ -151,7 +142,7 @@ local function drawCrew(_station, W, H)
             costTop = StationFrame.credits(fee),
             costSub = costSub,
             canAct = canHire,
-            color = KIND_COLOR[kind] or C.TEXT,
+            icon = kind,
             actionLabel = "HIRE",
             onAct = function() g:hireCrew(kind, key) end,
         }
@@ -164,7 +155,7 @@ local function drawCrew(_station, W, H)
     for i = firstL, lastL do
         local e = entries[i]
         StationFrame.row(rowH, false)
-        StationFrame.twoLine(roleW, e.label, clip(e.desc, descMax), e.color, F.BODY_SEMI)
+        StationFrame.iconLine(roleW, e.icon, e.label, clip(e.desc, descMax - 5), F.BODY_SEMI)
         Gui:beginVerticalContainer()
         Gui:setFixedWidth(px(costW))
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -189,7 +180,7 @@ local function drawCrew(_station, W, H)
     local footerVal = wageBill > 0
         and string.format("%s/hr  ·  NET %s/hr", PlayerWallet.format(wageBill), StationFrame.creditsSigned(netHr))
         or "0 cr/hr"
-    local footerCol = netHr > 0 and C.GREEN or (wageBill > 0 and C.AMBER or C.DIM)
+    local footerCol = netHr > 0 and C.GAIN or (wageBill > 0 and C.WARN or C.DIM)
     StationFrame.footer("PAYROLL · P&L", footerVal, footerCol)
     StationFrame.endPanel()
 
@@ -257,7 +248,7 @@ local function drawCrew(_station, W, H)
             local statBot, statBotCol
             if PlayerForces.isCombat(unit.kind) then
                 statBot = wage > 0 and (StationFrame.creditsSigned(-wage) .. "/hr") or "No upkeep"
-                statBotCol = wage > 0 and C.AMBER or C.DIM
+                statBotCol = wage > 0 and C.SUB or C.DIM
             elseif unit.kind == PlayerForces.Kind.Worker then
                 statBot = string.format("%d shift(s)  ·  %s/hr", unit.cycles or 0, StationFrame.creditsSigned(-wage))
                 statBotCol = C.SUB
@@ -267,18 +258,17 @@ local function drawCrew(_station, W, H)
                 if (unit.delivered or 0) > 0 then parts[#parts + 1] = tostring(unit.delivered) .. "u" end
                 parts[#parts + 1] = StationFrame.creditsSigned(unitNet) .. "/hr"
                 statBot = table.concat(parts, "  ·  ")
-                statBotCol = unitNet > 0 and C.GREEN or (unitNet < 0 and C.AMBER or C.DIM)
+                statBotCol = unitNet > 0 and C.GAIN or (unitNet < 0 and C.WARN or C.DIM)
             end
 
             StationFrame.row(uRowH, false)
             local subMax = math.max(54, math.floor(infoW / 6.2))
-            StationFrame.twoLine(infoW, clip(unit.name, 30), clip(subLine, subMax),
-                KIND_COLOR[unit.kind] or C.TEXT, F.BODY_SEMI)
+            StationFrame.iconLine(infoW, unit.kind, clip(unit.name, 30), clip(subLine, subMax - 5), F.BODY_SEMI)
 
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(px(statW))
             Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            txt(clip(statTop, 28), F.MONO, 11, hullPct < 45 and C.RED or (status.here and C.TEXT or C.SUB))
+            txt(clip(statTop, 28), F.MONO, 11, hullPct < 45 and C.WARN or (status.here and C.TEXT or C.SUB))
             txt(clip(statBot, 30), F.MONO, 11, statBotCol)
             Gui:endContainer()
 
@@ -287,30 +277,19 @@ local function drawCrew(_station, W, H)
             Gui:setSpacing(px(6))
             Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
 
-            -- Role-specific order toggle(s)
+            -- Role-specific orders: a switch, the current one lit
+            local choices
             if PlayerForces.isCombat(unit.kind) then
-                local esc = unit.order == O.Escort
-                local grd = unit.order == O.Guard
-                if button(esc and "GUARD" or "ESCORT", { height = 26, size = 11, pad = 8,
-                        kind = esc and "primary" or nil }) then
-                    g:setUnitOrder(unit, esc and O.Guard or O.Escort)
-                end
-                if button(grd and "PATROL" or "GUARD", { height = 26, size = 11, pad = 8 }) then
-                    g:setUnitOrder(unit, grd and O.Patrol or O.Guard)
-                end
-            elseif unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester
-                or unit.kind == PlayerForces.Kind.Lunar then
-                local dep = unit.order == O.Deposit
-                if button(dep and "MODE: DEPOSIT" or "MODE: SELL", { height = 26, size = 11, pad = 8,
-                        kind = dep and "primary" or nil }) then
-                    g:setUnitOrder(unit, dep and O.Sell or O.Deposit)
-                end
+                choices = { { id = O.Guard, label = "Guard" }, { id = O.Patrol, label = "Patrol" },
+                    { id = O.Escort, label = "Escort" } }
             elseif unit.kind == PlayerForces.Kind.Trader then
-                local sup = unit.order == O.Deposit
-                if button(sup and "MODE: SUPPLY" or "MODE: PROFIT", { height = 26, size = 11, pad = 8,
-                        kind = sup and "primary" or nil }) then
-                    g:setUnitOrder(unit, sup and O.Sell or O.Deposit)
-                end
+                choices = { { id = O.Deposit, label = "Supply" }, { id = O.Sell, label = "Profit" } }
+            elseif unit.kind ~= PlayerForces.Kind.Worker then
+                choices = { { id = O.Deposit, label = "Deposit" }, { id = O.Sell, label = "Sell" } }
+            end
+            if choices then
+                local picked = StationFrame.segmented(choices, unit.order)
+                if picked then g:setUnitOrder(unit, picked) end
             end
 
             -- Home base reassignment (non-drones, or drones stay at their outpost)

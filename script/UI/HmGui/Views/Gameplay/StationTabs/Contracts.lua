@@ -30,13 +30,13 @@ end
 local function contractWhere(g, k)
     if k.ready then
         local key, label = ContractBoard.handInAt(k)
-        if key == stationKey() then return "Done: hand it in here", C.GREEN end
-        return "Done: hand it in at " .. (label or "?"), C.GREEN
+        if key == stationKey() then return "Done: hand it in here", C.GAIN end
+        return "Done: hand it in at " .. (label or "?"), C.GAIN
     end
     if k.kind == "escort" then
         local r = k.record
         local c = r and r.convoy
-        if c and c.ambushed then return "Under attack", C.AMBER end
+        if c and c.ambushed then return "Under attack", C.WARN end
         if c and c.hold then return "Waiting for you to escort it", C.SUB end
         return "Under way to " .. ((k.escortTo and k.escortTo.label) or "?"), C.SUB
     end
@@ -45,7 +45,7 @@ local function contractWhere(g, k)
         return (r and not r.dead and not r.removed) and "The mark is on your HUD" or "The mark is gone", C.SUB
     end
     local key, label, system = ContractBoard.handInAt(k)
-    if key == stationKey() then return "Hand in here", C.GREEN end
+    if key == stationKey() then return "Hand in here", C.GAIN end
     if system ~= g.currentSystemId then
         local j = BountyBoard.jumpsBetween(g.galaxy, g.currentSystemId, system)
         local s = g.galaxy and g.galaxy.systems[system]
@@ -114,7 +114,7 @@ function StationTabs.contracts(_station, W, H)
             or (o.rare and "rare here: premium pay" or "for this station")
         StationFrame.twoLine(titleW, clip(o.title, 52), sub, C.TEXT, F.HEAD_SEMI)
         cell(110, clock(o.duration), F.MONO, 14, C.SUB, RIGHT)
-        cell(140, StationFrame.credits(o.reward), F.MONO, 15, C.AMBER, RIGHT)
+        cell(140, StationFrame.credits(o.reward), F.MONO, 15, C.VALUE, RIGHT)
         StationFrame.endRow()
         if click then st.index = i end
     end
@@ -155,7 +155,7 @@ function StationTabs.contracts(_station, W, H)
             if k.expiresAt then where = where .. "  ·  " .. clock(k.expiresAt - (g.simTime or 0)) .. " left" end
             txt(where, F.BODY, 12, wc)
             Gui:endContainer()
-            cell(150, StationFrame.credits(k.reward), F.MONO, 14, C.AMBER, RIGHT)
+            cell(150, StationFrame.credits(k.reward), F.MONO, 14, C.VALUE, RIGHT)
             Gui:beginStackContainer()
             Gui:setFixedWidth(px(140))
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -217,33 +217,33 @@ function StationTabs.contracts(_station, W, H)
     pair("TIME", clock(o.duration))
     if ContractBoard.isMark(o.kind) then
         pair("MARK", o.markName or "?")
-        pair("ESCORTS", tostring(o.escorts or 0), C.AMBER)
+        pair("ESCORTS", tostring(o.escorts or 0), C.VALUE)
     elseif ContractBoard.carries(o.kind) then
         local tonnes = o.units * (item and item.mass or 5)
         pair("TO", string.format("%s%s", o.destLabel or "?", o.jumps > 0 and string.format(", %d jump%s", o.jumps,
             o.jumps == 1 and "" or "s") or ", this system"))
         pair("CARGO", o.kind == "smuggle" and string.format("%d %s, %d t", o.units, item and item.displayName or "?", tonnes)
             or string.format("%d packages, %d t", o.units, tonnes))
-        pair("DEPOSIT", StationFrame.credits(o.collateral), C.AMBER)
+        pair("DEPOSIT", StationFrame.credits(o.collateral), C.VALUE)
         local free = PlayerCargo:get():getFreeMass()
-        pair("ROOM IN YOUR HOLD", string.format("%d t", math.floor(free)), free >= tonnes and C.GREEN or C.RED)
+        pair("ROOM IN YOUR HOLD", string.format("%d t", math.floor(free)), free >= tonnes and C.GAIN or C.WARN)
     elseif o.kind == "procure" or o.kind == "mining" then
         local have = PlayerCargo:get():count(o.itemId)
         local hangar = dock and dock.key and PlayerFactories:hangar(dock.key)
         have = have + (hangar and hangar:count(o.itemId) or 0)
         pair("WANTED", string.format("%d %s", o.units, item and item.displayName or "?"))
-        pair("YOU HAVE HERE", tostring(have), have >= o.units and C.GREEN or C.SUB)
+        pair("YOU HAVE HERE", tostring(have), have >= o.units and C.GAIN or C.SUB)
         if item and item.startEquilibriumPrice then
             pair("MARKET VALUE", StationFrame.credits(o.units * item.startEquilibriumPrice))
         end
     elseif o.kind == "escort" then
         pair("TO", o.escortTo and o.escortTo.label or "?")
         pair("TRADER", "'" .. o.convoy .. "'")
-        pair("AMBUSHES", string.format("%d expected", o.ambushes), C.AMBER)
+        pair("AMBUSHES", string.format("%d expected", o.ambushes), C.WARN)
     end
     rule()
-    pair("REWARD", StationFrame.credits(o.reward), C.AMBER)
-    pair("STANDING", string.format("+%.2f with the station's owners", Config.game.contracts.standing), C.GREEN)
+    pair("REWARD", StationFrame.credits(o.reward), C.VALUE)
+    pair("STANDING", string.format("+%.2f with the station's owners", Config.game.contracts.standing), C.GAIN)
     rule()
     local blockReason = nil
     if #contracts >= maxC then
@@ -260,10 +260,10 @@ function StationTabs.contracts(_station, W, H)
     if blockReason then
         Gui:beginHorizontalContainer()
         Gui:setPadding(px(12), px(10))
-        Gui:setBackgroundColor(Color(C.RED.r, C.RED.g, C.RED.b, 0.12))
+        Gui:setBackgroundColor(Color(C.WARN.r, C.WARN.g, C.WARN.b, 0.12))
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(C.RED)
-        StationFrame.para(detailW - 76, blockReason, 13, C.RED)
+        Gui:setBorderColor(C.WARN)
+        StationFrame.para(detailW - 76, blockReason, 13, C.WARN)
         Gui:endContainer()
     end
     if button("ACCEPT CONTRACT", { kind = "primary", width = detailW - 48, height = 52, size = 17,

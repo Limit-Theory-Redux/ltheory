@@ -22,11 +22,9 @@ local function fitKind(def)
     if def.slot ~= "weapon" then return "module" end
     return def.tool and "tool" or "weapon"
 end
-local KIND_COLOR = { weapon = C.AMBER, tool = C.ORE, module = C.CYAN }
-local KIND_LETTER = { weapon = "W", tool = "T", module = "M" }
 local SIZE_ORDER = { s = 1, m = 2, l = 3, xl = 4 }
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
-local TONE_COLOR = { good = C.GREEN, warn = C.RED, normal = C.TEXT }
+local TONE_COLOR = { good = C.GAIN, warn = C.WARN, normal = C.TEXT }
 
 --- A size class as written on the page: "s" -> "S", "xl" -> "XL" (S when unknown).
 ---@param class string|nil
@@ -168,15 +166,15 @@ function StationTabs.fitting(_station, W, H)
         local kind = fitKind(row.fitting)
         local good = selected and fits(row.fitting, selected)
         local _, click = StationFrame.row(58, false, 16, 12)
-        StationFrame.letter(KIND_LETTER[kind], KIND_COLOR[kind], 32)
+        StationFrame.iconBadge(kind, 32)
         local classBadge = kind == "module" and (sizeLetter(row.fitting.moduleClass) .. " Module")
             or (sizeLetter(row.fitting.sizeClass) .. " Mount")
         local sub = kind == "module" and clip(row.fitting:describeEffects(), 32)
             or clip(row.fitting.description or "", 32)
         if selected and not good then sub = "won't fit slot · " .. sub end
         local classW = 68
-        StationFrame.itemTwoLine(leftW - 32 - 32 - classW - 56 - 32, row.fitting, sub, 22)
-        cell(classW, classBadge, F.BODY_SEMI, 12, KIND_COLOR[kind], RIGHT)
+        StationFrame.itemTwoLine(leftW - 32 - 32 - classW - 56 - 32, row.fitting, sub, 22, true)
+        cell(classW, classBadge, F.BODY_SEMI, 12, C.SUB, RIGHT)
         cell(56, "x" .. grouped(row.units), F.BODY, 14, C.SUB, RIGHT)
         StationFrame.endRow()
         if click then
@@ -220,7 +218,7 @@ function StationTabs.fitting(_station, W, H)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setSpacing(px(16))
-    txt(PlayerFleet.describe(flying), F.BODY, 13, C.CYAN)
+    txt(PlayerFleet.describe(flying), F.BODY, 13, C.VALUE)
     if button("STRIP ALL", { height = 38, size = 13, enabled = PlayerFleet.fittingCount(flying) > 0 }) and flying then
         g:stripShip(flying)
     end
@@ -241,7 +239,7 @@ function StationTabs.fitting(_station, W, H)
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(px(12))
-        txt(policy and "INSURED" or "UNINSURED", F.BODY_SEMI, 14, policy and C.CYAN or C.AMBER)
+        txt(policy and "INSURED" or "UNINSURED", F.BODY_SEMI, 14, policy and C.VALUE or C.WARN)
         Gui:endContainer()
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -268,7 +266,7 @@ function StationTabs.fitting(_station, W, H)
                 key = gk,
                 label = s.kind == "mount" and string.format("%s MOUNTS", sizeLetter(s.size))
                     or string.format("%s MODULES", sizeLetter(loadout.hullClass)),
-                color = s.kind == "mount" and C.AMBER or C.CYAN,
+                color = s.kind == "mount" and C.ACCENT or C.VALUE,
                 order = s.kind == "mount" and (SIZE_ORDER[s.size] or 5) or 9,
                 slots = {},
             }
@@ -357,7 +355,7 @@ function StationTabs.fitting(_station, W, H)
         local used, cap = store and store:getUsedMass() or 0, store and store:getCapacity() or 0
         txt(string.format("%d ship%s · storage %s / %s t", #shipCards,
             #shipCards == 1 and "" or "s", grouped(used), grouped(cap)), F.BODY, 12,
-            (cap > 0 and used >= cap * 0.9) and C.AMBER or C.DIM)
+            (cap > 0 and used >= cap * 0.9) and C.WARN or C.DIM)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
         local drawn = S.drawShipCards(shipCards, midW - 32, perRow, rows)
@@ -399,7 +397,7 @@ function StationTabs.fitting(_station, W, H)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:endContainer()
     local frac = capacity > 0 and used / capacity or 0
-    StationFrame.bar(rightW - 40, 8, frac, frac > 0.85 and C.AMBER or C.CYAN)
+    StationFrame.bar(rightW - 40, 8, frac, frac > 0.85 and C.WARN or C.VALUE)
     Gui:endContainer()
     rule()
     for _, grp in ipairs({
@@ -445,7 +443,7 @@ function StationTabs.fitting(_station, W, H)
         Gui:beginHorizontalContainer()
         Gui:setFixedWidth(px(rightW - 40))
         cell(nameW, clip(gun.name, 26), F.BODY, 13, C.TEXT)
-        cell(dpsW, string.format("%.1f", gun.dps), F.BODY_SEMI, 13, C.AMBER, RIGHT)
+        cell(dpsW, string.format("%.1f", gun.dps), F.BODY_SEMI, 13, C.VALUE, RIGHT)
         cell(70, string.format("%.0f km", gun.km), F.BODY, 13, C.SUB, RIGHT)
         Gui:endContainer()
     end
@@ -457,7 +455,7 @@ function StationTabs.fitting(_station, W, H)
     if selected then
         local f = selected.fitted
         txt(string.format("SELECTED SLOT  ·  %s", selected.kind == "mount"
-            and (ShipFittingSystem.formatMountName(selected.mountId):upper()) or "MODULE"), F.BODY_SEMI, 12, C.AMBER)
+            and (ShipFittingSystem.formatMountName(selected.mountId):upper()) or "MODULE"), F.BODY_SEMI, 12, C.ACCENT)
         txt(f and clip(f.displayName, 28) or "Empty slot", F.HEAD, 22, f and StationFrame.itemColor(f) or C.TEXT)
         txt(f and (f.slot == "weapon" and string.format("%s Mount%s", sizeLetter(f.sizeClass),
                 f.tool and "  ·  tool" or "") or string.format("%s Module", sizeLetter(f.moduleClass)))

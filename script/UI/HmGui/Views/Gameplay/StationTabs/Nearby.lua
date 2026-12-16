@@ -185,10 +185,10 @@ function StationTabs.nearby(_station, W, H)
             StationFrame.row(rowH)
             StationFrame.twoLine(stW, clip(rec.label, 34), clip(rec.systemName, 34),
                 live and C.TEXT or C.SUB, F.BODY_SEMI)
-            cell(distW, live and "Here" or (rec.jumps .. "j"), F.MONO, 13, live and C.CYAN or C.SUB, RIGHT)
+            cell(distW, live and "Here" or (rec.jumps .. "j"), F.MONO, 13, live and C.VALUE or C.SUB, RIGHT)
             cell(goodsW, tostring(counted), F.MONO, 13, C.SUB, RIGHT)
             cell(updW, live and "Live" or MarketIntel.describeAge(rec.age), F.MONO, 13,
-                live and C.CYAN or C.DIM, RIGHT)
+                live and C.VALUE or C.DIM, RIGHT)
             StationFrame.endRow()
         end
     end
@@ -254,15 +254,15 @@ function StationTabs.nearby(_station, W, H)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:endContainer()
             StationFrame.twoLine(legW, StationFrame.credits(sp.buyPrice),
-                clip(sp.buyAt.label .. " · " .. sp.buyAt.systemName, 44), C.AMBER, F.MONO)
+                clip(sp.buyAt.label .. " · " .. sp.buyAt.systemName, 44), C.ACCENT, F.MONO)
             StationFrame.twoLine(legW, StationFrame.credits(sp.sellPrice),
-                clip(sp.sellAt.label .. " · " .. sp.sellAt.systemName, 44), C.GREEN, F.MONO)
+                clip(sp.sellAt.label .. " · " .. sp.sellAt.systemName, 44), C.GAIN, F.MONO)
             if spreadMode == "affordable" then
                 StationFrame.twoLine(marginW, StationFrame.creditsSigned(sp.tripProfit),
-                    string.format("x%d  (+%d%%)", sp.units, roiPct), C.CYAN, F.MONO_MED, RIGHT)
+                    string.format("x%d  (+%d%%)", sp.units, roiPct), C.VALUE, F.MONO_MED, RIGHT)
             elseif spreadMode == "roi" then
                 StationFrame.twoLine(marginW, string.format("+%d%%", roiPct),
-                    StationFrame.creditsSigned(sp.margin) .. "/u", C.GREEN, F.MONO_MED, RIGHT)
+                    StationFrame.creditsSigned(sp.margin) .. "/u", C.GAIN, F.MONO_MED, RIGHT)
             else
                 StationFrame.twoLine(marginW, StationFrame.creditsSigned(sp.margin),
                     string.format("+%d%% ROI", roiPct), C.TEXT, F.MONO_MED, RIGHT)
@@ -301,10 +301,10 @@ function StationTabs.nearby(_station, W, H)
             local leftMin = math.max(1, math.ceil(math.max(0, e.endsAt - now) / 60))
             StationFrame.row(nRowH)
             StationFrame.twoLine(evW, clip(e.title, 44), clip(e.text, 64),
-                e.factor > 1 and C.AMBER or C.GREEN, F.BODY_SEMI)
-            cell(nDistW, n.j == 0 and "Here" or (n.j .. "j"), F.MONO, 13, n.j == 0 and C.CYAN or C.SUB, RIGHT)
+                e.factor > 1 and C.WARN or C.GAIN, F.BODY_SEMI)
+            cell(nDistW, n.j == 0 and "Here" or (n.j .. "j"), F.MONO, 13, n.j == 0 and C.VALUE or C.SUB, RIGHT)
             cell(nMultW, string.format("x%.1f", e.factor), F.MONO_MED, 13,
-                e.factor > 1 and C.AMBER or C.GREEN, RIGHT)
+                e.factor > 1 and C.WARN or C.GAIN, RIGHT)
             cell(nLeftW, leftMin .. "m", F.MONO, 13, C.DIM, RIGHT)
             StationFrame.endRow()
         end

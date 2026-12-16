@@ -198,7 +198,7 @@ local function historyPanel(_station, item, W, H)
             txt(string.format("LOW %s", grouped(math.floor(lo + 0.5))), F.MONO, 13, C.SUB)
             txt(string.format("HIGH %s", grouped(math.floor(hi + 0.5))), F.MONO, 13, C.SUB)
             txt(string.format("%+.1f%%", (change or 0) * 100), F.MONO, 13,
-                (change or 0) > 0.005 and C.AMBER or ((change or 0) < -0.005 and C.CYAN or C.SUB))
+                (change or 0) > 0.005 and C.GAIN or ((change or 0) < -0.005 and C.WARN or C.SUB))
         end
     end)
     local events = item and MarketEvents:affecting(g.currentSystemId, item.id) or {}
@@ -207,7 +207,7 @@ local function historyPanel(_station, item, W, H)
     Gui:setPadding(px(16), px(12))
     Gui:setSpacing(px(10))
     local chartH = H - 62 - 24 - eventsH - 30
-    local value, ago = priceChart(W - 32, chartH, samples, at, C.AMBER)
+    local value, ago = priceChart(W - 32, chartH, samples, at, C.ACCENT)
     txt(value and string.format("%s  ·  %s", PlayerWallet.format(math.floor(value + 0.5)),
             ago == 0 and "the latest" or string.format("%d min ago", math.floor(ago / 60)))
         or "Point at the chart to read a price. Mid price between the best bid and ask, a sample a minute.",
@@ -220,11 +220,12 @@ local function historyPanel(_station, item, W, H)
             local f = 1 + (e.factor - 1) * w
             Gui:beginStackContainer()
             Gui:setFixedSize(px(W - 32), px(34))
-            Gui:setBackgroundColor(Color(C.AMBER.r, C.AMBER.g, C.AMBER.b, 0.08))
+            local tone = e.factor > 1 and C.WARN or C.VALUE
+            Gui:setBackgroundColor(Color(tone.r, tone.g, tone.b, 0.08))
             Gui:setBorderWidth(1)
-            Gui:setBorderColor(e.factor > 1 and C.AMBER or C.CYAN)
+            Gui:setBorderColor(tone)
             Gui:setPadding(px(10), 0)
-            txt(string.format("%s  ·  %s", e.title, e.text), F.BODY_SEMI, 13, e.factor > 1 and C.AMBER or C.CYAN)
+            txt(string.format("%s  ·  %s", e.title, e.text), F.BODY_SEMI, 13, e.factor > 1 and C.WARN or C.VALUE)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             local left = math.max(0, e.endsAt - now)
             txt(string.format("x%.2f now  ·  %d:%02d left", f, math.floor(left / 60), math.floor(left % 60)),
@@ -333,7 +334,7 @@ function StationTabs.market(station, W, H)
     Gui:setFixedSize(px(180), px(28))
     Gui:setBackgroundColor(C.TILE)
     Gui:setBorderWidth(1)
-    Gui:setBorderColor(query ~= "" and C.CYAN or C.RULE)
+    Gui:setBorderColor(query ~= "" and C.VALUE or C.RULE)
     Gui:setPaddingEx(px(6), px(4), px(6), px(4))
     if (st.search or "") == "" then
         txt("Search goods", F.BODY, 12, C.DIM)
@@ -410,11 +411,11 @@ function StationTabs.market(station, W, H)
             StationFrame.itemTwoLine(nameW, row.item, nil, showClass and 34 or 42)
             local have = (store and store:count(row.item.id) or 0) + hold:count(row.item.id)
             if showClass then
-                cell(CLASS_W, row.isFit and (row.classLabel or "") or "", F.MONO, 12, C.CYAN, RIGHT)
+                cell(CLASS_W, row.isFit and (row.classLabel or "") or "", F.MONO, 12, C.VALUE, RIGHT)
             end
             cell(COL, row.ask and grouped(row.ask) or "-", F.MONO, 13, C.TEXT, RIGHT)
             cell(COL, row.bid and grouped(row.bid) or "-", F.MONO, 13, C.SUB, RIGHT)
-            cell(COL, have > 0 and grouped(have) or "-", F.MONO, 13, have > 0 and C.AMBER or C.DIM, RIGHT)
+            cell(COL, have > 0 and grouped(have) or "-", F.MONO, 13, have > 0 and C.VALUE or C.DIM, RIGHT)
             cell(COL, grouped(row.item.mass or 0) .. " t", F.MONO, 13, C.DIM, RIGHT)
             StationFrame.endRow()
             if click and st.itemId ~= row.item.id then st.itemId, st.price = row.item.id, nil end
@@ -454,7 +455,7 @@ function StationTabs.market(station, W, H)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setSpacing(px(6))
-    StationFrame.label("Selected", C.AMBER)
+    StationFrame.label("Selected", C.ACCENT)
     ItemTooltip.link(item, { font = F.BODY_SEMI, size = px(26), maxChars = 26 })
     txt(string.format("%s  ·  %s t per unit  ·  storage %s  ·  cargo %s", item.group or style.label,
         grouped(item.mass or 0), grouped(inH), grouped(inC)), F.BODY, 12, C.DIM)
@@ -494,7 +495,7 @@ function StationTabs.market(station, W, H)
     local news = MarketEvents:affecting(game().currentSystemId)
     if #news > 0 then
         txt(string.format("%d market event%s in this system", #news, #news == 1 and "" or "s"),
-            F.BODY_SEMI, 12, C.AMBER)
+            F.BODY_SEMI, 12, C.ACCENT)
     end
 
     -- The view takes what the rest leaves: the header, prices and tabs
@@ -525,7 +526,7 @@ function StationTabs.market(station, W, H)
                 if stat then
                     txt(clip(stat.label, 22), F.BODY, 13, C.SUB)
                     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                    local tone = stat.tone == "good" and C.GREEN or (stat.tone == "warn" and C.RED or C.TEXT)
+                    local tone = stat.tone == "good" and C.GAIN or (stat.tone == "warn" and C.WARN or C.TEXT)
                     txt(clip(tostring(stat.value), 16), F.MONO, 13, tone)
                     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
                 end
@@ -533,7 +534,7 @@ function StationTabs.market(station, W, H)
             end
             Gui:endContainer()
         end
-        if about.ability then txt(about.ability, F.BODY_SEMI, 13, C.VIOLET) end
+        if about.ability then txt(about.ability, F.BODY_SEMI, 13, C.VALUE) end
     elseif st.view == "mine" then
         if #mine == 0 then
             txt("None standing. Place one below.", F.BODY, 13, C.DIM)
@@ -559,7 +560,7 @@ function StationTabs.market(station, W, H)
                 Gui:beginHorizontalContainer()
                 Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
                 Gui:setSpacing(px(10))
-                cell(sideW, order.side == "buy" and "Buy" or "Sell", F.BODY_SEMI, 13, order.side == "buy" and C.AMBER or C.SUB)
+                cell(sideW, order.side == "buy" and "Buy" or "Sell", F.BODY_SEMI, 13, order.side == "buy" and C.ACCENT or C.SUB)
                 cell(itemW, clip(def and def.displayName or "?", 24), F.BODY, 13, C.TEXT)
                 cell(unitsW, grouped(order.units), F.MONO, 13, C.SUB, RIGHT)
                 cell(priceW, PlayerWallet.formatNumber(order.price), F.MONO, 13, C.TEXT, RIGHT)
@@ -605,7 +606,7 @@ function StationTabs.market(station, W, H)
                 Gui:setSpacing(px(6))
                 local hover = Gui:isMouseOver(FocusType.Mouse)
                 if hover then Gui:setBackgroundColor(C.HOVER) end
-                cell(ownerW, clip(ownerName(o), 16), F.BODY, 13, o.owner == "player" and C.AMBER or C.SUB)
+                cell(ownerW, clip(ownerName(o), 16), F.BODY, 13, o.owner == "player" and C.ACCENT or C.SUB)
                 cell(unitsW, grouped(o.units), F.MONO, 13, C.SUB, RIGHT)
                 cell(priceW, PlayerWallet.formatNumber(o.price), F.MONO, 13, C.TEXT, RIGHT)
                 Gui:endContainer()
@@ -692,10 +693,10 @@ function StationTabs.market(station, W, H)
     line(string.format("Order %s  ·  fee %.1f%%%s", grouped(orderValue), rates.fee * 100,
         buying and "" or string.format("  ·  tax %.1f%%", rates.tax * 100)), grouped(fee + tax), C.DIM)
     if rates.embargo then
-        line("EMBARGO", (Factions.name(rates.faction or "")) .. " won't trade with you", C.RED)
+        line("EMBARGO", (Factions.name(rates.faction or "")) .. " won't trade with you", C.WARN)
     elseif rates.tariff > 1.005 then
         line(string.format("%s tariff", Factions.name(rates.faction or "")),
-            string.format("+%d%%", math.floor((rates.tariff - 1) * 100 + 0.5)), C.AMBER)
+            string.format("+%d%%", math.floor((rates.tariff - 1) * 100 + 0.5)), C.WARN)
     end
     line(buying and "Order total" or "Order nets", grouped(total) .. " cr", C.TEXT, 16)
 
@@ -724,7 +725,7 @@ function StationTabs.market(station, W, H)
                 (game().docked and game().docked.hideout) and "Sell it on the Fence tab." or "No market buys it; a pirate fence will.",
                 math.floor(left / 60), math.floor(left % 60))
         end
-        StationFrame.para(tradeW, text, 12, C.RED)
+        StationFrame.para(tradeW, text, 12, C.WARN)
     else
         StationFrame.para(tradeW, buying
             and "Bought goods go to your storage here. Credits for an order are held until it fills, is cancelled or lapses."

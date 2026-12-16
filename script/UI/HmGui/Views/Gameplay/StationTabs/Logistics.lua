@@ -39,7 +39,7 @@ local ui = {
 local function rankRow(inner, record, staff)
     local name, toNext = Logistics.rankOf(record, staff)
     StationFrame.pair(inner, "Rank", toNext and string.format("%s · next in %.1f h", name, toNext) or name,
-        Logistics.rank(record, staff) > 0 and C.GREEN or C.TEXT)
+        Logistics.rank(record, staff) > 0 and C.GAIN or C.TEXT)
 end
 
 local ROLES = { { nil, "NONE" }, { "Refinery", "REFINERY" }, { "Factory", "FACTORY" }, { "Drydock", "SHIPYARD" } }
@@ -85,8 +85,8 @@ end
 ---@param stalls table<integer, string>
 ---@return string, Color
 local function standing(row, runs, stalls)
-    if runs then return string.format("Making · %d run%s", runs, runs == 1 and "" or "s"), C.AMBER end
-    if row.have >= row.target then return "Stocked", C.GREEN end
+    if runs then return string.format("Making · %d run%s", runs, runs == 1 and "" or "s"), C.ACCENT end
+    if row.have >= row.target then return "Stocked", C.GAIN end
     local why = stalls[row.item.id]
     if why then return why, C.ERROR end
     return "Under target", C.SUB
@@ -127,7 +127,7 @@ local function stockPanel(width, height, key)
         StationFrame.itemTwoLine(itemW, row.item, row.item.group or "", 30)
         cell(useW, string.format("%.1f", row.rate), F.MONO, 14, C.TEXT, RIGHT)
         cell(stockW, string.format("%d / %d", row.have, row.target), F.MONO, 14,
-            row.have >= row.target and C.GREEN or C.AMBER, RIGHT)
+            row.have >= row.target and C.GAIN or C.ACCENT, RIGHT)
         local word, color = standing(row, runs[row.item.id], stalls)
         cell(whyW, StationFrame.clip(word, 52), F.BODY_SEMI, 13, color, RIGHT)
         StationFrame.endRow()
@@ -173,11 +173,11 @@ local function ordersPanel(width, height, key)
                 local short, missing
                 ready, short, missing = Logistics:kitStatus(key, order)
                 if ready then
-                    word, color = "Ready: everything is in storage", C.GREEN
+                    word, color = "Ready: everything is in storage", C.GAIN
                 elseif short then
                     local why = Logistics:why(key, short.id)
                     word = string.format("%d %s short%s", missing or 0, short.displayName, why and (": " .. why) or "")
-                    color = why and C.ERROR or C.AMBER
+                    color = why and C.ERROR or C.ACCENT
                 else
                     word, color = "This station no longer builds it", C.ERROR
                 end
@@ -186,7 +186,7 @@ local function ordersPanel(width, height, key)
                 local why = have < order.count and Logistics:why(key, order.itemId)
                 word = why and string.format("%d / %d: %s", have, order.count, why)
                     or string.format("%d / %d", have, order.count)
-                color = have >= order.count and C.GREEN or (why and C.ERROR or C.AMBER)
+                color = have >= order.count and C.GAIN or (why and C.ERROR or C.ACCENT)
             end
             cell(whyW, StationFrame.clip(word, 64), F.BODY_SEMI, 13, color)
             Gui:beginHorizontalContainer()
@@ -292,7 +292,7 @@ local function staffPanel(width, height, key)
     StationFrame.pair(inner, "Lines they may run", string.format("%d of %d", Logistics:foremanLines(key),
         PlayerStations:lines(key)), C.TEXT)
     StationFrame.pair(inner, "Wages", foremen > 0
-        and (StationFrame.credits(foremen * c.foreman.wagePerHour) .. " / hr") or "none", C.AMBER)
+        and (StationFrame.credits(foremen * c.foreman.wagePerHour) .. " / hr") or "none", C.VALUE)
     if record and record.unpaid then
         StationFrame.para(inner, "Unpaid: they stopped work until wages are met.", 13, C.ERROR)
     end
@@ -337,7 +337,7 @@ local function staffPanel(width, height, key)
             local state = row.running and string.format("%d%%", math.floor(row.progress * 100))
                 or (row.hangarFull and "storage full") or "waiting"
             StationFrame.pair(inner, StationFrame.clip(row.recipe.displayName, 34),
-                string.format("%s · %d left", state, row.runs or 1), row.running and C.GREEN or C.AMBER)
+                string.format("%s · %d left", state, row.runs or 1), row.running and C.GAIN or C.ACCENT)
         end
     end
     if not any then
@@ -414,7 +414,7 @@ local function quartermasterPanel(width, height, key)
     for _, a in ipairs(record.approvals) do
         local item = Items:getDefinition(a.itemId)
         StationFrame.pair(inner, string.format("%d %s", a.units, item and StationFrame.clip(item.displayName, 26) or "?"),
-            StationFrame.credits(a.cost), PlayerWallet:has(a.cost) and C.AMBER or C.RED)
+            StationFrame.credits(a.cost), PlayerWallet:has(a.cost) and C.VALUE or C.WARN)
         Gui:beginHorizontalContainer()
         Gui:setSpacing(StationFrame.px(8))
         if button("APPROVE", { kind = "primary", width = 120, height = 28, size = 12 }) then
@@ -446,7 +446,7 @@ local function quartermasterPanel(width, height, key)
             StationFrame.pair(inner, string.format("%d %s", parcel.units,
                 item and StationFrame.clip(item.displayName, 22) or "?"),
                 string.format("+%s  %d:%02d", StationFrame.credits(parcel.credits), math.floor(parcel.eta / 60),
-                    math.floor(parcel.eta % 60)), C.GREEN)
+                    math.floor(parcel.eta % 60)), C.GAIN)
         end
     end
     StationFrame.rule()
@@ -456,7 +456,7 @@ local function quartermasterPanel(width, height, key)
         local item = Items:getDefinition(b.itemId)
         StationFrame.pair(inner, string.format("%s %d %s", b.sold and "Sold" or "Bought", b.units,
             item and StationFrame.clip(item.displayName, 22) or "?"),
-            (b.sold and "+" or "-") .. StationFrame.credits(b.cost), b.sold and C.GREEN or C.TEXT)
+            (b.sold and "+" or "-") .. StationFrame.credits(b.cost), b.sold and C.GAIN or C.TEXT)
     end
     if here and button("DISMISS", { width = 150, height = 32, size = 12 }) then
         Logistics:dismissQuartermaster(key)
@@ -515,7 +515,7 @@ local function crewsPanel(width, height, key)
             local sys = Logistics.galaxy and Logistics.galaxy.systems and Logistics.galaxy.systems[unit.awaySystemId]
             doing = doing .. ", in " .. StationFrame.clip(sys and sys.name or "a nearby system", 16)
         end
-        StationFrame.pair(inner, StationFrame.clip(unit.name, 26), doing, item and C.AMBER or C.DIM)
+        StationFrame.pair(inner, StationFrame.clip(unit.name, 26), doing, item and C.ACCENT or C.DIM)
     end
     StationFrame.endBody()
     StationFrame.endPanel()
@@ -576,7 +576,7 @@ local function securityPanel(width, height, key)
     for _, ship in ipairs(ships) do
         local ward = ship.ward and PlayerForces:get(ship.ward)
         StationFrame.pair(inner, StationFrame.clip(ship.name, 26),
-            ward and ("escorting " .. StationFrame.clip(ward.name, 20)) or "own orders", ward and C.AMBER or C.DIM)
+            ward and ("escorting " .. StationFrame.clip(ward.name, 20)) or "own orders", ward and C.ACCENT or C.DIM)
     end
     StationFrame.rule()
     txt(string.format("REPORT (%d ambushes beaten off)", record.repelled), F.BODY_SEMI, 12, C.SUB)
@@ -584,7 +584,7 @@ local function securityPanel(width, height, key)
     for _, loss in ipairs(record.losses) do
         StationFrame.pair(inner, StationFrame.clip(loss.name, 24),
             (loss.repelled and "beat off pirates in " or "lost in ") .. StationFrame.clip(loss.where, 16),
-            loss.repelled and C.GREEN or C.RED)
+            loss.repelled and C.GAIN or C.WARN)
     end
     if button("DISMISS", { width = 150, height = 32, size = 12 }) then
         Logistics:dismissSecurity(key)

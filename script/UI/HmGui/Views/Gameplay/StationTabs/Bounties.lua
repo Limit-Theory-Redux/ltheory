@@ -71,20 +71,20 @@ function StationTabs.bounties(_station, W, H)
     StationFrame.panel(leftW, tableH)
     StationFrame.titleBar("OPEN BOUNTIES", string.format("%d posted  ·  in this system", #offers), function()
         StationFrame.figure("Vouchers", count > 0 and string.format("%d  ·  %s", count, StationFrame.credits(owed))
-            or "none", count > 0 and C.AMBER or C.DIM)
+            or "none", count > 0 and C.ACCENT or C.DIM)
         if count > 0 then
             if button("CLAIM REWARDS", { kind = "primary", width = 150, height = 30, size = 11 }) then
                 StationTabs.cashVouchers(g)
             end
             StationFrame.gap(10, 1)
         end
-        StationFrame.figure("Commendations", tostring(BountyBoard.commendations), C.CYAN)
+        StationFrame.figure("Commendations", tostring(BountyBoard.commendations), C.VALUE)
         -- Renown, and once the clans hunt you, the price they put on your head
         local Renown = require("Modules.NPC.Renown")
         StationFrame.figure("Renown", string.format("%s  ·  %s", (Renown:rank()).name,
             StationFrame.grouped(math.floor(Renown.points))), C.SUB)
         if Renown:level() >= Config.game.fame.huntedFrom then
-            StationFrame.figure("Clan bounty", StationFrame.credits(Renown:price()), C.RED)
+            StationFrame.figure("Clan bounty", StationFrame.credits(Renown:price()), C.WARN)
         end
         if button("REFRESH", { kind = "outline", width = 96, height = 30, size = 11 }) then
             local n = BountyBoard:redraw(g)
@@ -121,7 +121,7 @@ function StationTabs.bounties(_station, W, H)
         StationFrame.twoLine(nameW, "'" .. clip(o.callsign, 22) .. "'", o.nemesis and "NEMESIS  ·  it knows you" or o.kind,
             C.TEXT, F.HEAD_SEMI)
         cell(300, clip(o.area or "-", 38), F.BODY, 14, C.SUB)
-        cell(140, grouped(o.reward), F.MONO, 15, C.AMBER, RIGHT)
+        cell(140, grouped(o.reward), F.MONO, 15, C.VALUE, RIGHT)
         StationFrame.endRow()
         if click then st.index = i end
     end
@@ -167,7 +167,7 @@ function StationTabs.bounties(_station, W, H)
             local left = math.max(0, c.expiresAt - (g.simTime or 0))
             where = where .. string.format("  ·  %d:%02d left", math.floor(left / 60), math.floor(left % 60))
         end
-        txt(where, F.BODY, 12, c.record and c.record.fleeing and C.AMBER or C.DIM)
+        txt(where, F.BODY, 12, c.record and c.record.fleeing and C.WARN or C.DIM)
         Gui:endContainer()
         if not c.revenge then
             Gui:beginStackContainer()
@@ -195,7 +195,7 @@ function StationTabs.bounties(_station, W, H)
             f.slot == "weapon" and (f.tool and "tool" or (tostring(f.sizeClass or ""):upper() .. " gun")) or "module")
         Gui:beginStackContainer()
         Gui:setFixedWidth(px(100))
-        txt(string.format("%d CMD", price), F.MONO, 13, can and C.CYAN or C.DIM)
+        txt(string.format("%d CMD", price), F.MONO, 13, can and C.VALUE or C.DIM)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
         StationFrame.endRow()
@@ -232,7 +232,7 @@ function StationTabs.bounties(_station, W, H)
     txt("'" .. o.callsign .. "'", F.HEAD, 32, C.TEXT)
     if o.nemesis then
         txt(string.format("Escaped you %d time(s), beaten you %d", o.nemesis.escapes or 0, o.nemesis.wins or 0),
-            F.BODY_SEMI, 14, C.AMBER)
+            F.BODY_SEMI, 14, C.ACCENT)
     end
     rule()
     local function pair(label, value, color)
@@ -256,9 +256,9 @@ function StationTabs.bounties(_station, W, H)
     txt("REWARD  ·  paid when you cash the voucher", F.BODY_SEMI, 12, C.DIM)
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(6))
-    pair("Credits", StationFrame.credits(t.credits), C.AMBER)
-    pair("Security standing", string.format("+%.2f", t.standing), C.GREEN)
-    pair("Commendations", string.format("+%d", t.commendations), C.CYAN)
+    pair("Credits", StationFrame.credits(t.credits), C.VALUE)
+    pair("Security standing", string.format("+%.2f", t.standing), C.GAIN)
+    pair("Commendations", string.format("+%d", t.commendations), C.VALUE)
     local prize = t.prize or 0
     pair("Prize in its wreck", prize >= 1 and string.format("a Mk II fitting%s", prize > 1 and string.format(", %d%% a second", math.floor((prize - 1) * 100)) or "")
         or string.format("%d%% chance of a Mk II fitting", math.floor(prize * 100)), C.TEXT)
@@ -280,10 +280,10 @@ function StationTabs.bounties(_station, W, H)
     if not hasWeapons then
         Gui:beginHorizontalContainer()
         Gui:setPadding(px(12), px(10))
-        Gui:setBackgroundColor(Color(C.AMBER.r, C.AMBER.g, C.AMBER.b, 0.10))
+        Gui:setBackgroundColor(Color(C.WARN.r, C.WARN.g, C.WARN.b, 0.10))
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(C.AMBER)
-        StationFrame.para(detailW - 76, "Your ship has no guns fitted. Fit some before you engage.", 13, C.AMBER)
+        Gui:setBorderColor(C.WARN)
+        StationFrame.para(detailW - 76, "Your ship has no guns fitted. Fit some before you engage.", 13, C.WARN)
         Gui:endContainer()
     end
 

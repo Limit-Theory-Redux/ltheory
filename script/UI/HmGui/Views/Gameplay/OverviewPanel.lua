@@ -1,4 +1,5 @@
 local UIMouse = require("Input.UIMouse")
+local LineIcon = require("UI.HmGui.Components.LineIcon")
 local BountyBadge = require("UI.BountyBadge")
 local SystemOverview = require("Modules.Navigation.Systems.SystemOverview")
 local ConstructComponents = require("Modules.Constructs.Components")
@@ -50,16 +51,19 @@ local BAR_KNOB_HELD = C.teal
 local BAR_HOVER = Color(1.00, 1.00, 1.00, 0.14)
 local NO_COLOR = C.none
 
---- Each category's colour for the name column (ships use their faction's).
-local CATEGORY_COLORS = {
-    celestial = Color(0.80, 0.84, 0.90, 1.00),
-    station = Color(0.92, 0.80, 0.48, 1.00),
-    gate = C.teal,
-    ship = C.text,
-    asteroid = C.rock,
-    salvage = Color(0.55, 0.85, 0.80, 1.00),
-    resource = Color(0.70, 0.62, 0.95, 1.00),
+--- Each category's icon (LineIcon): what a row is is told by its icon, the
+--- names are neutral; colour is kept for what it means (a ship's faction,
+--- hostile, a resource's tier, the target).
+local CATEGORY_ICONS = {
+    celestial = "planet",
+    station = "station",
+    gate = "gate",
+    ship = "ship",
+    asteroid = "asteroid",
+    salvage = "cargo",
+    resource = "harvester",
 }
+local ICON = 14
 local HOSTILE = C.hostile
 
 -- The fade on the panel's left: it reads as part of the screen's edge
@@ -68,7 +72,7 @@ local EDGE_PAD = 32
 
 --- Sizes in HUD pixels (1080p): the panel, its columns, its rows.
 local WIDTH = 440
-local COL_NAME, COL_KIND, COL_DIST = 224, 84, 96
+local COL_ICON, COL_NAME, COL_KIND, COL_DIST = 20, 204, 84, 96
 local BAR_WIDTH = 10      -- wide enough to grab
 local ROW_HEIGHT = 24
 local DOUBLE_CLICK = 0.35 -- seconds
@@ -114,7 +118,7 @@ local function clip(value, limit)
 end
 
 ---@param entry OverviewEntry
----@return Color
+---@return Color its icon's tint
 local function colorOf(entry)
     if entry.category == "ship" then
         if entry.hostile then return HOSTILE end
@@ -124,7 +128,7 @@ local function colorOf(entry)
         local c = entry.color
         if c then return Color(c[1] or 1, c[2] or 1, c[3] or 1, 1) end
     end
-    return CATEGORY_COLORS[entry.category] or WHITE
+    return C.sub
 end
 
 --- The entity the autopilot is flying to, if it is flying to one.
@@ -498,8 +502,13 @@ local function drawRow(entry, apTarget)
     elseif same(game.lookingAt, entry.entity) then
         marker = "o "
     end
-    nameCell(marker, entry, 30, COL_NAME, targeted and GOLD or colorOf(entry), 13)
-    cell(string.upper(entry.kind), COL_KIND, DIM, 10)
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(COL_ICON)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    LineIcon.draw(CATEGORY_ICONS[entry.category] or "cargo", ICON, targeted and GOLD or colorOf(entry))
+    Gui:endContainer()
+    nameCell(marker, entry, 28, COL_NAME, targeted and GOLD or (entry.hostile and HOSTILE or C.text), 13)
+    cell(entry.kind:sub(1, 1):upper() .. entry.kind:sub(2), COL_KIND, DIM, 11)
     Gui:beginStackContainer()
     Gui:setFixedWidth(COL_DIST)
     Gui:text(UniverseScaleConfig:formatDistance(entry.distance), E.mono(12), GREY)
@@ -716,7 +725,7 @@ function OverviewPanel.render()
 
     -- Column headings: click to sort
     Gui:beginHorizontalContainer()
-    heading("  Name", "name", COL_NAME)
+    heading("  Name", "name", COL_ICON + COL_NAME)
     heading("Type", "type", COL_KIND)
     heading("Distance", "distance", COL_DIST, AlignHorizontal.Right)
     Gui:endContainer()
@@ -724,14 +733,14 @@ function OverviewPanel.render()
     -- The rows in view, with the scroll bar beside them
     Gui:beginHorizontalContainer()
     Gui:beginVerticalContainer()
-    Gui:setFixedWidth(COL_NAME + COL_KIND + COL_DIST)
+    Gui:setFixedWidth(COL_ICON + COL_NAME + COL_KIND + COL_DIST)
     for i = scroll + 1, math.min(total, scroll + rows) do
         local entry = list[i]
         local click = drawRow(entry, apTarget)
         if click then clickedEntry, clickKind = entry, click end
     end
     if total == 0 then
-        cell("Nothing here matches the filters.", COL_NAME + COL_KIND + COL_DIST, DIM, 13)
+        cell("Nothing here matches the filters.", COL_ICON + COL_NAME + COL_KIND + COL_DIST, DIM, 13)
     end
     Gui:endContainer()
     box(4, 1, nil)

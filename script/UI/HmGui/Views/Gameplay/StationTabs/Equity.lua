@@ -30,7 +30,7 @@ local function stakeBar(width, height, frac, color)
     -- The majority line
     Gui:beginStackContainer()
     Gui:setFixedSize(px(2), px(height + 6))
-    Gui:setBackgroundColor(C.AMBER)
+    Gui:setBackgroundColor(C.ACCENT)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     Gui:endContainer()
@@ -77,18 +77,18 @@ return function(_station, W, H)
     StationFrame.gap(1, 2)
     StationFrame.pair(bodyW, "Station worth", value and StationFrame.credits(math.floor(value)) or "unknown")
     local price = StationEquity:price(g, key)
-    StationFrame.pair(bodyW, "Next share", price and StationFrame.credits(math.ceil(price)) or "-", C.AMBER)
+    StationFrame.pair(bodyW, "Next share", price and StationFrame.credits(math.ceil(price)) or "-", C.ACCENT)
     StationFrame.pair(bodyW, "Your stake", string.format("%.1f of 100%s", held, majority and "  ·  majority" or ""),
-        majority and C.AMBER or C.TEXT)
-    stakeBar(bodyW, 8, held / 100, majority and C.AMBER or C.GREEN)
+        majority and C.ACCENT or C.TEXT)
+    stakeBar(bodyW, 8, held / 100, majority and C.ACCENT or C.GAIN)
     if value then
         StationFrame.pair(bodyW, "Dividends", string.format("%s an hour",
-            StationFrame.credits(math.floor(value * c.yieldPerHour * held / 100))), C.GREEN)
+            StationFrame.credits(math.floor(value * c.yieldPerHour * held / 100))), C.GAIN)
     end
     -- The border war's rounds, as hours: what the stake adds to your hold on the system
     local perHour = 3600 / Config.game.polities.tick
     StationFrame.pair(bodyW, "Sway in the system", string.format("+%.1f%% an hour", (gains.equityPer10 * held / 10
-        + (majority and gains.majority or 0)) * Polities:resist(g.currentSystemId) * 100 * perHour), C.GREEN)
+        + (majority and gains.majority or 0)) * Polities:resist(g.currentSystemId) * 100 * perHour), C.GAIN)
     StationFrame.gap(1, 4)
 
     -- Buy and sell: three to a row, filling the width
@@ -172,9 +172,9 @@ return function(_station, W, H)
         StationFrame.row(rowH)
         local system = g.galaxy and g.galaxy.systems[s.systemId]
         StationFrame.twoLine(nameW, clip(s.label, 34), (system and system.name or "?")
-            .. (e.key == key and "  ·  here" or ""), StationEquity:isMajority(e.key) and C.AMBER or C.TEXT, F.HEAD_SEMI)
-        cell(90, string.format("%.1f", s.shares), F.MONO, 14, StationEquity:isMajority(e.key) and C.AMBER or C.TEXT, RIGHT)
-        cell(120, StationFrame.credits(math.floor(s.earned)), F.MONO, 13, C.GREEN, RIGHT)
+            .. (e.key == key and "  ·  here" or ""), StationEquity:isMajority(e.key) and C.ACCENT or C.TEXT, F.HEAD_SEMI)
+        cell(90, string.format("%.1f", s.shares), F.MONO, 14, StationEquity:isMajority(e.key) and C.ACCENT or C.TEXT, RIGHT)
+        cell(120, StationFrame.credits(math.floor(s.earned)), F.MONO, 13, C.GAIN, RIGHT)
         Gui:beginHorizontalContainer()
         Gui:setFixedWidth(px(190))
         Gui:setSpacing(px(8))

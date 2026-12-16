@@ -184,14 +184,14 @@ local function screen()
     if system and system.name then facts[#facts + 1] = { label = "System", value = system.name } end
     local StationEquity = require("Modules.Economy.Managers.StationEquity")
     if dock and dock.outpost then
-        facts[#facts + 1] = { label = "Owner", value = "Your outpost", color = C.AMBER }
+        facts[#facts + 1] = { label = "Owner", value = "Your outpost", color = C.ACCENT }
     elseif dock and StationEquity:isMajority(dock.key) then
         -- The majority's colours: the player's faction's, once founded
         local PlayerFaction = require("Modules.NPC.PlayerFaction")
         local col = PlayerFaction.founded and PlayerFaction:color() or nil
         facts[#facts + 1] = { label = "Owner", value = PlayerFaction.founded
             and string.format("%s (majority)", PlayerFaction.name) or "Your majority stake",
-            color = col and Color(col[1], col[2], col[3], 1) or C.AMBER }
+            color = col and Color(col[1], col[2], col[3], 1) or C.ACCENT }
     elseif dock and dock.faction then
         local Factions = require("Modules.NPC.Factions")
         local r, g, b = Factions.color(dock.faction)

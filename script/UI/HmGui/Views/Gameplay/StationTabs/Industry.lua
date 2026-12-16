@@ -111,7 +111,7 @@ function StationTabs.industry(station, W, H)
                 txt(string.format("%s  (uses %d)", row.def.displayName, row.program.cost), F.BODY_SEMI, 14, canRun and C.TEXT or C.DIM)
                 txt(row.program.summary, F.BODY, 11, C.SUB)
                 Gui:endContainer()
-                cell(qtyW, tostring(row.have), F.MONO, 14, canRun and C.GREEN or C.DIM, RIGHT)
+                cell(qtyW, tostring(row.have), F.MONO, 14, canRun and C.GAIN or C.DIM, RIGHT)
                 Gui:beginHorizontalContainer()
                 Gui:setFixedWidth(px(actW))
                 Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -181,11 +181,11 @@ function StationTabs.industry(station, W, H)
 
                 -- Fee column
                 local feeText = not hasBatch and "-" or (fee > 0 and StationFrame.credits(fee) or "FREE")
-                cell(feeW, feeText, F.MONO, 12, not hasBatch and C.DIM or (fee == 0 and C.GREEN or C.SUB), RIGHT)
+                cell(feeW, feeText, F.MONO, 12, not hasBatch and C.DIM or (fee == 0 and C.GAIN or C.SUB), RIGHT)
 
                 -- Profit column
                 local profitText = profit ~= nil and StationFrame.creditsSigned(profit) or "-"
-                local profitCol = profit == nil and C.DIM or (profit >= 0 and C.GREEN or C.RED)
+                local profitCol = profit == nil and C.DIM or (profit >= 0 and C.GAIN or C.WARN)
                 cell(profitW, profitText, F.MONO, 12, profitCol, RIGHT)
 
                 -- Action column (right-aligned under ACTION header)
@@ -270,13 +270,13 @@ function StationTabs.industry(station, W, H)
                 local selected = st.recipeId == r.id
                 local licLabel, licColor
                 if outpost then
-                    licLabel, licColor = "Outpost", C.CYAN
+                    licLabel, licColor = "Outpost", C.VALUE
                 elseif useCopyRow then
-                    licLabel, licColor = string.format("%d runs", bpcRuns), C.AMBER
+                    licLabel, licColor = string.format("%d runs", bpcRuns), C.ACCENT
                 elseif owned then
                     local m = PlayerBlueprints:mastery(r.id)
                     licLabel = m.tier
-                    licColor = m.tier == "Master" and C.CYAN or (m.tier == "Skilled" and C.GREEN or C.SUB)
+                    licColor = m.tier == "Master" and C.VALUE or (m.tier == "Skilled" and C.GAIN or C.SUB)
                 else
                     licLabel, licColor = StationFrame.credits(PlayerBlueprints.licenseCost(r)), C.DIM
                 end
@@ -299,10 +299,10 @@ function StationTabs.industry(station, W, H)
                 end
                 Gui:endContainer()
                 cell(profitW, StationFrame.creditsSigned(rowProfit), F.MONO, 12,
-                    rowProfit >= 0 and C.GREEN or C.RED, RIGHT)
+                    rowProfit >= 0 and C.GAIN or C.WARN, RIGHT)
                 cell(statusW + 20, licLabel, F.BODY_SEMI, 12, licColor, RIGHT)
                 cell(readyW, canRuns > 0 and ("x" .. tostring(canRuns)) or "-", F.MONO, 13,
-                    canRuns > 0 and C.GREEN or C.DIM, RIGHT)
+                    canRuns > 0 and C.GAIN or C.DIM, RIGHT)
                 StationFrame.endRow()
                 if clicked then
                     st.recipeId = r.id
@@ -375,17 +375,17 @@ function StationTabs.industry(station, W, H)
         Gui:endContainer()
         local badgeText, badgeColor
         if outpost then
-            badgeText, badgeColor = "OUTPOST LINE", C.CYAN
+            badgeText, badgeColor = "OUTPOST LINE", C.VALUE
         elseif useCopy then
-            badgeText, badgeColor = string.format("%d runs", bpcRuns), C.AMBER
+            badgeText, badgeColor = string.format("%d runs", bpcRuns), C.ACCENT
         elseif owned then
             badgeText = mastery.nextTier
                 and string.format("%s  ·  %d/%d runs to %s", mastery.tier, mastery.runs, mastery.nextRuns,
                     mastery.nextTier)
                 or string.format("%s (%d runs)", mastery.tier, mastery.runs)
-            badgeColor = mastery.tier == "Master" and C.CYAN or (mastery.tier == "Skilled" and C.GREEN or C.SUB)
+            badgeColor = mastery.tier == "Master" and C.VALUE or (mastery.tier == "Skilled" and C.GAIN or C.SUB)
         else
-            badgeText, badgeColor = "NOT LEARNED", C.AMBER
+            badgeText, badgeColor = "NOT LEARNED", C.WARN
         end
         txt(badgeText, F.MONO, 12, badgeColor)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -397,10 +397,10 @@ function StationTabs.industry(station, W, H)
         StationFrame.stat("INPUT COST", StationFrame.credits(inCost), C.SUB, nil, 15)
         StationFrame.stat("OUTPUT VALUE", StationFrame.credits(outVal), C.TEXT, nil, 15)
         StationFrame.stat("EST. PROFIT", StationFrame.creditsSigned(profit),
-            profit >= 0 and C.GREEN or C.RED, nil, 15)
-        StationFrame.stat("RUN TIME", runSecs .. "s", C.CYAN, nil, 15)
+            profit >= 0 and C.GAIN or C.WARN, nil, 15)
+        StationFrame.stat("RUN TIME", runSecs .. "s", C.VALUE, nil, 15)
         StationFrame.stat("STATION FEE", fee > 0 and StationFrame.credits(fee) or "FREE",
-            fee == 0 and C.GREEN or C.SUB, nil, 15)
+            fee == 0 and C.GAIN or C.SUB, nil, 15)
         Gui:endContainer()
         rule()
 
@@ -426,7 +426,7 @@ function StationTabs.industry(station, W, H)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             ItemTooltip.link(inp.item, { font = F.BODY, size = px(13), maxChars = 34 })
             Gui:endContainer()
-            txt(string.format("%d / %d", have, need), F.MONO, 13, short > 0 and C.RED or C.GREEN)
+            txt(string.format("%d / %d", have, need), F.MONO, 13, short > 0 and C.WARN or C.GAIN)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
         end
@@ -534,7 +534,7 @@ function StationTabs.industry(station, W, H)
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(px(barW))
             Gui:setSpacing(px(4))
-            StationFrame.bar(barW, 10, lease.progress, lease.running and C.CYAN or C.AMBER)
+            StationFrame.bar(barW, 10, lease.progress, lease.running and C.VALUE or C.WARN)
             Gui:endContainer()
             Gui:beginStackContainer()
             Gui:setFixedWidth(px(stopW))
