@@ -4,11 +4,11 @@
 -- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
 -- market, Data & intel, Cartographic Agency), drawing each for a while, and checks that each draws
 -- (no Lua error ends the run) and shows what it should; an operation whose step names the hauler
--- assigns it while it runs, the ledger books the ships bought, the price history samples the markets
--- and a course plotted while docked is kept; the Cargo hold's sale sells part of a stack (the hold,
--- the credits and the ledger follow); an Escort task fails when the ship is lost, and an emptied
--- operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
--- screenshot of each screen there.
+-- assigns it while it runs, the ledger books the ships bought, the finances add up the net worth,
+-- book the period and keep the moves, the price history samples the markets and a course plotted
+-- while docked is kept; the Cargo hold's sale sells part of a stack (the hold, the credits and the
+-- ledger follow); an Escort task fails when the ship is lost, and an emptied operations library isn't
+-- seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -129,6 +129,22 @@ function DockedScreensTest:checkGlobalMarket()
     PlayerDockingSystem:setCourse(nil)
 end
 
+---The Finances screen's data: the net worth is its parts' sum, this period books the ships bought,
+---and the book keeps the moves with what they were for.
+function DockedScreensTest:checkFinances()
+    local worth = PlayerFinances:worth(self.yard)
+    self:check(worth.credits == PlayerManager:credits()
+        and worth.total == worth.credits + worth.goods + worth.orders, "the net worth adds up its parts")
+    self:check((PlayerFinances:period(0).ships or 0) < 0, "this period books the ships bought")
+    local shipMove, tradeMove = false, false
+    for _, move in ipairs(PlayerFinances:moves()) do
+        shipMove = shipMove or (move.category == "ships" and move.amount < 0 and move.party == self.yard.id)
+        tradeMove = tradeMove or (move.category == "purchases" and move.item ~= nil and (move.quantity or 0) > 0)
+    end
+    self:check(shipMove, "the book keeps the ship bought, paid to the yard")
+    self:check(tradeMove or not self.boughtCargo, "the book keeps the cargo bought, with the item and how many")
+end
+
 function DockedScreensTest:onPreSim(data)
     Game.onPreSim(self, data)
     if self.testDone or not self.playerShip then return end
@@ -166,6 +182,7 @@ function DockedScreensTest:onPreSim(data)
         for _, row in ipairs(PlayerTrade:rows(self.yard)) do
             if row.ask and row.ask > 0 and PlayerTrade:buy(self.yard, row.itemId, 3) > 0 then bought = true break end
         end
+        self.boughtCargo = bought
         if not bought then
             InventoryManager:add(self.playerShip:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, 5)
         end
@@ -212,6 +229,7 @@ function DockedScreensTest:onPreSim(data)
             self:check(ships, "the ledger books the ships bought")
             self:check(#PlayerFinances:history() >= 1, "the finances keep samples of the balance")
             self:checkCargoSale()
+            self:checkFinances()
             local summary = PlayerShipInfo:summary()
             self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0,
                 "the ship overview reads the ship")

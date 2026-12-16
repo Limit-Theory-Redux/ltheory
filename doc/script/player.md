@@ -321,9 +321,19 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 ## Finances
 
 `AccountManager:keepBook` keeps an owner's book: what its moves add up to by category, never taken
-as the ledger is. `PlayerFinancesSystem` keeps the player's from the start, and every minute samples
-their balance and what came in and went out since the sample before (the latest four hours):
-`categories()` and `history()`, which the Finances screen draws.
+as the ledger is, and its latest 60 moves (`movesOf`): when, the category, the amount, and what the
+move was for when its caller says (an `AccountNote`: a trade's item and quantity, the other party; a
+transfer names each side's party itself). Moves of one moment that are the same (the trades one order
+settles at once) are one.
+
+`PlayerFinancesSystem` keeps the player's book from the start. Every minute it samples their
+balance, their net worth and what each category moved since the sample before (the latest four
+hours), and every hour their net worth (the latest 30 days). `worth(station)` is credits, the hold
+at a station's bids (or at the best bids the player knows of, as the samples take it) and what the
+open orders hold; `worthLine(span)` the net worth over a span, `period(back)` what each category
+moved in the last hour (`periodS`) or the hour before, `moves()` the latest moves and
+`categories()` the book. It is saved (`player.finances`), so a load keeps the book, its moves and
+the samples; the session's start (the credits tile's change) starts again.
 
 ## The ship and the system
 

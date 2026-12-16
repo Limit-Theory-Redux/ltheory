@@ -4,7 +4,8 @@ local SaveMigrations = require("Core.Save.SaveMigrations")
 local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, who the player and the player's ship are,
--- and what the player owns in the systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
+-- the player's finances, and what the player owns in the systems they are not in (`FarAssets`).
+-- Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
     version = 1,
@@ -30,7 +31,8 @@ SaveGame.section {
     save = function(ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         if not PlayerManager.player then return nil end
-        return { player = ctx:refOf(PlayerManager.player.id), ship = PlayerManager.ship and ctx:refOf(PlayerManager.ship.id) }
+        local ship = PlayerManager.ship and ctx:refOf(PlayerManager.ship.id)
+        return { player = ctx:refOf(PlayerManager.player.id), ship = ship }
     end,
     load = function(data, ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
@@ -56,6 +58,33 @@ SaveGame.section {
         PlayerFaction.faction = ctx:idOf(data.faction)
         PlayerFaction.lastBalance, PlayerFaction.nextLevyAt = data.lastBalance, data.nextLevyAt
         PlayerFaction.levyPaid = data.levyPaid or 0
+    end,
+}
+
+-- The player's finances (`PlayerFinancesSystem`): the book by category and its latest moves (their
+-- parties by reference, dropped when not saved), the samples and the hourly net worth.
+SaveGame.section {
+    id = "player.finances",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local Finances = require("Modules.Player.Systems.PlayerFinancesSystem")
+        if not Finances.of then return nil end
+        local Registry = require("Core.ECS.Registry")
+        local moves = {}
+        for _, move in ipairs(Finances:moves()) do
+            moves[#moves + 1] = { at = move.at, category = move.category, amount = move.amount, item = move.item,
+                quantity = move.quantity, party = Registry:alive(move.party) and ctx:refOf(move.party) or nil }
+        end
+        return { player = ctx:refOf(Finances.of), book = Finances.book, moves = moves, samples = Finances.samples,
+            hourly = Finances.hourly }
+    end,
+    load = function(data, ctx)
+        local id = ctx:idOf(data.player)
+        if not id then return end
+        for _, move in ipairs(data.moves) do move.party = ctx:idOf(move.party) end
+        require("Modules.Player.Systems.PlayerFinancesSystem"):restore(id, data.book, data.moves, data.samples,
+            data.hourly)
     end,
 }
 

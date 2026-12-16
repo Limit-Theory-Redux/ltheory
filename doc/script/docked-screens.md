@@ -147,8 +147,12 @@ operation's log.
   declaring independence would bring (war or a cold split, a button). And the relations of the
   station owner's faction, -1 to 1. Each faction's colonies here and their people, and a
   **Colonies** panel (`ColonyInfo`): each colony's planet, size, people, owner, port and needs.
-- **Finances** (`PlayerFinancesSystem`): the balance over time, money in and out in the last hour,
-  the ledger by category with each one's share, and each ship's earnings.
+- **Finances** (`PlayerFinancesSystem`), its Overview: four tiles (credits with the change this
+  session, the goods in the hold at this station's bids, what the open orders hold, and the net
+  worth, their sum, with its change over 7 days); the net worth over the last 30 days (or since the
+  book began); this period's income and expenses by category, each bar with a tick at the period
+  before's, and the result (a period is an hour, `periodS`); and the recent transactions, the newest
+  first. Each ship's earnings are on Fleets.
 - **Global market** (`PlayerIntel:market`, `PriceHistorySystem`): one item across the system's
   markets, picked on top with the time range of its chart (24 hours to 30 days) and its average
   price. The stations that trade it, the nearest first: distance, bid and ask (the best of each

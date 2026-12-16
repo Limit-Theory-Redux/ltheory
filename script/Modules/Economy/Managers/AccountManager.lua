@@ -12,7 +12,8 @@ local Economy = require("Modules.Economy.Components")
 ---Moves can name a category ("income", "sales", "purchases", "patrol", "ships", "wages", "loot"...):
 ---the ledger then adds the amount, with its sign, to the account's owner and the category, so where
 ---credits come from and go can be read (`takeLedger`; kept only once something takes it), and the
----books kept for some owners (`keepBook`) add it up. Moves into and out of escrow name none.
+---books kept for some owners (`keepBook`) add it up and keep their latest moves (`movesOf`). Moves
+---into and out of escrow name none.
 local AccountManager = Class("AccountManager", function(self)
     ---@type table<integer, table<string, number>>|nil Entity id -> category -> credits since the last
     ---take; nil until the first take, so a game nobody reads it in keeps none
@@ -20,6 +21,10 @@ local AccountManager = Class("AccountManager", function(self)
     ---@type table<integer, table<string, number>> Entity id -> category -> credits since `keepBook`, for
     ---the owners whose books are kept (the player's)
     self.books = {}
+    ---@type table<integer, AccountMove[]> Entity id -> the latest moves of a kept book, the oldest first
+    self.moves = {}
+    -- How many moves a kept book keeps.
+    self.movesKept = 60
     -- What an owner earns (sales and income), credits a second, averaged over about `earningsS`; kept
     -- on the owner's account (`PlayerBankAccount:getEarning`), so it goes with the account.
     self.earningsS = 1800
@@ -27,6 +32,22 @@ end)
 
 -- The categories that are earnings: what a station makes by its work.
 local EARNINGS = { sales = true, income = true }
+
+---What a move was for, besides its category: the item and how many of it a trade moved, and the
+---entity on the other side (a market's station, the payee or the payer).
+---@class AccountNote
+---@field item integer|nil
+---@field quantity integer|nil
+---@field party integer|nil
+
+---A move of a kept book.
+---@class AccountMove
+---@field at number Economy seconds
+---@field category string
+---@field amount number Signed: what the account gained
+---@field item integer|nil
+---@field quantity integer|nil
+---@field party integer|nil
 
 ---Simulated seconds now.
 ---@return number
@@ -50,7 +71,8 @@ end
 ---@param account PlayerBankAccount|nil
 ---@param category string|nil
 ---@param amount number Signed: what the account gained
-function AccountManager:book(account, category, amount)
+---@param note AccountNote|nil
+function AccountManager:book(account, category, amount, note)
     if not category or not account or amount == 0 then return end
     local id = account:getEntityId()
     if not id then return end
@@ -63,7 +85,10 @@ function AccountManager:book(account, category, amount)
         row[category] = (row[category] or 0) + amount
     end
     local kept = self.books[id]
-    if kept then kept[category] = (kept[category] or 0) + amount end
+    if kept then
+        kept[category] = (kept[category] or 0) + amount
+        self:addMove(id, category, amount, note)
+    end
     if EARNINGS[category] and amount > 0 then
         local t = now()
         local rate, at = account:getEarning()
@@ -80,6 +105,7 @@ function AccountManager:keepBook(ownerId)
     if not kept then
         kept = {}
         self.books[ownerId] = kept
+        self.moves[ownerId] = {}
     end
     return kept
 end
@@ -87,7 +113,41 @@ end
 ---Stops keeping the owner's book.
 ---@param ownerId integer
 function AccountManager:dropBook(ownerId)
-    self.books[ownerId] = nil
+    self.books[ownerId], self.moves[ownerId] = nil, nil
+end
+
+---A kept book's latest moves, the oldest first (the book's own list); empty for a book not kept.
+---@param ownerId integer
+---@return AccountMove[]
+function AccountManager:movesOf(ownerId)
+    return self.moves[ownerId] or {}
+end
+
+---Adds a move to a kept book's latest: into one of the same moment that is the same move (the trades
+---one order settles at once, with their taxes between them), else as a new one, the oldest dropped
+---past `movesKept`.
+---@param ownerId integer
+---@param category string
+---@param amount number
+---@param note AccountNote|nil
+function AccountManager:addMove(ownerId, category, amount, note)
+    local moves = self.moves[ownerId]
+    if not moves then return end
+    note = note or {}
+    local at = now()
+    for i = #moves, 1, -1 do
+        local move = moves[i]
+        if move.at ~= at then break end
+        if move.category == category and move.item == note.item and move.party == note.party
+            and (move.amount > 0) == (amount > 0) then
+            move.amount = move.amount + amount
+            if note.quantity then move.quantity = (move.quantity or 0) + note.quantity end
+            return
+        end
+    end
+    moves[#moves + 1] = { at = at, category = category, amount = amount, item = note.item, quantity = note.quantity,
+        party = note.party }
+    if #moves > self.movesKept then table.remove(moves, 1) end
 end
 
 ---The ledger since the last take, which starts a new one (the first take starts the ledger).
@@ -138,37 +198,40 @@ end
 ---@param account PlayerBankAccount|nil
 ---@param amount number
 ---@param category string|nil For the ledger
+---@param note AccountNote|nil
 ---@return boolean taken
-function AccountManager:withdraw(account, amount, category)
+function AccountManager:withdraw(account, amount, category, note)
     if amount <= 0 then return amount == 0 end
     if not account or account:getAccountBalance() < amount then return false end
     account:take(amount)
-    self:book(account, category, -amount)
+    self:book(account, category, -amount, note)
     return true
 end
 
 ---@param account PlayerBankAccount|nil
 ---@param amount number
 ---@param category string|nil For the ledger
+---@param note AccountNote|nil
 ---@return boolean deposited False when there is no account to deposit into
-function AccountManager:deposit(account, amount, category)
+function AccountManager:deposit(account, amount, category, note)
     if not account then return false end
     if amount > 0 then
         account:put(amount)
-        self:book(account, category, amount)
+        self:book(account, category, amount, note)
     end
     return true
 end
 
+---Moves credits between two accounts; each side's move names the other as its party.
 ---@param from PlayerBankAccount|nil
 ---@param to PlayerBankAccount|nil
 ---@param amount number
 ---@param category string|nil For the ledger, on both sides
 ---@return boolean transferred
 function AccountManager:transfer(from, to, amount, category)
-    if not to or not self:withdraw(from, amount, category) then return false end
+    if not to or not self:withdraw(from, amount, category, { party = to:getEntityId() }) then return false end
     to:put(amount)
-    self:book(to, category, amount)
+    self:book(to, category, amount, { party = from and from:getEntityId() })
     return true
 end
 
