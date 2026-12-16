@@ -87,6 +87,9 @@ function Shared.lawfulLimit(itemId, units)
     if StolenGoods.isContraband(itemId) then
         return 0, fenceHere and "contraband: sell it to the fence" or "contraband: no lawful market touches it"
     end
+    if StolenGoods.isIllicit(itemId) and not fenceHere then
+        return 0, "smugglers' gear: no lawful market touches it"
+    end
     local key = Shared.stationKey()
     local hangar = key and PlayerFactories:hangar(key)
     -- Only the clean units: the hot ones stay hot whatever else is held

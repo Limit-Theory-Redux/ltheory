@@ -155,6 +155,9 @@ end
 ---@param itemId integer
 ---@return boolean
 function StationTradeSystem:trades(station, itemId)
+    if not station.isHideout and require("Modules.Economy.Managers.StolenGoods").isIllicit(itemId) then
+        return false -- (no lawful station deals in smugglers' goods)
+    end
     return book(station).traded[itemId] == true
 end
 
@@ -167,7 +170,7 @@ function StationTradeSystem:listing(station)
     if not stockCmp then return {} end
     local rows = {}
     for id in pairs(book(station).traded) do
-        local def = Items:getDefinition(id)
+        local def = self:trades(station, id) and Items:getDefinition(id)
         if def then
             rows[#rows + 1] = {
                 item = def,

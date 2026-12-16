@@ -105,7 +105,9 @@ function MessageLogPanel.render()
     Gui:setPaddingEx(32, 0, 0, game.docked and 20 or BOTTOM)
 
     Gui:beginVerticalContainer()
-    Gui:setFixedWidth(WIDTH)
+    -- Docked, a box round it: wider by its padding, so the lines and the
+    -- controls (fixed at WIDTH) are not cut off at its right edge
+    Gui:setFixedWidth(game.docked and WIDTH + 24 or WIDTH)
     Gui:setSpacing(4)
     if game.docked then
         Gui:setPadding(12, 10)
