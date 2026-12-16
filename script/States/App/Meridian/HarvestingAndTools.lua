@@ -249,8 +249,8 @@ function Meridian:updateMining(dt)
         local Academy = require("Modules.Progression.Academy")
         Academy:note("mine", got)
         if info.moon then Academy:note("moon", got) end
-        self:logMessage(string.format("Mined %d %s. Hold: %s.", got, info.rock.item, PlayerCargo:describeLoad()),
-            { 0.5, 1.0, 0.7 })
+        -- What came up shows on the harvest readout (HarvestReadout), not the log
+        job.gained = (job.gained or 0) + got
     end
 end
 
@@ -438,9 +438,6 @@ function Meridian:toggleMining(mountId)
     MiningBeam:start(self.playerShip, info.entity, function()
         return self:mountPosition(mountId)
     end, "mining", false)
-    self:notify(string.format("Mining %s: a cycle every %.1fs",
-        self:knowsRock(info) and info.rock.item or "an unsurveyed rock", self:miningCycle(def)),
-        { 0.5, 1.0, 0.7 })
 end
 
 --- Fire the Lunar Lance at a moon (the given one, else the nearest in its
@@ -599,9 +596,6 @@ function Meridian:toggleSalvage(mountId)
     MiningBeam:start(self.playerShip, hulk.entity, function()
         return self:mountPosition(mountId)
     end, "salvage")
-    self:notify(string.format("Salvaging %s (%d charges left): a cycle every %.1fs",
-        hulk.site and hulk.site.archetypeLabel or "Wreck", hulk.charges, self:salvageCycle(def)),
-        { 0.30, 0.94, 0.86 })
 end
 
 --- Stop the Tractor Beam Mk I.
@@ -643,7 +637,9 @@ function Meridian:updateSalvage(dt)
     job.progress = job.progress + dt
     if job.progress < cycle then return end
     job.progress = 0
+    local before = hulk.charges
     SalvageSites:salvageCycle(self, hulk, def.tool.units or 1)
+    job.gained = (job.gained or 0) + math.max(0, before - hulk.charges)
     if hulk.charges < 1 then
         self:stopSalvage("Wreck stripped clean.", { 0.45, 0.95, 0.65 })
     end
@@ -762,10 +758,13 @@ function Meridian:updateResourceHarvesting(dt)
             local moveBonus = require("Shared.Data.ExplorationData").zones().gas.moveSpeedBonus or 0.45
             local moveMult = 1 + math.min(1, speed / 0.12) * moveBonus
             local cycle = def.tool.cycle / (rate * moveMult)
+            job.cycle = cycle
             job.progress = job.progress + dt
             if job.progress >= cycle then
                 job.progress = 0
-                if not ResourceZones:scoopCycle(self, zone, def.tool.units or 2) or zone.remaining < 1 then
+                local ok, took = ResourceZones:scoopCycle(self, zone, def.tool.units or 2)
+                job.gained = (job.gained or 0) + (took or 0)
+                if not ok or zone.remaining < 1 then
                     self:stopScoop(zone.remaining < 1 and "Gas cloud depleted." or nil)
                 end
             end
@@ -785,15 +784,94 @@ function Meridian:updateResourceHarvesting(dt)
         else
             job.zone = zone
             local cycle = def.tool.cycle / (rate * (0.75 + 0.25 * intensity))
+            job.cycle = cycle
             job.progress = job.progress + dt
             if job.progress >= cycle then
                 job.progress = 0
-                if not ResourceZones:collectCycle(self, zone, def.tool.units or 2, intensity) or zone.remaining < 1 then
+                local ok, took = ResourceZones:collectCycle(self, zone, def.tool.units or 2, intensity)
+                job.gained = (job.gained or 0) + (took or 0)
+                if not ok or zone.remaining < 1 then
                     self:stopCollector(zone.remaining < 1 and "Radiation anomaly subsided." or nil)
                 end
             end
         end
     end
+end
+
+------------------------------------------------------------------------------
+-- The harvest readout (UI/HmGui/Views/Gameplay/HarvestReadout.lua)
+------------------------------------------------------------------------------
+
+---@class HarvestStatus
+---@field kind string what is being worked: "ROCK", "MOON", "WRECK", "CLOUD" or "ZONE"
+---@field source string the rock's ore, the wreck's or the cloud's name
+---@field item string what comes out of it
+---@field left number units (or charges) left in the source
+---@field sourceFrac number 0..1 of the source left
+---@field cycle number 0..1 through the current cycle
+---@field remaining number seconds to the end of the cycle
+---@field gained integer units taken since the tool started
+---@field charging number|nil 0..1 through a Lunar Lance's anchoring, while it anchors
+---@field color table { r, g, b } the tool's colour
+
+--- What the running harvesting tool is doing, for the HUD readout; nil when
+--- no tool runs. One at a time: mining, salvage, the siphon, the collector.
+---@return HarvestStatus|nil
+function Meridian:harvestStatus()
+    local job = self.miningJob
+    if job and job.rock and job.rock.rock then
+        local info, rock = job.rock, job.rock.rock
+        local def = self:miningMount(job.mountId)
+        local cyc = def and self:miningCycle(def) or 1
+        local known = self:knowsRock(info)
+        return {
+            kind = info.moon and "MOON" or "ROCK",
+            source = known and rock.item or "Unsurveyed",
+            item = known and rock.item or "Ore",
+            left = math.floor(rock.yield),
+            sourceFrac = rock.yield / math.max(1, rock.yieldMax or rock.yield),
+            cycle = math.min(1, job.progress / cyc),
+            remaining = math.max(0, cyc - job.progress),
+            gained = job.gained or 0,
+            charging = (job.lance and job.deploy > 0)
+                and math.min(1, 1 - job.deploy / Config.game.moons.deploySeconds) or nil,
+            color = info.moon and { 0.78, 1.0, 0.86 } or { 1.0, 0.62, 0.30 },
+        }
+    end
+    job = self.salvageJob
+    if job and job.hulk then
+        local hulk = job.hulk
+        local def = self:salvageMount(job.mountId)
+        local cyc = def and self:salvageCycle(def) or 1
+        return {
+            kind = "WRECK",
+            source = hulk.site and hulk.site.archetypeLabel or "Wreck",
+            item = "Salvage",
+            left = hulk.charges,
+            sourceFrac = hulk.charges / math.max(1, hulk.maxCharges or hulk.charges),
+            cycle = math.min(1, job.progress / cyc),
+            remaining = math.max(0, cyc - job.progress),
+            gained = job.gained or 0,
+            color = { 0.30, 0.94, 0.86 },
+        }
+    end
+    job = self.scoopJob or self.collectorJob
+    if job and job.zone then
+        local zone = job.zone
+        local cyc = job.cycle or 1
+        return {
+            kind = self.scoopJob and "CLOUD" or "ZONE",
+            source = zone.name or "Cloud",
+            item = zone.primaryItem or "Gas",
+            left = math.floor(zone.remaining or 0),
+            sourceFrac = (zone.remaining or 0) / math.max(1, zone.capacity or 1),
+            cycle = math.min(1, job.progress / cyc),
+            remaining = math.max(0, cyc - job.progress),
+            gained = job.gained or 0,
+            color = self.scoopJob and { 0.35, 0.85, 1.0 } or { 0.78, 0.38, 1.0 },
+        }
+    end
+    return nil
 end
 
 ------------------------------------------------------------------------------

@@ -462,6 +462,10 @@ function ResourceZones:activeRadiationZone(shipPos)
 end
 
 --- Execute one Nebula Siphon harvest cycle.
+---@param game Meridian
+---@param zone table the gas cloud
+---@param units integer|nil units a cycle
+---@return boolean ok, integer|nil take units of the cloud's gas taken
 function ResourceZones:scoopCycle(game, zone, units)
     if not zone or zone.remaining < 1 then return false end
     local def = itemByName(zone.primaryItem)
@@ -496,12 +500,17 @@ function ResourceZones:scoopCycle(game, zone, units)
     self:syncPersisted(zone)
     self:updateZoneLabel(zone, game)
     require("Modules.Progression.ProfessionTracks"):addXp("prospector", math.max(4, take * 2), game)
-    game:logMessage(string.format("Scooped %d %s%s. %d left in the cloud.",
-        take, def.displayName, extraMsg, math.floor(zone.remaining)), zone.color)
-    return true
+    -- The harvest readout shows the take; only a trace of something else is logged
+    if extraMsg ~= "" then game:logMessage("Trace caught" .. extraMsg .. ".", zone.color) end
+    return true, take
 end
 
 --- Execute one Sunwell Collector harvest cycle.
+---@param game Meridian
+---@param zone table the radiation zone
+---@param units integer|nil units a cycle, before intensity
+---@param intensity number|nil how deep in the zone (1 = the edge)
+---@return boolean ok, integer|nil take units taken
 function ResourceZones:collectCycle(game, zone, units, intensity)
     if not zone or zone.remaining < 1 then return false end
     local def = itemByName(zone.primaryItem)
@@ -536,9 +545,9 @@ function ResourceZones:collectCycle(game, zone, units, intensity)
     self:syncPersisted(zone)
     self:updateZoneLabel(zone, game)
     require("Modules.Progression.ProfessionTracks"):addXp("prospector", math.max(8, take * 4), game)
-    game:logMessage(string.format("Collected %d %s%s. %d left here.",
-        take, def.displayName, extraMsg, math.floor(zone.remaining)), zone.color)
-    return true
+    -- The harvest readout shows the take; only a trace of something else is logged
+    if extraMsg ~= "" then game:logMessage("Trace caught" .. extraMsg .. ".", zone.color) end
+    return true, take
 end
 
 --- Per-frame update: discovery, visual streaming, and cosmic radiation hazard.

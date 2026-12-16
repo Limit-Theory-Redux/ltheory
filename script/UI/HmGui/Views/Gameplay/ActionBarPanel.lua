@@ -5,6 +5,8 @@ local UIMouse = require("Input.UIMouse")
 -- what it is doing: a module's cooldown and burn, the mining laser's cycle,
 -- as a bar filling from the bottom and the seconds left.
 --
+-- A harvesting tool's readout (HarvestReadout) sits over the bar while it runs.
+--
 -- The guns follow the slots in the same row, after a gap and a rule, in
 -- the same look (WeaponsPanel.drawSlot): its class icon, what it is doing in colour and motion.
 --
@@ -23,6 +25,7 @@ local H = 44
 local GAP = 2
 local GUNS_GAP = 14  -- between the slots and the guns, a rule in the middle
 local WeaponsPanel = require("UI.HmGui.Views.Gameplay.WeaponsPanel")
+local HarvestReadout = require("UI.HmGui.Views.Gameplay.HarvestReadout")
 local DRAG_START = 6 -- pixels the cursor moves before a press is a drag
 
 --- The press being followed: { slot, x, y, dragging }.
@@ -113,6 +116,12 @@ function ActionBarPanel.render()
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
     Gui:setPadding(0, 22)
 
+    -- The harvest readout sits over the bar while a harvesting tool runs
+    Gui:beginVerticalContainer()
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
+    Gui:setSpacing(10)
+    HarvestReadout.render(game)
+
     Gui:beginHorizontalContainer()
     over = Gui:isMouseOver(FocusType.Scroll)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
@@ -140,6 +149,7 @@ function ActionBarPanel.render()
         for _, info in ipairs(guns) do WeaponsPanel.drawSlot(info, WeaponsPanel.SIZE) end
         Gui:endContainer()
     end
+    Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()
 
