@@ -46,6 +46,7 @@ local CelestialEntities       = require("Modules.CelestialObjects.Entities")
 local CelestialComponents     = require("Modules.CelestialObjects.Components")
 local SpatialComponents       = require("Modules.Spatial.Components")
 local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
+local ExposureManager         = require("Modules.Rendering.Managers.ExposureManager")
 local RuleEvaluator           = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext       = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local AsteroidFieldGenerator  = require("Modules.CelestialObjects.Managers.UniverseManager.AsteroidFieldGenerator")
@@ -645,6 +646,8 @@ function PlanetGalleryTestbed:onPostRender(data)
     self.tourFrame = self.tourFrame + 1
     -- Saved once its worlds' climate maps have come (`PlanetClimate`), or after a while without them.
     local waiting = PlanetClimate.busy() and self.tourFrame < TOUR_CLIMATE_FRAMES
+    -- Each view is a still, not a flight: its exposure is the one the eye settles on for it
+    if self.tourFrame < TOUR_FRAMES or waiting then ExposureManager:reset() end
     if self.tourFrame >= TOUR_FRAMES and not waiting then
         local step = self.tour[self.tourStep]
         local name = step.view == "grid" and string.format("grid_%d", step.seed)
