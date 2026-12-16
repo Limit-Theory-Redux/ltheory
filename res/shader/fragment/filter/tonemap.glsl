@@ -12,6 +12,8 @@ layout(std140) uniform Params {
     vec4 ltCurve;
     // LimitTheory's shape: x = the black point's toe power n, y = how much of the highlights' hue to keep, 0..1
     vec4 ltShape;
+    // The colour LUT on the display value (PostFxConfig tonemap.lut): x = its strength (0 = none), y = its size
+    vec4 lutParams;
     // The vignette before the curve (PostFxConfig vignette.beforeCurve): x = its strength (0 = none), y = its hardness
     vec4 vignette;
     // The split-tone grade after the curve (see splitTone()): x = its strength, 0 = none. Per control
@@ -34,6 +36,7 @@ layout(std140) uniform Params {
 };
 #group 3
 uniform sampler2D src;
+uniform sampler3D lut;   // a size^3 colour LUT, display value in, display value out
 
 vec3 Linear(vec3 c) { return c; }
 
@@ -313,6 +316,13 @@ void main() {
 
     // Gamma correction
     color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
+
+    // The colour LUT, on the display value: texel centres span 0..1
+    if (lutParams.x > 0.0) {
+        vec3 c = clamp(color, 0.0, 1.0);
+        vec3 graded = texture(lut, c * ((lutParams.y - 1.0) / lutParams.y) + 0.5 / lutParams.y).rgb;
+        color = mix(color, graded, lutParams.x);
+    }
 
     fragColor = vec4(color, 1.0);
 }

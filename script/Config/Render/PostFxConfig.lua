@@ -51,6 +51,14 @@ Config.render.postFx = {
             -- 1 applies it to the brightest channel and scales the others with it
             keepHue = 0.0
         },
+        -- A colour LUT on the display value, last in the tonemap pass: `file` names res/lut/<file>.png, a size^3 LUT
+        -- as a strip size wide and size^2 tall (slice b from the top, red across, green down: the identity is
+        -- res/lut/identity.png). "" is none and costs nothing. `strength` blends it in, 0..1. A grade made on a
+        -- capture in any tool can be baked into one (tools/lut/make_lut.py).
+        lut = {
+            file     = "",
+            strength = 1.0
+        },
         -- The original game's grade, after the curve (any tonemapper): each channel (r, g, b) through a
         -- quartic bezier with fixed ends 0 and 1 on the display value, its three inner control points
         -- `points` at the screen's bottom-left, moving by `across` to the right edge, `up` to the top and
