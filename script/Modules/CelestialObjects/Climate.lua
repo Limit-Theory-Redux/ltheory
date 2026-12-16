@@ -95,10 +95,26 @@ end
 ---@field liquid number share of its surface where water stays liquid through the year
 ---@field hadley number degrees: how far from the equator its Hadley cells reach (0 without air)
 
----The climate of a world of `inputs`.
+---@class ClimateParameters
+---@field n integer bands
+---@field x number[] each band's centre (sine of its latitude, or of its angle from the terminator)
+---@field mean number[] W/m^2: each band's starlight, the year's mean
+---@field season number[] W/m^2: its seasons' first harmonic (by sin of its orbit's angle from spring)
+---@field w number[] W/m^2/K: diffusion across the boundary above each band (0 at the poles)
+---@field D number W/m^2/K: its diffusion
+---@field emissivity number its greenhouse's share of the heat its surface gives out that leaves
+---@field absorb number its share of starlight taken in
+---@field pressure number bar
+---@field locked boolean
+---@field sinTilt number
+---@field omega number its year's turn, radians a second (0 without seasons)
+---@field landHeat number J/m^2/K: its land's heat capacity over the seasons (its air's and its ground's)
+---@field seaHeat number J/m^2/K: its sea's
+
+---What a world of `inputs` is solved from: its starlight by band and its heat's ways.
 ---@param inputs ClimateInputs
----@return ClimateSummary
-function Climate.solve(inputs)
+---@return ClimateParameters
+function Climate.parameters(inputs)
     local n, dx = BANDS, 2 / BANDS
     local locked = inputs.locked == true
     local pressure = math.max(inputs.pressure or 0, 0)
@@ -153,6 +169,26 @@ function Climate.solve(inputs)
     end
     w[0], w[n] = 0, 0
 
+    local yearSeconds = inputs.year * 3600
+    local seasons = not locked and sinTilt >= 1e-6
+    return {
+        n = n, x = x, mean = mean, season = season, w = w, D = D, emissivity = emissivity, absorb = absorb,
+        pressure = pressure, locked = locked, sinTilt = sinTilt,
+        omega = seasons and 2 * math.pi / yearSeconds or 0,
+        landHeat = 1004 * pressure * 1e5 / math.max(inputs.gravity, 0.1)
+            + LAND_INERTIA * math.sqrt(yearSeconds / (2 * math.pi)),
+        seaHeat = C_OCEAN,
+    }
+end
+
+---The climate of a world of `inputs`.
+---@param inputs ClimateInputs
+---@return ClimateSummary
+function Climate.solve(inputs)
+    local p = Climate.parameters(inputs)
+    local n, x, mean, season, w = p.n, p.x, p.mean, p.season, p.w
+    local emissivity, absorb, pressure, locked = p.emissivity, p.absorb, p.pressure, p.locked
+
     -- The year's mean: radiative balance with diffusion, by Newton's method from each band's own
     -- radiative equilibrium.
     local T = {}
@@ -181,13 +217,10 @@ function Climate.solve(inputs)
     -- with the other through its air (North & Coakley 1979's land and sea), so a coast's sea calms its
     -- land; the seasons' heat moved between bands is small beside it and left out.
     local swing, seaSwing = {}, {}
-    if locked or sinTilt < 1e-6 then
+    if p.omega == 0 then
         for i = 1, n do swing[i], seaSwing[i] = 0, 0 end
     else
-        local yearSeconds = inputs.year * 3600
-        local omega = 2 * math.pi / yearSeconds
-        local landHeat = 1004 * pressure * 1e5 / math.max(inputs.gravity, 0.1)
-            + LAND_INERTIA * math.sqrt(yearSeconds / (2 * math.pi))
+        local omega, landHeat = p.omega, p.landHeat
         local sea = math.min(math.max(inputs.ocean or 0, 0), 1)
         local k = EXCHANGE * pressure
         local kl, ks = k * sea, k * (1 - sea) -- what land gets from sea, and sea from land, per kelvin
@@ -195,7 +228,7 @@ function Climate.solve(inputs)
             local B = 4 * emissivity * SIGMA * T[i] ^ 3
             -- [zl, -kl; -ks, zs] (land, sea) = forcing (1, 1), by Cramer's rule.
             local lr, li = B + kl, omega * landHeat
-            local sr, si = B + ks, omega * C_OCEAN
+            local sr, si = B + ks, omega * p.seaHeat
             local detr, deti = lr * sr - li * si - kl * ks, lr * si + li * sr
             local det = math.sqrt(detr * detr + deti * deti)
             local force = absorb * math.abs(season[i])
