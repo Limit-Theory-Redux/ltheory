@@ -3,13 +3,19 @@
 -- - land.png: its land by its height, and its seas;
 -- - mean.png: each place's mean through the year, cooled by its height;
 -- - june.png and december.png: at its northern summer's and winter's solstices;
--- - range.png: its range through the year.
+-- - range.png: its range through the year;
+-- - rain.png: its rain and snow through the year, from dry tan to wet blue, its seas darker;
+-- - wind.png: its winds, the mean of its solstices': red east, blue west, brighter green north.
 -- The checks:
 -- - its land's share is its look's;
 -- - at 45 to 65 degrees north, land swings with the year over twice as far as sea, and a continent's
 --   heart further than its coasts; the tropics barely swing;
 -- - at the northern summer's solstice the north's land is warmer than its mean and the south's colder;
 -- - a tidally locked world's map is hottest under its star and coldest opposite, without seasons;
+-- - its winds: westerlies at 35 to 55 degrees, trades at 5 to 25; a slow world's surface air flowing
+--   toward its equator everywhere; a locked world's toward its substellar point;
+-- - its rain: about Earth's in all, every drop evaporated somewhere, wet tropics and dry subtropics,
+--   more on mountains' windward slopes than their lee; none on a world without seas;
 -- - a request advanced a few sweeps a frame gives the map solved at once;
 -- - its texture holds the map.
 -- Logs each failed check and ends with a failure exit code.
@@ -18,6 +24,8 @@
 local Application = require("States.Application")
 local Climate = require("Modules.CelestialObjects.Climate")
 local ClimateMap = require("Modules.CelestialObjects.ClimateMap")
+local ClimateRain = require("Modules.CelestialObjects.ClimateRain")
+local ClimateWind = require("Modules.CelestialObjects.ClimateWind")
 local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
 
 ---@class GenClimateMapTest: Application
@@ -39,6 +47,14 @@ local LOCKED = {
     year = 267, radius = 7.1e6, gravity = 10.8, locked = true,
 }
 
+---A copy of `inputs` with `changes`.
+local function with(inputs, changes)
+    local copy = {}
+    for k, v in pairs(inputs) do copy[k] = v end
+    for k, v in pairs(changes) do copy[k] = v end
+    return copy
+end
+
 function ClimateMapTest:onInit()
     self.passed, self.failed, self.frame = 0, 0, 0
 end
@@ -55,7 +71,7 @@ end
 ---The cell a latitude and longitude (degrees) fall in.
 local function cellAt(n, lat, lon)
     local la, lo = math.rad(lat), math.rad(lon)
-    return ClimateMap.cellOf(n, math.cos(la) * math.cos(lo), math.sin(la), math.cos(la) * math.sin(lo))
+    return ClimateMap.cellOf(n, math.cos(la) * math.cos(lo), math.sin(la), -math.cos(la) * math.sin(lo))
 end
 
 ---A colour for `t` (K): deep blue through white at freezing to deep red.
@@ -105,6 +121,14 @@ function ClimateMapTest:drawMaps(map)
     draw(map, "mean", function(k) return heat(cooled(k, map.mean[k])) end)
     draw(map, "june", function(k) return heat(cooled(k, ClimateMap.at(map, k, 0.25))) end)
     draw(map, "december", function(k) return heat(cooled(k, ClimateMap.at(map, k, 0.75))) end)
+    draw(map, "rain", function(k)
+        local f, shade = math.min(1, map.rain[k] / 3000), 1 - 0.35 * (1 - map.land[k])
+        if f < 0.1 then return shade * (0.75 - f), shade * (0.6 - f), shade * (0.4 - f) end
+        return shade * 0.6 * (1 - f), shade * (0.3 + 0.4 * (1 - f)), shade * (0.2 + 0.7 * f)
+    end)
+    draw(map, "wind", function(k)
+        return 0.5 + map.u[k] / 14, 0.3 + map.v[k] / 14, 0.5 - map.u[k] / 14
+    end)
     draw(map, "range", function(k)
         local f = math.min(1, ClimateMap.swing(map, k) / 60)
         return f, f * f, 0.2 * (1 - f)
@@ -119,12 +143,12 @@ function ClimateMapTest:checkEarth()
         patches[face] = PlanetHeight.readNow(LOOK, face, { x = 0, y = 0, w = 1, h = 1 }, m, math.pi / 2 / m)
     end
     local land, elevation = ClimateMap.landFrom(LOOK, patches, n, EARTH.radius)
+    Log.Info("GenClimateMapTest: heights read")
     local summary = Climate.solve(EARTH)
     local started = TimeStamp.Now()
-    local map = ClimateMap.solve(EARTH, summary, land, n)
+    local map = ClimateMap.solve(EARTH, summary, land, n, nil, elevation)
     Log.Info("GenClimateMapTest: solved in %d sweeps, %.1f ms", map.iterations,
         started:getElapsedMs())
-    map.elevation = elevation
     self.map, self.summary = map, summary
 
     local grid = ClimateMap.grid(n)
@@ -187,7 +211,10 @@ function ClimateMapTest:checkEarth()
     self:check(north > 0 and south > 0 and warmNorth == north and coldSouth == south,
         "at June's solstice the north's land warmer than its mean (%d of %d), the south's colder (%d of %d)",
         warmNorth, north, coldSouth, south)
+    Log.Info("GenClimateMapTest: Earth-like map drawn")
     self:drawMaps(map)
+    self:checkWinds(map, grid)
+    self:checkRain(map, grid, land, elevation)
 
     local cube = ClimateMap.texture(map)
     local bytes = cube:getDataBytes(CubeFace.PX, 0, TexFormat.RGBA32F, DataFormat.Float)
@@ -198,6 +225,90 @@ function ClimateMapTest:checkEarth()
 
     self.request = ClimateMap.request(LOOK, EARTH, summary)
     self.waitFrom = self.frame
+end
+
+---The mean of `values` over the cells whose latitude (degrees, both hemispheres) is within `lo`..`hi`
+---and that `keep` keeps.
+local function band(grid, values, lo, hi, keep)
+    local sum, count = 0, 0
+    for k = 1, grid.count do
+        local lat = math.abs(math.deg(math.asin(grid.y[k])))
+        if lat >= lo and lat <= hi and (not keep or keep(k)) then sum, count = sum + values[k], count + 1 end
+    end
+    return count > 0 and sum / count or 0
+end
+
+function ClimateMapTest:checkWinds(map, grid)
+    local westerlies, trades = band(grid, map.u, 35, 55), band(grid, map.u, 5, 25)
+    Log.Info("GenClimateMapTest: winds east: %.1f m/s at 35-55, %.1f at 5-25", westerlies, trades)
+    self:check(westerlies > 1 and trades < -1, "westerlies at 35 to 55 degrees (%.1f m/s), trades at 5 to 25 (%.1f)",
+        westerlies, trades)
+
+    local n = ClimateMap.N
+    local slow = with(EARTH, { day = 2400 })
+    local slowMap = ClimateMap.solve(slow, Climate.solve(slow), map.land, n, nil, map.elevation)
+    local poleward = 0
+    for k = 1, grid.count do
+        local lat = math.deg(math.asin(grid.y[k]))
+        if math.abs(lat) > 10 and math.abs(lat) < 80 and slowMap.v[k] * lat > 0 then poleward = poleward + 1 end
+    end
+    self:check(poleward == 0, "a slow world's surface air flowing toward its equator everywhere (%d cells not)",
+        poleward)
+end
+
+function ClimateMapTest:checkRain(map, grid, land, elevation)
+    local total = 0
+    for k = 1, grid.count do total = total + map.rain[k] end
+    total = total / grid.count
+    local tropics, subtropics, middle = band(grid, map.rain, 0, 10), band(grid, map.rain, 18, 32),
+        band(grid, map.rain, 40, 60)
+    Log.Info("GenClimateMapTest: rain %.0f mm a year; tropics %.0f, subtropics %.0f, 40-60 %.0f", total, tropics,
+        subtropics, middle)
+    self:check(total > 700 and total < 1400, "rain about Earth's in all (%.0f mm a year)", total)
+    self:check(subtropics < 0.6 * tropics and subtropics < middle,
+        "the subtropics drier than the tropics and the middle latitudes (%.0f, %.0f, %.0f)", subtropics, tropics,
+        middle)
+
+    -- Every drop evaporated somewhere: its rain at its June solstice against its evaporation.
+    local winds = ClimateWind.at(EARTH, self.summary, map, grid, 0.25)
+    local job = ClimateRain.start(EARTH, map, grid, winds, 0.25)
+    while not ClimateRain.step(job, 64, land) do end
+    local given, fallen = 0, 0
+    for k = 1, grid.count do
+        given = given + job.sea[k] * math.max(0, 1 - job.W[k] / job.saturated[k]) + 0.4 * job.P[k] * land[k]
+        fallen = fallen + job.P[k]
+    end
+    self:check(math.abs(given - fallen) < 0.03 * fallen, "every drop of rain evaporated somewhere (%.3f, %.3f)",
+        given / grid.count, fallen / grid.count)
+
+    -- Mountains: their windward slopes wetter than their lee.
+    local geo = ClimateWind.geometry(grid)
+    local windward, lee, nw, nl = 0, 0, 0, 0
+    for k = 1, grid.count do
+        if land[k] > 0.9 then
+            local gx, gy = ClimateWind.slope(map, grid, geo, k, EARTH.radius)
+            local steep = math.sqrt(gx * gx + gy * gy)
+            if steep > 0.002 then
+                local climb = (map.u[k] * gx + map.v[k] * gy) / steep
+                if climb > 1 then
+                    windward, nw = windward + map.rain[k], nw + 1
+                elseif climb < -1 then
+                    lee, nl = lee + map.rain[k], nl + 1
+                end
+            end
+        end
+    end
+    windward, lee = windward / math.max(nw, 1), lee / math.max(nl, 1)
+    Log.Info("GenClimateMapTest: mountains' windward slopes %.0f mm a year (%d cells), lee %.0f (%d)", windward,
+        nw, lee, nl)
+    self:check(nw > 0 and nl > 0 and windward > 1.5 * lee,
+        "mountains' windward slopes wetter than their lee (%.0f, %.0f)", windward, lee)
+
+    local dry = with(EARTH, { ocean = 0 })
+    local dryMap = ClimateMap.solve(dry, Climate.solve(dry), land, ClimateMap.N, nil, elevation)
+    local wettest = 0
+    for k = 1, grid.count do wettest = math.max(wettest, dryMap.rain[k]) end
+    self:check(wettest == 0, "no rain on a world without seas (%.1f)", wettest)
 end
 
 function ClimateMapTest:checkLocked()
@@ -214,6 +325,21 @@ function ClimateMapTest:checkLocked()
     self:check(map.mean[under] > hottest - 1 and map.mean[opposite] < coldest + 1 and seasons == 0,
         "a locked world's map hottest under its star (%.1f) and coldest opposite (%.1f), without seasons",
         map.mean[under], map.mean[opposite])
+
+    -- Its winds toward its substellar point: from cells 20 to 80 degrees from it.
+    local grid = ClimateMap.grid(n)
+    local geo = ClimateWind.geometry(grid)
+    local away = 0
+    for k = 1, grid.count do
+        local angle = math.deg(math.acos(math.min(1, grid.x[k])))
+        if angle > 20 and angle < 80 then
+            local e, no = geo.east[k], geo.north[k]
+            local wx = map.u[k] * e[1] + map.v[k] * no[1]
+            -- The way to the substellar point (+x) along the surface has a positive x.
+            if wx <= 0 then away = away + 1 end
+        end
+    end
+    self:check(away == 0, "a locked world's winds blowing toward its substellar point (%d cells not)", away)
 end
 
 function ClimateMapTest:onInput(data)
@@ -229,7 +355,8 @@ function ClimateMapTest:onInput(data)
         if same then
             for k = 1, #got.re do
                 same = same and got.re[k] == self.map.re[k] and got.im[k] == self.map.im[k]
-                    and got.mean[k] == self.map.mean[k]
+                    and got.mean[k] == self.map.mean[k] and got.rain[k] == self.map.rain[k]
+                    and got.u[k] == self.map.u[k]
             end
         end
         self:check(same, "a request advanced over %d frames giving the map solved at once",

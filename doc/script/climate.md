@@ -114,6 +114,66 @@ mean, June's and December's temperatures, and its range through the year. It che
 The terrain's land stands high: on that world its median is about 4 km above the sea, against a
 few hundred metres on Earth. So its continents come out as cold plateaus.
 
+## Wind
+
+`ClimateWind` works a world's surface winds out from its climate rather than simulating them.
+
+- **Cells.** A rotator's hemispheres each hold cells as wide as its Hadley cells reach (Held 2000):
+  - Earth has three: Hadley, Ferrel and polar;
+  - a faster or larger world has more;
+  - a slow world has one, from equator to pole (Kaspi & Showman 2015).
+- **Flow.** At the surface, air flows toward the equator in the first cell, away from it in the
+  second, and so on. So it rises where cells meet (the ITCZ, the polar front) and sinks where they
+  part (the subtropical highs, the poles).
+- **Coriolis.** The spin turns air moving poleward to the east, and air moving toward the equator
+  to the west:
+  - the trades blow from the east;
+  - the westerlies blow from the west;
+  - air crossing the equator turns as a monsoon does.
+
+  The turn is 65° on Earth's 24-hour day. It weakens on slower days and fades within 10° of the
+  equator.
+- **Seasons.** The whole pattern follows the season's thermal equator: the latitude where the map's
+  zonal mean is warmest, within the world's tilt.
+- **Strength.** The winds' strength (7 m/s on Earth) grows with the pole-to-equator contrast and
+  fades in thin air.
+- **Mountains** take up to 60% of a wind's climb out of it, turning it along their slopes.
+- **Locked worlds.** A tidally locked world's surface air flows toward its substellar point.
+
+East is the way the surface turns (the spin about +y).
+
+## Rain
+
+`ClimateRain` carries water vapour on the winds from cell to cell and rains it out, solved to a
+steady state at each solstice. Each cell's column W (mm) balances what comes in against what leaves:
+
+- **Saturation.** A column holds at most 35 mm at 288 K, 7% more per kelvin (Clausius–Clapeyron),
+  and less over high ground (water vapour's scale height is about 2 km).
+- **Evaporation.** Its sea evaporates by the bulk formula: 8 mm a day into dry air at 288 K with
+  Earth's winds. That is faster in warmer air, with more wind and into drier air, and a tenth as
+  much through ice.
+- **Recycling.** Land gives back 40% of the rain that falls on it.
+- **Mixing.** The weather's eddies mix vapour between cells, at an eddy diffusivity of 10⁶ m²/s.
+- **Rainfall.** It rains by the column's relative humidity, steeply: P ∝ e^15.6r (Bretherton et al.
+  2004). There is more rain where air rises (where winds meet, and up slopes) and less where it
+  sinks. Past saturation, all the excess falls.
+
+Each cell's balance is solved by a bracketed Newton's method, in Gauss–Seidel sweeps that
+alternate direction. Air that climbs a range comes down its far side dry: a rain shadow. A world
+without seas has no rain.
+
+On an Earth-like world it gives about 1000 mm a year in all:
+
+| Latitudes | Model | Earth's zonal means (Earth's are smoother) |
+|---|---|---|
+| ITCZ | about 4000 mm | about 2000 mm |
+| Subtropics | about 250 mm | |
+| 40° to 60° | about 1100 mm | |
+| Poles | near none | |
+
+The ITCZ is narrower and wetter than Earth's because the zonal mean moves only about ±5° with the
+seasons, so its rain is not spread.
+
 ## What it gives against what is known
 
 `Gen/ClimateTest` checks the model against Earth, Mars and Venus:
@@ -145,4 +205,6 @@ The test also checks orderings:
   GCMs for them, against about 5 K for wet ones.
 - Moons have no climate yet.
 - The map's seasons mix land and sea within a cell of a coast by their shares, and spread by
-  diffusion alone; the winds that carry a sea's mildness inland come with #843's wind step.
+  diffusion alone: the winds do not yet carry a sea's mildness inland.
+- The winds are worked out, not simulated: no jets, storms or ocean currents, and the thermal
+  equator moves with the zonal mean only, not further over continents as monsoons do.
