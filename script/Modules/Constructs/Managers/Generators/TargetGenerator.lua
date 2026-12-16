@@ -33,7 +33,7 @@ local TargetGenerator = Class("TargetGenerator", function() end)
 ---@field shieldRegen number|nil
 
 ---Create a targetable generated ship and return its owned runtime handles.
----@param seed integer
+---@param seed GameSeed
 ---@param config TargetGenConfig|nil
 ---@return table {entity, body, health, shipData, radius, targetPointSeed}
 function TargetGenerator:create(seed, config)

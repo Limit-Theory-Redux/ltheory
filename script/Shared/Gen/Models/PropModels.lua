@@ -177,7 +177,7 @@ end
 
 --- Build a wreck / derelict / abandoned station model for `SalvageSites`.
 ---@param archetype string "wreck" | "derelict" | "abandoned_station"
----@param seed integer
+---@param seed GameSeed
 ---@return MeshWithMaterial[]
 function PropModels.buildWreck(archetype, seed)
     local rng = RNG.Create(seed or 1)

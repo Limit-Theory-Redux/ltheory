@@ -36,7 +36,7 @@ function TimeStamp:getRelative(seconds) end
 function TimeStamp:toDouble() end
 
 -- Get duration since Unix epoch in unsigned seconds.
----@return integer
+---@return uint64
 function TimeStamp:toSeconds() end
 
 -- Returns the fractional part in whole milliseconds.

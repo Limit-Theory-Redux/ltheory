@@ -67,7 +67,7 @@ end
 -- place in the unit cube; uv.x is how far back along the streak (0 = where it
 -- is now, 1 = the far end) and uv.y the side (-1, 1).
 ---@param count integer
----@param seed integer
+---@param seed GameSeed
 ---@return Mesh
 local function buildMesh(count, seed)
     local rng = RNG.Create(seed)
@@ -129,7 +129,7 @@ local function render(state, blendMode)
     end
 end
 
----@param seed integer
+---@param seed GameSeed
 ---@param layers { cell: number, count: integer, widthPx: number, color: Color }[]
 ---@return Entity entity
 ---@return SpaceDustState state what the driver sets every frame (see SpaceDustLayer)

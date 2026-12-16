@@ -13,73 +13,73 @@ function Renderer:sync() end
 function Renderer:gpuFinish() end
 
 -- Draw calls of the last frame (mesh + immediate + instanced).
----@return integer
+---@return uint64
 function Renderer:statsDrawCalls() end
 
 -- Render-thread execute time of the last frame, in microseconds.
----@return integer
+---@return uint64
 function Renderer:statsFrameTimeUs() end
 
 -- Time the render thread sat blocked waiting for commands in the last
 -- frame (producer starvation), microseconds.
----@return integer
+---@return uint64
 function Renderer:statsRecvWaitUs() end
 
 -- Time the render thread spent blocked in the buffer swap (vsync/GPU
 -- back-pressure) in the last frame, microseconds.
----@return integer
+---@return uint64
 function Renderer:statsPresentWaitUs() end
 
 -- Frames the render thread has completed (to de-duplicate stats samples).
----@return integer
+---@return uint64
 function Renderer:statsFrameCount() end
 
 -- Commands the render thread processed in the last frame.
----@return integer
+---@return uint64
 function Renderer:statsCommands() end
 
 -- Time the main thread spent blocked in the last frame end, microseconds.
----@return integer
+---@return uint64
 function Renderer:statsMainWaitUs() end
 
----@return integer
+---@return uint64
 function Renderer:statsVertices() end
 
 -- Render passes begun in the last frame.
----@return integer
+---@return uint64
 function Renderer:statsPasses() end
 
 -- Pipeline (program) switches in the last frame: binds that changed the program.
----@return integer
+---@return uint64
 function Renderer:statsPipelineSwitches() end
 
 -- Bind groups bound in the last frame.
----@return integer
+---@return uint64
 function Renderer:statsBindGroupSwitches() end
 
 -- Immediate-mode (UI) vertices in the last frame.
----@return integer
+---@return uint64
 function Renderer:statsImmVertices() end
 
 -- Resource census: pipelines, samplers, bind groups, textures, meshes
 -- (`u64::MAX` = n/a on this backend).
----@return integer
+---@return uint64
 function Renderer:statsPipelines() end
 
----@return integer
+---@return uint64
 function Renderer:statsSamplers() end
 
----@return integer
+---@return uint64
 function Renderer:statsBindGroups() end
 
----@return integer
+---@return uint64
 function Renderer:statsTextures() end
 
----@return integer
+---@return uint64
 function Renderer:statsMeshes() end
 
 -- Approximate GPU memory of all live textures, bytes (`u64::MAX` = n/a).
----@return integer
+---@return uint64
 function Renderer:statsTextureBytes() end
 
 -- The backend times render passes (and `MERIDIAN_GPU_TIMING` is not 0).
@@ -87,7 +87,7 @@ function Renderer:statsTextureBytes() end
 function Renderer:statsGpuAvailable() end
 
 -- Frames of GPU timing measured so far (changes when a new one arrives).
----@return integer
+---@return uint64
 function Renderer:statsGpuFrames() end
 
 -- GPU time of the last measured frame, first pass start to last pass
@@ -129,11 +129,11 @@ function Renderer:statsGpuPassSmoothUs(i) end
 function Renderer:statsGpuSummary(n) end
 
 -- Uniform ring bytes allocated in the last completed frame.
----@return integer
+---@return uint64
 function Renderer:statsUniformBytes() end
 
 -- Vertex ring bytes allocated in the last completed frame.
----@return integer
+---@return uint64
 function Renderer:statsVertexBytes() end
 
 -- Startup backend description as `key=value` lines: `backend=wgpu`, then

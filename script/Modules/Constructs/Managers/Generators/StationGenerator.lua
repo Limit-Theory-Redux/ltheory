@@ -19,7 +19,7 @@ local STATION_MESH_VARIANTS = 3
 local stationMeshCache = {}
 
 ---Generate station model bundle
----@param seed integer
+---@param seed GameSeed
 ---@param config StationGenConfig|nil
 ---@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string }
 local function generateStationModel(seed, config)
@@ -58,7 +58,7 @@ end
 ---@field isKinematic boolean|nil
 
 ---Create a Station with automatic mesh generation
----@param seed integer
+---@param seed GameSeed
 ---@param config StationGenConfig|nil Configuration {archetype, material, position, scale, rotation, isKinematic}
 ---@param stats StationStats|nil
 ---@return Entity

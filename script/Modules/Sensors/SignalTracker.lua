@@ -92,7 +92,7 @@ local SignalTracker = {
 ---@field here Position|NpcPoint the player's ship
 ---@field noise number what listening gives (game units)
 ---@field identifyAt number
----@field seed number
+---@field seed number|uint64 a direction hash: any number, or a uint64 seed
 ---@field label string
 ---@field loudness number|nil
 ---@field now number sim time
@@ -124,7 +124,7 @@ local function positionOf(entity)
 end
 
 --- A fixed direction from a seed, flattened toward the system's plane.
----@param seed number
+---@param seed number|uint64
 ---@return NpcPoint
 local function dirFromSeed(seed)
     -- Seeds can be uint64 cdata (game seeds come from rng:get64), which math.sin rejects
@@ -192,7 +192,7 @@ end
 ---@param key string
 ---@param kind SignalKind
 ---@param entity Entity
----@param seed number
+---@param seed number|uint64
 ---@return SignalTrack
 function SignalTracker:ensure(key, kind, entity, seed)
     local t = self.tracks[key]

@@ -41,7 +41,7 @@ function Component:addGuid()
     self.guid = Guid.Create()
 end
 
----@return integer
+---@return uint64
 function Component:getGuid()
     return self.guid
 end
@@ -52,7 +52,7 @@ function Component:getArchetype()
     return classOf(self)
 end
 
----@param entityId integer
+---@param entityId EntityId
 function Component:setEntityId(entityId)
     self.entityId = entityId
 end

@@ -1,0 +1,31 @@
+-- The 64-bit integers the engine hands back. LuaJIT returns an FFI int64_t /
+-- uint64_t as a boxed cdata, not a Lua number: arithmetic and comparison
+-- with numbers work (and stay cdata), but math.floor, math.sin, string.format
+-- "%d" and table keys do not treat it as a number. Typing it as its own class
+-- (rather than `integer`) makes lua-language-server report a cdata passed
+-- where a number is required; tonumber() it first, for a value known to fit
+-- in a double (53 bits).
+--
+-- The binding generator (luajit-ffi-gen, type_info.rs) returns these types for
+-- i64/u64/isize/usize results; parameters of those types take
+-- `integer|uint64` (a Lua number converts on the way in).
+
+---@meta
+
+---@class uint64: ffi.cdata*
+---@operator add(integer|uint64): uint64
+---@operator sub(integer|uint64): uint64
+---@operator mul(integer|uint64): uint64
+---@operator div(integer|uint64): uint64
+---@operator mod(integer|uint64): uint64
+---@operator pow(integer|uint64): uint64
+---@operator unm: uint64
+
+---@class int64: ffi.cdata*
+---@operator add(integer|int64): int64
+---@operator sub(integer|int64): int64
+---@operator mul(integer|int64): int64
+---@operator div(integer|int64): int64
+---@operator mod(integer|int64): int64
+---@operator pow(integer|int64): int64
+---@operator unm: int64

@@ -1,7 +1,7 @@
 local PhysicalEntity = require("Modules.PhysicalEntity")
 local Rendering = require("Modules.Rendering.Components")
 
----@param seed integer
+---@param seed GameSeed
 ---@param meshesOrRenderFn MeshWithMaterial[]|function
 ---@return Entity
 return function(seed, meshesOrRenderFn)

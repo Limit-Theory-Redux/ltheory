@@ -483,7 +483,7 @@ local function deriveMountSpecs(structuralSockets)
 end
 
 ---@param mesh Mesh Generated hull mesh in local coordinates
----@param seed integer Deterministic discovery seed
+---@param seed GameSeed Deterministic discovery seed
 ---@param mountSpecs table[] Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
 ---@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide}
 ---@return table[] mounts

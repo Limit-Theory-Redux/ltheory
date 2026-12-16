@@ -39,7 +39,7 @@ function ShaderError.GetMessage(r, index) end
 -- Gets the timestamp for the error at index.
 ---@param r Renderer
 ---@param index integer
----@return integer
+---@return uint64
 function ShaderError.GetTimestamp(r, index) end
 
 -- Clears all errors from the queue.

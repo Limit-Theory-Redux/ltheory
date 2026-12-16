@@ -34,7 +34,7 @@ local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 --- Tractor Beam Mk I.
 ---@class SalvageHulk
 ---@field index integer its place in the site's list
----@field seed integer
+---@field seed GameSeed
 ---@field offset { x: number, y: number, z: number } from the site's centre
 ---@field pos { x: number, y: number, z: number } in the system
 ---@field scale number

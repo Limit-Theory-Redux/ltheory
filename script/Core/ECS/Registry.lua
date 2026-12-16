@@ -4,7 +4,7 @@ local NameComponent     = require("Modules.Core.Components.NameComponent")
 
 -- Entity and Registry are so tightly coupled that they need to be defined together in the same file.
 
----@alias EntityId integer
+---@alias EntityId uint64 a Guid: boxed 64-bit cdata, not a Lua number
 
 ---@class Entity A non-owning handle to an entity in the ECS.
 ---@field id EntityId

@@ -4,10 +4,10 @@
 ---@class GamepadState
 GamepadState = {}
 
----@return integer
+---@return uint64
 function GamepadState:gamepadsCount() end
 
----@param index integer
+---@param index integer|uint64
 ---@return GamepadId?
 function GamepadState:gamepadId(index) end
 

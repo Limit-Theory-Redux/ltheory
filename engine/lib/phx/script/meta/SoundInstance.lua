@@ -18,16 +18,16 @@ function SoundInstance:getVolume() end
 
 -- Sets the volume as a linear amplitude, where `1.0` plays the sound unchanged.
 ---@param volume number
----@param fadeMillis integer
+---@param fadeMillis integer|uint64
 function SoundInstance:setVolume(volume, fadeMillis) end
 
----@param fadeMillis integer
+---@param fadeMillis integer|uint64
 function SoundInstance:pause(fadeMillis) end
 
----@param fadeMillis integer
+---@param fadeMillis integer|uint64
 function SoundInstance:resume(fadeMillis) end
 
----@param fadeMillis integer
+---@param fadeMillis integer|uint64
 function SoundInstance:stop(fadeMillis) end
 
 -- Releases the spatial track of a 3D sound, which stops the sound.

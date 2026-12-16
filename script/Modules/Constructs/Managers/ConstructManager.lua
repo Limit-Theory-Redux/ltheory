@@ -69,7 +69,7 @@ function ConstructManager:createShip(args)
 end
 
 ---@class ConstructTargetArgs: TargetGenConfig
----@field seed integer
+---@field seed GameSeed
 
 ---@param args ConstructTargetArgs
 ---@return table ConstructHandle

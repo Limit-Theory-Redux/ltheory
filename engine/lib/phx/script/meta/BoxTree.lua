@@ -13,10 +13,10 @@ function BoxTree.FromMesh(mesh) end
 
 ---@param box3 Box3f
 ---@param data integer[]
----@param data_size integer
+---@param data_size integer|uint64
 function BoxTree:add(box3, data, data_size) end
 
----@return integer
+---@return uint64
 function BoxTree:getMemory() end
 
 ---@param matrix Matrix

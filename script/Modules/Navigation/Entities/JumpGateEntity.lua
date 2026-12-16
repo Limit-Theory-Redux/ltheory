@@ -4,7 +4,7 @@ local Rendering = require("Modules.Rendering.Components")
 local Core = require("Modules.Core.Components")
 
 ---A jump gate: a ring that leads to another star system.
----@param seed integer
+---@param seed GameSeed
 ---@param meshes MeshWithMaterial[]
 ---@param gate JumpGateComponent where it leads
 ---@return Entity

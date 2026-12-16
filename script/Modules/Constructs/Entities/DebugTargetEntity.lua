@@ -4,7 +4,7 @@ local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local Constructs = require("Modules.Constructs.Components")
 
----@param seed integer
+---@param seed GameSeed
 ---@param meshes MeshWithMaterial[]|nil
 ---@param config table|nil
 ---@return Entity

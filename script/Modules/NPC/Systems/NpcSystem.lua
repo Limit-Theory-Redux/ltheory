@@ -691,7 +691,7 @@ function NpcSystem:clearSpawnPosition(position)
 end
 
 --- The ArmedShipBuilder recipe of a `role`'s gunship.
----@param seed integer
+---@param seed GameSeed
 ---@param role string
 ---@param stats table the role's (Config.game.npc.roles)
 ---@return table
@@ -710,7 +710,7 @@ end
 
 ---@param role string
 ---@param position table {x, y, z}
----@param seed integer
+---@param seed GameSeed
 ---@param overrides table|nil stats on top of the role's (a bounty target's:
 ---  tougher, bigger), and `label`
 ---@return table|nil record
@@ -1029,7 +1029,7 @@ local ROLES = { "security", "trader", "blockadeRunner", "miner", "pirate", "pira
 
 --- Fill the system with the NPCs its hostility level calls for.
 ---@param level table Config.game.hostility.levels[n]
----@param seed integer the system's seed
+---@param seed GameSeed the system's seed
 function NpcSystem:populate(level, seed)
     self.rng = RNG.Create(seed + 3)
     self.mining:build(self.places.belts or {}, seed + 4)

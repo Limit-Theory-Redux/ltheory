@@ -164,13 +164,14 @@ end
 --- What gas fields and radiation vents a star system has, from its seed
 --- alone: the same answer whether or not the system is loaded, so crews and
 --- planners elsewhere know what is there (ResourceZones places them).
----@param seed number the system's seed
+---@param seed GameSeed the system's seed
 ---@param systemId integer
 ---@param hostility integer
 ---@return { kind: string, type: table, radius: number, coreRadius: number, capacity: integer }[]
 function ExplorationData.survey(seed, systemId, hostility)
     local c = ExplorationData.zones()
-    local rng = RNG.Create(math.floor(seed + 441299 + systemId * 6133 + 77))
+    -- A uint64 seed stays cdata through + and *, which RNG.Create takes
+    local rng = RNG.Create(seed + 441299 + systemId * 6133 + 77)
     local function pick(list)
         local total = 0
         for _, entry in ipairs(list) do total = total + (entry.weight or 1) end

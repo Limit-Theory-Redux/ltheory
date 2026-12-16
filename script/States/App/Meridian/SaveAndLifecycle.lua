@@ -411,7 +411,7 @@ function Meridian:applySavedStationStock(station, key)
 end
 
 --- The skybox for a seed (default `self.seed`): nebula, stars, light direction.
----@param seed integer|nil
+---@param seed GameSeed|nil
 function Meridian:createSkybox(seed)
     self.skybox = Skybox.Create((assert(seed or self.seed, "a skybox needs a seed")))
 end

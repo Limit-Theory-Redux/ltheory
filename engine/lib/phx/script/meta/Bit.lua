@@ -47,45 +47,45 @@ function Bit.Rshift32(x, n) end
 ---@return integer
 function Bit.Bitmask32(pos) end
 
----@param x integer
----@param y integer
----@return integer
+---@param x integer|uint64
+---@param y integer|uint64
+---@return uint64
 function Bit.And64(x, y) end
 
----@param x integer
----@param y integer
----@return integer
+---@param x integer|uint64
+---@param y integer|uint64
+---@return uint64
 function Bit.Or64(x, y) end
 
----@param x integer
----@param y integer
----@return integer
+---@param x integer|uint64
+---@param y integer|uint64
+---@return uint64
 function Bit.Xor64(x, y) end
 
----@param x integer
----@return integer
+---@param x integer|uint64
+---@return uint64
 function Bit.Not64(x) end
 
----@param x integer
----@param y integer
+---@param x integer|uint64
+---@param y integer|uint64
 ---@return boolean
 function Bit.Has64(x, y) end
 
----@param x integer
----@param y integer
+---@param x integer|uint64
+---@param y integer|uint64
 ---@return boolean
 function Bit.HasAny64(x, y) end
 
----@param x integer
+---@param x integer|uint64
 ---@param n integer
----@return integer
+---@return uint64
 function Bit.Lshift64(x, n) end
 
----@param x integer
+---@param x integer|uint64
 ---@param n integer
----@return integer
+---@return uint64
 function Bit.Rshift64(x, n) end
 
 ---@param pos integer
----@return integer
+---@return uint64
 function Bit.Bitmask64(pos) end

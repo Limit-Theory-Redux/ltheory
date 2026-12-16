@@ -3,7 +3,7 @@ local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local CelestialObjects = require("Modules.CelestialObjects.Components")
 
----@param seed integer
+---@param seed GameSeed
 ---@param meshes? MeshWithMaterial[]
 ---@return Entity
 return function(seed, meshes)

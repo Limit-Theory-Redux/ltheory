@@ -339,7 +339,7 @@ local function addStructuralSockets(hull, dimensions, mountDecks)
     return sockets
 end
 
----@param seed integer
+---@param seed GameSeed
 ---@param recipe table|nil
 ---@return GeneratedShipGeometry
 function CapitalHullGenerator:generate(seed, recipe)

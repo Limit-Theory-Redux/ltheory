@@ -22,22 +22,22 @@ function TaskQueue:stopAllWorkers() end
 
 -- Returns number of tasks that were sent to the worker and whose results are not retrieved yet.
 ---@param workerId integer
----@return integer?
+---@return uint64?
 function TaskQueue:tasksInWork(workerId) end
 
 -- Returns number of tasks waiting to be processed by the worker.
 ---@param workerId integer
----@return integer?
+---@return uint64?
 function TaskQueue:tasksWaiting(workerId) end
 
 -- Returns number of tasks the worker is busy with.
 ---@param workerId integer
----@return integer?
+---@return uint64?
 function TaskQueue:tasksInProgress(workerId) end
 
 -- Returns number of tasks finished by the worker and whose results can be retrieved.
 ---@param workerId integer
----@return integer?
+---@return uint64?
 function TaskQueue:tasksReady(workerId) end
 
 -- Send a task to the Lua worker.

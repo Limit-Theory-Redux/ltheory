@@ -5,11 +5,11 @@
 ---@class Payload
 Payload = {}
 
----@param value integer
+---@param value integer|uint64
 ---@return Payload
 function Payload.FromLua(value) end
 
----@return integer
+---@return uint64
 function Payload:getLua() end
 
 ---@param value boolean
@@ -61,18 +61,18 @@ function Payload.FromU32(value) end
 ---@return integer
 function Payload:getU32() end
 
----@param value integer
+---@param value integer|int64
 ---@return Payload
 function Payload.FromI64(value) end
 
----@return integer
+---@return int64
 function Payload:getI64() end
 
----@param value integer
+---@param value integer|uint64
 ---@return Payload
 function Payload.FromU64(value) end
 
----@return integer
+---@return uint64
 function Payload:getU64() end
 
 ---@param value number
@@ -97,116 +97,116 @@ function Payload.FromString(value) end
 function Payload:getString() end
 
 ---@param value boolean[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromBoolArray(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getBoolArrayAddr() end
 
 ---@param value integer[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromI8Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getI8ArrayAddr() end
 
 ---@param value integer[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromU8Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getU8ArrayAddr() end
 
 ---@param value integer[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromI16Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getI16ArrayAddr() end
 
 ---@param value integer[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromU16Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getU16ArrayAddr() end
 
 ---@param value integer[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromI32Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getI32ArrayAddr() end
 
 ---@param value integer[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromU32Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getU32ArrayAddr() end
 
----@param value integer[]
----@param value_size integer
+---@param value (integer|int64)[]
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromI64Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getI64ArrayAddr() end
 
----@param value integer[]
----@param value_size integer
+---@param value (integer|uint64)[]
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromU64Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getU64ArrayAddr() end
 
 ---@param value number[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromF32Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getF32ArrayAddr() end
 
 ---@param value number[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromF64Array(value, value_size) end
 
 -- Address of the first element of the array (cast with ffi.cast) (valid for `array_len` elements while the payload lives).
----@return integer
+---@return uint64
 function Payload:getF64ArrayAddr() end
 
 ---@param value string[]
----@param value_size integer
+---@param value_size integer|uint64
 ---@return Payload
 function Payload.FromStringArray(value, value_size) end
 
 -- Returns the string at `index` of a string array. Panics if out of range.
----@param index integer
+---@param index integer|uint64
 ---@return string
 function Payload:getStringArrayItem(index) end
 
 -- Number of elements of any array payload type. Zero for non-array payloads.
----@return integer
+---@return uint64
 function Payload:arrayLen() end
 
 ---@param value PayloadTable

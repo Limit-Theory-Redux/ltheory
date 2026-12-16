@@ -9,7 +9,7 @@ TaskResult = {}
 ---@return integer
 function TaskResult:workerId() end
 
----@return integer
+---@return uint64
 function TaskResult:taskId() end
 
 ---@return Payload?

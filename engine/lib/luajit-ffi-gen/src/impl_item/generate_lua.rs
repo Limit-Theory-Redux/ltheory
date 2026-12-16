@@ -117,7 +117,7 @@ impl ImplInfo {
                         ffi_gen.add_class_definition(format!(
                             "---@param {} {}",
                             param.as_ffi_name(),
-                            param.ty.get_luals_annotation(module_name)
+                            param.ty.get_luals_param_annotation(module_name)
                         ));
 
                         // If this is a slice or array, we need to additionally generate a "size" parameter.
@@ -126,7 +126,7 @@ impl ImplInfo {
                                 ffi_gen.add_class_definition(format!(
                                     "---@param {}_size {}",
                                     param.as_ffi_name(),
-                                    TypeVariant::USize.get_luals_annotation(module_name)
+                                    TypeVariant::USize.get_luals_param_annotation(module_name)
                                 ));
                             }
                             _ => {}

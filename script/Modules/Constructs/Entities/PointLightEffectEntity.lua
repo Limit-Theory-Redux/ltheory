@@ -3,7 +3,7 @@ local Core = require("Modules.Core.Components")
 local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 
----@param seed integer
+---@param seed GameSeed
 ---@param config table
 ---@return Entity
 return function(seed, config)

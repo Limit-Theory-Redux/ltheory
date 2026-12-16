@@ -18,7 +18,7 @@ function Octree:getAvgLoad() end
 ---@return integer
 function Octree:getMaxLoad() end
 
----@return integer
+---@return uint64
 function Octree:getMemory() end
 
 ---@param matrix Matrix
@@ -28,7 +28,7 @@ function Octree:getMemory() end
 function Octree:intersectRay(matrix, ro, rd) end
 
 ---@param box0 Box3f
----@param id integer
+---@param id integer|uint64
 function Octree:add(box0, id) end
 
 ---@param r Renderer

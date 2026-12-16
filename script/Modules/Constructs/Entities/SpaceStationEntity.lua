@@ -10,7 +10,7 @@ local Core = require("Modules.Core.Components")
 ---@field defense ShipStatsDefense
 
 ---Create a Fighter ship entity
----@param seed integer
+---@param seed GameSeed
 ---@param meshes MeshWithMaterial[]
 ---@param stats StationStats|nil
 ---@return Entity

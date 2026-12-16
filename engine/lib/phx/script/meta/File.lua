@@ -32,21 +32,21 @@ function File.ReadBytes(path) end
 function File.ReadCstr(path) end
 
 ---@param path string
----@return integer?
+---@return uint64?
 function File.Size(path) end
 
 ---@param data integer[]
----@param data_size integer
----@return integer?
+---@param data_size integer|uint64
+---@return uint64?
 function File:read(data, data_size) end
 
 ---@param data integer[]
----@param data_size integer
----@return integer?
+---@param data_size integer|uint64
+---@return uint64?
 function File:write(data, data_size) end
 
 ---@param data string
----@return integer?
+---@return uint64?
 function File:writeStr(data) end
 
 ---@return integer
@@ -58,7 +58,7 @@ function File:readU16() end
 ---@return integer
 function File:readU32() end
 
----@return integer
+---@return uint64
 function File:readU64() end
 
 ---@return integer
@@ -70,7 +70,7 @@ function File:readI16() end
 ---@return integer
 function File:readI32() end
 
----@return integer
+---@return int64
 function File:readI64() end
 
 ---@return number
@@ -88,7 +88,7 @@ function File:writeU16(value) end
 ---@param value integer
 function File:writeU32(value) end
 
----@param value integer
+---@param value integer|uint64
 function File:writeU64(value) end
 
 ---@param value integer
@@ -100,7 +100,7 @@ function File:writeI16(value) end
 ---@param value integer
 function File:writeI32(value) end
 
----@param value integer
+---@param value integer|int64
 function File:write64(value) end
 
 ---@param value number

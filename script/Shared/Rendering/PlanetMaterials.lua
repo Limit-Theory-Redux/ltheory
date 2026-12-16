@@ -73,7 +73,7 @@ end
 ---@param matRing MaterialInstance a `PlanetRing` instance
 ---@param innerRadius number
 ---@param outerRadius number
----@param seed integer the ring entity's seed
+---@param seed GameSeed the ring entity's seed
 ---@param layers integer|nil kept for backwards compatibility
 ---@param sigma number|nil vertical Gaussian spread about the ring plane
 ---@param planetRadius number|nil parent planet radius (for umbra shadow & occlusion)

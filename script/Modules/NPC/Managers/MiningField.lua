@@ -48,7 +48,7 @@ end
 
 --- Pick the mineable rocks from the belts.
 ---@param belts Entity[] AsteroidBelt entities (belts and the belt bands of rings)
----@param seed integer
+---@param seed GameSeed
 function MiningField:build(belts, seed)
     local cfg = Config.game.mining
     local rng = RNG.Create(seed)

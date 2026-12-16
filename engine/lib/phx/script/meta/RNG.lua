@@ -4,7 +4,7 @@
 ---@class RNG
 RNG = {}
 
----@param seed integer
+---@param seed integer|uint64
 ---@return RNG
 function RNG.Create(seed) end
 
@@ -27,7 +27,7 @@ function RNG:get31() end
 ---@return integer
 function RNG:get32() end
 
----@return integer
+---@return uint64
 function RNG:get64() end
 
 ---@return number

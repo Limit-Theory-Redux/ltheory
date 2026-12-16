@@ -81,7 +81,7 @@ end
 ---Transient death/impact explosion: raymarched volumetric fireball plus an
 ---illuminating point light. Aging, looping and teardown are owned by
 ---ExplosionEffectSystem (call update(dt) once per frame); spawn-and-forget.
----@param seed integer
+---@param seed GameSeed
 ---@param config table {position, size, duration, loop?, flare?, lightColor=Color,
 --- lightIntensity, lightRadius}
 ---@return Entity

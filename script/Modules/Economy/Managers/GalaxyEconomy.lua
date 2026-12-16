@@ -71,7 +71,7 @@ local GalaxyEconomy = {
 ---@field recipes table[] { id, acc, flex }
 ---@field people DemandPeople|nil
 ---@field project DemandLedgerProject|nil
----@field seed number
+---@field seed number its own number stream (a Lua number, not a game seed)
 
 ---@class GalaxyPass
 ---@field thread thread

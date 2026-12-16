@@ -44,7 +44,7 @@ function RenderPass:drawMesh(r, mesh) end
 ---@param r Renderer
 ---@param mesh Mesh
 ---@param instances InstanceData[]
----@param instances_size integer
+---@param instances_size integer|uint64
 function RenderPass:drawMeshInstanced(r, mesh, instances, instances_size) end
 
 -- Texture-fetch instancing: one instance per index, a `uint` attribute
@@ -54,7 +54,7 @@ function RenderPass:drawMeshInstanced(r, mesh, instances, instances_size) end
 ---@param r Renderer
 ---@param mesh Mesh
 ---@param indices integer[]
----@param indices_size integer
+---@param indices_size integer|uint64
 function RenderPass:drawInstancedIndices(r, mesh, indices, indices_size) end
 
 -- Draw the built-in unit quad (pipeline vertex layout `Fullscreen`),

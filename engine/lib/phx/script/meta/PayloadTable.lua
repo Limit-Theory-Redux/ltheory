@@ -10,7 +10,7 @@ PayloadTable = {}
 function PayloadTable.Create() end
 
 -- Returns number of elements in the table.
----@return integer
+---@return uint64
 function PayloadTable:len() end
 
 -- Checks if table is empty.
@@ -24,13 +24,13 @@ function PayloadTable:contains(name) end
 
 -- Returns the name of the element at position 'index'.
 -- Returns `None`/`nil` if index is bigger than the number of elements in the table.
----@param index integer
+---@param index integer|uint64
 ---@return string?
 function PayloadTable:getName(index) end
 
 -- Returns payload at position 'index'.
 -- Returns `None`/`nil` if index is bigger than the number of elements in the table.
----@param index integer
+---@param index integer|uint64
 ---@return Payload?
 function PayloadTable:getPayload(index) end
 

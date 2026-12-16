@@ -102,7 +102,7 @@ function AsteroidMeshPool:get(index)
 end
 
 --- Get a mesh variant based on a seed (deterministic selection)
----@param seed number
+---@param seed GameSeed
 ---@return LodMesh
 function AsteroidMeshPool:getFromSeed(seed)
     if poolSize == 0 then self:init() end

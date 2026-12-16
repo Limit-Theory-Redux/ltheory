@@ -17,7 +17,7 @@ function GenDesc:label(label) end
 -- The bytes of the shader's `Params` block (a `blockType('Params')`
 -- cdata). Copied; the face or slice members are overwritten per draw.
 ---@param bytes integer[]
----@param bytes_size integer
+---@param bytes_size integer|uint64
 function GenDesc:params(bytes, bytes_size) end
 
 -- Sampler input `slot` (0..3, group 3).

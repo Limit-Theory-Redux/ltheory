@@ -17,9 +17,9 @@ function ShotField.Create() end
 ---@param vy number
 ---@param vz number
 ---@param lifetime number
----@param source integer
----@param sourceShip integer
----@param target integer
+---@param source integer|uint64
+---@param sourceShip integer|uint64
+---@param target integer|uint64
 ---@param proximity number
 ---@return integer
 function ShotField:add(x, y, z, vx, vy, vz, lifetime, source, sourceShip, target, proximity) end
@@ -47,7 +47,7 @@ function ShotField:clearContacts() end
 
 -- A contact shots can hit this step: its id, where it is, its velocity, its radius and whether
 -- it can still be hit (`alive`).
----@param id integer
+---@param id integer|uint64
 ---@param x number
 ---@param y number
 ---@param z number
@@ -75,7 +75,7 @@ function ShotField:getEventKind(i) end
 
 -- The contact a hit reached (0 for an expiry).
 ---@param i integer
----@return integer
+---@return uint64
 function ShotField:getEventContact(i) end
 
 -- Where the hit is on the shot's step (relative to where the contact is now).

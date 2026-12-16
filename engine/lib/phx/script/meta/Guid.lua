@@ -4,10 +4,10 @@
 ---@class Guid
 Guid = {}
 
----@return integer
+---@return uint64
 function Guid.Create() end
 
----@param id integer
+---@param id integer|uint64
 ---@return boolean
 function Guid.Exists(id) end
 

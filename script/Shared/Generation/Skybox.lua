@@ -13,7 +13,7 @@ local Skybox = {}
 
 ---Generates the nebula, the stars and the light direction of a seed, and
 ---makes them the scene's light and environment.
----@param seed integer
+---@param seed GameSeed
 ---@return BackdropState
 local function generate(seed)
     require("Shared.Generation.Nebula1")
@@ -36,7 +36,7 @@ end
 ---Creates the skybox entity for a seed and generates it right away: the
 ---generation renders to textures, and no render pass may be open while it
 ---does, so it can't wait for the first frame.
----@param seed integer
+---@param seed GameSeed
 ---@return Entity
 function Skybox.Create(seed)
     local state = generate(seed)

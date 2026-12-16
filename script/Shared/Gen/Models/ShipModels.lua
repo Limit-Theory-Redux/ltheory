@@ -1035,7 +1035,7 @@ function ShipModels.defaultDimensions(archetype)
 end
 
 --- Build a complete standalone ship model (`{ mesh, meshes, engines, dimensions }`).
----@param seed integer
+---@param seed GameSeed
 ---@param archetype string
 ---@param opts table|nil { faction?, dimensions?, material? }
 ---@return GeneratedShipGeometry

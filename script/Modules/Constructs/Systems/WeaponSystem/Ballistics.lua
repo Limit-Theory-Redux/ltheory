@@ -44,7 +44,7 @@ local DEFAULT_MOTION_AMPLITUDE = 0.05
 local DEFAULT_MOTION_FREQUENCY = 0.5
 
 ---@param surface TargetSurface
----@param seed integer deterministic mount seed
+---@param seed GameSeed deterministic mount seed
 ---@param time number smooth sample time
 ---@param options table|nil {motionAmplitude, motionFrequency, viewDirection, minFacingDot}
 ---@return table {position, normal, triangleIndex}
@@ -411,7 +411,7 @@ end
 ---@param sourcePosition Position|Vec3f
 ---@param targetPosition Position|Vec3f
 ---@param weapon table
----@param seed number
+---@param seed GameSeed
 ---@return table
 function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed)
     assert(sourcePosition and targetPosition and weapon)

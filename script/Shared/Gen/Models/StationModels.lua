@@ -416,7 +416,7 @@ local BUILDERS = {
 }
 
 --- Generate a placeholder space station model (`{ mesh, meshes, archetype }`).
----@param seed integer
+---@param seed GameSeed
 ---@param config table|nil { archetype?, material?, paintColor? }
 ---@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string }
 function StationModels.generate(seed, config)

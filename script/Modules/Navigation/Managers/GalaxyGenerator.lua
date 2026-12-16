@@ -25,7 +25,7 @@ local GalaxyGenerator = {}
 ---@class GalaxySystem
 ---@field id integer index in `Galaxy.systems`; 1 is the played system
 ---@field name string
----@field seed integer the seed its star system is generated from
+---@field seed GameSeed the seed its star system is generated from
 ---@field position Position in universe coordinates (the same as StarSystem transforms before rebasing)
 ---@field links integer[] ids of the links that touch it
 ---@field hostility integer|nil its Config.game.hostility level, set when the game takes the galaxy on
@@ -181,7 +181,7 @@ local function linkNearestNeighbours(galaxy, cfg)
 end
 
 --- Build the galaxy for a seed.
----@param seed integer
+---@param seed GameSeed
 ---@param home { position: Position, name: string|nil } the played star system
 ---@param universe table UniverseScaleConfig.universe (where systems are placed)
 ---@param cfg table Config.game.galaxy

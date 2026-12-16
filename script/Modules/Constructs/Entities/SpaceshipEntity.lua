@@ -24,7 +24,7 @@ local Core = require("Modules.Core.Components")
 ---@field shieldRegen number
 
 ---Create a Fighter ship entity
----@param seed integer
+---@param seed GameSeed
 ---@param meshes MeshWithMaterial[]
 ---@param type ShipType
 ---@param stats ShipStats|nil

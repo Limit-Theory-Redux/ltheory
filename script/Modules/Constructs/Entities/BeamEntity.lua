@@ -82,7 +82,7 @@ local function render(entity, blendMode)
     pass:drawMesh(beamMesh)
 end
 
----@param seed integer
+---@param seed GameSeed
 ---@param _meshes MeshWithMaterial[]|nil
 ---@param config table
 ---@return Entity

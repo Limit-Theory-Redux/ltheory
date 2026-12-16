@@ -289,32 +289,57 @@ impl TypeInfo {
 
     // This returns the annotation type supported by LLS as per
     // https://luals.github.io/wiki/annotations/#documenting-types
+    // for a value Lua receives (a return value).
     pub fn get_luals_annotation(&self, self_name: &str) -> String {
+        self.luals_annotation(self_name, false)
+    }
+
+    /// The annotation for a value Lua passes in (a parameter): a 64-bit
+    /// integer takes a plain Lua number too.
+    pub fn get_luals_param_annotation(&self, self_name: &str) -> String {
+        self.luals_annotation(self_name, true)
+    }
+
+    fn luals_annotation(&self, self_name: &str, param: bool) -> String {
         match self {
             Self::Function { args, ret_ty } => {
+                // Lua writes the callback: it receives the arguments and
+                // hands back the result
                 let args = args
                     .iter()
                     .enumerate()
                     .map(|(idx, ty)| {
-                        format!("arg{}: {}", idx + 1, ty.get_luals_annotation(self_name))
+                        format!("arg{}: {}", idx + 1, ty.luals_annotation(self_name, false))
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
 
                 let ret_ty = ret_ty.as_ref().map_or("nil".to_string(), |ret_ty| {
-                    ret_ty.get_luals_annotation(self_name)
+                    ret_ty.luals_annotation(self_name, true)
                 });
 
                 format!("fun({args}): {ret_ty}")
             }
             Self::Plain { ty, .. } | Self::Box { inner_ty: ty, .. } => {
-                ty.get_luals_annotation(self_name)
+                ty.luals_annotation(self_name, param)
             }
-            Self::Option { inner_ty: ty, .. } => format!("{}?", ty.get_luals_annotation(self_name)),
+            Self::Option { inner_ty: ty, .. } => {
+                let inner = ty.luals_annotation(self_name, param);
+                if inner.contains('|') {
+                    format!("({inner})?")
+                } else {
+                    format!("{inner}?")
+                }
+            }
             Self::Slice { elem_ty: ty, .. } | Self::Array { elem_ty: ty, .. } => {
-                format!("{}[]", ty.get_luals_annotation(self_name))
+                let inner = ty.luals_annotation(self_name, param);
+                if inner.contains('|') {
+                    format!("({inner})[]")
+                } else {
+                    format!("{inner}[]")
+                }
             }
-            Self::Result { inner } => inner.get_luals_annotation(self_name),
+            Self::Result { inner } => inner.luals_annotation(self_name, param),
         }
     }
 }
@@ -433,21 +458,24 @@ impl TypeVariant {
         }
     }
 
-    // This returns the annotation type supported by LLS as per
-    // https://luals.github.io/wiki/annotations/#documenting-types
-    pub fn get_luals_annotation(&self, self_name: &str) -> String {
+    /// The LuaLS annotation for a parameter of this type: a 64-bit integer
+    /// takes a plain Lua number too (the FFI converts it).
+    pub fn get_luals_param_annotation(&self, self_name: &str) -> String {
+        self.luals_annotation(self_name, true)
+    }
+
+    // A 64-bit integer comes back from LuaJIT as boxed cdata, not a Lua
+    // number, so it has its own type (meta_manual/Int64.lua): passing it where
+    // a number is needed (math.floor, string.format "%d") is then a type error
+    // the checker reports, instead of a crash at run time.
+    fn luals_annotation(&self, self_name: &str, param: bool) -> String {
         match self {
             Self::Bool => "boolean",
-            Self::I8
-            | Self::U8
-            | Self::I16
-            | Self::U16
-            | Self::I32
-            | Self::U32
-            | Self::I64
-            | Self::U64
-            | Self::ISize
-            | Self::USize => "integer",
+            Self::I8 | Self::U8 | Self::I16 | Self::U16 | Self::I32 | Self::U32 => "integer",
+            Self::I64 | Self::ISize if param => "integer|int64",
+            Self::I64 | Self::ISize => "int64",
+            Self::U64 | Self::USize if param => "integer|uint64",
+            Self::U64 | Self::USize => "uint64",
             Self::F32 | Self::F64 => "number",
             Self::Str | Self::String => "string",
             Self::Custom(ty_name) => {
@@ -460,5 +488,33 @@ impl TypeVariant {
             }
         }
         .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TypeVariant;
+
+    // LuaJIT hands a 64-bit integer back as boxed cdata, which math.floor and
+    // friends reject: the annotation must say so, or the checker lets it by.
+    #[test]
+    fn sixty_four_bit_integers_are_cdata_coming_back() {
+        for (ty, ret) in [
+            (TypeVariant::U64, "uint64"),
+            (TypeVariant::USize, "uint64"),
+            (TypeVariant::I64, "int64"),
+            (TypeVariant::ISize, "int64"),
+        ] {
+            assert_eq!(ty.luals_annotation("Self", false), ret);
+            assert_eq!(
+                ty.get_luals_param_annotation("Self"),
+                format!("integer|{ret}")
+            );
+        }
+        assert_eq!(TypeVariant::U32.luals_annotation("Self", false), "integer");
+        assert_eq!(
+            TypeVariant::U32.get_luals_param_annotation("Self"),
+            "integer"
+        );
     }
 }

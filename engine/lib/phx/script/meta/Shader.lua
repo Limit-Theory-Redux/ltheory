@@ -58,7 +58,7 @@ function Shader:generation() end
 -- (`Render.Pipelines`; a hot reload gives the shader a new resource).
 -- Unlike `Mesh::resource_id`, this is a plain getter - `ShaderShared::handle` is always created eagerly in
 -- `new`/`from_preprocessed`, never lazily.
----@return integer
+---@return uint64
 function Shader:resourceId() end
 
 ---@return Shader

@@ -80,7 +80,7 @@ function Mesh:addVertexRaw(vertex) end
 -- drawing. For code that needs to reference the mesh instead of drawing
 -- it itself.
 ---@param r Renderer
----@return integer
+---@return uint64
 function Mesh:resourceId(r) end
 
 ---@param r Renderer
@@ -102,7 +102,7 @@ function Mesh:lockIndexData(f) end
 ---@return number
 function Mesh:getRadius() end
 
----@return integer
+---@return uint64
 function Mesh:getVersion() end
 
 function Mesh:incVersion() end

@@ -76,7 +76,7 @@ end
 local MAX_SEED = 18446744073709551615ULL
 
 ---The seed as the player sees it: digits, without LuaJIT's `ULL` suffix.
----@param seed integer
+---@param seed GameSeed
 ---@return string
 local function seedToText(seed)
     return (tostring(seed):gsub("U?LL$", ""))
@@ -86,7 +86,7 @@ end
 ---any other text (a word, a longer number) is hashed, so it works as a seed too.
 ---Empty text gives nil: a random seed.
 ---@param text string
----@return integer|nil
+---@return GameSeed|nil
 local function textToSeed(text)
     text = text:match("^%s*(.-)%s*$")
     if text == "" then

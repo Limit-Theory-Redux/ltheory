@@ -23,7 +23,7 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 ---@class UnstableAnomaly
 ---@field id integer its index in the system
 ---@field key string "sysId:id", the persisted state's key
----@field seed integer
+---@field seed GameSeed
 ---@field position { x: number, y: number, z: number }
 ---@field destId integer the system it leads to
 ---@field destName string
@@ -108,7 +108,7 @@ end
 
 --- The disk's tilt, from the seed: mostly edge-on to the system's plane, so
 --- the far side arches over the shadow as ships come in.
----@param seed integer|ffi.cdata* (a uint64 cdata seed: tonumber before float maths)
+---@param seed GameSeed|ffi.cdata* (a uint64 cdata seed: tonumber before float maths)
 ---@return number, number, number
 local function diskNormal(seed)
     local a = tonumber(seed % 360) * math.pi / 180

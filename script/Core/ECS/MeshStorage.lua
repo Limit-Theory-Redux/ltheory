@@ -35,7 +35,7 @@ end
 --TODO: "seed" may need to be replaced if we implement RNG Cache
 --TODO: should this return meshType or mesh? Does it matter in this context?
 ---@param meshType MeshType
----@param seed integer
+---@param seed GameSeed
 ---@param mesh Mesh
 ---@return MeshType|nil
 function MeshStorage:storeMesh(meshType, seed, mesh)
@@ -48,7 +48,7 @@ function MeshStorage:storeMesh(meshType, seed, mesh)
 end
 
 ---@param meshType MeshType
----@param seed integer
+---@param seed GameSeed
 ---@return boolean wasSuccessful
 function MeshStorage:dropMesh(meshType, seed)
     local bucket = self.meshes[meshType]
@@ -62,7 +62,7 @@ function MeshStorage:dropMesh(meshType, seed)
 end
 
 ---@param meshType MeshType
----@param seed integer
+---@param seed GameSeed
 ---@return Mesh|nil
 function MeshStorage:getMesh(meshType, seed)
     if not self.meshes[meshType] then

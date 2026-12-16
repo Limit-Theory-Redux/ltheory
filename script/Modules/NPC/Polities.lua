@@ -249,7 +249,7 @@ end
 --- `lawfulShare` of the galaxy, and the clans take what is left, from the
 --- far ends inward.
 ---@param galaxy Galaxy
----@param seed integer
+---@param seed GameSeed
 ---@param homeLevel integer|nil
 ---@param currentId integer|nil the system being played
 function Polities:generate(galaxy, seed, homeLevel, currentId)
@@ -406,7 +406,7 @@ end
 
 --- Each realm and clan its own gear line, from the seed (a stream of its
 --- own, so the rest of the galaxy comes out as it did before).
----@param seed integer
+---@param seed GameSeed
 function Polities:assignLines(seed)
     local lines = Config.game.factionGear.lines
     local rng = RNG.Create(seed + 7919)
@@ -993,7 +993,7 @@ end
 
 --- Each step: a round of the border war every `tick` seconds.
 ---@param dt number
----@param seed integer
+---@param seed GameSeed
 function Polities:update(dt, seed)
     if not self.galaxy then return end
     self.clock = self.clock + dt

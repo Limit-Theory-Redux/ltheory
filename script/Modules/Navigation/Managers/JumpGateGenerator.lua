@@ -102,7 +102,7 @@ end
 --- One gate: a kinematic body (a triangle mesh, so ships can fly through
 --- the ring) at `position`, with its axis along `facing`. The caller adds the
 --- body to the physics world.
----@param seed integer
+---@param seed GameSeed
 ---@param gateCmp JumpGateComponent where it leads
 ---@param position Position
 ---@param facing Vec3f|nil unit direction of the ring's axis (nil: +Z)
@@ -140,7 +140,7 @@ end
 --- Create the played system's gates and add them to the physics world. They
 --- are attached to the star system entity, so they go with it (and the maps
 --- find them); remove their rigid bodies from the world before destroying it.
----@param args { seed: integer, galaxy: Galaxy, systemId: integer, starSystem: Entity, planets: Entity[], belts: Entity[], star: Entity|nil, world: Physics, cfg: table }
+---@param args { seed: GameSeed, galaxy: Galaxy, systemId: integer, starSystem: Entity, planets: Entity[], belts: Entity[], star: Entity|nil, world: Physics, cfg: table }
 ---@return JumpGatePlacement[]
 function JumpGateGenerator:createGates(args)
     local galaxy, cfg = args.galaxy, args.cfg

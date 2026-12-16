@@ -8,12 +8,12 @@ Bytes = {}
 ---@return Bytes
 function Bytes.Create(size) end
 
----@param capacity integer
+---@param capacity integer|uint64
 ---@return Bytes
 function Bytes.CreateWithCapacity(capacity) end
 
 ---@param data integer[]
----@param data_size integer
+---@param data_size integer|uint64
 ---@return Bytes
 function Bytes.FromData(data, data_size) end
 
@@ -45,7 +45,7 @@ function Bytes:rewind() end
 function Bytes:setCursor(cursor) end
 
 ---@param data integer[]
----@param data_size integer
+---@param data_size integer|uint64
 function Bytes:read(data, data_size) end
 
 ---@return integer
@@ -57,7 +57,7 @@ function Bytes:readU16() end
 ---@return integer
 function Bytes:readU32() end
 
----@return integer
+---@return uint64
 function Bytes:readU64() end
 
 ---@return integer
@@ -69,7 +69,7 @@ function Bytes:readI16() end
 ---@return integer
 function Bytes:readI32() end
 
----@return integer
+---@return int64
 function Bytes:readI64() end
 
 ---@return number
@@ -79,7 +79,7 @@ function Bytes:readF32() end
 function Bytes:readF64() end
 
 ---@param data integer[]
----@param data_size integer
+---@param data_size integer|uint64
 function Bytes:write(data, data_size) end
 
 ---@param data string
@@ -94,7 +94,7 @@ function Bytes:writeU16(value) end
 ---@param value integer
 function Bytes:writeU32(value) end
 
----@param value integer
+---@param value integer|uint64
 function Bytes:writeU64(value) end
 
 ---@param value integer
@@ -106,7 +106,7 @@ function Bytes:writeI16(value) end
 ---@param value integer
 function Bytes:writeI32(value) end
 
----@param value integer
+---@param value integer|int64
 function Bytes:writeI64(value) end
 
 ---@param value number

@@ -11,6 +11,6 @@ function MemoryReport.BeginFrame() end
 -- Add one memory category row. Bytes are the Lua-side estimate for
 -- the category (e.g. `#asteroids * sizeof(struct)` for SoA buffers).
 ---@param category string
----@param count integer
----@param bytes integer
+---@param count integer|uint64
+---@param bytes integer|uint64
 function MemoryReport.Add(category, count, bytes) end

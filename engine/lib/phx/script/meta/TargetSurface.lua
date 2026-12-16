@@ -21,7 +21,7 @@ function TargetSurface:getTotalArea() end
 -- triangles whose normal faces the shooter by at least `minFacingDot`
 -- are preferred. `out` takes the local position (0..2), the triangle's
 -- normal (3..5) and its 1-based index (6).
----@param seed integer
+---@param seed integer|uint64
 ---@param time number
 ---@param viewX number
 ---@param viewY number
@@ -30,5 +30,5 @@ function TargetSurface:getTotalArea() end
 ---@param motionAmplitude number
 ---@param motionFrequency number
 ---@param out number[]
----@param out_size integer
+---@param out_size integer|uint64
 function TargetSurface:sample(seed, time, viewX, viewY, viewZ, minFacingDot, motionAmplitude, motionFrequency, out, out_size) end

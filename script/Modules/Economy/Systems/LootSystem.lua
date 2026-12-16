@@ -41,7 +41,7 @@ end
 --- Make the entity for a canister. Replaced by the tools that run this
 --- without the engine.
 ---@param position table {x, y, z}
----@param seed integer
+---@param seed GameSeed
 ---@return Entity entity, RigidBody body
 function LootSystem.createEntity(position, seed)
     local PhysicalEntity = require("Modules.PhysicalEntity")

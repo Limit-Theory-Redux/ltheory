@@ -8,15 +8,15 @@ InstanceField = {}
 -- prefix offsets into `chunk_indices` (0-based asteroid indices),
 -- `chunk_centroids` is `x, y, z` per chunk. Copied.
 ---@param pos number[]
----@param pos_size integer
+---@param pos_size integer|uint64
 ---@param scales number[]
----@param scales_size integer
+---@param scales_size integer|uint64
 ---@param chunkOffsets integer[]
----@param chunkOffsets_size integer
+---@param chunkOffsets_size integer|uint64
 ---@param chunkIndices integer[]
----@param chunkIndices_size integer
+---@param chunkIndices_size integer|uint64
 ---@param chunkCentroids number[]
----@param chunkCentroids_size integer
+---@param chunkCentroids_size integer|uint64
 ---@return InstanceField
 function InstanceField.Create(pos, pos_size, scales, scales_size, chunkOffsets, chunkOffsets_size, chunkIndices, chunkIndices_size, chunkCentroids, chunkCentroids_size) end
 
@@ -38,7 +38,7 @@ function InstanceField:setLodBlend(pxFactor, mask) end
 -- 0-based indices of asteroids that are real entities and are not drawn
 -- by the next `Cull` (none for an empty set). Copied.
 ---@param spawned integer[]
----@param spawned_size integer
+---@param spawned_size integer|uint64
 function InstanceField:setSpawned(spawned, spawned_size) end
 
 -- Cull the field (see the module docs), skipping the asteroids given to

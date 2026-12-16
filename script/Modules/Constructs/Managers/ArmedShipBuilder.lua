@@ -30,7 +30,7 @@ local WeaponGenerator = require("Shared.Content.WeaponGenerator")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 
 ---@class ArmedShipConstruction
----@field seed integer
+---@field seed GameSeed
 ---@field streams table { master, content, target } RNG streams from the seed
 ---@field shipHandle table ConstructManager handle of the ship
 ---@field ship Entity

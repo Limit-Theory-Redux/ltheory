@@ -419,7 +419,7 @@ local HARVEST_POOL_BY_TIER = {
 --- (GalaxyEconomy keeps them), else a tier-appropriate one.
 ---@param systemId integer
 ---@param hostility integer
----@param seed number
+---@param seed integer
 ---@return ItemDefinition|nil
 local function pickOffscreenOre(systemId, hostility, seed)
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
@@ -443,7 +443,7 @@ local SALVAGE = { ["Hull Scrap"] = true, ["Salvaged Electronics"] = true, ["Encr
 
 --- A system's danger level and seed, from the galaxy's map.
 ---@param systemId integer
----@return integer hostility, number seed
+---@return integer hostility, GameSeed seed
 local function systemOf(systemId)
     local sys = PlayerForces.galaxy and PlayerForces.galaxy.systems and PlayerForces.galaxy.systems[systemId]
     return sys and sys.hostility or 1, sys and sys.seed or 42

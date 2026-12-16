@@ -12,7 +12,7 @@ function Audio.Create() end
 
 ---@param sound Sound
 ---@param initVolume number
----@param fadeMillis integer
+---@param fadeMillis integer|uint64
 ---@return SoundInstance
 function Audio:play(sound, initVolume, fadeMillis) end
 
@@ -23,7 +23,7 @@ function Audio:play(sound, initVolume, fadeMillis) end
 -- minimum distance to silence at the maximum distance.
 ---@param sound Sound
 ---@param initVolume number
----@param fadeMillis integer
+---@param fadeMillis integer|uint64
 ---@param initPos Position
 ---@param minDistance number
 ---@param maxDistance number
@@ -54,12 +54,12 @@ function Audio:originPos() end
 
 -- Number of sounds alive: sounds on the main track plus one per spatial
 -- track of a 3D sound.
----@return integer
+---@return uint64
 function Audio:getLoadedCount() end
 
 -- Maximum number of sounds: the main track's sound capacity plus the
 -- maximum number of spatial tracks for 3D sounds.
----@return integer
+---@return uint64
 function Audio:getTotalCount() end
 
 -- Start the real-time procedural space soundtrack (idempotent).

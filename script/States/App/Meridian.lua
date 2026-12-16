@@ -53,10 +53,10 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public savedStationStock table<string, table>|nil a loaded game's station stock by station key, until each station is built
 ---@field public playerStationEntities OutpostEntry[]|nil the outposts in this system
 ---@field public lastProblem string|nil
---- A game's seed: a uint64 from the engine's RNG, or a plain number (a
---- fixed test seed). Like the engine's stubs, a uint64 is typed `integer`.
---- SaveGame.packSeed keeps it exactly.
----@alias GameSeed integer
+--- A game's seed: a uint64 from the engine's RNG (boxed cdata, not a Lua
+--- number: tonumber it, or keep to + - * %, before maths that need a number),
+--- or a plain number (a fixed test seed). SaveGame.packSeed keeps it exactly.
+---@alias GameSeed integer|uint64
 
 --- A jump to another system: the scene goes, then finishJump builds the
 --- destination a few frames later.

@@ -34,7 +34,7 @@ local shipMeshCache = {}
 ShipGenerator.meshVariants = SHIP_MESH_VARIANTS
 
 ---Generate mesh/model bundle based on ship type
----@param seed integer
+---@param seed GameSeed
 ---@param shipType ShipType
 ---@param hull integer|nil hull variant: picks among the type's cached meshes
 ---@param config table|nil
@@ -224,7 +224,7 @@ end
 ---@field deferShape boolean|nil work the collision shape out off the main thread (shipBody)
 
 ---Create a Fighter ship with automatic mesh generation
----@param seed integer
+---@param seed GameSeed
 ---@param config FighterGenConfig|nil Configuration {material, hull, position, scale, rotation, isKinematic}
 ---@param stats ShipStats|nil
 ---@return Entity
@@ -243,7 +243,7 @@ function ShipGenerator:createFighter(seed, config, stats)
 end
 
 ---Create a Capital ship with automatic mesh generation
----@param seed integer
+---@param seed GameSeed
 ---@param config table|nil Configuration {material, hull, position, scale, rotation, isKinematic}
 ---@param stats ShipStats|nil
 ---@return Entity
@@ -262,7 +262,7 @@ function ShipGenerator:createCapital(seed, config, stats)
 end
 
 ---Create a Basic ship with automatic mesh generation
----@param seed integer
+---@param seed GameSeed
 ---@param config table|nil Configuration {material, hull, position, scale, rotation, isKinematic}
 ---@param stats ShipStats|nil
 ---@return Entity
@@ -283,7 +283,7 @@ end
 --- Build a ship's hull mesh ahead of time (the loading screen): the cached
 --- variant `seed` picks, its collision shape started on a worker thread, so
 --- a ship of it arriving mid-flight builds neither.
----@param seed integer
+---@param seed GameSeed
 ---@param shipType ShipType
 ---@param config table|nil
 function ShipGenerator:prebuild(seed, shipType, config)
@@ -292,7 +292,7 @@ function ShipGenerator:prebuild(seed, shipType, config)
 end
 
 ---Create a ship using the reusable ship-type registry.
----@param seed integer
+---@param seed GameSeed
 ---@param shipType ShipType
 ---@param config table|nil
 ---@param stats ShipStats|nil
@@ -311,7 +311,7 @@ function ShipGenerator:create(seed, shipType, config, stats)
 end
 
 ---Create a ship of random type
----@param seed integer
+---@param seed GameSeed
 ---@param config table|nil Configuration
 ---@param stats ShipStats|nil
 ---@return Entity

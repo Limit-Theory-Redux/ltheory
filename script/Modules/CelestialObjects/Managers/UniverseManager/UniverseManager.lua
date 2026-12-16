@@ -37,7 +37,7 @@ end
 
 --- Create a universe with the specified ruleset and seed
 ---@param ruleset string|Ruleset
----@param seed integer|number|nil
+---@param seed GameSeed|number|nil
 ---@return Entity|nil
 function UniverseManager:createUniverse(ruleset, seed)
     --self.profiler:start()

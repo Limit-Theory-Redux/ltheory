@@ -61,7 +61,7 @@ end
 ---Transient impact effect at a hit position: colored light flash plus a
 ---billboard sprite whose color/size/duration come from the damage source's
 ---impact definition.
----@param seed integer
+---@param seed GameSeed
 ---@param config table {position, color, intensity, radius, duration}
 ---@return Entity
 return function(seed, config)

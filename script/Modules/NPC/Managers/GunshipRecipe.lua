@@ -131,7 +131,7 @@ end
 --- hull's weapon sockets and capacitor instead of the built-in gunship ones,
 --- which is how the player flies something other than the starting ship. The
 --- NPCs pass none and get the gunship as before.
----@param seed integer
+---@param seed GameSeed
 ---@param faction string
 ---@param stats GunshipStats
 ---@param hull HullDefinition|nil

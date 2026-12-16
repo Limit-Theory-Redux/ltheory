@@ -280,7 +280,7 @@ end
 
 --- Generate the universe through UniverseManager + SolarSystemVisualizer.
 ---@param ruleset Ruleset
----@param seed integer the star system's seed
+---@param seed GameSeed the star system's seed
 function Meridian:generateUniverse(ruleset, seed)
     self.universe = UniverseManager:createUniverse(ruleset, seed)
 
@@ -684,7 +684,7 @@ end
 ---@param position Position
 ---@param shipType integer Enums.ShipType
 ---@param hullIdx integer index into Config.game.shipHulls (size and mass)
----@param seed integer
+---@param seed GameSeed
 ---@param archetype string|nil a model archetype
 function Meridian:createPlayerShip(position, shipType, hullIdx, seed, archetype)
     local flightCfg = Config.game.shipFlight
@@ -830,7 +830,7 @@ end
 --- The player's gunship (an ArmedShipBuilder construction), or nil if it
 --- could not be built (logged; the caller builds the plain ship instead).
 ---@param position Position
----@param seed integer
+---@param seed GameSeed
 ---@return ArmedShipConstruction|nil construction
 function Meridian:buildPlayerGunship(position, seed)
     local cfg = Config.game.playerGunship
@@ -861,7 +861,7 @@ end
 --- showcase of hulls, say).
 ---@param shipType integer Enums.ShipType
 ---@param hullIdx integer index into Config.game.shipHulls
----@param seed integer
+---@param seed GameSeed
 ---@param archetype string|nil a model archetype
 function Meridian:replacePlayerShip(shipType, hullIdx, seed, archetype)
     local oldBody = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()

@@ -33,19 +33,19 @@ function TextData:isMultiline() end
 function TextData:setMultiline(multiline) end
 
 -- Set style of the text section beginning at 'start_pos' position and up to 'end_pos'.
----@param startPos integer
----@param endPos integer
+---@param startPos integer|uint64
+---@param endPos integer|uint64
 ---@param style TextStyle
 function TextData:setSectionStyle(startPos, endPos, style) end
 
 -- Sets cursor position in a text before character at position `pos`.
 -- If pos >= text size then cursor is placed after the latest text character.
----@param pos integer
+---@param pos integer|uint64
 function TextData:setCursorPos(pos) end
 
 ---@param color Color
 function TextData:setSelectionColor(color) end
 
----@param startPos integer
----@param endPos integer
+---@param startPos integer|uint64
+---@param endPos integer|uint64
 function TextData:setSelection(startPos, endPos) end
