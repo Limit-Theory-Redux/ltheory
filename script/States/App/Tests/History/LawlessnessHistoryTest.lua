@@ -98,6 +98,16 @@ function LawlessnessTest:order()
     for _ = 1, 20 do w:step(wild, 1) end
     self:check(wild.systems[2].piracy < 0.2, "piracy drains from wild space with nothing to take (%.2f)",
         wild.systems[2].piracy)
+    -- Roaming moves piracy along the links; it makes none.
+    local still = row(5, 3, {})
+    local r = still:process("order")
+    r.piracyGrowth, r.piracyFall = 0, 0
+    local sum0, sum1 = 0, 0
+    for i, s in ipairs(still.systems) do Order.ensure(s) s.piracy = i == 1 and 0.8 or 0.1 sum0 = sum0 + s.piracy end
+    r:step(still, 1)
+    for _, s in ipairs(still.systems) do sum1 = sum1 + s.piracy end
+    self:check(math.abs(sum1 - sum0) < 1e-9 and still.systems[2].piracy > 0.1,
+        "roaming moves piracy and makes none (%.3f -> %.3f)", sum0, sum1)
     -- Stepped in tenths, a year comes out about as one step of a year.
     local a = row(4, 3, { 1 })
     local b = row(4, 3, { 1 })
