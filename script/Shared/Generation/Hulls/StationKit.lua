@@ -1,6 +1,7 @@
 -- The pieces a station is built of (`StationHull`; doc/script/station-generators.md): a spire segment, a
 -- deck, a needle, a docking pier, a habitat ring, a hanging pod, a reactor, radiator fins, a tank
--- cluster, a smelter block, a radar, machinery and lights, and the weapon hardpoints on the decks. Each
+-- cluster, a smelter block, a radar, machinery and lights, the weapon hardpoints on the decks, and the
+-- pieces a base on a rock adds (a footing, a strut, a docking frame round a mouth). Each
 -- builds on its own in its local frame through a `HullBuilder` (`part`, `socket`, `port`), in the shape
 -- of the context's style, and returns the footprint of what it added: {min, max, center, radius}, the
 -- box of its vertices and the sphere about it (nil when it added none). A piece draws from the
@@ -506,6 +507,83 @@ function StationKit:radar(ctx, decks, spireGirth)
             self:cube(builder, 0, y, z1 - R * 0.3, R * 0.05)
         end)
     end)
+    return footprintSince(builder, first)
+end
+
+---A footing: a short plain drum along z from `z0` to `z1`, radius `r`, in the style's section (what a
+---module stands on, sunk into the ground under it).
+---@return table|nil footprint
+function StationKit:footing(ctx, z0, z1, r)
+    local first = #ctx.builder.vertices
+    drum(ctx.builder, ctx.form, z0, z1, r, r)
+    return footprintSince(ctx.builder, first)
+end
+
+---A strut from `a` to `b` (any direction), `r` thick: a square beam, a grown stalk on an organic
+---station, a six-sided shard on a crystalline one.
+---@return table|nil footprint
+function StationKit:strut(ctx, a, b, r)
+    local builder = ctx.builder
+    local first = #builder.vertices
+    if ctx.form == "organic" then
+        sweep(builder, path(a, b, 4), { r * 1.3, r, r * 0.85, r, r * 1.3 }, 8)
+    elseif ctx.form == "crystalline" then
+        sweep(builder, path(a, b, 2), { r * 1.1, r * 0.8, r * 1.1 }, 6)
+    else
+        beam(builder, a, b, r, r)
+    end
+    return footprintSince(builder, first)
+end
+
+---A docking frame round a mouth along z (a cave's, a hangar's) at z = 0: a ring of radius `r` in the
+---style's ring (`tr` across, `th` along z) with an accent band on its face; struts from its rim out to
+---what holds it (`struts`: each {angle, reach, z}, radians round z, the radius it ends at and how far
+---along z, 0 when nil); arms out
+---along z to the berths outside it (`arms`: each {angle, reach, out}: from the rim to radius `reach`,
+---`out` along z), a beacon at each arm's end. Green guides round its inner rim, red and amber beacons
+---round its outer one (`lightPattern`).
+---@return table|nil footprint
+function StationKit:dockFrame(ctx, r, tr, th, struts, arms)
+    local builder, style = ctx.builder, ctx.style
+    local first = #builder.vertices
+    builder:tagged(builder.Tag.Body, function()
+        ring(builder, 0, r, tr, th, style.ringSides, style.lumpy, style.ringBevel, style.squareRing)
+    end)
+    builder:tagged(builder.Tag.Inlay, function()
+        ring(builder, th * 0.95, r, tr * 0.75, th * 0.12, style.ringSides, style.lumpy, style.ringBevel,
+            style.squareRing)
+    end)
+    for _, s in ipairs(struts or {}) do
+        local c, sn = math.cos(s[1]), math.sin(s[1])
+        local a0 = r + tr * 0.5
+        self:strut(ctx, { c * a0, sn * a0, 0 }, { c * s[2], sn * s[2], s[3] or 0 }, math.min(tr, th) * 0.45)
+    end
+    local light = math.min(tr, th) * 0.45
+    for _, a in ipairs(arms or {}) do
+        local c, sn = math.cos(a[1]), math.sin(a[1])
+        local a0 = r + tr * 0.5
+        local tip = { c * a[2], sn * a[2], a[3] }
+        self:strut(ctx, { c * a0, sn * a0, 0 }, tip, math.min(tr, th) * 0.4)
+        builder:tagged(builder.Tag.Light + HullBuilder.Light.Amber, function()
+            self:cube(builder, tip[1], tip[2], tip[3], light * 1.4)
+        end)
+    end
+    local guides = 12
+    builder:tagged(builder.Tag.Light + HullBuilder.Light.Green, function()
+        for i = 1, guides do
+            local a = (i - 0.5) / guides * math.pi * 2
+            local rr = r - tr * 0.9
+            self:cube(builder, math.cos(a) * rr, math.sin(a) * rr, th * 0.6, light)
+        end
+    end)
+    local beacons = 12
+    for i = 1, beacons do
+        local a = (i - 1) / beacons * math.pi * 2
+        local rr = r + tr * 0.95
+        builder:tagged(builder.Tag.Light + self:lightPattern(i, 2), function()
+            self:cube(builder, math.cos(a) * rr, math.sin(a) * rr, th * 0.4, light)
+        end)
+    end
     return footprintSince(builder, first)
 end
 

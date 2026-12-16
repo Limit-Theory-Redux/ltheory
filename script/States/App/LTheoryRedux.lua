@@ -82,6 +82,8 @@ local ConstructManager         = require('Modules.Constructs.Managers.ConstructM
 local StationGenerator         = require('Modules.Constructs.Managers.Generators.StationGenerator')
 local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem')
 local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
+-- Clamps and guide lights at stations with traffic control (it subscribes when loaded).
+require('Modules.Docking.Systems.DockingEffectsSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')

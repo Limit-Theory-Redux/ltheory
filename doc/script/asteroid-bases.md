@@ -1,0 +1,200 @@
+# Asteroid bases
+
+In belts, rings and ore fields some stations are built into a big rock: a pirate den in a hollow
+crag, hard to find; a mining outpost on a belt's biggest body; a smuggler's hideout. A base is a
+large carved asteroid (its host), a lit docking frame round its cave's mouth, berths in its chamber
+for small ships and outside the mouth for larger ones,
+and station-kit modules standing on the rock around the mouth, all in the style of the faction that
+built it.
+
+`AsteroidBaseGenerator` (`Modules/Constructs/Managers/Generators`) builds one from a seed, a base type,
+a hull style and a station kind. `Testbeds/AsteroidBaseGallery` shows them; `Gen/AsteroidBaseTest`
+checks them.
+
+## Data
+
+What a base type is built of is data: `Config/Gen/Rulesets/Bases/StandardBases.lua`, registered as
+`Rulesets.Bases.Standard`. Each rule is drawn by `RuleEvaluator`. Per type (`types.<name>`):
+
+| Rule | What it gives |
+|---|---|
+| `kind` | the station kind it runs as (`StationEconomyDefs`): `Den`, `Outpost` |
+| `builders` | who builds it: an `Enums.FactionType` name, or `independent` |
+| `where` | where it is found: `belt`, `ring`, `oreField` |
+| `host.archetype` | the rock's archetype, by weight |
+| `host.radiusM` | the rock's radius, metres |
+| `cave` | the cave's `tunnelR`, `capsules` (its length in bent legs), `bend`, `chamberR`, `shafts` (`Config.gen.asteroids.carve` fields, in the rock's units) |
+| `kitUnitM` | how large a kit unit (a station's girth scale) is, metres |
+| `kit` | the modules, in order, each with a count |
+| `spread` | how far from the mouth's axis the modules stand (`from`, `to`, degrees round the rock's middle) |
+| `mount` | a weapon socket's mount (role and size class) |
+| `stealth` | how large a thing its signal is (a station is 1) |
+| `berths`, `outerBerths` | berths in the cave (a den 2 to 4, an outpost 3 to 6), and outside on the docking frame |
+| `caveShipRadiusM`, `outerShipRadiusM` | the largest ship (its radius, metres) a berth in the cave takes (fighters and haulers), and one outside it (frigates) |
+| `minSockets` | the fewest weapon sockets it has |
+
+The types:
+
+- **den**: a crag or a broken chunk, a long bent tunnel to a small chamber, a habitat block, a mast
+  and guns low round the mouth; a faint signal (`stealth` 0.35).
+- **smugglerHideout**: a den variant kept by independents: a little more room (storage tanks, more
+  berths), a slightly louder signal.
+- **miningOutpost**: a large chunk or cratered body, a short wide tunnel to a large chamber with light
+  shafts, industrial modules spread over the rock (a smelter, tanks, a reactor), a sensor tower and
+  piers; it wants to be found.
+
+Elongated, metallic and slab rocks are mostly too thin for a tunnel (their caves fall back to dents),
+so the types weigh them low.
+
+## The generator's stages
+
+`AsteroidBaseGenerator:generate(seed, type, style, kind, opts)` is pure: the same arguments build the
+same base. Each stage draws from a random stream of its own, so a change to one stage's draws leaves
+the others' alone:
+
+1. **Host.** The base's kind, builders, place and stealth; the rock's archetype (or `opts.archetype`),
+   its radius and its seed. The rock is `AsteroidProcMesh.roll(seed, { sizeClass = "large",
+   archetype, carve })`, generated once per fingerprint while a base uses it.
+2. **Carve.** The cave's parameters from the type's `cave` rules, handed to the roll as `carve`. The
+   roll itself falls back from a tunnel to a dent to none (`doc/script/asteroids.md`, "Carved caves");
+   the cave frame (`stats.cave`) gives the mouth, axis, path, chamber and shafts in the mesh's own
+   coordinates.
+3. **Kit.** The modules the type's `kit` counts call for, each built alone in a `HullBuilder` of its
+   own from `StationKit` pieces in the style's form (`Shared/Generation/Hulls/BaseModules.lua`):
+
+   | Module | Built of |
+   |---|---|
+   | `hab` | a short spire, one or two lit decks with machinery, a needle with a strobe; a socket on its top deck |
+   | `tower` | a slim mast, a small deck and a radar whose bar turns (a moving part) |
+   | `tanks` | a tank cluster round a core on a footing; a socket on the core |
+   | `smelter` | a smelter block round a core, long radiator fins above it |
+   | `reactor` | a reactor sphere in containment rings, radiator fins |
+   | `antenna` | a long needle with a strobe, short ones round its foot |
+   | `battery` | a low drum with a socket on its face and lights round its rim |
+   | `pier` | a block and the style's docking pier out to its berth (a port) |
+
+   A Legacy style builds in the industrial form.
+4. **Placement.** Rays on the rock's 64³ level (`HullRays`): see below. The docking frame first,
+   with the berths outside it, then the modules (the large first), then the berths inside; then each
+   berth's glide is checked and its clamp built.
+
+The kit's mesh is finished in the rock's coordinates (its radius `Config.gen.asteroids.radius`), so
+the rock and the kit are drawn on one body at the scale of the rock's radius. The result holds:
+
+- `host`: the rock's spec, fingerprint, LOD mesh, xform and its 64³ mesh and trimesh;
+- `kit`: the kit's mesh, its moving parts (each a mesh about its pivot, its axis and rate), the
+  style's station generation;
+- `modules`: where each stands (its base point, up, sideways axes, half sizes, height, struts);
+- `sockets`: weapon sockets in a station hull's shape;
+- `berths`: where a ship lies, its way out (unit), its path out to open space, how far round it is
+  clear (the largest ship it takes), whether it is outside the cave, the wall its lights stand on, its
+  way in (`via`: its gate outside the mouth, the docking frame's middle, then the cave's path to the
+  chamber's middle), the glide
+  checked along it, its clamp;
+- `ports`, one per berth: where a ship lies and its way out, `maxShipRadiusM`, `outer`, `via` and the
+  clamp's part: data that the docking reads, whatever the frame and modules look like;
+- `traffic`: the mouth's axis and the guide lights along the tunnel (`at`, and how far `along` it);
+- `cave`: the cave frame and the docking frame (`frame`: centre, axis, radius, throat); `front`: the
+  way the base faces (the mouth, or a surface base's front);
+- `fallbacks`: what fell back, and how often.
+
+`AsteroidBaseGenerator:meshes(base, lod)` gives what it is drawn with: the rock at a level in the
+asteroid material with its ore, and the kit and its moving parts in the style's hull material (their
+occlusion and albedo set once).
+
+## Placement rules
+
+- **Where.** A module is tried round the base's front: a direction drawn between the type's `spread`
+  angles from the mouth's axis, the ground met by a ray in toward the rock's middle there.
+- **Ground.** Two more rays beside the first give the ground's plane; ground steeper than about 63
+  degrees off the way out is refused. The module stands along the plane's normal, turned at random
+  about it.
+- **No float.** Five rays down its footprint (its middle and four corners) find the ground under it;
+  its base rests on the highest. It stands where at least four meet the ground within a tenth of its
+  size under its base. Otherwise every gap must be within 0.3 of its size, and each gets a strut down
+  to the ground; a wider gap or a ray that meets nothing refuses the place.
+- **No sink.** Rays up its middle and corners and across it at two heights meet no rock: nothing of
+  the rock rises through it.
+- **Clear of the cave.** Its sphere, with what sinks under it, keeps clear of the mouth and the way
+  in to it, of the tunnel's legs, the chamber and the shafts' outlets, of the berths outside the frame
+  and of the modules placed before it.
+- **Footing.** Each module stands on a footing sunk a little into the rock (the rock it is drawn on
+  near the camera is finer than the one it was placed on).
+- **Docking frame.** From outside the mouth inward, the first ring of rays across the axis that meets
+  the throat's walls far enough off holds the frame: a ring in the style a little wider than the
+  tunnel, struts out to every other wall, green guides round its inner rim, red and amber beacons round
+  its outer one. A dent's throat is a third of its rim. A dent's frame is fitted to its hollow: as wide
+  as the walls round the throat allow (a few rays may miss, as a dent opens wide), up to a little past
+  the rim.
+- **Berths outside.** Beside the mouth's rim, out along its axis, each on an arm from the frame, clear
+  round it (for a ship of `outerShipRadiusM`) and of a straight way out; a quarter turn apart at least.
+- **Berths inside.** For ships of `caveShipRadiusM` at most, as many as the type's `berths`. A tunnel's
+  round its chamber (along its axes and between them, never in its middle, which is the way to every
+  berth), a dent's on its hollow's floor; each clear round it, far enough from the other berths and
+  from the lane (the way in to the chamber's middle) that a ship gliding to one passes the ships in
+  the others, with a way from the middle to it that meets no rock. Places with a wall near behind them
+  are tried first, so most berths lie against the rock where a clamp reaches them. A row of lights stands on the wall
+  nearest each, and green guides along the tunnel's walls.
+- **Glides.** Each berth's glide, the smooth curve in from outside its gate through its `via` to it
+  (`DockPath`, as the docking flies it), and the straight line out from its gate until past the base,
+  keep a ship's radius off the rock and the kit at every sample (rays round each); and no berth's ship
+  stands in another's glide. A berth that fails is dropped (`berthsDropped`).
+- **Clamps.** A berth with a wall or frame behind it gets a clamp: an arm (`Shared/Generation/Hulls/BerthClamp.lua`,
+  built alone, so its look is its own) hinged there, reaching to just off a docked ship's hull. It is a
+  moving part (`info.kind` `clamp`, rate 0) that stands open (`info.open`) until the docking closes it.
+- **Piers.** A pier's port is a berth when it is clear round it and of its way out.
+
+## Fallbacks
+
+Nothing fails; each stage falls back, and `fallbacks` counts it:
+
+| Fallback | When |
+|---|---|
+| `host` = `plain`, `chunk` | the carved roll failed: the rock without a cave, then a plain chunk |
+| `cave` = `dent`, `none` | no tunnel held (after the roll's re-rolls, `caveRerolls`): a hangar dent, else a surface base |
+| `frame` = `loose` | no ring of rays held the frame: it stands just outside the mouth, its struts leaning back to the rock behind it |
+| `retried` | a module stood at a later try than its first |
+| `struts` | struts added under modules standing off uneven ground |
+| `dropped` | a module that stood nowhere (or failed to build) |
+| `extraBatteries` | emplacements added to reach the type's fewest sockets |
+| `berthsShort` | berths the type asked for that found no clear place |
+| `outerShort` | berths outside the frame that found no place; a surface base's berth over its modules |
+| `berthsDropped` | berths whose glide met the rock or the kit, or passed another berth's ship |
+| `error` | anything past the rock that failed: what is built so far is kept |
+
+A surface base (cave `none`) gathers round a front drawn from its seed, and berths at its piers' ends,
+else over its modules.
+
+## Tests and testbed
+
+`Gen/AsteroidBaseTest` builds every rock archetype x every hull style x four seeds (the base types in
+turn), each twice, and checks that none errors; that every module stands (its footprint and
+clearance re-cast on the 64³ rock, and the kit's mesh where it stands); that every berth's path out
+meets neither rock nor kit and ends in open space; that each base has its type's fewest sockets; and
+that the same seed builds the same base (a digest of the rock, kit, parts, sockets, ports and berths).
+It logs how often each fallback was taken.
+
+`Testbeds/AsteroidBaseGallery` shows a grid of bases (a row per style, a column per type and seed),
+a turntable and a close-up looking into the mouth. Its moving parts turn (`StationMotionSystem`); its
+clamps stand open. `LTHEORY_BASE_TOUR=<dir>` saves a turntable and a close-up of every base and quits.
+
+## As a station
+
+`AsteroidBaseConstruct.create(base, { position, rotation, world })` makes a base a station entity: the
+rock and the kit drawn on one body, its moving parts (radars, clamps) as station parts, a kinematic
+body whose collision is the triangles of the rock's 64³ level and the kit (a decomposition would close
+the cave), a warm light in a tunnel's chamber, and its berths as docking ports with traffic control
+(`doc/script/docking.md`): each port's way in and size, a holding ring past the planner's safe sphere,
+the guide lights. It is the minimal base for docking; the game does not spawn bases yet.
+
+`Docking/CaveDockingTest` docks ships at bases built so (`doc/script/docking.md`).
+
+## What later steps add
+
+- **Spawning and saves**: a base spawned as a station (from `AsteroidBaseConstruct`, its sockets
+  armed), an `AsteroidBase` component and system (LOD swaps), a save record that rebuilds it from its
+  seed, belt rocks kept out of its clearance, its stealth in discovery.
+- **Placement rules**: belts, rings and ore fields in the economy plan's context, a late-drawn
+  `asteroidBases` rule, dens and outposts turned into bases.
+- **Live dens**: pirates docking in the cave, selling loot and launching; the base fighting, burning
+  and dying like any station.

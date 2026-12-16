@@ -74,7 +74,8 @@ layout(std140) uniform Params {
     vec4 bandOrigin[4];   // the rings' and belts' bands: camera-relative origin, w the band's mid radius
     vec4 bandAxis[4];     // the plane's normal, w half the band's width
     vec4 bandLook[4];     // x the dust's extinction where densest, y 1 where the froxel grid holds
-                          // this field's dust round the eye (light/fog_fill)
+                          // this field's dust round the eye (light/fog_fill), z the share of the
+                          // star's light its dust scatters
     int bandCount;
     int bandSteps;        // samples through each band's slab
     float bandReach;      // where the grid's dust round the eye thins out: 0.8..1.5 x this
@@ -344,7 +345,7 @@ void main() {
     // The grid's dust's milder forward lobe (Henyey-Greenstein, mean 1)
     const float g = 0.3;
     float phase = min((1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * dot(V, lightDir), 1.5), bandPhaseMax);
-    vec3 sun = lightColor * nebulaLightTint(lightDir, spaceLightTint) * phase;
+    vec3 sun = lightColor * nebulaLightTint(lightDir, spaceLightTint) * (phase * bandLook[i].z);
     vec3 ambient = spaceFogColor(V) * bandAmbient;
     vec3 S = vec3(0.0);
     float tau = 0.0;

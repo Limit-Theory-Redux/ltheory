@@ -120,10 +120,25 @@ function TravelDriveMath.decayRate(rampDownSpeed, linearDrag)
     return rate
 end
 
+--- The seconds a jump out of the drive costs over a ship already at `peak`: it charges for `charge`
+--- seconds at its normal top speed, then the multiplier climbs geometrically from 1 to `peak` in
+--- `1 / rampUpSpeed` seconds (`rise`), covering `(peak - 1) / (rampUpSpeed · ln peak)` top-speed
+--- seconds of distance; at `peak` the same distance takes that over `peak`. 0 for a peak of 1 or less.
+---@param charge number Seconds of charging left
+---@param rampUpSpeed number
+---@param peak number The multiplier the flight climbs to (the braking law's at the start, under the cap)
+---@return number seconds
+function TravelDriveMath.jumpOutDelay(charge, rampUpSpeed, peak)
+    if peak <= 1 then return 0 end
+    local rampS = 1 / rampUpSpeed
+    local rampDistance = (peak - 1) / (rampUpSpeed * log(peak))
+    return charge + rampS - (charge + rampDistance) / peak
+end
+
 --- Seconds until the ship is within `arrivalRadius` of the goal, from the braking law: a cruise at
 --- the zone's cap while the law wants more, an exponential decay down to the hand-over distance or
---- the arrival radius (whichever is larger), then the flight at `maxSpeed`. Ramp-up and charging
---- time are not counted.
+--- the arrival radius (whichever is larger), then the flight at `maxSpeed`. Charging and the ramp-up
+--- are `jumpOutDelay`'s.
 ---@param goalDist gameunit Distance to the goal, 0 or more
 ---@param arrivalRadius gameunit
 ---@param maxSpeed number The ship's top speed without the drive

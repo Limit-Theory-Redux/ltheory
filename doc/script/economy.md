@@ -63,8 +63,11 @@ for its outputs, and after the recipe's duration adds the outputs and pays the r
 economy's only source of new credits (a colony's earnings). A line idles while the station already
 holds `stockCapCycles` cycles' worth of every one of its outputs (its asks on its own market
 included; a cycle's worth is what all its lines make of the item), so a plant nobody buys from stops
-piling up stock, and a station with several recipes keeps making what runs short. It also regrows
-yields.
+piling up stock, and a station with several recipes keeps making what runs short. A line that waits
+(stocked, starved or blocked) looks at its inventory and market again only every `waitCheckS` (1 s of
+simulated time) and counts the time between under what it waits for, so waiting lines cost a frame
+almost nothing (`Economy/ProductionWaitTest` checks that they make as much as when they looked every
+step). It also regrows yields.
 
 ### Production tiers
 
@@ -97,7 +100,9 @@ its other lines leave of its budget, never asks for them by contract (a Supply p
 planner doesn't count on it (`EconomyPlanner` leaves it out of the chain's rates). Idle, it doesn't
 count against the station's uptime.
 
-Each stage makes about a fifth more than its inputs cost at the start prices. A system plans a
+Each stage makes about a fifth more than its inputs cost at the start prices. `Economy/RecipeChainTest` checks the
+chain's content: every input is mined, salvaged or made, every stage pays at the start prices, everything
+made is used or an end product, and every recipe runs at some station kind. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
 The factions of a system with a shipyard buy their ships' hulls from it at its asking price

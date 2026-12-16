@@ -57,17 +57,24 @@ local function sceneOf(snapshot)
     return { bodies = bodies, bodyCount = snapshot.count, zones = zones, zoneCount = snapshot.zoneCount }
 end
 
----The ship's numbers. The drive counts for a ship that has one, when the game uses it.
+---The ship's numbers. The drive counts for a ship that has one, when the game uses it, with the jump
+---out it still has to make: none while its drive runs, the charge left while it charges.
 ---@param from Entity|Position
 ---@param profile FlightProfile
 ---@return NavEstimateShip
 local function shipOf(from, profile)
     local ship = { maxSpeed = profile.maxSpeed, linearDrag = profile.linearDrag, detourFactor = NavConfig.estimateDetourFactor }
-    local driven = isEntity(from) and from:get(ConstructComponents.TravelDrive)
-        and Config.game.autoPilot.enableTravelDrive ~= false
-    if driven then
-        ship.openCap = Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
-        ship.rampDownSpeed = Config.game.travelDrive.rampDownSpeed
+    local drive = isEntity(from) and from:get(ConstructComponents.TravelDrive)
+    if drive and Config.game.autoPilot.enableTravelDrive ~= false then
+        local cfg = Config.game.travelDrive
+        ship.openCap = cfg.maxSpeedByZone[Enums.GravityWellZone.OpenSpace]
+        ship.rampDownSpeed = cfg.rampDownSpeed
+        local state = drive:getState()
+        if state ~= "active" then
+            ship.rampUpSpeed = cfg.rampUpSpeed
+            ship.charge = state == "charging" and math.max(0, cfg.chargeRequired - drive:getChargeTime())
+                or cfg.chargeRequired
+        end
     end
     return ship
 end
@@ -97,6 +104,21 @@ local function goalsOf(start, targets, shipRadius, profile)
         for k = 1, NavEstimate.GOAL_STRIDE do goals[#goals + 1] = row[k] end
     end
     return goals
+end
+
+---A flight of `ship` to a stop at `stop`, estimated inline in `scene` (from `EstimateRequest.scene`):
+---for code that knows its stop already (an order's goal), and keeps its scene for a while.
+---@param scene NavEstimateScene
+---@param ship Entity
+---@param profile FlightProfile
+---@param stop Position Where the ship stops
+---@param arrivalRadius gameunit
+---@param driven boolean Whether the drive may run on the way
+---@return NavEstimateResult
+function EstimateRequest.flight(scene, ship, profile, stop, arrivalRadius, driven)
+    local start = EntityPosition.Get(ship)
+    local goals = { stop.x, stop.y, stop.z, arrivalRadius, driven and PlanFlight.driveMinLength(profile) or math.huge }
+    return NavEstimate.many(scene, shipOf(ship, profile), { start.x, start.y, start.z }, goals, 1)[1]
 end
 
 ---The scene of an estimate now (the bodies and cost zones where they are), for code that estimates
