@@ -1,7 +1,8 @@
 -- The Factions screen of the docked station screens (doc/script/docked-screens.md):
 -- - **Factions**, as realms: each liege with its sub-factions under it and their loyalty, each with
 --   its kind, its stations, ships and colonies here, what it governs (the system, planets) and its levy,
---   how it stands toward the player (or the player's faction) and whom it is at war with;
+--   how it stands toward the player (or the player's faction), the player's standing with its realm and
+--   their legal status there (`Reputation`, doc/script/law.md), and whom it is at war with;
 -- - **Your faction**: the charter (its fee, the governor here and its levy) or, once chartered, its
 --   liege, loyalty, the levy paid and the standing toward the liege, and independence with what it
 --   would bring;
@@ -20,6 +21,7 @@ local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local ColonyInfo = require("Modules.Colonies.ColonyInfo")
+local Reputation = require("Modules.Factions.Managers.Reputation")
 
 local C = Style.Color
 local F = Style.Font
@@ -28,7 +30,7 @@ local FactionsScreen = {}
 
 local COLUMNS = { { "Faction", nil }, { "Stations", 80, AlignHorizontal.Right }, { "Ships", 70, AlignHorizontal.Right },
     { "Colonies", 110, AlignHorizontal.Right }, { "", 24 }, { "Governs", 190 },
-    { "Toward you", 130, AlignHorizontal.Center }, { "At war with", 300 } }
+    { "Toward you", 130, AlignHorizontal.Center }, { "Your standing", 170 }, { "At war with", 240 } }
 local BAR_W = 260
 local NOTE_SWORN = "Factions at war attack each other's ships and stations. A liege takes its sub-factions' side, and"
     .. " a realm's traders pay its markets the domestic tax."
@@ -181,6 +183,25 @@ local function standingChip(faction, own)
     end
 end
 
+---The player's standing with a faction's realm (its level; a dash for a realm the history doesn't
+---know) and their legal status there, as a line, and its colour.
+---@param faction Entity
+---@return string text, Color color
+local function standingText(faction)
+    local level, value, history = Reputation:levelAt(faction)
+    local status, row = Reputation:statusAt(faction)
+    local text = history and string.format("%s %+.2f", level.name, value) or "—"
+    local color = C.Ink2
+    if level.name == "Hostile" or level.name == "Unfriendly" then color = C.DownInk
+    elseif level.name == "Friendly" or level.name == "Allied" then color = C.Up end
+    if status == "fined" then
+        text, color = string.format("%s · fined %d", text, row.fine), C.Warn
+    elseif status == "wanted" or status == "hunted" then
+        text, color = string.format("%s · %s %d", text, status, math.floor(row.bounty)), C.DownInk
+    end
+    return text, color
+end
+
 ---@param all Entity[]
 ---@param own Entity|nil
 local function drawList(all, own, colonies)
@@ -258,7 +279,9 @@ local function drawList(all, own, colonies)
         standingChip(faction, own)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:endContainer()
-        Style.cell(#enemies > 0 and table.concat(enemies, ", ") or "no one", 300, 13,
+        local standing, standingColor = standingText(faction)
+        Style.cell(standing, 170, 12, standingColor, F.Regular)
+        Style.cell(#enemies > 0 and table.concat(enemies, ", ") or "no one", 240, 13,
             #enemies > 0 and C.Ink2 or C.Ink3, F.Regular)
         Gui:endContainer()
         Style.rule()

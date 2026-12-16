@@ -24,9 +24,10 @@ JobPlanner.Layout = {
         FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Project = 16,
         Stride = 17 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports,
-    -- and `Open` 1 for a black market (a fence), where captains of any faction trade.
+    -- `Open` 1 for a black market (a fence), where captains of any faction trade, and `Refuses` 1 when
+    -- it turns the player's ships away (`Reputation:refusal`: their standing, or a bounty there).
     Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Open = 9,
-        Stride = 10 },
+        Refuses = 10, Stride = 11 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
     -- A Supply project's haul contract on a route adds its fee a unit for the captains it lets take it
@@ -63,7 +64,8 @@ JobPlanner.Layout = {
 }
 
 JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7, Sweep = 8 }
-JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16 }
+-- `Player`: a ship of the player's fleet.
+JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16, Player = 32 }
 -- The job kinds each standing order lets a captain take (`EconomyAgentComponent.Orders`; 0: any).
 JobPlanner.OrderKinds = {
     [1] = { [1] = true, [2] = true, [6] = true },                  -- trade: sales, trade routes, parking
@@ -190,10 +192,12 @@ function JobPlanner.planAll(s, checkpoint)
         if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.Faction end
         return not isHostile(a.Faction, offer.Faction)
     end
-    ---Whether an agent may not trade at a station: its faction is hostile to the station's, unless
-    ---the station is a black market (`Open`), where anyone trades.
+    ---Whether an agent may not trade at a station: its faction is hostile to the station's, or it is
+    ---the player's and the station turns the player away (`Refuses`), unless the station is a black
+    ---market (`Open`), where anyone trades.
     local function closedTo(a, station)
-        return station.Open ~= 1 and isHostile(a.Faction, station.Faction)
+        if station.Open == 1 then return false end
+        return isHostile(a.Faction, station.Faction) or (station.Refuses == 1 and has(a.Flags, Flag.Player))
     end
     local victims = {}
     for _, row in ipairs(records(s.victims, L.Victims)) do victims[row.Faction] = row.Count end

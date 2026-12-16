@@ -41,7 +41,8 @@ end
 ---@field total number|nil A haul's fee for those units
 ---@field playable boolean Whether the player can do it now (haul, bounty)
 
----The open contracts the player's ship may take (`ProjectMethods.mayTake`), best paying first.
+---The open contracts the player's ship may take (`ProjectMethods.mayTake`), and whose issuer's realm the
+---player stands well enough with (`Reputation:mayOffer`), best paying first.
 ---@return PlayerContractRow[]
 function PlayerContracts:open()
     local ship = PlayerManager:getShip()
@@ -86,7 +87,10 @@ function PlayerContracts:open()
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Escort %s: %d", nameOf(c.ward), c.payout)
             end
-            if row.text then rows[#rows + 1] = row end
+            -- Security work and valuable cargo only for those the issuer's realm stands well with.
+            if row.text and require("Modules.Factions.Managers.Reputation"):mayOffer(c, Registry:alive(data.ownerId), row.units) then
+                rows[#rows + 1] = row
+            end
         end
     end
     table.sort(rows, function(a, b) return a.pay > b.pay end)
