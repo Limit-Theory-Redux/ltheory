@@ -1290,14 +1290,16 @@ function RenderCoreSystem:packDustBands(p)
         local b, k = bands[i], (i - 1) * 4
         p.bandOrigin[k], p.bandOrigin[k + 1], p.bandOrigin[k + 2], p.bandOrigin[k + 3] = b.x, b.y, b.z, b.radius
         p.bandAxis[k], p.bandAxis[k + 1], p.bandAxis[k + 2], p.bandAxis[k + 3] = b.nx, b.ny, b.nz, b.halfWidth
-        -- Its extinction where densest: `depth` straight across its plane (a gaussian of sigma
-        -- 0.16 x its half width: include/field_band), by its density; never denser than the dust
-        -- round the eye
-        local sigma = 0.16 * b.halfWidth
-        local ext = cfg.depth * (b.density / 0.5) / (sigma * math.sqrt(2 * math.pi))
+        -- Its extinction where densest: `depth` straight across its plane (a gaussian of its sigma:
+        -- include/field_band), by its density and, a ring's, by its optical depth's share of a dense
+        -- ring's (a faint ring's dust is faint from afar too); never denser than the dust round the eye
+        local depth = cfg.depth * (b.density / 0.5) * (b.depth and math.min(1, b.depth) or 1)
+        local ext = depth / (b.sigma * math.sqrt(2 * math.pi))
         if shadows.shaftDust > 0 then ext = math.min(ext, shadows.shaftDust) end
         p.bandLook[k], p.bandLook[k + 1] = ext, near[b.entity.id] and 1 or 0
-        p.bandLook[k + 2], p.bandLook[k + 3] = cfg.albedo, 0
+        -- The share of the light it scatters: `albedo` for an icy ring's or a belt's dust, a ring's by its
+        -- particles' albedo (`RingOptics`) against an icy ring's 0.6
+        p.bandLook[k + 2], p.bandLook[k + 3] = cfg.albedo * (b.albedo and b.albedo / 0.6 or 1), b.sigma
     end
     p.bandCount = n
     p.bandSteps = cfg.steps
@@ -2030,6 +2032,7 @@ function RenderCoreSystem:fogGrid(eye)
         local f, k = fields[i], (i - 1) * 4
         p.dustOrigin[k], p.dustOrigin[k + 1], p.dustOrigin[k + 2], p.dustOrigin[k + 3] = f.x, f.y, f.z, f.radius
         p.dustAxis[k], p.dustAxis[k + 1], p.dustAxis[k + 2], p.dustAxis[k + 3] = f.nx, f.ny, f.nz, f.halfWidth
+        if i == 1 then p.dustSigma.x = f.sigma else p.dustSigma.y = f.sigma end
     end
     p.dustFieldCount = nf
     p.shaftDust, p.dustAmbient = shadows.shaftDust, shadows.dustAmbient
