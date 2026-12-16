@@ -203,7 +203,7 @@ function FleetCommandTest:onPreSim(data)
             for _, ship in ipairs({ self.hauler, self.fighterA, self.fighterB }) do
                 local agent = agentOf(ship)
                 local d = ship:get(ConstructComponents.TravelDrive)
-                Log.Info("FleetCommandTest:   %.0f s: %s %.0f m off, %s, drive %s", self:elapsed(), ship:getName(),
+                Log.Info("FleetCommandTest:   %.0f s: %s %.0f m off, %s, drive %s", self:elapsed(), tostring(ship),
                     metres(EntityPosition.Get(ship):distance(EntityPosition.Get(self.playerShip))),
                     agent and agent.activity or "no captain", d and d:getState() or "none")
             end
