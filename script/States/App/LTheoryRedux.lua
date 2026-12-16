@@ -102,6 +102,7 @@ local PlayerAim                = require('Modules.Player.Managers.PlayerAim')   
 local FlightPointer            = require('Modules.Player.Managers.FlightPointer')  -- the cursor freed in flight
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
+local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
@@ -559,6 +560,7 @@ function LimitTheoryRedux:endGame()
     ProjectManager:clear()
     MissionSystem:clear()
     PlayerAssets:clear()
+    require('Modules.Player.Managers.PlayerFleet'):clearSelection()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
     PlayerArmament:clear()
@@ -1827,6 +1829,11 @@ function LimitTheoryRedux:onInput(data)
         end
         if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then PlayerAim:clearTarget() end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
+        -- The fleet's groups (digits; Ctrl+digit makes one), unless the HUD modes' wheel or photo mode
+        -- has the digits.
+        if self.mapMode == 0 then
+            FleetGroupKeys:update(dt, not typing and not GeneralActions.HudModes:isDown() and not PhotoModeSystem:isActive())
+        end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update()
     end
