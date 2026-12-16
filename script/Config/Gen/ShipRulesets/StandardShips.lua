@@ -148,6 +148,17 @@ local Ruleset = {
         },
     },
 }
+-- Each style's build of the big working ships, laid over the kinds' layouts (`styleLayouts`, by style name):
+-- Crystalline hex shards round a faceted keel, six to a section; Alien grown forms, a keel with pods hanging
+-- round it in odd numbers, the crew deep aft; Ancient terraced blocks, four-square round a box spine, crewed at
+-- both ends. Industrial keeps the kinds' own.
+Ruleset.styleLayouts = {
+    Crystalline = { spine = fixed("keel"), around = choose({ 6, 0.6, 3, 0.4 }) },
+    Alien = { spine = fixed("keel"), around = choose({ 3, 0.5, 5, 0.5 }), crew = choose({ "aft", 0.7, "nose", 0.3 }),
+        radiators = count(0, 1) },
+    Ancient = { spine = fixed("box"), around = fixed(4), crew = fixed("both"), lengthToBeam = range(3.5, 5) },
+}
+
 -- The big working ships are crewed and lived in: windows on several decks.
 for kind in pairs(Ruleset.layouts) do
     Ruleset.kinds[kind] = {
