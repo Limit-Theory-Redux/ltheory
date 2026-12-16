@@ -725,6 +725,13 @@ float planetDetail(vec3 p, float h, float foot, PlanetSurface s) {
 
 // The surface's height at `p` (unit) for a footprint of `foot` radians: the terrain with its volcanoes,
 // and its detail.
+// The ground `h` carved by its drainage's valleys (PlanetDrainage): `depth` the world's drainage cube at the point
+// (its coarse cells' depths, bilinear between their centres), `carve` 1 where the world's map is bound, 0 where
+// it is not. The readers of the terrain's height (the bake, the patches, the readback) carve it alike.
+float planetCarved(float h, float depth, float carve) {
+  return h - carve * depth;
+}
+
 float planetHeight(vec3 p, float foot, PlanetSurface s) {
   float h = planetBaseHeight(p, s).x;
   return h + planetDetail(p, h, foot, s);

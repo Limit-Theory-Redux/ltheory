@@ -1,4 +1,5 @@
 local Pipelines = require("Render.Pipelines")
+local PlanetDrainageCube = require("Modules.CelestialObjects.PlanetDrainageCube")
 
 --- A terrain planet's heights for the CPU (colliders, landing): the GPU evaluates the surface's one
 --- height function (include/planet_height, as the far body's bake and the close-up's shading do) over a
@@ -115,7 +116,11 @@ local function draw(look, face, rect, n, foot, format)
     p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
     p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
     p.lowlands = look.lowlands or 0
+    local drainage, carve = PlanetDrainageCube.of(look)
+    p.carve = carve
+    pass:setInput(0, drainage:view(), Samplers.LinearClamp)
     pass:drawFullscreen()
+    pass:clearInput(0)
     pass:finish()
     return tex
 end

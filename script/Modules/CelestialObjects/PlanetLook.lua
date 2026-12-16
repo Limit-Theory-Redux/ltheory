@@ -22,7 +22,7 @@ local KEYS = {
 }
 PlanetLook.KEYS = KEYS
 -- Drawn after the palette's nudge, so that they leave the draws before them as they were.
-local WATER_KEYS = { "rain", "evaporation" }
+local WATER_KEYS = { "rain", "evaporation", "erodibility" }
 PlanetLook.WATER_KEYS = WATER_KEYS
 
 local Styles = { Terrain = 0, Bands = 1, Deck = 2 }
@@ -99,18 +99,20 @@ function PlanetLook.withoutAir(look)
 end
 
 ---The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and crack
----lines (or the distance to a lava world's molten lava).
+---lines (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
+---once its map is solved (`PlanetDrainageCube`).
 ---@param look PlanetLookValues
 ---@param res integer|nil face size (default `Config.game.planetTexRes`, else 1024)
 ---@return TexCube
 function PlanetLook.bake(look, res)
     res = res or Config.game.planetTexRes or 1024
+    local drainage, carve = require("Modules.CelestialObjects.PlanetDrainageCube").of(look)
     return GenUtil.ShaderToTexCube(res, TexFormat.RGBA16F, 'gen/planet', {
         seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
         storms = look.storms, ocean = look.ocean, cracks = look.cracks,
         maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
-        lowlands = look.lowlands or 0,
-    })
+        lowlands = look.lowlands or 0, carve = carve,
+    }, { { drainage:view(), Samplers.LinearClamp } })
 end
 
 ---How the planet reflects the star's light, as one colour (its planetshine): its ground by its

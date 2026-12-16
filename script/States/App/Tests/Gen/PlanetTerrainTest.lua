@@ -3,10 +3,14 @@
 --   and across a cube's edge, so the mesh has no cracks;
 -- - a patch's vertices morph to its parent's ground: each even vertex's target is where the parent has it;
 -- - a tile's altitudes read back for its bounds are the lowest and highest of its vertices';
--- - the ground stays within the relief the terrain is drawn with.
+-- - the ground stays within the relief the terrain is drawn with;
+-- - a patch's vertices are the ground the CPU reads back (`PlanetHeight`) at their directions, on a world carved by
+--   its drainage's valleys (`PlanetDrainage`) as closely as on the others.
 -- Vertices are paired by their direction, worked out in double precision from the patches' places.
 local Application   = require('States.Application')
 local PlanetTerrain = require('Modules.CelestialObjects.PlanetTerrain')
+local PlanetHeight  = require('Modules.CelestialObjects.PlanetHeight')
+local PlanetDrainage = require('Modules.CelestialObjects.PlanetDrainage')
 
 ---@class PlanetTerrainTest: Application
 local PlanetTerrainTest = Subclass('PlanetTerrainTest', Application)
@@ -32,7 +36,10 @@ local WORLDS = {
     world("Terran", { seed = 0.21, ocean = 0.62 }),
     world("Cratered", { seed = 0.58, craters = 0.9, maria = 0.6 }),
     world("Volcanic", { seed = 0.83, craters = 0.2, volcanoes = 0.7 }),
+    world("Rivers", { seed = 0.21, ocean = 0.62, lowlands = 1, rain = 1, evaporation = 0.8, erodibility = 1 }),
 }
+-- Every this many of the root patch's vertices is read back.
+local READ_STRIDE = 97
 
 -- The patches compared (face, level, x, y): two neighbours on a face, two across the cube's edge between
 -- +x (its right edge) and -z (its left edge), and a child of the first.
@@ -105,6 +112,7 @@ local function morphTarget(v) return v.altitude + v.morph end
 function PlanetTerrainTest:makeAll()
     self.terrains = {}
     for _, look in ipairs(WORLDS) do
+        if look.rain then self:check(PlanetDrainage.prepare(look) ~= nil, "%s: its drainage solved", look.name) end
         local terrain = PlanetTerrain(look, nil)
         local keys = {}
         for name, p in pairs(PATCHES) do
@@ -151,6 +159,26 @@ function PlanetTerrainTest:checkTiles(entry)
         0.5 * relief)
 end
 
+---The largest gap (radii) between the root patch's vertices and the ground read back at their directions.
+function PlanetTerrainTest:readGap(entry)
+    local tile = entry.terrain:readTile(entry.keys.root)
+    if not tile then return math.huge end
+    local relief = PlanetTerrain.reliefOf(entry.look)
+    local foot = 2 / PlanetTerrain.N
+    local worst = 0
+    local n = tile.size - 2 * tile.border - 1
+    for v = 0, (n + 1) * (n + 1) - 1, READ_STRIDE do
+        local i, j = v % (n + 1), math.floor(v / (n + 1))
+        local k = (j + tile.border) * tile.size + i + tile.border + 1
+        local d = tile.dirs[k]
+        local h = PlanetHeight.heightNow(entry.look, d[1], d[2], d[3], foot)
+        local gap = h and math.abs((h - 0.5) * relief - tile.altitude[k]) or math.huge
+        if gap ~= gap then gap = math.huge end
+        worst = math.max(worst, gap)
+    end
+    return worst
+end
+
 function PlanetTerrainTest:checkRanges(entry)
     local name, terrain = entry.look.name, entry.terrain
     local key = entry.keys.left
@@ -171,7 +199,17 @@ function PlanetTerrainTest:onInput(data)
     self.frame = self.frame + 1
     if self.frame == 3 then
         self:makeAll()
-        for _, entry in ipairs(self.terrains) do self:checkTiles(entry) end
+        local uncarved, carved = 0, nil
+        for _, entry in ipairs(self.terrains) do
+            self:checkTiles(entry)
+            local gap = self:readGap(entry)
+            Log.Info("PlanetTerrainTest: %s: the patch and the read-back ground differ by up to %.3g radii (%.3g m)",
+                entry.look.name, gap, gap * EARTH_M)
+            if entry.look.rain then carved = gap else uncarved = math.max(uncarved, gap) end
+        end
+        self:check(carved and carved <= 2 * uncarved + 1e-7,
+            "a carved world's patches are its read-back ground as closely as the others' (%.3g radii, others %.3g)",
+            carved or math.huge, uncarved)
         self.waitFrom = self.frame
     elseif self.terrains then
         local pending = {}

@@ -30,7 +30,11 @@ layout(std140) uniform Params {
     float lava;     // 0..1: how much of a cracked crust's lava shows (cracks open, lakes, seas)
     float volcanoes; // 0..1: the share of its volcanoes that are active (include/volcano)
     float lowlands; // 0..1: how far its continents are worn down (include/planet_height)
+    float carve;    // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
 };
+
+#group 3
+uniform samplerCube drainage;  // x: each drainage cell's valley depth (PlanetDrainage), over the cube
 
 #include texcube
 
@@ -133,6 +137,7 @@ void main() {
   } else {
     // The terrain and its volcanoes (include/planet_height), with no detail: the far body's.
     vec3 base = planetBaseHeight(p, PlanetSurface(seed, ocean, craters, maria, volcanoes, 0.0, lowlands));
+    base.x = planetCarved(base.x, texture(drainage, p).x, carve);
     o = vec4(base.x, base.z, 0.0, 0.0);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
     if (volcanoes > 0.0) {

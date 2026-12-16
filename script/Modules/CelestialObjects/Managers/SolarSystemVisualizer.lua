@@ -17,6 +17,7 @@ local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOr
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
+local PlanetDrainage      = require("Modules.CelestialObjects.PlanetDrainage")
 local StarLook            = require("Modules.CelestialObjects.StarLook")
 local PlanetTerrainSystem = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local RuleEvaluator       = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
@@ -264,6 +265,8 @@ end
 function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh, withAir, hull)
     local matSurface = Materials.PlanetSurface:instance()
     local matAtmo = withAir and Materials.PlanetAtmosphere:instance() or nil
+    -- Its drainage first: the bake carves its valleys.
+    PlanetDrainage.prepare(look)
     matSurface:setTexture("surface", PlanetLook.bake(look))
     PlanetMaterials.planet(matSurface, matAtmo, look)
 

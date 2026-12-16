@@ -19,7 +19,9 @@ local ffi = require("ffi")
 ---   whose inflow about meets its loss is either). The passes go on until no lake closes or opens (`MAX_PASSES`
 ---   at most).
 --- Rain comes from `PlanetDrainage.rain` (the look's `rain` and `evaporation` by latitude belts) unless the
---- caller gives its own (a climate's).
+--- caller gives its own (a climate's). The rivers carve their valleys (`depth`, stream-power incision), which
+--- every reader of the terrain's height carves alike through `PlanetDrainageCube`; `prepare` solves a world's
+--- map before its bake.
 ---
 --- Cells are numbered from 0: cell `(face - 1) * n * n + j * n + i` lies at the face's uv `(i + 0.5) / n`,
 --- `(j + 0.5) / n` (as `PlanetHeight`'s texels).
@@ -39,6 +41,13 @@ local MIN_LAKE_CELLS = 3
 local PLAYA_DEPTH = 5e-6
 -- The most passes of the flood, each routing the water into the lakes the last one found closed.
 local MAX_PASSES = 8
+-- Stream-power incision (n = 1, m = 0.5): how far a step cuts a channel toward its receiver, a share growing with
+-- the square root of its drainage area (in cells) over its length (in cells), at the look's `erodibility` 1.
+local STREAM_POWER = 0.02
+-- Implicit steps of the incision.
+local CARVE_STEPS = 4
+-- The deepest a valley gets below the ground (planet radii; ~1.3 km on an Earth), the depths easing toward it.
+local MAX_VALLEY_DEPTH = 2e-4
 -- How far (`h`) the filled ground must stand above a cell's own for the cell to lie in a depression (~1.5 m on
 -- an Earth), above the flats' `EPS` slopes.
 local FILLED = 2e-5
@@ -210,11 +219,14 @@ function PlanetDrainage.rain(look)
     end
 end
 
+-- LTHEORY_DRAINAGE=0: no world solves a drainage map (its ground uncarved, as before drainage).
+local DISABLED = os.getenv("LTHEORY_DRAINAGE") == "0"
+
 ---Whether a planet of look `look` has drainage to solve: a terrain world its rules give rain.
 ---@param look PlanetLookValues
 ---@return boolean
 function PlanetDrainage.wanted(look)
-    return look.style == 0 and (look.rain or 0) > 0
+    return not DISABLED and look.style == 0 and (look.rain or 0) > 0
 end
 
 ---@class PlanetDrainageLake
@@ -240,6 +252,7 @@ end
 ---@field area ffi.cdata* sr: the area draining through it, its own included
 ---@field flow ffi.cdata* m a year sr: the runoff passing through it, after its lakes' evaporation
 ---@field lake ffi.cdata* its lake's index (from 1), 0 none
+---@field depth ffi.cdata* `h` its valley is carved below its ground
 ---@field lakes PlanetDrainageLake[]
 ---@field sea boolean whether the world has seas (its `h` below 0.5)
 ---@field terminal ffi.cdata* 1 for the sea's cells
@@ -313,13 +326,18 @@ local function flood(s)
         end
         if root < 0 then return 0, -1 end
         closed[root], filled[root] = 1, h[root]
-        order[0], ordered = root, 1
         size = heapPush(hp, hc, size, h[root], root)
     end
     local slice = 0
     while size > 0 do
         local p, c
         p, c, size = heapPop(hp, hc, size)
+        -- Cells are ordered as they leave the heap: by their filled ground, never lower than the last, so every
+        -- neighbour lower over the filled ground (a receiver) comes before.
+        if terminal[c] == 0 and sink[c] == 0 then
+            order[ordered] = c
+            ordered = ordered + 1
+        end
         for t = 0, 7 do
             local m = near[c * 8 + t]
             if m >= 0 and closed[m] == 0 then
@@ -328,8 +346,6 @@ local function flood(s)
                 if h[m] > f then f = h[m] end
                 filled[m] = f
                 receiver[m] = c
-                order[ordered] = m
-                ordered = ordered + 1
                 size = heapPush(hp, hc, size, f, m)
             end
         end
@@ -465,6 +481,49 @@ local function lower(s, l)
     l.floor = l.level + s.playa
 end
 
+---Each cell's valley depth (`h` below its ground): implicit steps of stream-power incision over the filled ground
+---(Braun & Willett 2013, n = 1), receivers first so a step is stable at any size; the sea's, lakes' and closed
+---lakes' cells hold their level. A step lowers a cell toward its receiver by `f / (1 + f)`, `f` growing with its
+---drainage area's square root over its link's length. The depths ease toward `MAX_VALLEY_DEPTH`.
+local function carve(s, ordered, lake, look)
+    local count, order, receiver, filled, drained = s.count, s.order, s.receiver, s.filled, s.drained
+    local near, dist = s.g.near, s.g.dist
+    local depth = ffi.new("double[?]", count)
+    local k = STREAM_POWER * (look.erodibility or 0)
+    if k <= 0 then return depth end
+    local cellArea = 4 * math.pi / count
+    local cellSize = math.sqrt(cellArea)
+    local z = ffi.new("double[?]", count)
+    for c = 0, count - 1 do z[c] = filled[c] end
+    -- Each cell's share a step, from its area and its link's length.
+    local f = ffi.new("double[?]", count)
+    for o = 0, ordered - 1 do
+        local c = order[o]
+        local r = receiver[c]
+        if r >= 0 and lake[c] == 0 then
+            local length = cellSize
+            for t = 0, 7 do
+                if near[c * 8 + t] == r then length = dist[c * 8 + t] break end
+            end
+            f[c] = k * math.sqrt(drained[c] / cellArea) * cellSize / length
+        end
+    end
+    for _ = 1, CARVE_STEPS do
+        for o = 0, ordered - 1 do
+            local c = order[o]
+            local fc = f[c]
+            if fc > 0 then z[c] = (z[c] + fc * z[receiver[c]]) / (1 + fc) end
+        end
+        if s.yield then s.yield() end
+    end
+    local cap = MAX_VALLEY_DEPTH / (0.012 * (look.relief or 1))
+    for c = 0, count - 1 do
+        local cut = filled[c] - z[c]
+        if cut > 0 then depth[c] = cap * (1 - math.exp(-cut / cap)) end
+    end
+    return depth
+end
+
 ---The solve's body, yielding (if `yield`) between slices.
 local function solve(job)
     local look, n, yield = job.look, job.n, job.yield
@@ -578,9 +637,10 @@ local function solve(job)
         end
     end
     for _, l in ipairs(all) do l.members, l.deepest, l.index = nil, nil, nil end
+    local depth = carve(s, ordered, lake, look)
     job.map = {
         n = n, count = count, h = h, filled = s.filled, receiver = s.receiver, order = s.order, ordered = ordered,
-        area = s.drained, flow = s.flow, lake = lake, lakes = all, sea = anySea, terminal = s.terminal,
+        area = s.drained, flow = s.flow, lake = lake, depth = depth, lakes = all, sea = anySea, terminal = s.terminal,
         sink = s.sink, passes = passes, settled = settled,
         seconds = os.clock() - started,
     }
@@ -666,6 +726,46 @@ function PlanetDrainage.update(request, seconds)
         end
     until os.clock() >= deadline
     return nil
+end
+
+-- Seconds of each frame a world's solve takes while it is materialized in a task (a load), as its bake's slices.
+PlanetDrainage.SLICE_SECONDS = 0.025
+
+---Solves the drainage of a world of look `look` and keeps it for its height readers (`PlanetDrainageCube`), once
+---a look, before its surface is baked, so its valleys never pop in. Run in a task (a load), the heights are read
+---and the map solved a slice of each frame at a time (`SLICE_SECONDS`) while the frames go on; outside one, at
+---once. A world without drainage (`wanted`) has none to solve.
+---@param look PlanetLookValues
+---@return PlanetDrainageMap|nil
+function PlanetDrainage.prepare(look)
+    local PlanetDrainageCube = require("Modules.CelestialObjects.PlanetDrainageCube")
+    if not PlanetDrainage.wanted(look) then return nil end
+    local kept = PlanetDrainageCube.map(look)
+    if kept then return kept end
+    local FrameScheduler = require("Shared.Tools.FrameScheduler")
+    local map
+    if FrameScheduler:inTask() then
+        local request = PlanetDrainage.request(look)
+        map = PlanetDrainage.update(request, PlanetDrainage.SLICE_SECONDS)
+        while map == nil do
+            FrameScheduler:nextFrame()
+            map = PlanetDrainage.update(request, PlanetDrainage.SLICE_SECONDS)
+        end
+    else
+        local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
+        local n, patches = PlanetDrainage.N, {}
+        for face = 1, 6 do
+            patches[face] = PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, n, math.pi / 2 / n)
+            if not patches[face] then map = false break end
+        end
+        if map ~= false then map = PlanetDrainage.solve(look, PlanetDrainage.heightsFrom(patches, n), n) end
+    end
+    if not map then
+        Log.Warn("PlanetDrainage: a world's heights could not be read; it is drawn without valleys")
+        return nil
+    end
+    PlanetDrainageCube.set(look, map)
+    return map
 end
 
 return PlanetDrainage

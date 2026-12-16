@@ -6,6 +6,8 @@
 // A planet's heights over a patch of one face of its cube (`PlanetHeight`), one texel each:
 //   x  the surface's height for the footprint `foot` (include/planet_height: 0.5 the sea's level)
 //   y  the terrain's height with no detail (as gen/planet bakes it)
+// Both carved by the world's drainage valleys where its map is bound (`carve` 1; PlanetDrainage solves its
+// map from the uncarved ground, `carve` 0).
 //   z  the terrain's variation (as baked)
 // A texel's direction is the bake's for the same place on the face: over the whole face (`rect` 0, 0,
 // 1, 1) at the bake's size, with no detail, a texel holds the baked texel's height exactly.
@@ -23,7 +25,11 @@ layout(std140) uniform Params {
   float volcanoes;
   float dunes;
   float lowlands;
+  float carve;    // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
 };
+
+#group 3
+uniform samplerCube drainage;  // x: each drainage cell's valley depth (PlanetDrainage), over the cube
 
 // The direction at `f` over the face (its uv), as include/texcube's `cubeMapDir`.
 vec3 faceDir(vec2 f) {
@@ -36,5 +42,6 @@ void main() {
   vec3 p = faceDir(rect.xy + uv * rect.zw);
   PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
   vec3 base = planetBaseHeight(p, s);
+  base.x = planetCarved(base.x, texture(drainage, p).x, carve);
   outColor = vec4(base.x + planetDetail(p, base.x, foot, s), base.x, base.z, 0.0);
 }

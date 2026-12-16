@@ -20,6 +20,7 @@ local Application       = require('States.Application')
 local PlanetDrainage    = require('Modules.CelestialObjects.PlanetDrainage')
 local PlanetHeight      = require('Modules.CelestialObjects.PlanetHeight')
 local PlanetLook        = require('Modules.CelestialObjects.PlanetLook')
+local PlanetDrainageCube = require('Modules.CelestialObjects.PlanetDrainageCube')
 local GenerationContext = require('Modules.CelestialObjects.Managers.UniverseManager.GenerationContext')
 local ffi               = require('ffi')
 
@@ -279,6 +280,32 @@ function PlanetDrainageTest:checkWorld(name, seed, look, map, wet, humid)
     self:check(map.ordered + seaCells == count, "%s: every cell drains to the sea or a closed lake (%d of %d cells "
         .. "besides their water)", label, map.ordered, count - seaCells)
     self:check(up == 0, "%s: every cell flows down the filled ground, so no cycles (%d do not)", label, up)
+    -- The order sums areas and discharges in one pass: each cell's receiver must come before it.
+    local at, late = ffi.new("int32_t[?]", count), 0
+    for k = 0, count - 1 do at[k] = -1 end
+    for o = 0, map.ordered - 1 do at[map.order[o]] = o end
+    for o = 0, map.ordered - 1 do
+        local r = receiver[map.order[o]]
+        if r >= 0 and at[r] > o then late = late + 1 end
+    end
+    self:check(late == 0, "%s: every cell's receiver comes before it in the order (%d do not)", label, late)
+    -- The carved ground (the filled ground less the valleys) falls down every channel; the deepest valley is
+    -- logged in metres on an Earth-sized world.
+    local channelArea = CHANNEL_CELLS * 4 * math.pi / count
+    local rising, links, deepest = 0, 0, 0
+    for o = 0, map.ordered - 1 do
+        local c = map.order[o]
+        local r = receiver[c]
+        deepest = math.max(deepest, map.depth[c])
+        if r >= 0 and map.area[c] >= channelArea and map.lake[c] == 0 then
+            links = links + 1
+            if filled[r] - map.depth[r] > filled[c] - map.depth[c] + 1e-9 then rising = rising + 1 end
+        end
+    end
+    Log.Info("PlanetDrainageTest: %s: deepest valley %.0f m (on an Earth)", label,
+        deepest * 0.012 * (look.relief or 1) * 6371000)
+    self:check(rising <= 0.01 * links, "%s: the carved ground falls down its channels (%d of %d links rise)", label,
+        rising, links)
     local badLevel, badBalance, held = 0, 0, 0
     for _, l in ipairs(map.lakes) do
         if l.level > l.spill + 1e-12 then badLevel = badLevel + 1 end
@@ -392,12 +419,59 @@ function PlanetDrainageTest:compare(map)
         .. "(%d receivers differ; %d lakes, %d)", self.sliceFrames, diff, #map.lakes, #ref.lakes)
 end
 
+---The GPU's reads of a world carved by its map (`PlanetDrainageCube`): at each cell's centre the terrain's height
+---less the cell's valley depth (to the cube's half floats), so the cube lies on its faces as the cells do; and the
+---heights read back fall down every channel outside the lakes (within the depth of a depression too shallow for a
+---lake, and the half floats).
+function PlanetDrainageTest:checkCarved(look, map)
+    local before, after = {}, {}
+    for face = 1, 6 do
+        before[face] = PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, N, math.pi / 2 / N)
+    end
+    PlanetDrainageCube.set(look, map)
+    for face = 1, 6 do
+        after[face] = PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, N, math.pi / 2 / N)
+    end
+    PlanetDrainageCube.clear(look)
+    local worst, deepest, off = 0, 0, 0
+    for face = 1, 6 do
+        if not (before[face] and after[face]) then
+            self:check(false, "the carved world's heights read back")
+            return
+        end
+        for c = 0, N * N - 1 do
+            local k = (face - 1) * N * N + c
+            local want = before[face].base[c + 1] - map.depth[k]
+            local d = math.abs(after[face].base[c + 1] - want)
+            if d > worst then worst = d end
+            if map.depth[k] > deepest then deepest = map.depth[k] end
+            if d > 2e-5 then off = off + 1 end
+        end
+    end
+    self:check(off == 0 and deepest > 0, "the GPU carves each cell by its depth (worst %.2g, deepest %.3g, %d off)",
+        worst, deepest, off)
+    local function read(k) return after[math.floor(k / (N * N)) + 1].base[k % (N * N) + 1] end
+    local channelArea = CHANNEL_CELLS * 4 * math.pi / map.count
+    local rising, links = 0, 0
+    for o = 0, map.ordered - 1 do
+        local c = map.order[o]
+        local r = map.receiver[c]
+        if r >= 0 and map.area[c] >= channelArea and map.lake[c] == 0 then
+            links = links + 1
+            if read(r) > read(c) + 2e-5 then rising = rising + 1 end
+        end
+    end
+    self:check(links > 0 and rising <= 0.01 * links,
+        "the heights read back fall down the channels (%d of %d links rise)", rising, links)
+end
+
 function PlanetDrainageTest:onInput(data)
     Application.onInput(self, data)
     self.frame = self.frame + 1
     if self.frame == 3 then
         self:run()
         if self.reference then
+            self:checkCarved(self.reference.look, self.reference.map)
             self.request = PlanetDrainage.request(self.reference.look, N)
             self.sliceFrames = 0
         end

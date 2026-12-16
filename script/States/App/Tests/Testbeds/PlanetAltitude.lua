@@ -18,6 +18,8 @@
 --   level, 1 the highest land) is at least that; LTHEORY_ALTITUDE_SEA=1 over the nearest sea instead,
 --   LTHEORY_ALTITUDE_PEAK=1 on the highest ground round the site; LTHEORY_ALTITUDE_SPAN=<s> how much of
 --   the site's cube face those look round (0.2; 1 the whole face).
+--   LTHEORY_ALTITUDE_RIVER=<share> stands over the world's largest river (`PlanetDrainage`) where it drains that
+--   share of its mouth's area (0.3: well down its course; 1 its mouth), wherever on the world it is.
 --   LTHEORY_ALTITUDE_PORTRAIT=1 makes each height a distance from the ground under the site (a summit, with
 --   PEAK), the camera a little above its level looking at it, LTHEORY_ALTITUDE_YAW=<degrees> round it.
 -- Keys: numpad 8 / 2 raise / lower the camera tenfold.
@@ -45,6 +47,7 @@ local ffi                     = require("ffi")
 local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
 local PlanetHeight            = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetTerrain           = require("Modules.CelestialObjects.PlanetTerrain")
+local PlanetDrainage          = require("Modules.CelestialObjects.PlanetDrainage")
 local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 
 ---@class PlanetAltitudeTestbed: Application
@@ -111,6 +114,8 @@ function PlanetAltitudeTestbed:onInit()
     if land then self:findLand(land) end
     if os.getenv("LTHEORY_ALTITUDE_SEA") == "1" then self:findLand(nil, 0.497) end
     if os.getenv("LTHEORY_ALTITUDE_PEAK") == "1" then self:findLand(nil, nil, true) end
+    local river = tonumber(os.getenv("LTHEORY_ALTITUDE_RIVER"))
+    if river then self:findRiver(river) end
     self:placePlanet()
     -- The ground under the camera (game units over the sphere), as the terrain has it.
     self.ground = 0
@@ -143,6 +148,46 @@ function PlanetAltitudeTestbed:onInit()
     end
 end
 
+---The look `placePlanet` draws, from the same seed and context (its air aside).
+function PlanetAltitudeTestbed:drawLook()
+    local rng = RNG.Create(self.seed * 7919 + #self.planetType)
+    local context = GenerationContext()
+    context:set("planetType", self.planetType)
+    context:set("temperature", 260)
+    context:set("planetSize", 1)
+    return PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
+end
+
+---Moves `SITE` over the largest river's course where it drains `share` of the area at its mouth: up from its
+---mouth, always up the larger branch.
+---@param share number
+function PlanetAltitudeTestbed:findRiver(share)
+    local map = PlanetDrainage.prepare(self:drawLook())
+    if not map then
+        Log.Warn("PlanetAltitude: a %s world has no rivers", self.planetType)
+        return
+    end
+    local mouth, most = -1, 0
+    for o = 0, map.ordered - 1 do
+        local c = map.order[o]
+        if map.lake[c] == 0 and map.area[c] > most then mouth, most = c, map.area[c] end
+    end
+    local c = mouth
+    while c >= 0 and map.area[c] > share * most do
+        local up, upArea = -1, 0
+        for k = 0, map.count - 1 do
+            if map.receiver[k] == c and map.area[k] > upArea then up, upArea = k, map.area[k] end
+        end
+        if up < 0 or upArea < share * most then break end
+        c = up
+    end
+    local grid = PlanetDrainage.grid(map.n)
+    SITE = Vec3f(grid.x[c], grid.y[c], grid.z[c]):normalize()
+    Log.Info("PlanetAltitude: over a river draining %.0f km2 (its mouth %.0f km2, on an Earth), valley %.0f m deep "
+        .. "(LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)", map.area[c] * 6371 ^ 2, most * 6371 ^ 2,
+        map.depth[c] * 0.012 * (self:drawLook().relief or 1) * 6371000, SITE.x, SITE.y, SITE.z)
+end
+
 ---Moves `SITE` to the nearest point round it whose height (`h`) is at least `minH` and at most `maxH` (the
 ---look's heights over a patch of its cube face), if there is any; with `highest`, to the patch's highest point.
 ---@param minH number|nil
@@ -150,13 +195,7 @@ end
 ---@param highest boolean|nil
 function PlanetAltitudeTestbed:findLand(minH, maxH, highest)
     minH, maxH = minH or -math.huge, maxH or math.huge
-    local rng = RNG.Create(self.seed * 7919 + #self.planetType)
-    -- The look `placePlanet` draws, from the same seed and context.
-    local context = GenerationContext()
-    context:set("planetType", self.planetType)
-    context:set("temperature", 260)
-    context:set("planetSize", 1)
-    local look = PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
+    local look = self:drawLook()
     local n, span = 64, tonumber(os.getenv("LTHEORY_ALTITUDE_SPAN")) or 0.2
     local face, u, v = PlanetHeight.faceOf(SITE.x, SITE.y, SITE.z)
     local rect = { x = u - 0.5 * span, y = v - 0.5 * span, w = span, h = span }

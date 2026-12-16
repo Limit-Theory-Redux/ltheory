@@ -3,6 +3,7 @@ local Cache         = require("Render.Cache")
 local Pipelines     = require("Render.Pipelines")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PlanetHeight  = require("Modules.CelestialObjects.PlanetHeight")
+local PlanetDrainageCube = require("Modules.CelestialObjects.PlanetDrainageCube")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 
 -- The grid's quads a side, the tile's border (texels the vertex stage reads past the edge), a tile's side.
@@ -605,8 +606,10 @@ function PlanetTerrain:generate()
     local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_patch')
     self.paramsType = self.paramsType or shader:blockType('Params')
     local look = self.look
+    local drainage, carve = PlanetDrainageCube.of(look)
     local pass = Renderer:beginPass(atlasDesc)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
+    pass:setInput(0, drainage:view(), Samplers.LinearClamp)
     local made = 0
     local reads = {}
     for k = 1, math.min(GEN_PER_FRAME, #queue) do
@@ -629,11 +632,13 @@ function PlanetTerrain:generate()
         p.seed, p.ocean, p.craters = look.seed or 0, look.ocean or 0, look.craters or 0
         p.maria, p.volcanoes, p.dunes = look.maria or 0, look.volcanoes or 0, look.dunes or 0
         p.lowlands = look.lowlands or 0
+        p.carve = carve
         pass:drawFullscreen()
         self.tiles[q.key] = { slot = slot, used = self.frame, face = q.face, level = q.level, ix = q.ix, iy = q.iy }
         if q.level == self.colliderLevel and not self.colliders[q.key] then reads[#reads + 1] = q.key end
         made = made + 1
     end
+    pass:clearInput(0)
     pass:finish()
     -- The altitudes each new tile spans, read back for its bounds.
     if made > 0 then

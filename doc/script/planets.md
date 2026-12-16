@@ -218,8 +218,18 @@ field from the seed. A climate's precipitation can be given in their place. Terr
 worlds rain enough for rivers that run and lakes that overflow; Desert and cold Rocky worlds rain little, so
 their beds are mostly dry and their basins closed; Barren, Lava and Icy worlds have no rain and no drainage.
 
-The solve runs a slice at a time (`request`, then `update` once a frame for a few milliseconds), or at once
-for tests and tools (`solve`).
+The rivers carve their valleys: a few implicit steps of stream-power incision (Braun & Willett 2013) cut each
+cell toward the cell it flows to, faster the larger the area draining through it, so big rivers sink deep
+valleys and small ones shallow ones, up to ~1.3 km on an Earth; the look's `erodibility` scales it (soft
+desert ground cuts deeper). The depths go to every reader of the terrain's height as a cube of the map's
+cells (`PlanetDrainageCube`), sampled between their centres: the far body's bake, the terrain's patches and
+the CPU's readback carve the ground alike (include/planet_height's `planetCarved`), so colliders, cities and
+the far body see the same valleys. The map is solved from the ground as it stands, before its valleys.
+
+A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
+in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
+in memory by look and solved again on the next load, never saved. `request` and `update` run it a slice at a
+time, `solve` at once for tests and tools. `LTHEORY_DRAINAGE=0` turns drainage off: no world is carved.
 
 ## The terrain: the ground as geometry
 

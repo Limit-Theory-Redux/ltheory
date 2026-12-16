@@ -29,8 +29,8 @@ end
 
 -- Generation moved to Core.ECS.Mesh.Util.GenUtil (render API v2, S5): fullscreen
 -- passes through `TexGen`. The ShaderState based `ShaderToTex3D` is gone.
-function GenUtil.ShaderToTexCube(res, fmt, fragShader, args)
-    return require('Core.ECS.Mesh.Util.GenUtil').ShaderToTexCube(res, fmt, fragShader, args)
+function GenUtil.ShaderToTexCube(res, fmt, fragShader, args, inputs)
+    return require('Core.ECS.Mesh.Util.GenUtil').ShaderToTexCube(res, fmt, fragShader, args, inputs)
 end
 
 return GenUtil

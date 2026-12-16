@@ -31,7 +31,11 @@ layout(std140) uniform Params {
   float volcanoes;
   float dunes;
   float lowlands;
+  float carve;     // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
 };
+
+#group 3
+uniform samplerCube drainage;  // x: each drainage cell's valley depth (PlanetDrainage), over the cube
 
 const int kBorder = 2;
 
@@ -39,6 +43,7 @@ const int kBorder = 2;
 // band between it and `coarseFoot` taken away: x fine, y coarse.
 vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot) {
   float h = planetBaseHeight(pp, s).x;
+  h = planetCarved(h, texture(drainage, pp.hi + pp.lo).x, carve);
   float fine = h + planetDetailBand(pp, h, foot, 1e30, s);
   float coarse = fine - planetDetailBand(pp, h, foot, coarseFoot, s);
   return (vec2(fine, coarse) - 0.5) * relief.x;
