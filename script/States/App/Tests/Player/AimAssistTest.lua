@@ -7,7 +7,8 @@
 -- - Assist off, cursor on the ship: the shots pass behind it (a stray shell of the spread at most).
 -- - Assist off, cursor on the lead: they hit.
 -- - Assist full, cursor on the ship: the assist pulls the guns to the lead, and they hit.
--- - With no target and the cursor on empty space, the trigger still fires.
+-- - With no target and the cursor on empty space, the trigger still fires, and the HUD's weapons
+--   feed shows the trigger held and the capacitor drained.
 -- Beams (a laser): the assist puts the beam on the ship (damage); fired at nothing, a beam is a
 -- free beam reaching as far as the laser does.
 -- Missiles (a swarm launcher): held in the seeker cone the lock completes; a locked missile homes on
@@ -25,6 +26,7 @@ local ArmamentRecipes = require('Shared.Definitions.ArmamentRecipeDefs')
 local PlayerArmament = require('Modules.Player.Managers.PlayerArmament')
 local PlayerAim = require('Modules.Player.Managers.PlayerAim')
 local PlayerMining = require('Modules.Player.Managers.PlayerMining')
+local HudFeeds = require('Modules.UI.HudFeeds')
 local WeaponSystem = require('Modules.Constructs.Systems.WeaponSystem')
 local ScreenProjection = require('Shared.Helpers.ScreenProjection')
 local CameraManager = require('Modules.Cameras.Managers.CameraManager')
@@ -453,16 +455,24 @@ phase {
         GameState.input.aimAssist = 0
         self:parkTarget()
         self.fire, self.shotsSeen = true, 0
+        self.lowestCharge, self.feedFiring = 1, false
     end,
     frame = function(self)
         self:cursorOn(nil, 0.35, -0.3)
         self.shotsSeen = math.max(self.shotsSeen, #PlayerArmament.battery.projectiles)
+        local weapons = HudFeeds.weapons
+        if weapons then
+            self.lowestCharge = math.min(self.lowestCharge, weapons.charge)
+            self.feedFiring = self.feedFiring or weapons.firing
+        end
     end,
     done = function(self, age)
         if age < 1.5 then return false end
         self.fire = false
         self:check(PlayerAim.feed.target == nil, "with nothing near the cursor there is no target")
         self:check(self.shotsSeen > 0, "the trigger fires at nothing (%d shots)", self.shotsSeen)
+        self:check(HudFeeds.weapons ~= nil and self.feedFiring and self.lowestCharge < 1,
+            "the HUD's weapons feed: firing, the capacitor drained (to %.3f)", self.lowestCharge)
         self:snap("free-fire")
         return true
     end,
