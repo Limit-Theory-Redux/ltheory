@@ -5,12 +5,15 @@
 --   2. The freighter asks to dock and takes a berth, the hauler an ordinary port; both dock. The
 --      freighter holds outside the hull, its stern `berthGapM` off it along the berth's axis, nose out.
 --   3. The berths' holograms: the freighter's berth shows nothing while it holds it, the free one is lit.
---   4. Both undock and fly free; their ports are free again.
+--   4. Cargo at the berth: a trade there waits for the station's drones (mass / rate), which fly between
+--      a bay and the freighter's side meanwhile; at the hauler's ordinary port nothing waits.
+--   5. Both undock and fly free; their ports are free again.
 -- The economy's ships stay in the scene (no dormancy).
 --
 --   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Docking/BerthDockingTest
 -- Environment:
---   LTHEORY_BERTH_SHOTS   a folder: screenshots of the berths, free and with the freighter in one
+--   LTHEORY_BERTH_SHOTS   a folder: screenshots of the berths, free, with the freighter in one, and its
+--                         cargo drones
 -- Design: doc/script/docking.md
 
 local PhysicsComponents = require('Modules.Physics.Components')
@@ -25,6 +28,9 @@ local Registry          = require('Core.ECS.Registry')
 local Game              = require('States.App.LTheoryRedux')
 local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
 local Presence          = require('Modules.Presence.Components')
+local Items             = require('Shared.Registries.Items')
+local EconomyAgentSystem = require('Modules.Economy.Systems.EconomyAgentSystem')
+local StationDroneSystem = require('Modules.Constructs.Systems.StationDroneSystem')
 
 ---@class BerthDockingTest: LimitTheoryRedux
 local BerthDockingTest = Subclass("BerthDockingTest", Game)
@@ -180,6 +186,40 @@ function BerthDockingTest:checkGuides()
     end
 end
 
+---4. Cargo at the berth: the drones' time, and their routes.
+function BerthDockingTest:checkCargo()
+    local job = { itemId = 1, quantity = 300 }
+    local definition = Items:getDefinition(1)
+    local wanted = 300 * (definition and definition.mass or 1) / EconomyAgentSystem.berthRate
+    local seconds = EconomyAgentSystem:handlingS(self.freighter, job, "buy")
+    self:check(math.abs(seconds - wanted) < 1e-6, "buying 300 at the berth waits %.1f s for the drones (%.1f s wanted)",
+        seconds, wanted)
+    self:check(EconomyAgentSystem:handlingS(self.hauler, job, "buy") == 0, "at an ordinary port a trade waits for no drones")
+    self:check(not DockingSystem:startTransfer(self.hauler, 30, true), "a ship at an ordinary port gets no cargo drones")
+    local docking = self.freighter:get(Docking.Docking)
+    self:check(docking.transferUntil ~= nil and docking.loading == true, "the freighter's cargo is moving in")
+    -- Long enough for the drones' shot.
+    DockingSystem:startTransfer(self.freighter, 60, true)
+end
+
+---The station the drones serve, with its cargo routes (once the camera is near it).
+function BerthDockingTest:checkDrones()
+    local served
+    for _, s in ipairs(StationDroneSystem.stations) do
+        if s.entity == self.station then served = s end
+    end
+    self:check(served ~= nil and #served.cargo == 1, "the station's drones fly cargo to the freighter's berth (%s routes)",
+        tostring(served and #served.cargo))
+    local route = served and served.cargo[1] and served.cargo[1].route
+    if route then
+        local port = self.station:get(Docking.DockingPorts):getPort(self.freighter:get(Docking.Docking):getPort())
+        local sign = port.offsetRadii.up >= 0 and 1 or -1
+        local x, y = StationDroneSystem.along(route, 1)
+        self:check(y * sign > math.abs(port.offsetRadii.up) and math.abs(x) < 0.05,
+            "their route ends beside the freighter, past the hull on the berth's side (%.2f, %.2f radii)", x, y)
+    end
+end
+
 ---@param data EventData
 function BerthDockingTest:onPreSim(data)
     if not self.awake then
@@ -241,6 +281,7 @@ function BerthDockingTest:onPreSim(data)
         self:check(true, "both docked in %.0f s", self.stepFrames / 60)
         self:checkHeld()
         self:checkGuides()
+        self:checkCargo()
         -- The freighter from the side, the hull above it.
         local station, ship = body(self.station), body(self.freighter)
         local c, p, shipR = station:getPos(), ship:getPos(), ship:getBoundingRadius()
@@ -260,7 +301,17 @@ function BerthDockingTest:onPreSim(data)
                 if SHOTS then self.shot = SHOTS .. "/berth-free-close.png" end
             end
         end
-        if self.stepFrames < 120 then return end
+        if self.stepFrames == 120 then
+            -- The freighter's side, near the station, with the drones flying cargo to it.
+            self:checkDrones()
+            local station, ship = body(self.station), body(self.freighter)
+            local c, p, shipR = station:getPos(), ship:getPos(), ship:getBoundingRadius()
+            local at = station:getRot():inverse():mulV(Vec3f(p.x - c.x, p.y - c.y, p.z - c.z))
+            local toward = 0.55
+            self:look(Vec3f(1, 0.25, 0.6), shipR * 1.4, Vec3f(at.x * toward, at.y * toward, at.z * toward))
+            if SHOTS then self.shot = SHOTS .. "/berth-cargo.png" end
+        end
+        if self.stepFrames < 200 then return end
         self:check(DockingSystem:isDocked(self.freighter), "the freighter stays docked")
         self.freighterPort = self.freighter:get(Docking.Docking):getPort()
         DockingSystem:undock(self.freighter)

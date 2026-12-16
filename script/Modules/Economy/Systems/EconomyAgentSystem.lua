@@ -107,6 +107,13 @@ function EconomyAgentSystem:registerVars()
     self.thinkInWorker = os.getenv("LTHEORY_THINK_INLINE") == nil
     -- Seconds added to a job's time for each docking.
     self.dockOverheadS = 40
+    -- At a large berth the station's drones move a big ship's cargo, this much mass a second: the trade
+    -- waits for them, and the planner counts that time.
+    self.berthRate = 60
+    -- A big ship takes only trades of more than a light hold's mass (a hauler's), or of `bulkFill` of its
+    -- hold if that is less (the planner's `bulkMinMass`, `bulkFill`): spot trade is the haulers'.
+    self.bulkMinMass = require("Shared.Definitions.ShipKindDefs").Hauler.capacity
+    self.bulkFill = 0.3
     -- A miner's run lasts at most `maxMiningS`; it flies to `mineGapM` off the rock's hull first,
     -- and the mining run's glide takes it onto its circle from there.
     self.maxMiningS = 600
@@ -338,7 +345,8 @@ function EconomyAgentSystem:think(now)
     table.sort(ships, function(a, b) return a.ship.id < b.ship.id end)
     SubscriberProfile:count("think: ships a snapshot", #ships)
     self.snapshotTask = FrameScheduler:spawn("captains' snapshot", JobSnapshot.build, ships, JobBoardSystem, self.claims or {}, {
-        now = now, dockOverheadS = self.dockOverheadS, minProfit = self.minProfit,
+        now = now, dockOverheadS = self.dockOverheadS, minProfit = self.minProfit, berthRate = self.berthRate,
+        bulkMinMass = self.bulkMinMass, bulkFill = self.bulkFill,
         miningRate = MiningSystem:expectedRate(), miningRunS = self.miningRunS, salvageRate = self.salvageRate,
         maxMinersPerAsteroid = self.maxMinersPerAsteroid, raidS = self.raidS, raidValue = self.raidValue,
     })
@@ -568,7 +576,7 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     if phase then
         local docking = ship:get(DockingComponents.Docking)
         if stage ~= "mine" and stage ~= "fight" and stage ~= "salvage" and phase == Phase.Docked and docking:getStation() == target then
-            agent.waitUntil = now + self.serviceS
+            agent.waitUntil = now + self.serviceS + self:handlingS(ship, job, stage)
             if stage == "park" then
                 agent.job = nil
                 return self:wait(agent, now, self.idleRetryS, false)
@@ -630,6 +638,21 @@ function EconomyAgentSystem:startStage(ship, agent, now)
     else
         enter(agent, State.DockingToSell, "flying to sell " .. itemName(job.itemId) .. " at " .. nameOf(target))
     end
+end
+
+---Seconds the station's drones take to move the stage's cargo, for a ship held at a large berth (0 at
+---another port), and starts them: what it buys into the ship, what it carries out of it.
+---@param ship Entity
+---@param job table
+---@param stage string
+---@return number
+function EconomyAgentSystem:handlingS(ship, job, stage)
+    if (stage ~= "buy" and stage ~= "sell") or not DockingSystem:atBerth(ship) then return 0 end
+    local quantity = stage == "buy" and job.quantity or InventoryManager:count(ship:get(Economy.Inventory), job.itemId)
+    local definition = Items:getDefinition(job.itemId)
+    local seconds = quantity * (definition and definition.mass or 1) / self.berthRate
+    DockingSystem:startTransfer(ship, self.serviceS + seconds, stage == "buy")
+    return seconds
 end
 
 ---@param ship Entity

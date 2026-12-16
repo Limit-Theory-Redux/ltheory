@@ -169,6 +169,13 @@ stateDiagram-v2
   nearest station to wait, and keeps looking for work on the way.
 - **Trades** happen docked, after `serviceS`, at once, within `priceSlack` of the planned price.
   What didn't sell is sold by the next job. Earnings are kept per kind of job.
+- **Big ships** (a radius of `DockingSystem.berthShipM`, 100 m, or more: the freighters) dock only at large
+  berths (doc/script/docking.md), so the planner gives one no job at a station whose berths can't take it, and
+  parks it only at a free berth. Its trades count the time the station's drones take to move the cargo at
+  both ends (`berthRate`). It trades in bulk only: a load of more than a light hold's mass (`bulkMinMass`, a
+  hauler's 600), or of `bulkFill` (30%) of its hold if that is less, or one that fills the room it has left.
+  Spot trade stays with the haulers, and a big ship with no bulk work parks; factions buy one only for work
+  a light hold can't carry (doc/script/spawning.md). It sells what it carries wherever a berth takes it.
 - **Supply contracts.** A station short of an input (its stock below `freightBelow`, a quarter, of its
   target) opens a Supply project (doc/script/projects.md): it sets aside what delivery fees for the
   missing units would cost (`freightFeeShare` of the bid at an empty stock, less as it fills, all
