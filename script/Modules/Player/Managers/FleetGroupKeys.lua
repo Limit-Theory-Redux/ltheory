@@ -23,7 +23,20 @@ local FleetGroupKeys = {
     heldFor = 0,
     wheelGroup = nil, ---@type integer|string|nil what the open wheel orders: a group, "all" or "picked"
     wheel = nil, ---@type table|nil the order wheel (FleetOrderWheel), set by the flight view
+    -- Whether each key was down last time `update` read it, by binding: a press is a key going down
+    -- here, whoever else updates the binding in between.
+    wasDown = {},
 }
+
+---Whether `binding` went down since the last `update` read it (it is read here, once a call).
+---@param binding ActionBinding
+---@return boolean
+function FleetGroupKeys:pressed(binding)
+    local down = binding:isDown()
+    local was = self.wasDown[binding]
+    self.wasDown[binding] = down
+    return down and not was
+end
 
 -- The binding of each group, by its number.
 FleetGroupKeys.BINDINGS = {}
@@ -146,7 +159,7 @@ function FleetGroupKeys:update(dt, act, wheel, dx, dy)
     for n = 0, 9 do
         local binding = self.BINDINGS[n]
         binding:update(dt)
-        if act ~= false and not done and binding:isPressed() then
+        if self:pressed(binding) and act ~= false and not done then
             local ctrl = self.ctrlDown()
             done = self:press(n, ctrl)
             if not ctrl and wheel and not self.holding then
@@ -158,12 +171,13 @@ function FleetGroupKeys:update(dt, act, wheel, dx, dy)
     local pad, attack = ShipActions.SquadScramble, ShipActions.SquadAttackTarget
     pad:update(dt)
     attack:update(dt)
-    if act ~= false and wheel and attack:isPressed() and not done then
+    local padPressed, attackPressed = self:pressed(pad), self:pressed(attack)
+    if act ~= false and wheel and attackPressed and not done then
         local ships = PlayerFleet:selected()
         if #ships == 0 then notice("No ships picked (a digit picks a group)")
         else done = { kind = "attack", ships = ships, result = PlayerFleet:command(ships, "attack") } end
     end
-    if act ~= false and wheel and not self.holding and pad:isPressed() then
+    if act ~= false and wheel and not self.holding and padPressed then
         self.holding, self.heldFor, self.wheelGroupNext = "pad", 0, "picked"
         if self.wheel and not self:openWheel("picked") then notice("No ships picked (a digit picks a group)") end
     end
