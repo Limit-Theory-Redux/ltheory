@@ -33,7 +33,9 @@
 -- Environment: LTHEORY_PLANET_SEED=<n> (1), LTHEORY_PLANET_VIEW=grid|seeds|close,
 -- LTHEORY_PLANET_TYPE=<type> (Rocky), LTHEORY_PLANET_TEMPERATURE=<K> the temperature its rules see,
 -- LTHEORY_PLANET_YAW=<radians> the close-up's camera round the planet, LTHEORY_PLANET_SKY=<seed> the sky
--- (its nebula tints the starlight).
+-- (its nebula tints the starlight), LTHEORY_PLANET_CLIMATE=0 its planets without climate maps (as
+-- before `PlanetClimate`). A planet's climate stands in for its generation's (`climateOf`): its
+-- starlight warms a world like Earth to the temperature its rules see, else to about Earth's.
 
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -49,6 +51,8 @@ local RuleEvaluator           = require("Modules.CelestialObjects.Managers.Unive
 local GenerationContext       = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local AsteroidFieldGenerator  = require("Modules.CelestialObjects.Managers.UniverseManager.AsteroidFieldGenerator")
 local PlanetLook              = require("Modules.CelestialObjects.PlanetLook")
+local Climate                 = require("Modules.CelestialObjects.Climate")
+local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
 local StarLook                = require("Modules.CelestialObjects.StarLook")
 local CelestialLightingSystem = require("Modules.Rendering.Systems.CelestialLightingSystem")
 local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSystem")
@@ -75,6 +79,7 @@ local SPACING = 2.7     -- between planet centres
 local GRID_COLUMNS = 5
 local GRID_RES, CLOSE_RES = 512, 1024 -- surface map face sizes
 local TOUR_FRAMES = 20  -- frames a tour view is shown before it is saved
+local TOUR_CLIMATE_FRAMES = 1200 -- frames it waits at most for its worlds' climate maps
 local TOUR_SEEDS = { 1, 2, 3 }
 -- The approach's distances to a star: in AU (`au`) or in its radii from its centre (`radii`); a far one
 -- with the star off the middle of the frame (`aside`, a share of the distance), so its flare's ghosts
@@ -105,14 +110,37 @@ local RING_VIEWS = {
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
 
+---A planet's climate (`CelestialComponents.Climate`) as its generation would give it, from its body's
+---rules (size, albedo, day, and its climate rules: tilt, pressure, greenhouse), under the starlight
+---that warms a world like Earth to `temperature` (K): its climate map shades it (`PlanetClimate`).
+---The temperature is the one its rules see (`LTHEORY_PLANET_TEMPERATURE`), else Earth's give or take
+---a few kelvin by its seed: the habitable zone its seas and plants need.
+local function climateOf(body, look, seed, planetType, context, air, temperature)
+    local rng = RNG.Create(seed * 7919 + #planetType + 3)
+    local function draw(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(rng, body[key], context, planetType .. "." .. key)
+        if v == nil then return default end
+        return v
+    end
+    local size, density = draw("size", 1), draw("density", 5500)
+    local inputs = {
+        flux = 1361 * (temperature / 287) ^ 4, albedo = draw("albedo", 0.3), day = draw("day", 24),
+        tilt = draw("tilt", 0), pressure = air and draw("pressure", 1) or 0,
+        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = look.ocean or 0, year = 8766,
+        eccentricity = 0, radius = size * 6.371e6, gravity = 9.81 * size * density / 5514, locked = false,
+    }
+    return CelestialComponents.Climate(inputs, Climate.solve(inputs))
+end
+
 ---A planet of `planetType` at `seed` (a moon of that type with `moon`): its look drawn by its type's
----rules (its air by its body's atmosphere chance), materialized at `pos`.
+---rules (its air by its body's atmosphere chance), and a planet's climate, materialized at `pos`.
 function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
     local rng = RNG.Create(seed * 7919 + #planetType)
     local body = moon and PlanetLook.moonBody(nil, planetType) or PlanetLook.body(nil, planetType)
     local context = GenerationContext()
     context:set(moon and "moonType" or "planetType", planetType)
-    context:set("temperature", self.temperature or (240 + 20 * (seed % 5)))
+    local temperature = self.temperature or (240 + 20 * (seed % 5))
+    context:set("temperature", temperature)
     -- A moon's size rule asks for its planet's: a giant's.
     context:set("planetSize", 8)
     local look = PlanetLook.draw(rng, body.look or {}, context, planetType)
@@ -122,6 +150,10 @@ function PlanetGalleryTestbed:place(planetType, seed, pos, res, moon)
     local entity = moon and CelestialEntities.Moon(seed) or CelestialEntities.Planet(seed)
     entity:add(CoreComponents.Type(planetType))
     entity:add(moon and CelestialComponents.Gen.Moon(look) or CelestialComponents.Gen.Planet(look))
+    if not moon and look.style ~= PlanetLook.Styles.Bands and os.getenv("LTHEORY_PLANET_CLIMATE") ~= "0" then
+        local warmth = self.temperature or (280 + 4 * (seed % 5))
+        entity:add(climateOf(body, look, seed, planetType, context, air, warmth))
+    end
     local t = entity:get(PhysicsComponents.Transform)
     t:setPos(pos)
     t:setScale(RADIUS)
@@ -612,9 +644,11 @@ function PlanetGalleryTestbed:onPostRender(data)
     Application.onPostRender(self, data)
     if not self.tour then return end
     self.tourFrame = self.tourFrame + 1
+    -- Saved once its worlds' climate maps have come (`PlanetClimate`), or after a while without them.
+    local waiting = PlanetClimate.busy() and self.tourFrame < TOUR_CLIMATE_FRAMES
     -- Each view is a still, not a flight: its exposure is the one the eye settles on for it
-    if self.tourFrame < TOUR_FRAMES then ExposureManager:reset() end
-    if self.tourFrame == TOUR_FRAMES then
+    if self.tourFrame < TOUR_FRAMES or waiting then ExposureManager:reset() end
+    if self.tourFrame >= TOUR_FRAMES and not waiting then
         local step = self.tour[self.tourStep]
         local name = step.view == "grid" and string.format("grid_%d", step.seed)
             or step.view == "moons" and string.format("moons_%d", step.seed)
