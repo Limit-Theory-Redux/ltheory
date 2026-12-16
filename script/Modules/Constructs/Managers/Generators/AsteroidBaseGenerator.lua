@@ -17,7 +17,9 @@ local AsteroidMeshPool = require("Modules.CelestialObjects.Systems.AsteroidMeshP
 local HullBuilder = require("Shared.Generation.Hulls.HullBuilder")
 local StationKit = require("Shared.Generation.Hulls.StationKit")
 local BaseModules = require("Shared.Generation.Hulls.BaseModules")
+local BerthClamp = require("Shared.Generation.Hulls.BerthClamp")
 local HullRays = require("Shared.Helpers.HullRays")
+local DockPath = require("Shared.Helpers.DockPath")
 local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
 local Rulesets = require("Config.Gen.Rulesets")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
@@ -59,6 +61,20 @@ local LEAN_REACH = 5
 local OUTER_SIDE, OUTER_OUT = 0.5, 1.8
 -- How long a berth's path out runs past its last point: well clear of the rock.
 local OPEN_REACH = 1.2
+-- A dent's frame is fitted to its hollow's walls: how many of its rays may miss (a dent's rim is often
+-- broken on a side), and the largest ring it takes, in the dent's rim radius.
+local DENT_FRAME_MISSES, DENT_FRAME_MOST = 3, 1.05
+-- How far out along its way out a berth's gate stands (rock units): where its path leaves the straight
+-- line in from open space, the last point that line and the path share.
+local GATE = 0.35
+-- The curve a ship glides along is checked at most this far apart (in the throat's radius), and with how
+-- much room to spare round a ship (a share of its radius), round a docked ship and between berths.
+local CHECK_STEP, ROOM, SPACING = 0.25, 0.08, 0.15
+-- The directions round a berth's place that its clearance is checked along (a Fibonacci spiral).
+local CHECK_RAYS = 26
+-- A clamp (`BerthClamp`): how far it swings open from the ship (radians), and how near a ship its pad
+-- stops (a share of the berth's ship radius).
+local CLAMP_OPEN, CLAMP_REACH = math.rad(65), 0.85
 
 local function streamOf(seed, stage) return RNG.Create(seed * 8 + stage) end
 
@@ -140,6 +156,27 @@ end
 local function clearSphere(body, p, r)
     for _, d in ipairs(SPHERE) do
         if cast(body, p, d, r) then return false end
+    end
+    return true
+end
+
+-- The finer spread of directions a glide's clearance is checked along.
+local CHECK_DIRS = {}
+do
+    local golden = math.pi * (3 - math.sqrt(5))
+    for i = 0, CHECK_RAYS - 1 do
+        local y = 1 - 2 * (i + 0.5) / CHECK_RAYS
+        local r = math.sqrt(1 - y * y)
+        CHECK_DIRS[#CHECK_DIRS + 1] = { math.cos(golden * i) * r, y, math.sin(golden * i) * r }
+    end
+end
+
+---Whether nothing of any of `bodies` is within `r` of p (the finer spread of rays).
+local function roomAt(bodies, p, r)
+    for _, body in ipairs(bodies) do
+        for _, d in ipairs(CHECK_DIRS) do
+            if cast(body, p, d, r) then return false end
+        end
     end
     return true
 end
@@ -375,6 +412,10 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
     -- The docking frame and the berths outside it first: the modules keep clear of them.
     local innerCount = draw(placeRng, rules.berths, "berths")
     local outerCount = draw(placeRng, rules.outerBerths, "outerBerths")
+    -- The largest ship a berth in the cave takes, and one outside it, in rock units.
+    placer.mPerUnit = base.hostRadiusM / Config.gen.asteroids.radius
+    placer.caveCap = draw(placeRng, rules.caveShipRadiusM, "caveShipRadiusM") / placer.mPerUnit
+    placer.outerCap = draw(placeRng, rules.outerShipRadiusM, "outerShipRadiusM") / placer.mPerUnit
     if cave.mode ~= "none" then self:dockFrame(placer, outerCount) end
 
     -- The modules, the large first.
@@ -404,16 +445,23 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
 
     -- The kit's mesh, in the rock's coordinates.
     base.kit = { form = form, generation = generation, parts = {} }
+    local far = 0
     if #builder.vertices > 0 then
-        local far = 0
         for _, v in ipairs(builder.vertices) do far = math.max(far, v[1] * v[1] + v[2] * v[2] + v[3] * v[3]) end
         base.kit.mesh = builder:finish(math.sqrt(far), true, 30, { x = 0, y = 0, z = 0 })
         base.kit.parts = builder:getParts()
     end
+    -- How far from its middle anything of it stands: the rock (its radius) or the kit.
+    base.radius = math.max(Config.gen.asteroids.radius, math.sqrt(far))
     self:sockets(placer)
+    -- The berths' glides checked against the rock and the kit, each berth's clamp built.
+    self:fitBerths(placer)
+    self:clamps(placer)
     for _, b in ipairs(base.berths) do
-        base.ports[#base.ports + 1] = { x = b.at[1], y = b.at[2], z = b.at[3], dx = b.out[1], dy = b.out[2], dz = b.out[3] }
+        base.ports[#base.ports + 1] = { x = b.at[1], y = b.at[2], z = b.at[3], dx = b.out[1], dy = b.out[2], dz = b.out[3],
+            maxShipRadiusM = b.clear * placer.mPerUnit, outer = b.outer, via = b.via, clamp = b.clamp }
     end
+    base.traffic = { axis = placer.axis, guides = placer.guides or {} }
 end
 
 ---The way the base faces: its cave's mouth, or for a surface base a way drawn, and the point on the rock
@@ -433,36 +481,46 @@ function AsteroidBaseGenerator:front(p)
 end
 
 ---The docking frame round the mouth: a ring in the throat where its walls close round it, struts out to
----them, arms out to the berths outside it.
+---them, arms out to the berths outside it. A tunnel's ring is a set size a little wider than the tunnel;
+---a dent's is fitted to its hollow (a hangar door as wide as its walls allow, up to its rim).
 function AsteroidBaseGenerator:dockFrame(p, outerCount)
     local cave, rays, s, axis = p.cave, p.rays, p.s, p.axis
-    local throat = cave.mode == "dent" and (cave.rimRadius or cave.radius) * DENT_THROAT or cave.radius
+    local dent = cave.mode == "dent"
+    local throat = dent and (cave.rimRadius or cave.radius) * DENT_THROAT or cave.radius
     local rim = cave.rimRadius or throat * 2.4
-    local rf, tr, th = throat * FRAME_R, throat * FRAME_TR, throat * FRAME_TH
+    local rf = throat * FRAME_R
     local e1, e2 = across(axis, 0)
     local centre, walls
     -- From outside the mouth inward: the first ring of rays all meeting the walls, far enough off.
+    local reach = dent and math.max(throat * FRAME_REACH, rim * 2) or throat * FRAME_REACH
     for k = 0, 18 do
         local c = madd(p.mouth, axis, throat * (0.8 - 0.25 * k))
-        local dists, ok, misses = {}, true, 0
+        local dists, misses, least = {}, 0, math.huge
         for i = 1, FRAME_RAYS do
             local a = (i - 1) / FRAME_RAYS * math.pi * 2
             local d = add(mul(e1, math.cos(a)), mul(e2, math.sin(a)))
-            local t = cast(rays, c, d, throat * FRAME_REACH)
-            if not t then
-                misses = misses + 1
-            elseif t < rf + tr + throat * 0.06 then
-                ok = false
-                break
-            end
+            local t = cast(rays, c, d, reach)
+            if t then least = math.min(least, t) else misses = misses + 1 end
             dists[i] = t
         end
-        if ok and misses <= FRAME_MISSES then centre, walls = c, dists; break end
+        if dent then
+            -- As wide as the nearest wall leaves room for (its section and a margin), up to the rim.
+            local fit = math.min((least - throat * 0.06) / (1 + FRAME_TR / FRAME_R), rim * DENT_FRAME_MOST)
+            if misses <= DENT_FRAME_MISSES and fit >= throat * FRAME_R then
+                centre, walls, rf = c, dists, fit
+                break
+            end
+        elseif misses <= FRAME_MISSES and least >= rf + throat * FRAME_TR + throat * 0.06 then
+            centre, walls = c, dists
+            break
+        end
     end
     if not centre then
         p.base.fallbacks.frame = "loose"
         centre = madd(p.mouth, axis, throat * 0.5)
     end
+    -- Its section scales with its ring (a dent's door is wider).
+    local tr, th = rf * FRAME_TR / FRAME_R, rf * FRAME_TH / FRAME_R
     -- Struts to every other wall, a little into the rock; a loose frame's lean back to the rock behind it.
     local struts = {}
     for i = 1, FRAME_RAYS, 2 do
@@ -481,9 +539,10 @@ function AsteroidBaseGenerator:dockFrame(p, outerCount)
             end
         end
     end
-    -- The berths outside: beside the rim, out along the axis, each clear round it and of a straight way out.
+    -- The berths outside, for the largest ships: beside the rim, out along the axis, each clear round it
+    -- (for its ship and a margin) and of a straight way out.
     local arms = {}
-    local clear = throat * 0.7
+    local clear = p.outerCap
     local turn = p.rng:getUniformRange(0, math.pi * 2)
     local taken = {}
     for i = 1, 8 do
@@ -495,15 +554,16 @@ function AsteroidBaseGenerator:dockFrame(p, outerCount)
         end
         if far then
             local side = add(mul(e1, math.cos(a)), mul(e2, math.sin(a)))
-            local reach = math.max(rim, rf) + throat * OUTER_SIDE
+            local sideReach = math.max(rim, rf) + throat * OUTER_SIDE + clear
             local out = throat * OUTER_OUT + dot(sub(p.mouth, centre), axis)
-            local tip = add(madd(centre, side, reach), mul(axis, out))
-            local at = madd(tip, axis, throat * 0.4)
+            local tip = add(madd(centre, side, sideReach), mul(axis, out))
+            -- The ship lies off the arm's end, its clamp reaching to it.
+            local at = madd(tip, axis, clear * 1.15)
             local root = madd(centre, side, rf + tr * 0.5)
-            if clearSphere(rays, at, clear) and not blocked(rays, at, madd(at, axis, OPEN_REACH))
+            if clearSphere(rays, at, clear * (1 + ROOM)) and not blocked(rays, at, madd(at, axis, OPEN_REACH))
                 and not blocked(rays, root, tip) then
                 taken[#taken + 1] = a
-                arms[#arms + 1] = { a, reach / s, out / s }
+                arms[#arms + 1] = { a, sideReach / s, out / s }
                 p.base.berths[#p.base.berths + 1] = { at = at, out = axis, path = { at, madd(at, axis, OPEN_REACH) },
                     clear = clear, outer = true, anchor = tip }
                 p.keepOut[#p.keepOut + 1] = { at, clear + throat * 0.3 }
@@ -704,24 +764,46 @@ function AsteroidBaseGenerator:module(p, kindName, wide)
     }
 end
 
----The berths inside a cave: in a tunnel's chamber (its middle, then along its axes), in a dent's hollow;
----each clear round it and of its way out along the tunnel. Lights on the wall nearest each, and guides
----along the tunnel's walls.
+-- Where round a tunnel's chamber its berths are tried: along its axes and between them (unit
+-- directions in the chamber's own frame), at shares of its radii; never at its middle, which every
+-- ship in the chamber passes.
+local CHAMBER_DIRS = {}
+do
+    for _, d in ipairs({ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 },
+        { 1, 1, 0 }, { -1, -1, 0 }, { 1, -1, 0 }, { -1, 1, 0 }, { 1, 0, 1 }, { -1, 0, -1 }, { 0, 1, 1 }, { 0, -1, -1 },
+        { 1, 0, -1 }, { -1, 0, 1 }, { 0, 1, -1 }, { 0, -1, 1 } }) do
+        CHAMBER_DIRS[#CHAMBER_DIRS + 1] = norm(d)
+    end
+end
+local CHAMBER_SHARES = { 0.6, 0.72, 0.48, 0.82 }
+-- A berth's wall (its lights, its clamp's hinge) is looked for this many ship radii round it.
+local BERTH_WALL = 4
+
+---The berths inside a cave: round a tunnel's chamber, in a dent's hollow; each clear round it for the
+---largest ship a cave takes, apart from the berths before it, with a way out (`via`: the chamber's
+---middle, the tunnel and its mouth, to its gate outside) that meets no rock. Lights on the wall nearest
+---each, and guides along the tunnel's walls.
 function AsteroidBaseGenerator:innerBerths(p, count)
     local cave, rays, base = p.cave, p.rays, p.base
     local throat = p.throat or cave.radius
     local path = cave.path
     local ch = cave.chamber
+    local clear = p.caveCap
+    -- The way in shared by every berth in the cave: from the gate out on the mouth's axis through the
+    -- docking frame's middle (its door; the cave's first point without one), down the tunnel to the
+    -- chamber's middle (a dent's: the door is its end).
+    local door = p.frameCentre or path[1]
+    local gate = madd(door, p.axis, GATE)
+    local via = { gate, door }
+    if cave.mode == "tunnel" then
+        for i = 2, #path do via[#via + 1] = path[i] end
+    end
     local candidates = {}
     if cave.mode == "tunnel" then
-        local c = ch.centre
-        candidates[1] = c
-        for _, share in ipairs({ 0.45, 0.25, 0.6 }) do
-            for i = 1, 3 do
-                local axis = { 0, 0, 0 }
-                axis[i] = 1
-                local d = rotate(ch.rotation, axis)
-                for _, sign in ipairs({ 1, -1 }) do candidates[#candidates + 1] = madd(c, d, sign * ch.radii[i] * share) end
+        for _, share in ipairs(CHAMBER_SHARES) do
+            for _, d in ipairs(CHAMBER_DIRS) do
+                local local3 = { d[1] * ch.radii[1] * share, d[2] * ch.radii[2] * share, d[3] * ch.radii[3] * share }
+                candidates[#candidates + 1] = add(ch.centre, rotate(ch.rotation, local3))
             end
         end
     else
@@ -729,38 +811,47 @@ function AsteroidBaseGenerator:innerBerths(p, count)
         local e1, e2 = across(p.axis, 0)
         local floor = madd(p.mouth, p.axis, -depth * 0.3)
         candidates[1] = floor
-        for _, share in ipairs({ 0.3, 0.18 }) do
+        for _, share in ipairs({ 0.3, 0.18, 0.42 }) do
             for _, d in ipairs({ e1, e2, mul(e1, -1), mul(e2, -1) }) do
                 candidates[#candidates + 1] = madd(madd(floor, d, p.rim * share), p.axis, depth * 0.15)
             end
         end
     end
-    local clear = cave.mode == "tunnel" and math.min(throat * 0.6, math.min(ch.radii[1], ch.radii[2], ch.radii[3]) * 0.4)
-        or throat * 0.5
+    -- Places with a wall near (where its lights and its clamp stand) first, in their order.
+    local reach = clear * BERTH_WALL
+    local function walled(at)
+        for _, d in ipairs(SPHERE) do
+            if cast(rays, at, d, reach) then return true end
+        end
+        return false
+    end
+    local near, open = {}, {}
+    for _, at in ipairs(candidates) do
+        if walled(at) then near[#near + 1] = at else open[#open + 1] = at end
+    end
+    candidates = near
+    for _, at in ipairs(open) do candidates[#candidates + 1] = at end
+    local hub = via[#via]
     local placed = 0
     for _, at in ipairs(candidates) do
         if placed >= count then break end
-        local ok = clearSphere(rays, at, clear)
+        -- Room for its ship, and apart from the berths before it and the way in (their ships and its).
+        local ok = clearSphere(rays, at, clear * (1 + ROOM))
         for _, b in ipairs(base.berths) do
-            if not b.outer and len(sub(at, b.at)) < 2 * clear then ok = false end
-        end
-        local way
-        if ok then
-            way = { at }
-            if cave.mode == "tunnel" then
-                if len(sub(at, ch.centre)) > 1e-6 then way[#way + 1] = ch.centre end
-                for i = #path - 1, 1, -1 do way[#way + 1] = path[i] end
-            else
-                way[#way + 1] = path[1]
-            end
-            way[#way + 1] = madd(path[1], p.axis, OPEN_REACH * 0.5)
-            for i = 1, #way - 1 do
-                if blocked(rays, way[i], way[i + 1]) then ok = false; break end
-            end
+            if ok and len(sub(at, b.at)) < (clear + b.clear) * (1 + SPACING) then ok = false end
         end
         if ok then
+            for i = 1, #via - 1 do
+                if segmentDistance(at, via[i], via[i + 1]) < clear * 2 * (1 + SPACING) then ok = false; break end
+            end
+        end
+        if ok and not blocked(rays, hub, at) then
             placed = placed + 1
-            local berth = { at = at, out = norm(sub(way[2], way[1])), path = way, clear = clear, outer = false }
+            local out = norm(sub(hub, at))
+            local way = { at }
+            for i = #via, 1, -1 do way[#way + 1] = via[i] end
+            way[#way + 1] = madd(gate, p.axis, OPEN_REACH * 0.5)
+            local berth = { at = at, out = out, path = way, clear = clear, outer = false, via = via }
             base.berths[#base.berths + 1] = berth
             self:berthLights(p, berth)
         end
@@ -773,7 +864,7 @@ end
 function AsteroidBaseGenerator:berthLights(p, berth)
     local nearest, dir
     for _, d in ipairs(SPHERE) do
-        local t = cast(p.rays, berth.at, d, berth.clear * 4)
+        local t = cast(p.rays, berth.at, d, berth.clear * BERTH_WALL)
         if t and (not nearest or t < nearest) then nearest, dir = t, d end
     end
     if not nearest then return end
@@ -790,12 +881,15 @@ function AsteroidBaseGenerator:berthLights(p, berth)
     end)
 end
 
----Green guides along the tunnel's walls, from its entry to the chamber, on either side.
+---Green guides along the tunnel's walls, from its entry to the chamber, on either side; each kept with
+---how far along the tunnel it stands (`guides`: {at, along}), in order from the mouth in.
 function AsteroidBaseGenerator:tunnelLights(p)
     local path, rays, b = p.cave.path, p.rays, p.builder
     local throat = p.throat or p.cave.radius
     local h = throat * 0.05
     local step = throat * 1.8
+    p.guides = {}
+    local along = 0
     b:tagged(b.Tag.Light + HullBuilder.Light.Green, function()
         for i = 2, #path - 1 do
             local a, c = path[i], path[i + 1]
@@ -810,9 +904,11 @@ function AsteroidBaseGenerator:tunnelLights(p)
                     if t then
                         local w = madd(o, side, t - h * 0.5)
                         StationKit:cube(b, w[1], w[2], w[3], h)
+                        p.guides[#p.guides + 1] = { at = madd(o, side, t - h * 3), along = along + k * step }
                     end
                 end
             end
+            along = along + l
         end
     end)
 end
@@ -849,6 +945,98 @@ function AsteroidBaseGenerator:surfaceBerth(p)
             base.berths[#base.berths + 1] = { at = at, out = out, path = { at, madd(at, out, OPEN_REACH) },
                 clear = clear, outer = true }
             return
+        end
+    end
+end
+
+---Checks every berth's glide as a ship flies it: the curve (`DockPath`) from the straight line in from
+---open space through its gate and its way in (`via`) to the berth, and that line out to past everything
+---of the base. A berth is kept when its curve and line keep its ship's radius, and a margin, off the rock
+---and the kit; when its ship lies two ships' room from every berth kept before it; and when its curve
+---passes no berth kept before it within two ships, nor their curves its own. Its ship's radius is the
+---largest it takes (`clear`); one dropped is counted (`berthsDropped`).
+function AsteroidBaseGenerator:fitBerths(p)
+    local base = p.base
+    local bodies = { p.rays }
+    if base.kit.mesh then bodies[2] = HullRays.of(base.kit.mesh) end
+    local step = (p.throat or (p.cave.radius) or 0.05) * CHECK_STEP
+    -- The berths in a cave share their way in: a point checked for one is checked for all.
+    local memo = {}
+    local function room(q, r)
+        local key = string.format("%.5f,%.5f,%.5f,%.5f", q[1], q[2], q[3], r)
+        local known = memo[key]
+        if known == nil then
+            known = roomAt(bodies, q, r)
+            memo[key] = known
+        end
+        return known
+    end
+    local kept = {}
+    base.fallbacks.berthsDropped = 0
+    for _, b in ipairs(base.berths) do
+        b.via = b.via or { madd(b.at, b.out, GATE) }
+        local gate = b.via[1]
+        -- Its line in from open space: out from the gate the way the path leaves it.
+        local out = norm(sub(gate, b.via[2] or b.at))
+        local pts = { madd(gate, out, GATE * 2) }
+        for _, q in ipairs(b.via) do pts[#pts + 1] = q end
+        pts[#pts + 1] = b.at
+        local curve = DockPath.sample(pts, step)
+        local r = b.clear * (1 + ROOM)
+        local ok = true
+        for i = curve.knots[2], #curve.pts do
+            if not room(curve.pts[i], r) then ok = false; break end
+        end
+        -- The line out: until it is past the rock and the kit by the ship's radius.
+        local t = 0
+        while ok do
+            local q = madd(gate, out, t)
+            if len(q) > base.radius + r then break end
+            if not room(q, r) then ok = false end
+            t = t + step * 2
+        end
+        for _, k in ipairs(kept) do
+            if not ok then break end
+            local apart = (b.clear + k.clear) * (1 + SPACING)
+            if len(sub(b.at, k.at)) < apart or DockPath.distance(curve.pts, k.at) < apart
+                or DockPath.distance(k.curve, b.at) < apart then
+                ok = false
+            end
+        end
+        if ok then
+            b.curve = curve.pts
+            kept[#kept + 1] = b
+        else
+            base.fallbacks.berthsDropped = base.fallbacks.berthsDropped + 1
+        end
+    end
+    base.berths = kept
+end
+
+---Each berth's clamp: an arm hinged on the wall its lights stand on (a berth outside: its arm's end),
+---reaching to the hull of the largest ship it takes. A moving part, built closed (pointing at the ship),
+---that swings `open` about its hinge when no ship is held (`info.kind` "clamp", turning at no rate:
+---its angle is set).
+function AsteroidBaseGenerator:clamps(p)
+    local base = p.base
+    for i, b in ipairs(base.berths) do
+        local anchor = b.anchor
+        local toShip = anchor and sub(b.at, anchor)
+        local d = toShip and len(toShip) or 0
+        local reach = d - b.clear * CLAMP_REACH
+        if anchor and reach > d * 0.2 then
+            local dir = norm(toShip)
+            local hinge = across(dir, 0)
+            local side = cross(dir, hinge)
+            local mb = BerthClamp.build(p.form, p.kitRng, reach / p.s)
+            local cb = HullBuilder()
+            merge(cb, mb, frameOf({ 0, 0, 0 }, hinge, side, dir, p.s))
+            local far = 0
+            for _, v in ipairs(cb.vertices) do far = math.max(far, v[1] * v[1] + v[2] * v[2] + v[3] * v[3]) end
+            local mesh = cb:finish(math.sqrt(far), true, 30, { x = 0, y = 0, z = 0 })
+            base.kit.parts[#base.kit.parts + 1] = { mesh = mesh, pivot = { x = anchor[1], y = anchor[2], z = anchor[3] },
+                axis = { x = hinge[1], y = hinge[2], z = hinge[3] }, info = { kind = "clamp", rate = 0, open = CLAMP_OPEN, berth = i } }
+            b.clamp = #base.kit.parts
         end
     end
 end
