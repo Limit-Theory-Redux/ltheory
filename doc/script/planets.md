@@ -48,6 +48,8 @@ Each type's body is a table of rules: `planets.bodies[type]` in the ruleset, els
 | `albedo` | its equilibrium temperature, from the star's light at its orbit |
 | `day` | hours; its size and orbit stretch it |
 | `magnetic`, `atmosphere` | chances |
+| `tilt` | degrees: its axis's tilt from its orbit's |
+| `pressure`, `greenhouse` | its air's: bar at its surface, and its infrared optical depth |
 
 - A ruleset's own `planets.aspects.atmosphere` decides the atmosphere for every type, if it has
   one.
@@ -55,6 +57,10 @@ Each type's body is a table of rules: `planets.bodies[type]` in the ruleset, els
 
 The temperature is the body's equilibrium temperature, with no greenhouse warming: Earth's is
 about 255 K.
+
+The climate rules (`tilt`, `pressure` and `greenhouse`) are drawn with an RNG of their own, and
+give every planet with a surface its climate: its temperatures by latitude through its year, its
+ice line and its liquid water ([climate.md](climate.md)).
 
 **Names.** A galaxy system's bodies are named after it as they are made (`BodyNames`): its star
 the system's name ("Bropo"; "Bropo A", "Bropo B" with more stars), its planets the system's with
