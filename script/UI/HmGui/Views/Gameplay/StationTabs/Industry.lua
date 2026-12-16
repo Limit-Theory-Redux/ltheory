@@ -136,7 +136,7 @@ function StationTabs.industry(station, W, H)
             { profitW, "PROFIT", RIGHT },
             { actW, "ACTION", RIGHT },
         })
-        local rowH = 56
+        local rowH = StationFrame.CARD
         local vis = math.max(3, math.floor((H - 134) / (rowH + 1)))
         local first, last = StationFrame.list("indReprocess", #ores, vis, rowH + 1)
         if #ores == 0 then

@@ -80,6 +80,11 @@ local F = {
 }
 StationFrame.F = F
 
+-- Row densities: a compact row holds one line, a card row a name over a
+-- detail line (with an icon or badge beside them)
+StationFrame.COMPACT = 32
+StationFrame.CARD = 64
+
 --- The scale: the layout is drawn for 1920 x 1080
 ---@return number
 function StationFrame.scale()
@@ -272,6 +277,7 @@ local failure = nil
 ---@param text string
 function StationFrame.failed(text)
     if lastClick and lastClick.frame == frameNo then
+        Sfx.play("ui_error", 0.7, 0.15)
         failure = { index = lastClick.index, label = lastClick.label, text = text, at = TimeStamp.Now() }
     end
 end
@@ -356,6 +362,7 @@ function StationFrame.button(label, opts)
     Gui:setFixedHeight(px(opts.height or 34))
     Gui:setPadding(px(opts.pad or 14), 0)
     local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+    if hover then Sfx.hover("sf.button|" .. index .. "|" .. label) end
     local color
     if opts.kind == "primary" then
         Gui:setBackgroundColor(enabled
@@ -443,6 +450,7 @@ function StationFrame.segmented(options, current, opts)
         Gui:setFixedHeight(px(opts.height or 26))
         Gui:setPadding(px(opts.pad or 10), 0)
         local hover = not on and Gui:isMouseOver(FocusType.Mouse)
+        if hover then Sfx.hover("sf.seg|" .. tostring(o.id)) end
         Gui:setBackgroundColor(on and C.SELECT or (hover and C.HOVER or C.NONE))
         txt(o.label, F.BODY_SEMI, opts.size or 12, on and C.ACCENT or (hover and C.TEXT or C.DIM))
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
@@ -478,6 +486,7 @@ function StationFrame.filters(list, current, width)
         if width then Gui:setFixedWidth(px(width)) end
         Gui:setFixedHeight(px(28))
         local hover = Gui:isMouseOver(FocusType.Mouse)
+        if hover and not on then Sfx.hover("sf.filter|" .. tostring(f.id)) end
         txt(f.label, F.BODY_SEMI, 13, (on or hover) and C.TEXT or C.DIM)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         if on then
@@ -1033,6 +1042,7 @@ local function segment(label, width)
     Gui:beginStackContainer()
     Gui:setFixedSize(px(width), px(StationFrame.STEP_H))
     local hover = Gui:isMouseOver(FocusType.Mouse)
+    if hover then Sfx.hover("sf.step|" .. label) end
     Gui:setBackgroundColor(hover and C.SELECT or C.NONE)
     txt(label, F.MONO, 13, hover and C.ACCENT or C.SUB)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
@@ -1206,7 +1216,7 @@ function StationFrame.activeShip(width, height, opts)
         if holdSort.asc then return va < vb else return va > vb end
     end)
     local visible = math.max(1, opts.rows or 6)
-    local first, last = StationFrame.list("hold", #rows, visible, 56)
+    local first, last = StationFrame.list("hold", #rows, visible, StationFrame.CARD)
     if #rows == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(px(20), px(14))
@@ -1215,7 +1225,7 @@ function StationFrame.activeShip(width, height, opts)
     end
     for i = first, last do
         local row = rows[i]
-        local _, click = StationFrame.row(56, opts.selected == row.item.id)
+        local _, click = StationFrame.row(StationFrame.CARD, opts.selected == row.item.id)
         badge(row.item, 36)
         StationFrame.itemTwoLine(nameW, row.item, row.item.group, 26, true)
         cell(90, grouped(row.units), F.MONO, 14, C.TEXT, AlignHorizontal.Right)
@@ -1343,6 +1353,7 @@ local function tabStrip(args)
         Gui:setFixedHeight(px(TABS_H))
         Gui:setPadding(px(14), 0)
         local hover = Gui:isMouseOver(FocusType.Mouse)
+        if hover and not active then Sfx.hover("sf.tab|" .. tab.label) end
         txt(tab.label, F.BODY_SEMI, 13, active and C.TEXT or (hover and C.SUB or C.DIM))
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         if active then

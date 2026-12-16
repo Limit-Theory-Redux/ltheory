@@ -83,8 +83,8 @@ function Audio:setProceduralMusicVolume(volume) end
 function Audio:setProceduralMusicState(intensity, warp, docked, hostility, seed) end
 
 -- Play a procedural one-shot UI or combat SFX (`ui_click`, `ui_confirm`,
--- `ui_error`, `shield_hit`, `hull_hit`, `player_hit`, `warp_charge`,
--- `warp_engage`, `sonar_ping`).
+-- `ui_error`, `ui_hover`, `ui_credits`, `shield_hit`, `hull_hit`,
+-- `player_hit`, `warp_charge`, `warp_engage`, `sonar_ping`).
 ---@param kind string
 ---@param volume number
 function Audio:playSfx(kind, volume) end

@@ -30,7 +30,7 @@ local ui = {
     pattern = nil,
 }
 
-local ROW = 56
+local ROW = StationFrame.CARD
 
 ---@param seconds number
 ---@return string

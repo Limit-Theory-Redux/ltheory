@@ -168,7 +168,7 @@ function StationTabs.nearby(_station, W, H)
         { goodsW, "GOODS", RIGHT },
         { updW, "UPDATED", RIGHT },
     })
-    local rowH = 50
+    local rowH = StationFrame.CARD
     local visible = math.max(2, math.floor((marketsH - 132) / (rowH + 1)))
     local first, last = StationFrame.list("nearbyMarkets", #known, visible, rowH + 1)
     if #known == 0 then
@@ -233,7 +233,7 @@ function StationTabs.nearby(_station, W, H)
         { legW, "SELL" },
         { marginW, rightColLabel, RIGHT },
     })
-    local spRowH = 52
+    local spRowH = StationFrame.CARD
     local spVis = math.max(2, math.floor((spreadH - 172) / (spRowH + 1)))
     local spFirst, spLast = StationFrame.list("nearbySpreads", #spreads, spVis, spRowH + 1)
     if #spreads == 0 then
@@ -286,7 +286,7 @@ function StationTabs.nearby(_station, W, H)
         { nMultW, "PRICE", RIGHT },
         { nLeftW, "LEFT", RIGHT },
     })
-    local nRowH = 52
+    local nRowH = StationFrame.CARD
     local nVis = math.max(1, math.floor((newsH - 132) / (nRowH + 1)))
     local nFirst, nLast = StationFrame.list("nearbyNews", #news, nVis, nRowH + 1)
     if #news == 0 then

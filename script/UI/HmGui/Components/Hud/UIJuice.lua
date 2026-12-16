@@ -35,6 +35,7 @@
 ---@field dismissed boolean|nil clicked away
 
 local UIMouse = require("Input.UIMouse")
+local Sfx = require("Shared.Audio.Sfx")
 
 ---@class UIJuice
 local UIJuice = {}
@@ -117,6 +118,8 @@ end
 ---@param kind string "buy"|"sell"|"craft"|"contract"|"bounty"|"research"
 ---@param opts { key: string|nil, amount: number|nil, unit: string|nil, title: string|nil, label: string|nil, note: string|nil }
 function UIJuice.gain(kind, opts)
+    -- Credits in: a chime
+    if opts.unit == "cr" and (opts.amount or 0) > 0 then Sfx.play("ui_credits", 0.7, 0.25) end
     local key = opts.key or (kind .. ":" .. (opts.label or opts.title or ""))
     for _, g in ipairs(gains) do
         if g.key == key and g.life > 0 then

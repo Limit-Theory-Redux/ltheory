@@ -796,8 +796,8 @@ local function renderArmy(W, H)
             12, C.DIM)
         Gui:endContainer()
     else
-        local visH = math.max(2, math.floor((H - 390) / 56))
-        local firstH, lastH = StationFrame.list("armyHulls", #storedHulls, visH, 56)
+        local visH = math.max(2, math.floor((H - 390) / StationFrame.CARD))
+        local firstH, lastH = StationFrame.list("armyHulls", #storedHulls, visH, StationFrame.CARD)
         for i = firstH, lastH do
             local entry = storedHulls[i]
             local hull = entry.hull
@@ -805,7 +805,7 @@ local function renderArmy(W, H)
             local basePrice = (item and item.startEquilibriumPrice) or 12000
             local crewFee = math.max(1500, math.floor(basePrice * 0.15 + 0.5))
             local canCom = PlayerWallet.balance >= crewFee
-            StationFrame.row(54, false, 16, 10)
+            StationFrame.row(StationFrame.CARD, false, 16, 10)
             StationFrame.twoLine(sideW - 216, string.format("%s  (x%d)", hull.name, entry.qty),
                 string.format("Class %s  ·  Crew fee %s", hull.class or "S", StationFrame.credits(crewFee)),
                 C.VALUE, F.BODY_SEMI)

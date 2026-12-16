@@ -11,6 +11,8 @@ pub enum SfxKind {
     UiClick,
     UiConfirm,
     UiError,
+    UiHover,
+    UiCredits,
     ShieldHit,
     HullHit,
     PlayerHitRumble,
@@ -31,6 +33,8 @@ impl SfxKind {
             "ui_click" => Some(Self::UiClick),
             "ui_confirm" => Some(Self::UiConfirm),
             "ui_error" => Some(Self::UiError),
+            "ui_hover" => Some(Self::UiHover),
+            "ui_credits" => Some(Self::UiCredits),
             "shield_hit" => Some(Self::ShieldHit),
             "hull_hit" => Some(Self::HullHit),
             "player_hit" => Some(Self::PlayerHitRumble),
@@ -52,6 +56,8 @@ impl SfxKind {
             Self::UiClick => 0.03,
             Self::UiConfirm => 0.024,
             Self::UiError => 0.23,
+            Self::UiHover => 0.014,
+            Self::UiCredits => 0.55,
             Self::ShieldHit => 0.08,
             Self::HullHit => 0.13,
             Self::PlayerHitRumble => 0.34,
@@ -72,7 +78,9 @@ impl SfxKind {
     /// punchy peak compression and warm asymmetric saturation.
     fn bus_profile(self) -> (f32, f32, f32, f32) {
         match self {
-            Self::UiClick | Self::UiConfirm | Self::UiError => (1.12, 0.55, 2.0, 1.05),
+            Self::UiClick | Self::UiConfirm | Self::UiError | Self::UiHover | Self::UiCredits => {
+                (1.12, 0.55, 2.0, 1.05)
+            }
             Self::TradeBuy | Self::TradeSell => (1.15, 0.45, 2.2, 1.08),
             Self::IndustryCraft | Self::IndustryReprocess => (1.42, 0.30, 3.0, 1.18),
             Self::ShieldHit | Self::HullHit | Self::PlayerHitRumble => (1.75, 0.24, 4.2, 1.30),
@@ -248,6 +256,30 @@ impl ProceduralSfxSound {
                 self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
                 let tri = 1.0 - 4.0 * (self.phase_a - 0.5).abs();
                 tri * pulse * 0.38
+            }
+            SfxKind::UiHover => {
+                // A faint dry tick: a few cycles of 2.6 kHz, gone in 14 ms
+                let env = (1.0 - norm).powi(2) * (t / 0.0008).min(1.0);
+                self.phase_a = (self.phase_a + 2600.0 * dt_f) % 1.0;
+                (self.phase_a * TAU).sin() * env * 0.16
+            }
+            SfxKind::UiCredits => {
+                // Credits in: two soft bell notes a fifth apart (E6 then B6),
+                // each a sine with a quiet octave partial, ringing out
+                let second = 0.075;
+                self.phase_a = (self.phase_a + 1318.5 * dt_f) % 1.0;
+                let a_env = (-t * 9.0).exp() * (t / 0.002).min(1.0);
+                let a =
+                    ((self.phase_a * TAU).sin() + (self.phase_a * TAU * 2.0).sin() * 0.18) * a_env;
+                let b = if t >= second {
+                    let tb = t - second;
+                    self.phase_b = (self.phase_b + 1975.5 * dt_f) % 1.0;
+                    let b_env = (-tb * 7.0).exp() * (tb / 0.002).min(1.0);
+                    ((self.phase_b * TAU).sin() + (self.phase_b * TAU * 2.0).sin() * 0.15) * b_env
+                } else {
+                    0.0
+                };
+                (a * 0.55 + b * 0.65) * 0.26
             }
             SfxKind::ShieldHit => {
                 // Tight low-resonant shield absorption thump + crackle
@@ -465,6 +497,8 @@ mod tests {
             "ui_click",
             "ui_confirm",
             "ui_error",
+            "ui_hover",
+            "ui_credits",
             "shield_hit",
             "hull_hit",
             "player_hit",

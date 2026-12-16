@@ -258,8 +258,8 @@ impl Audio {
     }
 
     /// Play a procedural one-shot UI or combat SFX (`ui_click`, `ui_confirm`,
-    /// `ui_error`, `shield_hit`, `hull_hit`, `player_hit`, `warp_charge`,
-    /// `warp_engage`, `sonar_ping`).
+    /// `ui_error`, `ui_hover`, `ui_credits`, `shield_hit`, `hull_hit`,
+    /// `player_hit`, `warp_charge`, `warp_engage`, `sonar_ping`).
     pub fn play_sfx(&mut self, kind: &str, volume: f32) {
         let Some(backend) = &mut self.backend else {
             return;

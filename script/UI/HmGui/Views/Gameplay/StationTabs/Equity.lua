@@ -164,7 +164,7 @@ return function(_station, W, H)
     end
     local nameW = rightW - 40 - 90 - 120 - 190 - 36
     StationFrame.columns({ { nameW, "STATION" }, { 90, "SHARES", RIGHT }, { 120, "DIVIDENDS", RIGHT }, { 190, "", RIGHT } })
-    local rowH = 56
+    local rowH = StationFrame.CARD
     local first, last = StationFrame.list("equity", #list, math.max(1, math.floor((H - 62 - 36 - 20) / rowH)), rowH)
     for i = first, last do
         local e = list[i]

@@ -89,11 +89,11 @@ function StationTabs.fence(_station, W, H)
         StationFrame.columns({ { nameW, "GOODS" }, { 90, "UNITS", RIGHT }, { 110, "EACH", RIGHT },
             { 130, "TOTAL", RIGHT }, { 130, "" } })
     end
-    local visible = math.max(1, math.floor((H - 62 - 36 - 20) / 52))
-    local first, last = StationFrame.list("fence", #rows, visible, 52)
+    local visible = math.max(1, math.floor((H - 62 - 36 - 20) / StationFrame.CARD))
+    local first, last = StationFrame.list("fence", #rows, visible, StationFrame.CARD)
     for i = first, last do
         local r = rows[i]
-        StationFrame.row(52, false)
+        StationFrame.row(StationFrame.CARD, false)
         StationFrame.itemTwoLine(nameW, r.item, r.contraband and "contraband" or "hot: stolen", 24)
         cell(90, grouped(r.units), F.MONO, 14, C.TEXT, RIGHT)
         cell(110, grouped(r.price), F.MONO, 14, C.SUB, RIGHT)

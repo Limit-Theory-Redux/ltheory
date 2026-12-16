@@ -5,6 +5,8 @@
 --- Text is Roboto; numbers and keys are FiraMono. Small caps labels are
 --- `EdgeStyle.label` (upper case, dim). Sizes are design pixels at 1080p:
 --- callers scale their root container with `EdgeStyle.hudScale()`.
+local Sfx = require("Shared.Audio.Sfx")
+
 local EdgeStyle = {}
 
 EdgeStyle.color = {
@@ -178,6 +180,7 @@ function EdgeStyle.tab(label, key, active)
     Gui:beginVerticalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Default)
     local hover = Gui:isMouseOver(FocusType.Mouse)
+    if hover then Sfx.hover("edge.tab|" .. label) end
     Gui:beginHorizontalContainer()
     Gui:setPadding(6, 9)
     Gui:setSpacing(4)
@@ -209,6 +212,7 @@ function EdgeStyle.button(label, width, primary, enabled)
     Gui:setPadding(16, 9)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+    if hover then Sfx.hover("edge.button|" .. label) end
     Gui:setBorderWidth(1)
     if primary then
         Gui:setBackgroundColor(hover and C.teal or C.tealSoft)
@@ -238,6 +242,7 @@ function EdgeStyle.rowButton(label, width, primary, enabled, height)
     Gui:setFixedSize(width, height or 20)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+    if hover then Sfx.hover("edge.row|" .. label) end
     Gui:setBorderWidth(1)
     if primary and enabled then
         Gui:setBackgroundColor(hover and C.teal or C.tealSoft)
@@ -301,6 +306,7 @@ function EdgeStyle.menuItem(label, width, focused, muted)
     Gui:setFixedSize(width, 44)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     local hover = Gui:isMouseOver(FocusType.Mouse)
+    if hover then Sfx.hover("edge.menu|" .. label) end
     local lit = focused or hover
     Gui:setBackgroundColor(lit and C.tealWash or C.none)
     Gui:beginStackContainer()

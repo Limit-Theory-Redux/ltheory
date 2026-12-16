@@ -109,8 +109,8 @@ function StationTabs.storage(station, W, H)
         { 110, "MASS", RIGHT, "mass" },
         { 150, "EST. VALUE", RIGHT, "value" },
     }, nil, st.sort)
-    local visible = math.max(1, math.floor((listH - 62 - 56 - 36 - 50 - 24) / 56))
-    local first, last = StationFrame.list("storage", #rows, visible, 56)
+    local visible = math.max(1, math.floor((listH - 62 - 56 - 36 - 50 - 24) / StationFrame.CARD))
+    local first, last = StationFrame.list("storage", #rows, visible, StationFrame.CARD)
     if #rows == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(px(20), px(14))
@@ -121,7 +121,7 @@ function StationTabs.storage(station, W, H)
     for i = first, last do
         local row = rows[i]
         local price = priceById[row.item.id]
-        local hover, click = StationFrame.row(56, st.where == "storage" and st.itemId == row.item.id)
+        local hover, click = StationFrame.row(StationFrame.CARD, st.where == "storage" and st.itemId == row.item.id)
         StationFrame.badge(row.item, 36)
         StationFrame.itemTwoLine(nameW, row.item, row.item.group, 30, true)
         cell(110, grouped(row.units), F.MONO, 14, C.TEXT, RIGHT)
@@ -198,7 +198,7 @@ function StationTabs.storage(station, W, H)
         station = station,
         selected = st.where == "hold" and st.itemId or nil,
         onPick = function(id) st.where, st.itemId, st.qty = "hold", id, nil end,
-        rows = math.floor((H - 380) / 56),
+        rows = math.floor((H - 380) / StationFrame.CARD),
         sort = st.holdSort,
     })
 end

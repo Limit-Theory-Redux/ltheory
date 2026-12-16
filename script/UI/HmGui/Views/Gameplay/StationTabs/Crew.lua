@@ -148,7 +148,7 @@ local function drawCrew(_station, W, H)
         }
     end
 
-    local rowH = 66
+    local rowH = StationFrame.CARD
     local visL = math.max(4, math.floor((H - 180) / (rowH + 1)))
     local firstL, lastL = StationFrame.list("crewRecruit", #entries, visL, rowH + 1)
     local descMax = math.max(76, math.floor(roleW / 6.2))
@@ -213,7 +213,7 @@ local function drawCrew(_station, W, H)
         { ctrlW, "ORDERS", RIGHT },
     })
 
-    local uRowH = 66
+    local uRowH = StationFrame.CARD
     local visR = math.max(4, math.floor((H - 170) / (uRowH + 1)))
     local firstR, lastR = StationFrame.list("crewRoster", #list, visR, uRowH + 1)
     if #list == 0 then

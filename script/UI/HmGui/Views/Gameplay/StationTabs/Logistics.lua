@@ -21,7 +21,7 @@ local stationKey, notify = S.stationKey, S.notify
 --   New order: what can be ordered here, with how many.
 -- On the right, the Foremen, their wages and the lines they run.
 
-local ROW = 52
+local ROW = StationFrame.CARD
 
 local ui = {
     view = "stock", ---@type "stock"|"orders"|"new"

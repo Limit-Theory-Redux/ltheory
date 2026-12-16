@@ -16,6 +16,10 @@ local StationTabs = {}
 -- escorts) above, your contracts below with the way to hand them in; the
 -- one picked on the right.
 
+-- Each contract kind's icon (a LineIcon)
+local KIND_ICONS = { courier = "cargo", procure = "cargo", mining = "miner", escort = "ship", raid = "weapon",
+    hit = "weapon", smuggle = "cargo", salvage = "asteroid" }
+
 local function kindColor(kind)
     local c = ContractBoard.kindColor(kind)
     return Color(c[1], c[2], c[3], 1)
@@ -86,8 +90,8 @@ function StationTabs.contracts(_station, W, H)
     end)
     local titleW = leftW - 40 - 150 - 110 - 140 - 48
     StationFrame.columns({ { 150, "KIND" }, { titleW, "REQUEST" }, { 110, "TIME", RIGHT }, { 140, "REWARD", RIGHT } })
-    local visible = math.max(1, math.floor((tableH - 62 - 36 - 20) / 58))
-    local first, last = StationFrame.list("contracts", #offers, visible, 58)
+    local visible = math.max(1, math.floor((tableH - 62 - 36 - 20) / StationFrame.CARD))
+    local first, last = StationFrame.list("contracts", #offers, visible, StationFrame.CARD)
     if #offers == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(px(20), px(14))
@@ -97,16 +101,13 @@ function StationTabs.contracts(_station, W, H)
     for i = first, last do
         local o = offers[i]
         local kc = kindColor(o.kind)
-        local _, click = StationFrame.row(58, st.index == i)
+        local _, click = StationFrame.row(StationFrame.CARD, st.index == i)
         Gui:beginHorizontalContainer()
         Gui:setFixedWidth(px(150))
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(px(8))
-        Gui:beginStackContainer()
-        Gui:setFixedSize(px(8), px(8))
-        Gui:setBackgroundColor(kc)
-        Gui:endContainer()
-        txt(ContractBoard.KIND_NAMES[o.kind]:upper(), F.HEAD, 15, kc)
+        StationFrame.iconBadge(KIND_ICONS[o.kind] or "station", 30, kc)
+        txt(ContractBoard.KIND_NAMES[o.kind], F.HEAD, 15, C.TEXT)
         Gui:endContainer()
         local sub = ContractBoard.carries(o.kind) and string.format("deposit %s", StationFrame.credits(o.collateral))
             or (ContractBoard.isMark(o.kind) and (o.kind == "hit" and "a security captain: a serious crime" or "a trader: a crime"))
@@ -125,7 +126,7 @@ function StationTabs.contracts(_station, W, H)
     -- Your contracts
     StationFrame.panel(leftW, bottomH)
     StationFrame.titleBar("MY CONTRACTS", string.format("%d of %d", #contracts, maxC), nil, 17)
-    local rowH = 56
+    local rowH = StationFrame.CARD
     local myVisible = math.max(1, math.floor((bottomH - 62 - 10) / (rowH + 8)))
     local mf, ml = StationFrame.list("mycontracts", #contracts, myVisible, rowH + 8)
     if #contracts == 0 then
@@ -200,7 +201,7 @@ function StationTabs.contracts(_station, W, H)
         return
     end
     local kc = kindColor(o.kind)
-    txt(ContractBoard.KIND_NAMES[o.kind]:upper() .. " CONTRACT", F.HEAD, 16, kc)
+    txt(ContractBoard.KIND_NAMES[o.kind] .. " contract", F.HEAD, 16, kc)
     StationFrame.para(detailW - 48, o.title, 22, C.TEXT)
     rule()
     local function pair(label, value, color)

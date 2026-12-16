@@ -96,8 +96,8 @@ function StationTabs.bounties(_station, W, H)
     local nameW = leftW - 40 - 150 - 300 - 140 - 48
     StationFrame.columns({ { 150, "DIFFICULTY" }, { nameW, "TARGET" }, { 300, "LAST SEEN" },
         { 140, "REWARD", RIGHT } })
-    local visible = math.max(1, math.floor((tableH - 62 - 36 - 20) / 58))
-    local first, last = StationFrame.list("bounties", #offers, visible, 58)
+    local visible = math.max(1, math.floor((tableH - 62 - 36 - 20) / StationFrame.CARD))
+    local first, last = StationFrame.list("bounties", #offers, visible, StationFrame.CARD)
     if #offers == 0 then
         Gui:beginStackContainer()
         Gui:setPadding(px(20), px(14))
@@ -107,16 +107,13 @@ function StationTabs.bounties(_station, W, H)
     for i = first, last do
         local o = offers[i]
         local tc = tierColor(o.tier)
-        local _, click = StationFrame.row(58, st.index == i)
+        local _, click = StationFrame.row(StationFrame.CARD, st.index == i)
         Gui:beginHorizontalContainer()
         Gui:setFixedWidth(px(150))
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(px(8))
-        Gui:beginStackContainer()
-        Gui:setFixedSize(px(8), px(8))
-        Gui:setBackgroundColor(tc)
-        Gui:endContainer()
-        txt(o.tierName:upper(), F.HEAD, 16, tc)
+        StationFrame.iconBadge("mercenary", 30, tc)
+        txt(o.tierName, F.HEAD, 16, C.TEXT)
         Gui:endContainer()
         StationFrame.twoLine(nameW, "'" .. clip(o.callsign, 22) .. "'", o.nemesis and "NEMESIS  ·  it knows you" or o.kind,
             C.TEXT, F.HEAD_SEMI)

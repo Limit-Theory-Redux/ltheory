@@ -33,6 +33,27 @@ function Sfx.play(kind, gain, minGap)
     audio:playSfx(kind, vol)
 end
 
+-- What the mouse was last over, by key: when it was seen there
+local hovered = {}
+local hoverPruned = 0
+
+--- A faint tick as the mouse comes onto a control (`key` names it): call
+--- every frame the control is hovered; it sounds only when the mouse has
+--- just arrived.
+---@param key string
+function Sfx.hover(key)
+    local now = Engine and Engine.getTime and Engine:getTime() or 0
+    local last = hovered[key]
+    hovered[key] = now
+    if now - hoverPruned > 10 then
+        hoverPruned = now
+        for k, t in pairs(hovered) do
+            if now - t > 1 then hovered[k] = nil end
+        end
+    end
+    if not last or now - last > 0.12 then Sfx.play("ui_hover", 0.5, 0.03) end
+end
+
 --- Whether `key` may sound again, `minGap` seconds after it last did (and
 --- if so, marks it as sounding now).
 ---@param key string
