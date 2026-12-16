@@ -105,12 +105,15 @@ function CivOrderProcess:step(model, years)
     end
     local close = 1 - (1 - self.orderRate) ^ years
     local anyWar = next(model.activeWars) ~= nil
-    -- What roams in from the links, from the piracy as it stood before this step.
-    local roams = {}
+    -- What roams along the links, from the piracy as it stood before this step: it leaves a system for
+    -- its links (moved, not copied). A pirate realm raids outward from its own systems, which keep it.
+    local roams, leaves = {}, {}
     for _, s in ipairs(systems) do
         local owner = s.owner and model.factions[s.owner]
-        local out = s.piracy * self.spill * (CivOrderProcess.isFreehold(owner) and self.freeholdSpill or 1)
-        for _, id in ipairs(s.links) do roams[id] = (roams[id] or 0) + out / math.max(1, #s.links) end
+        local freehold = CivOrderProcess.isFreehold(owner)
+        local out = #s.links > 0 and s.piracy * self.spill * (freehold and self.freeholdSpill or 1) or 0
+        if not freehold then leaves[s.id] = out end
+        for _, id in ipairs(s.links) do roams[id] = (roams[id] or 0) + out / #s.links end
     end
     for _, s in ipairs(systems) do
         local owner = s.owner and model.factions[s.owner]
@@ -134,7 +137,7 @@ function CivOrderProcess:step(model, years)
         local lure = most > 0 and math.sqrt((flow[s.id] or 0) / most) or 0
         local grow = self.piracyGrowth * lure * (1 - s.order) * (1 - s.piracy)
         local fall = self.piracyFall * s.piracy * (s.order + self.idleFall * (1 - lure))
-        s.piracy = clamp(s.piracy + (grow - fall) * years + (roams[s.id] or 0) * years)
+        s.piracy = clamp(s.piracy + (grow - fall + (roams[s.id] or 0) - (leaves[s.id] or 0)) * years)
         -- A pirate realm's toll on the trade through its systems.
         if owner and CivOrderProcess.isFreehold(owner) then
             owner.treasury = owner.treasury + lure * model.rates.stationTax * self.tollStations * years
