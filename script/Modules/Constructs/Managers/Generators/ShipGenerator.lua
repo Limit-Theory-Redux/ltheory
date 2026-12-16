@@ -2,16 +2,20 @@
 ---ship type's legacy generator when the config names none (a fighter's, a basic ship's, a capital's;
 ---a capital whose generation is `layered-capital` the layered hull's). Every path returns a ShipEntity
 ---with ShipData (the generated mesh, its mount sockets and generator record) and, when placement config
----is given, a rigid body (a convex decomposition of the mesh) placed and scaled accordingly. A hull is
+---is given, a rigid body (a convex decomposition of the mesh, or of the generator's coarser collision shape)
+---placed and scaled accordingly; a generator's coarser levels draw the hull small on screen. A hull is
 ---made once per design (generator, seed, params, hull size): ships of one design share the mesh, its
 ---collision shape (cached by mesh) and its sockets.
 ---Design: doc/script/ship-generators.md
 
 local ShipEntity     = require('Modules.Constructs.Entities.SpaceshipEntity')
+local StationPartEntity = require('Modules.Constructs.Entities.StationPartEntity')
+local Registry       = require('Core.ECS.Registry')
 local HullField      = require('Shared.Helpers.HullField')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local ShipComponents = require("Modules.Constructs.Components")
 local Physics        = require("Modules.Physics.Components")
+local Rendering      = require("Modules.Rendering.Components")
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
 local GenUtil        = require("Core.ECS.Mesh.Util.GenUtil")
 -- Draws the engine plumes of the ships made here (their exhausts ride in the generator record).
@@ -80,13 +84,30 @@ local function hullOf(seed, shipType, config)
     if result.generator and config.generation then result.generator.plume = config.generation.plume end
     -- A generator that set its normals (a faceted or auto-smoothed hull) keeps them.
     if not (result.generator and result.generator.normals) then mesh:computeNormals() end
-    GenUtil.ComputeAO(mesh, 0.3 * mesh:getRadius())
+    -- Occlusion over a share of the hull's radius: its generator's own on a long hull (`aoReach`), whose
+    -- middle a long reach would darken.
+    GenUtil.ComputeAO(mesh, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
     FrameScheduler:checkpoint()
     -- The metal shader scales the hull's albedo by the occlusion (the first texture coordinate): a
     -- generator's `albedo` darkens its hull there.
     local albedo = result.generator and result.generator.albedo
     if albedo and albedo ~= 1 then
         HullMaterials.scaleAlbedo(mesh, albedo)
+    end
+    -- Its coarser levels (and the collision shape among them), shaded as the hull is and then as light on
+    -- the whole as the hull: a level has fewer nooks to darken it, and would brighten as it takes over.
+    local shade = result.lods and HullMaterials.meanShade(mesh)
+    for _, lod in ipairs(result.lods or {}) do
+        GenUtil.ComputeAO(lod, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
+        if albedo and albedo ~= 1 then HullMaterials.scaleAlbedo(lod, albedo) end
+        HullMaterials.scaleAlbedo(lod, shade / math.max(HullMaterials.meanShade(lod), 1e-3))
+        FrameScheduler:checkpoint()
+    end
+    -- Its moving parts (a big ship's cranes, boom and drill) shaded as the hull is.
+    for _, part in ipairs(result.parts or {}) do
+        GenUtil.ComputeAO(part.mesh, (result.generator and result.generator.aoReach or 0.3) * mesh:getRadius())
+        if albedo and albedo ~= 1 then HullMaterials.scaleAlbedo(part.mesh, albedo) end
+        FrameScheduler:checkpoint()
     end
     -- Its distance field, for the travel drive's gas: baked once for the design, ready before a
     -- ship of it ever spools up.
@@ -168,23 +189,45 @@ local function build(seed, shipType, config, stats)
         or HullMaterials.of(seed, config.generation)
         or (Materials.Metal and Materials.Metal:instance())
     local entity = ShipEntity(seed, { { mesh = mesh, material = material } }, shipType, stats)
+    -- A hull with coarser levels draws them small on screen.
+    local render = generated and generated.lods and entity:get(Rendering.Render)
+    if render then render:setLods(generated.lods) end
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
         if rbCmp then
+            -- Its generator's collision shape (a big hull's envelope), else the hull's.
+            local shape = generated and generated.collision or mesh
             -- A new design's decomposition is built on a thread of its own while the frames go on;
             -- a design built before has it already.
             if FrameScheduler:inTask() then
-                local job = mesh:collisionJob()
+                local job = shape:collisionJob()
                 while not job:poll() do FrameScheduler:nextFrame() end
             end
             FrameScheduler:checkpoint()
-            local rb = RigidBody.CreateConvexDecompositionFromMesh(mesh)
+            local rb = RigidBody.CreateConvexDecompositionFromMesh(shape)
             if config.isKinematic then rb:setKinematic(true) end
             if config.position then rb:setPos(config.position) end
             if config.scale then rb:setScale(config.scale) end
             if config.rotation then rb:setRot(config.rotation) end
             rbCmp:setRigidBody(rb)
         end
+    end
+    -- Its moving parts, each an entity of its own in the hull's material, moved while the ship works
+    -- (`StationMotionSystem`).
+    for i, part in ipairs(generated and generated.parts or {}) do
+        local info = part.info or {}
+        local child = StationPartEntity(entity, { { mesh = part.mesh, material = material } }, {
+            pivot = Vec3f(part.pivot.x, part.pivot.y, part.pivot.z),
+            axis = Vec3f(part.axis.x, part.axis.y, part.axis.z),
+            radius = part.mesh:getRadius(),
+            gravity = 0,
+            sign = info.sign or 1,
+            phase = 0,
+            rate = info.rate or 0.2,
+            swing = info.swing,
+            when = info.when,
+        })
+        Registry:attachEntity(entity, child)
     end
     applyGeneratedShipData(entity, shipType, config, generated, mesh)
     applyFlightProfile(entity, config.flightProfile)

@@ -22,7 +22,7 @@ local SaveContent = {
 }
 
 ---A content name that changed: saves made with `old` load as `new`.
----@param kind "item"|"recipe"|"shipKind"|"stationKind"|string
+---@param kind "item"|"recipe"|"productionModule"|"shipKind"|"stationKind"|string
 ---@param old string
 ---@param new string
 function SaveContent.alias(kind, old, new)
@@ -75,6 +75,8 @@ function SaveContent.manifest()
     return {
         item = items,
         recipe = sortedKeys(require("Shared.Definitions.RecipeDefs")),
+        productionModule = sortedKeys(require("Shared.Definitions.ProductionModuleDefs"),
+            function(_, v) return rawtype(v) == "table" end),
         shipKind = sortedKeys(require("Shared.Definitions.ShipKindDefs"), function(_, v) return rawtype(v) == "table" end),
         stationKind = sortedKeys(require("Shared.Definitions.StationEconomyDefs"), function(_, v) return rawtype(v) == "table" end),
     }
