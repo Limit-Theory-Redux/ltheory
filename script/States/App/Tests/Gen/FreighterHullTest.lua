@@ -21,6 +21,8 @@ local BUDGET = { medium = 60000, heavy = 150000 }
 local HEAVY_FROM_M = 250
 
 -- The golden digests, by `style/kind/seed`.
+-- The most triangles an envelope (the coarse level and collision shape) may have.
+local ENVELOPE_TRIS = 1500
 local GOLDEN = {
     ["Alien/BulkFreighter/11"] = "50c4cf19d63b84d2",
     ["Alien/BulkFreighter/4242"] = "c83ed6f633e598f1",
@@ -177,6 +179,23 @@ function FreighterHullTest:checkDesigns()
                 for _, slot in ipairs(slots) do slotsOk = slotsOk and within(slot) end
             end
             self:check(slotsOk, "%s: its cargo slots lie within the hull", key)
+            -- Its envelope: the level drawn small on screen and its collision shape, a fraction of the hull's
+            -- triangles, lined up with the hull (finished as it was).
+            local envelope = result.lods and result.lods[1]
+            local envTris = envelope and envelope:getIndexCount() / 3 or 0
+            self:check(envelope ~= nil and result.collision == envelope and envTris > 0
+                and envTris <= ENVELOPE_TRIS and envTris <= tris / 8,
+                "%s: an envelope of %d triangles (at most %d, an eighth of the hull's), its collision shape", key,
+                envTris, ENVELOPE_TRIS)
+            if envelope then
+                local hc, ec = Vec3f(), Vec3f()
+                result.mesh:getCenter(hc)
+                envelope:getCenter(ec)
+                local off = math.sqrt((hc.x - ec.x) ^ 2 + (hc.y - ec.y) ^ 2 + (hc.z - ec.z) ^ 2)
+                self:check(off < 0.08 and envelope:getRadius() < 1.05 and envelope:getRadius() > 0.85,
+                    "%s: the envelope lines up with the hull (centres %.3f apart, radius %.3f)", key, off,
+                    envelope:getRadius())
+            end
             local again = HullGenerators:generate("freighter", seed, d.generation.params)
             local digest = MeshDigest.digest(result)
             self:check(MeshDigest.digest(again) == digest, "%s: the same seed builds the same hull", key)
