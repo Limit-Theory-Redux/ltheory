@@ -127,31 +127,30 @@ function LawLedgerTest:tolerance()
     local watch = LawLedger.newWatch()
     local offences = 0
     for i = 1, law.toleranceHits do
-        if LawLedger.hit(watch, law, "1:2", i * 0.5, true) then offences = offences + 1 end
+        if LawLedger.hit(watch, law, 1, 2, i * 0.5) then offences = offences + 1 end
     end
     self:check(offences == 0, "%d stray hits in %d s don't count", law.toleranceHits, law.toleranceS)
-    self:check(LawLedger.hit(watch, law, "1:2", 2.5, true), "one more is an assault")
-    self:check(not LawLedger.hit(watch, law, "1:2", 3, true), "and it is reported once, not per hit")
+    self:check(LawLedger.hit(watch, law, 1, 2, 2.5), "one more is an assault")
+    self:check(not LawLedger.hit(watch, law, 1, 2, 3), "and it is reported once, not per hit")
     offences = 0
     for i = 1, law.toleranceHits do
-        if LawLedger.hit(watch, law, "1:2", 20 + i * 4, true) then offences = offences + 1 end
+        if LawLedger.hit(watch, law, 1, 2, 20 + i * 4) then offences = offences + 1 end
     end
     self:check(offences == 0, "hits spread out past the window start counting again")
+    -- A fight that began as a crime goes on being watched when the sides turn hostile: its hits count on.
+    for i = 1, 2 do LawLedger.hit(watch, law, 7, 8, i) end
+    self:check(LawLedger.watching(watch, 7, 8, 12) and not LawLedger.watching(watch, 5, 6, 12),
+        "the watch keeps the fights that began as crimes, and nothing of the others")
     offences = 0
     for i = 1, 10 do
-        if LawLedger.hit(watch, law, "5:6", i * 0.2, false) then offences = offences + 1 end
+        if LawLedger.watching(watch, 7, 8, 12 + i * 0.2) and LawLedger.hit(watch, law, 7, 8, 12 + i * 0.2) then
+            offences = offences + 1
+        end
     end
-    self:check(offences == 0, "hits on an enemy are no crime")
-    -- A fight that began lawful: the hostility it makes doesn't make it lawful.
-    for i = 1, 2 do LawLedger.hit(watch, law, "7:8", i, true) end
-    offences = 0
-    for i = 1, 10 do
-        if LawLedger.hit(watch, law, "7:8", 12 + i * 0.2, false) then offences = offences + 1 end
-    end
-    self:check(offences == 1, "a fight that began lawful stays a crime when the sides turn hostile (%d)", offences)
-    self:check(LawLedger.wasLawful(watch, "7:8", 20) == true and LawLedger.wasLawful(watch, "5:6", 20) == false,
-        "the watch remembers how each fight began")
-    self:check(LawLedger.wasLawful(watch, "7:8", 20 + LawLedger.MEMORY_S + 10) == nil, "for %d s", LawLedger.MEMORY_S)
+    self:check(offences == 1, "a fight that began as a crime stays one when the sides turn hostile (%d)", offences)
+    self:check(not LawLedger.watching(watch, 7, 8, 14 + LawLedger.MEMORY_S + 10), "for %d s", LawLedger.MEMORY_S)
+    LawLedger.due(watch, 14 + LawLedger.MEMORY_S + 10, function() return true end)
+    self:check(next(watch.hits) == nil, "and forgets them after")
 end
 
 function LawLedgerTest:witnesses()
