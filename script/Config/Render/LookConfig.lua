@@ -40,11 +40,17 @@ Config.render.looks = {
         -- The game's own look: the configs as they are
         [Enums.Looks.Redux] = {},
         -- The original Limit Theory's painterly look, as Josh Parnell made it (doc/script/post-fx.md): his
-        -- tonemap curve (`tonemap.limitTheory`), his vignette's strength and hardness, and no colour fringes
-        -- over the whole frame.
+        -- tonemap curve (`tonemap.limitTheory`) and split tone (`tonemap.splitTone`), his vignette's strength and
+        -- hardness, and no colour fringes over the whole frame. The original's frames are strongly saturated
+        -- (HSV 0.58 on the median shot): 0.94 with the Space grade's 0.95 leaves the scene about 0.9 of its own
+        -- colour, as fitted to them with the curve.
         [Enums.Looks.LimitTheory] = {
             postFx = {
-                tonemap    = { mode = Enums.Tonemappers.LimitTheory },
+                tonemap    = {
+                    mode      = Enums.Tonemappers.LimitTheory,
+                    splitTone = { enable = true },
+                },
+                colorgrade = { saturation = 0.94 },
                 aberration = { strength = 0.0 },
                 vignette   = { strength = 0.25, hardness = 32.0 },
             },

@@ -1,4 +1,5 @@
 #version 330
+#include bezier
 in vec2 uv;
 out vec4 fragColor;
 
@@ -9,6 +10,23 @@ layout(std140) uniform Params {
     vec2 size;
     // LimitTheory's curve: x = k, y = the power p, z = the input scale, w = the black point (see LimitTheory())
     vec4 ltCurve;
+    // The split-tone grade after the curve (see splitTone()): x = its strength, 0 = none. Per control
+    // point i of the quartic (one lane per channel): its value at the bottom-left of the screen (gradeI),
+    // and how it changes across the screen (gradeIu), up it (gradeIv) and along the diagonal, by
+    // sqrt(u v) (gradeId).
+    vec4 grade;
+    vec4 grade1;
+    vec4 grade1u;
+    vec4 grade1v;
+    vec4 grade1d;
+    vec4 grade2;
+    vec4 grade2u;
+    vec4 grade2v;
+    vec4 grade2d;
+    vec4 grade3;
+    vec4 grade3u;
+    vec4 grade3v;
+    vec4 grade3d;
 };
 #group 3
 uniform sampler2D src;
@@ -178,6 +196,21 @@ vec3 LimitTheory(vec3 x) {
     return pow(c, vec3(2.2));
 }
 
+// The original Limit Theory's grade (in Josh Parnell's tonemap): each channel through its own quartic
+// bezier with fixed ends 0 and 1, on the gamma-encoded display value, its three inner control points
+// moving across the screen. With his points it lifts the shadows toward blue (more at the bottom), puts
+// the red channel on an S-curve and warms the highlights toward the top right: a split tone with a
+// gentle wash across the frame.
+vec3 splitTone(vec3 linearColor) {
+    vec3 g = pow(clamp(linearColor, 0.0, 1.0), vec3(1.0 / 2.2));
+    float d = sqrt(uv.x * uv.y);
+    vec3 p1 = grade1.xyz + uv.x * grade1u.xyz + uv.y * grade1v.xyz + d * grade1d.xyz;
+    vec3 p2 = grade2.xyz + uv.x * grade2u.xyz + uv.y * grade2v.xyz + d * grade2d.xyz;
+    vec3 p3 = grade3.xyz + uv.x * grade3u.xyz + uv.y * grade3v.xyz + d * grade3d.xyz;
+    g = mix(g, beziernorm3(g, p1, p2, p3), grade.x);
+    return pow(clamp(g, 0.0, 1.0), vec3(2.2));
+}
+
 vec3 Illustris(vec3 x) {
     // Designed for space rendering: deep blacks, bright highlights, stellar contrast
     
@@ -246,6 +279,8 @@ void main() {
     // screen through bilinear filtering (a star next to NaN texels lost its red
     // channel on GL) and is converted differently by every API.
     color = max(color, vec3(0.0));
+
+    if (grade.x > 0.0) color = splitTone(color);
 
     // Gamma correction
     color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));

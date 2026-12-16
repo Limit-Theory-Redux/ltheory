@@ -35,6 +35,20 @@ Config.render.postFx = {
             scale = 0.8,
             black = 0.8
         },
+        -- The original game's grade, after the curve (any tonemapper): each channel (r, g, b) through a
+        -- quartic bezier with fixed ends 0 and 1 on the display value, its three inner control points
+        -- `points` at the screen's bottom-left, moving by `across` to the right edge, `up` to the top and
+        -- `diagonal` times sqrt(u v). An identity curve is 0.25, 0.5, 0.75. Josh Parnell's points: blue
+        -- shadows (lifted, more at the bottom), an S-curve on red, highlights warmer toward the top right.
+        -- `strength` blends it in (0 none, 1 his). Off but in the Limit Theory look (LookConfig).
+        splitTone = {
+            enable   = false,
+            strength = 1.0,
+            points   = { { 0.25, 0.20, 0.35 }, { 0.40, 0.50, 0.50 }, { 0.80, 0.80, 0.80 } },
+            across   = { { 0.00, 0.10, 0.00 }, { 0.00, 0.00, 0.00 }, { 0.00, 0.00, 0.00 } },
+            up       = { { 0.00, 0.00, -0.15 }, { 0.00, -0.20, 0.00 }, { 0.20, 0.00, 0.00 } },
+            diagonal = { { 0.00, 0.00, 0.00 }, { 0.00, 0.00, 0.00 }, { 0.00, 0.00, -0.40 } }
+        },
         autoExpose = {
             enable    = false,
             speedUp   = 0.5,

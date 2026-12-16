@@ -91,6 +91,23 @@ local TONEMAPPER_IDS = {
     [Enums.Tonemappers.LimitTheory]   = 13,
 }
 
+-- Writes the split-tone grade's control points (PostFxConfig `tonemap.splitTone`) into the tonemap's Params:
+-- for point i, `p.gradeI` its value at the screen's bottom-left and `p.gradeIu`, `p.gradeIv`, `p.gradeId`
+-- how it changes across, up and along the diagonal.
+local SPLIT_TONE_FIELDS = {
+    { "grade1", "grade1u", "grade1v", "grade1d" },
+    { "grade2", "grade2u", "grade2v", "grade2d" },
+    { "grade3", "grade3u", "grade3v", "grade3d" },
+}
+local function packSplitTone(p, grade)
+    for i, f in ipairs(SPLIT_TONE_FIELDS) do
+        for k, src in ipairs({ grade.points[i], grade.across[i], grade.up[i], grade.diagonal[i] }) do
+            local v = p[f[k]]
+            v.x, v.y, v.z = src[1], src[2], src[3]
+        end
+    end
+end
+
 -- The filter/colorgrade shader's `mode` of each grade (Custom and any other: Neutral's)
 local COLOR_GRADE_IDS = {
     [Enums.ColorGrades.Neutral]   = 0,
@@ -2585,11 +2602,14 @@ function RenderCoreSystem:tonemap(dt)
 
     local modeId = TONEMAPPER_IDS[settings.mode] or 0
     local curve = settings.limitTheory
+    local grade = settings.splitTone
     self:applyFilter('tonemap', function(p)
         p.mode = modeId
         p.exposure = exposure
         p.size.x, p.size.y = self.resX, self.resY
         p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
+        p.grade.x = grade.enable and grade.strength or 0
+        if p.grade.x > 0 then packSplitTone(p, grade) end
     end)
 end
 
