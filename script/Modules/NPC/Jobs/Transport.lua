@@ -186,7 +186,9 @@ function Transport:onUpdate(npc, ctx, _dt)
     local stop = self.stops[self.next]
     if stop then
         self.next = self.next + 1
-        if stop.dock then
+        -- (a stop is a station's `{ dock, load, deliver }`, or just a place:
+        -- a table or an engine Position, which has no other fields to ask)
+        if type(stop) == "table" and stop.dock then
             -- A station: dock, trade a while, undock (pushed in reverse: Deliver runs before Load)
             npc.pilot:pushAction(Actions.Undock())
             for _, order in ipairs(stop.load or {}) do
