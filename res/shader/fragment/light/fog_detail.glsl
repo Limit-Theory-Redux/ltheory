@@ -75,7 +75,7 @@ layout(std140) uniform Params {
     vec4 bandAxis[4];     // the plane's normal, w half the band's width
     vec4 bandLook[4];     // x the dust's extinction where densest, y 1 where the froxel grid holds
                           // this field's dust round the eye (light/fog_fill), z the share of the
-                          // star's light its dust scatters
+                          // star's light its dust scatters, w its spread across its plane (sigma)
     int bandCount;
     int bandSteps;        // samples through each band's slab
     float bandReach;      // where the grid's dust round the eye thins out: 0.8..1.5 x this
@@ -200,7 +200,7 @@ vec2 bandSpan(int i, vec3 V) {
   if (disc <= 0.0) return vec2(1e30, -1e30);
   float s = sqrt(disc);
   vec2 span = vec2(b - s, b + s);
-  float H = 3.0 * 0.16 * bandAxis[i].w;
+  float H = 3.0 * bandLook[i].w;
   float h0 = -dot(o, n); // the eye's height over the plane
   float c = dot(V, n);
   if (abs(c) < 1e-7) return abs(h0) < H ? span : vec2(1e30, -1e30);
@@ -355,7 +355,8 @@ void main() {
       vec2 st = spanStep(k, n, t1 - t0, jitter, false);
       float t = t0 + st.x;
       vec3 p = V * t;
-      float dens = bandLook[i].x * fieldBand(p - bandOrigin[i].xyz, bandAxis[i].xyz, bandOrigin[i].w, bandAxis[i].w);
+      float dens = bandLook[i].x * fieldBand(p - bandOrigin[i].xyz, bandAxis[i].xyz, bandOrigin[i].w, bandAxis[i].w,
+                                             bandLook[i].w);
       if (nearGrid) dens *= smoothstep(0.8 * bandReach, 1.5 * bandReach, t);
       if (dens <= 0.0) continue;
       float a = dens * st.y;
