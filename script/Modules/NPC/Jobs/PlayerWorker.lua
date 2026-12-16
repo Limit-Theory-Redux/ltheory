@@ -481,6 +481,23 @@ local function pickHarvestTarget(npc, ctx, unit)
             end
         end
     end
+    -- A Crew chief's pick: the zones with it, else it from any target
+    if unit.focus and #targets > 0 then
+        local focused = {}
+        for _, t in ipairs(targets) do
+            if t.item and t.item.id == unit.focus then focused[#focused + 1] = t end
+        end
+        if #focused == 0 then
+            local def = Items:getDefinition(unit.focus)
+            for _, t in ipairs(targets) do
+                if def and not (t.label == "Scooping gas" or t.label == "Collecting radiation") then
+                    t.item = def
+                    focused[#focused + 1] = t
+                end
+            end
+        end
+        if #focused > 0 then targets = focused end
+    end
     if #targets > 0 then
         local idx = ctx.rng and ctx.rng:getInt(1, #targets) or ((seed % #targets) + 1)
         local t = targets[idx]
@@ -488,14 +505,15 @@ local function pickHarvestTarget(npc, ctx, unit)
         return t
     end
 
-    -- 2. Fallback: asteroid rock or POI in the system
+    -- 2. Fallback: asteroid rock or POI in the system (a Crew chief's pick, if any)
+    local focus = unit.focus and Items:getDefinition(unit.focus) or nil
     if ctx.mining then
         local rock = ctx.mining:findRock(npc.body:getPos())
         if rock then
             return {
                 position = rock.position,
                 radius = (rock.radius or 0.2) * 1.5 + 0.15,
-                item = pickTierHarvest(h, seed),
+                item = focus or pickTierHarvest(h, seed),
                 units = units,
                 label = "Salvaging belt debris",
             }
@@ -507,7 +525,7 @@ local function pickHarvestTarget(npc, ctx, unit)
         return {
             position = p,
             radius = 0.6,
-            item = pickTierHarvest(h, seed),
+            item = focus or pickTierHarvest(h, seed),
             units = units,
             label = "Harvesting deep space",
         }
@@ -549,8 +567,13 @@ return function(_npc, _ctx)
                 end
             end
 
-            local preferred = system.oreDemand and system:oreDemand(worker) or nil
-            local rock = system.mining and system.mining:findRock(worker.body:getPos(), preferred)
+            -- (a Crew chief's pick first: only that ore while the belts have it)
+            local rock = unit.focus and system.mining
+                and system.mining:findRock(worker.body:getPos(), nil, { [unit.focus] = true }) or nil
+            if not rock then
+                local preferred = system.oreDemand and system:oreDemand(worker) or nil
+                rock = system.mining and system.mining:findRock(worker.body:getPos(), preferred)
+            end
             if not rock then return { Actions.Wait(15, "Scanning belts") } end
             rock.claimed = worker
             worker.rock = rock

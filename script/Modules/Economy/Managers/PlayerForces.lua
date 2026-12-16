@@ -39,6 +39,8 @@ local PlayerForces = {
 ---@field delivered number|nil lifetime cargo units deposited into home hangar
 ---@field cycles integer|nil lifetime completed work cycles
 ---@field lastTick number|nil simTime of last credited cycle / live presence
+---@field focus integer|nil the item a Crew chief sent it after (Logistics)
+---@field chiefOrder string|nil its own order, while a Crew chief has it depositing
 
 PlayerForces.Kind = {
     Drone     = "drone",
@@ -431,6 +433,19 @@ local function pickOffscreenOre(systemId, hostility, seed)
     return Items:getDefinition(list[idx].id)
 end
 
+--- The gas and salvage a harvester can bring in at a danger level, by id.
+---@param hostility integer
+---@return integer[]
+function PlayerForces.harvestable(hostility)
+    local h = math.max(0, math.min(4, math.floor(hostility or 1)))
+    local out = {}
+    for _, name in ipairs(HARVEST_POOL_BY_TIER[h] or HARVEST_POOL_BY_TIER[1]) do
+        local def = Items:getByName(name)
+        if def then out[#out + 1] = def.id end
+    end
+    return out
+end
+
 --- Pick a deterministic tier-appropriate salvage/gas item for an offscreen harvester.
 local function pickOffscreenHarvest(hostility, seed)
     local h = math.max(0, math.min(4, math.floor(hostility or 1)))
@@ -482,7 +497,8 @@ function PlayerForces:workSystem(systemId, now, hostility)
                 local hangar = PlayerFactories:hangar(unit.homeKey)
 
                 if unit.kind == PlayerForces.Kind.Miner then
-                    local ore = pickOffscreenOre(systemId, h, unit.id * 31 + unit.cycles)
+                    local ore = unit.focus and Items:getDefinition(unit.focus)
+                        or pickOffscreenOre(systemId, h, unit.id * 31 + unit.cycles)
                     local units = cycles * ((kc and kc.unitsPerCycle) or 18)
                     if ore and units > 0 then
                         local unitPrice = math.max(1, math.floor((ore.startEquilibriumPrice or 15) * riskMult))
@@ -510,7 +526,8 @@ function PlayerForces:workSystem(systemId, now, hostility)
                     end
 
                 elseif unit.kind == PlayerForces.Kind.Harvester then
-                    local item = pickOffscreenHarvest(h, unit.id * 47 + unit.cycles)
+                    local item = unit.focus and Items:getDefinition(unit.focus)
+                        or pickOffscreenHarvest(h, unit.id * 47 + unit.cycles)
                     local units = cycles * ((kc and kc.unitsPerCycle) or 6)
                     if item and units > 0 then
                         local unitPrice = math.max(1, math.floor((item.startEquilibriumPrice or 60) * riskMult))
@@ -633,6 +650,8 @@ function PlayerForces:snapshot()
             delivered = unit.delivered or 0,
             cycles = unit.cycles or 0,
             lastTick = unit.lastTick or 0,
+            focus = unit.focus,
+            chiefOrder = unit.chiefOrder,
         }
     end
     table.sort(units, function(a, b) return a.id < b.id end)

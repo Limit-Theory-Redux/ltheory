@@ -130,4 +130,28 @@ storage with things nobody needs.
 - Live stations sell off their order books, like any NPC buyer. A system
   not in the scene sells off its stations' shelves as the background economy
   keeps them, so a buy there empties those shelves.
-- Not yet: buying in neighbouring systems, and selling surplus.
+- **Reach.** It buys within 2 jumps (config `courier.maxJumps`), choosing
+  by landed price: each station's ask plus a courier fee of 6% of it per
+  jump. What it buys in its own system is in storage at once; from further
+  off a courier brings it, 3 minutes of game time a jump (ON THE WAY in the
+  tab). Goods on the way count as in hand, so nothing is bought twice.
+- **Surplus.** With SELLING SURPLUS on (off by default), each round it sells
+  what is over twice an item's target, or over 50 of what has none, to the
+  stations of its own system that bid for it, never below 80% of the base
+  price, paying the system's sales tax. Ships, modules and weapons are never
+  surplus.
+
+## Phase 4: Crew chiefs
+
+- One per station, hired in the Logistics tab (CREWS), for the miners and
+  harvesters homed there.
+- After each plan it sends each crew after a raw material the network is
+  short of that the crew can bring in where it works: a miner its system's
+  belt ores, a harvester the gas and salvage of its system's danger level.
+  The shortest first, and crews of a kind shared out among the items.
+- A crew it directs deposits at its home station (its own Sell order is
+  kept and given back when nothing is wanted, or when the chief is let go).
+  Live, a miner seeks rocks of that ore first; off-screen, its cycles bring
+  in that ore.
+- Own crews first: the Quartermaster waits four times its grace period
+  before buying an item crews have been sent after.

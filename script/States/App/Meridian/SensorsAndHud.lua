@@ -203,23 +203,29 @@ function Meridian:logisticsMarket()
         end
         return out
     end
-    self.liveLogisticsMarket = {
+    ---@type LogisticsMarket
+    local market = {
         quote = quote,
-        buy = function(systemId, itemId, units, maxPrice)
-            local offers = quote(systemId, itemId) or {}
-            table.sort(offers, function(a, b) return a.ask < b.ask end)
-            local bought, cost = 0, 0
-            for _, offer in ipairs(offers) do
-                local dock = offer.dock
-                if bought >= units or offer.ask > maxPrice then break end
-                if dock then
-                    local got, spent = MarketSystem:npcBuyItem(dock.entity, dock.key, itemId, units - bought, maxPrice)
-                    bought, cost = bought + got, cost + spent
+        buyAt = function(dock, itemId, units, maxPrice)
+            if not dock.entity:isValid() then return 0, 0 end
+            return MarketSystem:npcBuyItem(dock.entity, dock.key, itemId, units, maxPrice)
+        end,
+        sell = function(systemId, itemId, units, minPrice)
+            if systemId ~= (game.currentSystemId or 1) or not game.npcs then return 0, 0 end
+            local sold, gross = 0, 0
+            for _, dock in ipairs(game.npcs.places and game.npcs.places.docks or {}) do
+                if sold >= units then break end
+                if dock.key and not PlayerStations.isOwnedKey(dock.key) and not dock.hideout
+                    and dock.entity:isValid() and not MarketSystem.playerRates(dock.key).embargo then
+                    local result = MarketSystem:submit(dock.entity, dock.key, "sell", itemId, units - sold, minPrice,
+                        "npc", false)
+                    sold, gross = sold + (result.filled or 0), gross + (result.credits or 0)
                 end
             end
-            return bought, cost
+            return sold, gross
         end,
     }
+    self.liveLogisticsMarket = market
     return self.liveLogisticsMarket
 end
 
@@ -228,7 +234,10 @@ end
 --- outpost of theirs, in this system or not.
 ---@param dt number
 function Meridian:updatePlayerFactories(dt)
-    require("Modules.Economy.Managers.Logistics").liveMarket = self:logisticsMarket()
+    local Logistics = require("Modules.Economy.Managers.Logistics")
+    Logistics.liveMarket = self:logisticsMarket()
+    Logistics.liveSystemId = self.currentSystemId or 1
+    Logistics.galaxy = self.galaxy
     for _, event in ipairs(PlayerFactories:runOutposts(dt)) do
         if event.alert then
             self:alert(event.alert, event.text, { 1.0, 0.45, 0.3 })

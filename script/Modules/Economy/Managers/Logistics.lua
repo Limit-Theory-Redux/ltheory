@@ -55,17 +55,26 @@ local Logistics = {
     --- stations' books and returns what was bought and what it cost).
     ---@type LogisticsMarket|nil
     liveMarket = nil,
+    --- The system in the scene, and the galaxy's map (for the couriers'
+    --- reach), set by the game
+    ---@type integer|nil
+    liveSystemId = nil,
+    ---@type table|nil
+    galaxy = nil,
 }
 
 ---@class LogisticsMarket
 ---@field quote fun(systemId: integer, itemId: integer): LogisticsOffer[]|nil nil: that system is not in the scene
----@field buy fun(systemId: integer, itemId: integer, units: integer, maxPrice: integer): integer, integer
+---@field buyAt fun(dock: StationDock, itemId: integer, units: integer, maxPrice: integer): integer, integer
+---@field sell fun(systemId: integer, itemId: integer, units: integer, minPrice: integer): integer, integer
 
 ---@class LogisticsOffer
 ---@field ask integer
 ---@field units integer
 ---@field ledger GalaxyLedger|nil a station of a system not in the scene
 ---@field dock StationDock|nil a station in the scene
+---@field jumps integer|nil how far off
+---@field landed integer|nil the ask with the courier's fee
 
 ---@class LogisticsApproval
 ---@field id integer
@@ -89,7 +98,11 @@ local Logistics = {
 ---@field shortFor table<integer, number> seconds each item has been short and nobody's to make
 ---@field denied table<integer, number> seconds before an item refused is asked about again
 ---@field wants table<integer, number> what nobody here can make, and how many short (not saved)
----@field bought table[] the last buys `{ itemId, units, cost }` (not saved)
+---@field bought table[] the last buys and sales `{ itemId, units, cost, sold }` (not saved)
+---@field inbound { itemId: integer, units: integer, eta: number }[] couriers on the way
+---@field sellSurplus boolean the Quartermaster sells the surplus
+---@field crewChief boolean
+---@field directed table<integer, integer> crews the Crew chief has sent after each item
 
 ---@class LogisticsOrder
 ---@field id integer
@@ -131,7 +144,8 @@ function Logistics:at(key)
     if not record then
         record = { foremen = 0, use = {}, taken = {}, clock = 0, owed = 0, unpaid = false, stalls = {}, pulled = {},
             orders = {}, quartermaster = false, threshold = cfg().quartermaster.threshold, approvals = {},
-            shortFor = {}, denied = {}, wants = {}, bought = {} }
+            shortFor = {}, denied = {}, wants = {}, bought = {}, inbound = {}, sellSurplus = false,
+            crewChief = false, directed = {} }
         self.stations[key] = record
     end
     return record
@@ -383,6 +397,10 @@ local STAGE = {
 local function inFlight(keys)
     local out = {}
     for _, key in ipairs(keys) do
+        local record = Logistics.stations[key]
+        for _, parcel in ipairs(record and record.inbound or {}) do
+            out[parcel.itemId] = (out[parcel.itemId] or 0) + parcel.units
+        end
         for _, lease in ipairs(factories():leases(key)) do
             local recipe = Productions:getDefinition(lease.id)
             if recipe then
@@ -433,7 +451,7 @@ function Logistics:plan(key)
     record.stalls = {}
     record.pulled = {}
     record.wants = {}
-    local staffed = record.foremen > 0 or self:quartermasterOf(key) ~= nil
+    local staffed = record.foremen > 0 or record.crewChief or self:quartermasterOf(key) ~= nil
     if not staffed or record.unpaid or not Logistics.unlocked() then
         self:trim(key, 0)
         if record.unpaid and staffed then
@@ -627,6 +645,7 @@ function Logistics:tick(key, dt, events)
         left = left - dt
         record.denied[id] = left > 0 and left or nil
     end
+    self:deliver(key, dt, events)
     record.clock = record.clock + dt
     if record.clock >= cfg().planEvery then
         local elapsed = record.clock
@@ -634,6 +653,7 @@ function Logistics:tick(key, dt, events)
         record.clock = 0
         self:plan(key)
         if record.quartermaster and not record.unpaid then self:supply(key, elapsed, events) end
+        self:directCrews(key)
     end
 end
 
@@ -643,6 +663,7 @@ end
 function Logistics.wageOf(record)
     local c = cfg()
     return record.foremen * c.foreman.wagePerHour + (record.quartermaster and c.quartermaster.wagePerHour or 0)
+        + (record.crewChief and c.crewChief.wagePerHour or 0)
 end
 
 ------------------------------------------------------------------------------
@@ -695,80 +716,182 @@ function Logistics:setThreshold(key, credits)
     self:at(key).threshold = math.max(0, math.min(q.maxThreshold, credits))
 end
 
---- The offers for an item in a system: the stations' asks, cheapest first.
+--- The systems within the Quartermaster's reach of one, by jumps: itself
+--- at 0, then its neighbours out to `courier.maxJumps`.
+---@param systemId integer
+---@return { id: integer, jumps: integer }[]
+function Logistics:reach(systemId)
+    local most = cfg().courier.maxJumps
+    local links = {}
+    for _, link in pairs(self.galaxy and self.galaxy.links or {}) do
+        links[link.a] = links[link.a] or {}
+        links[link.b] = links[link.b] or {}
+        table.insert(links[link.a], link.b)
+        table.insert(links[link.b], link.a)
+    end
+    local out, seen = { { id = systemId, jumps = 0 } }, { [systemId] = true }
+    local head = 1
+    while head <= #out do
+        local at = out[head]
+        head = head + 1
+        if at.jumps < most then
+            for _, next in ipairs(links[at.id] or {}) do
+                if not seen[next] then
+                    seen[next] = true
+                    out[#out + 1] = { id = next, jumps = at.jumps + 1 }
+                end
+            end
+        end
+    end
+    return out
+end
+
+--- The offers for an item within reach of a system, the cheapest landed
+--- first: each station's ask, plus the courier's fee for every jump between.
 ---@param systemId integer
 ---@param itemId integer
 ---@return LogisticsOffer[]
 function Logistics:offers(systemId, itemId)
-    local live = self.liveMarket and self.liveMarket.quote(systemId, itemId)
-    if live then
-        table.sort(live, function(a, b) return a.ask < b.ask end)
-        return live
-    end
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local courier = cfg().courier
     local out = {}
-    for _, ledger in pairs(GalaxyEconomy.stations) do
-        if ledger.systemId == systemId and not ledger.isHideout then
-            local _, ask = GalaxyEconomy:quote(ledger, itemId)
-            local units = math.floor(ledger.stock[itemId] or 0)
-            if ask and units > 0 then out[#out + 1] = { ask = math.ceil(ask), units = units, ledger = ledger } end
+    for _, sys in ipairs(self:reach(systemId)) do
+        local function add(offer)
+            offer.jumps = sys.jumps
+            offer.landed = offer.ask + math.ceil(offer.ask * courier.perJump * sys.jumps)
+            out[#out + 1] = offer
         end
-    end
-    table.sort(out, function(a, b) return a.ask < b.ask end)
-    return out
-end
-
---- What `units` of an item would cost in a system, walking the asks up:
---- how many can be had, for how much, and the dearest ask taken.
----@param offers LogisticsOffer[]
----@param units integer
----@return integer units, integer cost, integer maxPrice
-local function price(offers, units)
-    local got, cost, top = 0, 0, 0
-    for _, offer in ipairs(offers) do
-        if got >= units then break end
-        local take = math.min(units - got, offer.units)
-        got, cost, top = got + take, cost + take * offer.ask, offer.ask
-    end
-    return got, cost, top
-end
-
---- Buy up to `units` of an item in a system, at most `maxPrice` each, into
---- a station's storage, and pay. Returns what was bought and what it cost.
----@param key string the station the goods go to
----@param systemId integer
----@param itemId integer
----@param units integer
----@param maxPrice integer
----@return integer bought, integer cost
-function Logistics:buy(key, systemId, itemId, units, maxPrice)
-    local hangar = factories():hangar(key)
-    units = math.min(units, hangar:getRoomFor(itemId), math.floor(PlayerWallet.balance / math.max(1, maxPrice)))
-    if units <= 0 then return 0, 0 end
-    local bought, cost = 0, 0
-    local live = self.liveMarket and self.liveMarket.quote(systemId, itemId)
-    if live then
-        bought, cost = self.liveMarket.buy(systemId, itemId, units, maxPrice)
-    else
-        for _, offer in ipairs(self:offers(systemId, itemId)) do
-            if bought >= units or offer.ask > maxPrice then break end
-            local ledger = offer.ledger
-            if ledger then
-                local take = math.min(units - bought, offer.units)
-                ledger.stock[itemId] = (ledger.stock[itemId] or 0) - take
-                bought, cost = bought + take, cost + take * offer.ask
+        local live = self.liveMarket and self.liveMarket.quote(sys.id, itemId)
+        if live then
+            for _, offer in ipairs(live) do add(offer) end
+        else
+            for _, ledger in pairs(GalaxyEconomy.stations) do
+                if ledger.systemId == sys.id and not ledger.isHideout then
+                    local _, ask = GalaxyEconomy:quote(ledger, itemId)
+                    local units = math.floor(ledger.stock[itemId] or 0)
+                    if ask and units > 0 then add({ ask = math.ceil(ask), units = units, ledger = ledger }) end
+                end
             end
         end
     end
-    if bought <= 0 then return 0, 0 end
-    PlayerWallet:remove(cost, "Quartermaster: " .. (Items:getDefinition(itemId) or { displayName = "goods" }).displayName)
-    hangar:add(itemId, bought)
+    table.sort(out, function(a, b)
+        if a.landed ~= b.landed then return a.landed < b.landed end
+        return (a.jumps or 0) < (b.jumps or 0)
+    end)
+    return out
+end
+
+--- What `units` of an item would cost landed, walking the offers up: how
+--- many can be had, and for how much.
+---@param offers LogisticsOffer[]
+---@param units integer
+---@return integer units, integer cost
+local function price(offers, units)
+    local got, cost = 0, 0
+    for _, offer in ipairs(offers) do
+        if got >= units then break end
+        local take = math.min(units - got, offer.units)
+        got, cost = got + take, cost + take * (offer.landed or offer.ask)
+    end
+    return got, cost
+end
+
+--- Buy up to `units` of an item within reach, the cheapest landed first,
+--- and pay. What is bought in the station's own system is in storage at
+--- once; from further off a courier brings it (`inbound`), a while a jump.
+---@param key string the station the goods go to
+---@param itemId integer
+---@param units integer
+---@return integer bought, integer cost
+function Logistics:buy(key, itemId, units)
+    local outpost = PlayerStations:byKey(key)
+    if not outpost then return 0, 0 end
+    local record = self:at(key)
+    local courier = cfg().courier
+    local hangar = factories():hangar(key)
+    local name = (Items:getDefinition(itemId) or { displayName = "goods" }).displayName
+    local bought, cost = 0, 0
+    for _, offer in ipairs(self:offers(outpost.systemId, itemId)) do
+        if bought >= units then break end
+        local landed = offer.landed or offer.ask
+        local take = math.min(units - bought, offer.units, math.floor(PlayerWallet.balance / math.max(1, landed)))
+        if (offer.jumps or 0) == 0 then take = math.min(take, hangar:getRoomFor(itemId)) end
+        local got, spent = 0, 0
+        if take > 0 and offer.dock and self.liveMarket then
+            got, spent = self.liveMarket.buyAt(offer.dock, itemId, take, offer.ask)
+        elseif take > 0 and offer.ledger then
+            offer.ledger.stock[itemId] = (offer.ledger.stock[itemId] or 0) - take
+            got, spent = take, take * offer.ask
+        end
+        if got > 0 then
+            local fee = got * (landed - offer.ask)
+            PlayerWallet:remove(spent + fee, "Quartermaster: " .. name)
+            if (offer.jumps or 0) == 0 then
+                hangar:add(itemId, got)
+            else
+                record.inbound[#record.inbound + 1] = { itemId = itemId, units = got,
+                    eta = offer.jumps * courier.secondsPerJump }
+            end
+            bought, cost = bought + got, cost + spent + fee
+        end
+    end
     return bought, cost
 end
 
+--- The couriers on their way to a station move on; what has arrived goes
+--- into storage (what does not fit waits aboard).
+---@param key string
+---@param dt number
+---@param events table[]
+function Logistics:deliver(key, dt, events)
+    local record = self.stations[key]
+    if not record or #record.inbound == 0 then return end
+    local hangar = factories():hangar(key)
+    local index = 1
+    while index <= #record.inbound do
+        local parcel = record.inbound[index]
+        parcel.eta = parcel.eta - dt
+        if parcel.eta <= 0 then
+            local added = hangar:add(parcel.itemId, parcel.units)
+            parcel.units = parcel.units - added
+            if added > 0 then
+                local item = Items:getDefinition(parcel.itemId)
+                events[#events + 1] = { text = string.format("A courier delivered %d %s.", added,
+                    item and item.displayName or "goods") }
+            end
+        end
+        if parcel.units <= 0 then table.remove(record.inbound, index) else index = index + 1 end
+    end
+end
+
+--- Note a buy in the Quartermaster's book.
+---@param record LogisticsStation
+---@param itemId integer
+---@param units integer
+---@param cost integer
+---@param sold boolean|nil a sale, not a buy
+local function note(record, itemId, units, cost, sold)
+    table.insert(record.bought, 1, { itemId = itemId, units = units, cost = cost, sold = sold })
+    while #record.bought > 8 do table.remove(record.bought) end
+end
+
+--- Whether a crew of the network has been sent after an item (the
+--- Quartermaster gives them longer before buying it).
+---@param key string
+---@param itemId integer
+---@return boolean
+function Logistics:crewsOn(key, itemId)
+    for _, other in ipairs(self:network(key)) do
+        local record = self.stations[other]
+        if record and (record.directed[itemId] or 0) > 0 then return true end
+    end
+    return false
+end
+
 --- The Quartermaster's round, after a plan: what the network still wants
---- and nobody can make, bought once it has been short long enough; the dear
---- buys asked about.
+--- and nobody can make, bought once it has been short long enough (longer
+--- when crews were sent after it); the dear buys asked about; then the
+--- surplus sold, if the player said so.
 ---@param key string the Quartermaster's station
 ---@param elapsed number game seconds since the last round
 ---@param events table[]
@@ -777,11 +900,17 @@ function Logistics:supply(key, elapsed, events)
     local q = cfg().quartermaster
     local outpost = PlayerStations:byKey(key)
     if not outpost then return end
-    -- What the network wants, the most short of each
+    -- What the network wants, the most short of each, less what couriers bring
     local wants = {}
     for _, other in ipairs(self:network(key)) do
         local o = self.stations[other]
         for id, n in pairs(o and o.wants or {}) do wants[id] = math.max(wants[id] or 0, math.ceil(n)) end
+    end
+    for _, parcel in ipairs(record.inbound) do
+        if wants[parcel.itemId] then wants[parcel.itemId] = wants[parcel.itemId] - parcel.units end
+    end
+    for id, n in pairs(wants) do
+        if n <= 0 then wants[id] = nil end
     end
     for id in pairs(record.shortFor) do
         if not wants[id] then record.shortFor[id] = nil end
@@ -797,9 +926,9 @@ function Logistics:supply(key, elapsed, events)
     table.sort(ids)
     for _, id in ipairs(ids) do
         record.shortFor[id] = (record.shortFor[id] or 0) + elapsed
-        if record.shortFor[id] >= q.grace and not record.denied[id] then
-            local offers = self:offers(outpost.systemId, id)
-            local units, cost, top = price(offers, wants[id])
+        local grace = self:crewsOn(key, id) and q.grace * q.crewGrace or q.grace
+        if record.shortFor[id] >= grace and not record.denied[id] then
+            local units, cost = price(self:offers(outpost.systemId, id), wants[id])
             local item = Items:getDefinition(id)
             local name = item and item.displayName or "goods"
             local pending = nil
@@ -807,13 +936,12 @@ function Logistics:supply(key, elapsed, events)
                 if a.itemId == id then pending = a end
             end
             if units <= 0 then
-                record.stalls[#record.stalls + 1] = { itemId = id, text = "none for sale in this system" }
+                record.stalls[#record.stalls + 1] = { itemId = id, text = "none for sale within reach" }
             elseif cost <= record.threshold then
-                local bought, paid = self:buy(key, outpost.systemId, id, units, top)
+                local bought, paid = self:buy(key, id, units)
                 if bought > 0 then
                     record.shortFor[id] = nil
-                    table.insert(record.bought, 1, { itemId = id, units = bought, cost = paid })
-                    while #record.bought > 6 do table.remove(record.bought) end
+                    note(record, id, bought, paid)
                     events[#events + 1] = { text = string.format("Quartermaster bought %d %s for %s.", bought, name,
                         PlayerWallet.format(paid)) }
                 end
@@ -829,6 +957,70 @@ function Logistics:supply(key, elapsed, events)
             end
         end
     end
+    if record.sellSurplus then self:sellSurplus(key, events) end
+end
+
+--- What a station holds over what it keeps of an item: everything over
+--- `keepFactor` times its target, or over `keepMin` of what has none. Ships,
+--- modules and weapons are never surplus.
+---@param key string
+---@return { item: ItemDefinition, units: integer }[]
+function Logistics:surplus(key)
+    local s = cfg().surplus
+    local floors, reserved = self:ordered(key)
+    local out = {}
+    for _, row in ipairs(factories():hangar(key):list()) do
+        if not Logistics.isFinal(row.item) and row.item.group ~= "Waste" then
+            local target = self:target(key, row.item.id, floors, reserved)
+            local keep = math.max(math.ceil(target * s.keepFactor), s.keepMin)
+            if row.units > keep then out[#out + 1] = { item = row.item, units = row.units - keep } end
+        end
+    end
+    return out
+end
+
+--- Sell the surplus to the stations of this system that bid for it, down to
+--- `surplus.minPriceShare` of each item's base price (the system's sales tax
+--- paid on it).
+---@param key string
+---@param events table[]
+function Logistics:sellSurplus(key, events)
+    local outpost = PlayerStations:byKey(key)
+    if not outpost then return end
+    local record = self:at(key)
+    local s = cfg().surplus
+    local hangar = factories():hangar(key)
+    local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    for _, row in ipairs(self:surplus(key)) do
+        local id = row.item.id
+        local floor = math.max(1, math.floor((row.item.startEquilibriumPrice or 10) * s.minPriceShare))
+        local sold, gross = 0, 0
+        local live = self.liveMarket and self.liveMarket.sell
+        if live and outpost.systemId == self.liveSystemId then
+            sold, gross = live(outpost.systemId, id, row.units, floor)
+        else
+            for _, ledger in pairs(GalaxyEconomy.stations) do
+                if sold >= row.units then break end
+                if ledger.systemId == outpost.systemId and not ledger.isHideout then
+                    local bid = GalaxyEconomy:quote(ledger, id)
+                    local wanted = math.floor((ledger.target[id] or 0) * 1.5 - (ledger.stock[id] or 0))
+                    if bid and bid >= floor and wanted > 0 then
+                        local n = math.min(row.units - sold, wanted)
+                        ledger.stock[id] = (ledger.stock[id] or 0) + n
+                        sold, gross = sold + n, gross + n * math.floor(bid)
+                    end
+                end
+            end
+        end
+        if sold > 0 then
+            hangar:remove(id, sold)
+            local tax = math.floor(gross * Config.game.market.salesTax)
+            PlayerWallet:add(gross - tax, "Quartermaster sold " .. row.item.displayName)
+            note(record, id, sold, gross - tax, true)
+            events[#events + 1] = { text = string.format("Quartermaster sold %d surplus %s for %s.", sold,
+                row.item.displayName, PlayerWallet.format(gross - tax)) }
+        end
+    end
 end
 
 --- Approve an ask: the buy goes ahead now, at today's prices.
@@ -840,19 +1032,132 @@ function Logistics:approve(key, id)
     local outpost = PlayerStations:byKey(key)
     for index, a in ipairs(record and record.approvals or {}) do
         if a.id == id and outpost then
-            local units, cost, top = price(self:offers(outpost.systemId, a.itemId), a.units)
-            if units <= 0 then return false, "none for sale in this system now" end
+            local units, cost = price(self:offers(outpost.systemId, a.itemId), a.units)
+            if units <= 0 then return false, "none for sale within reach now" end
             if not PlayerWallet:has(cost) then return false, "not enough credits" end
-            local bought, paid = self:buy(key, outpost.systemId, a.itemId, units, top)
+            local bought, paid = self:buy(key, a.itemId, units)
             if bought <= 0 then return false, "no room in storage" end
             table.remove(record.approvals, index)
             record.shortFor[a.itemId] = nil
-            table.insert(record.bought, 1, { itemId = a.itemId, units = bought, cost = paid })
-            while #record.bought > 6 do table.remove(record.bought) end
+            note(record, a.itemId, bought, paid)
             return true
         end
     end
     return false, "no such ask"
+end
+
+------------------------------------------------------------------------------
+-- The Crew chief
+
+--- Hire a Crew chief here, for the crews homed at this station.
+---@param key string
+---@return boolean hired, string|nil reason
+function Logistics:hireCrewChief(key)
+    if not PlayerStations.isOwnedKey(key) then return false, "a Crew chief works at your own stations" end
+    if not Logistics.unlocked() then return false, "research the Logistics Office first" end
+    local record = self:at(key)
+    if record.crewChief then return false, "this station has a Crew chief" end
+    if not PlayerWallet:remove(cfg().crewChief.hire, "Crew chief hired") then return false, "not enough credits" end
+    factories():at(key)
+    record.crewChief = true
+    record.clock = cfg().planEvery
+    return true
+end
+
+--- Let the Crew chief go: the crews go back to the orders they had.
+---@param key string
+---@return boolean
+function Logistics:dismissCrewChief(key)
+    local record = self.stations[key]
+    if not record or not record.crewChief then return false end
+    record.crewChief = false
+    self:directCrews(key)
+    return true
+end
+
+--- The miners and harvesters homed at a station, by id.
+---@param key string
+---@return PlayerUnit[]
+function Logistics.crewsAt(key)
+    local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    local out = {}
+    for _, unit in pairs(PlayerForces.units) do
+        if unit.homeKey == key and (unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester) then
+            out[#out + 1] = unit
+        end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+end
+
+--- What a crew can bring in where it works: a miner its system's belt
+--- ores, a harvester the gas and salvage of its system's danger.
+---@param unit PlayerUnit
+---@return table<integer, boolean>
+local function within(unit)
+    local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    local out = {}
+    if unit.kind == PlayerForces.Kind.Miner then
+        local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+        local sys = GalaxyEconomy.systems[unit.systemId]
+        for _, id in ipairs(sys and sys.oreIds or {}) do out[id] = true end
+    else
+        local sys = Logistics.galaxy and Logistics.galaxy.systems and Logistics.galaxy.systems[unit.systemId]
+        for _, id in ipairs(PlayerForces.harvestable(sys and sys.hostility or 1)) do out[id] = true end
+    end
+    return out
+end
+
+--- The Crew chief's round, after a plan: each crew homed here is sent after
+--- one of the raw materials the network is short of that it can bring in,
+--- the shortest first and the crews shared out among them, to deposit it
+--- here. A crew with nothing wanted goes back to its own orders.
+---@param key string
+function Logistics:directCrews(key)
+    local record = self.stations[key]
+    if not record then return end
+    local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    record.directed = {}
+    local active = record.crewChief and not record.unpaid and Logistics.unlocked()
+    local wants = {}
+    if active then
+        for _, other in ipairs(self:network(key)) do
+            local o = self.stations[other]
+            for id, n in pairs(o and o.wants or {}) do wants[id] = math.max(wants[id] or 0, n) end
+            for _, parcel in ipairs(o and o.inbound or {}) do
+                if wants[parcel.itemId] then wants[parcel.itemId] = wants[parcel.itemId] - parcel.units end
+            end
+        end
+    end
+    local shared = {}
+    for _, unit in ipairs(Logistics.crewsAt(key)) do
+        local list = {}
+        for id in pairs(within(unit)) do
+            if (wants[id] or 0) > 0 then list[#list + 1] = id end
+        end
+        table.sort(list, function(a, b)
+            if wants[a] ~= wants[b] then return wants[a] > wants[b] end
+            return a < b
+        end)
+        if #list > 0 then
+            -- Shared out: the next crew of a kind takes the next item
+            local n = (shared[unit.kind] or 0) + 1
+            shared[unit.kind] = n
+            local id = list[((n - 1) % #list) + 1]
+            unit.focus = id
+            record.directed[id] = (record.directed[id] or 0) + 1
+            if unit.order ~= PlayerForces.Order.Deposit then
+                unit.chiefOrder = unit.chiefOrder or unit.order
+                unit.order = PlayerForces.Order.Deposit
+            end
+        else
+            unit.focus = nil
+            if unit.chiefOrder then
+                unit.order = unit.chiefOrder
+                unit.chiefOrder = nil
+            end
+        end
+    end
 end
 
 --- Refuse an ask: not asked again for a while.
@@ -1044,13 +1349,18 @@ function Logistics:snapshot()
         local shortFor, denied = {}, {}
         for id, s in pairs(record.shortFor) do shortFor[tostring(id)] = s end
         for id, s in pairs(record.denied) do denied[tostring(id)] = s end
+        local inbound = {}
+        for _, parcel in ipairs(record.inbound) do
+            inbound[#inbound + 1] = { itemId = parcel.itemId, units = parcel.units, eta = parcel.eta }
+        end
         local approvals = {}
         for _, a in ipairs(record.approvals) do
             approvals[#approvals + 1] = { id = a.id, itemId = a.itemId, units = a.units, cost = a.cost }
         end
         out[key] = { foremen = record.foremen, use = use, taken = taken, clock = record.clock,
             owed = record.owed, unpaid = record.unpaid, orders = orders, quartermaster = record.quartermaster,
-            threshold = record.threshold, approvals = approvals, shortFor = shortFor, denied = denied }
+            threshold = record.threshold, approvals = approvals, shortFor = shortFor, denied = denied,
+            inbound = inbound, sellSurplus = record.sellSurplus, crewChief = record.crewChief }
     end
     return { stations = out, nextOrder = self.nextOrder, nextApproval = self.nextApproval }
 end
@@ -1075,6 +1385,9 @@ function Logistics:restore(saved)
             for _, a in ipairs(s.approvals or {}) do record.approvals[#record.approvals + 1] = a end
             for id, v in pairs(s.shortFor or {}) do record.shortFor[tonumber(id)] = v end
             for id, v in pairs(s.denied or {}) do record.denied[tonumber(id)] = v end
+            for _, parcel in ipairs(s.inbound or {}) do record.inbound[#record.inbound + 1] = parcel end
+            record.sellSurplus = s.sellSurplus == true
+            record.crewChief = s.crewChief == true
         end
     end
 end

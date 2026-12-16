@@ -29,12 +29,12 @@ local ui = {
     ---@type integer|nil the item picked for a new order
     pick = nil,
     count = 1,
-    staff = "foremen", ---@type "foremen"|"quartermaster" the right panel's view
+    staff = "foremen", ---@type "foremen"|"quartermaster"|"crews" the right panel's view
 }
 
---- The right panel's two views, in its title bar.
+--- The right panel's views, in its title bar.
 local function staffSwitcher()
-    for _, v in ipairs({ { "foremen", "FOREMEN" }, { "quartermaster", "QUARTERMASTER" } }) do
+    for _, v in ipairs({ { "foremen", "FOREMEN" }, { "quartermaster", "QUARTERMASTER" }, { "crews", "CREWS" } }) do
         if button(v[2], { height = 28, size = 12, pad = 10, kind = ui.staff == v[1] and "primary" or nil }) then
             ui.staff = v[1]
         end
@@ -337,9 +337,9 @@ local function quartermasterPanel(width, height, key)
         StationFrame.endPanel()
         return
     end
-    StationFrame.para(inner, "One to a network. Buys what nobody of yours can make (raw materials, goods no "
-        .. "line here makes) from the stations of this system, once it has been short a while. Dearer buys "
-        .. "wait for you here.", 13, C.DIM)
+    StationFrame.para(inner, string.format("One to a network. Buys what nobody of yours can make (raw materials, "
+        .. "goods no line here makes) once it has been short a while: here, or by courier from up to %d jumps "
+        .. "away. Dearer buys wait for you here.", Config.game.logistics.courier.maxJumps), 13, C.DIM)
     if not home then
         StationFrame.pair(inner, "Quartermaster", "none", C.DIM)
         if button("HIRE A QUARTERMASTER", { kind = "primary", width = 240, height = 36, size = 12,
@@ -359,7 +359,15 @@ local function quartermasterPanel(width, height, key)
     local homeStation = PlayerStations:byKey(home)
     StationFrame.pair(inner, "Quartermaster", here and "here" or ("at " .. (homeStation and homeStation.name or "?")),
         C.TEXT)
-    StationFrame.pair(inner, "Buys in", "this station's system", C.TEXT)
+    StationFrame.pair(inner, "Buys in", string.format("this system and %d jumps out",
+        Config.game.logistics.courier.maxJumps), C.TEXT)
+    if button(record.sellSurplus and "SELLING SURPLUS: ON" or "SELLING SURPLUS: OFF",
+            { width = 240, height = 30, size = 12, kind = record.sellSurplus and "primary" or nil }) then
+        record.sellSurplus = not record.sellSurplus
+    end
+    local s = Config.game.logistics.surplus
+    txt(string.format("Sells what is over %dx its target (or %d of what has none) to this system's stations, "
+        .. "never ships, modules or weapons.", s.keepFactor, s.keepMin), F.BODY, 11, C.DIM)
     if record.unpaid then StationFrame.para(inner, "Unpaid: stopped work until wages are met.", 13, C.ERROR) end
     txt("BUYS WITHOUT ASKING UP TO", F.BODY_SEMI, 12, C.SUB)
     local step = q.thresholdStep
@@ -385,17 +393,78 @@ local function quartermasterPanel(width, height, key)
         end
         Gui:endContainer()
     end
+    if #record.inbound > 0 then
+        StationFrame.rule()
+        txt("ON THE WAY", F.BODY_SEMI, 12, C.SUB)
+        for _, parcel in ipairs(record.inbound) do
+            local item = Items:getDefinition(parcel.itemId)
+            StationFrame.pair(inner, string.format("%d %s", parcel.units,
+                item and StationFrame.clip(item.displayName, 26) or "?"),
+                parcel.eta > 0 and string.format("%d:%02d", math.floor(parcel.eta / 60), math.floor(parcel.eta % 60))
+                    or "no room", parcel.eta > 0 and C.TEXT or C.ERROR)
+        end
+    end
     StationFrame.rule()
-    txt("LAST BUYS", F.BODY_SEMI, 12, C.SUB)
+    txt("LAST TRADES", F.BODY_SEMI, 12, C.SUB)
     if #record.bought == 0 then txt("None yet.", F.BODY, 13, C.DIM) end
     for _, b in ipairs(record.bought) do
         local item = Items:getDefinition(b.itemId)
-        StationFrame.pair(inner, string.format("%d %s", b.units, item and StationFrame.clip(item.displayName, 26) or "?"),
-            StationFrame.credits(b.cost), C.TEXT)
+        StationFrame.pair(inner, string.format("%s %d %s", b.sold and "Sold" or "Bought", b.units,
+            item and StationFrame.clip(item.displayName, 22) or "?"),
+            (b.sold and "+" or "-") .. StationFrame.credits(b.cost), b.sold and C.GREEN or C.TEXT)
     end
     if here and button("DISMISS", { width = 150, height = 32, size = 12 }) then
         Logistics:dismissQuartermaster(key)
         notify("The Quartermaster is let go.", true)
+    end
+    StationFrame.endBody()
+    StationFrame.endPanel()
+end
+
+--- The Crew chief: hire and dismiss, and where the crews homed here are sent.
+---@param width number
+---@param height number
+---@param key string
+local function crewsPanel(width, height, key)
+    local inner = width - 2 * StationFrame.BODY_PAD
+    local c = Config.game.logistics.crewChief
+    local record = Logistics.stations[key]
+    local chief = record and record.crewChief
+    StationFrame.panel(width, height)
+    StationFrame.titleBar("Staff", nil, staffSwitcher)
+    StationFrame.body(10)
+    if not Logistics.unlocked() then
+        StationFrame.para(inner, "Research the Logistics Office (the Research tab, Projects) to hire a Crew chief.",
+            14, C.SUB)
+        StationFrame.endBody()
+        StationFrame.endPanel()
+        return
+    end
+    StationFrame.para(inner, "Sends the miners and harvesters homed here after the raw material your network is "
+        .. "shortest of, in their own system, to deposit here. The Quartermaster gives them a while before buying "
+        .. "it. A crew with nothing wanted goes back to its own orders.", 13, C.DIM)
+    if not chief then
+        if button("HIRE A CREW CHIEF", { kind = "primary", width = 220, height = 36, size = 12,
+                enabled = PlayerWallet:has(c.hire) }) then
+            local ok, why = Logistics:hireCrewChief(key)
+            notify(ok and "A Crew chief is hired here." or ("Cannot hire: " .. (why or "no")), ok,
+                ok and "trade_buy" or nil)
+        end
+        txt(string.format("Hiring: %s, then %s an hour", StationFrame.credits(c.hire),
+            StationFrame.credits(c.wagePerHour)), F.BODY, 12, C.DIM)
+    elseif button("DISMISS", { width = 150, height = 32, size = 12 }) then
+        Logistics:dismissCrewChief(key)
+        notify("The Crew chief is let go.", true)
+    end
+    StationFrame.rule()
+    local crews = Logistics.crewsAt(key)
+    txt(string.format("CREWS HOMED HERE (%d)", #crews), F.BODY_SEMI, 12, C.SUB)
+    if #crews == 0 then txt("None: hire miners and harvesters in the Crew tab.", F.BODY, 13, C.DIM) end
+    for _, unit in ipairs(crews) do
+        local item = unit.focus and Items:getDefinition(unit.focus)
+        StationFrame.pair(inner, StationFrame.clip(unit.name, 26),
+            item and ("after " .. StationFrame.clip(item.displayName, 22)) or "own orders",
+            item and C.AMBER or C.DIM)
     end
     StationFrame.endBody()
     StationFrame.endPanel()
@@ -419,6 +488,8 @@ return function(_station, W, H)
     end
     if ui.staff == "quartermaster" then
         quartermasterPanel(sideW, H, key)
+    elseif ui.staff == "crews" then
+        crewsPanel(sideW, H, key)
     else
         staffPanel(sideW, H, key)
     end

@@ -1694,8 +1694,20 @@ Config.game = {
         -- system what nobody of the player's can make, once it has been short
         -- for `grace` seconds; a buy dearer than the threshold (the player
         -- sets it, from `threshold`) waits for approval
+        -- (`crewGrace`: times as long when a Crew chief has crews after it)
         quartermaster = { hire = 30000, wagePerHour = 1500, grace = 300, threshold = 25000,
-                          thresholdStep = 5000, maxThreshold = 500000, denyFor = 1800 },
+                          thresholdStep = 5000, maxThreshold = 500000, denyFor = 1800, crewGrace = 4 },
+        -- What the Quartermaster buys further off comes by courier: from up to
+        -- `maxJumps` jumps away, a fee of `perJump` of the price for each
+        -- jump, and `secondsPerJump` of game time on the way
+        courier = { maxJumps = 2, perJump = 0.06, secondsPerJump = 180 },
+        -- Surplus, sold to the stations of the system when the player says
+        -- so: what is over `keepFactor` times an item's target (or over
+        -- `keepMin` of what has none), down to `minPriceShare` of its base price
+        surplus = { keepFactor = 2, keepMin = 50, minPriceShare = 0.8 },
+        -- A Crew chief sends the station's miners and harvesters after the
+        -- raw material the network is shortest of, in their own system
+        crewChief = { hire = 15000, wagePerHour = 800 },
     },
 
     -- The action bar (Modules/Constructs/Managers/ActionBar.lua): how many
