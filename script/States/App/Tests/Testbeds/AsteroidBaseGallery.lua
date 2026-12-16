@@ -29,6 +29,7 @@ local StationPartEntity       = require("Modules.Constructs.Entities.StationPart
 local StationMotionSystem     = require("Modules.Constructs.Systems.StationMotionSystem")
 local AsteroidBaseGenerator   = require("Modules.Constructs.Managers.Generators.AsteroidBaseGenerator")
 local HullStyleDefs           = require("Shared.Definitions.HullStyleDefs")
+local HullMaterials           = require("Shared.Helpers.HullMaterials")
 local Rulesets                = require("Config.Gen.Rulesets")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
@@ -112,10 +113,10 @@ function AsteroidBaseGalleryTestbed:buildBases()
                 if base.host then
                     entry.meshes = AsteroidBaseGenerator:meshes(base)
                     local f = base.fallbacks
-                    entry.info = string.format("%s rock (%s), %.0f m; %s cave%s; %d modules (%d dropped, %d struts); %d sockets; %d berths",
+                    entry.info = string.format("%s rock (%s), %.0f m; %s cave%s, %s; %d modules (%d dropped, %d struts); %d sockets; %d berths",
                         base.host.archetype, base.host.spec.composition, base.hostRadiusM, tostring(f.cave),
-                        f.frame and (", frame " .. f.frame) or "", #base.modules, f.dropped, f.struts, #base.sockets,
-                        #base.berths)
+                        f.frame and (", frame " .. f.frame) or "", base.look and base.look.entrance or "-", #base.modules,
+                        f.dropped, f.struts, #base.sockets, #base.berths)
                 else
                     Log.Warn("AsteroidBaseGallery: [%d,%d] has no rock", row, col)
                 end
@@ -163,6 +164,8 @@ function AsteroidBaseGalleryTestbed:place(entry, pos, rot)
     rb:setScale(scale)
     entity:get(PhysicsComponents.RigidBody):setRigidBody(rb)
     self.world:addRigidBody(rb)
+    -- Its kit as worn as its look has it.
+    if meshes.wear then HullMaterials.setWear(entity, meshes.wear[1], meshes.wear[2]) end
     for i, p in ipairs(meshes.parts) do
         local info = p.part.info or {}
         local child = StationPartEntity(entity, { { mesh = p.mesh, material = p.material } }, {

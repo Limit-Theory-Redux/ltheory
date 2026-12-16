@@ -1,7 +1,8 @@
 -- The pieces a station is built of (`StationHull`; doc/script/station-generators.md): a spire segment, a
 -- deck, a needle, a docking pier, a habitat ring, a hanging pod, a reactor, radiator fins, a tank
 -- cluster, a smelter block, a radar, machinery and lights, the weapon hardpoints on the decks, and the
--- pieces a base on a rock adds (a footing, a strut, a docking frame round a mouth). Each
+-- pieces a base on a rock adds (a footing, a strut, blocks, lattices, hazard stripes, and the entrances
+-- cut into a cave's throat: a blast door, a hangar slot, a mine's headframe). Each
 -- builds on its own in its local frame through a `HullBuilder` (`part`, `socket`, `port`), in the shape
 -- of the context's style, and returns the footprint of what it added: {min, max, center, radius}, the
 -- box of its vertices and the sphere about it (nil when it added none). A piece draws from the
@@ -532,55 +533,496 @@ function StationKit:strut(ctx, a, b, r)
     return footprintSince(builder, first)
 end
 
----A docking frame round a mouth along z (a cave's, a hangar's) at z = 0: a ring of radius `r` in the
----style's ring (`tr` across, `th` along z) with an accent band on its face; struts from its rim out to
----what holds it (`struts`: each {angle, reach, z}, radians round z, the radius it ends at and how far
----along z, 0 when nil); arms out
----along z to the berths outside it (`arms`: each {angle, reach, out}: from the rim to radius `reach`,
----`out` along z), a beacon at each arm's end. Green guides round its inner rim, red and amber beacons
----round its outer one (`lightPattern`).
+-- Pieces of a base on a rock: blocks, lattices and stripes, and the entrances cut into a cave's throat --
+
+local function vsub(a, b) return { a[1] - b[1], a[2] - b[2], a[3] - b[3] } end
+local function vmadd(a, b, k) return { a[1] + b[1] * k, a[2] + b[2] * k, a[3] + b[3] * k } end
+local function vcross(a, b)
+    return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] }
+end
+local function vlen(a) return math.sqrt(a[1] * a[1] + a[2] * a[2] + a[3] * a[3]) end
+local function vnorm(a)
+    local l = vlen(a)
+    if l < 1e-12 then return { 0, 0, 1 } end
+    return { a[1] / l, a[2] / l, a[3] / l }
+end
+
+---A block of eight corners: its front face `c[1..4]` and its back face `c[5..8]`, each in turn round it
+---(the same way round); every face turned outward from the block's middle. A plate, a slab askew, a box
+---turned any way.
+---@param builder HullBuilder
+---@param c number[][] Eight {x, y, z}
 ---@return table|nil footprint
-function StationKit:dockFrame(ctx, r, tr, th, struts, arms)
-    local builder, style = ctx.builder, ctx.style
+function StationKit:block(builder, c)
     local first = #builder.vertices
-    builder:tagged(builder.Tag.Body, function()
-        ring(builder, 0, r, tr, th, style.ringSides, style.lumpy, style.ringBevel, style.squareRing)
-    end)
-    builder:tagged(builder.Tag.Inlay, function()
-        ring(builder, th * 0.95, r, tr * 0.75, th * 0.12, style.ringSides, style.lumpy, style.ringBevel,
-            style.squareRing)
-    end)
-    for _, s in ipairs(struts or {}) do
-        local c, sn = math.cos(s[1]), math.sin(s[1])
-        local a0 = r + tr * 0.5
-        self:strut(ctx, { c * a0, sn * a0, 0 }, { c * s[2], sn * s[2], s[3] or 0 }, math.min(tr, th) * 0.45)
+    local mx, my, mz = 0, 0, 0
+    for i = 1, 8 do mx, my, mz = mx + c[i][1] / 8, my + c[i][2] / 8, mz + c[i][3] / 8 end
+    local id = {}
+    for i = 1, 8 do id[i] = builder:vertex(c[i][1], c[i][2], c[i][3]) end
+    local function tri(i, j, k)
+        local a, b, d = c[i], c[j], c[k]
+        local n = vcross(vsub(b, a), vsub(d, a))
+        local o = { (a[1] + b[1] + d[1]) / 3 - mx, (a[2] + b[2] + d[2]) / 3 - my, (a[3] + b[3] + d[3]) / 3 - mz }
+        if n[1] * o[1] + n[2] * o[2] + n[3] * o[3] < 0 then builder:tri(id[i], id[k], id[j]) else builder:tri(id[i], id[j], id[k]) end
     end
-    local light = math.min(tr, th) * 0.45
-    for _, a in ipairs(arms or {}) do
-        local c, sn = math.cos(a[1]), math.sin(a[1])
-        local a0 = r + tr * 0.5
-        local tip = { c * a[2], sn * a[2], a[3] }
-        self:strut(ctx, { c * a0, sn * a0, 0 }, tip, math.min(tr, th) * 0.4)
-        builder:tagged(builder.Tag.Light + HullBuilder.Light.Amber, function()
-            self:cube(builder, tip[1], tip[2], tip[3], light * 1.4)
+    for _, q in ipairs({ { 1, 2, 3, 4 }, { 5, 6, 7, 8 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 }, { 3, 4, 8, 7 }, { 4, 1, 5, 8 } }) do
+        tri(q[1], q[2], q[3])
+        tri(q[1], q[3], q[4])
+    end
+    return footprintSince(builder, first)
+end
+
+---A box round `c` with its half sizes `hx`, `hy`, `hz` along the unit axes `u`, `v`, `w` (any three across
+---each other): a container, a bar, a plate turned askew.
+---@return table|nil footprint
+function StationKit:orientedBox(builder, c, u, v, w, hx, hy, hz)
+    local corners = {}
+    for _, sz in ipairs({ 1, -1 }) do
+        for _, q in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+            corners[#corners + 1] = vmadd(vmadd(vmadd(c, u, q[1] * hx), v, q[2] * hy), w, sz * hz)
+        end
+    end
+    return self:block(builder, corners)
+end
+
+---Two unit axes across the unit `d`.
+local function acrossOf(d)
+    local ref = math.abs(d[3]) < 0.9 and { 0, 0, 1 } or { 0, 1, 0 }
+    local u = vnorm(vcross(d, ref))
+    return u, vcross(u, d)
+end
+
+---A square bar from `a` to `b`, `r` thick (a box: a lattice's member, a rail).
+---@return table|nil footprint
+function StationKit:bar(builder, a, b, r)
+    local d = vsub(b, a)
+    local l = vlen(d)
+    if l < 1e-9 then return nil end
+    d = { d[1] / l, d[2] / l, d[3] / l }
+    local u, v = acrossOf(d)
+    return self:orientedBox(builder, vmadd(a, d, l * 0.5), u, v, d, r, r, l * 0.5 + r)
+end
+
+---A lattice girder from `a` to `b`: four chords `w` from its line and zigzag bracing on its four faces,
+---its members `r` thick (a headframe's legs, a gantry's beam, a mast).
+---@return table|nil footprint
+function StationKit:lattice(ctx, a, b, w, r)
+    local builder = ctx.builder
+    local first = #builder.vertices
+    local d = vsub(b, a)
+    local L = vlen(d)
+    if L < 1e-9 then return nil end
+    d = { d[1] / L, d[2] / L, d[3] / L }
+    local u, v = acrossOf(d)
+    local corners = { { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }
+    local function at(t, k)
+        local q = corners[(k - 1) % 4 + 1]
+        return vmadd(vmadd(vmadd(a, d, t), u, q[1] * w), v, q[2] * w)
+    end
+    for k = 1, 4 do self:bar(builder, at(0, k), at(L, k), r) end
+    local bays = math.max(1, math.floor(L / (w * 3) + 0.5))
+    for i = 0, bays - 1 do
+        local t0, t1 = L * i / bays, L * (i + 1) / bays
+        for k = 1, 4 do
+            if (i + k) % 2 == 0 then
+                self:bar(builder, at(t0, k), at(t1, k + 1), r * 0.6)
+            else
+                self:bar(builder, at(t1, k), at(t0, k + 1), r * 0.6)
+            end
+        end
+    end
+    return footprintSince(builder, first)
+end
+
+---Hazard stripes from `a` to `b`: `n` blocks by turns in the accent (`Inlay`) and the hull, `w` wide
+---across the unit `side` and `h` proud along the unit `out`.
+---@return table|nil footprint
+function StationKit:stripes(builder, a, b, side, out, w, h, n)
+    local first = #builder.vertices
+    local d = vsub(b, a)
+    local l = vlen(d)
+    if l < 1e-9 then return nil end
+    d = { d[1] / l, d[2] / l, d[3] / l }
+    local seg = l / n
+    for i = 1, n do
+        builder:tagged(i % 2 == 0 and builder.Tag.Inlay or builder.Tag.Hull, function()
+            self:orientedBox(builder, vmadd(vmadd(a, d, seg * (i - 0.5)), out, h * 0.5), d, side, out, seg * 0.5,
+                w * 0.5, h * 0.5)
         end)
     end
-    local guides = 12
-    builder:tagged(builder.Tag.Light + HullBuilder.Light.Green, function()
-        for i = 1, guides do
-            local a = (i - 0.5) / guides * math.pi * 2
-            local rr = r - tr * 0.9
-            self:cube(builder, math.cos(a) * rr, math.sin(a) * rr, th * 0.6, light)
+    return footprintSince(builder, first)
+end
+
+---A slot's outline in the plane of z = 0: a rectangle of half sizes `A` across and `B` up, turned `turn`
+---round z, its corners cut by `cuts` (four, its quadrants' in turn): its points anticlockwise, and how
+---far from the middle it is along any angle.
+local function slotOf(A, B, turn, cuts)
+    local c, s = math.cos(turn), math.sin(turn)
+    local function rot(x, y) return { x * c - y * s, x * s + y * c, 0 } end
+    local pts = {
+        rot(A, B - cuts[1]), rot(A - cuts[1], B), rot(-(A - cuts[2]), B), rot(-A, B - cuts[2]),
+        rot(-A, -(B - cuts[3])), rot(-(A - cuts[3]), -B), rot(A - cuts[4], -B), rot(A, -(B - cuts[4])),
+    }
+    local function at(a)
+        local ca, sa = math.cos(a - turn), math.sin(a - turn)
+        local q = ca >= 0 and (sa >= 0 and 1 or 4) or (sa >= 0 and 2 or 3)
+        local ac, as = math.abs(ca), math.abs(sa)
+        local t = (A + B - cuts[q]) / (ac + as)
+        if ac > 1e-6 then t = math.min(t, A / ac) end
+        if as > 1e-6 then t = math.min(t, B / as) end
+        return t
+    end
+    return { points = pts, at = at, A = A, B = B, turn = turn, rot = rot }
+end
+
+---How far the throat's walls are along the angle `a` (`walls`: by the frame's rays, evenly round from
+---angle 0, false where a ray met nothing), between the rays about it; nil when neither met them.
+local function wallAt(walls, a)
+    local n = #walls
+    if n == 0 then return nil end
+    local step = math.pi * 2 / n
+    local f = (a % (math.pi * 2)) / step
+    local i0 = math.floor(f) % n + 1
+    local i1 = i0 % n + 1
+    local t = f - math.floor(f)
+    local w0, w1 = walls[i0], walls[i1]
+    if w0 and w1 then return w0 + (w1 - w0) * t end
+    return w0 or w1 or nil
+end
+
+---How far the throat's walls are along the angle `a` at a plate's front (`zf`), else at its back (`zb`):
+---`m.wallAt`'s rays when it has them, else between the frame's rays (`m.walls`, at z = 0); nil when none
+---is met.
+local function wallOf(m, a, zf, zb)
+    if m.wallAt then return m.wallAt(a, zf) or m.wallAt(a, zb) end
+    return wallAt(m.walls or {}, a)
+end
+
+---The bulkhead an entrance is cut in (`blastDoor`, `hangarSlot`, `headframe`): a jamb of beams round the
+---slot, and plates from it out to the throat's walls at their front faces (`m.wallAt`, else the frame's
+---rays) and a little into them, so its face is flush with the rock (where no wall is near, no further out
+---than about the way through's radius: struts reach the walls past that); a share
+---`rough` of them are missing (girders show where they were), askew, patched in the accent or patched
+---over with a smaller plate. Returns the jamb's half width and half depth.
+local function bulkhead(self, ctx, m, slot)
+    local builder, rng = ctx.builder, ctx.rng
+    local rough = m.rough or 0
+    local jw, jd = m.tr * 0.9, m.th * 1.1
+    local pts = slot.points
+    builder:tagged(builder.Tag.Hull, function()
+        for i = 1, #pts do
+            local p, q = pts[i], pts[i % #pts + 1]
+            local d = vnorm(vsub(q, p))
+            local n = { d[2], -d[1], 0 }
+            beam(builder, vmadd(vmadd(p, n, jw), d, -jw), vmadd(vmadd(q, n, jw), d, jw), jw, jd)
         end
     end)
-    local beacons = 12
-    for i = 1, beacons do
-        local a = (i - 1) / beacons * math.pi * 2
-        local rr = r + tr * 0.95
-        builder:tagged(builder.Tag.Light + self:lightPattern(i, 2), function()
-            self:cube(builder, math.cos(a) * rr, math.sin(a) * rr, th * 0.4, light)
+    -- The plates: sectors of drawn widths round the slot.
+    local count = rng:getInt(12, 17)
+    local widths, total = {}, 0
+    for i = 1, count do
+        widths[i] = rng:getUniformRange(0.6, 1.4)
+        total = total + widths[i]
+    end
+    local a = rng:getUniformRange(0, math.pi * 2)
+    local embed = m.tr * 2
+    for i = 1, count do
+        local a0, a1 = a, a + widths[i] / total * math.pi * 2
+        a = a1
+        local seam = m.tr * 0.12 / (slot.B + jw * 2)
+        local b0, b1 = a0 + seam, a1 - seam
+        local i0, i1 = slot.at(b0) + jw * 1.8, slot.at(b1) + jw * 1.8
+        local missing = rng:getUniform() < rough * 0.35
+        local zf = m.th * (rng:getUniformRange(0.15, 0.55) + rough * rng:getUniformRange(0, 0.6))
+        local zb = -m.th * rng:getUniformRange(1.8, 2.8)
+        local w0, w1 = wallOf(m, b0, zf, zb), wallOf(m, b1, zf, zb)
+        -- Each plate's outer end: a drawn reach, ragged from end to end and plate to plate, cut short
+        -- where the rock is nearer (into which it runs), never out past a fraction of the mouth.
+        local most = m.r * rng:getUniformRange(0.7, 1.1)
+        local o0 = math.min(i0 + m.tr * rng:getUniformRange(1.5, 3.5 + rough * 1.5), i0 + most)
+        local o1 = math.min(i1 + m.tr * rng:getUniformRange(1.5, 3.5 + rough * 1.5), i1 + most)
+        if w0 then o0 = math.min(o0, w0 + embed) end
+        if w1 then o1 = math.min(o1, w1 + embed) end
+        local skew = rough * m.th * 0.45
+        local tilt = { rng:getUniformRange(-skew, skew), rng:getUniformRange(-skew, skew) }
+        local patch = rng:getUniform() < rough * 0.25
+        local over = rng:getUniform() < rough * 0.45
+        local from, to = rng:getUniformRange(0.1, 0.5), rng:getUniformRange(0.55, 0.95)
+        if o0 > i0 + m.tr * 0.5 and o1 > i1 + m.tr * 0.5 then
+            local function p(ang, rr, z) return { math.cos(ang) * rr, math.sin(ang) * rr, z } end
+            if missing then
+                -- Girders where the plate was: a rib down its middle and a brace across.
+                local mid = (b0 + b1) * 0.5
+                local im, om = (i0 + i1) * 0.5, (o0 + o1) * 0.5
+                self:bar(builder, p(mid, im, zb * 0.5), p(mid, om, zb * 0.5), m.tr * 0.35)
+                self:bar(builder, p(b0, im, zb * 0.5), p(b1, om, zb * 0.5), m.tr * 0.25)
+            else
+                builder:tagged(patch and builder.Tag.Inlay or builder.Tag.Hull, function()
+                    self:block(builder, {
+                        p(b0, i0, zf + tilt[1]), p(b1, i1, zf + tilt[2]), p(b1, o1, zf - tilt[1]), p(b0, o0, zf - tilt[2]),
+                        p(b0, i0, zb), p(b1, i1, zb), p(b1, o1, zb), p(b0, o0, zb),
+                    })
+                end)
+                if over then
+                    -- A smaller plate laid over it, across part of its length, off its edges.
+                    local c0, c1 = b0 + (b1 - b0) * 0.12, b1 - (b1 - b0) * from * 0.3
+                    local r0 = { i0 + (o0 - i0) * from, i1 + (o1 - i1) * from }
+                    local r1 = { i0 + (o0 - i0) * to, i1 + (o1 - i1) * to }
+                    local z0 = zf + math.abs(tilt[1]) + math.abs(tilt[2])
+                    local z1 = z0 + m.th * 0.25
+                    builder:tagged(patch and builder.Tag.Hull or builder.Tag.Inlay, function()
+                        self:block(builder, { p(c0, r0[1], z1), p(c1, r0[2], z1), p(c1, r1[2], z1), p(c0, r1[1], z1),
+                            p(c0, r0[1], z0 - m.th * 0.3), p(c1, r0[2], z0 - m.th * 0.3), p(c1, r1[2], z0 - m.th * 0.3),
+                            p(c0, r1[1], z0 - m.th * 0.3) })
+                    end)
+                end
+            end
+        end
+    end
+    return jw, jd
+end
+
+---The lamps of an entrance: `m.lamps` of them in `m.lamp`'s pattern, at drawn places round the jamb (no
+---two near), none evenly round it.
+local function entranceLamps(self, ctx, m, slot, jw, jd)
+    local builder, rng = ctx.builder, ctx.rng
+    local taken = {}
+    local h = m.tr * 0.22
+    builder:tagged(builder.Tag.Light + (m.lamp or HullBuilder.Light.Steady), function()
+        for _ = 1, m.lamps or 0 do
+            local a
+            for _ = 1, 8 do
+                local try = rng:getUniformRange(0, math.pi * 2)
+                local near = false
+                for _, b in ipairs(taken) do
+                    if math.abs(math.atan2(math.sin(try - b), math.cos(try - b))) < 0.6 then near = true end
+                end
+                if not near then a = try; break end
+            end
+            if a then
+                taken[#taken + 1] = a
+                local rr = slot.at(a) + jw * rng:getUniformRange(1, 3)
+                self:cube(builder, math.cos(a) * rr, math.sin(a) * rr, jd + h, h)
+            end
+        end
+    end)
+end
+
+---An entrance's struts out to the throat's walls (`m.struts`: each {angle, reach, z}) and its arms out
+---to the berths outside it (`m.arms`: each {angle, reach, out}), each from the jamb round the slot, a
+---lamp at each arm's end.
+local function entranceArms(self, ctx, m, slot, jw)
+    local builder = ctx.builder
+    for _, s in ipairs(m.struts or {}) do
+        local c, sn = math.cos(s[1]), math.sin(s[1])
+        local r0 = slot.at(s[1]) + jw
+        if s[2] > r0 then
+            self:strut(ctx, { c * r0, sn * r0, 0 }, { c * s[2], sn * s[2], s[3] or 0 }, math.min(m.tr, m.th) * 0.45)
+        end
+    end
+    local light = math.min(m.tr, m.th) * 0.6
+    for _, a in ipairs(m.arms or {}) do
+        local c, sn = math.cos(a[1]), math.sin(a[1])
+        local tip = { c * a[2], sn * a[2], a[3] }
+        local r0 = slot.at(a[1]) + jw
+        self:strut(ctx, { c * r0, sn * r0, 0 }, tip, math.min(m.tr, m.th) * 0.4)
+        builder:tagged(builder.Tag.Light + (m.lamp or HullBuilder.Light.Steady), function()
+            self:cube(builder, tip[1], tip[2], tip[3], light)
         end)
     end
+end
+
+---The shared inputs of an entrance (`blastDoor`, `hangarSlot`, `headframe`), built about a cave's throat
+---along z (out of the cave toward +z), the frame's middle at z = 0:
+---@class EntranceSpec
+---@field r number The radius the way through needs (nothing of it nearer the axis than `r - tr / 2`)
+---@field tr number The frame's section across
+---@field th number The frame's section along z
+---@field walls (number|false)[] How far the throat's walls are along the frame's rays, evenly round from
+---angle 0 (false where one met nothing); empty for a frame on no walls
+---@field wallAt fun(a: number, z: number): number|nil How far the walls are along the angle `a` at `z`
+---(nil where none is near); the bulkhead's plates reach them. Optional: `walls` when nil
+---@field struts table[] {angle, reach, z}: struts out to the walls
+---@field arms table[] {angle, reach, out}: arms out to the berths outside it
+---@field mouthZ number How far out along z the cave's mouth is
+---@field lamp number Its lamps' pattern (`HullBuilder.Light`)
+---@field lamps integer How many lamps round its slot
+---@field rough number 0..1: how patched and broken it is
+
+---A pirate den's blast door: a heavy bulkhead with a narrow slot, two thick door leaves half shut over
+---its sides from pockets in the bulkhead, a heavy lintel over it, a few dim lamps.
+---@param m EntranceSpec
+---@return table|nil footprint
+function StationKit:blastDoor(ctx, m)
+    local builder, rng = ctx.builder, ctx.rng
+    local first = #builder.vertices
+    local B = (m.r - m.tr * 0.5) * 1.04
+    local A = m.r * rng:getUniformRange(1.25, 1.5)
+    local cuts = {}
+    for q = 1, 4 do cuts[q] = B * rng:getUniformRange(0.12, 0.5) end
+    local slot = slotOf(A, B, rng:getUniformRange(0, math.pi), cuts)
+    local jw, jd = bulkhead(self, ctx, m, slot)
+    local rot = slot.rot
+    local function at(x, y, z)
+        local p = rot(x, y)
+        p[3] = z
+        return p
+    end
+    builder:tagged(builder.Tag.Hull, function()
+        -- The leaves, half shut: each run in the slot's plane from its pocket in the bulkhead (where most
+        -- of it stays) over the slot's side, its leading edge clear of the tunnel, each shut a little
+        -- more or less than the other.
+        for _, side in ipairs({ -1, 1 }) do
+            local xi = side * m.r * rng:getUniformRange(1.03, 1.12)
+            local xo = side * (A + jw * 2 + A * rng:getUniformRange(0.3, 0.45))
+            local h = B * rng:getUniformRange(1.0, 1.1)
+            local z1 = -jd * 0.15
+            local z0 = z1 - m.th * rng:getUniformRange(0.7, 1.0)
+            self:block(builder, { at(xi, -h, z1), at(xo, -h, z1), at(xo, h, z1), at(xi, h, z1),
+                at(xi, -h, z0), at(xo, -h, z0), at(xo, h, z0), at(xi, h, z0) })
+            -- A heavy leading edge and ribs across the leaf's face.
+            local e = m.th * 0.3
+            beam(builder, at(xi + side * e, -h, z1), at(xi + side * e, h, z1), e, e)
+            for k = -1, 1 do
+                local y = k * h * 0.55
+                beam(builder, at(xi, y, z1), at(xo, y, z1), m.th * 0.12, m.th * 0.12)
+            end
+        end
+        -- The lintel, heavier than the jamb.
+        local y = B + jw * 3
+        beam(builder, at(-A - jw * 3, y, jd * 0.5), at(A + jw * 3, y, jd * 0.5), jw * 1.6, jd * 1.4)
+    end)
+    entranceLamps(self, ctx, m, slot, jw, jd)
+    entranceArms(self, ctx, m, slot, jw)
+    return footprintSince(builder, first)
+end
+
+---A smugglers' hangar door: a wide, low slot in a bulkhead of mismatched plates (patched, some missing),
+---its door panel hauled up over it, containers stacked at its foot, a few dim lamps.
+---@param m EntranceSpec
+---@return table|nil footprint
+function StationKit:hangarSlot(ctx, m)
+    local builder, rng = ctx.builder, ctx.rng
+    local first = #builder.vertices
+    local B = (m.r - m.tr * 0.5) * 1.04
+    local A = m.r * rng:getUniformRange(1.5, 1.9)
+    local cuts = {}
+    for q = 1, 4 do cuts[q] = B * rng:getUniformRange(0.05, 0.3) end
+    local slot = slotOf(A, B, rng:getUniformRange(0, math.pi), cuts)
+    local jw, jd = bulkhead(self, ctx, m, slot)
+    local rot = slot.rot
+    local function at(x, y, z)
+        local p = rot(x, y)
+        p[3] = z
+        return p
+    end
+    local rough = m.rough or 0
+    -- The door panel, hauled up over the slot, hanging a little askew.
+    local y0 = B + jw * 2.4
+    local y1 = y0 + B * rng:getUniformRange(0.6, 0.9)
+    local w = A * 0.92
+    local z0 = jd * 0.8
+    local z1 = z0 + m.th * 0.6
+    local sag = rough * B * rng:getUniformRange(-0.12, 0.12)
+    builder:tagged(builder.Tag.Hull, function()
+        self:block(builder, { at(-w, y0 + sag, z1), at(w, y0 - sag, z1), at(w, y1 - sag, z1), at(-w, y1 + sag, z1),
+            at(-w, y0 + sag, z0), at(w, y0 - sag, z0), at(w, y1 - sag, z0), at(-w, y1 + sag, z0) })
+        local ribs = rng:getInt(3, 5)
+        for k = 1, ribs do
+            local y = y0 + (y1 - y0) * k / (ribs + 1)
+            local s = sag * (1 - 2 * k / (ribs + 1))
+            beam(builder, at(-w, y + s, z1), at(w, y - s, z1), m.th * 0.1, m.th * 0.1)
+        end
+    end)
+    -- Containers stacked at the slot's foot, against the bulkhead: rows down from it, layers out from it.
+    local cl = A * rng:getUniformRange(0.3, 0.42)
+    local ch = cl * 0.36
+    local yTop = -B - jw * 2.4
+    local x = -A * rng:getUniformRange(0.4, 1.0)
+    local xEnd = A * rng:getUniformRange(0.4, 1.0)
+    while x + cl * 2 <= xEnd do
+        local layers = rng:getInt(1, 3)
+        for k = 1, layers do
+            local rows = rng:getInt(1, 2)
+            for j = 1, rows do
+                local cx = x + cl + rng:getUniformRange(-0.15, 0.15) * cl
+                local c = at(cx, yTop - ch * (2 * j - 1), jd + ch * (2 * k - 1))
+                local u, v = rot(1, 0), rot(0, 1)
+                builder:tagged(rng:getUniform() < 0.45 and builder.Tag.Inlay or builder.Tag.Hull, function()
+                    self:orientedBox(builder, c, u, v, { 0, 0, 1 }, cl * 0.96, ch * 0.94, ch * 0.94)
+                end)
+            end
+        end
+        x = x + cl * 2 + rng:getUniformRange(0, 0.6) * cl
+    end
+    entranceLamps(self, ctx, m, slot, jw, jd)
+    entranceArms(self, ctx, m, slot, jw)
+    return footprintSince(builder, first)
+end
+
+---A mine's headframe: a clean bulkhead with a wide slot, hazard stripes along its sill and lintel, and a
+---lattice gantry rising from the bulkhead out of the mouth beside the slot, braced back to the rock, work
+---lights on its tops, a conveyor gallery from it down into the rock.
+---@param m EntranceSpec
+---@return table|nil footprint
+function StationKit:headframe(ctx, m)
+    local builder, rng = ctx.builder, ctx.rng
+    local first = #builder.vertices
+    local B = (m.r - m.tr * 0.5) * 1.04
+    local A = m.r * rng:getUniformRange(1.45, 1.8)
+    local cut = B * rng:getUniformRange(0.18, 0.32)
+    local slot = slotOf(A, B, rng:getUniformRange(0, math.pi), { cut, cut, cut, cut })
+    local jw, jd = bulkhead(self, ctx, m, slot)
+    local rot = slot.rot
+    local function at(x, y, z)
+        local p = rot(x, y)
+        p[3] = z
+        return p
+    end
+    local across, up = rot(1, 0), rot(0, 1)
+    -- Stripes on the jamb's face along the sill and the lintel.
+    local n = rng:getInt(9, 13)
+    for _, side in ipairs({ -1, 1 }) do
+        local y = side * (B + jw)
+        self:stripes(builder, at(-(A - cut), y, jd), at(A - cut, y, jd), up, { 0, 0, 1 }, jw * 1.6, jd * 0.15, n)
+    end
+    -- The gantry: two lattice legs on the lintel's side, out past the mouth, a beam across their tops.
+    local pw = m.tr * 0.75
+    local yLeg = B + jw * 2 + pw * 1.5
+    local xLeg = A * rng:getUniformRange(0.55, 0.75)
+    local zTop = math.max(m.mouthZ or 0, 0) + m.r * rng:getUniformRange(1.3, 2.0)
+    local tops = {}
+    for _, side in ipairs({ -1, 1 }) do
+        local foot, top = at(side * xLeg, yLeg, -m.th), at(side * xLeg, yLeg, zTop)
+        self:lattice(ctx, foot, top, pw, pw * 0.16)
+        -- A brace back to the bulkhead, further up the face.
+        self:lattice(ctx, at(side * xLeg, yLeg + zTop * 0.75, -m.th), vmadd(top, { 0, 0, 1 }, -pw), pw * 0.6, pw * 0.12)
+        tops[#tops + 1] = top
+    end
+    self:lattice(ctx, tops[1], tops[2], pw * 0.8, pw * 0.14)
+    self:stripes(builder, vmadd(vmadd(tops[1], up, -pw * 0.8), across, pw), vmadd(vmadd(tops[2], up, -pw * 0.8), across, -pw),
+        { 0, 0, 1 }, vmadd({ 0, 0, 0 }, up, -1), pw * 1.2, pw * 0.25, n + 4)
+    -- Work lights on the tops, facing down the gantry into the mouth.
+    builder:tagged(builder.Tag.Hull, function()
+        for _, top in ipairs(tops) do
+            self:orientedBox(builder, vmadd(top, { 0, 0, 1 }, pw * 1.6), across, up, { 0, 0, 1 }, pw * 1.4, pw * 0.6, pw * 0.6)
+        end
+    end)
+    builder:tagged(builder.Tag.Light + HullBuilder.Light.Work, function()
+        for _, top in ipairs(tops) do
+            for k = -1, 1 do
+                local c = vmadd(vmadd(vmadd(top, { 0, 0, 1 }, pw * 1.6), across, k * pw * 0.9), up, -pw * 0.65)
+                self:cube(builder, c[1], c[2], c[3], pw * 0.3)
+            end
+        end
+    end)
+    -- The conveyor: a gallery from the beam across down into the rock beyond the lintel.
+    local cx = rng:getUniformRange(-0.4, 0.4) * xLeg
+    builder:tagged(builder.Tag.Hull, function()
+        beam(builder, at(cx, yLeg + pw, zTop - pw), at(cx * 1.5, yLeg + zTop * 1.4, -m.th * 2), pw * 0.7, pw * 0.5)
+    end)
+    entranceLamps(self, ctx, m, slot, jw, jd)
+    entranceArms(self, ctx, m, slot, jw)
     return footprintSince(builder, first)
 end
 

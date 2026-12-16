@@ -371,9 +371,24 @@ function StationKitTest:checkPieces()
             function(builder) return #builder.parts == 1 end)
         piece("footing", function(ctx) return StationKit:footing(ctx, -0.5, 0.5, 1) end)
         piece("strut", function(ctx) return StationKit:strut(ctx, { 0, 0, 0 }, { 1, 2, 3 }, 0.2) end)
-        piece("docking frame", function(ctx)
-            return StationKit:dockFrame(ctx, 4, 0.4, 0.6, { { 0, 7 }, { 2, 6.5 } }, { { 1, 8, 5 } })
+        piece("block", function(_, builder)
+            return StationKit:block(builder, { { 0, 0, 1 }, { 1, 0, 1 }, { 1, 1, 1.2 }, { 0, 1, 1 }, { 0, 0, 0 }, { 1, 0, 0 },
+                { 1, 1, 0 }, { 0, 1, 0 } })
+        end, function(builder) return #builder.tris == 12 end)
+        piece("bar", function(_, builder) return StationKit:bar(builder, { 0, 0, 0 }, { 1, 2, 3 }, 0.1) end)
+        piece("lattice", function(ctx) return StationKit:lattice(ctx, { 0, 0, 0 }, { 1, 2, 6 }, 0.3, 0.05) end)
+        piece("stripes", function(ctx, builder)
+            return StationKit:stripes(builder, { 0, 0, 0 }, { 4, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, 0.5, 0.1, 8)
         end)
+        -- The entrances: walls round the throat (one ray missing), struts to two, an arm to a berth.
+        local walls = { 7, 6.5, 8, false, 7.5, 6, 6.8, 7.2, 9, 6.6 }
+        for _, name in ipairs({ "blastDoor", "hangarSlot", "headframe" }) do
+            piece(name, function(ctx)
+                return StationKit[name](StationKit, ctx, { r = 4, tr = 0.4, th = 0.6, walls = walls,
+                    struts = { { 0, 7 }, { 2, 6.5 } }, arms = { { 1, 8, 5 } }, mouthZ = 3,
+                    lamp = HullBuilder.Light.DimRed, lamps = 3, rough = 0.5 })
+            end)
+        end
         -- The hardpoints are sockets on the decks' hull: built over decks, they come out of `finish`.
         local _, builder = alone(form, function(ctx, b)
             for _, d in ipairs(decks) do StationKit:deck(ctx, d.z, d.h, d.r) end
