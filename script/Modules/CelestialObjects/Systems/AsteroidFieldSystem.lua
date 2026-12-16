@@ -12,6 +12,7 @@ local Items               = require("Shared.Registries.Items")
 local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local Economy             = require("Modules.Economy.Components")
+local FrameScheduler      = require("Shared.Tools.FrameScheduler")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
 --- Nearby asteroids become real entities (physics, selectable, mineable).
@@ -789,6 +790,8 @@ function AsteroidFieldSystem:clearSphere(beltEntity, centre, radius, redraw)
         end
     end
     if cleared > 0 and redraw then
+        -- In a task, the field's draw is built again in a frame of its own.
+        FrameScheduler:checkpoint()
         local render = beltEntity:get(RenderComp)
         if render and render:getRenderFn() then
             local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")

@@ -67,6 +67,17 @@ function AsteroidBaseConstruct.create(base, config)
     Profiler.End()
     FrameScheduler:checkpoint()
     Profiler.Begin('Gen.AsteroidBase')
+    -- Its triangles collide (copies: `addMesh` copies vertices). Made before the entity, so no frame
+    -- drawn between them sees a station without its body.
+    local lods = AsteroidBaseGenerator:hostLods(base)
+    local whole = Mesh.Create()
+    whole:addMesh(lods[config.collisionLod or AsteroidBaseGenerator.RAY_LOD] or base.host.rayMesh)
+    if base.kit and base.kit.mesh then whole:addMesh(base.kit.mesh) end
+    local rb = RigidBody.CreateTrimeshFromMesh(whole)
+    Profiler.End()
+    FrameScheduler:checkpoint()
+    Profiler.Begin('Gen.AsteroidBase')
+
     local list = {}
     if meshes.kit then list[1] = meshes.kit end
     list[#list + 1] = meshes.host
@@ -75,13 +86,6 @@ function AsteroidBaseConstruct.create(base, config)
     local rotation = config.rotation or Quat.Identity()
     -- Its kit as worn as its look has it, and its moving parts with it.
     if meshes.wear then HullMaterials.setWear(station, meshes.wear[1], meshes.wear[2]) end
-
-    -- Its triangles collide (copies: `addMesh` copies vertices).
-    local lods = AsteroidBaseGenerator:hostLods(base)
-    local whole = Mesh.Create()
-    whole:addMesh(lods[config.collisionLod or AsteroidBaseGenerator.RAY_LOD] or base.host.rayMesh)
-    if base.kit and base.kit.mesh then whole:addMesh(base.kit.mesh) end
-    local rb = RigidBody.CreateTrimeshFromMesh(whole)
     rb:setKinematic(true)
     rb:setPos(config.position)
     rb:setRot(rotation)

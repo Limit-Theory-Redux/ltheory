@@ -6,6 +6,7 @@ local Constructs = require("Modules.Constructs.Components")
 local Salvage = require("Modules.Salvage.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local AsteroidMeshPool = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- Design: doc/script/asteroid-bases.md
 
@@ -164,6 +165,7 @@ function AsteroidBaseSystem:clearFields(station)
     local cleared = 0
     for _, field in ipairs(fields()) do
         cleared = cleared + Fields:clearSphere(field, rb:getPos(), base.clearanceRadius, true)
+        FrameScheduler:checkpoint()
     end
     return cleared
 end

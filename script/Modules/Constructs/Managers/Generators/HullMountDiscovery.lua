@@ -1042,4 +1042,21 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
     return orderedMounts
 end
 
+---Whether each structural socket stands on a triangle of `mesh` facing within `minNormalDot` of the
+---socket's own normal, within `tolerance` (the mesh's units) of it: the test `discover` holds a structural
+---socket to. In a task, it yields while it reads the mesh.
+---@param mesh Mesh
+---@param sockets table[] Structural sockets (`localPosition`, `surfaceNormal`)
+---@param minNormalDot number
+---@param tolerance number
+---@return boolean[] stands By socket
+function HullMountDiscovery:socketsStand(mesh, sockets, minNormalDot, tolerance)
+    local g = readGeometry(mesh)
+    local stands = {}
+    for i, socket in ipairs(sockets) do
+        stands[i] = socketCandidateOf(g, socket, socket.surfaceNormal, minNormalDot, tolerance) ~= nil
+    end
+    return stands
+end
+
 return HullMountDiscovery()

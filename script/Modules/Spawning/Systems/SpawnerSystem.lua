@@ -461,11 +461,14 @@ function SpawnerSystem:spawnStation(spec)
         -- A faction's station defends itself with drones (`DroneSystem`; near the camera only) and
         -- the turrets on its hardpoints.
         if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
-        -- A base's turrets are a station's of its kind, however large its rock.
+        -- A base's turrets are a station's of its kind, however large its rock. Their mounts are found
+        -- in a frame of their own.
+        FrameScheduler:checkpoint()
         local turretRadius = handle.base and ScaleConfig:toGameUnits(self:stationRadiusM(spec.kind, seed), "starSystem")
         local hull = { scale = radius, generation = HullStyles.stationGenerationOf(style, spec.kind),
             turretRadius = turretRadius }
         battery = self:armStation(handle, seed, hull, name, FactionManager:teamOf(spec.owner))
+        FrameScheduler:checkpoint()
         -- A base's guns fire past its rock as well as its kit.
         if battery and handle.base then battery.hullMesh = handle.generatedMesh end
         local entry = self:factionEntryOf(spec.owner)
@@ -483,7 +486,9 @@ end
 ---a base of type `spec.base.type` from the station's seed, in its owner's style, as its kind, at
 ---`spec.position` turned by `spec.base.rotation` (drawn from its seed when none); its rock's seed and
 ---archetype as `spec.base` has them (a saved base's), else drawn. The belt and ring rocks in its
----clearance go (`AsteroidBaseSystem:clearFields`). In a task, the frames are drawn between its stages.
+---clearance go (`AsteroidBaseSystem:clearFields`). In a task, the frames are drawn between its stages; the
+---game builds bases only in its tasks (New Game, a jump, a load), and outside one (tests, testbeds) the
+---whole build is one frame.
 ---@param spec table `spawnStation`'s
 ---@param seed integer
 ---@param style table Its owner's hull style (`HullStyleDefs`)
