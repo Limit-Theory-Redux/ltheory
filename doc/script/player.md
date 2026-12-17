@@ -211,7 +211,13 @@ refineries, ore works and power plants.
   after the player's travel drive, leaves its slot and flies to the player on its own plan, drive and
   all, aimed again every 10 s, and takes its slot again within 4 km), to **hold** where they are (an armed
   ship patrols a 150 m circle round its spot, so it still fights; another flies back to its spot and
-  holds there), or to **resume** their standing orders. An order ends the ship's job first: its cargo
+  holds there), to **attack** the player's target (armed ships only, a hostile target: the
+  `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
+  their standing orders), to **guard** a ship (an escort of it) or a station (a patrol round it): the
+  player's target when it isn't hostile, else the player's ship (armed ships only), to **dock** at the
+  player's target station, or the nearest one that isn't hostile and has a port free (a station that
+  turns them away sends them to the next; docked, they stay until resumed), or to **resume** their
+  standing orders. An unarmed ship told to attack or guard says it can't. An order ends the ship's job first: its cargo
   stays aboard, and a contract job (a security contract, or a haul or recovery contract it was
   selling to) is given up, which the player is told. While the order stands the captain doesn't think
   of work (`EconomyAgentSystem:step` hands the ship to `AgentCommands` first, in the `Commanded`
@@ -444,7 +450,10 @@ fighter to a Guard project of the player's and checks that it guards the project
 orders a trading hauler, an escorting fighter and a guard on contract to follow the player, and
 checks that the contract given up is reported, that they form on the player's ship and keep apart
 (also on the travel drive), that Hold keeps them within 500 m of their spots, and that Resume has
-them working again within 10 s. `Tests/Player/FleetGroupsTest`
+them working again within 10 s. `Tests/Player/FleetAttackTest`
+has three fighters attack a marauder the player targets and checks that they engage it and no other,
+that they resume when it dies, that an unarmed hauler says it can't, that a guarded station is
+patrolled, and that Dock docks the group. `Tests/Player/FleetGroupsTest`
 buys three ships, makes two groups that share one with Ctrl+1 and Ctrl+2, picks them again with the
 digits and every ship with a double tap, checks the groups through a save and a load, a box on the
 Command tab that picks the three for the menu, the digits still switching views on the other tabs,
