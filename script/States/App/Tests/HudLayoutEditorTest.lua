@@ -149,7 +149,7 @@ function HudLayoutEditorTest:onInit()
 
     -- picking
     layout = HudLayout.new("combat", screen1080)
-    check(#layout.ids == 9 and layout.ids[1] == "speed-tape" and layout.ids[9] == "target-panel",
+    check(#layout.ids == 10 and layout.ids[1] == "speed-tape" and layout.ids[10] == "target-panel",
         "the elements with a place, in the profile's order: " .. table.concat(layout.ids, ", "))
     for _, id in ipairs(layout.ids) do check(layout.linked[id], id .. " starts linked: the same in every mode") end
     l, t, r, b = layout:box("radar")
@@ -175,6 +175,9 @@ function HudLayoutEditorTest:onInit()
     check(not layout:canRedo() and layout:canUndo(), "nothing left to redo")
     layout:undo()
 
+    -- at three quarters of its size the target panel's top and middle stay clear of the other
+    -- elements' edges while its bottom comes up to the ship panel's
+    layout:setSize("target-panel", "size", 0.75)
     local sb = select(4, layout:box("ship-panel"))
     l, t = layout:box("target-panel")
     b = select(4, layout:box("target-panel"))
@@ -182,12 +185,14 @@ function HudLayoutEditorTest:onInit()
     shown = layout:dragTo(drag, l - 300, t + (sb - b) - 5, true)
     local _, _, _, nb = layout:box("target-panel")
     check(near(nb, sb), "snapped to the ship panel's bottom")
-    check(shown.readout:find("lined up with Your ship", 1, true) ~= nil, "the readout says what it lines up with")
+    check(shown.readout:find("lined up with Your ship", 1, true) ~= nil,
+        "the readout says what it lines up with: " .. shown.readout)
     check(#shown.guides >= 1 and shown.guides[#shown.guides].axis == "y", "a guide along the bottom")
     shown = layout:dragTo(drag, l - 300, t + (sb - b) - 5, false)
     _, _, _, nb = layout:box("target-panel")
     check(near(nb, sb - 5) and #shown.guides == 0, "no snap: where the mouse puts it")
-    layout:undo()
+    layout:undo() -- the drag
+    layout:undo() -- the size
 
     l, t, r, b = layout:box("radar")
     local cx = (l + r) / 2
