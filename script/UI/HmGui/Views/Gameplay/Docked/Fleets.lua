@@ -1,6 +1,7 @@
 -- The Fleets screen of the docked station screens: the player's ships, each with what it does, what
 -- it has earned and carries, and its standing orders as a row of toggles (any work, trade, mining,
--- security, or escorting the player's ship; escort only for an armed ship). Data: `PlayerFleet`
+-- security, or escorting the player's ship; escort only for an armed ship), and its fleet groups as a
+-- toggle for each of 1-9 and 0 (the same groups Ctrl+digit makes). Data: `PlayerFleet`
 -- (doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
@@ -13,7 +14,7 @@ local F = Style.Font
 local Fleets = {}
 
 local ORDERS = { { "any", "ANY" }, { "trade", "TRADE" }, { "mine", "MINE" }, { "security", "SECURITY" }, { "escort", "ESCORT" } }
-local COLUMNS = { { "Ship", 220 }, { "Doing", nil }, { "Orders", 470 }, { "Earned", 120, AlignHorizontal.Right }, { "Cargo", 90, AlignHorizontal.Right } }
+local COLUMNS = { { "Ship", 220 }, { "Doing", nil }, { "Orders", 470 }, { "Groups", 330 }, { "Earned", 120, AlignHorizontal.Right }, { "Cargo", 90, AlignHorizontal.Right } }
 
 ---@param ctx DockedContext
 ---@param row PlayerFleetRow
@@ -42,6 +43,22 @@ local function shipRow(ctx, row)
     local chosen = Style.segmented(options, row.orders, 90, 28)
     if chosen and chosen ~= row.orders and PlayerFleet:setOrders(row.ship, chosen) then
         ctx.notify(string.format("%s: orders %s.", row.name, chosen))
+    end
+    Gui:endContainer()
+    -- Its groups: a click puts it in the group or takes it out.
+    Gui:beginHorizontalContainer()
+    Gui:setFixedWidth(330)
+    Gui:setSpacing(2)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    local inGroup = {}
+    for _, g in ipairs(PlayerFleet:groupsOf(row.ship)) do inGroup[g] = true end
+    for j = 1, PlayerFleet.GROUPS do
+        local g = j % PlayerFleet.GROUPS
+        local on = inGroup[g] == true
+        if Style.button(tostring(g), 26, 26, on and Style.Button.Selected or Style.Button.Plain, 12)
+            and PlayerFleet:setInGroup(row.ship, g, not on) then
+            ctx.notify(string.format("%s: %s group %d.", row.name, on and "out of" or "in", g))
+        end
     end
     Gui:endContainer()
     Gui:beginStackContainer()
@@ -80,7 +97,7 @@ function Fleets.draw(ctx)
         for _, row in ipairs(ships) do shipRow(ctx, row) end
         Gui:beginVerticalContainer()
         Gui:setPadding(16, 12)
-        Style.wrapped("ANY takes whatever pays best; TRADE, MINE and SECURITY keep a captain to that work; ESCORT has a fighter follow your ship, unpaid. A project for your own ships only is worked by this fleet.",
+        Style.wrapped("ANY takes whatever pays best; TRADE, MINE and SECURITY keep a captain to that work; ESCORT has a fighter follow your ship, unpaid. GROUPS are the fleet's groups: a digit picks one in flight or on the map's Command tab, Ctrl+digit makes it the ships picked. A project for your own ships only is worked by this fleet.",
             12, C.Ink3, F.Regular, 1100)
         Gui:endContainer()
     end

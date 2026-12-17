@@ -2,19 +2,23 @@ local Economy = require("Modules.Economy.Components")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 
----Gives entities their part in the economy: a station its production, market making, credits and
----stock; an asteroid a regrowing yield; a ship an agent's equipment and credits.
+---Gives entities their part in the economy: a station its production modules, market making, credits
+---and stock; an asteroid a regrowing yield; a ship an agent's equipment and credits.
 ---@class EconomySetup
 local EconomySetup = {}
 
 ---@param station Entity A station entity (it has an inventory and a market)
 ---@param definition StationEconomyDefinition From `Shared/Definitions/StationEconomyDefs.lua`
 ---@param name string|nil The station's name, kept in its `NameComponent`
-function EconomySetup.equipStation(station, definition, name)
+---@param alternates table<string, string>|nil Recipes its modules run in place of the template's, by
+---recipe key (its owner's, from the industry rules: `EconomyPlanner`)
+function EconomySetup.equipStation(station, definition, name, alternates)
     if name then station:get(NameComponent):setName(name) end
     station:add(Economy.PlayerBankAccount(definition.credits))
-    station:add(Economy.Production(definition.recipes, definition.stockCapCycles))
+    station:add(Economy.Production(ProductionModules.withAlternates(definition.modules, alternates),
+        definition.stockCapCycles))
     -- A fence keeps a black market's orders instead of a producer's (`FenceSystem`).
     if definition.fence then station:add(Economy.Fence()) else station:add(Economy.MarketMaker()) end
     local inventory = station:get(Economy.Inventory)

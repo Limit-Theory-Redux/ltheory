@@ -101,9 +101,10 @@ function SpawnerSystem:registerVars()
     self.stationTurrets = true
     self.fleetIntervalS = 30
     self.shipCost = 4000
-    -- The unfilled work, in credits, that makes a faction buy a ship for it, and the most ships of a
-    -- kind a faction runs.
-    self.fleetDemand = 1500
+    -- The unfilled work, in credits, that makes a faction buy a ship for it, by the kind of work
+    -- (`JobBoardSystem:unfilledValue`): trade is counted by its margin, mining by the ore's whole price,
+    -- so trade's is lower. And the most ships of a kind a faction runs.
+    self.fleetDemand = { trade = 500, mining = 1500 }
     self.maxFleetPerKind = 8
     -- Big working ships (a kind's `big`): a faction that runs `bigAfterLight` light ships for trade buys a
     -- big one instead when the largest open trade fills `bigFill` of its hold, at most `maxBigPerKind` of
@@ -144,6 +145,10 @@ function SpawnerSystem:reset()
     ---@type SpawnedFaction[]
     self.factions = {}
     self.pending = {}
+    -- What the factions' fleet buying came to (`upkeepFleets`), for the economy's samples: the ships unfilled
+    -- work called for, those bought (from outside a system with a shipyard, `imported`), and why the others
+    -- weren't (at the kind's cap, or too little in the leader's account).
+    self.fleetStats = { wanted = 0, bought = 0, capped = 0, noMoney = 0, imported = 0, byKind = {} }
     self.counts = {}
     self.nextFleetAt = nil
     ---@type Entity[] The people who man the ships it spawned, while they live
@@ -419,7 +424,8 @@ end
 
 ---A station of an economic kind, with its production, market, credits and stock. In a task (New
 ---Game's), the frames are drawn between the steps of its build (`FrameScheduler:checkpoint`).
----@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil }
+---@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil, recipes: table<string, string>|nil }
+---`recipes`: alternate recipes its modules run (its faction's, `LayoutFaction.recipes`)
 ---@return Entity station
 function SpawnerSystem:spawnStation(spec)
     assert(self.world, "SpawnerSystem:spawnStation: no scene attached")
@@ -445,7 +451,7 @@ function SpawnerSystem:spawnStation(spec)
         health:setCurrentHealth(spec.hullHealth or self.stationHullHealth)
     end
     local name = spec.name or self:nextName(definition.name)
-    EconomySetup.equipStation(handle.root, definition, name)
+    EconomySetup.equipStation(handle.root, definition, name, spec.recipes)
     self:shieldStation(handle.root, radius)
     local battery
     if spec.owner then
@@ -1019,7 +1025,7 @@ function SpawnerSystem:populate(planets, density)
             local planet = planets[math.min(place.planet, #planets)]
             if port then place = ColonyPorts.portPlace(place, planet) end
             local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
-                owner = leader, seed = rng:get31(),
+                owner = leader, seed = rng:get31(), recipes = plan.recipes,
                 name = port and ColonyPorts:portName(planet) or nil })
             stations[#stations + 1] = station
             if station and port and planet then ColonyPorts:link(station, planet) end
@@ -1164,6 +1170,20 @@ function SpawnerSystem:buyHull(leader, hulls)
         end
     end
     return nil
+end
+
+---Whether a shipyard of the system has `hulls` built hulls on hand (1 by default).
+---@param hulls integer|nil
+---@return boolean
+function SpawnerSystem:hullInStock(hulls)
+    local hullId = Items.Constructs["ShipHull,Solo"].id
+    for _, station in ipairs(self.stations) do
+        if station.kind == "Shipyard" and Registry:hasEntity(station.entity) then
+            local inventory = station.entity:get(Economy.Inventory)
+            if inventory and InventoryManager:count(inventory, hullId) >= (hulls or 1) then return true end
+        end
+    end
+    return false
 end
 
 ---The shipyard station entry of an entity, or nil.
@@ -1323,16 +1343,15 @@ function SpawnerSystem:keepFleetProject(leader, role, count)
     ProjectManager:create({ kind = "Fleet", ownerId = leader.id, target = { role = role, count = count } })
 end
 
----Buys ships for the factions the spawner made, where there is work for them: the most valuable
----unfilled work of the job board (trade, mining) at a value of at least `fleetDemand`, a
----ship of the kind it calls for, while the faction has fewer than `maxFleetPerKind` of that kind and
----it can pay: a hull from a shipyard at its asking price when the system has one (`buyHull`), else
----`shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice
----as much prey as their fighters; they don't buy from shipyards.
----Lost ships are replaced the same way. A faction's defense fleet is a standing Fleet project kept
----at what its defense budget pays for and its unarmed ships call for (`defenseFleetOf`,
----`keepFleetProject`), which orders the
----fighters; the faction pays their upkeep here.
+---Buys ships for the factions the spawner made, where there is work for them: for the unfilled work of
+---the job board (trade, mining) furthest over its `fleetDemand`, a ship of the kind it calls for, of the
+---kinds the faction has fewer than `maxFleetPerKind` of, when it can pay: a hull from the system's
+---shipyard at its asking price when one is built (`buyHull`), else a ship from outside at `shipCost`.
+---Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice as much prey
+---as their fighters; they don't buy from shipyards. Lost ships are replaced the same way. A faction's
+---defense fleet is a standing Fleet project kept at what its defense budget pays for and its unarmed
+---ships call for (`defenseFleetOf`, `keepFleetProject`), which orders the fighters; the faction pays
+---their upkeep here.
 function SpawnerSystem:upkeepFleets()
     if #self.factions == 0 then return end
     local now = EconomySystems.Marketplace:now()
@@ -1389,9 +1408,17 @@ function SpawnerSystem:upkeepFleets()
             local balance = AccountManager:balanceOf(entry.leader)
             if prey >= 2 * ((fleet.Fighter or 0) + 1) and balance >= 2 * self.shipCost then work = "patrol" end
         else
-            for kindOfWork, value in pairs(demand) do
-                if value >= self.fleetDemand and (not work or value > demand[work]) then work = kindOfWork end
+            -- The work most over its threshold, of a kind the faction has fewer than `maxFleetPerKind` of.
+            local best, capped = 1, false
+            for _, kindOfWork in ipairs(DEMAND_WORK) do
+                local share = demand[kindOfWork] / self.fleetDemand[kindOfWork]
+                if share >= 1 and (fleet[KIND_FOR_WORK[kindOfWork]] or 0) >= self.maxFleetPerKind then
+                    capped = true
+                elseif share >= best then
+                    work, best = kindOfWork, share
+                end
             end
+            if capped and not work then self.fleetStats.capped = self.fleetStats.capped + 1 end
         end
         local kind = work and KIND_FOR_WORK[work]
         -- A big ship in place of a light one, for a faction that runs enough light ones for the work, when
@@ -1422,15 +1449,29 @@ function SpawnerSystem:upkeepFleets()
             end
         end
         local paid = nil
-        -- The big kind, else the light one when its hulls can't be had or paid for
+        local stats = not marauders and kind and origin and self.fleetStats
+        local byKind = stats and stats.byKind
+        if stats then
+            stats.wanted = stats.wanted + 1
+            byKind[kind] = byKind[kind] or { wanted = 0, bought = 0 }
+            byKind[kind].wanted = byKind[kind].wanted + 1
+        end
+        -- The big kind, else the light one when its hulls can't be had or paid for. A kind's `hullCost` in
+        -- hulls built at the system's shipyard first; with none built (or no shipyard), a light ship from
+        -- outside at `shipCost`: a shipyard starved of the ore its miners bring would otherwise never see
+        -- the miners that feed it. A big one comes only from the shipyard, where the system has one.
         local light = work and KIND_FOR_WORK[work]
+        local tried = false
         for _, choice in ipairs(kind ~= light and { kind, light } or { kind }) do
             if choice and origin and (fleet[choice] or 0) < self.maxFleetPerKind then
+                tried = true
                 local hulls = math.max(1, (ShipKinds[choice] or {}).hullCost or 1)
-                if not marauders and yards then
+                if not marauders and yards and self:hullInStock(hulls) then
                     paid = self:buyHull(entry.leader, hulls)
-                elseif AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost * hulls, "ships") then
+                elseif not (yards and choice ~= light)
+                    and AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost * hulls, "ships") then
                     paid = self.shipCost * hulls
+                    if stats and yards then stats.imported = stats.imported + 1 end
                 end
             end
             if paid then
@@ -1438,10 +1479,16 @@ function SpawnerSystem:upkeepFleets()
                 break
             end
         end
+        if stats and tried and not paid then stats.noMoney = stats.noMoney + 1 end
+        if stats and paid then
+            stats.bought = stats.bought + 1
+            byKind[kind] = byKind[kind] or { wanted = 0, bought = 0 }
+            byKind[kind].bought = byKind[kind].bought + 1
+        end
         if paid then
             local ship = self:spawnAgent({ kind = kind, position = origin, owner = entry.leader })
             Log.Debug("[Spawner] %s bought %s for %d", tostring(entry.entity), tostring(ship), paid)
-            if work and demand[work] then demand[work] = demand[work] - self.fleetDemand end
+            if work and demand[work] then demand[work] = demand[work] - self.fleetDemand[work] end
         end
         ::continue::
     end
