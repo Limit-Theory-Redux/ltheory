@@ -5,8 +5,9 @@ local SaveTypes = require("Core.Save.SaveTypes")
 local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, the fleet groups of the player's ships, who the
--- player and the player's ship are and the course plotted while docked, the player's finances, and
--- what the player owns in the systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
+-- player and the player's ship are and the course plotted while docked, the player's finances and
+-- project reports, and what the player owns in the systems they are not in (`FarAssets`). Rules:
+-- doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
     version = 1,
@@ -149,6 +150,100 @@ SaveGame.section {
         local samples = validList(data.samples, validSample, Finances.keep)
         local hourly = validList(data.hourly, function(h) return numbers(h, { "at", "worth" }) end, Finances.hourlyKeep)
         Finances:restore(id, book, moves, samples, hourly)
+    end,
+}
+
+-- The player's project reports (`PlayerReportsSystem`): each report's lines by day and its log (items
+-- by name, parties, factions and projects by reference, dropped when not saved). An operation isn't
+-- saved, so after a load its report stands on its own. A load keeps what has the shape a save writes.
+
+local REPORT_KINDS = { operation = true, project = true, contract = true }
+local ENTRY_TYPES = { money = true, funds = true, attacked = true, lost = true, note = true }
+
+---A saved report's lines by day: a list of `{ day, lines }`, back to a map, the numbers only.
+---@param list any
+---@return table<integer, table<string, number>>
+local function loadDays(list)
+    local days = {}
+    for _, d in ipairs(type(list) == "table" and list or {}) do
+        if type(d) == "table" and type(d.day) == "number" and type(d.lines) == "table" then
+            local lines = {}
+            for category, amount in pairs(d.lines) do
+                if type(category) == "string" and type(amount) == "number" then lines[category] = amount end
+            end
+            days[d.day] = lines
+        end
+    end
+    return days
+end
+
+---A saved report's log, back to entries: those of a known type with their numbers.
+---@param list any
+---@param ctx SaveContext
+---@param keep integer
+---@return PlayerReportEntry[]
+local function loadEntries(list, ctx, keep)
+    local entries = validList(list, function(e)
+        return numbers(e, { "at", "amount" }) and ENTRY_TYPES[e.type] == true
+    end, keep)
+    for _, e in ipairs(entries) do
+        e.category = type(e.category) == "string" and e.category or nil
+        e.text = type(e.text) == "string" and e.text or nil
+        e.item = e.item ~= nil and SaveTypes.itemId(e.item, ctx) or nil
+        e.quantity = type(e.quantity) == "number" and e.quantity or nil
+        e.party, e.faction = ctx:idOf(e.party), ctx:idOf(e.faction)
+    end
+    return entries
+end
+
+SaveGame.section {
+    id = "player.reports",
+    version = 1,
+    optional = true,
+    save = function(ctx)
+        local Reports = require("Modules.Player.Systems.PlayerReportsSystem")
+        if not Reports.of or #Reports.reports == 0 then return nil end
+        Reports:flush()
+        local Registry = require("Core.ECS.Registry")
+        local function ref(id) return id and Registry:alive(id) and ctx:refOf(id) or nil end
+        local reports = {}
+        for _, r in ipairs(Reports.reports) do
+            local projects, days, entries = {}, {}, {}
+            for projectId in pairs(r.projects) do projects[#projects + 1] = ref(projectId) end
+            table.sort(projects, function(a, b) return tostring(a) < tostring(b) end)
+            for day, lines in pairs(r.days) do days[#days + 1] = { day = day, lines = lines } end
+            table.sort(days, function(a, b) return a.day < b.day end)
+            for _, e in ipairs(r.entries) do
+                entries[#entries + 1] = { at = e.at, type = e.type, category = e.category, amount = e.amount,
+                    item = SaveTypes.itemKey(e.item), quantity = e.quantity, party = ref(e.party),
+                    faction = ref(e.faction), text = e.text }
+            end
+            reports[#reports + 1] = { id = r.id, kind = r.kind, name = r.name, where = r.where, started = r.started,
+                last = r.last, projects = projects, days = days, entries = entries }
+        end
+        return { player = ctx:refOf(Reports.of), nextId = Reports.nextId, reports = reports }
+    end,
+    load = function(data, ctx)
+        local id = type(data) == "table" and ctx:idOf(data.player)
+        if not id then return end
+        local Reports = require("Modules.Player.Systems.PlayerReportsSystem")
+        local reports, nextId = {}, type(data.nextId) == "number" and data.nextId or 1
+        local saved = validList(data.reports, function(r)
+            return numbers(r, { "id", "started", "last" }) and REPORT_KINDS[r.kind] == true and type(r.name) == "string"
+        end, Reports.keepReports)
+        for _, r in ipairs(saved) do
+            local projects = {}
+            for _, projectRef in ipairs(type(r.projects) == "table" and r.projects or {}) do
+                local projectId = ctx:idOf(projectRef)
+                if projectId then projects[projectId] = true end
+            end
+            reports[#reports + 1] = { id = r.id, kind = r.kind, name = r.name,
+                where = type(r.where) == "string" and r.where or "", started = r.started, last = r.last,
+                projects = projects, days = loadDays(r.days),
+                entries = loadEntries(r.entries, ctx, Reports.keepEntries) }
+            nextId = math.max(nextId, r.id + 1)
+        end
+        Reports:restore(id, reports, nextId)
     end,
 }
 

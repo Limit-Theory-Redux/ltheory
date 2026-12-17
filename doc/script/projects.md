@@ -94,6 +94,9 @@ Watches conditions and runs consequences, so nothing polls by hand:
   to the owner, mark the project done or failed, wake its parent, start its `next`.
 - Events the world already sends (a ship destroyed, docked, a sale) can turn conditions at once
   (`DamageEvents`, docking phases, the ledger), so a "destroy" bounty pays the moment its target dies.
+- Every credit move of a project names it (`AccountNote.project`: the escrow put in, paid out or
+  given back), and `ProjectManager:onPaid(listener)` hears each payment out of a project's escrow
+  (to a contractor, or spent on ships), which the player's project reports book.
 
 ### Who makes projects
 

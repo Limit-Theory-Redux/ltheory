@@ -13,7 +13,8 @@ local Economy = require("Modules.Economy.Components")
 ---the ledger then adds the amount, with its sign, to the account's owner and the category, so where
 ---credits come from and go can be read (`takeLedger`; kept only once something takes it), and the
 ---books kept for some owners (`keepBook`) add it up and keep their latest moves (`movesOf`). Moves
----into and out of escrow name none.
+---into and out of escrow name none. Whoever watches an owner's moves (`watch`) hears each one, with its
+---note.
 local AccountManager = Class("AccountManager", function(self)
     ---@type table<integer, table<string, number>>|nil Entity id -> category -> credits since the last
     ---take; nil until the first take, so a game nobody reads it in keeps none
@@ -25,6 +26,9 @@ local AccountManager = Class("AccountManager", function(self)
     self.moves = {}
     -- How many moves a kept book keeps.
     self.movesKept = 60
+    ---@type table<integer, fun(category: string, amount: number, note: AccountNote)> Entity id -> who
+    ---hears the owner's categorised moves (`watch`)
+    self.watchers = {}
     -- What an owner earns (sales and income), credits a second, averaged over about `earningsS`; kept
     -- on the owner's account (`PlayerBankAccount:getEarning`), so it goes with the account.
     self.earningsS = 1800
@@ -33,12 +37,16 @@ end)
 -- The categories that are earnings: what a station makes by its work.
 local EARNINGS = { sales = true, income = true }
 
----What a move was for, besides its category: the item and how many of it a trade moved, and the
----entity on the other side (a market's station, the payee or the payer).
+---What a move was for, besides its category: the item and how many of it a trade moved, the entity
+---on the other side (a market's station, the payee or the payer), the entity that made the move for
+---the account's owner (the owner's ship that traded or paid a fee) and the project the credits came
+---from or went into.
 ---@class AccountNote
 ---@field item integer|nil
 ---@field quantity integer|nil
 ---@field party integer|nil
+---@field actor integer|nil
+---@field project integer|nil
 
 ---A move of a kept book.
 ---@class AccountMove
@@ -89,6 +97,8 @@ function AccountManager:book(account, category, amount, note)
         kept[category] = (kept[category] or 0) + amount
         self:addMove(id, category, amount, note)
     end
+    local watcher = self.watchers[id]
+    if watcher then watcher(category, amount, note or {}) end
     if EARNINGS[category] and amount > 0 then
         local t = now()
         local rate, at = account:getEarning()
@@ -115,6 +125,14 @@ end
 ---@param ownerId integer
 function AccountManager:dropBook(ownerId)
     self.books[ownerId], self.moves[ownerId] = nil, nil
+end
+
+---Has `listener` hear every categorised move of the owner's account, with its note, as it is booked;
+---nil stops it. One listener an owner.
+---@param ownerId integer
+---@param listener fun(category: string, amount: number, note: AccountNote)|nil
+function AccountManager:watch(ownerId, listener)
+    self.watchers[ownerId] = listener
 end
 
 ---A kept book's latest moves, the oldest first (the book's own list); empty for a book not kept.
@@ -223,31 +241,49 @@ function AccountManager:deposit(account, amount, category, note)
     return true
 end
 
----Moves credits between two accounts; each side's move names the other as its party.
+---A copy of a note (none: an empty one) with `party` as its party.
+---@param note AccountNote|nil
+---@param party integer|nil
+---@return AccountNote
+local function withParty(note, party)
+    local copy = { party = party }
+    for key, value in pairs(note or {}) do
+        if key ~= "party" then copy[key] = value end
+    end
+    return copy
+end
+
+---Moves credits between two accounts; each side's move names the other as its party, and both carry
+---the rest of `note` (who made the move, the project).
 ---@param from PlayerBankAccount|nil
 ---@param to PlayerBankAccount|nil
 ---@param amount number
 ---@param category string|nil For the ledger, on both sides
+---@param note AccountNote|nil
 ---@return boolean transferred
-function AccountManager:transfer(from, to, amount, category)
-    if not to or not self:withdraw(from, amount, category, { party = to:getEntityId() }) then return false end
+function AccountManager:transfer(from, to, amount, category, note)
+    if not to or not self:withdraw(from, amount, category, withParty(note, to:getEntityId())) then return false end
     to:put(amount)
-    self:book(to, category, amount, { party = from and from:getEntityId() })
+    self:book(to, category, amount, withParty(note, from and from:getEntityId()))
     return true
 end
 
 ---Pays up to `amount` (whole credits) from the payer's account to the payee's: as much as the payer
----holds. Nothing moves between an account and itself.
+---holds. Nothing moves between an account and itself. The moves name the payer as who made them,
+---unless `note` names someone.
 ---@param payer Entity|integer|nil
 ---@param payee Entity|integer|nil
 ---@param amount number
 ---@param category string|nil For the ledger, on both sides
+---@param note AccountNote|nil
 ---@return number paid
-function AccountManager:payUpTo(payer, payee, amount, category)
+function AccountManager:payUpTo(payer, payee, amount, category, note)
     local from, to = self:accountOf(payer), self:accountOf(payee)
     if not from or not to or from == to then return 0 end
     local paid = math.floor(math.min(amount, self:balanceOf(payer)))
-    if paid <= 0 or not self:transfer(from, to, paid, category) then return 0 end
+    note = withParty(note, nil)
+    note.actor = note.actor or (resolve(payer) or {}).id
+    if paid <= 0 or not self:transfer(from, to, paid, category, note) then return 0 end
     return paid
 end
 

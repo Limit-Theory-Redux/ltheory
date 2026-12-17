@@ -7,8 +7,10 @@
 -- assigns it while it runs, the ledger books the ships bought, the finances add up the net worth,
 -- book the period and keep the moves, the price history samples the markets and a course plotted
 -- while docked is kept; the Cargo hold's sale sells part of a stack (the hold, the credits and the
--- ledger follow); an Escort task fails when the ship is lost, and an emptied operations library isn't
--- seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there.
+-- ledger follow); the operation's project report books its escrow as funds, and a harbour fee its ship
+-- paid, a contractor its step paid and a hit on its ship as its own; an Escort task fails when the ship
+-- is lost, and an emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it
+-- saves a screenshot of each screen there.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -27,11 +29,16 @@ local PlayerContracts     = require('Modules.Player.Managers.PlayerContracts')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerOperations    = require('Modules.Player.Managers.PlayerOperations')
 local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem')
+local PlayerReports       = require('Modules.Player.Systems.PlayerReportsSystem')
+local AccountManager      = require('Modules.Economy.Managers.AccountManager')
+local ProjectManager      = require('Modules.Projects.Managers.ProjectManager')
+local DamageEvents        = require('Shared.Helpers.DamageEvents')
 local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
 local PriceHistory        = require('Modules.Economy.Systems.PriceHistorySystem')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
+local Finances            = require('UI.HmGui.Views.Gameplay.Docked.Finances')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DockedScreensTestbed: LimitTheoryRedux
@@ -42,7 +49,9 @@ local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 local STEP_S = 300
 local SCREEN_FRAMES = 40
 local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard", "Factions", "Finances",
-    "Ship overview", "Loadout", "Global market", "Data & intel", "Cartographic Agency" }
+    "Project reports", "Ship overview", "Loadout", "Global market", "Data & intel", "Cartographic Agency" }
+-- The test's own moves for the operation's report: a harbour fee its ship pays, a contractor its step pays.
+local FEE, CONTRACTOR = 25, 40
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -174,7 +183,7 @@ function DockedScreensTest:setUpDocked()
 end
 
 ---What the screens read: the fleet, the hold, the contracts, the ledger, the cargo sale, the finances,
----the ship overview, the global market and the intel.
+---the operation's project report, the ship overview, the global market and the intel.
 function DockedScreensTest:checkScreenData()
     self:check(#PlayerFleet:ships() == 2, "the fleet lists the two ships")
     local cargo = PlayerManager:cargo()
@@ -186,6 +195,7 @@ function DockedScreensTest:checkScreenData()
     self:check(#PlayerFinances:history() >= 1, "the finances keep samples of the balance")
     self:checkCargoSale()
     self:checkFinances()
+    self:checkReports()
     local summary = PlayerShipInfo:summary()
     self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0,
         "the ship overview reads the ship")
@@ -233,7 +243,13 @@ function DockedScreensTest:showScreens()
     end
     self.screenIndex = self.screenIndex + 1
     local name = SCREENS[self.screenIndex]
-    if name then
+    if name == "Project reports" then
+        -- The Finances screen's reports tab, after moves for the operation's report
+        self:makeReportMoves()
+        Finances.show("reports")
+        return
+    elseif name then
+        if name == "Finances" then Finances.show("overview") end
         self:check(DockedScreen.show(name), "the " .. name .. " screen opens")
         return
     end
@@ -265,6 +281,45 @@ function DockedScreensTest:checkGlobalMarket()
     self:check(target ~= nil and PlayerDockingSystem:getCourse() == target.station,
         "a course plotted while docked is kept")
     PlayerDockingSystem:setCourse(nil)
+end
+
+---Books moves for the operation's report through the game's own paths: a harbour fee its ship pays,
+---a contractor its step pays out of escrow, and a hit on its ship.
+function DockedScreensTest:makeReportMoves()
+    local hauler = PlayerFleet:ships()[1]
+    if not (self.run and self.run.project and hauler) then return end
+    self.feePaid = AccountManager:payUpTo(hauler.ship, self.yard, FEE, "harbour")
+    -- Guards may have spent the step's escrow: topped up first, as Add funds does.
+    ProjectManager:fund(self.run.project, CONTRACTOR)
+    self.contractorPaid = ProjectManager:pay(self.run.project, self.yard, CONTRACTOR, "contract")
+    DamageEvents:report(hauler.ship.id, self.yard, 5)
+    PlayerReports:flush()
+end
+
+---The operation's project report: its escrow as funds, the fee and the contractor as its lines, the hit
+---in its log, and today's result.
+function DockedScreensTest:checkReports()
+    local report
+    for _, r in ipairs(PlayerReports:list("projects")) do
+        if r.kind == "operation" and self.run and r.operation == self.run.operation then report = r end
+    end
+    self:check(report ~= nil, "the operation has a project report")
+    if not report then return end
+    local funds, fee, contractor, hit = false, false, false, false
+    for _, e in ipairs(report.entries) do
+        funds = funds or (e.type == "funds" and e.amount > 0)
+        fee = fee or (e.type == "money" and e.category == "harbour" and e.amount <= -FEE)
+        contractor = contractor or (e.type == "money" and e.category == "contractors" and e.amount <= -CONTRACTOR)
+        hit = hit or e.type == "attacked"
+    end
+    self:check(funds, "the report logs the step's escrow as funds put in")
+    self:check(self.feePaid == FEE and fee, "the report books the harbour fee its ship paid")
+    self:check(self.contractorPaid == CONTRACTOR and contractor, "the report books the contractor its step paid")
+    self:check(hit and PlayerReports:underThreat(report), "the report logs the hit on its ship")
+    local day = PlayerReports.dayOf(require('Modules.Economy.Systems.MarketplaceSystem'):now())
+    local _, expenses, result = PlayerReports:totals(report, day)
+    self:check(expenses >= FEE + CONTRACTOR and result <= -(FEE + CONTRACTOR),
+        "today's result counts the fee and the contractor, not the escrow")
 end
 
 ---The Finances screen's data: the net worth is its parts' sum, this period books the ships bought,
