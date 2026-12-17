@@ -139,8 +139,8 @@ orders at a limit price:
   adds to it, as seller takes its share off.
 
 A sale into a bid that a Supply project's haul contract covers earns the contract's fee a unit on top,
-out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does; for an order, on
-what it sells at once.
+out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does, and a recovery
+contract's cargo earns its fee the same way (`payRecover`); for an order, on what it sells at once.
 
 ## Mining
 
