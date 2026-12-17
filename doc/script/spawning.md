@@ -65,7 +65,10 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
 - A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser), a
   fighter (turrets, built through `ArmedShipBuilder` and run by the scene's weapons when it has
   them), a frigate or a battleship (a large hull in its builder's frigate style, `style`). It becomes an agent after the next physics step; its AI chooses its jobs by its equipment.
-- **Fleets.** Every `fleetIntervalS` each faction buys the kind of ship the most valuable unfilled work
-  on the job board calls for (trade: a hauler, mining: a miner, security: a fighter), when that work
-  is worth `fleetDemand`, it has fewer than `maxFleetPerKind`, and its leader can pay `shipCost`.
+- **Fleets.** Every `fleetIntervalS` each faction buys a ship for the unfilled work on the job board
+  (trade: a hauler, mining: a miner) that is furthest over its own `fleetDemand`, of a kind it has fewer
+  than `maxFleetPerKind` of: with its miners at the cap it buys haulers for trade. Trade counts its
+  margins and mining the ore's whole price, so trade's threshold is the lower. It buys a hull its
+  system's shipyard has built, at the yard's asking price; else (no shipyard, or no hull built) a ship
+  from outside at `shipCost`, when its leader can pay. Fighters come from the defense Fleet project.
   Marauders buy fighters out of their loot while they have prey. Lost ships are replaced the same way.
