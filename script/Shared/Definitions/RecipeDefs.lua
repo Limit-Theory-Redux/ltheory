@@ -7,9 +7,10 @@
 ---
 ---The production tiers (after Bart Stewart's chains, scaled to the game's fleets): ores refined into
 ---materials (iron, silicon, aluminum), materials worked into finer ones (steel, glassiron,
----transparent aluminum), those made into ship parts (computers, sensors, thrusters), and parts and
----materials built into ship hulls at a shipyard, which the factions buy their ships from: destroyed
----ships drain the chain, not the credits.
+---transparent aluminum) and into the hub intermediates (circuitry, structural alloy) that most parts
+---take, those made into ship parts (computers, sensors, thrusters), and parts and materials built into
+---ship hulls at a shipyard, which the factions buy their ships from: destroyed ships drain the chain,
+---not the credits. A shortage of a hub slows every part made from it.
 ---
 ---An `optional` recipe is a sideline of its station: it runs on what is brought to it (the ores no
 ---field of the chain is placed for: copper, beryllium and thorium, which the player mines from the
@@ -98,33 +99,49 @@ local Recipes = {
         outputs = { { item = Items.RefinedMaterials.TransparentAluminum, count = 4 } },
         duration = 20,
     },
+    -- Hub intermediates.
+    CircuitryWorks = {
+        name = "Circuitry Works",
+        inputs = { { item = Items.RefinedMaterials.Silicon, count = 3 }, { item = Items.RefinedMaterials.Aluminum, count = 1 },
+            { item = Items.Miscellaneous.EnergyCell, count = 2 } },
+        outputs = { { item = Items.Intermediates.Circuitry, count = 2 } },
+        duration = 20,
+    },
+    AlloyFoundry = {
+        name = "Alloy Foundry",
+        inputs = { { item = Items.RefinedMaterials.Steel, count = 2 }, { item = Items.RefinedMaterials.Aluminum, count = 1 },
+            { item = Items.Miscellaneous.EnergyCell, count = 1 } },
+        outputs = { { item = Items.Intermediates.StructuralAlloy, count = 2 } },
+        duration = 20,
+    },
     ShipComputerAssembly = {
         name = "Ship Computer Assembly",
-        inputs = { { item = Items.RefinedMaterials.Glassiron, count = 2 }, { item = Items.RefinedMaterials.TransparentAluminum, count = 1 },
-            { item = Items.RefinedMaterials.Steel, count = 1 }, { item = Items.Miscellaneous.EnergyCell, count = 4 } },
+        inputs = { { item = Items.Intermediates.Circuitry, count = 2 }, { item = Items.RefinedMaterials.Glassiron, count = 1 },
+            { item = Items.RefinedMaterials.TransparentAluminum, count = 1 }, { item = Items.Miscellaneous.EnergyCell, count = 4 } },
         outputs = { { item = Items.Equipment.ShipComputer, count = 1 } },
         duration = 60,
     },
     ShipSensorAssembly = {
         name = "Ship Sensor Assembly",
-        inputs = { { item = Items.RefinedMaterials.Glassiron, count = 2 }, { item = Items.RefinedMaterials.TransparentAluminum, count = 1 },
-            { item = Items.Miscellaneous.EnergyCell, count = 3 } },
+        inputs = { { item = Items.Intermediates.Circuitry, count = 1 }, { item = Items.RefinedMaterials.Glassiron, count = 1 },
+            { item = Items.RefinedMaterials.TransparentAluminum, count = 1 }, { item = Items.Miscellaneous.EnergyCell, count = 3 } },
         outputs = { { item = Items.Equipment.ShipSensor, count = 1 } },
         duration = 60,
     },
     ThrusterAssembly = {
         name = "Thruster Assembly",
-        inputs = { { item = Items.RefinedMaterials.Steel, count = 10 }, { item = Items.RefinedMaterials.Glassiron, count = 6 },
-            { item = Items.RefinedMaterials.TransparentAluminum, count = 3 }, { item = Items.Miscellaneous.EnergyCell, count = 10 } },
+        inputs = { { item = Items.Intermediates.StructuralAlloy, count = 6 }, { item = Items.RefinedMaterials.Steel, count = 4 },
+            { item = Items.RefinedMaterials.Glassiron, count = 4 }, { item = Items.RefinedMaterials.TransparentAluminum, count = 3 },
+            { item = Items.Intermediates.Circuitry, count = 1 }, { item = Items.Miscellaneous.EnergyCell, count = 10 } },
         outputs = { { item = Items.Equipment["ShipEngine,Thruster"], count = 1 } },
         duration = 120,
     },
     SoloHullDrydock = {
         name = "Solo Hull Drydock",
         inputs = { { item = Items.Equipment.ShipComputer, count = 1 }, { item = Items.Equipment.ShipSensor, count = 1 },
-            { item = Items.Equipment["ShipEngine,Thruster"], count = 1 }, { item = Items.RefinedMaterials.Steel, count = 30 },
-            { item = Items.RefinedMaterials.Glassiron, count = 24 }, { item = Items.RefinedMaterials.TransparentAluminum, count = 8 },
-            { item = Items.Miscellaneous.EnergyCell, count = 24 } },
+            { item = Items.Equipment["ShipEngine,Thruster"], count = 1 }, { item = Items.Intermediates.StructuralAlloy, count = 16 },
+            { item = Items.RefinedMaterials.Steel, count = 10 }, { item = Items.RefinedMaterials.Glassiron, count = 16 },
+            { item = Items.RefinedMaterials.TransparentAluminum, count = 8 }, { item = Items.Miscellaneous.EnergyCell, count = 24 } },
         outputs = { { item = Items.Constructs["ShipHull,Solo"], count = 1 } },
         -- (Its parts dear and its bulk light: one foundry's steel keeps it building.)
         duration = 400,

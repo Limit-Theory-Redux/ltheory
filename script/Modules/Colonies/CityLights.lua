@@ -34,6 +34,9 @@ local LIGHT_SCALE = 12
 CityLights.UNIT_KM2 = 0.0007
 -- Its ground's heights over a map: their spacing (km) and the bounds of their texels a side.
 local GROUND_KM = 0.1
+-- The finest relief its streets follow (km): the ground is read for a footprint no finer, so its streets climb its
+-- landforms, not each bump the close-up ground shows (include/planet_height's detail fades by footprint).
+local GROUND_FOOT_KM = 0.4
 local MIN_GROUND, MAX_GROUND = 32, 192
 -- Height requests started a frame, at most.
 local GROUND_PER_FRAME = 4
@@ -262,7 +265,7 @@ local function advance(plan, budget)
                     budget = budget - 1
                     local face, rect, n, axes = groundPatch(plan, tile)
                     tile.request = PlanetHeight.request(look, face, rect, n,
-                        2 * tile.extentKm / n / plan.radiusKm)
+                        math.max(2 * tile.extentKm / n, GROUND_FOOT_KM) / plan.radiusKm)
                     tile.axes, tile.rect = axes, rect
                 end
                 local got = PlanetHeight.poll(tile.request)

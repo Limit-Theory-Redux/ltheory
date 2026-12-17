@@ -10,6 +10,7 @@
 ---   AsteroidProcMesh.writeSurface(params, spec) -- surfA/surfB/surfC of a material
 
 local QuickProfiler = require('Shared.Tools.QuickProfiler')
+local FrameScheduler = require('Shared.Tools.FrameScheduler')
 local profiler = QuickProfiler("Generate Procedural Asteroid", false, false, false)
 
 local AsteroidProcMesh = {}
@@ -1260,11 +1261,14 @@ local function loadCached(dir, fp, lodRanges)
     local lodMesh = LodMesh.Create()
     for i = 1, #lodRanges do
         lodMesh:add(Mesh.Load(cachePath(dir, fp, i - 1)), lodRanges[i][1], lodRanges[i][2])
+        FrameScheduler:checkpoint()
     end
     return lodMesh
 end
 
---- Build the spec's LodMesh: one mesh per LOD range, each from a coarser volume.
+--- Build the spec's LodMesh: one mesh per LOD range, each from a coarser volume. In a task
+--- (`FrameScheduler`), the frames are drawn between the steps of each level: its volume, its
+--- surface, its occlusion.
 --- All LODs share the most detailed one's centring and scale, so they line up.
 --- With `cacheDir`, the meshes are loaded from there when an earlier run saved
 --- them (keyed by `fingerprint`), and saved there after generating.
@@ -1301,11 +1305,16 @@ function AsteroidProcMesh.generate(spec, lodRanges, cacheDir)
     local verts = 0
     for i = 1, #lodRanges do
         local r = math.max(6, math.floor(resolutions[math.min(i, #resolutions)]))
+        -- The volume is read back in the frame it is drawn: read in a later one, it would wait on that
+        -- frame's whole queue.
         local volume = AsteroidProcMesh.density(spec, r)
         local field = SDF.FromTex3D(volume)
+        FrameScheduler:checkpoint()
         field:computeNormals()
         local mesh = field:toMesh()
+        FrameScheduler:checkpoint()
         mesh:computeOcclusion(volume, 0.1)
+        FrameScheduler:checkpoint()
         if not center then
             center = Vec3f(0, 0, 0)
             mesh:getCenter(center)

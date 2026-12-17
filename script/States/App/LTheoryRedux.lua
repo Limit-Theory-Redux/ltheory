@@ -85,6 +85,8 @@ local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem
 local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
 -- Clamps and guide lights at stations with traffic control (it subscribes when loaded).
 require('Modules.Docking.Systems.DockingEffectsSystem')
+-- The holograms of stations' large berths (it subscribes when loaded).
+require('Modules.Docking.Systems.BerthGuideSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')
@@ -576,6 +578,7 @@ function LimitTheoryRedux:endGame()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()
     require('Modules.Travel.Systems.GateGuideSystem'):clear()
+    require('Modules.Docking.Systems.BerthGuideSystem'):clear()
     TravelSheathSystem:clear()
     ProjectileRenderSystem:clear()
     WeatherSystem:clear()
@@ -1106,6 +1109,8 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- What systems keep about the old world's stations and ships
     require('Modules.Factions.Systems.ThreatSystem'):clear()
     require('Modules.Factions.Systems.WarFrontSystem'):clear()
+    -- The system's offences and its own ledger (the history's keeps the lasting rows)
+    require('Modules.Factions.Systems.LawSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
     if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
     -- Beams, projectiles and effect lights, before the ships they came from

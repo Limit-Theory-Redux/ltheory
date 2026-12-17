@@ -116,17 +116,19 @@ float lavaField(vec3 p, vec3 so, float h, float lava) {
   return sd;
 }
 
-// The active volcanoes' cones round `p`: x the height they add (shields, a caldera sunk in each summit),
-// y the signed distance (radians) to their lava: the caldera's lake and the flows down their flanks, each
-// winding its own way and thinning toward its end.
-vec2 volcanoField(vec3 p, float seed, float volcanoes) {
+// The active volcanoes' cones round the direction `hi + lo` (its parts kept apart for precision,
+// `volcanoLocal`): x the height they add (shields, a caldera sunk in each summit), y the signed distance
+// (radians) to their lava: the caldera's lake and the flows down their flanks, each winding its own way and
+// thinning toward its end.
+vec2 volcanoField(vec3 hi, vec3 lo, float seed, float volcanoes) {
+  vec3 p = hi + lo;
   vec2 o = vec2(0.0, 1e30);
   int n = volcanoCount(volcanoes);
   for (int i = 0; i < kVolcanoes; ++i) {
     if (i >= n) break;
     vec4 v = volcanoAt(i, seed);
     if (dot(p, v.xyz) < 0.9) continue;
-    vec2 l = volcanoLocal(p, v.xyz);
+    vec2 l = volcanoLocal(hi, lo, v.xyz);
     float d = length(l);
     float x = d / v.w;
     if (x > 2.5) continue;
@@ -151,6 +153,10 @@ vec2 volcanoField(vec3 p, float seed, float volcanoes) {
     o.y = min(o.y, caldera);
   }
   return o;
+}
+
+vec2 volcanoField(vec3 p, float seed, float volcanoes) {
+  return volcanoField(p, vec3(0.0), seed, volcanoes);
 }
 
 #endif

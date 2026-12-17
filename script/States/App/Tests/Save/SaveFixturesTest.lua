@@ -7,6 +7,8 @@
 local Registry       = require('Core.ECS.Registry')
 local SaveGame       = require('Core.Save.SaveGame')
 local SpawnerSystem  = require('Modules.Spawning.Systems.SpawnerSystem')
+local Economy        = require('Modules.Economy.Components')
+local Recipes        = require('Shared.Definitions.RecipeDefs')
 local Game           = require('States.App.LTheoryRedux')
 
 ---@class SaveFixturesTest: LimitTheoryRedux
@@ -38,7 +40,8 @@ function SaveFixturesTest:next()
     self.index = (self.index or 0) + 1
     local path = self.list[self.index]
     if not path then
-        Log.Info("SaveFixturesTest: %d fixtures, %d checks passed, %d failed", #self.list, self.passed or 0, self.failed or 0)
+        Log.Info("SaveFixturesTest: %d fixtures, %d checks passed, %d failed; %d fabricators checked", #self.list,
+            self.passed or 0, self.failed or 0, self.fabricators or 0)
         return self:quit((self.failed or 0) == 0 and #self.list > 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
     end
     self.current, self.loaded, self.framesAfter = path, false, 0
@@ -57,7 +60,32 @@ function SaveFixturesTest:restoreSave(save)
     for _, line in ipairs(self.lastLoad:reportLines()) do Log.Info("SaveFixturesTest:   %s", line) end
     self:check(self.playerShip ~= nil, "%s has the player's ship", self.current)
     self:check(#SpawnerSystem:getStations() > 0 and #SpawnerSystem:getAgents() > 0, "%s has its stations and ships", self.current)
+    self:checkStations()
     self.loaded = true
+end
+
+---Logs the loaded stations by kind, and checks that every station making glassiron or transparent aluminum
+---(a fabricator, by its lines) runs the hub lines too, circuitry and structural alloy, which saves from
+---before them gain on load (production schema v3, Modules/Economy/Save.lua).
+function SaveFixturesTest:checkStations()
+    local kinds, names = {}, {}
+    for _, station in ipairs(SpawnerSystem:getStations()) do
+        local kind = station.kind or "?"
+        if not kinds[kind] then names[#names + 1] = kind end
+        kinds[kind] = (kinds[kind] or 0) + 1
+        local production = Registry:hasEntity(station.entity) and station.entity:get(Economy.Production)
+        local recipes = {}
+        for _, line in ipairs(production and production:getLines() or {}) do recipes[line.recipe] = true end
+        if recipes[Recipes.GlassironWorks] or recipes[Recipes.TransparentAluminumWorks] then
+            self:check(recipes[Recipes.CircuitryWorks] and recipes[Recipes.AlloyFoundry], "%s: %s runs the hub lines",
+                self.current, station.name)
+            self.fabricators = (self.fabricators or 0) + 1
+        end
+    end
+    table.sort(names)
+    local parts = {}
+    for i, kind in ipairs(names) do parts[i] = string.format("%s %d", kind, kinds[kind]) end
+    Log.Info("SaveFixturesTest:   stations: %s", table.concat(parts, ", "))
 end
 
 function SaveFixturesTest:onInput(data)

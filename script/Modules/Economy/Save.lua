@@ -78,10 +78,11 @@ SaveSchema.component(Economy.Inventory, {
             if rawtype(a) ~= rawtype(b) then return rawtype(a) == "number" end
             return a < b
         end)
-        return { capacity = cmp.capacity, stacks = stacks }
+        return { capacity = cmp.capacity, accepts = cmp:getAccepts(), stacks = stacks }
     end,
     load = function(cmp, rec, ctx)
         cmp:init(rec.capacity)
+        cmp:setAccepts(rec.accepts)
         for _, ref in ipairs(rec.stacks or {}) do
             local stack = ctx:entityOf(ref)
             if stack and stack:get(Economy.Item) then cmp:addItem(stack) end
@@ -136,7 +137,7 @@ local function moduleKeyFor(recipeKey)
 end
 
 SaveSchema.component(Economy.Production, {
-    version = 2,
+    version = 3,
     save = function(cmp)
         local lines = {}
         for i, line in ipairs(cmp.lines) do
@@ -173,6 +174,29 @@ SaveSchema.component(Economy.Production, {
 SaveMigrations.register(SaveSchema.of(Economy.Production).id, 1, function(rec)
     for _, l in ipairs(rec.lines or {}) do
         l.module, l.size = moduleKeyFor(l.recipe), 1
+    end
+    return rec
+end)
+
+-- v2 -> v3: the ship parts and hulls take the hub intermediates (circuitry, structural alloy), made at the
+-- fabricators. A saved fabricator (it runs glassiron or transparent aluminum works) gains the modules that
+-- make them, at the size of its largest fabricator module, so a saved system that builds ships still can.
+local FABRICATOR_RECIPES = { GlassironWorks = true, TransparentAluminumWorks = true }
+local HUB_MODULES = { { module = "ElectronicsWorks", recipe = "CircuitryWorks" }, { module = "Foundry", recipe = "AlloyFoundry" } }
+SaveMigrations.register(SaveSchema.of(Economy.Production).id, 2, function(rec)
+    local size, has = 0, {}
+    for _, l in ipairs(rec.lines or {}) do
+        if FABRICATOR_RECIPES[l.recipe] then size = math.max(size, l.size or 1) end
+        has[l.recipe or ""] = true
+    end
+    if size > 0 then
+        rec.lines = rec.lines or {}
+        for _, hub in ipairs(HUB_MODULES) do
+            if not has[hub.recipe] then
+                rec.lines[#rec.lines + 1] = { module = hub.module, size = size, recipe = hub.recipe, running = false,
+                    progress = 0, cycles = 0, time = {} }
+            end
+        end
     end
     return rec
 end)
