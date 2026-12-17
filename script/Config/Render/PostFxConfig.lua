@@ -4,9 +4,19 @@ Config.render.postFx = {
         enable   = true,
         strength = 0.3
     },
+    -- Josh Parnell's two blooms from the original game, over three rounds of a wider blur each
+    -- (filter/bloomcomposite): `radius` the blur's taps at a quarter of the resolution; `spread` how much
+    -- of the blur's colour spreads into dark parts; `haze` the geometric average with the blur where it
+    -- is dark (a soft haze that keeps detail); `glow` the HDR glow round bright light (the blur by its
+    -- luminance^1.5, added over the three rounds), its hue pulled toward `glowTint` by its 4th value; none
+    -- but in the Limit Theory look (LookConfig).
     bloom = {
-        enable = true,
-        radius = 128
+        enable   = true,
+        radius   = 128,
+        spread   = 0.15,
+        haze     = 0.10,
+        glow     = 0.0,
+        glowTint = { 0.1, 0.3, 1.0, 0.4 }
     },
     radialblur = {
         enable    = false,
@@ -22,13 +32,72 @@ Config.render.postFx = {
         enable     = true,
         mode       = Enums.Tonemappers.Illustris,
         exposure   = 1.2,
-        autoExpose = {
-            enable    = false,
-            speedUp   = 0.5,
-            speedDown = 0.3,
-            minTarget = 0.4,
-            maxTarget = 2.5
-        }
+        -- The LimitTheory tonemapper's curve (the Limit Theory look's, LookConfig), Josh Parnell's from the original
+        -- game: `1 - exp(-k * g^(power + g))` on the gamma-encoded value g. Shadows stay close to plain sRGB (the
+        -- nebula's hue survives in them) and highlights roll off to white instead of clipping. k = 2.3 and power = 1.25
+        -- are his. Before it the scene (times `exposure`) is scaled by `scale` and goes through a black point,
+        -- x^2 / (x + black), which sinks the space haze's veil toward black as the original's frames were (their 1st
+        -- percentile is near black, ours sat at a grey veil). `scale` and `black` were fitted to 100 of the original's
+        -- shots: median luma, saturation and shadow colour (doc/script/post-fx.md).
+        limitTheory = {
+            k     = 2.3,
+            power = 1.25,
+            scale = 0.8,
+            black = 0.8
+        },
+        -- The original game's grade, after the curve (any tonemapper): each channel (r, g, b) through a
+        -- quartic bezier with fixed ends 0 and 1 on the display value, its three inner control points
+        -- `points` at the screen's bottom-left, moving by `across` to the right edge, `up` to the top and
+        -- `diagonal` times sqrt(u v). An identity curve is 0.25, 0.5, 0.75. Josh Parnell's points: blue
+        -- shadows (lifted, more at the bottom), an S-curve on red, highlights warmer toward the top right.
+        -- `strength` blends it in (0 none, 1 his). Off but in the Limit Theory look (LookConfig).
+        splitTone = {
+            enable   = false,
+            strength = 1.0,
+            points   = { { 0.25, 0.20, 0.35 }, { 0.40, 0.50, 0.50 }, { 0.80, 0.80, 0.80 } },
+            across   = { { 0.00, 0.10, 0.00 }, { 0.00, 0.00, 0.00 }, { 0.00, 0.00, 0.00 } },
+            up       = { { 0.00, 0.00, -0.15 }, { 0.00, -0.20, 0.00 }, { 0.20, 0.00, 0.00 } },
+            diagonal = { { 0.00, 0.00, 0.00 }, { 0.00, 0.00, 0.00 }, { 0.00, 0.00, -0.40 } },
+            -- Each star system's own mood: every control point moved by a Gaussian of this size (at most
+            -- 2.5 of them), drawn from the system's seed with its sky (`RenderCoreSystem:setSystemGrade`);
+            -- it shows wherever the split tone is on
+            perSystem = {
+                amplitude = 0.04
+            }
+        },
+    },
+    -- Auto exposure (Modules/Rendering/Managers/ExposureManager, include/exposure.glsl): the scene's
+    -- log2-luminance histogram sets an exposure relative to the tonemap's own, in EV. A look may set its values
+    -- (LookConfig). LTHEORY_AUTO_EXPOSURE=0 turns it off for a run (captures have it off unless =1).
+    autoExposure = {
+        enable         = true,
+        -- The log2 luminance (before the tonemap's exposure) that 0 EV exposes for: sunlit ground of albedo about
+        -- 0.28 under the surfaces' light (1.5 x albedo, `kExposure` in material/planet), so a sunlit day
+        -- keeps the exposure the art is tuned at. Moves with that light scale.
+        key            = -1.25,
+        lowCut         = 0.05,  -- the darkest share of the histogram the mean leaves out
+        highCut        = 0.03,  -- the brightest share it leaves out
+        highlightShare = 0.08,  -- the brightest share of the view (backdrop and all) that caps the exposure..
+        headroom       = 1.5,   -- ..at this many EV over the key (the tonemap whites out near 3)
+        darkAdaptation = 0.6,   -- the share of the brightening a dark view asks for that the eye manages
+        coverageLo     = 0.03,  -- the share of the view on surfaces where the meter starts to count (the
+        coverageHi     = 0.25,  -- backdrop alone, space, keeps the tonemap's own exposure), and where it counts fully
+        skyWeight      = 0.1,   -- the weight of the backdrop's luminance in the mean against a surface's
+        centreWeight   = 2.0,   -- a cell's extra weight at the middle of the view over one at its edge
+        evMin          = -4.5,  -- the darkest exposure (a star's disc filling the view)
+        evMax          = 5.0,   -- the brightest (a night side up close: dark, but there)
+        tauBright      = 0.6,   -- seconds to adapt most of the way to a brighter view (1 - 1/e)..
+        tauDark        = 4.0,   -- ..and to a darker one: the eye is slower to adapt to the dark
+        -- The night look (the Purkinje shift): the rods' grey, tinted blue, over the dim parts of the scene
+        -- as the eye's adaptation goes from nightLo to nightHi EV over the tonemap's own
+        nightLo        = 2.0,
+        nightHi        = 5.5,
+        nightStrength  = 0.85,
+        nightTint      = { 0.78, 0.99, 1.62 }, -- luminance 1; Jensen et al.'s night sky blue is { 0.71, 0.99, 1.97 }
+        coneLo         = 0.05,  -- the exposed luminance where the cones start to see colour again..
+        coneHi         = 1.0,   -- ..and where they see it fully
+        grid           = 64,    -- the meter's cells across (down by the view's aspect)
+        bands          = 16,    -- rows of the histogram (each sums a band of the meter's rows)
     },
     colorgrade = {
         enable      = true,
@@ -44,10 +113,13 @@ Config.render.postFx = {
         gamma       = { 1.0, 1.0, 1.0 },
         gain        = { 1.0, 1.0, 1.0 }
     },
+    -- `beforeCurve`: the tonemap darkens the corners on the HDR light, before its curve, in place of the
+    -- vignette pass after it (the original game's: a bright light near a corner still shows through)
     vignette = {
-        enable   = true,
-        strength = 0.35,
-        hardness = 17.0
+        enable      = true,
+        strength    = 0.35,
+        hardness    = 17.0,
+        beforeCurve = false
     },
     fxaa = {
         enable           = true,

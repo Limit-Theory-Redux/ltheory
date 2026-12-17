@@ -42,6 +42,7 @@ local rangeKeys = {
 local typeKeys = {
     [Enums.Gen.Condition.Region] = "region",
     [Enums.Gen.Condition.GalaxyShape] = "shape",
+    [Enums.Gen.Condition.FactionType] = "factionType",
 }
 
 ---What a rule gives as if it had no condition: its `default` if it has one, else a draw by its type
