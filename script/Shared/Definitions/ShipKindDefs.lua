@@ -26,7 +26,8 @@
 ---@field doctrine string|nil How it fights (`CombatDoctrineDefs`), when not by its hull size
 ---@field droneBay table|nil The drone bay it carries (`DroneBayComponent` spec: kind, capacity, ...), if any
 ---@field style string|nil The kind whose hull style it is built in (`HullStyleDefs`), when not its own
----@field hullCost integer|nil The shipyard hulls it takes to build (1 by default): it costs as many
+---@field hullClass string|nil The class of shipyard hull it is built from ("Solo" by default): the item
+---`ShipHull,<class>`, made by that class's drydock (`Shared/Economy/HullClasses`)
 ---@field upkeep number|nil Its defense upkeep, in fighters' (1 by default)
 ---@field big boolean|nil A big working ship (`HullStyleDefs`' big kinds, sized by their generator): factions buy
 ---one for work too large for a light hold (`SpawnerSystem:upkeepFleets`); kept off the player's lists
@@ -48,36 +49,36 @@ local ShipKinds = {
     Frigate = { name = "Frigate", capacity = 300, miningLaser = false, armed = true, credits = 12000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 140, wreckIntegrity = 900,
         armament = "Frigate", hull = Enums.ShipHulls.Medium, sizeClass = "medium", hullHealth = 10000, flightProfile = "Warship", virtualDps = 120,
-        shield = 3000, shieldRegen = 75, droneBay = { kind = "Strike", capacity = 4 }, hullCost = 3, upkeep = 4 },
+        shield = 3000, shieldRegen = 75, droneBay = { kind = "Strike", capacity = 4 }, hullClass = "Medium", upkeep = 4 },
     -- A capital ship: a large hull in its builder's frigate style, slow and heavily armed, that leads a
     -- battle group (`BattleGroupDefs`) rather than working on its own.
     Battleship = { name = "Battleship", capacity = 400, miningLaser = false, armed = true, credits = 60000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 4000,
         armament = "Frigate", style = "Frigate", hull = Enums.ShipHulls.Large, sizeClass = "large", hullHealth = 60000,
         flightProfile = "Warship", virtualDps = 400, shield = 15000, shieldRegen = 250,
-        droneBay = { kind = "Strike", capacity = 8 }, hullCost = 8, upkeep = 10 },
+        droneBay = { kind = "Strike", capacity = 8 }, hullClass = "VeryLarge", upkeep = 10 },
     -- Big working ships: a spine with the cargo all round it, built by the freighter generator at its
-    -- kind's size. Each costs its hold's worth of shipyard hulls, a hauler's hold to a hull, roughly.
+    -- kind's size, from a large hull, or a very large one for the biggest holds.
     Freighter = { name = "Freighter", capacity = 8000, miningLaser = false, armed = false, credits = 40000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 300, wreckIntegrity = 2000, hullHealth = 12000,
-        hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullCost = 4, big = true },
+        hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true },
     ContainerShip = { name = "ContainerShip", capacity = 20000, miningLaser = false, armed = false, credits = 80000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 750, wreckIntegrity = 4500,
-        hullHealth = 25000, hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullCost = 8,
+        hullHealth = 25000, hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullClass = "VeryLarge",
         big = true },
     BulkFreighter = { name = "BulkFreighter", capacity = 25000, miningLaser = false, armed = false, credits = 90000,
         crew = { "Captain", "Mate", "Mate", "Hand", "Hand", "Hand" }, scrap = 900, wreckIntegrity = 5000,
-        hullHealth = 30000, hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullCost = 10,
+        hullHealth = 30000, hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullClass = "VeryLarge",
         big = true },
     -- Gases and liquids only. Not bought until trade planning knows what a hold takes.
     Tanker = { name = "Tanker", capacity = 15000, miningLaser = false, armed = false, credits = 60000,
         crew = { "Captain", "Mate", "Hand", "Hand", "Hand" }, scrap = 600, wreckIntegrity = 3500, hullHealth = 20000,
-        hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullCost = 6, big = true,
+        hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true,
         accepts = { "Gases", "LiquidWater" }, buys = false },
     -- Mines as a miner does, a run capped by time, until it gets its own work: not bought yet.
     MiningBarge = { name = "MiningBarge", capacity = 6000, miningLaser = true, armed = false, credits = 20000,
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 260, wreckIntegrity = 1800, hullHealth = 10000,
-        hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullCost = 4, big = true,
+        hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullClass = "Large", big = true,
         buys = false },
 }
 

@@ -83,7 +83,8 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   Marauders buy fighters out of their loot while they have prey. Lost ships are replaced the same way.
   A faction that runs `bigAfterLight` haulers buys a big one instead (the largest first, at most
   `maxBigPerKind` of a kind) when the largest open trade on the board fills `bigFill` of its hold
-  (`JobBoardSystem:largestTradeLoad`), else the hauler. A kind costs its `hullCost` in shipyard hulls
-  (`buyHull`); in a system without a shipyard, as many times `shipCost`.
-- **History.** A ship counts in its faction's history fleet for the hulls it took (`hullCost`): a bulk
-  freighter for ten haulers (`LiveHistorySystem`).
+  (`JobBoardSystem:largestTradeLoad`), else the hauler. A kind costs a shipyard hull of its class
+  (`hullClass`, `buyHull`); in a system without a shipyard, `shipCost` times its class's weight (its
+  hull's start price in solo hulls, `HullClasses`).
+- **History.** A ship counts in its faction's history fleet for its class's weight: a bulk freighter
+  for as many haulers as its very large hull is worth in solo hulls (`LiveHistorySystem`).

@@ -64,8 +64,10 @@ from 1 to its type's `maxSize`. Every recipe is run by exactly one type. Size mu
 outputs and income at the same duration, so a size-3 smelter makes what three of size 1 make, as one
 line. A station kind (`StationEconomyDefs`) is a template: the modules, credits and stock a station
 starts with; after that the station is what its modules are. Saves keep each module's type, size and
-recipe by key (`Economy.Production` version 2; a version-1 line loads as a module of size 1 of the type
-that runs its recipe). `Economy/StationModulesTest` checks the types, the templates, sizes and saves.
+recipe by key (`Economy.Production` version 4). Older saves migrate: a version-1 line loads as a module
+of size 1 of the type that runs its recipe; a version-2 fabricator gains the hub intermediates' modules;
+a version-3 shipyard gains the drydocks of the larger hull classes, at its solo drydock's size.
+`Economy/StationModulesTest` checks the types, the templates, sizes and saves.
 
 `ProductionSystem` starts a line's cycle when the inventory holds the recipe's inputs (times the
 module's size) and has room for its outputs, and after the recipe's duration adds the outputs and pays
@@ -120,10 +122,17 @@ chain's content: every input is mined, salvaged or made, every stage pays at the
 made is used or an end product, and every recipe runs at some station kind. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
-The factions of a system with a shipyard buy their ships' hulls from it at its asking price, a kind's
-`hullCost` of them at once (`SpawnerSystem:buyHull`), and the hulls are used up: a lost ship is a drain
-on the whole chain, not on credits. Without a shipyard, or while the shipyard has too few hulls built, a
-light ship costs a fixed sum (`shipCost`), gone from the economy: a ship from outside. Without that, a
+The factions of a system with a shipyard buy their ships' hulls from it at its asking price, a hull of
+the kind's class (`SpawnerSystem:buyHull`), and the hulls are used up: a lost ship is a drain on the
+whole chain, not on credits. A kind's `hullClass` (`ShipKindDefs`, `Shared/Economy/HullClasses`) names
+the hull it is built from: light ships a solo hull, a frigate a medium one, a freighter, tanker or mining
+barge a large one, and a battleship, container ship or bulk freighter a very large one. Each class has
+its own drydock recipe at the shipyard, a medium, large and very large hull's about three, five and nine
+times a solo hull's bill. The larger ones are sidelines (`optional`): built from what the solo hulls,
+which every light ship takes, leave of the yard's budget, and the planner doesn't count on them. A
+class's weight is its hull's start price in solo hulls. Without a shipyard,
+or while the shipyard has no hull of the class built, a light ship costs a fixed sum (`shipCost`), gone
+from the economy: a ship from outside. Without that, a
 shipyard starved of ore could never get the miners that bring it (`Economy/FleetBuyingTest`). A big ship
 comes from the shipyard only, where the system has one.
 
