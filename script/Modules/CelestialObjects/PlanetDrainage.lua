@@ -252,7 +252,7 @@ end
 ---@field area ffi.cdata* sr: the area draining through it, its own included
 ---@field flow ffi.cdata* m a year sr: the runoff passing through it, after its lakes' evaporation
 ---@field lake ffi.cdata* its lake's index (from 1), 0 none
----@field depth ffi.cdata* `h` its valley is carved below its ground
+---@field depth ffi.cdata* `h` its valley is carved below its ground (below 0: a hollow too small for a lake, raised)
 ---@field lakes PlanetDrainageLake[]
 ---@field sea boolean whether the world has seas (its `h` below 0.5)
 ---@field terminal ffi.cdata* 1 for the sea's cells
@@ -484,7 +484,9 @@ end
 ---Each cell's valley depth (`h` below its ground): implicit steps of stream-power incision over the filled ground
 ---(Braun & Willett 2013, n = 1), receivers first so a step is stable at any size; the sea's, lakes' and closed
 ---lakes' cells hold their level. A step lowers a cell toward its receiver by `f / (1 + f)`, `f` growing with its
----drainage area's square root over its link's length. The depths ease toward `MAX_VALLEY_DEPTH`.
+---drainage area's square root over its link's length. The cuts ease toward `MAX_VALLEY_DEPTH`. A depression too
+---small to hold a lake is filled for its flow, not for its ground: its cells' depths take the fill off again (a
+---negative depth raises a hollow's floor to its valley's), so the carved ground falls down every channel.
 local function carve(s, ordered, lake, look)
     local count, order, receiver, filled, drained = s.count, s.order, s.receiver, s.filled, s.drained
     local near, dist = s.g.near, s.g.dist
@@ -517,9 +519,13 @@ local function carve(s, ordered, lake, look)
         if s.yield then s.yield() end
     end
     local cap = MAX_VALLEY_DEPTH / (0.012 * (look.relief or 1))
-    for c = 0, count - 1 do
-        local cut = filled[c] - z[c]
-        if cut > 0 then depth[c] = cap * (1 - math.exp(-cut / cap)) end
+    local h = s.h
+    for o = 0, ordered - 1 do
+        local c = order[o]
+        if lake[c] == 0 then
+            local cut = filled[c] - z[c]
+            depth[c] = (cut > 0 and cap * (1 - math.exp(-cut / cap)) or 0) - (filled[c] - h[c])
+        end
     end
     return depth
 end

@@ -289,8 +289,8 @@ function PlanetDrainageTest:checkWorld(name, seed, look, map, wet, humid)
         if r >= 0 and at[r] > o then late = late + 1 end
     end
     self:check(late == 0, "%s: every cell's receiver comes before it in the order (%d do not)", label, late)
-    -- The carved ground (the filled ground less the valleys) falls down every channel; the deepest valley is
-    -- logged in metres on an Earth-sized world.
+    -- The carved ground (the ground less the valleys) falls down every channel; the deepest valley is logged in
+    -- metres on an Earth-sized world.
     local channelArea = CHANNEL_CELLS * 4 * math.pi / count
     local rising, links, deepest = 0, 0, 0
     for o = 0, map.ordered - 1 do
@@ -299,7 +299,7 @@ function PlanetDrainageTest:checkWorld(name, seed, look, map, wet, humid)
         deepest = math.max(deepest, map.depth[c])
         if r >= 0 and map.area[c] >= channelArea and map.lake[c] == 0 then
             links = links + 1
-            if filled[r] - map.depth[r] > filled[c] - map.depth[c] + 1e-9 then rising = rising + 1 end
+            if map.h[r] - map.depth[r] > map.h[c] - map.depth[c] + 1e-9 then rising = rising + 1 end
         end
     end
     Log.Info("PlanetDrainageTest: %s: deepest valley %.0f m (on an Earth)", label,

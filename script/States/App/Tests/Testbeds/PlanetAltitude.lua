@@ -159,7 +159,7 @@ function PlanetAltitudeTestbed:drawLook()
 end
 
 ---Moves `SITE` over the largest river's course where it drains `share` of the area at its mouth: up from its
----mouth, always up the larger branch.
+---mouth, always up the larger branch, and on past any lake there.
 ---@param share number
 function PlanetAltitudeTestbed:findRiver(share)
     local map = PlanetDrainage.prepare(self:drawLook())
@@ -179,6 +179,15 @@ function PlanetAltitudeTestbed:findRiver(share)
             if map.receiver[k] == c and map.area[k] > upArea then up, upArea = k, map.area[k] end
         end
         if up < 0 or upArea < share * most then break end
+        c = up
+    end
+    -- A lake holds its level, uncarved: on up its larger inflow to where the river runs again.
+    while c >= 0 and map.lake[c] ~= 0 do
+        local up, upArea = -1, 0
+        for k = 0, map.count - 1 do
+            if map.receiver[k] == c and map.area[k] > upArea then up, upArea = k, map.area[k] end
+        end
+        if up < 0 then break end
         c = up
     end
     local grid = PlanetDrainage.grid(map.n)
