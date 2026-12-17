@@ -157,13 +157,33 @@ function HunterSystem:homeOf(realm)
     return first or faction.cradle or here
 end
 
+---The systems on the shortest route (fewest jumps) from `from` to `to`, both included, over every link
+---of the galaxy: a realm knows its space, whatever the player knows (`GalaxyRoute.plan` keeps to that).
+---Nil when none reaches it.
 ---@param from integer
 ---@param to integer
 ---@return integer[]|nil
 function HunterSystem:route(from, to)
     local galaxy = self.game and self.game.galaxy
-    if not galaxy then return nil end
-    return require("Modules.Travel.Managers.GalaxyRoute").plan(galaxy, from, to)
+    if not galaxy or not galaxy.systems[from] or not galaxy.systems[to] then return nil end
+    local prev, queue, head = { [from] = 0 }, { from }, 1
+    while head <= #queue and not prev[to] do
+        local s = queue[head]
+        head = head + 1
+        for _, o in ipairs(galaxy.systems[s].links or {}) do
+            if not prev[o] then
+                prev[o] = s
+                queue[#queue + 1] = o
+            end
+        end
+    end
+    if not prev[to] then return nil end
+    local path, s = {}, to
+    while s ~= 0 do
+        table.insert(path, 1, s)
+        s = prev[s]
+    end
+    return path
 end
 
 ---The kinds of a wave's ships, the leading kind first.
@@ -196,6 +216,7 @@ function HunterSystem:send(hunt, to, now)
     local from = hunt.at or to
     local path = from ~= to and self:route(from, to) or nil
     if from ~= to and not path then
+        Log.Info("[Hunters] %s's wave %d finds no route from %s to %s", tostring(hunt.realm), hunt.wave, tostring(from), tostring(to))
         hunt.state = "lost"
         return
     end
