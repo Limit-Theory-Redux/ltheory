@@ -189,8 +189,49 @@ ends it.
 `Factions/LawTeamsTest` checks who is whose enemy and target, the teams after a load, and a chartered
 player whose liege hunts them.
 
+## Bounties and hunters (L4)
+
+A bounty is money on an offender's head, paid to those who destroy the ship it flies. Past
+`huntedBounty` the realm also sends hunters after the player.
+
+- **Owner-keyed bounties.** `SecurityProjectSystem` opens a Destroy project for each offender a realm
+  here wants (`LawSystem:wantedHere`): the player, a pirate captain, a raiding faction. Its target is
+  the ship the offender flies here: the player's own ship, else the ship of its last reported offence.
+  The realm's leader funds it with the bounty, as far as its credits go. It has no time limit and moves
+  to the offender's new ship when the offender changes ships. It ends, the escrow going back, when the
+  bounty is paid off, decays or is given up, or when the offender is no longer here. The job board
+  shows it like any bounty, so captains and the player take it.
+- **Pay by damage share.** Every Destroy project's target, a hotspot attacker's too, has its hits
+  counted (`SecurityProjectSystem:sharesOf`): the damage each ship did in the last `shareS` (60 s) before
+  the kill. The escrow is split by those shares among the ships that may take it; the player gets a card
+  with their share. An offender's bounty is then claimed: it ends in the books (`LawSystem:claim`).
+- **Hunters** (`HunterSystem`). A realm that hunts the player keeps a record of its hunt: in the
+  history's books (`model.player.hunts`, saved with them), or the system's for a realm the history
+  doesn't know.
+  - A wave (`HunterWaveDefs`: two fighters, then a frigate with fighters, every third a heavier wing)
+    musters at the realm's capital for `musterS`. Then it travels toward where the player was last seen,
+    `jumpS` a jump.
+  - In the player's system it comes out of the gate it came through, as one wing of the realm's own
+    designs, its weapons on the player's ship. The realm's leader owns it; a realm with no faction here
+    visits, as a war front's enemy does. A card says "Its hunters have entered the system".
+  - When the player jumps away from it, its survivors follow through the same gate `followS` later. In a
+    system without the player it waits until the player is seen again (a new offence) or comes back.
+  - A wing lost to the last ship: the next wave musters after `waveIntervalS`.
+  - Until it reaches the player's system, a hunt is a few numbers, checked every `tickS`.
+- **Ending a hunt.** Paying the bounty off (outside the realm, at `payoffFactor`), or its decay below
+  `huntedBounty`, calls the wing off: it stops chasing and stays a plain patrol of the realm's, which the
+  cleared hunt (L3) no longer turns on the player. The realm also **gives up** once the hunters it lost
+  are worth more (`HunterWaveDefs.worth`) than the bounty it began for. Then it forgives the bounty and
+  calls the wing off.
+
+`Factions/BountyHuntersTest` checks it in a Galaxy game:
+- killing a realm's ships raises the bounty past `huntedBounty`;
+- hunters of its designs come out of a gate, close in, and follow the player through a gate;
+- a save mid-hunt keeps the hunt and its wing;
+- paying off outside the realm calls them off;
+- a pirate's bounty is split between the player and a patrol by their damage.
+
 ## Next steps
 
-- L4: bounties and hunters (#764).
 - L8–L10: hand-off to the live game, risk prices, pirate realms.
 - L5–L6: contraband and scans.
