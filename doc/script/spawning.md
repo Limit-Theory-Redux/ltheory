@@ -6,7 +6,8 @@ The `Spawning` module (`script/Modules/Spawning`) puts a star system's economy i
 
 A ruleset's `economy` section (`Config/Gen/Rulesets/EconomyDefaults.lua` for a ruleset without one)
 holds rules, evaluated like the bodies' with the system's seed: how many factions and of which
-kinds, stations per faction, haulers, miners and fighters per faction, ore fields, and whether
+kinds, stations per faction, haulers, miners and fighters per faction, big haulers by a faction's
+stations (`stationsPerBigHauler`, of a kind drawn by `bigHaulerKind`), ore fields, and whether
 marauders come. `UniverseManager` has `EconomyPlanner` plan it when it makes the star system, from a
 seed of its own drawn last (the bodies' draws stay as they were), and keeps the plan on the system
 as an `EconomyLayoutComponent`.
@@ -64,7 +65,15 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   `spawnOreField`, `spawnAgent({ kind, position, owner })`, `spawnAgentsAround`.
 - A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser), a
   fighter (turrets, built through `ArmedShipBuilder` and run by the scene's weapons when it has
-  them), a frigate or a battleship (a large hull in its builder's frigate style, `style`). It becomes an agent after the next physics step; its AI chooses its jobs by its equipment.
+  them), a frigate or a battleship (a large hull in its builder's frigate style, `style`), or a big working
+  ship (`big`: a freighter, container ship, bulk freighter, tanker or mining barge). It becomes an agent
+  after the next physics step; its AI chooses its jobs by its equipment.
+- **Big working ships** are built by the freighter generator ([ship generators](ship-generators.md)) at
+  the size its seed gives (`SpawnerSystem.scaleOf`), not at their hull size's, and fly the Bulk flight
+  profile: ten times a hauler's mass, slow and slow to turn. A tanker's hold takes gases and liquids only
+  (`accepts`, `InventoryComponent:setAccepts`). They are kept off the player's lists (the shipyard, a Build
+  ship or Fleet task). The tanker and the mining barge are not bought or seeded yet (`buys = false`):
+  trade planning doesn't know yet what a hold takes, and a barge mines as a miner does.
 - **Fleets.** Every `fleetIntervalS` each faction buys a ship for the unfilled work on the job board
   (trade: a hauler, mining: a miner) that is furthest over its own `fleetDemand`, of a kind it has fewer
   than `maxFleetPerKind` of: with its miners at the cap it buys haulers for trade. Trade counts its
@@ -72,3 +81,9 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   system's shipyard has built, at the yard's asking price; else (no shipyard, or no hull built) a ship
   from outside at `shipCost`, when its leader can pay. Fighters come from the defense Fleet project.
   Marauders buy fighters out of their loot while they have prey. Lost ships are replaced the same way.
+  A faction that runs `bigAfterLight` haulers buys a big one instead (the largest first, at most
+  `maxBigPerKind` of a kind) when the largest open trade on the board fills `bigFill` of its hold
+  (`JobBoardSystem:largestTradeLoad`), else the hauler. A kind costs its `hullCost` in shipyard hulls
+  (`buyHull`); in a system without a shipyard, as many times `shipCost`.
+- **History.** A ship counts in its faction's history fleet for the hulls it took (`hullCost`): a bulk
+  freighter for ten haulers (`LiveHistorySystem`).

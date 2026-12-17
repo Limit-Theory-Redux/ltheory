@@ -120,11 +120,12 @@ chain's content: every input is mined, salvaged or made, every stage pays at the
 made is used or an end product, and every recipe runs at some station kind. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
-The factions of a system with a shipyard buy their ships' hulls from it at its asking price
-(`SpawnerSystem:buyHull`), and the hull is used up: a lost ship is a drain on the whole chain, not on
-credits. Without a shipyard, or while the shipyard has no hull built, a ship costs a fixed sum
-(`shipCost`), gone from the economy: a ship from outside. Without that, a shipyard starved of ore could
-never get the miners that bring it (`Economy/FleetBuyingTest`).
+The factions of a system with a shipyard buy their ships' hulls from it at its asking price, a kind's
+`hullCost` of them at once (`SpawnerSystem:buyHull`), and the hulls are used up: a lost ship is a drain
+on the whole chain, not on credits. Without a shipyard, or while the shipyard has too few hulls built, a
+light ship costs a fixed sum (`shipCost`), gone from the economy: a ship from outside. Without that, a
+shipyard starved of ore could never get the miners that bring it (`Economy/FleetBuyingTest`). A big ship
+comes from the shipyard only, where the system has one.
 
 `MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
 returns), then bids for each input up to a stock target and asks for all it holds of each output.

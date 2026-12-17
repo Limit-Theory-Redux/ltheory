@@ -99,8 +99,10 @@ function Genesis:seedFrom(run, galaxy)
             taken.scale, #taken.factions)
         for _, entry in ipairs(taken.factions) do
             local f = entry.faction
-            Log.Info("Genesis:   %s (era %d, %d wars): %d stations, %d haulers, %d miners, %d fighters",
-                f.name, f.era, f.wars, entry.stations, entry.haulers, entry.miners, entry.fighters)
+            local big = 0
+            for _, count in pairs(entry.bigShips or {}) do big = big + count end
+            Log.Info("Genesis:   %s (era %d, %d wars): %d stations, %d haulers, %d miners, %d fighters, %d big",
+                f.name, f.era, f.wars, entry.stations, entry.haulers, entry.miners, entry.fighters, big)
         end
         for _, r in ipairs(taken.relations) do
             Log.Info("Genesis:   %s and %s: %s (%.2f)", taken.factions[r.a].faction.name, taken.factions[r.b].faction.name,
