@@ -35,6 +35,7 @@ local Recipes = require('Shared.Definitions.RecipeDefs')
 local Genesis = require('Modules.History.Managers.Genesis')
 local FactionManager = require('Modules.Factions.Managers.FactionManager')
 local Rendering = require('Modules.Rendering.Components')
+local PlanetTerrainSystem = require('Modules.CelestialObjects.Systems.PlanetTerrainSystem')
 
 ---@class ColonyPortTest: LimitTheoryRedux
 local ColonyPortTest = Subclass("ColonyPortTest", Game)
@@ -191,8 +192,9 @@ function ColonyPortTest:seededChecks()
                 for _, planet in ipairs(planets) do
                     if planet.id == port:getPlanet() then
                         placed = placed + 1
+                        -- Its own meshes (its surface's first), also while its terrain draws close up.
                         local render = planet:get(Rendering.Render)
-                        local meshes = render and render:getMeshes()
+                        local meshes = PlanetTerrainSystem:meshesOf(planet) or (render and render:getMeshes())
                         local material = meshes and meshes[1] and meshes[1].material
                         if material and material:params().cities > 0 then lit = lit + 1 end
                         self.night = self.night or ColonyPorts.links[entry.entity.id]
