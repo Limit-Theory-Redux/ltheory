@@ -21,6 +21,7 @@ local SpatialComponents   = require("Modules.Spatial.Components")
 local PlanetClimate       = require("Modules.CelestialObjects.PlanetClimate")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
 local StarLook            = require("Modules.CelestialObjects.StarLook")
+local PlanetTerrainSystem = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local RuleEvaluator       = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext   = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
@@ -285,6 +286,10 @@ function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh
         renderCmp:setMeshes(meshes)
     else
         entity:add(RenderComp(meshes))
+    end
+    -- Ground that is terrain becomes geometry close up (a lumpy body keeps its own shape).
+    if look.style == PlanetLook.Styles.Terrain and not hull then
+        PlanetTerrainSystem:attach(entity, look, matSurface, meshes)
     end
 
     local rbCmp = entity:get(PhysicsComponents.RigidBody)

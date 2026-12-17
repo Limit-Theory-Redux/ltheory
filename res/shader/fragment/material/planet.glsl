@@ -19,6 +19,13 @@
 #define rPlanet (drawScale.x)     // the body's scale
 #define rAtmo (rPlanet * atmoScale) // follows the body's scale when it changes
 #define time (drawUser[0].x)      // cloud motion time
+// A terrain patch (vertex/terrain) rather than the far body's sphere: its mesh holds the relief down to its
+// vertices' spacing (drawUser[2].y, radians), at drawUser[5].x planet radii per unit of height.
+#define terrainMesh (drawUser[2].x > 0.5)
+#define terrainSpacing (drawUser[2].y)
+#define terrainRelief (drawUser[5].x)
+#define terrainCentre (drawUser[4].xyz)   // the patch's centre on the sphere (`PlanetPoint`'s high part)
+#define terrainCentreLo (drawUser[6].xyz) // and the rest
 
 #group 1
 layout(std140) uniform MaterialParams {
@@ -175,7 +182,8 @@ void main() {
     // The star's direction in the planet's own frame (its surface map turns with it).
     mat3 toLocal = transpose(mat3(mWorldIT));
     vec3 Lp = normalize(toLocal * L);
-    vec3 n0 = normalize(vertPos);
+    // On the terrain's mesh `vertPos` is the place relative to its patch's centre (both its parts).
+    vec3 n0 = terrainMesh ? normalize(terrainCentre + terrainCentreLo + vertPos) : normalize(vertPos);
     float lat = asin(clamp(n0.y, -1.0, 1.0));
 
     vec4 map = texture(surface, n0);
@@ -217,25 +225,52 @@ void main() {
         float h2 = texture(surface, normalize(n0 + e * t2)).x;
         float floorH = ocean > 0.0 ? 0.5 : 0.0;
         vec2 grad = vec2(max(h1, floorH) - max(h, floorH), max(h2, floorH) - max(h, floorH)) / e;
-        // Close up, where a texel of the map spans several pixels, the height function's detail
-        // (include/planet_height) turns the light as well: its slope across a pixel, at the pixel's footprint.
         float foot = length(fwidth(n0));
-        float mapTexel = 1.6 / float(textureSize(surface, 0).x);
-        float close = 1.0 - smoothstep(0.25 * mapTexel, 0.6 * mapTexel, foot);
-        if (close > 0.0 && h > 0.495) {
-            PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes);
-            float de = max(foot, 2.0 / kPlanetDetailMaxFreq);
-            float d0 = planetDetail(n0, h, foot, ps);
-            float d1 = planetDetail(normalize(n0 + de * t1), h, foot, ps);
-            float d2 = planetDetail(normalize(n0 + de * t2), h, foot, ps);
-            grad += close * vec2(d1 - d0, d2 - d0) / de;
+        // The eye's height over the ground sets how far its relief is exaggerated.
+        float share = planetReliefShare(max(length(origin), rPlanet) / rPlanet - 1.0);
+        float k = 0.012 * relief * heightMult * share;
+        PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes);
+        if (terrainMesh) {
+            // The mesh's normal holds the relief down to its vertices; the detail finer than them (and as
+            // fine as the pixel shows) turns the light, at the mesh's own relief.
+            grad = vec2(0.0);
+            k = terrainRelief * share / kPlanetTerrainRelief;
+            if (h > 0.495 && foot < terrainSpacing) {
+                // The direction's offset from the centre, from the small place alone (the centre's high
+                // part stands in for it where only small quantities are multiplied by it): precise however
+                // fine the detail.
+                vec3 c = terrainCentre;
+                float lm1 = (2.0 * dot(c, vertPos) + dot(vertPos, vertPos)) / (1.0 + length(c + vertPos));
+                vec3 dirOffset = (vertPos - c * lm1) / (1.0 + lm1);
+                PlanetPoint pp = PlanetPoint(c, terrainCentreLo + dirOffset);
+                vec3 g = planetDetailBandD(pp, h, foot, terrainSpacing, ps).yzw;
+                grad = vec2(dot(g, t1), dot(g, t2));
+            }
+        } else {
+            // Close up, where a texel of the map spans several pixels, the height function's detail
+            // (include/planet_height) turns the light as well: its slope, at the pixel's footprint.
+            float mapTexel = 1.6 / float(textureSize(surface, 0).x);
+            float close = 1.0 - smoothstep(0.25 * mapTexel, 0.6 * mapTexel, foot);
+            if (close > 0.0 && h > 0.495) {
+                vec3 g = planetDetailBandD(planetPoint(n0), h, foot, 1e30, ps).yzw;
+                grad += close * vec2(dot(g, t1), dot(g, t2));
+            }
         }
-        float k = 0.012 * relief * heightMult;
         // About the mesh's own normal: a lumpy body's shape turns the light as well.
         vec3 nLocal = normalize(toLocal * N);
+        if (terrainMesh) {
+            // The terrain's mesh stands at a lifelike height; from high up its slopes turn the light as far as
+            // the far body's do.
+            nLocal = normalize(n0 + share / kPlanetTerrainRelief * (nLocal - n0 * dot(nLocal, n0)));
+        }
         vec3 nb = normalize(nLocal - k * (grad.x * t1 + grad.y * t2));
         Nb = normalize(mat3(mWorldIT) * nb);
+        // The ground's steepness (rise over run / 3, as the far body's exaggerated relief gives it).
         float slope = length(grad) * 0.004;
+        if (terrainMesh) {
+            float c = max(dot(nb, n0), 0.05);
+            slope = sqrt(max(1.0 - c * c, 0.0)) / c / 3.0;
+        }
 
         // Detail finer than the map on a lava world's young crust: rough ground whose bumps turn the light,
         // and its shade.

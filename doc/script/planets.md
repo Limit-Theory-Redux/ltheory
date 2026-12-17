@@ -171,8 +171,8 @@ texel holds:
 A terrain world's height is one function, `planetHeight` in `include/planet_height`, used by
 everything that needs the ground:
 - `planetBaseHeight` is the terrain the bake stores: continents, mountain chains, craters, maria and
-  volcanoes' shields. The bake (`gen/planet`) calls it and nothing finer, so the map is the same
-  texel for texel as before the function was shared.
+  volcanoes' shields. The bake (`gen/planet`) calls it and nothing finer. Its noise is laid out from
+  a precise point (below), so the terrain holds its shape however close it is drawn.
 - `planetDetail` adds what is finer than the map: ridged octaves, and small craters at several
   scales. Its relief grows with the ground's height and varies by region, plains beside broken
   country; it is 0 on the sea floor. Each octave averages 0, so the detail roughens the ground
@@ -190,8 +190,59 @@ stand on the ground the shading shows. `PlanetHeight.altitude` turns a height in
 sphere in the planet's radii, at the same scale the shading's slopes use.
 
 A unit direction in 32-bit floats resolves about 6e-8 radians, under a metre on an Earth-sized
-world, so the detail stops at that wavelength (`kPlanetDetailMaxFreq`); anything finer needs
-positions taken from a nearby origin.
+world, and the noise scales it up, so its rounding would show as steps in the ground. A
+`PlanetPoint` holds a direction as two parts instead: `hi`, rounded to 12 significant bits, and
+`lo`, the small rest. A noise lattice's cell and the place within it (`planetLattice`,
+`planetLatticeAt`) come from `hi` times the frequency's top bits, which is exact, plus small terms.
+The terrain's patches build their points from their centre and a small offset from it, so the
+ground is precise to well under a centimetre. The detail stops at `kPlanetDetailMaxFreq`, about
+3 m on an Earth-sized world: finer ground is for the materials and scatter drawn on it.
+
+## The terrain: the ground as geometry
+
+Close to a terrain world (`PlanetLook.Styles.Terrain`), the ground is drawn as a mesh
+(`PlanetTerrain`, run by `PlanetTerrainSystem`), not as the sphere's shading. The system switches
+it on when the planet's disk grows past a few hundred pixels on screen, and back off a little below
+that, so it does not flicker at the edge. While it shows, the sphere's own surface mesh is hidden.
+Its air, clouds and shading stay the same material's.
+
+- **Patches.** Each cube face is a quadtree of square patches, each a grid of 64 x 64 quads
+  (CDLOD). A patch splits where it would be drawn with more than about seven pixels a quad, or
+  where the eye is closer than a few patch sizes. A patch behind the horizon or outside the view
+  is not drawn and its children not made. The patches in view are drawn nearest first.
+- **Tiles.** Each patch's ground is made on the GPU (`gen/terrain_patch`) into a tile of an atlas
+  shared by every planet. A texel holds the ground's altitude and how far it moves to the parent's
+  ground. A tile holds the patch's grid with a border of two texels, so each vertex's normal comes
+  from its neighbours, also on the patch's edge. A few tiles are made a frame, the nearest and
+  coarsest first. A patch whose tile is not made yet is drawn by its parent. The coarsest levels
+  stay made; the others are evicted least recently used first, and never one in use this frame or
+  the last.
+- **Bounds.** Each tile's lowest and highest altitudes are read back a few frames later
+  (`gen/terrain_range`). Its bounding sphere and the horizon test come from them, so a valley
+  splits no earlier than it needs to and a mountain is not culled while it shows. Until they are
+  read, a tile is bounded by its parent's span.
+- **Seams.** Where a patch meets a coarser one, its odd vertices move onto the coarser ground over
+  the last part of its range (the morph), and its ground's own detail fades out with it. So
+  neighbouring levels meet without cracks. A skirt hangs from each patch's edge, so no pixel gap
+  shows where two patches round off differently.
+- **Precision.** A patch's vertices are offsets from its centre, made in the vertex shader
+  (`include/terrain_grid`), and the centre is relative to the eye. No large number is rounded
+  anywhere between the ground and the screen.
+- **Shading.** The material shades the mesh as it shades the sphere. In place of the map's slope,
+  the mesh's normal turns the light. The detail finer than a vertex's spacing turns it per pixel:
+  `planetDetailBandD` gives the band between the vertex spacing and the pixel's footprint, with its
+  gradient worked out analytically, in one evaluation a pixel. Its octaves stop where a pixel
+  would cover them, so the cost stays bounded at any distance.
+- **Relief.** The mesh holds a quarter of the relief the far body is shaded with (about 9.5 km
+  peaks on an Earth-sized world). The light is turned by the far body's full relief from orbit, so
+  the ground's forms read from space, easing to the mesh's own as the eye comes down from about a
+  third of the planet's radius over the ground to a fiftieth. The far body and the mesh shade alike
+  at any height, so the ground does not jump when the mesh takes over.
+- **Pressure.** When the atlas fills, the split distance shrinks a little each frame until it fits,
+  and grows back when there is room.
+- **Colliders.** Ground for colliders is read back at the level that puts about one vertex every
+  four metres under the eye, as soon as that level's patch is in view. It is ready before a ship
+  gets there.
 
 ### Shading
 
@@ -244,9 +295,15 @@ positions taken from a nearby origin.
   texel for texel on several worlds; that the detail is there close up and not at the bake's
   footprint, about 0 on average and rougher on high ground; and that a request read later gives
   the heights read at once.
+- `Gen/PlanetTerrainTest` makes terrain tiles on several worlds and checks that:
+  - neighbouring patches share their edge's vertices, on a face and across a cube's edge;
+  - a patch's vertices morph onto its parent's ground;
+  - each tile's range read back is its vertices' lowest and highest;
+  - the ground stays within the terrain's relief.
 - `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
-  low ahead; `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves
-  views from 10 km, 1 km, 100 m and 10 m.
+  low ahead, with the terrain's patches, tiles and level of detail on screen;
+  `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves views from
+  300 km, 10 km, 1 km, 100 m and 10 m. `LTHEORY_TERRAIN=0` draws the sphere alone.
 - `Testbeds/PlanetGallery` draws:
   - every type side by side;
   - one type at six seeds;
