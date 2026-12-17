@@ -4,6 +4,8 @@
 #include planet_height
 #include planet_climate
 #define PLANET_GROUND_VOLUME
+#group 3
+uniform sampler3D groundVolume; // gen/ground_noise (include/planet_ground)
 #include planet_ground
 #include terrain_grid
 
