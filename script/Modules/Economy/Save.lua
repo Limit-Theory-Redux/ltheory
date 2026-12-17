@@ -217,6 +217,7 @@ SaveSchema.component(Economy.EconomyAgent, {
         earnedBy = "any", escortWardId = "entityId", projectId = "entityId",
         -- A direct order (`AgentCommands`) stands through a save: it flies again on load.
         command = "string", commandTargetId = "entityId", commandAt = "any", commandIssuedAt = "number",
+        commandSystem = "number",
     },
     afterLoad = function(cmp)
         cmp.state = Enums.EconomyAgentState.Idle
