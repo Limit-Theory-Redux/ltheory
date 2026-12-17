@@ -355,6 +355,21 @@ local function withoutRecipes(layout)
     return copy
 end
 
+---A layout without its factions' big ships. The planner draws them last, each faction from its own seed, so
+---the rest stays as it was; the planner before (`planBefore`) has none to compare.
+local function withoutBigShips(layout)
+    local copy = {}
+    for k, v in pairs(layout) do copy[k] = v end
+    copy.factions = {}
+    for i, faction in ipairs(layout.factions) do
+        local f = {}
+        for k, v in pairs(faction) do f[k] = v end
+        f.bigShips = nil
+        copy.factions[i] = f
+    end
+    return copy
+end
+
 ---A layout with its stations' kinds left out, to compare what else a rule changed.
 local function withoutKinds(layout)
     local copy = withoutRecipes(layout)
@@ -379,6 +394,7 @@ function IndustryRulesTest:checkDefaults()
             for _, planets in ipairs(PLANET_COUNTS) do
                 local before = planBefore(economy.rules, seed, planets, nil)
                 local now = EconomyPlanner.plan(economy.rules, seed, planets, nil, nil)
+                now = now and withoutBigShips(now)
                 if consumerDraws > 0 then
                     drew = drew + 1
                     if difference(kindsOf(before), kindsOf(now)) then kindsChanged = kindsChanged + 1 end
