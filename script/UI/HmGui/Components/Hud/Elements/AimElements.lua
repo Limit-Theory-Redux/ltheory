@@ -106,7 +106,9 @@ HudElement.define {
 -- The missile warning, round its home under the reticle (1080p pixels): the triangle's half width,
 -- its top and bottom, the text's size and baseline, and how it blinks: bright for `on` of each
 -- `period` seconds, else at `dim`. It is one of the few things the HUD blinks for.
-local WARNING = { half = 14, top = -14, bottom = 10, text = 13, baseline = 32, period = 1 / 2.2, on = 0.7, dim = 0.25 }
+local WARNING = {
+    half = 14, top = -14, bottom = 10, text = 13, baseline = 32, period = 1 / 2.2, on = 0.7, dim = 0.25,
+}
 local RED = { 1, 0.27, 0.27 }
 
 --- Draws the missile warning round the painter's anchor, `clock` seconds after it started.

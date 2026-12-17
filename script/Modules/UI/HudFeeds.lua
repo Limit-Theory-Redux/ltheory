@@ -122,7 +122,7 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field firing boolean the trigger is held on the ship's weapons
 
 ---@class HudMissilesFeed
----@field count integer the guided missiles homing on the ship
+---@field count integer the guided missiles closing in on the ship that still steer
 ---@field impact number seconds until the nearest reaches it at the speed it closes in (`math.huge` while
 ---  none closes in)
 
@@ -321,24 +321,25 @@ local function weaponsOf(ship, aim)
     return { charge = charge / max, firing = aim.firing and aim.armed }
 end
 
---- The guided shots in flight homing on `ship` (`ProjectileSystem`): how many, and how soon the
---- nearest hits; nil when none does.
+--- The guided shots in flight that threaten `ship` (`ProjectileSystem:homingOn`): those that still
+--- steer and close in on it. How many, and how soon the nearest hits; nil when none does.
 ---@param ship Entity
 ---@param rb RigidBody
 ---@return HudMissilesFeed|nil
 local function missilesOf(ship, rb)
     local count, impact = 0, math.huge
     local pos, vel = rb:getPos(), rb:getVelocity()
-    for _, record in ipairs(ProjectileSystem:allShots()) do
-        local shot = record.component
-        if record.slot and shot.guidance and shot.targetEntity == ship then
-            count = count + 1
-            local p, v = record.pos, shot.velocity
+    for record in pairs(ProjectileSystem:homingOn(ship.id)) do
+        if ProjectileSystem:steers(record) then
+            local p, v = record.pos, record.component.velocity
             local dx, dy, dz = pos.x - p.x, pos.y - p.y, pos.z - p.z
             local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
             local closing = distance > 0
                 and ((v.x - vel.x) * dx + (v.y - vel.y) * dy + (v.z - vel.z) * dz) / distance or 0
-            if closing > 0 then impact = math.min(impact, distance / closing) end
+            if closing > 0 then
+                count = count + 1
+                impact = math.min(impact, distance / closing)
+            end
         end
     end
     if count == 0 then return nil end

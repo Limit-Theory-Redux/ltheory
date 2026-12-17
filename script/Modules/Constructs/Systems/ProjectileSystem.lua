@@ -166,6 +166,7 @@ function ProjectileSystem:field()
         self.shotField = ShotField.Create()
         self.shotOf = {}
         self.recordOf = {}
+        self.aimedAt = {}
         self.shots = {}
         LightManager:addLightSource(self)
     end
@@ -176,6 +177,21 @@ end
 ---@return table[]
 function ProjectileSystem:allShots()
     return self.shots or EMPTY
+end
+
+---The guided shots in flight homing on the entity with `id`, as the keys of a set (records, see
+---`newShot`): read it, don't keep it.
+---@param id integer
+---@return table<table, boolean>
+function ProjectileSystem:homingOn(id)
+    return self.aimedAt and self.aimedAt[id] or EMPTY
+end
+
+---Whether a guided shot in flight still steers: it has its target and fuel left.
+---@param record table
+---@return boolean
+function ProjectileSystem:steers(record)
+    return record.slot ~= nil and self.shotField ~= nil and self.shotField:isSteering(record.slot)
 end
 
 ---A battery's new shot (`newShot`'s record) flies from now on: into the field, with what it hits and
@@ -202,6 +218,11 @@ function ProjectileSystem:launch(battery, record)
     if guidance then
         record.entity = self:munitionContact(field, slot, c, guidance)
         self.recordOf[record.entity.id] = record
+        if target then
+            local aimed = self.aimedAt[target.id] or {}
+            aimed[record] = true
+            self.aimedAt[target.id], record.homesOn = aimed, target.id
+        end
     end
     local shots = self.shots
     shots[#shots + 1] = record
@@ -244,6 +265,12 @@ function ProjectileSystem:release(record)
         self.recordOf[entity.id] = nil
         if Registry:hasEntity(entity) then Registry:destroyEntity(entity) end
     end
+    local aimed = record.homesOn and self.aimedAt and self.aimedAt[record.homesOn]
+    if aimed then
+        aimed[record] = nil
+        if next(aimed) == nil then self.aimedAt[record.homesOn] = nil end
+    end
+    record.homesOn = nil
     record.slot = nil
     if record.component then record.component.slot = nil end
 end
@@ -272,6 +299,7 @@ function ProjectileSystem:clear()
         end
     end
     self.shotField, self.shotOf, self.shots, self.contacts, self.contactById = nil, nil, nil, nil, nil
+    self.aimedAt = nil
 end
 
 ---The lights of the shots (`LightManager:addLightSource`): each at its shot, dimming as it fades.
