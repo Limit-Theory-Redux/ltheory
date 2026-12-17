@@ -25,6 +25,7 @@ local NAMES = {
     sales = "Sales", purchases = "Purchases", ships = "Ships", projects = "Projects",
     patrol = "Security pay", loot = "Loot", wages = "Wages", income = "Income",
     harbour = "Harbour fees", taxes = "Taxes", living = "Living", provisions = "Provisions", defense = "Defense",
+    fines = "Fines and bounties",
 }
 
 ---@param category string
