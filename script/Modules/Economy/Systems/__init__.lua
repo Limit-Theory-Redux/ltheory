@@ -7,5 +7,6 @@ return {
     Marketplace = require('Modules.Economy.Systems.MarketplaceSystem'),
     Mining = require('Modules.Economy.Systems.MiningSystem'),
     MiningEffects = require('Modules.Economy.Systems.MiningEffectsSystem'),
+    PriceHistory = require('Modules.Economy.Systems.PriceHistorySystem'),
     Production = require('Modules.Economy.Systems.ProductionSystem'),
 }
