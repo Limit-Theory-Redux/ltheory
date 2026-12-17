@@ -23,6 +23,9 @@ local Component = require("Core.ECS.Component")
 ---@field elapsed number|nil Seconds into the path glide (below zero while a clamp lets go)
 ---@field cursor integer|nil The glide's sample last reached
 ---@field dockedAt number|nil Simulated time it came to rest in its port
+---@field transferUntil number|nil Sim-clock time (`SimClock`) the station's drones move cargo till, at a
+---large berth (`DockingSystem:startTransfer`)
+---@field loading boolean|nil Whether that cargo goes into the ship (else out of it)
 ---@overload fun(self: DockingComponent, station: integer, port: integer): DockingComponent subclass internal
 ---@overload fun(station: integer, port: integer): DockingComponent subclass external
 local DockingComponent = Subclass("DockingComponent", Component, function(self, station, port)

@@ -57,10 +57,14 @@ function BusyPortsTest:go(step)
     self.step, self.stepFrames = step, 0
 end
 
----The station's ports.
+---The station's ports for ships of the player's size (its large berths aside).
 ---@return DockingPort[]
 function BusyPortsTest:ports()
-    return self.station:get(Docking.DockingPorts):getPorts()
+    local out = {}
+    for _, port in ipairs(self.station:get(Docking.DockingPorts):getPorts()) do
+        if not port.berth then out[#out + 1] = port end
+    end
+    return out
 end
 
 ---Empties the station's ports and has as many of the economy's ships (not docking anywhere) ask for

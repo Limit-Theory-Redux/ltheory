@@ -78,10 +78,11 @@ SaveSchema.component(Economy.Inventory, {
             if rawtype(a) ~= rawtype(b) then return rawtype(a) == "number" end
             return a < b
         end)
-        return { capacity = cmp.capacity, stacks = stacks }
+        return { capacity = cmp.capacity, accepts = cmp:getAccepts(), stacks = stacks }
     end,
     load = function(cmp, rec, ctx)
         cmp:init(rec.capacity)
+        cmp:setAccepts(rec.accepts)
         for _, ref in ipairs(rec.stacks or {}) do
             local stack = ctx:entityOf(ref)
             if stack and stack:get(Economy.Item) then cmp:addItem(stack) end

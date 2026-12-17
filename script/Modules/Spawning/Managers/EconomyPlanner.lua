@@ -299,6 +299,18 @@ function EconomyPlanner.plan(economy, seed, planetCount, context, industry)
         layout.independents[i] = { kind = evaluate(rng, rules.independentKind, context, "Hauler"), seed = rng:get31() }
     end
 
+    -- Big haulers by each faction's stations, drawn from its own seed so the rest stays as it was.
+    for _, faction in ipairs(layout.factions) do
+        local own = RNG.Create(faction.seed + 104729)
+        local per = evaluate(own, rules.stationsPerBigHauler, context, 0)
+        local count = per > 0 and math.floor(#faction.stations / per) or 0
+        for _ = 1, count do
+            local kind = evaluate(own, rules.bigHaulerKind, context, "Freighter")
+            faction.bigShips = faction.bigShips or {}
+            faction.bigShips[kind] = (faction.bigShips[kind] or 0) + 1
+        end
+    end
+
     -- Each faction's alternate recipes, from its own seed (the plan's draws are done).
     for i, faction in ipairs(layout.factions) do
         faction.recipes = alternatesOf(faction, ind.recipes, contexts[i])

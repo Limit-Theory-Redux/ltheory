@@ -8,6 +8,7 @@ local Item = require("Modules.Economy.Components.ItemComponent")
 ---@class InventoryComponent: Component
 ---@field items table<integer, table<integer, Entity>> Item id -> entity id -> item entity
 ---@field capacity number|nil Most total mass held; nil for no limit
+---@field accepts table<string, boolean>|nil What it takes, by item group or item name; anything when nil
 ---@overload fun(self: InventoryComponent, capacity: number|nil): InventoryComponent subclass internal
 ---@overload fun(capacity: number|nil): InventoryComponent subclass external
 local InventoryComponent = Subclass("InventoryComponent", Component, function(self, capacity)
@@ -42,6 +43,27 @@ end
 ---@param capacity number|nil
 function InventoryComponent:setCapacity(capacity)
     self.capacity = capacity
+end
+
+---What it takes (a tanker's hold: gases and liquids), by item group or item name (`Items`' names, without
+---spaces); anything when nil.
+---@param accepts string[]|nil
+function InventoryComponent:setAccepts(accepts)
+    if not accepts then
+        self.accepts = nil
+        return
+    end
+    self.accepts = {}
+    for _, name in ipairs(accepts) do self.accepts[name] = true end
+end
+
+---@return string[]|nil accepts Sorted, or nil for anything
+function InventoryComponent:getAccepts()
+    if not self.accepts then return nil end
+    local list = {}
+    for name in pairs(self.accepts) do list[#list + 1] = name end
+    table.sort(list)
+    return list
 end
 
 ---@param itemEntity Entity
