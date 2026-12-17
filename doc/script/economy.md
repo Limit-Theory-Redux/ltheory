@@ -90,10 +90,15 @@ tiers; a station kind (`StationEconomyDefs`) starts with modules for one stage:
 | Refinery | iron | iron ore |
 | Ore Works | silicon, aluminum | silicate ore, aluminum ore |
 | Foundry | steel | iron |
-| Fabricator | glassiron, transparent aluminum | silicon, iron, aluminum |
-| Parts Factory | ship computers, sensors, thrusters | glassiron, transparent aluminum, steel |
-| Shipyard | Solo ship hulls | the parts, steel, glassiron, transparent aluminum |
+| Fabricator | glassiron, transparent aluminum, circuitry, structural alloy | silicon, iron, aluminum, steel |
+| Parts Factory | ship computers, sensors, thrusters | circuitry, structural alloy, glassiron, transparent aluminum, steel |
+| Shipyard | Solo ship hulls | the parts, structural alloy, steel, glassiron, transparent aluminum |
 | Colony, Outpost | income | steel, energy |
+
+Circuitry and structural alloy are the **hub intermediates**: every ship part and the hull take one or both,
+so a fabricator short of silicon or steel slows computers, sensors, thrusters and hulls together. They have
+no start price of their own: a market's start price for a made item comes from its cheapest recipe's inputs
+(`StartPrices`), which `Economy/RecipeChainTest` logs and checks every stage against.
 
 Some stations also run a sideline (`optional` in `RecipeDefs`) on the ores no field of the chain is
 placed for, which the player mines from the belts' rocks:

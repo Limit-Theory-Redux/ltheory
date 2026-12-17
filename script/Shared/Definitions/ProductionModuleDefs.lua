@@ -32,9 +32,16 @@ local ProductionModules = {
             Recipes.BerylRefinery, Recipes.ScrapSmelter },
         maxSize = 4,
     },
+    -- Steel, and the structural alloy hulls and engines are framed with.
     Foundry = {
         name = "Foundry",
-        recipes = { Recipes.SteelFoundry },
+        recipes = { Recipes.SteelFoundry, Recipes.AlloyFoundry },
+        maxSize = 4,
+    },
+    -- Circuitry, the hub of every electronic part.
+    ElectronicsWorks = {
+        name = "Electronics Works",
+        recipes = { Recipes.CircuitryWorks },
         maxSize = 4,
     },
     -- Refined materials into finer ones.
