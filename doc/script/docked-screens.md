@@ -136,9 +136,16 @@ operation's log.
   do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
   Build ship project.
 
-- **Ship overview** and **Loadout**, read only (`PlayerShipInfo:summary`): the ship's hull, flight
-  profile, mass, top speed, travel drive, engines, hull, shield and hold; and each mount with its
-  place, size class, role and weapon (from the ship's weapon battery when it is armed).
+- **Ship overview**, read only (`PlayerShipInfo:summary`): the ship's hull, flight profile, mass, top
+  speed, travel drive, engines, hull, shield and hold.
+- **Loadout** (`Loadout`, `LoadoutStage`, `LoadoutCard`): the ship's name, kind and size with its
+  shields, hull and armor; the ship from above as the HUD's hologram on a faint grid, with a pin on
+  each weapon mount and engine; and over its left side every slot by section, hardpoints (the mounts,
+  with the weapon on each, and the mining laser), engines and systems, each with its module, size
+  pips and health ([Ship modules and slots](fitting.md)). A row or pin clicked shows its card: a
+  module's maker, revision, year, health, power, heat, mass, space and stats; a weapon's mount; an
+  empty slot's size and what it takes; for the mining laser, the models it can be refitted with
+  here (`PlayerMining:fit`). Read only otherwise: modules and weapons can't be changed yet.
 - **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`): the factions as realms, each
   sub-faction under its liege with its loyalty, each with its kind, stations, ships, what it governs
   here and its levy, its stance toward the player (or the player's faction) and its wars. **Your

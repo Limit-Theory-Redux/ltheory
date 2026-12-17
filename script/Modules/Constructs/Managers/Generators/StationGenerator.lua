@@ -1,7 +1,6 @@
 local Registry = require("Core.ECS.Registry")
 local SpaceStationEntity = require('Modules.Constructs.Entities.SpaceStationEntity')
 local StationPartEntity = require('Modules.Constructs.Entities.StationPartEntity')
-local StationComponents = require("Modules.Constructs.Components")
 local Physics = require("Modules.Physics.Components")
 
 local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
@@ -11,6 +10,8 @@ local Docking = require("Modules.Docking.Components")
 local Materials = require("Shared.Registries.Materials")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
+local FittingComponents = require("Modules.Fitting.Components")
+local SlotLayout = require("Modules.Fitting.SlotLayout")
 
 ---@class StationGenerator
 ---@overload fun(): StationGenerator
@@ -204,6 +205,8 @@ function StationGenerator:createStation(seed, config, stats)
             rbCmp:setRigidBody(rb)
         end
     end
+    -- Its slots: its hardpoints and internal slots (a station has no engines or maneuvering thrusters).
+    entity:add(FittingComponents.Slots(SlotLayout.ofHull(mesh, result, config.scale, "station")))
 
     return entity
 end
