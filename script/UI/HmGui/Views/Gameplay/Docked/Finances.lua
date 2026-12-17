@@ -1,5 +1,5 @@
 -- The Finances screen of the docked station screens, its Overview: four tiles (the player's credits
--- with the change this session, the goods in the hold at this station's bids, what the open orders
+-- with the change this session, the goods in the hold at the best bids known, what the open orders
 -- hold, and the net worth, their sum, with its change over a week); the net worth over the last 30
 -- days; this period's income and expenses by category, each against the period before, and the
 -- result; and the recent transactions, the newest first.
@@ -121,7 +121,8 @@ end
 ---@param total number
 ---@return number change, string note
 local function worthChange(total)
-    local first = PlayerFinancesSystem:worthLine(CHANGE_SPAN)[1]
+    local first = Cache.get("finances.worthLine:" .. CHANGE_SPAN, PlayerFinancesSystem.worthLine,
+        PlayerFinancesSystem, CHANGE_SPAN)[1]
     if not first then return 0, "the book has just begun" end
     local change, over = total - first.worth, MarketplaceSystem:now() - first.at
     local span = over >= CHANGE_SPAN - PlayerFinancesSystem.hourlyS and "7 days" or duration(over)
@@ -130,14 +131,13 @@ end
 
 ---The four tiles: credits, goods, open orders and net worth.
 ---@param worth PlayerWorth
----@param here boolean Whether the goods are valued at a station's bids
-local function drawTiles(worth, here)
+local function drawTiles(worth)
     local session = worth.credits - (PlayerFinancesSystem.sessionCredits or worth.credits)
     local change, changeNote = worthChange(worth.total)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(GAP)
     tile("Credits", worth.credits, Style.signed(session) .. " this session", changeColor(session))
-    tile("Goods in storage", worth.goods, here and "hold · at this station's bids" or "hold · at the best bids known")
+    tile("Goods in storage", worth.goods, "hold · at the best bids known")
     tile("In open orders", worth.orders, ordersNote(worth.orderCount))
     tile("Net worth", worth.total, changeNote, changeColor(change))
     Gui:endContainer()
@@ -266,7 +266,8 @@ end
 ---@param width number
 local function drawWorth(width)
     local now = MarketplaceSystem:now()
-    local points = PlayerFinancesSystem:worthLine(WORTH_SPAN)
+    local points = Cache.get("finances.worthLine:" .. WORTH_SPAN, PlayerFinancesSystem.worthLine,
+        PlayerFinancesSystem, WORTH_SPAN)
     local from = points[1] and math.max(now - WORTH_SPAN, points[1].at) or now - WORTH_SPAN
     from = math.min(from, now - 10 * 60)
     Style.beginPanel(width, MID_H)
@@ -451,9 +452,7 @@ end
 ---Draws the Finances screen into the content area.
 ---@param ctx DockedContext
 function Finances.draw(ctx)
-    local here = ctx.station
-    local worth = Cache.get("finances.worth:" .. tostring(here and here.id), PlayerFinancesSystem.worth,
-        PlayerFinancesSystem, here)
+    local worth = Cache.get("finances.worth", PlayerFinancesSystem.worth, PlayerFinancesSystem)
     local width = ctx.width - 4
     local worthW = math.floor((width - GAP) * WORTH_SHARE)
     Gui:beginVerticalContainer()
@@ -461,7 +460,7 @@ function Finances.draw(ctx)
     Gui:setSpacing(GAP)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     drawTabs()
-    drawTiles(worth, here ~= nil)
+    drawTiles(worth)
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(MID_H)
     Gui:setSpacing(GAP)

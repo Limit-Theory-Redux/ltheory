@@ -132,7 +132,7 @@ end
 ---The Finances screen's data: the net worth is its parts' sum, this period books the ships bought,
 ---and the book keeps the moves with what they were for.
 function DockedScreensTest:checkFinances()
-    local worth = PlayerFinances:worth(self.yard)
+    local worth = PlayerFinances:worth()
     self:check(worth.credits == PlayerManager:credits()
         and worth.total == worth.credits + worth.goods + worth.orders, "the net worth adds up its parts")
     self:check((PlayerFinances:period(0).ships or 0) < 0, "this period books the ships bought")

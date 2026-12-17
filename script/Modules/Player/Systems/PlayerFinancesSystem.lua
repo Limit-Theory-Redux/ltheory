@@ -19,8 +19,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 ---@class PlayerWorth
 ---@field credits number
----@field goods number The hold at the bids (a station's, or the best the player knows of)
----@field orders number Credits and goods the player's open orders hold
+---@field goods number The hold at the best bids the player knows of
+---@field orders number What the player's open orders hold: a bid's credits, an ask's goods (as the hold's)
 ---@field orderCount integer The open orders
 ---@field total number
 
@@ -101,7 +101,7 @@ function PlayerFinancesSystem:sample()
         if amount > 0 then earned = earned + amount else spent = spent - amount end
         self.lastBook[category] = self.book[category]
     end
-    local at, balance, worth = MarketplaceSystem:now(), PlayerManager:credits(), self:worth(nil).total
+    local at, balance, worth = MarketplaceSystem:now(), PlayerManager:credits(), self:worth().total
     self.sessionCredits = self.sessionCredits or balance
     local samples = self.samples
     samples[#samples + 1] = { at = at, balance = balance, worth = worth, earned = earned, spent = spent, moved = moved }
@@ -113,27 +113,24 @@ function PlayerFinancesSystem:sample()
     end
 end
 
----What the player has: credits, the hold valued at `station`'s bids (nil: the best bid the player
----knows of in the system; an item nobody bids for counts nothing), and what the open orders hold
----(a bid's credits, an ask's goods at its price).
----@param station Entity|nil
+---What the player has: credits, the hold valued at the best bid the player knows of in the system
+---(an item nobody bids for counts nothing), and what the open orders hold: a bid's credits, and an
+---ask's goods valued as the hold's are. The samples and the Finances screen value it alike, so the
+---net worth now and its history compare.
 ---@return PlayerWorth
-function PlayerFinancesSystem:worth(station)
+function PlayerFinancesSystem:worth()
     local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
     local bids = {}
-    if station then
-        for _, row in ipairs(PlayerTrade:rows(station)) do bids[row.itemId] = row.bid end
-    else
-        for _, row in ipairs(require("Modules.Player.Managers.PlayerIntel"):market()) do
-            bids[row.itemId] = row.bestBid and row.bestBid.bid
-        end
+    for _, row in ipairs(require("Modules.Player.Managers.PlayerIntel"):market()) do
+        bids[row.itemId] = row.bestBid and row.bestBid.bid
     end
     local goods = 0
     for itemId, count in pairs(PlayerManager:cargo()) do goods = goods + count * (bids[itemId] or 0) end
     local orders, orderCount = 0, 0
     for _, record in ipairs(PlayerTrade:orders()) do
         if record.status == "open" or record.status == "partial" then
-            orders, orderCount = orders + record.quantityLeft:getQuantity() * record.limit, orderCount + 1
+            local unit = record.side == "buy" and record.limit or (bids[record.itemId] or 0)
+            orders, orderCount = orders + record.quantityLeft:getQuantity() * unit, orderCount + 1
         end
     end
     local credits = PlayerManager:credits()
@@ -142,7 +139,7 @@ function PlayerFinancesSystem:worth(station)
 end
 
 ---The net worth over the last `span` seconds, the oldest first: the hourly points older than the
----samples, then the samples.
+---samples, then the samples (themselves: read them, don't change them).
 ---@param span number
 ---@return PlayerWorthPoint[]
 function PlayerFinancesSystem:worthLine(span)
@@ -153,7 +150,7 @@ function PlayerFinancesSystem:worthLine(span)
         if point.at >= from and (not first or point.at < first.at) then line[#line + 1] = point end
     end
     for _, sample in ipairs(self.samples) do
-        if sample.at >= from then line[#line + 1] = { at = sample.at, worth = sample.worth } end
+        if sample.at >= from then line[#line + 1] = sample end
     end
     return line
 end
