@@ -28,6 +28,7 @@ local ShipArmamentManager = require("Modules.Constructs.Managers.ShipArmamentMan
 local TrackingModuleGenerator = require("Shared.Content.TrackingModuleGenerator")
 local WeaponGenerator = require("Shared.Content.WeaponGenerator")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 ---@class ArmedShipConstruction
 ---@field seed integer
@@ -91,6 +92,7 @@ local function generateContent(recipe, seed, streams)
         trackingArgs.universeSeed = trackingArgs.universeSeed or seed
         trackingArgs.contentSeed = trackingArgs.contentSeed or contentRng:get64()
         trackingModule = TrackingModuleGenerator:generate(trackingArgs)
+        FrameScheduler:checkpoint()
     end
 
     local generatedWeapons = {}
@@ -103,6 +105,8 @@ local function generateContent(recipe, seed, streams)
         generatorArgs.universeSeed = generatorArgs.universeSeed or seed
         generatorArgs.contentSeed = generatorArgs.contentSeed or contentRng:get64()
         generatedWeapons[entry.key] = WeaponGenerator:generate(generatorArgs)
+        -- In a task (a station's spawn), the frames are drawn between its weapons.
+        FrameScheduler:checkpoint()
     end
 
     return {

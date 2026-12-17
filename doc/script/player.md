@@ -205,6 +205,20 @@ refineries, ore works and power plants.
   map's Command tab, where the digits are the groups and Shift+digit picks a command mode (the
   other tabs keep the digits for their views). The Fleets screen and the map's Assets panel show each
   ship's groups as toggles.
+- **Direct orders** (`command`, `commandOf`; `AgentCommands`, `EconomyAgentComponent.command`): on top
+  of the standing orders, the player orders picked ships to **follow** them (a wedge led by the
+  player's ship, unpaced, the Follow slots of `FormationSystem`; a follower more than 20 km behind,
+  after the player's travel drive, leaves its slot and flies to the player on its own plan, drive and
+  all, aimed again every 10 s, and takes its slot again within 4 km), to **hold** where they are (an armed
+  ship patrols a 150 m circle round its spot, so it still fights; another flies back to its spot and
+  holds there), or to **resume** their standing orders. An order ends the ship's job first: its cargo
+  stays aboard, and a contract job (a security contract, or a haul or recovery contract it was
+  selling to) is given up, which the player is told. While the order stands the captain doesn't think
+  of work (`EconomyAgentSystem:step` hands the ship to `AgentCommands` first, in the `Commanded`
+  state), so the job planner never sees it, and an assignment to a project waits until it is lifted.
+  A docked ship undocks first. The order stands through a save; when the player leaves the system
+  every order is lifted and the ships fly their standing orders (fleet jumps come later). The map's
+  right-click menu gives the orders to the picked ships or the one selected.
 - **Picking** (`select`, `selectGroup`, `selectAll`, `togglePicked`, `selected`, `isPicked`): the ships
   picked now are the ones Ctrl+digit makes a group and direct orders go to. On the Command tab a
   click on one of the player's ships picks it, a shift click adds it or takes it out, a box dragged
@@ -426,7 +440,11 @@ station's ports and checks that the player goes before ships still flying in, wa
 every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the
 shipyard, buys a hauler and a fighter, gives them trade and escort orders, sets an own-ships Supply
 project, and checks that the hauler trades and the fighter escorts the player, then assigns the
-fighter to a Guard project of the player's and checks that it guards the project's station. `Tests/Player/FleetGroupsTest`
+fighter to a Guard project of the player's and checks that it guards the project's station. `Tests/Player/FleetCommandTest`
+orders a trading hauler, an escorting fighter and a guard on contract to follow the player, and
+checks that the contract given up is reported, that they form on the player's ship and keep apart
+(also on the travel drive), that Hold keeps them within 500 m of their spots, and that Resume has
+them working again within 10 s. `Tests/Player/FleetGroupsTest`
 buys three ships, makes two groups that share one with Ctrl+1 and Ctrl+2, picks them again with the
 digits and every ship with a double tap, checks the groups through a save and a load, a box on the
 Command tab that picks the three for the menu, the digits still switching views on the other tabs,
