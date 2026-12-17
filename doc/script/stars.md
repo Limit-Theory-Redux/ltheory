@@ -108,7 +108,9 @@ and blooms, its darkened limb back in its colour, with the lens flare's veiling 
 frame as it grows. As it fills the view (its angular radius from about 6° to 30°) the exposure adapts to
 it, as an eye does (`RenderCoreSystem:adaptToStar`, asked for by `LensFlareSystem:drawStar`, by its
 disc's luminance): everything in the frame darkens and its disc's colour, granules and spots show
-under the glare; the exposure eases back once the star no longer fills the view. The space haze's glow
+under the glare; the exposure eases back once the star no longer fills the view. With the auto exposure on
+(`ExposureManager`, see `doc/engine/renderer.md`) the meter does this instead: the disc's brightest share caps the
+exposure. The space haze's glow
 lies over the disc as over everything, but the haze does not hide the disc: the star is the light it
 glows with. Its granules come in
 generations: the star's own cells, then, as the camera closes in, a finer generation in and between
