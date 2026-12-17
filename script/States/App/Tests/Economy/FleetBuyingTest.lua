@@ -5,6 +5,8 @@
 -- `fleetDemand` (trade's lower than mining's), of a kind it has fewer than `maxFleetPerKind` of: a hauler
 -- when its miners are at the cap. It buys nothing for work under `fleetDemand`, with every wanted kind
 -- at the cap, or without the credits. The job board's unfilled work is set by the test.
+-- Hull classes (`HullClasses`): every kind is built from a hull its class's drydock at the shipyard makes,
+-- the classes' weights grow with their size, and a frigate's hull is a medium hull, bought at its ask.
 -- Logs each failed check and ends with a failure exit code.
 --
 -- Run: LTHEORY_BACKGROUND=1 ./bin/ltr.exe Economy/FleetBuyingTest
@@ -19,6 +21,9 @@ local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local Items = require("Shared.Registries.Items")
+local HullClasses = require("Shared.Economy.HullClasses")
+local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 
 ---@class EconomyFleetBuyingTest: Application
 local FleetBuyingTest = Subclass("EconomyFleetBuyingTest", Application)
@@ -137,8 +142,49 @@ function FleetBuyingTest:onInit()
     self:check(stats.imported == 3, "two haulers and a miner came from outside (%d)", stats.imported)
 
     board.unfilledValue = realUnfilled
+    self:checkHullClasses(leader, yard)
     Log.Info("EconomyFleetBuyingTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+---Every kind's hull is made by a drydock of the shipyard's template; the classes' weights grow with size;
+---a frigate is built from a medium hull, which the shipyard sells at its asking price.
+---@param leader Entity
+---@param yard Entity
+function FleetBuyingTest:checkHullClasses(leader, yard)
+    local made = {}
+    for _, m in ipairs(StationEconomies.Shipyard.modules) do made[m.recipe] = true end
+    local kinds = {}
+    for kind in pairs(ShipKinds) do kinds[#kinds + 1] = kind end
+    table.sort(kinds)
+    for _, kind in ipairs(kinds) do
+        local recipe = HullClasses:recipeOf(kind)
+        self:check(recipe ~= nil and made[recipe], "a %s's %s hull is made at a shipyard (%s)", kind,
+            HullClasses:classOf(kind), recipe and recipe.name or "no recipe")
+    end
+    local weights = {}
+    for _, class in ipairs({ "Fighter", "Frigate", "Freighter", "Battleship" }) do
+        weights[#weights + 1] = HullClasses:weightOf(class)
+    end
+    self:check(weights[1] == 1 and weights[1] < weights[2] and weights[2] < weights[3] and weights[3] < weights[4],
+        "hull weights grow with the class: solo %d, medium %d, large %d, very large %d", table.unpack(weights))
+    Log.Info("EconomyFleetBuyingTest: hull weights: solo %d, medium %d, large %d, very large %d", table.unpack(weights))
+
+    local inventory = yard:get(Economy.Inventory)
+    local solo, medium = HullClasses:itemOf("Fighter"), HullClasses:itemOf("Frigate")
+    self:check(medium == Items.Constructs["ShipHull,Medium"].id, "a frigate is built from a medium hull")
+    InventoryManager:add(inventory, solo, 1)
+    local solos = InventoryManager:count(inventory, solo)
+    self:check(not SpawnerSystem:hullInStock("Frigate"), "a solo hull is no frigate's hull")
+    InventoryManager:add(inventory, medium, 1)
+    AccountManager:deposit(AccountManager:accountOf(leader), 1e6, "test")
+    local ask = EconomySystems.Marketplace:getSuggestedAskPrice(yard, medium)
+    local yardBefore = AccountManager:balanceOf(yard)
+    local price = SpawnerSystem:buyHull(leader, "Frigate")
+    self:check(price == ask and InventoryManager:count(inventory, medium) == 0
+        and InventoryManager:count(inventory, solo) == solos,
+        "a frigate's medium hull is bought at the yard's ask (%s of %s), the solo hulls stay", tostring(price), ask)
+    self:check(AccountManager:balanceOf(yard) - yardBefore == ask, "the yard is paid for the medium hull")
 end
 
 return FleetBuyingTest

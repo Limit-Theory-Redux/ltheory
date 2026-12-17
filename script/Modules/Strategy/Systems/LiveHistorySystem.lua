@@ -12,12 +12,10 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local Seeder = require("Shared.History.Seeder")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
-local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 
--- What a ship of a kind counts for in the history's fleet: the shipyard hulls it took (`hullCost`).
+-- What a ship of a kind counts for in the history's fleet: its hull's worth in solo hulls (`HullClasses`).
 local function hullsOf(kind)
-    local def = kind and ShipKinds[kind]
-    return math.max(1, def and def.hullCost or 1)
+    return require("Shared.Economy.HullClasses"):weightOf(kind)
 end
 
 -- Design: doc/script/strategy.md

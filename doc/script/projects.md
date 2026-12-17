@@ -162,8 +162,9 @@ group's ships fly one wing of their own, the largest hull leading
 are free and think again. One project, a few counts each step, and no planning per ship keep it
 cheap at any number of ships.
 
-Larger hulls take more of the shipyard: a ship kind takes `hullCost` hulls (a battleship 8, a frigate
-3, the rest 1), priced and bought together. A kind's defense `upkeep` is in fighters' (a battleship
+Larger hulls take more of the shipyard: a ship kind is built from a hull of its class (`hullClass`: a
+frigate a medium hull, a battleship a very large one, the light kinds a solo hull), each made by its own
+drydock and priced at the shipyard's ask. A kind's defense `upkeep` is in fighters' (a battleship
 10, a frigate 4). A faction keeps a battle group (`SpawnerSystem:keepBattleGroup`, the kind in
 `battleGroup`) at its best earning station while its defense budget pays the group's upkeep (22
 fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives the
