@@ -489,10 +489,10 @@ local function drawChart(history, startPrice)
     Gui:beginStackContainer()
     Gui:setFixedSize(64, CHART_LINE_H)
     Gui:setVerticalAlignment(AlignVertical.Top)
-    local function at(top, add)
+    local function at(offset, add)
         add()
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-        Gui:setMarginTop(math.max(0, math.min(CHART_LINE_H - 18, top)))
+        Gui:setMarginTop(math.max(0, math.min(CHART_LINE_H - 18, offset)))
     end
     local lastTop = y(last) * CHART_LINE_H - 10
     local startTop = y(startPrice) * CHART_LINE_H - 7
@@ -723,20 +723,6 @@ local function formControls(name, add)
     Gui:endContainer()
 end
 
----A number in a field-like box.
----@param value number
----@param width number
-local function valueBox(value, width)
-    Gui:beginStackContainer()
-    Gui:setFixedSize(width, 30)
-    Gui:setBackgroundColor(C.Void)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(C.Line)
-    Style.text(Style.thousands(value), 15, C.Ink, F.Number)
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    Gui:endContainer()
-end
-
 ---@param ctx DockedContext
 ---@param row PlayerTradeRow
 local function drawOrderForm(ctx, row)
@@ -775,7 +761,7 @@ local function drawOrderForm(ctx, row)
         end
         step("−10", -10)
         step("−1", -1)
-        valueBox(chosen.quantity, 62)
+        Style.valueBox(chosen.quantity, 62)
         step("+1", 1)
         step("+10", 10)
         if Style.button("Max", 44, 30, Style.Button.Plain, 12) then
@@ -786,7 +772,7 @@ local function drawOrderForm(ctx, row)
         -- Steps of about 1% of the price, at least a credit.
         local stepSize = math.max(1, math.floor(limit * 0.01 + 0.5))
         if Style.button("−", 28, 30, Style.Button.Plain, 14) then chosen.limit = math.max(1, limit - stepSize) end
-        valueBox(limit, 62)
+        Style.valueBox(limit, 62)
         if Style.button("+", 28, 30, Style.Button.Plain, 14) then chosen.limit = limit + stepSize end
         Style.gap(4, 0)
         local mid = row.bid and row.ask and math.floor((row.bid + row.ask) / 2) or nil
