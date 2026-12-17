@@ -17,7 +17,7 @@ local KEYS = {
     { "clouds", "number" }, { "cloudColor", "color" }, { "air", "number" }, { "sky", "color" },
     { "haze", "number" }, { "relief", "number" }, { "craters", "number" }, { "bands", "number" },
     { "storms", "number" }, { "maria", "number" }, { "rays", "number" }, { "lumpy", "number" },
-    { "volcanoes", "number" }, { "plants", "number" },
+    { "volcanoes", "number" }, { "plants", "number" }, { "plantColor", "color" }, { "dunes", "number" },
 }
 PlanetLook.KEYS = KEYS
 
@@ -88,7 +88,7 @@ end
 ---@param look PlanetLookValues
 ---@return PlanetLookValues
 function PlanetLook.withoutAir(look)
-    look.air, look.haze, look.clouds = 0, 0, 0
+    look.air, look.haze, look.clouds, look.dunes = 0, 0, 0, 0
     return look
 end
 

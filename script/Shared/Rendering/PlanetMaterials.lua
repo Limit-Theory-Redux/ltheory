@@ -17,6 +17,7 @@ local RECORD_TEXELS = 5
 local noSettlements, noLights, noClimate
 
 ---A climate cube of one texel a face, all zero: a world's until its map comes (`PlanetClimate`).
+---@return TexCube
 local function emptyClimate()
     if not noClimate then
         local ffi = require("ffi")
@@ -28,6 +29,7 @@ local function emptyClimate()
     end
     return noClimate
 end
+PlanetMaterials.emptyClimate = emptyClimate
 
 ---A light atlas with no light (include/city_lights), made once.
 local function emptyLights()
@@ -80,7 +82,8 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.air, p.haze, p.relief = look.air, look.haze, look.relief
     p.style, p.bands, p.storms = look.style, look.bands, look.storms
     p.rays = look.rays or 0
-    p.craters, p.maria = look.craters or 0, look.maria or 0
+    p.craters, p.maria, p.dunes = look.craters or 0, look.maria or 0, look.dunes or 0
+    p.plantColor = look.plantColor or Vec3f(0, 0, 0)
     p.atmoScale = look.atmoScale
     p.plants, p.dryColor = look.plants or 0, look.dry or look.high
     if not matPlanet.textures.climate then

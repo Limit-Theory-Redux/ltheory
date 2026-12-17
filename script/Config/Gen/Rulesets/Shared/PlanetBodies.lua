@@ -27,7 +27,7 @@
 --   and `haze` (dust and droplets: a paler, whiter limb);
 -- - `relief` (its shadows' depth), `craters` (0..1), `bands` (belts round a giant) and `storms` (0..1);
 -- - `plants` (0..1): how much of its ground plants cover where its climate is warm and wet enough
---   (`PlanetClimate`); a fixed rule, so it draws nothing from its RNG.
+--   (`PlanetClimate`); a fixed rule, so it draws nothing from its RNG; `plantColor` (theirs, seen close up).
 -- Design: doc/script/planets.md
 
 local Rule, Condition = Enums.Gen.Rule, Enums.Gen.Condition
@@ -51,7 +51,7 @@ end
 local NO = fixed(0)
 local WHITE_CLOUDS = fixed({ 0.9, 0.9, 0.9 })
 local EARTH_SKY = fixed({ 1.0, 1.0, 1.0 })
-local DEEP_WATER = fixed({ 0.008, 0.03, 0.06 })
+local DEEP_WATER = fixed({ 0.003, 0.01, 0.032 })
 
 return {
     [T.Rocky] = {
@@ -98,6 +98,7 @@ return {
             clouds = range(0.35, 0.6), cloudColor = WHITE_CLOUDS,
             air = range(0.8, 1.1), sky = EARTH_SKY, haze = range(0.15, 0.3),
             relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO, plants = fixed(1),
+            plantColor = fixed({ 0.1, 0.17, 0.05 }),
         },
     },
     [T.Ocean] = {
@@ -116,14 +117,15 @@ return {
             },
             ocean = range(0.88, 0.97),
             oceanColor = palettes {
-                { low = { 0.008, 0.03, 0.06 } },
-                { low = { 0.01, 0.045, 0.05 } },
+                { low = { 0.003, 0.01, 0.032 } },
+                { low = { 0.004, 0.018, 0.03 } },
             },
             ice = byTemperature(range(0.05, 0.2), { { max = 260, from = 0.3, to = 0.5 } }),
             lava = NO, lavaHeat = NO,
             clouds = range(0.45, 0.7), cloudColor = WHITE_CLOUDS,
             air = range(0.9, 1.2), sky = EARTH_SKY, haze = range(0.2, 0.35),
             relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO, plants = fixed(1),
+            plantColor = fixed({ 0.1, 0.17, 0.06 }),
         },
     },
     [T.Desert] = {
@@ -145,6 +147,8 @@ return {
             clouds = range(0, 0.1), cloudColor = fixed({ 0.85, 0.78, 0.68 }),
             air = range(0.15, 0.5), sky = fixed({ 0.6, 0.55, 0.5 }), haze = range(0.5, 0.9),
             relief = range(0.8, 1.3), craters = range(0, 0.3), bands = NO, storms = NO,
+            -- Sand seas on its low ground, their dunes built by its winds.
+            dunes = range(0.3, 1.0),
         },
     },
     [T.Barren] = {

@@ -6,7 +6,8 @@
 
 #group 2
 layout(std140) uniform Params {
-  vec4 tile;    // x, y: the tile's first texel in the atlas (its border's); z: n
+  vec4 tile;    // x, y: the tile's first texel in the atlas (its border's); z: n; w: the altitude the ground
+                // stops at (the sea's level; the atlas keeps the sea floor beneath it)
 };
 
 #group 3
@@ -20,7 +21,7 @@ void main() {
   float lo = 1e30, hi = -1e30;
   for (int j = 0; j <= n; ++j) {
     for (int i = 0; i <= n; ++i) {
-      float altitude = texelFetch(terrainAtlas, origin + ivec2(i, j), 0).x;
+      float altitude = max(texelFetch(terrainAtlas, origin + ivec2(i, j), 0).x, tile.w);
       lo = min(lo, altitude);
       hi = max(hi, altitude);
     }

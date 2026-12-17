@@ -1,0 +1,621 @@
+/* -- A planet's or moon's surface ---------------------------------------------------
+   The body of material/planet (the far body) and material/planet_terrain (its terrain's patches): a
+   material includes `fragment` first, then defines `planetSunShadow(p, N, L)` (how much of the star's light
+   reaches the camera-relative point `p`, of normal `N`, past what stands in its way), then this.
+----------------------------------------------------------------------------- */
+
+#include deferred
+#include math
+#include color
+#include gamma
+#include noise
+#include blackbody
+#include lava_field
+#include planet_detail
+#include planet_height
+#include planet_climate
+#include planet_ground
+#include scattering2
+#include draw_block
+#include planet_ring
+#include space_fog
+#include planet_light
+
+// Per-draw values of the group-2 draw block (see MaterialDefs.lua).
+#define origin (mWorld[3].xyz)    // camera-relative position of the planet
+#define rPlanet (drawScale.x)     // the body's scale
+#define rAtmo (rPlanet * atmoScale) // follows the body's scale when it changes
+#define time (drawUser[0].x)      // cloud motion time
+// A terrain patch (vertex/terrain) rather than the far body's sphere: its mesh holds the relief down to its
+// vertices' spacing (drawUser[2].y, radians), at drawUser[5].x planet radii per unit of height.
+#define terrainMesh (drawUser[2].x > 0.5)
+#define terrainSpacing (drawUser[2].y)
+#define terrainRelief (drawUser[5].x)
+#define terrainCentre (drawUser[4].xyz)   // the patch's centre on the sphere (`PlanetPoint`'s high part)
+#define terrainCentreLo (drawUser[6].xyz) // and the rest
+#define terrainRadiusM (drawUser[5].y)    // the planet's radius in metres (the ground's real sizes)
+
+#include planet_material
+#include city_lights
+
+// The sunlight left past the planet's ring: the ray from this point toward the
+// sun against the ring plane, through the ring's optical depth where it hits
+// (the dark bands a ring lays across its planet).
+float ringTransmittance(vec3 p, vec3 L) {
+  if (ringOuter <= 0.0) return 1.0;
+  vec3 n = normalize(ringNormal);
+  float Ln = dot(L, n);
+  if (abs(Ln) < 1e-4) return 1.0;
+  float t = -dot(p, n) / Ln;
+  if (t <= 0.0) return 1.0;
+  float x = (length(p + L * t) - ringInner) / (ringOuter - ringInner);
+  if (x <= 0.0 || x >= 1.0) return 1.0;
+  ringSeedBits = floatBitsToUint(ringSeed);
+  float fine;
+  float tau = opticalDepth(x, 0.002, ringStructureSalt(), fine) * ringDepth;
+  // The same slant floor as the ring's own lighting (it has a thickness).
+  return exp(-tau / sqrt(Ln * Ln + 0.04));
+}
+
+// Albedo to the light the planet's pixels are drawn at, under its star's full light.
+const float kExposure = 1.5;
+const vec3 kIce = vec3(0.78, 0.8, 0.84);
+
+// The share of a roughly normal field below its level: where a cover's edge sits (as gen/planet).
+float levelFor(float share) {
+  return planetSeaLevel(share);
+}
+
+// A direction turned about the planet's axis by `angle` (winds: the clouds and a giant's bands
+// drift along the latitudes).
+vec3 turned(vec3 p, float angle) {
+  float c = cos(angle), s = sin(angle);
+  return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
+}
+
+// How bright a settlement's centre is at night (the bloom and the tone map carry a metropolis's core).
+const float kCityGlow = 1.4;
+
+// How bright the hottest lava glows over the crust lit by the full star (the bloom carries it).
+const float kLavaGlow = 7.0;
+const float kLavaEdge = 950.0;   // the lava's temperature at its edge (K)
+const float kCrustSkin = 45.0;   // slabs of crust across a radian of a lava lake
+
+// A step from 0 to 1 across `edge`, linear over `aa` either side (any width, even wider than the step).
+float aaStep(float edge, float aa, float x) {
+  return saturate((x - edge) / max(2.0 * aa, 1e-6) + 0.5);
+}
+
+// The ash over `p` from the active volcanoes at time `t`: x its density, y how much of it its vent lights
+// from below; `fine` (0..1) adds its finer billows. Under air, a column over each vent blown downwind into
+// a plume that widens and billows; under none, an umbrella that falls back round the vent. Each eruption
+// waxes and wanes on its own.
+vec2 ashAt(vec3 p, float t, float fine) {
+  vec2 ash = vec2(0.0);
+  int n = volcanoCount(volcanoes);
+  for (int i = 0; i < kVolcanoes; ++i) {
+    if (i >= n) break;
+    vec4 v = volcanoAt(i, seed);
+    if (dot(p, v.xyz) < 0.93) continue;
+    vec2 l = volcanoLocal(p, v.xyz);
+    float salt = float(i) * 3.7;
+    float pulse = 0.6 + 0.4 * sin(t * 0.02 + salt * 1.9);
+    float vent = exp(-dot(l, l) / pow2(0.25 * v.w));
+    float plume;
+    if (air > 0.02) {
+      // The prevailing wind, east or west, turned a little at each vent.
+      float wind = (noise(vec4(v.xyz, seed + 5.0)) > 0.5 ? 0.0 : PI)
+                 + 0.6 * (noise(vec4(v.xyz, seed + 6.0)) - 0.5);
+      vec2 dir = vec2(cos(wind), sin(wind));
+      float x = dot(l, dir), y = dot(l, vec2(-dir.y, dir.x));
+      float reach = 0.15 + 0.3 * pulse;
+      float width = 0.25 * v.w + 0.4 * max(x, 0.0);
+      float along = smoothstep(-0.2 * v.w, 0.2 * v.w, x) * pow(saturate(1.0 - x / reach), 1.5);
+      vec3 q = vec3((x - t * 0.0004) / max(width, 1e-3) * 1.5, y / max(width, 1e-3) * 1.5, salt);
+      float billow = 0.6 * smoothNoise(q * 2.0) + 0.4 * smoothNoise(q * 5.0 + 7.0);
+      // Its finer billows, where the pixel is small enough to hold them.
+      if (fine > 0.0) billow += fine * 0.25 * gradNoise(q * 14.0, uint(i) + 100u);
+      plume = along * exp(-pow2(y / width)) * (0.8 + 1.4 * billow);
+    } else {
+      float r = length(l) / (v.w * (0.9 + 0.5 * pulse));
+      plume = 0.6 * exp(-pow2((r - 1.0) / 0.18)) + 0.3 * (1.0 - smoothstep(0.0, 1.0, r));
+    }
+    ash.x = max(ash.x, saturate((plume + vent) * (0.4 + 0.6 * pulse)));
+    ash.y = max(ash.y, vent * pulse);
+  }
+  return ash;
+}
+
+// The cloud cover's density at `p`, of `amount` (0..1): two layers of the cloud field, drifting at
+// their own speeds.
+float cloudDensity(vec3 p, float t, float amount) {
+  float lat = asin(clamp(p.y, -1.0, 1.0));
+  float wind = 0.6 + 0.4 * cos(lat * 6.0);
+  float a = texture(surface, turned(p, wind * t * 0.0012)).z;
+  float b = texture(surface, turned(p.zyx * vec3(1.0, 1.0, -1.0), wind * t * 0.0007)).z;
+  float field = 0.7 * a + 0.3 * b;
+  float level = levelFor(1.0 - amount);
+  return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, amount);
+}
+
+// A pixel's footprint over the terrain's mesh (radians over the planet) where it faces `nWorld`: its size at its
+// distance, the mean (geometric) of its width and its length stretched by a slanting view, so detail fades on
+// the ground as the mesh's own does with distance. Smooth across the mesh's triangles, where a derivative of
+// the place jumps along their edges (and the detail it fades would show them).
+float groundFootprint(vec3 nWorld) {
+  float pixelAngle = 2.0 / (mProj[1][1] * ubo_viewport.w);
+  return length(pos - eye) * pixelAngle / sqrt(max(abs(dot(normalize(pos - eye), nWorld)), 0.01)) / rPlanet;
+}
+
+// Sea water's attenuation of light (per metre, by colour): reds go first, blues last (clear coastal water).
+const vec3 kWaterAbsorb = vec3(0.45, 0.07, 0.04);
+// A unit of height in metres on an Earth-sized world at relief 1 (PlanetHeight's relief, the terrain's share
+// of it): the far body's depths, where it has no size in metres of its own.
+const float kFarMetresPerHeight = 0.012 * 0.25 * 6.371e6;
+
+void main() {
+    vec3 L = starDir;
+    vec3 N = normalize(normal);
+    vec3 V = normalize(pos - eye);
+    float NL = dot(N, L);
+    // The star's direction in the planet's own frame (its surface map turns with it).
+    mat3 toLocal = transpose(mat3(mWorldIT));
+    vec3 Lp = normalize(toLocal * L);
+    // On the terrain's mesh `vertPos` is the place relative to its patch's centre (both its parts).
+    vec3 n0 = terrainMesh ? normalize(terrainCentre + terrainCentreLo + vertPos) : normalize(vertPos);
+    float lat = asin(clamp(n0.y, -1.0, 1.0));
+
+    vec4 map = texture(surface, n0);
+    vec3 albedo;
+    vec3 emission = vec3(0.0);
+    vec3 Nb = N;          // the normal its terrain turns the light by
+    float sea = 0.0;
+    float cover = 0.0;    // cloud over it
+    float shadow = 1.0;   // its clouds' and mountains' shadow
+    float cloudAmount = clouds; // its cloud cover here: its climate's (`cloudiness`), else its look's
+    vec3 cityLight = vec3(0.0); // its settlements' lights here
+    float skyView = 0.0;  // how much of the sky the ground sees (terrain under air)
+    vec3 water = vec3(0.0);           // the sea's colour beneath its surface
+    float meshAltM = 1e9;             // on the terrain's mesh, its altitude over the sea's level (metres)
+    PlanetPoint pp = planetPoint(n0); // the point, precisely on the terrain's mesh (below)
+
+    if (style > 1.5) {
+        // A cloud deck: broad swirls drifting with the wind, nothing beneath seen.
+        vec4 m = texture(surface, turned(n0, time * 0.0004));
+        albedo = mix(colorLow, colorHigh, smoothstep(0.32, 0.68, m.x));
+        albedo = mix(albedo, colorPeak, 0.6 * smoothstep(0.5, 0.75, m.y));
+    } else if (style > 0.5) {
+        // A giant's bands, each drifting its own way along its latitude.
+        float y = lat / (0.5 * PI);
+        float jet = cos(y * max(1.0, bands) * 0.5 * PI);
+        vec4 m = texture(surface, turned(n0, jet * time * 0.0006));
+        albedo = mix(colorLow, colorHigh, smoothstep(0.15, 0.85, m.x));
+        albedo = mix(albedo, colorPeak, smoothstep(0.1, 0.6, m.y));
+        albedo *= 0.94 + 0.12 * m.z;
+    } else {
+        // Terrain: its height above the sea (0.5), its variation, crack lines.
+        float h = map.x;
+        float land = saturate((h - 0.5) * 2.0);
+        float depth = saturate((0.5 - h) * 2.0);
+        sea = ocean > 0.0 ? step(h, 0.5) : 0.0;
+
+        // The terrain's slope, from the map round the point: it turns the light (the relief).
+        float e = 1.5 / float(textureSize(surface, 0).x);
+        vec3 up = abs(n0.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        vec3 t1 = normalize(cross(up, n0));
+        vec3 t2 = cross(n0, t1);
+        float h1 = texture(surface, normalize(n0 + e * t1)).x;
+        float h2 = texture(surface, normalize(n0 + e * t2)).x;
+        float floorH = ocean > 0.0 ? 0.5 : 0.0;
+        vec2 grad = vec2(max(h1, floorH) - max(h, floorH), max(h2, floorH) - max(h, floorH)) / e;
+        float foot = terrainMesh ? groundFootprint(N) : length(fwidth(n0));
+        // The eye's height over the ground sets how far its relief is exaggerated.
+        float share = planetReliefShare(max(length(origin), rPlanet) / rPlanet - 1.0);
+        float k = 0.012 * relief * heightMult * share;
+        PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes);
+        // On the terrain's mesh, the point precisely: the patch's centre and the direction's offset from it,
+        // from the small place alone (the centre's high part stands in for it where only small quantities
+        // are multiplied by it), however fine the detail.
+        if (terrainMesh) {
+            vec3 c = terrainCentre;
+            float lm1 = (2.0 * dot(c, vertPos) + dot(vertPos, vertPos)) / (1.0 + length(c + vertPos));
+            pp = PlanetPoint(c, terrainCentreLo + (vertPos - c * lm1) / (1.0 + lm1));
+            // The sea where the ground lies below its level (the sea's depth from the vertices: exact, where the
+            // mesh's own altitude is good to tens of centimetres on a far patch), its own coastline.
+            meshAltM = lm1 * terrainRadiusM;
+            if (ocean > 0.0) sea = smoothstep(0.0, 0.1, uv.y * terrainRadiusM);
+        }
+        if (terrainMesh) {
+            // The mesh's normal holds the relief down to its vertices; the detail finer than them (and as
+            // fine as the pixel shows) turns the light, at the mesh's own relief.
+            grad = vec2(0.0);
+            k = terrainRelief * share / kPlanetTerrainRelief;
+            if (h > 0.495 && foot < terrainSpacing) {
+                vec3 g = planetDetailBandDAt(pp, h, foot, terrainSpacing, ps, false).yzw;
+                grad = vec2(dot(g, t1), dot(g, t2));
+            }
+        } else {
+            // Close up, where a texel of the map spans several pixels, the height function's detail
+            // (include/planet_height) turns the light as well: its slope, at the pixel's footprint.
+            float mapTexel = 1.6 / float(textureSize(surface, 0).x);
+            float close = 1.0 - smoothstep(0.25 * mapTexel, 0.6 * mapTexel, foot);
+            if (close > 0.0 && h > 0.495) {
+                vec3 g = planetDetailBandD(planetPoint(n0), h, foot, 1e30, ps).yzw;
+                grad += close * vec2(dot(g, t1), dot(g, t2));
+            }
+        }
+        // About the mesh's own normal: a lumpy body's shape turns the light as well.
+        vec3 nLocal = normalize(toLocal * N);
+        if (terrainMesh) {
+            // The terrain's mesh stands at a lifelike height; from high up its slopes turn the light as far as
+            // the far body's do.
+            nLocal = normalize(n0 + share / kPlanetTerrainRelief * (nLocal - n0 * dot(nLocal, n0)));
+        }
+        vec3 nb = normalize(nLocal - k * (grad.x * t1 + grad.y * t2));
+        Nb = normalize(mat3(mWorldIT) * nb);
+        skyView = 0.6 + 0.4 * dot(nb, n0);
+        // The ground's steepness (rise over run / 3, as the far body's exaggerated relief gives it).
+        float slope = length(grad) * 0.004;
+        // The slope snow lies by: the ground's large forms (on the terrain's mesh, its own normal), not the
+        // bumps finer than them, so it fills bowls and shoulders whole and leaves walls bare whole.
+        float snowSlope = slope;
+        // Its climate here (include/planet_climate), at its ground's height and the sea's.
+        float v = map.y;
+        bool climateHere = hasClimate > 0.5;
+        PlanetClimate cl, clSea;
+        vec3 low = colorLow, high = colorHigh;
+        float jitter = 0.0;      // breaks up its climate's edges (-1..1)
+        float plantShare = plants; // how much of its land plants cover here
+        if (climateHere) {
+            // Read a fraction of a cell off, by noise: its cells' straight edges never show in its snow
+            // lines and its deserts' edges.
+            vec3 wobble = vec3(gradNoise(n0 * 20.0, 71u), gradNoise(n0 * 20.0, 72u), gradNoise(n0 * 20.0, 73u));
+            vec4 texel = texture(climate, normalize(n0 + 0.03 * wobble));
+            jitter = clamp(1.2 * (v - 0.5) + 0.7 * gradNoise(n0 * 80.0, 74u), -1.0, 1.0);
+            cl = planetClimate(texel, (h - 0.5) * climateRelief, season);
+            clSea = planetClimate(texel, 0.0, season);
+            cloudAmount = saturate(clouds * cloudiness(cl));
+            // Plants where it is warm and wet enough (the palette's ground), elsewhere bare ground: sand and
+            // dust where it is dry, the highlands' scrub and tundra where it is cold.
+            if (plants > 0.0) {
+                plantShare = plants * plantCover(cl, jitter);
+                vec3 bare = mix(colorHigh, dryColor, smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
+                low = mix(bare, colorLow, plantShare);
+                high = mix(bare * 1.05, colorHigh, plantShare);
+            }
+        }
+
+        // Close up on the terrain's mesh, what its ground is made of (include/planet_ground), in place of the
+        // far body's palette from tens of metres a pixel down: its colour, and its detail turning the light.
+        float groundNear = 0.0;
+        PlanetGround pg;
+        if (terrainMesh) {
+            float c = max(dot(nb, n0), 0.05);
+            float steep = sqrt(max(1.0 - c * c, 0.0)) / c;
+            slope = steep / 3.0;
+            float cm = max(dot(nLocal, n0), 0.05);
+            snowSlope = sqrt(max(1.0 - cm * cm, 0.0)) / cm / 3.0;
+            float footM = foot * terrainRadiusM;
+            groundNear = (1.0 - smoothstep(20.0, 300.0, footM)) * smoothstep(0.495, 0.5, h);
+            if (groundNear > 0.0) {
+                pg = planetGround(pp, n0, h, steep, foot, terrainRadiusM, high, colorPeak, plantColor,
+                                  plantShare, ice, seed);
+                nb = normalize(nb - groundNear * pg.slope);
+                Nb = normalize(mat3(mWorldIT) * nb);
+            }
+        }
+
+        // Detail finer than the map on a lava world's young crust: rough ground whose bumps turn the light,
+        // and its shade.
+        vec2 rock = lava > 0.0 ? rockDetail(n0, 160.0, foot, 11u) : vec2(0.0);
+        float bumpH = rock.x * relief;
+
+        // The ground: lowlands to highlands to peaks, bare rock on steep slopes, its variation.
+        // Lowlands to highlands, then bare rock from the tree line to the snow line (include/planet_ground).
+        float snowLand = (groundSnowLine(n0.y, ice) - 0.5) * 2.0;
+        vec3 ground = mix(low, high, smoothstep(0.0, 0.45, land + 0.35 * (v - 0.5)));
+        ground = mix(ground, colorPeak, smoothstep(snowLand - 0.14, snowLand - 0.02, land + 0.08 * (v - 0.5)));
+        ground = mix(ground, colorPeak * 0.85, smoothstep(0.25, 0.6, slope));
+        ground *= (0.82 + 0.36 * v) * (1.0 + 0.22 * rock.y);
+        if (groundNear > 0.0) ground = mix(ground, pg.albedo, groundNear);
+        if (terrainMesh) {
+            // Hollows darker (damper, shaded by their sides), crests a little paler; the ground just above
+            // the sea wet and dark.
+            float hollow = clamp(uv.x * 6.0, -1.0, 1.0);
+            ground *= 1.0 - 0.28 * max(hollow, 0.0) + 0.08 * max(-hollow, 0.0);
+            if (ocean > 0.0) ground *= mix(0.55, 1.0, smoothstep(0.1, 1.4, meshAltM));
+        }
+        // Flows of their own ages across a lava world's crust: lobes darker or paler than those round them.
+        if (lava > 0.0) {
+            float flows = gradNoise(n0 * 18.0 + 0.4 * vec3(gradNoise(n0 * 6.0, 21u)), 22u);
+            ground *= 1.0 + 0.15 * flows * detailFade(foot, 18.0);
+        }
+        // Cracks across an icy crust: darker, reddish lines.
+        ground = mix(ground, colorLow * vec3(0.55, 0.42, 0.32), cracks * map.w);
+        // Ray streaks: fresh, bright ejecta over everything round young craters.
+        if (rays > 0.0) ground = mix(ground, colorPeak * 1.8, saturate(rays * map.z * 1.5));
+
+        // The sea: deeper, darker (light absorbed on its way down and up), paler over the shelves. On the
+        // terrain's mesh at its depth in metres (from the sea floor the terrain keeps): the deep water's own
+        // colour, and through shallow water its sandy floor's, dimmed along the light's way down and back up,
+        // reds first: turquoise over a few metres, blue past tens.
+        // From afar the same, its depth in metres as the relief gives it on an Earth-sized world: turquoise
+        // only over the shallowest shelves, the open sea dark.
+        float depthM = terrainMesh ? uv.y * terrainRadiusM : depth * 0.5 * kFarMetresPerHeight * relief;
+        vec3 sand = mix(colorHigh, vec3(0.62, 0.56, 0.44), 0.6);
+        water = oceanColor + (sand - oceanColor) * exp(-2.0 * kWaterAbsorb * depthM);
+        albedo = mix(ground, water, sea);
+
+        // Snow slides off rock steeper than its own angle of repose (~38 degrees), and is broken into drifts and
+        // patches close up.
+        float drift = 0.08 * (v - 0.5);
+        if (terrainMesh && groundNear > 0.0) {
+            uint snowSalt = uint(seed * 65535.0) + 1300u;
+            drift += groundNear * (0.05 * groundNoiseValue(pp, 60.0, terrainRadiusM, foot, snowSalt)
+                                 + 0.025 * groundNoiseValue(pp, 7.0, terrainRadiusM, foot, snowSalt + 1u));
+        }
+        float shed = 1.0 - smoothstep(0.22, 0.32, snowSlope + 0.5 * drift);
+        if (climateHere && ocean > 0.0) {
+            // By its climate on a world with seas (snow needs their water): ice sheets, snow lying where it is
+            // freezing, colder up its mountains, and sea ice.
+            float iceMask = mix(landSnow(cl, jitter) * shed, seaIce(clSea, jitter), sea);
+            albedo = mix(albedo, kIce, iceMask);
+            sea *= 1.0 - iceMask;
+            bumpH *= 1.0 - 0.6 * iceMask;
+        } else if (ice > 0.0) {
+            // Else polar caps, reaching further over high ground, over the sea as well.
+            float edge = 1.0 - ice;
+            float polar = abs(n0.y) + 0.08 * (v - 0.5) + 0.45 * ice * land;
+            float iceMask = smoothstep(edge - 0.03, edge + 0.05, polar);
+            albedo = mix(albedo, kIce, iceMask);
+            sea *= 1.0 - iceMask;
+            bumpH *= 1.0 - 0.6 * iceMask;
+            // And snow above the snow line, lower toward the poles, where it has water to fall: on a world with
+            // seas (a dry world's ice is its polar caps alone).
+            float snow = smoothstep(snowLand - 0.02, snowLand + 0.03, land + drift) * shed * (1.0 - sea)
+                       * smoothstep(0.0, 0.1, ocean);
+            albedo = mix(albedo, kIce * 1.05, snow);
+        }
+
+        // Its settlements' lights, on its night side, on dry land.
+        if (cities > 0.5 && NL < 0.1) {
+            vec3 halo;
+            cityLight = cityLights(n0, foot, int(cities + 0.5), halo) * (1.0 - sea);
+            cityLight += roadLights(n0, foot, int(cities + 0.5), int(roads + 0.5)) * (1.0 - sea);
+            // The light its air scatters round them: over the sea as well, more through hazier air.
+            cityLight += halo * step(0.02, air) * (0.5 + haze);
+        }
+
+        // Lava: molten in the crust's cracks, lakes and seas (the map's distance to it, radians), a black
+        // body's glow across each: hottest at its middle, deep red at its edges. Crust spans the narrower
+        // cracks here and there, slabs of it float on the lakes; the young crust beside the lava is dark,
+        // broken by cooling joints that glow where it is still hot, and lit dull red from beneath.
+        if (lava > 0.0) {
+            float sd = map.w * 0.01;
+            // Close up, where a texel of the map spans several pixels, the field itself at the pixel near the
+            // lava: cracks narrower than a texel stay sharp. Its edge follows the rock's detail.
+            float texel = 1.6 / float(textureSize(surface, 0).x);
+            float exact = 1.0 - smoothstep(0.25 * texel, 0.6 * texel, foot);
+            if (exact > 0.0 && sd < 2.0 * texel) {
+                float f = lavaField(n0, lavaSeedOffset(seed), map.x, lava);
+                if (volcanoes > 0.0) f = min(f, volcanoField(n0, seed, volcanoes).y);
+                sd = mix(sd, f, exact);
+            }
+            sd += 0.25 * rock.x;
+            float aa = max(fwidth(sd), 1e-6);
+            float molten = smoothstep(aa, -aa, sd);
+            float depth = max(0.0, -sd);
+            float fresh = exp(-max(sd, 0.0) / 0.02);
+            float bridge = smoothstep(0.35, 0.7, gradNoise(n0 * 60.0, 41u))
+                * (1.0 - smoothstep(0.002, 0.005, depth)) * detailFade(foot, 60.0);
+
+            // The lakes' crust: slabs of their own sizes and shapes, seams of their own widths, finer cracks
+            // across each, its edges thin and hot; a pixel's average where the slabs are too small to show.
+            float skin = smoothstep(0.004, 0.009, depth);
+            float slabFade = detailFade(foot, kCrustSkin * 2.0);
+            // From afar, the slabs' average: denser crust here, more seams there, across the lake.
+            float crust = skin * (0.78 + 0.2 * smoothstep(-0.5, 0.5, gradNoise(n0 * 14.0, 68u)));
+            float slabGlow = 0.0;
+            if (skin * slabFade > 0.0) {
+                vec3 q = n0 * kCrustSkin + 0.7 * vec3(gradNoise(n0 * 9.0, 61u), gradNoise(n0 * 9.0, 62u),
+                                                      gradNoise(n0 * 9.0, 63u));
+                vec2 b = cellBorder(q, 64u);
+                float width = 0.006 + 0.016 * saturate(0.5 + 0.7 * gradNoise(n0 * 25.0, 65u));
+                float seamAa = foot * kCrustSkin;
+                float slab = aaStep(width, seamAa, b.x);
+                float fineFade = detailFade(foot, kCrustSkin * 6.0);
+                if (fineFade > 0.0) {
+                    vec2 c = cellBorder(q * 3.1 + 7.0, 66u);
+                    slab *= 1.0 - 0.4 * fineFade * (1.0 - aaStep(0.015, 3.1 * seamAa, c.x));
+                }
+                // Some seams have crusted over again: dark lines where the slabs met.
+                float healed = smoothstep(-0.1, 0.35, gradNoise(q * 0.6, 67u));
+                slab = mix(slab, 1.0, healed);
+                crust = mix(crust, skin * slab, slabFade);
+                slabGlow = skin * slabFade * slab * exp(-b.x / 0.04);
+            }
+
+            // Cooling joints across the crust at two scales: dark seams, glowing where the crust is young.
+            float joints = 0.0;
+            float jointFade = detailFade(foot, 260.0);
+            if (jointFade > 0.0) {
+                float line = 1.0 - aaStep(0.04, foot * 260.0, cellBorder(n0 * 260.0, 71u).x);
+                float fineFade = detailFade(foot, 700.0);
+                if (fineFade > 0.0) {
+                    float fine = cellBorder(n0 * 700.0, 72u).x;
+                    line = max(line, 0.8 * fineFade * (1.0 - aaStep(0.035, foot * 700.0, fine)));
+                }
+                joints = jointFade * line * (1.0 - molten);
+            }
+            float jointGlow = joints * fresh * smoothstep(-0.3, 0.6, gradNoise(n0 * 90.0, 73u));
+            // Heat through thin crust near the lava, mottled; even from afar.
+            float mottle = mix(0.45, 0.5 + 0.5 * gradNoise(n0 * 110.0, 81u), detailFade(foot, 110.0));
+            float under = fresh * fresh * smoothstep(0.3, 0.8, mottle) * (1.0 - molten);
+            // The molten lava churns.
+            float churn = 1.0 + 0.12 * detailFade(foot, 400.0) * gradNoise(n0 * 400.0 + vec3(time * 0.004), 91u);
+
+            float covered = max(crust, 0.8 * bridge);
+            float open = molten * (1.0 - covered);
+            float heat = saturate(pow(saturate(depth / 0.006), 0.7) * churn);
+            float hottest = max(lavaHeat, kLavaEdge);
+            float kelvin = mix(kLavaEdge, hottest, heat * (1.0 - 0.3 * skin));
+            float cooling = exp(-max(sd, 0.0) / 0.003) * (1.0 - molten) + 0.05 * molten * covered + 0.3 * slabGlow;
+            float dull = 0.75 * kLavaEdge, warm = 0.85 * kLavaEdge;
+            emission = kLavaGlow * (blackbody(kelvin) * pow(kelvin / hottest, 4.0) * open
+                                    + blackbody(dull) * pow(dull / hottest, 4.0) * cooling
+                                    + blackbody(warm) * pow(warm / hottest, 4.0) * (0.6 * jointGlow + 0.25 * under));
+            albedo *= mix(1.0, 0.55, fresh) * (1.0 - 0.6 * joints);
+            albedo = mix(albedo, colorLow * 0.6, molten * covered) * (1.0 - open);
+            // Its relief: the cracks sunk, levees along them, slabs riding high, joints as grooves.
+            bumpH += -0.0008 * open + 0.0005 * exp(-max(sd, 0.0) / 0.002) * (1.0 - molten)
+                   + 0.0004 * molten * covered - 0.0002 * joints;
+        }
+        if (lava > 0.0) Nb = bumped(Nb, pos, bumpH * rPlanet * (1.0 - sea));
+
+        // Mountains' shadows toward the star: a few steps along its direction over the map.
+        float NLp = dot(n0, Lp);
+        if (relief > 0.0 && NLp > -0.05) {
+            float occ = 0.0;
+            for (int i = 1; i <= 5; ++i) {
+                float d = 0.0025 * float(i);
+                vec3 sp = normalize(n0 + Lp * d);
+                float rise = d * max(0.02, NLp) * 40.0 / relief;
+                occ = max(occ, saturate((max(texture(surface, sp).x, floorH) - max(h, floorH) - rise) * 12.0));
+            }
+            shadow *= 1.0 - 0.75 * occ;
+        }
+    }
+
+    // Clouds, and their shadows on the ground beneath (the cloud toward the star).
+    if (cloudAmount > 0.0) {
+        cover = cloudDensity(n0, time, cloudAmount);
+        float shade = cloudDensity(normalize(n0 + Lp * 0.012), time, cloudAmount);
+        shadow *= 1.0 - 0.55 * shade * (1.0 - cover);
+    }
+
+    // Ash from its volcanoes, and the ash's shadow toward the star.
+    vec2 ash = vec2(0.0);
+    float ashToward = 0.0;
+    if (volcanoes > 0.0 && style < 0.5) {
+        ash = ashAt(n0, time, detailFade(length(fwidth(n0)), 300.0));
+        ashToward = ashAt(normalize(n0 + Lp * 0.01), time, 0.0).x;
+        shadow *= 1.0 - 0.6 * ashToward * (1.0 - ash.x);
+    }
+
+    // What stands between the point and the star (the including material's: the terrain's own shadow).
+    shadow *= planetSunShadow(pos, N, L);
+
+    // Lit: the terrain's slope against the star, softened at the terminator by the air.
+    float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, NL);
+    float mu0 = max(0.0, dot(Nb, L));
+    float lit = mu0 * terminator;
+    // An airless body's regolith scatters light back toward the star (Lommel-Seeliger): its disk
+    // lit evenly to the limb, not darkened as a smooth sphere's, and brighter still when the star
+    // is behind the eye (the opposition surge).
+    float regolith = 1.0 - smoothstep(0.0, 0.1, air);
+    if (regolith > 0.0) {
+        float mu = max(0.0, dot(Nb, -V));
+        float ls = 2.0 * mu0 / (mu0 + mu + 1e-4);
+        float phase = acos(clamp(dot(L, -V), -1.0, 1.0));
+        float surge = 1.0 + 0.25 * exp(-phase / 0.08);
+        // Dark regolith scatters once (Lommel-Seeliger); bright ice many times, nearer Lambert.
+        float bright = dot(albedo, vec3(0.3, 0.59, 0.11));
+        float single = 0.75 * (1.0 - smoothstep(0.1, 0.5, bright));
+        lit = mix(lit, mix(mu0, ls, single) * surge * terminator, regolith);
+    }
+    float ringT = ringTransmittance(pos - origin, L);
+    // The star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
+    vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT * planetNebulaTint(L);
+    // What the air leaves of it here: a low star's light reddened.
+    sun *= sunThroughAir(pos - origin, L, rPlanet, rAtmo, sky, haze, air);
+    vec3 color = albedo * lit * shadow * sun;
+    // The sky's light: the air over the day side, lit by the star, lights the ground from all it sees of it
+    // (shadowed ground blue under an Earth's sky).
+    if (air > 0.0 && skyView > 0.0) {
+        vec3 skyTint = kRayleigh * sky / max(kRayleigh.z * max(sky.z, 1e-3), 1e-3);
+        float day = smoothstep(-0.1, 0.25, dot(n0, Lp));
+        color += albedo * sun * (0.12 * min(air, 1.0) * day * skyView) * skyTint * (1.0 - sea);
+    }
+
+    // The sun's glint on the sea.
+    if (sea > 0.0 && !terrainMesh) {
+        vec3 R = reflect(-L, N);
+        float glint = pow(max(0.0, dot(R, -V)), 120.0) * 0.35 + pow(max(0.0, dot(R, -V)), 16.0) * 0.04;
+        color += sun * glint * sea * (1.0 - cover) * terminator * shadow;
+    }
+    // Close up, the sea's surface: waves drifting with the wind (smoothed away where a pixel spans them, their
+    // glint spreading as they are), the sky they reflect (more of it the lower the eye looks), the light
+    // scattered back from beneath, and the star's glint.
+    if (sea > 0.0 && terrainMesh) {
+        vec3 tw1 = normalize(cross(abs(n0.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), n0));
+        vec3 tw2 = cross(n0, tw1);
+        uint waveSalt = uint(seed * 65535.0) + 1400u;
+        vec3 upW = normalize(mat3(mWorldIT) * n0);
+        float footW = groundFootprint(upW);
+        vec3 drift1 = (tw1 * 1.3 + tw2 * 0.4) * (time / terrainRadiusM);
+        vec3 drift2 = (tw1 * 0.6 - tw2 * 0.9) * (time / terrainRadiusM);
+        vec4 w1 = groundNoise(PlanetPoint(pp.hi, pp.lo + drift1), 7.0, terrainRadiusM, footW, waveSalt);
+        vec4 w2 = groundNoise(PlanetPoint(pp.hi, pp.lo + drift2), 2.3, terrainRadiusM, footW, waveSalt + 1u);
+        vec4 w3 = groundNoise(PlanetPoint(pp.hi, pp.lo + 1.7 * drift1), 0.6, terrainRadiusM, footW, waveSalt + 2u);
+        vec3 wslope = (0.05 * 7.0 * w1.yzw + 0.05 * 2.3 * w2.yzw + 0.05 * 0.6 * w3.yzw) / terrainRadiusM;
+        wslope -= n0 * dot(wslope, n0);
+        vec3 Nw = normalize(mat3(mWorldIT) * normalize(n0 - wslope));
+        // What the waves no pixel resolves leave: a rougher sea far off.
+        float rough = smoothstep(0.02, 2.0, footW * terrainRadiusM);
+        float cosV = max(dot(Nw, -V), 0.0);
+        float fresnel = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+        vec3 R = reflect(V, Nw);
+        if (dot(R, upW) < 0.02) R = normalize(R + upW * (0.02 - dot(R, upW)));
+        vec3 transR;
+        vec3 skyR = atmospherePlanetSpan(R, pos - origin, 1e30, rPlanet, rPlanet, rAtmo, sky, haze, air,
+                                         transR).xyz;
+        float specPow = mix(1500.0, 90.0, rough);
+        float glint = pow(max(dot(R, L), 0.0), specPow) * (specPow + 8.0) / 25.0;
+        // The light the water sends back up: the star's through the surface, and the sky's.
+        vec3 body = water * sun * (max(dot(upW, L), 0.0) * shadow + 0.15);
+        vec3 seaColor = mix(body, skyR, fresnel) + sun * glint * fresnel * shadow * terminator;
+        color = mix(color, seaColor, sea * (1.0 - cover));
+    }
+
+    // The clouds over it, lit with a soft edge (light through their tops past the terminator).
+    float cloudLight = smoothstep(-0.12, 0.45, NL) * (0.75 + 0.25 * max(0.0, NL));
+    color = mix(color, cloudColor * cloudLight * sun, cover);
+    // The ash over it, grey under air, pale frost falling back on an airless world; the vent's
+    // glow lights the column from below.
+    vec3 ashColor = air > 0.02 ? vec3(0.3, 0.29, 0.25) : vec3(0.55, 0.55, 0.56);
+    // Ash in the shadow of denser ash toward the star is darker: its billows stand out.
+    float ashLit = 1.0 - 0.5 * saturate((ashToward - ash.x) * 2.0);
+    color = mix(color, ashColor * cloudLight * sun * ashLit, 0.9 * ash.x);
+
+    // The nebula's light from the sky round this point: what lights the night side, faintly, in
+    // the nebula's colour (broad: a blurred mip, so none of the nebula's structure maps onto it).
+    vec3 skyLight = linear(textureLod(irMap, N, 10.0).xyz);
+    color += mix(albedo, cloudColor, cover) * skyLight * 0.4;
+    // Its settlements' lights on the night side, through its clouds.
+    color += kCityGlow * cityLight * (1.0 - smoothstep(-0.12, 0.06, NL)) * (1.0 - 0.75 * cover) * (1.0 - 0.8 * ash.x);
+    // Lava glows on the night side as well, through its clouds.
+    color += emission * (1.0 - 0.7 * cover) * (1.0 - 0.8 * ash.x);
+    float ventKelvin = kLavaEdge * 1.3;
+    color += blackbody(ventKelvin) * pow(ventKelvin / max(lavaHeat, kLavaEdge), 4.0) * kLavaGlow * ash.y;
+
+    // The air between the eye and this point: the light it scatters toward the eye, and what it lets
+    // through of the ground's, by colour (on the far body's sphere, the ray's end on it).
+    vec3 trans;
+    float rClip = terrainMesh ? 0.0 : rPlanet;
+    vec4 atmo = atmospherePlanetSpan(V, eye - origin, length(pos - eye), rClip, rPlanet, rAtmo, sky, haze, air,
+                                     trans);
+    color = atmo.xyz + color * trans;
+
+    // The depth the vertices gave, unless a far body's large triangles need it per pixel: written here, it
+    // would keep the GPU from skipping ground hidden behind nearer ground before shading it.
+#ifndef PLANET_VERTEX_DEPTH
+    FRAGMENT_CORRECT_DEPTH;
+#endif
+
+    setAlbedo(color);
+    setAlpha(1.0);
+    setDepth();
+    setNormal(N);
+    setRoughness(1.0);
+    setMaterial(Material_NoShade);
+}
