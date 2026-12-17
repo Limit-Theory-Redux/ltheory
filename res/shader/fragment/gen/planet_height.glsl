@@ -42,6 +42,6 @@ void main() {
   vec3 p = faceDir(rect.xy + uv * rect.zw);
   PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
   vec3 base = planetBaseHeight(p, s);
-  base.x = planetCarved(base.x, texture(drainage, p).x, carve);
+  base.x = planetCarved(base.x, texture(drainage, p).x, carve, ocean);
   outColor = vec4(base.x + planetDetail(p, base.x, foot, s), base.x, base.z, 0.0);
 }

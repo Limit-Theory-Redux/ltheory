@@ -727,9 +727,14 @@ float planetDetail(vec3 p, float h, float foot, PlanetSurface s) {
 // and its detail.
 // The ground `h` carved by its drainage's valleys (PlanetDrainage): `depth` the world's drainage cube at the point
 // (its coarse cells' depths, bilinear between their centres), `carve` 1 where the world's map is bound, 0 where
-// it is not. The readers of the terrain's height (the bake, the patches, the readback) carve it alike.
-float planetCarved(float h, float depth, float carve) {
-  return h - carve * depth;
+// it is not. The readers of the terrain's height (the bake, the patches, the readback) carve it alike. On a world
+// with seas (`ocean`) a valley cuts no land below their level, as a river cuts no lower than the sea it runs to: the
+// ground's finer relief between the cells' centres would otherwise sink under it where a valley's floor nears it.
+const float kCarvedShore = 1e-5; // `h` the lowest carved land stands above the sea
+
+float planetCarved(float h, float depth, float carve, float ocean) {
+  float carved = h - carve * depth;
+  return carve > 0.0 && ocean > 0.0 && h > 0.5 ? max(carved, 0.5 + kCarvedShore) : carved;
 }
 
 float planetHeight(vec3 p, float foot, PlanetSurface s) {

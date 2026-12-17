@@ -420,9 +420,9 @@ function PlanetDrainageTest:compare(map)
 end
 
 ---The GPU's reads of a world carved by its map (`PlanetDrainageCube`): at each cell's centre the terrain's height
----less the cell's valley depth (to the cube's half floats), so the cube lies on its faces as the cells do; and the
----heights read back fall down every channel outside the lakes (within the depth of a depression too shallow for a
----lake, and the half floats).
+---less the cell's valley depth (to the cube's half floats; on a world with seas no higher than just above their
+---level), so the cube lies on its faces as the cells do; and the heights read back fall down every channel outside
+---the lakes (to the half floats).
 function PlanetDrainageTest:checkCarved(look, map)
     local before, after = {}, {}
     for face = 1, 6 do
@@ -441,7 +441,10 @@ function PlanetDrainageTest:checkCarved(look, map)
         end
         for c = 0, N * N - 1 do
             local k = (face - 1) * N * N + c
-            local want = before[face].base[c + 1] - map.depth[k]
+            local ground = before[face].base[c + 1]
+            local want = ground - map.depth[k]
+            -- On a world with seas carving takes no land below their level (include/planet_height).
+            if (look.ocean or 0) > 0 and ground > 0.5 then want = math.max(want, 0.5 + 1e-5) end
             local d = math.abs(after[face].base[c + 1] - want)
             if d > worst then worst = d end
             if map.depth[k] > deepest then deepest = map.depth[k] end
