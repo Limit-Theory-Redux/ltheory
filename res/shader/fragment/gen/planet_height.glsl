@@ -29,7 +29,9 @@ layout(std140) uniform Params {
 };
 
 #group 3
-uniform samplerCube drainage;  // x: each drainage cell's valley depth (PlanetDrainage), over the cube
+uniform sampler2D drainage;  // each drainage cell's channel (PlanetChannelMap; include/planet_channels)
+
+#include planet_channels
 
 // The direction at `f` over the face (its uv), as include/texcube's `cubeMapDir`.
 vec3 faceDir(vec2 f) {
@@ -42,6 +44,6 @@ void main() {
   vec3 p = faceDir(rect.xy + uv * rect.zw);
   PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
   vec3 base = planetBaseHeight(p, s);
-  base.x = planetCarved(base.x, texture(drainage, p).x, carve, ocean);
+  base.x = planetChanneled(base.x, p, carve);
   outColor = vec4(base.x + planetDetail(p, base.x, foot, s), base.x, base.z, 0.0);
 }

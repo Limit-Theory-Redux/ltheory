@@ -20,7 +20,7 @@ local Application       = require('States.Application')
 local PlanetDrainage    = require('Modules.CelestialObjects.PlanetDrainage')
 local PlanetHeight      = require('Modules.CelestialObjects.PlanetHeight')
 local PlanetLook        = require('Modules.CelestialObjects.PlanetLook')
-local PlanetDrainageCube = require('Modules.CelestialObjects.PlanetDrainageCube')
+local PlanetChannelMap = require('Modules.CelestialObjects.PlanetChannelMap')
 local GenerationContext = require('Modules.CelestialObjects.Managers.UniverseManager.GenerationContext')
 local ffi               = require('ffi')
 
@@ -419,20 +419,20 @@ function PlanetDrainageTest:compare(map)
         .. "(%d receivers differ; %d lakes, %d)", self.sliceFrames, diff, #map.lakes, #ref.lakes)
 end
 
----The GPU's reads of a world carved by its map (`PlanetDrainageCube`): at each cell's centre the terrain's height
----less the cell's valley depth (to the cube's half floats; on a world with seas at most 60% of its height above
----them), so the cube lies on its faces as the cells do; and the heights read back fall down every channel outside
----the lakes (to the half floats).
+---The GPU's reads of a world carved by its map (`PlanetChannelMap`): at each cell's centre the terrain's height
+---less the cell's valley depth (a channel's centre lies on its bed; a cell without one is left as it stands), so the
+---map lies on its faces as the cells do and the channels' bends pass through their cells' centres; and the heights
+---read back fall down every channel outside the lakes.
 function PlanetDrainageTest:checkCarved(look, map)
     local before, after = {}, {}
     for face = 1, 6 do
         before[face] = PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, N, math.pi / 2 / N)
     end
-    PlanetDrainageCube.set(look, map)
+    PlanetChannelMap.set(look, map)
     for face = 1, 6 do
         after[face] = PlanetHeight.readNow(look, face, { x = 0, y = 0, w = 1, h = 1 }, N, math.pi / 2 / N)
     end
-    PlanetDrainageCube.clear(look)
+    PlanetChannelMap.clear(look)
     local worst, deepest, off = 0, 0, 0
     for face = 1, 6 do
         if not (before[face] and after[face]) then
@@ -443,8 +443,6 @@ function PlanetDrainageTest:checkCarved(look, map)
             local k = (face - 1) * N * N + c
             local ground = before[face].base[c + 1]
             local want = ground - map.depth[k]
-            -- On a world with seas carving takes at most a share of land's height above them (include/planet_height).
-            if (look.ocean or 0) > 0 and ground > 0.5 then want = math.max(want, 0.5 + 0.4 * (ground - 0.5)) end
             local d = math.abs(after[face].base[c + 1] - want)
             if d > worst then worst = d end
             if map.depth[k] > deepest then deepest = map.depth[k] end

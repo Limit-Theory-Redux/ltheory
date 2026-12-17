@@ -4,7 +4,7 @@ local Pipelines     = require("Render.Pipelines")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PlanetHeight  = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
-local PlanetDrainageCube = require("Modules.CelestialObjects.PlanetDrainageCube")
+local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 
 -- The grid's quads a side, the tile's border (texels the vertex stage reads past the edge), a tile's side.
@@ -616,10 +616,10 @@ function PlanetTerrain:generate()
     local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_patch')
     self.paramsType = self.paramsType or shader:blockType('Params')
     local look = self.look
-    local drainage, carve = PlanetDrainageCube.of(look)
+    local drainage, carve = PlanetChannelMap.of(look)
     local pass = Renderer:beginPass(atlasDesc)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
-    pass:setInput(0, drainage:view(), Samplers.LinearClamp)
+    pass:setInput(0, drainage:view(), Samplers.Point)
     local made = 0
     local reads = {}
     for k = 1, math.min(GEN_PER_FRAME, #queue) do

@@ -34,7 +34,9 @@ layout(std140) uniform Params {
 };
 
 #group 3
-uniform samplerCube drainage;  // x: each drainage cell's valley depth (PlanetDrainage), over the cube
+uniform sampler2D drainage;  // each drainage cell's channel (PlanetChannelMap; include/planet_channels)
+
+#include planet_channels
 
 #include texcube
 
@@ -137,7 +139,7 @@ void main() {
   } else {
     // The terrain and its volcanoes (include/planet_height), with no detail: the far body's.
     vec3 base = planetBaseHeight(p, PlanetSurface(seed, ocean, craters, maria, volcanoes, 0.0, lowlands));
-    base.x = planetCarved(base.x, texture(drainage, p).x, carve, ocean);
+    base.x = planetChanneled(base.x, p, carve);
     o = vec4(base.x, base.z, 0.0, 0.0);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
     if (volcanoes > 0.0) {

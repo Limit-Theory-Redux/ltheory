@@ -725,18 +725,6 @@ float planetDetail(vec3 p, float h, float foot, PlanetSurface s) {
 
 // The surface's height at `p` (unit) for a footprint of `foot` radians: the terrain with its volcanoes,
 // and its detail.
-// The ground `h` carved by its drainage's valleys (PlanetDrainage): `depth` the world's drainage cube at the point
-// (its coarse cells' depths, bilinear between their centres), `carve` 1 where the world's map is bound, 0 where
-// it is not. The readers of the terrain's height (the bake, the patches, the readback) carve it alike. On a world
-// with seas (`ocean`) a valley takes at most a share of the ground's height above their level: its depth, given at
-// the coarse cells' centres, spreads between them onto lower ground, which it would otherwise sink under the sea.
-const float kCarvedKeep = 0.4; // the share of its height above the sea carved land keeps, at least
-
-float planetCarved(float h, float depth, float carve, float ocean) {
-  float carved = h - carve * depth;
-  return carve > 0.0 && ocean > 0.0 && h > 0.5 ? max(carved, 0.5 + kCarvedKeep * (h - 0.5)) : carved;
-}
-
 float planetHeight(vec3 p, float foot, PlanetSurface s) {
   float h = planetBaseHeight(p, s).x;
   return h + planetDetail(p, h, foot, s);

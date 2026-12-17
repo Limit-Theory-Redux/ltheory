@@ -66,28 +66,13 @@ local function buildParams(shader, args)
     return p
 end
 
-local zero
-
----A 1x1 cube of zeros (R16F), for a generating shader's cube input that has nothing to read.
----@return TexCube
-function GenUtil.zeroCube()
-    if not zero then
-        zero = TexCube.Create(1, TexFormat.R16F)
-        for face = 0, 5 do
-            local bytes = Bytes.Create(4)
-            bytes:writeF32(0)
-            bytes:rewind()
-            zero:setDataBytes(bytes, CubeFace.Get(face), 0, TexFormat.R32F, DataFormat.Float)
-        end
-    end
-    return zero
-end
-
 -- Sampler inputs of generating shaders that declare any, by fragment shader: what they read when their caller
 -- gives none.
 local defaultInputs = {
-    -- The planet's drainage cube: zeros, its ground as it stands (with `carve` 0).
-    ['gen/planet'] = function() return { { GenUtil.zeroCube():view(), Samplers.LinearClamp } } end,
+    -- The planet's channels: none, its ground as it stands (with `carve` 0).
+    ['gen/planet'] = function()
+        return { { require("Modules.CelestialObjects.PlanetChannelMap").empty():view(), Samplers.Point } }
+    end,
 }
 
 ---The sampler inputs a generating shader reads when its caller gives none (nil if it declares none).
