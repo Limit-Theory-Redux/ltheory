@@ -4,8 +4,8 @@ use glam::{IVec2, Mat4, Vec3};
 use tracing::warn;
 
 use super::{
-    BindGroup, GROUP_MATERIAL, Material, PASS_FLUSH_LIMIT, PassCmd, PassCommands, PipelineId, SamplerId, TexView,
-    ViewBlock,
+    BindGroup, GROUP_MATERIAL, Material, PASS_FLUSH_LIMIT, PassCmd, PassCommands, PipelineId,
+    SamplerId, TexView, ViewBlock,
 };
 use crate::math::Matrix;
 use crate::render::{InstanceData, Mesh, Renderer, ScissorUpdate};
