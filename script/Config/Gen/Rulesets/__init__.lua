@@ -22,6 +22,10 @@ return {
     Bases = {
         Standard = require("Config.Gen.Rulesets.Bases.StandardBases"),
     },
+    -- What a realm's law holds, by its kind of state (`Shared/Law/LawLedger`).
+    Law = {
+        Standard = require("Config.Gen.Rulesets.Law.StandardLaw"),
+    },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")
     }

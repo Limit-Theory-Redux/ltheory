@@ -34,6 +34,8 @@
 --   hud          UI components the HUD draws with its own while the scenario
 --                runs (each with its own `visible`); the scenario feeds them,
 --                e.g. from `update`
+--   signatures   the sensor signature table, instead of the game's: what gives
+--                the star system's things their signatures (SensorSignatures)
 --   controls     the scenario's own keys for the Controls screen (pause menu):
 --                { { keys = "B", action = "New planet" }, ... }
 --   teardown(game)         undo what setup changed outside the scene (things
@@ -65,6 +67,7 @@
 ---@field regenerate fun(game: table)|nil
 ---@field overlayLines fun(game: table): string[]|nil
 ---@field hud UIComponent[]|nil
+---@field signatures SensorSignatureTable|nil
 ---@field controls { keys: string, action: string }[]|nil
 ---@field teardown fun(game: table)|nil
 

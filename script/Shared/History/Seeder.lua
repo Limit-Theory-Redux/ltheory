@@ -14,8 +14,8 @@ local NameCulture = require("Shared.History.NameCulture")
 ---   by the system's held stations against the measured system's nine (at most `MAX_SCALE`), and dealt
 ---   to the factions by their holdings: each station to the faction furthest below its share, so the
 ---   largest holds the chain's core.
---- - **Ships:** haulers and miners by its live stations at the layout's rate a station, as far as its
----   fleet there fills its stations' needs; fighters likewise, and its ships past those needs (a war
+--- - **Ships:** haulers, miners and big haulers by its live stations at the layout's rate a station, as
+---   far as its fleet there fills its stations' needs; fighters likewise, and its ships past those needs (a war
 ---   fleet) as more fighters. A faction present with ships only gathers them at a place of its own.
 --- - **Relations:** between each two of them, from the history's: at war (hostile), or at peace from
 ---   friendly to cool by their tension, never better than wary within a treaty's years.
@@ -253,12 +253,17 @@ function Seeder.seed(model, layout, systemId)
 
     -- The layout's rates a station, and its chain.
     local planned, haulers, miners, fighters = 0, 0, 0, 0
+    local big = {}
     for _, plan in ipairs(plans) do
         planned = planned + #plan.stations
         haulers, miners, fighters = haulers + (plan.haulers or 0), miners + (plan.miners or 0), fighters + (plan.fighters or 0)
+        for kind, count in pairs(plan.bigShips or {}) do big[kind] = (big[kind] or 0) + count end
     end
     planned = math.max(planned, 1)
     local perStation = { haulers / planned, miners / planned, fighters / planned }
+    local bigKinds = {}
+    for kind in pairs(big) do bigKinds[#bigKinds + 1] = kind end
+    table.sort(bigKinds)
     local held = 0
     for _, p in ipairs(present) do held = held + p.stations end
     held = math.max(held, 1e-6)
@@ -310,6 +315,13 @@ function Seeder.seed(model, layout, systemId)
         local extra = math.max(0, p.fleet - needed) * shipsPerShip
         local cap = math.max(MIN_FIGHTER_CAP, FIGHTERS_PER_SHIP * (plan.haulers + plan.miners))
         plan.fighters = math.min(cap, math.floor(n * perStation[3] * filled + extra + 0.5))
+        for _, kind in ipairs(bigKinds) do
+            local count = math.floor(n * big[kind] / planned * filled + 0.5)
+            if count > 0 then
+                plan.bigShips = plan.bigShips or {}
+                plan.bigShips[kind] = count
+            end
+        end
         if f.wars > 0 then plan.fighters = math.max(plan.fighters, 1) end
         if n == 0 then
             -- Ships alone: they gather by the first station's planet, at an angle of their own.
@@ -325,7 +337,7 @@ function Seeder.seed(model, layout, systemId)
         -- What it held in the history, for the live game to write its own counts back in the history's
         -- terms (`Modules/Strategy`).
         taken.factions[i] = { faction = f, stations = n, haulers = plan.haulers, miners = plan.miners, fighters = plan.fighters,
-            heldStations = p.stations, heldFleet = p.fleet }
+            bigShips = plan.bigShips, heldStations = p.stations, heldFleet = p.fleet }
     end
     local indexOf = {}
     for i, p in ipairs(present) do indexOf[p.faction.id] = i end

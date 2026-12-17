@@ -5,7 +5,6 @@
 -- `:hotspots`, through the docked screens' cache (`DockedCache`; doc/script/player.md).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
-local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlayerIntel = require("Modules.Player.Managers.PlayerIntel")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 
@@ -19,16 +18,6 @@ local STATION_COLUMNS = { { "Station", nil }, { "Owner", 260 }, { "Distance", 13
 local SPOT_COLUMNS = { { "Hotspot", 110 }, { "Hurt", nil }, { "Danger", 90, AlignHorizontal.Right },
     { "Attacks", 90, AlignHorizontal.Right }, { "Distance", 130, AlignHorizontal.Right } }
 
-
----Game units as real distance: "850 km", "12,300 km".
----@param units number
----@return string
-local function distance(units)
-    if units == math.huge then return "-" end
-    local metres = units / ScaleConfig:toGameUnits(1, "starSystem")
-    if metres < 10000 then return string.format("%s m", Style.thousands(math.floor(metres))) end
-    return string.format("%s km", Style.thousands(math.floor(metres / 1000)))
-end
 
 ---@param threat number
 ---@return Color
@@ -50,7 +39,7 @@ local function drawStations(stations)
         Style.cell(s.name, nil, 13, C.Ink, F.Medium)
         Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
         Style.cell(s.owner, 260, 13, s.hostile and C.DownInk or C.Ink2, F.Regular)
-        Style.cell(distance(s.distance), 130, 13, C.Ink, F.Number, AlignHorizontal.Right)
+        Style.cell(Style.distance(s.distance), 130, 13, C.Ink, F.Number, AlignHorizontal.Right)
         Style.cell(string.format("%.1f", s.threat), 100, 13, threatColor(s.threat), F.Number, AlignHorizontal.Right)
         Style.cell(tostring(s.items), 80, 13, C.Ink2, F.Number, AlignHorizontal.Right)
         Gui:endContainer()
@@ -78,17 +67,18 @@ local function drawHotspots(spots)
             Style.cell(string.format("#%d", spot.id), 110, 13, C.Ink2, F.Number)
             Style.cell(spot.faction or "-", nil, 13, C.Ink, F.Regular)
             Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-            Style.cell(string.format("%.1f", spot.danger), 90, 13, threatColor(spot.danger), F.Number, AlignHorizontal.Right)
+            local danger = string.format("%.1f", spot.danger)
+            Style.cell(danger, 90, 13, threatColor(spot.danger), F.Number, AlignHorizontal.Right)
             Style.cell(tostring(spot.incidents), 90, 13, C.Ink2, F.Number, AlignHorizontal.Right)
-            Style.cell(distance(spot.distance), 130, 13, C.Ink, F.Number, AlignHorizontal.Right)
+            Style.cell(Style.distance(spot.distance), 130, 13, C.Ink, F.Number, AlignHorizontal.Right)
             Gui:endContainer()
             Style.rule()
         end
     end
     Gui:beginVerticalContainer()
     Gui:setPadding(16, 12)
-    Style.wrapped("A hotspot is where ships were attacked lately; its danger fades while it stays quiet. Captains weigh it along their routes.",
-        12, C.Ink3, F.Regular, 660)
+    Style.wrapped("A hotspot is where ships were attacked lately; its danger fades while it stays quiet. "
+        .. "Captains weigh it along their routes.", 12, C.Ink3, F.Regular, 660)
     Gui:endContainer()
     Style.fill()
     Style.endPanel()

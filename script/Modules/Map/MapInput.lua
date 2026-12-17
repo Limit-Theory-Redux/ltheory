@@ -189,6 +189,17 @@ return function(MapView)
             local suffix = #ordered > 1 and string.format(" (%d ships)", #ordered) or ""
             items[#items + 1] = { "Follow me" .. suffix, function() PlayerFleet:command(ordered, "follow") end }
             items[#items + 1] = { "Hold position" .. suffix, function() PlayerFleet:command(ordered, "hold") end }
+            local target = PlayerFleet:targetFor("attack")
+            if target then
+                items[#items + 1] = { "Attack your target" .. suffix, function() PlayerFleet:command(ordered, "attack") end }
+            end
+            items[#items + 1] = { "Guard" .. suffix, function() PlayerFleet:command(ordered, "guard") end }
+            items[#items + 1] = { "Dock" .. suffix, function() PlayerFleet:command(ordered, "dock") end }
+            -- To each system linked to this one: to the gate, then on as a record in transit (`FarAssets`).
+            for _, system in ipairs(PlayerFleet:jumpTargets()) do
+                items[#items + 1] = { "Jump to " .. system.name .. suffix,
+                    function() PlayerFleet:command(ordered, "jump", system.id) end }
+            end
             local any = false
             for _, ship in ipairs(ordered) do any = any or PlayerFleet:commandOf(ship) ~= nil end
             if any then

@@ -168,10 +168,11 @@ SaveArchetypes.define("spawner.ship", {
             generation = HullStyles.generationOf(HullStyles.forFactionType(recipe.factionType), kind.name)
         end
         local config = {
-            hull = hull, position = SavedBody.position(recipe.body), scale = Config.game.shipHulls.scale[hull],
+            hull = hull, position = SavedBody.position(recipe.body),
             isKinematic = false, flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
             sizeClass = kind.sizeClass, generation = generation,
         }
+        config.scale = s.scaleOf(config, recipe.seed)
         local handle, battery = s:constructHull(kind, config, recipe.seed, recipe.name, FactionManager.INDEPENDENT_TEAM)
         local ship = handle.root
         if not ship:get(ConstructComponents.TravelDrive) then ship:add(ConstructComponents.TravelDrive()) end

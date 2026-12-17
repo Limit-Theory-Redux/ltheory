@@ -158,7 +158,7 @@ function LiveHistoryTest:onInput(data)
         self.year0, self.ticks0 = m.year, LiveHistory.state.ticks
         self:to("ticks")
     elseif self.phase == "ticks" then
-        if LiveHistory.state.ticks < self.ticks0 + 2 and self.frames < WAIT_FRAMES then return end
+        if (LiveHistory.state.ticks < self.ticks0 + 2 or LiveHistory.task) and self.frames < WAIT_FRAMES then return end
         self:check(LiveHistory.state.ticks >= self.ticks0 + 2, "the history ticks while the game runs (%d ticks)", LiveHistory.state.ticks - self.ticks0)
         self:checkHoldings("after two ticks")
         -- A station the player destroys, a ship one faction destroys of another.
@@ -182,7 +182,7 @@ function LiveHistoryTest:onInput(data)
         self.ticksKill = LiveHistory.state.ticks
         self:to("kill")
     elseif self.phase == "kill" then
-        if LiveHistory.state.ticks < self.ticksKill + 2 and self.frames < WAIT_FRAMES then return end
+        if (LiveHistory.state.ticks < self.ticksKill + 2 or LiveHistory.task) and self.frames < WAIT_FRAMES then return end
         local kinds = {}
         for id = self.events0 + 1, #m.events do
             local e = m.events[id]
