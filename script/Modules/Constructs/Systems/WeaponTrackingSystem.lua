@@ -3,7 +3,6 @@
 ---Consumes the AI-selected targets (battery focus or per-mount assignments)
 ---and produces ready/fireSolution state consumed by WeaponSystem:update.
 ---See AIWeaponSystem.lua header for the owned tick order.
-local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local FieldMark = require("Shared.Helpers.FieldMark")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
@@ -56,20 +55,8 @@ local function copyPosition(value)
     return Position(value.x, value.y, value.z)
 end
 
-local function subtract(a, b)
-    return Vec3f(a.x - b.x, a.y - b.y, a.z - b.z)
-end
-
 local function scale(value, amount)
     return Vec3f(value.x * amount, value.y * amount, value.z * amount)
-end
-
-local function dot(a, b)
-    return a.x * b.x + a.y * b.y + a.z * b.z
-end
-
-local function length(value)
-    return math.sqrt(dot(value, value))
 end
 
 local function getBodyVelocity(body)
@@ -125,8 +112,9 @@ end
 
 local function getTrackingConfig(weapon, turret, component)
     local cached = configCache[turret]
-    if cached and cached.weapon == weapon and cached.component == component and cached.moduleStats == component.moduleStats
-            and cached.turretStats == turret.trackingModuleStats and cached.module == turret.trackingModule then
+    if cached and cached.weapon == weapon and cached.component == component
+            and cached.moduleStats == component.moduleStats and cached.turretStats == turret.trackingModuleStats
+            and cached.module == turret.trackingModule then
         return cached.config
     end
     local config = buildTrackingConfig(weapon, turret, component)
@@ -365,6 +353,64 @@ local function distance(a, b)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+---A hand-aimed mount's lead on the aim's target, and its shot's flight time: none without a track
+---(or an intercept); a beam's is the target itself; else the intercept from the mount, as the AI's is.
+---@param system WeaponTrackingSystem
+---@param state table The battery
+---@param mount table
+---@param weapon table
+---@param source Position
+---@param track table|nil
+---@param targetBody RigidBody|nil
+---@return Position|nil lead
+---@return number time
+local function manualLead(system, state, mount, weapon, source, track, targetBody)
+    if not track then return nil, 0 end
+    local effect = weapon.effect
+    if effect.kind == Enums.Weapon.Effect.Beam then
+        local p = targetBody:getPos()
+        return Position(p.x, p.y, p.z), 0
+    end
+    local solution = system:solveIntercept(source, getBodyVelocity(mount.body), track, Vec3f(0, 0, 0),
+        targetBody.getScale and targetBody:getScale() or 1, effect.speed, track.config, weapon.range,
+        system:warmOf(state, mount.mountId))
+    if not solution then return nil, 0 end
+    return solution.position, solution.time
+end
+
+---Where a hand-aimed mount is asked to point: the aim ray's point at the lead's depth (else at the
+---aim's free depth), pulled toward the lead by the aim's assist (`aim.weightOf`) for the weapon's kind.
+---@param aim table
+---@param lead Position|nil
+---@param kind string
+---@return Position
+local function manualAimPoint(aim, lead, kind)
+    local o, d = aim.origin, aim.dir
+    local depth = lead and distance(o, lead) or aim.depth
+    local p = Position(o.x + d.x * depth, o.y + d.y * depth, o.z + d.z * depth)
+    if not lead then return p end
+    local w = aim.weightOf and aim.weightOf(kind, lead) or 0
+    return Position(p.x + (lead.x - p.x) * w, p.y + (lead.y - p.y) * w, p.z + (lead.z - p.z) * w)
+end
+
+---What a hand-aimed mount fires at: the aim's target, but a beam's only while its line (from `source`
+---along `fireDir`, as far as `range`) passes the target.
+---@param targetBody RigidBody|nil
+---@param isBeam boolean
+---@param source Position
+---@param fireDir Vec3f
+---@param range number
+---@return RigidBody|nil
+local function manualTarget(targetBody, isBeam, source, fireDir, range)
+    if not (isBeam and targetBody) then return targetBody end
+    local c = targetBody:getPos()
+    local along = (c.x - source.x) * fireDir.x + (c.y - source.y) * fireDir.y + (c.z - source.z) * fireDir.z
+    local px, py, pz = source.x + fireDir.x * along, source.y + fireDir.y * along, source.z + fireDir.z * along
+    local miss = math.sqrt((c.x - px) ^ 2 + (c.y - py) ^ 2 + (c.z - pz) ^ 2)
+    if along <= 0 or along > range or miss > targetBody:getBoundingRadius() then return nil end
+    return targetBody
+end
+
 ---Aimed by hand (`state.manualAim`, `WeaponBattery:setManualAim`): every mount points at the aim
 ---ray's point at the target's depth (else at the aim's free depth), pulled toward its own lead by
 ---the aim's assist (`aim.weightOf`). Its lead is solved from the mount on the aim's track of the
@@ -384,7 +430,6 @@ function WeaponTrackingSystem:updateManual(state, dt)
     state.aimStep = (state.aimStep or 0) + 1
     state.targetPointTime = (state.targetPointTime or 0) + dt
     local fireTolerance = math.rad(Config.game.playerAim.fireToleranceDeg)
-    local o, d = aim.origin, aim.dir
     local trackingByMount = {}
     local byMount = state.mountTargetByMount or {}
     state.mountTargetByMount = byMount
@@ -396,28 +441,9 @@ function WeaponTrackingSystem:updateManual(state, dt)
         local isBeam = effect.kind == Enums.Weapon.Effect.Beam
         local kind = isBeam and "beam" or (effect.guidance and "missile" or "projectile")
         local source = mount.body:getPos()
-        local sourceVelocity = getBodyVelocity(mount.body)
         local trackingConfig = getTrackingConfig(weapon, turret, component)
-
-        local lead, time = nil, 0
-        if track then
-            if isBeam then
-                local p = targetBody:getPos()
-                lead = Position(p.x, p.y, p.z)
-            else
-                local solution = self:solveIntercept(source, sourceVelocity, track, Vec3f(0, 0, 0),
-                    targetBody.getScale and targetBody:getScale() or 1, effect.speed, track.config,
-                    weapon.range, self:warmOf(state, mount.mountId))
-                if solution then lead, time = solution.position, solution.time end
-            end
-        end
-        local depth = lead and distance(o, lead) or aim.depth
-        local aimPoint = Position(o.x + d.x * depth, o.y + d.y * depth, o.z + d.z * depth)
-        if lead then
-            local w = aim.weightOf and aim.weightOf(kind, lead) or 0
-            aimPoint = Position(aimPoint.x + (lead.x - aimPoint.x) * w, aimPoint.y + (lead.y - aimPoint.y) * w,
-                aimPoint.z + (lead.z - aimPoint.z) * w)
-        end
+        local lead, time = manualLead(self, state, mount, weapon, source, track, targetBody)
+        local aimPoint = manualAimPoint(aim, lead, kind)
 
         local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()
         local mountRotation = parentRotation * turret:getLocalRotation()
@@ -436,15 +462,7 @@ function WeaponTrackingSystem:updateManual(state, dt)
         turned.ready = turret.ready
         if fires then gx, gy, gz, gn = gx + shotPoint.x, gy + shotPoint.y, gz + shotPoint.z, gn + 1 end
 
-        -- The contact this mount fires at: a beam only when its line passes the target.
-        local mountTarget = targetBody
-        if isBeam and targetBody then
-            local c = targetBody:getPos()
-            local along = (c.x - source.x) * fireDir.x + (c.y - source.y) * fireDir.y + (c.z - source.z) * fireDir.z
-            local px, py, pz = source.x + fireDir.x * along, source.y + fireDir.y * along, source.z + fireDir.z * along
-            local miss = math.sqrt((c.x - px) ^ 2 + (c.y - py) ^ 2 + (c.z - pz) ^ 2)
-            if along <= 0 or along > weapon.range or miss > targetBody:getBoundingRadius() then mountTarget = nil end
-        end
+        local mountTarget = manualTarget(targetBody, isBeam, source, fireDir, weapon.range)
         byMount[mount.mountId] = mountTarget
         local targetPoint = mountTarget and lead or shotPoint
         if isBeam and not mountTarget then
