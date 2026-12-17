@@ -14,16 +14,19 @@ local EconomySetup = {}
 ---@param name string|nil The station's name, kept in its `NameComponent`
 ---@param alternates table<string, string>|nil Recipes its modules run in place of the template's, by
 ---recipe key (its owner's, from the industry rules: `EconomyPlanner`)
-function EconomySetup.equipStation(station, definition, name, alternates)
+---@param size integer|nil How many times its template's size it starts at (the industry rules'
+---`moduleSize`): its modules' sizes (`ProductionModules.sizeAt`), its credits and its stock; 1 without one
+function EconomySetup.equipStation(station, definition, name, alternates, size)
+    size = math.max(1, size or 1)
     if name then station:get(NameComponent):setName(name) end
-    station:add(Economy.PlayerBankAccount(definition.credits))
-    station:add(Economy.Production(ProductionModules.withAlternates(definition.modules, alternates),
-        definition.stockCapCycles))
+    station:add(Economy.PlayerBankAccount(definition.credits * size))
+    local modules = ProductionModules.withAlternates(definition.modules, alternates)
+    station:add(Economy.Production(ProductionModules.sized(modules, size), definition.stockCapCycles))
     -- A fence keeps a black market's orders instead of a producer's (`FenceSystem`).
     if definition.fence then station:add(Economy.Fence()) else station:add(Economy.MarketMaker()) end
     local inventory = station:get(Economy.Inventory)
     for _, stack in ipairs(definition.stock) do
-        InventoryManager:add(inventory, stack.item.id, stack.count)
+        InventoryManager:add(inventory, stack.item.id, stack.count * size)
     end
 end
 
@@ -78,6 +81,7 @@ function EconomySetup.equipAgent(ship, spec)
     if spec.name then ship:get(NameComponent):setName(spec.name) end
     local inventory = ship:get(Economy.Inventory) or ship:add(Economy.Inventory())
     inventory:setCapacity(spec.capacity)
+    inventory:setAccepts(spec.accepts)
     if spec.miningLaser and not ship:get(Economy.MiningLaser) then ship:add(Economy.MiningLaser()) end
     if spec.owner then
         if not ship:get(Economy.Ownership) then ship:add(Economy.Ownership(spec.owner.id)) end

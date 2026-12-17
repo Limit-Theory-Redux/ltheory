@@ -1,6 +1,6 @@
 -- The economy of a star system, for the rulesets that don't name their own: how many trading
 -- factions there are and of which kinds, how many stations and ships of each kind (haulers, miners,
--- armed fighters) each has, whether it builds ships (production tiers up to a shipyard), how many ore fields there are, whether marauders raid the system, and
+-- armed fighters, big haulers by its stations) each has, whether it builds ships (production tiers up to a shipyard), how many ore fields there are, whether marauders raid the system, and
 -- how many independents (ships their own captains own, of no faction) work it and of which kinds.
 -- The ships' AI chooses their jobs by what they carry. UniverseManager evaluates it with
 -- the system's seed (EconomyPlanner); the spawner builds it, scaled by the New Game density.
@@ -31,5 +31,13 @@ return {
     independentKind = {
         type = Rule.Weighted,
         values = { { value = "Hauler", weight = 3 }, { value = "Miner", weight = 2 } },
+    },
+    -- Big haulers (`ShipKindDefs`' big kinds): a faction keeps one for every this many of its stations,
+    -- of a kind drawn by weight.
+    stationsPerBigHauler = { type = Rule.Count, min = 3, max = 4 },
+    bigHaulerKind = {
+        type = Rule.Weighted,
+        values = { { value = "Freighter", weight = 3 }, { value = "ContainerShip", weight = 2 },
+            { value = "BulkFreighter", weight = 1 } },
     },
 }

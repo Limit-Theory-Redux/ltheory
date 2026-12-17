@@ -6,7 +6,8 @@
 -- loaded game runs on for a while, and the test quits with the result. Logs the save's and the
 -- load's timings and sizes.
 --
--- It starts the Galaxy scenario with its history and the economy at the Normal density, runs it
+-- It starts the Galaxy scenario with its history and the economy at the Normal density, with a big
+-- freighter and a tanker added (a hull sized by its seed, a hold that takes only some goods), runs it
 -- a few hundred frames (the economy trades, ships fly, some go virtual), then saves and loads.
 --
 -- Environment (all optional):
@@ -107,6 +108,21 @@ function GameSaveTest:spawnExtraShips()
     Log.Info("GameSaveTest: %d more ships, %d agents in all", EXTRA_SHIPS, #SpawnerSystem:getAgents())
 end
 
+---A big freighter and a tanker beside the first faction station there is.
+function GameSaveTest:spawnBigShips()
+    for _, faction in ipairs(SpawnerSystem:getFactions()) do
+        local station = faction.stations[1]
+        if faction.entity:get(Factions.Faction):getType() ~= Enums.FactionType.Marauders and station
+            and Registry:hasEntity(station) then
+            SpawnerSystem:spawnAgent({ kind = "Freighter", owner = faction.leader,
+                position = SpawnerSystem:besideStation(station, 70) })
+            SpawnerSystem:spawnAgent({ kind = "Tanker", owner = faction.leader,
+                position = SpawnerSystem:besideStation(station, 71) })
+            return
+        end
+    end
+end
+
 ---Right after the save's world is restored, before anything runs: what it saves now must be what
 ---was saved.
 function GameSaveTest:restoreSave(save)
@@ -171,6 +187,7 @@ function GameSaveTest:onPostSim(data)
     if JUMP and not self.loaded and self:jumpStep() then return end
     self.frames = (self.frames or 0) + 1
     if self.frames == 2 and EXTRA_SHIPS > 0 and not self.loaded then self:spawnExtraShips() end
+    if self.frames == 2 and not self.loaded then self:spawnBigShips() end
     if not self.saveAsked and self.frames >= FRAMES then self.saveAsked = true end
     if self.loaded then
         self.framesAfter = self.framesAfter + 1
