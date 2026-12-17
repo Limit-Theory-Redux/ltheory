@@ -87,7 +87,9 @@ SensorModel.hullNames = { fighter = "Fighter", frigate = "Frigate", capital = "C
 
 --- What surrounds the sensor: open space, or something that smears signals.
 SensorModel.surroundingsOrder = { "open", "nebula", "debris", "radiation" }
-SensorModel.surroundingsNames = { open = "Open space", nebula = "Nebula", debris = "Debris field", radiation = "Radiation belt" }
+SensorModel.surroundingsNames = {
+    open = "Open space", nebula = "Nebula", debris = "Debris field", radiation = "Radiation belt",
+}
 
 --- Resolution rules. "background": resolution decides how much background
 --- shares the target's cell (a coarse sensor loses small ships in clutter
@@ -108,6 +110,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field label string
 ---@field pos SensorVec metres from the sensor
 ---@field radius number metres
+---@field hull integer|nil ships and wrecks: the hull's size (`Enums.ShipHulls`), the class their icon shows
 ---@field mw number|nil power draw, MW
 ---@field activity string|nil ships: idle, thrust, firing or cloak
 ---@field hot number|nil ships: how hot it runs, 0 to 1 (see `SensorModel.stepObjectHeat`)
