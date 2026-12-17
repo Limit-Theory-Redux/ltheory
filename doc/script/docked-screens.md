@@ -154,16 +154,31 @@ operation's log.
   declaring independence would bring (war or a cold split, a button). And the relations of the
   station owner's faction, -1 to 1. Each faction's colonies here and their people, and a
   **Colonies** panel (`ColonyInfo`): each colony's planet, size, people, owner, port and needs.
-- **Finances** (`PlayerFinancesSystem`): the balance over time, money in and out in the last hour,
-  the ledger by category with each one's share, and each ship's earnings.
-- **Global market** (`PlayerIntel:market`): each item's best bid and best ask in the system and
-  where, the spread and how many markets trade it; the item picked shows each market's prices.
+- **Finances** (`PlayerFinancesSystem`), its Overview: four tiles (credits with the change this
+  session, the goods in the hold at this station's bids, what the open orders hold, and the net
+  worth, their sum, with its change over 7 days); the net worth over the last 30 days (or since the
+  book began); this period's income and expenses by category, each bar with a tick at the period
+  before's, and the result (a period is an hour, `periodS`); and the recent transactions, the newest
+  first. Each ship's earnings are on Fleets.
+- **Global market** (`PlayerIntel:market`, `PriceHistorySystem`): one item across the system's
+  markets, picked on top with the time range of its chart (24 hours to 30 days) and its average
+  price. The stations that trade it, the nearest first: distance, bid and ask (the best of each
+  green), the change over a day with its line, and the balance of demand and supply; a click on the
+  station the player is at opens the item on Commodities. Beside them each station's mid price over
+  the range (or over the time the history has, while it is younger), and the best trade: where to
+  buy, where to sell, the margin a unit and what a run with the hold's free room earns, on a line of
+  the stations. **Plot course** keeps the buying station as the course the autopilot flies once the
+  ship is out of the port (`PlayerDockingSystem:setCourse`, saved with the game); **Course plotted**
+  clears it again. When it buys best here, **Buy here** opens Commodities. Under them the price map:
+  each item of a group at each station, the nearest first, coloured from cheaper (blue) to pricier
+  (orange) than the item's average; a click on a cell charts its item.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
   threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
   the stations the player knows.
-- **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data the player can sell, by kind, with SELL
-  ALL; charts to buy (the system's bodies, its stations, the outlines of the systems next to the
-  known ones); the player's first discoveries. With discovery off it says so (`doc/script/discovery.md`).
+- **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data
+  the player can sell, by kind, with SELL ALL; charts to buy (the system's bodies, its stations, the
+  outlines of the systems next to the known ones); the player's first discoveries. With discovery
+  off it says so (`doc/script/discovery.md`).
 
 `Testbeds/DockedScreens` docks at the shipyard, buys two ships and some cargo, opens each built
 screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHOTS=<dir>` saves a
@@ -182,6 +197,7 @@ screenshot of each).
 | `ProjectsRunning.lua` | Running: the table and the drawer. |
 | `ProjectsLook.lua` | What the Projects views share: kind labels, status chips, the clock, fields, the picker and the stepper. |
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
+| `GlobalMarket.lua`, `GlobalMarketCharts.lua` | The Global market screen, and its charts: prices by station over time, the best trade's route and the price map. |
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
 

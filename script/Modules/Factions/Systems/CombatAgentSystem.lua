@@ -275,7 +275,13 @@ function CombatAgentSystem:decide(ship, agent, now)
     local wardPos = ward and positionOf(ward)
     local range = agent.task == Task.Raid and self.huntRange or self.guardRange
     local targetPos = target and positionOf(target)
-    if not targetPos or distance(wardPos or pos, targetPos) > range * 1.5 then target = nil end
+    -- A target its owner ordered it to attack is kept while it lives, however far it flies.
+    local forced = Registry:alive(agent.forcedTarget)
+    if forced then
+        target = forced
+    elseif not targetPos or distance(wardPos or pos, targetPos) > range * 1.5 then
+        target = nil
+    end
 
     if agent.task == Enums.CombatTask.Raid then
         -- Security close by drives a pirate off.
@@ -416,6 +422,7 @@ function CombatAgentSystem:raid(ship, agent, now)
     local victimFaction, own = FactionManager:factionOf(victim), FactionManager:factionOf(ship)
     if victimFaction and own then FactionManager:adjust(victimFaction, own, -self.raidPenalty) end
     require("Modules.Factions.Systems.ThreatSystem"):reportRaid(victim, ship)
+    if taken > 0 then require("Modules.Factions.Systems.LawSystem"):onRaid(victim, ship) end
     -- Loot an owner's Steal contract wants goes to its station, for the contract's fee. The rest stays
     -- in the raider's hold: it sells it at its faction's den (`FenceSystem`), whose fence pays from its
     -- own account. A raider with no den has nowhere to sell it, and keeps it; no credits are made for

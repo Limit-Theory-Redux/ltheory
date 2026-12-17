@@ -17,7 +17,8 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 ---player's flight keys during the approach call it off. When every port holds a docked ship, the ask
 ---waits: it is made again until a port is free (a waiting ship may be leaving for the player), while
 ---the station stays in reach. `undock` glides the ship out (or stops the wait), and once it is clear
----the player has the controls again. `status` is what the HUD shows. Runs at PreSim.
+---the player has the controls again, or the autopilot flies a course plotted while docked
+---(`setCourse`). `status` is what the HUD shows. Runs at PreSim.
 ---@class PlayerDockingSystem
 local PlayerDockingSystem = Class("PlayerDockingSystem", function(self)
     self:registerVars()
@@ -33,6 +34,8 @@ function PlayerDockingSystem:registerVars()
     -- Whether the player's ship docks (or leaves a port) now, as last seen.
     self.docking = false
     self.lastPhase = nil
+    ---@type Entity|nil What the autopilot flies to once the ship is out of its port
+    self.course = nil
     -- Seconds between looks for a station in reach.
     self.scanS = 0.25
     self.untilScan = 0
@@ -66,9 +69,16 @@ function PlayerDockingSystem:onPreSim(e)
     self.profiler:start()
     local phase = DockingSystem:phaseOf(ship)
     if self.docking and phase == nil then
-        -- Out of the port (or the docking failed and was released): the player flies again.
+        -- Out of the port (or the docking failed and was released): the player flies again, or the
+        -- autopilot flies the course plotted while docked.
         self.docking = false
-        ControlOwnerSystem:setManual(ship, true)
+        local course = self.course
+        self.course = nil
+        if course and Registry:hasEntity(course) then
+            AutoPilotSystem:engage(ship, course)
+        else
+            ControlOwnerSystem:setManual(ship, true)
+        end
     elseif phase == Enums.DockingPhase.Failed then
         DockingSystem:release(ship)
     end
@@ -146,6 +156,20 @@ function PlayerDockingSystem:undock()
     local undocked = DockingSystem:undock(ship)
     if undocked then require("Shared.Helpers.WorldEvents"):report("PlayerUsed", { action = "undock" }) end
     return undocked
+end
+
+---Plots a course while docked: once the ship is out of its port, the autopilot flies to `target`
+---(nil: no course, the player flies).
+---@param target Entity|nil
+function PlayerDockingSystem:setCourse(target)
+    self.course = target
+end
+
+---The course plotted while docked, or nil.
+---@return Entity|nil
+function PlayerDockingSystem:getCourse()
+    if self.course and not Registry:hasEntity(self.course) then self.course = nil end
+    return self.course
 end
 
 ---The player took the controls while the ship flies in: the docking is called off.

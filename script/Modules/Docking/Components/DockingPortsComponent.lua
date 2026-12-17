@@ -15,6 +15,13 @@ local Component = require("Core.ECS.Component")
 ---@field clamp table|nil A path port's clamp: its moving part (`StationPartComponent`) and the angle it
 ---stands open at
 ---@field guideIndex integer|nil Into the traffic's guide lights: the first along its path (a cave's)
+---@field berth DockingBerth|nil A large berth's: a ship of `DockingSystem.berthShipM` or more holds outside
+---the station there, its stern to the hull along the berth's axis (`offsetRadii`, out to where the hull
+---ends); it takes ships up to half its length (`maxShipRadiusM`)
+
+---@class DockingBerth
+---@field lengthM number How long a ship it takes
+---@field beamM number How wide (its hologram's: `BerthGuideSystem`)
 
 ---@class DockingTraffic
 ---@field lane integer|nil The ship gliding at the station: one glide at a time
@@ -39,7 +46,14 @@ local DockingPortsComponent = Subclass("DockingPortsComponent", Component, funct
     self:setComponentName("DockingPorts")
 
     self:init(count or 4, portRadii or 1.05, approachRadii or 1.6)
+    self:setBerths(1, 1)
 end)
+
+-- A station's large berths: along its up axis and its down axis, the longer above.
+DockingPortsComponent.berths = {
+    { up = 1, lengthM = 1100, beamM = 300 },
+    { up = -1, lengthM = 700, beamM = 200 },
+}
 
 ---Spreads the ports evenly around the station's equator (its right-forward plane).
 ---@param count integer
@@ -54,6 +68,29 @@ function DockingPortsComponent:init(count, portRadii, approachRadii)
             offsetRadii = { right = right * portRadii, up = 0, forward = forward * portRadii },
             approachRadii = { right = right * approachRadii, up = 0, forward = forward * approachRadii },
             occupant = nil,
+        }
+    end
+end
+
+---Puts the large berths after the other ports (so those keep their numbers), each where the hull ends
+---along its axis: `top` and `bottom` in station radii from the centre, up and down. Berths there before
+---are replaced, their holders kept.
+---@param top number
+---@param bottom number
+function DockingPortsComponent:setBerths(top, bottom)
+    local first = #self.ports + 1
+    for i, port in ipairs(self.ports) do
+        if port.berth then first = i break end
+    end
+    for i, b in ipairs(DockingPortsComponent.berths) do
+        local at = b.up > 0 and top or -bottom
+        local old = self.ports[first + i - 1]
+        self.ports[first + i - 1] = {
+            offsetRadii = { right = 0, up = at, forward = 0 },
+            approachRadii = { right = 0, up = at, forward = 0 },
+            berth = { lengthM = b.lengthM, beamM = b.beamM },
+            maxShipRadiusM = b.lengthM / 2,
+            occupant = old and old.occupant or nil,
         }
     end
 end

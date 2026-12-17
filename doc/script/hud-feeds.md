@@ -22,9 +22,10 @@ The field lists are the `---@class Hud*Feed` annotations at the top of
 ## Refreshing
 
 `HudFeeds:setPlayer(player)` says whose ship the feeds follow. From then on,
-every feed but the sensor refreshes once a frame before rendering (the
-`PreRender` event), after every simulation stage. So the feeds hold the state
-that frame renders.
+every feed refreshes once a frame before rendering (the `PreRender` event),
+after every simulation stage. So the feeds hold the state that frame renders.
+The sensor system updates after the simulation step (`PostSim`, see
+[Sensors](sensors.md)), so the sensor picture never lags it.
 - The feeds are game data: they keep refreshing whether or not a HUD is on
   screen. The pause menu, the map or any other screen over the HUD doesn't
   stop them.
@@ -46,14 +47,8 @@ if HudFeeds.flight then                 -- nil: no ship
 end
 ```
 
-The sensor feed is refreshed on its own, right after the sensor system has
-updated, so the picture never lags the sensor by a frame:
-
-```lua
-SensorSystem:update(dt)
-HudFeeds:updateSensor(ship)
-sensorHud:update(HudFeeds.sensor, dt)
-```
+The sensor's elements (`UIComponent.SensorHud`) draw from the sensor feed the
+same way: `sensorHud:update(HudFeeds.sensor, dt)`.
 
 Each refresh builds new tables. Read them; don't change them, because other
 elements read the same tables.

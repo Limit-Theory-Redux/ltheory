@@ -16,6 +16,7 @@ local KIND = {
     ruins = { 0.92, 0.78, 0.52 },
     wreckage = { 1.0, 0.56, 0.3 },
     battlefield = { 1.0, 0.32, 0.32 },
+    haven = { 0.75, 0.45, 0.85 },
 }
 local CRADLE = { 0.7, 0.62, 1.0 }
 -- The sites in a system, by their signal's kind: colour, name, and the dash of their ring (a broken
@@ -24,6 +25,7 @@ local SITES = {
     ruins = { 0.92, 0.78, 0.52, "Ruins", 22 },
     wreckage = { 1.0, 0.56, 0.3, "Wreckage", 12 },
     battlefield = { 1.0, 0.32, 0.32, "Battlefield", 8 },
+    haven = { 0.75, 0.45, 0.85, "Pirate den", 16 },
     cache = { 0.55, 0.95, 0.7, "Cache", 0 },
     beacon = { 0.45, 0.8, 1.0, "Beacon", 0 },
     cradle = { CRADLE[1], CRADLE[2], CRADLE[3], "Cradle", 0 },
@@ -129,7 +131,7 @@ return MapMode {
         local counts = {}
         for _, site in ipairs(sitesOf(view)) do counts[site.kind] = (counts[site.kind] or 0) + 1 end
         local list = {}
-        for _, kind in ipairs({ "battlefield", "wreckage", "ruins", "cache", "beacon", "cradle", "wreck" }) do
+        for _, kind in ipairs({ "battlefield", "wreckage", "ruins", "haven", "cache", "beacon", "cradle", "wreck" }) do
             local c = SITES[kind] or WRECK
             if counts[kind] then list[#list + 1] = { c[1], c[2], c[3], c[4], key = kind, count = counts[kind] } end
         end
@@ -140,6 +142,7 @@ return MapMode {
             { KIND.ruins[1], KIND.ruins[2], KIND.ruins[3], "Ruins", key = "ruins" },
             { KIND.wreckage[1], KIND.wreckage[2], KIND.wreckage[3], "Wreckage", key = "wreckage" },
             { KIND.battlefield[1], KIND.battlefield[2], KIND.battlefield[3], "Battlefield", key = "battlefield" },
+            { KIND.haven[1], KIND.haven[2], KIND.haven[3], "Pirate den", key = "haven" },
             { CRADLE[1], CRADLE[2], CRADLE[3], "Cradle of a fallen faction", key = "cradle" },
         }
     end,
@@ -152,7 +155,7 @@ return MapMode {
         local r = data:remnantsOf(id)
         local lines = {}
         if r then
-            for _, kind in ipairs({ "ruins", "wreckage", "battlefield" }) do
+            for _, kind in ipairs({ "ruins", "wreckage", "battlefield", "haven" }) do
                 if (r[kind] or 0) > 0 then
                     local c = KIND[kind]
                     lines[#lines + 1] = { kind:gsub("^%l", string.upper), string.format("%.1f", r[kind]), color = c }
