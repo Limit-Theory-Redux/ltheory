@@ -149,75 +149,79 @@ local ShipActions = {
         keyboard = { Control.Pair(Button.KeyboardPageUp, Button.KeyboardPageDown) },
     }),
 
+    -- The picked ships attack the player's target (`FleetGroupKeys`). Unbound by default: the gamepad's
+    -- Select frees the cursor.
     ---@type ActionBinding
     SquadAttackTarget = ActionBinding({
-        hidden = true, -- not used by the game yet (Select frees the cursor)
+        label = "Picked ships: attack your target", group = "Fleet",
     }),
 
+    -- Hold for the order wheel of the picked ships, the right stick points (`FleetGroupKeys`).
     ---@type ActionBinding
     SquadScramble = ActionBinding({
-        hidden = true, -- not used by the game yet
+        label = "Order wheel for the picked ships (hold)", group = "Fleet",
         gamepad = { Control.Single(Button.GamepadMode) },
     }),
     -- The fleet's groups (`FleetGroupKeys`): a digit picks group 0-9, twice every own ship; Ctrl+digit makes
-    -- the picked ships that group. In flight and on the map's Command tab.
+    -- the picked ships that group; held in flight, the group's order wheel. In flight and on the map's
+    -- Command tab.
     ---@type ActionBinding
     FleetGroup1 = ActionBinding({
-        label = "Fleet group 1: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 1: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey1) },
     }),
 
     ---@type ActionBinding
     FleetGroup2 = ActionBinding({
-        label = "Fleet group 2: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 2: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey2) },
     }),
 
     ---@type ActionBinding
     FleetGroup3 = ActionBinding({
-        label = "Fleet group 3: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 3: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey3) },
     }),
 
     ---@type ActionBinding
     FleetGroup4 = ActionBinding({
-        label = "Fleet group 4: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 4: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey4) },
     }),
 
     ---@type ActionBinding
     FleetGroup5 = ActionBinding({
-        label = "Fleet group 5: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 5: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey5) },
     }),
 
     ---@type ActionBinding
     FleetGroup6 = ActionBinding({
-        label = "Fleet group 6: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 6: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey6) },
     }),
 
     ---@type ActionBinding
     FleetGroup7 = ActionBinding({
-        label = "Fleet group 7: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 7: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey7) },
     }),
 
     ---@type ActionBinding
     FleetGroup8 = ActionBinding({
-        label = "Fleet group 8: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 8: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey8) },
     }),
 
     ---@type ActionBinding
     FleetGroup9 = ActionBinding({
-        label = "Fleet group 9: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 9: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey9) },
     }),
 
     ---@type ActionBinding
     FleetGroup0 = ActionBinding({
-        label = "Fleet group 0: pick (Ctrl: make it the picked ships)", group = "Fleet",
+        label = "Fleet group 0: pick, hold for orders (Ctrl: make it the picked ships)", group = "Fleet",
         keyboard = { Control.Single(Button.KeyboardKey0) },
     }),
 }

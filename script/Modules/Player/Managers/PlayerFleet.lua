@@ -307,9 +307,18 @@ function PlayerFleet:isPicked(ship)
     return false
 end
 
--- What each direct order is called when the player is told it was taken.
-local COMMAND_NAMES = { follow = "Following you", hold = "Holding position", attack = "Attacking", guard = "Guarding",
-    dock = "Docking", resume = "Back to standing orders" }
+-- Each direct order: what its slot on the order wheel says, what the lead ship answers when it is
+-- taken, and what the HUD's group strip says the ships are doing (`%s`: the target's name).
+local COMMAND_NAMES = { follow = "Follow me", hold = "Hold", attack = "Attack", guard = "Guard", dock = "Dock",
+    resume = "Resume" }
+local ACK = { follow = "forming on you", hold = "holding here", attack = "engaging %s", guard = "guarding %s",
+    dock = "docking at %s", resume = "back to standing orders" }
+local DOING = { follow = "following you", hold = "holding", attack = "attacking %s", guard = "guarding %s",
+    dock = "docking at %s" }
+-- The order wheel's slots, clockwise from the top.
+PlayerFleet.WHEEL = { "attack", "guard", "dock", "resume", "hold", "follow" }
+-- How long the latest acknowledgement stays news (HUD feeds' seconds).
+PlayerFleet.ACK_S = 6
 
 ---@param entity Entity|nil
 ---@return string
@@ -349,8 +358,9 @@ end
 ---@param ships Entity[]
 ---@param kind string "follow", "hold", "attack", "guard", "dock" or "resume"
 ---@param target Entity|nil What the order is about (`targetFor` when nil)
----@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[] }
-function PlayerFleet:command(ships, kind, target)
+---@param label string|nil What the ships are called in the acknowledgement ("Group 2"), if anything
+---@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[], ack: string }
+function PlayerFleet:command(ships, kind, target, label)
     local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
     local result = { ordered = {}, gaveUp = {}, cant = {} }
     if not COMMAND_NAMES[kind] then return result end
@@ -373,14 +383,11 @@ function PlayerFleet:command(ships, kind, target)
             end
         end
     end
-    local InGame = require("UI.HmGui.Views.Gameplay.InGame")
-    local n = #result.ordered
-    if n > 0 then
-        local about = (kind == "attack" or kind == "guard") and target and (" " .. nameOf(target)) or ""
-        InGame:noticef("%s%s: %s", COMMAND_NAMES[kind], about, n == 1 and "1 ship" or string.format("%d ships", n))
+    result.ack = self:acknowledge(kind, target, result, label)
+    -- What these ships fly now is the player's doing: no line when the strip sees it next.
+    if self.watched then
+        for _, ship in ipairs(result.ordered) do self.watched[ship.id] = nil end
     end
-    for _, g in ipairs(result.gaveUp) do InGame:noticef("%s gave up its %s", nameOf(g.ship), g.what) end
-    for _, c in ipairs(result.cant) do InGame:noticef("%s can't: %s", nameOf(c.ship), c.why) end
     return result
 end
 
@@ -392,9 +399,182 @@ function PlayerFleet:commandOf(ship)
     return agent and agent.command or nil
 end
 
----Forgets the picked ships (a load, a new game).
+---@param n integer
+---@return string
+local function shipsText(n)
+    return n == 1 and "1 ship" or string.format("%d ships", n)
+end
+
+---@param phrases table<string, string>
+---@param kind string
+---@param target Entity|nil
+---@return string
+local function phrase(phrases, kind, target)
+    local text = phrases[kind] or kind
+    if not text:find("%%s") then return text end
+    if target then return string.format(text, nameOf(target)) end
+    return string.format(text, kind == "dock" and "the nearest station" or "?")
+end
+
+---Tells the player an order was taken, in one line from the lead ship (the first that took it), with
+---the ships that couldn't take it or gave up a contract for it; it shows as a notice and on the HUD's
+---group strip (the `fleet` feed). The line.
+---@param kind string
+---@param target Entity|nil
+---@param result { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[] }
+---@param label string|nil
+---@return string|nil
+function PlayerFleet:acknowledge(kind, target, result, label)
+    local n = #result.ordered
+    local parts = {}
+    if n > 0 then
+        local who = nameOf(result.ordered[1])
+        if label then who = label .. ", " .. who end
+        local line = string.format("%s: %s", who, phrase(ACK, kind, target))
+        if n > 1 then line = line .. string.format(" (%s)", shipsText(n)) end
+        parts[1] = line
+    elseif #result.cant > 0 or #result.gaveUp > 0 then
+        parts[1] = string.format("%s: no ship can %s", label or "Order", string.lower(COMMAND_NAMES[kind] or kind))
+    else
+        return nil
+    end
+    for _, c in ipairs(result.cant) do parts[#parts + 1] = string.format("%s can't: %s", nameOf(c.ship), c.why) end
+    for _, g in ipairs(result.gaveUp) do parts[#parts + 1] = string.format("%s gave up its %s", nameOf(g.ship), g.what) end
+    local text = table.concat(parts, "; ")
+    self:tell(text)
+    return text
+end
+
+---Shows a line from the fleet: a notice, and the latest line on the HUD's group strip.
+---@param text string
+function PlayerFleet:tell(text)
+    local HudFeeds = require("Modules.UI.HudFeeds")
+    self.lastAck = { text = text, at = HudFeeds.time }
+    HudFeeds.fleetDue = true
+    HudFeeds:note("fleet")
+    require("UI.HmGui.Views.Gameplay.InGame"):notice(text)
+end
+
+---The order wheel's slots for these ships (`PlayerFleet.WHEEL`'s order): each order, where it goes,
+---and whether one of them can take it now.
+---@param ships Entity[]
+---@return { kind: string, name: string, hint: string|nil, enabled: boolean }[]
+function PlayerFleet:orderSlots(ships)
+    local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
+    local slots = {}
+    for i, kind in ipairs(self.WHEEL) do
+        local enabled, why = false, nil
+        local target = kind ~= "resume" and self:targetFor(kind) or nil
+        for _, ship in ipairs(ships) do
+            local agent = self:owns(ship) and agentOf(ship)
+            if agent then
+                if kind == "resume" then
+                    if agent.command then enabled = true end
+                else
+                    local cant = AgentCommands:canTake(ship, kind, target)
+                    if cant then why = why or cant else enabled = true end
+                end
+            end
+        end
+        local hint
+        if not enabled then
+            hint = kind == "resume" and "No order stands" or (why and (why:sub(1, 1):upper() .. why:sub(2)))
+        elseif kind == "dock" or kind == "attack" or kind == "guard" then
+            hint = phrase(ACK, kind, target)
+            hint = hint:sub(1, 1):upper() .. hint:sub(2)
+        end
+        slots[i] = { kind = kind, name = COMMAND_NAMES[kind], hint = hint, enabled = enabled }
+    end
+    return slots
+end
+
+---What a ship of the player's is doing for the group strip: its direct order, or nil on standing orders.
+---@param ship Entity
+---@return string|nil
+function PlayerFleet:doing(ship)
+    local agent = self:owns(ship) and agentOf(ship)
+    if not agent or not agent.command then return nil end
+    local target = agent.commandTargetId and Registry:alive(agent.commandTargetId)
+    if agent.command == "dock" and agent.activity and agent.activity:find("^docked at") then return agent.activity end
+    return phrase(DOING, agent.command, target)
+end
+
+---The HUD's group strip (the `fleet` feed): each group with ships, how many, and what they do (one
+---order for all, "mixed orders", or "standing orders"); and the latest line from the fleet, while it is
+---news. Also tells the player when an order ends by itself (its target gone, the ships docked), as it
+---sees the change since the last call. Nil while the player has no ship in the system.
+---@param now number The HUD feeds' clock
+---@return { groups: { n: integer, count: integer, doing: string }[], ack: string|nil, ackAge: number }|nil
+function PlayerFleet:feed(now)
+    local own = self:ownShips()
+    self:watchOrders(own)
+    if #own == 0 then return nil end
+    local groups = {}
+    for _, n in ipairs({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 0 }) do
+        local count, doing, mixed = 0, nil, false
+        for _, ship in ipairs(own) do
+            local cmp = ship:get(PlayerComponents.FleetGroup)
+            if cmp and cmp:has(n) then
+                count = count + 1
+                local d = self:doing(ship) or "standing orders"
+                if doing and d ~= doing then mixed = true end
+                doing = doing or d
+            end
+        end
+        if count > 0 then groups[#groups + 1] = { n = n, count = count, doing = mixed and "mixed orders" or doing } end
+    end
+    local ack = self.lastAck
+    local age = ack and now - ack.at or math.huge
+    return { groups = groups, ack = ack and age <= self.ACK_S and ack.text or nil, ackAge = age }
+end
+
+---Sees which ships' orders ended by themselves since the last look (an attack or guard whose target
+---is gone, a dock that docked) and tells the player, one line for the ships of each ending.
+---@param own Entity[]
+function PlayerFleet:watchOrders(own)
+    local last = self.watched or {}
+    local now, ended = {}, {}
+    for _, ship in ipairs(own) do
+        local agent = agentOf(ship)
+        if agent and agent.command then
+            local docked = agent.command == "dock" and agent.activity and agent.activity:find("^docked at") ~= nil
+            local target = agent.commandTargetId and Registry:alive(agent.commandTargetId)
+            now[ship.id] = { kind = agent.command, targetId = agent.commandTargetId, docked = docked,
+                targetName = target and nameOf(target) or (last[ship.id] and last[ship.id].targetName) }
+        end
+        local was, is = last[ship.id], now[ship.id]
+        local key
+        if was and not is and (was.kind == "attack" or was.kind == "guard")
+            and require("Modules.Economy.Managers.AgentCommands").targetGone(was.targetId) then
+            key = was.kind .. ":" .. tostring(was.targetId)
+        elseif is and is.docked and was and not was.docked then
+            key = "docked:" .. tostring(is.targetId)
+        end
+        if key then
+            ended[key] = ended[key] or { ships = {}, was = is or was }
+            table.insert(ended[key].ships, ship)
+        end
+    end
+    self.watched = now
+    for key, e in pairs(ended) do
+        local lead, n = nameOf(e.ships[1]), #e.ships
+        local more = n > 1 and string.format(" (%s)", shipsText(n)) or ""
+        local text
+        if key:find("^docked") then
+            text = string.format("%s: docked%s", lead, more)
+        else
+            local what = e.was.targetName or "the target"
+            text = string.format("%s: %s is down, back to standing orders%s", lead, what, more)
+            if e.was.kind == "guard" then text = string.format("%s: lost %s, back to standing orders%s", lead, what, more) end
+        end
+        self:tell(text)
+    end
+end
+
+---Forgets the picked ships and the fleet's lines (a load, a new game).
 function PlayerFleet:clearSelection()
     self.selection = { group = nil, ids = {} }
+    self.lastAck, self.watched = nil, nil
 end
 
 return PlayerFleet()
