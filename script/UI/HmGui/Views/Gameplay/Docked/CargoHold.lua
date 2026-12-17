@@ -4,7 +4,8 @@
 -- (`PlayerTrade:sell`), and shows what a unit weighs, what the player paid against the bid here, a
 -- delivery contract's fee, the stack's worth and the best bid in the system. Orders at a limit price
 -- are the Commodities screen's, which a button opens on the item.
--- Data: `PlayerManager:cargo`, the market's rows and `PlayerIntel:market` (doc/script/player.md).
+-- Data: `PlayerManager:cargo`, the market's rows and `PlayerIntel:market` (doc/script/player.md); the
+-- hold and the sale's estimate are read through the docked screens' cache (`DockedCache`).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
@@ -269,7 +270,8 @@ local function drawFigures(ctx, stack, estimate)
     if paid then
         info("You paid", function()
             Style.text(Style.thousands(paid) .. " avg", 13, C.Ink, F.Number)
-            if bid then
+            -- Goods that cost nothing have no change to show against the bid.
+            if bid and paid > 0 then
                 local change = (bid - paid) / paid
                 local up = change >= 0
                 Style.text((up and "+" or "−") .. Style.percent(change), 13, up and C.UpInk or C.DownInk, F.Number)
@@ -331,7 +333,12 @@ end
 ---@return PlayerTradeEstimate|nil
 local function drawSale(ctx, stack, width)
     local bid = stack.row and stack.row.bid
-    local estimate = bid and PlayerTrade:estimate(ctx.station, stack.itemId, "sell", chosen.quantity, bid) or nil
+    local estimate = nil
+    if bid then
+        local key = "cargo.sale:" .. ctx.station.id .. ":" .. stack.itemId .. ":" .. chosen.quantity .. ":" .. bid
+        estimate = Cache.get(key, PlayerTrade.estimate, PlayerTrade, ctx.station, stack.itemId, "sell",
+            chosen.quantity, bid)
+    end
     local sells = estimate and estimate.now or 0
     local title = "Sell on the exchange"
     if sells > 0 then title = string.format("Sell %s on the exchange", Style.thousands(sells)) end
@@ -382,7 +389,7 @@ end
 ---Draws the Cargo hold screen into the content area.
 ---@param ctx DockedContext
 function CargoHold.draw(ctx)
-    local list, used, capacity = readHold(ctx.rows)
+    local list, used, capacity = Cache.get("cargo.hold:" .. ctx.station.id, readHold, ctx.rows)
     local stack = nil
     for _, s in ipairs(list) do if s.itemId == chosen.itemId then stack = s end end
     if not stack and list[1] then
