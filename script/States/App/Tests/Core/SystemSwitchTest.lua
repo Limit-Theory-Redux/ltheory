@@ -267,14 +267,8 @@ function SystemSwitchTest:checkFleet()
         for _, row in ipairs(PlayerFleet:ships()) do
             if row.name == f.doomed then gone = false end
         end
-        -- Told on the flight HUD (`AssetsRenderSystem`), which takes the losses, or still waiting for it.
-        local told = false
-        for _, loss in ipairs(FarAssets.losses) do
-            if loss.name == f.doomed and loss.system == self.home then told = true end
-        end
-        for _, alert in ipairs(require('Modules.UI.Systems.AssetsRenderSystem').alerts) do
-            if alert.text:find(f.doomed:upper(), 1, true) then told = true end
-        end
+        -- Told on the flight HUD while away (seen then, as the alert may have run out by now), or now.
+        local told = f.told or self:toldOfLoss(f.doomed)
         self:check(gone and told, "the ship lost away is gone, and the player was told (%s, %s)", tostring(gone), tostring(told))
     end
     if not here then return end
@@ -298,6 +292,20 @@ function SystemSwitchTest:checkFleet()
     local off = math.sqrt((p.x - f.yard.x) ^ 2 + (p.y - f.yard.y) ^ 2 + (p.z - f.yard.z) ^ 2)
     local near = require('Config.Gen.UniverseScaleConfig'):toGameUnits(50e3, "starSystem")
     self:check(off < near, "where it was when the player left (%.0f off, within %.0f)", off, near)
+end
+
+---Whether the player is told of the loss of the ship named `name` in the home system: on the flight
+---HUD (`AssetsRenderSystem`, which takes the losses and shows each for `alertS`), or still waiting for it.
+---@param name string
+---@return boolean
+function SystemSwitchTest:toldOfLoss(name)
+    for _, loss in ipairs(FarAssets.losses) do
+        if loss.name == name and loss.system == self.home then return true end
+    end
+    for _, alert in ipairs(require('Modules.UI.Systems.AssetsRenderSystem').alerts) do
+        if alert.text:find(name:upper(), 1, true) then return true end
+    end
+    return false
 end
 
 ---Away (`LTHEORY_SWITCH_RECALL`): orders the home system's ships here, then waits for the bought one
@@ -454,6 +462,10 @@ function SystemSwitchTest:onInput(data)
     -- Only the first jump, when working on how it looks.
     if os.getenv('LTHEORY_SWITCH_ONE') == '1' and self.phase == "away" and self.frames == 100 then
         return self:quit(Core.ExitCode.Success)
+    end
+    -- The second ship is lost away, at a payment there: its alert is watched for while away.
+    if self.phase == "away" and self.fleet and self.fleet.doomed and not self.fleet.told then
+        self.fleet.told = self:toldOfLoss(self.fleet.doomed)
     end
     -- The ship bought at home joins the economy a step after it is bought, well before the jump.
     if not self.phase and self.frames == math.floor(FRAMES / 2) then self:buyFleetShip() end
