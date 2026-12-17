@@ -1,7 +1,8 @@
 -- A terrain planet's one height function (include/planet_height) as the bake, the shading and the CPU
 -- see it (`PlanetHeight`):
 -- - a patch over a whole face at the bake's size, with no detail, holds the baked face's height and
---   variation texel for texel (both drawn as RGBA16F), on every face of several worlds;
+--   variation texel for texel (both drawn as RGBA16F), on every face of several worlds, a world carved by its
+--   drainage's valleys among them (`PlanetDrainage`);
 -- - the detail: none at the bake's footprint; close up, relief round the terrain's height, more of it on
 --   high ground than on low, and 0 on average over a face's land (so fading it in leaves the ground
 --   where it was);
@@ -11,6 +12,7 @@
 local Application  = require('States.Application')
 local PlanetLook   = require('Modules.CelestialObjects.PlanetLook')
 local PlanetHeight = require('Modules.CelestialObjects.PlanetHeight')
+local PlanetDrainage = require('Modules.CelestialObjects.PlanetDrainage')
 
 ---@class PlanetHeightTest: Application
 local PlanetHeightTest = Subclass('PlanetHeightTest', Application)
@@ -37,6 +39,7 @@ local WORLDS = {
     world("Terran", { seed = 0.21, ocean = 0.62 }),
     world("Cratered", { seed = 0.58, craters = 0.9, maria = 0.6 }),
     world("Volcanic", { seed = 0.83, craters = 0.2, volcanoes = 0.7 }),
+    world("Rivers", { seed = 0.21, ocean = 0.62, lowlands = 1, rain = 1, evaporation = 0.8, erodibility = 1 }),
 }
 
 local function mean(list)
@@ -140,6 +143,7 @@ function PlanetHeightTest:onInput(data)
     self.frame = self.frame + 1
     if self.frame == 3 then
         for _, look in ipairs(WORLDS) do
+            if look.rain then self:check(PlanetDrainage.prepare(look) ~= nil, "%s: its drainage solved", look.name) end
             local dh, dv = self:compareBake(look)
             self:check(dh == 0 and dv == 0,
                 "%s: the patch over each face is the bake, texel for texel (height %.3g, variation %.3g)",

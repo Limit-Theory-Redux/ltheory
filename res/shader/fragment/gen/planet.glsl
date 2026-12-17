@@ -29,7 +29,14 @@ layout(std140) uniform Params {
     float rays;     // 0..1: bright streaks round young craters (written where the cloud field goes)
     float lava;     // 0..1: how much of a cracked crust's lava shows (cracks open, lakes, seas)
     float volcanoes; // 0..1: the share of its volcanoes that are active (include/volcano)
+    float lowlands; // 0..1: how far its continents are worn down (include/planet_height)
+    float carve;    // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
 };
+
+#group 3
+uniform sampler2D drainage;  // each drainage cell's channel (PlanetChannelMap; include/planet_channels)
+
+#include planet_channels
 
 #include texcube
 
@@ -131,7 +138,9 @@ void main() {
     o = giantBands(p, so);
   } else {
     // The terrain and its volcanoes (include/planet_height), with no detail: the far body's.
-    vec3 base = planetBaseHeight(p, PlanetSurface(seed, ocean, craters, maria, volcanoes));
+    vec3 base = planetBaseHeight(p, PlanetSurface(seed, ocean, craters, maria, volcanoes, 0.0, lowlands));
+    float plain;  // the far body has no finer detail to fade
+    base.x = planetChanneled(base.x, p, carve, plain);
     o = vec4(base.x, base.z, 0.0, 0.0);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
     if (volcanoes > 0.0) {

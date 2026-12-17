@@ -24,7 +24,7 @@ local STASHED = {
 ---Keeps the AI ships far from the camera as **virtual** ships (`DormantComponent`), the way to 1-2k
 ---ships: a virtual ship's body is out of the physics world, its flight components (`STASHED`) are off
 ---it, so the flight, travel drive, gravity and navigation systems pass it by, its weapons stop and it
----is no target; it is drawn only within `showRange` of the camera (a dot or a speck there). What it
+---is no target; it is drawn only within its show range of the camera (a dot or a speck there). What it
 ---does goes on as data:
 ---
 --- - **Flight**: the head order of its queue (a MoveTo: a job's leg or a docking's approach) is flown
@@ -70,6 +70,11 @@ function DormantShipSystem:registerVars()
     -- along its leg every frame), so a fleet in view doesn't pop in when it wakes; farther off it is
     -- hidden, and costs the renderer nothing.
     self.showRange = ScaleConfig:toGameUnits(80e3, "starSystem")
+    -- A big ship is drawn farther, out to where its radius covers `hidePx` pixels of a 1080-line screen at
+    -- a 60 degree field (`showRangeOf`): an 800 m hull hidden at `showRange` would vanish while still
+    -- several pixels tall. The scene list culls what is smaller than its dots still.
+    self.hidePx = 0.5
+    self.pxPerRadian = 0.5 * 1080 / math.tan(math.rad(30))
     -- The check under way (`checkStep`), nil between checks.
     self.checking = nil
     -- A virtual ship decides every this many frames (by the time since its last decision); it moves
@@ -361,12 +366,20 @@ function DormantShipSystem:collectWaking(c)
     table.sort(waking, function(a, b) return near[a] < near[b] end)
 end
 
----Shows the virtual ships within `showRange` of the eye and hides those farther off (with no eye,
+---How far off a ship of this body is drawn while virtual: `showRange`, or farther for a big one.
+---@param body RigidBody
+---@return number
+function DormantShipSystem:showRangeOf(body)
+    return math.max(self.showRange, body:getBoundingRadius() * self.pxPerRadian / self.hidePx)
+end
+
+---Shows the virtual ships within their show range (`showRangeOf`) of the eye and hides those farther off (with no eye,
 ---none is shown). A ship it shows is drawn where its leg has it.
 ---@param eye Position|nil
 function DormantShipSystem:showNear(eye)
     for ship, dormant in Registry:view(PresenceComponents.Dormant) do
-        local show = eye ~= nil and dormant.position ~= nil and distance(dormant.position, eye) <= self.showRange
+        local show = eye ~= nil and dormant.position ~= nil
+            and distance(dormant.position, eye) <= (dormant.showRange or self.showRange)
         if show == (dormant.hidden == true) then
             local render = ship:get(Rendering.Render)
             if render and (dormant.hidden or render:isVisible()) then
@@ -444,7 +457,8 @@ function DormantShipSystem:sleep(ship)
     local p = body:getPos()
     local render = ship:get(Rendering.Render)
     local eye = observer()
-    if render and render:isVisible() and not (eye and distance(p, eye) <= self.showRange) then
+    dormant.showRange = self:showRangeOf(body)
+    if render and render:isVisible() and not (eye and distance(p, eye) <= dormant.showRange) then
         render:setVisible(false)
         dormant.hidden = true
     end
@@ -523,6 +537,8 @@ local GOAL_REFRESH_S = 1
 -- A leg's end within this many seconds of flight (at its speed) of the goal is an arrival: the goal
 -- drifts (a station's orbit) while the leg is flown toward where it was.
 local ARRIVE_S = 0.1
+-- A leg whose goal has moved off to this many times the length it was timed for is timed again.
+local LEG_REGROWN = 4
 -- Its body is turned to its heading only when that has turned by more than this (the cosine, about a
 -- degree): nobody sees a virtual ship, and a straight leg is one turn.
 local TURN_COS = 0.9998
@@ -637,16 +653,21 @@ function DormantShipSystem:move(ship, dormant, dt)
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local left = d - (goal.safeRange or 0)
     local nx, ny, nz = d > 1e-9 and dx / d or 0, d > 1e-9 and dy / d or 0, d > 1e-9 and dz / d or 0
-    if dormant.orderId ~= order.id then
+    -- The leg's speed is timed once for its length; a target that has moved off far beyond it (a leader
+    -- gone under its drive) is a new leg, timed again: else the chase keeps the pace of the short one.
+    local regrown = dormant.orderId == order.id and dormant.legLength and left > LEG_REGROWN * math.max(dormant.legLength, 1)
+    if dormant.orderId ~= order.id or regrown then
         dormant.orderId = order.id
+        dormant.legLength = math.max(left, 0)
         local targetId = spec:getTargetEntityId()
         dormant.speed = self:legSpeed(ship, targetId and Registry:getEntityById(targetId) or t, math.max(left, 0))
         -- Through a storm the leg takes longer, as a flown ship's drive would.
         dormant.speed = dormant.speed / require("Modules.Weather.Systems.WeatherSystem"):slowdownAlong(p, t)
         -- A leg long enough for a flown ship to take its drive is a jump out and, at its end, an
         -- arrival: reported as a flown ship's drive would, without one.
-        dormant.jumped = self:legJumps(ship, left)
-        if dormant.jumped then
+        local jumped = dormant.jumped
+        dormant.jumped = jumped or self:legJumps(ship, left)
+        if dormant.jumped and not jumped then
             JumpEvents:report(JumpEvents.Depart, ship, p, Vec3f(nx, ny, nz), true)
         end
     end

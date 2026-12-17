@@ -15,6 +15,7 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local Items = require("Shared.Registries.Items")
 require("Shared.Definitions.ItemDefs")
 local Recipes = require("Shared.Definitions.RecipeDefs")
+local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 
 ---@class EconomyProductionWaitTest: Application
 local ProductionWaitTest = Subclass("EconomyProductionWaitTest", Application)
@@ -40,7 +41,8 @@ function ProductionWaitTest:run(waitCheckS)
     local ore, energy = Items.RawMaterials.IronOre.id, Items.Miscellaneous.EnergyCell.id
     local iron, steel = Items.RefinedMaterials.Iron.id, Items.RefinedMaterials.Steel.id
     local station = Entity.Create("Works", Economy.Inventory(1e9),
-        Economy.Production({ Recipes.IronRefinery, Recipes.SteelFoundry }, 4))
+        Economy.Production({ { module = ProductionModules.Smelter, recipe = Recipes.IronRefinery, size = 1 },
+            { module = ProductionModules.Foundry, recipe = Recipes.SteelFoundry, size = 1 } }, 4))
     local inventory = station:get(Economy.Inventory)
     local production = station:get(Economy.Production)
 
