@@ -33,6 +33,8 @@
 ---@field accepts string[]|nil What its hold takes, by item group or item name as the registry keeps it
 ---(no spaces: "LiquidWater"); anything when nil
 ---@field buys boolean|nil False for a big kind no faction buys or seeds yet (its work is still to come)
+---@field lasers integer|nil Mining lasers it fires at once (1 by default): a run takes ore that many times as fast
+---@field refineLines integer|nil Lines of an on-board refinery (`OnboardRefineryComponent`); none when nil
 
 ---@type table<string, ShipKindDefinition>
 local ShipKinds = {
@@ -79,6 +81,12 @@ local ShipKinds = {
         crew = { "Captain", "Mate", "Hand", "Hand" }, scrap = 260, wreckIntegrity = 1800, hullHealth = 10000,
         hull = Enums.ShipHulls.Large, sizeClass = "large", flightProfile = "Bulk", hullCost = 4, big = true,
         buys = false },
+    -- Mines with several lasers, refines its ore on board as it flies and sells the material
+    -- (`OnboardRefining`); other miners feed it ore while it mines.
+    IndustryShip = { name = "IndustryShip", capacity = 10000, miningLaser = true, lasers = 4, refineLines = 4,
+        armed = false, credits = 60000, crew = { "Captain", "Mate", "Mate", "Hand", "Hand" }, scrap = 500,
+        wreckIntegrity = 3000, hullHealth = 18000, hull = Enums.ShipHulls.Large, sizeClass = "large",
+        flightProfile = "Bulk", hullCost = 6, big = true },
 }
 
 return ShipKinds

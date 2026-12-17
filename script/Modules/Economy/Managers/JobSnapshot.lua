@@ -133,6 +133,13 @@ function JobSnapshot.build(ships, board, claims, params)
         local rbCmp = entity:get(PhysicsComponents.RigidBody)
         if rbCmp and rbCmp:getRigidBody() then addStation(entity) end
     end
+    -- Industry ships that take ore from feeding miners (the job board lists them as its buyers): places
+    -- like stations, with no port, where the ore is handed over in space.
+    for _, list in pairs(board.bids or {}) do
+        for _, bid in ipairs(list) do
+            if bid.feed then addStation(bid.station) end
+        end
+    end
     s.stations = stations
     FrameScheduler:checkpoint()
 
@@ -154,6 +161,20 @@ function JobSnapshot.build(ships, board, claims, params)
         end
     end
     s.bids = bids
+
+    -- What industry ships refine on board, by ore (`OnboardRecipes`), a unit of ore's seconds on one line.
+    local refines = {}
+    local recipes = require("Shared.Economy.OnboardRecipes").all()
+    local ores = {}
+    for ore in pairs(recipes) do ores[#ores + 1] = ore end
+    table.sort(ores)
+    for _, ore in ipairs(ores) do
+        local recipe = recipes[ore]
+        addItem(ore)
+        addItem(recipe.output)
+        push(refines, L.Refine, { Ore = ore, Output = recipe.output, Ratio = recipe.ratio, Seconds = recipe.seconds })
+    end
+    s.refines = refines
     FrameScheduler:checkpoint()
 
     local trades = {}
@@ -307,7 +328,9 @@ function JobSnapshot.build(ships, board, claims, params)
         local capacity = inventory:getCapacity()
         local own = FactionManager:factionOf(ship)
         local flags = 0
-        if ship:get(Economy.MiningLaser) then flags = flags + Flag.Laser end
+        local laser, refinery = ship:get(Economy.MiningLaser), ship:get(Economy.OnboardRefinery)
+        if laser then flags = flags + Flag.Laser end
+        if refinery then flags = flags + Flag.Refines end
         if ship:get(ConstructComponents.WeaponControl) then flags = flags + Flag.Armed end
         if FactionManager:isMarauders(own) then flags = flags + Flag.Marauder end
         if capacity == nil or capacity > 0 then flags = flags + Flag.Hold end
@@ -322,10 +345,17 @@ function JobSnapshot.build(ships, board, claims, params)
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),
             Orders = Economy.EconomyAgent.Orders[agent.orders or "any"] or 0, Project = assignedProject(agent),
             Size = require("Modules.Docking.Systems.DockingSystem"):sizeOf(ship) or 0,
-            Hold = capacity == nil and -1 or capacity,
+            Hold = capacity == nil and -1 or capacity, Lasers = laser and laser:getCount() or 0,
+            Lines = refinery and refinery:getLines() or 0,
         })
+        -- The ore of a batch under way is the material it becomes: the captain sells that.
+        local batch = refinery and refinery:getBatch()
+        if batch then
+            addItem(batch.output)
+            push(cargo, L.Cargo, { Agent = index, Item = batch.output, Count = batch.outCount })
+        end
         for itemId in pairs(inventory:getInventory()) do
-            local count = InventoryManager:count(inventory, itemId)
+            local count = InventoryManager:count(inventory, itemId) - (batch and batch.ore == itemId and batch.oreCount or 0)
             if count > 0 then
                 addItem(itemId)
                 push(cargo, L.Cargo, { Agent = index, Item = itemId, Count = count })
