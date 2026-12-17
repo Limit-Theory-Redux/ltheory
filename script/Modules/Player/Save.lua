@@ -3,8 +3,9 @@ local SaveGame = require("Core.Save.SaveGame")
 local SaveMigrations = require("Core.Save.SaveMigrations")
 local Player = require("Modules.Player.Components")
 
--- What the Player module saves: the player's contracts, who the player and the player's ship are,
--- and what the player owns in the systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
+-- What the Player module saves: the player's contracts, the fleet groups of the player's ships, who the
+-- player and the player's ship are, and what the player owns in the systems they are not in
+-- (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
     version = 1,
@@ -23,6 +24,9 @@ SaveSchema.component(Player.Contract, {
         require("Modules.Economy.Systems.EconomyAgentSystem"):setExternalClaim("player", cmp.key, 1)
     end,
 })
+
+-- The fleet groups a ship of the player's is in (`PlayerFleet:assignGroup`), with the ship.
+SaveSchema.component(Player.FleetGroup, { version = 1, fields = { mask = "number" } })
 
 SaveGame.section {
     id = "player",

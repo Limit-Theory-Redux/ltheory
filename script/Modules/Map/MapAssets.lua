@@ -3,6 +3,7 @@ local MapStyle = require("Modules.Map.MapStyle")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
 local FarAssets = require("Modules.Player.Managers.FarAssets")
+local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
 
 -- The map's Assets panel (doc/script/map.md), at its left under the Missions panel: closed, a button
 -- with the count of the player's assets; open (the button; its cross closes it), every ship and station
@@ -139,11 +140,15 @@ function MapAssets.draw(overlay, x, y, w, measure)
         return bh
     end
     local n = math.min(#rows, MAX_ROWS)
-    local rowH = 66 * k
+    -- A ship's row has a line more: its fleet groups, a toggle for each.
+    local rowH, groupsH = 66 * k, 24 * k
+    local function heightOf(row) return row.kind == "ship" and rowH + groupsH or rowH end
+    local rowsH = 0
+    for i = 1, n do rowsH = rowsH + heightOf(rows[i]) end
     local alone = #rows <= 1 and #far == 0 and #journeys == 0
     local ix, iw = x + 14 * k, w - 28 * k
     local farH = drawFar(overlay, far, journeys, ix, 0, iw, k, true)
-    local hgt = 40 * k + math.max(n, 1) * rowH + (#rows > n and 18 * k or 0) + (alone and 24 * k or 0) + farH + 8 * k
+    local hgt = 40 * k + math.max(rowsH, rowH) + (#rows > n and 18 * k or 0) + (alone and 24 * k or 0) + farH + 8 * k
     if measure then return hgt end
 
     MapStyle.panel(x, y, w, hgt, 0.92)
@@ -193,7 +198,22 @@ function MapAssets.draw(overlay, x, y, w, measure)
             button(overlay, ix + iw - gw, by, gw, bh, "GO TO", MapStyle.Button.Primary,
                 function() view.pilot.engage(row.entity) end, 10)
         end
-        ly = ly + rowH
+        -- Its fleet groups (`PlayerFleet`): 1-9 and 0, as the keys run; a click puts it in or out.
+        if row.kind == "ship" then
+            local gy, gw = by + bh + 4 * k, math.floor(22 * k)
+            MapStyle.text("GROUPS", 9, nx, gy, 48 * k, bh, C.Ink3, 1, F.Semibold)
+            local inGroup = {}
+            for _, g in ipairs(PlayerFleet:groupsOf(row.entity)) do inGroup[g] = true end
+            for j = 1, PlayerFleet.GROUPS do
+                local g = j % PlayerFleet.GROUPS
+                local on = inGroup[g] == true
+                button(overlay, nx + 50 * k + (j - 1) * (gw + 3 * k), gy, gw, bh, tostring(g),
+                    on and MapStyle.Button.Selected or MapStyle.Button.Plain, function()
+                        PlayerFleet:setInGroup(row.entity, g, not on)
+                    end, 10)
+            end
+        end
+        ly = ly + heightOf(row)
     end
     if #rows > n then
         MapStyle.text(string.format("+ %d more", #rows - n), 11, ix + 10 * k, ly, iw, 16 * k, C.Ink3, 1, F.Italic)
