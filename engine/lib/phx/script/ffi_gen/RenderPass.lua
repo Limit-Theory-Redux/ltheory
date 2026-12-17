@@ -25,6 +25,7 @@ function Loader.defineType()
             void RenderPass_SetInput             (RenderPass const*, Renderer* r, int slot, TexView const* view, uint32 sampler);
             void RenderPass_ClearInput           (RenderPass const*, Renderer* r, int slot);
             void RenderPass_SetBindGroup         (RenderPass const*, Renderer* r, int group, BindGroup const* bindGroup);
+            void RenderPass_SetMaterial          (RenderPass const*, Renderer* r, Material* material);
             void RenderPass_DrawMesh             (RenderPass const*, Renderer* r, Mesh* mesh);
             void RenderPass_DrawMeshInstanced    (RenderPass const*, Renderer* r, Mesh* mesh, InstanceData const* instances, uint64 instances_size);
             void RenderPass_DrawInstancedIndices (RenderPass const*, Renderer* r, Mesh* mesh, uint32 const* indices, uint64 indices_size);
@@ -54,6 +55,7 @@ function Loader.defineType()
                 setInput             = libphx.RenderPass_SetInput,
                 clearInput           = libphx.RenderPass_ClearInput,
                 setBindGroup         = libphx.RenderPass_SetBindGroup,
+                setMaterial          = libphx.RenderPass_SetMaterial,
                 drawMesh             = libphx.RenderPass_DrawMesh,
                 drawMeshInstanced    = libphx.RenderPass_DrawMeshInstanced,
                 drawInstancedIndices = libphx.RenderPass_DrawInstancedIndices,

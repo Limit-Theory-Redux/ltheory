@@ -7,6 +7,8 @@ is tuned to and against reference readings of a fixed scene.
   it with a scan (T3, T4) and finds it with a pulse, and how far the hull's
   pulse and its own power draw are heard. The frigate gives the 1.0 spec's
   sensor table (T1 50 km, T2 10 km, T3 2 km, T4 200 m).
+- Scans by size: each hull's scan reads a 150 m ship at 7.5 times the 20 m
+  ship's distances and an 8 m one at 0.4 times.
 - The reference scene (a star, a planet, a station, a freighter, a fighter
   parked next to an asteroid, a second asteroid and a cold wreck): every
   object's tier, its reason and its SNR, for each hull in each surrounding,
@@ -132,11 +134,27 @@ local SCENE_READINGS = {
     },
 }
 
--- Reference scan level (echo SNR) and pulse echo SNR per object, in open space.
+-- Reference scan level (echo SNR) and pulse echo SNR per object, in open space,
+-- in the scene's order.
 local ECHOES = {
-    fighter = "Star scan=0 (0.00) pulse=0.00; Planet scan=0 (0.0107) pulse=4.63e+3; Station scan=0 (3.33) pulse=9.03e+3; Freighter scan=0 (8.21) pulse=2.44e+3; Fighter scan=0 (0.000409) pulse=0.122; Asteroid scan=0 (2.22) pulse=6.03e+4; Asteroid scan=0 (0.661) pulse=5.34e+3; Wreck scan=3 (2.17e+3) pulse=4.77e+7",
-    frigate = "Star scan=0 (0.00) pulse=0.00; Planet scan=0 (0.107) pulse=4.63e+4; Station scan=0 (33.3) pulse=9.03e+4; Freighter scan=0 (250) pulse=2.44e+4; Fighter scan=0 (1.15) pulse=18.0; Asteroid scan=0 (22.2) pulse=6.03e+5; Asteroid scan=0 (6.61) pulse=5.34e+4; Wreck scan=3 (2.48e+4) pulse=5.45e+8",
-    capital = "Star scan=0 (0.00) pulse=0.00; Planet scan=0 (2.13) pulse=9.26e+5; Station scan=0 (667) pulse=1.81e+6; Freighter scan=3 (5.00e+3) pulse=4.88e+5; Fighter scan=0 (646) pulse=1.44e+3; Asteroid scan=0 (444) pulse=1.21e+7; Asteroid scan=0 (132) pulse=1.07e+6; Wreck scan=4 (5.00e+5) pulse=1.10e+10",
+    fighter = {
+        "Star scan=0 (0.00) pulse=0.00", "Planet scan=3 (6.67e+4) pulse=4.63e+3", "Station scan=0 (832) pulse=9.03e+3",
+        "Freighter scan=0 (8.21) pulse=2.44e+3", "Fighter scan=0 (0.0000654) pulse=0.122",
+        "Asteroid scan=3 (1.39e+3) pulse=6.03e+4", "Asteroid scan=0 (413) pulse=5.34e+3",
+        "Wreck scan=3 (4.88e+3) pulse=4.77e+7",
+    },
+    frigate = {
+        "Star scan=0 (0.00) pulse=0.00", "Planet scan=4 (6.67e+5) pulse=4.63e+4",
+        "Station scan=3 (8.32e+3) pulse=9.03e+4", "Freighter scan=0 (250) pulse=2.44e+4",
+        "Fighter scan=0 (0.183) pulse=18.0", "Asteroid scan=3 (1.39e+4) pulse=6.03e+5",
+        "Asteroid scan=3 (4.13e+3) pulse=5.34e+4", "Wreck scan=3 (5.58e+4) pulse=5.45e+8",
+    },
+    capital = {
+        "Star scan=0 (0.00) pulse=0.00", "Planet scan=4 (1.33e+7) pulse=9.26e+5",
+        "Station scan=4 (1.66e+5) pulse=1.81e+6", "Freighter scan=3 (5.00e+3) pulse=4.88e+5",
+        "Fighter scan=0 (103) pulse=1.44e+3", "Asteroid scan=4 (2.78e+5) pulse=1.21e+7",
+        "Asteroid scan=3 (8.26e+4) pulse=1.07e+6", "Wreck scan=4 (1.12e+6) pulse=1.10e+10",
+    },
 }
 
 local failures = {}
@@ -164,17 +182,38 @@ local function newState(hull, surroundings)
     return state
 end
 
+-- A ship drawing 50 MW, idle, 10 km ahead; the hull table's is 20 m.
+local function referenceShip(radius)
+    return { kind = "ship", label = "Reference", pos = { x = 0, y = 0, z = 1e4 }, radius = radius, mw = 50,
+        activity = "idle", hot = 0 }
+end
+
 local function checkHullTable()
-    local reference = { kind = "ship", label = "Reference", pos = { x = 0, y = 0, z = 1e4 }, radius = 20, mw = 50, activity = "idle", hot = 0 }
     for _, hull in ipairs(SensorModel.hullOrder) do
         local dials = SensorModel.hulls[hull]
         local state = SensorModel.newState(dials)
-        local g = SensorModel.ranges(state, reference)
+        local g = SensorModel.ranges(state, referenceShip(20))
         local row = { g.detect, g.classify, g.identify, g.scan3, g.scan4, g.pulse,
             SensorModel.heardWithin(dials.power), SensorModel.heardWithin(dials.ownMw) }
         for i, d in ipairs(row) do
             local got, want = SensorText.distance(d), HULL_TABLE[hull][i]
             check(got == want, "hull table, %s column %d: %s, expected %s", hull, i, got, want)
+        end
+    end
+end
+
+local function checkScanBySize()
+    for _, hull in ipairs(SensorModel.hullOrder) do
+        local state = SensorModel.newState(SensorModel.hulls[hull])
+        local reference = SensorModel.ranges(state, referenceShip(20))
+        for _, size in ipairs({ { radius = 150, times = 7.5 }, { radius = 8, times = 0.4 } }) do
+            local g = SensorModel.ranges(state, referenceShip(size.radius))
+            for _, key in ipairs({ "scan3", "scan4" }) do
+                local times = g[key] / reference[key]
+                check(close(times, size.times),
+                    "scan by size, %s: the %d m ship's %s at %.3g times the 20 m one's, expected %g",
+                    hull, size.radius, key, times, size.times)
+            end
         end
     end
 end
@@ -209,7 +248,7 @@ end
 local function checkEchoes()
     for _, hull in ipairs(SensorModel.hullOrder) do
         local state = newState(hull)
-        for i, entry in ipairs(split(ECHOES[hull])) do
+        for i, entry in ipairs(ECHOES[hull]) do
             local label, level, scanSnr, pulseSnr = entry:match("^(%a+) scan=(%d) %(([^%)]+)%) pulse=(.+)$")
             local o = state.objects[i]
             local p = SensorModel.passive(state, o)
@@ -262,6 +301,7 @@ end
 
 function SensorModelTest:onInit()
     checkHullTable()
+    checkScanBySize()
     checkScene()
     checkEchoes()
     checkOverTime()

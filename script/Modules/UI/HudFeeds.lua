@@ -10,6 +10,8 @@
 --   view        camera mode, whether the player flies the ship, whether the camera is on it
 --   sensor      the sensor picture
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
+--   fleet       the player's groups, how many ships each, what they do, and the fleet's latest line
+--               (PlayerFleet:feed), refreshed every `FLEET_PERIOD` seconds; nil without ships here
 --   weapons     the weapons' capacitor charge, and whether they fire
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
@@ -40,6 +42,7 @@
 --   pulse    the sensor sent a pulse
 --   mode     the HUD's mode changed (noted from outside, with `note`)
 --   fire     the trigger is held on the ship's weapons
+--   fleet    the fleet answered an order, an order ended, or what a group does changed
 -- A value seen for the first time (a new ship, the first refresh) is no event,
 -- except in the sensor's picture: what it hears, knows and targets is news
 -- the first time too (a first pulse age is not).
@@ -125,6 +128,7 @@ local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 ---@field view HudViewFeed|nil
 ---@field sensor SensorPictureData|nil
 ---@field aim HudAimFeed|nil
+---@field fleet table|nil { groups = { { n, count, doing } }, ack = string|nil, ackAge = number }
 ---@field weapons HudWeaponsFeed|nil nil without a capacitor
 ---@field time number the feeds' clock: simulated seconds of refreshes
 ---@field events table<string, number> each event's last time on the clock
@@ -138,6 +142,9 @@ local HudFeeds = { time = 0, events = {} }
 
 -- A speed event each time the speed has moved this fraction of the top speed
 HudFeeds.SPEED_STEP = 0.02
+-- The fleet feed walks the player's ships: twice a second is enough for a strip of text.
+HudFeeds.FLEET_PERIOD = 0.5
+local fleetLeft, fleetSeen = 0, nil
 
 -- ShipFlightSystem multiplies the thrust by 1 + BOOST_GAIN x boost; with linear drag the
 -- top speed scales with the thrust, so full boost multiplies it by the same factor.
@@ -340,7 +347,8 @@ end
 --- Empties every feed, the sensor too, and forgets every event.
 function HudFeeds:clear()
     self.flight, self.ship, self.navigation, self.view, self.sensor = nil, nil, nil, nil, nil
-    self.aim, self.weapons = nil, nil
+    self.aim, self.fleet, self.weapons = nil, nil, nil
+    fleetLeft, fleetSeen = 0, nil
     self.events = {}
     lastRot.ship = nil
     seen.ship, seen.speed = nil, nil
@@ -479,6 +487,24 @@ function HudFeeds:update(player, dt)
     self.weapons = weaponsOf(ship, self.aim)
     if self.aim.firing and self.aim.armed then happened(self, "fire") end
     self:noteEvents(before)
+    self:updateFleet(dt)
+end
+
+--- Refreshes the fleet feed every `FLEET_PERIOD` seconds (`PlayerFleet:feed`), and notes `fleet` when
+--- what a group does changes. `fleetDue` set refreshes it at the next refresh (the fleet just spoke).
+---@param dt number
+function HudFeeds:updateFleet(dt)
+    fleetLeft = fleetLeft - dt
+    if fleetLeft > 0 and not self.fleetDue then return end
+    self.fleetDue = false
+    fleetLeft = HudFeeds.FLEET_PERIOD
+    local fleet = require("Modules.Player.Managers.PlayerFleet"):feed(self.time)
+    self.fleet = fleet
+    local parts = {}
+    for _, g in ipairs(fleet and fleet.groups or {}) do parts[#parts + 1] = g.n .. ":" .. g.count .. ":" .. g.doing end
+    local sig = table.concat(parts, "|")
+    if fleetSeen ~= nil and sig ~= fleetSeen then happened(self, "fleet") end
+    fleetSeen = sig
 end
 
 --- Refreshes the sensor feed from the ship's sensor and notes its events: nil

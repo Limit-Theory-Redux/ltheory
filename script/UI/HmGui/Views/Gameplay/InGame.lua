@@ -9,6 +9,8 @@ local HudElement          = require("UI.HmGui.Components.Hud.HudElement")
 local HudModHost          = require("UI.HmGui.Components.Hud.HudModHost")
 local HudModeRules        = require("UI.HmGui.Components.Hud.HudModeRules")
 local HudModeSwitcher     = require("UI.HmGui.Components.Hud.HudModeSwitcher")
+local FleetOrderWheel     = require("UI.HmGui.Components.Hud.FleetOrderWheel")
+local FleetGroupKeys      = require("Modules.Player.Managers.FleetGroupKeys")
 local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements        = require("UI.HmGui.Components.Hud.Elements.TextElements")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
@@ -104,10 +106,11 @@ local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible
 
 local elements = {}
 for i, id in ipairs({ "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "aim-reticle",
-    "heat-warning", "capacitor" }) do
+    "heat-warning", "fleet-strip", "capacitor" }) do
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
-local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, capacitor = unpack(elements)
+local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip, capacitor =
+    unpack(elements)
 -- The mods' elements that are on (HudMods), with the flight HUD
 local modElements = HudModHost.new { scale = elementScale, visible = flightHudVisible }
 
@@ -116,6 +119,9 @@ local modElements = HudModHost.new { scale = elementScale, visible = flightHudVi
 -- (HudModeSwitcher). Picks on the switcher go through the rules.
 local rules = HudModeRules.new()
 local switcher = HudModeSwitcher.new { scale = elementScale, visible = flightHudVisible, rules = rules }
+-- The fleet's order wheel: hold a group's digit (FleetGroupKeys), which opens, steers and closes it.
+local fleetWheel = FleetOrderWheel.new { scale = elementScale, visible = flightHudVisible }
+FleetGroupKeys:setWheel(fleetWheel)
 
 ------------------------------------------------------------------------------
 
@@ -226,6 +232,7 @@ end
 --- letting go of it elsewhere isn't a tap.
 function InGame:onViewClose(isPageClose)
     switcher:cancel()
+    FleetGroupKeys:cancelWheel()
 end
 
 ------------------------------------------------------------------------------
@@ -380,11 +387,13 @@ InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)
 InGame:addContent(cameraLabel)
 InGame:addContent(heatWarning)
+InGame:addContent(fleetStrip)
 InGame:addContent(modElements)
 InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)
 InGame:addContent(savingLabel)
 InGame:addContent(pausedText)
 InGame:addContent(switcher)
+InGame:addContent(fleetWheel)
 
 return InGame

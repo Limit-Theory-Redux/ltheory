@@ -9,6 +9,7 @@ local Component = require("Core.ECS.Component")
 ---@field wingKey string|nil The wing it flies in instead of its post's (a battle group's own)
 ---@field ward integer|nil Entity id of the ship an escort flies with
 ---@field target integer|nil Entity id of the ship it engages
+---@field forcedTarget integer|nil Entity id of a ship its owner ordered it to attack (`AgentCommands`): kept while it lives, however far
 ---@field order Entity|nil Its navigation order
 ---@field orderKind string|nil "patrol", "follow", "escort", "wing" or "tactics"
 ---@field closeSince number|nil Simulated seconds it has been within raid range of its target since
@@ -25,6 +26,7 @@ local CombatAgentComponent = Subclass("CombatAgentComponent", Component, functio
     self.wingKey = nil
     self.ward = nil
     self.target = nil
+    self.forcedTarget = nil
     self.order = nil
     self.orderKind = nil
     self.closeSince = nil

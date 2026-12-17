@@ -93,3 +93,6 @@ heavier(Enums.FlightProfile.Freighter, "Freighter", 20000, 220, 0.7, 40)
 heavier(Enums.FlightProfile.Warship, "Warship", 40000, 205, 0.5, 25)
 -- Drones: light, the fastest, quick to turn.
 heavier(Enums.FlightProfile.Drone, "Drone", 1200, 360, 1.8, 140)
+-- Big working ships (freighters, tankers, barges): ten times a hauler's mass, slow, and slow to turn,
+-- as a frigate's mass turns, with the same free travel drive.
+heavier(Enums.FlightProfile.Bulk, "Bulk", 200000, 120, 0.5, 8)

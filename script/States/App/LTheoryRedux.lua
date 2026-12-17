@@ -85,6 +85,8 @@ local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem
 local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
 -- Clamps and guide lights at stations with traffic control (it subscribes when loaded).
 require('Modules.Docking.Systems.DockingEffectsSystem')
+-- The holograms of stations' large berths (it subscribes when loaded).
+require('Modules.Docking.Systems.BerthGuideSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')
@@ -92,6 +94,7 @@ local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSy
 require('Modules.Player.Systems.PlayerOperationsSystem')
 local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
+local _                        = require('Modules.Player.Systems.FarAssetsSystem') -- pays the player's ships in other systems, as time passes
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local DevTools                 = require('Shared.Tools.DevTools')
@@ -575,6 +578,7 @@ function LimitTheoryRedux:endGame()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()
     require('Modules.Travel.Systems.GateGuideSystem'):clear()
+    require('Modules.Docking.Systems.BerthGuideSystem'):clear()
     TravelSheathSystem:clear()
     ProjectileRenderSystem:clear()
     WeatherSystem:clear()
@@ -1831,10 +1835,11 @@ function LimitTheoryRedux:onInput(data)
         end
         if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then PlayerAim:clearTarget() end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
-        -- The fleet's groups (digits; Ctrl+digit makes one), unless the HUD modes' wheel or photo mode
-        -- has the digits.
+        -- The fleet's groups (digits; Ctrl+digit makes one; a held digit opens the order wheel while
+        -- flying), unless the HUD modes' wheel or photo mode has the digits.
         if self.mapMode == 0 then
-            FleetGroupKeys:update(dt, not typing and not GeneralActions.HudModes:isDown() and not PhotoModeSystem:isActive())
+            FleetGroupKeys:update(dt, not typing and not GeneralActions.HudModes:isDown() and not PhotoModeSystem:isActive(),
+                not PlayerDockingSystem:isDocked())
         end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update()
