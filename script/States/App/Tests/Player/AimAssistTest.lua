@@ -462,11 +462,9 @@ phase {
     frame = function(self)
         self:cursorOn(nil, 0.35, -0.3)
         self.shotsSeen = math.max(self.shotsSeen, #PlayerArmament.battery.projectiles)
-        local weapons = HudFeeds.weapons
-        if weapons then
-            self.lowestCharge = math.min(self.lowestCharge, weapons.charge)
-            self.feedFiring = self.feedFiring or weapons.firing
-        end
+        local weapons, aim = HudFeeds.weapons, HudFeeds.aim
+        if weapons then self.lowestCharge = math.min(self.lowestCharge, weapons.charge) end
+        self.feedFiring = self.feedFiring or (aim ~= nil and aim.firing and aim.armed)
     end,
     done = function(self, age)
         if age < 1.5 then return false end
@@ -474,7 +472,7 @@ phase {
         self:check(PlayerAim.feed.target == nil, "with nothing near the cursor there is no target")
         self:check(self.shotsSeen > 0, "the trigger fires at nothing (%d shots)", self.shotsSeen)
         self:check(HudFeeds.weapons ~= nil and self.feedFiring and self.lowestCharge < 1,
-            "the HUD's weapons feed: firing, the capacitor drained (to %.3f)", self.lowestCharge)
+            "the HUD feeds: the aim feed firing, the weapons feed's capacitor drained (to %.3f)", self.lowestCharge)
         self:snap("free-fire")
         return true
     end,

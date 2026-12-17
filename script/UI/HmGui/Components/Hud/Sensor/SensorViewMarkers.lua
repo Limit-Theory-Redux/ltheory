@@ -12,7 +12,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 
 local clamp = Style.clamp
-local contactColor, ghostAlpha = Style.contactColor, Style.ghostAlpha
+local contactColor, ghostAlpha, hullIcon = Style.contactColor, Style.ghostAlpha, Style.hullIcon
 
 -- In the view: icons; none once the object itself is this big on screen
 -- (1080p pixels, radius); on screen means this far inside the window's edge
@@ -101,15 +101,16 @@ local function appearOf(ctx, o)
 end
 
 --- A contact's mark: where it is (project) and how it shows: `shown` (the
---- most it was known), its colour, its alpha (a ghost's fades, a new mark fades
---- in) and whether it's `small` enough on the screen for an icon (`iconAlpha`:
---- fading out as it nears the size its mesh takes over at).
+--- most it was known), its colour, its hull icon (`icon`), its alpha (a ghost's
+--- fades, a new mark fades in) and whether it's `small` enough on the screen for
+--- an icon (`iconAlpha`: fading out as it nears the size its mesh takes over at).
 local function markOf(ctx, view, c, isTarget)
     local o, m = c.object, project(view, c)
     m.c, m.o, m.isTarget = c, o, isTarget
     m.alpha = (c.ghost and ghostAlpha(c) or 1) * appearOf(ctx, o)
     m.shown = math.max(c.reading.tier, c.known)
     m.col = contactColor(o, m.shown)
+    m.icon = hullIcon(o)
     m.small = m.onScreen and m.size < MARKER_MAX_SIZE and o.kind ~= "planet" and o.kind ~= "star"
     m.iconAlpha = m.small and clamp((MARKER_MAX_SIZE - m.size) / (MARKER_MAX_SIZE - ICON_FADE_FROM), 0, 1) or 0
     return m
@@ -169,10 +170,11 @@ local function drawBrackets(ctx, m)
     if m.small and shown <= 1 then
         P.blob(style.unknown, 0.9 * alpha, px, py, MARKER_BLOB)
     elseif m.small then
-        P.contactIcon(o, px, py, MARKER_ICON, m.col, (shown >= 3 and 1 or 0.8) * alpha, shown >= 3 and 1 or 0.5)
+        P.contactIcon(o, px, py, MARKER_ICON, m.col, (shown >= 3 and 1 or 0.8) * alpha, shown >= 3 and 1 or 0.5,
+            m.icon)
     end
     if shown >= 3 and o.name then
-        P.contactIcon(o, px - half + 5, py - half - 15, 11, m.col, 0.95 * alpha, 0.5)
+        P.contactIcon(o, px - half + 5, py - half - 15, 11, m.col, 0.95 * alpha, 0.5, m.icon)
         P.text(o.name, px - half + 15, py - half - 10, 12, style.pale, 0.95 * alpha, "left")
     end
     P.text(SensorText.distance(m.c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
@@ -189,7 +191,7 @@ local function drawMarker(ctx, m)
     end
     local stale = (m.c.stale and 0.6 or 1) * alpha
     P.contactIcon(m.o, m.px, m.py, MARKER_ICON, m.col, (shown >= 3 and 1 or 0.7) * stale,
-        (shown >= 3 and 0.8 or 0.35) * stale)
+        (shown >= 3 and 0.8 or 0.35) * stale, m.icon)
 end
 
 --- Toward an unknown or hostile contact off the screen, the edge glows:
@@ -224,7 +226,7 @@ local function drawChevron(ctx, view, m)
         { tx - ux * k - uy * k, ty - uy * k + ux * k }, { tx, ty }, { tx - ux * k + uy * k, ty - uy * k - ux * k },
     }, "neon")
     P.contactIcon(m.o, x - ux * 12, y - uy * 12, EDGE.icon, m.col, (m.c.stale and 0.55 or 0.9) * m.alpha,
-        0.4 * m.alpha)
+        0.4 * m.alpha, m.icon)
 end
 
 --- Draws what the layers ask for at one contact's mark; edge marks go on
