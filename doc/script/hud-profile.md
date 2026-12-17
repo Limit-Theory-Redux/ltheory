@@ -175,8 +175,8 @@ every element the HUD can draw and the mods' switches (see
   opened. Reset goes back to Limited and the default popup time, and drops the
   changes.
 
-The sensor's elements show only in the Sensor Testbed: the game's own HUD
-hosts the flight elements.
+The game's own HUD hosts the flight elements and the sensor's. The sensor's
+show while the player's ship has a sensor (see [Sensors](sensors.md)).
 
 ## The quick switcher
 

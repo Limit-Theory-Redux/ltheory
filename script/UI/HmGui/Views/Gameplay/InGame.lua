@@ -111,6 +111,9 @@ for i, id in ipairs({ "speed-tape", "ship-panel", "travel-info", "zone-line", "c
 end
 local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip, capacitor =
     unpack(elements)
+-- The sensor's elements, with the flight HUD while the sensor feed is filled: the radar, the target
+-- panel and what marks contacts in your view (UIComponent.SensorHud)
+local sensorHud = UIComponent.SensorHud { scale = elementScale, visible = flightHudVisible }
 -- The mods' elements that are on (HudMods), with the flight HUD
 local modElements = HudModHost.new { scale = elementScale, visible = flightHudVisible }
 
@@ -133,6 +136,16 @@ function InGame:setPlayer(player)
     HudFeeds:setPlayer(player)
     cameraLabel:reset() -- no "camera switched" message for a new game
     rules:reset()
+    -- The radar compact, and no focus key until a scenario names one
+    sensorHud:setFocused(false)
+    sensorHud:setFocusKey(nil)
+end
+
+---The sensor's HUD (UIComponent.SensorHud), for a scenario with keys of its own for it: one that
+---focuses the radar (`toggleFocus`) names its key for the radar's button (`setFocusKey`).
+---@return UIComponentSensorHud
+function InGame:sensorHud()
+    return sensorHud
 end
 
 -- How long a notice shows at full strength, and how long it fades.
@@ -216,6 +229,7 @@ function InGame:onUpdate()
         element:update(HudFeeds, dt)
         HudElement.presence(element, element.state.show(), HudFeeds, popupTime, feedDt)
     end
+    sensorHud:update(HudFeeds.sensor, dt)
     modElements:update(HudFeeds, dt, popupTime, feedDt)
     overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
     updateDocking()
@@ -380,6 +394,7 @@ InGame:addContent(aimReticle)
 InGame:addContent(speedTape)
 InGame:addContent(capacitor)
 InGame:addContent(shipPanel)
+InGame:addContent(sensorHud)
 InGame:addContent(scenarioHud)
 InGame:addContent(dockLine)
 InGame:addContent(travelInfo)
