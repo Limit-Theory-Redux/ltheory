@@ -154,8 +154,8 @@ function ProjectsTest:onInit()
     self:check(secureData.status == "done", "a Secure project is done once its station is calm")
     Manager:finish(guard, "cancelled")
 
-    -- Destroy: the bounty goes to whoever hit the target last. The project is made as the player's
-    -- are (not by the security system), and the hit is reported as the weapons report it.
+    -- Destroy: the bounty goes whole to the one ship that hit the target. The project is made as the
+    -- player's are (not by the security system), and the hit is reported as the weapons report it.
     local SecuritySystem = Projects.SecuritySystem
     local target = Entity.Create("Target", Economy.Inventory(1))
     local before = balance(payee)

@@ -231,6 +231,21 @@ function LawLedger.pay(ledger, owner, realm, what, factor)
     return math.floor(credits + 0.5)
 end
 
+---Ends an offender's bounty in a realm without payment: it was claimed (the offender's ship destroyed
+---for it) or the realm gave it up. A fine owed stays. The bounty it ended.
+---@param ledger table
+---@param owner string
+---@param realm string|integer
+---@return number bounty
+function LawLedger.forgive(ledger, owner, realm)
+    local row = LawLedger.row(ledger, owner, realm)
+    if not row then return 0 end
+    local bounty = row.bounty
+    row.bounty = 0
+    if row.fine <= 0 and next(row.flags) == nil then ledger.rows[LawLedger.key(owner, realm)] = nil end
+    return bounty
+end
+
 -- Watches --------------------------------------------------------------------------------------------
 
 ---@return { hits: table<integer, table<integer, table>>, pending: table[] }
