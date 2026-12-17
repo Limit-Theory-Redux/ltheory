@@ -48,6 +48,8 @@ Each type's body is a table of rules: `planets.bodies[type]` in the ruleset, els
 | `albedo` | its equilibrium temperature, from the star's light at its orbit |
 | `day` | hours; its size and orbit stretch it |
 | `magnetic`, `atmosphere` | chances |
+| `tilt` | degrees: its axis's tilt from its orbit's |
+| `pressure`, `greenhouse` | its air's: bar at its surface, and its infrared optical depth |
 
 - A ruleset's own `planets.aspects.atmosphere` decides the atmosphere for every type, if it has
   one.
@@ -55,6 +57,10 @@ Each type's body is a table of rules: `planets.bodies[type]` in the ruleset, els
 
 The temperature is the body's equilibrium temperature, with no greenhouse warming: Earth's is
 about 255 K.
+
+The climate rules (`tilt`, `pressure` and `greenhouse`) are drawn with an RNG of their own, and
+give every planet with a surface its climate: its temperatures by latitude through its year, its
+ice line and its liquid water ([climate.md](climate.md)).
 
 **Names.** A galaxy system's bodies are named after it as they are made (`BodyNames`): its star
 the system's name ("Bropo"; "Bropo A", "Bropo B" with more stars), its planets the system's with
@@ -74,16 +80,26 @@ its temperature.
 | `style` | 0 terrain (a surface seen through its air); 1 bands (a giant's belts); 2 deck (a cloud deck) |
 | `palette` | low, high and peak colours (lowlands, highlands, peaks; belts, zones, storms; the deck's shades) |
 | `ocean`, `oceanColor` | the share of the surface under the sea, and the deep sea's colour |
-| `ice` | how far the polar caps reach (snow on high ground with them) |
+| `ice` | how far the polar caps reach (snow on high ground with them, on a world with seas) |
 | `cracks` | lines across an icy crust |
 | `lava`, `lavaHeat` | how much of a cracked crust's lava shows, and its hottest lava's temperature (K) |
 | `volcanoes` | the share of its eight volcano sites that are active (0 none) |
 | `clouds`, `cloudColor` | cloud cover, and the clouds' colour |
 | `air`, `sky`, `haze` | its air's thickness, its Rayleigh scattering by colour (Earth's 1, 1, 1), its dust |
 | `relief`, `craters` | the terrain's shading depth, and how cratered it is |
+| `dunes` | its sand's supply (0 none): sand seas on its low ground, their dunes from scattered crescents to ridges |
+| `lowlands` | continents worn to low plains (Terran, Ocean 1; Rocky 1, below 250 K 0.3; Desert 0.4; others 0) |
 | `bands`, `storms` | a giant's belts, and its storms |
+| `plants` | how much of its ground plants cover where it is warm and wet enough (Terran, Ocean: 1) |
 
-A world without air draws its look without sky, haze or clouds (`PlanetLook.withoutAir`).
+A world without air draws its look without sky, haze, clouds or dunes (`PlanetLook.withoutAir`).
+
+A world's climate map ([climate.md](climate.md), Readers) shades its look where it has one:
+
+- on a world with plants, its palette is its plant-covered ground, and its palette's `dry` colour its
+  bare ground where its climate is too dry or too cold for plants;
+- on a world with seas, its climate's ice and snow take the place of its `ice` caps;
+- its clouds gather where it rains.
 
 Colours are albedos: real reflectances (basalt, regolith, iron-oxide dust, water ice, ammonia
 and sulphuric-acid clouds), low in saturation. The colour cast comes from the atmosphere's
@@ -157,15 +173,24 @@ texel holds:
 A terrain world's height is one function, `planetHeight` in `include/planet_height`, used by
 everything that needs the ground:
 - `planetBaseHeight` is the terrain the bake stores: continents, mountain chains, craters, maria and
-  volcanoes' shields. The bake (`gen/planet`) calls it and nothing finer, so the map is the same
-  texel for texel as before the function was shared.
+  volcanoes' shields. The bake (`gen/planet`) calls it and nothing finer. Its noise is laid out from
+  a precise point (below), so the terrain holds its shape however close it is drawn.
 - `planetDetail` adds what is finer than the map: ridged octaves, and small craters at several
-  scales. Its relief grows with the ground's height and varies by region, plains beside broken
-  country; it is 0 on the sea floor. Each octave averages 0, so the detail roughens the ground
+  scales. Each octave keeps 0.6 of the last's height at about twice its frequency, so slopes steepen
+  toward the smaller scales as eroded land's do: hills on the plains, crags in the mountains. Below a
+  couple of hundred metres the octaves fall off faster (soil and scree smooth the ground). Its relief
+  grows with the ground's height and varies by region, plains beside broken country; it is 0 on the
+  sea floor. Each octave averages 0, so the detail roughens the ground
   without lifting it, and fading it in or out leaves the ground's mean where it was. Each octave fades
   out where it is finer than the given footprint (the size, in radians, of what one sample covers),
   so a sample taken from afar sees only the map's terrain and nothing aliases.
 - `planetHeight` is their sum.
+
+Worn continents (`lowlands` 1) stand as Earth's land does (ETOPO1, Eakins & Sharman 2012: median ~420 m,
+mean ~800 m; ETOPO5: about 73% of land below 1 km, 89% below 2 km, 99% below 4 km): most of it low near
+the coasts, uplands rising slowly inland, a plateau raised behind each young mountain belt and a thin tail
+of summits. Unworn ones keep their continents' full relief, as cratered and airless worlds do. The test
+`Gen/PlanetHypsometryTest` reads whole worlds of each type back and checks their land's percentiles.
 
 The CPU reads the same function through the GPU (`PlanetHeight`, in `Modules/CelestialObjects`):
 `gen/planet_height` draws a patch of one cube face, a rectangle of the face's uv at a size and
@@ -176,8 +201,154 @@ stand on the ground the shading shows. `PlanetHeight.altitude` turns a height in
 sphere in the planet's radii, at the same scale the shading's slopes use.
 
 A unit direction in 32-bit floats resolves about 6e-8 radians, under a metre on an Earth-sized
-world, so the detail stops at that wavelength (`kPlanetDetailMaxFreq`); anything finer needs
-positions taken from a nearby origin.
+world, and the noise scales it up, so its rounding would show as steps in the ground. A
+`PlanetPoint` holds a direction as two parts instead: `hi`, rounded to 12 significant bits, and
+`lo`, the small rest. A noise lattice's cell and the place within it (`planetLattice`,
+`planetLatticeAt`) come from `hi` times the frequency's top bits, which is exact, plus small terms.
+The terrain's patches build their points from their centre and a small offset from it, so the
+ground is precise to well under a centimetre. The detail stops at `kPlanetDetailMaxFreq`, about
+3 m on an Earth-sized world: finer ground is for the materials and scatter drawn on it.
+
+### Drainage
+
+Where a world's rain runs is not local: a river's size depends on everything upstream of it, so no function
+of one point can say it. `PlanetDrainage` (in `Modules/CelestialObjects`) solves it once per world over a cube
+of coarse cells (256 a face's side, ~39 km on an Earth), from the heights `PlanetHeight` reads back at their
+centres:
+- The depressions are filled to their spill points, with a tiny slope over the filled ground so that flats
+  and filled basins drain toward their outlets (Priority-Flood, Barnes, Lehman & Mulla 2014). The flood
+  starts from the sea's coasts, or on a world without seas from its lowest cell.
+- Each cell flows to its steepest neighbour of eight over the filled ground, across the cube's edges as on a
+  face. The flood's order puts every cell after the one it flows to, so each cell's drainage area and
+  discharge are summed in one pass back through it.
+- A depression filled deeper than ~130 m (on an Earth) over three cells or more holds a lake; smaller ones are
+  flats the rivers cross, as sediment fills such pits on Earth. A lake's catchment's runoff meets its surface's
+  evaporation. An open lake fills to its spill point and passes on what it does not evaporate. A closed
+  (endorheic) lake stands over its lowest ground where the two balance and passes on nothing; the flat floor
+  just above its water is a playa or salt flat. A world without seas ends in a closed lake round its lowest
+  cell.
+- Closed lakes' water is where a next pass of the flood ends, so their basins drain over the ground into them
+  rather than across a fill to a spill point the water never reaches; a lake that then fills opens again and
+  stays open. The passes go on until no lake closes or opens.
+
+Rain comes from the look's `rain` (runoff at the wettest latitudes, m a year) and `evaporation` (a lake's net
+loss, m a year), laid out by latitude as Earth's circulation lays them: wet at the equator and at the
+mid-latitudes' storm tracks, dry under the subtropics' sinking air and at the cold poles, varied by a smooth
+field from the seed. A climate's precipitation can be given in their place. Terran, Ocean and temperate Rocky
+worlds rain enough for rivers that run and lakes that overflow; Desert and cold Rocky worlds rain little, so
+their beds are mostly dry and their basins closed; Barren, Lava and Icy worlds have no rain and no drainage.
+
+The rivers carve their valleys. A few implicit steps of stream-power incision (Braun & Willett 2013) cut each
+channel's bed toward the cell it flows to, faster the larger the area draining through it, never below a fall that
+eases with that area (Flint's law). Nothing lifts the ground back up, so a big river's cut would reach the whole
+height above its sea: a valley takes at most half the relief round it (its ground's span over the cells two out),
+so lowland rivers stay shallow and gorges stay in high ground, up to ~1.3 km on an Earth. The look's
+`erodibility` scales the cutting (soft desert ground cuts deeper). Beds fall down every channel: one in a hollow
+too small for a lake is raised to the next, its valley's floor filling the hollow as sediment would, and each
+stands at least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth. On
+a world with seas no valley cuts its land below them.
+
+A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge
+to the power 0.5), ~250 m across a small channel's half on an Earth and ~15 km for an Amazon's, and wider where
+it is deep, its walls standing at most 0.4 rise over run. Every reader of the terrain's height carves the same
+valleys from a texture of the map's channels (`PlanetChannelMap`, include/planet_channels): the far body's bake,
+the terrain's patches and the CPU's readback, so colliders, cities and the far body see the same ground. A point
+looks for channels in the cells round it, each channel the segment from its cell's centre to the next's (as
+Génevaux et al. 2013's river primitives: a skeleton and a profile across it). Within a valley's half-width the
+ground is replaced by its profile: a flat floor on the bed and walls rising to the ground as it stands, never above
+it, so the valley ends where its walls meet the ground, with no seam at the cells' or faces' edges. The floor is
+a floodplain: the ground's finer detail fades out across it and up the foot of its walls, as sediment buries it, so
+a trunk river's valley reads from the air as a flat band between rough slopes, and a floor near its sea's level
+never dips under it. The channels
+bend between the cells' centres by noise, so rivers meander instead of running the grid's eight ways, and still
+pass through every centre the map was solved at. The map is solved from the ground as it stands, before its valleys.
+
+A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
+in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
+in memory by look and solved again on the next load, never saved. `request` and `update` run it a slice at a
+time, `solve` at once for tests and tools. `LTHEORY_DRAINAGE=0` turns drainage off: no world is carved.
+
+## The terrain: the ground as geometry
+
+Close to a terrain world (`PlanetLook.Styles.Terrain`), the ground is drawn as a mesh
+(`PlanetTerrain`, run by `PlanetTerrainSystem`), not as the sphere's shading. The system switches
+it on when the planet's disk grows past a few hundred pixels on screen, and back off a little below
+that, so it does not flicker at the edge. While it shows, the sphere's own surface mesh is hidden.
+Its air, clouds and shading stay the same material's.
+
+- **Patches.** Each cube face is a quadtree of square patches, each a grid of 64 x 64 quads
+  (CDLOD). A patch splits where it would be drawn with more than about seven pixels a quad, or
+  where the eye is closer than a few patch sizes. A patch behind the horizon or outside the view
+  is not drawn and its children not made. The patches in view are drawn nearest first.
+- **Tiles.** Each patch's ground is made on the GPU (`gen/terrain_patch`) into a tile of an atlas
+  shared by every planet. A texel holds the ground's altitude and how far it moves to the parent's
+  ground. A tile holds the patch's grid with a border of two texels, so each vertex's normal comes
+  from its neighbours, also on the patch's edge. A few tiles are made a frame, the nearest and
+  coarsest first. A patch whose tile is not made yet is drawn by its parent. The coarsest levels
+  stay made; the others are evicted least recently used first, and never one in use this frame or
+  the last.
+- **Bounds.** Each tile's lowest and highest altitudes are read back a few frames later
+  (`gen/terrain_range`). Its bounding sphere and the horizon test come from them, so a valley
+  splits no earlier than it needs to and a mountain is not culled while it shows. Until they are
+  read, a tile is bounded by its parent's span.
+- **Seams.** Where a patch meets a coarser one, its odd vertices move onto the coarser ground over
+  the last part of its range (the morph), and its ground's own detail fades out with it. So
+  neighbouring levels meet without cracks. A skirt hangs from each patch's edge, so no pixel gap
+  shows where two patches round off differently.
+- **Precision.** A patch's vertices are offsets from its centre, made in the vertex shader
+  (`include/terrain_grid`), and the centre is relative to the eye. No large number is rounded
+  anywhere between the ground and the screen.
+- **Shading.** The material shades the mesh as it shades the sphere. In place of the map's slope,
+  the mesh's normal turns the light. The detail finer than a vertex's spacing turns it per pixel:
+  `planetDetailBandD` gives the band between the vertex spacing and the pixel's footprint, with its
+  gradient worked out analytically, in one evaluation a pixel. Its octaves stop where a pixel
+  would cover them, so the cost stays bounded at any distance.
+- **Relief.** The mesh holds a quarter of the relief the far body is shaded with (about 9.5 km
+  peaks on an Earth-sized world). The light is turned by the far body's full relief from orbit, so
+  the ground's forms read from space, easing to the mesh's own as the eye comes down from about a
+  third of the planet's radius over the ground to a fiftieth. The far body and the mesh shade alike
+  at any height, so the ground does not jump when the mesh takes over.
+- **Pressure.** When the atlas fills, the split distance shrinks a little each frame until it fits,
+  and grows back when there is room.
+- **Colliders.** Ground for colliders is read back at the level that puts about one vertex every
+  four metres under the eye, as soon as that level's patch is in view. It is ready before a ship
+  gets there.
+- **Shadows.** The patches drawn cast into the star's shadow map (`vertex/terrain_shadow`, the
+  terrain's render function's shadow function), and `material/planet_terrain` reads it
+  (`include/planet_sun_shadow`). The opaque pass draws before the frame's map is made, so the ground
+  reads the last frame's, moved by how far the eye went since. Hills shade the valleys, and ships and
+  stations shade the ground.
+
+### The ground close up
+
+Within a few hundred metres, the ground's own material takes over from the far body's palette
+(`include/planet_ground`), from the patch's precise point:
+- **Layers.** Bare rock where it is steep, sand along the shore, plants below the tree line as much as the
+  world's `plants` cover there (by its climate, as the far body's palette has them, and the grass alike),
+  soil elsewhere. Their edges are broken up by noise tens of metres across, so the ground is patchy rather
+  than banded.
+- **Detail.** Octaves from 40 m down to a centimetre give each layer its colour variation and its own
+  slope (cracked rock, clods, a tangle of plants, sand ripples). Each octave fades out where a pixel
+  covers it. The lattice wraps every 65536 cells exactly, so the noise holds its precision at any
+  frequency.
+- **Snow.** High ground under a world with `ice` and seas takes snow, lower toward the poles, sliding off
+  steep rock and broken into drifts close up. A dry world's ice is its polar caps alone: snow needs water to
+  fall.
+- **Light.** Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
+  under an Earth's air (shadowed ground blue). The star's light itself is what the air leaves of it
+  on its way down (`sunThroughAir`), so a low sun lights the land red and orange.
+- **Grass.** On the finest patches within about 70 m, `gen/terrain_scatter` makes a tile of tufts for
+  each, half a metre or so apart: each on the patch's own ground, as tall as the plants layer there
+  allows (none on rock, sand or bare patches), tinted as the ground's plants are. `vertex/terrain_grass`
+  draws each tuft as a fan of blades that lean, curve and sway in a drifting gust field. Farther
+  patches draw every second or fourth tuft with wider blades, blades stay at least part of a pixel
+  wide, and the grass thins out with distance into the ground's own plants. `material/planet_grass`
+  lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
+  light through a blade when the star is behind it.
+- **Sea.** On the mesh the sea is where the ground lies at its level, so the coastline is the mesh's
+  own. Close up its surface has waves at three scales drifting with the wind, a Fresnel reflection of
+  the sky along the reflected ray (`atmospherePlanetSpan`), the light scattered back from beneath,
+  and the star's glint, spreading where a pixel no longer resolves the waves.
 
 ### Shading
 
@@ -230,9 +401,26 @@ positions taken from a nearby origin.
   texel for texel on several worlds; that the detail is there close up and not at the bake's
   footprint, about 0 on average and rougher on high ground; and that a request read later gives
   the heights read at once.
+- `Gen/PlanetTerrainTest` makes terrain tiles on several worlds and checks that:
+  - neighbouring patches share their edge's vertices, on a face and across a cube's edge;
+  - a patch's vertices morph onto its parent's ground;
+  - each tile's range read back is its vertices' lowest and highest;
+  - the ground stays within the terrain's relief.
+- `Gen/PlanetDrainageTest` solves the drainage of several worlds of each type and checks that every land cell
+  drains to the sea or a closed basin without cycles; that lakes lie at or below their spill points and close
+  only where their inflow fails, a few held open where it about meets their loss; that rivers cross the cube's
+  edges and its edges hold no more lakes than its faces' middles; that the networks of the big basins
+  (Strahler order 4 and up), averaged over a type's worlds, follow Horton's bifurcation ratio (2.7..5, Earth's
+  3..5 with a coarse grid's few orders at the low end) and, on wet worlds, Hack's law (exponent 0.45..0.65; a
+  dry world's rivers end spreading on fans and playas); that wet worlds' lakes are few and dry worlds end in
+  many closed basins; and that the sliced solve gives the same map. `LTHEORY_DRAINAGE_SHOTS=<dir>` saves each
+  type's map as an equirectangular image.
 - `Testbeds/PlanetAltitude` holds the camera low over an Earth-sized world at true scale, the star
-  low ahead; `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves
-  views from 10 km, 1 km, 100 m and 10 m.
+  low ahead, with the terrain's patches, tiles and level of detail on screen;
+  `LTHEORY_ALTITUDE=<metres>` sets the height and `LTHEORY_ALTITUDE_TOUR=<dir>` saves views from
+  300 km down to a walker's 2 m (below 20 m the camera looks ahead, nearly level).
+  `LTHEORY_ALTITUDE_SUN`, `_SITE`, `_LAND` (stand on ground at least that high), `_SEA=1` (over the
+  nearest sea) and `_NEBULA` set the scene; `LTHEORY_TERRAIN=0` draws the sphere alone.
 - `Testbeds/PlanetGallery` draws:
   - every type side by side;
   - one type at six seeds;

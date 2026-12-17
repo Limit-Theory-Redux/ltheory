@@ -55,6 +55,12 @@ function onDef_RenderPass_t(t, mt)
         libphx.RenderPass_SetBindGroup(self, Renderer, group, bindGroup)
     end
 
+    --- Binds a scene material's group 1 (`material.handle`, its `MaterialParams` and textures) for the
+    --- draws that follow; the material must be committed outside the pass first.
+    index.setMaterial = function(self, material)
+        libphx.RenderPass_SetMaterial(self, Renderer, material)
+    end
+
     index.drawMesh = function(self, mesh)
         libphx.RenderPass_DrawMesh(self, Renderer, mesh)
     end

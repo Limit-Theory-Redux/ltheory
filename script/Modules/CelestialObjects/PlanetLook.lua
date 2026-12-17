@@ -17,9 +17,13 @@ local KEYS = {
     { "clouds", "number" }, { "cloudColor", "color" }, { "air", "number" }, { "sky", "color" },
     { "haze", "number" }, { "relief", "number" }, { "craters", "number" }, { "bands", "number" },
     { "storms", "number" }, { "maria", "number" }, { "rays", "number" }, { "lumpy", "number" },
-    { "volcanoes", "number" },
+    { "volcanoes", "number" }, { "plants", "number" }, { "plantColor", "color" }, { "dunes", "number" },
+    { "lowlands", "number" },
 }
 PlanetLook.KEYS = KEYS
+-- Drawn after the palette's nudge, so that they leave the draws before them as they were.
+local WATER_KEYS = { "rain", "evaporation", "erodibility" }
+PlanetLook.WATER_KEYS = WATER_KEYS
 
 local Styles = { Terrain = 0, Bands = 1, Deck = 2 }
 PlanetLook.Styles = Styles
@@ -72,11 +76,17 @@ function PlanetLook.draw(rng, rules, context, label)
         else
             local p = type(v) == "table" and v or {}
             look.low, look.high, look.peak = color(p.low), color(p.high), color(p.peak)
+            look.dry = p.dry and color(p.dry) or nil
         end
     end
     -- Nudges within the palette, so two worlds of one palette differ.
     local shade = 0.85 + 0.3 * rng:getUniform()
     look.low, look.high, look.peak = look.low * shade, look.high * shade, look.peak * shade
+    if look.dry then look.dry = look.dry * shade end
+    for _, key in ipairs(WATER_KEYS) do
+        local rule = rules[key]
+        look[key] = tonumber(rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)) or 0
+    end
     look.atmoScale = 1.1
     return look
 end
@@ -86,22 +96,25 @@ end
 ---@param look PlanetLookValues
 ---@return PlanetLookValues
 function PlanetLook.withoutAir(look)
-    look.air, look.haze, look.clouds = 0, 0, 0
+    look.air, look.haze, look.clouds, look.dunes = 0, 0, 0, 0
     return look
 end
 
 ---The surface's cube map (`gen/planet`): height, variation, cloud field (or ray streaks) and crack
----lines (or the distance to a lava world's molten lava).
+---lines (or the distance to a lava world's molten lava). The height is carved by the world's drainage valleys
+---once its map is solved (`PlanetChannelMap`).
 ---@param look PlanetLookValues
 ---@param res integer|nil face size (default `Config.game.planetTexRes`, else 1024)
 ---@return TexCube
 function PlanetLook.bake(look, res)
     res = res or Config.game.planetTexRes or 1024
+    local drainage, carve = require("Modules.CelestialObjects.PlanetChannelMap").of(look)
     return GenUtil.ShaderToTexCube(res, TexFormat.RGBA16F, 'gen/planet', {
         seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
         storms = look.storms, ocean = look.ocean, cracks = look.cracks,
         maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
-    })
+        lowlands = look.lowlands or 0, carve = carve,
+    }, { { drainage:view(), Samplers.Point } })
 end
 
 ---How the planet reflects the star's light, as one colour (its planetshine): its ground by its

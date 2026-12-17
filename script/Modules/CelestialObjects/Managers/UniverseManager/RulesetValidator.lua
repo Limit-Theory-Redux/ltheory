@@ -136,6 +136,9 @@ local function checkBody(body, label, problems)
             problems[#problems + 1] = string.format("%s.look: no %s", label, key)
         end
     end
+    for _, key in ipairs(PlanetLook.WATER_KEYS) do
+        if look[key] then checkRule(look[key], label .. ".look." .. key, problems) end
+    end
 end
 
 ---Checks one ruleset. Returns its problems (empty when it has none).

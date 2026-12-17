@@ -30,7 +30,9 @@ FormationSystem:isWingman(third)         -- true: its flight is the formation's
 - when the wing changed (a member, the leader, the shape) or a wingman's Follow has ended, the
   slots are given out again, as Follow orders with the slot's offset in metres;
 - the leader is held to `paceShare` (0.5) of the slowest member's top speed (`Nav.setMaxSpeed`), so
-  the outer slots have speed to spare in turns; the cap goes when it stops leading.
+  the outer slots have speed to spare in turns; the cap goes when it stops leading. A `paceShare` of 0
+  leaves the leader unpaced: the wing that follows the player's ship (`AgentCommands`) keeps up as it
+  can.
 
 A wingman's Follow is a Routine order: an order of higher priority (a fight) takes over the ship, and
 the Follow holds the slot again when it ends. How a wingman flies its slot (predictively, in the

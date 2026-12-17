@@ -167,6 +167,7 @@ function WorldLabelRenderSystem:drawAsteroidMarkers(beltEntities, maxDist)
 
         local asteroids = beltCmp:getAsteroidData()
         for idx, a in ipairs(asteroids) do
+            if a.cleared then goto next_asteroid end
             local rx = a.px - camPos.x
             local ry = a.py - camPos.y
             local rz = a.pz - camPos.z

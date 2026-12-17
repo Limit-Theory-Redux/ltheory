@@ -2,12 +2,13 @@
 -- player's ship at the shipyard with credits to spend, buys a hauler and a fighter (the test stocks
 -- the yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo
 -- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
--- market, Data & intel, Cartographic Agency), drawing each for a while, and
--- checks that each draws (no Lua error ends the run) and shows what it should; the Loadout screen
--- draws a mount's card, the reactor's and the mining laser's. An operation whose step names the
--- hauler assigns it while it runs, and the ledger books the ships bought; an Escort task fails when
--- the ship is lost, and an emptied operations library isn't seeded again. With
--- LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the reactor's card).
+-- market, Data & intel, Cartographic Agency), drawing each for a while, and checks that each draws
+-- (no Lua error ends the run) and shows what it should; the Loadout screen draws a mount's card, the
+-- reactor's and the mining laser's. An operation whose step names the hauler assigns it while it runs,
+-- and the ledger books the ships bought; the Cargo hold's sale sells part of a stack (the hold, the
+-- credits and the ledger follow); an Escort task fails when the ship is lost, and an emptied operations
+-- library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen
+-- there (and of the reactor's card).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -30,6 +31,7 @@ local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local Loadout             = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
+local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DockedScreensTestbed: LimitTheoryRedux
@@ -78,6 +80,32 @@ end
 function DockedScreensTest:go(step)
     self.step, self.stepFrames = step, 0
     self.stepStart = require('Modules.Economy.Systems.MarketplaceSystem'):now()
+end
+
+---The amount the ledger books under a category.
+---@param category string
+---@return number
+local function booked(category)
+    for _, row in ipairs(PlayerFinances:categories()) do
+        if row.category == category then return row.amount end
+    end
+    return 0
+end
+
+---Sells part of a stack the yard bids for, as the Cargo hold's Sell on the exchange does: the hold,
+---the credits, the message and the ledger follow.
+function DockedScreensTest:checkCargoSale()
+    if not self.sellItem then return self:check(false, "a stack the yard bids for is in the hold") end
+    local inventory = self.playerShip:get(Economy.Inventory)
+    local held = InventoryManager:count(inventory, self.sellItem)
+    local credits, sales = PlayerManager:credits(), booked("sales")
+    local told = nil
+    local ctx = { station = self.yard, notify = function(text) told = text end, refresh = function() end }
+    local sold = CargoHold.sell(ctx, self.sellItem, 2)
+    self:check(sold > 0 and InventoryManager:count(inventory, self.sellItem) == held - sold
+        and PlayerManager:credits() > credits, "the cargo hold sells part of a stack: the hold and the credits follow")
+    self:check(told ~= nil and told:find("^Sold") ~= nil, "the sale is told")
+    self:check(booked("sales") > sales, "the ledger books the sale")
 end
 
 function DockedScreensTest:onInit()
@@ -134,6 +162,14 @@ function DockedScreensTest:onPreSim(data)
         if not bought then
             InventoryManager:add(self.playerShip:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, 5)
         end
+        -- A stack the yard bids for, for the Cargo hold's sale.
+        for _, row in ipairs(PlayerTrade:rows(self.yard)) do
+            if row.bid and row.bid > 0 then
+                InventoryManager:add(self.playerShip:get(Economy.Inventory), row.itemId, 4)
+                self.sellItem = row.itemId
+                break
+            end
+        end
         -- An operation whose step names the hauler: starting it assigns the hauler to its project.
         local hauler = PlayerFleet:ships()[1]
         local task = PlayerOperations:newTask("Guard")
@@ -169,6 +205,7 @@ function DockedScreensTest:onPreSim(data)
             end
             self:check(ships, "the ledger books the ships bought")
             self:check(#PlayerFinances:history() >= 1, "the finances keep samples of the balance")
+            self:checkCargoSale()
             local summary = PlayerShipInfo:summary()
             self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0,
                 "the ship overview reads the ship")

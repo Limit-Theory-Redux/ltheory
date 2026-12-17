@@ -44,7 +44,7 @@ The station's market by item group:
   cancel an open one and one to clear the ended ones. A message tells when a waiting order fills or expires.
 
 The chosen item also says what the player paid for what the ship carries (on average) and how the
-station's bid compares; the Cargo hold screen has the same in its "You paid" column.
+station's bid compares; the Cargo hold screen's transfer panel has the same.
 
 The figures come from `PlayerTrade` (see [the player in the economy](player.md)): `rows` for the
 table, `detail` for the chosen item, `estimate` for the form, `place`, `orders` and `cancel` for the
@@ -114,9 +114,16 @@ operation's log.
 
 ## Cargo hold, Fleets, Contracts and Shipyard
 
-- **Cargo hold**: what the ship carries, how full the hold is by mass, and for each item this
-  station's bid, a delivery contract's fee here and what the lot would fetch; Sell... opens the item
-  on the commodity exchange (`PlayerManager:cargo`, the market's rows).
+- **Cargo hold**: the ship's hold and a transfer panel. The hold shows how full it is by mass and a
+  row a stack: the item's code tile, its name, group and mass, a delivery contract's fee here (an
+  amber chip), how many and their worth at this station's bid. Clicking a row picks the stack. The
+  transfer panel sells a quantity of it (the steps, Max or the slider) at once: **Sell on the
+  exchange** sells into the station's bids at the best one's price (`PlayerTrade:sell`), as much as
+  they take; the rest stays in the hold. Under it: what a unit weighs, what the player paid on
+  average against the bid here, the bid, a delivery contract's fee, the stack's worth, what the sale
+  comes to after tax, and the best bid in the system with its station (`PlayerIntel:market`).
+  **Order on Commodities** opens the item on the exchange for an order at a limit price. The game
+  keeps no goods at stations, so the layouts' station warehouse isn't there.
 - **Fleets**: the player's ships (`PlayerFleet:ships`): what each does, what it has earned and
   carries, and its standing orders as toggles (any work, trade, mine, security, escort; mine only for
   a ship with a laser, escort only for an armed one).
@@ -176,7 +183,7 @@ screenshot of each).
 | `ProjectsLook.lua` | What the Projects views share: kind labels, status chips, the clock, fields, the picker and the stepper. |
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
-| `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, the currency mark, money, line charts, balance bars and placeholders. |
+| `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
 
 The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and draws the
 screens while docked; it hides the flight HUD meanwhile. World labels and the aim marker, which draw

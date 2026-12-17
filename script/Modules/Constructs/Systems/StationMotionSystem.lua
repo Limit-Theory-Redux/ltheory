@@ -5,6 +5,9 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SimClock = require("Shared.Helpers.SimClock")
 local Salvage = require("Modules.Salvage.Components")
+local Rendering = require("Modules.Rendering.Components")
+local Docking = require("Modules.Docking.Components")
+local Economy = require("Modules.Economy.Components")
 
 --- StationMotionSystem — a station's moving parts (`StationPart`: its habitat rings) turn about the
 --- station's own axes, at the rate that pulls their gravity at the rim. Closed form from the sim clock
@@ -16,6 +19,10 @@ local Salvage = require("Modules.Salvage.Components")
 --- its death began (or it burnt) each slows evenly to a stop over `SPIN_DOWN_S`, and stays at the angle
 --- it stopped at; a hulk's parts are burnt as its hull is. Both follow from the station's own state,
 --- so a hulk loaded from a save has its parts still and burnt.
+--- A big ship's parts (its cranes, boom and drill) move only while it works (`when`): a crane swings
+--- while the ship is docked, from where it was built and back there when the ship leaves; a drill turns
+--- while it mines and stays where it stopped. A part is drawn as its owner is: hidden with it, and
+--- left out while its owner draws a coarse level of its hull (`RenderComponent:setLods`).
 ---@class StationMotionSystem
 local StationMotionSystem = {}
 
@@ -27,6 +34,9 @@ local SPIN_DOWN_S = 45
 
 -- What each part was last placed from: its station's position and scale ({x, y, z, s}).
 local placedFrom = setmetatable({}, { __mode = "k" })
+-- A working part's run: `since` it began (nil at rest), the angle it rests at (`rest`), and for a swing
+-- the time it is back where it was built (`stopAt`) once its owner stopped.
+local runs = setmetatable({}, { __mode = "k" })
 
 ---The rate a part turns at (radians a second): its steady one, else the one that pulls its gravity at
 ---its rim.
@@ -63,6 +73,55 @@ local function lostAtOf(station)
     return burnt and burnt:getSince() or nil
 end
 
+---Whether a part's owner does what moves it (`when`).
+---@param owner Entity
+---@param when string
+---@return boolean
+function StationMotionSystem.working(owner, when)
+    if when == "docked" then
+        local docking = owner:get(Docking.Docking)
+        return docking ~= nil and docking:getPhase() == Enums.DockingPhase.Docked
+    elseif when == "mining" then
+        local mining = owner:get(Economy.Mining)
+        return mining ~= nil and mining.startedAt ~= nil
+    end
+    return true
+end
+
+---A working part's angle at `t`: swinging or turning since its owner began, then back at rest (a swing
+---ends its stroke where it was built; a turn stops where it is).
+---@param entity Entity
+---@param part StationPartComponent
+---@param rate number
+---@param t number
+---@param owner Entity
+---@return number
+function StationMotionSystem.workingAngleOf(entity, part, rate, t, owner)
+    local run = runs[entity]
+    if not run then
+        run = { rest = part.phase }
+        runs[entity] = run
+    end
+    local on = StationMotionSystem.working(owner, part.when)
+    if on and (not run.since or run.stopAt) then
+        if not run.since then run.since = t end
+        run.stopAt = nil
+    elseif not on and run.since and not run.stopAt then
+        if part.swing then
+            -- To the end of the stroke it is on: a swing is where it was built every half period.
+            local half = math.pi / math.max(rate, 1e-6)
+            run.stopAt = run.since + math.ceil((t - run.since) / half) * half
+        else
+            run.rest = (run.rest + part.sign * rate * (t - run.since)) % TAU
+            run.since = nil
+        end
+    end
+    if run.stopAt and t >= run.stopAt then run.since, run.stopAt = nil, nil end
+    if not run.since then return run.rest end
+    if part.swing then return run.rest + part.swing * math.sin(part.sign * rate * (t - run.since)) end
+    return (run.rest + part.sign * rate * (t - run.since)) % TAU
+end
+
 ---Places every moving part; drops those whose station is gone.
 function StationMotionSystem:update()
     local t = SimClock:now()
@@ -80,6 +139,13 @@ function StationMotionSystem:update()
         local parent = stationRb and stationRb:getRigidBody()
         local own = entity:get(Physics.RigidBody)
         local rb = own and own:getRigidBody()
+        -- Drawn as its owner is: hidden with it, left out while it draws a coarse level
+        local ownerRender = parent and station:get(Rendering.Render)
+        local render = ownerRender and entity:get(Rendering.Render)
+        if render then
+            local shown = ownerRender:isVisible() and (ownerRender.lodAt or 0) == 0
+            if render:isVisible() ~= shown then render:setVisible(shown) end
+        end
         if parent and rb then
             local p, s = parent:getPos(), parent:getScale()
             local last = placedFrom[entity]
@@ -91,13 +157,31 @@ function StationMotionSystem:update()
             -- Stopped: placed once more where it stopped, then only when its station moves
             local still = lostAt and t >= lostAt + SPIN_DOWN_S
             if last and still and last[5] then near = false end
+            -- A part its owner moves only while working is placed while it moves
+            if part.when and not lostAt and near then
+                local run = runs[entity]
+                if last and not (run and run.since) and not StationMotionSystem.working(station, part.when) then
+                    near = false
+                end
+            end
             if near or not last or last[1] ~= p.x or last[2] ~= p.y or last[3] ~= p.z or last[4] ~= s
                 or (still and not last[5]) then
                 local rot = parent:getRot()
                 local at = rot:mulV(Vec3f(part.pivot.x * s, part.pivot.y * s, part.pivot.z * s))
                 rb:setPos(Position(p.x + at.x, p.y + at.y, p.z + at.z))
                 rb:setScale(s)
-                local angle = angleOf(part, StationMotionSystem.rateOf(part, s), t, lostAt)
+                local rate = StationMotionSystem.rateOf(part, s)
+                local angle
+                if part.when then
+                    -- A dead ship's parts stay where they were
+                    local run = runs[entity]
+                    angle = lostAt and (run and run.rest or part.phase)
+                        or StationMotionSystem.workingAngleOf(entity, part, rate, t, station)
+                elseif part.swing then
+                    angle = part.swing * math.sin(part.sign * rate * t + part.phase)
+                else
+                    angle = angleOf(part, rate, t, lostAt)
+                end
                 rb:setRot(rot:mul(Quat.FromAxisAngle(part.axis, angle)))
                 if last then
                     last[1], last[2], last[3], last[4], last[5] = p.x, p.y, p.z, s, still or false
@@ -116,6 +200,7 @@ function StationMotionSystem:clear()
     for entity in Registry:view(Constructs.StationPart) do all[#all + 1] = entity end
     for _, entity in ipairs(all) do Registry:destroyEntity(entity) end
     placedFrom = setmetatable({}, { __mode = "k" })
+    runs = setmetatable({}, { __mode = "k" })
 end
 
 return StationMotionSystem

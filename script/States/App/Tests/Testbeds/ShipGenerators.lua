@@ -9,6 +9,10 @@
 -- LTHEORY_GALLERY_BREAKUP breaks them up; LTHEORY_GALLERY_FIRE sets them burning;
 -- LTHEORY_GALLERY_SHIELD strikes their shields; LTHEORY_GALLERY_STATIONS=1 shows the styles' stations;
 -- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
+-- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
+-- ships, constructors), each at its size, under the style's frigates and battleships for scale;
+-- LTHEORY_GALLERY_FILL=<0..1|ramp> shows their cargo at that fill (ramp: empty to full along a row).
+-- LTHEORY_GALLERY_WORK=1 moves their cranes, boom and drill as if they worked (docked, mining).
 -- LTHEORY_GALLERY_SLOTS=1 marks each hull's slots (`SlotLayout`): weapon mounts as squares (energy cyan,
 -- missile orange, ballistic yellow), engine slots as triangles (hollow without a nozzle), internal slots
 -- as diamonds (the reactor's red, the thrusters' green); the row labels give the first design's counts.
@@ -69,6 +73,9 @@ local BURNT = tonumber(os.getenv("LTHEORY_GALLERY_BURNT"))
 local BREAKUP = os.getenv("LTHEORY_GALLERY_BREAKUP") == "1"
 -- Set the hulls burning for that many seconds: LTHEORY_GALLERY_FIRE=<seconds>.
 local FIRE = tonumber(os.getenv("LTHEORY_GALLERY_FIRE"))
+-- The big ships' cargo fill: a number 0..1, or "ramp" for empty to full along each row.
+local FILL = os.getenv("LTHEORY_GALLERY_FILL")
+local WORK = os.getenv("LTHEORY_GALLERY_WORK") == "1"
 -- Strike the hulls' shields every half second at random points: LTHEORY_GALLERY_SHIELD=1.
 local SHIELD = os.getenv("LTHEORY_GALLERY_SHIELD") == "1"
 -- Mark the hulls' slots: LTHEORY_GALLERY_SLOTS=1.
@@ -160,6 +167,38 @@ function ShipGeneratorsTestbed:onInit()
             end
         end
     end
+    -- The big working ships instead: a row per style and big kind, each design at its own size (drawn by
+    -- its seed), under a row of the style's frigates and battleships for scale.
+    if os.getenv("LTHEORY_GALLERY_BIG") == "1" then
+        local metres = function(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+        local styleNames = {}
+        for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
+        table.sort(styleNames)
+        for _, styleName in ipairs(styleNames) do
+            local style = HullStyles.styles[styleName]
+            local frigate = HullStyles.generationOf(style, "Frigate")
+            if frigate and style.kinds.Freighter then
+                -- Frigates in the odd columns, battleships (the frigate's hull, large) in the even ones.
+                self.rows[#self.rows + 1] = { label = styleName .. " Frigate and Battleship (for scale)",
+                    generation = function() return frigate end,
+                    scale = Config.game.shipHulls.scale[Enums.ShipHulls.Large],
+                    scaleOf = function(_, column)
+                        local hull = column % 2 == 1 and Enums.ShipHulls.Medium or Enums.ShipHulls.Large
+                        return Config.game.shipHulls.scale[hull]
+                    end }
+            end
+            for _, kind in ipairs(HullStyles.BIG_KIND_ORDER) do
+                local generation = HullStyles.generationOf(style, kind)
+                if generation and generation.id == "freighter" then
+                    local freighter = HullGenerators:get("freighter")
+                    self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
+                        generation = function() return generation end,
+                        scale = metres(generation.params.radiusM[2]),
+                        scaleOf = function(seed) return metres(freighter.radiusOf(seed, generation.params)) end }
+                end
+            end
+        end
+    end
     -- The gates instead: a row per style, a column per state, at the size asked for.
     local gateSize = tonumber(os.getenv("LTHEORY_GALLERY_GATES"))
     if gateSize then
@@ -221,19 +260,28 @@ function ShipGeneratorsTestbed:onInit()
                     self:keepSlots(handle, row, column)
                     return
                 end
+                local seed = SEED + row * 101 + column
+                local scale = entry.scaleOf and entry.scaleOf(seed, column) or entry.scale or HULL_SCALE
+                -- Its size in the game, which its slots follow: the drawn scale in a row whose designs each
+                -- have their own (`scaleOf`), else the row's size or a solo hull's.
+                local size = entry.scaleOf and scale or entry.size or Config.game.shipHulls.scale[Enums.ShipHulls.Solo]
                 local handle = self.constructs:createShip({
-                    seed = SEED + row * 101 + column,
+                    seed = seed,
                     shipType = generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic
                         or Enums.ShipType.Fighter,
                     config = { generation = generation, position = position, isKinematic = true, hull = 1,
-                        scale = entry.size or Config.game.shipHulls.scale[Enums.ShipHulls.Solo],
+                        scale = size,
                         -- Three-quarter view: nose to the left and toward the camera, from a little above.
                         rotation = Quat.FromEuler(-2.3 + TURN, -0.35, 0) },
                 })
                 -- Its scale whatever its generator's own mesh size.
-                local meshRadius = math.max(handle.generatedMesh:getRadius(), 1e-6)
-                handle.rigidBody:setScale((entry.scale or HULL_SCALE) / meshRadius)
+                handle.rigidBody:setScale(scale / math.max(handle.generatedMesh:getRadius(), 1e-6))
                 if not BREAKUP then self:keepSlots(handle, row, column) end
+                -- A big ship's cargo at the fill asked for ("ramp": empty to full along the row).
+                if FILL then
+                    local fill = FILL == "ramp" and (column - 1) / math.max(COLUMNS - 1, 1) or tonumber(FILL) or 0
+                    require("Modules.Constructs.Managers.CargoLook"):show(handle.root, fill)
+                end
                 -- Burnt out, as a wreck's hulk is, that many seconds ago.
                 if BURNT then
                     local now = require("Shared.Helpers.SimClock"):now()
@@ -363,6 +411,13 @@ function ShipGeneratorsTestbed:onRender(data)
     end
     -- The stations' moving parts (their habitat rings) are entities of their own, placed on their
     -- station, at its scale, and turned by the station motion system as in the game.
+    if WORK then
+        -- Parts that move only while their ship works move all the time
+        for entity in Registry:view(require("Modules.Constructs.Components").StationPart) do
+            local part = entity:get(require("Modules.Constructs.Components").StationPart)
+            if part.when then part.when, part.phase = nil, part.phase + 1.3 end
+        end
+    end
     StationMotionSystem:update()
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
