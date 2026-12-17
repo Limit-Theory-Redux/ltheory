@@ -4,13 +4,15 @@ local Rendering = require("Modules.Rendering.Components")
 local Travel = require("Modules.Travel.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
+local HoloGuide = require("Shared.Helpers.HoloGuide")
 
 ---The holographic guidance of a working gate's approach (effect/gate_guide.glsl): a funnel of light from
 ---its beacons into its mouth, rings where the beacons stand and fainter ones between, rails along it and
 ---chevrons pointing in, with bands pulsing toward the mouth. It shows the lane a ship flies, and ties
 ---the beacons to the mouth. In the mouth, the event horizon a ship flies through
----(effect/gate_horizon.glsl): swirling gas, a photon ring, the far system's stars lensed through it. A gate is added as it is built (`GateManager:build`); one render entity
----draws them all in the additive pass, each as one mesh, skipping those too far to see.
+---(effect/gate_horizon.glsl): swirling gas, a photon ring, the far system's stars lensed through it. A
+---gate is added as it is built (`GateManager:build`); one render entity draws them all (`HoloGuide`) in
+---the additive pass, each as one mesh, skipping those too far to see.
 ---@class GateGuideSystem
 ---@overload fun(self: GateGuideSystem): GateGuideSystem class internal
 ---@overload fun(): GateGuideSystem class external
@@ -34,7 +36,7 @@ local GUIDE = {
 }
 
 local system -- the instance, for the render callback
-local guideShader, DrawBlock, horizonShader, HorizonBlock, discMesh
+local horizonShader, HorizonBlock, discMesh
 -- Guide meshes by their beacons' distances (a key of them): few designs, made once.
 local meshes = {}
 
@@ -44,21 +46,6 @@ local function funnelAt(z, zEnd)
     return GUIDE.mouthR + (GUIDE.farR - GUIDE.mouthR) * math.sqrt(s)
 end
 
----Adds a ribbon along `points` (each {x, y, z}), `w` wide, lying in the funnel's wall (across it is
----the direction round the axis), its strength `k` (uv.x), across 0..1 (uv.y).
-local function ribbon(mesh, points, w, k, across)
-    local base = mesh:getVertexCount()
-    for _, p in ipairs(points) do
-        local a = across(p)
-        mesh:addVertex(p[1] - a[1] * w, p[2] - a[2] * w, p[3] - a[3] * w, 0, 0, 1, k, 0)
-        mesh:addVertex(p[1] + a[1] * w, p[2] + a[2] * w, p[3] + a[3] * w, 0, 0, 1, k, 1)
-    end
-    for i = 0, #points - 2 do
-        local v = base + i * 2
-        mesh:addQuad(v, v + 1, v + 3, v + 2)
-    end
-end
-
 ---The guide's mesh for beacons at `rings` (mouth radii in front of the mouth): in mouth radii, the
 ---mouth at the origin, +z out of its front, along the approach.
 local function meshFor(rings)
@@ -66,56 +53,25 @@ local function meshFor(rings)
     if meshes[key] then return meshes[key] end
     local mesh = Mesh.Create()
     local zEnd = (rings[#rings] or 2) + GUIDE.beyond
-    -- A ring: round the axis at z, across it along the axis.
-    local function ring(z, w, k)
-        local pts = {}
-        local r = funnelAt(z, zEnd)
-        for j = 0, 64 do
-            local a = j / 64 * math.pi * 2
-            pts[#pts + 1] = { math.cos(a) * r, math.sin(a) * r, z }
-        end
-        ribbon(mesh, pts, w, k, function() return { 0, 0, 1 } end)
-    end
-    for _, z in ipairs(rings) do ring(z, GUIDE.ringW, 1) end
+    local function radiusAt(z) return funnelAt(z, zEnd) end
+    for _, z in ipairs(rings) do HoloGuide.ring(mesh, z, radiusAt(z), GUIDE.ringW, 1) end
     -- Fainter rings between, closing in on the mouth.
     local z = 0.25
     while z < zEnd do
         local near = false
         for _, rz in ipairs(rings) do if math.abs(rz - z) < 0.15 then near = true end end
-        if not near then ring(z, GUIDE.faintW, 0.45) end
+        if not near then HoloGuide.ring(mesh, z, radiusAt(z), GUIDE.faintW, 0.45) end
         z = z + 0.4
     end
-    -- Rails along the funnel, across them round the axis.
+    -- Rails along the funnel.
     for i = 0, 7 do
-        local a = (i + 0.5) / 8 * math.pi * 2
-        local pts = {}
-        for j = 0, 24 do
-            local zz = zEnd * j / 24
-            local r = funnelAt(zz, zEnd)
-            pts[#pts + 1] = { math.cos(a) * r, math.sin(a) * r, zz }
-        end
-        ribbon(mesh, pts, GUIDE.railW, 0.6, function() return { -math.sin(a), math.cos(a), 0 } end)
+        HoloGuide.rail(mesh, (i + 0.5) / 8 * math.pi * 2, 0, zEnd, radiusAt, GUIDE.railW, 0.6)
     end
     -- Chevrons on the wall, at the four quarters, pointing in toward the mouth.
     for i = 0, 3 do
-        local a = i / 4 * math.pi * 2
         local zz = 0.6
         while zz < zEnd - 0.3 do
-            local r = funnelAt(zz, zEnd)
-            local tip = { math.cos(a) * r, math.sin(a) * r, zz }
-            for _, side in ipairs({ -1, 1 }) do
-                local b = a + side * 0.09
-                local rb = funnelAt(zz + 0.18, zEnd)
-                local foot = { math.cos(b) * rb, math.sin(b) * rb, zz + 0.18 }
-                ribbon(mesh, { tip, foot }, GUIDE.chevronW, 0.9, function(p)
-                    -- Across the stroke, in the wall: round the axis there crossed with the stroke.
-                    local dx, dy, dz = foot[1] - tip[1], foot[2] - tip[2], foot[3] - tip[3]
-                    local nx, ny = math.cos(a), math.sin(a)
-                    local cx, cy, cz = ny * dz, -nx * dz, nx * dy - ny * dx
-                    local l = math.max(math.sqrt(cx * cx + cy * cy + cz * cz), 1e-9)
-                    return { cx / l, cy / l, cz / l }
-                end)
-            end
+            HoloGuide.chevron(mesh, i / 4 * math.pi * 2, zz, radiusAt, GUIDE.chevronW, 0.9)
             zz = zz + 0.5
         end
     end
@@ -161,27 +117,11 @@ local function render(_, blendMode)
             local cx, cy, cz = mouth.x - eye.x, mouth.y - eye.y, mouth.z - eye.z
             local distance = math.sqrt(cx * cx + cy * cy + cz * cz)
             if distance < GUIDE.maxDistance * radius then
-                if not guideShader then
-                    guideShader = Cache.Shader("wvp", "effect/gate_guide")
-                    DrawBlock = guideShader:blockType("DrawBlock")
-                end
-                if not pass then
-                    pass = Renderer:currentPass()
-                    pass:setPipeline(Pipelines.get(guideShader, Pipelines.Additive))
-                end
+                pass = pass or HoloGuide.begin()
                 local guide = meshFor(g.rings)
                 local u = { f.y * r.z - f.z * r.y, f.z * r.x - f.x * r.z, f.x * r.y - f.y * r.x }
-                local d = pass:alloc(DrawBlock)
-                local m = d.mWorld
-                m[0], m[1], m[2], m[3] = r.x * radius, r.y * radius, r.z * radius, 0
-                m[4], m[5], m[6], m[7] = u[1] * radius, u[2] * radius, u[3] * radius, 0
-                m[8], m[9], m[10], m[11] = f.x * radius, f.y * radius, f.z * radius, 0
-                m[12], m[13], m[14], m[15] = cx, cy, cz, 1
-                local user = d.drawUser
-                local c = GUIDE.color
-                user[0], user[1], user[2], user[3] = c[1], c[2], c[3], GUIDE.strength
-                user[4], user[5], user[6], user[7] = guide.zEnd, radius, now, 0
-                pass:drawMesh(guide.mesh)
+                local m = HoloGuide.draw(pass, guide.mesh, { cx, cy, cz }, { r.x, r.y, r.z }, u, { f.x, f.y, f.z },
+                    radius, GUIDE.color, GUIDE.strength, guide.zEnd, now)
 
                 -- The horizon in the mouth, in its own pipeline.
                 if not horizonShader then
@@ -198,7 +138,7 @@ local function render(_, blendMode)
                 hu[8], hu[9], hu[10], hu[11] = u[1], u[2], u[3], radius
                 hu[12], hu[13], hu[14], hu[15] = f.x, f.y, f.z, g.seed
                 pass:drawMesh(disc())
-                pass:setPipeline(Pipelines.get(guideShader, Pipelines.Additive))
+                HoloGuide.begin()
             end
         end
     end

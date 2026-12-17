@@ -1,0 +1,278 @@
+-- Large berths (`DockingPort.berth`): starts the default scenario with its economy and, at its first
+-- station, spawns a freighter and a hauler that take no economic work.
+--   1. The station has its large berths after its other ports, each starting where its hull ends; ports
+--      count by the size of ship they take.
+--   2. The freighter asks to dock and takes a berth, the hauler an ordinary port; both dock. The
+--      freighter holds outside the hull, its stern `berthGapM` off it along the berth's axis, nose out.
+--   3. The berths' holograms: the freighter's berth shows nothing while it holds it, the free one is lit.
+--   4. Both undock and fly free; their ports are free again.
+-- The economy's ships stay in the scene (no dormancy).
+--
+--   LTHEORY_BACKGROUND=1 ./bin/ltr Tests/Docking/BerthDockingTest
+-- Environment:
+--   LTHEORY_BERTH_SHOTS   a folder: screenshots of the berths, free and with the freighter in one
+-- Design: doc/script/docking.md
+
+local PhysicsComponents = require('Modules.Physics.Components')
+local Rendering         = require('Modules.Rendering.Components')
+local Docking           = require('Modules.Docking.Components')
+local DockingSystem     = require('Modules.Docking.Systems.DockingSystem')
+local BerthGuideSystem  = require('Modules.Docking.Systems.BerthGuideSystem')
+local ScaleConfig       = require('Config.Gen.UniverseScaleConfig')
+local Scenarios         = require('Config.Scenarios')
+local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
+local Registry          = require('Core.ECS.Registry')
+local Game              = require('States.App.LTheoryRedux')
+local DormantShipSystem = require('Modules.Presence.Systems.DormantShipSystem')
+local Presence          = require('Modules.Presence.Components')
+
+---@class BerthDockingTest: LimitTheoryRedux
+local BerthDockingTest = Subclass("BerthDockingTest", Game)
+
+-- Frames each step may take.
+local STEP_FRAMES = 4000
+local SHOTS = os.getenv('LTHEORY_BERTH_SHOTS')
+
+local scenario = {}
+for key, value in pairs(Scenarios.default) do scenario[key] = value end
+scenario.economyDensity = 1
+BerthDockingTest.autostartScenario = scenario
+BerthDockingTest.autostartSeed = 1
+
+local function body(entity)
+    local rb = entity and entity:get(PhysicsComponents.RigidBody)
+    return rb and rb:getRigidBody()
+end
+
+local function metres(units) return units / ScaleConfig:toGameUnits(1, "starSystem") end
+
+function BerthDockingTest:onInit()
+    Game.onInit(self)
+    if SHOTS then self.captureMode = true end
+end
+
+function BerthDockingTest:check(ok, what, ...)
+    if ok then
+        self.passed = (self.passed or 0) + 1
+        Log.Info("BerthDockingTest: ok: " .. what, ...)
+    else
+        self.failed = (self.failed or 0) + 1
+        Log.Warn("BerthDockingTest: FAILED: " .. what, ...)
+    end
+    return ok
+end
+
+function BerthDockingTest:finish()
+    Log.Info("BerthDockingTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
+    self.done = true
+    self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
+end
+
+function BerthDockingTest:captureTick()
+    if not self.shot then return end
+    local path = self.shot
+    self.shot = nil
+    self:captureSave(path)
+    Log.Info("BerthDockingTest: saved %s", path)
+end
+
+---@param step string
+function BerthDockingTest:go(step)
+    self.step, self.stepFrames = step, 0
+end
+
+---The station's large berths, by port number.
+---@return table<integer, DockingPort>
+function BerthDockingTest:berths()
+    local out = {}
+    for i, port in ipairs(self.station:get(Docking.DockingPorts):getPorts()) do
+        if port.berth then out[i] = port end
+    end
+    return out
+end
+
+---The camera (the player's ship, hidden) `distance` out from the station along `dir` (its axes), looking
+---at `at` (station axes, game units from its middle).
+function BerthDockingTest:look(dir, distance, at)
+    local station = body(self.station)
+    local rot, c = station:getRot(), station:getPos()
+    local d = rot:mulV(dir)
+    local l = math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+    local a = rot:mulV(at or Vec3f(0, 0, 0))
+    local focus = Position(c.x + a.x, c.y + a.y, c.z + a.z)
+    local pos = Position(focus.x + d.x / l * distance, focus.y + d.y / l * distance, focus.z + d.z / l * distance)
+    local rb = body(self.playerShip)
+    self.heldPos = pos
+    self.heldRot = Quat.FromLookUp(Vec3f(-d.x / l, -d.y / l, -d.z / l), rot:getUp())
+    rb:setPos(pos)
+    rb:setRot(self.heldRot)
+    self.playerShip:get(Rendering.Render):setVisible(false)
+end
+
+---1. The berths and the port counts.
+function BerthDockingTest:checkPorts()
+    local ports = self.station:get(Docking.DockingPorts):getPorts()
+    local first, count, ordinary = nil, 0, 0
+    for i, port in ipairs(ports) do
+        if port.berth then
+            first, count = first or i, count + 1
+        else
+            ordinary = ordinary + 1
+            self:check(not first, "port %d, an ordinary one, comes before the berths", i)
+        end
+    end
+    self:check(count == 2, "the station has %d large berths after its %d other ports", count, ordinary)
+    for i, port in pairs(self:berths()) do
+        local up = port.offsetRadii.up
+        self:check(math.abs(up) >= 0.2 and math.abs(up) <= 1.5 and port.offsetRadii.right == 0,
+            "berth %d starts where the hull and its moving parts end, %.2f station radii along its axis", i, up)
+        self:check(port.maxShipRadiusM == port.berth.lengthM / 2, "berth %d takes ships up to %.0f m in radius", i,
+            port.maxShipRadiusM)
+    end
+    local _, small = DockingSystem:countPorts(self.station)
+    local _, big = DockingSystem:countPorts(self.station, 200)
+    local _, huge = DockingSystem:countPorts(self.station, 2000)
+    local _, longest = DockingSystem:countPorts(self.station, 500)
+    self:check(small == ordinary and big == 2 and longest == 1 and huge == 0,
+        "ports by ship size: %d for a small ship, %d for a 200 m one, %d for a 500 m one, %d for a 2 km one",
+        small, big, longest, huge)
+end
+
+---2. The freighter docked: in its berth, outside the hull.
+function BerthDockingTest:checkHeld()
+    local docking = self.freighter:get(Docking.Docking)
+    local port = self.station:get(Docking.DockingPorts):getPort(docking:getPort())
+    local station, ship = body(self.station), body(self.freighter)
+    local c, p = station:getPos(), ship:getPos()
+    local up = station:getRot():getUp()
+    local sign = port.offsetRadii.up >= 0 and 1 or -1
+    local dx, dy, dz = p.x - c.x, p.y - c.y, p.z - c.z
+    local along = (dx * up.x + dy * up.y + dz * up.z) * sign
+    local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local hull = math.abs(port.offsetRadii.up) * station:getBoundingRadius()
+    local shipR = ship:getBoundingRadius()
+    local stern = along - shipR
+    self:check(math.abs(d - along) < d * 0.01, "the freighter lies on its berth's axis (%.0f m off it)",
+        metres(math.sqrt(math.max(0, d * d - along * along))))
+    self:check(math.abs(metres(stern - hull) - DockingSystem.berthGapM) < 5,
+        "its stern is %.0f m off the hull where the berth starts (%.0f m wanted)", metres(stern - hull),
+        DockingSystem.berthGapM)
+    local f = ship:getRot():getForward()
+    local facing = (f.x * up.x + f.y * up.y + f.z * up.z) * sign
+    self:check(math.abs(facing) > 0.99, "it lies along the berth (%.3f)", facing)
+end
+
+---3. The holograms.
+function BerthDockingTest:checkGuides()
+    local index = self.freighter:get(Docking.Docking):getPort()
+    for i, port in pairs(self:berths()) do
+        local color, strength = BerthGuideSystem.stateOf(port, self.station.id, self.playerShip, 15)
+        if i == index then
+            self:check(color == nil, "the freighter's berth shows no hologram while it holds it")
+        else
+            self:check(color ~= nil and strength > 0, "the free berth %d is lit", i)
+            local guide = BerthGuideSystem.meshFor(port.berth.lengthM, port.berth.beamM, DockingSystem.berthApproachM)
+            self:check(guide.mesh:getIndexCount() > 0 and guide.zEnd > port.berth.lengthM / (port.berth.beamM / 2),
+                "its hologram reaches past the berth into the approach (%.1f half-beams)", guide.zEnd)
+            self:check(select(1, BerthGuideSystem.stateOf(port, self.station.id, self.playerShip, 2000)) ~= color,
+                "a free berth too short for the player's ship shows so")
+        end
+    end
+end
+
+---@param data EventData
+function BerthDockingTest:onPreSim(data)
+    if not self.awake then
+        self.awake = true
+        DormantShipSystem.enabled = false
+        local dormant = {}
+        for ship in Registry:view(Presence.Dormant) do dormant[#dormant + 1] = ship end
+        for _, ship in ipairs(dormant) do DormantShipSystem:wake(ship) end
+    end
+    Game.onPreSim(self, data)
+    if self.done or not self.playerShip then return end
+    if self.heldPos then
+        local rb = body(self.playerShip)
+        rb:setPos(self.heldPos)
+        rb:setRot(self.heldRot)
+        rb:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0))
+    end
+    self.stepFrames = (self.stepFrames or 0) + 1
+    if self.stepFrames > STEP_FRAMES then
+        self:check(false, "step '%s' in time", tostring(self.step))
+        return self:finish()
+    end
+    local step = self.step or "place"
+    if step == "place" then
+        local station
+        for _, s in ipairs(SpawnerSystem:getStations()) do
+            local ports = s.entity:get(Docking.DockingPorts)
+            if ports and not ports.traffic then station = s.entity break end
+        end
+        if not station then return end
+        self.station = station
+        self:checkPorts()
+        -- The freighter above the station, out past its berths' approach; the hauler beside it.
+        local c, r = body(station):getPos(), body(station):getBoundingRadius()
+        local up = body(station):getRot():getUp()
+        local out = r + ScaleConfig:toGameUnits(3000, "starSystem")
+        self.freighter = SpawnerSystem:spawnAgent({ kind = "Freighter", economy = false,
+            position = Position(c.x + up.x * out, c.y + up.y * out, c.z + up.z * out) })
+        self.hauler = SpawnerSystem:spawnAgent({ kind = "Hauler", economy = false,
+            position = SpawnerSystem:besideStation(station, 1) })
+        self:look(Vec3f(1, 0.15, 0.5), r * 3.2, Vec3f(0, 0, 0))
+        if SHOTS then self.shot = SHOTS .. "/berths-free.png" end
+        self:go("spawned")
+    elseif step == "spawned" then
+        if self.stepFrames < 5 or not body(self.freighter) or not body(self.hauler) then return end
+        Log.Info("BerthDockingTest: the freighter is %.0f m in radius, the hauler %.0f m",
+            metres(body(self.freighter):getBoundingRadius()), metres(body(self.hauler):getBoundingRadius()))
+        self:check(DockingSystem:requestDock(self.freighter, self.station), "the freighter asks to dock")
+        self:check(DockingSystem:requestDock(self.hauler, self.station), "the hauler asks to dock")
+        local fp = self.freighter:get(Docking.Docking):getPort()
+        local hp = self.hauler:get(Docking.Docking):getPort()
+        self:check(self:berths()[fp] ~= nil, "the freighter takes a large berth (port %s)", tostring(fp))
+        self:check(hp and self:berths()[hp] == nil, "the hauler takes an ordinary port (port %s)", tostring(hp))
+        self:check(self:berths()[fp] and self:berths()[fp].berth.lengthM == 700,
+            "of the berths, the freighter takes the one that fits it most closely")
+        self:go("docking")
+    elseif step == "docking" then
+        if not (DockingSystem:isDocked(self.freighter) and DockingSystem:isDocked(self.hauler)) then return end
+        self:check(true, "both docked in %.0f s", self.stepFrames / 60)
+        self:checkHeld()
+        self:checkGuides()
+        -- The freighter from the side, the hull above it.
+        local station, ship = body(self.station), body(self.freighter)
+        local c, p, shipR = station:getPos(), ship:getPos(), ship:getBoundingRadius()
+        local at = station:getRot():inverse():mulV(Vec3f(p.x - c.x, p.y - c.y, p.z - c.z))
+        self:look(Vec3f(1, 0.1, 0.45), shipR * 6, at)
+        if SHOTS then self.shot = SHOTS .. "/berth-held.png" end
+        self:go("held")
+    elseif step == "held" then
+        -- A few seconds held, for the shots and to see it stays with the station; the free berth up close.
+        if self.stepFrames == 60 then
+            local station = body(self.station)
+            local r = station:getBoundingRadius()
+            local top = self:berths()[5]
+            if top then
+                local out = math.abs(top.offsetRadii.up) * r + ScaleConfig:toGameUnits(600, "starSystem")
+                self:look(Vec3f(1, 0.35, 0.3), ScaleConfig:toGameUnits(2500, "starSystem"), Vec3f(0, out, 0))
+                if SHOTS then self.shot = SHOTS .. "/berth-free-close.png" end
+            end
+        end
+        if self.stepFrames < 120 then return end
+        self:check(DockingSystem:isDocked(self.freighter), "the freighter stays docked")
+        self.freighterPort = self.freighter:get(Docking.Docking):getPort()
+        DockingSystem:undock(self.freighter)
+        DockingSystem:undock(self.hauler)
+        self:go("leaving")
+    elseif step == "leaving" then
+        if self.freighter:get(Docking.Docking) or self.hauler:get(Docking.Docking) then return end
+        self:check(true, "both left in %.0f s", self.stepFrames / 60)
+        local port = self.station:get(Docking.DockingPorts):getPort(self.freighterPort)
+        self:check(port.occupant == nil, "the berth is free again")
+        self:finish()
+    end
+end
+
+return BerthDockingTest
