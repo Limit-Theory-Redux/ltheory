@@ -183,6 +183,18 @@ return function(MapView)
                 end
             end
         end
+        -- The picked ships (or the one selected): direct orders.
+        local ordered = fleet or (asset and { asset.entity })
+        if ordered then
+            local suffix = #ordered > 1 and string.format(" (%d ships)", #ordered) or ""
+            items[#items + 1] = { "Follow me" .. suffix, function() PlayerFleet:command(ordered, "follow") end }
+            items[#items + 1] = { "Hold position" .. suffix, function() PlayerFleet:command(ordered, "hold") end }
+            local any = false
+            for _, ship in ipairs(ordered) do any = any or PlayerFleet:commandOf(ship) ~= nil end
+            if any then
+                items[#items + 1] = { "Resume standing orders" .. suffix, function() PlayerFleet:command(ordered, "resume") end }
+            end
+        end
         -- Command: the active plane to the selection's height.
         if self:planeShown() and sel then
             items[#items + 1] = { "Set the plane to its height", function() self:planeAt(sel) end }

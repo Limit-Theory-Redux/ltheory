@@ -16,6 +16,7 @@ local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMe
 local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
+local PlanetClimate       = require("Modules.CelestialObjects.PlanetClimate")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
 local StarLook            = require("Modules.CelestialObjects.StarLook")
 local RuleEvaluator       = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
@@ -266,6 +267,7 @@ function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh
     local matAtmo = withAir and Materials.PlanetAtmosphere:instance() or nil
     matSurface:setTexture("surface", PlanetLook.bake(look))
     PlanetMaterials.planet(matSurface, matAtmo, look)
+    PlanetClimate.start(entity, matSurface, look)
 
     -- The time its clouds and bands drift by, and its volcanoes' ash (a body under no air and without
     -- volcanoes has none of either).

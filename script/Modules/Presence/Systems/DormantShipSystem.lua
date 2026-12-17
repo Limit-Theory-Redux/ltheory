@@ -537,6 +537,8 @@ local GOAL_REFRESH_S = 1
 -- A leg's end within this many seconds of flight (at its speed) of the goal is an arrival: the goal
 -- drifts (a station's orbit) while the leg is flown toward where it was.
 local ARRIVE_S = 0.1
+-- A leg whose goal has moved off to this many times the length it was timed for is timed again.
+local LEG_REGROWN = 4
 -- Its body is turned to its heading only when that has turned by more than this (the cosine, about a
 -- degree): nobody sees a virtual ship, and a straight leg is one turn.
 local TURN_COS = 0.9998
@@ -651,16 +653,21 @@ function DormantShipSystem:move(ship, dormant, dt)
     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
     local left = d - (goal.safeRange or 0)
     local nx, ny, nz = d > 1e-9 and dx / d or 0, d > 1e-9 and dy / d or 0, d > 1e-9 and dz / d or 0
-    if dormant.orderId ~= order.id then
+    -- The leg's speed is timed once for its length; a target that has moved off far beyond it (a leader
+    -- gone under its drive) is a new leg, timed again: else the chase keeps the pace of the short one.
+    local regrown = dormant.orderId == order.id and dormant.legLength and left > LEG_REGROWN * math.max(dormant.legLength, 1)
+    if dormant.orderId ~= order.id or regrown then
         dormant.orderId = order.id
+        dormant.legLength = math.max(left, 0)
         local targetId = spec:getTargetEntityId()
         dormant.speed = self:legSpeed(ship, targetId and Registry:getEntityById(targetId) or t, math.max(left, 0))
         -- Through a storm the leg takes longer, as a flown ship's drive would.
         dormant.speed = dormant.speed / require("Modules.Weather.Systems.WeatherSystem"):slowdownAlong(p, t)
         -- A leg long enough for a flown ship to take its drive is a jump out and, at its end, an
         -- arrival: reported as a flown ship's drive would, without one.
-        dormant.jumped = self:legJumps(ship, left)
-        if dormant.jumped then
+        local jumped = dormant.jumped
+        dormant.jumped = jumped or self:legJumps(ship, left)
+        if dormant.jumped and not jumped then
             JumpEvents:report(JumpEvents.Depart, ship, p, Vec3f(nx, ny, nz), true)
         end
     end
