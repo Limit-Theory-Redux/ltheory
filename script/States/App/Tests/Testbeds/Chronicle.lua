@@ -141,7 +141,7 @@ function ChronicleTest:runGalaxy(count)
         if r.cause and not model.events[r.cause] then problem("remnant %d has cause %s", r.id, tostring(r.cause)) end
     end
     local remnantList = {}
-    for _, kind in ipairs({ "ruins", "wreckage", "battlefield" }) do
+    for _, kind in ipairs({ "ruins", "wreckage", "battlefield", "haven" }) do
         remnantList[#remnantList + 1] = string.format("%s %d (%.0f)", kind, remnants[kind] or 0, amounts[kind] or 0)
     end
     Log.Info("Chronicle:   remnants (count, stations or ships): %s", table.concat(remnantList, ", "))

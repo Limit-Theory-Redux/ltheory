@@ -30,6 +30,8 @@ key and the station's name.
 - **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
   [docked station screens](docked-screens.md) replace the flight HUD.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
+  A course plotted while docked (`setCourse`, the Global market's Plot course) is flown instead: the
+  autopilot takes the ship there once it is clear of the port.
 
 ## Flying
 
@@ -247,8 +249,17 @@ refineries, ore works and power plants.
   of work (`EconomyAgentSystem:step` hands the ship to `AgentCommands` first, in the `Commanded`
   state), so the job planner never sees it, and an assignment to a project waits until it is lifted.
   A docked ship undocks first. The order stands through a save; when the player leaves the system
-  every order is lifted and the ships fly their standing orders (fleet jumps come later). The map's
+  every order but Follow is lifted and the ships fly their standing orders (see fleet jumps). The map's
   right-click menu gives the orders to the picked ships or the one selected.
+- **Fleet jumps** (`FarAssets:carry`, `landCarried`, `gateToward`, `depart`): ships following the
+  player within `FarAssets.carryM` (30 km) go through the player's jump with them: they are written
+  as records as the old system goes, and come out of the far gate behind the player in a wedge, at
+  its speed, still following. **Jump to** (the map's menu, a row for each linked system; the order
+  "jump" with a system) sends ships without the player: each flies to the gate toward the next system
+  on the route (else that edge of the system) and there goes on as a record in transit (`jumpS`, 180 s
+  a jump), queued for `FarAssetsSystem` so no ship goes inside the economy's step. It is live again
+  when it arrives where the player is, or one of that system's records elsewhere, on its standing
+  orders. In transit it is saved with the far fleet.
 - **Order wheel** (`FleetGroupKeys`, `FleetOrderWheel`, `orderSlots`): in flight, holding a group's
   digit (`FleetGroupKeys.HOLD_S`) opens a wheel of the orders round the reticle for that group, as the
   HUD mode wheel does; the mouse points, and letting go of the digit gives the order to that group only
@@ -393,9 +404,20 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 ## Finances
 
 `AccountManager:keepBook` keeps an owner's book: what its moves add up to by category, never taken
-as the ledger is. `PlayerFinancesSystem` keeps the player's from the start, and every minute samples
-their balance and what came in and went out since the sample before (the latest four hours):
-`categories()` and `history()`, which the Finances screen draws.
+as the ledger is, and its latest 60 moves (`movesOf`): when, the category, the amount, and what the
+move was for when its caller says (an `AccountNote`: a trade's item and quantity, the other party; a
+transfer names each side's party itself). Moves of one moment that are the same (the trades one order
+settles at once) are one.
+
+`PlayerFinancesSystem` keeps the player's book from the start. Every minute it samples their
+balance, their net worth and what each category moved since the sample before (the latest four
+hours), and every hour their net worth (the latest 30 days). `worth()` is credits, the hold at the
+best bids the player knows of, and what the open orders hold (a bid's credits, an ask's goods valued
+as the hold's), the samples' and the Finances screen's alike; `worthLine(span)` the net worth over a
+span, `period(back)` what each category moved in the last hour (`periodS`) or the hour before,
+`moves()` the latest moves and `categories()` the book. It is saved (`player.finances`, a move's
+item by name), so a load keeps the book, its moves and the samples; the session's start (the credits
+tile's change) starts again. `Save/PlayerFinancesSaveTest` checks the round trip.
 
 ## The ship and the system
 
@@ -501,3 +523,8 @@ and that a sold or lost ship leaves its groups. `Tests/Player/FleetCommandInputT
 of a digit only picks, that holding it opens the wheel for that group, that the order the mouse
 points at goes to that group only and is answered, that the strip shows both groups, and that letting
 go in the middle or holding an empty group orders nothing (`LTHEORY_FLEET_SHOTS`: the wheel and strip).
+`Tests/Player/FleetJumpTest` has two fighters and a hauler follow the player through a jump and checks
+that they come out beside the player still following and take their slots, then orders them back to
+the system the player came from and checks that they go on as records in transit at the gate, that a
+save and a load mid-transit keep them, and that they are live there on their standing orders once the
+player is back and their time is up.

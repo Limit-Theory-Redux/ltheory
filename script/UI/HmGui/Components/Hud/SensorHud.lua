@@ -75,6 +75,7 @@ require("UI.HmGui.Components.Hud.Elements.SensorElements") -- defines the sensor
 ---@field setFocused fun(self: UIComponentSensorHud, focused: boolean) radar focused (big, top-down, icons) or compact
 ---@field toggleFocus fun(self: UIComponentSensorHud) focuses the radar, or puts it back
 ---@field isFocused fun(self: UIComponentSensorHud): boolean whether the radar is focused (or on its way)
+---@field setFocusKey fun(self: UIComponentSensorHud, key: string|nil) the focus key's name on its button; nil: none
 
 ---@class UIComponentSensorHudConstructor
 ---@field visible boolean|(fun(): boolean)|nil
@@ -125,6 +126,8 @@ local function new(_, args)
     function hud:toggleFocus() radar:toggleFocus() end
 
     function hud:isFocused() return radar:isFocused() end
+
+    function hud:setFocusKey(key) radar:setFocusKey(key) end
 
     function hud:render()
         if not feeds.sensor or not self.state.visible() then return end
