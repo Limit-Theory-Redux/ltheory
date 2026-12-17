@@ -9,7 +9,7 @@
 local NavigationSandbox = require("States.App.Tests.NavigationSandbox")
 
 local ORBIT_RADIUS_M = 600000
-local PART_OF_A_TURN = 0.3
+local PART_OF_A_TURN = 0.15
 
 return NavigationSandbox.ScenarioApp {
     name = "OrdersOrbit",

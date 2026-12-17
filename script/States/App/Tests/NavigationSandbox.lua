@@ -119,6 +119,9 @@ local DEFAULT_TIME_LIMIT_S = 120
 local SENSING_MASK     = 0xFFFFFFFF
 -- The longest physics step; a longer frame advances the simulation by this much only.
 local MAX_STEP_S       = 0.05
+-- The simulation runs this many times faster than real time (the engine's time scale), so a
+-- physics step is nearer the game's own and a run takes a quarter of its simulated time.
+local TIME_SCALE       = 4.0
 -- The camera orbits the scenario's centre at this many times its extent, from above.
 local CAMERA_DISTANCE_FACTOR = 2.5
 local CAMERA_PITCH     = 0.6
@@ -178,6 +181,8 @@ function NavigationSandbox:onInit()
         end
     end
 
+    self.savedTimeScale = GameState.timeScale
+    GameState.timeScale = TIME_SCALE
     self.rng = RNG.Create(SEED)
     self.failedScenarios = 0
     self:createEnvironment()
@@ -188,6 +193,7 @@ function NavigationSandbox:onInit()
 end
 
 function NavigationSandbox:onExit()
+    GameState.timeScale = self.savedTimeScale
     Registry:destroyEntity(self.markers, Enums.Registry.EntityDestroyMode.DestroyChildren)
 end
 
@@ -698,7 +704,8 @@ end
 ---@param data EventData
 function NavigationSandbox:onPreSim(data)
     if not self.metrics then return end
-    self.metrics:recordFrame(data:deltaTime())
+    -- The frame's own time: the engine's delta is scaled.
+    self.metrics:recordFrame(data:deltaTime() / TIME_SCALE)
     local start = InstantTime.Now()
     self.nav:step(data:deltaTime())
     self.stepMs = msSince(start)
