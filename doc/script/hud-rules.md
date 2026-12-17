@@ -84,19 +84,20 @@ ship.hull < 30% and not autopilot.on
 - **What rules read:** your ship (`ship.hull`, `ship.shield`), flight
   (`speed`, `camera`), navigation (`drive.state`, `drive.charge`,
   `autopilot.on`, `autopilot.eta`, `zone`, `dock.state`), the sensor
-  (`target.*`, `contacts.*`, `scanning`, `heard_within`) and your weapons
-  (`weapons.firing`, `weapons.capacitor`). `HudRules.VARS`
+  (`target.*`, `contacts.*`, `scanning`, `heard_within`), your weapons
+  (`weapons.firing`, `weapons.capacitor`) and `locked_on`, which holds while a
+  guided missile that still steers closes in on your ship. `HudRules.VARS`
   lists them with their units and values; Settings shows the same list.
 - **Events:** `since(name)` is the seconds since a HUD feeds event (`hit`,
   `drive`, `zone`, `target`, `mode`...; `HudRules.EVENTS`). A rule that reads
   `since(mode)` gets a warning: the rules' own switches set it, so such a rule
   can keep switching modes by itself.
 - **No value:** without a target or a sensor, the sensor's variables have no
-  value; without a capacitor, `weapons.capacitor` has none. A comparison
-  with no value is false, and as a yes or no it counts as no. An event that
-  never happened is infinitely long ago.
-- **Not in the game yet:** `locked_on` and the events `lock` and `scanned`
-  always have no value. A rule that reads them gets a
+  value; without a capacitor, `weapons.capacitor` has none. A comparison with
+  no value is false, and as a yes or no it counts as no. An event that never
+  happened is infinitely long ago.
+- **Not in the game yet:** the events `lock` and `scanned` never happen. A
+  rule that reads them gets a
   warning, not an error, so the defaults can name them now.
 
 `HudRules.compile(text, conditions)` gives the errors and warnings in plain

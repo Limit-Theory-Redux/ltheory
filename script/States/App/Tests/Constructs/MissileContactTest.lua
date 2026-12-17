@@ -6,6 +6,10 @@
 --   its contact is gone, and its kill goes to the bolt's ship (`DamageEvents`).
 -- - A bolt from the launcher itself passes its own missile.
 -- - A missile nobody struck flies on, and once every shot is removed no missile entity is left.
+-- - Two more missiles home on the player's ship from far off: the HUD's missiles feed counts them and
+--   times the nearer one, the `missile` event happens and `locked_on` holds. It leaves out a missile
+--   homing on another ship, one at the player that can't turn and flies away, and one out of fuel.
+--   Once they are removed, the feed is empty again.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./target/release/ltr Constructs/MissileContactTest
 --
@@ -21,6 +25,9 @@ local ProjectileSystem = require('Modules.Constructs.Systems.ProjectileSystem')
 local WeaponBattery = require('Modules.Constructs.Systems.WeaponBattery')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local DamageEvents = require('Shared.Helpers.DamageEvents')
+local FactionManager = require('Modules.Factions.Managers.FactionManager')
+local HudFeeds = require('Modules.UI.HudFeeds')
+local HudRules = require('UI.HmGui.Components.Hud.HudRules')
 local ProjectileRegistry = require('Shared.Registries.ProjectileRegistry')
 local Game = require('States.App.LTheoryRedux')
 
@@ -36,8 +43,9 @@ scenario.historyYears = 100
 MissileContactTest.autostartScenario = scenario
 MissileContactTest.autostartSeed = 7
 
--- Frames before the launch, and frames the shots fly before the checks.
-local SETTLE_FRAMES, FLY_FRAMES = 120, 90
+-- Frames before the launch, frames before the HUD's warning is checked (the missiles still far off),
+-- and frames the shots fly before the other checks.
+local SETTLE_FRAMES, WARN_FRAMES, FLY_FRAMES = 120, 20, 90
 
 local function metres(m)
     return ScaleConfig:toGameUnits(m, "starSystem")
@@ -70,15 +78,32 @@ local function ship(team)
     return entity
 end
 
----A shot of the projectile `def` (its look and guidance) from `shooter`'s stand-in battery `from`.
-local function fire(from, shooter, def, position, velocity)
+---A shot of the projectile `def` (its look and guidance) from `shooter`'s stand-in battery `from`,
+---homing on `target` if it is guided and has one.
+local function fire(from, shooter, def, position, velocity, target)
     local record = ProjectileSystem:newShot({
         source = shooter, sourceShip = shooter, position = position, velocity = velocity, damage = 5,
-        lifetime = 10, guidance = def.guidance, visual = def.visual,
+        lifetime = 10, guidance = def.guidance, visual = def.visual, targetEntity = target,
     })
     table.insert(from.projectiles, record)
     ProjectileSystem:launch(from, record)
     return record
+end
+
+---The projectile `def` with its guidance changed by `changes`.
+local function withGuidance(def, changes)
+    local guidance = {}
+    for key, value in pairs(def.guidance) do guidance[key] = value end
+    for key, value in pairs(changes) do guidance[key] = value end
+    return { guidance = guidance, visual = def.visual }
+end
+
+---Seconds until `record`'s shot reaches the body `rb` at the speed it closes in.
+local function timeToHit(record, rb)
+    local pos, vel, p, v = rb:getPos(), rb:getVelocity(), record.pos, record.component.velocity
+    local dx, dy, dz = pos.x - p.x, pos.y - p.y, pos.z - p.z
+    local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+    return distance / (((v.x - vel.x) * dx + (v.y - vel.y) * dy + (v.z - vel.z) * dz) / distance)
 end
 
 local function holds(list, record)
@@ -98,6 +123,11 @@ function MissileContactTest:launch()
         local def = ProjectileRegistry:get(id)
         if not def.guidance and def.visual and def.visual.bodyColor then bolt = bolt or def end
     end
+    -- The player's ship a contact, so the missiles at it steer: a ship is one once it has a weapons team
+    -- (`FactionManager:enlist`, for a chartered faction's); here it is an independent's.
+    if not self.playerShip:get(ConstructComponents.Targetable) then
+        self.playerShip:add(ConstructComponents.Targetable(FactionManager.INDEPENDENT_TEAM, "small"))
+    end
     self.launcher, self.shooter = ship("MissileTestA"), ship("MissileTestB")
     self.batteryA, self.batteryB = battery("launcher"), battery("shooter")
     local gap, ahead = metres(1000), metres(2000)
@@ -106,6 +136,19 @@ function MissileContactTest:launch()
         self.missiles[i] = fire(self.batteryA, self.launcher, missile, Position(x, y, z + (i - 1) * gap),
             Vec3f(speed, 0, 0))
     end
+    -- Far ahead of the player, two coming for its ship, the second farther out.
+    self.homing = fire(self.batteryA, self.launcher, missile, Position(p.x + metres(40000), p.y, p.z),
+        Vec3f(-speed, 0, 0), self.playerShip)
+    self.homingFar = fire(self.batteryA, self.launcher, missile, Position(p.x + metres(60000), p.y, p.z),
+        Vec3f(-speed, 0, 0), self.playerShip)
+    -- Three the warning leaves out: one homing on another ship, one at the player that can't turn and
+    -- flies away from it, and one at the player that is out of fuel.
+    self.elsewhere = fire(self.batteryA, self.launcher, missile, Position(p.x, p.y - metres(60000), p.z),
+        Vec3f(speed, 0, 0), self.shooter)
+    self.away = fire(self.batteryA, self.launcher, withGuidance(missile, { maximumTurnRate = 0 }),
+        Position(p.x - metres(20000), p.y, p.z), Vec3f(-speed, 0, 0), self.playerShip)
+    self.spent = fire(self.batteryA, self.launcher, withGuidance(missile, { fuelLifetime = 1e-6 }),
+        Position(p.x, p.y, p.z + metres(40000)), Vec3f(0, 0, -speed), self.playerShip)
     -- Head on into the first missile's path: the other ship's bolt; into the second's: its own ship's.
     self.boltB = fire(self.batteryB, self.shooter, bolt, Position(x + ahead, y, z), Vec3f(-speed, 0, 0))
     self.boltA = fire(self.batteryA, self.launcher, bolt, Position(x + ahead, y, z + gap), Vec3f(-speed, 0, 0))
@@ -127,6 +170,23 @@ function MissileContactTest:launch()
         end
     end
     self:check(self.boltB.entity == nil, "a bolt is no contact")
+end
+
+---The HUD while two missiles close in on the player's ship: the feed counts them and times the nearer
+---one, leaving out the one at another ship, the one flying away and the one out of fuel; its event and
+---`locked_on`.
+function MissileContactTest:checkWarning()
+    local feed = HudFeeds.missiles
+    local rb = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+    local near, far = timeToHit(self.homing, rb), timeToHit(self.homingFar, rb)
+    self:check(feed ~= nil and feed.count == 2,
+        "the missiles feed counts the two closing in on the player, not the other three (%s)", feed and feed.count)
+    self:check(feed ~= nil and math.abs(feed.impact - near) < 0.05 * near and near < far,
+        "it times the nearer one (%s s; the nearer %.2f s, the farther %.2f s)", feed and feed.impact, near, far)
+    self:check(not ProjectileSystem:steers(self.spent) and ProjectileSystem:steers(self.away),
+        "the missile out of fuel no longer steers; the one flying away still does")
+    self:check(HudFeeds:since("missile") < 0.1, "the missile event happens while it homes")
+    self:check(HudRules.state(HudFeeds).values.locked_on == true, "locked_on holds")
 end
 
 function MissileContactTest:afterFlight()
@@ -171,9 +231,15 @@ function MissileContactTest:onInput(data)
     local dt = data:deltaTime()
     ProjectileSystem:update(self.batteryA, dt)
     ProjectileSystem:update(self.batteryB, dt)
+    if self.frames == SETTLE_FRAMES + WARN_FRAMES then self:checkWarning() end
     if self.frames < SETTLE_FRAMES + FLY_FRAMES then return end
-
-    self:afterFlight()
+    if self.frames == SETTLE_FRAMES + FLY_FRAMES then
+        self:afterFlight()
+        return
+    end
+    -- The HUD's feeds refreshed after the shots were removed.
+    self:check(HudFeeds.missiles == nil and not HudRules.state(HudFeeds).values.locked_on,
+        "no missile left: the feed is empty and locked_on doesn't hold")
     self.finished = true
     Log.Info("MissileContactTest: %d checks passed, %d failed", self.passed or 0, self.failed or 0)
     self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
