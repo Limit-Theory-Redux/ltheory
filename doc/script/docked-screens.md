@@ -157,16 +157,17 @@ operation's log.
   the range (or over the time the history has, while it is younger), and the best trade: where to
   buy, where to sell, the margin a unit and what a run with the hold's free room earns, on a line of
   the stations. **Plot course** keeps the buying station as the course the autopilot flies once the
-  ship is out of the port (`PlayerDockingSystem:setCourse`); when it buys best here, **Buy here**
-  opens Commodities. Under them the price map: each item of a group at each station, the nearest
-  first, coloured from cheaper (blue) to pricier (orange) than the item's average; a click on a cell
-  charts its item.
+  ship is out of the port (`PlayerDockingSystem:setCourse`, saved with the game); **Course plotted**
+  clears it again. When it buys best here, **Buy here** opens Commodities. Under them the price map:
+  each item of a group at each station, the nearest first, coloured from cheaper (blue) to pricier
+  (orange) than the item's average; a click on a cell charts its item.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
   threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
   the stations the player knows.
-- **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data the player can sell, by kind, with SELL
-  ALL; charts to buy (the system's bodies, its stations, the outlines of the systems next to the
-  known ones); the player's first discoveries. With discovery off it says so (`doc/script/discovery.md`).
+- **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data
+  the player can sell, by kind, with SELL ALL; charts to buy (the system's bodies, its stations, the
+  outlines of the systems next to the known ones); the player's first discoveries. With discovery
+  off it says so (`doc/script/discovery.md`).
 
 `Testbeds/DockedScreens` docks at the shipyard, buys two ships and some cargo, opens each built
 screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHOTS=<dir>` saves a

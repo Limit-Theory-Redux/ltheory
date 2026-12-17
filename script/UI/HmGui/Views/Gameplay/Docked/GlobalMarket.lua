@@ -50,8 +50,9 @@ local chosen = { itemId = nil, range = DAY, group = nil }
 ---@field demand integer
 ---@field supply integer
 ---@field mid number|nil Halfway between the bid and the ask, or the one there is
----@field change number|nil The mid's change over the last day, a fraction
----@field day number[] The mid over the last day (or since the history began), the oldest first
+---@field change number|nil The mid's change over the last day, a fraction (a listed station's)
+---@field day number[]|nil The mid over the last day (or since the history began), the oldest first (a
+---listed station's)
 ---@field color Color Its line's colour
 
 ---@class GlobalMarketItem
@@ -74,27 +75,22 @@ local function knownStations()
     return byId
 end
 
----One item across the markets: each station's prices, its day of prices, and the average.
+---One item across the markets: each station's prices, the average, and for the stations listed
+---(`STATION_ROWS`) their day of prices.
 ---@param row PlayerMarketRow
 ---@param here Entity|nil
 ---@return GlobalMarketItem
 local function readItem(row, here)
     local known = knownStations()
-    local stations, sum, count, daySpan = {}, 0, 0, PriceHistory:span(DAY)
+    local stations, sum, count = {}, 0, 0
     for _, price in ipairs(row.prices) do
         local info = known[price.station.id]
         local mid = midOf(price)
-        local since = PriceHistory:priceSince(price.station.id, row.itemId, DAY)
-        local day, read = {}, PriceHistory:read(price.station.id, row.itemId, daySpan, DAY_BUCKETS)
-        for b = 1, DAY_BUCKETS do
-            if read[b] then day[#day + 1] = read[b] end
-        end
         stations[#stations + 1] = {
             station = price.station, name = info and info.name or price.stationName,
             owner = info and info.owner or "", distance = info and info.distance or math.huge,
             here = here ~= nil and price.station == here, bid = price.bid, ask = price.ask,
-            demand = price.demand, supply = price.supply, mid = mid, day = day,
-            change = (mid and since) and (mid - since) / since or nil,
+            demand = price.demand, supply = price.supply, mid = mid,
         }
         if mid then sum, count = sum + mid, count + 1 end
     end
@@ -102,7 +98,18 @@ local function readItem(row, here)
         if a.here ~= b.here then return a.here end
         return a.distance < b.distance
     end)
-    for i, s in ipairs(stations) do s.color = Style.Series[(i - 1) % #Style.Series + 1] end
+    local daySpan = PriceHistory:span(DAY)
+    for i, s in ipairs(stations) do
+        s.color = Style.Series[(i - 1) % #Style.Series + 1]
+        if i <= STATION_ROWS then
+            local since = PriceHistory:priceSince(s.station.id, row.itemId, DAY)
+            local day, read = {}, PriceHistory:read(s.station.id, row.itemId, daySpan, DAY_BUCKETS)
+            for b = 1, DAY_BUCKETS do
+                if read[b] then day[#day + 1] = read[b] end
+            end
+            s.day, s.change = day, (s.mid and since) and (s.mid - since) / since or nil
+        end
+    end
     return { row = row, stations = stations, average = count > 0 and sum / count or nil }
 end
 
@@ -268,15 +275,27 @@ end
 ------------------------------------------------------------------------------
 -- Prices over time and the best trade
 
----The chart panel: each station's mid price over the range.
+---The chart's lines: each listed station's mid price over `range`, and the span they cover.
+---@param item GlobalMarketItem
+---@param range number
+---@return table[] lines, number span
+local function readChart(item, range)
+    local lines, span = {}, PriceHistory:span(range)
+    for i = 1, math.min(#item.stations, STATION_ROWS) do
+        local s = item.stations[i]
+        local values = PriceHistory:read(s.station.id, item.row.itemId, span, CHART_BUCKETS)
+        lines[i] = { values = values, color = s.color, name = s.name, thick = s.here }
+    end
+    return lines, span
+end
+
+---The chart panel: each listed station's mid price over the range.
 ---@param item GlobalMarketItem
 ---@param width number
-local function drawChart(item, width)
-    local lines, span = {}, PriceHistory:span(chosen.range)
-    for _, s in ipairs(item.stations) do
-        local values = PriceHistory:read(s.station.id, item.row.itemId, span, CHART_BUCKETS)
-        lines[#lines + 1] = { values = values, color = s.color, name = s.name, thick = s.here }
-    end
+---@param here Entity|nil
+local function drawChart(item, width, here)
+    local key = string.format("global.chart:%d:%d:%s", item.row.itemId, chosen.range, tostring(here and here.id))
+    local lines, span = Cache.get(key, readChart, item, chosen.range)
     Style.beginPanel(nil, CHART_PANEL_H)
     Style.panelHead("Price by station", "mid price")
     Gui:beginStackContainer()
@@ -301,7 +320,8 @@ local function figure(label, add, note)
 end
 
 ---Where to buy and where to sell the item, what the margin is and what a run with the hold's free
----room earns, with the button to go: Buy here when it buys best here, else Plot course.
+---room earns, with the button to go: Buy here when it buys best here, else Plot course (Course
+---plotted once it is, which clears it again).
 ---@param ctx DockedContext
 ---@param item GlobalMarketItem
 ---@param buy GlobalMarketStation
@@ -325,9 +345,10 @@ local function drawTradeFigures(ctx, item, buy, sell)
     else
         local plotted = PlayerDockingSystem:getCourse() == buy.station
         if Style.button(plotted and "Course plotted" or "Plot course", 130, 34,
-                plotted and Style.Button.Selected or Style.Button.Plain, 13) and not plotted then
-            PlayerDockingSystem:setCourse(buy.station)
-            ctx.notify(string.format("Course plotted to %s: the autopilot flies there once you undock.", buy.name))
+                plotted and Style.Button.Selected or Style.Button.Plain, 13) then
+            PlayerDockingSystem:setCourse(not plotted and buy.station or nil)
+            ctx.notify(plotted and "Course cleared: you fly the ship once you undock."
+                or string.format("Course plotted to %s: the autopilot flies there once you undock.", buy.name))
         end
     end
     Gui:endContainer()
@@ -484,7 +505,7 @@ function GlobalMarket.draw(ctx)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(GAP)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
-    drawChart(item, rightW)
+    drawChart(item, rightW, here)
     drawTrade(ctx, item, rightW)
     Gui:endContainer()
     Gui:endContainer()

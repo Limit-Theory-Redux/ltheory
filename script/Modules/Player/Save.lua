@@ -4,8 +4,8 @@ local SaveMigrations = require("Core.Save.SaveMigrations")
 local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, the fleet groups of the player's ships, who the
--- player and the player's ship are, and what the player owns in the systems they are not in
--- (`FarAssets`). Rules: doc/script/savegame.md
+-- player and the player's ship are and the course plotted while docked, and what the player owns in
+-- the systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
     version = 1,
@@ -34,12 +34,18 @@ SaveGame.section {
     save = function(ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         if not PlayerManager.player then return nil end
-        return { player = ctx:refOf(PlayerManager.player.id), ship = PlayerManager.ship and ctx:refOf(PlayerManager.ship.id) }
+        local course = require("Modules.Player.Systems.PlayerDockingSystem"):getCourse()
+        return {
+            player = ctx:refOf(PlayerManager.player.id),
+            ship = PlayerManager.ship and ctx:refOf(PlayerManager.ship.id),
+            course = course and ctx:refOf(course.id),
+        }
     end,
     load = function(data, ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         PlayerManager.player = ctx:entityOf(data.player)
         PlayerManager.ship = ctx:entityOf(data.ship)
+        require("Modules.Player.Systems.PlayerDockingSystem"):setCourse(ctx:entityOf(data.course))
     end,
 }
 
