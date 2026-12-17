@@ -50,6 +50,8 @@ local PRICE_MIN, PRICE_MAX, ELASTICITY = 0.25, 5, 0.6
 local TRADE_RATE, CARRY_COST = 4, 0.08
 -- Credits a unit traded earns the systems at its ends, as a share of its value.
 local TRADE_MARGIN = 0.05
+-- How fast a system's trade figure (`flow`) follows the trade through it: the share a year it moves.
+local FLOW_RATE = 2
 
 ---@param model CivModel
 function CivMarketProcess:ensure(model)
@@ -60,13 +62,18 @@ function CivMarketProcess:ensure(model)
     m.goods, m.systems = G, n
     m.stock, m.price, m.made, m.used = m.stock or {}, m.price or {}, m.made or {}, m.used or {}
     m.prosperity = m.prosperity or {}
+    -- The value traded through each system a year, of late (`CivOrderProcess`'s lure), and this step's.
+    m.flow, m.traded = m.flow or {}, m.traded or {}
     for i = 1, n * G do
         local g = (i - 1) % G + 1
         m.stock[i] = m.stock[i] or 0
         m.price[i] = m.price[i] or CivMarketProcess.Goods[g].base
         m.made[i], m.used[i] = m.made[i] or 0, m.used[i] or 0
     end
-    for i = 1, n do m.prosperity[i] = m.prosperity[i] or 1 end
+    for i = 1, n do
+        m.prosperity[i] = m.prosperity[i] or 1
+        m.flow[i], m.traded[i] = m.flow[i] or 0, 0
+    end
     model.market = m
     return m
 end
@@ -177,7 +184,8 @@ function CivMarketProcess:fleets(model)
 end
 
 ---Carries goods along each link, once a link, from the cheaper end to the dearer, while the gap pays
----for the carrying; each unit earns both ends a margin.
+---for the carrying (dearer through lawless systems, `CivOrderProcess.lawlessness`); each unit earns
+---both ends a margin. Each system's `flow` follows the value traded through it.
 ---@param model CivModel
 ---@param m table The market
 ---@param years number
@@ -187,15 +195,20 @@ function CivMarketProcess:trade(model, m, years, pause)
     local goods = CivMarketProcess.Goods
     local systems = model.systems
     local rate = math.min(1, TRADE_RATE * years)
+    local traded, flow = m.traded, m.flow
+    local lawlessCarry = model.rates.lawlessCarry or 0
+    for i = 1, #systems do traded[i] = 0 end
     for a = 1, #systems do
         local sa = systems[a]
+        local la = (sa.piracy or 0) * (1 - (sa.order or 1))
         for _, b in ipairs(sa.links) do
             if b > a then
                 local sb = systems[b]
                 local ba, bb = (a - 1) * G, (b - 1) * G
+                local risk = CARRY_COST * (1 + lawlessCarry * 0.5 * (la + (sb.piracy or 0) * (1 - (sb.order or 1))))
                 for g = 1, G do
                     local pa, pb = price[ba + g], price[bb + g]
-                    local carry = goods[g].base * CARRY_COST
+                    local carry = goods[g].base * risk
                     local from, to, gap
                     if pb - pa > carry then
                         from, to, gap = ba + g, bb + g, pb - pa - carry
@@ -207,8 +220,10 @@ function CivMarketProcess:trade(model, m, years, pause)
                         local q = stock[from] * rate * math.min(1, gap / goods[g].base) * 0.5
                         if q > 0 then
                             stock[from], stock[to] = stock[from] - q, stock[to] + q
-                            local earned = q * goods[g].base * TRADE_MARGIN
+                            local value = q * goods[g].base
+                            local earned = value * TRADE_MARGIN
                             sa.credits, sb.credits = sa.credits + earned, sb.credits + earned
+                            traded[a], traded[b] = traded[a] + value, traded[b] + value
                         end
                     end
                 end
@@ -216,6 +231,8 @@ function CivMarketProcess:trade(model, m, years, pause)
         end
         if pause and a % 512 == 0 then pause() end
     end
+    local follow = 1 - math.exp(-FLOW_RATE * years)
+    for i = 1, #systems do flow[i] = flow[i] + (traded[i] / years - flow[i]) * follow end
 end
 
 ---A system's goods: { name, label, stock, price, base, made, used } each, for a reader (the map).

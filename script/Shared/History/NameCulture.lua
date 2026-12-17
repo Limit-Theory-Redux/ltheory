@@ -88,6 +88,8 @@ NameCulture.KindOfPolity = {
     Union = "DemocraticUnion", Assembly = "DemocraticUnion", Commonwealth = "DemocraticUnion", Covenant = "TribalUnion",
     Dominion = "Empire", Hegemony = "Empire", Ascendancy = "Empire", Mandate = "Empire", Throne = "Kingdom",
     Directorate = "Corporation", Syndicate = "TradingGuild",
+    -- A pirate realm (`CivOrderProcess`), never drawn: marauders.
+    Freehold = "Marauders",
 }
 
 ---The culture's sounds for a word of `syllables` syllables, lower case.

@@ -38,6 +38,11 @@ local TRAITS = { "aggressive", "cautious", "ambitious", "brilliant", "cruel", "j
 ---@field resources table<string, number>|nil Richness by kind, 0..1 (`fromGalaxy`)
 ---@field worlds integer How many of its planets people can live on (`worldsFor`), the best first
 ---@field colonies CivColony[] The colonies on its worlds, at most one a world
+---@field order number|nil 0..1, how well its holder keeps the peace (`CivOrderProcess`)
+---@field piracy number|nil 0..1, how much raiding its traffic draws (`CivOrderProcess`)
+---@field security number|nil Credits a year its owner pays to keep order there (`CivInvestmentProcess`)
+---@field lawless number|nil The year it fell into lawlessness, while it is lawless
+---@field haven number|nil The year a pirate haven rose there, while there is one
 
 ---A colony: people living on one of a system's worlds (doc/script/history.md#colonies). Its people are
 ---its faction's holding's there, shared among the faction's colonies and stations by what each supports
@@ -246,6 +251,9 @@ CivModel.Kind = {
     -- What the live game wrote into the history (`Modules/Strategy`): a battle fought in a system, a
     -- station lost in one, and the player's deeds.
     Battle = "battle", StationLost = "stationLost", Deed = "deed",
+    -- Order and piracy (`CivOrderProcess`): a system falling into lawlessness and cleared again, and a
+    -- pirate haven rising in one, becoming a pirate realm, or falling (`outcome` rose, realm or fell).
+    Lawless = "lawless", Cleared = "cleared", Haven = "haven",
 }
 
 ---@class CivFigure
@@ -397,6 +405,7 @@ function CivModel:generate(count, founders, links)
             id = id, x = math.cos(angle) * r, y = math.sin(angle) * r, z = 0, links = {}, owner = nil, holdings = {},
             freeStations = 0, freePop = 0, contested = false, stations = 0, pop = 0, credits = 0,
             habitability = 0.3 + 0.7 * rng:getUniform(), capital = false, danger = 0, colonies = {},
+            order = 0.2, piracy = 0.1,
         }
         self.systems[id].worlds = self:worldsFor(self.systems[id])
     end
@@ -449,7 +458,7 @@ function CivModel:fromGalaxy(graph, founders, minHabitability)
             freeStations = 0, freePop = 0, contested = false, stations = 0, pop = 0, credits = 0,
             habitability = minHabitability + (1 - minHabitability) * g.habitability, capital = false,
             cluster = g.cluster, danger = g.danger or 0, region = g.region, resources = g.resources,
-            colonies = {},
+            colonies = {}, order = 0.2, piracy = 0.1,
         }
         self.systems[id].worlds = self:worldsFor(self.systems[id])
     end
@@ -649,7 +658,11 @@ function CivModel:release(system, factionId, cause)
         end
     end
     self:freeColonies(system, factionId)
-    if system.owner == factionId then system.owner, system.capital = nil, false end
+    if system.owner == factionId then
+        system.owner, system.capital = nil, false
+        -- No one keeps the peace now.
+        system.order = (system.order or 0.5) * 0.5
+    end
     self:changed()
     self:tally(system)
 end
@@ -802,6 +815,9 @@ CivModel.Remnant = {
     Wreckage = "wreckage",
     -- Ships lost in a system's battles of a war: a battlefield.
     Battlefield = "battlefield",
+    -- A pirate haven's den, left when the haven fell (its faction is the one that cleared it, or the
+    -- pirate realm that held it).
+    Haven = "haven",
 }
 
 ---@class CivRemnant

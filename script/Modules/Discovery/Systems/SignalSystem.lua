@@ -34,7 +34,7 @@ local DISTRESS_S, MAX_DISTRESS = 600, 3
 -- What a signal is called once surveyed, and once located, by kind.
 local KIND_NAMES = {
     ruins = "Ruins", wreckage = "Wreck field", battlefield = "Battlefield", cache = "Hidden cache",
-    beacon = "Beacon", cradle = "Founding site", distress = "Distress call",
+    beacon = "Beacon", cradle = "Founding site", distress = "Distress call", haven = "Pirate den",
 }
 
 function SignalSystem:registerVars()
@@ -159,6 +159,9 @@ function SignalSystem:place(seed, here, model)
             if rem.kind == "ruins" then
                 log = string.format("What is left of %s station%s, abandoned %d years ago.", who,
                     (rem.amount or 1) >= 1.5 and "s" or "", math.floor(age))
+            elseif rem.kind == "haven" then
+                log = string.format("A pirates' den, broken by %s %d years ago. Its holds were never all found.", who,
+                    math.floor(age))
             elseif rem.kind == "battlefield" then
                 log = string.format("%s ships fought %s here %d years ago.", who,
                     factionName(model, rem.other) or "an enemy", math.floor(age))
@@ -167,7 +170,9 @@ function SignalSystem:place(seed, here, model)
             end
             -- The older, the more picked over.
             local credits = math.floor((rem.amount or 1) * 600 / (1 + age / 200))
-            put(string.format("%s of %s", KIND_NAMES[rem.kind] or "Remains", who), {
+            local title = rem.kind == "haven" and KIND_NAMES.haven
+                or string.format("%s of %s", KIND_NAMES[rem.kind] or "Remains", who)
+            put(title, {
                 kind = rem.kind, x = x, y = y, z = z, radius = reach * 0.002, strength = strength, year = rem.year,
                 faction = who, holds = { credits = credits, log = log },
                 site = { age = age, amount = rem.amount, sides = { sideOf(model, rem.faction), sideOf(model, rem.other) } },

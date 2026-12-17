@@ -168,6 +168,32 @@ local TEMPLATES = {
         return string.format("%s destroys %d %s of %s at %s", who, n, n == 1 and "ship" or "ships",
             factionName(m, e.actors[1]), systemName(m, e.place))
     end,
+    lawless = function(m, e)
+        if e.actors[1] then
+            return string.format("%s falls into lawlessness, and %s cannot keep its lanes", systemName(m, e.place),
+                factionName(m, e.actors[1]))
+        end
+        return string.format("%s falls into lawlessness", systemName(m, e.place))
+    end,
+    cleared = function(m, e)
+        local years = tonumber(e.outcome)
+        local after = years and years >= 1 and string.format(" after %d %s", years, years == 1 and "year" or "years") or ""
+        if e.actors[1] then
+            return string.format("%s clears the pirates from %s%s", factionName(m, e.actors[1]), systemName(m, e.place), after)
+        end
+        return string.format("the pirates leave %s%s", systemName(m, e.place), after)
+    end,
+    haven = function(m, e)
+        if e.outcome == "realm" then
+            return string.format("the pirates of %s become %s", systemName(m, e.place), factionName(m, e.actors[1]))
+        elseif e.outcome == "fell" then
+            if e.actors[1] then
+                return string.format("%s breaks the pirate haven at %s", factionName(m, e.actors[1]), systemName(m, e.place))
+            end
+            return string.format("the pirate haven at %s is abandoned", systemName(m, e.place))
+        end
+        return string.format("pirates make a haven of %s", systemName(m, e.place))
+    end,
 }
 
 -- How a side tells the kinds it took part in: the teller is the first actor (`us`) or the second

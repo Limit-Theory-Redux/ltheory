@@ -47,6 +47,8 @@ end
 function CivControlProcess:change(model, s, from, to)
     local wasCapital = s.capital
     s.owner, s.capital = to, false
+    -- A new holder keeps the peace less well at first.
+    s.order = (s.order or 0.5) * 0.7
     model:changed()
     model:tally(s)
     local loser = from and model.factions[from]
