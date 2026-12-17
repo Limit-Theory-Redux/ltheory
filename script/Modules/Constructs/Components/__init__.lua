@@ -17,6 +17,7 @@ return {
     Beam              = require("Modules.Constructs.Components.BeamComponent"),
     StationPart       = require("Modules.Constructs.Components.StationPartComponent"),
     StationDrone      = require("Modules.Constructs.Components.StationDroneComponent"),
+    AsteroidBase      = require("Modules.Constructs.Components.AsteroidBaseComponent"),
 
     -- Kind marker: no data, found by viewing it.
     SpaceStation      = require("Modules.Constructs.Components.SpaceStationComponent"),
