@@ -12,11 +12,15 @@ local ProjectComponent = require("Modules.Projects.Components.ProjectComponent")
 ---paid out to whoever does its work, and what is left goes back when it ends: to the account that
 ---paid it in (`payerId`), which outlives an owner that is a ship paying from its owner's. Ending a project ends
 ---its open sub-projects, tells its parent, and, when it is done, starts its `next`. Ledger category:
----`projects` for escrow moved in and out of an owner's account.
+---`projects` for escrow moved in and out of an owner's account. Every move names its project
+---(`AccountNote.project`), and what a project pays out of its escrow is told to its listeners
+---(`onPaid`).
 ---@class ProjectManager
 local ProjectManager = Class("ProjectManager", function(self)
     ---@type table<integer, fun(project: Entity, child: Entity, status: string)> Called on a parent when a child ends
     self.childEnded = nil
+    ---@type fun(project: Entity, payee: Entity|nil, amount: number, category: string)[]
+    self.paidListeners = {}
 end)
 
 ---@class ProjectSpec
@@ -57,7 +61,8 @@ function ProjectManager:create(spec)
     elseif (spec.budget or 0) > 0 then
         local payer = AccountManager:payerOf(owner)
         local amount = math.floor(math.min(spec.budget, AccountManager:balanceOf(owner)))
-        if payer and amount > 0 and AccountManager:withdraw(AccountManager:accountOf(payer), amount, "projects") then
+        local account, note = AccountManager:accountOf(payer), { project = project.id }
+        if payer and amount > 0 and AccountManager:withdraw(account, amount, "projects", note) then
             data.escrow, data.payerId = amount, payer.id
         end
     end
@@ -71,6 +76,21 @@ function ProjectManager:dataOf(project)
     return project and project:get(ProjectComponent) or nil
 end
 
+---Calls `listener(project, payee, amount, category)` each time a project pays out of its escrow: to a
+---payee (`pay`), or for something no one is paid for (`spend`, no payee, "ships").
+---@param listener fun(project: Entity, payee: Entity|nil, amount: number, category: string)
+function ProjectManager:onPaid(listener)
+    self.paidListeners[#self.paidListeners + 1] = listener
+end
+
+---@param project Entity
+---@param payee Entity|nil
+---@param amount number
+---@param category string
+local function paid(self, project, payee, amount, category)
+    for _, listener in ipairs(self.paidListeners) do listener(project, payee, amount, category) end
+end
+
 ---Pays `amount` out of a project's escrow to `payee` (at most what is held). Returns what was paid.
 ---@param project Entity
 ---@param payee Entity
@@ -80,15 +100,17 @@ end
 function ProjectManager:pay(project, payee, amount, category)
     local data = self:dataOf(project)
     if not data or not Registry:hasEntity(payee) then return 0 end
-    local paid = math.floor(math.min(amount, data.escrow))
-    if paid <= 0 then return 0 end
-    if not AccountManager:deposit(AccountManager:accountOf(payee), paid, category) then
+    amount = math.floor(math.min(amount, data.escrow))
+    if amount <= 0 then return 0 end
+    local note = { project = project.id, party = data.ownerId, actor = payee.id }
+    if not AccountManager:deposit(AccountManager:accountOf(payee), amount, category, note) then
         Log.Warn("[Projects] %s's payee %s has no account; the escrow keeps the %d credits", data.kind,
-            tostring(payee), paid)
+            tostring(payee), amount)
         return 0
     end
-    data.escrow, data.spent = data.escrow - paid, data.spent + paid
-    return paid
+    data.escrow, data.spent = data.escrow - amount, data.spent + amount
+    paid(self, project, payee, amount, category)
+    return amount
 end
 
 ---Pays a contract's `amount`: out of the project's escrow while the project is open (`pay`), else
@@ -102,7 +124,8 @@ end
 function ProjectManager:payContract(project, payee, amount, category, payer)
     local data = project and self:dataOf(project)
     if data and data:isOpen() then return self:pay(project, payee, amount, category) end
-    return payer and AccountManager:payUpTo(payer, payee, amount, category) or 0
+    local note = project and { project = project.id } or nil
+    return payer and AccountManager:payUpTo(payer, payee, amount, category, note) or 0
 end
 
 ---Moves up to `amount` more from the owner's account into a project's escrow (a standing project
@@ -116,7 +139,8 @@ function ProjectManager:fund(project, amount)
     if not owner then return 0 end
     local payer = AccountManager:payerOf(owner)
     local moved = math.floor(math.min(amount, AccountManager:balanceOf(owner)))
-    if not payer or moved <= 0 or not AccountManager:withdraw(AccountManager:accountOf(payer), moved, "projects") then
+    local account, note = AccountManager:accountOf(payer), { project = project.id }
+    if not payer or moved <= 0 or not AccountManager:withdraw(account, moved, "projects", note) then
         return 0
     end
     data.escrow, data.payerId = data.escrow + moved, data.payerId or payer.id
@@ -132,6 +156,7 @@ function ProjectManager:spend(project, amount)
     local data = self:dataOf(project)
     if not data or data.escrow < amount then return 0 end
     data.escrow, data.spent = data.escrow - amount, data.spent + amount
+    paid(self, project, nil, amount, "ships")
     return amount
 end
 
@@ -158,7 +183,7 @@ function ProjectManager:finish(project, status)
             -- left (a station's project, the station gone, as when the scene is torn down), the
             -- credits go with it.
             local account = AccountManager:accountOf(data.payerId) or AccountManager:accountOf(data.ownerId)
-            if not AccountManager:deposit(account, data.escrow, "projects") then
+            if not AccountManager:deposit(account, data.escrow, "projects", { project = project.id }) then
                 Log.Debug("[Projects] %s for %d ended with %d credits in escrow and no account to return them to",
                     data.kind, data.ownerId, data.escrow)
             end
@@ -166,7 +191,9 @@ function ProjectManager:finish(project, status)
         data.escrow = 0
     end
     Log.Debug("[Projects] %s for %d %s (spent %d)", data.kind, data.ownerId, status, data.spent)
-    if parent and parentData and parentData:isOpen() and self.childEnded then self.childEnded(parent, project, status) end
+    if parent and parentData and parentData:isOpen() and self.childEnded then
+        self.childEnded(parent, project, status)
+    end
     if status == "done" and data.nextSpec and Registry:alive(data.ownerId) then self:create(data.nextSpec) end
 end
 
@@ -186,7 +213,9 @@ end
 function ProjectManager:openOf(ownerId, kind)
     local list = {}
     for project, data in Registry:view(ProjectComponent) do
-        if data.ownerId == ownerId and data:isOpen() and (not kind or data.kind == kind) then list[#list + 1] = project end
+        if data.ownerId == ownerId and data:isOpen() and (not kind or data.kind == kind) then
+            list[#list + 1] = project
+        end
     end
     return list
 end

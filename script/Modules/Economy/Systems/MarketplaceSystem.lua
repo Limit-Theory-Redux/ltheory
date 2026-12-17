@@ -432,7 +432,7 @@ function MarketplaceSystem:matchItem(marketplace, itemType)
     end
 end
 
----Settles one trade out of the two orders' escrow.
+---Settles one trade out of the two orders' escrow; each side's move names who traded (its `actor`).
 ---@param marketplace MarketplaceComponent
 ---@param bid Entity
 ---@param ask Entity
@@ -444,16 +444,17 @@ end
 ---@param price integer
 function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInventory, itemType, quantity, price)
     InventoryManager:add(buyerInventory, itemType, quantity)
-    local note = { item = itemType, quantity = quantity, party = marketplace:getEntityId() }
+    local sold = { item = itemType, quantity = quantity, party = marketplace:getEntityId(), actor = seller.id }
+    local bought = { item = itemType, quantity = quantity, party = sold.party, actor = buyer.id }
     -- Credits always have an account to go to: the trade needs both issuers, and their accounts.
-    if not AccountManager:deposit(AccountManager:accountOf(seller), price * quantity, "sales", note) then
+    if not AccountManager:deposit(AccountManager:accountOf(seller), price * quantity, "sales", sold) then
         Log.Warn("[MarketplaceSystem] %s sold %d units with no account to be paid in", tostring(seller), quantity)
     end
     local change = (bid:get(Economy.Price):getPrice() - price) * quantity
     if change > 0 and not AccountManager:deposit(payerAccountOf(bid), change) then
         Log.Warn("[MarketplaceSystem] %s's change of %d credits has no account to go back to", tostring(buyer), change)
     end
-    AccountManager:book(payerAccountOf(bid), "purchases", -price * quantity, note) -- paid out of the bid's escrow
+    AccountManager:book(payerAccountOf(bid), "purchases", -price * quantity, bought) -- paid out of the bid's escrow
     self:levyTax(marketplace, buyer, price * quantity)
     self:levyTax(marketplace, seller, price * quantity)
 

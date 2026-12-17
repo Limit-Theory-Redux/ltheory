@@ -212,7 +212,10 @@ recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes
 to its owner and category until it is taken (`takeLedger`, by `EconomySampler`), and sales and
 income feed each owner's earning rate (`earningRate`, averaged over half an hour), which prices what
 a station can afford. A book kept for an owner (`keepBook`, the player's) also keeps its latest
-moves, with what they were for when the caller says (`AccountNote`; doc/script/player.md).
+moves, with what they were for when the caller says (`AccountNote`; doc/script/player.md): a
+trade's item and quantity, the other party, the ship or post that made the move for its owner
+(`actor`: the trader, the ship paying a harbour fee, the post paying wages) and the project it was
+for (`project`). `watch(owner, listener)` hears each move of a kept book as it is booked.
 
 ## Thinking
 

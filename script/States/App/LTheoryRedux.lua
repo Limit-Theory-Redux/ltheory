@@ -88,11 +88,10 @@ require('Modules.Docking.Systems.DockingEffectsSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')
--- Runs the player's operations step by step (it subscribes when loaded).
-require('Modules.Player.Systems.PlayerOperationsSystem')
-local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
-local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
-local _                        = require('Modules.Player.Systems.FarAssetsSystem') -- pays the player's ships in other systems, as time passes
+-- The rest of the player's systems, each subscribing when loaded: its operations run step by step,
+-- its security contracts, its book, its project reports, and its ships in other systems paid as
+-- time passes.
+require('Modules.Player.Systems')
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local DevTools                 = require('Shared.Tools.DevTools')
