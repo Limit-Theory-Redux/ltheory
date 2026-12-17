@@ -67,8 +67,14 @@ stations have docks for large ships apart from their pads.
   - One render entity draws them all in the additive pass, one mesh a berth, made once for each size of berth.
     They fade out between 15 and 25 km from the camera and are skipped beyond, so their cost is per station
     near the camera, not per ship.
-- **Not yet.** Cargo isn't carried between bay and ship by the station's drones, and a big ship's transfer
-  takes no longer than a small one's. Trade planning doesn't know yet which stations take big ships.
+- **Cargo.** A trade at a berth waits for the station's drones to move the cargo, its mass over
+  `EconomyAgentSystem.berthRate` (60 a second), on top of the service time. Meanwhile `startTransfer` marks
+  the ship, and `StationDroneSystem` flies six of the station's drones, four times a bay drone's size, between
+  the bay nearest the berth and the ship's side: with a crate on the way out while the ship loads, on the
+  way back while it unloads. Only near the camera, as for the other drones.
+- **Planning.** `JobSnapshot` gives the planner each station's berths (`bigReach`: the largest big ship a
+  port takes, and a free port takes) and each ship's size, so a big ship plans no job at a station that can't
+  take it and parks only at a free berth (doc/script/economy.md, Big ships).
 
 ## Traffic control and paths
 

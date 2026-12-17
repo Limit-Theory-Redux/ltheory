@@ -219,6 +219,58 @@ function DockingSystem:canTake(ship, station)
     return ports ~= nil and anyFits(ports, radiusOf(ship))
 end
 
+---Starts the station's drones moving cargo to (`loading`) or from a ship held at a large berth, for
+---`seconds`; at another port, or not docked, nothing happens. Returns whether it holds a berth.
+---@param ship Entity
+---@param seconds number
+---@param loading boolean
+---@return boolean
+function DockingSystem:startTransfer(ship, seconds, loading)
+    local docking = ship:get(Docking.Docking)
+    local station = docking and Registry:alive(docking:getStation())
+    local ports = station and station:get(Docking.DockingPorts)
+    local port = ports and docking:getPort() and ports:getPort(docking:getPort())
+    if not (port and port.berth) then return false end
+    docking.transferUntil = require("Shared.Helpers.SimClock"):now() + seconds
+    docking.loading = loading
+    return true
+end
+
+---Whether a docked ship holds one of its station's large berths.
+---@param ship Entity
+---@return boolean
+function DockingSystem:atBerth(ship)
+    local docking = ship:get(Docking.Docking)
+    local station = docking and Registry:alive(docking:getStation())
+    local ports = station and station:get(Docking.DockingPorts)
+    local port = ports and docking:getPort() and ports:getPort(docking:getPort())
+    return port ~= nil and port.berth ~= nil
+end
+
+---A ship's radius in metres, nil without a body: which ports take it.
+---@param ship Entity
+---@return number|nil
+function DockingSystem:sizeOf(ship)
+    return radiusOf(ship)
+end
+
+---The largest big ship (radius in metres, `berthShipM` or more) a port of the station takes, and the
+---largest one a free port takes; 0 for none.
+---@param station Entity
+---@return number reach, number freeReach
+function DockingSystem:bigReach(station)
+    local ports = station:get(Docking.DockingPorts)
+    local reach, free = 0, 0
+    for index, port in ipairs(ports and ports:getPorts() or {}) do
+        local limit = port.maxShipRadiusM or 0
+        if limit >= DockingSystem.berthShipM then
+            reach = math.max(reach, limit)
+            if not isHeld(port, station.id, index) then free = math.max(free, limit) end
+        end
+    end
+    return reach, free
+end
+
 ---Takes the port of the ship farthest from the station among those still flying to one of its
 ---ports: that ship's docking ends (it asks again later), and its port is free.
 ---@param station Entity

@@ -16,12 +16,15 @@ local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 --- the station's axis that swings out past its piers' ends (where nothing of the station stands), waits
 --- in each bay (out of sight), all in closed form from the sim clock, so a drone is where it should be
 --- whenever it is drawn. The stations within `NEAR_M` of the camera, the nearest first, share a pool of
---- at most `MAX_DRONES` bodies; none is placed when no station is near.
+--- at most `MAX_DRONES` bodies; none is placed when no station is near. While the station moves cargo to
+--- or from a ship at a large berth (`DockingSystem:startTransfer`), `BERTH_DRONES` of its drones fly
+--- between its nearest bay and the ship's side instead, carrying a crate each way the cargo goes.
 ---@class StationDroneSystem
 ---@overload fun(): StationDroneSystem
 local StationDroneSystem = Class("StationDroneSystem", function(self)
     self.drones = {}     -- Entity[]: the pool, in use first
     self.materials = {}  -- Material[]: what each pooled drone is drawn in
+    self.crates = {}     -- boolean[]: whether each pooled drone carries a crate
     self.stations = {}   -- the stations served: { entity, first, count, routes }
     self.untilPick = 0
     EventBus:subscribe(Event.PreRender, self, self.onPreRender)
@@ -33,6 +36,9 @@ local NEAR_M, MAX_DRONES, PER_STATION = 6000, 32, 16
 local HALF_M, SPEED_M, WAIT_S = 3, 45, 6
 -- Seconds between choices of the stations served.
 local PICK_S = 0.5
+-- Drones a ship at a berth gets while cargo moves, how far off its axis they meet its side (a share of
+-- its radius), and how much larger than a bay drone they are: a big ship's cargo comes in pods.
+local BERTH_DRONES, SIDE_SHARE, CARGO_SCALE = 6, 0.18, 4
 
 local droneMesh
 ---A drone's mesh, made once: a body, a sensor bar, and a light at its back (the hull's glow).
@@ -52,10 +58,44 @@ local function meshOf()
     return droneMesh
 end
 
----The station's routes: pairs of its bays (in turn, round its ports), each with the shape of its arc
----in the station's radii: the bays' angle (round the axis), distance from it and height along it, how
----far the arc swings out, and its length. The large berths, outside the hull, are not bays.
-local function routesOf(ports)
+local crateMesh
+---A drone carrying a crate slung under it, made once.
+local function crateMeshOf()
+    if crateMesh then return crateMesh end
+    local b = HullBuilder()
+    b:tagged(b.Tag.Body, function()
+        b:panel({ 0, 0, -1.0, 0.35, 0.22, 0 }, { 0, 0, 0.8, 0.45, 0.28, 0 })
+        b:panel({ 0, -0.5, -0.75, 0.5, 0.3, 0 }, { 0, -0.5, 0.65, 0.5, 0.3, 0 })
+    end)
+    b:panel({ -0.9, 0, -0.1, 0, 0.05, 0.12 }, { 0.9, 0, -0.1, 0, 0.05, 0.12 })
+    b:tagged(b.Tag.Light + HullBuilder.Light.Steady, function()
+        b:panel({ 0, 0, 0.8, 0.18, 0.12, 0 }, { 0, 0, 0.95, 0.14, 0.1, 0 })
+    end)
+    crateMesh = b:finish(1, true)
+    GenUtil.ComputeAO(crateMesh, 0.3)
+    HullMaterials.scaleAlbedo(crateMesh, 0.15)
+    return crateMesh
+end
+
+---A route from one point to another (each `{ theta, rho, h }` in the station's radii), swinging out to
+---`out` from the axis on the way, with its length.
+local function routeOf(from, to, out)
+    local turn = (to.theta - from.theta + math.pi) % (2 * math.pi) - math.pi
+    local route = { from = from, to = to, turn = turn, out = out }
+    local length, px, py, pz = 0, nil, nil, nil
+    for k = 0, 16 do
+        local x, y, z = StationDroneSystem.along(route, k / 16)
+        if px then length = length + math.sqrt((x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2) end
+        px, py, pz = x, y, z
+    end
+    route.length = length
+    return route
+end
+
+---The station's bays: each port's approach point, in the station's radii (angle round its axis,
+---distance from it, height along it), and the farthest of them from the axis. The large berths,
+---outside the hull, are not bays.
+local function baysOf(ports)
     local bays, reach = {}, 0
     for _, port in ipairs(ports) do
         if not port.berth then
@@ -65,23 +105,52 @@ local function routesOf(ports)
             reach = math.max(reach, rho)
         end
     end
+    return bays, reach
+end
+
+---The station's routes: pairs of its bays, in turn round its ports, each an arc that swings out past
+---the farthest bay.
+local function routesOf(ports)
+    local bays, reach = baysOf(ports)
     local routes = {}
     if #bays < 2 then return routes end
     for i = 1, #bays do
-        local from, to = bays[i], bays[i % #bays + 1]
-        local turn = (to.theta - from.theta + math.pi) % (2 * math.pi) - math.pi
-        local route = { from = from, to = to, turn = turn, out = reach * 1.12 }
-        -- Its length (radii), from a few points along it
-        local length, px, py, pz = 0, nil, nil, nil
-        for k = 0, 16 do
-            local x, y, z = StationDroneSystem.along(route, k / 16)
-            if px then length = length + math.sqrt((x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2) end
-            px, py, pz = x, y, z
-        end
-        route.length = length
-        routes[#routes + 1] = route
+        routes[#routes + 1] = routeOf(bays[i], bays[i % #bays + 1], reach * 1.12)
     end
     return routes
+end
+
+---The cargo routes of the station's large berths whose ship's cargo is moving now: from the bay
+---nearest the berth to the ship's side, with whether the cargo goes into the ship (`loading`).
+---@return { route: table, loading: boolean }[]
+local function cargoRoutesOf(station, ports, radius, now)
+    local list = {}
+    local bays = nil
+    for _, port in ipairs(ports:getPorts()) do
+        local ship = port.berth and port.occupant and Registry:alive(port.occupant)
+        local docking = ship and ship:get(Docking.Docking)
+        if docking and docking:getStation() == station.id and docking:getPhase() == Enums.DockingPhase.Docked
+            and (docking.transferUntil or 0) > now and docking.radiusM then
+            bays = bays or baysOf(ports:getPorts())
+            local up = port.offsetRadii.up
+            local sign = up >= 0 and 1 or -1
+            local nearest, best = nil, -math.huge
+            for _, bay in ipairs(bays) do
+                local height = math.sin(bay.theta) * bay.rho * sign
+                if height > best then nearest, best = bay, height end
+            end
+            if nearest then
+                local unit = ScaleConfig:toGameUnits(1, "starSystem") / radius
+                local shipM = docking.radiusM
+                local centre = math.abs(up) + (require("Modules.Docking.Systems.DockingSystem").berthGapM
+                    + math.min(shipM, port.berth.lengthM / 2)) * unit
+                local side = { theta = sign * math.pi / 2, rho = centre, h = SIDE_SHARE * shipM * unit }
+                list[#list + 1] = { route = routeOf(nearest, side, math.max(nearest.rho, centre) * 1.02),
+                    loading = docking.loading == true }
+            end
+        end
+    end
+    return list
 end
 
 ---A point on a route at `s` (0 its first bay, 1 its second), in the station's radii (right, up, forward).
@@ -95,10 +164,9 @@ function StationDroneSystem.along(route, s)
     return math.cos(theta) * rho, math.sin(theta) * rho, h
 end
 
----Where a station's `k`th drone is at time `t`: its point (station radii) and its heading's next point,
----or nil while it waits in a bay.
-local function placeOf(routes, k, t, radius)
-    local route = routes[(k - 1) % #routes + 1]
+---Where the `k`th drone on a route is at time `t`: its point (station radii), its heading's next point
+---and whether it flies back (to the route's start), or nil while it waits at an end.
+local function placeOn(route, k, t, radius)
     local travel = route.length * radius / ScaleConfig:toGameUnits(SPEED_M, "starSystem")
     local cycle = 2 * (travel + WAIT_S)
     -- Each drone a different share of the way round its cycle
@@ -117,7 +185,7 @@ local function placeOf(routes, k, t, radius)
     local x, y, z = StationDroneSystem.along(route, s)
     local ax, ay, az = StationDroneSystem.along(route, ahead)
     if ahead == s then ax, ay, az = x + (back and 1 or -1) * 1e-3, y, z end
-    return x, y, z, ax, ay, az
+    return x, y, z, ax, ay, az, back == true
 end
 
 local function bodyOf(entity)
@@ -149,16 +217,18 @@ function StationDroneSystem:pick(eye)
         if count <= 0 then break end
         local old
         for _, s in ipairs(self.stations) do if s.entity == f.entity then old = s end end
+        local body = bodyOf(f.entity)
         kept[#kept + 1] = { entity = f.entity, first = used + 1, count = count,
-            routes = old and old.routes or routesOf(f.ports:getPorts()) }
+            routes = old and old.routes or routesOf(f.ports:getPorts()),
+            cargo = cargoRoutesOf(f.entity, f.ports, body:getBoundingRadius(), SimClock:now()) }
         used = used + count
     end
     self.stations = kept
     return used
 end
 
----A pooled drone, made the first time it is needed.
-function StationDroneSystem:drone(i, material)
+---A pooled drone, made the first time it is needed, drawn in `material`, with a crate or without.
+function StationDroneSystem:drone(i, material, crate)
     local drone = self.drones[i]
     if drone and not drone:isValid() then drone = nil end
     if not drone then
@@ -166,11 +236,11 @@ function StationDroneSystem:drone(i, material)
         rb:setKinematic(true)
         rb:setCollidable(false)
         drone = Entity.Create("StationDrone", Physics.RigidBody(rb), Rendering.Render({}), Constructs.StationDrone())
-        self.drones[i], self.materials[i] = drone, nil
+        self.drones[i], self.materials[i], self.crates[i] = drone, nil, nil
     end
-    if self.materials[i] ~= material then
-        drone:get(Rendering.Render):setMeshes({ { mesh = meshOf(), material = material } })
-        self.materials[i] = material
+    if self.materials[i] ~= material or self.crates[i] ~= crate then
+        drone:get(Rendering.Render):setMeshes({ { mesh = crate and crateMeshOf() or meshOf(), material = material } })
+        self.materials[i], self.crates[i] = material, crate
     end
     return drone
 end
@@ -180,7 +250,7 @@ function StationDroneSystem:clear()
     for _, drone in ipairs(self.drones) do
         if drone:isValid() then Registry:destroyEntity(drone) end
     end
-    self.drones, self.materials, self.stations = {}, {}, {}
+    self.drones, self.materials, self.crates, self.stations = {}, {}, {}, {}
     self.untilPick = 0
 end
 
@@ -197,13 +267,25 @@ function StationDroneSystem:onPreRender(e)
     for _, s in ipairs(self.stations) do
         local body = bodyOf(s.entity)
         local meshes = body and s.entity:isValid() and s.entity:get(Rendering.Render):getMeshes()
-        if meshes and #s.routes > 0 then
+        if meshes and (#s.routes > 0 or #s.cargo > 0) then
             local pos, rot, radius = body:getPos(), body:getRot(), body:getBoundingRadius()
             local right, up, forward = rot:getRight(), rot:getUp(), rot:getForward()
             local scale = ScaleConfig:toGameUnits(HALF_M, "starSystem")
+            -- The first drones serve the berths' cargo, the rest fly between bays.
+            local cargoDrones = math.min(s.count, #s.cargo * BERTH_DRONES)
             for k = 1, s.count do
-                local drone = self:drone(s.first + k - 1, meshes[1].material)
-                local x, y, z, ax, ay, az = placeOf(s.routes, k, t, radius)
+                local x, y, z, ax, ay, az, back, crate
+                local size = scale
+                if k <= cargoDrones then
+                    size = scale * CARGO_SCALE
+                    local c = s.cargo[(k - 1) % #s.cargo + 1]
+                    x, y, z, ax, ay, az, back = placeOn(c.route, k, t, radius)
+                    -- A crate out to the ship while it loads, back from it while it unloads.
+                    crate = c.loading ~= (back == true)
+                elseif #s.routes > 0 then
+                    x, y, z, ax, ay, az = placeOn(s.routes[(k - 1) % #s.routes + 1], k, t, radius)
+                end
+                local drone = self:drone(s.first + k - 1, meshes[1].material, crate == true)
                 local render = drone:get(Rendering.Render)
                 if x then
                     local function world(a, b, c)
@@ -215,7 +297,7 @@ function StationDroneSystem:onPreRender(e)
                     local hx, hy, hz = world(ax, ay, az)
                     local rb = bodyOf(drone)
                     rb:setPos(Position(wx, wy, wz))
-                    rb:setScale(scale)
+                    rb:setScale(size)
                     local lx, ly, lz = hx - wx, hy - wy, hz - wz
                     local l = math.sqrt(lx * lx + ly * ly + lz * lz)
                     if l > 0 then rb:setRot(Quat.FromLookUp(Vec3f(lx / l, ly / l, lz / l), forward)) end
