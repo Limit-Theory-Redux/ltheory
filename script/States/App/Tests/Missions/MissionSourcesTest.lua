@@ -6,6 +6,7 @@
 -- lead from its log (take its cargo to a buyer, then hunt its killer, those steps hidden) and the
 -- wreck tutorial, whose steps are done as the player uses what they name; it is handed once. With
 -- Settings > Interface > Tutorials off a tutorial is not handed; on, it is, and skipping it ends it.
+-- A patrol the player took is a mission until it is served, also when its project ends first.
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MISSIONS_SEED   the universe seed (default 7)
@@ -188,6 +189,30 @@ function MissionSourcesTest:loseShip()
     self:go("posting")
 end
 
+---A patrol taken at its post, whose project ends before it is served.
+function MissionSourcesTest:checkPatrol()
+    AccountManager:deposit(AccountManager:accountOf(self.station), 5000, "test")
+    require('Modules.Factions.Systems.ThreatSystem').threat[self.station.id] = 6
+    local project = ProjectManager:create({ kind = "Secure", ownerId = self.station.id, budget = 3000,
+        target = { station = self.station.id, level = 1, calmS = 30 } })
+    require('Modules.Projects.Managers.ProjectMethods').plan(project, ProjectManager:dataOf(project))
+    bodyOf(ship()):setPos(QueryKinds.positionOf(self.station))
+    for _, row in ipairs(PlayerContracts:open()) do
+        if row.project == project then PlayerContracts:accept(row) end
+    end
+    local mission, contract = ContractMissions.missionOf(project), PlayerContracts:current()
+    self:check(mission ~= nil and contract ~= nil and currentKind(mission) == "Contract",
+        "a patrol taken at its post is to be served")
+    if not (mission and contract) then return end
+    ProjectManager:finish(project, "done")
+    self:check(MissionManager:dataOf(mission).status == "active", "its project over, the patrol goes on (%s)",
+        MissionManager:dataOf(mission).status)
+    contract.onPost = contract.duration
+    require('Modules.Player.Systems.PlayerContractSystem'):follow(ship(), contract, 0)
+    self:check(MissionManager:dataOf(mission).status == "complete", "served, it is complete (%s)",
+        MissionManager:dataOf(mission).status)
+end
+
 ---The Recover contract is on the board; tracked, it is a mission whose first step marks the region.
 function MissionSourcesTest:trackContract()
     local row
@@ -271,6 +296,7 @@ function MissionSourcesTest:checkFound()
 
     -- The setting: off, no tutorial; on, it is handed, and skipping it ends it.
     GameState.ui.tutorials = false
+    self:checkPatrol()
     WorldEvents:report("ContractTaken", { ship = ship(), project = self.project, contractKind = "recover" })
     self:check(#missionsOf("TutorialContract") == 0, "with tutorials off none is handed")
     GameState.ui.tutorials = true

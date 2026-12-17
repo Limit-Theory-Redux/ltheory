@@ -260,17 +260,22 @@ MissionSteps.register("Search", {
     text = "Search the area for {role}",
 })
 
+-- Whether the player's ship holds the contract of `project` (it outlasts its project).
+local function holdsContract(view, project)
+    local ship = player(view)
+    local contract = ship and ship:get(require("Modules.Player.Components").Contract)
+    return contract ~= nil and contract.projectId == project.id
+end
+
 -- A contract (a role of the `contract` kind) the player took ends: served is done, given up dropped,
 -- lapsed failed; a contract never taken whose project ends is closed.
 MissionSteps.register("Contract", {
-    events = { "ContractTaken", "ContractEnded", "ProjectEnded" },
+    events = { "ContractEnded", "ProjectEnded" },
     heard = function(step, view, kind, e)
         if not isRole(view, step.role, e.project) then return nil end
-        if kind == "ContractTaken" then
-            step.taken = true
-        elseif kind == "ContractEnded" and isPlayer(view, e.ship) then
+        if kind == "ContractEnded" and isPlayer(view, e.ship) then
             return e.why == "served" and "done" or e.why == "given up" and "dropped" or "failed"
-        elseif kind == "ProjectEnded" and not step.taken then
+        elseif kind == "ProjectEnded" and not holdsContract(view, e.project) then
             return "closed"
         end
         return nil
