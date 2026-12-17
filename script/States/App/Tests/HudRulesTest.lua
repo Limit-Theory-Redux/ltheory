@@ -185,7 +185,7 @@ function HudRulesTest:onInit()
     v = HudRules.state(f, s).values
     check(v["target.kind"] == "unknown" and v["target.standing"] == "unknown", "a target only heard: unknown")
     check(v["weapons.capacitor"] == nil, "no capacitor: no charge")
-    f.weapons = { charge = 0.2, firing = true }
+    f.weapons = { charge = 0.2 }
     v = HudRules.state(f, s).values
     local low = HudRules.compile("weapons.capacitor < 25%")
     check(v["weapons.capacitor"] == 0.2 and low.ok and #low.warnings == 0

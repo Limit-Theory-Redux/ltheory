@@ -10,7 +10,7 @@
 --   view        camera mode, whether the player flies the ship, whether the camera is on it
 --   sensor      the sensor picture
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
---   weapons     the weapons' capacitor charge, and whether they fire
+--   weapons     the weapons' capacitor charge (whether they fire is the aim feed's)
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
 -- Once `setPlayer` has a player, every feed but the sensor refreshes each frame
@@ -116,7 +116,6 @@ local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 
 ---@class HudWeaponsFeed
 ---@field charge number the capacitor's charge over all its banks, 0 to 1
----@field firing boolean the trigger is held on the ship's weapons
 
 ---@class HudFeeds
 ---@field flight HudFlightFeed|nil
@@ -300,16 +299,16 @@ local function aimOf(player, rb)
 end
 
 ---@param ship Entity
----@param aim HudAimFeed
 ---@return HudWeaponsFeed|nil
-local function weaponsOf(ship, aim)
+local function weaponsOf(ship)
     local capacitor = ship:get(ConstructComponents.WeaponCapacitor)
+    if not capacitor then return nil end
     local charge, max = 0, 0
-    for _, bank in ipairs(capacitor and capacitor:getBanks() or {}) do
+    for _, bank in ipairs(capacitor:getBanks()) do
         charge, max = charge + bank.charge, max + bank.maxCharge
     end
     if max <= 0 then return nil end
-    return { charge = charge / max, firing = aim.firing and aim.armed }
+    return { charge = charge / max }
 end
 
 ---@type PlayerController|nil
@@ -476,7 +475,7 @@ function HudFeeds:update(player, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)
-    self.weapons = weaponsOf(ship, self.aim)
+    self.weapons = weaponsOf(ship)
     if self.aim.firing and self.aim.armed then happened(self, "fire") end
     self:noteEvents(before)
 end

@@ -92,8 +92,9 @@ ship.hull < 30% and not autopilot.on
   `since(mode)` gets a warning: the rules' own switches set it, so such a rule
   can keep switching modes by itself.
 - **No value:** without a target or a sensor, the sensor's variables have no
-  value; without a capacitor, `weapons.capacitor` has none. A comparison with no value is false, and as a yes or no it counts as
-  no. An event that never happened is infinitely long ago.
+  value; without a capacitor, `weapons.capacitor` has none. A comparison
+  with no value is false, and as a yes or no it counts as no. An event that
+  never happened is infinitely long ago.
 - **Not in the game yet:** `locked_on` and the events `lock` and `scanned`
   always have no value. A rule that reads them gets a
   warning, not an error, so the defaults can name them now.
@@ -141,8 +142,8 @@ errors and warnings and, in a game, whether it holds right now. A rule has
 the mode it shows and its hold; a condition has its name and label. Renaming
 a condition renames it in the rules that use it (the name as a whole word,
 not inside quotes or as part of a path), and a condition in use can't be
-deleted. OK refuses a rule that doesn't read or is too long. At the right, the list of what rules can read: click a name to
-add it to the text.
+deleted. OK refuses a rule that doesn't read or is too long. At the right,
+the list of what rules can read: click a name to add it to the text.
 
 ## Checks
 
