@@ -198,6 +198,7 @@ premium pays them for the risk.
   the shockwave pushes the two bystanders (`[JumpDrive] push`): away from the arrival in the
   arriving ship's radii, and the fastest they moved.
 - `Testbeds/DriveThrottle` (`LTHEORY_THROTTLE_SHOTS`): the player's drive throttle on the wheel,
-  its speeds and the chase camera's zoom meanwhile (see [flight](flight.md#writers)), with a HUD
-  screenshot at full and at half throttle.
+  its speeds and the chase camera's zoom meanwhile (see [flight](flight.md#writers)), and who has the
+  wheel once the drive stops (the weapon groups while steering, the camera with the cursor freed),
+  with a HUD screenshot at full and at half throttle.
 - `Weather/WeatherTest`: the storms' queries, path cost and lightning.

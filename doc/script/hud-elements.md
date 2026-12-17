@@ -3,9 +3,10 @@
 The in-flight HUD is made of **elements**: the speed tape, your ship's panel,
 the travel drive and autopilot line, the zone line, the camera label, the
 aiming reticle (the flight's cursor, the gun pip, the target's brackets and its
-leads; `Hud/Aim/AimReticle.lua`), the weapons' capacitor, and the
-sensor's parts (the radar, the target panel, the contacts in your view, the
-target's brackets, the edge glow and the edge markers). Each element:
+leads; `Hud/Aim/AimReticle.lua`), the weapons' capacitor, the weapon groups
+(`Hud/Aim/WeaponGroupsRow.lua`), and the sensor's parts (the radar, the target
+panel, the contacts in your view, the target's brackets, the edge glow and the
+edge markers). Each element:
 - draws from the [HUD feeds](hud-feeds.md) alone,
 - is placed on its own,
 - is a UI Router component, so its state can be edited like any other's (see

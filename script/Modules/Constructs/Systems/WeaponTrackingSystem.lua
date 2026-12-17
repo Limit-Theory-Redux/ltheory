@@ -369,9 +369,10 @@ end
 ---ray's point at the target's depth (else at the aim's free depth), pulled toward its own lead by
 ---the aim's assist (`aim.weightOf`). Its lead is solved from the mount on the aim's track of the
 ---target, as the AI's is. A mount fires along where its gun points now, within the turret's limits,
----once it is within the fire tolerance of where it was asked to point. A beam keeps its target only
----when its line passes the target; else it is a free beam. `state.gunPoint` is where the guns
----converge (the HUD's gun pip).
+---once it is within the fire tolerance of where it was asked to point, and only when the aim fires it
+---(`aim.firing`, the mounts by name; nil: every mount). A beam keeps its target only when its line
+---passes the target; else it is a free beam. `state.gunPoint` is where the guns that fire converge
+---(the HUD's gun pip).
 ---@param state table The battery
 ---@param dt number
 function WeaponTrackingSystem:updateManual(state, dt)
@@ -430,9 +431,10 @@ function WeaponTrackingSystem:updateManual(state, dt)
         local shotPoint = Position(source.x + fireDir.x * reach, source.y + fireDir.y * reach,
             source.z + fireDir.z * reach)
         local settled = math.max(math.abs(turned.desiredYaw - turned.yaw), math.abs(turned.desiredPitch - turned.pitch))
-        turret.ready = settled <= math.max(trackingConfig.aimTolerance, fireTolerance)
+        local fires = not aim.firing or aim.firing[mount.mountId] == true
+        turret.ready = fires and settled <= math.max(trackingConfig.aimTolerance, fireTolerance)
         turned.ready = turret.ready
-        gx, gy, gz, gn = gx + shotPoint.x, gy + shotPoint.y, gz + shotPoint.z, gn + 1
+        if fires then gx, gy, gz, gn = gx + shotPoint.x, gy + shotPoint.y, gz + shotPoint.z, gn + 1 end
 
         -- The contact this mount fires at: a beam only when its line passes the target.
         local mountTarget = targetBody

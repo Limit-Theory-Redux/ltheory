@@ -149,6 +149,15 @@ local ShipActions = {
         keyboard = { Control.Pair(Button.KeyboardPageUp, Button.KeyboardPageDown) },
     }),
 
+    -- While the player steers (the drive idle) the wheel picks the weapon group the trigger fires
+    -- (`PlayerWeaponGroups`): down the next, up the one before. With the cursor freed it zooms the
+    -- chase camera instead.
+    ---@type ActionBinding
+    WeaponGroup = ActionBinding({
+        label = "Weapon group: next / before (while steering)", group = "Flight",
+        mouse = { Control.MouseWheel() },
+    }),
+
     -- The picked ships attack the player's target (`FleetGroupKeys`). Unbound by default: the gamepad's
     -- Select frees the cursor.
     ---@type ActionBinding
