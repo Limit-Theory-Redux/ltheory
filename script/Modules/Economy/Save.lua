@@ -3,7 +3,9 @@ local SaveGame = require("Core.Save.SaveGame")
 local SaveTypes = require("Core.Save.SaveTypes")
 local Economy = require("Modules.Economy.Components")
 local Recipes = require("Shared.Definitions.RecipeDefs")
+local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 local SaveContent = require("Core.Save.SaveContent")
+local SaveMigrations = require("Core.Save.SaveMigrations")
 
 -- What the Economy module saves: its components, and the economy's clock and books. Times in the
 -- components are on the economy's clock (`MarketplaceSystem.time`), which is saved with them.
@@ -116,17 +118,30 @@ SaveSchema.component(Economy.Marketplace, {
     },
 })
 
--- A line's recipe is saved by its key in `RecipeDefs`.
-local recipeKeys = {}
+-- A line (a production module) is saved by its type's key in `ProductionModuleDefs`, its size and its
+-- recipe's key in `RecipeDefs`.
+local recipeKeys, moduleKeys = {}, {}
 for key, recipe in pairs(Recipes) do recipeKeys[recipe] = key end
+for key, module in pairs(ProductionModules) do
+    if rawtype(module) == "table" then moduleKeys[module] = key end
+end
+
+---The key of the module type that runs a saved recipe key, or nil.
+---@param recipeKey string|nil
+---@return string|nil
+local function moduleKeyFor(recipeKey)
+    local recipe = Recipes[SaveContent.resolve("recipe", recipeKey)]
+    local module = recipe and ProductionModules.forRecipe(recipe)
+    return module and moduleKeys[module]
+end
 
 SaveSchema.component(Economy.Production, {
-    version = 1,
+    version = 2,
     save = function(cmp)
         local lines = {}
         for i, line in ipairs(cmp.lines) do
-            lines[i] = { recipe = recipeKeys[line.recipe], running = line.running, progress = line.progress,
-                cycles = line.cycles, time = line.time }
+            lines[i] = { module = moduleKeys[line.module], size = line.size, recipe = recipeKeys[line.recipe],
+                running = line.running, progress = line.progress, cycles = line.cycles, time = line.time }
         end
         return { stockCapCycles = cmp.stockCapCycles, lines = lines }
     end,
@@ -135,17 +150,32 @@ SaveSchema.component(Economy.Production, {
         cmp.lines = {}
         for _, l in ipairs(rec.lines or {}) do
             local recipe = Recipes[SaveContent.resolve("recipe", l.recipe)]
-            if recipe then
-                cmp:addRecipe(recipe)
-                local line = cmp.lines[#cmp.lines]
+            local module = ProductionModules[SaveContent.resolve("productionModule", l.module)]
+            if module and recipe and not ProductionModules.runs(module, recipe) then
+                -- Content moved the recipe to another type: the module becomes the type that runs it.
+                module = ProductionModules.forRecipe(recipe)
+            end
+            if not recipe then
+                ctx:missingContent("recipe", tostring(l.recipe))
+            elseif not module then
+                ctx:missingContent("productionModule", tostring(l.module))
+            else
+                local line = cmp:addModule(module, recipe, l.size)
                 line.running, line.progress, line.cycles = l.running or false, l.progress or 0, l.cycles or 0
                 for state, seconds in pairs(l.time or {}) do line.time[state] = seconds end
-            else
-                ctx:missingContent("recipe", tostring(l.recipe))
             end
         end
     end,
 })
+
+-- v1 -> v2: lines became production modules. Each saved line is a module of size 1, of the type that runs
+-- its recipe, keeping its progress and times.
+SaveMigrations.register(SaveSchema.of(Economy.Production).id, 1, function(rec)
+    for _, l in ipairs(rec.lines or {}) do
+        l.module, l.size = moduleKeyFor(l.recipe), 1
+    end
+    return rec
+end)
 
 SaveSchema.component(Economy.Yield, {
     version = 1,
@@ -161,11 +191,14 @@ SaveSchema.component(Economy.EconomyAgent, {
     fields = {
         kind = "string", orders = "string", trips = "number", joined = "number", earned = "number", spent = "number",
         earnedBy = "any", escortWardId = "entityId", projectId = "entityId",
+        -- A direct order (`AgentCommands`) stands through a save: it flies again on load.
+        command = "string", commandTargetId = "entityId", commandAt = "any", commandIssuedAt = "number",
     },
     afterLoad = function(cmp)
         cmp.state = Enums.EconomyAgentState.Idle
         cmp.activity = "idle"
         cmp.job, cmp.order, cmp.waitUntil, cmp.resume = nil, nil, nil, false
+        cmp.commandApplied = false
     end,
 })
 

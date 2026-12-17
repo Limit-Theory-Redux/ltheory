@@ -7,10 +7,16 @@
 -- Physical: `size` (Earth radii), `density` (kg/m^3), `albedo` (its temperature's), `day` (hours, a
 -- rotation before its size and orbit stretch it), `magnetic` and `atmosphere` (chances).
 --
+-- Climate (`Climate`), drawn with an RNG of their own: `tilt` (degrees, its axis's from its orbit's),
+-- and with air, `pressure` (bar at its surface) and `greenhouse` (its air's infrared optical depth:
+-- Earth's about 0.84, Venus's about 140).
+--
 -- Look (`look`), all colours linear albedo:
 -- - `style`: 0 terrain (a surface seen through its air), 1 bands (a giant's cloud belts), 2 deck (a
 --   cloud deck that hides the surface);
 -- - `palette`: { low, high, peak }: lowlands, highlands, peaks (terrain); belts, zones, storms (bands);
+--   on a world with plants, its plant-covered ground, and `dry`: its bare ground where its climate is too
+--   dry or too cold for them;
 -- - `ocean` (share of the surface under it) and `oceanColor` (its deep colour);
 -- - `ice` (how far the polar caps reach, 0..1; snow on high ground with it), `cracks` (lines across
 --   an icy crust), `lava` (how much of a cracked crust's lava shows: its cracks open, lakes where they
@@ -19,7 +25,15 @@
 -- - `clouds` (cover, 0..1) and `cloudColor`;
 -- - `air` (how thick its atmosphere looks, 0 none), `sky` (its scattering by colour, Earth's 1, 1, 1)
 --   and `haze` (dust and droplets: a paler, whiter limb);
--- - `relief` (its shadows' depth), `craters` (0..1), `bands` (belts round a giant) and `storms` (0..1).
+-- - `relief` (its shadows' depth), `craters` (0..1), `bands` (belts round a giant) and `storms` (0..1);
+-- - `plants` (0..1): how much of its ground plants cover where its climate is warm and wet enough
+--   (`PlanetClimate`); a fixed rule, so it draws nothing from its RNG; `plantColor` (theirs, seen close up).
+-- - `lowlands` (how far its continents are worn down to low plains, 0..1: Earth's 1, most of its land low
+--   near its coasts; 0 their full relief);
+-- - `rain` (its runoff at its wettest latitudes, m a year: what rain leaves to its rivers) and `evaporation` (a
+--   lake's loss from its surface less the rain on it, m a year): its drainage (`PlanetDrainage`), its rivers
+--   and lakes, and where its basins close; 0 rain, none; `erodibility` (how deep its rivers cut their valleys,
+--   1 as Earth's).
 -- Design: doc/script/planets.md
 
 local Rule, Condition = Enums.Gen.Rule, Enums.Gen.Condition
@@ -43,12 +57,13 @@ end
 local NO = fixed(0)
 local WHITE_CLOUDS = fixed({ 0.9, 0.9, 0.9 })
 local EARTH_SKY = fixed({ 1.0, 1.0, 1.0 })
-local DEEP_WATER = fixed({ 0.008, 0.03, 0.06 })
+local DEEP_WATER = fixed({ 0.003, 0.01, 0.032 })
 
 return {
     [T.Rocky] = {
         size = range(0.5, 1.6), density = fixed(5500), albedo = range(0.2, 0.35), day = range(18, 36),
         magnetic = chance(0.6), atmosphere = chance(0.7),
+        tilt = range(0, 40), pressure = range(0.05, 1.0), greenhouse = range(0.05, 0.8),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -69,50 +84,71 @@ return {
             clouds = range(0.1, 0.5), cloudColor = WHITE_CLOUDS,
             air = range(0.4, 1.0), sky = EARTH_SKY, haze = range(0.1, 0.4),
             relief = range(0.7, 1.2), craters = range(0, 0.2), bands = NO, storms = NO,
+            -- Worn low where water ran (from 250 K, where it holds seas); a cold world keeps most of its
+            -- relief, as Mars does; a hot dry one lies in plains, as Venus does.
+            lowlands = byTemperature(fixed(1), { { max = 250, value = 0.3 } }),
+            -- Temperate ones rain as a drier Earth; cold or thin-aired ones as early Mars, their beds mostly dry.
+            rain = byTemperature(range(0.2, 0.6), { { max = 250, from = 0.03, to = 0.15 } }),
+            evaporation = byTemperature(range(0.8, 1.6), { { max = 250, from = 0.3, to = 0.8 } }),
+            erodibility = fixed(0.8),
         },
     },
     [T.Terran] = {
         size = range(0.8, 1.5), density = fixed(5500), albedo = range(0.28, 0.32), day = range(20, 30),
         magnetic = chance(0.9), atmosphere = chance(1),
+        tilt = range(5, 35), pressure = range(0.7, 1.5), greenhouse = range(0.5, 1.2),
         look = {
             style = fixed(0),
             palette = palettes {
                 -- forest, steppe, rock
-                { low = { 0.04, 0.07, 0.03 }, high = { 0.12, 0.11, 0.07 }, peak = { 0.25, 0.23, 0.2 } },
-                { low = { 0.06, 0.08, 0.03 }, high = { 0.2, 0.16, 0.1 }, peak = { 0.28, 0.25, 0.22 } },  -- savanna
+                { low = { 0.04, 0.07, 0.03 }, high = { 0.12, 0.11, 0.07 }, peak = { 0.25, 0.23, 0.2 },
+                  dry = { 0.36, 0.27, 0.17 } },
+                { low = { 0.06, 0.08, 0.03 }, high = { 0.2, 0.16, 0.1 }, peak = { 0.28, 0.25, 0.22 },
+                  dry = { 0.4, 0.28, 0.16 } }, -- savanna
             },
             ocean = range(0.55, 0.75), oceanColor = DEEP_WATER,
             ice = range(0.1, 0.3), lava = NO, lavaHeat = NO,
             clouds = range(0.35, 0.6), cloudColor = WHITE_CLOUDS,
             air = range(0.8, 1.1), sky = EARTH_SKY, haze = range(0.15, 0.3),
-            relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO,
+            relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO, plants = fixed(1),
+            lowlands = fixed(1),
+            rain = range(0.6, 1.0), evaporation = range(0.6, 1.2), erodibility = fixed(1),
+            plantColor = fixed({ 0.1, 0.17, 0.05 }),
         },
     },
     [T.Ocean] = {
         size = range(0.9, 2.2), density = fixed(4000), albedo = range(0.25, 0.35), day = range(16, 30),
         magnetic = chance(0.7), atmosphere = chance(1),
+        tilt = range(0, 40), pressure = range(0.8, 3.0), greenhouse = range(0.7, 1.6),
         look = {
             style = fixed(0),
             palette = palettes {
                 -- beaches, green isles
-                { low = { 0.3, 0.27, 0.2 }, high = { 0.08, 0.1, 0.05 }, peak = { 0.22, 0.2, 0.18 } },
-                { low = { 0.2, 0.18, 0.15 }, high = { 0.12, 0.1, 0.08 }, peak = { 0.2, 0.19, 0.18 } }, -- volcanic isles
+                { low = { 0.3, 0.27, 0.2 }, high = { 0.08, 0.1, 0.05 }, peak = { 0.22, 0.2, 0.18 },
+                  dry = { 0.3, 0.27, 0.2 } },
+                -- volcanic isles
+                { low = { 0.2, 0.18, 0.15 }, high = { 0.12, 0.1, 0.08 }, peak = { 0.2, 0.19, 0.18 },
+                  dry = { 0.2, 0.18, 0.15 } },
             },
             ocean = range(0.88, 0.97),
             oceanColor = palettes {
-                { low = { 0.008, 0.03, 0.06 } },
-                { low = { 0.01, 0.045, 0.05 } },
+                { low = { 0.003, 0.01, 0.032 } },
+                { low = { 0.004, 0.018, 0.03 } },
             },
             ice = byTemperature(range(0.05, 0.2), { { max = 260, from = 0.3, to = 0.5 } }),
             lava = NO, lavaHeat = NO,
             clouds = range(0.45, 0.7), cloudColor = WHITE_CLOUDS,
             air = range(0.9, 1.2), sky = EARTH_SKY, haze = range(0.2, 0.35),
-            relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO,
+            relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO, plants = fixed(1),
+            lowlands = fixed(1),
+            rain = range(0.8, 1.2), evaporation = range(0.5, 1.0), erodibility = fixed(1),
+            plantColor = fixed({ 0.1, 0.17, 0.06 }),
         },
     },
     [T.Desert] = {
         size = range(0.4, 1.3), density = fixed(5200), albedo = range(0.25, 0.4), day = range(18, 40),
         magnetic = chance(0.3), atmosphere = chance(0.5),
+        tilt = range(0, 45), pressure = range(0.006, 0.5), greenhouse = range(0.05, 0.5),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -128,11 +164,19 @@ return {
             clouds = range(0, 0.1), cloudColor = fixed({ 0.85, 0.78, 0.68 }),
             air = range(0.15, 0.5), sky = fixed({ 0.6, 0.55, 0.5 }), haze = range(0.5, 0.9),
             relief = range(0.8, 1.3), craters = range(0, 0.3), bands = NO, storms = NO,
+            lowlands = fixed(0.4),
+            -- Rare storms: dry beds that run now and then, ending in closed basins' playas.
+            rain = range(0.02, 0.08), evaporation = range(1.5, 2.5),
+            -- Soft ground, cut deep by rare floods: wadis and canyons.
+            erodibility = fixed(1.2),
+            -- Sand seas on its low ground, their dunes built by its winds.
+            dunes = range(0.3, 1.0),
         },
     },
     [T.Barren] = {
         size = range(0.2, 0.9), density = fixed(4500), albedo = range(0.1, 0.2), day = range(20, 80),
         magnetic = chance(0.1), atmosphere = chance(0),
+        tilt = range(0, 30),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -147,6 +191,7 @@ return {
     [T.Lava] = {
         size = range(0.4, 1.4), density = fixed(5800), albedo = range(0.05, 0.15), day = range(20, 60),
         magnetic = chance(0.4), atmosphere = chance(0.6),
+        tilt = range(0, 30), pressure = range(0.01, 10), greenhouse = range(0.1, 8),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -171,6 +216,7 @@ return {
     [T.Toxic] = {
         size = range(0.8, 1.4), density = fixed(5200), albedo = range(0.6, 0.75), day = range(60, 100),
         magnetic = chance(0.1), atmosphere = chance(1),
+        tilt = range(0, 40), pressure = range(10, 95), greenhouse = range(30, 150),
         look = {
             style = fixed(2),
             palette = palettes {
@@ -188,6 +234,7 @@ return {
     [T.Icy] = {
         size = range(0.3, 1.6), density = fixed(2000), albedo = range(0.5, 0.7), day = range(30, 80),
         magnetic = chance(0.3), atmosphere = chance(0.3),
+        tilt = range(0, 40), pressure = range(0.001, 1.5), greenhouse = range(0, 0.5),
         look = {
             style = fixed(0),
             palette = palettes {
@@ -206,6 +253,7 @@ return {
     [T.IceGiant] = {
         size = range(3.5, 5.5), density = fixed(1600), albedo = range(0.28, 0.32), day = range(14, 20),
         magnetic = chance(1), atmosphere = chance(1),
+        tilt = range(0, 100),
         look = {
             style = fixed(1),
             palette = palettes {
@@ -223,6 +271,7 @@ return {
     [T.GasGiant] = {
         size = range(6, 11), density = fixed(1300), albedo = range(0.45, 0.55), day = range(9, 14),
         magnetic = chance(1), atmosphere = chance(1),
+        tilt = range(0, 30),
         look = {
             style = fixed(1),
             palette = palettes {

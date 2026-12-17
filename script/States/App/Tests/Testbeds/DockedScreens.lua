@@ -2,10 +2,11 @@
 -- player's ship at the shipyard with credits to spend, buys a hauler and a fighter (the test stocks
 -- the yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo
 -- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
--- market, Data & intel, Cartographic Agency), drawing each for a while, and
--- checks that each draws (no Lua error ends the run) and shows what it should; an operation whose step
--- names the hauler assigns it while it runs, and the ledger books the ships bought; an Escort task fails
--- when the ship is lost, and an emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
+-- market, Data & intel, Cartographic Agency), drawing each for a while, and checks that each draws
+-- (no Lua error ends the run) and shows what it should; an operation whose step names the hauler
+-- assigns it while it runs, and the ledger books the ships bought; the Cargo hold's sale sells part of
+-- a stack (the hold, the credits and the ledger follow); an Escort task fails when the ship is lost,
+-- and an emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
 -- screenshot of each screen there.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
@@ -28,6 +29,7 @@ local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem
 local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
+local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DockedScreensTestbed: LimitTheoryRedux
@@ -68,6 +70,32 @@ function DockedScreensTest:go(step)
     self.stepStart = require('Modules.Economy.Systems.MarketplaceSystem'):now()
 end
 
+---The amount the ledger books under a category.
+---@param category string
+---@return number
+local function booked(category)
+    for _, row in ipairs(PlayerFinances:categories()) do
+        if row.category == category then return row.amount end
+    end
+    return 0
+end
+
+---Sells part of a stack the yard bids for, as the Cargo hold's Sell on the exchange does: the hold,
+---the credits, the message and the ledger follow.
+function DockedScreensTest:checkCargoSale()
+    if not self.sellItem then return self:check(false, "a stack the yard bids for is in the hold") end
+    local inventory = self.playerShip:get(Economy.Inventory)
+    local held = InventoryManager:count(inventory, self.sellItem)
+    local credits, sales = PlayerManager:credits(), booked("sales")
+    local told = nil
+    local ctx = { station = self.yard, notify = function(text) told = text end, refresh = function() end }
+    local sold = CargoHold.sell(ctx, self.sellItem, 2)
+    self:check(sold > 0 and InventoryManager:count(inventory, self.sellItem) == held - sold
+        and PlayerManager:credits() > credits, "the cargo hold sells part of a stack: the hold and the credits follow")
+    self:check(told ~= nil and told:find("^Sold") ~= nil, "the sale is told")
+    self:check(booked("sales") > sales, "the ledger books the sale")
+end
+
 function DockedScreensTest:onInit()
     Game.onInit(self)
     -- Each screen's shot is saved at a frame's end, which runs `captureTick` in capture mode.
@@ -101,7 +129,8 @@ function DockedScreensTest:onPreSim(data)
         PlayerManager:getPlayer():get(Economy.PlayerBankAccount):setAccountBalance(100000)
         local body = self.yard:get(PhysicsComponents.RigidBody):getRigidBody()
         local p, r = body:getPos(), body:getBoundingRadius()
-        self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
+        local shipBody = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
+        shipBody:setPos(Position(p.x + r * 3, p.y + r * 0.5, p.z))
         self:go("reach")
     elseif step == "reach" then
         if PlayerDockingSystem.inReach == self.yard then
@@ -121,6 +150,14 @@ function DockedScreensTest:onPreSim(data)
         if not bought then
             InventoryManager:add(self.playerShip:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, 5)
         end
+        -- A stack the yard bids for, for the Cargo hold's sale.
+        for _, row in ipairs(PlayerTrade:rows(self.yard)) do
+            if row.bid and row.bid > 0 then
+                InventoryManager:add(self.playerShip:get(Economy.Inventory), row.itemId, 4)
+                self.sellItem = row.itemId
+                break
+            end
+        end
         -- An operation whose step names the hauler: starting it assigns the hauler to its project.
         local hauler = PlayerFleet:ships()[1]
         local task = PlayerOperations:newTask("Guard")
@@ -135,7 +172,9 @@ function DockedScreensTest:onPreSim(data)
         self:go("screens")
     elseif step == "screens" then
         if self.stepFrames % SCREEN_FRAMES ~= 1 then
-            if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then self.shotPending = SCREENS[self.screenIndex] end
+            if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then
+                self.shotPending = SCREENS[self.screenIndex]
+            end
             return
         end
         self.screenIndex = self.screenIndex + 1
@@ -148,11 +187,15 @@ function DockedScreensTest:onPreSim(data)
             for _, row in ipairs(PlayerContracts:open()) do patrol = patrol or row.kind == "patrol" end
             self:check(patrol, "the contracts open to the player list a patrol to take")
             local ships = false
-            for _, row in ipairs(PlayerFinances:categories()) do ships = ships or (row.category == "ships" and row.amount < 0) end
+            for _, row in ipairs(PlayerFinances:categories()) do
+                ships = ships or (row.category == "ships" and row.amount < 0)
+            end
             self:check(ships, "the ledger books the ships bought")
             self:check(#PlayerFinances:history() >= 1, "the finances keep samples of the balance")
+            self:checkCargoSale()
             local summary = PlayerShipInfo:summary()
-            self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0, "the ship overview reads the ship")
+            self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0,
+                "the ship overview reads the ship")
             local priced = 0
             for _, row in ipairs(PlayerIntel:market()) do
                 if row.bestBid and row.bestAsk then priced = priced + 1 end
@@ -165,7 +208,8 @@ function DockedScreensTest:onPreSim(data)
                 self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == self.run.project.id,
                     "an operation's step assigns the ship it names")
                 PlayerOperations:stop(self.run)
-                self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == nil, "stopping the run frees the ship")
+                self:check(PlayerFleet:assignedTo(PlayerFleet:ships()[1].ship) == nil,
+                    "stopping the run frees the ship")
             end
             -- An Escort task fails when the escorted ship is lost, as `escortMe` does.
             local escort = PlayerOperations:specOf(PlayerOperations:newTask("Escort"))
@@ -174,10 +218,13 @@ function DockedScreensTest:onPreSim(data)
                 "an Escort task fails when the ship is lost")
             -- The example is seeded once: a library the player empties stays empty.
             self:check(PlayerOperations.seeded, "the library was seeded")
-            for i = #PlayerOperations.operations, 1, -1 do PlayerOperations:deleteOperation(PlayerOperations.operations[i]) end
+            for i = #PlayerOperations.operations, 1, -1 do
+                PlayerOperations:deleteOperation(PlayerOperations.operations[i])
+            end
             for i = #PlayerOperations.tasks, 1, -1 do PlayerOperations:deleteTask(PlayerOperations.tasks[i]) end
             PlayerOperations:seed()
-            self:check(#PlayerOperations.tasks == 0 and #PlayerOperations.operations == 0, "an emptied library stays empty")
+            self:check(#PlayerOperations.tasks == 0 and #PlayerOperations.operations == 0,
+                "an emptied library stays empty")
             return self:finishTest()
         end
         self:check(DockedScreen.show(name), "the " .. name .. " screen opens")

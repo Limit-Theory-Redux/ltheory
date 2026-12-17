@@ -378,16 +378,19 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
     local rockTex = Cache.Texture('rock')
     rockTex:genMipmap()
 
-    -- Split the rocks by variant
+    -- Split the rocks by variant; a rock cleared from the field (`AsteroidBeltDataComponent:setCleared`)
+    -- is in none, so neither drawn nor casting
     local nAst = #asteroidData
     local lists, localOf = {}, {}
     for i = 1, nAst do
         local a = asteroidData[i]
-        local v = set:pick(a.rotSeed, a.scale, a.ore)
-        local l = lists[v.index]
-        if not l then l = {}; lists[v.index] = l end
-        l[#l + 1] = i
-        localOf[i] = #l - 1
+        if not a.cleared then
+            local v = set:pick(a.rotSeed, a.scale, a.ore)
+            local l = lists[v.index]
+            if not l then l = {}; lists[v.index] = l end
+            l[#l + 1] = i
+            localOf[i] = #l - 1
+        end
         if i % 1024 == 0 then FrameScheduler:checkpoint() end
     end
 
@@ -492,19 +495,22 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
         for k = 0, n - 1 do
             local gi = draw[k] + 1
             local g = groupOf[variantOf[gi]]
-            -- The coarsest LOD whose grid still has a cell every `perCell` texels across it,
-            -- never finer than `beltCasterFinestLod` (a big rock in the small cascade would
-            -- otherwise want the finest mesh)
-            local nl = #g.rawLods
-            local li = math.max(math.min(finestLod, nl), AsteroidMeshPool.lodFor(across[k] / perCell, nl))
-            local list = g.shadowDraw[li]
-            if not list then
-                list = ffi.new('uint32_t[?]', g.shadowCap)
-                g.shadowDraw[li], g.shadowN[li] = list, 0
+            -- A cleared rock is in no variant's group: it casts nothing
+            if g then
+                -- The coarsest LOD whose grid still has a cell every `perCell` texels across it,
+                -- never finer than `beltCasterFinestLod` (a big rock in the small cascade would
+                -- otherwise want the finest mesh)
+                local nl = #g.rawLods
+                local li = math.max(math.min(finestLod, nl), AsteroidMeshPool.lodFor(across[k] / perCell, nl))
+                local list = g.shadowDraw[li]
+                if not list then
+                    list = ffi.new('uint32_t[?]', g.shadowCap)
+                    g.shadowDraw[li], g.shadowN[li] = list, 0
+                end
+                local m = g.shadowN[li]
+                list[m] = localOf[gi]
+                g.shadowN[li] = m + 1
             end
-            local m = g.shadowN[li]
-            list[m] = localOf[gi]
-            g.shadowN[li] = m + 1
         end
         local spinClock = AsteroidSpinSystem.clock()
         for _, g in ipairs(groups) do

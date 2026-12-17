@@ -14,7 +14,22 @@ end
 
 -- Texels a settlement's record takes (include/city_lights), and the records of a world without any.
 local RECORD_TEXELS = 5
-local noSettlements, noLights
+local noSettlements, noLights, noClimate
+
+---A climate cube of one texel a face, all zero: a world's until its map comes (`PlanetClimate`).
+---@return TexCube
+local function emptyClimate()
+    if not noClimate then
+        local ffi = require("ffi")
+        noClimate = TexCube.Create(1, TexFormat.RGBA16F)
+        local zero = Bytes.FromData(ffi.new("uint8_t[16]"), 16)
+        for _, face in ipairs({ CubeFace.PX, CubeFace.NX, CubeFace.PY, CubeFace.NY, CubeFace.PZ, CubeFace.NZ }) do
+            noClimate:setDataBytes(zero, face, 0, TexFormat.RGBA32F, DataFormat.Float)
+        end
+    end
+    return noClimate
+end
+PlanetMaterials.emptyClimate = emptyClimate
 
 ---A light atlas with no light (include/city_lights), made once.
 local function emptyLights()
@@ -67,8 +82,16 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.air, p.haze, p.relief = look.air, look.haze, look.relief
     p.style, p.bands, p.storms = look.style, look.bands, look.storms
     p.rays = look.rays or 0
-    p.craters, p.maria = look.craters or 0, look.maria or 0
+    p.craters, p.maria, p.dunes = look.craters or 0, look.maria or 0, look.dunes or 0
+    p.lowlands = look.lowlands or 0
+    p.plantColor = look.plantColor or Vec3f(0, 0, 0)
     p.atmoScale = look.atmoScale
+    p.plants, p.dryColor = look.plants or 0, look.dry or look.high
+    if not matPlanet.textures.climate then
+        matPlanet:setTexture("climate", emptyClimate())
+        matPlanet:setTexture("climateWind", emptyClimate())
+        p.hasClimate = 0
+    end
     if not matPlanet.textures.cityData then
         noSettlements = noSettlements or settlementsTexture({}, {})
         matPlanet:setTexture("cityData", noSettlements)
@@ -82,6 +105,20 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
         matAtmo:commit()
     end
+end
+
+--- A planet's climate map (`ClimateMap.cubes`, `PlanetClimate`): its shading's ice, snow, plants and
+--- clouds by its climate.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param climate TexCube its temperatures and rain
+---@param wind TexCube its winds
+---@param relief number m of height per unit of its surface map's (`ClimateMap.relief`)
+function PlanetMaterials.climate(matPlanet, climate, wind, relief)
+    matPlanet:setTexture("climate", climate)
+    matPlanet:setTexture("climateWind", wind)
+    local p = matPlanet:params()
+    p.hasClimate, p.climateRelief = 1, relief
+    matPlanet:commit()
 end
 
 --- A planet's settlements (`Settlements.plan`), the highways between them (`Settlements.roads`) and
