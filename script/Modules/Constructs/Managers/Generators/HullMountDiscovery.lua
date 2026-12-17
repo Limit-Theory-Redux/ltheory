@@ -609,6 +609,7 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
         byKey = {}
         discoveries[mesh] = byKey
     end
+    FrameScheduler:checkpoint()
     local key = discoveryKey(mountSpecs, seed, options or {})
     FrameScheduler:checkpoint()
     if not byKey[key] then byKey[key] = self:discoverUncached(mesh, seed, mountSpecs, options) end

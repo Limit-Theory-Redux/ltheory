@@ -283,6 +283,14 @@ local function pause()
     FrameScheduler:checkpoint()
 end
 
+-- The rays' trimesh of `mesh` (`HullRays.of`): one engine call when the mesh is new. In a task, the
+-- frame may end after it.
+local function trimeshOf(mesh)
+    local rays = HullRays.of(mesh)
+    FrameScheduler:checkpoint()
+    return rays
+end
+
 -- Rocks generated, by fingerprint, while a base uses one: {lodMesh, xform, rayMesh}.
 local hosts = setmetatable({}, { __mode = "v" })
 
@@ -298,8 +306,7 @@ local function makeHost(seed, opts)
         hosts[fp] = made
         FrameScheduler:checkpoint()
     end
-    local rays = HullRays.of(made.rayMesh)
-    FrameScheduler:checkpoint()
+    local rays = trimeshOf(made.rayMesh)
     local cave = AsteroidProcMesh.caveFrame(spec, made.xform)
     FrameScheduler:checkpoint()
     return { seed = seed, spec = spec, fingerprint = fp, lodMesh = made.lodMesh, xform = made.xform,
@@ -1087,7 +1094,7 @@ end
 function AsteroidBaseGenerator:fitBerths(p)
     local base = p.base
     local bodies = { p.rays }
-    if base.kit.mesh then bodies[2] = HullRays.of(base.kit.mesh) end
+    if base.kit.mesh then bodies[2] = trimeshOf(base.kit.mesh) end
     local step = (p.throat or (p.cave.radius) or 0.05) * CHECK_STEP
     -- The berths in a cave share their way in: a point checked for one is checked for all.
     local memo = {}
@@ -1178,7 +1185,7 @@ end
 function AsteroidBaseGenerator:sockets(p)
     local base = p.base
     local Weapon = Enums.Weapon
-    local kitRays = base.kit.mesh and HullRays.of(base.kit.mesh)
+    local kitRays = base.kit.mesh and trimeshOf(base.kit.mesh)
     for i, slot in ipairs(p.slots) do
         pause()
         local at, n = slot.at, slot.normal

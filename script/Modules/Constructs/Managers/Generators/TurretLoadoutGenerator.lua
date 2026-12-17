@@ -15,6 +15,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local TurretLooks = require("Shared.Generation.Hulls.TurretLooks")
 local MountPads = require("Shared.Generation.Hulls.MountPads")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 -- The turret's base ring, its widest part: its half-width in the mesh's space.
 local RING = TurretLooks.RING
@@ -258,6 +259,8 @@ function TurretLoadoutGenerator:create(parent, mounts, options)
             weaponId = mount.weaponId,
             trackingModuleRef = mount.trackingModuleRef,
         }
+        -- In a task (a station's spawn), the frames are drawn between its turrets, each whole.
+        FrameScheduler:checkpoint()
     end
 
     return turrets

@@ -12,6 +12,7 @@ local HullMountDiscovery = require("Modules.Constructs.Managers.Generators.HullM
 local LoadoutGenerator = require("Modules.Constructs.Managers.Generators.LoadoutGenerator")
 local TurretLoadoutGenerator = require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator")
 local WeaponResolver = require("Shared.Content.WeaponResolver")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 ---@class ShipArmamentManager
 ---@overload fun(): ShipArmamentManager
@@ -29,6 +30,7 @@ function ShipArmamentManager:discoverMounts(shipHandle, args)
         "armament discovery requires a generated ship handle")
     assert(type(args) == "table" and args.seed ~= nil,
         "armament discovery requires a seed")
+    FrameScheduler:checkpoint()
     local options = args.options or {}
     if options.structuralSockets == nil then
         options.structuralSockets = shipHandle.structuralSockets
@@ -160,6 +162,8 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
             or targetingArgs.autoAcquireEnabled == true)
     end
 
+    -- In a task, the frames are drawn before its turrets, between them and after them.
+    FrameScheduler:checkpoint()
     local generatedTurrets = self.turretGenerator:create(shipHandle.root, installedMounts, { style = args.style })
     -- The mounts left without a weapon show empty on their pads.
     local emptyMounts = {}
@@ -167,6 +171,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
         if not installedById[mount.mountId] then emptyMounts[#emptyMounts + 1] = mount end
     end
     if #emptyMounts > 0 then self.turretGenerator:showEmpty(shipHandle.root, emptyMounts, { style = args.style }) end
+    FrameScheduler:checkpoint()
     local turrets = {}
     local turretsById = {}
     for index, generatedTurret in ipairs(generatedTurrets) do
