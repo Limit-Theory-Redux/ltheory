@@ -254,14 +254,15 @@ steps[#steps + 1] = function(self)
     local ack = PlayerFleet.lastAck and PlayerFleet.lastAck.text or ""
     self:check(ack:find("^Group 1, ") ~= nil and ack:find("engaging") ~= nil and ack:find("2 ships") ~= nil,
         "the lead ship answers: %s", ack)
-    self.stripFrames = 0
     return true
 end
 
 -- The HUD's group strip shows both groups and what they do.
 steps[#steps + 1] = function(self)
-    self.stripFrames = self.stripFrames + 1
-    if self.stripFrames < 60 then return end
+    -- A second of the HUD's time after the order: the strip has caught up, and the answer, shown for
+    -- `PlayerFleet.ACK_S`, is still on it however slow the frames (counting frames, a busy machine
+    -- read it after the answer had gone).
+    if HudFeeds.time - self.orderedAt < 1 then return end
     local fleet = HudFeeds.fleet
     local byN = {}
     for _, g in ipairs(fleet and fleet.groups or {}) do byN[g.n] = g end
