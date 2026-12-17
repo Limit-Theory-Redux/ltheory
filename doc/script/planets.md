@@ -80,7 +80,7 @@ its temperature.
 | `style` | 0 terrain (a surface seen through its air); 1 bands (a giant's belts); 2 deck (a cloud deck) |
 | `palette` | low, high and peak colours (lowlands, highlands, peaks; belts, zones, storms; the deck's shades) |
 | `ocean`, `oceanColor` | the share of the surface under the sea, and the deep sea's colour |
-| `ice` | how far the polar caps reach (snow on high ground with them) |
+| `ice` | how far the polar caps reach (snow on high ground with them, on a world with seas) |
 | `cracks` | lines across an icy crust |
 | `lava`, `lavaHeat` | how much of a cracked crust's lava shows, and its hottest lava's temperature (K) |
 | `volcanoes` | the share of its eight volcano sites that are active (0 none) |
@@ -263,8 +263,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
   slope (cracked rock, clods, a tangle of plants, sand ripples). Each octave fades out where a pixel
   covers it. The lattice wraps every 65536 cells exactly, so the noise holds its precision at any
   frequency.
-- **Snow.** High ground under a world with `ice` takes snow, lower toward the poles, sliding off steep
-  rock and broken into drifts close up.
+- **Snow.** High ground under a world with `ice` and seas takes snow, lower toward the poles, sliding off
+  steep rock and broken into drifts close up. A dry world's ice is its polar caps alone: snow needs water to
+  fall.
 - **Light.** Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
   under an Earth's air (shadowed ground blue). The star's light itself is what the air leaves of it
   on its way down (`sunThroughAir`), so a low sun lights the land red and orange.

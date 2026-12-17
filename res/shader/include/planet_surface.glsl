@@ -365,8 +365,10 @@ void main() {
             albedo = mix(albedo, kIce, iceMask);
             sea *= 1.0 - iceMask;
             bumpH *= 1.0 - 0.6 * iceMask;
-            // And snow above the snow line, lower toward the poles.
-            float snow = smoothstep(snowLand - 0.02, snowLand + 0.03, land + drift) * shed * (1.0 - sea);
+            // And snow above the snow line, lower toward the poles, where it has water to fall: on a world with
+            // seas (a dry world's ice is its polar caps alone).
+            float snow = smoothstep(snowLand - 0.02, snowLand + 0.03, land + drift) * shed * (1.0 - sea)
+                       * smoothstep(0.0, 0.1, ocean);
             albedo = mix(albedo, kIce * 1.05, snow);
         }
 
