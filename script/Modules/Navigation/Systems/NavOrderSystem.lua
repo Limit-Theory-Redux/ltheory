@@ -627,10 +627,10 @@ end
 -- The ETA the player reads (the HUD's and the route overlay's, of a ship with an autopilot) on the way
 -- to the goal: estimated along the line to the stop, through every drive zone it crosses and with the
 -- jump out still to come (`EstimateRequest.flight`), every `ETA_REFRESH_S` of the order's flight and
--- counted down between; the scene of bodies is taken again every `ETA_SCENE_S`. Other ships' ETAs,
--- which nobody reads, take the zone they are in.
+-- counted down between; the flight takes the scene of bodies when it starts and again every
+-- `ETA_SCENE_S` of its own time, so a scene never outlives its flight or depends on the wall clock.
+-- Other ships' ETAs, which nobody reads, take the zone they are in.
 local ETA_REFRESH_S, ETA_SCENE_S = 0.5, 2
-local etaScene, etaSceneAt = nil, -math.huge
 
 ---The ETA of a ship with an autopilot to its goal along the way, through the zones it will cross.
 ---@param head OrderHead
@@ -645,13 +645,12 @@ local function playerEta(head, flight, profile, dist, driven, fallback)
     if flight.etaAt and flight.etaGoal == goal and flight.elapsed - flight.etaAt < ETA_REFRESH_S then
         return math.max(0, flight.eta - (flight.elapsed - flight.etaAt))
     end
-    local now = os.clock()
-    if now - etaSceneAt >= ETA_SCENE_S or not etaScene then
-        etaScene, etaSceneAt = EstimateRequest.scene(), now
+    if not flight.etaScene or flight.elapsed - flight.etaSceneAt >= ETA_SCENE_S then
+        flight.etaScene, flight.etaSceneAt = EstimateRequest.scene(), flight.elapsed
     end
     local start = EntityPosition.Get(head.ship)
     local stop = PlanFlight.standOffGoal(start, goal.targetPos, dist, dist, goal.safeRange)
-    local estimate = EstimateRequest.flight(etaScene, head.ship, profile, stop, goal.arrivalRadius, driven)
+    local estimate = EstimateRequest.flight(flight.etaScene, head.ship, profile, stop, goal.arrivalRadius, driven)
     flight.eta = estimate.reachable and estimate.time or fallback
     flight.etaAt, flight.etaGoal = flight.elapsed, goal
     return flight.eta

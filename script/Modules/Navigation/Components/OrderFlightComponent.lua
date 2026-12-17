@@ -26,6 +26,8 @@ local OrderFlightComponent = Subclass("OrderFlightComponent", Component, functio
     self.eta = nil                   -- an autopilot's ETA on the way to the goal, estimated at `etaAt`
     self.etaAt = nil                 -- `elapsed` when `eta` was estimated
     self.etaGoal = nil               -- the goal `eta` was estimated for
+    self.etaScene = nil              -- the scene of bodies the ETA is estimated through, taken at `etaSceneAt`
+    self.etaSceneAt = nil            -- `elapsed` when `etaScene` was taken
     self.begun = false
     self.tracking = false            -- the ship keeps the world's Orbit or Follow behaviour, with no plan
     ---@type ProgressWatch|nil
