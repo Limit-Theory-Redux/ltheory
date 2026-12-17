@@ -1,15 +1,14 @@
----The fitting data: the module catalogue (`res/data/fitting/modules.toml`: module types and the designs
----modules are built from) and the slot rules (`res/data/fitting/slots.toml`: slot types, mount types,
----size classes, internal slot counts, slot sizes), read and checked once. Every number a module starts
----with comes from here; `build` checks a pair of tables, so tests can try other data.
+---The fitting data: the module catalogue (the module types, `ModuleTypeDefs`, and the designs modules
+---are built from, `ModuleDesignDefs`) and the slot rules (`SlotDefs`: slot types, mount types, size
+---classes, internal slot counts, slot sizes), checked once. Every number a module starts with comes
+---from here; `build` checks any such tables, so tests can try other data.
 ---Design: doc/script/fitting.md
 
-local FittingData = {}
+local ModuleTypeDefs = require("Shared.Definitions.ModuleTypeDefs")
+local ModuleDesignDefs = require("Shared.Definitions.ModuleDesignDefs")
+local SlotDefs = require("Shared.Definitions.SlotDefs")
 
-FittingData.PATHS = {
-    modules = "res/data/fitting/modules.toml",
-    slots = "res/data/fitting/slots.toml",
-}
+local FittingData = {}
 
 ---The sizes of slots and modules, the weapon mount scale (`Enums.Weapon.MountSizeClass`).
 FittingData.SIZES = { "sm", "m", "l", "xl" }
@@ -19,38 +18,11 @@ local SIZE_SET = { sm = true, m = true, l = true, xl = true }
 local HULL_KINDS = { "ship", "station" }
 local STAT_KINDS = { number = true, flag = true, text = true, banks = true }
 
----@class ModuleStatSpec
----@field kind string number, flag, text or banks
----@field about string
-
 ---@class ModuleType
 ---@field id string
 ---@field name string
 ---@field stats table<string, ModuleStatSpec>
 ---@field statOrder string[] Its stat names, sorted
-
----@class CapacitorBankSpec
----@field id string
----@field group string A weapon group (`Enums.Weapon.CapacitorGroup`), lower case
----@field sizes string[] The mount sizes it feeds
----@field charge number
----@field rate number Charge a second
-
----@class ModuleDesign
----@field id string
----@field type string
----@field size string
----@field maker string
----@field archetype string
----@field revision number
----@field year integer
----@field health number
----@field power { idle: number, full: number } MW
----@field heat number A second, fully working
----@field mass number kg
----@field volume number m3
----@field stats table<string, any>
----@field traits string[]
 
 ---@class SlotType
 ---@field id string
@@ -85,7 +57,7 @@ local function isList(value)
     return n == #value
 end
 
----Is `value` a list (a table with only the keys 1 to n), as TOML arrays read?
+---Is `value` a list (a table with only the keys 1 to n)?
 ---@param value any
 ---@return boolean
 FittingData.isList = isList
@@ -156,7 +128,7 @@ end
 local function buildTypes(raw, problems)
     local types = {}
     if type(raw) ~= "table" then
-        problems[#problems + 1] = "modules: no [types]"
+        problems[#problems + 1] = "types: a table of module types by id"
         return types
     end
     for id, entry in pairs(raw) do
@@ -218,7 +190,7 @@ end
 local function buildDesigns(raw, types, problems)
     local designs, order = {}, {}
     if not isList(raw) then
-        problems[#problems + 1] = "modules: no [[designs]]"
+        problems[#problems + 1] = "designs: a list of designs"
         return designs, order
     end
     for i, design in ipairs(raw) do
@@ -239,7 +211,7 @@ end
 local function buildSlotTypes(raw, types, problems)
     local slotTypes = {}
     if type(raw) ~= "table" then
-        problems[#problems + 1] = "slots: no [slotTypes]"
+        problems[#problems + 1] = "slotTypes: a table of slot types by id"
         return slotTypes
     end
     local families = weaponFamilies()
@@ -351,21 +323,23 @@ local function buildRules(data, slots, problems)
     end
 end
 
----The fitting data from the catalogue's and the slot rules' tables (as `Toml.Decode` reads them), or
----nil and the problems found, one line each.
----@param modules table
----@param slots table
+---The fitting data from the module types, the designs and the slot rules (in the shape of
+---`ModuleTypeDefs`, `ModuleDesignDefs` and `SlotDefs`), or nil and the problems found, one line each.
+---Its designs are the given tables themselves, not copies.
+---@param types table<string, ModuleTypeDefinition>
+---@param designs ModuleDesign[]
+---@param slots SlotRulesDefinition
 ---@return FittingTables|nil data
 ---@return string[]|nil problems
-function FittingData.build(modules, slots)
+function FittingData.build(types, designs, slots)
     local problems = {}
-    if type(modules) ~= "table" or type(slots) ~= "table" then
-        return nil, { "the catalogue and the slot rules are tables" }
+    if type(types) ~= "table" or type(designs) ~= "table" or type(slots) ~= "table" then
+        return nil, { "the module types, the designs and the slot rules are tables" }
     end
     local data = {}
-    data.types = buildTypes(modules.types, problems)
+    data.types = buildTypes(types, problems)
     data.typeOrder = sortedKeys(data.types)
-    data.designs, data.designOrder = buildDesigns(modules.designs, data.types, problems)
+    data.designs, data.designOrder = buildDesigns(designs, data.types, problems)
     data.slotTypes = buildSlotTypes(slots.slotTypes, data.types, problems)
     data.slotTypeOrder = sortedKeys(data.slotTypes)
     data.mountTypes = buildMountTypes(slots.mountTypes, data.slotTypes, problems)
@@ -374,29 +348,14 @@ function FittingData.build(modules, slots)
     return data, nil
 end
 
----A TOML file's table, or nil and why.
----@param path string
----@return table|nil
----@return string|nil problem
-function FittingData.read(path)
-    if not File.Exists(path) then return nil, path .. " is missing" end
-    local text = File.Read(path)
-    if not text then return nil, path .. " can't be read as text" end
-    local value, problem = Toml.Decode(text)
-    if value == nil then return nil, path .. " is not TOML: " .. tostring(problem) end
-    return value, nil
-end
-
 local loaded = nil
 
----The game's fitting data, read and checked the first time it is asked for. Data that doesn't check
----stops the game with every problem found.
+---The game's fitting data, checked the first time it is asked for. Data that doesn't check stops the
+---game with every problem found.
 ---@return FittingTables
 function FittingData.get()
     if loaded then return loaded end
-    local modules = assert(FittingData.read(FittingData.PATHS.modules))
-    local slots = assert(FittingData.read(FittingData.PATHS.slots))
-    local data, problems = FittingData.build(modules, slots)
+    local data, problems = FittingData.build(ModuleTypeDefs, ModuleDesignDefs, SlotDefs)
     if not data then
         error("fitting data doesn't check:\n  " .. table.concat(problems or {}, "\n  "), 2)
     end

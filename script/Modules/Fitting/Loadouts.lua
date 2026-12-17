@@ -1,17 +1,16 @@
----Default loadouts (`res/data/fitting/loadouts.toml`): the modules a ship is built with, by ship kind or
----`Player`. A slot whose type takes one module type (a reactor, maneuvering or engine slot) gets the
----design of that type at its size, or the largest smaller one, unless its loadout names one for that
----slot type; a loadout's `internal` modules then go into the first free internal slots they fit.
----Weapon mounts are left as they are. Read and checked once, against the fitting data.
+---Default loadouts (`LoadoutDefs`): the modules a ship is built with, by ship kind or `Player`. A slot
+---whose type takes one module type (a reactor, maneuvering or engine slot) gets the design of that type
+---at its size, or the largest smaller one, unless its loadout names one for that slot type; a loadout's
+---`internal` modules then go into the first free internal slots they fit. Weapon mounts are left as
+---they are. Checked once, against the fitting data.
 ---Design: doc/script/fitting.md
 
 local FitRules = require("Modules.Fitting.FitRules")
 local FittingData = require("Modules.Fitting.FittingData")
 local ShipModule = require("Modules.Fitting.ShipModule")
+local LoadoutDefs = require("Shared.Definitions.LoadoutDefs")
 
 local Loadouts = {}
-
-Loadouts.PATH = "res/data/fitting/loadouts.toml"
 
 ---@class Loadout
 ---@field bySlotType table<string, string> Slot type -> the design it gets instead of its default
@@ -104,18 +103,18 @@ local function buildLoadout(data, entry, where, problems)
     return loadout
 end
 
----The loadouts from their table (as `Toml.Decode` reads it), checked against the fitting data, or nil
----and the problems found, one line each.
----@param raw table
+---The loadouts from their table (in the shape of `LoadoutDefs`), checked against the fitting data, or
+---nil and the problems found, one line each.
+---@param defs table<string, LoadoutDefinition>
 ---@param data FittingTables
 ---@return table<string, Loadout>|nil
 ---@return string[]|nil problems
-function Loadouts.build(raw, data)
-    if type(raw) ~= "table" or type(raw.loadouts) ~= "table" then
+function Loadouts.build(defs, data)
+    if type(defs) ~= "table" then
         return nil, { "loadouts: a table of loadouts by name" }
     end
     local problems, loadouts = {}, {}
-    for name, entry in pairs(raw.loadouts) do
+    for name, entry in pairs(defs) do
         loadouts[name] = buildLoadout(data, entry, "loadouts." .. tostring(name), problems)
     end
     if #problems > 0 then return nil, problems end
@@ -124,13 +123,12 @@ end
 
 local loaded = nil
 
----The game's loadouts, read and checked the first time they are asked for. Data that doesn't check
----stops the game with every problem found.
+---The game's loadouts, checked the first time they are asked for. Data that doesn't check stops the
+---game with every problem found.
 ---@return table<string, Loadout>
 function Loadouts.get()
     if loaded then return loaded end
-    local raw = assert(FittingData.read(Loadouts.PATH))
-    local loadouts, problems = Loadouts.build(raw, FittingData.get())
+    local loadouts, problems = Loadouts.build(LoadoutDefs, FittingData.get())
     if not loadouts then
         error("loadouts don't check:\n  " .. table.concat(problems or {}, "\n  "), 2)
     end
