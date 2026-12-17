@@ -172,6 +172,8 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Lead** — the distance before a drive-turn corner at which the path leaves the first leg: `speed / drag`. [Corners under the drive](system-planner.md#corners-under-the-drive).
 
+**Layout scale** (sandbox) — the factor a scenario's authored lengths shrink by (`speedScaled`, `layoutScale`) so its flights take as long as laid out at the ship's current top speed. [Scenarios](navigation-sandbox.md#scenarios).
+
 **Leader** — the ship of a demo scenario that the others follow or chase; it never swaps. [Swaps](guide.md#swaps).
 
 **Least gap** (`approachGapRadii`) — the least distance between the hulls, in ship radii, at a stop given in target radii. [Stop distance](navigation.md#stop-distance).

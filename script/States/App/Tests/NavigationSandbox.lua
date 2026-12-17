@@ -94,6 +94,8 @@ local Metres                = require("States.App.Tests.NavigationSandbox.Suppor
 ---@field safeRadiusFactor number|nil The planner keeps paths out of a sphere this many times an obstacle's radius; 1 when nil
 ---@field timeLimit number|nil Seconds of simulated time for every ship to arrive or deadlock; route ships fly until it ends
 ---@field avoidance SandboxAvoidanceSpec|nil The avoidance tuning; the navigation world's defaults when nil
+---@field layoutScale number|nil Instead of `speedScaled`: the factor the lengths shrink by, above the speed scale where a scenario's bodies must stay large against the ships; the circles' periods and the time limit stretch by the excess
+---@field speedScaled boolean|nil The lengths are laid out for the Solo's old top speed (8.8 km/s) and shrink to the current one, so the flights take as long as laid out
 
 ---@class SandboxAvoidanceSpec
 ---@field horizonS number Look-ahead, in seconds
@@ -210,7 +212,7 @@ function NavigationSandbox:drawMarkers(blendMode)
         local onStation = ship.state == "flying" and ShipBehaviour.isOnStation(ship)
         NavDebugDraw.sphere(ship.rb:getPos(), ship.rb:getBoundingRadius(),
             FILL_COLORS[onStation and "onStation" or ship.state])
-        NavDebugDraw.sphere(ship.target, ScenarioMetrics.ARRIVAL_RANGE, flying, true)
+        NavDebugDraw.sphere(ship.target, ScenarioMetrics.RULES.range, flying, true)
         if ship.state == "flying" then
             NavDebugDraw.line(ship.rb:getPos(), ship.target,
                 { flying[1], flying[2], flying[3], COURSE_ALPHA })
@@ -385,7 +387,7 @@ function NavigationSandbox:spawnObstacle(spec, index, safeRadiusFactor)
             centre = spec.circle.centre and toPosition(spec.circle.centre),
             around = around,
             radius = Metres.length(spec.circle.radius),
-            periodS = spec.circle.periodS,
+            periodS = Metres.duration(spec.circle.periodS),
         }
     else
         home = toPosition(spec.position)
@@ -512,7 +514,7 @@ function NavigationSandbox:startShip(ship)
     if ship.behaviour then
         ShipBehaviour.start(self.nav, ship, self.ships, self.obstacles, ScenarioMetrics.RULES, self.planner)
     else
-        self.nav:setArrive(ship.agent, ship.target, ScenarioMetrics.ARRIVAL_RANGE)
+        self.nav:setArrive(ship.agent, ship.target, ScenarioMetrics.RULES.range)
     end
 end
 
@@ -551,7 +553,10 @@ function NavigationSandbox:startScenario(index)
     local scenario = self.scenarios[index]
     self.scenarioIndex = index
     self.simTime = 0
-    self.timeLimit = scenario.timeLimit or DEFAULT_TIME_LIMIT_S
+    local speedScale = Metres.soloSpeedScale()
+    local layoutScale = scenario.layoutScale or (scenario.speedScaled and speedScale or 1)
+    Metres.setLayoutScale(layoutScale,scenario.layoutScale and layoutScale / speedScale or 1)
+    self.timeLimit = Metres.duration(scenario.timeLimit or DEFAULT_TIME_LIMIT_S)
 
     local tuning = Config.game.physics
     self.world = Physics.Create()
@@ -683,7 +688,7 @@ function NavigationSandbox:applyToAgent(ship)
         end
     elseif ship.route and self.arrived[ship.agent] then
         self.metrics:waypointReached(ship, self.simTime)
-        self.nav:setArrive(ship.agent, ship.target, ScenarioMetrics.ARRIVAL_RANGE)
+        self.nav:setArrive(ship.agent, ship.target, ScenarioMetrics.RULES.range)
         self.nav:refresh(ship.agent)
     end
     NavAgentHelper.writeAxes(self.axes, ship.agent, ship.input)
