@@ -189,7 +189,7 @@ function HudRulesTest:onInit()
     f.missiles = { count = 1, impact = 6 }
     check(HudRules.state(f, s).values.locked_on == true, "a missile homing on you: locked on")
     f.missiles = nil
-    f.weapons = { charge = 0.2, firing = true }
+    f.weapons = { charge = 0.2 }
     v = HudRules.state(f, s).values
     local low = HudRules.compile("weapons.capacitor < 25%")
     check(v["weapons.capacitor"] == 0.2 and low.ok and #low.warnings == 0

@@ -12,7 +12,7 @@
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
 --   fleet       the player's groups, how many ships each, what they do, and the fleet's latest line
 --               (PlayerFleet:feed), refreshed every `FLEET_PERIOD` seconds; nil without ships here
---   weapons     the weapons' capacitor charge, and whether they fire
+--   weapons     the weapons' capacitor charge (whether they fire is the aim feed's)
 --   missiles    the guided missiles homing on the ship: how many, and how soon the nearest hits
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
@@ -121,7 +121,6 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 
 ---@class HudWeaponsFeed
 ---@field charge number the capacitor's charge over all its banks, 0 to 1
----@field firing boolean the trigger is held on the ship's weapons
 
 ---@class HudMissilesFeed
 ---@field count integer the guided missiles closing in on the ship that still steer
@@ -315,16 +314,16 @@ local function aimOf(player, rb)
 end
 
 ---@param ship Entity
----@param aim HudAimFeed
 ---@return HudWeaponsFeed|nil
-local function weaponsOf(ship, aim)
+local function weaponsOf(ship)
     local capacitor = ship:get(ConstructComponents.WeaponCapacitor)
+    if not capacitor then return nil end
     local charge, max = 0, 0
-    for _, bank in ipairs(capacitor and capacitor:getBanks() or {}) do
+    for _, bank in ipairs(capacitor:getBanks()) do
         charge, max = charge + bank.charge, max + bank.maxCharge
     end
     if max <= 0 then return nil end
-    return { charge = charge / max, firing = aim.firing and aim.armed }
+    return { charge = charge / max }
 end
 
 --- The guided shots in flight that threaten `ship` (`ProjectileSystem:homingOn`): those that still
@@ -518,7 +517,7 @@ function HudFeeds:update(player, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)
-    self.weapons = weaponsOf(ship, self.aim)
+    self.weapons = weaponsOf(ship)
     self.missiles = missilesOf(ship, rb)
     if self.aim.firing and self.aim.armed then happened(self, "fire") end
     if self.missiles then happened(self, "missile") end
