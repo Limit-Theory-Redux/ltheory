@@ -4,7 +4,7 @@ Law is left to the factions: a realm wants its space safe, for its own sake and 
 keeps books of who broke its law, with fines and bounties, apart from its standing with each and from
 the relations between factions. Plan: issue #884 (steps L1–L10); this page grows with each step.
 
-**Done: L1, the offence feed and the books; L7, lawlessness in the history.**
+**Done: L1, the offence feed and the books; L7, lawlessness in the history; L2, reputation that matters.**
 
 ## Two axes
 
@@ -86,6 +86,46 @@ The books are plain data with no entities, in shared code, and tested headless (
   fine and bounty).
 - **Clocks**: times are economy seconds (`MarketplaceSystem:now()`), saved and continuous across jumps.
 
+## Reputation (L2)
+
+`Reputation` (`Modules/Factions/Managers/Reputation.lua`) reads the player's standing with a realm as
+a level. The levels are data, in `StandingDefs`:
+
+| Level | Standing | Market tax | Docking |
+|---|---|---|---|
+| Hostile | below −0.6 | ×2 | refused |
+| Unfriendly | −0.6 to −0.2 | ×1.5 | yes |
+| Neutral | −0.2 to 0.2 | ×1 | yes |
+| Friendly | 0.2 to 0.6 | ×0.75 | yes |
+| Allied | 0.6 and up | ×0.5 | yes |
+
+- **The realm** is a station's faction's liege, or its faction. Its standing is kept by history faction
+  id. A realm the history doesn't know has no standing: it reads as Neutral and asks for none.
+- **Prices** (owner's answer 8):
+  - The market tax changes for the player and their fleet only: `MarketplaceSystem:standingPercentFor`
+    is levied with the tax. Market prices stay the same for everyone.
+  - The order form shows it as a line of its own beside the market tax, for example "Standing markup
+    +1.0 % (Unfriendly)" or "Standing discount -0.5 % (Friendly)".
+- **Docking** (owner's answer 9):
+  - A station refuses the player at Hostile, or while they are wanted or hunted in its realm
+    (`Reputation:refusal`).
+  - The HUD line gives the reason, and a card tells it at most every 30 s.
+  - A black market (a den's fence) turns no one away.
+- **The player's fleet**: the planner's snapshot marks each station that turns the player away
+  (`Refuses`) and each ship of theirs (`Flag.Player`). `JobPlanner`'s `closedTo` then keeps their ships
+  from planning trades there. The stations are looked up only when the player has ships thinking.
+- **Contracts**: security work (patrol, sweep, escort), and a haul or recovery worth `valuableHaul` in
+  fees, need Friendly standing with the issuer's realm. Until then, `PlayerContracts:open` leaves them
+  out.
+- **Standing rises with paid work.** Every contract or bounty paid to the player
+  (`ProjectManager:pay`, `payContract`) raises it by `gainStep` per `gainPer` credits, at most `gainMax`
+  per payment, and the realm's liege by half as much. Crimes lower it (L1), and so do kills (the live
+  history).
+- **The Factions screen** has a "Your standing" column: the level and the number, and the legal status
+  (fined, wanted or hunted, with the sum).
+
+`Player/ReputationTest` checks all of it in a Galaxy game.
+
 ## Lawlessness in the history (L7)
 
 The law starts from the history. Each system has an `order` and a `piracy` there, and havens and
@@ -100,7 +140,6 @@ L8 hands this to the live game and back.
 
 ## Next steps
 
-- L2: standing levels read in prices (a markup line), docking and contracts.
 - L3: patrols engage the wanted; fines are hailed at docking.
 - L4: bounties and hunters (#764).
 - L8–L10: hand-off to the live game, risk prices, pirate realms.

@@ -114,6 +114,18 @@ function JobSnapshot.build(ships, board, claims, params)
     -- A jump out of the drive (`NavEstimate`): every ship plans from a standing start.
     params.driveCharge, params.driveRampUp = Config.game.travelDrive.chargeRequired, Config.game.travelDrive.rampUpSpeed
     s.claims = claims
+    -- The player, and whether any thinking ship is theirs: only then are the stations that turn the
+    -- player away looked up (`Reputation:refusal`, once a station a snapshot).
+    local player = require("Modules.Player.Managers.PlayerManager"):getPlayer()
+    local playerFleet = false
+    if player then
+        for _, entry in ipairs(ships) do
+            if Registry:hasEntity(entry.ship) and ProjectMethods.ownerIdOf(entry.ship) == player.id then
+                playerFleet = true
+                break
+            end
+        end
+    end
     params.bigShipM = require("Modules.Docking.Systems.DockingSystem").berthShipM
 
     -- The stations of the markets, and the rocks of the mining offers.
@@ -127,6 +139,7 @@ function JobSnapshot.build(ships, board, claims, params)
         place.Ports = docking:countPorts(entity)
         place.Berths, place.FreeBerth = docking:bigReach(entity)
         place.Open = entity:get(Economy.Fence) and 1 or 0
+        place.Refuses = playerFleet and require("Modules.Factions.Managers.Reputation"):refusal(entity) and 1 or 0
         push(stations, L.Station, place)
     end
     for entity in Registry:view(Economy.Marketplace) do
@@ -312,6 +325,7 @@ function JobSnapshot.build(ships, board, claims, params)
         if FactionManager:isMarauders(own) then flags = flags + Flag.Marauder end
         if capacity == nil or capacity > 0 then flags = flags + Flag.Hold end
         if require("Modules.Docking.Systems.DockingSystem"):phaseOf(ship) == nil then flags = flags + Flag.InSpace end
+        if player and ProjectMethods.ownerIdOf(ship) == player.id then flags = flags + Flag.Player end
         local driven = driveOn and ship:get(ConstructComponents.TravelDrive) ~= nil
         push(agents, L.Agent, {
             Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed, Drag = profile.linearDrag,
