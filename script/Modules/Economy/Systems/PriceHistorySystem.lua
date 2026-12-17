@@ -11,14 +11,20 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---@field count integer How many samples it has taken
 ---@field nextAt number The economy time of its next sample
 ---@field times number[] The samples' times, by slot (a ring of `keep` slots)
----@field series table<integer, table<integer, number[]>> Market id -> item id -> prices by slot (0: none)
+---@field series table<integer, table<integer, PriceHistorySeries>> Market id -> item id -> its prices
+
+---An item's prices at a market in a tier.
+---@class PriceHistorySeries
+---@field [integer] number The price by slot (0 or nil: none)
+---@field last integer The number of the tier's latest sample with a price (`count` then)
 
 ---What each market's prices were over time, for charts: every so often a sample of the mid price of
 ---every item at every market (halfway between its best bid and best ask, or the one there is), on the
 ---economy clock. Samples are kept in two tiers: a fine one over the last day and a coarse one over
 ---the last 30 days, each a ring of slots. `read` gives a market's prices for an item over a span,
 ---in even buckets, from the coarse tier where the fine one doesn't reach back. Markets that are gone
----are dropped. The economy clock running back (another game) starts it over. Runs at PreSim.
+---are dropped, and so is an item a market has had no price for in a whole ring. The economy clock
+---running back (another game) starts it over. Runs at PreSim.
 ---@class PriceHistorySystem
 local PriceHistorySystem = Class("PriceHistorySystem", function(self)
     self:registerVars()
@@ -99,20 +105,28 @@ function PriceHistorySystem:readMarkets()
     return prices, priced
 end
 
----Takes a sample into a tier: the time, and each market's prices in the next slot. A market or an
----item without a price now gets 0 there; a market that is gone is dropped.
+---Takes a sample into a tier: the time, and each market's prices in the next slot. An item without
+---a price now gets 0 there, or is dropped once it has had none for the whole ring; a market that is
+---gone is dropped.
 ---@param tier PriceHistoryTier
 ---@param now number
 ---@param prices table<integer, table<integer, number>>
 function PriceHistorySystem:record(tier, now, prices)
     tier.count = tier.count + 1
-    local slot = (tier.count - 1) % tier.keep + 1
+    local count = tier.count
+    local slot = (count - 1) % tier.keep + 1
     tier.times[slot] = now
     for marketId, items in pairs(tier.series) do
-        if not prices[marketId] then
+        local here = prices[marketId]
+        if not here then
             tier.series[marketId] = nil
         else
-            for _, values in pairs(items) do values[slot] = 0 end
+            -- An item with a price now gets it below.
+            for itemId, values in pairs(items) do
+                if not here[itemId] then
+                    if count - values.last >= tier.keep then items[itemId] = nil else values[slot] = 0 end
+                end
+            end
         end
     end
     for marketId, here in pairs(prices) do
@@ -127,7 +141,7 @@ function PriceHistorySystem:record(tier, now, prices)
                 values = {}
                 items[itemId] = values
             end
-            values[slot] = price
+            values[slot], values.last = price, count
         end
     end
 end
