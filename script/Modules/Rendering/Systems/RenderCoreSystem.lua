@@ -6,6 +6,7 @@ local SimClock           = require("Shared.Helpers.SimClock")
 local RenderComp         = require("Modules.Rendering.Components").Render
 local PointLightSystem   = require("Modules.Rendering.Systems.PointLightSystem")
 local LightManager       = require("Modules.Rendering.Managers.LightManager")
+local ExposureManager    = require("Modules.Rendering.Managers.ExposureManager")
 local CameraComponent    = require("Modules.Cameras.Components.CameraDataComponent")
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
@@ -22,10 +23,6 @@ local ffi                = require("ffi")
 ---@type PipelineState
 local FullscreenState = { vertex = VertexLayout.Fullscreen }
 
--- Captures run on a fixed time step and must not depend on GPU timing (see
--- `updateAutoExposureTarget`); the latency is the frames in flight.
-local CAPTURE_DETERMINISTIC = os.getenv('LTHEORY_CAPTURE') ~= nil
-local CAPTURE_READBACK_FRAMES = 3
 ---@type PipelineState
 local FullscreenAdditive = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
 -- The space fog's froxel atlases: a slice per tile, this many tiles across and down
@@ -49,6 +46,23 @@ local LIGHT_VIEW = os.getenv('LTHEORY_LIGHT_VIEW')
 -- `wgpu::Limits::default()` that `window/wgpu_render.rs` requests. The
 -- supersampled scene buffers must fit in it.
 local MAX_TEXTURE_DIMENSION = 8192
+
+-- `Params` struct types of the filters, by shader name.
+local paramsTypes = {}
+
+--- The group-2 `Params` block of `shader` for `pass` (its struct type cached by `name`).
+---@param pass RenderPass
+---@param shader Shader
+---@param name string
+---@return ffi.cdata*
+local function allocParams(pass, shader, name)
+    local T = paramsTypes[name]
+    if not T then
+        T = shader:blockType('Params')
+        paramsTypes[name] = T
+    end
+    return pass:alloc(T)
+end
 
 -- Scratch for `buildPassLists`: out-param of RigidBody:getPos (double precision),
 -- reused across entities and frames to avoid per-entity allocation.
@@ -184,6 +198,7 @@ function RenderCoreSystem:registerVars()
         fxaa       = Config.render.postFx.fxaa,
         dither     = Config.render.postFx.dither,
         colorgrade = Config.render.postFx.colorgrade,
+        film       = Config.render.postFx.film,
     }
 
     -- Extra strengths on top of the post settings, set every frame by
@@ -248,12 +263,6 @@ function RenderCoreSystem:registerVars()
     self.travelTrails    = {}
     self.fogVolumeTint   = { 0, 0, 0 }
     self.fogVolumeFlash  = { 1, 1, 1 }
-
-    self.autoExposure    = {
-        current = 1.0, -- current adapted exposure
-        target  = 1.0, -- what we're adapting toward this frame
-        ticket  = nil, -- the luminance readback in flight (S8: `readAsync` of a small mip of buffer0)
-    }
 
     local win            = Window:size()
     self.resX, self.resY = win.x, win.y
@@ -630,7 +639,13 @@ function RenderCoreSystem:render(data)
     self:beginScenePass(self.currentPass):finish()
     Profiler.End() -- Render.UI
 
-    -- Manual UI Composite: buffer0 (scene) + buffer1 (UI) → buffer2
+    -- Auto exposure: the scene metered, the exposure adapted (ExposureManager), before the UI
+    Profiler.Begin('Render.Exposure')
+    local exposure = ExposureManager:update(self.buffers[Enums.BufferName.buffer0]:mipView(0),
+        self.buffers[Enums.BufferName.zBufferL]:mipView(0), self.ssResX, self.ssResY, dt)
+    Profiler.End() -- Render.Exposure
+
+    -- Manual UI Composite: buffer0 (scene, exposed here) + buffer1 (UI) → buffer2
     Profiler.Begin('Render.UI.Composite')
     do
         local buffer2 = self.buffers[Enums.BufferName.buffer2]
@@ -640,7 +655,9 @@ function RenderCoreSystem:render(data)
         pass:setPipeline(Pipelines.get(shader, FullscreenState))
         pass:setInputs(
             self.buffers[Enums.BufferName.buffer0]:mipView(0), Samplers.LinearClamp, -- srcBottom
-            self.buffers[Enums.BufferName.buffer1]:mipView(0), Samplers.LinearClamp) -- srcTop
+            self.buffers[Enums.BufferName.buffer1]:mipView(0), Samplers.LinearClamp, -- srcTop
+            exposure, Samplers.Point)
+        ExposureManager:fillComposite(allocParams(pass, shader, 'ui/composite'))
         pass:drawFullscreen()
 
         pass:finish()
@@ -1176,22 +1193,6 @@ function RenderCoreSystem:clearTarget(label, tex, r, g, b, a)
     Renderer:beginPass(desc):finish()
 end
 
--- `Params` struct types of the filters, by shader name.
-local paramsTypes = {}
-
---- The group-2 `Params` block of `shader` for `pass` (its struct type cached by `name`).
----@param pass RenderPass
----@param shader Shader
----@param name string
----@return ffi.cdata*
-local function allocParams(pass, shader, name)
-    local T = paramsTypes[name]
-    if not T then
-        T = shader:blockType('Params')
-        paramsTypes[name] = T
-    end
-    return pass:alloc(T)
-end
 
 ---Fills a per-material vec4 (light/*.glsl `materialLane`: Diffuse, Metal, Ice, NoShade) from a table
 ---keyed by material name; a material it doesn't name gets 0.
@@ -2491,126 +2492,13 @@ function RenderCoreSystem:interference()
     end)
 end
 
---- Auto-exposure measurement (render API v2, S8). Resolves the readback that
---- is in flight, if it has finished, into `autoExposure.target`, then starts
---- the next one: mip chain of buffer0, then one `readAsync` of a small mip
---- (~512 px at most, at least mip 2). The read takes a few frames, so
---- `target` lags the picture by that much and nothing here ever waits for the
---- GPU. The statistics are the same as when 128 pixels were read one by one
---- (`Tex2D:sample`): log-average of random luminance samples of the mip, the
---- brightest 35% ignored, capped per sample, through an RGBA8 read.
----
---- Deterministic captures (`LTHEORY_CAPTURE`, fixed time step) take each
---- measurement exactly `CAPTURE_READBACK_FRAMES` frames after starting it,
---- waiting for it if needed: when a read completes otherwise depends on GPU
---- timing, and with the slow adaptation that timing stays visible.
----@param settings table post-processing tonemap settings
----@param dt number
-function RenderCoreSystem:updateAutoExposureTarget(settings, dt)
-    local ae = self.autoExposure
-    local ticket = ae.ticket
-
-    local resolve = ticket and ticket:ready()
-    if ticket and CAPTURE_DETERMINISTIC then
-        ae.ticketAge = ae.ticketAge + 1
-        resolve = ae.ticketAge >= CAPTURE_READBACK_FRAMES
-        if resolve then ticket:wait(Renderer) end
-    end
-    if resolve then
-        local w, h = ticket:getWidth(), ticket:getHeight()
-        local bytes = ticket:data()
-        ticket:free()
-        ae.ticket = nil
-        if bytes:getSize() >= w * h * 4 then
-            ae.target = self:autoExposureTarget(settings, bytes, w, h, dt)
-        end
-    end
-
-    if not ae.ticket then
-        local src = self.buffers[Enums.BufferName.buffer0]
-        src:genMipmap()
-
-        -- Strong downsampling
-        local targetMipSize = 512
-        local mip = 0
-        local size = src:getSize()
-        while size.x > targetMipSize or size.y > targetMipSize do
-            mip = mip + 1
-            size.x = math.floor(size.x / 2)
-            size.y = math.floor(size.y / 2)
-        end
-        mip = math.max(mip, 2)
-
-        local smallSize = src:getSizeLevel(mip)
-        ae.ticket = Renderer:readAsync(src:mipView(mip), 0, 0, smallSize.x, smallSize.y, TexFormat.RGBA8)
-        ae.ticketAge = 0
-    end
-end
-
---- The exposure target for the RGBA8 pixels of a `w` x `h` mip (see
---- `updateAutoExposureTarget`).
----@param settings table
----@param bytes Bytes
----@param w integer
----@param h integer
----@param dt number
----@return number
-function RenderCoreSystem:autoExposureTarget(settings, bytes, w, h, dt)
-    -- Continuous random sampling: 128 samples
-    local numSamples = 128
-    local lumSamples = {}
-    local maxLumCap = 0.05
-
-    local seed = (self.frameCounter or 0) + dt * 1000
-    math.randomseed(math.floor(seed * 1000))
-
-    for i = 1, numSamples do
-        local u = math.random()
-        local v = math.random()
-
-        local x = math.floor(u * (w - 1) + 0.5)
-        local y = math.floor(v * (h - 1) + 0.5)
-
-        bytes:setCursor((y * w + x) * 4)
-        local r = bytes:readU8() / 255
-        local g = bytes:readU8() / 255
-        local b = bytes:readU8() / 255
-
-        local lum = r * 0.2126 + g * 0.7152 + b * 0.0722
-        lum = math.min(lum, maxLumCap)
-        table.insert(lumSamples, math.max(lum, 0.000001))
-    end
-
-    table.sort(lumSamples)
-
-    -- Keep lowest 65%
-    local validFraction = 0.65
-    local validCount = math.max(1, math.floor(#lumSamples * validFraction))
-    local logSum = 0.0
-    for i = 1, validCount do
-        logSum = logSum + math.log(lumSamples[i])
-    end
-
-    local logAvgLum      = logSum / validCount
-    local avgLum         = math.exp(logAvgLum)
-
-    -- Base target
-    local targetExposure = 0.0005 / avgLum
-
-    -- Slight dark bias
-    targetExposure       = targetExposure * 0.8
-
-    local minTarget      = settings.autoExpose.minTarget
-    local maxTarget      = settings.autoExpose.maxTarget
-    return Math.Clamp(targetExposure, minTarget, maxTarget)
-end
-
 -- How fast the exposure follows a star's adaptation (`adaptToStar`): the share of the way a second.
 local STAR_ADAPT_RATE = 4
 
 ---Adapts the exposure to a bright star filling the view (`LensFlareSystem:drawStar`), as an eye does:
 ---`exposure` multiplies the tonemap's, the lowest asked for since the last tonemap; it eases there
----and back to 1 once no star asks.
+---and back to 1 once no star asks. With the auto exposure on (ExposureManager) the star's disc darkens
+---the view through it, and this is not applied.
 ---@param exposure number
 function RenderCoreSystem:adaptToStar(exposure)
     self.starExposureWanted = math.min(self.starExposureWanted or 1, exposure)
@@ -2625,35 +2513,9 @@ function RenderCoreSystem:tonemap(dt)
     if self.photoFx.active then exposure = exposure * self.photoFx.exposure end
     local wanted, current = self.starExposureWanted or 1, self.starExposure or 1
     self.starExposureWanted = nil
+    if ExposureManager:isEnabled() then wanted = 1 end
     self.starExposure = current + (wanted - current) * math.min(dt * STAR_ADAPT_RATE, 1)
     exposure = exposure * self.starExposure
-
-    -- Space-game optimized auto-exposure: extremely stable, ignores bright stars/sun, very slow adaptation
-    if settings.autoExpose.enable then
-        -- The target comes from an asynchronous read of a small mip of buffer0
-        -- (a few frames old when it arrives; the adaptation below is slow enough
-        -- that nobody can tell).
-        self:updateAutoExposureTarget(settings, dt)
-        local targetExposure     = self.autoExposure.target
-
-        -- Extremely slow adaptation
-        local ae                 = self.autoExposure
-        local speedUp            = settings.autoExpose.speedUp
-        local speedDown          = settings.autoExpose.speedDown
-        local speed              = (targetExposure > ae.current) and speedUp or speedDown
-
-        local lerpFactor         = dt * speed
-        ae.current               = ae.current + (targetExposure - ae.current) * math.min(lerpFactor, 1.0)
-
-        local minMultiplier      = 0.15 -- darkest allowed (relative to manual exposure setting)
-        local maxMultiplier      = 5.0  -- brightest allowed
-        ae.current               = Math.Clamp(ae.current, minMultiplier, maxMultiplier)
-
-        exposure                 = exposure * ae.current
-
-        -- Optional extra safety floor (can keep or remove)
-        -- exposure = math.max(exposure, settings.exposure * 0.05)
-    end
 
     local modeId = TONEMAPPER_IDS[settings.mode] or 0
     local curve = settings.limitTheory
@@ -2662,15 +2524,59 @@ function RenderCoreSystem:tonemap(dt)
     if self.photoFx.active and self.photoFx.splitTone then strength = self.photoFx.splitTone end
     local vignette = self.postSettings.vignette
     local vignetteStrength = vignette.beforeCurve and self:vignetteStrength() or 0
+    local lut, lutSize = self:colorLut(settings.lut.file)
+    local lutStrength = lutSize > 2 and settings.lut.strength or 0
     self:applyFilter('tonemap', function(p)
         p.mode = modeId
         p.exposure = exposure
         p.size.x, p.size.y = self.resX, self.resY
         p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
+        p.ltShape.x, p.ltShape.y = curve.toe, curve.keepHue
         p.grade.x = strength
         p.vignette.x, p.vignette.y = vignetteStrength, vignette.hardness
+        p.lutParams.x, p.lutParams.y = lutStrength, lutSize
         if p.grade.x > 0 then packSplitTone(p, grade, self.systemGrade) end
-    end)
+    end, lut:view())
+end
+
+--- The colour LUT `file` names (PostFxConfig `tonemap.lut`): res/lut/<file>.png, a size^3 LUT as a strip size
+--- wide and size^2 tall, slice b from the top, red across and green down, loaded into a volume once. With no
+--- file, or one that won't load, a 2^3 identity (the tonemap skips it). Returns the volume and its size.
+---@param file string
+---@return Tex3D, integer
+function RenderCoreSystem:colorLut(file)
+    self.luts = self.luts or {}
+    local key = (file and file ~= "") and file or false
+    local cached = self.luts[key or ""]
+    if cached then return cached.tex, cached.size end
+    local entry
+    if key then
+        local ok, src = pcall(Tex2D.Load, "./res/lut/" .. key .. ".png")
+        local size = ok and src and src:getSize() or nil
+        if size and size.x >= 2 and size.y == size.x * size.x then
+            local tex = Tex3D.Create(size.x, size.x, size.x, TexFormat.RGBA8)
+            tex:setDataBytes(src:getDataBytes(PixelFormat.RGBA, DataFormat.U8), PixelFormat.RGBA, DataFormat.U8)
+            entry = { tex = tex, size = size.x }
+        else
+            Log.Warn("Colour LUT res/lut/%s.png didn't load as a size x size^2 strip: none", key)
+        end
+    end
+    if not entry then
+        entry = self.luts[""]
+        if not entry then
+            local data = ffi.new("uint8_t[32]")
+            for i = 0, 7 do
+                data[4 * i], data[4 * i + 1], data[4 * i + 2], data[4 * i + 3] =
+                    (i % 2) * 255, (math.floor(i / 2) % 2) * 255, math.floor(i / 4) * 255, 255
+            end
+            local tex = Tex3D.Create(2, 2, 2, TexFormat.RGBA8)
+            tex:setDataBytes(Bytes.FromData(data, 32), PixelFormat.RGBA, DataFormat.U8)
+            entry = { tex = tex, size = 2 }
+            self.luts[""] = entry
+        end
+    end
+    self.luts[key or ""] = entry
+    return entry.tex, entry.size
 end
 
 ---The star system's own mood, as the original Limit Theory gave every system (Josh Parnell, dev logs of
@@ -2793,13 +2699,18 @@ end
 --- Film grain and letterbox bars (`photoFx`), last in the chain.
 function RenderCoreSystem:film()
     local fx = self.photoFx
-    if not fx.active or (fx.grain <= 0 and fx.letterbox <= 0) then return end
+    -- The photo look's grain and bars over the settings' grain (PostFxConfig `film`, a look's, unless the player
+    -- turned Film Grain off)
+    local film = self.postSettings.film
+    local grain = fx.active and fx.grain or (film.enable and film.grain or 0)
+    local letterbox = fx.active and fx.letterbox or 0
+    if grain <= 0 and letterbox <= 0 then return end
     self:applyFilter('film', function(p)
         p.size.x, p.size.y = self.resX, self.resY
-        p.grain = fx.grain
+        p.grain = grain
         -- The grain keeps its size on screen in a hi-res shot
         p.grainSize = Config.render.photo.grainSize * self.shotScale
-        p.letterbox = fx.letterbox
+        p.letterbox = letterbox
         p.seed = (Engine:getTime() * 7.31) % 61
     end)
 end

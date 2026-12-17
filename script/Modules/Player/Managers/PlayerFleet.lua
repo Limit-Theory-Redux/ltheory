@@ -17,7 +17,8 @@ local PlayerComponents = require("Modules.Player.Components")
 ---
 ---Groups, the classic way: Ctrl+digit puts the ships picked now (`selected`) in group 0 to 9, a digit
 ---picks a group again (`FleetGroupKeys`). A ship may be in several groups; its groups are kept on it
----(`FleetGroupComponent`). The picked ships are the ones direct orders go to.
+---(`FleetGroupComponent`). The picked ships are the ones direct orders go to (`command`: follow the
+---player's ship, hold, or resume the standing orders; `AgentCommands`).
 ---@class PlayerFleet
 ---@field selection { group: integer|nil, ids: integer[] } The ships picked now, and the group they are, if one
 local PlayerFleet = Class("PlayerFleet", function(self)
@@ -304,6 +305,51 @@ function PlayerFleet:isPicked(ship)
         if id == ship.id then return self:owns(ship) end
     end
     return false
+end
+
+-- What each direct order is called when the player is told it was taken.
+local COMMAND_NAMES = { follow = "Following you", hold = "Holding position", resume = "Back to standing orders" }
+
+---Gives the player's ships a direct order (`AgentCommands`): "follow" the player's ship, "hold" where
+---they are, or "resume" their standing orders. Each ordered ship ends its job first; a contract job is
+---given up, and the player is told. Ships not the player's (or not in the system) are skipped.
+---@param ships Entity[]
+---@param kind string "follow", "hold" or "resume"
+---@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[] }
+function PlayerFleet:command(ships, kind)
+    local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
+    local result = { ordered = {}, gaveUp = {} }
+    local leader = PlayerManager:getShip()
+    if not COMMAND_NAMES[kind] or (kind == "follow" and not leader) then return result end
+    for _, ship in ipairs(ships) do
+        local agent = self:owns(ship) and agentOf(ship)
+        if agent and kind == "resume" then
+            if agent.command then
+                AgentCommands:lift(ship, agent)
+                result.ordered[#result.ordered + 1] = ship
+            end
+        elseif agent then
+            local what = AgentCommands:issue(ship, agent, kind, kind == "follow" and leader or nil)
+            result.ordered[#result.ordered + 1] = ship
+            if what then result.gaveUp[#result.gaveUp + 1] = { ship = ship, what = what } end
+        end
+    end
+    local InGame = require("UI.HmGui.Views.Gameplay.InGame")
+    local n = #result.ordered
+    if n > 0 then InGame:noticef("%s: %s", COMMAND_NAMES[kind], n == 1 and "1 ship" or string.format("%d ships", n)) end
+    for _, g in ipairs(result.gaveUp) do
+        local name = g.ship:get(NameComponent)
+        InGame:noticef("%s gave up its %s", name and name:getName() or tostring(g.ship), g.what)
+    end
+    return result
+end
+
+---The direct order a ship of the player's flies (`AgentCommands`), or nil.
+---@param ship Entity
+---@return string|nil
+function PlayerFleet:commandOf(ship)
+    local agent = self:owns(ship) and agentOf(ship)
+    return agent and agent.command or nil
 end
 
 ---Forgets the picked ships (a load, a new game).

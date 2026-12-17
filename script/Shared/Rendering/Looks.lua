@@ -11,8 +11,14 @@ local Looks = {}
 
 -- The player settings' fields (UserSettings writes them), which no look may set: section -> path -> true
 local PLAYER_FIELDS = {
-    postFx = { ["tonemap.exposure"] = true, ["bloom.enable"] = true, ["fxaa.enable"] = true },
+    postFx = { ["tonemap.exposure"] = true, ["bloom.enable"] = true, ["fxaa.enable"] = true,
+        ["film.enable"] = true },
     spaceLight = { ["haze"] = true },
+}
+
+-- Fields that size render targets (the exposure meter's), set once at start, which no look may set
+local FIXED_FIELDS = {
+    postFx = { ["autoExposure.grid"] = true, ["autoExposure.bands"] = true },
 }
 
 -- The configs' own value of every field some look sets: { table, key, value } each
@@ -29,6 +35,8 @@ local function eachField(section, config, values, fn, prefix)
             Log.Warn("Looks: %s.%s is not in the config, skipped", section, path)
         elseif PLAYER_FIELDS[section] and PLAYER_FIELDS[section][path] then
             Log.Warn("Looks: %s.%s is a player setting, skipped", section, path)
+        elseif FIXED_FIELDS[section] and FIXED_FIELDS[section][path] then
+            Log.Warn("Looks: %s.%s sizes render targets, skipped", section, path)
         elseif type(value) == "table" and value[1] == nil and type(own) == "table" then
             eachField(section, own, value, fn, path)
         else
@@ -73,7 +81,11 @@ function Looks.apply(name)
     if not defaults then readDefaults() end
     for _, d in ipairs(defaults) do d[1][d[2]] = d[3] end
     eachLookField(cfg.presets[name], function(config, key, value) config[key] = value end)
-    if name ~= current then Log.Info("Looks: %s", name) end
+    if name ~= current then
+        Log.Info("Looks: %s", name)
+        -- The new look's exposure at once, not after the eye's adaptation
+        if current ~= nil then require("Modules.Rendering.Managers.ExposureManager"):reset() end
+    end
     current = name
 end
 

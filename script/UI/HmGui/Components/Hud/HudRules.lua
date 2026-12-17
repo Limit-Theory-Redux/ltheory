@@ -74,8 +74,8 @@ HudRules.VARS = {
         text = "How far others can hear your ship (no value without a sensor)." },
     { path = "locked_on", type = "bool", group = "Combat", later = true, needs = "a lock system",
         text = "Something has locked on to you." },
-    { path = "weapons.capacitor", type = "num", unit = "%", group = "Combat", later = true, needs = "player weapons",
-        text = "Your weapons' capacitor charge." },
+    { path = "weapons.capacitor", type = "num", unit = "%", group = "Combat",
+        text = "Your weapons' capacitor charge (no value without a capacitor)." },
     { path = "weapons.firing", type = "bool", group = "Combat", text = "You're firing." },
 }
 
@@ -766,6 +766,7 @@ function HudRules.state(feeds, into)
     targetValues(v, feeds.sensor)
     contactValues(v, feeds.sensor)
     v["weapons.firing"] = feeds.aim ~= nil and feeds.aim.firing
+    v["weapons.capacitor"] = feeds.weapons and feeds.weapons.charge
     return state
 end
 

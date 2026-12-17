@@ -9,17 +9,19 @@ Config.render.looks = {
     -- The look of a new player
     default = Enums.Looks.Redux,
     -- What the Look key and the Settings dropdown step through, in order, and the names they show
-    order = { Enums.Looks.Realistic, Enums.Looks.Redux, Enums.Looks.LimitTheory },
+    order = { Enums.Looks.Realistic, Enums.Looks.Redux, Enums.Looks.LimitTheory, Enums.Looks.DeepSpace },
     names = {
         [Enums.Looks.Realistic]   = "Realistic",
         [Enums.Looks.Redux]       = "Limit Theory Redux",
         [Enums.Looks.LimitTheory] = "Limit Theory",
+        [Enums.Looks.DeepSpace]   = "Deep Space",
     },
     -- Short names for LTHEORY_LOOK (case is ignored; a look's own id works too)
     aliases = {
         realistic = Enums.Looks.Realistic,
         redux     = Enums.Looks.Redux,
         lt        = Enums.Looks.LimitTheory,
+        deep      = Enums.Looks.DeepSpace,
     },
     presets = {
         -- Physically based: the scene's own colour, no stylised grade, a little lens
@@ -33,27 +35,56 @@ Config.render.looks = {
                     vibrance    = 0.0,
                     lift        = { 0.0, 0.0, 0.0 },
                 },
-                aberration = { strength = 0.1 },
-                vignette   = { strength = 0.2 },
+                aberration   = { strength = 0.1 },
+                vignette     = { strength = 0.2 },
+                autoExposure = { enable = true },
             },
         },
         -- The game's own look: the configs as they are
         [Enums.Looks.Redux] = {},
         -- The original Limit Theory's painterly look, as Josh Parnell made it (doc/script/post-fx.md): his tonemap
         -- curve (`tonemap.limitTheory`), split tone (`tonemap.splitTone`) and HDR glow (`bloom.glow`), his vignette
-        -- (its strength and hardness, on the HDR light before the curve), and no colour fringes over the whole frame.
+        -- (its hardness, on the HDR light before the curve), and no colour fringes over the whole frame. Over them the
+        -- owner's pick of the variants tried: a stronger split tone and glow, a muted grade, grain.
         -- The original's frames are strongly saturated (HSV 0.58 on the median shot): 0.94 with the Space grade's 0.95
         -- leaves the scene about 0.9 of its own colour, as fitted to them with the curve.
         [Enums.Looks.LimitTheory] = {
             postFx = {
                 tonemap    = {
-                    mode      = Enums.Tonemappers.LimitTheory,
-                    splitTone = { enable = true },
+                    mode        = Enums.Tonemappers.LimitTheory,
+                    splitTone   = { enable = true, strength = 1.25 },
+                    -- A lit hull or an engine flare keeps most of its colour as it rolls off to white
+                    limitTheory = { keepHue = 0.75 },
+                    -- The owner's pick of the grades (tools/lut/make_lut.py): muted colour, violet-grey mist in
+                    -- the blacks
+                    lut         = { file = "violetdust", strength = 0.75 },
                 },
                 colorgrade = { saturation = 0.94 },
+                -- The owner's "dreamy grittiness": big soft glows in the light's own colour, a haze over the dark,
+                -- crisp edges under a fine film grain
+                bloom      = { glow = 0.6, haze = 0.25, spread = 0.25, glowTint = { 0.1, 0.3, 1.0, 0.15 } },
+                sharpen    = { strength = 1.0 },
+                film       = { grain = 0.04 },
+                aberration = { strength = 0.0 },
+                vignette   = { strength = 0.35, hardness = 32.0, beforeCurve = true },
+                -- His curve rolls the highlights off later (white near +3.5 EV over mid-grey): more room over the key
+                autoExposure = { headroom = 1.9 },
+            },
+        },
+        -- Darker and grimmer: the original's curve and its deep blacks, graded low key and cold by the deepspace LUT
+        -- (sunk mid-tones, a blue-black void, clean white light), a heavier vignette, a little grain
+        [Enums.Looks.DeepSpace] = {
+            postFx = {
+                tonemap    = {
+                    mode = Enums.Tonemappers.LimitTheory,
+                    lut  = { file = "deepspace" },
+                },
                 bloom      = { glow = 0.25 },
                 aberration = { strength = 0.0 },
-                vignette   = { strength = 0.25, hardness = 32.0, beforeCurve = true },
+                vignette   = { strength = 0.35, hardness = 32.0, beforeCurve = true },
+                film       = { grain = 0.03 },
+                -- The curve whites out later than Illustris: the auto exposure leaves it the Limit Theory look's room
+                autoExposure = { headroom = 1.9 },
             },
         },
     },
