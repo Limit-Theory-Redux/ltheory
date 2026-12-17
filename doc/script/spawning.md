@@ -14,7 +14,9 @@ as an `EconomyLayoutComponent`.
 
 Which station kinds it plans comes from the ruleset's `industry` section
 (`Config/Gen/Rulesets/IndustryDefaults.lua` for each rule a ruleset leaves out). The rules are evaluated
-like the others, so a rule may carry a condition on the system (its resources, `Danger`, `Region`).
+like the others, so a rule may carry a condition on the system (its resources, `Danger`, `Region`), and
+the rules drawn for a station or a faction also on the faction's type (`FactionType`). Stations are dealt
+round the factions in turn, so each station's owner is known before its kind is chosen.
 By default the plan always trades:
 - **The chain.** With four stations or more (`chain`) it has a power plant, a refinery, a foundry and a
   colony before any more.
@@ -22,12 +24,22 @@ By default the plan always trades:
   come next: a shipyard and what it builds from.
 - **Further stations.** Each is the first of the `producers` that makes what the stations so far run
   shortest of, by their recipes' rates (ore aside: the miners bring it). When nothing runs short it is
-  one of the `consumers`, a colony most often, that the stations after it then supply.
+  one of the `consumers`, drawn with its owner's type, that the stations after it then supply:
+  corporations and empires favour foundries, tribal unions refineries, trading guilds and democratic
+  unions colonies; kingdoms and the others draw a colony most often.
 - **Small systems.** With fewer stations than the chain: a power plant (`firstSmall`) and outposts that
   live on its energy (`restSmall`).
 
-The kind rules are Fixed by default, so they draw nothing and the rest of the plan stays as it was for a
-seed (`Economy/IndustryRulesTest` checks this against the planner before the rules).
+**Station sizes.** Each station starts at `moduleSize` times its template's size: its modules' sizes (up to
+their type's largest), its credits and its stock. By default that is twice in the galaxy's core
+(`density` 0.7 or more), once or twice in its middle, and once elsewhere and in a system made outside a
+galaxy. The sizes are drawn from a seed of their own, so they leave the places and ships as they were, and
+the rates count each station at its size, so a system of mixed sizes is balanced as it is built.
+
+The kind lists are Fixed by default, so they draw nothing. A further station's consumer draw is the only
+kind pick that draws, so a changed pick can move the places after it. `Economy/IndustryRulesTest`
+compares the plan with the planner before the rules, and logs how many seeds' layouts the owner's type
+and the sizes change.
 
 **Alternate recipes.** The `recipes` rules give, per recipe, the recipe a faction's modules run instead.
 They can be conditioned on the faction's type (`FactionType`). Each faction draws them from its own seed

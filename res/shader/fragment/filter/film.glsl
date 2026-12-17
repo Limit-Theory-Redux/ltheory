@@ -21,19 +21,27 @@ uniform sampler2D src;
 in vec2 uv;
 out vec4 outColor;
 
-float hash(vec2 p) {
-    p = fract(p * vec2(443.897, 441.423));
-    p += dot(p, p.yx + 19.19);
-    return fract((p.x + p.y) * p.x);
+// An integer hash (PCG): a sine or fract hash of the grid's coordinates loses its precision across a screen and
+// weaves a visible pattern into the grain
+uint pcg(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
 }
 
-// Value noise on a grid of `grainSize` pixels: softer than per-pixel noise
+float hash(ivec2 p, uint frame) {
+    return float(pcg(uint(p.x) + pcg(uint(p.y) + pcg(frame)))) * (1.0 / 4294967295.0);
+}
+
+// Value noise on a grid of `grainSize` pixels: softer than per-pixel noise, new every frame
 float grainNoise(vec2 frag) {
-    vec2 g = frag / max(grainSize, 1.0) + seed * vec2(17.0, 59.0);
-    vec2 i = floor(g), f = fract(g);
+    vec2 g = frag / max(grainSize, 1.0);
+    ivec2 i = ivec2(floor(g)) + ivec2(4096);
+    vec2 f = fract(g);
     f = f * f * (3.0 - 2.0 * f);
-    float a = hash(i), b = hash(i + vec2(1.0, 0.0));
-    float c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
+    uint frame = uint(seed * 1000.0);
+    float a = hash(i, frame), b = hash(i + ivec2(1, 0), frame);
+    float c = hash(i + ivec2(0, 1), frame), d = hash(i + ivec2(1, 1), frame);
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 

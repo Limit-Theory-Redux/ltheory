@@ -15,5 +15,6 @@ Enums.EconomyAgentState = {
     Fighting = 10,     -- on a security or raid job, flown by CombatAgentSystem
     FlyingToSalvage = 11, -- flying to the wreck it salvages
     Salvaging = 12,    -- at the wreck, cutting scrap into its hold
-    FlyingToHandOver = 13, -- flying to an industry ship to hand it the ore it mined
+    Commanded = 13,    -- flying its owner's direct order (`AgentCommands`), not thinking of work
+    FlyingToHandOver = 14, -- flying to an industry ship to hand it the ore it mined
 }

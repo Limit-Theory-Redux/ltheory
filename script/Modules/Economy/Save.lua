@@ -159,7 +159,7 @@ local function moduleKeyFor(recipeKey)
 end
 
 SaveSchema.component(Economy.Production, {
-    version = 2,
+    version = 3,
     save = function(cmp)
         local lines = {}
         for i, line in ipairs(cmp.lines) do
@@ -200,6 +200,29 @@ SaveMigrations.register(SaveSchema.of(Economy.Production).id, 1, function(rec)
     return rec
 end)
 
+-- v2 -> v3: the ship parts and hulls take the hub intermediates (circuitry, structural alloy), made at the
+-- fabricators. A saved fabricator (it runs glassiron or transparent aluminum works) gains the modules that
+-- make them, at the size of its largest fabricator module, so a saved system that builds ships still can.
+local FABRICATOR_RECIPES = { GlassironWorks = true, TransparentAluminumWorks = true }
+local HUB_MODULES = { { module = "ElectronicsWorks", recipe = "CircuitryWorks" }, { module = "Foundry", recipe = "AlloyFoundry" } }
+SaveMigrations.register(SaveSchema.of(Economy.Production).id, 2, function(rec)
+    local size, has = 0, {}
+    for _, l in ipairs(rec.lines or {}) do
+        if FABRICATOR_RECIPES[l.recipe] then size = math.max(size, l.size or 1) end
+        has[l.recipe or ""] = true
+    end
+    if size > 0 then
+        rec.lines = rec.lines or {}
+        for _, hub in ipairs(HUB_MODULES) do
+            if not has[hub.recipe] then
+                rec.lines[#rec.lines + 1] = { module = hub.module, size = size, recipe = hub.recipe, running = false,
+                    progress = 0, cycles = 0, time = {} }
+            end
+        end
+    end
+    return rec
+end)
+
 SaveSchema.component(Economy.Yield, {
     version = 1,
     fields = { maxQuantity = "number", regrowPerSecond = "number", growth = "number", spots = { list = "vec3f" } },
@@ -214,11 +237,14 @@ SaveSchema.component(Economy.EconomyAgent, {
     fields = {
         kind = "string", orders = "string", trips = "number", joined = "number", earned = "number", spent = "number",
         earnedBy = "any", escortWardId = "entityId", projectId = "entityId",
+        -- A direct order (`AgentCommands`) stands through a save: it flies again on load.
+        command = "string", commandTargetId = "entityId", commandAt = "any", commandIssuedAt = "number",
     },
     afterLoad = function(cmp)
         cmp.state = Enums.EconomyAgentState.Idle
         cmp.activity = "idle"
         cmp.job, cmp.order, cmp.waitUntil, cmp.resume = nil, nil, nil, false
+        cmp.commandApplied = false
     end,
 })
 

@@ -94,6 +94,7 @@ local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSy
 require('Modules.Player.Systems.PlayerOperationsSystem')
 local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
+local _                        = require('Modules.Player.Systems.FarAssetsSystem') -- pays the player's ships in other systems, as time passes
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local DevTools                 = require('Shared.Tools.DevTools')
@@ -1108,6 +1109,8 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- What systems keep about the old world's stations and ships
     require('Modules.Factions.Systems.ThreatSystem'):clear()
     require('Modules.Factions.Systems.WarFrontSystem'):clear()
+    -- The system's offences and its own ledger (the history's keeps the lasting rows)
+    require('Modules.Factions.Systems.LawSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
     if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
     -- Beams, projectiles and effect lights, before the ships they came from
@@ -1832,10 +1835,11 @@ function LimitTheoryRedux:onInput(data)
         end
         if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then PlayerAim:clearTarget() end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
-        -- The fleet's groups (digits; Ctrl+digit makes one), unless the HUD modes' wheel or photo mode
-        -- has the digits.
+        -- The fleet's groups (digits; Ctrl+digit makes one; a held digit opens the order wheel while
+        -- flying), unless the HUD modes' wheel or photo mode has the digits.
         if self.mapMode == 0 then
-            FleetGroupKeys:update(dt, not typing and not GeneralActions.HudModes:isDown() and not PhotoModeSystem:isActive())
+            FleetGroupKeys:update(dt, not typing and not GeneralActions.HudModes:isDown() and not PhotoModeSystem:isActive(),
+                not PlayerDockingSystem:isDocked())
         end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update()

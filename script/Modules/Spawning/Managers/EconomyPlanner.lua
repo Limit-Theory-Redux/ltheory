@@ -3,6 +3,7 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 local EconomyDefaults = require("Config.Gen.Rulesets.EconomyDefaults")
 local IndustryDefaults = require("Config.Gen.Rulesets.IndustryDefaults")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
+local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 local Items = require("Shared.Registries.Items")
 
 -- Design: doc/script/spawning.md
@@ -18,12 +19,15 @@ local Items = require("Shared.Registries.Items")
 ---`productionTiers` (it then gets the stations for them), then the `tiers` (a shipyard and what it
 ---builds from); each further station then is the first of the `producers` that makes what the stations
 ---so far run shortest of, by their recipes' rates, or when nothing runs short one of the `consumers` (a
----colony, most often) that the next ones supply. With fewer, `firstSmall` (a power plant) and then
----`restSmall` (outposts that live on its energy). Each faction draws its alternate recipes (`recipes`)
----from its own seed, so they leave the rest of the plan as it is. The ore fields hold the ores the stations refine (iron, water
----ice for colonies' hydroponics, and silicate and aluminum ore for ore works). They are
----dealt round the factions in turn, and placed round the planets, clear of the rings above their
----equatorial planes.
+---colony, most often) that the next ones supply, drawn with the type of the faction it goes to. With
+---fewer, `firstSmall` (a power plant) and then `restSmall` (outposts that live on its energy). Each
+---station starts at `moduleSize` times its template's size (larger where the galaxy is dense); the rates
+---count its modules at that size. The kinds and the sizes are drawn from seeds of their own, and each
+---faction draws its alternate recipes (`recipes`) from its own seed, so none of them moves a place, a
+---field or a ship. The ore fields hold
+---the ores the stations refine (iron, water ice for colonies' hydroponics, and silicate and aluminum ore
+---for ore works). Stations are dealt round the factions in turn, and placed round the planets, clear of
+---the rings above their equatorial planes.
 ---@class EconomyPlanner
 local EconomyPlanner = {}
 
@@ -34,18 +38,23 @@ local MINED = { [Items.RawMaterials.IronOre.id] = true, [Items.RawMaterials.Sili
 -- colony's hydroponics).
 local ORES = { Items.RawMaterials.IronOre, Items.Consumables.WaterIce, Items.RawMaterials.SilicateOre,
     Items.RawMaterials.AluminumOre }
+---The ores the planner places fields for: what its stations can count on the miners for.
+---@type ItemDefinition[]
+EconomyPlanner.ORES = ORES
 -- Stations are placed this many planet radii from the planet's centre, give or take, at this height.
 local STATION_RADII, STATION_RADII_SPREAD, HEIGHT_RADII = 3.0, 0.6, 1.2
 
 ---Adds a station kind's rates to `net`: per item, what its modules make less what they use, per second
----(its `optional` lines left out: they run on what is brought, not on the chain).
+---(its `optional` lines left out: they run on what is brought, not on the chain), at `step` times its
+---template's size.
 ---@param net table<integer, number>
 ---@param kind string
-local function addRates(net, kind)
+---@param step integer
+local function addRates(net, kind, step)
     for _, m in ipairs(StationEconomies[kind].modules) do
         local recipe = m.recipe
         if not recipe.optional then
-            local perSecond = m.size / recipe.duration
+            local perSecond = ProductionModules.sizeAt(m, step) / recipe.duration
             for _, stack in ipairs(recipe.inputs) do
                 net[stack.item.id] = (net[stack.item.id] or 0) - stack.count * perSecond
             end
@@ -98,21 +107,32 @@ end
 
 -- Offsets a faction's seed for its alternate recipes, so their draws don't follow its names'.
 local RECIPES_SEED = 7919
+-- Offset the plan's seed for its industry rules (the kinds) and its stations' sizes: drawn apart from the
+-- rest of the plan, so that neither moves a station's place, a field or a ship.
+local KINDS_SEED, SIZES_SEED = 15485863, 104723
+
+---The system's context with a faction's type in it (`factionType`), for the rules drawn for it.
+---@param faction LayoutFaction
+---@param context GenerationContext The system's
+---@return GenerationContext
+local function contextOf(faction, context)
+    local own = GenerationContext()
+    for k, v in pairs(context:getAll()) do own:set(k, v) end
+    own:set("factionType", faction.type)
+    return own
+end
 
 ---A faction's alternate recipes: each rule of the industry's `recipes`, in key order, drawn from the
 ---faction's own seed with its type in the context. Nil when every rule keeps its recipe.
 ---@param faction LayoutFaction
 ---@param rules table<string, table>
----@param context GenerationContext The system's
+---@param own GenerationContext The system's, with the faction's type (`contextOf`)
 ---@return table<string, string>|nil
-local function alternatesOf(faction, rules, context)
+local function alternatesOf(faction, rules, own)
     if not rules or next(rules) == nil then return nil end
     local keys = {}
     for key in pairs(rules) do keys[#keys + 1] = key end
     table.sort(keys)
-    local own = GenerationContext()
-    for k, v in pairs(context:getAll()) do own:set(k, v) end
-    own:set("factionType", faction.type)
     local rng = RNG.Create((faction.seed + RECIPES_SEED) % 2147483647)
     local out = nil
     for _, key in ipairs(keys) do
@@ -141,11 +161,12 @@ function EconomyPlanner.plan(economy, seed, planetCount, context, industry)
         if v == nil then v = IndustryDefaults[k] end
         return v
     end })
-    -- The kind lists are Fixed by default, so they draw nothing: the plan's draws stay as they were.
-    local chain = evaluate(rng, ind.chain, context, {})
-    local tierKinds = evaluate(rng, ind.tiers, context, {})
-    local shipyardAt = evaluate(rng, ind.shipyardAt, context, math.huge)
-    local producers = evaluate(rng, ind.producers, context, {})
+    -- The industry rules draw from a seed of their own.
+    local kindRng = RNG.Create((seed + KINDS_SEED) % 2147483647)
+    local chain = evaluate(kindRng, ind.chain, context, {})
+    local tierKinds = evaluate(kindRng, ind.tiers, context, {})
+    local shipyardAt = evaluate(kindRng, ind.shipyardAt, context, math.huge)
+    local producers = evaluate(kindRng, ind.producers, context, {})
 
     local layout = { factions = {}, oreFields = {} }
     local factionCount = evaluate(rng, rules.factions, context, 0)
@@ -178,45 +199,64 @@ function EconomyPlanner.plan(economy, seed, planetCount, context, industry)
         end
     end
 
-    -- The kinds, so that together they trade.
+    -- Who owns each station: they are dealt round the factions in turn. Each faction's rules see its type.
+    local owners = {}
+    do
+        local index, dealt = 0, {}
+        for slot = 1, stationCount do
+            repeat index = index % factionCount + 1 until (dealt[index] or 0) < layout.factions[index].stationCount
+            dealt[index] = (dealt[index] or 0) + 1
+            owners[slot] = index
+        end
+    end
+    local contexts = {}
+    for i, faction in ipairs(layout.factions) do contexts[i] = contextOf(faction, context) end
+
+    -- How many times its template's size each station starts at, from a seed of their own.
+    local sizes = {}
+    local sizeRng = RNG.Create((seed + SIZES_SEED) % 2147483647)
+    for slot = 1, stationCount do
+        local size = evaluate(sizeRng, ind.moduleSize, contexts[owners[slot]], 1)
+        sizes[slot] = math.max(1, math.floor(tonumber(size) or 1))
+    end
+
+    -- The kinds, so that together they trade; a further station that nothing runs short for is one of
+    -- the consumers its owner's type favours.
     local kinds = {}
     if stationCount >= #chain then
         local net = {}
         for _, kind in ipairs(chain) do
             kinds[#kinds + 1] = kind
-            addRates(net, kind)
+            addRates(net, kind, sizes[#kinds])
         end
         if tiers or stationCount >= shipyardAt then
             for _, kind in ipairs(tierKinds) do
                 kinds[#kinds + 1] = kind
-                addRates(net, kind)
+                addRates(net, kind, sizes[#kinds])
             end
         end
         while #kinds < stationCount do
-            local kind = nextKind(rng, net, ind, producers, context)
-            kinds[#kinds + 1] = kind
-            addRates(net, kind)
+            local slot = #kinds + 1
+            local kind = nextKind(kindRng, net, ind, producers, contexts[owners[slot]])
+            kinds[slot] = kind
+            addRates(net, kind, sizes[slot])
         end
     else
-        kinds[1] = evaluate(rng, ind.firstSmall, context, "PowerPlant")
-        local rest = evaluate(rng, ind.restSmall, context, "Outpost")
+        kinds[1] = evaluate(kindRng, ind.firstSmall, context, "PowerPlant")
+        local rest = evaluate(kindRng, ind.restSmall, context, "Outpost")
         while #kinds < stationCount do kinds[#kinds + 1] = rest end
     end
 
-    -- Dealt round the factions, placed round the planets.
-    local index = 0
+    -- Given to their owners, placed round the planets.
     for slot = 1, stationCount do
-        local faction
-        repeat
-            index = index % factionCount + 1
-            faction = layout.factions[index]
-        until #faction.stations < faction.stationCount
+        local faction = layout.factions[owners[slot]]
         faction.stations[#faction.stations + 1] = {
             kind = kinds[slot],
             planet = (slot - 1) % planetCount + 1,
             angleDeg = (slot - 1) * 137.5 + rng:getUniformRange(-15, 15),
             radii = STATION_RADII + rng:getUniformRange(-STATION_RADII_SPREAD, STATION_RADII_SPREAD),
             heightRadii = HEIGHT_RADII,
+            size = sizes[slot] > 1 and sizes[slot] or nil,
         }
     end
     for _, faction in ipairs(layout.factions) do faction.stationCount = nil end
@@ -272,8 +312,8 @@ function EconomyPlanner.plan(economy, seed, planetCount, context, industry)
     end
 
     -- Each faction's alternate recipes, from its own seed (the plan's draws are done).
-    for _, faction in ipairs(layout.factions) do
-        faction.recipes = alternatesOf(faction, ind.recipes, context)
+    for i, faction in ipairs(layout.factions) do
+        faction.recipes = alternatesOf(faction, ind.recipes, contexts[i])
     end
     return layout
 end

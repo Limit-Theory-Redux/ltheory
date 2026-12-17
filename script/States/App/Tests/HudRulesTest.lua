@@ -119,7 +119,7 @@ function HudRulesTest:onInit()
     says("ship.hull < 50% or nope", '"nope" isn\'t something rules can read')
     says("hurt", "hurt uses itself", CONDITIONS, "hurt")
     says("b", "b leads back to a", CYCLE, "a")
-    local later = HudRules.compile("locked_on or since(fire) < 8s")
+    local later = HudRules.compile("locked_on or since(scanned) < 8s")
     check(later.ok and #later.warnings == 2 and later.warnings[1]:find("isn't in the game yet", 1, true),
         "what isn't in the game yet: warnings, not errors")
     local loop = HudRules.compile("since(mode) < 2s")
@@ -184,6 +184,12 @@ function HudRulesTest:onInit()
     f.sensor.target = { contact = contact("ship", "hostile", 1, 1, 2000) }
     v = HudRules.state(f, s).values
     check(v["target.kind"] == "unknown" and v["target.standing"] == "unknown", "a target only heard: unknown")
+    check(v["weapons.capacitor"] == nil, "no capacitor: no charge")
+    f.weapons = { charge = 0.2, firing = true }
+    v = HudRules.state(f, s).values
+    local low = HudRules.compile("weapons.capacitor < 25%")
+    check(v["weapons.capacitor"] == 0.2 and low.ok and #low.warnings == 0
+        and HudRules.test("weapons.capacitor < 25%", HudRules.state(f)), "the capacitor's charge, read as a share")
 
     -- rules as rows, and in words
     local rows = HudRuleRows.fromText("under_fire and ship.hull < 0.5 and drive.state != idle and since(hit) < 8000ms"

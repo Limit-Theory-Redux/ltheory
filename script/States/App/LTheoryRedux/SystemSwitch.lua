@@ -433,6 +433,8 @@ return function(LimitTheoryRedux)
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
+        -- Direct orders to the player's ships end here: they fly their standing orders (`AgentCommands`).
+        require('Modules.Economy.Managers.AgentCommands'):liftAll()
         -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
         FarAssets:leave(self.galaxySystem, self)
         -- The system's last facts go into the history before its stations and ships go.

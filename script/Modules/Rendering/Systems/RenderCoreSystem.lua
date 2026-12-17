@@ -198,6 +198,7 @@ function RenderCoreSystem:registerVars()
         fxaa       = Config.render.postFx.fxaa,
         dither     = Config.render.postFx.dither,
         colorgrade = Config.render.postFx.colorgrade,
+        film       = Config.render.postFx.film,
     }
 
     -- Extra strengths on top of the post settings, set every frame by
@@ -1649,6 +1650,8 @@ function RenderCoreSystem:starShadows()
     frame.fx, frame.fy, frame.fz = fx, fy, fz
     frame.size, frame.count = size, count
     frame.serial = (frame.serial or 0) + 1
+    -- The eye it was made round: what reads it in a later frame moves its points by the eye's move since
+    frame.eyeX, frame.eyeY, frame.eyeZ = eye.x, eye.y, eye.z
     for k = 1, count do
         local cas = frame.cascades[k]
         local half = cfg.cascades[k]
@@ -2523,15 +2526,59 @@ function RenderCoreSystem:tonemap(dt)
     if self.photoFx.active and self.photoFx.splitTone then strength = self.photoFx.splitTone end
     local vignette = self.postSettings.vignette
     local vignetteStrength = vignette.beforeCurve and self:vignetteStrength() or 0
+    local lut, lutSize = self:colorLut(settings.lut.file)
+    local lutStrength = lutSize > 2 and settings.lut.strength or 0
     self:applyFilter('tonemap', function(p)
         p.mode = modeId
         p.exposure = exposure
         p.size.x, p.size.y = self.resX, self.resY
         p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
+        p.ltShape.x, p.ltShape.y = curve.toe, curve.keepHue
         p.grade.x = strength
         p.vignette.x, p.vignette.y = vignetteStrength, vignette.hardness
+        p.lutParams.x, p.lutParams.y = lutStrength, lutSize
         if p.grade.x > 0 then packSplitTone(p, grade, self.systemGrade) end
-    end)
+    end, lut:view())
+end
+
+--- The colour LUT `file` names (PostFxConfig `tonemap.lut`): res/lut/<file>.png, a size^3 LUT as a strip size
+--- wide and size^2 tall, slice b from the top, red across and green down, loaded into a volume once. With no
+--- file, or one that won't load, a 2^3 identity (the tonemap skips it). Returns the volume and its size.
+---@param file string
+---@return Tex3D, integer
+function RenderCoreSystem:colorLut(file)
+    self.luts = self.luts or {}
+    local key = (file and file ~= "") and file or false
+    local cached = self.luts[key or ""]
+    if cached then return cached.tex, cached.size end
+    local entry
+    if key then
+        local ok, src = pcall(Tex2D.Load, "./res/lut/" .. key .. ".png")
+        local size = ok and src and src:getSize() or nil
+        if size and size.x >= 2 and size.y == size.x * size.x then
+            local tex = Tex3D.Create(size.x, size.x, size.x, TexFormat.RGBA8)
+            tex:setDataBytes(src:getDataBytes(PixelFormat.RGBA, DataFormat.U8), PixelFormat.RGBA, DataFormat.U8)
+            entry = { tex = tex, size = size.x }
+        else
+            Log.Warn("Colour LUT res/lut/%s.png didn't load as a size x size^2 strip: none", key)
+        end
+    end
+    if not entry then
+        entry = self.luts[""]
+        if not entry then
+            local data = ffi.new("uint8_t[32]")
+            for i = 0, 7 do
+                data[4 * i], data[4 * i + 1], data[4 * i + 2], data[4 * i + 3] =
+                    (i % 2) * 255, (math.floor(i / 2) % 2) * 255, math.floor(i / 4) * 255, 255
+            end
+            local tex = Tex3D.Create(2, 2, 2, TexFormat.RGBA8)
+            tex:setDataBytes(Bytes.FromData(data, 32), PixelFormat.RGBA, DataFormat.U8)
+            entry = { tex = tex, size = 2 }
+            self.luts[""] = entry
+        end
+    end
+    self.luts[key or ""] = entry
+    return entry.tex, entry.size
 end
 
 ---The star system's own mood, as the original Limit Theory gave every system (Josh Parnell, dev logs of
@@ -2654,13 +2701,18 @@ end
 --- Film grain and letterbox bars (`photoFx`), last in the chain.
 function RenderCoreSystem:film()
     local fx = self.photoFx
-    if not fx.active or (fx.grain <= 0 and fx.letterbox <= 0) then return end
+    -- The photo look's grain and bars over the settings' grain (PostFxConfig `film`, a look's, unless the player
+    -- turned Film Grain off)
+    local film = self.postSettings.film
+    local grain = fx.active and fx.grain or (film.enable and film.grain or 0)
+    local letterbox = fx.active and fx.letterbox or 0
+    if grain <= 0 and letterbox <= 0 then return end
     self:applyFilter('film', function(p)
         p.size.x, p.size.y = self.resX, self.resY
-        p.grain = fx.grain
+        p.grain = grain
         -- The grain keeps its size on screen in a hi-res shot
         p.grainSize = Config.render.photo.grainSize * self.shotScale
-        p.letterbox = fx.letterbox
+        p.letterbox = letterbox
         p.seed = (Engine:getTime() * 7.31) % 61
     end)
 end

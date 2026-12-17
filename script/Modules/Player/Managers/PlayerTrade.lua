@@ -15,7 +15,7 @@ local EntityName = require("Shared.Helpers.EntityName")
 ---the limit at once and wait in the market's book for the rest, until they fill, expire or are
 ---cancelled (`orders`, `cancel`). Paid out of and into the player's account. A sale into a station's
 ---bid that a Supply project's haul contract covers earns the contract's fee a unit on top, as an AI
----hauler's would (`ProjectMethods.payHaul`).
+---hauler's would (`ProjectMethods.payHaul`), and so does a recovery contract's cargo (`payRecover`).
 ---@class PlayerTrade
 local PlayerTrade = Class("PlayerTrade", function(self)
     ---@type PlayerOrder[] The orders the player placed, oldest first, until cleared
@@ -130,7 +130,7 @@ end
 ---@field limit integer|nil The limit price
 ---@field taxPercent number
 ---@field tax number The market tax on all of it
----@field fee number A haul contract's fees on what sells at once
+---@field fee number The contract fees on what sells at once
 ---@field total number What the player's account changes by when all of it trades: negative for a purchase
 ---@field cap string|nil What keeps the quantity below the one asked for: "credits", "room" (the
 ---hold's) or "held" (what the ship carries)
@@ -312,6 +312,11 @@ function PlayerTrade:estimate(station, itemId, side, quantity, limit)
     else
         local contract = ProjectMethods.contracts("haul")[station.id .. ":" .. itemId]
         if contract and ProjectMethods.mayTake(contract.data, ship) then estimate.fee = contract.fee * estimate.now end
+        local recover = ProjectMethods.contracts("recover", ship)[station.id .. ":" .. itemId]
+        if recover then
+            local t = recover.data.target
+            estimate.fee = estimate.fee + recover.fee * math.max(0, math.min(estimate.now, t.quantity - (t.recovered or 0)))
+        end
         estimate.total = estimate.value - estimate.tax + estimate.fee
     end
     return estimate
@@ -393,15 +398,15 @@ end
 ---Places an order at a station's market: a bid (`side` "buy") for up to `quantity` at `limit` or
 ---less, out of the player's credits, or an ask ("sell") of the ship's goods at `limit` or more. What
 ---meets the limit trades at once; the rest waits in the book for `orderTtl` economy seconds, filling
----as other traders meet it (bought goods go into the ship's hold). What sells at once into a haul
----contract earns its fee. Nil when the player can't pay for it or doesn't hold the goods.
+---as other traders meet it (bought goods go into the ship's hold). What sells at once earns the fee of
+---a haul or recovery contract that covers it. Nil when the player can't pay for it or doesn't hold the goods.
 ---@param station Entity
 ---@param itemId integer
 ---@param side "buy"|"sell"
 ---@param quantity integer
 ---@param limit integer
 ---@param ttl number|false|nil Economy seconds it waits in the book; false until it fills or is cancelled; nil `orderTtl`
----@return PlayerOrder|nil order, number fee The order, and a haul contract's fees on what sold at once
+---@return PlayerOrder|nil order, number fee The order, and the contract fees on what sold at once
 function PlayerTrade:place(station, itemId, side, quantity, limit, ttl)
     local ship = PlayerManager:getShip()
     local market = station and Registry:hasEntity(station) and station:get(Economy.Marketplace)
@@ -427,7 +432,10 @@ function PlayerTrade:place(station, itemId, side, quantity, limit, ttl)
     MarketplaceSystem:matchItem(market, itemId)
     refresh(record)
     local fee = 0
-    if side == "sell" and record.filled > 0 then fee = ProjectMethods.payHaul(ship, station.id, itemId, record.filled) end
+    if side == "sell" and record.filled > 0 then
+        fee = ProjectMethods.payHaul(ship, station.id, itemId, record.filled)
+            + ProjectMethods.payRecover(ship, station.id, itemId, record.filled)
+    end
     Log.Info("Player: %s order for %d %s at %d, %d traded at once", side, record.quantity, record.name, record.limit,
         record.filled)
     return record, fee

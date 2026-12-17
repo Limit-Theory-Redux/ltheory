@@ -23,9 +23,9 @@ vec3 cellHash(vec3 c, uint salt) {
   return vec3(pcg3d(uvec3(ivec3(c)) + uvec3(salt, salt * 7u, salt * 13u))) * (1.0 / 4294967295.0);
 }
 
-// Gradient noise, about -1..1, smooth to its second derivative (quintic fade).
-float gradNoise(vec3 p, uint salt) {
-  vec3 i = floor(p), f = fract(p);
+// Gradient noise, about -1..1, smooth to its second derivative (quintic fade), at the place `f` (0..1)
+// within the lattice cell `i` (whole numbers).
+float gradNoiseAt(vec3 i, vec3 f, uint salt) {
   vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   float n000 = dot(cellHash(i, salt) * 2.0 - 1.0, f);
   float n100 = dot(cellHash(i + vec3(1.0, 0.0, 0.0), salt) * 2.0 - 1.0, f - vec3(1.0, 0.0, 0.0));
@@ -37,6 +37,44 @@ float gradNoise(vec3 p, uint salt) {
   float n111 = dot(cellHash(i + vec3(1.0, 1.0, 1.0), salt) * 2.0 - 1.0, f - vec3(1.0, 1.0, 1.0));
   return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
              mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z) * 1.6;
+}
+
+// Gradient noise at `p`.
+float gradNoise(vec3 p, uint salt) {
+  return gradNoiseAt(floor(p), fract(p), salt);
+}
+
+// Gradient noise as `gradNoiseAt` (x, the same value) with its gradient (yzw).
+vec4 gradNoiseDAt(vec3 i, vec3 f, uint salt) {
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+  vec3 g000 = cellHash(i, salt) * 2.0 - 1.0;
+  vec3 g100 = cellHash(i + vec3(1.0, 0.0, 0.0), salt) * 2.0 - 1.0;
+  vec3 g010 = cellHash(i + vec3(0.0, 1.0, 0.0), salt) * 2.0 - 1.0;
+  vec3 g110 = cellHash(i + vec3(1.0, 1.0, 0.0), salt) * 2.0 - 1.0;
+  vec3 g001 = cellHash(i + vec3(0.0, 0.0, 1.0), salt) * 2.0 - 1.0;
+  vec3 g101 = cellHash(i + vec3(1.0, 0.0, 1.0), salt) * 2.0 - 1.0;
+  vec3 g011 = cellHash(i + vec3(0.0, 1.0, 1.0), salt) * 2.0 - 1.0;
+  vec3 g111 = cellHash(i + vec3(1.0, 1.0, 1.0), salt) * 2.0 - 1.0;
+  float n000 = dot(g000, f);
+  float n100 = dot(g100, f - vec3(1.0, 0.0, 0.0));
+  float n010 = dot(g010, f - vec3(0.0, 1.0, 0.0));
+  float n110 = dot(g110, f - vec3(1.0, 1.0, 0.0));
+  float n001 = dot(g001, f - vec3(0.0, 0.0, 1.0));
+  float n101 = dot(g101, f - vec3(1.0, 0.0, 1.0));
+  float n011 = dot(g011, f - vec3(0.0, 1.0, 1.0));
+  float n111 = dot(g111, f - vec3(1.0, 1.0, 1.0));
+  float a0 = mix(n000, n100, u.x), a1 = mix(n010, n110, u.x);
+  float b0 = mix(n001, n101, u.x), b1 = mix(n011, n111, u.x);
+  float a = mix(a0, a1, u.y), b = mix(b0, b1, u.y);
+  float value = mix(a, b, u.z) * 1.6;
+  // The corners' gradients blended as their values are, and the blend's own change across the cell.
+  vec3 g = mix(mix(mix(g000, g100, u.x), mix(g010, g110, u.x), u.y),
+               mix(mix(g001, g101, u.x), mix(g011, g111, u.x), u.y), u.z);
+  float dx = mix(mix(n100 - n000, n110 - n010, u.y), mix(n101 - n001, n111 - n011, u.y), u.z);
+  float dy = mix(a1 - a0, b1 - b0, u.z);
+  float dz = b - a;
+  return vec4(value, (g + du * vec3(dx, dy, dz)) * 1.6);
 }
 
 // How much of a layer of `freq` cycles a radian shows at the footprint `foot` (radians): all of it while its

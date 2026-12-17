@@ -10,7 +10,7 @@ HudElementTest: checks HUD elements without drawing them.
   reads, an anchor with a home, or "world") and makes an element: a component
   with its id, declaration and fields (when it shows, its place, its size or
   text size, its turn, its opacity), `update`, which takes empty feeds, and
-  `draw`.
+  `draw`. The capacitor has news while it isn't full.
 - Elements follow the HUD profile's mode (HudProfile.keep): its items set their
   fields, an edit or another mode sets them again, a mode without an element
   hides it, and the view an element draws with reads them. These use a scratch
@@ -28,13 +28,15 @@ local HudTurn = require('UI.HmGui.Components.Hud.HudTurn')
 require('UI.HmGui.Components.Hud.Elements.FlightElements')
 require('UI.HmGui.Components.Hud.Elements.TextElements')
 require('UI.HmGui.Components.Hud.Elements.SensorElements')
+require('UI.HmGui.Components.Hud.Elements.AimElements')
 
 ---@class HudElementTest: Application
 local HudElementTest = Subclass("HudElementTest", Application)
 
 local BUILT_IN = {
-    "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "heat-warning",
-    "radar", "target-panel", "edge-glow", "contacts-in-view", "target-brackets", "edge-markers",
+    "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "heat-warning", "aim-reticle",
+    "capacitor", "fleet-strip", "radar", "target-panel", "edge-glow", "contacts-in-view", "target-brackets",
+    "edge-markers",
 }
 
 function HudElementTest:onInit()
@@ -119,6 +121,7 @@ function HudElementTest:onInit()
             local expected = def.anchor == "world" and "show,opacity"
                 or "show,anchor,x,y," .. (def.sizedBy == "text" and "text" or "size")
                 .. ",rotate,tiltBack,turnIn,opacity"
+            for _, option in ipairs(def.options) do expected = expected .. "," .. option.key end
             check(table.concat(keys, ",") == expected,
                 id .. " declares " .. expected .. ", not " .. table.concat(keys, ","))
             local place, start = HudElement.placeOf(element), HudElement.defaultPlace(def)
@@ -129,6 +132,15 @@ function HudElementTest:onInit()
             check(ok, id .. " takes empty feeds: " .. tostring(err))
         end
     end
+
+    -- the capacitor has news while it recharges
+    local capacitor = HudElement.create("capacitor", {})
+    local function newsAt(weapons)
+        capacitor:update({ weapons = weapons }, 0.016)
+        return capacitor:hasNews()
+    end
+    check(not newsAt(nil) and newsAt({ charge = 0.5, firing = false }) and not newsAt({ charge = 1, firing = false }),
+        "the capacitor: news while it isn't full, none when full or without a capacitor")
 
     -- elements follow the profile's mode
     local scratch = Config.paths.files .. "hud_element_test.toml"
