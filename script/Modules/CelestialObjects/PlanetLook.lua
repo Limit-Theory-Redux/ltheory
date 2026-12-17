@@ -21,6 +21,9 @@ local KEYS = {
     { "lowlands", "number" },
 }
 PlanetLook.KEYS = KEYS
+-- Drawn after the palette's nudge, so that they leave the draws before them as they were.
+local WATER_KEYS = { "rain", "evaporation" }
+PlanetLook.WATER_KEYS = WATER_KEYS
 
 local Styles = { Terrain = 0, Bands = 1, Deck = 2 }
 PlanetLook.Styles = Styles
@@ -80,6 +83,10 @@ function PlanetLook.draw(rng, rules, context, label)
     local shade = 0.85 + 0.3 * rng:getUniform()
     look.low, look.high, look.peak = look.low * shade, look.high * shade, look.peak * shade
     if look.dry then look.dry = look.dry * shade end
+    for _, key in ipairs(WATER_KEYS) do
+        local rule = rules[key]
+        look[key] = tonumber(rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)) or 0
+    end
     look.atmoScale = 1.1
     return look
 end
