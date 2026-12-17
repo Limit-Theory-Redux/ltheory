@@ -154,12 +154,22 @@ operation's log.
   declaring independence would bring (war or a cold split, a button). And the relations of the
   station owner's faction, -1 to 1. Each faction's colonies here and their people, and a
   **Colonies** panel (`ColonyInfo`): each colony's planet, size, people, owner, port and needs.
-- **Finances** (`PlayerFinancesSystem`), its Overview: four tiles (credits with the change this
-  session, the goods in the hold at this station's bids, what the open orders hold, and the net
-  worth, their sum, with its change over 7 days); the net worth over the last 30 days (or since the
-  book began); this period's income and expenses by category, each bar with a tick at the period
-  before's, and the result (a period is an hour, `periodS`); and the recent transactions, the newest
-  first. Each ship's earnings are on Fleets.
+- **Finances** has two views. **Overview** (`PlayerFinancesSystem`): four tiles (credits with the
+  change this session, the goods in the hold at this station's bids, what the open orders hold, and
+  the net worth, their sum, with its change over 7 days); the net worth over the last 30 days (or
+  since the book began); this period's income and expenses by category, each bar with a tick at the
+  period before's, and the result (a period is an hour, `periodS`); and the recent transactions, the
+  newest first. Each ship's earnings are on Fleets. **Project reports** (`PlayerReportsSystem`,
+  doc/script/player.md): on the left the player's projects (operations, and projects made outside
+  one) or contracts, sorted by name, result or ships, each with its ships, a red dot while it is under
+  threat (a ship attacked or lost within a day) and its result today. In the middle the picked one:
+  its state, the day it reports on (one of the last 8 game days) and **Add funds** (from the free
+  credits into the operation's pool or the project's escrow); tiles of its funds (and how long they
+  last at its rate of the last three days; for a contract, what it paid), the progress of the work
+  it runs now, its result that day and its fleet (ready or damaged); its result each day (income up,
+  expenses down; a click picks the day); and its log, filtered by money in, money out or hostilities
+  and by faction, a page at a time. On the right the day's income statement: each line with the day
+  before, the change and the 8 days' total, and the result.
 - **Global market** (`PlayerIntel:market`, `PriceHistorySystem`): one item across the system's
   markets, picked on top with the time range of its chart (24 hours to 30 days) and its average
   price. The stations that trade it, the nearest first: distance, bid and ask (the best of each
@@ -182,7 +192,10 @@ operation's log.
 
 `Testbeds/DockedScreens` docks at the shipyard, buys two ships and some cargo, opens each built
 screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHOTS=<dir>` saves a
-screenshot of each).
+screenshot of each). Before Project reports it has the hauler of its Guard operation pay a harbour
+fee, the operation's project pay a contractor and the yard hit the hauler, and checks that the
+operation's report books the funds, both expenses and the attack, and that the day's result adds
+them up.
 
 ## The code
 
@@ -196,6 +209,10 @@ screenshot of each).
 | `ProjectsBuilder.lua` | Builder: the library, the operation and the task editor. |
 | `ProjectsRunning.lua` | Running: the table and the drawer. |
 | `ProjectsLook.lua` | What the Projects views share: kind labels, status chips, the clock, fields, the picker and the stepper. |
+| `Finances.lua` | The Finances screen: its Overview and Project reports tabs, and the Overview. |
+| `FinancesReports.lua` | Project reports: the list, the picked report's head, funding, tiles and log. |
+| `FinancesReportParts.lua` | Project reports' charts: the progress ring, the result each day and the income statement. |
+| `FinancesText.lua` | What money is called: the categories' names, and the words of a move or a report's log entry. |
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
 | `GlobalMarket.lua`, `GlobalMarketCharts.lua` | The Global market screen, and its charts: prices by station over time, the best trade's route and the price map. |
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
