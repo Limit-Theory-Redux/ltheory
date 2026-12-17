@@ -435,6 +435,8 @@ return function(LimitTheoryRedux)
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
         -- Direct orders to the player's ships end here: they fly their standing orders (`AgentCommands`).
         require('Modules.Economy.Managers.AgentCommands'):liftAll()
+        -- Hunters on the player's tail follow them through the gate (`HunterSystem`).
+        require('Modules.Factions.Systems.HunterSystem'):leave(self.galaxySystem, self.loadJob and self.loadJob.to)
         -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
         FarAssets:leave(self.galaxySystem, self)
         -- The system's last facts go into the history before its stations and ships go.
