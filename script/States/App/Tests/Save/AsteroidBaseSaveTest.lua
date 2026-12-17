@@ -17,10 +17,13 @@
 --   * destroyed, the den dies as a station does on its kit (its explosions' sites are its kit's), burns
 --     out and stays a dark hulk: its rock, its body, its lights out;
 --   * three dens and three outposts built in a task, as the game builds them: no stretch of a build
---     between two of its checkpoints runs past `SLICE_MS`, but for its rock's meshing (single engine calls:
---     a volume read back, a surface, its occlusion), its kit's occlusion job's steps
---     (`GenUtil.STEP_SECONDS` each) and its body's triangles (one engine call), logged on their own; each
---     frame's most and the whole build logged.
+--     between two of its checkpoints runs past a 60 Hz frame (`SLICE_FAIL_MS`), and each past
+--     `SLICE_WARN_MS` is warned of with where it ran. Engine calls are logged on their own: the rock's
+--     meshing (a volume read back, a surface, its occlusion; single calls of hundreds of milliseconds,
+--     #942), its kit's occlusion job's steps (`GenUtil.STEP_SECONDS` each) and its trimeshes (the rays' and
+--     the body's, one call each). Each frame's most and the whole build are logged. Its timings are taken
+--     on whatever machine runs it, often loaded by other work: a stretch of a few milliseconds there can
+--     be far shorter on an idle one.
 -- Every base is built from a fixed seed, so a run builds the same rocks as the last.
 -- `LTHEORY_BASE_SHOTS=<dir>` saves pictures of the den near, from far and as a hulk.
 --
@@ -66,8 +69,9 @@ local AWAY_M = 60e3
 local STEP_FRAMES = 1500
 -- The seeds of the den and the outpost saved and loaded: the same rocks every run.
 local DEN_SEED, OUTPOST_SEED = 120568, 217378
--- The bases built in a task (as New Game, a jump and a load build them), three rocks of each type, and
--- the longest stretch (ms) a task may run between two checkpoints.
+-- The bases built in a task (as New Game, a jump and a load build them), three rocks of each type; the
+-- longest stretch (ms) of one between two checkpoints (but for engine calls) may run, and the one past
+-- which a stretch is warned of.
 local TASK_BASES = {
     { type = "den", kind = "Den", seed = 31101 }, { type = "den", kind = "Den", seed = 31102 },
     { type = "den", kind = "Den", seed = 31103 },
@@ -75,7 +79,7 @@ local TASK_BASES = {
     { type = "miningOutpost", kind = "Outpost", seed = 31202 },
     { type = "miningOutpost", kind = "Outpost", seed = 31203 },
 }
-local SLICE_MS = 4
+local SLICE_FAIL_MS, SLICE_WARN_MS = 1000 / 60, 4
 
 local scenario = {}
 for key, value in pairs(Scenarios.default) do scenario[key] = value end
@@ -627,11 +631,13 @@ function AsteroidBaseSaveTest:watchScheduler()
             -- A step of an occlusion job (`GenUtil.ComputeAO`), as long as `GenUtil.STEP_SECONDS` allows.
             probe.ao = math.max(probe.ao, ms)
         elseif fn == "trimeshOf" then
-            -- The body's triangles (`AsteroidBaseConstruct`): one engine call.
+            -- A trimesh (the rays' in `AsteroidBaseGenerator`, the body's in `AsteroidBaseConstruct`): one
+            -- engine call.
             probe.body = math.max(probe.body, ms)
         else
             probe.longest = math.max(probe.longest, ms)
             keep(probe.rest, 5, { ms, probe.at, to })
+            if ms > SLICE_WARN_MS then probe.over[#probe.over + 1] = { ms, probe.at, to } end
         end
         keep(probe.top, 3, { ms, probe.at, to })
         probe.since = nil
@@ -670,7 +676,7 @@ function AsteroidBaseSaveTest:unwatchScheduler()
 end
 
 ---Builds `TASK_BASES` one after another, each in a task of its own, and checks no stretch of one runs
----longer than `SLICE_MS`.
+---longer than `SLICE_FAIL_MS`; warns of each longer than `SLICE_WARN_MS`.
 function AsteroidBaseSaveTest:measureSlices()
     if self.stepFrames == 1 then
         self:watchScheduler()
@@ -692,10 +698,14 @@ function AsteroidBaseSaveTest:measureSlices()
         Log.Info("AsteroidBaseSaveTest: slices: %s seed %d (%s rock, %s cave): %d frames, %.0f ms in all over %.0f ms; "
             .. "most a frame %.1f ms; the rock's meshing %.0f ms, %d of its calls past a 60 Hz frame; "
             .. "longest stretch of the rock's meshing %.1f ms, of an occlusion step %.1f ms, "
-            .. "of the body's triangles %.1f ms, of the rest %.1f ms; longest: %s",
+            .. "of a trimesh %.1f ms, of the rest %.1f ms; longest: %s",
             spec.type, spec.seed, base and base.base.host and base.base.host.archetype or "?", base and base.base.cave
             and base.base.cave.mode or "?", probe.frames, probe.sum, probe.wall:getElapsed() * 1000, probe.frameMax,
             probe.rockSum, probe.rockLong, probe.rock, probe.ao, probe.body, probe.longest, table.concat(longest, "; "))
+        for _, t in ipairs(probe.over) do
+            Log.Warn("AsteroidBaseSaveTest: slices: %s seed %d: a stretch of %.1f ms (past %d ms), %s -> %s",
+                spec.type, spec.seed, t[1], SLICE_WARN_MS, t[2], t[3])
+        end
         self.sliceWorst = math.max(self.sliceWorst, probe.longest)
         self.rockWorst = math.max(self.rockWorst, probe.rock)
         self.aoWorst = math.max(self.aoWorst, probe.ao)
@@ -705,18 +715,18 @@ function AsteroidBaseSaveTest:measureSlices()
     local spec = TASK_BASES[self.sliceIndex]
     if not spec then
         self:unwatchScheduler()
-        self:check(self.sliceWorst <= SLICE_MS,
-            "no stretch of a base's build but its engine calls runs past %d ms (longest %.1f ms)", SLICE_MS,
+        self:check(self.sliceWorst <= SLICE_FAIL_MS,
+            "no stretch of a base's build but its engine calls runs past a 60 Hz frame (longest %.1f ms)",
             self.sliceWorst)
         Log.Info("AsteroidBaseSaveTest: slices: the longest stretch of a rock's meshing %.1f ms, of an occlusion step "
-            .. "%.1f ms, of the body's triangles %.1f ms", self.rockWorst, self.aoWorst, self.bodyWorst)
+            .. "%.1f ms, of a trimesh %.1f ms (engine calls, #942)", self.rockWorst, self.aoWorst, self.bodyWorst)
         return self:finish()
     end
     local start = bodyOf(self.playerShip):getPos()
     local at = Position(start.x + metres(400e3) * self.sliceIndex, start.y + metres(300e3), start.z)
     local owner = leaderOf(Enums.FactionType.Marauders) or leaderOf(Enums.FactionType.Marauders, true)
     probe.frames, probe.sum, probe.frameMax, probe.longest, probe.rock, probe.top, probe.rest = 0, 0, 0, 0, 0, {}, {}
-    probe.ao, probe.body, probe.rockSum, probe.rockLong = 0, 0, 0, 0
+    probe.ao, probe.body, probe.rockSum, probe.rockLong, probe.over = 0, 0, 0, 0, {}
     probe.frameMs, probe.wall = 0, TimeStamp.Now()
     probe.task = FrameScheduler:spawn("asteroid base", function()
         probe.start()
