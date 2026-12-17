@@ -53,6 +53,14 @@ local GeneralActions = {
         keyboard = { Control.Single(Button.KeyboardK) },
     }),
 
+    --- The next look (Config.render.looks): Realistic, Limit Theory Redux, Limit Theory. In photo mode it
+    --- switches photo mode's look. Not F7: the Weapon and Missions testbeds' scenarios use it.
+    ---@type ActionBinding
+    CycleLook = ActionBinding({
+        label = "Look: next (Realistic, Limit Theory Redux, Limit Theory)", group = "General",
+        keyboard = { Control.Single(Button.KeyboardPeriod) },
+    }),
+
     ---@type ActionBinding
     ReloadShaders = ActionBinding({
         label = "Reload shaders", group = "Debug",

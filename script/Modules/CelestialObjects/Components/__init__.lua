@@ -1,6 +1,7 @@
 return {
     Age = require("Modules.CelestialObjects.Components.AgeComponent"),
     Atmosphere = require("Modules.CelestialObjects.Components.AtmosphereComponent"),
+    Climate = require("Modules.CelestialObjects.Components.ClimateComponent"),
     Composition = require("Modules.CelestialObjects.Components.CompositionComponent"),
     Density = require("Modules.CelestialObjects.Components.DensityComponent"),
     Eccentricity = require("Modules.CelestialObjects.Components.EccentricityComponent"),
@@ -20,6 +21,7 @@ return {
     FieldRock = require("Modules.CelestialObjects.Components.FieldRockComponent"),
     Spin = require("Modules.CelestialObjects.Components.SpinComponent"),
     NebulaCloud = require("Modules.CelestialObjects.Components.NebulaCloudComponent"),
+    RingOptics = require("Modules.CelestialObjects.Components.RingOpticsComponent"),
 
     -- Kind markers: no data, one per kind of entity that systems view.
     Star = require("Modules.CelestialObjects.Components.StarComponent"),

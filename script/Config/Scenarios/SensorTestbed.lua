@@ -291,8 +291,8 @@ local function buildSetup(game, index)
         local position, dist = placeObject(game, spec, pos, forward, right, up)
         local entity, handle, marker = newObject(game, spec, position, dist)
         local signature = SensorComponents.SensorSignature {
-            kind = spec.kind, label = spec.label, radius = spec.radius, mw = spec.mw, activity = spec.activity,
-            name = spec.name, details = spec.details, contents = spec.contents,
+            kind = spec.kind, label = spec.label, radius = spec.radius, hull = spec.hull, mw = spec.mw,
+            activity = spec.activity, name = spec.name, details = spec.details, contents = spec.contents,
             shield = spec.shield, standing = spec.standing,
         }
         signature:getObject().hot = spec.hot or 0

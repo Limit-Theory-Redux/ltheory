@@ -48,6 +48,14 @@ function RenderPass:clearInput(r, slot) end
 ---@param bindGroup BindGroup
 function RenderPass:setBindGroup(r, group, bindGroup) end
 
+-- Bind `material`'s group-1 resources (its `MaterialParams` and textures) for the draws that
+-- follow, as a scene draw of it does: a draw of its own shaded by a scene
+-- material, with a pipeline whose group-1 declarations are the material's. The material must
+-- have been committed since it last changed: no resource is written inside a pass.
+---@param r Renderer
+---@param material Material
+function RenderPass:setMaterial(r, material) end
+
 -- Draw `mesh` with the current pipeline.
 ---@param r Renderer
 ---@param mesh Mesh

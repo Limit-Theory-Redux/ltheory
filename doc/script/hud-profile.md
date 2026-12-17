@@ -125,6 +125,9 @@ all on the quick switcher; the first mode is in use.
 | Travel drive and autopilot | popup | always | hidden | hidden | hidden |
 | Zone | popup | always | hidden | hidden | popup |
 | Camera | always | always | always | always | always |
+| Aiming reticle | always | always | always | always | always |
+| Capacitor | popup | hidden | always | always | hidden |
+| Star heat | popup | popup | popup | popup | popup |
 | Tilted radar | popup | hidden | always | always | popup |
 | Target panel | popup | hidden | always | always | always |
 | Edge glow | always | always | always | always | always |

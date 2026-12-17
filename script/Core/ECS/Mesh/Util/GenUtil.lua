@@ -66,8 +66,21 @@ local function buildParams(shader, args)
     return p
 end
 
---- Sampler inputs of generating shaders that declare any, by fragment shader.
-local defaultInputs = {}
+-- Sampler inputs of generating shaders that declare any, by fragment shader: what they read when their caller
+-- gives none.
+local defaultInputs = {
+    -- The planet's channels: none, its ground as it stands (with `carve` 0).
+    ['gen/planet'] = function()
+        return { { require("Modules.CelestialObjects.PlanetChannelMap").empty():view(), Samplers.Point } }
+    end,
+}
+
+---The sampler inputs a generating shader reads when its caller gives none (nil if it declares none).
+---@param fragShader string
+---@return table|nil
+function GenUtil.defaultInputs(fragShader)
+    return defaultInputs[fragShader] and defaultInputs[fragShader]()
+end
 
 ---Creates a Tex3D from a fullscreen generating shader (`TexGen.Volume`): one
 ---pass per z-slice over [-1,1]^3.
@@ -102,8 +115,9 @@ GenUtil.onStep = nil
 ---@param fmt TexFormat
 ---@param fragShader string fragment shader name, e.g. 'gen/planet'
 ---@param args table<string, number|boolean|Vec2f|Vec3f|Vec4f>|nil `Params` fields
+---@param inputs table|nil its sampler inputs (`{ { view, sampler }, ... }`), else its default ones
 ---@return TexCube
-function GenUtil.ShaderToTexCube(res, fmt, fragShader, args)
+function GenUtil.ShaderToTexCube(res, fmt, fragShader, args, inputs)
     Profiler.Begin('Gen.ShaderToTexCube')
     local shader = Cache.Shader('fullscreen_ndc', fragShader)
     local opts = {
@@ -113,7 +127,7 @@ function GenUtil.ShaderToTexCube(res, fmt, fragShader, args)
         format = fmt,
         params = buildParams(shader, args),
         mips   = true,
-        inputs = defaultInputs[fragShader] and defaultInputs[fragShader](),
+        inputs = inputs or GenUtil.defaultInputs(fragShader),
     }
     local FrameScheduler = require("Shared.Tools.FrameScheduler")
     if FrameScheduler:inTask() then

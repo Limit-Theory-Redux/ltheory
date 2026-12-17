@@ -47,7 +47,7 @@ function AsteroidPockets.of(beltEntity)
     for i = 1, n do
         local angle = rng:getUniform() * 2 * math.pi
         local r = R + (rng:getUniform() * 2 - 1) * cfg.across * 0.5 * w
-        local h = rng:getGaussian() * 0.08 * w * cfg.offPlane
+        local h = rng:getGaussian() * cmp:getSigma() * cfg.offPlane
         -- The field's plane is turned about +x by its inclination (as its rocks are)
         local flatZ = math.sin(angle) * r
         local radius = math.min(cfg.radius[1] + (cfg.radius[2] - cfg.radius[1]) * rng:getUniform(), cfg.maxShare * w)

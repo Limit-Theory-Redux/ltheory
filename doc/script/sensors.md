@@ -10,7 +10,9 @@ with two modes:
 - **Active**: the aimed scan reads T3 and then T4 from its echo (it takes the
   scan time per tier, heats the ship up and the target hears it); the
   all-round pulse finds whatever echoes back strongly enough, for a while, and
-  every ship and station in earshot hears where you are.
+  every ship and station in earshot hears where you are. A bigger object
+  echoes more, by (size / 20 m)², so a scan reads a 150 m ship from 7.5 times
+  as far as a 20 m one, and an 8 m fighter only from 0.4 times as far.
 
 Every object comes down to three facts: what it gives off (EM from its power
 draw, and heat), what it reflects (light, and a share of a scan or pulse) and
@@ -78,6 +80,7 @@ to try, the settings and the keys.
 |---|---|
 | Reference scene | The sensor mock's scene: a station, a freighter, a fighter parked next to an asteroid, a second asteroid and a cold wreck. |
 | Fighter, frigate, capital ship | The same ships (class I, II, III and a station) at 1, 3, 10, 30 and 100 km: how far each hull hears, classes and identifies them. |
+| Hull classes | A ship of each hull size, Solo to VeryLarge, each further off as it is bigger: their class icons. |
 | Hiding | Fighters in the open, next to a rock, behind one, cloaked, running cold, firing (in the open and in the star's glare), in front of the planet and behind it. The tuning panel says why one is no contact. |
 | Passive against active | A nebula: listening only classes ships by their EM, a scan identifies them, a pulse finds the cold wreck. |
 | Resolution and merging | Five fighters 60 m apart at 15 km: one blob for a fighter's sensor, five for a frigate's, five classed for a capital ship's. |
@@ -155,7 +158,7 @@ How a contact looks:
 
 | | |
 |---|---|
-| Icon: what it is | the game map icons (`res/tex2d/map-icon`): ships by class (I a fighter, II a corvette, III a capital ship), a station, an asteroid, a planet, a star; a wreck its class's icon |
+| Icon: what it is | a ship or wreck its hull's class icon (below); the rest the game map icons (`res/tex2d/map-icon`): a station, an asteroid, a planet, a star |
 | Colour: whose side | yellow while it's only heard (T1: unknown, possibly a threat); from T2 on, when it's classed, its standing: green owned, cyan friendly, grey neutral and wrecks, red hostile |
 
 White is yours: your scan and pulse, the ring round your target on the radar,
@@ -166,8 +169,27 @@ signals come from. A dashed ring shows how far your power draw is heard (a
 white one further out while you scan or just after a pulse), an arc round your
 ship your heat, and ripples over a contact that it heard your last pulse.
 
-The icons are made from the game map icons' SVG by `tools/ui-icons` (see its
-README); the HUD draws them as tinted images (`Gui:setImageColor`).
+**Hull class icons** (BFett's rule, drawn in the class icons mock): a shape
+per size group, with more sides the more dangerous, and a square pip under it
+for the bigger class of a group. The icon is the hull, not its role: a scan
+tells what a ship does. The hull size comes from the signature's `hull`
+(`Enums.ShipHulls`); a ship without one gets its size class's shape, no pip.
+The radar's dots take their size from the shape too.
+
+| Hull size | Icon |
+|---|---|
+| Solo | circle |
+| Small | circle, one pip |
+| Compact | triangle |
+| Medium | triangle, one pip |
+| Large | diamond |
+| VeryLarge | diamond, one pip |
+
+`SensorHudStyle.hullIcon` gives a contact's shape and pips, and the painter
+draws them with HmGui's shapes (`HudPainter.contactIcon`), so they stay sharp
+at any size. The map icons are made from the game map icons' SVG by
+`tools/ui-icons` (see its README); the HUD draws them as tinted images
+(`Gui:setImageColor`).
 
 ### What the sensor remembers
 
@@ -240,6 +262,8 @@ local SensorComponents = require("Modules.Sensors.Components")
 local SensorModel = require("Modules.Sensors.SensorModel")
 
 station:add(SensorComponents.SensorSignature { kind = "station", label = "Station", mw = 500 })
+freighter:add(SensorComponents.SensorSignature { kind = "ship", label = "Freighter", mw = 50,
+    hull = Enums.ShipHulls.Compact })
 ship:add(SensorComponents.Sensor(SensorModel.hulls.frigate))
 
 -- the sensor system updates them after every simulation step
@@ -274,11 +298,13 @@ key or setup.
 The constants (`SensorModel.constants`), object kinds and hull presets are at
 the top of `SensorModel.lua`. They are tuned so a frigate against a 20 m ship
 drawing 50 MW, in open space, hears it at 50 km (T1), classes it at 10 km (T2),
-sees who it is at 2 km (T3) and reads it with a scan at 200 m (T4); the other
-values are placeholders.
+sees who it is at 2 km (T3) and reads it with a scan at 2 km (T3) and 200 m
+(T4); a scan's distances grow in step with the target's size. The other values
+are placeholders.
 
-`SensorModelTest` checks the model against those distances and against
-reference readings of a fixed scene for every hull and surrounding:
+`SensorModelTest` checks the model against those distances (and a scan's for
+other sizes) and against reference readings of a fixed scene for every hull
+and surrounding:
 
 ```sh
 cargo run -p ltr -- SensorModelTest
@@ -288,8 +314,8 @@ It exits 0 and logs `SensorModelTest: passed`. After changing a constant on
 purpose, update the reference values in the test with it.
 
 `SensorSetupsTest` goes through every setup of the testbed with every hull and
-checks the readings that make each one's point (and a pulse, a scan and who
-hears you):
+checks the readings that make each one's point (and a pulse, a scan, who hears
+you, and that a frigate classes every hull size and knows it):
 
 ```sh
 cargo run -p ltr -- SensorSetupsTest

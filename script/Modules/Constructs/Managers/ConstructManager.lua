@@ -105,6 +105,45 @@ function ConstructManager:createStation(args)
     return result
 end
 
+---An asteroid base (`AsteroidBaseGenerator:generate`'s result) as a station, its body in the physics
+---world (`AsteroidBaseConstruct.create`): its handle as a station's, its hardpoints the base's sockets
+---and its hull the rock's collision level with its kit (`generatedMesh`, in the rock's units), and the
+---base and what it was built at (`base`, `info`).
+---@param args { base: AsteroidBase, position: Position, rotation: Quat|nil, collisionLod: integer|nil }
+---@return table ConstructHandle
+function ConstructManager:createAsteroidBase(args)
+    assert(type(args) == "table" and args.base, "asteroid base construction requires a base")
+    local AsteroidBaseConstruct = require("Modules.Constructs.Managers.Generators.AsteroidBaseConstruct")
+    local scope = ConstructionScope(self.registry, self.physicsWorld)
+    local ok, result = xpcall(function()
+        local root, info = AsteroidBaseConstruct.create(args.base,
+            { position = args.position, rotation = args.rotation, collisionLod = args.collisionLod })
+        local bodyComponent = root:get(PhysicsComponents.RigidBody)
+        scope:trackEntity(root, true)
+        scope:addRigidBody(bodyComponent:getRigidBody())
+        local children = root:get(CoreComponents.Children)
+        if children then
+            for child in children:iterChildren() do scope:trackEntity(child) end
+        end
+        return scope:commit({
+            root = root,
+            bodyComponent = bodyComponent,
+            rigidBody = bodyComponent:getRigidBody(),
+            generatedMesh = info.mesh,
+            structuralSockets = args.base.sockets,
+            seed = args.base.seed,
+            base = args.base,
+            info = info,
+        })
+    end, debug.traceback)
+    if not ok then
+        scope:rollback()
+        error(result, 0)
+    end
+    table.insert(self.handles, result)
+    return result
+end
+
 ---@param args table {seed, shipType, position, scale, ...}
 ---@return table ConstructHandle
 function ConstructManager:createTarget(args)

@@ -18,6 +18,10 @@ return {
     Sites = {
         Standard = require("Config.Gen.Rulesets.Sites.StandardSites"),
     },
+    -- What an asteroid base is built of, by its type (`Modules/Constructs/Managers/Generators/AsteroidBaseGenerator`).
+    Bases = {
+        Standard = require("Config.Gen.Rulesets.Bases.StandardBases"),
+    },
     Tests = {
         TwoAsteroidsOnePlayerShip = require("Config.Gen.Rulesets.Tests.TwoAsteroidsOnePlayerShip")
     }
@@ -106,6 +110,7 @@ return {
 ---@class RingRules
 ---@field count Rule
 ---@field aspects { type: Rule, composition: Rule, density?: Rule, width?: Rule, profile?: Rule }
+---@field optics? table how its rings take the light, by class (default `Shared/RingOptics`)
 
 ---@class AsteroidBeltRules
 ---@field count Rule

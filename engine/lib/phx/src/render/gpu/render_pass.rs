@@ -4,7 +4,8 @@ use glam::{IVec2, Mat4, Vec3};
 use tracing::warn;
 
 use super::{
-    BindGroup, PASS_FLUSH_LIMIT, PassCmd, PassCommands, PipelineId, SamplerId, TexView, ViewBlock,
+    BindGroup, GROUP_MATERIAL, Material, PASS_FLUSH_LIMIT, PassCmd, PassCommands, PipelineId,
+    SamplerId, TexView, ViewBlock,
 };
 use crate::math::Matrix;
 use crate::render::{InstanceData, Mesh, Renderer, ScissorUpdate};
@@ -303,6 +304,28 @@ impl RenderPass {
             PassCmd::SetBindGroup {
                 group: group as u8,
                 id: bind_group.group_id(),
+            },
+        );
+    }
+
+    /// Bind `material`'s group-1 resources (its `MaterialParams` and textures) for the draws that
+    /// follow, as a scene draw of it does: a draw of its own shaded by a scene
+    /// material, with a pipeline whose group-1 declarations are the material's. The material must
+    /// have been committed since it last changed: no resource is written inside a pass.
+    pub fn set_material(&self, r: &mut Renderer, material: &mut Material) {
+        self.check(r, "setMaterial");
+        let Some(id) = material.committed_bind_group() else {
+            warn!(
+                "RenderPass '{}':setMaterial: the material changed since its last commit; commit it outside the pass",
+                self.label
+            );
+            return;
+        };
+        r.pass_record(
+            "setMaterial",
+            PassCmd::SetBindGroup {
+                group: GROUP_MATERIAL,
+                id,
             },
         );
     }

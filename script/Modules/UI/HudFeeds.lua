@@ -10,6 +10,7 @@
 --   view        camera mode, whether the player flies the ship, whether the camera is on it
 --   sensor      the sensor picture
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
+--   weapons     the weapons' capacitor charge, and whether they fire
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
 -- Once `setPlayer` has a player, every feed refreshes each frame before
@@ -112,6 +113,10 @@ local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 ---@field lock table|nil a missile launcher's lock: { progress 0..1, locked }
 ---@field mining table|nil the hand-fired mining laser while it is on: { direction, reach, lasing }
 
+---@class HudWeaponsFeed
+---@field charge number the capacitor's charge over all its banks, 0 to 1
+---@field firing boolean the trigger is held on the ship's weapons
+
 ---@class HudFeeds
 ---@field flight HudFlightFeed|nil
 ---@field ship HudShipFeed|nil
@@ -119,6 +124,7 @@ local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
 ---@field view HudViewFeed|nil
 ---@field sensor SensorPictureData|nil
 ---@field aim HudAimFeed|nil
+---@field weapons HudWeaponsFeed|nil nil without a capacitor
 ---@field time number the feeds' clock: simulated seconds of refreshes
 ---@field events table<string, number> each event's last time on the clock
 local HudFeeds = { time = 0, events = {} }
@@ -292,6 +298,19 @@ local function aimOf(player, rb)
     }
 end
 
+---@param ship Entity
+---@param aim HudAimFeed
+---@return HudWeaponsFeed|nil
+local function weaponsOf(ship, aim)
+    local capacitor = ship:get(ConstructComponents.WeaponCapacitor)
+    local charge, max = 0, 0
+    for _, bank in ipairs(capacitor and capacitor:getBanks() or {}) do
+        charge, max = charge + bank.charge, max + bank.maxCharge
+    end
+    if max <= 0 then return nil end
+    return { charge = charge / max, firing = aim.firing and aim.armed }
+end
+
 ---@type PlayerController|nil
 local currentPlayer = nil
 local subscribed = false
@@ -320,7 +339,7 @@ end
 --- Empties every feed, the sensor too, and forgets every event.
 function HudFeeds:clear()
     self.flight, self.ship, self.navigation, self.view, self.sensor = nil, nil, nil, nil, nil
-    self.aim = nil
+    self.aim, self.weapons = nil, nil
     self.events = {}
     lastRot.ship = nil
     seen.ship, seen.speed = nil, nil
@@ -457,6 +476,7 @@ function HudFeeds:update(player, dt)
     self.navigation = navigationOf(player, ship, pos, drive, driveState, travelCap)
     self.view = viewOf(player)
     self.aim = aimOf(player, rb)
+    self.weapons = weaponsOf(ship, self.aim)
     if self.aim.firing and self.aim.armed then happened(self, "fire") end
     self:noteEvents(before)
     self:updateSensor(ship)
