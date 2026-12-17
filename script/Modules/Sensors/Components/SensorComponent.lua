@@ -1,6 +1,9 @@
 local Component = require("Core.ECS.Component")
 local SensorModel = require("Modules.Sensors.SensorModel")
 
+-- Seconds between two work-outs of the model, for a new sensor
+local INTERVAL = 1
+
 --- A ship's sensor system: its dials and what it has made of its
 --- surroundings. The state (`SensorState`) holds the dials, the objects as
 --- this sensor sees them, pulse echoes, scan reads and its own heat; the
@@ -9,6 +12,10 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 --- The objects are views of the `SensorSignature`s around it: tables with this
 --- sensor's own `pos` (metres from it) and `entity`, reading everything else
 --- through from the signature.
+---
+--- The sensor works the model out (the readings, the state moved on) once per
+--- interval, and at once when a pulse waits; where its objects are follows
+--- every update in between (see SensorSystem).
 ---@class SensorComponent: Component
 ---@overload fun(dials: SensorDials): SensorComponent
 local SensorComponent = Subclass("SensorComponent", Component, function(self, dials)
@@ -19,6 +26,9 @@ local SensorComponent = Subclass("SensorComponent", Component, function(self, di
     ---@type table<SensorObject, SensorResult>
     self.readings = {}
     self.pulseRequested = false
+    self.interval = INTERVAL
+    -- Seconds until the model is due, and since it last ran: due at the first update
+    self.untilRun, self.sinceRun = 0, 0
 end)
 
 ---@return SensorState
@@ -104,6 +114,33 @@ function SensorComponent:clearPulseRequest()
     self.pulseRequested = false
 end
 
+--- Seconds between two work-outs of the model (0: at every update).
+---@return number
+function SensorComponent:getInterval()
+    return self.interval
+end
+
+---@param seconds number 0 works the model out at every update
+function SensorComponent:setInterval(seconds)
+    self.interval = math.max(0, seconds)
+    self.untilRun = math.min(self.untilRun, self.interval)
+end
+
+--- Moves the sensor's clock on by `dt`: whether the model is due now (its
+--- interval is up, or a pulse waits) and, if it is, the seconds since it last
+--- ran, which the clock starts counting again from.
+---@param dt number seconds
+---@return boolean due
+---@return number elapsed seconds since the model last ran
+function SensorComponent:tick(dt)
+    self.sinceRun = self.sinceRun + dt
+    self.untilRun = self.untilRun - dt
+    local elapsed = self.sinceRun
+    if self.untilRun > 0 and not self.pulseRequested then return false, elapsed end
+    self.untilRun, self.sinceRun = self.interval, 0
+    return true, elapsed
+end
+
 ---@return string
 function SensorComponent:getSurroundings()
     return self.state.surroundings
@@ -135,13 +172,15 @@ function SensorComponent:setMerging(merge)
 end
 
 --- Forgets everything this sensor learned: echoes, reads, scan progress, its
---- memory of contacts, its heat and its target.
+--- memory of contacts, its heat and its target. The model is due again at the
+--- next update.
 function SensorComponent:reset()
     local state = self.state
     state.echoes, state.reads, state.progress, state.memory = {}, {}, {}, {}
     state.target, state.scanning, state.heat = nil, false, 0
     state.pulseAge, state.pulseHeardBy = math.huge, 0
     self.pulseRequested = false
+    self.untilRun, self.sinceRun = 0, 0
 end
 
 return SensorComponent

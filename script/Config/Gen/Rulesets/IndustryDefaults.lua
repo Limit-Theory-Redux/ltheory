@@ -4,8 +4,11 @@
 -- the `economy` section (`EconomyDefaults`) has said how many stations there are.
 --
 -- A rule here may carry a condition, as every ruleset rule may: on the system (`Context` on its
--- resources, `Danger`, `Region`, ...), and in `recipes` on the faction (`FactionType`).
+-- resources, `Danger`, `Region`, ...), and in `consumers`, `moduleSize` and `recipes` on the faction a
+-- station or recipe is drawn for (`FactionType`).
 local Rule = Enums.Gen.Rule
+local Condition = Enums.Gen.Condition
+local Kind = Enums.FactionType
 
 return {
     -- The kinds every system with at least as many stations has, first: together they trade.
@@ -20,10 +23,30 @@ return {
         type = Rule.Fixed,
         value = { "PowerPlant", "Refinery", "Foundry", "OreWorks", "Fabricator", "PartsFactory" },
     },
-    -- A further station when nothing runs short.
+    -- A further station when nothing runs short, drawn with the type of the faction it goes to: the
+    -- industrial powers (corporations, empires) favour foundries, tribal unions refineries (raw
+    -- materials they sell on), the peoples' states and the trading guilds colonies (the markets their
+    -- trade lives on); kingdoms, and a faction of no type listed, as the weights below.
     consumers = {
         type = Rule.Weighted,
         values = { { value = "Colony", weight = 3 }, { value = "Foundry", weight = 1 }, { value = "Refinery", weight = 1 } },
+        condition = { type = Condition.FactionType, types = {
+            [Kind.Corporation] = { weights = { Colony = 2, Foundry = 2, Refinery = 1 } },
+            [Kind.Empire] = { weights = { Colony = 2, Foundry = 2, Refinery = 1 } },
+            [Kind.TribalUnion] = { weights = { Colony = 2, Foundry = 1, Refinery = 2 } },
+            [Kind.DemocraticUnion] = { weights = { Colony = 4, Foundry = 1, Refinery = 1 } },
+            [Kind.TradingGuild] = { weights = { Colony = 4, Foundry = 1, Refinery = 1 } },
+        } },
+    },
+    -- How many times its template's size a station starts at (each module's size times it, at most its
+    -- type's largest): larger where the galaxy is dense (its core), a template's own size elsewhere and
+    -- in a system made outside a galaxy (no `density` known). The planner counts a station's rates at it.
+    moduleSize = {
+        type = Rule.Count, min = 1, max = 1, default = 1,
+        condition = { type = Condition.Density, ranges = {
+            { min = 0.7, from = 2, to = 2 },
+            { min = 0.4, from = 1, to = 2 },
+        } },
     },
     -- A system with fewer stations than the chain: its first station, and every one after it.
     firstSmall = { type = Rule.Fixed, value = "PowerPlant" },

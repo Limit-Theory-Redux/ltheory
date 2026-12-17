@@ -21,7 +21,8 @@ it, glides in, stays with the station while docked, and glides out again.
      controls go back to its orders (`Nav.unclaim`), the port is freed and the component removed.
   5. `Failed`: the flight to the approach point failed or the station is gone. `release` ends it.
 - **Use.** `DockingSystem:requestDock(ship, station, evict, preempt)` (false when no port is free),
-  `undock(ship)`, `phaseOf(ship)`, `isDocked(ship)`, `release(ship)`, `countPorts(station)`.
+  `undock(ship)`, `phaseOf(ship)`, `isDocked(ship)`, `release(ship)`, `countPorts(station, radiusM)`
+  (the ports that take a ship that large; a small ship's when nil), `canTake(ship, station)`.
 - **Yielding.** `setYieldRule(rule)` names the docked ships that give their port up. A request with
   `evict` at a station whose ports are all held sends one such ship on its way and takes its port
   (at once for a virtual ship, which leaves at once; on a later request for one that glides out).
@@ -38,6 +39,42 @@ it, glides in, stays with the station while docked, and glides out again.
 - **Collisions.** A held or gliding ship is kinematic and out of collisions, so docking traffic
   passes through other ships; neither physics nor navigation sees it as an obstacle. At an ordinary
   station that is all; a station with traffic control keeps its glides apart (below).
+
+## Large berths
+
+Ships of `berthShipM` (100 m in radius) or more, the big working ships and capital ships, don't use the
+ordinary ports: those sit just outside the hull, where a hull hundreds of metres long would pass through the
+station. Every ordinary station has two large berths instead (`DockingPortsComponent:setBerths`), as X4's
+stations have docks for large ships apart from their pads.
+
+- **Where.** A berth runs out from the hull along the station's up axis (1100 m long, for ships up to 550 m in
+  radius) or its down axis (700 m long, ships up to 350 m). It starts where the hull's mesh ends on that side,
+  clear of the moving parts as far as they reach turning (`StationGenerator`), not at the bounding sphere, so
+  a ship docks against the hull. Berths come after the other ports, so those keep their numbers.
+- **Which ships.** `fits` sends a ship of `berthShipM` or more to a berth up to half the berth's length
+  (`maxShipRadiusM`), and a smaller one to the other ports. Of the free berths it takes the one that fits it
+  most closely. A ship that fits no port of a station is refused (`canTake` false): the economy's agent drops
+  that job, not waiting for a port that will never take it. An asteroid base has no berths, and its cave
+  berths take only ships that fit the tunnel.
+- **The glide.** As at an ordinary port (above), but placed by the ship's size (`portPlace`): the ship docks
+  on the berth's axis, nose out, its stern `berthGapM` (40 m) off the hull, and its approach ring lies
+  `berthApproachM` (600 m) past the berth's far end, so it comes in along the axis.
+- **Holograms.** `BerthGuideSystem` marks the berths in the gates' guide light (`HoloGuide`, shared with
+  `GateGuideSystem`, and `effect/gate_guide.glsl`): a tube the berth's length by its beam, ringed at both ends,
+  and a funnel of rails and chevrons along the approach, with bands of light running in toward the hull.
+  - A free berth is cyan. One a ship is flying to is dim, and one a ship holds is dark.
+  - The player's ship's berth is green, and a free berth too short for the player's ship is amber.
+  - One render entity draws them all in the additive pass, one mesh a berth, made once for each size of berth.
+    They fade out between 15 and 25 km from the camera and are skipped beyond, so their cost is per station
+    near the camera, not per ship.
+- **Cargo.** A trade at a berth waits for the station's drones to move the cargo, its mass over
+  `EconomyAgentSystem.berthRate` (60 a second), on top of the service time. Meanwhile `startTransfer` marks
+  the ship, and `StationDroneSystem` flies six of the station's drones, four times a bay drone's size, between
+  the bay nearest the berth and the ship's side: with a crate on the way out while the ship loads, on the
+  way back while it unloads. Only near the camera, as for the other drones.
+- **Planning.** `JobSnapshot` gives the planner each station's berths (`bigReach`: the largest big ship a
+  port takes, and a free port takes) and each ship's size, so a big ship plans no job at a station that can't
+  take it and parks only at a free berth (doc/script/economy.md, Big ships).
 
 ## Traffic control and paths
 

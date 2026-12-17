@@ -90,10 +90,15 @@ tiers; a station kind (`StationEconomyDefs`) starts with modules for one stage:
 | Refinery | iron | iron ore |
 | Ore Works | silicon, aluminum | silicate ore, aluminum ore |
 | Foundry | steel | iron |
-| Fabricator | glassiron, transparent aluminum | silicon, iron, aluminum |
-| Parts Factory | ship computers, sensors, thrusters | glassiron, transparent aluminum, steel |
-| Shipyard | Solo ship hulls | the parts, steel, glassiron, transparent aluminum |
+| Fabricator | glassiron, transparent aluminum, circuitry, structural alloy | silicon, iron, aluminum, steel |
+| Parts Factory | ship computers, sensors, thrusters | circuitry, structural alloy, glassiron, transparent aluminum, steel |
+| Shipyard | Solo ship hulls | the parts, structural alloy, steel, glassiron, transparent aluminum |
 | Colony, Outpost | income | steel, energy |
+
+Circuitry and structural alloy are the **hub intermediates**: every ship part and the hull take one or both,
+so a fabricator short of silicon or steel slows computers, sensors, thrusters and hulls together. They have
+no start price of their own: a market's start price for a made item comes from its cheapest recipe's inputs
+(`StartPrices`), which `Economy/RecipeChainTest` logs and checks every stage against.
 
 Some stations also run a sideline (`optional` in `RecipeDefs`) on the ores no field of the chain is
 placed for, which the player mines from the belts' rocks:
@@ -115,11 +120,12 @@ chain's content: every input is mined, salvaged or made, every stage pays at the
 made is used or an end product, and every recipe runs at some station kind. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
-The factions of a system with a shipyard buy their ships' hulls from it at its asking price
-(`SpawnerSystem:buyHull`), and the hull is used up: a lost ship is a drain on the whole chain, not on
-credits. Without a shipyard, or while the shipyard has no hull built, a ship costs a fixed sum
-(`shipCost`), gone from the economy: a ship from outside. Without that, a shipyard starved of ore could
-never get the miners that bring it (`Economy/FleetBuyingTest`).
+The factions of a system with a shipyard buy their ships' hulls from it at its asking price, a kind's
+`hullCost` of them at once (`SpawnerSystem:buyHull`), and the hulls are used up: a lost ship is a drain
+on the whole chain, not on credits. Without a shipyard, or while the shipyard has too few hulls built, a
+light ship costs a fixed sum (`shipCost`), gone from the economy: a ship from outside. Without that, a
+shipyard starved of ore could never get the miners that bring it (`Economy/FleetBuyingTest`). A big ship
+comes from the shipyard only, where the system has one.
 
 `MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
 returns), then bids for each input up to a stock target and asks for all it holds of each output.
@@ -181,6 +187,13 @@ stateDiagram-v2
   nearest station to wait, and keeps looking for work on the way.
 - **Trades** happen docked, after `serviceS`, at once, within `priceSlack` of the planned price.
   What didn't sell is sold by the next job. Earnings are kept per kind of job.
+- **Big ships** (a radius of `DockingSystem.berthShipM`, 100 m, or more: the freighters) dock only at large
+  berths (doc/script/docking.md), so the planner gives one no job at a station whose berths can't take it, and
+  parks it only at a free berth. Its trades count the time the station's drones take to move the cargo at
+  both ends (`berthRate`). It trades in bulk only: a load of more than a light hold's mass (`bulkMinMass`, a
+  hauler's 600), or of `bulkFill` (30%) of its hold if that is less, or one that fills the room it has left.
+  Spot trade stays with the haulers, and a big ship with no bulk work parks; factions buy one only for work
+  a light hold can't carry (doc/script/spawning.md). It sells what it carries wherever a berth takes it.
 - **Supply contracts.** A station short of an input (its stock below `freightBelow`, a quarter, of its
   target) opens a Supply project (doc/script/projects.md): it sets aside what delivery fees for the
   missing units would cost (`freightFeeShare` of the bid at an empty stock, less as it fills, all
@@ -190,13 +203,29 @@ stateDiagram-v2
   up (its escrow back to the station) after 30 minutes. The board adds the fee to every route to that
   station's bid, so a route the spread alone wouldn't pay opens when `bid + fee > ask`.
 
+## Price history
+
+`PriceHistorySystem` samples every market's mid price of each item it trades (halfway between the
+best bid and the best ask, or the one there is) on the economy clock, for charts: every two minutes
+into a fine tier that keeps a day, and every hour into a coarse tier that keeps 30 days. `read`
+gives a market's prices of an item over a span in even buckets, from the coarse tier where the fine
+one doesn't reach back; `span(range)` shortens a range to what the history holds while it is younger;
+`priceSince` is the price a span ago. Markets that are gone are dropped, and so is an item a market
+has had no price for in a whole tier; sampling starts once the markets post their first orders. It
+is saved (`economy.priceHistory`), so charts survive a load: each item's run of samples from its
+first price to its last, by item name, in half credits (orders are priced in whole credits, so a mid
+price is a whole or a half one, and a whole number is a short one in the save).
+`Save/PriceHistorySaveTest` checks the round trip.
+
 ## The ledger
 
 Credit moves name a category (`AccountManager:deposit`, `withdraw`, `transfer`): `income` (a
 recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes`, `harbour`, `patrol`,
-`freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each to its owner and category
-until it is taken (`takeLedger`, by `EconomySampler`), and sales and income feed each owner's
-earning rate (`earningRate`, averaged over half an hour), which prices what a station can afford.
+`freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each
+to its owner and category until it is taken (`takeLedger`, by `EconomySampler`), and sales and
+income feed each owner's earning rate (`earningRate`, averaged over half an hour), which prices what
+a station can afford. A book kept for an owner (`keepBook`, the player's) also keeps its latest
+moves, with what they were for when the caller says (`AccountNote`; doc/script/player.md).
 
 ## Thinking
 

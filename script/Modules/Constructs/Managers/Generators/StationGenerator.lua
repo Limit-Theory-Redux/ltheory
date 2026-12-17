@@ -91,6 +91,39 @@ local function applyPorts(entity, ports)
     end
 end
 
+---The station's large berths, where its hull ends above and below (`DockingPortsComponent:setBerths`),
+---clear of its moving parts as far as they reach turning.
+---@param entity Entity
+---@param mesh Mesh The hull's
+---@param parts table[]|nil Its moving parts (mesh, pivot, axis)
+local function applyBerths(entity, mesh, parts)
+    local component = entity:get(Docking.DockingPorts)
+    local radius = mesh:getRadius()
+    if not component or radius <= 0 then return end
+    local bound = mesh:getBound()
+    local top, bottom = bound.uppery, -bound.lowery
+    for _, part in ipairs(parts or {}) do
+        -- How far up and down its box's corners reach, turning about its axis (no farther round it than
+        -- the part's radius: a ring's box corners lie beyond the ring).
+        local b, a, reach = part.mesh:getBound(), part.axis, part.mesh:getRadius()
+        local al = math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
+        local ax, ay, az = a.x / al, a.y / al, a.z / al
+        local side = math.sqrt(math.max(0, 1 - ay * ay))
+        for _, x in ipairs({ b.lowerx, b.upperx }) do
+            for _, y in ipairs({ b.lowery, b.uppery }) do
+                for _, z in ipairs({ b.lowerz, b.upperz }) do
+                    local along = x * ax + y * ay + z * az
+                    local px, py, pz = x - along * ax, y - along * ay, z - along * az
+                    local round = math.min(math.sqrt(px * px + py * py + pz * pz), reach) * side
+                    top = math.max(top, part.pivot.y + along * ay + round)
+                    bottom = math.max(bottom, -(part.pivot.y + along * ay - round))
+                end
+            end
+        end
+    end
+    component:setBerths(math.max(0.2, top / radius), math.max(0.2, bottom / radius))
+end
+
 ---@class StationGenConfig
 ---@field material Material|nil
 ---@field generation table|nil {id, params, material, features}: the station's hull generator and its
@@ -120,6 +153,7 @@ function StationGenerator:createStation(seed, config, stats)
     -- Create entity
     local entity = SpaceStationEntity(seed, meshes, stats)
     applyPorts(entity, result and result.ports)
+    applyBerths(entity, mesh, result and result.parts)
     -- Its moving parts, each an entity of its own in the station's material (`StationMotionSystem`)
     for i, part in ipairs(result and result.parts or {}) do
         local info = part.info or {}

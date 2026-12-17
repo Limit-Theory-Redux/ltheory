@@ -2,7 +2,7 @@
 -- from the player's, to a ship hostile to the player, on its way to a station that buys its cargo:
 -- its owner opens a Recover project, whose contract the player sees on the board; tracked, the
 -- contract is a mission whose first step marks the region to search, done when the player reaches
--- the wreck; selling the cargo at the station pays the contract a unit. Examining the wreck hands a
+-- the wreck; selling the cargo at the station pays the contract a unit, until all is sold. Examining the wreck hands a
 -- lead from its log (take its cargo to a buyer, then hunt its killer, those steps hidden) and the
 -- wreck tutorial, whose steps are done as the player uses what they name; it is handed once. With
 -- Settings > Interface > Tutorials off a tutorial is not handed; on, it is, and skipping it ends it.
@@ -22,14 +22,17 @@ local MissionHud        = require('Modules.Missions.Managers.MissionHud')
 local ContractMissions  = require('Modules.Missions.Sources.ContractMissions')
 local MarketplaceSystem = require('Modules.Economy.Systems.MarketplaceSystem')
 local AccountManager    = require('Modules.Economy.Managers.AccountManager')
+local InventoryManager  = require('Modules.Economy.Managers.InventoryManager')
+local Economy           = require('Modules.Economy.Components')
 local PhysicsComponents = require('Modules.Physics.Components')
 local FactionManager    = require('Modules.Factions.Managers.FactionManager')
 local SpawnerSystem     = require('Modules.Spawning.Systems.SpawnerSystem')
 local WreckSystem       = require('Modules.Salvage.Systems.WreckSystem')
 local ProjectManager    = require('Modules.Projects.Managers.ProjectManager')
-local ProjectMethods    = require('Modules.Projects.Managers.ProjectMethods')
+local ProjectSystem     = require('Modules.Projects.Systems.ProjectSystem')
 local PlayerManager     = require('Modules.Player.Managers.PlayerManager')
 local PlayerContracts   = require('Modules.Player.Managers.PlayerContracts')
+local PlayerTrade       = require('Modules.Player.Managers.PlayerTrade')
 local SimPacing         = require('States.App.Tests.Support.SimPacing')
 
 local MissionManager, MissionSystem = Missions.Manager, Missions.System
@@ -212,15 +215,31 @@ function MissionSourcesTest:trackContract()
     self:go("search")
 end
 
+---Sells `units` of the cargo at the station as its trade screen does, into a bid of the station's own,
+---for the contract fees the screen showed. Returns the fees.
+function MissionSourcesTest:sell(units)
+    InventoryManager:add(ship():get(Economy.Inventory), self.item, units)
+    AccountManager:deposit(AccountManager:accountOf(self.station), 2 * units, "test")
+    local bid = MarketplaceSystem:postBid(self.station, self.station, self.item, units, 2)
+    local shown = PlayerTrade:estimate(self.station, self.item, "sell", units, 1).fee
+    local order, fee = PlayerTrade:place(self.station, self.item, "sell", units, 1)
+    self:check(bid ~= nil and order ~= nil and order.filled == units, "%d units sell at once (%s)", units,
+        order and tostring(order.filled) or "no order")
+    self:check(fee == shown, "for the contract fees shown (%s, not %s)", tostring(fee), tostring(shown))
+    return fee
+end
+
 ---The wreck found; the lead and the tutorials.
 function MissionSourcesTest:checkFound()
     self:check(currentKind(self.recovery) == "Collect", "reaching the wreck ends the search (%s)",
         tostring(currentKind(self.recovery)))
     -- Selling the cargo at the station pays the contract a unit.
-    local t = ProjectManager:dataOf(self.project).target
-    local paid = ProjectMethods.payRecover(ship(), self.station.id, self.item, 2)
-    self:check(paid > 0 and t.recovered == 2, "selling two units pays the contract (%s, %s)", tostring(paid),
-        tostring(t.recovered))
+    local data = ProjectManager:dataOf(self.project)
+    local t, unitFee = data.target, data.contract.fee
+    local before = PlayerManager:credits()
+    local fee = self:sell(2)
+    self:check(fee >= 2 * unitFee and PlayerManager:credits() - before >= fee and t.recovered == 2,
+        "selling two units pays the contract (%s, %s)", tostring(fee), tostring(t.recovered))
 
     GameState.ui.tutorials = true
     WorldEvents:report("Examined", { by = ship(), entity = self.wreck })
@@ -263,6 +282,15 @@ function MissionSourcesTest:checkFound()
         self:check(MissionManager:dataOf(contractTutorial).status == "skipped", "a skipped tutorial ends")
     end
     self:check(#missionsOf("ContractRecover") == 1, "taking the tracked contract keeps its one mission")
+
+    -- The rest of the cargo and a unit more: paid for the units lost, and the contract is done.
+    self:sell(self.units - 1)
+    self:check(data.spent == self.units * unitFee and t.recovered == self.units,
+        "the contract pays no more than the units lost (%s, %s)", tostring(data.spent), tostring(t.recovered))
+    ProjectSystem:check()
+    self:check(data.status == "done", "all the cargo sold, the contract is done (%s)", tostring(data.status))
+    self:sell(1)
+    self:check(data.spent == self.units * unitFee, "and pays nothing more (%s)", tostring(data.spent))
     self:finish()
 end
 

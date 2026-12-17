@@ -4,10 +4,11 @@
 -- hold, Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global
 -- market, Data & intel, Cartographic Agency), drawing each for a while, and checks that each draws
 -- (no Lua error ends the run) and shows what it should; an operation whose step names the hauler
--- assigns it while it runs, and the ledger books the ships bought; the Cargo hold's sale sells part of
--- a stack (the hold, the credits and the ledger follow); an Escort task fails when the ship is lost,
--- and an emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a
--- screenshot of each screen there.
+-- assigns it while it runs, the ledger books the ships bought, the finances add up the net worth,
+-- book the period and keep the moves, the price history samples the markets and a course plotted
+-- while docked is kept; the Cargo hold's sale sells part of a stack (the hold, the credits and the
+-- ledger follow); an Escort task fails when the ship is lost, and an emptied operations library isn't
+-- seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there.
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -28,6 +29,7 @@ local PlayerOperations    = require('Modules.Player.Managers.PlayerOperations')
 local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem')
 local PlayerShipInfo      = require('Modules.Player.Managers.PlayerShipInfo')
 local PlayerIntel         = require('Modules.Player.Managers.PlayerIntel')
+local PriceHistory        = require('Modules.Economy.Systems.PriceHistorySystem')
 local DockedScreen        = require('UI.HmGui.Views.Gameplay.Docked.DockedScreen')
 local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
 local Game                = require('States.App.LTheoryRedux')
@@ -139,6 +141,7 @@ function DockedScreensTest:stockHold()
     for _, row in ipairs(PlayerTrade:rows(self.yard)) do
         if row.ask and row.ask > 0 and PlayerTrade:buy(self.yard, row.itemId, 3) > 0 then bought = true break end
     end
+    self.boughtCargo = bought
     if not bought then InventoryManager:add(inventory, Items.RefinedMaterials.Steel.id, 5) end
     for _, row in ipairs(PlayerTrade:rows(self.yard)) do
         if row.bid and row.bid > 0 then
@@ -170,8 +173,8 @@ function DockedScreensTest:setUpDocked()
     self:go("screens")
 end
 
----What the screens read: the fleet, the hold, the contracts, the ledger, the cargo sale, the ship
----overview and the intel.
+---What the screens read: the fleet, the hold, the contracts, the ledger, the cargo sale, the finances,
+---the ship overview, the global market and the intel.
 function DockedScreensTest:checkScreenData()
     self:check(#PlayerFleet:ships() == 2, "the fleet lists the two ships")
     local cargo = PlayerManager:cargo()
@@ -182,6 +185,7 @@ function DockedScreensTest:checkScreenData()
     self:check(booked("ships") < 0, "the ledger books the ships bought")
     self:check(#PlayerFinances:history() >= 1, "the finances keep samples of the balance")
     self:checkCargoSale()
+    self:checkFinances()
     local summary = PlayerShipInfo:summary()
     self:check(summary ~= nil and summary.maxSpeed > 0 and summary.cargoCapacity > 0,
         "the ship overview reads the ship")
@@ -190,6 +194,7 @@ function DockedScreensTest:checkScreenData()
         if row.bestBid and row.bestAsk then priced = priced + 1 end
     end
     self:check(priced > 0, "the global market lists items bid and asked across markets")
+    self:checkGlobalMarket()
     local stations = PlayerIntel:stations()
     self:check(#stations > 0 and stations[1].distance < math.huge, "the intel lists the stations by distance")
 end
@@ -244,6 +249,39 @@ local STEPS = {
     docking = DockedScreensTest.setUpDocked,
     screens = DockedScreensTest.showScreens,
 }
+
+---The Global market's data: the price history has each market's prices, and a course plotted while
+---docked is kept for undocking.
+function DockedScreensTest:checkGlobalMarket()
+    local sampled = false
+    for _, row in ipairs(PlayerIntel:market()) do
+        for _, price in ipairs(row.prices) do
+            sampled = sampled or PriceHistory:priceSince(price.station.id, row.itemId, 3600) ~= nil
+        end
+    end
+    self:check(sampled, "the price history samples the markets' prices")
+    local target = PlayerIntel:stations()[1]
+    PlayerDockingSystem:setCourse(target and target.station)
+    self:check(target ~= nil and PlayerDockingSystem:getCourse() == target.station,
+        "a course plotted while docked is kept")
+    PlayerDockingSystem:setCourse(nil)
+end
+
+---The Finances screen's data: the net worth is its parts' sum, this period books the ships bought,
+---and the book keeps the moves with what they were for.
+function DockedScreensTest:checkFinances()
+    local worth = PlayerFinances:worth()
+    self:check(worth.credits == PlayerManager:credits()
+        and worth.total == worth.credits + worth.goods + worth.orders, "the net worth adds up its parts")
+    self:check((PlayerFinances:period(0).ships or 0) < 0, "this period books the ships bought")
+    local shipMove, tradeMove = false, false
+    for _, move in ipairs(PlayerFinances:moves()) do
+        shipMove = shipMove or (move.category == "ships" and move.amount < 0 and move.party == self.yard.id)
+        tradeMove = tradeMove or (move.category == "purchases" and move.item ~= nil and (move.quantity or 0) > 0)
+    end
+    self:check(shipMove, "the book keeps the ship bought, paid to the yard")
+    self:check(tradeMove or not self.boughtCargo, "the book keeps the cargo bought, with the item and how many")
+end
 
 ---@param data EventData
 function DockedScreensTest:onPreSim(data)
