@@ -51,6 +51,7 @@ The rules for a look's fields (`Looks` warns and skips a field that breaks them)
 - it may set only fields the config files have, so that switching can put them back;
 - it may not set a player setting's field: `tonemap.exposure` (Brightness), `bloom.enable`, `fxaa.enable` and
   `spaceLight.haze` (Space Haze);
+- it may not set a field that sizes render targets: `autoExposure.grid` and `autoExposure.bands`;
 - a list (a colour, a curve's points) is one value: a look replaces it whole.
 
 To add a look, add it to `Enums.Looks` and to `Config.render.looks` (`order`, `names` and `presets`, and an alias
