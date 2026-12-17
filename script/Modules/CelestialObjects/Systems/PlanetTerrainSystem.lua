@@ -27,8 +27,8 @@ local PlanetTerrainSystem = Class("PlanetTerrainSystem", function(self)
     self.bodies = {}
 end)
 
--- The planet's radius on screen (pixels) the terrain takes over at, and gives back below: past the size
--- the far body's relief has come down to the terrain's (include/planet_height's planetReliefShare).
+-- The planet's radius on screen (pixels) the terrain takes over at, and gives back below. The far body and the
+-- terrain shade their relief alike at any height (include/planet_height's planetReliefShare).
 local ACTIVE_PX = 220
 local INACTIVE_PX = 180
 local ENABLED = os.getenv("LTHEORY_TERRAIN") ~= "0"
