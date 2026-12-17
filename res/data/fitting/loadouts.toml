@@ -31,3 +31,20 @@ internal = [
     "shield-l", "capacitor-m-twin", "dronebay-l", "sensor-l", "computer-l", "armor-l", "repair-m",
     "heatsink-m", "cargo-m", "comms-m",
 ]
+
+# Big working ships: holds of pods, a sensor to find their way and comms to deal.
+
+[loadouts.Freighter]
+internal = ["cargo-l", "cargo-l", "sensor-m", "comms-m"]
+
+[loadouts.ContainerShip]
+internal = ["cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m"]
+
+[loadouts.BulkFreighter]
+internal = ["cargo-l", "cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m"]
+
+[loadouts.Tanker]
+internal = ["cargo-l", "cargo-l", "cargo-l", "sensor-m", "comms-m"]
+
+[loadouts.MiningBarge]
+internal = ["cargo-l", "cargo-l", "sensor-l", "comms-m"]
