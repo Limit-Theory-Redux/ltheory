@@ -585,9 +585,10 @@ local function carve(s, ordered, lake, look)
             local want = math.min(cut > 0 and cap * (1 - math.exp(-cut / cap)) or 0, RELIEF_SHARE * (b - a))
             local half = math.min(widest, math.max(VALLEY_WIDTH * math.sqrt(drained[c]), want * radii / MAX_WALL))
             want = math.min(want, half * MAX_WALL / radii)
-            -- Its bed: below the filled ground (a lake's level at its outlet), and above its receiver's.
+            -- Its bed: below the filled ground (a lake's level at its outlet), and above its receiver's by at least
+            -- the channel's gentlest fall, so a big river's bed climbs inland from its mouth.
             local b0 = (lake[c] > 0 and h[c] or filled[c] - want)
-            bed[c] = math.max(b0, bed[r] + 1e-9)
+            bed[c] = math.max(b0, bed[r] + math.max(rise[c], 1e-9))
             -- On a world with seas no valley cuts its land below them (a river ends at its sea's level).
             if s.anySea and h[c] >= 0.5 then bed[c] = math.max(bed[c], 0.5 + 1e-5) end
             halfWidth[c], channelTo[c] = half, r

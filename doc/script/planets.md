@@ -244,8 +244,9 @@ eases with that area (Flint's law). Nothing lifts the ground back up, so a big r
 height above its sea: a valley takes at most half the relief round it (its ground's span over the cells two out),
 so lowland rivers stay shallow and gorges stay in high ground, up to ~1.3 km on an Earth. The look's
 `erodibility` scales the cutting (soft desert ground cuts deeper). Beds fall down every channel: one in a hollow
-too small for a lake is raised to the next, its valley's floor filling the hollow as sediment would. On a world
-with seas no valley cuts its land below them.
+too small for a lake is raised to the next, its valley's floor filling the hollow as sediment would, and each
+stands at least its channel's gentlest fall above the next, so a big river's bed climbs inland from its mouth. On
+a world with seas no valley cuts its land below them.
 
 A valley is as wide as its river's drainage area's square root (hydraulic geometry: width grows with discharge
 to the power 0.5), ~250 m across a small channel's half on an Earth and ~15 km for an Amazon's, and wider where
@@ -255,7 +256,10 @@ the terrain's patches and the CPU's readback, so colliders, cities and the far b
 looks for channels in the cells round it, each channel the segment from its cell's centre to the next's (as
 Génevaux et al. 2013's river primitives: a skeleton and a profile across it). Within a valley's half-width the
 ground is replaced by its profile: a flat floor on the bed and walls rising to the ground as it stands, never above
-it, so the valley ends where its walls meet the ground, with no seam at the cells' or faces' edges. The channels
+it, so the valley ends where its walls meet the ground, with no seam at the cells' or faces' edges. The floor is
+a floodplain: the ground's finer detail fades out across it and up the foot of its walls, as sediment buries it, so
+a trunk river's valley reads from the air as a flat band between rough slopes, and a floor near its sea's level
+never dips under it. The channels
 bend between the cells' centres by noise, so rivers meander instead of running the grid's eight ways, and still
 pass through every centre the map was solved at. The map is solved from the ground as it stands, before its valleys.
 

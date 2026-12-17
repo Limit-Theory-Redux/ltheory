@@ -7,13 +7,16 @@
 // A point looks for channels in the cells round it, a channel the segment from its cell's centre to the next's
 // (Génevaux et al. 2013's river primitives, a skeleton with a profile across it). Across a valley's half-width the
 // ground is replaced by its profile: a floor at the bed (filling a hollow, as sediment would) and walls rising to
-// the ground as it stands, never above it, so the valley ends where its walls meet the ground, with no seam. The
+// the ground as it stands, never above it, so the valley ends where its walls meet the ground, with no seam. Its
+// floor is a floodplain: the reader fades the ground's finer detail out across it (`plain`), as sediment buries it,
+// so the floor lies flat on its bed and a floor near its sea's level never dips under it. The
 // channels bend between their cells' centres (the place it is measured from is moved along each axis of its face,
 // by noise, the move nought at each cell's centre and edge and near the faces' edges), so the rivers meander instead
 // of running the grid's eight ways, and still run through every centre the map was solved at.
 // Design: doc/script/planets.md (Drainage)
 
 const float kChannelFloor = 0.2;    // the share of a valley's half-width its floor takes
+const float kChannelPlain = 0.5;    // the share out to which the floor's smoothness fades up its walls
 const float kChannelMeander = 0.3;  // how far (in cells) a channel bends from the line between its cells' centres
 
 // Face `f`'s (0..5, as PlanetHeight.FACES from 1) look and up.
@@ -72,7 +75,8 @@ vec3 channelCentre(ivec3 c, int n) {
 }
 
 // The ground `h` at the unit direction `p` with its valleys carved; `carve` 0 leaves it as it stands.
-float planetChanneled(float h, vec3 p, float carve) {
+float planetChanneled(float h, vec3 p, float carve, out float plain) {
+  plain = 0.0;
   if (carve <= 0.0) return h;
   int n = textureSize(drainage, 0).x;
   float fn = float(n);
@@ -108,6 +112,7 @@ float planetChanneled(float h, vec3 p, float carve) {
       float walls = min(h, mix(bed, h, smoothstep(kChannelFloor, 1.0, across)));
       float v = mix(walls, bed, 1.0 - smoothstep(0.5 * kChannelFloor, kChannelFloor, across));
       carved = near ? min(carved, v) : v;
+      plain = max(plain, 1.0 - smoothstep(kChannelFloor, kChannelPlain, across));
       near = true;
     }
   }

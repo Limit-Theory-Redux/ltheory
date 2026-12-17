@@ -45,9 +45,11 @@ const int kBorder = 2;
 // band between it and `coarseFoot` taken away: x fine, y coarse.
 vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot) {
   float h = planetBaseHeight(pp, s).x;
-  h = planetChanneled(h, pp.hi + pp.lo, carve);
-  float fine = h + planetDetailBand(pp, h, foot, 1e30, s);
-  float coarse = fine - planetDetailBand(pp, h, foot, coarseFoot, s);
+  float plain;
+  h = planetChanneled(h, pp.hi + pp.lo, carve, plain);
+  float keep = 1.0 - plain;
+  float fine = h + keep * planetDetailBand(pp, h, foot, 1e30, s);
+  float coarse = fine - keep * planetDetailBand(pp, h, foot, coarseFoot, s);
   return (vec2(fine, coarse) - 0.5) * relief.x;
 }
 

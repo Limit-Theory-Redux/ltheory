@@ -20,7 +20,9 @@
 --   the site's cube face those look round (0.2; 1 the whole face).
 --   LTHEORY_ALTITUDE_RIVER=<share> stands over the world's largest river (`PlanetDrainage`) where it drains that
 --   share of its mouth's area (0.3: well down its course; 1 its mouth), wherever on the world it is.
---   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river.
+--   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it.
+--   LTHEORY_ALTITUDE_ALONG=<x,y,z> turns the world so the camera looks along that direction (in the planet's
+--   frame) from the site.
 --   LTHEORY_ALTITUDE_PORTRAIT=1 makes each height a distance from the ground under the site (a summit, with
 --   PEAK), the camera a little above its level looking at it, LTHEORY_ALTITUDE_YAW=<degrees> round it.
 -- Keys: numpad 8 / 2 raise / lower the camera tenfold.
@@ -87,6 +89,12 @@ local siteEnv = os.getenv("LTHEORY_ALTITUDE_SITE")
 if siteEnv then
     local x, y, z = siteEnv:match("([^,]+),([^,]+),([^,]+)")
     SITE = Vec3f(tonumber(x), tonumber(y), tonumber(z)):normalize()
+end
+local ALONG
+local alongEnv = os.getenv("LTHEORY_ALTITUDE_ALONG")
+if alongEnv then
+    local x, y, z = alongEnv:match("([^,]+),([^,]+),([^,]+)")
+    ALONG = Vec3f(tonumber(x), tonumber(y), tonumber(z)):normalize()
 end
 local HUD_FONT, HUD_FONT_SIZE, HUD_X, HUD_Y = 'Unageo-Medium', 12, 40, 40
 
@@ -178,9 +186,12 @@ function PlanetAltitudeTestbed:findValley()
     if c < 0 then return end
     local grid = PlanetDrainage.grid(map.n)
     SITE = Vec3f(grid.x[c], grid.y[c], grid.z[c]):normalize()
+    local r = map.receiver[c]
+    ALONG = (Vec3f(grid.x[r], grid.y[r], grid.z[r]):normalize() - SITE):normalize()
     Log.Info("PlanetAltitude: over the deepest valley, %.0f m (a river draining %.0f km2, on an Earth) "
-        .. "(LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)", deepest * 0.012 * (self:drawLook().relief or 1) * 6371000,
-        map.area[c] * 6371 ^ 2, SITE.x, SITE.y, SITE.z)
+        .. "(LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f LTHEORY_ALTITUDE_ALONG=%.6f,%.6f,%.6f)",
+        deepest * 0.012 * (self:drawLook().relief or 1) * 6371000, map.area[c] * 6371 ^ 2, SITE.x, SITE.y, SITE.z,
+        ALONG.x, ALONG.y, ALONG.z)
 end
 
 ---Moves `SITE` over the largest river's course where it drains `share` of the area at its mouth: up from its
@@ -256,7 +267,8 @@ function PlanetAltitudeTestbed:findLand(minH, maxH, highest)
     Log.Info("PlanetAltitude: standing on ground %.3f high", got.heights[best[2] * n + best[1] + 1])
 end
 
----The planet, turned so its vertex `SITE` points up (+y) and placed so that vertex is the origin.
+---The planet, turned so its vertex `SITE` points up (+y) (and `ALONG`, if set, ahead) and placed so that vertex
+---is the origin.
 function PlanetAltitudeTestbed:placePlanet()
     local rng = RNG.Create(self.seed * 7919 + #self.planetType)
     local body = PlanetLook.body(nil, self.planetType)
@@ -275,6 +287,13 @@ function PlanetAltitudeTestbed:placePlanet()
     entity:add(CelestialComponents.Gen.Planet(look))
     local t = entity:get(PhysicsComponents.Transform)
     local centre, turn = Position(0, -self.radius, 0), Quat.FromRotateTo(SITE, Vec3f(0, 1, 0))
+    if ALONG then
+        -- Then about the vertical, so `ALONG` runs ahead (-z), where the camera looks.
+        local d = turn:mulV(ALONG)
+        turn = Quat.FromAxisAngle(Vec3f(0, 1, 0), math.atan2(d.x, -d.z)) * turn
+        d = turn:mulV(ALONG)
+        Log.Info("PlanetAltitude: looking along %.3f,%.3f,%.3f", d.x, d.y, d.z)
+    end
     t:setPos(centre)
     t:setRot(turn)
     t:setScale(self.radius)

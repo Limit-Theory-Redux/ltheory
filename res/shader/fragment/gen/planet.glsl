@@ -139,7 +139,8 @@ void main() {
   } else {
     // The terrain and its volcanoes (include/planet_height), with no detail: the far body's.
     vec3 base = planetBaseHeight(p, PlanetSurface(seed, ocean, craters, maria, volcanoes, 0.0, lowlands));
-    base.x = planetChanneled(base.x, p, carve);
+    float plain;  // the far body has no finer detail to fade
+    base.x = planetChanneled(base.x, p, carve, plain);
     o = vec4(base.x, base.z, 0.0, 0.0);
     o.z = rays > 0.0 ? rayField(p, so) : cloudField(p, so);
     if (volcanoes > 0.0) {
