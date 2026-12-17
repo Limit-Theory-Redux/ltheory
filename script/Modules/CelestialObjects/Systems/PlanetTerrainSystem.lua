@@ -73,6 +73,16 @@ function PlanetTerrainSystem:terrainOf(planet)
     end
 end
 
+---The render meshes `planet` was given, its surface's first, whether it draws them now or, close up, all
+---but its surface (its render component's meshes then lack the surface).
+---@param planet Entity
+---@return table|nil
+function PlanetTerrainSystem:meshesOf(planet)
+    for _, body in ipairs(self.bodies) do
+        if body.planet == planet then return body.meshes end
+    end
+end
+
 ---Whether `planet` is drawn as terrain this frame.
 ---@param planet Entity
 ---@return boolean
