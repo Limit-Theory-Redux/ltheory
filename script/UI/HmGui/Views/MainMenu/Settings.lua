@@ -330,7 +330,8 @@ local graphicsTab = flatten {
     },
     dropdownRow(272, 638, 320, "Look", {
         toolTip = "How the picture is graded: Realistic (the scene's own colour),\n"
-            .. "Limit Theory Redux (the game's own look) or Limit Theory (the original's painterly look).\n"
+            .. "Limit Theory Redux (the game's own look), Limit Theory (the original's painterly look)\n"
+            .. "or Deep Space (darker and grimmer).\n"
             .. "The Look key (" .. ControlsHelp.keysOf(GeneralActions.CycleLook)
             .. ") switches it in flight and in photo mode.",
         selections = function()
@@ -364,6 +365,14 @@ local graphicsTab = flatten {
         function() return GameState.render.bloom end,
         function(v)
             GameState.render.bloom = v
+            UserSettings.applyPostFx()
+        end),
+    checkRow(272, 894, "Film Grain",
+        "The fine film grain the Limit Theory and Deep Space looks lay over the picture.\n"
+            .. "Photo mode's own grain still works with it off.",
+        function() return GameState.render.filmGrain end,
+        function(v)
+            GameState.render.filmGrain = v
             UserSettings.applyPostFx()
         end),
     dropdownRow(972, 214, 260, "Effect Quality", {

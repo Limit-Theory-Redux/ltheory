@@ -77,7 +77,7 @@ end
 
 -- The photo look's settings that come from the game's look (`defaultLook`): picked again with a look
 local LOOK_FIELDS = { "gradeIndex", "saturation", "contrast", "temperature", "vignette", "aberration", "glow",
-    "splitTone" }
+    "splitTone", "grain" }
 
 --- The look the game has now, from the post settings: the photo look starts from it.
 ---@return table
@@ -103,7 +103,7 @@ function PhotoModeSystem:defaultLook()
         shadows     = 0,
         midtones    = 0,
         highlights  = 0,
-        grain       = 0,
+        grain       = post.film.enable and post.film.grain or 0,
         frameIndex  = 1,
         dof         = false,
         aperture    = Config.render.photo.dof.aperture,

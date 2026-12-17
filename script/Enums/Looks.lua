@@ -3,4 +3,5 @@ Enums.Looks = {
     Realistic   = "Realistic",
     Redux       = "Redux",
     LimitTheory = "LimitTheory",
+    DeepSpace   = "DeepSpace",
 }
