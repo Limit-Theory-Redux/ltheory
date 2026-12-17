@@ -149,6 +149,18 @@ function Style.distance(units)
     return Style.thousands(math.floor(metres / 1000)) .. " km"
 end
 
+---Economy seconds as a day of the game and a time: "D3 · 14:05" (the game starts on day 1); with
+---`dayOnly`, "D3".
+---@param seconds number
+---@param dayOnly boolean|nil
+---@return string
+function Style.when(seconds, dayOnly)
+    seconds = math.max(0, math.floor(seconds))
+    local day = math.floor(seconds / 86400) + 1
+    if dayOnly then return string.format("D%d", day) end
+    return string.format("D%d · %02d:%02d", day, math.floor(seconds / 3600) % 24, math.floor(seconds / 60) % 60)
+end
+
 ------------------------------------------------------------------------------
 -- Basic pieces
 

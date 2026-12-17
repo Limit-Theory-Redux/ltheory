@@ -221,9 +221,11 @@ price is a whole or a half one, and a whole number is a short one in the save).
 
 Credit moves name a category (`AccountManager:deposit`, `withdraw`, `transfer`): `income` (a
 recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes`, `harbour`, `patrol`,
-`freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each to its owner and category
-until it is taken (`takeLedger`, by `EconomySampler`), and sales and income feed each owner's
-earning rate (`earningRate`, averaged over half an hour), which prices what a station can afford.
+`freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each
+to its owner and category until it is taken (`takeLedger`, by `EconomySampler`), and sales and
+income feed each owner's earning rate (`earningRate`, averaged over half an hour), which prices what
+a station can afford. A book kept for an owner (`keepBook`, the player's) also keeps its latest
+moves, with what they were for when the caller says (`AccountNote`; doc/script/player.md).
 
 ## Thinking
 

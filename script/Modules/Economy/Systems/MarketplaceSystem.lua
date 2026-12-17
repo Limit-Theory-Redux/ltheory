@@ -77,7 +77,7 @@ end
 function MarketplaceSystem:update(dt)
     self.time = self.time + dt
     self.profiler:start()
-    for entity, marketplace in Registry:iterEntities(Economy.Marketplace) do
+    for _, marketplace in Registry:iterEntities(Economy.Marketplace) do
         ---@cast marketplace MarketplaceComponent
         local due = marketplace:getNextUpdate()
         if not due then
@@ -444,16 +444,16 @@ end
 ---@param price integer
 function MarketplaceSystem:settle(marketplace, bid, ask, buyer, seller, buyerInventory, itemType, quantity, price)
     InventoryManager:add(buyerInventory, itemType, quantity)
+    local note = { item = itemType, quantity = quantity, party = marketplace:getEntityId() }
     -- Credits always have an account to go to: the trade needs both issuers, and their accounts.
-    if not AccountManager:deposit(AccountManager:accountOf(seller), price * quantity, "sales") then
+    if not AccountManager:deposit(AccountManager:accountOf(seller), price * quantity, "sales", note) then
         Log.Warn("[MarketplaceSystem] %s sold %d units with no account to be paid in", tostring(seller), quantity)
     end
     local change = (bid:get(Economy.Price):getPrice() - price) * quantity
     if change > 0 and not AccountManager:deposit(payerAccountOf(bid), change) then
         Log.Warn("[MarketplaceSystem] %s's change of %d credits has no account to go back to", tostring(buyer), change)
     end
-    -- What the buyer paid, out of its bid's escrow: a purchase in the ledger.
-    AccountManager:book(payerAccountOf(bid), "purchases", -price * quantity)
+    AccountManager:book(payerAccountOf(bid), "purchases", -price * quantity, note) -- paid out of the bid's escrow
     self:levyTax(marketplace, buyer, price * quantity)
     self:levyTax(marketplace, seller, price * quantity)
 
