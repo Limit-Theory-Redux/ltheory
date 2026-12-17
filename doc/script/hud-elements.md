@@ -3,7 +3,9 @@
 The in-flight HUD is made of **elements**: the speed tape, your ship's panel,
 the travel drive and autopilot line, the zone line, the camera label, the
 aiming reticle (the flight's cursor, the gun pip, the target's brackets and its
-leads; `Hud/Aim/AimReticle.lua`), the weapons' capacitor, the weapon groups
+leads; `Hud/Aim/AimReticle.lua`), the weapons' capacitor, the missile warning
+under the reticle (a red triangle and LOCK DETECTED, blinking while a guided
+missile closes in on your ship, nothing while none does), the weapon groups
 (`Hud/Aim/WeaponGroupsRow.lua`), and the sensor's parts (the radar, the target
 panel, the contacts in your view, the target's brackets, the edge glow and the
 edge markers). Each element:
@@ -194,7 +196,7 @@ The `HudElementTest` app checks:
 - the place maths: anchors on 16:9 and 21:9, and moves from the default place;
 - that every built-in element has its declaration, makes a component with its
   id and fields, and takes empty feeds; that the capacitor has news while it
-  isn't full;
+  isn't full; the missile warning is among them;
 - that elements follow the profile's mode: its items, an edit, another mode, a
   mode without them.
 

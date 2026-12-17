@@ -1,15 +1,16 @@
--- The Finances screen of the docked station screens, its Overview: four tiles (the player's credits
--- with the change this session, the goods in the hold at the best bids known, what the open orders
--- hold, and the net worth, their sum, with its change over a week); the net worth over the last 30
--- days; this period's income and expenses by category, each against the period before, and the
--- result; and the recent transactions, the newest first.
+-- The Finances screen of the docked station screens: two views under one tab strip. The Overview has
+-- four tiles (the player's credits with the change this session, the goods in the hold at the best
+-- bids known, what the open orders hold, and the net worth, their sum, with its change over a week);
+-- the net worth over the last 30 days; this period's income and expenses by category, each against
+-- the period before, and the result; and the recent transactions, the newest first. Project reports
+-- are `FinancesReports`.
 -- Data: `PlayerFinancesSystem` (doc/script/player.md), through the docked screens' cache.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
-local EntityName = require("Shared.Helpers.EntityName")
+local Text = require("UI.HmGui.Views.Gameplay.Docked.FinancesText")
+local Reports = require("UI.HmGui.Views.Gameplay.Docked.FinancesReports")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
-local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerFinancesSystem = require("Modules.Player.Systems.PlayerFinancesSystem")
 
 local C = Style.Color
@@ -30,20 +31,8 @@ local CHANGE_SPAN = 7 * DAY
 -- How many categories each side of the period lists (the rest as one), and how many transactions show.
 local PERIOD_ROWS, MOVE_ROWS = 5, 9
 
----The categories' names as the ledger books them, in words.
-local NAMES = {
-    sales = "Sales", purchases = "Purchases", ships = "Ships", projects = "Projects",
-    patrol = "Security pay", loot = "Loot", wages = "Wages", income = "Production income",
-    harbour = "Harbour fees", taxes = "Market tax", living = "Living", provisions = "Provisions",
-    defense = "Defense", exploration = "Exploration data", charter = "Charter fee", levy = "Levy",
-    equipment = "Equipment", ["far fleet"] = "Fleets elsewhere", war = "War chest",
-}
-
----@param category string
----@return string
-local function nameOf(category)
-    return NAMES[category] or (category:sub(1, 1):upper() .. category:sub(2))
-end
+-- The view shown: "overview" or "reports".
+local view = "overview"
 
 ---A span of time in words: "12 min", "5 h", "3 days".
 ---@param seconds number
@@ -78,16 +67,37 @@ end
 ------------------------------------------------------------------------------
 -- The tabs and the tiles
 
----The screen's views: Overview, the one there is.
+local TABS = { { "overview", "OVERVIEW" }, { "reports", "PROJECT REPORTS" } }
+
+---Shows one of the views: "overview" or "reports".
+---@param name string
+function Finances.show(name)
+    view = name
+end
+
+---Shows the project reports, on a report (by `PlayerReportsSystem` id).
+---@param reportId integer
+function Finances.openReport(reportId)
+    view = "reports"
+    Reports.select(reportId)
+end
+
+---The screen's views, as tabs.
 local function drawTabs()
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(TABS_H)
-    Gui:beginVerticalContainer()
-    Gui:setSpacing(7)
-    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
-    Style.text("OVERVIEW", 13, C.Cyan, F.Semibold)
-    Style.rect(nil, 2, C.Holo)
-    Gui:endContainer()
+    Gui:setSpacing(28)
+    for _, tab in ipairs(TABS) do
+        local active = view == tab[1]
+        Gui:beginVerticalContainer()
+        Gui:setSpacing(7)
+        Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
+        local hover = Style.hover()
+        Style.text(tab[2], 13, active and C.Cyan or (hover and C.Ink or C.Ink2), F.Semibold)
+        Style.rect(nil, 2, active and C.Holo or C.Clear)
+        Gui:endContainer()
+        if hover and Style.pressed() and not active then view = tab[1] end
+    end
     Gui:endContainer()
 end
 
@@ -300,7 +310,7 @@ local function readPeriod()
         for category in pairs(totals) do
             if not seen[category] then
                 seen[category] = true
-                local row = { name = nameOf(category), now = now[category] or 0, last = last[category] or 0 }
+                local row = { name = Text.nameOf(category), now = now[category] or 0, last = last[category] or 0 }
                 local side = (row.now ~= 0 and row.now or row.last) > 0 and income or expenses
                 side[#side + 1] = row
                 result = result + row.now
@@ -402,19 +412,6 @@ end
 ------------------------------------------------------------------------------
 -- Recent transactions
 
----A move in words: "Sold 35 Steel", "Harbour fees, Shipyard 1".
----@param move AccountMove
----@return string
-local function describe(move)
-    local item = move.item and PlayerTrade:itemName(move.item)
-    if item and move.category == "sales" then return string.format("Sold %d %s", move.quantity or 0, item) end
-    if item and move.category == "purchases" then return string.format("Bought %d %s", move.quantity or 0, item) end
-    local text = nameOf(move.category)
-    if move.category == "ships" then text = move.amount < 0 and "Ship bought" or "Ship sold" end
-    local party = move.party and EntityName.of(move.party, nil)
-    return party and (text .. ", " .. party) or text
-end
-
 local MOVE_COLUMNS = { { "When", 150 }, { "Description", nil }, { "Amount", 160, AlignHorizontal.Right } }
 
 ---The transactions panel: the latest moves, the newest first.
@@ -436,7 +433,7 @@ local function drawMoves()
             Gui:setPadding(16, 0)
             Gui:setChildrenVerticalAlignment(AlignVertical.Center)
             Style.cell(Style.when(move.at), 150, 12, C.Ink3, F.Number)
-            Style.cell(describe(move), nil, 13, C.Ink, F.Regular)
+            Style.cell(Text.describe(move), nil, 13, C.Ink, F.Regular)
             Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
             Style.cell(Style.signed(move.amount), 160, 13, changeColor(move.amount), F.Number, AlignHorizontal.Right)
             Gui:endContainer()
@@ -452,14 +449,19 @@ end
 ---Draws the Finances screen into the content area.
 ---@param ctx DockedContext
 function Finances.draw(ctx)
-    local worth = Cache.get("finances.worth", PlayerFinancesSystem.worth, PlayerFinancesSystem)
     local width = ctx.width - 4
-    local worthW = math.floor((width - GAP) * WORTH_SHARE)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(GAP)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     drawTabs()
+    if view == "reports" then
+        Reports.draw(ctx, width)
+        Gui:endContainer()
+        return
+    end
+    local worth = Cache.get("finances.worth", PlayerFinancesSystem.worth, PlayerFinancesSystem)
+    local worthW = math.floor((width - GAP) * WORTH_SHARE)
     drawTiles(worth)
     Gui:beginHorizontalContainer()
     Gui:setFixedHeight(MID_H)

@@ -1,6 +1,7 @@
 -- The HUD elements for aiming and firing: the reticle with the flight's cursor, the gun pip, the
 -- target's brackets and the leads (the `aim` feed; see Hud/Aim/AimReticle for what it draws), the
--- weapons' capacitor right of the reticle, and the weapon groups left of the radar (the `weapons`
+-- weapons' capacitor right of the reticle (the `weapons` feed), the warning under it while a guided
+-- missile homes on you (the `missiles` feed), and the weapon groups left of the radar (the `weapons`
 -- feed; Hud/Aim/WeaponGroupsRow). See HudElement for what an element is.
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
@@ -96,6 +97,58 @@ HudElement.define {
             Gui:beginStackContainer()
             Gui:setClipping(false)
             drawCapacitor(painter, weapons.charge)
+            Gui:endContainer()
+            Gui:setPosition(0, 0)
+            Gui:setPercentSize(100, 100)
+        end
+        return element
+    end,
+}
+
+-- The missile warning, round its home under the reticle (1080p pixels): the triangle's half width,
+-- its top and bottom, the text's size and baseline, and how it blinks: bright for `on` of each
+-- `period` seconds, else at `dim`. It is one of the few things the HUD blinks for.
+local WARNING = {
+    half = 14, top = -14, bottom = 10, text = 13, baseline = 32, period = 1 / 2.2, on = 0.7, dim = 0.25,
+}
+local RED = { 1, 0.27, 0.27 }
+
+--- Draws the missile warning round the painter's anchor, `clock` seconds after it started.
+---@param painter table a HudPainter
+---@param clock number
+local function drawMissileWarning(painter, clock)
+    local w = WARNING
+    local alpha = (clock / w.period) % 1 < w.on and 1 or w.dim
+    painter.polyline(RED, alpha, 1.5, { { 0, w.top }, { w.half, w.bottom }, { -w.half, w.bottom }, { 0, w.top } },
+        "neon")
+    painter.line(RED, alpha, 1.6, 0, -4, 0, 2, "neon")
+    painter.round("circle", RED, alpha, 0, 6.5, 1.1)
+    painter.text("LOCK DETECTED", 0, w.baseline, w.text, RED, alpha, "center")
+end
+
+HudElement.define {
+    id = "missile-warning", name = "Missile warning", kind = "warning",
+    about = "A blinking warning under the reticle while a guided missile homes on you.",
+    reads = { "missiles" },
+    anchor = "ret", home = { 960, 790 },
+    box = { -64, -18, 64, 38 },
+    text = true,
+    news = { "missile" },
+    new = function()
+        local painter = HudPainter.new()
+        local missiles, clock = nil, 0
+        local element = {}
+        function element:update(feeds, dt)
+            missiles = feeds.missiles
+            clock = missiles and clock + (dt or 0) or 0 -- it starts bright
+        end
+        function element:draw(view)
+            if not missiles then return end
+            painter.begin(view.s * view.size, view.alpha)
+            painter.anchor(view.x, view.y)
+            Gui:beginStackContainer()
+            Gui:setClipping(false)
+            drawMissileWarning(painter, clock)
             Gui:endContainer()
             Gui:setPosition(0, 0)
             Gui:setPercentSize(100, 100)

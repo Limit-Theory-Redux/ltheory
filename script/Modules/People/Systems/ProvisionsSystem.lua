@@ -96,7 +96,8 @@ function ProvisionsSystem:hunger(post, provisions, dt)
     provisions.hungerS = provisions.hungerS - 3600
     for _, entry in ipairs(PeopleManager:membersOf(post)) do
         local employer = PeopleManager:employerOf(entry.person)
-        PeopleManager:experience(entry.person, provisions:isShort() and "Starving" or "Hungry", employer and employer.id or nil)
+        local hunger = provisions:isShort() and "Starving" or "Hungry"
+        PeopleManager:experience(entry.person, hunger, employer and employer.id or nil)
     end
 end
 
@@ -127,7 +128,6 @@ function ProvisionsSystem:restock(post, provisions, size)
     local station = docking and Entity(docking:getStation())
     if not station or not Registry:hasEntity(station) then return end
     local rations = Items.Consumables.Rations
-    local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
     local galleyPrice = math.ceil(MarketplaceSystem:getStartPrice(rations.id) * self.galleyPriceFactor)
     local want = math.ceil(self:capacityFor(size) - provisions:getStores())
     local account = AccountManager:accountOf(post)
@@ -137,7 +137,8 @@ function ProvisionsSystem:restock(post, provisions, size)
         local held = InventoryManager:count(larder, rations.id)
         local price = math.min(galleyPrice, math.max(1, MarketplaceSystem:getSuggestedAskPrice(station, rations.id)))
         local take = math.min(want, held, math.floor(AccountManager:balanceOf(post) / price))
-        if take > 0 and AccountManager:transfer(account, AccountManager:accountOf(station), take * price, "provisions") then
+        if take > 0 and AccountManager:transfer(account, AccountManager:accountOf(station), take * price, "provisions",
+                { actor = post.id }) then
             InventoryManager:remove(larder, rations.id, take)
             provisions:setStores(provisions:getStores() + take)
             want = want - take
@@ -156,7 +157,9 @@ function ProvisionsSystem:restock(post, provisions, size)
     -- The galley: the rest, at its price, as much as the owner can pay.
     if want > 0 then
         local affordable = math.min(want, math.floor(AccountManager:balanceOf(post) / galleyPrice))
-        if affordable > 0 and AccountManager:transfer(account, AccountManager:accountOf(station), affordable * galleyPrice, "provisions") then
+        local cost = affordable * galleyPrice
+        if affordable > 0 and AccountManager:transfer(account, AccountManager:accountOf(station), cost, "provisions",
+                { actor = post.id }) then
             provisions:setStores(provisions:getStores() + affordable)
         end
     end

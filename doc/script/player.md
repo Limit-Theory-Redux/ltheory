@@ -419,6 +419,30 @@ span, `period(back)` what each category moved in the last hour (`periodS`) or th
 item by name), so a load keeps the book, its moves and the samples; the session's start (the credits
 tile's change) starts again. `Save/PlayerFinancesSaveTest` checks the round trip.
 
+### Project reports
+
+`PlayerReportsSystem` keeps a report of each of the player's undertakings, for the Finances screen's
+Project reports ([docked station screens](docked-screens.md#cargo-hold-fleets-contracts-and-shipyard)):
+one per operation, across all its runs and steps; one per project made outside an operation; and one
+per contract the player took or was paid by. A report keeps the money of each game day (24 hours of
+economy time, `dayOf`) by category for the last 8 days (`keepDays`), and a log of its latest 200
+entries (`keepEntries`): money moves, funds put in or taken back, its ships attacked (one entry per
+attacker every 5 minutes at most, `attackS`, adding up the damage) or lost, and notes (a run started,
+a project done or failed, a contract taken or ended). Past 40 reports (`keepReports`) the oldest that
+nothing runs for goes.
+
+What a report books is what was spent, not what was set aside: the moves its ships make (it watches
+the player's account, `AccountManager:watch`; a move names the ship that made it, and a ship counts
+for the run it is assigned to) and what its projects pay contractors or spend on ships out of escrow
+(`ProjectManager:onPaid`). Money put into escrow or given back is in the log as funds but not in the
+result. A move that names its project goes to that project's report. `totals(report, day)` reads a
+day's income, expenses and result; `fundsOf` what it holds (a project's escrow; an operation's pool
+and the escrow of its running step); `addFunds` puts more in from the player's free credits;
+`underThreat` whether a ship of it was attacked or lost within a day. Reports are saved
+(`player.reports`); operations aren't yet, so after a load an operation's report keeps its days and
+log but has no funds or run any more. `Save/PlayerReportsSaveTest` checks the round trip and that
+damaged data is dropped or reported.
+
 ## The ship and the system
 
 `PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
