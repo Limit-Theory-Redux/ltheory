@@ -101,7 +101,8 @@ MaterialType {
     -- cool), 0 for a ship in service. drawUser[1]: x its damage (0..1), y seconds since it was last
     -- hit, z where its scorch lies (`HullDamageComponent`); 0 for a whole hull. drawUser[2]: x its
     -- age (0..1), y its upkeep (0..1), z where its patches and chips lie, w 1 for a turret (its
-    -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`).
+    -- ship's wear, its muzzles scorched; `HullMaterials.wearOf`). drawUser[3]: the colour its emitters
+    -- glow in, w its brightness (a laser turret's), 0 for none (`HullMaterials.emitterOf`).
     perDraw  = function(entity, user)
         ---@cast entity Entity
         if not Salvage then
@@ -121,6 +122,7 @@ MaterialType {
             user[1].x, user[1].y, user[1].z = 0, 1e4, 0
         end
         user[2].x, user[2].y, user[2].z, user[2].w = HullMaterials.wearOf(entity)
+        user[3].x, user[3].y, user[3].z, user[3].w = HullMaterials.emitterOf(entity)
     end,
 }
 
@@ -141,9 +143,13 @@ MaterialType {
     name     = "PlanetSurface",
     shader   = { "wvp", "material/planet" },
     state    = { blend = BlendMode.Disabled },
-    defaults = { heightMult = 1.0 },
+    defaults = { heightMult = 1.0, ringDepth = 1.0 },
     textures = {
         surface = { sampler = Samplers.LinearMipClamp }, -- set per planet
+        cityData = { sampler = Samplers.Point },          -- its settlements, set per planet
+        cityLights = { sampler = Samplers.LinearMipClamp }, -- its settlements' light maps, set per planet
+        climate = { sampler = Samplers.LinearClamp },       -- its climate map (`PlanetClimate`), set per planet
+        climateWind = { sampler = Samplers.LinearClamp },   -- and its winds
     },
     -- drawUser[0].x: the time of the cloud motion
     perDraw  = function(entity, user)
@@ -164,7 +170,8 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetRing MaterialType
--- Per instance: rMin, rMax, planetRadius, thickness and seed; enableDebug/debugMode for tests.
+-- Per instance: rMin, rMax, planetRadius, depthScale, ringAlbedo, thickness and seed; enableDebug/debugMode
+-- for tests.
 MaterialType {
     name     = "PlanetRing",
     shader   = { "wvp", "material/planetring" },
@@ -173,6 +180,8 @@ MaterialType {
         planetRadius  = 0,    -- no planet: no shadow on the ring, no planetshine
         rotationSpeed = 0,    -- radians per second of the clumps at the inner edge (the belt's rocks stand still)
         thickness     = 0,    -- no volume: the ring is flat at every distance
+        depthScale    = 3,    -- its densest zones' optical depth (a dense ring's)
+        ringAlbedo    = 0.6,  -- its particles' single-scattering albedo (icy)
         enableDebug   = 0,
         debugMode     = 0,
     },

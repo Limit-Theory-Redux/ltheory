@@ -30,9 +30,8 @@ local function nameOf(space, key, record)
     if space == "entity" then
         local entity = Entity(key)
         local name = Registry:hasEntity(entity) and entity:get(NameComponent)
-        local text = name and name:getName()
-        -- An entity named only by its kind ("ZoneEntity") has no name of its own.
-        if text and text ~= "" and not text:match("Entity$") then return text end
+        local text = name and name:getOwnName()
+        if text then return text end
     end
     local kind = KIND_NAMES[record.what] or (record.what:gsub("^%l", string.upper))
     return space == "entity" and kind or string.format("%s %d", kind, key)

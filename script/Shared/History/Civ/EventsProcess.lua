@@ -8,6 +8,11 @@
 ---and then; a faction with no stations left is gone. Each is written to the chronicle. A breakaway's
 ---cradle is the system it broke away in (`CivModel:setCradle`); a fallen faction's stations are left
 ---as ruins.
+---
+---Allegiance (`CivModel:pledge`): a large faction charters sub-factions in its own systems, sworn to it.
+---A branch that breaks away in another's system swears to that system's governor if it shares its
+---origin, or else may stay loyal to the faction it came from; only the rest stand alone. A secession
+---stands alone.
 ---@class CivEventsProcess
 local CivEventsProcess = Class("CivEventsProcess", function(self)
     self.name = "events"
@@ -16,6 +21,13 @@ local CivEventsProcess = Class("CivEventsProcess", function(self)
     -- A cut-off branch's yearly chance to break away, a station, and the fewest stations it takes.
     self.branchChance = 0.002
     self.branchStations = 2
+    -- A branch that breaks away with no governor of its origin stays loyal to its own faction this often.
+    self.loyalBranch = 0.35
+    -- A faction with this many systems charters sub-factions: with this share of its stations in one
+    -- of them that holds at least `charterStations` of its own.
+    self.charterSystems = 4
+    self.charterShare = 0.35
+    self.charterStations = 2
 end)
 
 ---@param model CivModel
@@ -42,6 +54,9 @@ function CivEventsProcess:step(model, years)
                 model:collapse(faction, model.Kind.Collapse, { magnitude = 1 + #systems })
             elseif #systems >= 6 and model:happens(faction, "secession", rates.secessionChance * #systems, years) then
                 self:secede(model, faction, systems)
+            elseif #systems >= self.charterSystems
+                and model:happens(faction, "charter", rates.charterChance * #systems, years) then
+                self:charter(model, faction, systems)
             else
                 self:branchAway(model, faction, held, years)
             end
@@ -64,13 +79,13 @@ function CivEventsProcess:step(model, years)
 end
 
 ---A new faction split off `faction`, with `share` of its treasury and fleet, and the tension between
----them; its founding is recorded by the caller.
+---them; its first ruler is a rebel unless `role` says otherwise. Its founding is recorded by the caller.
 ---@param model CivModel
 ---@param faction CivFaction
 ---@param share number
 ---@return CivFaction rebel
-local function splitOff(model, faction, share, tension)
-    local rebel = model:found(faction)
+local function splitOff(model, faction, share, tension, role)
+    local rebel = model:found(faction, role)
     rebel.treasury = faction.treasury * share
     faction.treasury = faction.treasury - rebel.treasury
     rebel.fleet = faction.fleet * share
@@ -105,7 +120,10 @@ function CivEventsProcess:secede(model, faction, systems)
     local rebel = splitOff(model, faction, #taken / #systems, 0.8)
     for _, s in ipairs(taken) do
         local h = model:holding(s, faction.id)
-        if h then h.faction = rebel.id end
+        if h then
+            h.faction = rebel.id
+            model:takeColonies(s, faction.id, rebel.id)
+        end
         s.owner = rebel.id
         model:tally(s)
     end
@@ -154,13 +172,62 @@ function CivEventsProcess:branchAway(model, faction, held, years)
     local cause = s.owner and model:relation(faction.id, s.owner).lastEvent or nil
     local rebel = splitOff(model, faction, h.stations / total, 0.6)
     h.faction = rebel.id
+    model:takeColonies(s, faction.id, rebel.id)
     model:setCradle(rebel, s)
     model:changed()
     model:tally(s)
-    rebel.foundingEvent = model:record(model.Kind.Schism, { actors = { rebel.id, faction.id }, place = s.id,
-        outcome = "branch", figures = { rebel.ruler, faction.ruler }, magnitude = 1 + h.stations / 5,
+    -- Founded in another's space: sworn to its governor if they share an origin, else loyal to its own
+    -- faction now and then, else on its own.
+    local governor = s.owner and model.factions[s.owner]
+    local outcome, governorId = "branch", nil
+    if governor and governor.alive and governor.id ~= faction.id and model:sameOrigin(rebel, governor) then
+        model:pledge(rebel, governor, 0.4 + 0.4 * model:draw(rebel))
+        model:relation(governor.id, rebel.id).tension = 0
+        outcome, governorId = "sworn", governor.id
+    elseif model:draw(rebel) < self.loyalBranch then
+        model:pledge(rebel, faction, 0.5 + 0.4 * model:draw(rebel))
+        model:relation(faction.id, rebel.id).tension = 0
+        outcome = "loyal"
+    end
+    local actors = { rebel.id, faction.id }
+    if governorId then actors[3] = governorId end
+    rebel.foundingEvent = model:record(model.Kind.Schism, { actors = actors, place = s.id,
+        outcome = outcome, figures = { rebel.ruler, faction.ruler }, magnitude = 1 + h.stations / 5,
         cause = cause })
     model:relation(faction.id, rebel.id).lastEvent = rebel.foundingEvent
+end
+
+---The faction charters a sub-faction in one of its own systems away from its capital, the one where it
+---holds the most stations: `charterShare` of them become the new faction's, sworn to it.
+---@param model CivModel
+---@param faction CivFaction
+---@param systems CivSystem[] The systems it controls
+function CivEventsProcess:charter(model, faction, systems)
+    -- A system with a sub-faction of its already isn't chartered again.
+    local chartered = {}
+    for _, sub in ipairs(model:subjectsOf(faction)) do
+        if sub.cradle then chartered[sub.cradle] = true end
+    end
+    local best, bestH = nil, nil
+    for _, s in ipairs(systems) do
+        local h = model:holding(s, faction.id)
+        if not s.capital and not chartered[s.id] and h and h.stations >= self.charterStations
+            and (not bestH or h.stations > bestH.stations) then
+            best, bestH = s, h
+        end
+    end
+    if not best then return end
+    -- A little of its treasury, none of its fleet: its founder is the faction's, no rebel.
+    local sub = splitOff(model, faction, 0.05, 0, "founder")
+    faction.fleet, sub.fleet = faction.fleet + sub.fleet, 0
+    model:shift(best, bestH, sub.id, self.charterShare, 1)
+    model:relation(faction.id, sub.id).tension = 0
+    model:setCradle(sub, best)
+    model:pledge(sub, faction, 0.7 + 0.3 * model:draw(sub))
+    model:tally(best)
+    sub.foundingEvent = model:record(model.Kind.Charter, { actors = { sub.id, faction.id }, place = best.id,
+        figures = { sub.ruler, faction.ruler }, magnitude = 1 + bestH.stations / 10 })
+    model:relation(faction.id, sub.id).lastEvent = sub.foundingEvent
 end
 
 -- Interpreted on ARM64 on purpose: LuaJIT's ARM64 backend compiled `step` (with `branchAway` inlined) into an

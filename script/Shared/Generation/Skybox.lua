@@ -6,6 +6,7 @@
 local Backdrop = require("Render.Backdrop")
 local CoreComponents = require("Modules.Core.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local SkyboxEntity = require("Modules.CelestialObjects.Entities.SkyboxEntity")
 local Generator = require("Shared.Generation.Generator")
 local Starfield = require("Shared.Generation.Starfield")
@@ -36,6 +37,8 @@ local function render(entity, blendMode)
         placeholder.stars   = Starfield(nebulaRNG, Config.gen.nStars(nebulaRNG))
         CameraManager:setStarDir(placeholder.starDir)
         Renderer:setEnvironment(placeholder.envMap, placeholder.irMap)
+        -- The system's own colour grade, from its seed on a stream of its own
+        RenderCoreSystem:setSystemGrade(RNG.Create(entity:get(CoreComponents.Seed):getSeed() + 0x6EADE5ULL))
     end
 
     Backdrop.draw(placeholder, blendMode)

@@ -35,9 +35,22 @@ function ShotField:add(x, y, z, vx, vy, vz, lifetime, source, sourceShip, target
 ---@param fuel number
 function ShotField:setGuidance(slot, turnRate, accel, maxSpeed, lead, fuel) end
 
--- Removes the shot at `slot`; its slot is reused.
+-- Removes the shot at `slot`; its slot is reused, under the next generation.
 ---@param slot integer
 function ShotField:remove(slot) end
+
+-- The generation of the shot at `slot` (0 for a slot the field never had): with the slot, a
+-- handle to this shot alone.
+---@param slot integer
+---@return integer
+function ShotField:getGeneration(slot) end
+
+-- Whether the handle `slot`, `generation` still names a shot in flight (not one removed, its
+-- slot empty or holding another).
+---@param slot integer
+---@param generation integer
+---@return boolean
+function ShotField:isCurrent(slot, generation) end
 
 -- Live shots.
 ---@return integer
@@ -45,8 +58,8 @@ function ShotField:getCount() end
 
 function ShotField:clearContacts() end
 
--- A contact shots can hit this step: its id, where it is, its velocity, its radius and whether
--- it can still be hit (`alive`).
+-- A contact shots can hit this step: its id, where it is, its velocity, its radius, whether it
+-- can still be hit (`alive`) and the ship it belongs to, whose shots pass it (0 for none).
 ---@param id integer
 ---@param x number
 ---@param y number
@@ -56,7 +69,8 @@ function ShotField:clearContacts() end
 ---@param vz number
 ---@param radius number
 ---@param alive boolean
-function ShotField:addContact(id, x, y, z, vx, vy, vz, radius, alive) end
+---@param owner integer
+function ShotField:addContact(id, x, y, z, vx, vy, vz, radius, alive, owner) end
 
 -- Steps every shot `dt` seconds (see the module docs). Returns the number of events.
 ---@param dt number

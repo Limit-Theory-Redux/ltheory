@@ -48,6 +48,8 @@ Each type's body is a table of rules: `planets.bodies[type]` in the ruleset, els
 | `albedo` | its equilibrium temperature, from the star's light at its orbit |
 | `day` | hours; its size and orbit stretch it |
 | `magnetic`, `atmosphere` | chances |
+| `tilt` | degrees: its axis's tilt from its orbit's |
+| `pressure`, `greenhouse` | its air's: bar at its surface, and its infrared optical depth |
 
 - A ruleset's own `planets.aspects.atmosphere` decides the atmosphere for every type, if it has
   one.
@@ -55,6 +57,16 @@ Each type's body is a table of rules: `planets.bodies[type]` in the ruleset, els
 
 The temperature is the body's equilibrium temperature, with no greenhouse warming: Earth's is
 about 255 K.
+
+The climate rules (`tilt`, `pressure` and `greenhouse`) are drawn with an RNG of their own, and
+give every planet with a surface its climate: its temperatures by latitude through its year, its
+ice line and its liquid water ([climate.md](climate.md)).
+
+**Names.** A galaxy system's bodies are named after it as they are made (`BodyNames`): its star
+the system's name ("Bropo"; "Bropo A", "Bropo B" with more stars), its planets the system's with
+their number by orbit, nearest the star first ("Bropo I", "Bropo II"), and a planet's moons the
+planet's with a letter ("Bropo I a"). A system without a name (a scenario's own) leaves its bodies
+unnamed, and the UI labels them by their kind.
 
 ## Looks
 
@@ -78,8 +90,16 @@ its temperature.
 | `dunes` | its sand's supply (0 none): sand seas on its low ground, their dunes from scattered crescents to ridges |
 | `lowlands` | continents worn to low plains (Terran, Ocean 1; Rocky 1, below 250 K 0.3; Desert 0.4; others 0) |
 | `bands`, `storms` | a giant's belts, and its storms |
+| `plants` | how much of its ground plants cover where it is warm and wet enough (Terran, Ocean: 1) |
 
 A world without air draws its look without sky, haze, clouds or dunes (`PlanetLook.withoutAir`).
+
+A world's climate map ([climate.md](climate.md), Readers) shades its look where it has one:
+
+- on a world with plants, its palette is its plant-covered ground, and its palette's `dry` colour its
+  bare ground where its climate is too dry or too cold for plants;
+- on a world with seas, its climate's ice and snow take the place of its `ice` caps;
+- its clouds gather where it rains.
 
 Colours are albedos: real reflectances (basalt, regolith, iron-oxide dust, water ice, ammonia
 and sulphuric-acid clouds), low in saturation. The colour cast comes from the atmosphere's
@@ -274,9 +294,10 @@ Its air, clouds and shading stay the same material's.
 
 Within a few hundred metres, the ground's own material takes over from the far body's palette
 (`include/planet_ground`), from the patch's precise point:
-- **Layers.** Bare rock where it is steep, sand along the shore, plants below the tree line where the
-  world has `life`, soil elsewhere. Their edges are broken up by noise tens of metres across, so the
-  ground is patchy rather than banded.
+- **Layers.** Bare rock where it is steep, sand along the shore, plants below the tree line as much as the
+  world's `plants` cover there (by its climate, as the far body's palette has them, and the grass alike),
+  soil elsewhere. Their edges are broken up by noise tens of metres across, so the ground is patchy rather
+  than banded.
 - **Detail.** Octaves from 40 m down to a centimetre give each layer its colour variation and its own
   slope (cracked rock, clods, a tangle of plants, sand ripples). Each octave fades out where a pixel
   covers it. The lattice wraps every 65536 cells exactly, so the noise holds its precision at any

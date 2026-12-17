@@ -11,7 +11,7 @@ local Constructs = require("Modules.Constructs.Components")
 return function(mountId, localPosition, meshes, config)
     config = config or {}
 
-    local entity = Entity.Create(
+    local entity = Entity.CreateKind(
         "TurretEntity",
         Physics.Transform(),
         Physics.RigidBody(),

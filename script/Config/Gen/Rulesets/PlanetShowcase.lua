@@ -84,20 +84,22 @@ local Ruleset = {
         }
     },
     asteroidRings = {
-        count = { type = Enums.Gen.Rule.Fixed, value = 1 },                -- (not read: the type decides)
+        count = { type = Enums.Gen.Rule.Fixed, value = 1 },                -- every planet may: the type decides
         aspects = {
             -- A ring for about a third of the planets
             type = {
                 type = Enums.Gen.Rule.Weighted,
                 values = {
                     { value = Enums.Gen.AsteroidRingTypes.None,  weight = 0.65 },
-                    { value = Enums.Gen.AsteroidRingTypes.Rocky, weight = 0.35 },  -- (the composition below only has rocky rings)
+                    -- (the composition below only has rocky rings)
+                    { value = Enums.Gen.AsteroidRingTypes.Rocky, weight = 0.35 },
                 }
             },
             density = { type = Enums.Gen.Rule.Fixed, value = 0.5 },
             width = { type = Enums.Gen.Rule.Fixed, value = 0.1 },
             composition = {
                 type = Enums.Gen.Rule.ByType,
+                parentKey = "asteroidRingType",
                 types = {
                     [Enums.Gen.AsteroidRingTypes.Rocky] = {
                         { id = Items.RawMaterials.SilicateOre.id, weight = 0.5 },
@@ -118,6 +120,7 @@ local Ruleset = {
             inclination = { type = Enums.Gen.Rule.Fixed, value = 5.0 },
             composition = {
                 type = Enums.Gen.Rule.ByType,
+                parentKey = "asteroidBeltType",
                 types = {
                     [Enums.Gen.AsteroidRingTypes.Rocky] = {
                         { id = Items.RawMaterials.SilicateOre.id, weight = 0.5 },
