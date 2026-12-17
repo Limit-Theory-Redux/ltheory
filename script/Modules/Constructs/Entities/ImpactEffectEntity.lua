@@ -98,7 +98,7 @@ return function(seed, config)
     if own then
         radius, intensity = radius * ImpactGlare.OWN_REACH, intensity * ImpactGlare.OWN_LIGHT
     end
-    local entity = Entity.Create(
+    local entity = Entity.CreateKind(
         "ImpactEffectEntity",
         Core.Seed(seed or 0),
         Physics.Transform(),

@@ -18,6 +18,7 @@ local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 local AccountManager      = require("Modules.Economy.Managers.AccountManager")
 local Factions            = require("Modules.Factions.Components")
 local FactionManager      = require("Modules.Factions.Managers.FactionManager")
+local TerritoryManager    = require("Modules.Factions.Managers.TerritoryManager")
 local SpawningComponents  = require("Modules.Spawning.Components")
 -- Required for their event subscriptions: they run the economy, the dockings and the factions.
 local EconomySystems      = require("Modules.Economy.Systems")
@@ -32,6 +33,7 @@ local Salvage             = require("Modules.Salvage.Components")
 local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
+local ColonyPorts         = require("Modules.Colonies.Systems.ColonyPortSystem")
 local WorldEvents         = require("Shared.Helpers.WorldEvents")
 local _                   = require("Modules.People.Systems")
 
@@ -99,9 +101,10 @@ function SpawnerSystem:registerVars()
     self.stationTurrets = true
     self.fleetIntervalS = 30
     self.shipCost = 4000
-    -- The unfilled work, in credits, that makes a faction buy a ship for it, and the most ships of a
-    -- kind a faction runs.
-    self.fleetDemand = 1500
+    -- The unfilled work, in credits, that makes a faction buy a ship for it, by the kind of work
+    -- (`JobBoardSystem:unfilledValue`): trade is counted by its margin, mining by the ore's whole price,
+    -- so trade's is lower. And the most ships of a kind a faction runs.
+    self.fleetDemand = { trade = 500, mining = 1500 }
     self.maxFleetPerKind = 8
     -- Faction defense: a faction (not marauders) sets `defenseShare` of what it earns aside for its
     -- fighters, each costing `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays
@@ -136,6 +139,10 @@ function SpawnerSystem:reset()
     ---@type SpawnedFaction[]
     self.factions = {}
     self.pending = {}
+    -- What the factions' fleet buying came to (`upkeepFleets`), for the economy's samples: the ships unfilled
+    -- work called for, those bought (from outside a system with a shipyard, `imported`), and why the others
+    -- weren't (at the kind's cap, or too little in the leader's account).
+    self.fleetStats = { wanted = 0, bought = 0, capped = 0, noMoney = 0, imported = 0, byKind = {} }
     self.counts = {}
     self.nextFleetAt = nil
     ---@type Entity[] The people who man the ships it spawned, while they live
@@ -336,6 +343,7 @@ function SpawnerSystem:clear()
     require("Modules.Presence").DormantShips:clear()
     WreckSystem:clear()
     require("Modules.Salvage.Systems.CanisterSystem"):clear()
+    require("Modules.Colonies.Systems.ColonyPortSystem"):clear()
     for _, ship in ipairs(self.agents) do
         if ship.battery and self.hooks.weaponCombat then self.hooks.weaponCombat:removeBattery(ship.battery) end
         self.constructs:destroy(ship.handle)
@@ -410,7 +418,8 @@ end
 
 ---A station of an economic kind, with its production, market, credits and stock. In a task (New
 ---Game's), the frames are drawn between the steps of its build (`FrameScheduler:checkpoint`).
----@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil }
+---@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil, recipes: table<string, string>|nil }
+---`recipes`: alternate recipes its modules run (its faction's, `LayoutFaction.recipes`)
 ---@return Entity station
 function SpawnerSystem:spawnStation(spec)
     assert(self.world, "SpawnerSystem:spawnStation: no scene attached")
@@ -436,7 +445,7 @@ function SpawnerSystem:spawnStation(spec)
         health:setCurrentHealth(spec.hullHealth or self.stationHullHealth)
     end
     local name = spec.name or self:nextName(definition.name)
-    EconomySetup.equipStation(handle.root, definition, name)
+    EconomySetup.equipStation(handle.root, definition, name, spec.recipes)
     self:shieldStation(handle.root, radius)
     local battery
     if spec.owner then
@@ -971,6 +980,10 @@ function SpawnerSystem:populate(planets, density)
     planets = byOrbit(planets)
 
     local planned = {}
+    -- Who governs what (`TerritoryManager`): the system's governor, and per planet each planned
+    -- faction's stations there.
+    TerritoryManager:clear()
+    local atPlanet = {}
     for i, plan in ipairs(layout.factions) do
         local rng = RNG.Create(plan.seed)
         local faction, leader = self:spawnFaction({ type = plan.type, name = plan.name, seed = plan.seed, credits = plan.credits })
@@ -978,7 +991,27 @@ function SpawnerSystem:populate(planets, density)
         planned[i] = faction
         local stations = {}
         for _, place in ipairs(plan.stations) do
-            stations[#stations + 1] = self:spawnStation({ kind = place.kind, position = positionOf(planets, place), owner = leader, seed = rng:get31() })
+            -- A colony's station is its planet's port (`ColonyPortSystem`), named after it; a history's
+            -- colony's at the planet its world is.
+            local port = place.kind == ColonyPorts.PORT_KIND
+            if port and place.colony then
+                place = DeepClone(place)
+                place.planet = ColonyPorts.planetForWorld(planets, place.colony.world)
+            end
+            local planet = planets[math.min(place.planet, #planets)]
+            if port then place = ColonyPorts.portPlace(place, planet) end
+            local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
+                owner = leader, seed = rng:get31(), recipes = plan.recipes,
+                name = port and ColonyPorts:portName(planet) or nil })
+            stations[#stations + 1] = station
+            if station and port and planet then ColonyPorts:link(station, planet) end
+            if station and port and place.colony then ColonyPorts:settle(station, place.colony) end
+            if station and planet then
+                TerritoryManager:place(station, planet)
+                local counts = atPlanet[planet] or {}
+                atPlanet[planet] = counts
+                counts[i] = (counts[i] or 0) + 1
+            end
             FrameScheduler:checkpoint()
         end
         -- A faction without stations gathers its ships at its place, round it.
@@ -1002,6 +1035,25 @@ function SpawnerSystem:populate(planets, density)
                 end
             end
         end
+    end
+    -- Allegiances (a history's): a liege here by its live faction, else by name.
+    for i, plan in ipairs(layout.factions) do
+        if plan.loyalty and planned[i] then
+            local liege = plan.liege and planned[plan.liege]
+            planned[i]:add(Factions.Allegiance(liege and liege.id or nil, plan.liegeName, plan.loyalty))
+        end
+    end
+    -- The system's governor, and each planet's: the planned faction with the most stations there, the
+    -- earlier on a tie, when that is not the system's governor.
+    local governor = layout.governor and planned[layout.governor]
+    TerritoryManager:setSystemGovernor(governor)
+    for planet, counts in pairs(atPlanet) do
+        local best, bestCount = nil, 0
+        for i = 1, #layout.factions do
+            if (counts[i] or 0) > bestCount then best, bestCount = i, counts[i] end
+        end
+        local holder = best and planned[best]
+        if holder and holder ~= governor then TerritoryManager:setPlanetGovernor(planet, holder) end
     end
     -- Relations between the planned factions (a history's), both ways; the rest stay as made.
     for _, r in ipairs(layout.relations or {}) do
@@ -1080,6 +1132,19 @@ function SpawnerSystem:buyHull(leader)
         end
     end
     return nil
+end
+
+---Whether a shipyard of the system has a built hull on hand.
+---@return boolean
+function SpawnerSystem:hullInStock()
+    local hullId = Items.Constructs["ShipHull,Solo"].id
+    for _, station in ipairs(self.stations) do
+        if station.kind == "Shipyard" and Registry:hasEntity(station.entity) then
+            local inventory = station.entity:get(Economy.Inventory)
+            if inventory and InventoryManager:count(inventory, hullId) >= 1 then return true end
+        end
+    end
+    return false
 end
 
 ---The shipyard station entry of an entity, or nil.
@@ -1239,16 +1304,15 @@ function SpawnerSystem:keepFleetProject(leader, role, count)
     ProjectManager:create({ kind = "Fleet", ownerId = leader.id, target = { role = role, count = count } })
 end
 
----Buys ships for the factions the spawner made, where there is work for them: the most valuable
----unfilled work of the job board (trade, mining) at a value of at least `fleetDemand`, a
----ship of the kind it calls for, while the faction has fewer than `maxFleetPerKind` of that kind and
----it can pay: a hull from a shipyard at its asking price when the system has one (`buyHull`), else
----`shipCost`. Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice
----as much prey as their fighters; they don't buy from shipyards.
----Lost ships are replaced the same way. A faction's defense fleet is a standing Fleet project kept
----at what its defense budget pays for and its unarmed ships call for (`defenseFleetOf`,
----`keepFleetProject`), which orders the
----fighters; the faction pays their upkeep here.
+---Buys ships for the factions the spawner made, where there is work for them: for the unfilled work of
+---the job board (trade, mining) furthest over its `fleetDemand`, a ship of the kind it calls for, of the
+---kinds the faction has fewer than `maxFleetPerKind` of, when it can pay: a hull from the system's
+---shipyard at its asking price when one is built (`buyHull`), else a ship from outside at `shipCost`.
+---Marauders buy a fighter only out of loot to spare (twice its cost), while there is twice as much prey
+---as their fighters; they don't buy from shipyards. Lost ships are replaced the same way. A faction's
+---defense fleet is a standing Fleet project kept at what its defense budget pays for and its unarmed
+---ships call for (`defenseFleetOf`, `keepFleetProject`), which orders the fighters; the faction pays
+---their upkeep here.
 function SpawnerSystem:upkeepFleets()
     if #self.factions == 0 then return end
     local now = EconomySystems.Marketplace:now()
@@ -1305,9 +1369,17 @@ function SpawnerSystem:upkeepFleets()
             local balance = AccountManager:balanceOf(entry.leader)
             if prey >= 2 * ((fleet.Fighter or 0) + 1) and balance >= 2 * self.shipCost then work = "patrol" end
         else
-            for kindOfWork, value in pairs(demand) do
-                if value >= self.fleetDemand and (not work or value > demand[work]) then work = kindOfWork end
+            -- The work most over its threshold, of a kind the faction has fewer than `maxFleetPerKind` of.
+            local best, capped = 1, false
+            for _, kindOfWork in ipairs(DEMAND_WORK) do
+                local share = demand[kindOfWork] / self.fleetDemand[kindOfWork]
+                if share >= 1 and (fleet[KIND_FOR_WORK[kindOfWork]] or 0) >= self.maxFleetPerKind then
+                    capped = true
+                elseif share >= best then
+                    work, best = kindOfWork, share
+                end
             end
+            if capped and not work then self.fleetStats.capped = self.fleetStats.capped + 1 end
         end
         local kind = work and KIND_FOR_WORK[work]
         local home = nil
@@ -1325,17 +1397,33 @@ function SpawnerSystem:upkeepFleets()
             end
         end
         local paid = nil
+        local stats = not marauders and kind and origin and self.fleetStats
+        local byKind = stats and stats.byKind
+        if stats then
+            stats.wanted = stats.wanted + 1
+            byKind[kind] = byKind[kind] or { wanted = 0, bought = 0 }
+            byKind[kind].wanted = byKind[kind].wanted + 1
+        end
         if kind and origin and (fleet[kind] or 0) < self.maxFleetPerKind then
-            if not marauders and yards then
+            -- A hull built at the system's shipyard first; with none built (or no shipyard), a ship from
+            -- outside at `shipCost`: a shipyard starved of the ore its miners bring would otherwise never
+            -- see the miners that feed it.
+            if not marauders and yards and self:hullInStock() then
                 paid = self:buyHull(entry.leader)
             elseif AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost, "ships") then
                 paid = self.shipCost
+                if stats and yards then stats.imported = stats.imported + 1 end
             end
+            if stats and not paid then stats.noMoney = stats.noMoney + 1 end
+        end
+        if stats and paid then
+            stats.bought = stats.bought + 1
+            byKind[kind].bought = byKind[kind].bought + 1
         end
         if paid then
             local ship = self:spawnAgent({ kind = kind, position = origin, owner = entry.leader })
             Log.Debug("[Spawner] %s bought %s for %d", tostring(entry.entity), tostring(ship), paid)
-            if work and demand[work] then demand[work] = demand[work] - self.fleetDemand end
+            if work and demand[work] then demand[work] = demand[work] - self.fleetDemand[work] end
         end
         ::continue::
     end

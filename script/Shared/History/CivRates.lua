@@ -40,6 +40,16 @@ local CivRates = {
     -- share a year toward it.
     popPerStation = 0.5,
     popGrowth = 0.03,
+    -- Colonies (doc/script/history.md#colonies): the most worlds a system has that people live on; the
+    -- people a colony supports on a world of full habitability, millions; the people that make it a
+    -- settlement, and a city; what a colony weighs in who controls its system, in stations; and a
+    -- year's chance that a faction with means founds a colony on a free world of its systems.
+    maxWorlds = 4,
+    colonyPop = 2,
+    settlementPop = 0.2,
+    cityPop = 1,
+    colonyWeight = 1,
+    colonyChance = 0.02,
     -- A treasury keeps this many years of its systems' tax before it invests the rest.
     reserveYears = 0.5,
     -- A treasury holds at most this many years of its tax; the rest flows back into its systems.
@@ -67,6 +77,13 @@ local CivRates = {
     -- Events, a year: a large faction's far system secedes; a broke faction collapses; plague; a faction
     -- with means settles an unowned neighbouring system.
     secessionChance = 0.001,
+    -- A large faction charters a sub-faction in one of its systems (`EventsProcess:charter`): each system's
+    -- chance, a year.
+    charterChance = 0.0003,
+    -- The share of a holding's station tax a governor takes as its levy, by the governor's kind of state
+    -- (`NameCulture.KindOfPolity`): empires take the most, unions the least.
+    levy = { Empire = 0.3, Kingdom = 0.25, Corporation = 0.2, TradingGuild = 0.15, DemocraticUnion = 0.1,
+        TribalUnion = 0.1 },
     collapseYears = 8,
     plagueChance = 0.002, -- each system's, a year
     plagueToll = 0.25,

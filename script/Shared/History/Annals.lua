@@ -30,7 +30,10 @@ local Annals = Class("Annals", function(self, model, options)
 end)
 
 -- Kinds that always make the annals.
-local TURNING = { founding = true, schism = true, collapse = true, extinction = true, assassination = true, coup = true }
+local TURNING = {
+    founding = true, charter = true, allegiance = true, schism = true, collapse = true, extinction = true,
+    assassination = true, coup = true,
+}
 
 ---Scores every event and marks the notable ones.
 function Annals:score()

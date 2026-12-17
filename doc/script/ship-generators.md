@@ -135,6 +135,10 @@ from the hull builder's lofts:
   crystalline hexagon on a faceted spire, an ancient round on a dome, a grown lobe that swells along
   its tubes.
 - **Accents.** Lenses, coils and emitters are tagged as inlays, so they take the style's accent colour.
+- **Laser tint.** A laser turret's emitters glow in its beam's colour instead: the shared laser look,
+  tinted per draw. `TurretLoadoutGenerator:emitterTintOf` takes the colour from its laser profile
+  and sets it as the turret's `RenderComponent.emitterTint`. The hull material's `perDraw` hands it
+  to the shader in `drawUser[3]`.
 - **Sharing.** One mesh is built for each look and form, and every turret shares it. Its base ring and
   its seat on the hull are the same for every look. Its muzzles are `muzzleReach` ahead, where its
   flashes burst.
@@ -143,7 +147,9 @@ from the hull builder's lofts:
 - **Occlusion.** Each vertex's occlusion is shaded from the way it faces and its height above the ring,
   not baked with `Mesh:computeAO`, which waits on the GPU for a frame.
 - **Checks.** `Tests/Constructs/TurretLooksTest` checks every look in every form. To see them all,
-  run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`.
+  run `LTHEORY_ARSENAL_SHOW=turrets Testbeds/Arsenal`. To see every weapon type fitted on a fighter,
+  a frigate and a station of two styles, each turret close up, run `LTHEORY_ARSENAL_SHOW=types`
+  (`LTHEORY_ARSENAL_KINDS` picks the hulls).
 
 ## Mount pads
 
@@ -154,6 +160,11 @@ Each mount socket is modelled on its hull (`Shared/Generation/Hulls/MountPads`),
   socket gets a barbette sunk into the hull and standing a little proud of it, its deck closed. A
   launcher's socket (`MountRole.Missile`) gets a square plate with four closed hatches. The socket
   moves to the pad's centre on top, where its turret stands, and is marked `padded`.
+- **A cradle.** A gun's socket on a flank, its normal across the hull's axis (`mountAxis`: up for a
+  ship, the spire for a station, so a station's deck rims), gets a cradle (`MountPads:onFlank`). It
+  is a barbette standing further out, braced back to the hull on either side along the axis. Each
+  brace reaches as far as the hull is there under it (a ray into the hull before its pads), so none
+  hangs past a rim's edge.
 - **An empty mount.** A gun's pad with nothing fitted shows a bearing ring, a bolt circle, a cable port
   and a capped centre in the accent colour. These are no part of the hull: a ship's empty mounts are a
   mesh of their own, drawn with its hull (`TurretLoadoutGenerator:showEmpty`, called by
@@ -166,9 +177,152 @@ Each mount socket is modelled on its hull (`Shared/Generation/Hulls/MountPads`),
 - **Size.** A pad is the socket's footprint across. It is sunk 0.6 of its radius, but no deeper than
   0.45 of the hull's thickness under it, so a pad on a thin wing doesn't show through its far side.
 - **Checks.** `Tests/Constructs/TurretLooksTest` checks that each style's fighter, bomber and frigate
-  have a pad under every socket, that their mounts stand on them, and that the empty mounts are whole
-  and shared. `LTHEORY_ARSENAL_SHOW=mounts Testbeds/Arsenal` shows a fighter, a bomber and a frigate of
+  have a pad under every socket, that their mounts stand on them, that the empty mounts are whole and
+  shared, and that each style's outpost stands its flank sockets on cradles. `LTHEORY_ARSENAL_SHOW=mounts Testbeds/Arsenal` shows a fighter, a bomber and a frigate of
   two styles, each fully armed, empty and half fitted, with close ups, and a station of each style.
+
+## Big ships: the cargo kit
+
+Big working ships (freighters, tankers, barges, industry ships) are built from `CargoKit`
+(`Shared/Generation/Hulls/CargoKit.lua`), along z like every hull, in a style's form. It is the ships'
+counterpart of the station kit. Each piece builds alone through the context's `HullBuilder` and returns
+its footprint (`StationKit.footprintSince`). Pieces that hold cargo also return where the cargo goes, so
+the cargo can be built apart from the hull in any amount.
+
+| Piece | What it builds |
+|---|---|
+| `spine` | a box keel, an open truss (chords, frames, braces) or a lofted keel |
+| `commandBlock` | a windowed deckhouse with a bridge and a mast (for a station's or a hull's deck) |
+| `driveBlock` | a drum with engine bells, marked as exhausts |
+| `hatchDeck`, `containerBay` | hatches with covers; a bay with lashing bridges |
+| `hopper`, `gantry` | an open ore hopper; an open frame of portals |
+| `containers`, `oreHeap`, `girders` | the cargo of a bay, a hopper or a gantry, in any amount |
+| `tankRow`, `pipeRack` | spheres on skirts or lying cylinders; pipes on supports |
+| `processStack`, `radiators` | columns round a block of plant, a flare; radiator panels |
+| `crane`, `boom`, `drillHead` | moving parts: a jib on a pedestal, an unloading boom, a spinning cutter |
+| `runningLights` | lights along the ship, with red and amber beacons |
+
+`Gen/CargoKitTest` checks every piece in every form for three things:
+
+- It builds alone with a footprint.
+- It is closed: every edge of its triangles is shared by two of them.
+- It matches a golden digest (`MeshDigest`, shared with `Gen/StationKitTest`).
+
+The test also checks the cargo: a bay takes containers up to what it holds, and heaps and girder stacks rise
+with the fill.
+
+A context whose `movingParts` is false builds cranes, booms and drill heads into the hull instead. The big
+kinds turn it on (`HullStyleDefs`), and each piece becomes a part of the result (see "Moving parts" below).
+A part built inside `rolled` gets its pivot and axis rolled with it.
+
+## Big ships: the freighter generator
+
+`FreighterHull` (generator id `freighter`) builds every big working ship from the kit. It is a
+spacecraft, not a sea ship, so it has no deck and no up:
+
+- A spine runs the ship's length as its mounting bus.
+- Cargo sections are clamped all round the spine at a steady pitch, with a collar and clamps between
+  them. `HullBuilder:rolled` lays a piece built on top of the spine round it at the other sides.
+- The crew lives in a drum at the nose, in a drum ahead of the drive, or both.
+- Aft of the cargo come a shield, a bare stretch of spine with radiator pairs set as an X, and the drive
+  block with its engine bells.
+
+Real transfer-vehicle studies and other games' haulers share this anatomy. NASA's Mars transfer vehicle
+puts the habitat and the propulsion at the two ends of a truss, with tanks along it. In X4 and EVE, cargo
+modules are clamped round a core, and the crew and drive share one heavy block.
+
+Each kind's size is a range of radii in metres (`HullStyleDefs`), drawn by the design's seed. The hull is
+built in metres, so its details keep their true size on every ship. `FreighterHull.radiusOf(seed, params)`
+gives the size without building the hull.
+
+The layout comes from the ship ruleset's `layouts` by kind (`Config/Gen/ShipRulesets/StandardShips.lua`),
+rolled with `RuleEvaluator` from the seed. It sets:
+
+- the spine and how many sections it carries;
+- where the crew lives;
+- the cargo classes (modules, containers, spheres, cylinders, hopper, process, gantry) and how they mix;
+- how many copies of a section stand round the spine;
+- how many radiators, cranes and engine bells there are;
+- the ship's length against its breadth.
+
+Every style builds the big kinds in its stations' form. The ruleset's `styleLayouts` lays each style's rules
+over the kinds':
+
+- **Industrial** keeps the kinds' own rules: octagons and truss.
+- **Crystalline** gets hex shards round a faceted keel, six to a section, with facets kept sharp.
+- **Alien** gets a grown keel with pods round it in odd numbers, the crew deep aft.
+- **Ancient** gets terraced blocks four-square round a box spine, crewed at both ends.
+
+The pressurised cargo modules take the form as well: boxes (Industrial), hex shards pointed at both ends
+(Crystalline), seed pods on stalks (Alien) and two-step terraced blocks (Ancient). Only flat-topped modules
+carry hatches.
+
+The result's `cargo` lists the bays, hoppers and gantries in the finished hull's coordinates, each with its
+`roll` about the axis, so that the cargo can be built apart from the hull.
+
+### Cargo you can see
+
+`FreighterHull.cargoMesh(generator, fill, seed)` builds what a design's hull carries at a fill, in the finished
+hull's coordinates, from the slots in its generator record: containers in the bays (laid from the middle column
+out, tier by tier), an ore heap rising in each hopper, girders stacked in each gantry's bay (at most four layers,
+as thick as the bay is deep).
+
+`CargoLook:show(ship, fill)` draws it. The mesh sits beside the hull in the ship's render, the way empty mounts
+do. It is built in five fill buckets (0, 25, 50, 75 and 100%) the first time a design needs each, and shared by
+every ship of the design; changing bucket swaps the mesh and never rebuilds the hull. It is marked `detail`, so
+it is left out while the hull draws its envelope. Nothing is saved: the look follows the fill. The gallery
+shows it with `LTHEORY_GALLERY_FILL` (a fill, or `ramp` for empty to full along each row).
+
+### Moving parts
+
+A big ship's cranes, boom and drill are parts of its result, as a station's habitat rings are. `ShipGenerator`
+makes each one an entity of its own (`StationPartEntity`) in the hull's material, and `StationMotionSystem`
+places it about the ship's own axes. Each part's `info` says how it moves:
+
+- a crane slews to and fro (`swing`) while the ship is docked (`when = "docked"`), and finishes its stroke
+  where it was built when the ship leaves;
+- the boom does the same, slower and through less;
+- the drill turns while the ship mines (`when = "mining"`) and stays where it stopped.
+
+The angle is found in closed form from the sim clock since the work began, so a part far off is placed only
+when its ship moves. A part is drawn as its ship is: hidden with a hidden (virtual) ship, and left out while the
+ship draws its envelope. A dead ship's parts stay where they were. The gallery moves them all the time with
+`LTHEORY_GALLERY_WORK=1`.
+
+### Envelope: level of detail and collision
+
+The generator also builds an **envelope**: the same zones as blocks and tubes of six or eight sides, a few
+hundred triangles. It is finished with the hull's own move and scale (`finish`'s `center.s`), so the two line
+up. The result returns it twice:
+
+- `lods = { envelope }`: `ShipGenerator` hands it to the ship's render component (`setLods`). The scene
+  collection draws it in place of the hull while the hull's radius covers fewer than
+  `Config.render.lods.px[1]` pixels, with hysteresis. Below the far-dot threshold the dot takes over, cross-faded
+  as for every body.
+- `collision = envelope`: the ship's convex decomposition is built from it, not from the full hull, so a big
+  design's collision is cheap to build and step.
+
+A virtual (dormant) ship is drawn out to a range that grows with its size: out to where its radius covers half
+a pixel (`DormantShipSystem:showRangeOf`), and never less than the fixed `showRange`. A big hull no longer
+vanishes while it is still several pixels tall.
+
+`Gen/FreighterHullTest` builds every style's big kinds at three seeds and checks each design:
+
+- it stays within its triangle budget;
+- its size is the one its seed gives;
+- it has engines;
+- its cargo slots lie within the hull;
+- its cargo look draws nothing empty and more as it fills (at most 60k triangles), within the hull, finite,
+  and the same for the same fill (container ships, barges and constructors);
+- its envelope is at most 1500 triangles and an eighth of the hull's, is its collision shape, and lines up
+  with the hull;
+- its cranes, boom and drill are moving parts within the hull, each about a unit axis, a crane's rolled with
+  it round the ship; a crane swings only while docked and ends its stroke where it was built, and a drill
+  turns only while mining and stays where it stopped;
+- the same seed builds the same hull, and it matches a golden digest.
+
+`LTHEORY_GALLERY_BIG=1` shows the big ships at their true sizes, under the style's frigates and
+battleships.
 
 ## Phases
 

@@ -3,7 +3,9 @@
 -- muzzles are where its flashes burst, and its mesh is whole (unit normals, its emitters in the accent).
 -- And the mounts modelled on the hulls (`MountPads`): every style's fighter, bomber and frigate hull has
 -- a pad under each of its sockets, the mounts stand on them where discovery takes them, and an empty
--- mount (`TurretLoadoutGenerator:showEmpty`) is whole, its cap in the accent, and shared.
+-- mount (`TurretLoadoutGenerator:showEmpty`) is whole, its cap in the accent, and shared; a station's
+-- flank sockets stand on cradles. And a laser turret's emitters glow in its beam's colour, each laser
+-- its own, other weapons' in the accent (`TurretLoadoutGenerator:emitterTintOf`).
 -- They are built ahead, in a task (`TurretLooks:warm`): the test waits for it, timing each frame's turn
 -- of the scheduler, and checks they are built soon and no frame spends long on them.
 -- Logs each check and ends with a failure exit code if any failed.
@@ -157,6 +159,8 @@ function TurretLooksTest:checkLooks()
         triangles)
 
     self:checkPads()
+    self:checkCradles()
+    self:checkTints()
 
     Log.Info("ConstructsTurretLooksTest: %d checks passed, %d failed", self.passed, self.failed)
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
@@ -228,6 +232,60 @@ function TurretLooksTest:checkPads()
                 end
             end
         end
+    end
+end
+
+-- The cradle a flank socket stands on: its deck at least this much further out than a barbette's, in
+-- its pad's radius.
+local CRADLE_OUT = 0.15
+
+function TurretLooksTest:checkCradles()
+    local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
+    local HullGenerators = require("Modules.Constructs.Managers.Generators.HullGenerators")
+    local MountPads = require("Shared.Generation.Hulls.MountPads")
+    local HullRays = require("Shared.Helpers.HullRays")
+    for _, styleName in ipairs(PAD_STYLES) do
+        local generation = HullStyleDefs.stationGenerationOf(HullStyleDefs.styles[styleName], "Outpost")
+        if generation then
+            local hull = HullGenerators:generate(generation.id, 643, generation.params)
+            local rays = HullRays.of(hull.mesh)
+            -- Each flank socket's deck stands out from the hull under it by a cradle's height: the hull
+            -- (its pads too) met straight back from just over its deck, a cradle's height down.
+            local flank, raised = 0, 0
+            for _, socket in ipairs(hull.sockets) do
+                local n, p, r = socket.surfaceNormal, socket.localPosition, socket.footprintRadius
+                if MountPads:onFlank({ n.x, n.y, n.z }, { 0, 0, 1 }) and socket.mountRole ~= Enums.Weapon.MountRole.Missile then
+                    flank = flank + 1
+                    -- Off the deck's middle (the turret's seat), out to the barbette's rim, then back.
+                    local f = MountPads:forwardOf({ n.x, n.y, n.z })
+                    local o = Vec3f(p.x + f[1] * r * 1.2 + n.x * r * 0.01, p.y + f[2] * r * 1.2 + n.y * r * 0.01,
+                        p.z + f[3] * r * 1.2 + n.z * r * 0.01)
+                    local reach = 2 * r
+                    local t = rays:castLocalRay(o, Vec3f(-n.x * reach, -n.y * reach, -n.z * reach), 1)
+                    if t < 0 or t * reach / r > CRADLE_OUT then raised = raised + 1 end
+                end
+            end
+            self:check(flank > 0 and raised == flank, "%s Outpost's flank sockets stand on cradles (%d of %d)",
+                styleName, raised, flank)
+        end
+    end
+end
+
+function TurretLooksTest:checkTints()
+    local TurretLoadoutGenerator = require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator")
+    local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+    local Type = Enums.Weapon.Type
+    local seen = {}
+    for _, type in ipairs({ Type.Laser, Type.LaserGreen, Type.LaserBlue, Type.LaserViolet }) do
+        local tint = TurretLoadoutGenerator:emitterTintOf(WeaponRegistry:resolveIdentity(type))
+        local key = tint and string.format("%.2f %.2f %.2f", tint[1], tint[2], tint[3]) or "none"
+        self:check(tint ~= nil and tint[4] > 0 and not seen[key], "laser %d's emitters glow in its own colour (%s)",
+            type, key)
+        seen[key] = true
+    end
+    for _, type in ipairs({ Type.Plasma, Type.Railgun, Type.MissileRocket }) do
+        self:check(TurretLoadoutGenerator:emitterTintOf(WeaponRegistry:resolveIdentity(type)) == nil,
+            "weapon %d's emitters keep the accent", type)
     end
 end
 

@@ -18,7 +18,8 @@
 -- numpad 5 the grid, numpad 0 close-up / turntable, numpad Enter the belt on / off.
 -- Environment: LTHEORY_ASTEROID_SEED=<n> the first column's seed (1 by default),
 -- LTHEORY_ASTEROID_COLUMNS=<n> seeds per row (6), LTHEORY_ASTEROID_VIEW=grid|turntable|close|ores|palette|belt,
--- LTHEORY_ASTEROID_ORE=<item> another ore on the close-up, LTHEORY_ASTEROID_CAM=<yaw,pitch> its camera angle.
+-- LTHEORY_ASTEROID_ORE=<item> another ore on the close-up, LTHEORY_ASTEROID_CAM=<yaw,pitch> its camera angle,
+-- LTHEORY_ASTEROID_CARVE=1 every rock large with a carved cave, a close-up turned to look into its mouth.
 
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -57,6 +58,7 @@ local COLUMN_CLASS = { "small", "small", "medium", "medium", "large", "large" }
 local RADIUS = 0.5   -- every rock's radius (game units)
 local SPACING = 1.5  -- between rock centres in the grid and the turntable
 local TOUR_FRAMES = 30 -- frames a tour view is shown before it is saved (exposure settles)
+local CARVE = os.getenv("LTHEORY_ASTEROID_CARVE") == "1"
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -88,11 +90,12 @@ function AsteroidGalleryTestbed:buildRocks()
             -- (r + 1: the seeds the rocks had under the legacy row the grid once had on top)
             local seed = self.seed + col * 7919 + (r + 1) * 104729
             local rock = { row = r, col = col, seed = seed }
-            local spec = AsteroidProcMesh.roll(seed, { archetype = kind, sizeClass = COLUMN_CLASS[(col - 1) % #COLUMN_CLASS + 1] })
+            local sizeClass = CARVE and "large" or COLUMN_CLASS[(col - 1) % #COLUMN_CLASS + 1]
+            local spec = AsteroidProcMesh.roll(seed, { archetype = kind, sizeClass = sizeClass, carve = CARVE })
             local ok, lodMesh, stats = pcall(AsteroidProcMesh.generate, spec)
             if ok then
                 totalMs, count = totalMs + stats.ms, count + 1
-                rock.lodMesh, rock.spec = lodMesh, spec
+                rock.lodMesh, rock.spec, rock.cave = lodMesh, spec, stats.cave
                 -- Its ore, by its composition, in its veins
                 local ore, richness = AsteroidOre.forComposition(seed, spec.composition)
                 local veins = AsteroidOre.veinsFor(spec, stats.xform)
@@ -254,11 +257,29 @@ function AsteroidGalleryTestbed:showClose(index)
     -- LTHEORY_ASTEROID_ORE=<item, e.g. IronOre> shows that ore instead of the rock's own
     local oreName = os.getenv("LTHEORY_ASTEROID_ORE")
     local ore = oreName and Items.RawMaterials[oreName] and Items.RawMaterials[oreName].id
-    self:place(self.rocks[index], Position(0, 0, 0), GRID_TURN, ore)
     -- A little above and to the side: the key light grazes the near face
     -- (LTHEORY_ASTEROID_CAM=<yaw,pitch> another angle, radians)
     local yaw, pitch = (os.getenv("LTHEORY_ASTEROID_CAM") or ""):match("([-%d%.]+)%D+([-%d%.]+)")
-    self.camera:setAngles(tonumber(yaw) or -0.35, tonumber(pitch) or 0.15)
+    yaw, pitch = tonumber(yaw) or -0.35, tonumber(pitch) or 0.15
+    self.camera:setAngles(yaw, pitch)
+    local rock = self.rocks[index]
+    local turn = GRID_TURN
+    if rock.cave and rock.cave.mode ~= "none" then
+        -- A carved rock turned so its mouth faces the camera (the orbit camera's offset from its target)
+        local a = rock.cave.axis
+        local v = { math.cos(pitch) * math.sin(yaw), math.sin(pitch), math.cos(pitch) * math.cos(yaw) }
+        local ax = Vec3f(a[2] * v[3] - a[3] * v[2], a[3] * v[1] - a[1] * v[3], a[1] * v[2] - a[2] * v[1])
+        local dot = math.max(-1, math.min(1, a[1] * v[1] + a[2] * v[2] + a[3] * v[3]))
+        local len = math.sqrt(ax.x * ax.x + ax.y * ax.y + ax.z * ax.z)
+        if len > 1e-6 then
+            turn = Quat.FromAxisAngle(Vec3f(ax.x / len, ax.y / len, ax.z / len), math.acos(dot))
+        elseif dot < 0 then
+            turn = Quat.FromAxisAngle(Vec3f(0, 1, 0), math.pi)
+        else
+            turn = Quat.Identity()
+        end
+    end
+    self:place(rock, Position(0, 0, 0), turn, ore)
     self.camera:setDistances({ distance = RADIUS * 2.4, minDistance = RADIUS * 1.05, maxDistance = 100, zoomRatio = 0.15 })
 end
 

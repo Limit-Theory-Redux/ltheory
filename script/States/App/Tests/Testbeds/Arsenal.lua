@@ -23,6 +23,11 @@
 --              fully armed, empty and half fitted (every other turret taken off, its mount shown
 --              empty), left to right;
 --              after each fully armed and each empty ship, its mount facing most nearly up close up
+--     types    every weapon type (`Enums.Weapon.Type`) on a fighter, a frigate and a station of an
+--              industrial and a crystalline style (a row each): each hull's mounts fitted with the
+--              types in turn (launchers on its launchers' mounts first), as many of it as it takes to
+--              fit them all; after each ship, each of its turrets close up. LTHEORY_ARSENAL_KINDS
+--              picks the hulls (a list of Fighter, Frigate and Station; default all)
 --     drones   two carriers of different styles launching their drones at fighters (the carriers'
 --              faction types LTHEORY_ARSENAL_CARRIERS, default Empire,TradingGuild; the fighters
 --              marauders', or a trading guild's when a carrier is the marauders')
@@ -58,6 +63,23 @@ local ArmamentRecipes       = require("Shared.Definitions.ArmamentRecipeDefs")
 local TurretLooks           = require("Shared.Generation.Hulls.TurretLooks")
 local HullStyleDefs         = require("Shared.Definitions.HullStyleDefs")
 local TurretLoadoutGenerator = require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator")
+
+---The way a mount out along `n` (world, unit) from its hull's middle is seen from: over it, tilted
+---toward the world's up (else along x) by `VIEW_TILT`, unit.
+local VIEW_TILT = 0.7
+local function viewOver(n)
+    local d = n.y
+    local tx, ty, tz = -n.x * d, 1 - n.y * d, -n.z * d
+    local l = math.sqrt(tx * tx + ty * ty + tz * tz)
+    if l < 0.2 then
+        d = n.x
+        tx, ty, tz = 1 - n.x * d, -n.y * d, -n.z * d
+        l = math.sqrt(tx * tx + ty * ty + tz * tz)
+    end
+    local x, y, z = n.x + tx / l * VIEW_TILT, n.y + ty / l * VIEW_TILT, n.z + tz / l * VIEW_TILT
+    local m = math.sqrt(x * x + y * y + z * z)
+    return Vec3f(x / m, y / m, z / m)
+end
 
 ---@class ArsenalTestbed: BattleTestbed
 local ArsenalTestbed = Subclass("ArsenalTestbed", BattleTestbed)
@@ -139,6 +161,7 @@ function ArsenalTestbed:onInit()
     elseif SHOW == "drones" then self:showDrones()
     elseif SHOW == "turrets" then self:showTurrets()
     elseif SHOW == "mounts" then self:showMounts()
+    elseif SHOW == "types" then self:showTypes()
     else self:showWeapons() end
     self:createCamera()
     self.camera.yaw, self.camera.pitch = YAW, PITCH
@@ -289,6 +312,94 @@ function ArsenalTestbed:showMounts()
         end
         self.shown[#self.shown + 1] = SpawnerSystem:spawnStation({ kind = "Outpost", owner = leader,
             position = Position(0.5, (1.5 - row) * 0.4, -0.3) })
+    end
+    -- Nobody fights.
+    local a, b = FactionManager:factionOf(leaders[1]), FactionManager:factionOf(leaders[2])
+    FactionManager:setBaseline(a, b, 1)
+    FactionManager:setRelation(a, b, 1)
+end
+
+-- The types show: these hulls (a ship's kind, or "Station"), as `LTHEORY_ARSENAL_KINDS` picks them.
+local TYPE_KINDS = {}
+for kind in (os.getenv('LTHEORY_ARSENAL_KINDS') or "Fighter,Frigate,Station"):gmatch("[^,]+") do
+    TYPE_KINDS[#TYPE_KINDS + 1] = kind
+end
+-- The weapon types fitted on launchers' mounts first.
+local LAUNCHER_TYPES = {
+    [Enums.Weapon.Type.MissileRocket] = true,
+    [Enums.Weapon.Type.MissileTorpedo] = true,
+    [Enums.Weapon.Type.SwarmLauncher] = true,
+}
+-- At most this many of each hull, should its mounts be few.
+local TYPE_COPIES = 12
+
+function ArsenalTestbed:showTypes()
+    local Rendering = require("Modules.Rendering.Components")
+    self.shown, self.targets = {}, {}
+    self.frameOf, self.viewOf = {}, {}
+    local leaders = {}
+    for row, type in ipairs(MOUNT_TYPES) do
+        local _, leader = SpawnerSystem:spawnFaction({ type = type, seed = 40 + row, credits = 0 })
+        leaders[#leaders + 1] = leader
+        local style = HullStyleDefs.forFactionType(type).name
+        local column, stations = 0, 0
+        for _, kind in ipairs(TYPE_KINDS) do
+            -- The types left to fit on this hull, in their order: guns and launchers apart.
+            local guns, launchers = {}, {}
+            for _, weapon in pairs(Enums.Weapon.Type) do
+                local list = LAUNCHER_TYPES[weapon] and launchers or guns
+                list[#list + 1] = weapon
+            end
+            table.sort(guns)
+            table.sort(launchers)
+            local copies = 0
+            while (#guns > 0 or #launchers > 0) and copies < TYPE_COPIES do
+                copies = copies + 1
+                local ship
+                if kind == "Station" then
+                    stations = stations + 1
+                    ship = SpawnerSystem:spawnStation({ kind = "Outpost", owner = leader,
+                        position = Position(0.1 + stations * 0.4, (1.5 - row) * 0.4, -0.3) })
+                else
+                    column = column + 1
+                    ship = self:spawnStill(leader, kind, Position((column - 8) * 0.035, (1.5 - row) * 0.05, 0))
+                    if ship:get(Drones.Components.DroneBay) then ship:remove(Drones.Components.DroneBay) end
+                end
+                local battery
+                for _, b in ipairs(self.weaponCombat.batteries) do
+                    if b.ship == ship then battery = b end
+                end
+                -- Each of its mounts with the next type, its own turret hidden.
+                local mounts = {}
+                for _, turret in ipairs(battery and battery.turrets or {}) do
+                    local onLauncher = turret.mountRole == Enums.Weapon.MountRole.Missile
+                    local from = (onLauncher and #launchers > 0 or #guns == 0) and launchers or guns
+                    local weapon = table.remove(from, 1)
+                    if weapon then
+                        local render = turret.entity:get(Rendering.Render)
+                        if render then render:setVisible(false) end
+                        mounts[#mounts + 1] = {
+                            mountId = turret.mountId .. "_shown",
+                            weaponId = weapon,
+                            localPosition = turret.localPosition,
+                            surfaceNormal = turret.surfaceNormal,
+                            localRotation = turret.localRotation,
+                            footprintRadius = turret.footprintRadius,
+                            mountSizeClass = turret.mountSizeClass,
+                            mountRole = turret.mountRole,
+                        }
+                    end
+                end
+                Log.Info("Arsenal: %s %s %d fitted with %d types (%d mounts), %d guns and %d launchers left", style,
+                    kind, copies, #mounts, battery and #battery.turrets or 0, #guns, #launchers)
+                self.shown[#self.shown + 1] = ship
+                for _, shown in ipairs(TurretLoadoutGenerator:create(ship, mounts, { style = style })) do
+                    self.shown[#self.shown + 1] = shown.entity
+                    self.frameOf[shown.entity] = MOUNT_FRAME
+                    self.viewOf[shown.entity] = { ship = ship, at = shown.bodyLocalPosition, station = kind == "Station" }
+                end
+            end
+        end
     end
     -- Nobody fights.
     local a, b = FactionManager:factionOf(leaders[1]), FactionManager:factionOf(leaders[2])
@@ -450,6 +561,27 @@ function ArsenalTestbed:onSim(data)
             self.camera.yaw = YAW + step * YAW_STEP
             self.cycled, self.selected = index, index
             self.followed = self.shown[index]
+            -- A turret seen from over its mount, should it be shown so: on a ship, along its own up (its
+            -- deck's normal); on a station (its turrets turned on their rims), out along the line from
+            -- its middle through it.
+            local over = self.viewOf and self.viewOf[self.followed]
+            local hull = over and Registry:hasEntity(over.ship) and over.ship:get(PhysicsComponents.RigidBody)
+            local body = hull and hull:getRigidBody()
+            local turret = over and self.followed:get(PhysicsComponents.RigidBody)
+            local view
+            if body and over.station then
+                local at, middle = hull:toWorldScaled(over.at), body:getPos()
+                local x, y, z = at.x - middle.x, at.y - middle.y, at.z - middle.z
+                local l = math.sqrt(x * x + y * y + z * z)
+                if l > 0 then view = viewOver(Vec3f(x / l, y / l, z / l)) end
+            elseif turret and turret:getRigidBody() then
+                view = viewOver(turret:getRigidBody():getRot():mulV(Vec3f(0, 1, 0)))
+            end
+            if view then
+                self.camera:setAngles(math.atan2(view.x, view.z), math.asin(view.y))
+            else
+                self.camera.pitch = PITCH
+            end
             if Registry:hasEntity(self.followed) then
                 self.camera:setTarget(self.followed)
                 -- Shot by shot, each framed by its size.

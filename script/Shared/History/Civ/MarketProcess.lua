@@ -129,7 +129,8 @@ function CivMarketProcess:step(model, years, pause)
         mk[base + ORE] = stations * MAKE.ore * (0.3 + oreRich)
         mk[base + FUEL] = stations * MAKE.fuel * (0.4 + volatiles)
         mk[base + FOOD] = pop * FOOD_PER_POP * (s.habitability or 0.5)
-        mk[base + GOODS] = stations * MAKE.goods
+        -- A colony's industry makes the goods its own people use.
+        mk[base + GOODS] = stations * MAKE.goods + model:colonyPeople(s) * USE_POP.goods
         mk[base + ARMS] = stations * MAKE.arms * (s.contested and 2 or 1)
         -- Metals from ore on hand (its own or bought): as much as the smelters and the ore allow.
         local smelt = math.min(stations * MAKE.metals * (0.5 + metalRich), (stock[base + ORE] / years + mk[base + ORE]) / ORE_PER_METAL)

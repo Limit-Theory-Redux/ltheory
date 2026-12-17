@@ -8,7 +8,8 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 -- Design: doc/script/factions.md
 
 ---Keeps the factions' relations: they drift back to their baselines over time, and a faction whose
----member is hit by another faction's weapons turns against it. It gives the weapons the factions'
+---member is hit by another faction's weapons turns against it, and so does its liege
+---(`AllegianceComponent`), by `liegeShare` of it: a liege takes its sub-factions' side. It gives the weapons the factions'
 ---hostility rule (`FactionManager:teamsHostile`). Runs at PreSim.
 ---@class FactionSystem
 local FactionSystem = Class("FactionSystem", function(self)
@@ -23,6 +24,7 @@ function FactionSystem:registerVars()
     -- What a hit costs the relation, at most once every `hitCooldownS` per pair of factions.
     self.hitPenalty = 0.05
     self.hitCooldownS = 1
+    self.liegeShare = 0.5
     self.time = 0
     ---@type table<string, number> "victim:attacker" faction ids -> time of the last penalty
     self.lastHit = {}
@@ -68,6 +70,10 @@ function FactionSystem:onHit(victim, attacker)
     if self.lastHit[key] and self.time - self.lastHit[key] < self.hitCooldownS then return end
     self.lastHit[key] = self.time
     FactionManager:adjust(victimFaction, attackerFaction, -self.hitPenalty)
+    local liege = FactionManager:liegeOf(victimFaction)
+    if liege and liege.id ~= attackerFaction.id then
+        FactionManager:adjust(liege, attackerFaction, -self.hitPenalty * self.liegeShare)
+    end
 end
 
 return FactionSystem()

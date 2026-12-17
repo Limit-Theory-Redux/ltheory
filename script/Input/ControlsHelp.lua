@@ -17,7 +17,7 @@ local ControlsHelp = {}
 local BINDING_TABLES = { ShipActions, CameraActions, GeneralActions, MapActions, PhotoActions }
 
 --- Groups in screen order; any other group follows, "Other" comes last.
-local GROUP_ORDER = { "Flight", "Camera", "Map", "Photo", "General", "Debug" }
+local GROUP_ORDER = { "Flight", "Fleet", "Camera", "Map", "Photo", "General", "Debug" }
 
 --- App-level keys that still live in the legacy ApplicationBindings (plain
 --- buttons, not ActionBindings). Listed by hand, only the ones that work in game.

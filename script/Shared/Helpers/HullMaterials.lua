@@ -26,6 +26,26 @@ function HullMaterials.scaleAlbedo(mesh, factor)
     albedos[mesh] = (albedos[mesh] or 1) * factor
 end
 
+---The mean of `mesh`'s occlusion-and-albedo channel (the first texture coordinate) over its surface, each face
+---weighing by its area: how light the hull looks from afar. A coarser level of a hull scaled to its hull's
+---mean doesn't brighten or darken when it takes over.
+---@param mesh Mesh
+---@return number
+function HullMaterials.meanShade(mesh)
+    local sum, area = 0, 0
+    for i = 0, mesh:getIndexCount() - 3, 3 do
+        local a, b, c = mesh:getVertex(mesh:getIndex(i)), mesh:getVertex(mesh:getIndex(i + 1)),
+            mesh:getVertex(mesh:getIndex(i + 2))
+        local ux, uy, uz = b.px - a.px, b.py - a.py, b.pz - a.pz
+        local wx, wy, wz = c.px - a.px, c.py - a.py, c.pz - a.pz
+        local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+        local w = math.sqrt(nx * nx + ny * ny + nz * nz)
+        sum = sum + w * (a.uvx + b.uvx + c.uvx) / 3
+        area = area + w
+    end
+    return area > 0 and sum / area or 1
+end
+
 ---The albedo `mesh` was scaled by (`scaleAlbedo`): 1 when never.
 ---@param mesh Mesh
 ---@return number
@@ -161,6 +181,21 @@ local function hullWearOf(entity, weapon)
     local upkeep = math.max(0, math.min(1, base + (uniform(h) - 0.5) * 0.3))
     h = nextHash(h)
     return { age, upkeep, uniform(h) * 1000, weapon }
+end
+
+---The colour `entity`'s emitters glow in (`Materials.ShipHull`'s `drawUser[3]`): its render's
+---`emitterTint` {r, g, b, brightness}, else 0, 0, 0, 0 (its inlays in its hull's accent).
+---@param entity Entity
+---@return number r
+---@return number g
+---@return number b
+---@return number brightness
+function HullMaterials.emitterOf(entity)
+    if not Rendering then bindModules() end
+    local render = entity:get(Rendering.Render)
+    local tint = render and render.emitterTint
+    if tint then return tint[1], tint[2], tint[3], tint[4] end
+    return 0, 0, 0, 0
 end
 
 ---A hull's age and upkeep, for its wear (`Materials.ShipHull`'s `drawUser[2]`): from its name (the

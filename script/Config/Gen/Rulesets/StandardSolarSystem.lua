@@ -336,7 +336,10 @@ local Ruleset = {
             type = Enums.Gen.Rule.Range,
             min = 0,
             max = 3,
-            condition = { type = Enums.Gen.Condition.PlanetCount, ranges = { { min = 0, max = 4 }, { min = 5, max = 8 }, { min = 9, max = 12 } } }
+            condition = {
+                type = Enums.Gen.Condition.PlanetCount,
+                ranges = { { min = 0, max = 4 }, { min = 5, max = 8 }, { min = 9, max = 12 } },
+            }
         },
         aspects = {
             -- By its planet: giants hold icy, volcanic (their tides heat them) and hazy moons; small
@@ -398,7 +401,20 @@ local Ruleset = {
         }
     },
     asteroidRings = {
-        count = { type = Enums.Gen.Rule.Chance, value = 0.3 },
+        -- Whether a planet has a ring: most giants do, a few small worlds (a broken moon's debris).
+        count = {
+            type = Enums.Gen.Rule.Chance,
+            condition = {
+                type = Enums.Gen.Condition.Combined,
+                criteria = {
+                    { conditions = { { type = Enums.Gen.Condition.PlanetType,
+                        types = { [Enums.Gen.PlanetTypes.GasGiant] = true } } }, chance = 0.75 },
+                    { conditions = { { type = Enums.Gen.Condition.PlanetType,
+                        types = { [Enums.Gen.PlanetTypes.IceGiant] = true } } }, chance = 0.6 },
+                    { conditions = {}, chance = 0.04 },
+                },
+            },
+        },
         aspects = {
             type = {
                 type = Enums.Gen.Rule.Weighted,
@@ -468,6 +484,7 @@ local Ruleset = {
             },
             composition = {
                 type = Enums.Gen.Rule.ByType,
+                parentKey = "asteroidRingType",
                 types = {
                     [Enums.Gen.AsteroidRingTypes.Rocky] = {
                         { id = Items.RawMaterials.SilicateOre.id,  weight = 0.5 },
@@ -615,6 +632,7 @@ local Ruleset = {
             },
             composition = {
                 type = Enums.Gen.Rule.ByType,
+                parentKey = "asteroidBeltType",
                 types = {
                     [Enums.Gen.AsteroidRingTypes.Rocky] = {
                         { id = Items.RawMaterials.SilicateOre.id, weight = 0.5 },

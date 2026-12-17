@@ -16,12 +16,14 @@ local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMe
 local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
+local PlanetClimate       = require("Modules.CelestialObjects.PlanetClimate")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
 local PlanetDrainage      = require("Modules.CelestialObjects.PlanetDrainage")
 local StarLook            = require("Modules.CelestialObjects.StarLook")
 local PlanetTerrainSystem = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local RuleEvaluator       = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext   = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 ---@class SolarSystemVisualizer
 local SolarSystemVisualizer = {}
@@ -269,6 +271,7 @@ function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh
     PlanetDrainage.prepare(look)
     matSurface:setTexture("surface", PlanetLook.bake(look))
     PlanetMaterials.planet(matSurface, matAtmo, look)
+    PlanetClimate.start(entity, matSurface, look)
 
     -- The time its clouds and bands drift by, and its volcanoes' ash (a body under no air and without
     -- volcanoes has none of either).
@@ -437,6 +440,15 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
 
     local densityCmp = entity:get(CelestialComponents.Density)
     local density = densityCmp and densityCmp:getDensity() or 0.5
+    -- How it takes the light and how thick it is (`RingOptics`, `Thickness`: AsteroidFieldGenerator.ring);
+    -- a ring made without them is a dense icy one some 8 km thick
+    local opticsCmp = entity:get(CelestialComponents.RingOptics)
+    local thicknessCmp = entity:get(CelestialComponents.Thickness)
+    local optics = {
+        depth = opticsCmp and opticsCmp:getOpticalDepth() or 3,
+        albedo = opticsCmp and opticsCmp:getAlbedo() or 0.6,
+        thickness = thicknessCmp and thicknessCmp:getThickness() or ScaleConfig:toGameUnits(8e3, "asteroidRing"),
+    }
 
     -- The ring entity is the SHADER BAND: a flat annulus rendered with
     -- the procedural PlanetRing material (same as PlanetTest's ring).
@@ -450,7 +462,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     -- rMin, rMax, the planet's radius and the seed are this ring's parameters;
     -- the rest (rotationSpeed, debug off) are the PlanetRing defaults.
     local matRing = Materials.PlanetRing:instance()
-    PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetScale)
+    PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, planetScale, optics)
 
     local renderCmp = entity:get(RenderComp)
     if not renderCmp then
@@ -484,7 +496,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     local planetMat = planetRender and planetRender:getMeshes() and planetRender:getMeshes()[1]
     if planetMat and planetMat.material then
         PlanetMaterials.planetRing(planetMat.material, Vec3f(0, math.cos(tiltRad), math.sin(tiltRad)),
-            innerRadius, outerRadius, seed)
+            innerRadius, outerRadius, seed, optics.depth)
     end
 
     -- ROCKS: the ring band is populated by the asteroid BELT system
@@ -511,13 +523,16 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
         minScale = ringProfile.sizes.min,
         maxScale = ringProfile.sizes.max,
         sizePower = ringProfile.sizes.power,
+        -- Its rocks fill its thickness (+-2 sigma), as its band does
+        sigma = 0.25 * optics.thickness,
     })
     -- Ore along the ring, from its composition and profile
     local ringComp = entity:get(CelestialComponents.Composition)
     FrameScheduler:checkpoint()
     AsteroidOre.assignBelt(asteroids, ringComp and ringComp:getComposition(), seed, ringProfile.ore)
     FrameScheduler:checkpoint()
-    beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, tiltRad))
+    beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, tiltRad,
+        0.25 * optics.thickness))
     local beltRenderCmp = beltEntity:get(RenderComp)
     if not beltRenderCmp then
         beltRenderCmp = RenderComp()
@@ -529,8 +544,8 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     beltRenderCmp:setVisible(true)
     Registry:attachEntity(entity, beltEntity)
 
-    Log.Info("Materialized planet ring: orbit=%.0f, width=%.0f, tilt=%.1f deg, %d rocks",
-        orbitRadius, width, inclination, beltCount)
+    Log.Info("Materialized planet ring: orbit=%.0f, width=%.0f, tilt=%.1f deg, %d rocks, depth=%.3g, albedo=%.2f, "
+        .. "thickness=%.2f", orbitRadius, width, inclination, beltCount, optics.depth, optics.albedo, optics.thickness)
 end
 
 return SolarSystemVisualizer

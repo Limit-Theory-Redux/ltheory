@@ -13,6 +13,7 @@
 #include lava_field
 #include planet_detail
 #include planet_height
+#include planet_climate
 #include planet_ground
 #include scattering2
 #include draw_block
@@ -35,6 +36,7 @@
 #define terrainRadiusM (drawUser[5].y)    // the planet's radius in metres (the ground's real sizes)
 
 #include planet_material
+#include city_lights
 
 // The sunlight left past the planet's ring: the ray from this point toward the
 // sun against the ring plane, through the ring's optical depth where it hits
@@ -50,7 +52,7 @@ float ringTransmittance(vec3 p, vec3 L) {
   if (x <= 0.0 || x >= 1.0) return 1.0;
   ringSeedBits = floatBitsToUint(ringSeed);
   float fine;
-  float tau = opticalDepth(x, 0.002, ringStructureSalt(), fine);
+  float tau = opticalDepth(x, 0.002, ringStructureSalt(), fine) * ringDepth;
   // The same slant floor as the ring's own lighting (it has a thickness).
   return exp(-tau / sqrt(Ln * Ln + 0.04));
 }
@@ -70,6 +72,9 @@ vec3 turned(vec3 p, float angle) {
   float c = cos(angle), s = sin(angle);
   return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
 }
+
+// How bright a settlement's centre is at night (the bloom and the tone map carry a metropolis's core).
+const float kCityGlow = 1.4;
 
 // How bright the hottest lava glows over the crust lit by the full star (the bloom carries it).
 const float kLavaGlow = 7.0;
@@ -121,15 +126,16 @@ vec2 ashAt(vec3 p, float t, float fine) {
   return ash;
 }
 
-// The cloud cover's density at `p`: two layers of the cloud field, drifting at their own speeds.
-float cloudDensity(vec3 p, float t) {
+// The cloud cover's density at `p`, of `amount` (0..1): two layers of the cloud field, drifting at
+// their own speeds.
+float cloudDensity(vec3 p, float t, float amount) {
   float lat = asin(clamp(p.y, -1.0, 1.0));
   float wind = 0.6 + 0.4 * cos(lat * 6.0);
   float a = texture(surface, turned(p, wind * t * 0.0012)).z;
   float b = texture(surface, turned(p.zyx * vec3(1.0, 1.0, -1.0), wind * t * 0.0007)).z;
   float field = 0.7 * a + 0.3 * b;
-  float level = levelFor(1.0 - clouds);
-  return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, clouds);
+  float level = levelFor(1.0 - amount);
+  return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, amount);
 }
 
 // A pixel's footprint over the terrain's mesh (radians over the planet) where it faces `nWorld`: its size at its
@@ -166,6 +172,8 @@ void main() {
     float sea = 0.0;
     float cover = 0.0;    // cloud over it
     float shadow = 1.0;   // its clouds' and mountains' shadow
+    float cloudAmount = clouds; // its cloud cover here: its climate's (`cloudiness`), else its look's
+    vec3 cityLight = vec3(0.0); // its settlements' lights here
     float skyView = 0.0;  // how much of the sky the ground sees (terrain under air)
     vec3 water = vec3(0.0);           // the sea's colour beneath its surface
     float meshAltM = 1e9;             // on the terrain's mesh, its altitude over the sea's level (metres)
@@ -246,6 +254,32 @@ void main() {
         // The slope snow lies by: the ground's large forms (on the terrain's mesh, its own normal), not the
         // bumps finer than them, so it fills bowls and shoulders whole and leaves walls bare whole.
         float snowSlope = slope;
+        // Its climate here (include/planet_climate), at its ground's height and the sea's.
+        float v = map.y;
+        bool climateHere = hasClimate > 0.5;
+        PlanetClimate cl, clSea;
+        vec3 low = colorLow, high = colorHigh;
+        float jitter = 0.0;      // breaks up its climate's edges (-1..1)
+        float plantShare = plants; // how much of its land plants cover here
+        if (climateHere) {
+            // Read a fraction of a cell off, by noise: its cells' straight edges never show in its snow
+            // lines and its deserts' edges.
+            vec3 wobble = vec3(gradNoise(n0 * 20.0, 71u), gradNoise(n0 * 20.0, 72u), gradNoise(n0 * 20.0, 73u));
+            vec4 texel = texture(climate, normalize(n0 + 0.03 * wobble));
+            jitter = clamp(1.2 * (v - 0.5) + 0.7 * gradNoise(n0 * 80.0, 74u), -1.0, 1.0);
+            cl = planetClimate(texel, (h - 0.5) * climateRelief, season);
+            clSea = planetClimate(texel, 0.0, season);
+            cloudAmount = saturate(clouds * cloudiness(cl));
+            // Plants where it is warm and wet enough (the palette's ground), elsewhere bare ground: sand and
+            // dust where it is dry, the highlands' scrub and tundra where it is cold.
+            if (plants > 0.0) {
+                plantShare = plants * plantCover(cl, jitter);
+                vec3 bare = mix(colorHigh, dryColor, smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
+                low = mix(bare, colorLow, plantShare);
+                high = mix(bare * 1.05, colorHigh, plantShare);
+            }
+        }
+
         // Close up on the terrain's mesh, what its ground is made of (include/planet_ground), in place of the
         // far body's palette from tens of metres a pixel down: its colour, and its detail turning the light.
         float groundNear = 0.0;
@@ -259,8 +293,8 @@ void main() {
             float footM = foot * terrainRadiusM;
             groundNear = (1.0 - smoothstep(20.0, 300.0, footM)) * smoothstep(0.495, 0.5, h);
             if (groundNear > 0.0) {
-                pg = planetGround(pp, n0, h, steep, foot, terrainRadiusM, colorHigh, colorPeak, plantColor,
-                                  life, ice, seed);
+                pg = planetGround(pp, n0, h, steep, foot, terrainRadiusM, high, colorPeak, plantColor,
+                                  plantShare, ice, seed);
                 nb = normalize(nb - groundNear * pg.slope);
                 Nb = normalize(mat3(mWorldIT) * nb);
             }
@@ -272,10 +306,9 @@ void main() {
         float bumpH = rock.x * relief;
 
         // The ground: lowlands to highlands to peaks, bare rock on steep slopes, its variation.
-        float v = map.y;
         // Lowlands to highlands, then bare rock from the tree line to the snow line (include/planet_ground).
         float snowLand = (groundSnowLine(n0.y, ice) - 0.5) * 2.0;
-        vec3 ground = mix(colorLow, colorHigh, smoothstep(0.0, 0.45, land + 0.35 * (v - 0.5)));
+        vec3 ground = mix(low, high, smoothstep(0.0, 0.45, land + 0.35 * (v - 0.5)));
         ground = mix(ground, colorPeak, smoothstep(snowLand - 0.14, snowLand - 0.02, land + 0.08 * (v - 0.5)));
         ground = mix(ground, colorPeak * 0.85, smoothstep(0.25, 0.6, slope));
         ground *= (0.82 + 0.36 * v) * (1.0 + 0.22 * rock.y);
@@ -308,26 +341,42 @@ void main() {
         water = oceanColor + (sand - oceanColor) * exp(-2.0 * kWaterAbsorb * depthM);
         albedo = mix(ground, water, sea);
 
-        // Ice: polar caps, reaching further over high ground, over the sea as well.
-        if (ice > 0.0) {
+        // Snow slides off rock steeper than its own angle of repose (~38 degrees), and is broken into drifts and
+        // patches close up.
+        float drift = 0.08 * (v - 0.5);
+        if (terrainMesh && groundNear > 0.0) {
+            uint snowSalt = uint(seed * 65535.0) + 1300u;
+            drift += groundNear * (0.05 * groundNoiseValue(pp, 60.0, terrainRadiusM, foot, snowSalt)
+                                 + 0.025 * groundNoiseValue(pp, 7.0, terrainRadiusM, foot, snowSalt + 1u));
+        }
+        float shed = 1.0 - smoothstep(0.22, 0.32, snowSlope + 0.5 * drift);
+        if (climateHere && ocean > 0.0) {
+            // By its climate on a world with seas (snow needs their water): ice sheets, snow lying where it is
+            // freezing, colder up its mountains, and sea ice.
+            float iceMask = mix(landSnow(cl, jitter) * shed, seaIce(clSea, jitter), sea);
+            albedo = mix(albedo, kIce, iceMask);
+            sea *= 1.0 - iceMask;
+            bumpH *= 1.0 - 0.6 * iceMask;
+        } else if (ice > 0.0) {
+            // Else polar caps, reaching further over high ground, over the sea as well.
             float edge = 1.0 - ice;
             float polar = abs(n0.y) + 0.08 * (v - 0.5) + 0.45 * ice * land;
             float iceMask = smoothstep(edge - 0.03, edge + 0.05, polar);
             albedo = mix(albedo, kIce, iceMask);
             sea *= 1.0 - iceMask;
             bumpH *= 1.0 - 0.6 * iceMask;
-            // Snow above the snow line, lower toward the poles, sliding off rock steeper than its own angle of
-            // repose (~38 degrees); broken into drifts and patches close up.
-            float snowLine = snowLand;
-            float drift = 0.08 * (v - 0.5);
-            if (terrainMesh && groundNear > 0.0) {
-                uint snowSalt = uint(seed * 65535.0) + 1300u;
-                drift += groundNear * (0.05 * groundNoiseValue(pp, 60.0, terrainRadiusM, foot, snowSalt)
-                                     + 0.025 * groundNoiseValue(pp, 7.0, terrainRadiusM, foot, snowSalt + 1u));
-            }
-            float snow = smoothstep(snowLine - 0.02, snowLine + 0.03, land + drift)
-                       * (1.0 - smoothstep(0.22, 0.32, snowSlope + 0.5 * drift)) * (1.0 - sea);
+            // And snow above the snow line, lower toward the poles.
+            float snow = smoothstep(snowLand - 0.02, snowLand + 0.03, land + drift) * shed * (1.0 - sea);
             albedo = mix(albedo, kIce * 1.05, snow);
+        }
+
+        // Its settlements' lights, on its night side, on dry land.
+        if (cities > 0.5 && NL < 0.1) {
+            vec3 halo;
+            cityLight = cityLights(n0, foot, int(cities + 0.5), halo) * (1.0 - sea);
+            cityLight += roadLights(n0, foot, int(cities + 0.5), int(roads + 0.5)) * (1.0 - sea);
+            // The light its air scatters round them: over the sea as well, more through hazier air.
+            cityLight += halo * step(0.02, air) * (0.5 + haze);
         }
 
         // Lava: molten in the crust's cracks, lakes and seas (the map's distance to it, radians), a black
@@ -431,9 +480,9 @@ void main() {
     }
 
     // Clouds, and their shadows on the ground beneath (the cloud toward the star).
-    if (clouds > 0.0) {
-        cover = cloudDensity(n0, time);
-        float shade = cloudDensity(normalize(n0 + Lp * 0.012), time);
+    if (cloudAmount > 0.0) {
+        cover = cloudDensity(n0, time, cloudAmount);
+        float shade = cloudDensity(normalize(n0 + Lp * 0.012), time, cloudAmount);
         shadow *= 1.0 - 0.55 * shade * (1.0 - cover);
     }
 
@@ -535,6 +584,8 @@ void main() {
     // the nebula's colour (broad: a blurred mip, so none of the nebula's structure maps onto it).
     vec3 skyLight = linear(textureLod(irMap, N, 10.0).xyz);
     color += mix(albedo, cloudColor, cover) * skyLight * 0.4;
+    // Its settlements' lights on the night side, through its clouds.
+    color += kCityGlow * cityLight * (1.0 - smoothstep(-0.12, 0.06, NL)) * (1.0 - 0.75 * cover) * (1.0 - 0.8 * ash.x);
     // Lava glows on the night side as well, through its clouds.
     color += emission * (1.0 - 0.7 * cover) * (1.0 - 0.8 * ash.x);
     float ventKelvin = kLavaEdge * 1.3;

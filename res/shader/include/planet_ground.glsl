@@ -7,7 +7,7 @@
 /* -- The ground close up ---------------------------------------------------------
    What a terrain world's ground is made of where it is seen from near it (its terrain's mesh, down to a
    walker's feet): bare rock on steep ground, soil on gentler ground and plants over it where the world
-   has life (below a tree line), sand along the shore. Each has its own detail from metres down to
+   has plants (below a tree line), sand along the shore. Each has its own detail from metres down to
    centimetres, in its colour and in the light it turns, at real sizes (metres: the planet's radius in
    metres sets the frequencies). Every octave fades out with the pixel's footprint (`detailFade`), as the
    terrain's own detail does, so a distant pixel pays for none of it.
@@ -86,7 +86,7 @@ float groundNoiseValue(PlanetPoint p, float metres, float radiusM, float foot, u
 }
 
 // What the ground is made of at a point (shares, summing to 1): bare rock where it is steep (its edge broken
-// up), sand along the shore, plants below the tree line where the world has life (with bare patches), soil
+// up), sand along the shore, plants below the tree line where the world has plants (with bare patches), soil
 // elsewhere. Of the ground's height `h` (0.5 the sea's level), its rise over its run `steep`, its broad
 // patches `patchy` (about -1..1) and its finest `rough` (about -1..1).
 struct GroundLayers {
@@ -105,14 +105,14 @@ float groundSnowLine(float y, float ice) {
 
 // Plants thin out above the tree line, a few hundred metres to a kilometre below the snow line (`snowLine`),
 // and alpine meadows end short of it: bare ground and rock above.
-GroundLayers groundLayers(float h, float steep, float patchy, float rough, float life, float snowLine) {
+GroundLayers groundLayers(float h, float steep, float patchy, float rough, float plants, float snowLine) {
   GroundLayers l;
   float plantTop = snowLine - 0.035;
   l.rock = smoothstep(0.55, 0.95, steep + 0.25 * patchy + 0.1 * rough)
          + smoothstep(plantTop - 0.01, snowLine, h + 0.01 * patchy) * 0.5;
   l.rock = min(l.rock, 1.0);
   l.shore = (1.0 - smoothstep(0.5005, 0.503 + 0.0012 * patchy, h)) * (1.0 - l.rock);
-  l.plants = life * (1.0 - l.rock) * (1.0 - l.shore)
+  l.plants = plants * (1.0 - l.rock) * (1.0 - l.shore)
            * (1.0 - smoothstep(plantTop - 0.03, plantTop, h + 0.012 * patchy))
            * smoothstep(-0.55, -0.1, patchy + 0.3 * rough);
   l.soil = max(1.0 - l.rock - l.shore - l.plants, 0.0);
@@ -129,10 +129,10 @@ struct PlanetGround {
 // The ground at `p` (direction `n0`), of height `h` (include/planet_height: 0.5 the sea's level), whose
 // shape (mesh and detail) rises `steep` over its run, seen at the footprint `foot` (radians) on a world
 // `radiusM` metres in radius. Its colours: the palette's (`high` highlands and soil, `peak` rock) and its
-// plants' (`plant`), as much as `life` (0..1) covers, up to the tree line below the snow line of a world whose
+// plants' (`plant`), as much as `plants` (0..1) covers, up to the tree line below the snow line of a world whose
 // polar caps reach `ice` far.
 PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float foot, float radiusM, vec3 high,
-                          vec3 peak, vec3 plant, float life, float ice, float seed) {
+                          vec3 peak, vec3 plant, float plants, float ice, float seed) {
   uint salt = uint(seed * 65535.0) + 1200u;
   // Broad patches (tens of metres) and the detail's octaves, each a quarter of the last's wavelength.
   vec4 m0 = groundNoise(p, 40.0, radiusM, foot, salt);
@@ -144,7 +144,7 @@ PlanetGround planetGround(PlanetPoint p, vec3 n0, float h, float steep, float fo
   vec4 d4 = groundNoise(p, 0.009, radiusM, foot, salt + 6u);
   float patchy = 0.6 * m0.x + 0.4 * m1.x;
 
-  GroundLayers l = groundLayers(h, steep, patchy, d0.x, life, groundSnowLine(n0.y, ice));
+  GroundLayers l = groundLayers(h, steep, patchy, d0.x, plants, groundSnowLine(n0.y, ice));
   float rock = l.rock, shore = l.shore, plants = l.plants, soil = l.soil;
 
   // Rock: grey-brown, cracked and blocky (ridged detail), rough at every scale.

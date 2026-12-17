@@ -1,8 +1,10 @@
 -- The mounts modelled on a hull, each in the hull style's form (`HullShapes:formSection`):
 -- - Its pad, built into the hull's mesh where its socket ended up (`HullBuilder:finish`, `add`). A
---   gun's socket: a barbette sunk into the hull and standing a little proud of it, its deck closed.
---   A launcher's (`MountRole.Missile`): a square plate with four closed hatches. Its turret stands
---   on the pad's centre.
+--   gun's socket: a barbette sunk into the hull and standing a little proud of it, its deck closed;
+--   on a flank (its normal across the hull's axis: a ship's up, a station's spire), a cradle: the
+--   barbette standing further out, braced back to the hull along the axis on either side. A
+--   launcher's (`MountRole.Missile`): a square plate with four closed hatches. Its turret stands on
+--   the pad's centre.
 -- - An empty mount (`addEmpty`), on a gun's pad that has nothing fitted: a bearing ring, a bolt circle,
 --   a cable port and a capped centre in the accent colour. It is no part of the hull: a ship's empty
 --   mounts are a mesh of their own drawn with its hull (`TurretLoadoutGenerator:showEmpty`), so what
@@ -35,6 +37,14 @@ local HATCH, HATCH_HEIGHT, HATCH_AT = 0.42, 0.035, 0.48
 -- The hull material's part tags (`HullBuilder.Tag`): a fitting, and an inlay in the accent colour.
 local TAG_FITTING, TAG_INLAY = 3, 4
 local SQUARE = { { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }
+-- A cradle, in the pad's radius: on a flank when its normal is no nearer the hull's axis than this
+-- (the cosine); its deck's height; its braces' half thickness, how far across from the middle each
+-- pair stands, where they leave the barbette and how far along the axis they reach at most (shorter
+-- where the hull falls away), and how deep their feet sink into the hull.
+local FLANK = 0.5
+local CRADLE_DECK = 0.32
+local BRACE, BRACE_ACROSS, BRACE_FROM, BRACE_FOOT_SINK = 0.05, 0.45, 0.85, 0.06
+local BRACE_REACH = { 1.75, 1.45, 1.15 }
 
 ---The pieces a mount is built of, appended to `mesh` in the frame of a socket at `at` facing `normal`
 ---(unit), its forward `MountPads:forwardOf` it, `radius` its pad's: points `x` right, `y` forward, `z`
@@ -55,6 +65,15 @@ local function frame(mesh, at, normal, radius)
     end
     local function way(x, y, z)
         return { rx * x + fx * y + nx * z, ry * x + fy * y + ny * z, rz * x + fz * y + nz * z }
+    end
+    F.way = way
+    ---A direction `v` {x, y, z} across the pad, in its frame: its `x` and `y` (the part along the
+    ---normal dropped), unit, or nil when it runs along the normal.
+    function F.across(v)
+        local x, y = v[1] * rx + v[2] * ry + v[3] * rz, v[1] * fx + v[2] * fy + v[3] * fz
+        local l = math.sqrt(x * x + y * y)
+        if l < 1e-6 then return nil end
+        return x / l, y / l
     end
     ---A face, turned to face along `hint`'s way.
     function F.tri(a, b, c, hint, tag)
@@ -115,9 +134,64 @@ local function frame(mesh, at, normal, radius)
     return F
 end
 
+---Whether a socket facing `normal` is on a flank of a hull whose axis is `axis` (both unit): its
+---normal across the axis, not along it.
+---@param normal number[]
+---@param axis number[]|nil {x, y, z}; up (+y) when nil
+---@return boolean
+function MountPads:onFlank(normal, axis)
+    axis = axis or { 0, 1, 0 }
+    return math.abs(normal[1] * axis[1] + normal[2] * axis[2] + normal[3] * axis[3]) < FLANK
+end
+
+---A cradle's braces: on either side of its barbette along `axis`, two plates each from the
+---barbette's edge back to the hull, as far out as the hull is there under them (`rays`).
+local function braces(F, rays, normal, radius, axis)
+    local ax, ay = F.across(axis)
+    if not ax or not rays then return end
+    local ex, ey = -ay, ax
+    local reachLength = (CRADLE_DECK + 2) * radius
+    local down = Vec3f(-normal[1] * reachLength, -normal[2] * reachLength, -normal[3] * reachLength)
+    for _, s in ipairs({ 1, -1 }) do
+        local ux, uy = ax * s, ay * s
+        -- How far out it reaches: the furthest place along the axis where the hull is under it.
+        local reach, foot
+        for _, r in ipairs(BRACE_REACH) do
+            local top = F.point(ux * r, uy * r, CRADLE_DECK)
+            local t = rays:castLocalRay(Vec3f(top[1], top[2], top[3]), down, 1)
+            if t >= 0 then
+                reach, foot = r, CRADLE_DECK - t * reachLength / radius - BRACE_FOOT_SINK
+                break
+            end
+        end
+        if reach then
+            for _, o in ipairs({ -BRACE_ACROSS, BRACE_ACROSS }) do
+                -- Its profile: from the barbette's edge (its top just under the deck, its foot in the
+                -- hull) out to its foot on the hull, a plate `BRACE` thick either side of `o` across.
+                local function at(u, z, side)
+                    local w = o + side * BRACE
+                    return F.point(ux * u + ex * w, uy * u + ey * w, z)
+                end
+                local top, low = CRADLE_DECK - 0.04, math.min(foot, 0)
+                for _, side in ipairs({ -1, 1 }) do
+                    F.tri(at(BRACE_FROM, top, side), at(BRACE_FROM, low, side), at(reach, foot, side),
+                        F.way(ex * side, ey * side, 0))
+                end
+                -- Its sloping back, and its underside (seen where the hull falls away under it).
+                local du, dz = reach - BRACE_FROM, foot - top
+                F.quad(at(BRACE_FROM, top, -1), at(BRACE_FROM, top, 1), at(reach, foot, 1), at(reach, foot, -1),
+                    F.way(-ux * dz, -uy * dz, du))
+                du, dz = reach - BRACE_FROM, foot - low
+                F.quad(at(BRACE_FROM, low, -1), at(BRACE_FROM, low, 1), at(reach, foot, 1), at(reach, foot, -1),
+                    F.way(ux * dz, uy * dz, -du))
+            end
+        end
+    end
+end
+
 ---Appends a socket's pad to `mesh` (the hull's, in its finished coordinates) at `at` facing `normal`
----(unit), `radius` across, sunk `sunk` into the hull. Returns where its turret stands: the middle of
----its deck.
+---(unit), `radius` across, sunk `sunk` into the hull: a launcher's hatch plate, else a gun's barbette,
+---a cradle on a flank (`onFlank`). Returns where its turret stands: the middle of its deck.
 ---@param mesh Mesh
 ---@param form string|nil The hull style's form (`HullShapes:formSection`)
 ---@param launcher boolean Hatches, not a barbette
@@ -125,8 +199,11 @@ end
 ---@param normal number[] {x, y, z}
 ---@param radius number
 ---@param sunk number
+---@param rays RigidBody|nil The hull's trimesh before its pads (`HullRays`), where a cradle's braces
+---land
+---@param axis number[]|nil The hull's axis (`onFlank`)
 ---@return number[] top {x, y, z}
-function MountPads:add(mesh, form, launcher, at, normal, radius, sunk)
+function MountPads:add(mesh, form, launcher, at, normal, radius, sunk, rays, axis)
     local F = frame(mesh, at, normal, radius)
     local deep = -sunk / radius
     if launcher then
@@ -135,12 +212,17 @@ function MountPads:add(mesh, form, launcher, at, normal, radius, sunk)
         for _, c in ipairs(SQUARE) do
             F.block(c[1] * HATCH_AT, c[2] * HATCH_AT, HATCH, HATCH, DECK, HATCH_HEIGHT)
         end
-    else
-        local section = HullShapes:formSection(form)
-        F.wall(section, 1, deep, DECK)
-        F.ring(section, 0, 1, DECK)
+        return F.point(0, 0, DECK)
     end
-    return F.point(0, 0, DECK)
+    local section = HullShapes:formSection(form)
+    local deck = DECK
+    if self:onFlank(normal, axis) then
+        deck = CRADLE_DECK
+        braces(F, rays, normal, radius, axis or { 0, 1, 0 })
+    end
+    F.wall(section, 1, deep, deck)
+    F.ring(section, 0, 1, deck)
+    return F.point(0, 0, deck)
 end
 
 ---Appends an empty mount to `mesh` on a gun's pad whose deck's middle is `top` (`add`'s), facing
