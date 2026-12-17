@@ -17,14 +17,13 @@
 -- `focusKey`, a small button beside the rim shows that key, lit while it's
 -- focused. It moves between the two over a fraction of a second.
 
-local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorText = require("Modules.Sensors.SensorText")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 
 local DEG, STALE_FULL = Style.DEG, Style.STALE_FULL
 local clamp, wrapDegrees, lerp = Style.clamp, Style.wrapDegrees, Style.lerp
-local contactColor, iconName, ghostAlpha = Style.contactColor, Style.iconName, Style.ghostAlpha
+local contactColor, hullIcon, ghostAlpha = Style.contactColor, Style.hullIcon, Style.ghostAlpha
 
 -- Geometry, in pixels on a 1920 x 1080 screen.
 -- The radar compact and focused: its centre, radius and tilt (0 = top-down).
@@ -47,7 +46,8 @@ local FOCUS = {
     keycap = { w = 18, h = 16 },   -- the key's cap under the button
     rimLabelLowest = 1070,         -- the rim's distance label's lowest baseline, clear of the screen's bottom
 }
--- Focused, a contact's map icon on the radar (longer side, 1080p pixels)
+-- Focused, a contact's icon on the radar (longer side, 1080p pixels); a ship's by its hull's shape
+-- (circle, triangle, diamond)
 local RADAR_ICON = { ship = { 16, 19, 23 }, station = 21, asteroid = 12, planet = 24, star = 20 }
 local RADAR_MIN, RADAR_MAX = 50, 1e5 -- metres at the radar's centre and at its rim
 local SIGNAL_RING = 1.1              -- the signal ring's radius, in radar radii
@@ -59,7 +59,7 @@ local PULSE_SHOUT_TIME = 4           -- seconds the pulse's footprint stays up
 local ECHO_FADE_TIME = 5             -- a blob seen by its pulse echo alone fades over its last seconds
 -- Strokes per closed curve on the radar; each is bent to follow the curve
 local SEGMENTS = { rim = 24, tier = 20, signal = 60, heat = 16, disc = 24 }
-local SHIP_DOT = { 2.3, 3, 3.8 } -- a ship's dot on the radar by its class (I, II, III), radius
+local SHIP_DOT = { 2.3, 3, 3.8 } -- a ship's dot on the radar by its hull's shape (circle, triangle, diamond), radius
 local RADAR_BLOB, MERGED_RADAR_BLOB = 8, 11
 
 --- Where a distance sits on the radar, 0 (centre) to 1 (rim).
@@ -98,7 +98,7 @@ end
 local function radarIconSize(o)
     local size = RADAR_ICON[o.kind]
     if type(size) == "number" then return size end
-    return RADAR_ICON.ship[SensorModel.shipClass(o)] or RADAR_ICON.ship[1] -- ships and wrecks by class
+    return RADAR_ICON.ship[hullIcon(o).shape] -- ships and wrecks by their hull's shape
 end
 
 --- A curve on the radar's plane, from angle `from` to `to` (radians, 0 ahead,
@@ -167,8 +167,7 @@ local function radarDot(ctx, o, x, y, tier, mode, alpha)
     elseif o.kind == "asteroid" then
         round("circle", c, a, x, y, 1.8)
     else
-        round("circle", c, (o.kind == "wreck" and 0.6 or 1) * a, x, y,
-            SHIP_DOT[SensorModel.shipClass(o)] or SHIP_DOT[1])
+        round("circle", c, (o.kind == "wreck" and 0.6 or 1) * a, x, y, SHIP_DOT[hullIcon(o).shape])
     end
 end
 
@@ -293,7 +292,7 @@ local function drawDotOrIcon(ctx, c, x, y, shown)
     if dot > 0 then radarDot(ctx, o, x, y, shown, mode, dot) end
     if iconAlpha > 0 then
         local wreck = o.kind == "wreck" and 0.6 or 1
-        ctx.painter.mapIcon(iconName(o), x, y, radarIconSize(o), contactColor(o, shown),
+        ctx.painter.contactIcon(o, x, y, radarIconSize(o), contactColor(o, shown),
             (mode and 0.55 or 0.95) * wreck * iconAlpha, (mode and 0.2 or 0.5) * iconAlpha)
     end
 end

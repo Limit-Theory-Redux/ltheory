@@ -123,6 +123,14 @@ function Style.percent(ratio)
     return string.format("%.1f%%", math.abs(ratio) * 100)
 end
 
+---A mass in kilograms: "380 kg" below a tonne, "1.2 t" from a tonne up.
+---@param kg number
+---@return string
+function Style.mass(kg)
+    if math.abs(kg) < 1000 then return Style.thousands(kg) .. " kg" end
+    return string.format("%.1f t", kg / 1000)
+end
+
 ------------------------------------------------------------------------------
 -- Basic pieces
 
@@ -376,13 +384,18 @@ end
 ---@field hover Color
 ---@field border Color
 
--- Button looks: plain (a line around), primary (green, for the action a screen is for), selected
--- (a toggle that is on), and off (shown but not usable).
+-- Button looks: plain (a line around), primary (green, for the action a screen is for), sell (red,
+-- for selling goods), selected (a toggle that is on), and off (shown but not usable).
+local Ink, Clear = Style.Color.Ink, Style.Color.Clear
 Style.Button = {
-    Plain = { text = Style.Color.Ink, ground = Style.Color.Clear, hover = Style.Color.Raise, border = Style.Color.Line2 },
-    Primary = { text = rgb("dff7e8"), ground = rgb("2c7a4c", 0.35), hover = rgb("46a368", 0.5), border = rgb("46a368") },
-    Selected = { text = Style.Color.Cyan, ground = Style.Color.HoloDim, hover = rgb("4aa3ff", 0.22), border = Style.Color.Holo },
-    Off = { text = Style.Color.Ink3, ground = Style.Color.Clear, hover = Style.Color.Clear, border = Style.Color.Line },
+    Plain = { text = Ink, ground = Clear, hover = Style.Color.Raise, border = Style.Color.Line2 },
+    Primary = { text = rgb("dff7e8"), ground = rgb("2c7a4c", 0.35), hover = rgb("46a368", 0.5),
+        border = rgb("46a368") },
+    Sell = { text = rgb("ffe3e4"), ground = rgb("e0484f", 0.2), hover = rgb("e0484f", 0.34),
+        border = Style.Color.Down },
+    Selected = { text = Style.Color.Cyan, ground = Style.Color.HoloDim, hover = rgb("4aa3ff", 0.22),
+        border = Style.Color.Holo },
+    Off = { text = Style.Color.Ink3, ground = Clear, hover = Clear, border = Style.Color.Line },
 }
 
 ---Adds a button with a text; returns true when it was clicked this frame. A button with the `Off`
@@ -444,6 +457,62 @@ function Style.segmented(options, current, width, height)
     end
     Gui:endContainer()
     return clicked
+end
+
+---Adds a number in a field-like box, `width` pixels wide.
+---@param value number
+---@param width number
+function Style.valueBox(value, width)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(width, 30)
+    Gui:setBackgroundColor(Style.Color.Void)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(Style.Color.Line)
+    Style.text(Style.thousands(value), 15, Style.Color.Ink, Style.Font.Number)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:endContainer()
+end
+
+-- The slider being dragged (its id), until the left button comes up.
+local dragging = nil
+local SLIDER_H, THUMB = 18, 12
+
+---Adds a slider `width` pixels wide for a whole number from `min` to `max`: a track filled up to the
+---value, with a thumb. Pressed and dragged, it follows the mouse, past its ends too, until the button
+---comes up. Returns the new value while it moves, else nil.
+---@param id string names the slider, to follow its drag from frame to frame
+---@param value number
+---@param min number
+---@param max number
+---@param width number
+---@return number|nil
+function Style.slider(id, value, min, max, width)
+    Gui:beginStackContainer()
+    Gui:setFixedSize(width, SLIDER_H)
+    -- Where the slider was last frame in screen pixels, and this frame's screen pixels per design pixel.
+    local pos, scale = Gui:containerPos(), Gui:containerScale()
+    if Style.hover() and Style.pressed() then dragging = id end
+    if dragging == id and not Input:mouse():isDown(MouseControl.Left) then dragging = nil end
+    local moved = nil
+    if dragging == id and max > min then
+        local t = math.max(0, math.min(1, (Input:mouse():position().x - pos.x) / (scale * width)))
+        local new = math.floor(min + t * (max - min) + 0.5)
+        if new ~= value then moved, value = new, new end
+    end
+    local share = max > min and math.max(0, math.min(1, (value - min) / (max - min))) or 1
+    Style.rect(nil, 4, Style.Color.Raise)
+    Gui:setVerticalAlignment(AlignVertical.Center)
+    Gui:rect()
+    Gui:setFixedSize(width * share, 4)
+    Gui:setBackgroundColor(Style.Color.Holo)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:rect()
+    Gui:setFixedSize(THUMB, THUMB)
+    Gui:setBackgroundColor(dragging == id and Style.Color.Cyan or Style.Color.Holo)
+    Gui:setMarginLeft(math.max(0, math.min(width - THUMB, width * share - THUMB / 2)))
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+    return moved
 end
 
 ------------------------------------------------------------------------------

@@ -50,6 +50,7 @@ GameState.render = {
     look                = Config.render.looks.default, -- Settings > Graphics > Look (Enums.Looks)
     bloom               = Config.render.postFx.bloom.enable,
     smoothing           = Config.render.postFx.fxaa.enable,
+    filmGrain           = Config.render.postFx.film.enable,
     textureQuality      = Config.render.general.textureQuality,
     effectQuality       = Config.render.general.effectQuality,
     volumeQuality       = Config.render.general.volumeQuality,

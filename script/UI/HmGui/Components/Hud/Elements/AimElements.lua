@@ -1,6 +1,7 @@
--- The HUD element for aiming: the reticle with the flight's cursor, the gun pip, the target's
--- brackets and the leads (the `aim` feed; see Hud/Aim/AimReticle for what it draws, and
--- HudElement for what an element is).
+-- The HUD elements for aiming and firing: the reticle with the flight's cursor, the gun pip, the
+-- target's brackets and the leads (the `aim` feed; see Hud/Aim/AimReticle for what it draws), and
+-- the weapons' capacitor right of the reticle (the `weapons` feed). See HudElement for what an
+-- element is.
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudPainter = require("UI.HmGui.Components.Hud.Sensor.HudPainter")
@@ -30,6 +31,70 @@ HudElement.define {
             Gui:beginStackContainer()
             Gui:setClipping(false)
             AimReticle.render(painter, aim, s, view.alpha, { cone = self.state.cone() })
+            Gui:endContainer()
+            Gui:setPosition(0, 0)
+            Gui:setPercentSize(100, 100)
+        end
+        return element
+    end,
+}
+
+-- The capacitor, on the speed tape's circle right of the reticle (1080p pixels): its radius, how far
+-- it reaches either side of the horizontal (degrees), its segments, the share of a segment left as a
+-- gap, the line's width, and the charge below which it turns amber.
+local CAPACITOR = { radius = 408, half = 19.8, segments = 12, gap = 0.25, width = 2.4, low = 0.25 }
+local CHARGED, LOW = { 0.2, 0.9, 1 }, { 1, 0.67, 0.2 }
+local EMPTY, LABEL, VALUE = { 0.1, 0.6, 1 }, { 0.1, 0.6, 1 }, { 0.75, 0.88, 1 }
+
+--- Draws the capacitor round the painter's anchor: its segments from the bottom up, lit as far as
+--- `charge` (0 to 1) reaches, and its name and charge under the lowest.
+---@param painter table a HudPainter
+---@param charge number
+local function drawCapacitor(painter, charge)
+    local c = CAPACITOR
+    local bottom = 90 + c.half
+    local step = 2 * c.half / c.segments
+    local color = charge < c.low and LOW or CHARGED
+    for i = 0, c.segments - 1 do
+        local lit = math.max(0, math.min(1, charge * c.segments - i))
+        local start = bottom - (i + 1) * step + step * c.gap / 2
+        local sweep = step * (1 - c.gap)
+        if lit > 0 then
+            painter.arc(color, 0.2 + 0.8 * lit, c.width, 0, 0, c.radius, start, sweep, "neon")
+        else
+            painter.arc(EMPTY, 0.16, c.width, 0, 0, c.radius, start, sweep)
+        end
+    end
+    local rad = math.rad(c.half)
+    local x, y = c.radius * math.cos(rad) + 14, c.radius * math.sin(rad) + 16
+    painter.text("CAPACITOR", x, y, 10, LABEL, 0.9)
+    painter.text(string.format("%d%%", math.floor(charge * 100 + 0.5)), x, y + 19, 16, VALUE, 1)
+end
+
+HudElement.define {
+    id = "capacitor", name = "Capacitor", kind = "weapons",
+    about = "Your weapons' capacitor: the charge they fire from, right of the reticle.",
+    reads = { "weapons" },
+    anchor = "ret", home = { 960, 540 },
+    box = { 372, -146, 470, 178 },
+    text = true,
+    news = { "fire" },
+    new = function()
+        local painter = HudPainter.new()
+        local weapons
+        local element = {}
+        function element:update(feeds)
+            weapons = feeds.weapons
+        end
+        -- News while it isn't full: it shows while it recharges.
+        function element:hasNews() return weapons ~= nil and weapons.charge < 1 end
+        function element:draw(view)
+            if not weapons then return end
+            painter.begin(view.s * view.size, view.alpha)
+            painter.anchor(view.x, view.y)
+            Gui:beginStackContainer()
+            Gui:setClipping(false)
+            drawCapacitor(painter, weapons.charge)
             Gui:endContainer()
             Gui:setPosition(0, 0)
             Gui:setPercentSize(100, 100)
