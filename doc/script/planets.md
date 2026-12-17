@@ -244,8 +244,9 @@ valleys and small ones shallow ones, up to ~1.3 km on an Earth; the look's `erod
 desert ground cuts deeper). The depths go to every reader of the terrain's height as a cube of the map's
 cells (`PlanetDrainageCube`), sampled between their centres: the far body's bake, the terrain's patches and
 the CPU's readback carve the ground alike (include/planet_height's `planetCarved`), so colliders, cities and
-the far body see the same valleys. On a world with seas no valley cuts land below their level, as a river cuts
-no lower than the sea it runs to. The map is solved from the ground as it stands, before its valleys.
+the far body see the same valleys. On a world with seas a valley takes at most 60% of the ground's height above
+them: its depth, given at the cells' centres, spreads between them onto lower ground, which it would sink under the
+sea. The map is solved from the ground as it stands, before its valleys.
 
 A world's map is solved when it is first materialized, before its surface is baked, so its valleys never pop
 in (`PlanetDrainage.prepare`): in a load, a slice of each frame as the bake's, the frames going on; it is kept
