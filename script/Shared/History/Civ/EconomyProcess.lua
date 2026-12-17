@@ -8,7 +8,8 @@
 ---People of no faction stay as they are. A holding in a system another faction governs, at peace with
 ---it, pays the governor a levy out of that tax: a share by the governor's kind of state (`CivRates.levy`).
 ---Each faction keeps the share of its tax it paid away (`levyShare`) and the levies it takes a year
----(`levyIn`), both of late.
+---(`levyIn`), both of late. A lawless system (`CivOrderProcess.lawlessness`) makes less and grows
+---slower: up to `lawlessOutput` of both.
 ---@class CivEconomyProcess
 local NameCulture = require("Shared.History.NameCulture")
 
@@ -63,7 +64,9 @@ function CivEconomyProcess:step(model, years)
                 -- What the market gave the system of what it needed (`CivMarketProcess`): a lean year
                 -- costs a little output, a full one adds a little.
                 local fed = prosperity and math.max(0.85, math.min(1.03, 0.85 + 0.15 * prosperity[s.id])) or 1
-                local output = (rates.eraOutput ^ (faction.era - 1)) * manned * (war and self.warOutput or 1) * fed * years
+                local lawless = (s.piracy or 0) * (1 - (s.order or 1)) * (rates.lawlessOutput or 0)
+                local output = (rates.eraOutput ^ (faction.era - 1)) * manned * (war and self.warOutput or 1) * fed
+                    * (1 - lawless) * years
                 s.credits = s.credits + h.stations * rates.stationNet * output
                 local tax = h.stations * rates.stationTax * output
                 local due = 0
@@ -76,7 +79,8 @@ function CivEconomyProcess:step(model, years)
                 taxed[h.faction] = (taxed[h.faction] or 0) + tax
                 paid[h.faction] = (paid[h.faction] or 0) + due
                 -- People grow toward what the stations and colonies support, and leave when there is less.
-                h.pop = h.pop + (supported - h.pop) * growth
+                local g = supported > h.pop and growth * (1 - lawless) or growth
+                h.pop = h.pop + (supported - h.pop) * g
             end
         end
     end

@@ -449,4 +449,85 @@ HudElement.define {
     end,
 }
 
+------------------------------------------------------------------------------
+-- The fleet's groups: a strip on the left with each group of the player's ships, how many, and what
+-- they do (the `fleet` feed, PlayerFleet:feed), under the fleet's latest line (an order taken, one
+-- ended) while it is news. Shows nothing without ships of the player's in the system.
+
+local FLEET_GROUPS = 10
+local FLEET_ACK_COLOR = Color(0.51, 0.92, 1.00, 1.0)
+local FLEET_ROW_COLOR = Color(0.80, 0.88, 0.97, 1.0)
+local FLEET_ACK_FADE = 1.0 -- seconds the line fades over at the end of its time
+
+HudElement.define {
+    id = "fleet-strip", name = "Fleet groups", kind = "fleet",
+    about = "Your fleet's groups, what each is doing, and the latest answer to an order, on the left.",
+    reads = { "fleet" },
+    anchor = "ml", home = { 40, 400 },
+    box = { -6, -2, 420, 26 * (FLEET_GROUPS + 1) }, sizedBy = "text", drawScale = textScaleAt,
+    text = true,
+    news = { "fleet" },
+    new = function()
+        local view
+        local ackText, ackAlpha = "", 0
+        local rows = {}
+        for i = 1, FLEET_GROUPS do rows[i] = "" end
+
+        local contents = {
+            UIComponent.Text {
+                visible = function() return ackText ~= "" end,
+                text = function() return ackText end,
+                font = "UbuntuBold",
+                size = 18,
+                color = function() return faded(FLEET_ACK_COLOR, ackAlpha * view.alpha) end,
+                outline = true,
+            },
+        }
+        for i = 1, FLEET_GROUPS do
+            contents[#contents + 1] = UIComponent.Text {
+                visible = function() return rows[i] ~= "" end,
+                text = function() return rows[i] end,
+                font = "UbuntuBold",
+                size = 16,
+                color = function() return faded(FLEET_ROW_COLOR, view.alpha) end,
+                outline = true,
+            }
+        end
+        local strip = UIComponent.Container {
+            visible = function() return ackText ~= "" or rows[1] ~= "" end,
+            align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
+            layoutType = GuiLayoutType.Vertical,
+            childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
+            spacing = 4,
+            scale = function() return textScale() * view.textSize end,
+            padding = function()
+                local x, y = homeIn(view, textScale() * view.textSize)
+                return { x, y }
+            end,
+            contents = contents,
+        }
+
+        local element = {}
+        function element:update(feeds)
+            local fleet = feeds.fleet
+            local groups = fleet and fleet.groups or {}
+            for i = 1, FLEET_GROUPS do
+                local g = groups[i]
+                rows[i] = g and string.format("%d  ·  %d %s  ·  %s", g.n, g.count, g.count == 1 and "ship" or "ships",
+                    g.doing) or ""
+            end
+            ackText = fleet and fleet.ack or ""
+            local left = fleet and (require("Modules.Player.Managers.PlayerFleet").ACK_S - fleet.ackAge) or 0
+            ackAlpha = math.max(0, math.min(1, left / FLEET_ACK_FADE))
+        end
+        function element:draw(v)
+            view = v
+            if strip.state.visible() then
+                HudElement.shifted(v.dx, v.dy, function() strip:render() end)
+            end
+        end
+        return element
+    end,
+}
+
 return { textScale = textScale }

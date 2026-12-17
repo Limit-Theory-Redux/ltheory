@@ -9,6 +9,8 @@ local HudElement          = require("UI.HmGui.Components.Hud.HudElement")
 local HudModHost          = require("UI.HmGui.Components.Hud.HudModHost")
 local HudModeRules        = require("UI.HmGui.Components.Hud.HudModeRules")
 local HudModeSwitcher     = require("UI.HmGui.Components.Hud.HudModeSwitcher")
+local FleetOrderWheel     = require("UI.HmGui.Components.Hud.FleetOrderWheel")
+local FleetGroupKeys      = require("Modules.Player.Managers.FleetGroupKeys")
 local HudProfile          = require("UI.HmGui.Components.Hud.HudProfile")
 local TextElements        = require("UI.HmGui.Components.Hud.Elements.TextElements")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
@@ -81,10 +83,11 @@ end
 ------------------------------------------------------------------------------
 -- The HUD elements: the speed tape round the reticle, your ship's panel at the
 -- bottom left, the travel drive and the autopilot's line in the middle, the
--- zone at the top left, the camera label at the top, and the aiming reticle
--- (the flight's cursor, the gun pip, the target and its leads). Each is a component of
--- this view, shown with the flight HUD; the HUD profile's mode sets when it
--- shows (always, as a popup or hidden), its place and its opacity
+-- zone at the top left, the camera label at the top, the aiming reticle
+-- (the flight's cursor, the gun pip, the target and its leads), a star's heat,
+-- the weapons' capacitor right of the reticle and the missile warning under it.
+-- Each is a component of this view, shown with the flight HUD; the HUD
+-- profile's mode sets when it shows (always, as a popup or hidden), its place and its opacity
 -- (HudProfile.keep, hud.toml). Settings > HUD picks the profile's preset, when
 -- each element shows, and the popup time.
 
@@ -103,10 +106,14 @@ local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible
 
 local elements = {}
 for i, id in ipairs({ "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "aim-reticle",
-    "heat-warning" }) do
+    "heat-warning", "fleet-strip", "capacitor", "missile-warning" }) do
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
-local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning = unpack(elements)
+local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip, capacitor,
+    missileWarning = unpack(elements)
+-- The sensor's elements, with the flight HUD while the sensor feed is filled: the radar, the target
+-- panel and what marks contacts in your view (UIComponent.SensorHud)
+local sensorHud = UIComponent.SensorHud { scale = elementScale, visible = flightHudVisible }
 -- The mods' elements that are on (HudMods), with the flight HUD
 local modElements = HudModHost.new { scale = elementScale, visible = flightHudVisible }
 
@@ -115,6 +122,9 @@ local modElements = HudModHost.new { scale = elementScale, visible = flightHudVi
 -- (HudModeSwitcher). Picks on the switcher go through the rules.
 local rules = HudModeRules.new()
 local switcher = HudModeSwitcher.new { scale = elementScale, visible = flightHudVisible, rules = rules }
+-- The fleet's order wheel: hold a group's digit (FleetGroupKeys), which opens, steers and closes it.
+local fleetWheel = FleetOrderWheel.new { scale = elementScale, visible = flightHudVisible }
+FleetGroupKeys:setWheel(fleetWheel)
 
 ------------------------------------------------------------------------------
 
@@ -126,6 +136,16 @@ function InGame:setPlayer(player)
     HudFeeds:setPlayer(player)
     cameraLabel:reset() -- no "camera switched" message for a new game
     rules:reset()
+    -- The radar compact, and no focus key until a scenario names one
+    sensorHud:setFocused(false)
+    sensorHud:setFocusKey(nil)
+end
+
+---The sensor's HUD (UIComponent.SensorHud), for a scenario with keys of its own for it: one that
+---focuses the radar (`toggleFocus`) names its key for the radar's button (`setFocusKey`).
+---@return UIComponentSensorHud
+function InGame:sensorHud()
+    return sensorHud
 end
 
 -- How long a notice shows at full strength, and how long it fades.
@@ -209,6 +229,7 @@ function InGame:onUpdate()
         element:update(HudFeeds, dt)
         HudElement.presence(element, element.state.show(), HudFeeds, popupTime, feedDt)
     end
+    sensorHud:update(HudFeeds.sensor, dt)
     modElements:update(HudFeeds, dt, popupTime, feedDt)
     overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
     updateDocking()
@@ -225,6 +246,7 @@ end
 --- letting go of it elsewhere isn't a tap.
 function InGame:onViewClose(isPageClose)
     switcher:cancel()
+    FleetGroupKeys:cancelWheel()
 end
 
 ------------------------------------------------------------------------------
@@ -370,7 +392,9 @@ end
 
 InGame:addContent(aimReticle)
 InGame:addContent(speedTape)
+InGame:addContent(capacitor)
 InGame:addContent(shipPanel)
+InGame:addContent(sensorHud)
 InGame:addContent(scenarioHud)
 InGame:addContent(dockLine)
 InGame:addContent(travelInfo)
@@ -378,11 +402,14 @@ InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)
 InGame:addContent(cameraLabel)
 InGame:addContent(heatWarning)
+InGame:addContent(missileWarning)
+InGame:addContent(fleetStrip)
 InGame:addContent(modElements)
 InGame:addContent(dockedScreens)
 InGame:addContent(noticeLabel)
 InGame:addContent(savingLabel)
 InGame:addContent(pausedText)
 InGame:addContent(switcher)
+InGame:addContent(fleetWheel)
 
 return InGame

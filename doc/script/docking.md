@@ -21,7 +21,8 @@ it, glides in, stays with the station while docked, and glides out again.
      controls go back to its orders (`Nav.unclaim`), the port is freed and the component removed.
   5. `Failed`: the flight to the approach point failed or the station is gone. `release` ends it.
 - **Use.** `DockingSystem:requestDock(ship, station, evict, preempt)` (false when no port is free),
-  `undock(ship)`, `phaseOf(ship)`, `isDocked(ship)`, `release(ship)`, `countPorts(station)`.
+  `undock(ship)`, `phaseOf(ship)`, `isDocked(ship)`, `release(ship)`, `countPorts(station, radiusM)`
+  (the ports that take a ship that large; a small ship's when nil), `canTake(ship, station)`.
 - **Yielding.** `setYieldRule(rule)` names the docked ships that give their port up. A request with
   `evict` at a station whose ports are all held sends one such ship on its way and takes its port
   (at once for a virtual ship, which leaves at once; on a later request for one that glides out).
@@ -36,4 +37,90 @@ it, glides in, stays with the station while docked, and glides out again.
   short). A held or gliding ship's kinematic target leads the station by its velocity over the
   step, so it keeps its place on a moving station.
 - **Collisions.** A held or gliding ship is kinematic and out of collisions, so docking traffic
-  passes through other ships; neither physics nor navigation sees it as an obstacle.
+  passes through other ships; neither physics nor navigation sees it as an obstacle. At an ordinary
+  station that is all; a station with traffic control keeps its glides apart (below).
+
+## Large berths
+
+Ships of `berthShipM` (100 m in radius) or more, the big working ships and capital ships, don't use the
+ordinary ports: those sit just outside the hull, where a hull hundreds of metres long would pass through the
+station. Every ordinary station has two large berths instead (`DockingPortsComponent:setBerths`), as X4's
+stations have docks for large ships apart from their pads.
+
+- **Where.** A berth runs out from the hull along the station's up axis (1100 m long, for ships up to 550 m in
+  radius) or its down axis (700 m long, ships up to 350 m). It starts where the hull's mesh ends on that side,
+  clear of the moving parts as far as they reach turning (`StationGenerator`), not at the bounding sphere, so
+  a ship docks against the hull. Berths come after the other ports, so those keep their numbers.
+- **Which ships.** `fits` sends a ship of `berthShipM` or more to a berth up to half the berth's length
+  (`maxShipRadiusM`), and a smaller one to the other ports. Of the free berths it takes the one that fits it
+  most closely. A ship that fits no port of a station is refused (`canTake` false): the economy's agent drops
+  that job, not waiting for a port that will never take it. An asteroid base has no berths, and its cave
+  berths take only ships that fit the tunnel.
+- **The glide.** As at an ordinary port (above), but placed by the ship's size (`portPlace`): the ship docks
+  on the berth's axis, nose out, its stern `berthGapM` (40 m) off the hull, and its approach ring lies
+  `berthApproachM` (600 m) past the berth's far end, so it comes in along the axis.
+- **Holograms.** `BerthGuideSystem` marks the berths in the gates' guide light (`HoloGuide`, shared with
+  `GateGuideSystem`, and `effect/gate_guide.glsl`): a tube the berth's length by its beam, ringed at both ends,
+  and a funnel of rails and chevrons along the approach, with bands of light running in toward the hull.
+  - A free berth is cyan. One a ship is flying to is dim, and one a ship holds is dark.
+  - The player's ship's berth is green, and a free berth too short for the player's ship is amber.
+  - One render entity draws them all in the additive pass, one mesh a berth, made once for each size of berth.
+    They fade out between 15 and 25 km from the camera and are skipped beyond, so their cost is per station
+    near the camera, not per ship.
+- **Cargo.** A trade at a berth waits for the station's drones to move the cargo, its mass over
+  `EconomyAgentSystem.berthRate` (60 a second), on top of the service time. Meanwhile `startTransfer` marks
+  the ship, and `StationDroneSystem` flies six of the station's drones, four times a bay drone's size, between
+  the bay nearest the berth and the ship's side: with a crate on the way out while the ship loads, on the
+  way back while it unloads. Only near the camera, as for the other drones.
+- **Planning.** `JobSnapshot` gives the planner each station's berths (`bigReach`: the largest big ship a
+  port takes, and a free port takes) and each ship's size, so a big ship plans no job at a station that can't
+  take it and parks only at a free berth (doc/script/economy.md, Big ships).
+
+## Traffic control and paths
+
+A station whose `DockingPortsComponent` has `traffic` (an asteroid base: `doc/script/asteroid-bases.md`)
+docks ships along paths, by size, one glide at a time. Ordinary stations keep the glides above; their
+code path is unchanged.
+
+- **Ports by size.** A port's `maxShipRadiusM` is the largest ship (its body's bounding radius) it
+  takes. A request takes the free port that fits the ship most closely, so a small ship takes a small
+  berth (in the cave) while one is free and leaves the large ones (outside it) to large ships. A ship
+  that no port takes is refused; one that fits a port that is held waits for it.
+- **Holding slots.** Every ship that asks, with a port or without, flies a `MoveTo` with a `Point`
+  approach to a holding slot of its own: slots on a ring round the mouth's axis, past the planner's
+  safe sphere round the base (the base is a station obstacle to it), as far apart as twice the largest
+  ship the base takes and more. Ships hold there as ordinary bodies, so physics and navigation keep
+  them off the rock and off one another. A ship without a port takes one as one frees, in the order
+  ships asked; it never takes a held one.
+- **The lane.** One ship glides at a base at a time: it holds the lane from the start of its glide in
+  or out until it is docked or gone. When the lane is free, a docked ship that asked to leave goes
+  first (in the order they asked); else the first ship at its slot with a port glides in. `undock`
+  of a ship at such a station only asks: it leaves when the lane is its. A virtual ship needs no lane:
+  it docks as soon as it has a port and has reached its slot, and leaves at once.
+- **Paths.** A port's `pathRadii` are its way in: from its gate (outside the cave's mouth, or beside an
+  outer berth) through the mouth and the tunnel to the chamber's middle. Its `approachRadii` is where
+  the glide leaves the holding level, on a straight line in to the gate; `exitRadii` is past it, where
+  a launch ends. Glides in and out are one smooth curve through these points (`Shared/Helpers/DockPath.lua`:
+  a centripetal Catmull-Rom spline, which neither overshoots nor loops), sampled by arc length.
+- **Speed.** Each sample has a speed limit: `caveSpeedM.outside` out on the line, `crawl` from
+  `crawlLeadM` before the gate to the first point past the mouth, `tunnel` inside (crawl for a dent),
+  and a limit that eases the ship into its berth and out of it at `berthAccelM`. The ship speeds up and
+  slows down at `caveAccelM` at most between them; a launch leaves its exit at `exit` speed and flies on
+  with it. A glide takes `maxCaveGlideS` at most.
+- **Orientation.** Each sample has a frame (the curve's tangent and an up carried back from the berth),
+  so the ship banks with the curve; a glide in turns from the ship's own orientation onto the curve over
+  its first leg and into its berth facing (nose back along its way in, the station's up) over its last.
+  A launch starts from that facing.
+- **Clamps.** A berth's clamp (a station part) closes on a ship that has come to rest and lets go
+  before it leaves: a launch waits `clampS` in the berth first.
+- **Near and far.** A ship within `animateRangeM` of the camera moves between samples, turns between
+  their orientations and burns its engines as hard as it flies fast (idle at rest and docked); a
+  farther one steps from sample to sample on the same timing. Either way a glide is a kinematic body
+  following precomputed samples, as cheap as a station glide.
+- **Effects.** `DockingEffectsSystem` (at `PreRender`, near the camera only) swings the clamps and runs
+  the cave's guide lights: a few point lights, pooled per base, lighting up in a run ahead of a ship
+  gliding through the tunnel.
+
+`Docking/CaveDockingTest` docks fighters, haulers and frigates at bases with tunnels and dents and a
+crowd of small ships at one base, and checks the lane, the berths' room, every glide sample's clearance
+off the rock and the kit, and that no two ships come within their radii.

@@ -30,13 +30,13 @@ local SIZES = { outpost = "Outpost", settlement = "Settlement", city = "City wor
 ---@field size string "outpost", "settlement" or "city"
 ---@field sizeName string
 ---@field founded number the history's year
----@field link string|nil "elevator" or "shuttles"
 ---@field towns integer settlements on its planet (0 until they are placed)
 ---@field needs ColonyNeed[] what its port's colony lines take in
 
+---Its own name, else `fallback`.
 local function nameOf(entity, fallback)
     local name = entity and entity:get(NameComponent)
-    return name and name:getName() or fallback
+    return name and name:getOwnName() or fallback
 end
 
 ---What its port's colony lines take in, and how many of each the port holds.
@@ -76,12 +76,7 @@ function ColonyInfo.of(station)
     if planet and not Registry:hasEntity(planet) then planet = nil end
     local owner = FactionManager:factionOf(station)
     local ColonyPorts = require("Modules.Colonies.Systems.ColonyPortSystem")
-    -- Its planet's name: its own, else the one its port is named after ("Bropo I" of "Bropo I Highport").
-    local planetName = nameOf(planet, "")
-    local portName = nameOf(station, "Port")
-    if planetName == "" or planetName:find("Entity$") or planetName == "Planet" then
-        planetName = portName:gsub("%s+Highport.*$", "")
-    end
+    local planetName, portName = nameOf(planet, "Its planet"), nameOf(station, "Its port")
     local towns = 0
     for _, r in ipairs(planet and ColonyPorts.settlements[planet.id] or {}) do
         if r.kind == 0 then towns = towns + 1 end
@@ -90,7 +85,7 @@ function ColonyInfo.of(station)
         station = station, planet = planet, port = portName, planetName = planetName, owner = owner,
         ownerName = owner and owner:get(Factions.Faction):getName() or "Independent",
         people = colony:getPeople(), size = colony:getSize(), sizeName = SIZES[colony:getSize()] or colony:getSize(),
-        founded = colony:getFounded(), link = port and port:getLink(), towns = towns, needs = needsOf(station),
+        founded = colony:getFounded(), towns = towns, needs = needsOf(station),
     }
 end
 
@@ -163,8 +158,7 @@ function ColonyInfo.rows(info)
         { "People", string.format("%s · %s", info.sizeName, ColonyInfo.people(info.people)) },
     }
     if info.towns > 0 then rows[#rows + 1] = { "Settlements", tostring(info.towns) } end
-    local link = info.link == "elevator" and "elevator" or "shuttles"
-    rows[#rows + 1] = { "Port", string.format("%s · %s", info.port, link) }
+    rows[#rows + 1] = { "Port", info.port }
     rows[#rows + 1] = { "Needs", ColonyInfo.needsText(info) }
     return rows
 end

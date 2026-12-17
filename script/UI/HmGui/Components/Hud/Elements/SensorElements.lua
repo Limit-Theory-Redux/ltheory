@@ -77,6 +77,8 @@ defineSensorElement {
         function element:toggleFocus() focus.on = not focus.on end
         --- Whether the radar is focused (or on its way).
         function element:isFocused() return focus.on end
+        --- The focus key's name, for the button beside the rim; nil: no button.
+        function element:setFocusKey(key) focus.key = key end
         --- A focused radar has news: as a popup it shows while it's focused.
         function element:hasNews() return focus.on end
     end,

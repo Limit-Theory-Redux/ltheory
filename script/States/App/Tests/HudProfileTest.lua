@@ -34,7 +34,9 @@ local ELEMENTS = HudProfile.ELEMENTS
 -- Limited's first mode, Roaming
 local LIMITED = {
     ["speed-tape"] = "popup", ["ship-panel"] = "popup", ["travel-info"] = "popup", ["zone-line"] = "popup",
-    ["camera-label"] = "always", ["aim-reticle"] = "always", ["heat-warning"] = "popup", radar = "popup",
+    ["camera-label"] = "always", ["aim-reticle"] = "always", capacitor = "popup", ["heat-warning"] = "popup",
+    ["missile-warning"] = "always", ["fleet-strip"] = "popup",
+    radar = "popup",
     ["target-panel"] = "popup",
     ["edge-glow"] = "always", ["contacts-in-view"] = "popup", ["target-brackets"] = "always",
     ["edge-markers"] = "hidden",

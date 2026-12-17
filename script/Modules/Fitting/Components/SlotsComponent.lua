@@ -1,0 +1,53 @@
+local Component = require("Core.ECS.Component")
+
+---A hull's slots (`SlotLayout`) and the module fitted in each: the weapon mounts, the engine slots and
+---the internal slots, its size class and its length. Sits beside `ShipDataComponent` on a ship, and on
+---a station. What may go in a slot is the fit rules' (`FitRules`); this holds what is there.
+---Design: doc/script/fitting.md
+---@class SlotsComponent: Component
+---@field private _sizeClass integer
+---@field private _lengthM number
+---@field private _slots HullSlot[]
+---@field private _byId table<string, HullSlot>
+---@field private _modules table<string, ShipModule> Slot id -> the module in it
+---@overload fun(self: SlotsComponent, layout: HullSlotLayout): SlotsComponent subclass internal
+---@overload fun(layout: HullSlotLayout): SlotsComponent subclass external
+local SlotsComponent = Subclass("SlotsComponent", Component, function(self, layout)
+    self:setComponentName("Slots")
+    self._sizeClass = layout.sizeClass
+    self._lengthM = layout.lengthM
+    self._slots = layout.slots
+    self._byId = {}
+    for _, slot in ipairs(layout.slots) do self._byId[slot.id] = slot end
+    self._modules = {}
+end)
+
+---@return integer
+function SlotsComponent:getSizeClass() return self._sizeClass end
+
+---Its hull's length in metres (`SlotLayout.lengthM`).
+---@return number
+function SlotsComponent:getLengthM() return self._lengthM end
+
+---Every slot: mounts, then engines, then internal slots.
+---@return HullSlot[]
+function SlotsComponent:getSlots() return self._slots end
+
+---@param id string
+---@return HullSlot|nil
+function SlotsComponent:getSlot(id) return self._byId[id] end
+
+---The module in a slot, nil when it is empty.
+---@param id string
+---@return ShipModule|nil
+function SlotsComponent:getModule(id) return self._modules[id] end
+
+---Puts `module` in the slot `id` (nil empties it).
+---@param id string
+---@param module ShipModule|nil
+function SlotsComponent:setModule(id, module)
+    assert(self._byId[id], "no slot " .. tostring(id))
+    self._modules[id] = module
+end
+
+return SlotsComponent

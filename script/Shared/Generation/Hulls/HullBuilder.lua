@@ -72,14 +72,31 @@ end)
 -- fittings).
 HullBuilder.Tag = { Hull = 0, Bridge = 1, Canopy = 2, Body = 3, Inlay = 4, Engine = 5, Wing = 6, Light = 8 }
 
--- A light's pattern, added to `Tag.Light` (the hull shader's `navLight`): steady in the hull's glow, red
--- and amber beacons, a white strobe, a green guide.
-HullBuilder.Light = { Steady = 0, Red = 6 * 0.05, Amber = 7 * 0.05, Strobe = 8 * 0.05, Green = 9 * 0.05 }
+-- A light's pattern, added to `Tag.Light` (the hull shader's `navLight`): steady in the hull's glow, a
+-- bright white work light, a dim red and a dim amber lamp (steady), red and amber beacons, a white
+-- strobe, a green guide.
+HullBuilder.Light = { Steady = 0, Work = 1 * 0.05, DimRed = 2 * 0.05, DimAmber = 3 * 0.05, Red = 6 * 0.05,
+    Amber = 7 * 0.05, Strobe = 8 * 0.05, Green = 9 * 0.05 }
+
+-- The most grime a hull-tagged face carries: its tag over `Tag.Hull`, up to this (the hull shader darkens
+-- the face by it).
+local GRIME_MOST = 0.4
+
+---The tag of a hull face grimed by `grime` (0 clean .. 1 sooted near black).
+---@param grime number
+---@return number
+function HullBuilder.grimed(grime)
+    return HullBuilder.Tag.Hull + math.max(0, math.min(1, grime)) * GRIME_MOST
+end
 
 ---@return integer index 0-based, as the mesh counts
 function HullBuilder:vertex(x, y, z, u, v)
     local vertices = self.vertices
+    local roll = self.roll
+    if roll then x, y = x * roll[1] - y * roll[2], x * roll[2] + y * roll[1] end
     vertices[#vertices + 1] = { x, y, z, u or 0, v or self.tag or 0, self.partIndex }
+    -- A large hull is built over frames in a task.
+    if #vertices % 256 == 0 then checkpoint() end
     return #vertices - 1
 end
 
@@ -93,6 +110,13 @@ end
 ---@param build fun()|nil what to build into it now (more later with `inPart`)
 ---@return integer index the part's, for `inPart`
 function HullBuilder:part(pivot, axis, info, build)
+    -- Inside `rolled`, its pivot and axis roll with what it is built of.
+    local roll = self.roll
+    if roll then
+        local c, s = roll[1], roll[2]
+        pivot = { pivot[1] * c - pivot[2] * s, pivot[1] * s + pivot[2] * c, pivot[3] }
+        axis = { axis[1] * c - axis[2] * s, axis[1] * s + axis[2] * c, axis[3] }
+    end
     self.parts[#self.parts + 1] = { pivot = pivot, axis = axis, info = info or {} }
     if build then self:inPart(#self.parts, build) end
     return #self.parts
@@ -117,6 +141,19 @@ function HullBuilder:tagged(tag, build)
     self.tag = tag
     build()
     self.tag = before
+end
+
+---Rolls what `build` adds about the z axis by `angle` (radians; x' = x cos - y sin, y' = x sin + y cos):
+---a piece built on top of a spine, laid round it at another side. Rolls nest. Only the vertices roll:
+---exhausts, ports, sockets and parts' pivots placed inside keep where they are given.
+---@param angle number
+---@param build fun()
+function HullBuilder:rolled(angle, build)
+    local before = self.roll
+    local total = (before and before.angle or 0) + angle
+    self.roll = { math.cos(total), math.sin(total), angle = total }
+    build()
+    self.roll = before
 end
 
 function HullBuilder:tri(a, b, c)
@@ -259,13 +296,15 @@ end
 ---@param smoothAngle number|nil
 ---@param center table|nil {x, y, z}: the hull's centre where given (the middle of its box on an axis not
 ---given). Its mount pairs are mirrored about x = 0, so a hull mirrored about its own axis (a station's
----spire, its box lopsided by its piers) keeps that axis at x = 0.
+---spire, its box lopsided by its piers) keeps that axis at x = 0. Its `s`, where given, is the scale in place
+---of `radius`'s: a coarser build of a hull finished as the hull was (its `finishedTransform`) lines up with it.
 ---@return Mesh mesh, table[] sockets
 function HullBuilder:finish(radius, flat, smoothAngle, center)
     radius = radius or 1
     if flat == nil then flat = true end
     local minX, minY, minZ, maxX, maxY, maxZ = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
-    for _, v in ipairs(self.vertices) do
+    for i, v in ipairs(self.vertices) do
+        if i % 4096 == 0 then checkpoint() end
         minX, maxX = math.min(minX, v[1]), math.max(maxX, v[1])
         minY, maxY = math.min(minY, v[2]), math.max(maxY, v[2])
         minZ, maxZ = math.min(minZ, v[3]), math.max(maxZ, v[3])
@@ -273,11 +312,14 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
     local cx, cy, cz = (minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2
     if center then cx, cy, cz = center.x or cx, center.y or cy, center.z or cz end
     local far = 0
-    for _, v in ipairs(self.vertices) do
+    for i, v in ipairs(self.vertices) do
+        if i % 4096 == 0 then checkpoint() end
         local dx, dy, dz = v[1] - cx, v[2] - cy, v[3] - cz
         far = math.max(far, dx * dx + dy * dy + dz * dz)
     end
-    local s = radius / math.max(math.sqrt(far), 1e-9)
+    local s = (center and center.s) or radius / math.max(math.sqrt(far), 1e-9)
+    -- How the hull was moved and scaled, for what a generator placed by it (cargo slots).
+    self.finishedTransform = { cx = cx, cy = cy, cz = cz, s = s }
 
     local mesh = Mesh.Create()
     -- The moving parts' meshes, each about its pivot (finished coordinates)
@@ -293,7 +335,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         -- The faces' unit normals, and the faces at each vertex (for the auto-smoothing).
         local normals, facesAt = {}, {}
         for i, t in ipairs(self.tris) do
-            if i % 2048 == 0 then checkpoint() end
+            if i % 1024 == 0 then checkpoint() end
             local a, b, c = vs[t[1] + 1], vs[t[2] + 1], vs[t[3] + 1]
             local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
             local wx, wy, wz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
@@ -315,7 +357,8 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         end
         local limit = smoothAngle and math.cos(math.rad(smoothAngle)) or 2
         for i, t in ipairs(self.tris) do
-            if i % 2048 == 0 then checkpoint() end
+            -- Smoothing walks each corner's faces: the heaviest of these loops.
+            if i % 256 == 0 then checkpoint() end
             local fn = normals[i]
             if fn then
                 -- A moving part's face goes into its own mesh, about its pivot.
@@ -345,11 +388,11 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         end
     elseif #self.parts == 0 then
         for i, v in ipairs(self.vertices) do
-            if i % 8192 == 0 then checkpoint() end
+            if i % 2048 == 0 then checkpoint() end
             mesh:addVertex((v[1] - cx) * s, (v[2] - cy) * s, (v[3] - cz) * s, 0, 1, 0, v[4], v[5])
         end
         for i, t in ipairs(self.tris) do
-            if i % 8192 == 0 then checkpoint() end
+            if i % 2048 == 0 then checkpoint() end
             mesh:addTri(t[1], t[2], t[3])
         end
         mesh:computeNormals()
@@ -378,7 +421,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         local mapOf = { [0] = at(main, 0, origin) }
         for k = 1, #self.parts do mapOf[k] = at(partMeshes[k], k, pivots[k]) end
         for i, t in ipairs(self.tris) do
-            if i % 4096 == 0 then checkpoint() end
+            if i % 1024 == 0 then checkpoint() end
             local key = vs[t[1] + 1][6] or 0
             local m, target = mapOf[key], key == 0 and main or partMeshes[key]
             target.mesh:addTri(m(t[1]), m(t[2]), m(t[3]))

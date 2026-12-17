@@ -1,4 +1,6 @@
 -- The map's keyboard and mouse: the search, the filter's territory click, the right-click menu and `MapView:input`.
+-- On the Command tab the digits are the fleet's group keys (`FleetGroupKeys`; Shift+digit the command
+-- modes), and a click, a shift click or a box dragged over empty space picks the player's ships.
 
 local MapActions = require("Input.ActionBindings.MapActions")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
@@ -6,10 +8,15 @@ local ShipActions = require("Input.ActionBindings.ShipActions")
 local TravelComponents = require("Modules.Travel.Components")
 local DevTools = require("Shared.Tools.DevTools")
 local MapStyle = require("Modules.Map.MapStyle")
+local MapScroll = require("Modules.Map.MapScroll")
 local PlayerAssets = require("Modules.Player.Managers.PlayerAssets")
 local AssetsRenderSystem = require("Modules.UI.Systems.AssetsRenderSystem")
+local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
+local FleetGroupKeys = require("Modules.Player.Managers.FleetGroupKeys")
 
 local DOUBLE_CLICK_SECONDS = 0.35
+-- A left drag over empty space longer than this (pixels at scale 1) is a box, not a click.
+local BOX_MIN_PX = 6
 
 ---Installs the input methods on the map class (after its helpers are exported).
 ---@param MapView table
@@ -147,16 +154,56 @@ return function(MapView)
                     function() self:runPilotAction() end, GeneralActions.AutoPilotToggle }
             end
         end
-        -- One of the player's own ships: its standing orders, those it can carry out and has not now.
+        -- One of the player's own ships: its standing orders, those it can carry out and has not now. One
+        -- of several picked ships: the orders for all of them that can carry them out.
         local sel = self.selected and self.selected.entry
-        local asset = sel and sel.own and sel.kind == "ship" and PlayerAssets:rowOf(sel.entity)
-        if asset then
+        local fleet = self:menuShips()
+        local asset = not fleet and sel and sel.own and sel.kind == "ship" and PlayerAssets:rowOf(sel.entity)
+        if fleet then
+            for _, o in ipairs(PlayerAssets.ordersFor({ miner = true, armed = true })) do
+                local able = {}
+                for _, ship in ipairs(fleet) do
+                    local row = PlayerAssets:rowOf(ship)
+                    for _, own in ipairs(row and PlayerAssets.ordersFor(row) or {}) do
+                        if own[1] == o[1] and own[3] then able[#able + 1] = ship end
+                    end
+                end
+                if #able > 0 then
+                    local name = AssetsRenderSystem.OrderNames[o[1]] or o[2]
+                    items[#items + 1] = { string.format("Orders, %d ships: %s", #able, name:sub(1, 1) .. name:sub(2):lower()),
+                        function() for _, ship in ipairs(able) do PlayerAssets:setOrders(ship, o[1]) end end }
+                end
+            end
+        elseif asset then
             for _, o in ipairs(PlayerAssets.ordersFor(asset)) do
                 if o[3] and o[1] ~= asset.orders then
                     local name = AssetsRenderSystem.OrderNames[o[1]] or o[2]
                     items[#items + 1] = { "Orders: " .. name:sub(1, 1) .. name:sub(2):lower(),
                         function() PlayerAssets:setOrders(asset.entity, o[1]) end }
                 end
+            end
+        end
+        -- The picked ships (or the one selected): direct orders.
+        local ordered = fleet or (asset and { asset.entity })
+        if ordered then
+            local suffix = #ordered > 1 and string.format(" (%d ships)", #ordered) or ""
+            items[#items + 1] = { "Follow me" .. suffix, function() PlayerFleet:command(ordered, "follow") end }
+            items[#items + 1] = { "Hold position" .. suffix, function() PlayerFleet:command(ordered, "hold") end }
+            local target = PlayerFleet:targetFor("attack")
+            if target then
+                items[#items + 1] = { "Attack your target" .. suffix, function() PlayerFleet:command(ordered, "attack") end }
+            end
+            items[#items + 1] = { "Guard" .. suffix, function() PlayerFleet:command(ordered, "guard") end }
+            items[#items + 1] = { "Dock" .. suffix, function() PlayerFleet:command(ordered, "dock") end }
+            -- To each system linked to this one: to the gate, then on as a record in transit (`FarAssets`).
+            for _, system in ipairs(PlayerFleet:jumpTargets()) do
+                items[#items + 1] = { "Jump to " .. system.name .. suffix,
+                    function() PlayerFleet:command(ordered, "jump", system.id) end }
+            end
+            local any = false
+            for _, ship in ipairs(ordered) do any = any or PlayerFleet:commandOf(ship) ~= nil end
+            if any then
+                items[#items + 1] = { "Resume standing orders" .. suffix, function() PlayerFleet:command(ordered, "resume") end }
             end
         end
         -- Command: the active plane to the selection's height.
@@ -168,6 +215,67 @@ return function(MapView)
         end
         if DevTools.enabled() then self:devMenuItems(items, entity) end
         return items
+    end
+
+    ---The picked ships (`PlayerFleet:selected`) the menu is for: two or more, the selection one of them.
+    ---@return Entity[]|nil
+    function MapView:menuShips()
+        local sel = self.selected and self.selected.entry
+        if not (sel and sel.own and sel.kind == "ship" and PlayerFleet:isPicked(sel.entity)) then return nil end
+        local fleet = PlayerFleet:selected()
+        return #fleet > 1 and fleet or nil
+    end
+
+    ---What a group key did on the Command tab: the map selects the first ship picked, and a key pressed
+    ---twice (every ship) flies the view there.
+    ---@param did { kind: string, ships: Entity[] }
+    function MapView:afterGroupKey(did)
+        local first = did.ships[1]
+        if not first or did.kind == "assign" then return end
+        self:selectEntity(first, true)
+        if did.kind == "all" and self.selected then self:flyTo(self.selected) end
+    end
+
+    ---The player's own ships whose marks lie in the box from (`x1`, `y1`) to (`x2`, `y2`), in pixels.
+    ---@return Entity[]
+    function MapView:shipsInBox(x1, y1, x2, y2)
+        local lx, hx, ly, hy = math.min(x1, x2), math.max(x1, x2), math.min(y1, y2), math.max(y1, y2)
+        local list, cam = {}, self.camera
+        for _, e in ipairs(self.entries) do
+            if e.own and e.kind == "ship" and (e.shown or 1) > 0.2 and e.mx then
+                local x, y = cam:project(e.mx, e.my, e.mz)
+                if x and x >= lx and x <= hx and y >= ly and y <= hy then list[#list + 1] = e.entity end
+            end
+        end
+        return list
+    end
+
+    ---A click on the Command tab on one of the player's ships picks it alone; a shift click adds it to the
+    ---picked ships or takes it out. (A click on empty space is a box too small to count: `endBox`.)
+    ---@param target table
+    ---@param shift boolean
+    function MapView:pickClick(target, shift)
+        local e = target.entry
+        local ship = e and e.own and e.kind == "ship" and e.entity or nil
+        if not ship then return end
+        if shift then PlayerFleet:togglePicked(ship) else PlayerFleet:select({ ship }) end
+    end
+
+    ---Ends a box drag: the ships in it are picked (with Shift, added to those picked); a box too small
+    ---to count is the click it started as.
+    ---@param box { x: number, y: number, x2: number, y2: number, add: boolean }
+    function MapView:endBox(box)
+        local moved = math.abs(box.x2 - box.x) + math.abs(box.y2 - box.y)
+        if moved < BOX_MIN_PX * MapStyle.scale then
+            if not box.add then PlayerFleet:select({}) end
+            return
+        end
+        local ships = self:shipsInBox(box.x, box.y, box.x2, box.y2)
+        if box.add then
+            for _, ship in ipairs(PlayerFleet:selected()) do ships[#ships + 1] = ship end
+        end
+        local picked = PlayerFleet:select(ships)
+        if picked[1] then self:selectEntity(picked[1], true) end
     end
 
     ---The developer tools' rows for the selection (`DevTools`): teleporting next to a body or ship, or
@@ -213,8 +321,12 @@ return function(MapView)
         for _, name in ipairs(MODE_KEYS) do MapActions[name]:update(dt) end
         -- On a tab of the game menu other than the map, its screen has the clicks; Q and E step the tabs.
         local GameMenu = require("Modules.Map.GameMenu")
+        local kb = Input:keyboard()
+        local shift = kb:isDown(KeyboardButton.ShiftLeft) or kb:isDown(KeyboardButton.ShiftRight)
+        local command = self.modeSet == "command"
         if not GameMenu.onMap() then
-            self.menu, self.dragging, self.rightClick = nil, false, nil
+            FleetGroupKeys:update(dt, false)
+            self.menu, self.dragging, self.rightClick, self.box = nil, false, nil, nil
             if MapActions.PrevMode:isPressed() then GameMenu.step(-1) end
             if MapActions.NextMode:isPressed() then GameMenu.step(1) end
             if MapActions.Select:isPressed() then
@@ -232,15 +344,22 @@ return function(MapView)
             self:beginSearch()
             keys = false
         end
-        if keys then
+        -- The digits: the views, or on the Command tab the fleet's groups and with Shift the command modes.
+        if keys and (not command or shift) then
             for i, name in ipairs(MODE_KEYS) do
                 if MapActions[name]:isPressed() then self:setMode(i) end
             end
         end
+        local did = FleetGroupKeys:update(dt, keys and command and not shift)
+        if did then self:afterGroupKey(did) end
         local cam = self.camera
         local scroll = MapActions.Zoom:get()
-        local kb = Input:keyboard()
-        local shift = kb:isDown(KeyboardButton.ShiftLeft) or kb:isDown(KeyboardButton.ShiftRight)
+        -- The wheel over a panel whose rows do not all fit scrolls them, not the map.
+        if math.abs(scroll) > 0.001 then
+            local mp = Input:mouse():position()
+            local steps = math.max(1, math.floor(math.abs(scroll) + 0.5))
+            if MapScroll.wheel(mp.x, mp.y, scroll > 0 and -steps or steps) then scroll = 0 end
+        end
         if math.abs(scroll) > 0.001 and shift and self:planeShown() then
             -- Shift + wheel: the active plane up and down (with Ctrl, finer).
             local fine = kb:isDown(KeyboardButton.ControlLeft) or kb:isDown(KeyboardButton.ControlRight)
@@ -293,11 +412,24 @@ return function(MapView)
             if MapActions.Focus:isPressed() then self:flyTo(self.selected) end
         end
 
+        -- A box dragged over empty space on the Command tab: it follows the cursor, and picks on release.
+        local box = self.box
+        if box then
+            box.x2, box.y2 = px, py
+            if not MapActions.Select:isDown() then
+                self.box = nil
+                self:endBox(box)
+            end
+        end
+
         if MapActions.Select:isPressed() then
             local button = self:overControls(px, py)
             local menu = self.menu
             -- A click closes the menu: on one of its rows (or another control) it also does that.
             self.menu = nil
+            if command and not button and not menu and not self.hovered then
+                self.box = { x = px, y = py, x2 = px, y2 = py, add = shift }
+            end
             if button then
                 button.action()
             elseif menu then
@@ -313,6 +445,7 @@ return function(MapView)
                     self:flyTo(target)
                 end
                 self:select(target)
+                if command and target then self:pickClick(target, shift) end
                 self.lastClick.time, self.lastClick.target = now, target
             end
         end

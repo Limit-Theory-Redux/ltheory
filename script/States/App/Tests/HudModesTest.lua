@@ -37,7 +37,8 @@ local LIMITED = {
     ["speed-tape"] = "papah", ["ship-panel"] = "phhap", ["travel-info"] = "pahhh", ["zone-line"] = "pahhp",
     ["camera-label"] = "aaaaa", radar = "phaap", ["target-panel"] = "phaaa", ["edge-glow"] = "aaaaa",
     ["contacts-in-view"] = "phaah", ["target-brackets"] = "ahaaa", ["edge-markers"] = "hhaah",
-    ["heat-warning"] = "ppppp",
+    ["heat-warning"] = "ppppp", ["aim-reticle"] = "aaaaa", capacitor = "phaah", ["missile-warning"] = "aaaaa",
+    ["fleet-strip"] = "pppap",
 }
 local LETTERS = { a = "always", p = "popup", h = "hidden" }
 

@@ -14,6 +14,8 @@ working when the game systems behind it change.
 | `view` | the camera mode and its name, whether the player flies the ship, whether the camera is on the ship (flying it, or the orbit camera following it) | no ship |
 | `sensor` | the sensor picture (`SensorPictureData`, see [Sensors](sensors.md)) | no ship, no sensor, or no rigid body |
 | `aim` | the flight's cursor and dead zone, the nose, where the guns point, the Aim Assist setting, the target (name, distance, shield, hull, picked or found by the assist), the lead of each kind of weapon and its assist weight, a missile lock, the mining laser's aim (`PlayerAim`, see [the player](player.md)) | no ship |
+| `weapons` | the capacitor's charge over all its banks (0 to 1) | no ship, or no capacitor |
+| `missiles` | the guided missiles in flight that still steer and close in on the ship (`ProjectileSystem:homingOn`): how many, and the seconds until the nearest hits at the speed it closes in | no ship, or no such missile |
 
 The field lists are the `---@class Hud*Feed` annotations at the top of
 `HudFeeds.lua`.
@@ -21,9 +23,10 @@ The field lists are the `---@class Hud*Feed` annotations at the top of
 ## Refreshing
 
 `HudFeeds:setPlayer(player)` says whose ship the feeds follow. From then on,
-every feed but the sensor refreshes once a frame before rendering (the
-`PreRender` event), after every simulation stage. So the feeds hold the state
-that frame renders.
+every feed refreshes once a frame before rendering (the `PreRender` event),
+after every simulation stage. So the feeds hold the state that frame renders.
+The sensor system updates after the simulation step (`PostSim`, see
+[Sensors](sensors.md)), so the sensor picture never lags it.
 - The feeds are game data: they keep refreshing whether or not a HUD is on
   screen. The pause menu, the map or any other screen over the HUD doesn't
   stop them.
@@ -45,14 +48,8 @@ if HudFeeds.flight then                 -- nil: no ship
 end
 ```
 
-The sensor feed is refreshed on its own, right after the sensor system has
-updated, so the picture never lags the sensor by a frame:
-
-```lua
-SensorSystem:update(dt)
-HudFeeds:updateSensor(ship)
-sensorHud:update(HudFeeds.sensor, dt)
-```
+The sensor's elements (`UIComponent.SensorHud`) draw from the sensor feed the
+same way: `sensorHud:update(HudFeeds.sensor, dt)`.
 
 Each refresh builds new tables. Read them; don't change them, because other
 elements read the same tables.
@@ -75,6 +72,7 @@ a HUD element that pops up when it has news (see [HUD elements](hud-elements.md)
 | `scan` | the sensor scans |
 | `pulse` | the sensor sent a pulse |
 | `fire` | the trigger is held on the ship's weapons |
+| `missile` | a guided missile closes in on the ship (at every refresh while one does) |
 
 - **The clock:** `HudFeeds.events` holds the time each event last happened,
   on the feeds' clock `HudFeeds.time`. The clock counts simulated seconds, so it

@@ -248,6 +248,12 @@ impl Material {
         self.bind_group.expect("commit creates the bind group")
     }
 
+    /// The bind group as last committed, if nothing changed since: what a pass binds without
+    /// writing a resource.
+    pub fn committed_bind_group(&self) -> Option<BindGroupId> {
+        if self.dirty { None } else { self.bind_group }
+    }
+
     /// `warn_missing`: complain about samplers without a texture (when the
     /// material is about to be drawn, not while it is still being set up).
     fn commit_intern(&mut self, r: &mut Renderer, warn_missing: bool) {

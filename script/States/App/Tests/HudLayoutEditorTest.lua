@@ -56,6 +56,37 @@ local function near(a, b) return math.abs(a - b) < 1e-6 end
 local function screen1080() return 1, 1920, 1080 end
 local function screenWide() return 1, 2520, 1080 end
 
+---The first size from three quarters down to two fifths at which element `id`, moved so its bottom is at
+---`bottom`, has its top and middle more than two snaps from every other element's top, middle and
+---bottom; set on the layout (one step to undo). Nil, and its size as it was, when none is.
+---@param layout table A HudLayout
+---@param id string
+---@param bottom number
+---@return number|nil
+local function clearSize(layout, id, bottom)
+    local edges = {}
+    for _, other in ipairs(layout.ids) do
+        if other ~= id then
+            local _, top, _, low = layout:box(other)
+            edges[#edges + 1], edges[#edges + 1], edges[#edges + 1] = top, (top + low) / 2, low
+        end
+    end
+    local function clear(y)
+        for _, e in ipairs(edges) do
+            if math.abs(e - y) <= 2 * HudLayoutSnap.SNAP then return false end
+        end
+        return true
+    end
+    for k = 75, 40, -5 do
+        layout:setSize(id, "size", k / 100)
+        local _, top, _, low = layout:box(id)
+        top = top + bottom - low
+        if clear(top) and clear((top + bottom) / 2) then return k / 100 end
+        layout:undo()
+    end
+    return nil
+end
+
 function HudLayoutEditorTest:onInit()
     local passed, failures = 0, {}
     local function check(ok, what)
@@ -149,8 +180,8 @@ function HudLayoutEditorTest:onInit()
 
     -- picking
     layout = HudLayout.new("combat", screen1080)
-    check(#layout.ids == 7 and layout.ids[1] == "speed-tape" and layout.ids[7] == "target-panel",
-        "the elements with a place, in the profile's order")
+    check(#layout.ids == 11 and layout.ids[1] == "speed-tape" and layout.ids[11] == "target-panel",
+        "the elements with a place, in the profile's order: " .. table.concat(layout.ids, ", "))
     for _, id in ipairs(layout.ids) do check(layout.linked[id], id .. " starts linked: the same in every mode") end
     l, t, r, b = layout:box("radar")
     check(layout:hit((l + r) / 2, (t + b) / 2) == "radar", "the element under a point")
@@ -175,19 +206,25 @@ function HudLayoutEditorTest:onInit()
     check(not layout:canRedo() and layout:canUndo(), "nothing left to redo")
     layout:undo()
 
+    -- the target panel, its bottom brought up to the ship panel's, at a size where its top and middle
+    -- stay clear of every other element's edges: only the ship panel's bottom is in reach
     local sb = select(4, layout:box("ship-panel"))
+    local size = clearSize(layout, "target-panel", sb - 5)
+    check(size ~= nil, "a size where only the ship panel's bottom is in reach")
     l, t = layout:box("target-panel")
     b = select(4, layout:box("target-panel"))
     drag = layout:beginDrag("target-panel", l, t)
     shown = layout:dragTo(drag, l - 300, t + (sb - b) - 5, true)
     local _, _, _, nb = layout:box("target-panel")
     check(near(nb, sb), "snapped to the ship panel's bottom")
-    check(shown.readout:find("lined up with Your ship", 1, true) ~= nil, "the readout says what it lines up with")
+    check(shown.readout:find("lined up with Your ship", 1, true) ~= nil,
+        "the readout says what it lines up with: " .. shown.readout)
     check(#shown.guides >= 1 and shown.guides[#shown.guides].axis == "y", "a guide along the bottom")
     shown = layout:dragTo(drag, l - 300, t + (sb - b) - 5, false)
     _, _, _, nb = layout:box("target-panel")
     check(near(nb, sb - 5) and #shown.guides == 0, "no snap: where the mouse puts it")
-    layout:undo()
+    layout:undo() -- the drag
+    if size then layout:undo() end -- the size
 
     l, t, r, b = layout:box("radar")
     local cx = (l + r) / 2

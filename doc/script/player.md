@@ -30,6 +30,8 @@ key and the station's name.
 - **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
   [docked station screens](docked-screens.md) replace the flight HUD.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
+  A course plotted while docked (`setCourse`, the Global market's Plot course) is flown instead: the
+  autopilot takes the ship there once it is clear of the port.
 
 ## Flying
 
@@ -139,8 +141,8 @@ orders at a limit price:
   adds to it, as seller takes its share off.
 
 A sale into a bid that a Supply project's haul contract covers earns the contract's fee a unit on top,
-out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does; for an order, on
-what it sells at once.
+out of the project's escrow (`ProjectMethods.payHaul`), as an AI hauler's sale does, and a recovery
+contract's cargo earns its fee the same way (`payRecover`); for an order, on what it sells at once.
 
 ## Mining
 
@@ -194,6 +196,65 @@ refineries, ore works and power plants.
 - **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo. Docked, the
   HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
   button that cycles them.
+- **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
+  0 to 9, the classic way (`FleetGroupKeys`, the `ShipActions.FleetGroup0`-`9` bindings). Ctrl+digit
+  makes group n the ships picked now (none picked: it empties the group), a digit picks group n, and
+  the same digit twice within `DOUBLE_TAP_S` picks every one of the player's ships in the system. A
+  ship may be in several groups; its groups are a bitmask on the ship, saved with it, so they last
+  through a save and through the records of a system the player left (`FarAssets`). A ship sold,
+  lost or gone from the system is simply no longer in any group's list. The keys work in flight (not
+  while typing, and not while the HUD modes' wheel is held: it reads the digits then) and on the
+  map's Command tab, where the digits are the groups and Shift+digit picks a command mode (the
+  other tabs keep the digits for their views). The Fleets screen and the map's Assets panel show each
+  ship's groups as toggles.
+- **Direct orders** (`command`, `commandOf`; `AgentCommands`, `EconomyAgentComponent.command`): on top
+  of the standing orders, the player orders picked ships to **follow** them (a wedge led by the
+  player's ship, unpaced, the Follow slots of `FormationSystem`; a follower more than 20 km behind,
+  after the player's travel drive, leaves its slot and flies to the player on its own plan, drive and
+  all, aimed again every 10 s, and takes its slot again within 4 km), to **hold** where they are (an armed
+  ship patrols a 150 m circle round its spot, so it still fights; another flies back to its spot and
+  holds there), to **attack** the player's target (armed ships only, a hostile target: the
+  `CombatAgent`'s `forcedTarget`, kept while it lives however far it flies; when it dies they resume
+  their standing orders), to **guard** a ship (an escort of it) or a station (a patrol round it): the
+  player's target when it isn't hostile, else the player's ship (armed ships only), to **dock** at the
+  player's target station, or the nearest one that isn't hostile and has a port free (a station that
+  turns them away sends them to the next; docked, they stay until resumed), or to **resume** their
+  standing orders. An unarmed ship told to attack or guard says it can't. An order ends the ship's job first: its cargo
+  stays aboard, and a contract job (a security contract, or a haul or recovery contract it was
+  selling to) is given up, which the player is told. While the order stands the captain doesn't think
+  of work (`EconomyAgentSystem:step` hands the ship to `AgentCommands` first, in the `Commanded`
+  state), so the job planner never sees it, and an assignment to a project waits until it is lifted.
+  A docked ship undocks first. The order stands through a save; when the player leaves the system
+  every order but Follow is lifted and the ships fly their standing orders (see fleet jumps). The map's
+  right-click menu gives the orders to the picked ships or the one selected.
+- **Fleet jumps** (`FarAssets:carry`, `landCarried`, `gateToward`, `depart`): ships following the
+  player within `FarAssets.carryM` (30 km) go through the player's jump with them: they are written
+  as records as the old system goes, and come out of the far gate behind the player in a wedge, at
+  its speed, still following. **Jump to** (the map's menu, a row for each linked system; the order
+  "jump" with a system) sends ships without the player: each flies to the gate toward the next system
+  on the route (else that edge of the system) and there goes on as a record in transit (`jumpS`, 180 s
+  a jump), queued for `FarAssetsSystem` so no ship goes inside the economy's step. It is live again
+  when it arrives where the player is, or one of that system's records elsewhere, on its standing
+  orders. In transit it is saved with the far fleet.
+- **Order wheel** (`FleetGroupKeys`, `FleetOrderWheel`, `orderSlots`): in flight, holding a group's
+  digit (`FleetGroupKeys.HOLD_S`) opens a wheel of the orders round the reticle for that group, as the
+  HUD mode wheel does; the mouse points, and letting go of the digit gives the order to that group only
+  (in the middle, none). A tap only picks; a double tap and hold is the wheel for every ship. An order
+  none of the ships can take now (Attack without a hostile target, Resume with no order standing) is
+  dim and says why. The gamepad's Guide button (`SquadScramble`) holds the wheel for the picked ships,
+  the right stick points; `SquadAttackTarget` (unbound by default) sends them at the player's target.
+- **Answers** (`acknowledge`, `tell`, `feed`; the `fleet-strip` HUD element): every order is answered
+  in one line from its lead ship ("Group 2, Fighter 4: engaging Marauder 3 (3 ships)", with any that
+  can't or gave up a contract), shown as a notice and on the HUD's group strip, which lists each group,
+  how many ships and what they do. An order that ends by itself is answered too (its target down, the
+  ships docked). The strip is the `fleet` feed (`HudFeeds`), refreshed twice a second; it pops up with
+  its news in the Limited preset and stays in its Combat mode.
+- **Picking** (`select`, `selectGroup`, `selectAll`, `togglePicked`, `selected`, `isPicked`): the ships
+  picked now are the ones Ctrl+digit makes a group and direct orders go to. On the Command tab a
+  click on one of the player's ships picks it, a shift click adds it or takes it out, a box dragged
+  over empty space picks the ships in it (with Shift, adds them), and a click on empty space picks
+  none; the picked ships have a ring. The right-click menu on one of several picked ships gives
+  standing orders to every one of them that can carry them out.
 
 ## What the player leaves in other systems
 
@@ -319,9 +380,44 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 ## Finances
 
 `AccountManager:keepBook` keeps an owner's book: what its moves add up to by category, never taken
-as the ledger is. `PlayerFinancesSystem` keeps the player's from the start, and every minute samples
-their balance and what came in and went out since the sample before (the latest four hours):
-`categories()` and `history()`, which the Finances screen draws.
+as the ledger is, and its latest 60 moves (`movesOf`): when, the category, the amount, and what the
+move was for when its caller says (an `AccountNote`: a trade's item and quantity, the other party; a
+transfer names each side's party itself). Moves of one moment that are the same (the trades one order
+settles at once) are one.
+
+`PlayerFinancesSystem` keeps the player's book from the start. Every minute it samples their
+balance, their net worth and what each category moved since the sample before (the latest four
+hours), and every hour their net worth (the latest 30 days). `worth()` is credits, the hold at the
+best bids the player knows of, and what the open orders hold (a bid's credits, an ask's goods valued
+as the hold's), the samples' and the Finances screen's alike; `worthLine(span)` the net worth over a
+span, `period(back)` what each category moved in the last hour (`periodS`) or the hour before,
+`moves()` the latest moves and `categories()` the book. It is saved (`player.finances`, a move's
+item by name), so a load keeps the book, its moves and the samples; the session's start (the credits
+tile's change) starts again. `Save/PlayerFinancesSaveTest` checks the round trip.
+
+### Project reports
+
+`PlayerReportsSystem` keeps a report of each of the player's undertakings, for the Finances screen's
+Project reports ([docked station screens](docked-screens.md#cargo-hold-fleets-contracts-and-shipyard)):
+one per operation, across all its runs and steps; one per project made outside an operation; and one
+per contract the player took or was paid by. A report keeps the money of each game day (24 hours of
+economy time, `dayOf`) by category for the last 8 days (`keepDays`), and a log of its latest 200
+entries (`keepEntries`): money moves, funds put in or taken back, its ships attacked (one entry per
+attacker every 5 minutes at most, `attackS`, adding up the damage) or lost, and notes (a run started,
+a project done or failed, a contract taken or ended). Past 40 reports (`keepReports`) the oldest that
+nothing runs for goes.
+
+What a report books is what was spent, not what was set aside: the moves its ships make (it watches
+the player's account, `AccountManager:watch`; a move names the ship that made it, and a ship counts
+for the run it is assigned to) and what its projects pay contractors or spend on ships out of escrow
+(`ProjectManager:onPaid`). Money put into escrow or given back is in the log as funds but not in the
+result. A move that names its project goes to that project's report. `totals(report, day)` reads a
+day's income, expenses and result; `fundsOf` what it holds (a project's escrow; an operation's pool
+and the escrow of its running step); `addFunds` puts more in from the player's free credits;
+`underThreat` whether a ship of it was attacked or lost within a day. Reports are saved
+(`player.reports`); operations aren't yet, so after a load an operation's report keeps its days and
+log but has no funds or run any more. `Save/PlayerReportsSaveTest` checks the round trip and that
+damaged data is dropped or reported.
 
 ## The ship and the system
 
@@ -409,4 +505,23 @@ station's ports and checks that the player goes before ships still flying in, wa
 every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the
 shipyard, buys a hauler and a fighter, gives them trade and escort orders, sets an own-ships Supply
 project, and checks that the hauler trades and the fighter escorts the player, then assigns the
-fighter to a Guard project of the player's and checks that it guards the project's station.
+fighter to a Guard project of the player's and checks that it guards the project's station. `Tests/Player/FleetCommandTest`
+orders a trading hauler, an escorting fighter and a guard on contract to follow the player, and
+checks that the contract given up is reported, that they form on the player's ship and keep apart
+(also on the travel drive), that Hold keeps them within 500 m of their spots, and that Resume has
+them working again within 10 s. `Tests/Player/FleetAttackTest`
+has three fighters attack a marauder the player targets and checks that they engage it and no other,
+that they resume when it dies, that an unarmed hauler says it can't, that a guarded station is
+patrolled, and that Dock docks the group. `Tests/Player/FleetGroupsTest`
+buys three ships, makes two groups that share one with Ctrl+1 and Ctrl+2, picks them again with the
+digits and every ship with a double tap, checks the groups through a save and a load, a box on the
+Command tab that picks the three for the menu, the digits still switching views on the other tabs,
+and that a sold or lost ship leaves its groups. `Tests/Player/FleetCommandInputTest` checks that a tap
+of a digit only picks, that holding it opens the wheel for that group, that the order the mouse
+points at goes to that group only and is answered, that the strip shows both groups, and that letting
+go in the middle or holding an empty group orders nothing (`LTHEORY_FLEET_SHOTS`: the wheel and strip).
+`Tests/Player/FleetJumpTest` has two fighters and a hauler follow the player through a jump and checks
+that they come out beside the player still following and take their slots, then orders them back to
+the system the player came from and checks that they go on as records in transit at the gate, that a
+save and a load mid-transit keep them, and that they are live there on their standing orders once the
+player is back and their time is up.

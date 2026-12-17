@@ -13,7 +13,10 @@ local PositionCalculator = require("Modules.CelestialObjects.Managers.UniverseMa
 local AsteroidFieldGenerator = require("Modules.CelestialObjects.Managers.UniverseManager.AsteroidFieldGenerator")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
+local Climate = require("Modules.CelestialObjects.Climate")
 local StarLook = require("Modules.CelestialObjects.StarLook")
+local BodyNames = require("Modules.CelestialObjects.BodyNames")
+local NameComponent = require("Modules.Core.Components.NameComponent")
 
 ---@class UniverseManager
 ---@field profiler QuickProfiler
@@ -134,6 +137,8 @@ function UniverseManager:createGalaxySystem(graph, id)
     local known = context:getAll()
     known.galaxyPosition = { x = system.x, y = system.y, z = system.z }
     known.galaxySystem = id
+    -- Its bodies are named after it (`BodyNames`).
+    known.systemName = system.name
     return self:createUniverse(ruleset, system.seed, known)
 end
 
@@ -270,6 +275,7 @@ function UniverseManager:_generateStarSystem(rng, cfg, context, systemIndex)
         context:set("starIndex", i)
         local star = self:_generateStar(ssRNG, cfg, context)
         if star then
+            star:get(NameComponent):setName(BodyNames.star(context:get("systemName"), i, starCount))
             Registry:attachEntity(starSystem, star)
         end
     end
@@ -280,6 +286,8 @@ function UniverseManager:_generateStarSystem(rng, cfg, context, systemIndex)
     local orbits = self:_calculateOrbits(ssRNG, cfg.planets.aspects.orbitRadius, planetCount)
     for i = 1, planetCount do
         context:set("orbitRadius", orbits[i])
+        -- Named before it is made: its moons are named after it.
+        context:set("planetName", BodyNames.planet(context:get("systemName"), i))
         local planet = self:_generatePlanet(ssRNG, cfg, context)
         if planet then
             Registry:attachEntity(starSystem, planet)
@@ -299,7 +307,7 @@ function UniverseManager:_generateStarSystem(rng, cfg, context, systemIndex)
     -- The system's economy: planned from a seed of its own, drawn last, so that it leaves the bodies'
     -- draws as they were. The spawner builds it into a scene (SpawnerSystem:populate).
     local EconomyPlanner = require("Modules.Spawning.Managers.EconomyPlanner")
-    local layout = EconomyPlanner.plan(cfg.economy, ssRNG:get31(), planetCount or 0, context)
+    local layout = EconomyPlanner.plan(cfg.economy, ssRNG:get31(), planetCount or 0, context, cfg.industry)
     if layout then starSystem:add(require("Modules.Spawning.Components").EconomyLayout(layout)) end
 
     self:_applyOverrides(ssRNG, starSystem, cfg.overrides and cfg.overrides.starSystem)
@@ -593,10 +601,47 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     if not hasAtmosphere then PlanetLook.withoutAir(look) end
     planet:add(CelestialComponents.Gen.Planet(look))
 
+    -- Its climate, from its body's climate rules (`tilt`, and with air `pressure` and `greenhouse`) drawn
+    -- with an RNG of their own, its orbit and its look's seas. A locked world's tides have stood its axis
+    -- upright; a giant, with no surface, has none.
+    local climateRNG = RNG.Create(pSeed + 3)
+    local function drawClimate(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(climateRNG, body[key], context, label .. "." .. key)
+        if v == nil then return default end
+        return v
+    end
+    local tilt = drawClimate("tilt", 0)
+    local pressure, greenhouse = drawClimate("pressure", 1), drawClimate("greenhouse", 0.84)
+    if look.style ~= PlanetLook.Styles.Bands then
+        local inputs = {
+            flux = 1361 * starLuminosity / math.max(1e-4, orbitRadius * orbitRadius),
+            albedo = albedo,
+            greenhouse = hasAtmosphere and greenhouse or 0,
+            pressure = hasAtmosphere and pressure or 0,
+            ocean = look.ocean or 0,
+            tilt = tidallyLocked and 0 or tilt,
+            day = planet:get(CelestialComponents.RotationPeriod):getRotationPeriod(),
+            year = 8766 * math.sqrt(orbitRadius ^ 3 / math.max(context:get("starMass") or 1, 0.01)),
+            eccentricity = context:get("eccentricity") or 0,
+            radius = size * 6.371e6,
+            gravity = gravity * 9.81,
+            locked = tidallyLocked,
+        }
+        planet:add(CelestialComponents.Climate(inputs, Climate.solve(inputs)))
+    end
+
     attachZone(self, planet, pRNG, cfg, context, "planet")
 
+    -- Whether it has a ring (`asteroidRings.count`: a chance, or a number of rings) is drawn with an
+    -- RNG of its own. The ring's type and seed come from the planet's stream whether it has one or
+    -- not, so the draws after them (its moons) are the same either way.
     local asteroidRingType = RuleEvaluator.evaluate(pRNG, cfg.asteroidRings.aspects.type, context, "asteroidRings.aspects.type")
-    if asteroidRingType and asteroidRingType ~= Enums.Gen.AsteroidRingTypes.None then
+    local ringCount = RuleEvaluator.evaluate(RNG.Create(pSeed + 2), cfg.asteroidRings.count, context,
+        "asteroidRings.count")
+    local hasRing = ringCount == true or (type(ringCount) == "number" and ringCount > 0)
+    if asteroidRingType and asteroidRingType ~= Enums.Gen.AsteroidRingTypes.None and not hasRing then
+        pRNG:get64() -- the seed the ring would have drawn
+    elseif asteroidRingType and asteroidRingType ~= Enums.Gen.AsteroidRingTypes.None then
         -- Set parent position to planet for ring placement
         local savedParentPos = context:get("parentPosition")
         context:set("parentPosition", planetAbsPos)
@@ -607,8 +652,9 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
         end
     end
 
+    planet:get(NameComponent):setName(context:get("planetName"))
     local moonCount = RuleEvaluator.evaluate(pRNG, cfg.moons.count, context) or 0
-    for _ = 1, moonCount do
+    for m = 1, moonCount do
         local moonContext = GenerationContext()
         moonContext:set("parentPosition", planetAbsPos)
         moonContext:set("planetType", planetType)
@@ -619,6 +665,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
 
         local moon = self:_generateMoon(pRNG, cfg, moonContext)
         if moon then
+            moon:get(NameComponent):setName(BodyNames.moon(context:get("planetName"), m))
             Registry:attachEntity(planet, moon)
         end
     end

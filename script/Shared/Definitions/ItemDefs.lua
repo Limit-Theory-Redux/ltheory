@@ -116,6 +116,16 @@ ItemGroup {
     }
 }
 
+-- The hub intermediates: worked goods most ship parts are made from, so a shortage of one slows them all.
+-- No start price of their own: the market's comes from their recipes (`StartPrices`).
+ItemGroup {
+    name = "Intermediates",
+    items = {
+        ItemDefinition { name = "Circuitry", mass = 1, energyDensity = 2.4 },
+        ItemDefinition { name = "Structural Alloy", mass = 6, energyDensity = 1.2 },
+    }
+}
+
 -- Annotations
 ---@class Items
 ---@field Virtual ItemsVirtual
@@ -128,6 +138,7 @@ ItemGroup {
 ---@field Constructs ItemsConstructs
 ---@field Waste ItemsWaste
 ---@field Miscellaneous ItemsMiscellaneous
+---@field Intermediates ItemsIntermediates
 
 ---@class ItemsVirtual
 ---@field Credit ItemDefinition
@@ -199,3 +210,7 @@ ItemGroup {
 ---@class ItemsMiscellaneous
 ---@field EnergyCell ItemDefinition
 ---@field RadioactiveIsotopes ItemDefinition
+
+---@class ItemsIntermediates
+---@field Circuitry ItemDefinition
+---@field StructuralAlloy ItemDefinition

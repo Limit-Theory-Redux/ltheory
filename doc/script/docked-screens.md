@@ -44,7 +44,7 @@ The station's market by item group:
   cancel an open one and one to clear the ended ones. A message tells when a waiting order fills or expires.
 
 The chosen item also says what the player paid for what the ship carries (on average) and how the
-station's bid compares; the Cargo hold screen has the same in its "You paid" column.
+station's bid compares; the Cargo hold screen's transfer panel has the same.
 
 The figures come from `PlayerTrade` (see [the player in the economy](player.md)): `rows` for the
 table, `detail` for the chosen item, `estimate` for the form, `place`, `orders` and `cancel` for the
@@ -114,9 +114,16 @@ operation's log.
 
 ## Cargo hold, Fleets, Contracts and Shipyard
 
-- **Cargo hold**: what the ship carries, how full the hold is by mass, and for each item this
-  station's bid, a delivery contract's fee here and what the lot would fetch; Sell... opens the item
-  on the commodity exchange (`PlayerManager:cargo`, the market's rows).
+- **Cargo hold**: the ship's hold and a transfer panel. The hold shows how full it is by mass and a
+  row a stack: the item's code tile, its name, group and mass, a delivery contract's fee here (an
+  amber chip), how many and their worth at this station's bid. Clicking a row picks the stack. The
+  transfer panel sells a quantity of it (the steps, Max or the slider) at once: **Sell on the
+  exchange** sells into the station's bids at the best one's price (`PlayerTrade:sell`), as much as
+  they take; the rest stays in the hold. Under it: what a unit weighs, what the player paid on
+  average against the bid here, the bid, a delivery contract's fee, the stack's worth, what the sale
+  comes to after tax, and the best bid in the system with its station (`PlayerIntel:market`).
+  **Order on Commodities** opens the item on the exchange for an order at a limit price. The game
+  keeps no goods at stations, so the layouts' station warehouse isn't there.
 - **Fleets**: the player's ships (`PlayerFleet:ships`): what each does, what it has earned and
   carries, and its standing orders as toggles (any work, trade, mine, security, escort; mine only for
   a ship with a laser, escort only for an armed one).
@@ -129,9 +136,16 @@ operation's log.
   do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
   Build ship project.
 
-- **Ship overview** and **Loadout**, read only (`PlayerShipInfo:summary`): the ship's hull, flight
-  profile, mass, top speed, travel drive, engines, hull, shield and hold; and each mount with its
-  place, size class, role and weapon (from the ship's weapon battery when it is armed).
+- **Ship overview**, read only (`PlayerShipInfo:summary`): the ship's hull, flight profile, mass, top
+  speed, travel drive, engines, hull, shield and hold.
+- **Loadout** (`Loadout`, `LoadoutStage`, `LoadoutCard`): the ship's name, kind and size with its
+  shields, hull and armor; the ship from above as the HUD's hologram on a faint grid, with a pin on
+  each weapon mount and engine; and over its left side every slot by section, hardpoints (the mounts,
+  with the weapon on each, and the mining laser), engines and systems, each with its module, size
+  pips and health ([Ship modules and slots](fitting.md)). A row or pin clicked shows its card: a
+  module's maker, revision, year, health, power, heat, mass, space and stats; a weapon's mount; an
+  empty slot's size and what it takes; for the mining laser, the models it can be refitted with
+  here (`PlayerMining:fit`). Read only otherwise: modules and weapons can't be changed yet.
 - **Factions** (`FactionManager`, `TerritoryManager`, `PlayerFaction`): the factions as realms, each
   sub-faction under its liege with its loyalty, each with its kind, stations, ships, what it governs
   here and its levy, its stance toward the player (or the player's faction) and its wars. **Your
@@ -140,20 +154,48 @@ operation's log.
   declaring independence would bring (war or a cold split, a button). And the relations of the
   station owner's faction, -1 to 1. Each faction's colonies here and their people, and a
   **Colonies** panel (`ColonyInfo`): each colony's planet, size, people, owner, port and needs.
-- **Finances** (`PlayerFinancesSystem`): the balance over time, money in and out in the last hour,
-  the ledger by category with each one's share, and each ship's earnings.
-- **Global market** (`PlayerIntel:market`): each item's best bid and best ask in the system and
-  where, the spread and how many markets trade it; the item picked shows each market's prices.
+- **Finances** has two views. **Overview** (`PlayerFinancesSystem`): four tiles (credits with the
+  change this session, the goods in the hold at this station's bids, what the open orders hold, and
+  the net worth, their sum, with its change over 7 days); the net worth over the last 30 days (or
+  since the book began); this period's income and expenses by category, each bar with a tick at the
+  period before's, and the result (a period is an hour, `periodS`); and the recent transactions, the
+  newest first. Each ship's earnings are on Fleets. **Project reports** (`PlayerReportsSystem`,
+  doc/script/player.md): on the left the player's projects (operations, and projects made outside
+  one) or contracts, sorted by name, result or ships, each with its ships, a red dot while it is under
+  threat (a ship attacked or lost within a day) and its result today. In the middle the picked one:
+  its state, the day it reports on (one of the last 8 game days) and **Add funds** (from the free
+  credits into the operation's pool or the project's escrow); tiles of its funds (and how long they
+  last at its rate of the last three days; for a contract, what it paid), the progress of the work
+  it runs now, its result that day and its fleet (ready or damaged); its result each day (income up,
+  expenses down; a click picks the day); and its log, filtered by money in, money out or hostilities
+  and by faction, a page at a time. On the right the day's income statement: each line with the day
+  before, the change and the 8 days' total, and the result.
+- **Global market** (`PlayerIntel:market`, `PriceHistorySystem`): one item across the system's
+  markets, picked on top with the time range of its chart (24 hours to 30 days) and its average
+  price. The stations that trade it, the nearest first: distance, bid and ask (the best of each
+  green), the change over a day with its line, and the balance of demand and supply; a click on the
+  station the player is at opens the item on Commodities. Beside them each station's mid price over
+  the range (or over the time the history has, while it is younger), and the best trade: where to
+  buy, where to sell, the margin a unit and what a run with the hold's free room earns, on a line of
+  the stations. **Plot course** keeps the buying station as the course the autopilot flies once the
+  ship is out of the port (`PlayerDockingSystem:setCourse`, saved with the game); **Course plotted**
+  clears it again. When it buys best here, **Buy here** opens Commodities. Under them the price map:
+  each item of a group at each station, the nearest first, coloured from cheaper (blue) to pricier
+  (orange) than the item's average; a click on a cell charts its item.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
   threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
   the stations the player knows.
-- **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data the player can sell, by kind, with SELL
-  ALL; charts to buy (the system's bodies, its stations, the outlines of the systems next to the
-  known ones); the player's first discoveries. With discovery off it says so (`doc/script/discovery.md`).
+- **Cartographic Agency** (`CartographicAgency`, data from `Cartographics`): the exploration data
+  the player can sell, by kind, with SELL ALL; charts to buy (the system's bodies, its stations, the
+  outlines of the systems next to the known ones); the player's first discoveries. With discovery
+  off it says so (`doc/script/discovery.md`).
 
 `Testbeds/DockedScreens` docks at the shipyard, buys two ships and some cargo, opens each built
 screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHOTS=<dir>` saves a
-screenshot of each).
+screenshot of each). Before Project reports it has the hauler of its Guard operation pay a harbour
+fee, the operation's project pay a contractor and the yard hit the hauler, and checks that the
+operation's report books the funds, both expenses and the attack, and that the day's result adds
+them up.
 
 ## The code
 
@@ -167,9 +209,14 @@ screenshot of each).
 | `ProjectsBuilder.lua` | Builder: the library, the operation and the task editor. |
 | `ProjectsRunning.lua` | Running: the table and the drawer. |
 | `ProjectsLook.lua` | What the Projects views share: kind labels, status chips, the clock, fields, the picker and the stepper. |
+| `Finances.lua` | The Finances screen: its Overview and Project reports tabs, and the Overview. |
+| `FinancesReports.lua` | Project reports: the list, the picked report's head, funding, tiles and log. |
+| `FinancesReportParts.lua` | Project reports' charts: the progress ring, the result each day and the income statement. |
+| `FinancesText.lua` | What money is called: the categories' names, and the words of a move or a report's log entry. |
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
+| `GlobalMarket.lua`, `GlobalMarketCharts.lua` | The Global market screen, and its charts: prices by station over time, the best trade's route and the price map. |
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
-| `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, the currency mark, money, line charts, balance bars and placeholders. |
+| `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
 
 The In_Game view (`Views/Gameplay/InGame.lua`) calls `DockedScreen.update` every frame and draws the
 screens while docked; it hides the flight HUD meanwhile. World labels and the aim marker, which draw

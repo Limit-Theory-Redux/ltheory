@@ -12,6 +12,7 @@ local SoundManager = require('Legacy.Systems.SFX.SoundManager')
 local MusicPlayer  = require('Shared.Audio.MusicPlayer')
 local InitFiles    = require('Legacy.Systems.Files.InitFiles')
 local UserSettings = require('Shared.UserSettings')
+local Looks = require('Shared.Rendering.Looks')
 
 -- UI pages (HmGui): the Main_Menu page before a game, the Gameplay page in
 -- game (In_Game view with the HUD text, Paused and Controls views for the pause
@@ -63,7 +64,6 @@ local PhotoActions             = require('Input.ActionBindings.PhotoActions')
 local PhotoModeSystem          = require('Modules.Cameras.Systems.PhotoModeSystem')
 local CinematicDirector        = require('Modules.Cameras.Systems.CinematicDirector')
 local CursorManager            = require('Input.CursorManager')
-local Rulesets                 = require('Config.Gen.Rulesets')
 local UniverseManager          = require('Modules.CelestialObjects.Managers.UniverseManager')
 local SolarSystemVisualizer    = require('Modules.CelestialObjects.Managers.SolarSystemVisualizer')
 local CoordinateRebaser        = require('Modules.CelestialObjects.Managers.CoordinateRebaser')
@@ -82,13 +82,17 @@ local ConstructManager         = require('Modules.Constructs.Managers.ConstructM
 local StationGenerator         = require('Modules.Constructs.Managers.Generators.StationGenerator')
 local SpawnerSystem            = require('Modules.Spawning.Systems.SpawnerSystem')
 local DockingSystem            = require('Modules.Docking.Systems.DockingSystem')
+-- Clamps and guide lights at stations with traffic control (it subscribes when loaded).
+require('Modules.Docking.Systems.DockingEffectsSystem')
+-- The holograms of stations' large berths (it subscribes when loaded).
+require('Modules.Docking.Systems.BerthGuideSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')
--- Runs the player's operations step by step (it subscribes when loaded).
-require('Modules.Player.Systems.PlayerOperationsSystem')
-local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
-local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
+-- The rest of the player's systems, each subscribing when loaded: its operations run step by step,
+-- its security contracts, its book, its project reports, and its ships in other systems paid as
+-- time passes.
+require('Modules.Player.Systems')
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local DevTools                 = require('Shared.Tools.DevTools')
@@ -99,6 +103,7 @@ local PlayerAim                = require('Modules.Player.Managers.PlayerAim')   
 local FlightPointer            = require('Modules.Player.Managers.FlightPointer')  -- the cursor freed in flight
 local PlayerMining             = require('Modules.Player.Managers.PlayerMining') -- the player's mining laser
 local PlayerProspecting        = require('Modules.Player.Managers.PlayerProspecting')
+local FleetGroupKeys           = require('Modules.Player.Managers.FleetGroupKeys') -- the fleet's group keys
 local MiningRenderSystem       = require('Modules.UI.Systems.MiningRenderSystem')
 local ShipActions              = require('Input.ActionBindings.ShipActions')
 local WeaponCombatSystem       = require('Modules.Constructs.Systems.WeaponCombatSystem')
@@ -556,6 +561,7 @@ function LimitTheoryRedux:endGame()
     ProjectManager:clear()
     MissionSystem:clear()
     PlayerAssets:clear()
+    require('Modules.Player.Managers.PlayerFleet'):clearSelection()
     require('Modules.Player.Managers.FarAssets'):clear()
     require('Modules.Player.Managers.PlayerFaction'):clear()
     PlayerArmament:clear()
@@ -570,6 +576,7 @@ function LimitTheoryRedux:endGame()
     EngineExhaustSystem:clear()
     JumpEffectSystem:clear()
     require('Modules.Travel.Systems.GateGuideSystem'):clear()
+    require('Modules.Docking.Systems.BerthGuideSystem'):clear()
     TravelSheathSystem:clear()
     ProjectileRenderSystem:clear()
     WeatherSystem:clear()
@@ -870,6 +877,7 @@ function LimitTheoryRedux:setupScenario()
     require('Modules.Salvage.Systems.DebrisContactSystem'):enable(self)
     -- A star's heat drains the shields and hulls of ships too close to it
     require('Modules.CelestialObjects.Systems.StarHeatSystem'):enable()
+    require('Modules.Sensors.Systems.SensorSystem'):enable(self) -- ships' sensors, the player's ship's too
     if self.scenario.setup then
         self.scenario.setup(self)
     end
@@ -1082,6 +1090,7 @@ function LimitTheoryRedux:destroyScene(keepShip)
     require('Modules.Salvage.Systems.DebrisContactSystem'):disable()
     require('Modules.CelestialObjects.Systems.StarHeatSystem'):disable()
     require('Modules.CelestialObjects.Systems.AsteroidDebrisSystem'):disable()
+    require('Modules.Sensors.Systems.SensorSystem'):disable()
     if self.scenario and self.scenario.teardown then
         self.scenario.teardown(self)
     end
@@ -1100,6 +1109,8 @@ function LimitTheoryRedux:destroyScene(keepShip)
     -- What systems keep about the old world's stations and ships
     require('Modules.Factions.Systems.ThreatSystem'):clear()
     require('Modules.Factions.Systems.WarFrontSystem'):clear()
+    -- The system's offences and its own ledger (the history's keeps the lasting rows)
+    require('Modules.Factions.Systems.LawSystem'):clear()
     -- The game ends: the live history lets go of it (a jump keeps it, `leaveSystem`).
     if not keepShip then require('Modules.Strategy.Systems.LiveHistorySystem'):clear() end
     -- Beams, projectiles and effect lights, before the ships they came from
@@ -1305,7 +1316,7 @@ function LimitTheoryRedux:createPlayerShip(position, shipType, hullIdx, seed, ge
         hull = (generation or shipType ~= Enums.ShipType.Fighter) and hull or nil,
         -- Mass, drag and thrust: Solo is the only flight profile so far
         flightProfile = Enums.FlightProfile.Solo,
-        generation = generation,
+        generation = generation, loadout = "Player", -- its modules (`Loadouts`)
     }
     self.playerShipHandle = self.constructManager:createShip({ seed = seed, shipType = shipType, config = config })
     self.playerShip = self.playerShipHandle.root
@@ -1547,7 +1558,7 @@ function LimitTheoryRedux:onRender(data)
                 WorldLabelRenderSystem:draw(asteroidLabels, 20000, reserved)
             end
 
-            SubscriberProfile:mark("hud: asteroid labels", th) th = Engine:getTime()
+            SubscriberProfile:mark("hud: asteroid labels", th)
             if overlay and showHud and overlay.route and #overlay.route > 0 then
                 -- Flight view: a marker on the next waypoint
                 RouteOverlayRenderSystem:drawNextMarker(
@@ -1796,6 +1807,7 @@ function LimitTheoryRedux:onInput(data)
     GeneralActions.AutoPilotToggle:update(dt)
     GeneralActions.Regenerate:update(dt)
     GeneralActions.ReloadShaders:update(dt)
+    GeneralActions.CycleLook:update(dt)
     -- Only where a game can be saved: a testbed scenario binds these keys to its own actions (the
     -- Weapon Testbed's AI toggle and trigger).
     if not (self.scenario and self.scenario.setup) then
@@ -1813,6 +1825,7 @@ function LimitTheoryRedux:onInput(data)
     if GeneralActions.Codex:isPressed() and not typing then self:toggleMenu("codex") end
     if GeneralActions.Missions:isPressed() and not typing then self:toggleMissions() end
     if GeneralActions.Assets:isPressed() and not typing then self:toggleAssets() end
+    if GeneralActions.CycleLook:isPressed() and not typing then self:cycleLook() end
     if ShipActions.SystemScan:isPressed() and not typing and self.mapMode == 0 then Discovery.System:startScan() end
     if self.playerShip and self.player then
         if ShipActions.Mine:isPressed() and not typing and self.mapMode == 0 then PlayerMining:toggle(self.playerShip) end
@@ -1822,6 +1835,12 @@ function LimitTheoryRedux:onInput(data)
         end
         if ShipActions.ClearTarget:isPressed() and not typing and self.mapMode == 0 then PlayerAim:clearTarget() end
         if ShipActions.Prospect:isPressed() and not typing and self.mapMode == 0 then PlayerProspecting:pulse(self.playerShip) end
+        -- The fleet's groups (digits; Ctrl+digit makes one; a held digit opens the order wheel while
+        -- flying), unless the HUD modes' wheel or photo mode has the digits.
+        if self.mapMode == 0 then
+            FleetGroupKeys:update(dt, not typing and not GeneralActions.HudModes:isDown() and not PhotoModeSystem:isActive(),
+                not PlayerDockingSystem:isDocked())
+        end
         PlayerMining:update(self.playerShip)
         PlayerProspecting:update()
     end
@@ -1876,6 +1895,13 @@ function LimitTheoryRedux:onInput(data)
         Cache.ReloadShaders()
         Material.ReloadAll()
     end
+end
+
+--- The next look (Config.render.looks), as the Settings' Look: kept in user.ini with the other settings.
+function LimitTheoryRedux:cycleLook()
+    GameState.render.look = Looks.next(Looks.current())
+    UserSettings.applyLook()
+    UIViewInGame:notice("Look: " .. Looks.name(Looks.current()))
 end
 
 --- Photo mode (O) and the cinematic camera (U): their keys while one is on,
@@ -1996,10 +2022,9 @@ function LimitTheoryRedux:onSim(data)
     if not self.playerShip or self.historyTimelapse then return end
     local dt = data:deltaTime()
 
-    -- Static star system: skip orbital motion so bodies stay at their
-    -- generated positions (deterministic scene while orbital mechanics
-    -- are still being developed). Asteroid fields still follow parents.
-        local t = Engine:getTime()
+    local t = Engine:getTime()
+    -- A static star system's bodies stay at their generated places (no orbital motion); asteroid
+    -- fields still follow their parents.
     if not self.staticStarSystem then
         OrbitalSystem:update(self.orbiters, dt, self.followers)
     end

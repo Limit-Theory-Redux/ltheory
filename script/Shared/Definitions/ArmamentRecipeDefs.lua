@@ -315,15 +315,22 @@ end
 -- `STATION_TURRET_M` metres radius per time (within those bounds): a ship's few metres of turret are
 -- lost on a hull kilometres across.
 local STATION_TURRET_M, STATION_TURRET_MIN, STATION_TURRET_MAX = 150, 4, 25
+-- The least hardpoint pad and clear way ahead of it discovery takes, in hull radii (its
+-- `minimumFootprintRadius` and `minimumForwardClearance` defaults).
+local STATION_FOOTPRINT, STATION_CLEARANCE = 0.025, 0.05
 
 ---A station's defences, its style's warship weapons (`DOCTRINES` `frigate`) on its hull's hardpoints
 ---(`StationHull`): line guns on the hub deck's rim, point defence above and below them, heavy
 ---mounts on its end decks; the turrets scaled up with the station, and deep banks to fire from.
 ---@param seed integer The station's
----@param config table Its hull's (`scale` its radius in game units, `generation` its style's)
+---@param config table Its hull's (`scale` its radius in game units, `generation` its style's); `turretRadius`
+---(game units), when given, the radius of the station its turrets and their least pads are sized for, in
+---place of its hull's
 function ArmamentRecipes.Station(seed, config)
     local decks = doctrineOf(config).frigate
-    local radiusM = (config.scale or 0) / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
+    local radiusM = (config.turretRadius or config.scale or 0)
+        / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
+    local share = config.turretRadius and config.scale and config.scale > 0 and config.turretRadius / config.scale
     return {
         seed = seed,
         mountDiscovery = {
@@ -334,6 +341,8 @@ function ArmamentRecipes.Station(seed, config)
             -- off its deck at the least.
             options = { mirrorX = 0, enforceZoneSide = false, minNormalDot = 0.35, requireStructuralSockets = true,
                 mirrorTolerance = 0.003, socketTolerance = 0.003,
+                minimumFootprintRadius = share and STATION_FOOTPRINT * share,
+                minimumForwardClearance = share and STATION_CLEARANCE * share,
                 walledIn = { reach = 0.4, least = 1 / 3, over = 0.1, lift = 0.04 } },
         },
         turretScale = math.max(STATION_TURRET_MIN, math.min(STATION_TURRET_MAX, radiusM / STATION_TURRET_M)),

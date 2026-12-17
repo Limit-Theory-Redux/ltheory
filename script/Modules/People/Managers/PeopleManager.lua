@@ -116,7 +116,8 @@ function PeopleManager:membersOf(post)
         if person then list[#list + 1] = { person = person, role = role } end
     end
     table.sort(list, function(a, b)
-        local ra, rb = CrewRoles[a.role] and CrewRoles[a.role].rank or 0, CrewRoles[b.role] and CrewRoles[b.role].rank or 0
+        local ra = CrewRoles[a.role] and CrewRoles[a.role].rank or 0
+        local rb = CrewRoles[b.role] and CrewRoles[b.role].rank or 0
         if ra ~= rb then return ra > rb end
         return a.person.id < b.person.id
     end)
@@ -222,14 +223,23 @@ function PeopleManager:promote(person, role)
     if not post or not CrewRoles[role] then return end
     post:get(People.Crew):setMember(person.id, role)
     person:get(People.Assignment):setRole(role)
-    PeopleManager:experience(person, "Promoted", PeopleManager:employerOf(person) and PeopleManager:employerOf(person).id)
+    local employer = PeopleManager:employerOf(person)
+    PeopleManager:experience(person, "Promoted", employer and employer.id)
     if CrewRoles[role].commands then PeopleManager:setCommander(post, person) end
 end
+
+---@class PeopleManSpec
+---@field roles string[]
+---@field rng RNG
+---@field faction Entity|nil
+---@field employer Entity|nil
+---@field credits number|nil
+---@field hire (fun(role: string): Entity|nil)|nil
 
 ---Mans a post: a person for each role, hired with `spec.hire` (someone available) or made new. The
 ---post's owner employs them, unless `spec.selfEmployed` (the commander then owns the post).
 ---@param post Entity
----@param spec { roles: string[], rng: RNG, faction: Entity|nil, employer: Entity|nil, credits: number|nil, hire: (fun(role: string): Entity|nil)|nil }
+---@param spec PeopleManSpec
 ---@return Entity|nil commander
 function PeopleManager:man(post, spec)
     for _, role in ipairs(spec.roles) do
@@ -238,7 +248,8 @@ function PeopleManager:man(post, spec)
             person:get(People.Career):setEmployer(spec.employer and spec.employer.id or nil)
             if spec.employer then PeopleManager:experience(person, "Hired", spec.employer.id) end
         else
-            person = PeopleManager:create({ rng = spec.rng, faction = spec.faction, employer = spec.employer, credits = spec.credits })
+            person = PeopleManager:create({ rng = spec.rng, faction = spec.faction, employer = spec.employer,
+                credits = spec.credits })
         end
         PeopleManager:assign(person, post, role)
     end
@@ -298,7 +309,7 @@ function PeopleManager:reportEarnings(post, activity, credits)
         local wallet = person:get(Economy.PlayerBankAccount)
         if Config.game.people.wages and employer and role and credits > 0 and wallet ~= ownerAccount then
             local share = math.floor(credits * role.share)
-            if share > 0 and AccountManager:transfer(ownerAccount, wallet, share, "wages") then
+            if share > 0 and AccountManager:transfer(ownerAccount, wallet, share, "wages", { actor = post.id }) then
                 career:addEarned(share)
                 PeopleManager:experience(person, "Paid", employer.id)
             end

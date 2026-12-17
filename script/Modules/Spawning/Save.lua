@@ -16,6 +16,8 @@ local Items = require("Shared.Registries.Items")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local SavedBody = require("Shared.Helpers.SavedBody")
 local SaveContent = require("Core.Save.SaveContent")
+local SaveMigrations = require("Core.Save.SaveMigrations")
+local Rulesets = require("Config.Gen.Rulesets")
 
 -- What the spawner saves: its stations and ships as archetypes (their hulls rebuilt from seed and
 -- design on load, their saved components laid over them), its ore fields as specs (their rocks
@@ -60,15 +62,40 @@ local function nameOf(entity)
     return name and name:getName() or nil
 end
 
--- A station: its hull from its seed, kind and owner's style; its economy from its saved components.
+---What an asteroid base was built from, for its recipe: its type and its rock (the rest is its station's
+---seed); nil for a station that is no base.
+local function baseOf(entity)
+    local base = entity:get(ConstructComponents.AsteroidBase)
+    if not base then return nil end
+    return { type = base.type, hostSeed = base.hostSeed, archetype = base.archetype, fingerprint = base.fingerprint }
+end
+
+---The spec an asteroid base is built again from (`SpawnerSystem:buildBase`), turned as it was saved; nil,
+---and reported, when its type is gone (the station is then built as one that is no base).
+local function baseSpecOf(recipe, ctx)
+    local saved = recipe.base
+    if not saved then return nil end
+    local baseType = SaveContent.resolve("baseType", saved.type)
+    if not Rulesets.Bases.Standard.types[baseType or ""] then
+        ctx:missingContent("baseType", tostring(saved.type))
+        return nil
+    end
+    local r = recipe.body and recipe.body.rot
+    return { type = baseType, hostSeed = saved.hostSeed, archetype = saved.archetype,
+        rotation = r and Quat.Create(r[1], r[2], r[3], r[4]) or nil }
+end
+
+-- A station: its hull from its seed, kind and owner's style; its economy from its saved components. An
+-- asteroid base (`base`: its type and its rock) is built into its rock again; a station saved before
+-- bases were (a recipe of version 1) is none.
 SaveArchetypes.define("spawner.station", {
-    version = 1,
+    version = 2,
     save = function(entity, ctx)
         local entry = entryOf(spawner().stations, entity, ctx)
         local handle = entry and entry.handle
         return {
             kind = entry and entry.kind, seed = handle and handle.seed, factionType = factionTypeOf(entity),
-            name = entry and entry.name or nameOf(entity), body = SavedBody.capture(entity),
+            name = entry and entry.name or nameOf(entity), body = SavedBody.capture(entity), base = baseOf(entity),
         }
     end,
     build = function(recipe, ctx)
@@ -79,18 +106,34 @@ SaveArchetypes.define("spawner.station", {
             return nil
         end
         local style = HullStyles.forFactionType(recipe.factionType)
-        local handle = s.constructs:createStation({
-            seed = recipe.seed,
-            config = { position = SavedBody.position(recipe.body),
-                scale = ScaleConfig:toGameUnits(s:stationRadiusM(kind, recipe.seed), "starSystem"), isKinematic = true,
-                generation = HullStyles.stationGenerationOf(style, kind) },
-        })
+        local baseSpec = baseSpecOf(recipe, ctx)
+        local handle
+        if baseSpec then
+            local spec = { kind = kind, position = SavedBody.position(recipe.body), base = baseSpec }
+            handle = s:buildBase(spec, recipe.seed, style)
+            local built = handle.root:get(ConstructComponents.AsteroidBase)
+            -- Ships docked in its cave load free in its berths: they are moved out once the world is in place.
+            built.freeTrapped = true
+            if recipe.base.fingerprint and built.fingerprint ~= recipe.base.fingerprint then
+                Log.Info("Save: asteroid base %s's rock was built anew (%s, saved %s)", tostring(recipe.name),
+                    tostring(built.fingerprint), tostring(recipe.base.fingerprint))
+            end
+        else
+            handle = s.constructs:createStation({
+                seed = recipe.seed,
+                config = { position = SavedBody.position(recipe.body),
+                    scale = ScaleConfig:toGameUnits(s:stationRadiusM(kind, recipe.seed), "starSystem"),
+                    isKinematic = true, generation = HullStyles.stationGenerationOf(style, kind) },
+            })
+        end
         SavedBody.apply(handle.root, recipe.body, true)
         s.stations[#s.stations + 1] = { entity = handle.root, handle = handle, name = recipe.name, kind = kind }
         s:announce(handle.root, recipe.name, "station")
         return handle.root
     end,
 })
+-- v1 -> v2: `base` added; a station saved before bases is none.
+SaveMigrations.register("archetype.spawner.station", 1, function(recipe) return recipe end)
 
 -- An AI ship: its hull from its kind, seed, owner's style and name (its loadout); its crew, hold,
 -- agent and books from its saved components and the people it is crewed by. A ship that was
@@ -125,10 +168,11 @@ SaveArchetypes.define("spawner.ship", {
             generation = HullStyles.generationOf(HullStyles.forFactionType(recipe.factionType), kind.name)
         end
         local config = {
-            hull = hull, position = SavedBody.position(recipe.body), scale = Config.game.shipHulls.scale[hull],
+            hull = hull, position = SavedBody.position(recipe.body),
             isKinematic = false, flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
-            sizeClass = kind.sizeClass, generation = generation,
+            sizeClass = kind.sizeClass, generation = generation, loadout = kind.name,
         }
+        config.scale = s.scaleOf(config, recipe.seed)
         local handle, battery = s:constructHull(kind, config, recipe.seed, recipe.name, FactionManager.INDEPENDENT_TEAM)
         local ship = handle.root
         if not ship:get(ConstructComponents.TravelDrive) then ship:add(ConstructComponents.TravelDrive()) end
@@ -147,7 +191,8 @@ SaveArchetypes.define("spawner.ship", {
         -- Its weapons fire for its owner's team, known once its components are loaded.
         if entry and entry.battery then
             local ownership = ship:get(Economy.Ownership)
-            entry.battery.team = ownership and FactionManager:teamOf(ownership:getOwner()) or FactionManager.INDEPENDENT_TEAM
+            entry.battery.team = ownership and FactionManager:teamOf(ownership:getOwner())
+                or FactionManager.INDEPENDENT_TEAM
         end
         if recipe.dormant then require("Modules.Presence").DormantShips:sleep(ship) end
     end,
@@ -195,7 +240,8 @@ SaveGame.section {
             s:spawnOreField({
                 centre = Position(f.centre[1], f.centre[2], f.centre[3]), halfExtent = f.halfExtent, count = f.count,
                 minRadius = f.minRadius, maxRadius = f.maxRadius, gap = f.gap, quantity = f.quantity,
-                regrowPerSecond = f.regrowPerSecond, seed = f.seed, item = itemId and Items:getDefinition(itemId) or nil,
+                regrowPerSecond = f.regrowPerSecond, seed = f.seed,
+                item = itemId and Items:getDefinition(itemId) or nil,
             })
         end
     end,
@@ -211,8 +257,8 @@ SaveGame.section {
         if not s:isAttached() then return nil end
         local factions = {}
         for i, f in ipairs(s.factions) do
-            factions[i] = { entity = ctx:refOf(f.entity.id), leader = ctx:refOf(f.leader.id), stations = refs(ctx, f.stations),
-                history = f.history }
+            factions[i] = { entity = ctx:refOf(f.entity.id), leader = ctx:refOf(f.leader.id),
+                stations = refs(ctx, f.stations), history = f.history }
         end
         local designs = {}
         for key, seeds in pairs(s.designs) do
@@ -225,7 +271,8 @@ SaveGame.section {
         for _, p in ipairs(s.pending) do
             local ref = ctx:refOf(p.entity.id)
             if ref ~= nil then
-                pending[#pending + 1] = { entity = ref, kind = p.kind, name = p.name, owner = p.owner and ctx:refOf(p.owner.id) }
+                pending[#pending + 1] = { entity = ref, kind = p.kind, name = p.name,
+                    owner = p.owner and ctx:refOf(p.owner.id) }
             end
         end
         return {

@@ -2,7 +2,7 @@
 #define common_scattering2
 
 #define iSteps 16
-#define jSteps 1
+#define jSteps 4
 #define CLOUDS_ENABLED 0
 
 #include math
@@ -107,6 +107,87 @@ float phaseHG(vec3 rd, vec3 dSun, float g) {
     c * (1.0 + u * u) / pow(1.0 + g2 - 2.0 * g * u, 1.5);
 }
 
+// The air along the ray from `ro` toward `rd` (unit) as far as `tMax`, or to the sphere of radius `rClip`
+// if it reaches that first (the ground, where the ray's end is not given): x, y, z the light it scatters
+// toward `ro`, w its opacity (the mean of `trans`), and `trans` what it lets through of the light from
+// behind, by colour. Lengths in the planet's radii (its centre the origin), the air's density measured from
+// its sea level (radius 1).
+// Seen from within the air the samples crowd toward the eye, where the air is densest; toward the star the
+// light's own path is sampled as well, so a low star reddens.
+vec4 atmosphereSpan(
+  vec3 rd,
+  vec3 ro,
+  float tMax,
+  vec3 dSun,
+  float iSun,
+  float rClip,
+  float rAtmos,
+  vec3 kRlh,
+  vec3 kMie,
+  float shRlh,
+  float shMie,
+  float g,
+  out vec3 trans)
+{
+  trans = vec3(1.0);
+  vec2 tAtmo = rsi(ro, rd, rAtmos);
+  if (tAtmo.y < tAtmo.x)
+    return vec4(0,0,0,0);
+  vec2 tPlanet = rsi(ro, rd, rClip);
+  tAtmo.x = max(0.0, tAtmo.x);
+  if (tPlanet.x < tPlanet.y && tPlanet.x > 0.0)
+    tAtmo.y = min(tAtmo.y, tPlanet.x);
+  tAtmo.y = min(tAtmo.y, tMax);
+  if (tAtmo.y <= tAtmo.x)
+    return vec4(0,0,0,0);
+
+  vec3 totalRlh = vec3(0.0);
+  vec3 totalMie = vec3(0.0);
+  float iOdRlh = 0.0;
+  float iOdMie = 0.0;
+  // Samples spaced by the square of their index within the air, evenly from outside it.
+  float crowd = dot(ro, ro) < rAtmos * rAtmos ? 2.0 : 1.0;
+  float span = tAtmo.y - tAtmo.x;
+  // As many steps as the air changes along the ray: a short one (the ground a few kilometres off) crosses
+  // air of about one density, a long one (the horizon, the sky) every height.
+  int steps = clamp(int(ceil(float(iSteps) * span / (span + 3.0 * shMie))), 2, iSteps);
+  for (int i = 0; i < iSteps; i++) {
+    if (i >= steps) break;
+    float t0 = span * pow(float(i) / float(steps), crowd);
+    float t1 = span * pow(float(i + 1) / float(steps), crowd);
+    float stepSize = t1 - t0;
+    vec3 iPos = ro + rd * (tAtmo.x + 0.5 * (t0 + t1));
+    float iHeight = length(iPos) - 1.0;
+
+    float odStepRlh = exp(-iHeight / shRlh) * stepSize;
+    float odStepMie = exp(-iHeight / shMie) * stepSize;
+    iOdRlh += odStepRlh;
+    iOdMie += odStepMie;
+
+    // Toward the star: its light's optical depth to the air's edge, the steps crowding near the point.
+    vec2 jAtmo = rsi(iPos, dSun, rAtmos);
+    float jRlh = 0.0;
+    float jMie = 0.0;
+    for (int j = 0; j < jSteps; j++) {
+      float u0 = float(j) / float(jSteps), u1 = float(j + 1) / float(jSteps);
+      float jStepSize = jAtmo.y * (u1 * u1 - u0 * u0);
+      vec3 jPos = iPos + dSun * (jAtmo.y * 0.5 * (u0 * u0 + u1 * u1));
+      float jHeight = length(jPos) - 1.0;
+      jRlh += exp(-jHeight / shRlh) * jStepSize;
+      jMie += exp(-jHeight / shMie) * jStepSize;
+    }
+
+    vec3 attn = exp(-(kMie * (iOdMie + jMie) + kRlh * (iOdRlh + jRlh)));
+    totalRlh += odStepRlh * attn;
+    totalMie += odStepMie * attn;
+  }
+
+  float pRlh = phaseHG(rd, dSun, 0.0);
+  float pMie = phaseHG(rd, dSun, g);
+  trans = exp(-(kMie * iOdMie + kRlh * iOdRlh));
+  return vec4(iSun * (pRlh * kRlh * totalRlh + pMie * kMie * totalMie), avg(1.0 - trans));
+}
+
 vec4 atmosphere(
   vec3 rd,
   vec3 ro,
@@ -120,67 +201,8 @@ vec4 atmosphere(
   float shMie,
   float g)
 {
-  vec2 tAtmo = rsi(ro, rd, rAtmos);
-  if (tAtmo.y < tAtmo.x)
-    return vec4(0,0,0,0);
-  vec2 tPlanet = rsi(ro, rd, rPlanet);
-  tAtmo.x = max(0.0, tAtmo.x);
-  if (tPlanet.x < tPlanet.y && tPlanet.y > 0.0)
-    tAtmo.y = min(tAtmo.y, tPlanet.x);
-
-  vec4 result = vec4(0.0);
-
-  /* Atmospheric Scattering. */ {
-    vec3 totalRlh = vec3(0.0);
-    vec3 totalMie = vec3(0.0);
-    float iOdRlh = 0.0;
-    float iOdMie = 0.0;
-
-    /* Primary ray. */
-    float iT = 0;
-    float stepSize = (tAtmo.y - tAtmo.x) / float(iSteps);
-    for (int i = 0; i < iSteps; i++) {
-      vec3 iPos = ro + rd * (tAtmo.x + iT + 0.5 * stepSize);
-      float iHeight = length(iPos) - rPlanet;
-
-      /* Accumulate optical depth of primary ray. */
-      float odStepRlh = exp(-iHeight / shRlh) * stepSize;
-      float odStepMie = exp(-iHeight / shMie) * stepSize;
-
-      iOdRlh += odStepRlh;
-      iOdMie += odStepMie;
-
-      /* March towards sun, gathering in-scattering with secondary ray. */
-      vec2 jAtmo = rsi(iPos, dSun, rAtmos);
-      float jStepSize = jAtmo.y / float(jSteps);
-      float jT = 0;
-      float jRlh = 0.0;
-      float jMie = 0.0;
-      for (int j = 0; j < jSteps; j++) {
-        vec3 jPos = iPos + dSun * (jT + 0.5 * jStepSize);
-        float jHeight = length(jPos) - rPlanet;
-        jRlh += exp(-jHeight / shRlh) * jStepSize;
-        jMie += exp(-jHeight / shMie) * jStepSize;
-        jT += jStepSize;
-      }
-
-      /* Accumulate attenuated in-scattering. */
-      vec3 attn = exp(-(kMie * (iOdMie + jMie) + kRlh * (iOdRlh + jRlh)));
-      totalRlh += odStepRlh * attn;
-      totalMie += odStepMie * attn;
-      iT += stepSize;
-    }
-
-    /* Phase Functions. */
-    float pRlh = phaseHG(rd, dSun, 0.0);
-    float pMie = phaseHG(rd, dSun, g);
-
-    /* Approximate the atmospheric alpha using total optical depth. */
-    float alpha = avg(1.0 - exp(-(kMie * iOdMie + kRlh * iOdRlh)));
-
-    /* Calculate final atmosphere color from accumulated lighting. */
-    result = vec4(iSun * (pRlh * kRlh * totalRlh + pMie * kMie * totalMie), alpha);
-  }
+  vec3 trans;
+  vec4 result = atmosphereSpan(rd, ro, 1e30, dSun, iSun, rPlanet, rAtmos, kRlh, kMie, shRlh, shMie, g, trans);
 
 #if CLOUDS_ENABLED
   /* Clouds. */ {
@@ -217,27 +239,82 @@ vec4 atmosphereDefault(vec3 rd, vec3 ro, float rPlanet, float rAtmo) {
 
 // A planet's own atmosphere (its look, `PlanetLook`): Rayleigh scattering by `sky` (Earth's
 // 1, 1, 1), Mie by `haze` (dust and droplets: a paler limb, a glow round the sun, tinted toward
-// `sky`'s warmth), both by `air` (its thickness, 0: none, and nothing drawn).
-vec4 atmospherePlanet(vec3 rd, vec3 ro, float rPlanet, float rAtmo, vec3 sky, float haze, float air) {
-  if (air <= 0.0) return vec4(0.0);
+// `sky`'s warmth), both by `air` (its thickness, 0: none, and nothing drawn). Along the ray from `ro`
+// (from the planet's centre) as far as `dist`, or to the sphere of `rClip` (both in the units of `rPlanet`);
+// `trans` the light it lets through from behind, by colour.
+// A planet's air (`atmospherePlanetSpan`'s): its Rayleigh and Mie scattering, and their scale heights
+// (planet radii).
+struct PlanetAir {
+  vec3 kRlh;
+  vec3 kMie;
+  float shRlh;
+  float shMie;
+};
+
+PlanetAir planetAir(float rPlanet, float rAtmo, vec3 sky, float haze, float air) {
   float atmoScale = (rAtmo - rPlanet) / rAtmo;
   vec3 dust = mix(vec3(1.0), sky / max(1e-3, max(sky.x, max(sky.y, sky.z))), 0.5);
-  vec4 a = atmosphere(
+  return PlanetAir(kRayleigh * sky * (0.45 * air), kMie * (0.05 + 0.6 * haze) * air * dust,
+                   atmoScale * hRayleigh, atmoScale * hMie * (1.0 + 2.0 * haze));
+}
+
+// The star's light the planet's air scatters, as bright as the light its surfaces get: they are lit by 1.5
+// times their albedo (planet_surface's kExposure), a Lambert surface's radiance being its albedo times the
+// light over pi, so the air's is pi times that, and about a third more for the light scattered more than once,
+// which the single scattering integrated here leaves out. From orbit a clear sea then lies dark under a thin
+// blue veil, and land shows its own colours through it.
+const float kPlanetAirSun = 3.14159265 * 1.5 * 1.3;
+
+vec4 atmospherePlanetSpan(vec3 rd, vec3 ro, float dist, float rClip, float rPlanet, float rAtmo, vec3 sky,
+                          float haze, float air, out vec3 trans) {
+  trans = vec3(1.0);
+  if (air <= 0.0) return vec4(0.0);
+  PlanetAir k = planetAir(rPlanet, rAtmo, sky, haze, air);
+  vec4 a = atmosphereSpan(
     rd,
     ro / rPlanet,
+    dist / rPlanet,
     starDir,
-    22.0,
-    1.0,
+    kPlanetAirSun,
+    rClip / rPlanet,
     rAtmo / rPlanet,
-    kRayleigh * sky * (0.45 * air),
-    kMie * (0.05 + 0.6 * haze) * air * dust,
-    atmoScale * hRayleigh,
-    atmoScale * hMie * (1.0 + 2.0 * haze),
-    pMie
+    k.kRlh,
+    k.kMie,
+    k.shRlh,
+    k.shMie,
+    pMie,
+    trans
   );
   // In the star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
   a.xyz *= ubo_starLight.xyz / 1.5;
   return a;
+}
+
+// The share of the star's light, by colour, that reaches `p` (from the planet's centre, in the units of
+// `rPlanet`) through the planet's air toward `L`: a low star's light reddened by the long path. Whether the
+// planet itself is in the way is left to the caller (its terminator).
+vec3 sunThroughAir(vec3 p, vec3 L, float rPlanet, float rAtmo, vec3 sky, float haze, float air) {
+  if (air <= 0.0) return vec3(1.0);
+  PlanetAir k = planetAir(rPlanet, rAtmo, sky, haze, air);
+  vec3 q = p / rPlanet;
+  float out1 = rsi(q, L, rAtmo / rPlanet).y;
+  if (out1 <= 0.0) return vec3(1.0);
+  float odR = 0.0, odM = 0.0;
+  const int kSteps = 6;
+  for (int j = 0; j < kSteps; j++) {
+    float u0 = float(j) / float(kSteps), u1 = float(j + 1) / float(kSteps);
+    float ds = out1 * (u1 * u1 - u0 * u0);
+    float h = max(length(q + L * (out1 * 0.5 * (u0 * u0 + u1 * u1))) - 1.0, 0.0);
+    odR += exp(-h / k.shRlh) * ds;
+    odM += exp(-h / k.shMie) * ds;
+  }
+  return exp(-(k.kRlh * odR + k.kMie * odM));
+}
+
+// The air along the whole ray, to the planet's sea-level sphere or out of the air.
+vec4 atmospherePlanet(vec3 rd, vec3 ro, float rPlanet, float rAtmo, vec3 sky, float haze, float air) {
+  vec3 trans;
+  return atmospherePlanetSpan(rd, ro, 1e30, rPlanet, rPlanet, rAtmo, sky, haze, air, trans);
 }
 
 #endif

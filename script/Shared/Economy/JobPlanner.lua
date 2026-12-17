@@ -19,14 +19,17 @@ JobPlanner.Layout = {
     -- its hold's free mass (-1: no limit), its owner's balance, its faction (0: none), `Flag`s and
     -- its captain's caution trait (0..1), its owner, its owner's standing orders (`Orders`) and the
     -- project its owner assigned it to (`Project`, 0: none): an assigned ship takes that project's
-    -- contracts only (and sells what it carries, or parks), whatever its orders.
+    -- contracts only (and sells what it carries, or parks), whatever its orders. `Size` is the ship's
+    -- radius in metres (0: unknown, a small ship) and `Hold` its hold's whole mass (-1: no limit).
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
         FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Project = 16,
-        Stride = 17 },
-    -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports,
-    -- and `Open` 1 for a black market (a fence), where captains of any faction trade.
+        Size = 17, Hold = 18, Stride = 19 },
+    -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports
+    -- for small ships, `Open` 1 for a black market (a fence), where captains of any faction trade, and
+    -- its large berths (`DockingSystem`): the largest ship radius (metres) one takes (`Berths`) and a
+    -- free one takes (`FreeBerth`), 0 for none.
     Station = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Faction = 7, Ports = 8, Open = 9,
-        Stride = 10 },
+        Berths = 10, FreeBerth = 11, Stride = 12 },
     Rock = { Id = 0, X = 1, Y = 2, Z = 3, Safe = 4, Arrival = 5, Radius = 6, Stride = 7 },
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
     -- A Supply project's haul contract on a route adds its fee a unit for the captains it lets take it
@@ -283,6 +286,13 @@ function JobPlanner.planAll(s, checkpoint)
     local miningRate, miningRunS = max(p.miningRate or 0.1, 1e-6), p.miningRunS or 180
     local maxMiners, raidS, raidValue = p.maxMinersPerAsteroid or 1, p.raidS or 60, p.raidValue or 0
     local salvageRate = max(p.salvageRate or 0.5, 1e-6)
+    -- A big ship (`bigShipM` in radius or more) docks only at a station's large berths, where drones
+    -- move its cargo at `berthRate` mass a second.
+    local bigShipM, berthRate = p.bigShipM or math.huge, max(p.berthRate or 1, 1e-6)
+    -- A big ship trades in bulk only: a load of more than `bulkMinMass` (a light hold's worth), or of
+    -- `bulkFill` of its hold if that is less, or one that fills what room it has left. What it carries it
+    -- sells anywhere a berth takes it.
+    local bulkMinMass, bulkFill = p.bulkMinMass or 0, p.bulkFill or 1
 
     -- Legs from a place (its departure point, above it) to each station, by flight numbers: shared by
     -- the agents of one profile.
@@ -303,7 +313,10 @@ function JobPlanner.planAll(s, checkpoint)
     local agents = records(s.agents, L.Agent)
     for index, a in ipairs(agents) do
         local ship = { maxSpeed = a.MaxSpeed, linearDrag = a.Drag, detourFactor = p.detourFactor or 1 }
-        if a.OpenCap > 0 then ship.openCap, ship.rampDownSpeed = a.OpenCap, a.RampDown end
+        if a.OpenCap > 0 then
+            ship.openCap, ship.rampDownSpeed = a.OpenCap, a.RampDown
+            ship.charge, ship.rampUpSpeed = p.driveCharge, p.driveRampUp
+        end
         local profileKey = table.concat({ a.MaxSpeed, a.Drag, a.OpenCap, a.RampDown, a.DriveMin }, ":")
         local fromHere = timesTo(scene, ship, a.DriveMin, a.X, a.Y, a.Z, places)
         local cargo, bad = cargoOf[index] or {}, badRocksOf[index] or {}
@@ -311,6 +324,21 @@ function JobPlanner.planAll(s, checkpoint)
             local mass = masses[item] or 1
             if a.FreeMass < 0 or mass <= 0 then return math.huge end
             return floor(a.FreeMass / mass)
+        end
+        local big = (a.Size or 0) >= bigShipM
+        local bulkFloor = big and min(bulkMinMass, bulkFill * max(a.Hold or 0, 0)) or 0
+        ---Whether a load is one the ship takes: any for a small ship, bulk for a big one.
+        local function bulk(item, quantity)
+            return not big or quantity * (masses[item] or 1) > bulkFloor or quantity >= room(item)
+        end
+        ---Whether the ship can dock at a station at all: a big one needs a berth that takes it.
+        local function docksAt(station)
+            return not big or (station.Berths or 0) >= a.Size
+        end
+        ---Seconds the station's drones take to move a load to or from the ship (a big one, at a berth;
+        ---a small one's port takes it at once).
+        local function handling(item, quantity)
+            return big and quantity * (masses[item] or 1) / berthRate or 0
         end
         local best = nil
         -- The captain's caution trait scales it: from a quarter (0) to one and three quarters (1).
@@ -339,11 +367,12 @@ function JobPlanner.planAll(s, checkpoint)
                 for _, bid in ipairs(bids[item] or {}) do
                     local place = placeOfStation(bid.Station)
                     local open = bid.Demand - claimed(claimKey("bid", bid.Station, item))
-                    if place and open > 0 and not closedTo(a, stations[place]) then
+                    if place and open > 0 and not closedTo(a, stations[place]) and docksAt(stations[place]) then
                         local quantity = min(held, open)
                         bestValue = max(bestValue, bid.Price * quantity)
                         consider({ kind = Kind.Sale, item = item, quantity = quantity, destination = bid.Station,
-                            sell = bid.Price, score = bid.Price * quantity / (fromHere[place] + dock) })
+                            sell = bid.Price,
+                            score = bid.Price * quantity / (fromHere[place] + dock + handling(item, quantity)) })
                     end
                 end
             end
@@ -354,14 +383,16 @@ function JobPlanner.planAll(s, checkpoint)
         if has(a.Flags, Flag.Hold) then
             for _, offer in ipairs(trades) do
                 local from, to = placeOfStation(offer.Source), placeOfStation(offer.Destination)
-                if from and to and not closedTo(a, stations[from]) and not closedTo(a, stations[to]) then
+                if from and to and not closedTo(a, stations[from]) and not closedTo(a, stations[to])
+                    and docksAt(stations[from]) and docksAt(stations[to]) then
                     local supply = offer.Supply - claimed(claimKey("ask", offer.Source, offer.Item))
                     local demand = offer.Demand - claimed(claimKey("bid", offer.Destination, offer.Item))
                     local quantity = min(supply, demand, room(offer.Item), floor(a.Balance / max(offer.Buy, 1e-6)))
                     local fee = mayTake(a, offer) and offer.ContractFee or 0
                     local profit = (offer.Sell + fee - offer.Buy) * quantity
-                    if quantity > 0 and profit >= minProfit then
+                    if quantity > 0 and profit >= minProfit and bulk(offer.Item, quantity) then
                         local time = fromHere[from] + legs(ship, a.DriveMin, profileKey, from)[to] + 2 * dock
+                            + 2 * handling(offer.Item, quantity)
                         consider({ kind = Kind.Trade, item = offer.Item, quantity = quantity, source = offer.Source,
                             destination = offer.Destination, buy = offer.Buy, sell = offer.Sell, fee = fee, project = offer.Project,
                             score = risked(profit / max(1, time), stations[from], stations[to]) })
@@ -376,7 +407,8 @@ function JobPlanner.planAll(s, checkpoint)
                 local rockPlace, station = placeOfRock(offer.Rock), placeOfStation(offer.Station)
                 local avoidUntil = bad[offer.Rock]
                 if rockPlace and station and claimed("miners:" .. offer.Rock) < maxMiners
-                    and not (avoidUntil and now < avoidUntil) and not closedTo(a, stations[station]) then
+                    and not (avoidUntil and now < avoidUntil) and not closedTo(a, stations[station])
+                    and docksAt(stations[station]) then
                     local left = offer.Left - claimed(claimKey("rock", offer.Rock, offer.Item))
                     local load = min(room(offer.Item), max(1, floor(miningRate * miningRunS)))
                     local flightS = fromHere[rockPlace] + legs(ship, a.DriveMin, profileKey, rockPlace)[station]
@@ -387,7 +419,8 @@ function JobPlanner.planAll(s, checkpoint)
                     if amount > 0 and value >= minProfit then
                         consider({ kind = Kind.Mining, item = offer.Item, quantity = amount, source = offer.Rock,
                             destination = offer.Station, sell = offer.Sell, project = offer.Project,
-                            score = risked(value / max(1, flightS + amount / miningRate + dock), places[rockPlace], stations[station]) })
+                            score = risked(value / max(1, flightS + amount / miningRate + dock + handling(offer.Item, amount)),
+                                places[rockPlace], stations[station]) })
                     end
                 end
             end
@@ -397,7 +430,7 @@ function JobPlanner.planAll(s, checkpoint)
         if has(a.Flags, Flag.Laser) then
             for _, offer in ipairs(salvage) do
                 local wreckPlace, station = placeOfRock(offer.Wreck), placeOfStation(offer.Station)
-                if wreckPlace and station and not closedTo(a, stations[station]) then
+                if wreckPlace and station and not closedTo(a, stations[station]) and docksAt(stations[station]) then
                     local left = offer.Left - claimed(claimKey("wreck", offer.Wreck, offer.Item))
                     local demand = offer.Demand - claimed(claimKey("bid", offer.Station, offer.Item))
                     local amount = min(left, demand, room(offer.Item), max(1, floor(salvageRate * miningRunS)))
@@ -406,7 +439,8 @@ function JobPlanner.planAll(s, checkpoint)
                     if amount > 0 and value >= minProfit then
                         consider({ kind = Kind.Salvage, item = offer.Item, quantity = amount, source = offer.Wreck,
                             destination = offer.Station, sell = offer.Sell,
-                            score = risked(value / max(1, flightS + amount / salvageRate + dock), places[wreckPlace], stations[station]) })
+                            score = risked(value / max(1, flightS + amount / salvageRate + dock + handling(offer.Item, amount)),
+                                places[wreckPlace], stations[station]) })
                     end
                 end
             end
@@ -441,11 +475,13 @@ function JobPlanner.planAll(s, checkpoint)
             end
         end
 
-        -- Nothing pays: a ship out in space docks at the nearest station with a free port to wait.
+        -- Nothing pays: a ship out in space docks at the nearest station with a free port to wait (a big
+        -- one, a free berth that takes it).
         if not best and has(a.Flags, Flag.InSpace) then
             local nearest, nearestTime = nil, math.huge
             for place, station in ipairs(stations) do
-                if station.Ports > 0 and fromHere[place] < nearestTime then nearest, nearestTime = station, fromHere[place] end
+                local free = big and (station.FreeBerth or 0) >= a.Size or not big and station.Ports > 0
+                if free and fromHere[place] < nearestTime then nearest, nearestTime = station, fromHere[place] end
             end
             if nearest then best = { kind = Kind.Park, destination = nearest.Id, score = 0 } end
         end

@@ -4,8 +4,8 @@
 -- threat), and from T2 on, when it's classed, its standing: green owned, cyan
 -- friendly, grey neutral (and wrecks), red hostile. White is yours: your scan
 -- and pulse, the ring on your target, the arrow toward it. The HUD itself is
--- blue. Contacts show as the game map icons (fighter, corvette, capital
--- ship, station, asteroid, planet, star; res/tex2d/map-icon).
+-- blue. Ships and wrecks show as their hull's class icon (`hullIcon`), the rest
+-- as the game map icons (station, asteroid, planet, star; res/tex2d/map-icon).
 
 local SensorModel = require("Modules.Sensors.SensorModel")
 
@@ -49,7 +49,6 @@ local STYLE = {
 -- from the game map icons' SVG by tools/ui-icons. An icon's longer side fills
 -- ICON_FILL of its texture; `<name>-glow` is it blurred, filling GLOW_FILL.
 local ICON_FILL, GLOW_FILL = 120 / 128, 32 / 64
-local SHIP_ICONS = { "fighter", "corvette", "capital-ship" } -- by class: I, II, III
 local iconTextures = {}
 
 --- An icon's texture, loaded once. `Tex2D.Load` gives a single level, so the
@@ -83,11 +82,34 @@ local function contactColor(o, tier)
     return STYLE.standing[o.standing or "neutral"] or STYLE.standing.neutral
 end
 
---- A contact's map icon.
+--- The map icon of a contact that has no hull icon: a station, an asteroid, a planet or a star.
 local function iconName(o)
-    if o.kind == "station" or o.kind == "asteroid" or o.kind == "star" then return o.kind end
     if o.kind == "planet" then return "planet-rocky" end
-    return SHIP_ICONS[SensorModel.shipClass(o)] or SHIP_ICONS[1] -- ships and wrecks by class
+    return o.kind
+end
+
+-- The hull class icons: a shape per size group, with more sides the more dangerous, and square pips
+-- under it for the class within its group, none for the group's smallest. The icon is the hull, not
+-- its role: a scan tells what a ship does.
+local HullShape = { None = 0, Circle = 1, Triangle = 2, Diamond = 3 }
+local HULLS = Enums.ShipHulls
+local HULL_ICONS = {
+    [HULLS.Solo] = { shape = HullShape.Circle, pips = 0 },
+    [HULLS.Small] = { shape = HullShape.Circle, pips = 1 },
+    [HULLS.Compact] = { shape = HullShape.Triangle, pips = 0 },
+    [HULLS.Medium] = { shape = HullShape.Triangle, pips = 1 },
+    [HULLS.Large] = { shape = HullShape.Diamond, pips = 0 },
+    [HULLS.VeryLarge] = { shape = HullShape.Diamond, pips = 1 },
+}
+-- A ship or wreck whose signature has no hull: its size class's shape (SensorModel.shipClass), no pips.
+local CLASS_ICONS = { HULL_ICONS[HULLS.Solo], HULL_ICONS[HULLS.Compact], HULL_ICONS[HULLS.Large] }
+
+--- A ship's or wreck's hull icon ({ shape, pips }, the shape a `HullShape`); nil for anything else.
+---@param o SensorObject
+---@return { shape: integer, pips: integer }|nil
+local function hullIcon(o)
+    if o.kind ~= "ship" and o.kind ~= "wreck" then return nil end
+    return HULL_ICONS[o.hull] or CLASS_ICONS[SensorModel.shipClass(o)] or CLASS_ICONS[1]
 end
 
 --- How strongly a lost contact's ghost still shows: a ship's fades as
@@ -102,4 +124,5 @@ return {
     ICON_FILL = ICON_FILL, GLOW_FILL = GLOW_FILL, iconTexture = iconTexture,
     clamp = clamp, wrapDegrees = wrapDegrees, color = color, lerp = lerp,
     contactColor = contactColor, iconName = iconName, ghostAlpha = ghostAlpha,
+    HullShape = HullShape, hullIcon = hullIcon,
 }

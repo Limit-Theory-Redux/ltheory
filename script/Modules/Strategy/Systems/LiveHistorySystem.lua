@@ -12,6 +12,13 @@ local FrameScheduler = require("Shared.Tools.FrameScheduler")
 local Seeder = require("Shared.History.Seeder")
 local Signals = require("Shared.Strategy.Signals")
 local Mind = require("Shared.Strategy.Mind")
+local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+
+-- What a ship of a kind counts for in the history's fleet: the shipyard hulls it took (`hullCost`).
+local function hullsOf(kind)
+    local def = kind and ShipKinds[kind]
+    return math.max(1, def and def.hullCost or 1)
+end
 
 -- Design: doc/script/strategy.md
 
@@ -98,9 +105,11 @@ function LiveHistorySystem:enter(game)
     -- What each faction was seeded with, to tell live counts in the history's terms.
     self.seeded = {}
     for _, t in ipairs(last.taken and last.taken.factions or {}) do
+        local ships = (t.haulers or 0) + (t.miners or 0) + (t.fighters or 0)
+        for kind, count in pairs(t.bigShips or {}) do ships = ships + count * hullsOf(kind) end
         self.seeded[t.faction.id] = {
             heldStations = t.heldStations or t.stations, heldFleet = t.heldFleet or 0,
-            seededStations = t.stations, seededShips = (t.haulers or 0) + (t.miners or 0) + (t.fighters or 0),
+            seededStations = t.stations, seededShips = ships,
         }
     end
     Log.Info("LiveHistory: linked %s (history system %d, year %d) with %d factions",
@@ -201,7 +210,8 @@ function LiveHistorySystem:sample()
             local owner = own and Registry:getEntityById(own:getOwner())
             local faction = owner and Registry:hasEntity(owner) and FactionManager:factionOf(owner)
             local id = faction and self.factionOf[faction.id]
-            if id then ships[id] = (ships[id] or 0) + 1 end
+            -- A ship counts for the hulls it took: a bulk freighter for ten haulers
+            if id then ships[id] = (ships[id] or 0) + hullsOf(ship.kind) end
         end
     end
     local ids = {}

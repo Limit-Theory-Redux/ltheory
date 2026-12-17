@@ -235,6 +235,8 @@ return function(LimitTheoryRedux)
         self.lane:finish()
         self.lane = nil
         self:comeOutOfGate(ship, job.from)
+        -- The followers that came along come out behind it, still following (`FarAssets:landCarried`).
+        FarAssets:landCarried(ship)
         -- Through a gate the plunge ends in the new system itself; without one it ends in the throat's
         -- light, which fades into the system.
         if not throughGate then self.arrivalFadeUntil = Engine:getTime() + ARRIVAL_FADE end
@@ -433,8 +435,13 @@ return function(LimitTheoryRedux)
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then body:setVelocity(Vec3f(0, 0, 0), Vec3f(0, 0, 0)) end
+        -- Their ships that follow them near enough go through the jump with them (`FarAssets:carry`).
+        FarAssets:setGame(self)
+        local carried = FarAssets:carry(self.playerShip)
+        -- Other direct orders to the player's ships end here: they fly their standing orders (`AgentCommands`).
+        require('Modules.Economy.Managers.AgentCommands'):liftAll()
         -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
-        FarAssets:leave(self.galaxySystem, self)
+        FarAssets:leave(self.galaxySystem, self, carried)
         -- The system's last facts go into the history before its stations and ships go.
         LiveHistorySystem:leave()
 
@@ -451,6 +458,7 @@ return function(LimitTheoryRedux)
         EngineExhaustSystem:clear()
         JumpEffectSystem:clear()
         require('Modules.Travel.Systems.GateGuideSystem'):clear()
+        require('Modules.Docking.Systems.BerthGuideSystem'):clear()
         TravelSheathSystem:clear()
         ProjectileSystem:clear()
         ProjectileRenderSystem:clear()

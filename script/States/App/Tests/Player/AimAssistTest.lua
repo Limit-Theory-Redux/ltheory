@@ -7,7 +7,8 @@
 -- - Assist off, cursor on the ship: the shots pass behind it (a stray shell of the spread at most).
 -- - Assist off, cursor on the lead: they hit.
 -- - Assist full, cursor on the ship: the assist pulls the guns to the lead, and they hit.
--- - With no target and the cursor on empty space, the trigger still fires.
+-- - With no target and the cursor on empty space, the trigger still fires, and the HUD's weapons
+--   feed shows the trigger held and the capacitor drained.
 -- Beams (a laser): the assist puts the beam on the ship (damage); fired at nothing, a beam is a
 -- free beam reaching as far as the laser does.
 -- Missiles (a swarm launcher): held in the seeker cone the lock completes; a locked missile homes on
@@ -19,12 +20,12 @@ local Scenarios = require('Config.Scenarios')
 local PhysicsComponents = require('Modules.Physics.Components')
 local CoreComponents = require('Modules.Core.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
-local CelestialComponents = require('Modules.CelestialObjects.Components')
 local Economy = require('Modules.Economy.Components')
 local ArmamentRecipes = require('Shared.Definitions.ArmamentRecipeDefs')
 local PlayerArmament = require('Modules.Player.Managers.PlayerArmament')
 local PlayerAim = require('Modules.Player.Managers.PlayerAim')
 local PlayerMining = require('Modules.Player.Managers.PlayerMining')
+local HudFeeds = require('Modules.UI.HudFeeds')
 local WeaponSystem = require('Modules.Constructs.Systems.WeaponSystem')
 local ScreenProjection = require('Shared.Helpers.ScreenProjection')
 local CameraManager = require('Modules.Cameras.Managers.CameraManager')
@@ -146,7 +147,8 @@ function AimAssistTest:describeBattery()
             local o, f, c2 = tracking.sourcePosition, tracking.solution.fireDirection, body(self.target):getPos()
             local cx, cy, cz = c2.x - o.x, c2.y - o.y, c2.z - o.z
             local along = cx * f.x + cy * f.y + cz * f.z
-            miss = math.sqrt(math.max(0, cx * cx + cy * cy + cz * cz - along * along)) / ScaleConfig:toGameUnits(1, "starSystem")
+            miss = math.sqrt(math.max(0, cx * cx + cy * cy + cz * cz - along * along))
+                / ScaleConfig:toGameUnits(1, "starSystem")
         end
         -- Where it was asked to point against the HUD's lead and against its own lead (metres): the
         -- assist's pull short of its lead, or its lead apart from the HUD's.
@@ -163,8 +165,8 @@ function AimAssistTest:describeBattery()
             if own then toOwn = math.sqrt((a.x - own.x) ^ 2 + (a.y - own.y) ^ 2 + (a.z - own.z) ^ 2) * m end
         end
         parts[#parts + 1] = string.format(
-            "%s: solution %s ready %s range %s sight %s fire %s cooldown %.2f off %.2f° yaw %.1f pitch %.1f miss %.0f m;"
-            .. " aim to HUD lead %.0f m, to its own lead %.0f m",
+            "%s: solution %s ready %s range %s sight %s fire %s cooldown %.2f off %.2f° yaw %.1f pitch %.1f"
+            .. " miss %.0f m; aim to HUD lead %.0f m, to its own lead %.0f m",
             tostring(mount.mountId), tostring(c.fireSolution ~= nil), tostring(c.ready), tostring(c.inRange),
             tostring(c.hasLineOfSight), tostring(battery.readyByMount and battery.readyByMount[mount.mountId]),
             c.cooldown or -1, off, math.deg(c.yaw or 0), math.deg(c.pitch or 0), miss, toHud, toOwn)
@@ -199,8 +201,8 @@ function AimAssistTest:describeView()
     local aim = battery and battery.manualAim
     local sb = state.target and state.target.body
     local bodyOff = sb and sb:getPos():distance(p) * m or -1
-    return string.format("state target %s body off %.0f m track %s weight %.2f, battery aim %s same %s; assist %.2f cone %.2f°; "
-        .. "target ahead %.0f m right %.0f m up %.0f m; nose·view %.3f; cursor %.3f, %.3f",
+    return string.format("state target %s body off %.0f m track %s weight %.2f, battery aim %s same %s; "
+        .. "assist %.2f cone %.2f°; target ahead %.0f m right %.0f m up %.0f m; nose·view %.3f; cursor %.3f, %.3f",
         tostring(state.target and state.target.id), bodyOff, tostring(state.track ~= nil),
         state.weightOf and state.weightOf("beam", p) or -1, tostring(aim ~= nil), tostring(aim == state),
         feed.strength or -1, math.deg(feed.cone or 0),
@@ -318,7 +320,8 @@ phase {
     name = "pick",
     start = function(self)
         local battery = PlayerArmament.battery
-        self:check(battery and #battery.turrets > 0, "the player's ship is armed (%d turrets)", battery and #battery.turrets or 0)
+        self:check(battery and #battery.turrets > 0, "the player's ship is armed (%d turrets)",
+            battery and #battery.turrets or 0)
         local weapon = WeaponSystem:resolveWeapon(battery.turrets[1].component)
         self.weapon = weapon
         self:check(PlayerAim.kindOf(weapon) == "projectile", "the autocannon fires projectiles (%.0f u/s, range %.0f)",
@@ -433,7 +436,8 @@ local function firing(name, assist, aimAtLead, expectHits)
             local missed = self.taken["off-at-ship"] or 0
             if expectHits then
                 self:check(taken > 0 and taken >= 2 * missed,
-                    "%s: the shots hit (%.1f damage, %.1f aimed at the ship; %s)", name, taken, missed, self:missReport())
+                    "%s: the shots hit (%.1f damage, %.1f aimed at the ship; %s)", name, taken, missed,
+                    self:missReport())
             else
                 self:check(taken <= 2 * self.weapon.damage, "%s: the shots pass behind (%.1f damage; %s)", name, taken,
                     self:missReport())
@@ -453,16 +457,22 @@ phase {
         GameState.input.aimAssist = 0
         self:parkTarget()
         self.fire, self.shotsSeen = true, 0
+        self.lowestCharge, self.feedFiring = 1, false
     end,
     frame = function(self)
         self:cursorOn(nil, 0.35, -0.3)
         self.shotsSeen = math.max(self.shotsSeen, #PlayerArmament.battery.projectiles)
+        local weapons, aim = HudFeeds.weapons, HudFeeds.aim
+        if weapons then self.lowestCharge = math.min(self.lowestCharge, weapons.charge) end
+        self.feedFiring = self.feedFiring or (aim ~= nil and aim.firing and aim.armed)
     end,
     done = function(self, age)
         if age < 1.5 then return false end
         self.fire = false
         self:check(PlayerAim.feed.target == nil, "with nothing near the cursor there is no target")
         self:check(self.shotsSeen > 0, "the trigger fires at nothing (%d shots)", self.shotsSeen)
+        self:check(HudFeeds.weapons ~= nil and self.feedFiring and self.lowestCharge < 1,
+            "the HUD feeds: the aim feed firing, the weapons feed's capacitor drained (to %.3f)", self.lowestCharge)
         self:snap("free-fire")
         return true
     end,
@@ -664,12 +674,12 @@ phase {
 }
 
 ---Starts a phase: its clock starts once it has set up (a new ship takes seconds to build).
-function AimAssistTest:beginPhase(phase)
-    Log.Info("AimAssistTest: phase %s", phase.name)
-    if phase.start then phase.start(self) end
+function AimAssistTest:beginPhase(nextPhase)
+    Log.Info("AimAssistTest: phase %s", nextPhase.name)
+    if nextPhase.start then nextPhase.start(self) end
     self.phaseAt = Engine:getTime()
     self.heldRot = nil
-    self.settling = phase.layout ~= nil
+    self.settling = nextPhase.layout ~= nil
 end
 
 function AimAssistTest:onInput(data)

@@ -111,7 +111,10 @@ function JobSnapshot.build(ships, board, claims, params)
     local s = EstimateRequest.scene(nil)
     s.params = params
     params.detourFactor = NavConfig.estimateDetourFactor
+    -- A jump out of the drive (`NavEstimate`): every ship plans from a standing start.
+    params.driveCharge, params.driveRampUp = Config.game.travelDrive.chargeRequired, Config.game.travelDrive.rampUpSpeed
     s.claims = claims
+    params.bigShipM = require("Modules.Docking.Systems.DockingSystem").berthShipM
 
     -- The stations of the markets, and the rocks of the mining offers.
     local stations, seenStation = {}, {}
@@ -120,7 +123,9 @@ function JobSnapshot.build(ships, board, claims, params)
         seenStation[entity.id] = true
         local place = placeOf(entity)
         place.Faction = factionId(entity)
-        place.Ports = require("Modules.Docking.Systems.DockingSystem"):countPorts(entity)
+        local docking = require("Modules.Docking.Systems.DockingSystem")
+        place.Ports = docking:countPorts(entity)
+        place.Berths, place.FreeBerth = docking:bigReach(entity)
         place.Open = entity:get(Economy.Fence) and 1 or 0
         push(stations, L.Station, place)
     end
@@ -310,12 +315,14 @@ function JobSnapshot.build(ships, board, claims, params)
         local driven = driveOn and ship:get(ConstructComponents.TravelDrive) ~= nil
         push(agents, L.Agent, {
             Id = ship.id, X = pos.x, Y = pos.y, Z = pos.z, MaxSpeed = profile.maxSpeed, Drag = profile.linearDrag,
-            OpenCap = driven and Config.game.travelDrive.maxSpeedByZone.openSpace or 0,
+            OpenCap = driven and Config.game.travelDrive.maxSpeedByZone[Enums.GravityWellZone.OpenSpace] or 0,
             RampDown = driven and Config.game.travelDrive.rampDownSpeed or 0,
             DriveMin = PlanFlight.driveMinLength(profile), FreeMass = free == math.huge and -1 or free,
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),
             Orders = Economy.EconomyAgent.Orders[agent.orders or "any"] or 0, Project = assignedProject(agent),
+            Size = require("Modules.Docking.Systems.DockingSystem"):sizeOf(ship) or 0,
+            Hold = capacity == nil and -1 or capacity,
         })
         for itemId in pairs(inventory:getInventory()) do
             local count = InventoryManager:count(inventory, itemId)

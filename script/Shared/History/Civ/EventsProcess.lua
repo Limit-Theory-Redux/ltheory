@@ -125,6 +125,7 @@ function CivEventsProcess:secede(model, faction, systems)
             model:takeColonies(s, faction.id, rebel.id)
         end
         s.owner = rebel.id
+        s.order = (s.order or 0.5) * 0.6
         model:tally(s)
     end
     model:changed()

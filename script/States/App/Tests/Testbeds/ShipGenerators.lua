@@ -9,6 +9,13 @@
 -- LTHEORY_GALLERY_BREAKUP breaks them up; LTHEORY_GALLERY_FIRE sets them burning;
 -- LTHEORY_GALLERY_SHIELD strikes their shields; LTHEORY_GALLERY_STATIONS=1 shows the styles' stations;
 -- LTHEORY_GALLERY_GATES=<size> shows the styles' gates of that size (1..3), a column per state.
+-- LTHEORY_GALLERY_BIG=1 shows the styles' big working ships (freighters, tankers, barges, industry
+-- ships, constructors), each at its size, under the style's frigates and battleships for scale;
+-- LTHEORY_GALLERY_FILL=<0..1|ramp> shows their cargo at that fill (ramp: empty to full along a row).
+-- LTHEORY_GALLERY_WORK=1 moves their cranes, boom and drill as if they worked (docked, mining).
+-- LTHEORY_GALLERY_SLOTS=1 marks each hull's slots (`SlotLayout`): weapon mounts as squares (energy cyan,
+-- missile orange, ballistic yellow), engine slots as triangles (hollow without a nozzle), internal slots
+-- as diamonds (the reactor's red, the thrusters' green); the row labels give the first design's counts.
 -- LTHEORY_GALLERY_SHOT=<path> saves a screenshot after a few seconds and quits.
 -- Environment: LTHEORY_GALLERY_ONLY=<id,id,...> shows only those generators; LTHEORY_GALLERY_STYLES=1
 -- shows the hull styles instead (`HullStyleDefs`): a row per style and ship kind, as factions build them;
@@ -31,12 +38,18 @@ local HullStyles              = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds               = require("Shared.Definitions.ShipKindDefs")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
+local StationMotionSystem     = require("Modules.Constructs.Systems.StationMotionSystem")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
 local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataComponent")
 -- Required for its event subscriptions: it moves the orbit camera and reads its input.
 local _                       = require("Modules.Cameras.Systems.CameraSystem")
 local Skybox                  = require("Shared.Generation.Skybox")
 local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
+local StationEconomies        = require("Shared.Definitions.StationEconomyDefs")
+local ScreenProjection        = require("Shared.Helpers.ScreenProjection")
+local FittingComponents       = require("Modules.Fitting.Components")
+local SlotLayout              = require("Modules.Fitting.SlotLayout")
+local StudioLights            = require("States.App.Tests.Support.StudioLights")
 
 ---@class ShipGeneratorsTestbed: Application
 local ShipGeneratorsTestbed = Subclass("ShipGeneratorsTestbed", Application)
@@ -60,16 +73,24 @@ local BURNT = tonumber(os.getenv("LTHEORY_GALLERY_BURNT"))
 local BREAKUP = os.getenv("LTHEORY_GALLERY_BREAKUP") == "1"
 -- Set the hulls burning for that many seconds: LTHEORY_GALLERY_FIRE=<seconds>.
 local FIRE = tonumber(os.getenv("LTHEORY_GALLERY_FIRE"))
+-- The big ships' cargo fill: a number 0..1, or "ramp" for empty to full along each row.
+local FILL = os.getenv("LTHEORY_GALLERY_FILL")
+local WORK = os.getenv("LTHEORY_GALLERY_WORK") == "1"
 -- Strike the hulls' shields every half second at random points: LTHEORY_GALLERY_SHIELD=1.
 local SHIELD = os.getenv("LTHEORY_GALLERY_SHIELD") == "1"
+-- Mark the hulls' slots: LTHEORY_GALLERY_SLOTS=1.
+local SLOTS = os.getenv("LTHEORY_GALLERY_SLOTS") == "1"
 -- A hull's radius is about 1 before its scale; the gallery's spacing is in game units. Style rows
 -- draw each kind at its size in the game (its hull's scale): the hull material's details are in
--- metres, so they show at their true size; the spacing follows the largest hull.
+-- metres, so they show at their true size; the spacing follows the largest hull. A hull is built at its
+-- size in the game (`size`: its slots follow from it), then scaled for the gallery.
 local HULL_SCALE, SPACING_PER_SCALE = 0.01, 3.2
 -- A gate gallery's columns: one design in each of its states.
 local GATE_STATES = { "active", "building", "damaged", "derelict", "closed" }
 -- Save a screenshot to this path after a few seconds, then quit (LTHEORY_GALLERY_SHOT).
 local SHOT = os.getenv("LTHEORY_GALLERY_SHOT")
+-- The fill's and the rim's light at the gallery's centre (`StudioLights`): the star, the key, is about 1.5.
+local STUDIO_FILL, STUDIO_RIM = 0.4, 0.5
 
 local HUD_FONT, HUD_FONT_SIZE = 'Unageo-Medium', 12
 local HUD_X, HUD_Y, HUD_LINE = 40, 40, 22
@@ -122,8 +143,9 @@ function ShipGeneratorsTestbed:onInit()
                 local generation = HullStyles.generationOf(HullStyles.styles[styleName], kind)
                 if generation then
                     local hull = ShipKinds[kind] and ShipKinds[kind].hull or Enums.ShipHulls.Solo
-                    self.rows[#self.rows + 1] = { label = styleName .. " " .. kind, generation = function() return generation end,
-                        scale = Config.game.shipHulls.scale[hull] }
+                    local scale = Config.game.shipHulls.scale[hull]
+                    self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
+                        generation = function() return generation end, scale = scale, size = scale }
                 end
             end
         end
@@ -137,8 +159,42 @@ function ShipGeneratorsTestbed:onInit()
             for _, kind in ipairs({ "PowerPlant", "Refinery", "Foundry", "Outpost", "Colony" }) do
                 local generation = HullStyles.stationGenerationOf(HullStyles.styles[styleName], kind)
                 if generation then
+                    local radiusM = StationEconomies[kind] and StationEconomies[kind].radiusM
                     self.rows[#self.rows + 1] = { label = styleName .. " " .. kind .. " station",
-                        generation = function() return generation end, scale = 0.3, station = true }
+                        generation = function() return generation end, scale = 0.3, station = true,
+                        size = radiusM and ScaleConfig:toGameUnits((radiusM[1] + radiusM[2]) / 2, "starSystem") }
+                end
+            end
+        end
+    end
+    -- The big working ships instead: a row per style and big kind, each design at its own size (drawn by
+    -- its seed), under a row of the style's frigates and battleships for scale.
+    if os.getenv("LTHEORY_GALLERY_BIG") == "1" then
+        local metres = function(m) return ScaleConfig:toGameUnits(m, "starSystem") end
+        local styleNames = {}
+        for name in pairs(HullStyles.styles) do if name ~= "Legacy" then styleNames[#styleNames + 1] = name end end
+        table.sort(styleNames)
+        for _, styleName in ipairs(styleNames) do
+            local style = HullStyles.styles[styleName]
+            local frigate = HullStyles.generationOf(style, "Frigate")
+            if frigate and style.kinds.Freighter then
+                -- Frigates in the odd columns, battleships (the frigate's hull, large) in the even ones.
+                self.rows[#self.rows + 1] = { label = styleName .. " Frigate and Battleship (for scale)",
+                    generation = function() return frigate end,
+                    scale = Config.game.shipHulls.scale[Enums.ShipHulls.Large],
+                    scaleOf = function(_, column)
+                        local hull = column % 2 == 1 and Enums.ShipHulls.Medium or Enums.ShipHulls.Large
+                        return Config.game.shipHulls.scale[hull]
+                    end }
+            end
+            for _, kind in ipairs(HullStyles.BIG_KIND_ORDER) do
+                local generation = HullStyles.generationOf(style, kind)
+                if generation and generation.id == "freighter" then
+                    local freighter = HullGenerators:get("freighter")
+                    self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
+                        generation = function() return generation end,
+                        scale = metres(generation.params.radiusM[2]),
+                        scaleOf = function(seed) return metres(freighter.radiusOf(seed, generation.params)) end }
                 end
             end
         end
@@ -152,7 +208,8 @@ function ShipGeneratorsTestbed:onInit()
         for _, styleName in ipairs(styleNames) do
             self.rows[#self.rows + 1] = { label = styleName .. " gate (active, building, damaged, derelict, closed)",
                 generation = function(column)
-                    return HullStyles.gateGenerationOf(HullStyles.styles[styleName], gateSize, GATE_STATES[column] or "active")
+                    return HullStyles.gateGenerationOf(HullStyles.styles[styleName], gateSize,
+                        GATE_STATES[column] or "active")
                 end, scale = 0.3, station = true, gate = true }
         end
     end
@@ -191,26 +248,50 @@ function ShipGeneratorsTestbed:onInit()
                     -- Upright: its spire (z) standing up, tipped a little toward the camera, turned by TURN.
                     -- A gate's front (-z) faces the camera, turned a little to show its depth.
                     local rotation = entry.gate and Quat.FromAxisAngle(Vec3f(0, 1, 0), math.pi + 0.55 + TURN)
-                        or Quat.FromAxisAngle(Vec3f(0, 1, 0), 0.6 + TURN) * Quat.FromAxisAngle(Vec3f(1, 0, 0), -math.pi / 2 + 0.25)
-                    local handle = self.constructs:createStation({ seed = SEED + row * 101 + (entry.gate and 0 or column), config = {
-                        generation = generation, position = position, scale = entry.scale, isKinematic = true,
-                        rotation = rotation } })
-                    handle.rigidBody:setScale(handle.rigidBody:getScale() * entry.scale / handle.rigidBody:getBoundingRadius())
+                        or Quat.FromAxisAngle(Vec3f(0, 1, 0), 0.6 + TURN)
+                        * Quat.FromAxisAngle(Vec3f(1, 0, 0), -math.pi / 2 + 0.25)
+                    local handle = self.constructs:createStation({
+                        seed = SEED + row * 101 + (entry.gate and 0 or column),
+                        config = { generation = generation, position = position, scale = entry.size or entry.scale,
+                            isKinematic = true, rotation = rotation },
+                    })
+                    local body = handle.rigidBody
+                    body:setScale(body:getScale() * entry.scale / body:getBoundingRadius())
+                    self:keepSlots(handle, row, column)
                     return
                 end
+                local seed = SEED + row * 101 + column
+                local scale = entry.scaleOf and entry.scaleOf(seed, column) or entry.scale or HULL_SCALE
+                -- Its size in the game, which its slots follow: the drawn scale in a row whose designs each
+                -- have their own (`scaleOf`), else the row's size or a solo hull's.
+                local size = entry.scaleOf and scale or entry.size or Config.game.shipHulls.scale[Enums.ShipHulls.Solo]
                 local handle = self.constructs:createShip({
-                    seed = SEED + row * 101 + column,
-                    shipType = generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic or Enums.ShipType.Fighter,
-                    config = { generation = generation, position = position, scale = entry.scale or HULL_SCALE, isKinematic = true, hull = 1,
+                    seed = seed,
+                    shipType = generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic
+                        or Enums.ShipType.Fighter,
+                    config = { generation = generation, position = position, isKinematic = true, hull = 1,
+                        scale = size,
                         -- Three-quarter view: nose to the left and toward the camera, from a little above.
                         rotation = Quat.FromEuler(-2.3 + TURN, -0.35, 0) },
                 })
                 -- Its scale whatever its generator's own mesh size.
-                handle.rigidBody:setScale((entry.scale or HULL_SCALE) / math.max(handle.generatedMesh:getRadius(), 1e-6))
+                handle.rigidBody:setScale(scale / math.max(handle.generatedMesh:getRadius(), 1e-6))
+                if not BREAKUP then self:keepSlots(handle, row, column) end
+                -- A big ship's cargo at the fill asked for ("ramp": empty to full along the row).
+                if FILL then
+                    local fill = FILL == "ramp" and (column - 1) / math.max(COLUMNS - 1, 1) or tonumber(FILL) or 0
+                    require("Modules.Constructs.Managers.CargoLook"):show(handle.root, fill)
+                end
                 -- Burnt out, as a wreck's hulk is, that many seconds ago.
-                if BURNT then handle.root:add(require("Modules.Salvage.Components").Burnt(require("Shared.Helpers.SimClock"):now() - BURNT)) end
+                if BURNT then
+                    local now = require("Shared.Helpers.SimClock"):now()
+                    handle.root:add(require("Modules.Salvage.Components").Burnt(now - BURNT))
+                end
                 -- Burning, as a wreck whose hull keeps burning, for that many seconds.
-                if FIRE then require("Modules.Salvage.Systems.FireSystem"):ignite(handle.root, require("Shared.Helpers.SimClock"):now() + FIRE) end
+                if FIRE then
+                    local now = require("Shared.Helpers.SimClock"):now()
+                    require("Modules.Salvage.Systems.FireSystem"):ignite(handle.root, now + FIRE)
+                end
                 if SHIELD then
                     self.shielded = self.shielded or {}
                     self.shielded[#self.shielded + 1] = handle
@@ -229,29 +310,85 @@ function ShipGeneratorsTestbed:onInit()
     local camera = CameraEntity()
     CameraManager:registerCamera(CAMERA_NAME, camera)
     self.camera = OrbitCameraController(camera, {
-        initialPitch = PITCH, initialYaw = YAW, distance = SPACING * math.max(rowCount * 0.9, COLUMNS * 0.4, 0.8) / ZOOM, minDistance = 0.0005, maxDistance = 5, zoomRatio = 0.15,
+        initialPitch = PITCH, initialYaw = YAW,
+        distance = SPACING * math.max(rowCount * 0.9, COLUMNS * 0.4, 0.8) / ZOOM,
+        minDistance = 0.0005, maxDistance = 5, zoomRatio = 0.15,
         mouseSensitivity = 0.01,
     })
     camera:get(CameraDataComponent):setController(self.camera)
     CameraManager:setActiveCamera(CAMERA_NAME)
     self.camera:enable()
     -- Fill (cool, low left) and rim (warm, behind) lights, so the shadow sides show their shape.
-    local Rendering = require("Modules.Rendering.Components")
-    local span = SPACING * math.max(COLUMNS, rowCount)
-    for _, light in ipairs({
-        { Position(-span, -span * 0.3, span * 0.8), Color(0.55, 0.7, 1.0, 1.0), span * 3, 2.5 },
-        { Position(span * 0.2, span * 0.6, -span * 1.2), Color(1.0, 0.8, 0.6, 1.0), span * 3, 3.0 },
-    }) do
-        local entity = Registry:createEntity()
-        Registry:add(entity, PhysicsComponents.Transform())
-        entity:get(PhysicsComponents.Transform):setPos(light[1])
-        Registry:add(entity, Rendering.PointLight(light[2], light[3], light[4]))
-    end
+    StudioLights.add(SPACING * math.max(COLUMNS, rowCount), {
+        { offset = { -1, -0.3, 0.8 }, color = Color(0.55, 0.7, 1.0, 1.0), level = STUDIO_FILL },
+        { offset = { 0.2, 0.6, -1.2 }, color = Color(1.0, 0.8, 0.6, 1.0), level = STUDIO_RIM },
+    })
     -- What the camera orbits: the gallery's centre.
     self.focus = Registry:createEntity()
     Registry:add(self.focus, PhysicsComponents.Transform())
     self.focus:get(PhysicsComponents.Transform):setPos(Position(0, 0, 0))
     self.camera:setTarget(self.focus)
+end
+
+---Keeps a hull's slots to mark (LTHEORY_GALLERY_SLOTS), and the first design's counts for its row's label.
+---@param handle table Its construct
+---@param row integer
+---@param column integer
+function ShipGeneratorsTestbed:keepSlots(handle, row, column)
+    local slots = handle.root:get(FittingComponents.Slots)
+    if not SLOTS or not slots then return end
+    self.slotted = self.slotted or {}
+    self.slotted[#self.slotted + 1] = { body = handle.rigidBody, slots = slots }
+    if column == 1 then
+        local all = slots:getSlots()
+        local function counted(n, word) return string.format("%d %s%s", n, word, n == 1 and "" or "s") end
+        self.rows[row].counts = string.format("size %d (%.0f m): %d internal, %s, %s", slots:getSizeClass(),
+            slots:getLengthM(), SlotLayout.count(all, "internal"), counted(SlotLayout.count(all, "engine"), "engine"),
+            counted(SlotLayout.count(all, "mount"), "mount"))
+    end
+end
+
+local SLOT_COLORS = {
+    energy = Color(0.3, 0.85, 1.0, 1.0), missile = Color(1.0, 0.6, 0.2, 1.0), ballistic = Color(1.0, 0.9, 0.3, 1.0),
+    engine = Color(1.0, 0.45, 0.25, 1.0), reactor = Color(1.0, 0.25, 0.25, 1.0),
+    maneuvering = Color(0.4, 1.0, 0.45, 1.0), internal = Color(0.85, 0.85, 0.85, 1.0),
+}
+local SLOT_MARK = 5 -- px, half a mark's width
+
+---Marks one slot at the pixel (px, py) by its kind and type.
+---@param slot HullSlot
+local function markSlot(slot, px, py)
+    local color, r = SLOT_COLORS[slot.type] or SLOT_COLORS.internal, SLOT_MARK
+    if slot.kind == "mount" then
+        DrawEx.SimpleRect(px - r, py - r, 2 * r, 2 * r, color)
+    elseif slot.kind == "engine" then
+        if slot.nozzle then
+            DrawEx.SimpleTri(px - r, py - r, px + r, py - r, px, py + r, color)
+        else
+            DrawEx.SimpleLine(px - r, py - r, px + r, py - r, color, 2)
+            DrawEx.SimpleLine(px + r, py - r, px, py + r, color, 2)
+            DrawEx.SimpleLine(px, py + r, px - r, py - r, color, 2)
+        end
+    else
+        DrawEx.SimpleTri(px - r, py, px, py - r, px + r, py, color)
+        DrawEx.SimpleTri(px - r, py, px + r, py, px, py + r, color)
+    end
+end
+
+---Marks every kept hull's slots where they are on screen.
+function ShipGeneratorsTestbed:markSlots()
+    local projector = ScreenProjection.active(self.projector)
+    self.projector = projector
+    for _, kept in ipairs(self.slotted or {}) do
+        local body = kept.body
+        local pos, rot, s = body:getPos(), body:getRot(), body:getScale()
+        for _, slot in ipairs(kept.slots:getSlots()) do
+            local p = slot.position
+            local w = rot:mulV(Vec3f(p.x * s, p.y * s, p.z * s))
+            local px, py = ScreenProjection.toScreen(projector, Position(pos.x + w.x, pos.y + w.y, pos.z + w.z))
+            if px and ScreenProjection.inViewport(projector, px, py) then markSlot(slot, px, py) end
+        end
+    end
 end
 
 ---@param data EventData
@@ -272,11 +409,25 @@ function ShipGeneratorsTestbed:onRender(data)
                 Position(p.x + dir.x * r, p.y + dir.y * r * 0.3, p.z + dir.z * r))
         end
     end
+    -- The stations' moving parts (their habitat rings) are entities of their own, placed on their
+    -- station, at its scale, and turned by the station motion system as in the game.
+    if WORK then
+        -- Parts that move only while their ship works move all the time
+        for entity in Registry:view(require("Modules.Constructs.Components").StationPart) do
+            local part = entity:get(require("Modules.Constructs.Components").StationPart)
+            if part.when then part.when, part.phase = nil, part.phase + 1.3 end
+        end
+    end
+    StationMotionSystem:update()
     CelestialLightingSystem:update(self.star)
     RenderCoreSystem:render(data)
     local lines = { "Ship generators (rows from the top):" }
-    for row, entry in ipairs(self.rows) do lines[#lines + 1] = string.format("%d  %s", row, entry.label) end
+    for row, entry in ipairs(self.rows) do
+        local counts = entry.counts and ("   " .. entry.counts) or ""
+        lines[#lines + 1] = string.format("%d  %s", row, entry.label) .. counts
+    end
     self:immediateUI(function()
+        if SLOTS then self:markSlots() end
         for i, line in ipairs(lines) do
             DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y + (i - 1) * HUD_LINE, 40, 20,
                 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)

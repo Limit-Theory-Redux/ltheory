@@ -16,6 +16,7 @@ local NavZoneSystem       = require("Modules.Navigation.Systems.NavZoneSystem")
 local NavRateSystem       = require("Modules.Navigation.Systems.NavRateSystem")
 local Stagger             = require("Shared.Helpers.Stagger")
 local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
+local EstimateRequest     = require("Shared.Helpers.EstimateRequest")
 
 local Phase   = PlanFlight.Phase
 local Status  = Enums.NavOrderStatus
@@ -623,13 +624,47 @@ local function flyCorners(head, plan, flight, arrived, zoneMax)
     return math.max(0, plan.goal.time - plan.snapshot.age)
 end
 
+-- The ETA the player reads (the HUD's and the route overlay's, of a ship with an autopilot) on the way
+-- to the goal: estimated along the line to the stop, through every drive zone it crosses and with the
+-- jump out still to come (`EstimateRequest.flight`), every `ETA_REFRESH_S` of the order's flight and
+-- counted down between; the scene of bodies is taken again every `ETA_SCENE_S`. Other ships' ETAs,
+-- which nobody reads, take the zone they are in.
+local ETA_REFRESH_S, ETA_SCENE_S = 0.5, 2
+local etaScene, etaSceneAt = nil, -math.huge
+
+---The ETA of a ship with an autopilot to its goal along the way, through the zones it will cross.
+---@param head OrderHead
+---@param flight OrderFlightComponent
+---@param profile FlightProfile
+---@param dist gameunit Distance to the target's centre
+---@param driven boolean
+---@param fallback number The ETA from the zone the ship is in
+---@return number eta Seconds
+local function playerEta(head, flight, profile, dist, driven, fallback)
+    local goal = head.goal
+    if flight.etaAt and flight.etaGoal == goal and flight.elapsed - flight.etaAt < ETA_REFRESH_S then
+        return math.max(0, flight.eta - (flight.elapsed - flight.etaAt))
+    end
+    local now = os.clock()
+    if now - etaSceneAt >= ETA_SCENE_S or not etaScene then
+        etaScene, etaSceneAt = EstimateRequest.scene(), now
+    end
+    local start = EntityPosition.Get(head.ship)
+    local stop = PlanFlight.standOffGoal(start, goal.targetPos, dist, dist, goal.safeRange)
+    local estimate = EstimateRequest.flight(etaScene, head.ship, profile, stop, goal.arrivalRadius, driven)
+    flight.eta = estimate.reachable and estimate.time or fallback
+    flight.etaAt, flight.etaGoal = flight.elapsed, goal
+    return flight.eta
+end
+
 ---After the step, on the way to the goal: the drive follows the braking law.
 ---@param head OrderHead
 ---@param plan PlanFlightState
+---@param flight OrderFlightComponent
 ---@param dist gameunit Distance to the target's centre
 ---@param zoneMax number
 ---@return number eta Seconds
-local function flyApproach(head, plan, dist, zoneMax)
+local function flyApproach(head, plan, flight, dist, zoneMax)
     local ship, goal = head.ship, head.goal
     local profile = ConstructComponents.FlightProfile.ProfileOf(ship)
     local drive = ship:get(ConstructComponents.TravelDrive)
@@ -640,8 +675,13 @@ local function flyApproach(head, plan, dist, zoneMax)
     if driven then
         PlanFlight.updateDrive(drive, input, profile, zoneMax, dist, goal.safeRange)
     end
-    return PlanFlight.travelTime(math.max(0, dist - goal.safeRange), goal.arrivalRadius, profile, zoneMax,
-        not head.facing and PlanFlight.driveWillRun(drive, profile, math.max(0, dist - goal.safeRange)))
+    local willDrive = not head.facing and PlanFlight.driveWillRun(drive, profile, math.max(0, dist - goal.safeRange))
+    local eta = PlanFlight.travelTime(math.max(0, dist - goal.safeRange), goal.arrivalRadius, profile, zoneMax,
+        willDrive)
+    if ship:get(ConstructComponents.AutoPilot) then
+        eta = playerEta(head, flight, profile, dist, willDrive, eta)
+    end
+    return eta
 end
 
 ---Announces a stall of the flight: no progress for the stall window toward the leg being flown (the
@@ -701,7 +741,7 @@ local function finishGoal(world, head)
     if atCorners then
         eta = flyCorners(head, plan, flight, arrived, zoneMax)
     else
-        eta = flyApproach(head, plan, dist, zoneMax)
+        eta = flyApproach(head, plan, flight, dist, zoneMax)
     end
     checkBlocked(order, flight, plan, rb:getPos(), dist)
     local input = ship:get(ConstructComponents.ControlInput)

@@ -83,18 +83,21 @@ ship.hull < 30% and not autopilot.on
   number in the wrong unit for what it's compared with is an error.
 - **What rules read:** your ship (`ship.hull`, `ship.shield`), flight
   (`speed`, `camera`), navigation (`drive.state`, `drive.charge`,
-  `autopilot.on`, `autopilot.eta`, `zone`, `dock.state`) and the sensor
-  (`target.*`, `contacts.*`, `scanning`, `heard_within`). `HudRules.VARS`
+  `autopilot.on`, `autopilot.eta`, `zone`, `dock.state`), the sensor
+  (`target.*`, `contacts.*`, `scanning`, `heard_within`), your weapons
+  (`weapons.firing`, `weapons.capacitor`) and `locked_on`, which holds while a
+  guided missile that still steers closes in on your ship. `HudRules.VARS`
   lists them with their units and values; Settings shows the same list.
 - **Events:** `since(name)` is the seconds since a HUD feeds event (`hit`,
   `drive`, `zone`, `target`, `mode`...; `HudRules.EVENTS`). A rule that reads
   `since(mode)` gets a warning: the rules' own switches set it, so such a rule
   can keep switching modes by itself.
 - **No value:** without a target or a sensor, the sensor's variables have no
-  value. A comparison with no value is false, and as a yes or no it counts as
-  no. An event that never happened is infinitely long ago.
-- **Not in the game yet:** `locked_on`, `weapons.*` and the events `fire`,
-  `lock` and `scanned` always have no value. A rule that reads them gets a
+  value; without a capacitor, `weapons.capacitor` has none. A comparison with
+  no value is false, and as a yes or no it counts as no. An event that never
+  happened is infinitely long ago.
+- **Not in the game yet:** the events `lock` and `scanned` never happen. A
+  rule that reads them gets a
   warning, not an error, so the defaults can name them now.
 
 `HudRules.compile(text, conditions)` gives the errors and warnings in plain
@@ -140,8 +143,8 @@ errors and warnings and, in a game, whether it holds right now. A rule has
 the mode it shows and its hold; a condition has its name and label. Renaming
 a condition renames it in the rules that use it (the name as a whole word,
 not inside quotes or as part of a path), and a condition in use can't be
-deleted. OK refuses a rule that doesn't read or is too long. At the right, the list of what rules can read: click a name to
-add it to the text.
+deleted. OK refuses a rule that doesn't read or is too long. At the right,
+the list of what rules can read: click a name to add it to the text.
 
 ## Checks
 

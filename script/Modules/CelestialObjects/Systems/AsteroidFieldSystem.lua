@@ -12,6 +12,7 @@ local Items               = require("Shared.Registries.Items")
 local EconomySetup        = require("Modules.Economy.Managers.EconomySetup")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local Economy             = require("Modules.Economy.Components")
+local FrameScheduler      = require("Shared.Tools.FrameScheduler")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
 --- Nearby asteroids become real entities (physics, selectable, mineable).
@@ -269,6 +270,9 @@ local function keepMined(entity, a)
     end
 end
 
+-- The physics world the spawned rocks are in (the last `update`'s).
+local lastPhysicsWorld = nil
+
 local function despawnAsteroid(entity, physicsWorld, a)
     keepMined(entity, a)
     spawnedLods[entity.id] = nil
@@ -289,6 +293,7 @@ end
 ---        when it activates and re-spawning it on return.
 function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
     if not beltEntities or #beltEntities == 0 then return end
+    lastPhysicsWorld = physicsWorld or lastPhysicsWorld
 
     timeSinceUpdate = timeSinceUpdate + dt
     if timeSinceUpdate < UPDATE_INTERVAL then return end
@@ -588,6 +593,7 @@ end
 ---@field nz number
 ---@field radius number its band's mid radius
 ---@field halfWidth number half its band's width
+---@field sigma number its band's spread across its plane (`AsteroidBeltData:getSigma`)
 ---@field plane number how far the point is from its plane
 ---@field r number its distance from the field's axis, in the plane
 ---@field entity Entity the belt or ring
@@ -609,11 +615,11 @@ function AsteroidFieldSystem:dustFieldsNear(pos, maxCount, reach)
             local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
             local x, y, z = pos.x - ox, pos.y - oy, pos.z - oz
             local h, r, nx, ny, nz = AsteroidFieldSystem.bandFrame(beltCmp, x, y, z)
-            local R = beltCmp:getOrbitRadius()
-            if math.abs(h) < 4 * 0.08 * w + reach and math.abs(r - R) < 0.5 * w + reach then
+            local R, sigma = beltCmp:getOrbitRadius(), beltCmp:getSigma()
+            if math.abs(h) < 4 * sigma + reach and math.abs(r - R) < 0.5 * w + reach then
                 fields[#fields + 1] = {
                     x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
-                    radius = R, halfWidth = 0.5 * w, plane = math.abs(h), r = r, entity = beltEntity,
+                    radius = R, halfWidth = 0.5 * w, sigma = sigma, plane = math.abs(h), r = r, entity = beltEntity,
                 }
             end
         end
@@ -628,7 +634,10 @@ end
 ---@field nx number @field ny number @field nz number its plane's normal
 ---@field radius number its band's mid radius
 ---@field halfWidth number
+---@field sigma number its spread across its plane (`AsteroidBeltData:getSigma`)
 ---@field density number its Density (0..1), or its ring's; 0.5 without one
+---@field depth number|nil its ring's densest bands' normal optical depth (`RingOptics`); nil for a belt
+---@field albedo number|nil its ring's particles' albedo (`RingOptics`); nil for a belt
 ---@field entity Entity
 
 --- Every ring's and belt's band as the space fog draws its dust from afar (light/fog_detail), at
@@ -649,14 +658,17 @@ function AsteroidFieldSystem:dustBands(pos, maxCount)
             local R = beltCmp:getOrbitRadius()
             local off = math.max(0, math.abs(r - R) - 0.5 * w)
             -- A ring's rocks are a field of their own, a child of the ring: the ring holds the density
+            -- and its optics
             local densityCmp = beltEntity:get(CelestialComponents.Density)
             local parentCmp = not densityCmp and beltEntity:get(CoreComponents.Parent)
             local parent = parentCmp and parentCmp:getParent()
             densityCmp = densityCmp or (parent and parent:get(CelestialComponents.Density))
+            local optics = parent and parent:get(CelestialComponents.RingOptics)
             bands[#bands + 1] = {
                 x = -x, y = -y, z = -z, nx = nx, ny = ny, nz = nz,
-                radius = R, halfWidth = 0.5 * w,
+                radius = R, halfWidth = 0.5 * w, sigma = beltCmp:getSigma(),
                 density = densityCmp and densityCmp:getDensity() or 0.5,
+                depth = optics and optics:getOpticalDepth(), albedo = optics and optics:getAlbedo(),
                 near = math.sqrt(off * off + h * h) / (R + 0.5 * w), entity = beltEntity,
             }
         end
@@ -726,19 +738,82 @@ end
 
 --- How dense a field's band is (0..1) at `h` off its plane and `r` from its axis
 --- (bandFrame), laid out as its rocks are: a triangle across the band's width and
---- a gaussian across its plane, with a sigma of 8% of the width (include/field_band
---- in the shaders). With `reach`, the most anywhere within that of the point.
+--- a gaussian across its plane, of the field's sigma (`AsteroidBeltData:getSigma`;
+--- include/field_band in the shaders). With `reach`, the most anywhere within that
+--- of the point.
 ---@param h number @param r number
 ---@param radius number the band's mid radius
 ---@param halfWidth number
+---@param sigma number
 ---@param reach number|nil
 ---@return number
-function AsteroidFieldSystem.bandDensity(h, r, radius, halfWidth, reach)
+function AsteroidFieldSystem.bandDensity(h, r, radius, halfWidth, sigma, reach)
     reach = reach or 0
     local across = 1 - math.max(0, math.abs(r - radius) - reach) / halfWidth
     if across <= 0 then return 0 end
-    local off = math.max(0, math.abs(h) - reach) / (0.16 * halfWidth)
+    local off = math.max(0, math.abs(h) - reach) / sigma
     return across * math.exp(-0.5 * off * off)
+end
+
+-- A field's spawned rocks (index -> entity), found by the field's id: an Entity is a wrapper, and
+-- another wrapper of the same field is another table key.
+local function spawnedOf(beltEntity)
+    for field, spawned in pairs(spawnedAsteroids) do
+        if field.id == beltEntity.id then return spawned end
+    end
+    return {}
+end
+
+--- Clears the rocks of a field whose surface comes within `radius` of `centre` (world): they are
+--- marked `cleared` (`AsteroidBeltDataComponent:setCleared`, so every rock keeps its index and what was
+--- mined from it), are not made entities, and a rock that is one now leaves the scene. With `redraw`, a
+--- field whose rocks went has its draw built again without them (its draw is built after a clearance
+--- applied as it is rolled). How many rocks went.
+---@param beltEntity Entity
+---@param centre Position
+---@param radius number
+---@param redraw boolean|nil
+---@return integer cleared
+function AsteroidFieldSystem:clearSphere(beltEntity, centre, radius, redraw)
+    local beltCmp = beltEntity:get(CelestialComponents.AsteroidBeltData)
+    if not beltCmp or radius <= 0 then return 0 end
+    local asteroids = beltCmp:getAsteroidData()
+    local ox, oy, oz = AsteroidFieldSystem.originOf(beltEntity)
+    local cx, cy, cz = centre.x - ox, centre.y - oy, centre.z - oz
+    local spawned = spawnedOf(beltEntity)
+    local cleared = 0
+    for idx, a in ipairs(asteroids) do
+        if not a.cleared then
+            local reach = radius + (a.scale or 0)
+            local dx, dy, dz = a.px - cx, a.py - cy, a.pz - cz
+            if dx * dx + dy * dy + dz * dz < reach * reach then
+                beltCmp:setCleared(idx)
+                cleared = cleared + 1
+                local entity = spawned[idx]
+                if entity then
+                    if Registry:hasEntity(entity) then despawnAsteroid(entity, lastPhysicsWorld, a) end
+                    spawned[idx] = nil
+                    totalSpawned = math.max(0, totalSpawned - 1)
+                end
+            end
+        end
+    end
+    if cleared > 0 and redraw then
+        -- In a task, the field's draw is built again in a frame of its own.
+        FrameScheduler:checkpoint()
+        local render = beltEntity:get(RenderComp)
+        if render and render:getRenderFn() then
+            local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
+            local renderFn, shadowFn = AsteroidBeltRenderer.createRenderFn(asteroids, beltCmp:getLodMesh())
+            render:setRenderFn(renderFn)
+            render:setShadowFn(shadowFn)
+        end
+    end
+    if cleared > 0 then
+        Log.Info("AsteroidFieldSystem: cleared %d rocks of a field round (%.0f, %.0f, %.0f)", cleared, centre.x,
+            centre.y, centre.z)
+    end
+    return cleared
 end
 
 --- Clean up all spawned entities (on regenerate, etc.)
@@ -760,15 +835,6 @@ function AsteroidFieldSystem:cleanup(physicsWorld)
     end
     spawnedAsteroids = {}
     totalSpawned = 0
-end
-
--- A field's spawned rocks (index -> entity), found by the field's id: an Entity is a wrapper, and
--- another wrapper of the same field is another table key.
-local function spawnedOf(beltEntity)
-    for field, spawned in pairs(spawnedAsteroids) do
-        if field.id == beltEntity.id then return spawned end
-    end
-    return {}
 end
 
 --- The rocks of a field that were mined: { index, left, leftAt, ... } (flat, by index), what its

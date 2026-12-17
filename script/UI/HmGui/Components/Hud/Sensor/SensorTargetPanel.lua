@@ -16,7 +16,7 @@ local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 local TargetHologram = require("UI.HmGui.Components.Hud.Sensor.TargetHologram")
 
 local DEG, STALE_FULL, clamp = Style.DEG, Style.STALE_FULL, Style.clamp
-local contactColor, iconName = Style.contactColor, Style.iconName
+local contactColor, hullIcon = Style.contactColor, Style.hullIcon
 
 local PANEL = { x = 1720, y = 858, r = 128 } -- the HUD vision's target panel
 local PANEL_ICON, PANEL_BLOB, MERGED_PANEL_BLOB = 84, 36, 46
@@ -91,15 +91,17 @@ end
 --- When it senses less now, what it is stays (shape, colour, name) but the
 --- details are as last seen (`stale`): grey, with their age running round
 --- inside the ring. Lost (`ghost`), all of it is a memory: grey, with scan
---- lines, a dashed ring.
+--- lines, a dashed ring. `icon` is its hull icon (`hullIcon`), nil for any
+--- other kind.
 local function seenOf(target)
     local contact = target and target.contact
     local tier = contact and contact.reading.tier or 0
     local known = contact and contact.known or 0
     local ghost = known >= 2 and tier < 1
     local shown = math.max(tier, known)
+    local o = contact and contact.object
     return {
-        contact = contact, o = contact and contact.object, tier = tier, shown = shown, ghost = ghost,
+        contact = contact, o = o, icon = o and hullIcon(o), tier = tier, shown = shown, ghost = ghost,
         stale = ghost or (contact ~= nil and contact.stale),
         read = target and math.max(target.read, shown >= 3 and 3 or 0) or 0,
     }
@@ -174,7 +176,7 @@ end
 --- what it is, in its colour, brighter at T4.
 local function drawWireframe(ctx, seen, col)
     local style, o, ghost, stale, read = ctx.style, seen.o, seen.ghost, seen.stale, seen.read
-    local class = "class" .. math.max(1, SensorModel.shipClass(o))
+    local class = "class" .. (seen.icon and seen.icon.shape or 1)
     local sil = SILHOUETTES[o.kind] or SILHOUETTES[class] or SILHOUETTES.class2
     local bright = ghost and 0.5 or stale and 0.7 or read >= 4 and 1 or 0.85
     drawSilhouette(ctx.painter, sil, PANEL.x, PANEL.y, PANEL.r * 0.62, ghost and style.pale or col, bright)
@@ -192,8 +194,8 @@ local function drawFigure(ctx, seen, col)
         P.blob(ctx.style.unknown, 1, x + 3 * math.sin(clock * 1.7), y + 2 * math.cos(clock * 1.3),
             seen.contact.reading.count > 1 and MERGED_PANEL_BLOB or PANEL_BLOB)
     elseif seen.read < 3 then
-        P.mapIcon(iconName(seen.o), x, y, PANEL_ICON, col, ghost and 0.5 or stale and 0.65 or 0.95,
-            stale and 0.3 or 0.9)
+        P.contactIcon(seen.o, x, y, PANEL_ICON, col, ghost and 0.5 or stale and 0.65 or 0.95,
+            stale and 0.3 or 0.9, seen.icon)
     elseif not TargetHologram.draw(ctx.hud, seen.o, P.X(x), P.Y(y), R * ctx.s, ctx.s,
             { ghost = ghost, stale = stale, read = seen.read, clock = clock, frame = ctx.picture.frame,
                 alpha = ctx.alpha }) then
@@ -253,7 +255,7 @@ local function drawTitle(ctx, seen, col)
     local P, style, o, x, y, R = ctx.painter, ctx.style, seen.o, PANEL.x, PANEL.y, PANEL.r
     if seen.read >= 3 and o.name then
         local w = P.textWidth(o.name, 13)
-        P.mapIcon(iconName(o), x - w / 2 - 12, y - R - 44, 13, col, seen.ghost and 0.6 or 0.95, 0.5)
+        P.contactIcon(o, x - w / 2 - 12, y - R - 44, 13, col, seen.ghost and 0.6 or 0.95, 0.5, seen.icon)
         P.text(o.name, x, y - R - 40, 13, style.core, seen.ghost and 0.6 or 0.95, "center")
     end
     P.text(SensorText.distance(seen.contact.distance), x, y - R - 22, 12, style.pale, 0.8, "center")
