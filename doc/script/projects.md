@@ -185,7 +185,10 @@ and saves two screenshots (`LTHEORY_GROUP_SHOTS`).
    - a laden unarmed ship heading through danger opens an Escort project, funded by the ship, done
      once it is past the leg an escort covers; any captain not hostile may take it;
    - an attacker seen at a hotspot gets a Destroy project from whom it hurt: a bounty paid, when the
-     attacker is gone, to whoever hit it last (`DamageEvents`), if `takers` allows.
+     attacker is gone, to the ships that hit it in its last minute, split by their damage
+     (`DamageEvents`), as far as `takers` allows;
+   - an offender a realm wants gets an owner-keyed Destroy project on the ship it flies, funded by the
+     realm with the bounty (doc/script/law.md, bounties and hunters).
 
    A security job is paid out of its project's escrow when it ends, or by the project's owner when
    the project has ended first.
