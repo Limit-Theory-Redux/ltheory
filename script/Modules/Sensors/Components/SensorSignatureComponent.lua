@@ -4,6 +4,7 @@ local Component = require("Core.ECS.Component")
 ---@field kind string a key of `SensorModel.kinds`
 ---@field label string
 ---@field radius number|nil metres; nil = the entity's bounding radius
+---@field hull integer|nil ships and wrecks: the hull's size (`Enums.ShipHulls`), the class their icon shows
 ---@field mw number|nil power draw, MW
 ---@field activity string|nil ships: idle (default), thrust, firing or cloak
 ---@field fixedEm number|nil EM given off, instead of its power draw's
@@ -27,6 +28,7 @@ local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component,
         kind = args.kind,
         label = args.label,
         radius = args.radius,
+        hull = args.hull,
         mw = args.mw,
         activity = args.activity or "idle",
         hot = 0,
