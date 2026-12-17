@@ -1,6 +1,7 @@
 local SaveSchema = require("Core.Save.SaveSchema")
 local SaveGame = require("Core.Save.SaveGame")
 local SaveMigrations = require("Core.Save.SaveMigrations")
+local SaveTypes = require("Core.Save.SaveTypes")
 local Player = require("Modules.Player.Components")
 
 -- What the Player module saves: the player's contracts, the fleet groups of the player's ships, who the
@@ -70,7 +71,47 @@ SaveGame.section {
 }
 
 -- The player's finances (`PlayerFinancesSystem`): the book by category and its latest moves (their
--- parties by reference, dropped when not saved), the samples and the hourly net worth.
+-- items by name, their parties by reference, dropped when not saved), the samples and the hourly net
+-- worth. A load keeps what has the shape a save writes and drops the rest.
+
+---The entries of a saved list that `valid` accepts, the latest `keep` of them.
+---@param list any
+---@param valid fun(entry: table): boolean
+---@param keep integer
+---@return table[]
+local function validList(list, valid, keep)
+    local out = {}
+    if type(list) ~= "table" then return out end
+    for _, entry in ipairs(list) do
+        if type(entry) == "table" and valid(entry) then out[#out + 1] = entry end
+    end
+    while #out > keep do table.remove(out, 1) end
+    return out
+end
+
+---@param entry table
+---@param fields string[] the fields that must be numbers
+---@return boolean
+local function numbers(entry, fields)
+    for _, field in ipairs(fields) do
+        if type(entry[field]) ~= "number" then return false end
+    end
+    return true
+end
+
+local SAMPLE_NUMBERS = { "at", "balance", "worth", "earned", "spent" }
+
+---A saved sample: its numbers, and what each category moved (category -> signed credits).
+---@param s table
+---@return boolean
+local function validSample(s)
+    if not numbers(s, SAMPLE_NUMBERS) or type(s.moved) ~= "table" then return false end
+    for category, amount in pairs(s.moved) do
+        if type(category) ~= "string" or type(amount) ~= "number" then return false end
+    end
+    return true
+end
+
 SaveGame.section {
     id = "player.finances",
     version = 1,
@@ -81,18 +122,33 @@ SaveGame.section {
         local Registry = require("Core.ECS.Registry")
         local moves = {}
         for _, move in ipairs(Finances:moves()) do
-            moves[#moves + 1] = { at = move.at, category = move.category, amount = move.amount, item = move.item,
-                quantity = move.quantity, party = Registry:alive(move.party) and ctx:refOf(move.party) or nil }
+            moves[#moves + 1] = { at = move.at, category = move.category, amount = move.amount,
+                item = SaveTypes.itemKey(move.item), quantity = move.quantity,
+                party = Registry:alive(move.party) and ctx:refOf(move.party) or nil }
         end
         return { player = ctx:refOf(Finances.of), book = Finances.book, moves = moves, samples = Finances.samples,
             hourly = Finances.hourly }
     end,
     load = function(data, ctx)
-        local id = ctx:idOf(data.player)
+        local id = type(data) == "table" and ctx:idOf(data.player)
         if not id then return end
-        for _, move in ipairs(data.moves) do move.party = ctx:idOf(move.party) end
-        require("Modules.Player.Systems.PlayerFinancesSystem"):restore(id, data.book, data.moves, data.samples,
-            data.hourly)
+        local Finances = require("Modules.Player.Systems.PlayerFinancesSystem")
+        local AccountManager = require("Modules.Economy.Managers.AccountManager")
+        local book = {}
+        for category, amount in pairs(type(data.book) == "table" and data.book or {}) do
+            if type(category) == "string" and type(amount) == "number" then book[category] = amount end
+        end
+        local moves = validList(data.moves, function(m)
+            return numbers(m, { "at", "amount" }) and type(m.category) == "string"
+        end, AccountManager.movesKept)
+        for _, move in ipairs(moves) do
+            move.item = move.item ~= nil and SaveTypes.itemId(move.item, ctx) or nil
+            move.quantity = type(move.quantity) == "number" and move.quantity or nil
+            move.party = ctx:idOf(move.party)
+        end
+        local samples = validList(data.samples, validSample, Finances.keep)
+        local hourly = validList(data.hourly, function(h) return numbers(h, { "at", "worth" }) end, Finances.hourlyKeep)
+        Finances:restore(id, book, moves, samples, hourly)
     end,
 }
 

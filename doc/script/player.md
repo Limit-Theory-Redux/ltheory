@@ -363,9 +363,9 @@ hours), and every hour their net worth (the latest 30 days). `worth()` is credit
 best bids the player knows of, and what the open orders hold (a bid's credits, an ask's goods valued
 as the hold's), the samples' and the Finances screen's alike; `worthLine(span)` the net worth over a
 span, `period(back)` what each category moved in the last hour (`periodS`) or the hour before,
-`moves()` the latest moves and `categories()` the book. It is saved (`player.finances`), so a load
-keeps the book, its moves and the samples; the session's start (the credits tile's change) starts
-again.
+`moves()` the latest moves and `categories()` the book. It is saved (`player.finances`, a move's
+item by name), so a load keeps the book, its moves and the samples; the session's start (the credits
+tile's change) starts again. `Save/PlayerFinancesSaveTest` checks the round trip.
 
 ## The ship and the system
 

@@ -97,7 +97,8 @@ function AccountManager:book(account, category, amount, note)
 end
 
 ---Keeps the owner's book from now on: what its moves add up to by category, unlike the ledger never
----taken. Returns the book (the same table each call), which the moves update.
+---taken, and its latest moves. Returns the book (the same table each call), which the moves update.
+---A book a load brought back (`economy.accounts`, which saves no moves) gets its list of moves here.
 ---@param ownerId integer
 ---@return table<string, number> book Category -> credits, signed
 function AccountManager:keepBook(ownerId)
@@ -105,8 +106,8 @@ function AccountManager:keepBook(ownerId)
     if not kept then
         kept = {}
         self.books[ownerId] = kept
-        self.moves[ownerId] = {}
     end
+    self.moves[ownerId] = self.moves[ownerId] or {}
     return kept
 end
 
