@@ -5,8 +5,9 @@ each one it switches through the three hulls and checks the readings that
 show what the setup is for, such as how far each hull hears, classes and
 identifies the same ships, which hiding places work, and whether five fighters
 merge into one blob. On top of that it fires a pulse and runs a scan in
-"Passive against active", and checks who hears the player's ship in "Being
-heard", listening and scanning. After the last setup, Regenerate must start
+"Passive against active", checks who hears the player's ship in "Being
+heard", listening and scanning, and that the frigate classes every ship in
+"Hull classes" and knows its hull size. After the last setup, Regenerate must start
 the first one again.
 
 Nobody flies the ship meanwhile: the test watches from the orbit camera, where
@@ -42,23 +43,32 @@ local EXPECT = {
         fighter = {
             ["Fighter at 1 km"] = 1, ["Freighter at 1 km"] = 2, ["Capital ship at 1 km"] = 3, ["Station at 1 km"] = 3,
             ["Fighter at 3 km"] = 1, ["Freighter at 3 km"] = 1, ["Capital ship at 3 km"] = 3, ["Station at 3 km"] = 3,
-            ["Fighter at 10 km"] = 1, ["Freighter at 10 km"] = 1, ["Capital ship at 10 km"] = 2, ["Station at 10 km"] = 2,
-            ["Fighter at 30 km"] = 0, ["Freighter at 30 km"] = 1, ["Capital ship at 30 km"] = 1, ["Station at 30 km"] = 2,
-            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0, ["Capital ship at 100 km"] = 1, ["Station at 100 km"] = 1,
+            ["Fighter at 10 km"] = 1, ["Freighter at 10 km"] = 1,
+            ["Capital ship at 10 km"] = 2, ["Station at 10 km"] = 2,
+            ["Fighter at 30 km"] = 0, ["Freighter at 30 km"] = 1,
+            ["Capital ship at 30 km"] = 1, ["Station at 30 km"] = 2,
+            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0,
+            ["Capital ship at 100 km"] = 1, ["Station at 100 km"] = 1,
         },
         frigate = {
             ["Fighter at 1 km"] = 2, ["Freighter at 1 km"] = 3, ["Capital ship at 1 km"] = 3, ["Station at 1 km"] = 3,
             ["Fighter at 3 km"] = 2, ["Freighter at 3 km"] = 2, ["Capital ship at 3 km"] = 3, ["Station at 3 km"] = 3,
-            ["Fighter at 10 km"] = 1, ["Freighter at 10 km"] = 1, ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
-            ["Fighter at 30 km"] = 0, ["Freighter at 30 km"] = 1, ["Capital ship at 30 km"] = 2, ["Station at 30 km"] = 3,
-            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0, ["Capital ship at 100 km"] = 1, ["Station at 100 km"] = 2,
+            ["Fighter at 10 km"] = 1, ["Freighter at 10 km"] = 1,
+            ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
+            ["Fighter at 30 km"] = 0, ["Freighter at 30 km"] = 1,
+            ["Capital ship at 30 km"] = 2, ["Station at 30 km"] = 3,
+            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 0,
+            ["Capital ship at 100 km"] = 1, ["Station at 100 km"] = 2,
         },
         capital = {
             ["Fighter at 1 km"] = 3, ["Freighter at 1 km"] = 3, ["Capital ship at 1 km"] = 3, ["Station at 1 km"] = 3,
             ["Fighter at 3 km"] = 2, ["Freighter at 3 km"] = 3, ["Capital ship at 3 km"] = 3, ["Station at 3 km"] = 3,
-            ["Fighter at 10 km"] = 2, ["Freighter at 10 km"] = 2, ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
-            ["Fighter at 30 km"] = 1, ["Freighter at 30 km"] = 2, ["Capital ship at 30 km"] = 3, ["Station at 30 km"] = 3,
-            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 1, ["Capital ship at 100 km"] = 2, ["Station at 100 km"] = 3,
+            ["Fighter at 10 km"] = 2, ["Freighter at 10 km"] = 2,
+            ["Capital ship at 10 km"] = 3, ["Station at 10 km"] = 3,
+            ["Fighter at 30 km"] = 1, ["Freighter at 30 km"] = 2,
+            ["Capital ship at 30 km"] = 3, ["Station at 30 km"] = 3,
+            ["Fighter at 100 km"] = 0, ["Freighter at 100 km"] = 1,
+            ["Capital ship at 100 km"] = 2, ["Station at 100 km"] = 3,
         },
     },
     hiding = {
@@ -173,7 +183,8 @@ local function checkExpectations(game, setup, hull)
         end
         local r = readings[label]
         if not r then
-            failures[#failures + 1] = string.format("%s, %s: %s isn't among the sensor's objects", setup.name, hull, label)
+            failures[#failures + 1] = string.format("%s, %s: %s isn't among the sensor's objects", setup.name, hull,
+                label)
         else
             local p, bg = r.passive, "?"
             if p then
@@ -237,19 +248,33 @@ for index, setup in ipairs(Setups) do
         end)
     end
 
+    if setup.id == "classes" then
+        step(0, function(game) setHull(game, "frigate") end)
+        step(SETTLE_FRAMES, function(game)
+            local readings = readingsByLabel(game)
+            for name, hull in pairs(Enums.ShipHulls) do
+                local r = readings[name .. " hull"]
+                check(r and r.tier >= 2 and r.object.hull == hull, "%s: the %s hull is T%s with hull %s", setup.name,
+                    name, r and r.tier, r and tostring(r.object.hull))
+            end
+        end)
+    end
+
     if setup.id == "heard" then
         step(0, function(game) setHull(game, "frigate") end)
         step(SETTLE_FRAMES, function(game)
             local heard = heardBy(game)
             for label, want in pairs(HEARD.listening) do
-                check(heard[label] == want, "%s, listening: %s %s you", setup.name, label, heard[label] and "hears" or "doesn't hear")
+                check(heard[label] == want, "%s, listening: %s %s you", setup.name, label,
+                    heard[label] and "hears" or "doesn't hear")
             end
             scanHeld = true
         end)
         step(SETTLE_FRAMES, function(game)
             local heard = heardBy(game)
             for label, want in pairs(HEARD.scanning) do
-                check(heard[label] == want, "%s, scanning: %s %s you", setup.name, label, heard[label] and "hears" or "doesn't hear")
+                check(heard[label] == want, "%s, scanning: %s %s you", setup.name, label,
+                    heard[label] and "hears" or "doesn't hear")
             end
             scanHeld = false
         end)

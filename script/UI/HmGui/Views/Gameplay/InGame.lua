@@ -83,8 +83,9 @@ end
 ------------------------------------------------------------------------------
 -- The HUD elements: the speed tape round the reticle, your ship's panel at the
 -- bottom left, the travel drive and the autopilot's line in the middle, the
--- zone at the top left, the camera label at the top, and the aiming reticle
--- (the flight's cursor, the gun pip, the target and its leads). Each is a component of
+-- zone at the top left, the camera label at the top, the aiming reticle
+-- (the flight's cursor, the gun pip, the target and its leads), a star's heat and
+-- the weapons' capacitor right of the reticle. Each is a component of
 -- this view, shown with the flight HUD; the HUD profile's mode sets when it
 -- shows (always, as a popup or hidden), its place and its opacity
 -- (HudProfile.keep, hud.toml). Settings > HUD picks the profile's preset, when
@@ -105,10 +106,11 @@ local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible
 
 local elements = {}
 for i, id in ipairs({ "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "aim-reticle",
-    "heat-warning", "fleet-strip" }) do
+    "heat-warning", "fleet-strip", "capacitor" }) do
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
-local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip = unpack(elements)
+local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip, capacitor =
+    unpack(elements)
 -- The mods' elements that are on (HudMods), with the flight HUD
 local modElements = HudModHost.new { scale = elementScale, visible = flightHudVisible }
 
@@ -376,6 +378,7 @@ end
 
 InGame:addContent(aimReticle)
 InGame:addContent(speedTape)
+InGame:addContent(capacitor)
 InGame:addContent(shipPanel)
 InGame:addContent(scenarioHud)
 InGame:addContent(dockLine)
