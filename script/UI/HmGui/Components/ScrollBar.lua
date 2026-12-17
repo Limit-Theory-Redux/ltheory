@@ -12,14 +12,32 @@
 ---@class ScrollBar
 local ScrollBar = {}
 
+local Motion = require("UI.HmGui.Components.Motion")
+
 local TRACK = Color(1, 1, 1, 0.07)
 local THUMB = Color(0.66, 0.86, 0.84, 0.55)
-local THUMB_HELD = Color(0.66, 0.86, 0.84, 0.9)
+local THUMB_HOVER = Color(0.66, 0.86, 0.84, 0.78)
+local THUMB_HELD = Color(0.66, 0.86, 0.84, 0.95)
+local TRACK_HOVER = Color(1, 1, 1, 0.14)
 local MIN_THUMB = 18 -- the thumb's shortest, in the bar's units
 
 -- The bars being dragged, by id: the offset from the thumb's top to where it was taken
 ---@type table<string, number>
 local held = {}
+-- The bars the mouse is on (or holds), by id: the frame time it was
+-- seen there (Motion.now)
+---@type table<string, number>
+local hotAt = {}
+-- The frame time the mouse was last on any bar
+local anyHotAt = -1
+-- This frame's time and the last one's: a bar read after what lies under it
+-- (the drawer's, after its page) counts from the frame before
+local frameNow, framePrev = -1, -2
+
+local function roll()
+    local now = Motion.now()
+    if now ~= frameNow then frameNow, framePrev = now, frameNow end
+end
 
 ---@param height number
 ---@param shown number
@@ -49,9 +67,14 @@ function ScrollBar.drag(id, x, y, w, h, frac, shown)
         held[id] = nil
         return nil
     end
+    local inside = m.x >= x and m.x <= x + w and m.y >= y and m.y <= y + h
+    if inside or held[id] ~= nil then
+        roll()
+        hotAt[id], anyHotAt = frameNow, frameNow
+    end
     if held[id] == nil then
         if not mouse:isPressed(MouseControl.Left) then return nil end
-        if m.x < x or m.x > x + w or m.y < y or m.y > y + h then return nil end
+        if not inside then return nil end
         local top = y + travel * math.max(0, math.min(1, frac))
         held[id] = (m.y >= top and m.y <= top + thumb) and (m.y - top) or thumb / 2
     elseif not mouse:isDown(MouseControl.Left) then
@@ -66,6 +89,24 @@ end
 ---@return boolean
 function ScrollBar.dragging(id) return held[id] ~= nil end
 
+--- Whether the mouse is on the bar `id` (or holds it) this frame: what is
+--- under the bar's strip (the list's rows) should not light up or take a
+--- click then.
+---@param id string
+---@return boolean
+function ScrollBar.hovered(id)
+    roll()
+    local t = hotAt[id]
+    return t == frameNow or t == framePrev
+end
+
+--- Whether the mouse is on any bar (or holds one), this frame or the last.
+---@return boolean
+function ScrollBar.anyHovered()
+    roll()
+    return anyHotAt == frameNow or anyHotAt == framePrev
+end
+
 --- Draw the bar in the current container: `width` x `height`, its thumb at
 --- `frac`. Aligned to the right and top of a stack container it sits over
 --- the list's right edge.
@@ -74,18 +115,19 @@ function ScrollBar.dragging(id) return held[id] ~= nil end
 ---@param frac number
 ---@param shown number
 ---@param bright boolean|nil the thumb lit (held)
-function ScrollBar.draw(width, height, frac, shown, bright)
+---@param hover boolean|nil the mouse on it: the track and thumb brighter
+function ScrollBar.draw(width, height, frac, shown, bright, hover)
     local thumb = thumbLength(height, shown)
     local top = math.floor((height - thumb) * math.max(0, math.min(1, frac)) + 0.5)
     Gui:beginStackContainer()
     Gui:setFixedSize(width, height)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
-    Gui:setBackgroundColor(TRACK)
+    Gui:setBackgroundColor(hover and TRACK_HOVER or TRACK)
     Gui:beginStackContainer()
     Gui:setFixedSize(width, thumb)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setMarginEx(0, top, 0, 0)
-    Gui:setBackgroundColor(bright and THUMB_HELD or THUMB)
+    Gui:setBackgroundColor(bright and THUMB_HELD or (hover and THUMB_HOVER or THUMB))
     Gui:endContainer()
     Gui:endContainer()
 end

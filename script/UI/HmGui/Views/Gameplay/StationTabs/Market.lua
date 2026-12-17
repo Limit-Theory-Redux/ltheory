@@ -9,6 +9,7 @@ local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
 local grouped, clip = StationFrame.grouped, StationFrame.clip
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
+local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 local game, stationKey, notify = S.game, S.stationKey, S.notify
 local numberField = S.numberField
 local buyNow, sellNow, placeOrder, move = S.buyNow, S.sellNow, S.placeOrder, S.move
@@ -373,7 +374,7 @@ function StationTabs.market(station, W, H)
             Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
             Gui:setFixedHeight(px(HEAD_H))
             Gui:setPaddingEx(px(14), px(10), px(14), 0)
-            local mouseOver = Gui:isMouseOver(FocusType.Mouse)
+            local mouseOver = Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
             local hover = mouseOver or keyed
             if keyed then
                 Gui:setBorderWidth(1)

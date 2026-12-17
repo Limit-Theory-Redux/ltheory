@@ -111,7 +111,7 @@ local function newsFeed(width, height, feed, now)
     feedShown = math.max(1, shownNow)
     if feedShown < #feed then
         ScrollBar.draw(px(4), px(height), feedSkip / math.max(1, #feed - 1), feedShown / #feed,
-            ScrollBar.dragging("nearby:feed"))
+            ScrollBar.dragging("nearby:feed"), ScrollBar.hovered("nearby:feed"))
     end
     Gui:endContainer()
 end

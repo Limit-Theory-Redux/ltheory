@@ -6,6 +6,7 @@
 --- `EdgeStyle.label` (upper case, dim). Sizes are design pixels at 1080p:
 --- callers scale their root container with `EdgeStyle.hudScale()`.
 local Sfx = require("Shared.Audio.Sfx")
+local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 
 local EdgeStyle = {}
 
@@ -179,7 +180,7 @@ function EdgeStyle.tab(label, key, active)
     local C = EdgeStyle.color
     Gui:beginVerticalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Default)
-    local hover = Gui:isMouseOver(FocusType.Mouse)
+    local hover = (Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered())
     if hover then Sfx.hover("edge.tab|" .. label) end
     Gui:beginHorizontalContainer()
     Gui:setPadding(6, 9)
@@ -211,7 +212,7 @@ function EdgeStyle.button(label, width, primary, enabled)
     if width then Gui:setFixedWidth(width) end
     Gui:setPadding(16, 9)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+    local hover = enabled and (Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered())
     if hover then Sfx.hover("edge.button|" .. label) end
     Gui:setBorderWidth(1)
     if primary then
@@ -241,7 +242,7 @@ function EdgeStyle.rowButton(label, width, primary, enabled, height)
     Gui:beginStackContainer()
     Gui:setFixedSize(width, height or 20)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+    local hover = enabled and (Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered())
     if hover then Sfx.hover("edge.row|" .. label) end
     Gui:setBorderWidth(1)
     if primary and enabled then
@@ -305,7 +306,7 @@ function EdgeStyle.menuItem(label, width, focused, muted)
     Gui:beginHorizontalContainer()
     Gui:setFixedSize(width, 44)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    local hover = Gui:isMouseOver(FocusType.Mouse)
+    local hover = (Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered())
     if hover then Sfx.hover("edge.menu|" .. label) end
     local lit = focused or hover
     Gui:setBackgroundColor(lit and C.tealWash or C.none)

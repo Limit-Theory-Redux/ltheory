@@ -260,7 +260,8 @@ end
 
 --- Whether the last-begun box was clicked (call right after beginning it)
 local function clicked(hover)
-    return hover and Input:mouse():isPressed(MouseControl.Left)
+    -- (not through a scroll bar: a press on one is the bar's)
+    return hover and Input:mouse():isPressed(MouseControl.Left) and not ScrollBar.anyHovered()
 end
 
 -- Sort keys of text columns: A to Z first (numbers start highest first)
@@ -461,7 +462,7 @@ function StationFrame.button(label, opts)
     if opts.width then Gui:setFixedWidth(px(opts.width)) end
     Gui:setFixedHeight(px(opts.height or 34))
     Gui:setPadding(px(opts.pad or 14), 0)
-    local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+    local hover = enabled and Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
     if hover then Sfx.hover("sf.button|" .. index .. "|" .. label) end
     local color
     if opts.kind == "primary" then
@@ -999,6 +1000,9 @@ function StationFrame.row(height, selected, padX, spacing)
     -- An [Item] link in the row takes the hover from it: pointing at the
     -- name is still pointing at the row, and a click on it picks the row
     if not hover and ItemTooltip.linkHeldMouse() then hover = mouseInside() end
+    -- On the list's scroll bar (which lies over the rows' right edge), or
+    -- dragging it: the bar lights, not the row
+    if ScrollBar.anyHovered() then hover = false end
     -- The keyboard's cursor, in the list with the keys
     local keyed, enter = StationFrame.navSlot()
     local mouseOver = hover
@@ -1144,7 +1148,7 @@ function StationFrame.endList()
     local l = table.remove(openLists)
     if l and l.maxFirst > 1 then
         ScrollBar.draw(px(BAR_W), l.height, (l.first - 1) / (l.maxFirst - 1), l.visible / l.total,
-            ScrollBar.dragging("station:" .. l.id))
+            ScrollBar.dragging("station:" .. l.id), ScrollBar.hovered("station:" .. l.id))
     end
     Gui:endContainer()
 end

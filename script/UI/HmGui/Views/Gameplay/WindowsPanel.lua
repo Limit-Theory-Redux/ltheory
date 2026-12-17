@@ -138,7 +138,7 @@ local function invSortHeader(label, key, width, align)
     Gui:setFixedWidth(width)
     Gui:setPadding(0, 2)
     Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
-    local hover = Gui:isMouseOver(FocusType.Mouse)
+    local hover = Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
     if hover then Gui:setBackgroundColor(C.hover) end
     local col = active and C.teal or (hover and C.text or C.dim)
     Gui:text(text, E.font(10, "medium"), col)
@@ -251,7 +251,7 @@ local function inventory(_)
         Gui:beginHorizontalContainer()
         Gui:setFixedWidth(INNER)
         Gui:setPadding(0, 3)
-        local hover = Gui:isMouseOver(FocusType.Mouse)
+        local hover = Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
         if hover then
             Gui:setBackgroundColor(C.hover)
             ItemTooltip.hover(r.item)
@@ -680,7 +680,7 @@ function WindowsPanel.render()
             Gui:updateElementOffset(Vec2f(0, offset - f * maxOffset))
             offset = f * maxOffset
         end
-        ScrollBar.draw(4, size.y / pageScale, offset / maxOffset, shown, ScrollBar.dragging("drawer"))
+        ScrollBar.draw(4, size.y / pageScale, offset / maxOffset, shown, ScrollBar.dragging("drawer"), ScrollBar.hovered("drawer"))
     end
     if lastTab ~= open then
         -- A new page starts at its top
