@@ -44,7 +44,7 @@ local GRASS_STEP_M = { 14, 35 }
 -- The skirt's depth, in the patch's vertex spacings.
 local SKIRT = 3
 -- The geometry's relief per unit of the far body's (`PlanetHeight.scale`): mountains at a lifelike height
--- (include/planet_height's kPlanetTerrainRelief, which the far body's shading comes down to).
+-- (include/planet_height's kPlanetTerrainRelief; the light is turned as the far body's from high up).
 local RELIEF_SHARE = 0.25
 --- A terrain planet's ground as geometry: a quadtree over the six faces of its cube (CDLOD). Each frame
 --- the patches round the eye are chosen by distance, finer the nearer, each drawn as the shared grid mesh

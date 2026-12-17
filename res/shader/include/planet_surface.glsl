@@ -209,9 +209,9 @@ void main() {
         float floorH = ocean > 0.0 ? 0.5 : 0.0;
         vec2 grad = vec2(max(h1, floorH) - max(h, floorH), max(h2, floorH) - max(h, floorH)) / e;
         float foot = terrainMesh ? groundFootprint(N) : length(fwidth(n0));
-        // The body's radius on screen (pixels) sets how far its relief is exaggerated.
-        float radiusPx = asin(min(1.0, rPlanet / max(length(origin), rPlanet))) * mProj[1][1] * 0.5 * ubo_viewport.w;
-        float k = 0.012 * relief * heightMult * planetReliefShare(radiusPx);
+        // The eye's height over the ground sets how far its relief is exaggerated.
+        float share = planetReliefShare(max(length(origin), rPlanet) / rPlanet - 1.0);
+        float k = 0.012 * relief * heightMult * share;
         PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes);
         // On the terrain's mesh, the point precisely: the patch's centre and the direction's offset from it,
         // from the small place alone (the centre's high part stands in for it where only small quantities
@@ -229,7 +229,7 @@ void main() {
             // The mesh's normal holds the relief down to its vertices; the detail finer than them (and as
             // fine as the pixel shows) turns the light, at the mesh's own relief.
             grad = vec2(0.0);
-            k = terrainRelief;
+            k = terrainRelief * share / kPlanetTerrainRelief;
             if (h > 0.495 && foot < terrainSpacing) {
                 vec3 g = planetDetailBandDAt(pp, h, foot, terrainSpacing, ps, false).yzw;
                 grad = vec2(dot(g, t1), dot(g, t2));
@@ -246,6 +246,11 @@ void main() {
         }
         // About the mesh's own normal: a lumpy body's shape turns the light as well.
         vec3 nLocal = normalize(toLocal * N);
+        if (terrainMesh) {
+            // The terrain's mesh stands at a lifelike height; from high up its slopes turn the light as far as
+            // the far body's do.
+            nLocal = normalize(n0 + share / kPlanetTerrainRelief * (nLocal - n0 * dot(nLocal, n0)));
+        }
         vec3 nb = normalize(nLocal - k * (grad.x * t1 + grad.y * t2));
         Nb = normalize(mat3(mWorldIT) * nb);
         skyView = 0.6 + 0.4 * dot(nb, n0);

@@ -453,14 +453,15 @@ vec3 planetBaseHeight(vec3 p, PlanetSurface s) {
 }
 
 // The terrain geometry's relief as a share of the far body's (whose slopes exaggerate the ground so it
-// reads from space): mountains at a lifelike height. The far body's shading comes down to it as the body
-// grows on screen (`planetReliefShare`), so the two agree where the terrain takes over.
+// reads from space): mountains at a lifelike height.
 const float kPlanetTerrainRelief = 0.25;
 
-// The far body's relief as a share of its full exaggeration, for its radius on screen in pixels: all of it
-// while small, the terrain's (`kPlanetTerrainRelief`) from about the size the terrain takes over at.
-float planetReliefShare(float radiusPx) {
-  return mix(1.0, kPlanetTerrainRelief, smoothstep(40.0, 170.0, radiusPx));
+// The relief the light is turned by, as a share of the far body's full exaggeration, for the eye's height over
+// the ground (planet radii): all of it from orbit, so the ground's forms read from space, coming down to the
+// terrain's own (`kPlanetTerrainRelief`) close to the ground, where its slopes are seen as they stand. The far
+// body and the terrain's mesh shade by it alike, so the two agree wherever the terrain takes over.
+float planetReliefShare(float altitude) {
+  return mix(kPlanetTerrainRelief, 1.0, smoothstep(0.02, 0.3, altitude));
 }
 
 // The detail's octaves past the bake's finest (the mountains' 208 and the craters' 17 a radian): each about
