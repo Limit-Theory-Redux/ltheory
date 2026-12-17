@@ -88,9 +88,9 @@ local function iconName(o)
     return o.kind
 end
 
--- The hull class icons (BFett's rule, drawn in the class icons mock): a shape per size group, with
--- more sides the more dangerous, and square pips under it for the class within its group, none for
--- the group's smallest. The icon is the hull, not its role: a scan tells what a ship does.
+-- The hull class icons: a shape per size group, with more sides the more dangerous, and square pips
+-- under it for the class within its group, none for the group's smallest. The icon is the hull, not
+-- its role: a scan tells what a ship does.
 local HullShape = { None = 0, Circle = 1, Triangle = 2, Diamond = 3 }
 local HULLS = Enums.ShipHulls
 local HULL_ICONS = {
