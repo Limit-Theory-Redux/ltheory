@@ -32,7 +32,8 @@
 --   near its coasts; 0 their full relief);
 -- - `rain` (its runoff at its wettest latitudes, m a year: what rain leaves to its rivers) and `evaporation` (a
 --   lake's loss from its surface less the rain on it, m a year): its drainage (`PlanetDrainage`), its rivers
---   and lakes, and where its basins close; 0 rain, none.
+--   and lakes, and where its basins close; 0 rain, none; `erodibility` (how deep its rivers cut their valleys,
+--   1 as Earth's).
 -- Design: doc/script/planets.md
 
 local Rule, Condition = Enums.Gen.Rule, Enums.Gen.Condition
@@ -89,6 +90,7 @@ return {
             -- Temperate ones rain as a drier Earth; cold or thin-aired ones as early Mars, their beds mostly dry.
             rain = byTemperature(range(0.2, 0.6), { { max = 250, from = 0.03, to = 0.15 } }),
             evaporation = byTemperature(range(0.8, 1.6), { { max = 250, from = 0.3, to = 0.8 } }),
+            erodibility = fixed(0.8),
         },
     },
     [T.Terran] = {
@@ -110,7 +112,7 @@ return {
             air = range(0.8, 1.1), sky = EARTH_SKY, haze = range(0.15, 0.3),
             relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO, plants = fixed(1),
             lowlands = fixed(1),
-            rain = range(0.6, 1.0), evaporation = range(0.6, 1.2),
+            rain = range(0.6, 1.0), evaporation = range(0.6, 1.2), erodibility = fixed(1),
             plantColor = fixed({ 0.1, 0.17, 0.05 }),
         },
     },
@@ -139,7 +141,7 @@ return {
             air = range(0.9, 1.2), sky = EARTH_SKY, haze = range(0.2, 0.35),
             relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO, plants = fixed(1),
             lowlands = fixed(1),
-            rain = range(0.8, 1.2), evaporation = range(0.5, 1.0),
+            rain = range(0.8, 1.2), evaporation = range(0.5, 1.0), erodibility = fixed(1),
             plantColor = fixed({ 0.1, 0.17, 0.06 }),
         },
     },
@@ -165,6 +167,8 @@ return {
             lowlands = fixed(0.4),
             -- Rare storms: dry beds that run now and then, ending in closed basins' playas.
             rain = range(0.02, 0.08), evaporation = range(1.5, 2.5),
+            -- Soft ground, cut deep by rare floods: wadis and canyons.
+            erodibility = fixed(1.2),
             -- Sand seas on its low ground, their dunes built by its winds.
             dunes = range(0.3, 1.0),
         },
