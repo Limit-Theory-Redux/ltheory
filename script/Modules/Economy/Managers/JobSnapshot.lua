@@ -126,6 +126,7 @@ function JobSnapshot.build(ships, board, claims, params)
             end
         end
     end
+    params.bigShipM = require("Modules.Docking.Systems.DockingSystem").berthShipM
 
     -- The stations of the markets, and the rocks of the mining offers.
     local stations, seenStation = {}, {}
@@ -134,7 +135,9 @@ function JobSnapshot.build(ships, board, claims, params)
         seenStation[entity.id] = true
         local place = placeOf(entity)
         place.Faction = factionId(entity)
-        place.Ports = require("Modules.Docking.Systems.DockingSystem"):countPorts(entity)
+        local docking = require("Modules.Docking.Systems.DockingSystem")
+        place.Ports = docking:countPorts(entity)
+        place.Berths, place.FreeBerth = docking:bigReach(entity)
         place.Open = entity:get(Economy.Fence) and 1 or 0
         place.Refuses = playerFleet and require("Modules.Factions.Managers.Reputation"):refusal(entity) and 1 or 0
         push(stations, L.Station, place)
@@ -332,6 +335,8 @@ function JobSnapshot.build(ships, board, claims, params)
             Balance = AccountManager:balanceOf(ship), Faction = own and own.id or 0, Flags = flags,
             Caution = cautionOf(ship), Owner = ProjectMethods.ownerIdOf(ship),
             Orders = Economy.EconomyAgent.Orders[agent.orders or "any"] or 0, Project = assignedProject(agent),
+            Size = require("Modules.Docking.Systems.DockingSystem"):sizeOf(ship) or 0,
+            Hold = capacity == nil and -1 or capacity,
         })
         for itemId in pairs(inventory:getInventory()) do
             local count = InventoryManager:count(inventory, itemId)

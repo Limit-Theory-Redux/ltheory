@@ -9,6 +9,8 @@ local Component = require("Core.ECS.Component")
 ---@class LayoutStation: LayoutPlace
 ---@field kind string A key of `StationEconomyDefs`
 ---@field colony LayoutColony|nil The colony a colony station is the port of (a history's seeding gives it)
+---@field size integer|nil How many times its template's size it starts at (the industry rules'
+---`moduleSize`); 1 without one
 
 ---A colony on a planet: a history's (`CivColony`), as seeded.
 ---@class LayoutColony
@@ -24,6 +26,7 @@ local Component = require("Core.ECS.Component")
 ---@field haulers integer
 ---@field miners integer
 ---@field fighters integer
+---@field bigShips table<string, integer>|nil Big working ships by kind (`ShipKindDefs`' big kinds)
 ---@field credits integer|nil Its leader's credits at the start (a history's seeding sets them)
 ---@field name string|nil Its name (a history's faction's); drawn from its seed without one
 ---@field history integer|nil The history's faction it is (`CivFaction.id`)

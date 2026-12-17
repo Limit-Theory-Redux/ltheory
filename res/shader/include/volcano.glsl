@@ -39,4 +39,13 @@ vec2 volcanoLocal(vec3 p, vec3 c) {
   return vec2(dot(dp, f[0]), dot(dp, f[1]));
 }
 
+// As `volcanoLocal` for the direction `hi + lo`: near the summit `hi - c` is exact, so the place holds far
+// finer than a float on the sphere does.
+vec2 volcanoLocal(vec3 hi, vec3 lo, vec3 c) {
+  mat2x3 f = volcanoFrame(c);
+  vec3 v = (hi - c) + lo;
+  vec3 dp = v - c * dot(v, c);
+  return vec2(dot(dp, f[0]), dot(dp, f[1]));
+}
+
 #endif

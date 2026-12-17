@@ -34,6 +34,8 @@ local Drones              = require("Modules.Drones")
 local PeopleManager       = require("Modules.People.Managers.PeopleManager")
 local LossRecords         = require("Modules.Salvage.Managers.LossRecords")
 local ColonyPorts         = require("Modules.Colonies.Systems.ColonyPortSystem")
+local AsteroidBaseGenerator = require("Modules.Constructs.Managers.Generators.AsteroidBaseGenerator")
+local AsteroidBaseSystem  = require("Modules.Constructs.Systems.AsteroidBaseSystem")
 local WorldEvents         = require("Shared.Helpers.WorldEvents")
 local _                   = require("Modules.People.Systems")
 
@@ -99,6 +101,9 @@ function SpawnerSystem:registerVars()
     self.stationShield = { base = 15000, perKm = 40000, regenShare = 0.01 }
     -- Whether a faction's station mounts its style's warship guns on its hardpoints (`ArmamentRecipes.Station`).
     self.stationTurrets = true
+    -- The level of an asteroid base's rock that collides (`AsteroidBaseConstruct.create`; nil: the one
+    -- its kit was placed on).
+    self.baseCollisionLod = nil
     self.fleetIntervalS = 30
     self.shipCost = 4000
     -- The unfilled work, in credits, that makes a faction buy a ship for it, by the kind of work
@@ -106,6 +111,12 @@ function SpawnerSystem:registerVars()
     -- so trade's is lower. And the most ships of a kind a faction runs.
     self.fleetDemand = { trade = 500, mining = 1500 }
     self.maxFleetPerKind = 8
+    -- Big working ships (a kind's `big`): a faction that runs `bigAfterLight` light ships for trade buys a
+    -- big one instead when the largest open trade fills `bigFill` of its hold, at most `maxBigPerKind` of
+    -- a kind, each taking its `hullCost` in shipyard hulls.
+    self.bigAfterLight = 3
+    self.bigFill = 0.3
+    self.maxBigPerKind = 2
     -- Faction defense: a faction (not marauders) sets `defenseShare` of what it earns aside for its
     -- fighters, each costing `fighterUpkeepPerHour` from its treasury, and keeps as many as that pays
     -- for (at most `maxFleetPerKind`); it buys them before ships for other work.
@@ -418,8 +429,9 @@ end
 
 ---A station of an economic kind, with its production, market, credits and stock. In a task (New
 ---Game's), the frames are drawn between the steps of its build (`FrameScheduler:checkpoint`).
----@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil, recipes: table<string, string>|nil }
----`recipes`: alternate recipes its modules run (its faction's, `LayoutFaction.recipes`)
+---@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil, recipes: table<string, string>|nil, size: integer|nil }
+---`recipes`: alternate recipes its modules run (its faction's, `LayoutFaction.recipes`); `size`: how
+---many times its template's size it starts at (`LayoutStation.size`)
 ---@return Entity station
 function SpawnerSystem:spawnStation(spec)
     assert(self.world, "SpawnerSystem:spawnStation: no scene attached")
@@ -429,23 +441,31 @@ function SpawnerSystem:spawnStation(spec)
     -- Built in its owner's style, as its ships are (`HullStyleDefs`).
     local faction = spec.owner and FactionManager:factionOf(spec.owner)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
-    local handle = self.constructs:createStation({
-        seed = seed,
-        config = { position = spec.position, scale = radius, isKinematic = true,
-            generation = HullStyles.stationGenerationOf(style, spec.kind) },
-    })
-    -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
-    FrameScheduler:checkpoint()
-    local body = handle.rigidBody
-    body:setScale(body:getScale() * radius / body:getBoundingRadius())
-    FrameScheduler:checkpoint()
+    -- `spec.base` ({ type, hostSeed, archetype, rotation }, all but its type optional) builds it into a
+    -- carved rock (`buildBase`), as large as its rock.
+    local handle
+    if spec.base then
+        handle = self:buildBase(spec, seed, style)
+        radius = handle.rigidBody:getBoundingRadius()
+    else
+        handle = self.constructs:createStation({
+            seed = seed,
+            config = { position = spec.position, scale = radius, isKinematic = true,
+                generation = HullStyles.stationGenerationOf(style, spec.kind) },
+        })
+        -- The generator scales a mesh of its own size: the body is rescaled to the radius asked for.
+        FrameScheduler:checkpoint()
+        local body = handle.rigidBody
+        body:setScale(body:getScale() * radius / body:getBoundingRadius())
+        FrameScheduler:checkpoint()
+    end
     local health = handle.root:get(CoreComponents.Health)
     if health then
         health:setMaxHealth(spec.hullHealth or self.stationHullHealth)
         health:setCurrentHealth(spec.hullHealth or self.stationHullHealth)
     end
     local name = spec.name or self:nextName(definition.name)
-    EconomySetup.equipStation(handle.root, definition, name, spec.recipes)
+    EconomySetup.equipStation(handle.root, definition, name, spec.recipes, spec.size)
     self:shieldStation(handle.root, radius)
     local battery
     if spec.owner then
@@ -454,8 +474,16 @@ function SpawnerSystem:spawnStation(spec)
         -- A faction's station defends itself with drones (`DroneSystem`; near the camera only) and
         -- the turrets on its hardpoints.
         if self.stationDrones then handle.root:add(Drones.Components.DroneBay(self.stationDrones)) end
-        battery = self:armStation(handle, seed, { scale = radius, generation = HullStyles.stationGenerationOf(style, spec.kind) },
-            name, FactionManager:teamOf(spec.owner))
+        -- A base's turrets are a station's of its kind, however large its rock. Their mounts are found
+        -- in a frame of their own.
+        FrameScheduler:checkpoint()
+        local turretRadius = handle.base and ScaleConfig:toGameUnits(self:stationRadiusM(spec.kind, seed), "starSystem")
+        local hull = { scale = radius, generation = HullStyles.stationGenerationOf(style, spec.kind),
+            turretRadius = turretRadius }
+        battery = self:armStation(handle, seed, hull, name, FactionManager:teamOf(spec.owner))
+        FrameScheduler:checkpoint()
+        -- A base's guns fire past its rock as well as its kit.
+        if battery and handle.base then battery.hullMesh = handle.generatedMesh end
         local entry = self:factionEntryOf(spec.owner)
         if entry then entry.stations[#entry.stations + 1] = handle.root end
     end
@@ -465,6 +493,36 @@ function SpawnerSystem:spawnStation(spec)
     SaveArchetypes.mark(handle.root, "spawner.station")
     self:announce(handle.root, name, "station")
     return handle.root
+end
+
+---A station's construct built into a carved rock (`AsteroidBaseGenerator`, `ConstructManager:createAsteroidBase`):
+---a base of type `spec.base.type` from the station's seed, in its owner's style, as its kind, at
+---`spec.position` turned by `spec.base.rotation` (drawn from its seed when none); its rock's seed and
+---archetype as `spec.base` has them (a saved base's), else drawn. The belt and ring rocks in its
+---clearance go (`AsteroidBaseSystem:clearFields`). In a task, the frames are drawn between its stages; the
+---game builds bases only in its tasks (New Game, a jump, a load), and outside one (tests, testbeds) the
+---whole build is one frame.
+---@param spec table `spawnStation`'s
+---@param seed integer
+---@param style table Its owner's hull style (`HullStyleDefs`)
+---@return table handle
+function SpawnerSystem:buildBase(spec, seed, style)
+    local b = spec.base
+    local base = AsteroidBaseGenerator:generate(seed, b.type, style and style.name, spec.kind,
+        { hostSeed = b.hostSeed, archetype = b.archetype })
+    FrameScheduler:checkpoint()
+    local rotation = b.rotation
+    if not rotation then
+        local rng = RNG.Create(seed + 0x5bd1)
+        local axis = Vec3f(rng:getUniformRange(-1, 1), rng:getUniformRange(-1, 1), rng:getUniformRange(-1, 1))
+        if axis:length() < 1e-3 then axis = Vec3f(0, 1, 0) end
+        rotation = Quat.FromAxisAngle(axis:normalize(), rng:getUniformRange(0, 2 * math.pi))
+    end
+    local handle = self.constructs:createAsteroidBase({ base = base, position = spec.position, rotation = rotation,
+        collisionLod = self.baseCollisionLod })
+    FrameScheduler:checkpoint()
+    AsteroidBaseSystem:clearFields(handle.root)
+    return handle
 end
 
 ---Gives a station its shield (`stationShield`): larger the larger the station.
@@ -549,7 +607,6 @@ function SpawnerSystem:buildHull(kind, spec, name)
     local config = {
         hull = hull,
         position = spec.position,
-        scale = Config.game.shipHulls.scale[hull],
         isKinematic = false,
         flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
         sizeClass = kind.sizeClass,
@@ -559,10 +616,28 @@ function SpawnerSystem:buildHull(kind, spec, name)
     local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
     config.generation = HullStyles.generationOf(style, kind.style or kind.name)
     local seed = spec.seed or self:designSeed(spec.owner, kind)
+    config.scale = SpawnerSystem.scaleOf(config, seed)
     if spec.owner and not spec.seed then self:prepareDesigns(spec.owner, kind, config) end
     local team = spec.owner and FactionManager:teamOf(spec.owner) or FactionManager.INDEPENDENT_TEAM
     local handle, battery = self:constructHull(kind, config, seed, name, team)
     return handle, battery, seed, config
+end
+
+---A hull's scale (its radius, game units): the size its generator gives the seed, for a generator that
+---sizes its hulls (`radiusM`, the freighter's), else its hull size's (`Config.game.shipHulls.scale`).
+---@param config table `hull` and `generation`, as `buildHull` makes them
+---@param seed integer
+---@return number
+function SpawnerSystem.scaleOf(config, seed)
+    local generation = config.generation
+    local params = generation and generation.params
+    if params and params.radiusM then
+        local generator = require("Modules.Constructs.Managers.Generators.HullGenerators"):get(generation.id)
+        if generator and generator.radiusOf then
+            return ScaleConfig:toGameUnits(generator.radiusOf(seed, params), "starSystem")
+        end
+    end
+    return Config.game.shipHulls.scale[config.hull or Enums.ShipHulls.Solo]
 end
 
 ---Builds a hull (`buildHull`) from its design: its kind, its config (size, flight profile, style), its
@@ -912,7 +987,8 @@ function SpawnerSystem:startPending()
         if Registry:hasEntity(ship.entity) then
             local kind = ShipKinds[ship.kind]
             EconomySetup.equipAgent(ship.entity, {
-                kind = ship.kind, capacity = kind.capacity, miningLaser = kind.miningLaser, name = ship.name,
+                kind = ship.kind, capacity = kind.capacity, accepts = kind.accepts, miningLaser = kind.miningLaser,
+                name = ship.name,
                 owner = ship.owner, credits = not ship.owner and kind.credits or nil,
             })
             local agent = ship.projectId and PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
@@ -1001,7 +1077,7 @@ function SpawnerSystem:populate(planets, density)
             local planet = planets[math.min(place.planet, #planets)]
             if port then place = ColonyPorts.portPlace(place, planet) end
             local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
-                owner = leader, seed = rng:get31(), recipes = plan.recipes,
+                owner = leader, seed = rng:get31(), recipes = plan.recipes, size = place.size,
                 name = port and ColonyPorts:portName(planet) or nil })
             stations[#stations + 1] = station
             if station and port and planet then ColonyPorts:link(station, planet) end
@@ -1018,7 +1094,15 @@ function SpawnerSystem:populate(planets, density)
         local gather = #stations == 0 and plan.place and positionOf(planets, plan.place)
         local spread = ScaleConfig:toGameUnits(8e3, "starSystem")
         local index = 0
-        for _, ships in ipairs({ { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Fighter", plan.fighters } }) do
+        local kinds = { { "Hauler", plan.haulers }, { "Miner", plan.miners }, { "Fighter", plan.fighters } }
+        -- Its big haulers, by kind in name order
+        local big = {}
+        for name in pairs(plan.bigShips or {}) do
+            if ShipKinds[name] then big[#big + 1] = name end
+        end
+        table.sort(big)
+        for _, name in ipairs(big) do kinds[#kinds + 1] = { name, plan.bigShips[name] } end
+        for _, ships in ipairs(kinds) do
             for _ = 1, scaled(ships[2] or 0, density) do
                 index = index + 1
                 local position
@@ -1103,15 +1187,21 @@ end
 
 -- The kind of ship each kind of work calls for.
 local KIND_FOR_WORK = { trade = "Hauler", mining = "Miner", patrol = "Fighter" }
+-- The big kinds that take on work too large for a light hold, the largest first (those a faction buys:
+-- not `buys = false`).
+local BIG_FOR_WORK = { trade = { "BulkFreighter", "ContainerShip", "Freighter" } }
 -- The work whose unfilled value buys ships: fighters come from the defense Fleet project instead.
 local DEMAND_WORK = { "trade", "mining" }
 
----Takes a Solo hull from a shipyard that has one built (its asks for hulls on its own market taken
----back): the faction's leader pays the shipyard its asking price and the hull is used up, so lost
----ships drain the production chain. Nil when no shipyard has a hull, or the leader can't pay it.
+---Takes `hulls` Solo hulls (a kind's `hullCost`, 1 by default) from a shipyard that has them built (its
+---asks for hulls on its own market taken back): the faction's leader pays the shipyard its asking price
+---for each and the hulls are used up, so lost ships drain the production chain. Nil when no shipyard has
+---that many, or the leader can't pay for them.
 ---@param leader Entity
+---@param hulls integer|nil
 ---@return number|nil price
-function SpawnerSystem:buyHull(leader)
+function SpawnerSystem:buyHull(leader, hulls)
+    hulls = hulls or 1
     local Marketplace = EconomySystems.Marketplace
     local hullId = Items.Constructs["ShipHull,Solo"].id
     for _, station in ipairs(self.stations) do
@@ -1121,10 +1211,10 @@ function SpawnerSystem:buyHull(leader)
                 if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(yard, order) end
             end
             local inventory = yard:get(Economy.Inventory)
-            if inventory and InventoryManager:count(inventory, hullId) >= 1 then
-                local price = Marketplace:getSuggestedAskPrice(yard, hullId)
+            if inventory and InventoryManager:count(inventory, hullId) >= hulls then
+                local price = Marketplace:getSuggestedAskPrice(yard, hullId) * hulls
                 if AccountManager:transfer(AccountManager:accountOf(leader), AccountManager:accountOf(yard), price, "ships") then
-                    InventoryManager:remove(inventory, hullId, 1)
+                    InventoryManager:remove(inventory, hullId, hulls)
                     return price
                 end
                 return nil
@@ -1134,14 +1224,15 @@ function SpawnerSystem:buyHull(leader)
     return nil
 end
 
----Whether a shipyard of the system has a built hull on hand.
+---Whether a shipyard of the system has `hulls` built hulls on hand (1 by default).
+---@param hulls integer|nil
 ---@return boolean
-function SpawnerSystem:hullInStock()
+function SpawnerSystem:hullInStock(hulls)
     local hullId = Items.Constructs["ShipHull,Solo"].id
     for _, station in ipairs(self.stations) do
         if station.kind == "Shipyard" and Registry:hasEntity(station.entity) then
             local inventory = station.entity:get(Economy.Inventory)
-            if inventory and InventoryManager:count(inventory, hullId) >= 1 then return true end
+            if inventory and InventoryManager:count(inventory, hullId) >= (hulls or 1) then return true end
         end
     end
     return false
@@ -1382,6 +1473,19 @@ function SpawnerSystem:upkeepFleets()
             if capped and not work then self.fleetStats.capped = self.fleetStats.capped + 1 end
         end
         local kind = work and KIND_FOR_WORK[work]
+        -- A big ship in place of a light one, for a faction that runs enough light ones for the work, when
+        -- the largest open job fills enough of its hold
+        if kind and not marauders and (fleet[kind] or 0) >= self.bigAfterLight and BIG_FOR_WORK[work] then
+            local load = board:largestTradeLoad(claimed)
+            for _, name in ipairs(BIG_FOR_WORK[work]) do
+                local def = ShipKinds[name]
+                if def and def.buys ~= false and load >= def.capacity * self.bigFill
+                    and (fleet[name] or 0) < self.maxBigPerKind then
+                    kind = name
+                    break
+                end
+            end
+        end
         local home = nil
         for _, station in ipairs(entry.stations) do
             if Registry:hasEntity(station) then home = station break end
@@ -1404,20 +1508,33 @@ function SpawnerSystem:upkeepFleets()
             byKind[kind] = byKind[kind] or { wanted = 0, bought = 0 }
             byKind[kind].wanted = byKind[kind].wanted + 1
         end
-        if kind and origin and (fleet[kind] or 0) < self.maxFleetPerKind then
-            -- A hull built at the system's shipyard first; with none built (or no shipyard), a ship from
-            -- outside at `shipCost`: a shipyard starved of the ore its miners bring would otherwise never
-            -- see the miners that feed it.
-            if not marauders and yards and self:hullInStock() then
-                paid = self:buyHull(entry.leader)
-            elseif AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost, "ships") then
-                paid = self.shipCost
-                if stats and yards then stats.imported = stats.imported + 1 end
+        -- The big kind, else the light one when its hulls can't be had or paid for. A kind's `hullCost` in
+        -- hulls built at the system's shipyard first; with none built (or no shipyard), a light ship from
+        -- outside at `shipCost`: a shipyard starved of the ore its miners bring would otherwise never see
+        -- the miners that feed it. A big one comes only from the shipyard, where the system has one.
+        local light = work and KIND_FOR_WORK[work]
+        local tried = false
+        for _, choice in ipairs(kind ~= light and { kind, light } or { kind }) do
+            if choice and origin and (fleet[choice] or 0) < self.maxFleetPerKind then
+                tried = true
+                local hulls = math.max(1, (ShipKinds[choice] or {}).hullCost or 1)
+                if not marauders and yards and self:hullInStock(hulls) then
+                    paid = self:buyHull(entry.leader, hulls)
+                elseif not (yards and choice ~= light)
+                    and AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost * hulls, "ships") then
+                    paid = self.shipCost * hulls
+                    if stats and yards then stats.imported = stats.imported + 1 end
+                end
             end
-            if stats and not paid then stats.noMoney = stats.noMoney + 1 end
+            if paid then
+                kind = choice
+                break
+            end
         end
+        if stats and tried and not paid then stats.noMoney = stats.noMoney + 1 end
         if stats and paid then
             stats.bought = stats.bought + 1
+            byKind[kind] = byKind[kind] or { wanted = 0, bought = 0 }
             byKind[kind].bought = byKind[kind].bought + 1
         end
         if paid then

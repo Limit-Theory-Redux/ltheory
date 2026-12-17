@@ -275,9 +275,18 @@ function CombatAgentSystem:decide(ship, agent, now)
     local wardPos = ward and positionOf(ward)
     local range = agent.task == Task.Raid and self.huntRange or self.guardRange
     local targetPos = target and positionOf(target)
-    if not targetPos or distance(wardPos or pos, targetPos) > range * 1.5 then target = nil end
-    -- A target no longer an enemy (a peace made, a bounty paid) is let go; a raider's prey stays prey.
-    if target and agent.task ~= Task.Raid and not FactionManager:engages(own, target) then target = nil end
+    -- A target its owner ordered it to attack is kept while it lives, however far it flies.
+    local forced = Registry:alive(agent.forcedTarget)
+    if forced then
+        target = forced
+    elseif not targetPos or distance(wardPos or pos, targetPos) > range * 1.5 then
+        target = nil
+    end
+    -- Any other target no longer an enemy (a peace made, a bounty paid) is let go; a raider's prey
+    -- stays prey.
+    if target and not forced and agent.task ~= Task.Raid and not FactionManager:engages(own, target) then
+        target = nil
+    end
 
     if agent.task == Enums.CombatTask.Raid then
         -- Security close by drives a pirate off.
