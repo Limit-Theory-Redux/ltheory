@@ -11,7 +11,8 @@ local Looks = {}
 
 -- The player settings' fields (UserSettings writes them), which no look may set: section -> path -> true
 local PLAYER_FIELDS = {
-    postFx = { ["tonemap.exposure"] = true, ["bloom.enable"] = true, ["fxaa.enable"] = true },
+    postFx = { ["tonemap.exposure"] = true, ["bloom.enable"] = true, ["fxaa.enable"] = true,
+        ["film.enable"] = true },
     spaceLight = { ["haze"] = true },
 }
 

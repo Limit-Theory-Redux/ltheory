@@ -10,6 +10,10 @@ layout(std140) uniform Params {
     vec2 size;
     // LimitTheory's curve: x = k, y = the power p, z = the input scale, w = the black point (see LimitTheory())
     vec4 ltCurve;
+    // LimitTheory's shape: x = the black point's toe power n, y = how much of the highlights' hue to keep, 0..1
+    vec4 ltShape;
+    // The colour LUT on the display value (PostFxConfig tonemap.lut): x = its strength (0 = none), y = its size
+    vec4 lutParams;
     // The vignette before the curve (PostFxConfig vignette.beforeCurve): x = its strength (0 = none), y = its hardness
     vec4 vignette;
     // The split-tone grade after the curve (see splitTone()): x = its strength, 0 = none. Per control
@@ -32,6 +36,7 @@ layout(std140) uniform Params {
 };
 #group 3
 uniform sampler2D src;
+uniform sampler3D lut;   // a size^3 colour LUT, display value in, display value out
 
 vec3 Linear(vec3 c) { return c; }
 
@@ -187,15 +192,32 @@ vec3 AgX(vec3 val) {
 // Josh Parnell's tonemap from the original Limit Theory (filter/tonemap.glsl, 2019): an exponential
 // shoulder `1 - exp(-k * g^(p + g))` on the gamma-encoded value g. Near black it is close to plain sRGB,
 // so dim, coloured nebulae keep their hue instead of crushing to black, and highlights roll off to white
-// over a wide range instead of clipping. Before it, the scaled value x goes through a black point b,
-// x^2 / (x + b): values well under b sink toward black (the space haze's veil), values well over it lose
-// b. Returns linear (main() encodes it again).
+// over a wide range instead of clipping. Before it, the scaled value x goes through a black point b with a
+// toe of power n, x * x^n / (x^n + b^n): values well under b sink toward black (the space haze's veil). With
+// n = 1 (x^2 / (x + b)) values well over b lose b; a higher n leaves them nearly whole and sinks the shadows
+// harder. Per channel, the shoulder turns bright colours white; keeping the hue blends in the curve applied
+// to the brightest channel, the others in proportion. Returns linear (main() encodes it again).
+float ltShoulder(float x) {
+    float g = pow(x, 1.0 / 2.2);
+    return pow(1.0 - exp(-ltCurve.x * pow(g, ltCurve.y + g)), 2.2);
+}
+
 vec3 LimitTheory(vec3 x) {
     x = max(x * ltCurve.z, vec3(0.0));
-    x = x * x / (x + max(ltCurve.w, 1e-6));
+    float b = max(ltCurve.w, 1e-6);
+    if (ltShape.x == 1.0) {
+        x = x * x / (x + b);
+    } else {
+        vec3 xn = pow(x, vec3(ltShape.x));
+        x = x * xn / (xn + pow(b, ltShape.x));
+    }
     vec3 g = pow(x, vec3(1.0 / 2.2));
-    vec3 c = 1.0 - exp(-ltCurve.x * pow(g, vec3(ltCurve.y) + g));
-    return pow(c, vec3(2.2));
+    vec3 c = pow(1.0 - exp(-ltCurve.x * pow(g, vec3(ltCurve.y) + g)), vec3(2.2));
+    float m = max(x.r, max(x.g, x.b));
+    if (ltShape.y > 0.0 && m > 1e-6) {
+        c = mix(c, min(x * (ltShoulder(m) / m), vec3(1.0)), ltShape.y);
+    }
+    return c;
 }
 
 // The original Limit Theory's grade (in Josh Parnell's tonemap): each channel through its own quartic
@@ -294,6 +316,13 @@ void main() {
 
     // Gamma correction
     color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
+
+    // The colour LUT, on the display value: texel centres span 0..1
+    if (lutParams.x > 0.0) {
+        vec3 c = clamp(color, 0.0, 1.0);
+        vec3 graded = texture(lut, c * ((lutParams.y - 1.0) / lutParams.y) + 0.5 / lutParams.y).rgb;
+        color = mix(color, graded, lutParams.x);
+    }
 
     fragColor = vec4(color, 1.0);
 }
