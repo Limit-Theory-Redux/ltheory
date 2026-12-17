@@ -497,7 +497,10 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
     base.kit = { form = form, generation = generation, parts = {} }
     local far = 0
     if #builder.vertices > 0 then
-        for _, v in ipairs(builder.vertices) do far = math.max(far, v[1] * v[1] + v[2] * v[2] + v[3] * v[3]) end
+        for i, v in ipairs(builder.vertices) do
+            if i % 4096 == 0 then pause() end
+            far = math.max(far, v[1] * v[1] + v[2] * v[2] + v[3] * v[3])
+        end
         base.kit.mesh = builder:finish(math.sqrt(far), true, 30, { x = 0, y = 0, z = 0 })
         base.kit.parts = builder:getParts()
         pause()

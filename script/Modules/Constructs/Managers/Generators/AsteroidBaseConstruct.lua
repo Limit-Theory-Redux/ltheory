@@ -52,6 +52,14 @@ local function cross(a, b)
     return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] }
 end
 
+-- A body of the mesh's triangles: one engine call (the mesh copied, its tree of triangles built), as
+-- long as the mesh asks. In a task, the frame may end after it.
+local function trimeshOf(mesh)
+    local rb = RigidBody.CreateTrimeshFromMesh(mesh)
+    FrameScheduler:checkpoint()
+    return rb
+end
+
 ---Builds the base `base` (`AsteroidBaseGenerator:generate`) as a station entity at `config.position`
 ---turned by `config.rotation`, its body in `config.world` when given; its rock collides at level
 ---`config.collisionLod` (`AsteroidBaseGenerator.RAY_LOD`, the one its kit was placed on, by default). The
@@ -72,8 +80,7 @@ function AsteroidBaseConstruct.create(base, config)
     whole:addMesh(lods[config.collisionLod or AsteroidBaseGenerator.RAY_LOD] or base.host.rayMesh)
     if base.kit and base.kit.mesh then whole:addMesh(base.kit.mesh) end
     FrameScheduler:checkpoint()
-    local rb = RigidBody.CreateTrimeshFromMesh(whole)
-    FrameScheduler:checkpoint()
+    local rb = trimeshOf(whole)
 
     local list = {}
     if meshes.kit then list[1] = meshes.kit end

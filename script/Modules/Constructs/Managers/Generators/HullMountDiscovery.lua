@@ -610,6 +610,7 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
         discoveries[mesh] = byKey
     end
     local key = discoveryKey(mountSpecs, seed, options or {})
+    FrameScheduler:checkpoint()
     if not byKey[key] then byKey[key] = self:discoverUncached(mesh, seed, mountSpecs, options) end
     return copyDeep(byKey[key])
 end
@@ -633,6 +634,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
     local maxAttempts = options.maxAttempts or 256
     local minNormalDot = options.minNormalDot or 0.35
     local center = mesh:getCenter()
+    FrameScheduler:checkpoint()
     -- Pairs mirror about the hull's own plane where it gives one (`mirrorX`), else its box's middle.
     if options.mirrorX then center = Vec3f(options.mirrorX, center.y, center.z) end
     local transverseRadius = transverseRadiusForMesh(mesh)

@@ -96,7 +96,7 @@ function HullBuilder:vertex(x, y, z, u, v)
     if roll then x, y = x * roll[1] - y * roll[2], x * roll[2] + y * roll[1] end
     vertices[#vertices + 1] = { x, y, z, u or 0, v or self.tag or 0, self.partIndex }
     -- A large hull is built over frames in a task.
-    if #vertices % 1024 == 0 then checkpoint() end
+    if #vertices % 256 == 0 then checkpoint() end
     return #vertices - 1
 end
 
@@ -303,7 +303,8 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
     radius = radius or 1
     if flat == nil then flat = true end
     local minX, minY, minZ, maxX, maxY, maxZ = math.huge, math.huge, math.huge, -math.huge, -math.huge, -math.huge
-    for _, v in ipairs(self.vertices) do
+    for i, v in ipairs(self.vertices) do
+        if i % 4096 == 0 then checkpoint() end
         minX, maxX = math.min(minX, v[1]), math.max(maxX, v[1])
         minY, maxY = math.min(minY, v[2]), math.max(maxY, v[2])
         minZ, maxZ = math.min(minZ, v[3]), math.max(maxZ, v[3])
@@ -311,7 +312,8 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
     local cx, cy, cz = (minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2
     if center then cx, cy, cz = center.x or cx, center.y or cy, center.z or cz end
     local far = 0
-    for _, v in ipairs(self.vertices) do
+    for i, v in ipairs(self.vertices) do
+        if i % 4096 == 0 then checkpoint() end
         local dx, dy, dz = v[1] - cx, v[2] - cy, v[3] - cz
         far = math.max(far, dx * dx + dy * dy + dz * dz)
     end
@@ -333,7 +335,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         -- The faces' unit normals, and the faces at each vertex (for the auto-smoothing).
         local normals, facesAt = {}, {}
         for i, t in ipairs(self.tris) do
-            if i % 2048 == 0 then checkpoint() end
+            if i % 1024 == 0 then checkpoint() end
             local a, b, c = vs[t[1] + 1], vs[t[2] + 1], vs[t[3] + 1]
             local ux, uy, uz = b[1] - a[1], b[2] - a[2], b[3] - a[3]
             local wx, wy, wz = c[1] - a[1], c[2] - a[2], c[3] - a[3]
@@ -355,7 +357,8 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         end
         local limit = smoothAngle and math.cos(math.rad(smoothAngle)) or 2
         for i, t in ipairs(self.tris) do
-            if i % 2048 == 0 then checkpoint() end
+            -- Smoothing walks each corner's faces: the heaviest of these loops.
+            if i % 256 == 0 then checkpoint() end
             local fn = normals[i]
             if fn then
                 -- A moving part's face goes into its own mesh, about its pivot.
@@ -385,11 +388,11 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         end
     elseif #self.parts == 0 then
         for i, v in ipairs(self.vertices) do
-            if i % 8192 == 0 then checkpoint() end
+            if i % 2048 == 0 then checkpoint() end
             mesh:addVertex((v[1] - cx) * s, (v[2] - cy) * s, (v[3] - cz) * s, 0, 1, 0, v[4], v[5])
         end
         for i, t in ipairs(self.tris) do
-            if i % 8192 == 0 then checkpoint() end
+            if i % 2048 == 0 then checkpoint() end
             mesh:addTri(t[1], t[2], t[3])
         end
         mesh:computeNormals()
@@ -418,7 +421,7 @@ function HullBuilder:finish(radius, flat, smoothAngle, center)
         local mapOf = { [0] = at(main, 0, origin) }
         for k = 1, #self.parts do mapOf[k] = at(partMeshes[k], k, pivots[k]) end
         for i, t in ipairs(self.tris) do
-            if i % 4096 == 0 then checkpoint() end
+            if i % 1024 == 0 then checkpoint() end
             local key = vs[t[1] + 1][6] or 0
             local m, target = mapOf[key], key == 0 and main or partMeshes[key]
             target.mesh:addTri(m(t[1]), m(t[2]), m(t[3]))
