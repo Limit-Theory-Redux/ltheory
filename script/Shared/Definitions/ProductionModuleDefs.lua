@@ -150,4 +150,26 @@ function ProductionModules.withAlternates(modules, alternates)
     return out or modules
 end
 
+---A module's size at a station that starts `step` times as large as its template: the template's size
+---times the step, at most its type's `maxSize`.
+---@param m StationModule
+---@param step integer|nil 1 without one
+---@return integer
+function ProductionModules.sizeAt(m, step)
+    return math.min(m.size * math.max(1, step or 1), m.module.maxSize)
+end
+
+---A station's modules at `step` times their sizes (`sizeAt`). Gives `modules` itself at step 1.
+---@param modules StationModule[]
+---@param step integer|nil
+---@return StationModule[]
+function ProductionModules.sized(modules, step)
+    if not step or step <= 1 then return modules end
+    local out = {}
+    for i, m in ipairs(modules) do
+        out[i] = { module = m.module, recipe = m.recipe, size = ProductionModules.sizeAt(m, step) }
+    end
+    return out
+end
+
 return ProductionModules

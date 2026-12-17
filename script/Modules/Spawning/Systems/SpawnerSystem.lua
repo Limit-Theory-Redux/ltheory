@@ -423,8 +423,9 @@ end
 
 ---A station of an economic kind, with its production, market, credits and stock. In a task (New
 ---Game's), the frames are drawn between the steps of its build (`FrameScheduler:checkpoint`).
----@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil, recipes: table<string, string>|nil }
----`recipes`: alternate recipes its modules run (its faction's, `LayoutFaction.recipes`)
+---@param spec { kind: string, position: Position, name: string|nil, seed: integer|nil, radiusM: number|nil, owner: Entity|nil, hullHealth: number|nil, recipes: table<string, string>|nil, size: integer|nil }
+---`recipes`: alternate recipes its modules run (its faction's, `LayoutFaction.recipes`); `size`: how
+---many times its template's size it starts at (`LayoutStation.size`)
 ---@return Entity station
 function SpawnerSystem:spawnStation(spec)
     assert(self.world, "SpawnerSystem:spawnStation: no scene attached")
@@ -458,7 +459,7 @@ function SpawnerSystem:spawnStation(spec)
         health:setCurrentHealth(spec.hullHealth or self.stationHullHealth)
     end
     local name = spec.name or self:nextName(definition.name)
-    EconomySetup.equipStation(handle.root, definition, name, spec.recipes)
+    EconomySetup.equipStation(handle.root, definition, name, spec.recipes, spec.size)
     self:shieldStation(handle.root, radius)
     local battery
     if spec.owner then
@@ -1052,7 +1053,7 @@ function SpawnerSystem:populate(planets, density)
             local planet = planets[math.min(place.planet, #planets)]
             if port then place = ColonyPorts.portPlace(place, planet) end
             local station = self:spawnStation({ kind = place.kind, position = positionOf(planets, place),
-                owner = leader, seed = rng:get31(), recipes = plan.recipes,
+                owner = leader, seed = rng:get31(), recipes = plan.recipes, size = place.size,
                 name = port and ColonyPorts:portName(planet) or nil })
             stations[#stations + 1] = station
             if station and port and planet then ColonyPorts:link(station, planet) end
