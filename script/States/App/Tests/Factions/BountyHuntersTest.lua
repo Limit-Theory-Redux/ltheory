@@ -316,9 +316,15 @@ function BountyHuntersTest:onPreSim(data)
             own = own and faction ~= nil and faction.id == self.entry.entity.id
             local agent
             for _, a in ipairs(SpawnerSystem:getAgents()) do if a.entity.id == ship.id then agent = a end end
+            -- One of the realm's designs of its kind (`SpawnerSystem:designSeed`), in the realm's hull style
+            -- (unless its styled hull fell back to the legacy one).
             local kind = ShipKinds[agent and agent.kind or kinds[i]]
             local want = HullStyles.generationOf(style, kind.style or kind.name)
-            designed = designed and agent ~= nil and (agent.generation and agent.generation.id) == (want and want.id)
+            local seeds = SpawnerSystem.designs[self.entry.leader.id .. ":" .. kind.name] or {}
+            local ofRealm = false
+            for _, seed in ipairs(seeds) do ofRealm = ofRealm or (agent ~= nil and agent.seed == seed) end
+            designed = designed and ofRealm
+                and (agent.generation == nil or agent.generation.id == (want and want.id))
             aimed = aimed and ship:get(Factions.CombatAgent).forcedTarget == self.playerShip.id
         end
         self:check(own, "they are the realm's ships")
