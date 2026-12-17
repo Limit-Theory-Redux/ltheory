@@ -313,13 +313,18 @@ local function flood(s)
         end
         if root < 0 then return 0, -1 end
         closed[root], filled[root] = 1, h[root]
-        order[0], ordered = root, 1
         size = heapPush(hp, hc, size, h[root], root)
     end
     local slice = 0
     while size > 0 do
         local p, c
         p, c, size = heapPop(hp, hc, size)
+        -- Cells are ordered as they leave the heap: by their filled ground, never lower than the last, so every
+        -- neighbour lower over the filled ground (a receiver) comes before.
+        if terminal[c] == 0 and sink[c] == 0 then
+            order[ordered] = c
+            ordered = ordered + 1
+        end
         for t = 0, 7 do
             local m = near[c * 8 + t]
             if m >= 0 and closed[m] == 0 then
@@ -328,8 +333,6 @@ local function flood(s)
                 if h[m] > f then f = h[m] end
                 filled[m] = f
                 receiver[m] = c
-                order[ordered] = m
-                ordered = ordered + 1
                 size = heapPush(hp, hc, size, f, m)
             end
         end
