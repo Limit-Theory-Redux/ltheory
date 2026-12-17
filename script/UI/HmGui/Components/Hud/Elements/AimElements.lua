@@ -27,7 +27,7 @@ HudElement.define {
         function element:draw(view)
             if not aim then return end
             local s = view.s * view.size
-            painter.begin(s, view.alpha)
+            painter.beginFrame(s, view.alpha)
             Gui:beginStackContainer()
             Gui:setClipping(false)
             AimReticle.render(painter, aim, s, view.alpha, { cone = self.state.cone() })

@@ -503,8 +503,8 @@ function Application:captureTick()
 
     self:captureSave(self.capturePath)
 
-    -- RenderCoreSystem's smoothed FPS is derived from the fixed capture dt, so
-    -- report real wall-clock frame time measured here instead.
+    -- Report the frame time of the whole capture run, measured here, not RenderCoreSystem's
+    -- moving average, which also holds the warm-up frames.
     local frames = self.frameCount - math.max(1, math.floor(self.captureFrame / 2))
     local ft = frames > 0 and self.captureStart:getElapsed() * 1000 / frames or 0
     local fps = ft > 0 and 1000 / ft or 0
