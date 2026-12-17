@@ -48,6 +48,10 @@ local STREAM_POWER = 0.02
 local CARVE_STEPS = 4
 -- The deepest a valley gets below the ground (planet radii; ~1.3 km on an Earth), the depths easing toward it.
 local MAX_VALLEY_DEPTH = 2e-4
+-- The gentlest a carved channel falls toward its receiver (rise per run), for a channel of one cell's rain; a
+-- larger one's falls as its drainage area's inverse square root (Flint's law, concavity 0.5), a river of a few
+-- hundred cells' rain about 1 in 1000, so a big river's bed still climbs inland instead of lying at its sea's level.
+local MIN_CHANNEL_SLOPE = 0.02
 -- How far (`h`) the filled ground must stand above a cell's own for the cell to lie in a depression (~1.5 m on
 -- an Earth), above the flats' `EPS` slopes.
 local FILLED = 2e-5
@@ -484,7 +488,9 @@ end
 ---Each cell's valley depth (`h` below its ground): implicit steps of stream-power incision over the filled ground
 ---(Braun & Willett 2013, n = 1), receivers first so a step is stable at any size; the sea's, lakes' and closed
 ---lakes' cells hold their level. A step lowers a cell toward its receiver by `f / (1 + f)`, `f` growing with its
----drainage area's square root over its link's length. The cuts ease toward `MAX_VALLEY_DEPTH`. A depression too
+---drainage area's square root over its link's length, never below `MIN_CHANNEL_SLOPE`'s fall to its receiver (no
+---uplift balances the cutting, so without it a big river's bed would sink to its sea's level far inland). The cuts
+---ease toward `MAX_VALLEY_DEPTH`. A depression too
 ---small to hold a lake is filled for its flow, not for its ground: its cells' depths take the fill off again (a
 ---negative depth raises a hollow's floor to its valley's), so the carved ground falls down every channel.
 local function carve(s, ordered, lake, look)
@@ -497,8 +503,10 @@ local function carve(s, ordered, lake, look)
     local cellSize = math.sqrt(cellArea)
     local z = ffi.new("double[?]", count)
     for c = 0, count - 1 do z[c] = filled[c] end
-    -- Each cell's share a step, from its area and its link's length.
+    -- Each cell's share a step, from its area and its link's length, and the least it stands above its receiver.
     local f = ffi.new("double[?]", count)
+    local rise = ffi.new("double[?]", count)
+    local slopeScale = MIN_CHANNEL_SLOPE / (0.012 * (look.relief or 1))
     for o = 0, ordered - 1 do
         local c = order[o]
         local r = receiver[c]
@@ -508,13 +516,17 @@ local function carve(s, ordered, lake, look)
                 if near[c * 8 + t] == r then length = dist[c * 8 + t] break end
             end
             f[c] = k * math.sqrt(drained[c] / cellArea) * cellSize / length
+            rise[c] = slopeScale * length / math.sqrt(math.max(drained[c] / cellArea, 1))
         end
     end
     for _ = 1, CARVE_STEPS do
         for o = 0, ordered - 1 do
             local c = order[o]
             local fc = f[c]
-            if fc > 0 then z[c] = (z[c] + fc * z[receiver[c]]) / (1 + fc) end
+            if fc > 0 then
+                local zr = z[receiver[c]]
+                z[c] = math.max((z[c] + fc * zr) / (1 + fc), math.min(filled[c], zr + rise[c]))
+            end
         end
         if s.yield then s.yield() end
     end
