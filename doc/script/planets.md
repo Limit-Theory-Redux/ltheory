@@ -88,6 +88,7 @@ its temperature.
 | `air`, `sky`, `haze` | its air's thickness, its Rayleigh scattering by colour (Earth's 1, 1, 1), its dust |
 | `relief`, `craters` | the terrain's shading depth, and how cratered it is |
 | `dunes` | its sand's supply (0 none): sand seas on its low ground, their dunes from scattered crescents to ridges |
+| `lowlands` | continents worn to low plains (Terran, Ocean 1; Rocky 1, below 250 K 0.3; Desert 0.4; others 0) |
 | `bands`, `storms` | a giant's belts, and its storms |
 | `plants` | how much of its ground plants cover where it is warm and wet enough (Terran, Ocean: 1) |
 
@@ -184,6 +185,12 @@ everything that needs the ground:
   out where it is finer than the given footprint (the size, in radians, of what one sample covers),
   so a sample taken from afar sees only the map's terrain and nothing aliases.
 - `planetHeight` is their sum.
+
+Worn continents (`lowlands` 1) stand as Earth's land does (ETOPO1, Eakins & Sharman 2012: median ~420 m,
+mean ~800 m; ETOPO5: about 73% of land below 1 km, 89% below 2 km, 99% below 4 km): most of it low near
+the coasts, uplands rising slowly inland, a plateau raised behind each young mountain belt and a thin tail
+of summits. Unworn ones keep their continents' full relief, as cratered and airless worlds do. The test
+`Gen/PlanetHypsometryTest` reads whole worlds of each type back and checks their land's percentiles.
 
 The CPU reads the same function through the GPU (`PlanetHeight`, in `Modules/CelestialObjects`):
 `gen/planet_height` draws a patch of one cube face, a rectangle of the face's uv at a size and

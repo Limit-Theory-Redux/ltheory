@@ -83,6 +83,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.style, p.bands, p.storms = look.style, look.bands, look.storms
     p.rays = look.rays or 0
     p.craters, p.maria, p.dunes = look.craters or 0, look.maria or 0, look.dunes or 0
+    p.lowlands = look.lowlands or 0
     p.plantColor = look.plantColor or Vec3f(0, 0, 0)
     p.atmoScale = look.atmoScale
     p.plants, p.dryColor = look.plants or 0, look.dry or look.high

@@ -18,6 +18,7 @@ local KEYS = {
     { "haze", "number" }, { "relief", "number" }, { "craters", "number" }, { "bands", "number" },
     { "storms", "number" }, { "maria", "number" }, { "rays", "number" }, { "lumpy", "number" },
     { "volcanoes", "number" }, { "plants", "number" }, { "plantColor", "color" }, { "dunes", "number" },
+    { "lowlands", "number" },
 }
 PlanetLook.KEYS = KEYS
 
@@ -103,6 +104,7 @@ function PlanetLook.bake(look, res)
         seed = look.seed, style = look.style, craters = look.craters, bands = look.bands,
         storms = look.storms, ocean = look.ocean, cracks = look.cracks,
         maria = look.maria or 0, rays = look.rays or 0, lava = look.lava, volcanoes = look.volcanoes or 0,
+        lowlands = look.lowlands or 0,
     })
 end
 
