@@ -125,12 +125,13 @@ function RecipeChainTest:onInit()
         end
     end
 
-    -- Station kinds: known recipes, sensible stock, every recipe run somewhere.
+    -- Station kinds: their modules run known recipes, sensible stock, every recipe run somewhere.
     local runs = {}
     for _, kind in ipairs(sortedKeys(StationEconomies)) do
         local def = StationEconomies[kind]
         local handles = {}
-        for _, recipe in ipairs(def.recipes) do
+        for _, m in ipairs(def.modules) do
+            local recipe = m.recipe
             self:check(keyOf[recipe] ~= nil, "station kind %s runs recipes of RecipeDefs", kind)
             runs[recipe] = true
             for _, list in ipairs({ recipe.inputs, recipe.outputs }) do

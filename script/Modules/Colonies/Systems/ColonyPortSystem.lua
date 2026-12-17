@@ -15,6 +15,7 @@ local PlanetHeight = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetLook = require("Modules.CelestialObjects.PlanetLook")
 local Settlements = require("Modules.Colonies.Settlements")
 local CityLights = require("Modules.Colonies.CityLights")
+local PlanetTerrainSystem = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 
 ---The colonies' orbital ports (doc/script/colonies.md): a colony station is its planet's port, the
 ---station ships dock at for the people below, and it is tied to the surface where it can be seen.
@@ -191,10 +192,11 @@ local function part(name, mesh, material, pos, rot)
 end
 
 ---@param entity Entity
----@return Material|nil Its hull's material
+---@return Material|nil Its hull's material; a planet's surface material, even while its terrain draws in its
+---place close up
 local function materialOf(entity)
     local render = entity:get(Rendering.Render)
-    local meshes = render and render:getMeshes()
+    local meshes = PlanetTerrainSystem:meshesOf(entity) or (render and render:getMeshes())
     return meshes and meshes[1] and meshes[1].material
 end
 

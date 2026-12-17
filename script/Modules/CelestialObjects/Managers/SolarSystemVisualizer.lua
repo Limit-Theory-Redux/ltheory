@@ -14,10 +14,15 @@ local GenUtil             = require("Core.ECS.Mesh.Util.GenUtil")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local AsteroidOre         = require("Modules.CelestialObjects.Systems.AsteroidOre")
+-- Late: the asteroid bases' system builds on the constructs, which build on the celestial objects.
+local function AsteroidBaseSystem() return require("Modules.Constructs.Systems.AsteroidBaseSystem") end
 local NebulaCloudSystem   = require("Modules.CelestialObjects.Systems.NebulaCloudSystem")
 local SpatialComponents   = require("Modules.Spatial.Components")
+local PlanetClimate       = require("Modules.CelestialObjects.PlanetClimate")
 local PlanetLook          = require("Modules.CelestialObjects.PlanetLook")
+local PlanetDrainage      = require("Modules.CelestialObjects.PlanetDrainage")
 local StarLook            = require("Modules.CelestialObjects.StarLook")
+local PlanetTerrainSystem = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 local RuleEvaluator       = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext   = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
@@ -264,8 +269,11 @@ end
 function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh, withAir, hull)
     local matSurface = Materials.PlanetSurface:instance()
     local matAtmo = withAir and Materials.PlanetAtmosphere:instance() or nil
+    -- Its drainage first: the bake carves its valleys.
+    PlanetDrainage.prepare(look)
     matSurface:setTexture("surface", PlanetLook.bake(look))
     PlanetMaterials.planet(matSurface, matAtmo, look)
+    PlanetClimate.start(entity, matSurface, look)
 
     -- The time its clouds and bands drift by, and its volcanoes' ash (a body under no air and without
     -- volcanoes has none of either).
@@ -281,6 +289,10 @@ function SolarSystemVisualizer:_materializeBody(entity, physicsWorld, look, mesh
         renderCmp:setMeshes(meshes)
     else
         entity:add(RenderComp(meshes))
+    end
+    -- Ground that is terrain becomes geometry close up (a lumpy body keeps its own shape).
+    if look.style == PlanetLook.Styles.Terrain and not hull then
+        PlanetTerrainSystem:attach(entity, look, matSurface, meshes)
     end
 
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
@@ -385,6 +397,8 @@ function SolarSystemVisualizer:_materializeAsteroidBelt(entity, physicsWorld)
 
     -- Store asteroid data + mesh as a component for other systems (spawning, map, labels)
     entity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, math.rad(inclination)))
+    -- No rock stands in an asteroid base's clearance.
+    AsteroidBaseSystem():clearRolled(entity)
 
     -- Create render component with custom batch render function
     local renderCmp = entity:get(RenderComp)
@@ -523,6 +537,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     FrameScheduler:checkpoint()
     beltEntity:add(CelestialComponents.AsteroidBeltData(asteroids, orbitRadius, width, lodMesh, tiltRad,
         0.25 * optics.thickness))
+    AsteroidBaseSystem():clearRolled(beltEntity)
     local beltRenderCmp = beltEntity:get(RenderComp)
     if not beltRenderCmp then
         beltRenderCmp = RenderComp()

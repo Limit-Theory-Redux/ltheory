@@ -37,6 +37,7 @@ local function options()
         format = TexFormat.RGBA16F,
         params = GenUtil.buildParams(shader, { seed = 0.37, craters = 0.6, maria = 0.4 }),
         mips   = true,
+        inputs = GenUtil.defaultInputs('gen/planet'),
     }
 end
 

@@ -70,13 +70,17 @@ float smoothNoise(vec2 p) {
              mix(noise(f + vec2(0.0, 1.0)), noise(f + vec2(1.0, 1.0)), i.x), i.y);
 }
 
-float smoothNoise(vec3 p) {
-  vec3 f = floor(p), i = fract(p);
+// Smooth value noise at the place `i` (0..1) within the lattice cell `f` (whole numbers).
+float smoothNoiseAt(vec3 f, vec3 i) {
   i = i * i * (3.0 - 2.0*i);
   return mix(mix(mix(noise(f + vec3(0.0, 0.0, 0.0)), noise(f + vec3(1.0, 0.0, 0.0)), i.x),
                  mix(noise(f + vec3(0.0, 1.0, 0.0)), noise(f + vec3(1.0, 1.0, 0.0)), i.x), i.y),
              mix(mix(noise(f + vec3(0.0, 0.0, 1.0)), noise(f + vec3(1.0, 0.0, 1.0)), i.x),
                  mix(noise(f + vec3(0.0, 1.0, 1.0)), noise(f + vec3(1.0, 1.0, 1.0)), i.x), i.y), i.z);
+}
+
+float smoothNoise(vec3 p) {
+  return smoothNoiseAt(floor(p), fract(p));
 }
 
 /* --- Cell ----------------------------------------------------------------- */

@@ -142,6 +142,7 @@ local function longitudinalRadiusForMesh(mesh)
     local minimumZ = math.huge
     local maximumZ = -math.huge
     for index = 0, mesh:getVertexCount() - 1 do
+        if index % 16384 == 0 then FrameScheduler:checkpoint() end
         local vertex = mesh:getVertex(index)
         minimumZ = math.min(minimumZ, vertex.pz)
         maximumZ = math.max(maximumZ, vertex.pz)
@@ -153,6 +154,7 @@ local function transverseRadiusForMesh(mesh)
     local minimumX = math.huge
     local maximumX = -math.huge
     for index = 0, mesh:getVertexCount() - 1 do
+        if index % 16384 == 0 then FrameScheduler:checkpoint() end
         local vertex = mesh:getVertex(index)
         minimumX = math.min(minimumX, vertex.px)
         maximumX = math.max(maximumX, vertex.px)
@@ -607,7 +609,9 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
         byKey = {}
         discoveries[mesh] = byKey
     end
+    FrameScheduler:checkpoint()
     local key = discoveryKey(mountSpecs, seed, options or {})
+    FrameScheduler:checkpoint()
     if not byKey[key] then byKey[key] = self:discoverUncached(mesh, seed, mountSpecs, options) end
     return copyDeep(byKey[key])
 end
@@ -631,6 +635,7 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
     local maxAttempts = options.maxAttempts or 256
     local minNormalDot = options.minNormalDot or 0.35
     local center = mesh:getCenter()
+    FrameScheduler:checkpoint()
     -- Pairs mirror about the hull's own plane where it gives one (`mirrorX`), else its box's middle.
     if options.mirrorX then center = Vec3f(options.mirrorX, center.y, center.z) end
     local transverseRadius = transverseRadiusForMesh(mesh)
@@ -1040,6 +1045,23 @@ function HullMountDiscovery:discoverUncached(mesh, seed, mountSpecs, options)
     end
     if options.walledIn then return withoutWalledIn(mesh, orderedMounts, options.walledIn) end
     return orderedMounts
+end
+
+---Whether each structural socket stands on a triangle of `mesh` facing within `minNormalDot` of the
+---socket's own normal, within `tolerance` (the mesh's units) of it: the test `discover` holds a structural
+---socket to. In a task, it yields while it reads the mesh.
+---@param mesh Mesh
+---@param sockets table[] Structural sockets (`localPosition`, `surfaceNormal`)
+---@param minNormalDot number
+---@param tolerance number
+---@return boolean[] stands By socket
+function HullMountDiscovery:socketsStand(mesh, sockets, minNormalDot, tolerance)
+    local g = readGeometry(mesh)
+    local stands = {}
+    for i, socket in ipairs(sockets) do
+        stands[i] = socketCandidateOf(g, socket, socket.surfaceNormal, minNormalDot, tolerance) ~= nil
+    end
+    return stands
 end
 
 return HullMountDiscovery()

@@ -10,6 +10,8 @@ local MusicPlayer = require("Shared.Audio.MusicPlayer")
 local InitFiles = require("Legacy.Systems.Files.InitFiles")
 local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local Looks = require("Shared.Rendering.Looks")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local HudProfile = require("UI.HmGui.Components.Hud.HudProfile")
 local HudModeDialog = require("UI.HmGui.Views.MainMenu.HudModeDialog")
@@ -326,7 +328,24 @@ local graphicsTab = flatten {
         get = function() return GameState.render.spaceHaze end,
         set = function(v) GameState.render.spaceHaze = v end
     },
-    checkRow(272, 668, "Vertical Sync",
+    dropdownRow(272, 638, 320, "Look", {
+        toolTip = "How the picture is graded: Realistic (the scene's own colour),\n"
+            .. "Limit Theory Redux (the game's own look), Limit Theory (the original's painterly look)\n"
+            .. "or Deep Space (darker and grimmer).\n"
+            .. "The Look key (" .. ControlsHelp.keysOf(GeneralActions.CycleLook)
+            .. ") switches it in flight and in photo mode.",
+        selections = function()
+            local list = {}
+            for index, name in ipairs(Config.render.looks.order) do list[index] = Looks.name(name) end
+            return list
+        end,
+        getIndex = function() return Looks.index(GameState.render.look) end,
+        setIndex = function(index)
+            GameState.render.look = Config.render.looks.order[index]
+            UserSettings.applyLook()
+        end
+    }),
+    checkRow(272, 708, "Vertical Sync",
         "Waits for the screen's refresh before showing a frame:\n"
             .. "no tearing, but the frame rate is capped to the refresh rate.",
         function() return GameState.render.vsync end,
@@ -334,18 +353,26 @@ local graphicsTab = flatten {
             GameState.render.vsync = v
             UserSettings.applyVsync()
         end),
-    checkRow(272, 730, "Smoothing",
+    checkRow(272, 770, "Smoothing",
         "Smooths jagged edges (FXAA). Cheap; supersampling smooths them better.",
         function() return GameState.render.smoothing end,
         function(v)
             GameState.render.smoothing = v
             UserSettings.applyPostFx()
         end),
-    checkRow(272, 792, "Bloom",
+    checkRow(272, 832, "Bloom",
         "The glow around bright light sources.",
         function() return GameState.render.bloom end,
         function(v)
             GameState.render.bloom = v
+            UserSettings.applyPostFx()
+        end),
+    checkRow(272, 894, "Film Grain",
+        "The fine film grain the Limit Theory and Deep Space looks lay over the picture.\n"
+            .. "Photo mode's own grain still works with it off.",
+        function() return GameState.render.filmGrain end,
+        function(v)
+            GameState.render.filmGrain = v
             UserSettings.applyPostFx()
         end),
     dropdownRow(972, 214, 260, "Effect Quality", {

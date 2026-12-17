@@ -9,7 +9,22 @@
 --   LTHEORY_ALTITUDE_TYPE=<planet type> (Rocky), LTHEORY_ALTITUDE_SEED=<n> (1),
 --   LTHEORY_ALTITUDE_RADII=<Earth radii> (1),
 --   LTHEORY_ALTITUDE=<metres> the camera's height (1000), LTHEORY_ALTITUDE_TOUR=<dir> saves each of
---   `HEIGHTS` (alt_<metres>.png) and quits.
+--   `HEIGHTS` (alt_<metres>.png, or LTHEORY_ALTITUDE_HEIGHTS=<m,m,...>'s) and quits,
+--   LTHEORY_ALTITUDE_SUN=<degrees> the star's elevation over the horizon (8),
+--   LTHEORY_ALTITUDE_NEBULA=<scale> the sky's nebulae's brightness (1; their hue tints the star's light),
+--   LTHEORY_ALTITUDE_SITE=<x,y,z> the direction (in the planet's frame) the camera stands over, rather
+--   than the icosahedron's vertex (with the terrain drawn, any place shows the ground as it is),
+--   LTHEORY_ALTITUDE_LAND=<h> stands on the nearest ground round the site whose height (`h`, 0.5 the sea's
+--   level, 1 the highest land) is at least that; LTHEORY_ALTITUDE_SEA=1 over the nearest sea instead,
+--   LTHEORY_ALTITUDE_PEAK=1 on the highest ground round the site; LTHEORY_ALTITUDE_SPAN=<s> how much of
+--   the site's cube face those look round (0.2; 1 the whole face).
+--   LTHEORY_ALTITUDE_RIVER=<share> stands over the world's largest river (`PlanetDrainage`) where it drains that
+--   share of its mouth's area (0.3: well down its course; 1 its mouth), wherever on the world it is.
+--   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it.
+--   LTHEORY_ALTITUDE_ALONG=<x,y,z> turns the world so the camera looks along that direction (in the planet's
+--   frame) from the site.
+--   LTHEORY_ALTITUDE_PORTRAIT=1 makes each height a distance from the ground under the site (a summit, with
+--   PEAK), the camera a little above its level looking at it, LTHEORY_ALTITUDE_YAW=<degrees> round it.
 -- Keys: numpad 8 / 2 raise / lower the camera tenfold.
 local Application             = require("States.Application")
 local Registry                = require("Core.ECS.Registry")
@@ -31,7 +46,12 @@ local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataCo
 ---@diagnostic disable-next-line: unused-local
 local _                       = require("Modules.Cameras.Systems.CameraSystem")
 local Skybox                  = require("Shared.Generation.Skybox")
+local ffi                     = require("ffi")
 local ScaleConfig             = require("Config.Gen.UniverseScaleConfig")
+local PlanetHeight            = require("Modules.CelestialObjects.PlanetHeight")
+local PlanetTerrain           = require("Modules.CelestialObjects.PlanetTerrain")
+local PlanetDrainage          = require("Modules.CelestialObjects.PlanetDrainage")
+local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
 
 ---@class PlanetAltitudeTestbed: Application
 local PlanetAltitudeTestbed = Subclass("PlanetAltitudeTestbed", Application)
@@ -40,23 +60,49 @@ local SKY_SEED = 20261128
 local CAMERA_NAME = "PlanetAltitudeTestbed"
 local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
 -- The heights a tour shows (metres over the ground).
-local HEIGHTS = { 10000, 1000, 100, 10 }
-local TOUR_FRAMES = 30
--- How far ahead the camera looks, in its heights: the ground from below it out toward the horizon.
+local HEIGHTS = { 300000, 10000, 1000, 100, 10, 2 }
+if os.getenv("LTHEORY_ALTITUDE_HEIGHTS") then
+    HEIGHTS = {}
+    for m in os.getenv("LTHEORY_ALTITUDE_HEIGHTS"):gmatch("[^,]+") do HEIGHTS[#HEIGHTS + 1] = tonumber(m) end
+end
+local TOUR_FRAMES, TOUR_MAX_FRAMES = 30, 600
+-- The frames a settled height is held for, their time measured, before its capture.
+local TOUR_HOLD_FRAMES = 30
+-- How far ahead the camera looks, in its heights: the ground from below it out toward the horizon; and
+-- from a walker's height (below `WALK_M` metres), at `WALK_AHEAD_M` metres, nearly level.
 local LOOK_AHEAD = 6
--- The star: low over the horizon ahead and to the right (elevation about 8 degrees), so the relief
--- casts long shadows toward the camera's left.
+local WALK_M, WALK_AHEAD_M = 20, 60
+-- The star: low over the horizon ahead and to the right (elevation about 8 degrees, or
+-- LTHEORY_ALTITUDE_SUN's), so the relief casts long shadows toward the camera's left.
 local STAR_DIR = Vec3f(0.55, 0.14, -0.82)
--- The vertex the camera stands over: one of the icosahedron's own (include `Primitive.IcoSphere`).
+local sunElevation = tonumber(os.getenv("LTHEORY_ALTITUDE_SUN"))
+if sunElevation then
+    local e = math.rad(sunElevation)
+    local flat = math.sqrt(0.55 * 0.55 + 0.82 * 0.82)
+    STAR_DIR = Vec3f(0.55 / flat * math.cos(e), math.sin(e), -0.82 / flat * math.cos(e))
+end
+-- The vertex the camera stands over: one of the icosahedron's own (include `Primitive.IcoSphere`). With
+-- the terrain drawn, the height is over the terrain's ground there.
 local GOLDEN = (1 + math.sqrt(5)) / 2
 local SITE = Vec3f(0, GOLDEN, 1):normalize()
+local siteEnv = os.getenv("LTHEORY_ALTITUDE_SITE")
+if siteEnv then
+    local x, y, z = siteEnv:match("([^,]+),([^,]+),([^,]+)")
+    SITE = Vec3f(tonumber(x), tonumber(y), tonumber(z)):normalize()
+end
+local ALONG
+local alongEnv = os.getenv("LTHEORY_ALTITUDE_ALONG")
+if alongEnv then
+    local x, y, z = alongEnv:match("([^,]+),([^,]+),([^,]+)")
+    ALONG = Vec3f(tonumber(x), tonumber(y), tonumber(z)):normalize()
+end
 local HUD_FONT, HUD_FONT_SIZE, HUD_X, HUD_Y = 'Unageo-Medium', 12, 40, 40
 
 function PlanetAltitudeTestbed:onInit()
     local tuning = Config.game.physics
     self.world = Physics.Create()
     self.world:setLengthUnit(tuning.lengthUnit)
-    GameState.gen.nebulaBrightnessScale = 1.0
+    GameState.gen.nebulaBrightnessScale = tonumber(os.getenv("LTHEORY_ALTITUDE_NEBULA")) or 1.0
     self.skybox = Skybox.Create(SKY_SEED)
 
     self.planetType = os.getenv("LTHEORY_ALTITUDE_TYPE") or Enums.Gen.PlanetTypes.Rocky
@@ -73,7 +119,21 @@ function PlanetAltitudeTestbed:onInit()
     SolarSystemVisualizer:materializeEntity(star, self.world)
     self.star = star
 
+    local land = tonumber(os.getenv("LTHEORY_ALTITUDE_LAND"))
+    if land then self:findLand(land) end
+    if os.getenv("LTHEORY_ALTITUDE_SEA") == "1" then self:findLand(nil, 0.497) end
+    if os.getenv("LTHEORY_ALTITUDE_PEAK") == "1" then self:findLand(nil, nil, true) end
+    local river = tonumber(os.getenv("LTHEORY_ALTITUDE_RIVER"))
+    if river then self:findRiver(river) end
+    if os.getenv("LTHEORY_ALTITUDE_VALLEY") == "1" then self:findValley() end
     self:placePlanet()
+    -- The ground under the camera (game units over the sphere), as the terrain has it.
+    self.ground = 0
+    if os.getenv("LTHEORY_TERRAIN") ~= "0" then
+        local h = PlanetHeight.heightNow(self.look, SITE.x, SITE.y, SITE.z, 1e-8) or 0.5
+        if (self.look.ocean or 0) > 0 then h = math.max(h, 0.5) end
+        self.ground = (h - 0.5) * PlanetTerrain.reliefOf(self.look) * self.radius
+    end
 
     local camera = CameraEntity()
     CameraManager:registerCamera(CAMERA_NAME, camera)
@@ -98,7 +158,117 @@ function PlanetAltitudeTestbed:onInit()
     end
 end
 
----The planet, turned so its vertex `SITE` points up (+y) and placed so that vertex is the origin.
+---The look `placePlanet` draws, from the same seed and context (its air aside).
+function PlanetAltitudeTestbed:drawLook()
+    local rng = RNG.Create(self.seed * 7919 + #self.planetType)
+    local context = GenerationContext()
+    context:set("planetType", self.planetType)
+    context:set("temperature", 260)
+    context:set("planetSize", 1)
+    return PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
+end
+
+---Moves `SITE` over the world's deepest carved valley on a river (a channel's cell, outside lakes).
+function PlanetAltitudeTestbed:findValley()
+    local map = PlanetDrainage.prepare(self:drawLook())
+    if not map then
+        Log.Warn("PlanetAltitude: a %s world has no rivers", self.planetType)
+        return
+    end
+    local channelArea = 8 * 4 * math.pi / map.count -- a channel: 8 cells' rain or more
+    local c, deepest = -1, 0
+    for o = 0, map.ordered - 1 do
+        local k = map.order[o]
+        if map.lake[k] == 0 and map.area[k] >= channelArea and map.depth[k] > deepest then
+            c, deepest = k, map.depth[k]
+        end
+    end
+    if c < 0 then return end
+    local grid = PlanetDrainage.grid(map.n)
+    SITE = Vec3f(grid.x[c], grid.y[c], grid.z[c]):normalize()
+    local r = map.receiver[c]
+    ALONG = (Vec3f(grid.x[r], grid.y[r], grid.z[r]):normalize() - SITE):normalize()
+    Log.Info("PlanetAltitude: over the deepest valley, %.0f m (a river draining %.0f km2, on an Earth) "
+        .. "(LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f LTHEORY_ALTITUDE_ALONG=%.6f,%.6f,%.6f)",
+        deepest * 0.012 * (self:drawLook().relief or 1) * 6371000, map.area[c] * 6371 ^ 2, SITE.x, SITE.y, SITE.z,
+        ALONG.x, ALONG.y, ALONG.z)
+end
+
+---Moves `SITE` over the largest river's course where it drains `share` of the area at its mouth: up from its
+---mouth, always up the larger branch, and on past any lake there.
+---@param share number
+function PlanetAltitudeTestbed:findRiver(share)
+    local map = PlanetDrainage.prepare(self:drawLook())
+    if not map then
+        Log.Warn("PlanetAltitude: a %s world has no rivers", self.planetType)
+        return
+    end
+    local mouth, most = -1, 0
+    for o = 0, map.ordered - 1 do
+        local c = map.order[o]
+        if map.lake[c] == 0 and map.area[c] > most then mouth, most = c, map.area[c] end
+    end
+    local c = mouth
+    while c >= 0 and map.area[c] > share * most do
+        local up, upArea = -1, 0
+        for k = 0, map.count - 1 do
+            if map.receiver[k] == c and map.area[k] > upArea then up, upArea = k, map.area[k] end
+        end
+        if up < 0 or upArea < share * most then break end
+        c = up
+    end
+    -- A lake holds its level, uncarved: on up its larger inflow to where the river runs again.
+    while c >= 0 and map.lake[c] ~= 0 do
+        local up, upArea = -1, 0
+        for k = 0, map.count - 1 do
+            if map.receiver[k] == c and map.area[k] > upArea then up, upArea = k, map.area[k] end
+        end
+        if up < 0 then break end
+        c = up
+    end
+    local grid = PlanetDrainage.grid(map.n)
+    SITE = Vec3f(grid.x[c], grid.y[c], grid.z[c]):normalize()
+    Log.Info("PlanetAltitude: over a river draining %.0f km2 (its mouth %.0f km2, on an Earth), valley %.0f m deep "
+        .. "(LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f)", map.area[c] * 6371 ^ 2, most * 6371 ^ 2,
+        map.depth[c] * 0.012 * (self:drawLook().relief or 1) * 6371000, SITE.x, SITE.y, SITE.z)
+end
+
+---Moves `SITE` to the nearest point round it whose height (`h`) is at least `minH` and at most `maxH` (the
+---look's heights over a patch of its cube face), if there is any; with `highest`, to the patch's highest point.
+---@param minH number|nil
+---@param maxH number|nil
+---@param highest boolean|nil
+function PlanetAltitudeTestbed:findLand(minH, maxH, highest)
+    minH, maxH = minH or -math.huge, maxH or math.huge
+    local look = self:drawLook()
+    local n, span = 64, tonumber(os.getenv("LTHEORY_ALTITUDE_SPAN")) or 0.2
+    local face, u, v = PlanetHeight.faceOf(SITE.x, SITE.y, SITE.z)
+    local rect = { x = u - 0.5 * span, y = v - 0.5 * span, w = span, h = span }
+    local got = PlanetHeight.readNow(look, face, rect, n, 1e-6)
+    if not got then return end
+    local best, bestD
+    for j = 0, n - 1 do
+        for i = 0, n - 1 do
+            local h = got.heights[j * n + i + 1]
+            local d = highest and -(h or 0) or (i - n / 2) ^ 2 + (j - n / 2) ^ 2
+            if h and h >= minH and h <= maxH and (not bestD or d < bestD) then best, bestD = { i, j }, d end
+        end
+    end
+    if not best then
+        Log.Warn("PlanetAltitude: no ground %.3f to %.3f high round the site", minH, maxH)
+        return
+    end
+    local f = PlanetHeight.FACES[face]
+    local right = f.up:cross(f.look):normalize()
+    local fx = (rect.x + (best[1] + 0.5) / n * span) * 2 - 1
+    local fy = (rect.y + (best[2] + 0.5) / n * span) * 2 - 1
+    SITE = Vec3f(f.look.x + right.x * fx - f.up.x * fy, f.look.y + right.y * fx - f.up.y * fy,
+        f.look.z + right.z * fx - f.up.z * fy):normalize()
+    Log.Info("PlanetAltitude: standing on ground %.3f high", got.heights[best[2] * n + best[1] + 1])
+end
+
+---The planet, turned so its vertex `SITE` points up (+y) (and `ALONG`, if set, ahead) and placed so that vertex
+---is the origin.
 function PlanetAltitudeTestbed:placePlanet()
     local rng = RNG.Create(self.seed * 7919 + #self.planetType)
     local body = PlanetLook.body(nil, self.planetType)
@@ -117,6 +287,13 @@ function PlanetAltitudeTestbed:placePlanet()
     entity:add(CelestialComponents.Gen.Planet(look))
     local t = entity:get(PhysicsComponents.Transform)
     local centre, turn = Position(0, -self.radius, 0), Quat.FromRotateTo(SITE, Vec3f(0, 1, 0))
+    if ALONG then
+        -- Then about the vertical, so `ALONG` runs ahead (-z), where the camera looks.
+        local d = turn:mulV(ALONG)
+        turn = Quat.FromAxisAngle(Vec3f(0, 1, 0), math.atan2(d.x, -d.z)) * turn
+        d = turn:mulV(ALONG)
+        Log.Info("PlanetAltitude: looking along %.3f,%.3f,%.3f", d.x, d.y, d.z)
+    end
     t:setPos(centre)
     t:setRot(turn)
     t:setScale(self.radius)
@@ -131,14 +308,24 @@ function PlanetAltitudeTestbed:placePlanet()
     self.planet = entity
 end
 
----Holds the camera `metres` over the ground, looking out `LOOK_AHEAD` heights ahead along -z.
+---Holds the camera `metres` over the ground, looking out `LOOK_AHEAD` heights ahead along -z; in a
+---portrait (LTHEORY_ALTITUDE_PORTRAIT=1), `metres` from the ground under the site (a summit, with
+---LTHEORY_ALTITUDE_PEAK), a little above its level, looking at it from LTHEORY_ALTITUDE_YAW degrees round.
 function PlanetAltitudeTestbed:setHeight(metres)
     self.height = metres
+    if os.getenv("LTHEORY_ALTITUDE_PORTRAIT") == "1" then
+        local d = metres / self.metresPerUnit
+        self.focus:get(PhysicsComponents.Transform):setPos(Position(0, self.ground or 0, 0))
+        self.camera:setAngles(math.rad(tonumber(os.getenv("LTHEORY_ALTITUDE_YAW")) or 0), math.atan2(0.12, 1))
+        self.camera:setDistances({ distance = d, minDistance = 1e-5, maxDistance = 1e6, zoomRatio = 0.15 })
+        return
+    end
     local h = metres / self.metresPerUnit
-    local ahead = h * LOOK_AHEAD
+    local ahead = metres < WALK_M and WALK_AHEAD_M / self.metresPerUnit or h * LOOK_AHEAD
+    local ground = self.ground or 0
     -- The ground ahead falls away with the planet's curve.
     local drop = self.radius - math.sqrt(math.max(self.radius * self.radius - ahead * ahead, 0))
-    self.focus:get(PhysicsComponents.Transform):setPos(Position(0, -drop, -ahead))
+    self.focus:get(PhysicsComponents.Transform):setPos(Position(0, ground - drop, -ahead))
     self.camera:setAngles(0, math.atan2(h + drop, ahead))
     self.camera:setDistances({ distance = math.sqrt(ahead * ahead + (h + drop) ^ 2), minDistance = 1e-5,
         maxDistance = 1e6, zoomRatio = 0.15 })
@@ -161,8 +348,28 @@ function PlanetAltitudeTestbed:onRender(data)
     RenderCoreSystem:render(data)
     local line = string.format("%s, seed %d, %.0f km radius: %s m over the ground", self.planetType, self.seed,
         self.radius * self.metresPerUnit / 1000, tostring(self.height))
+    local terrain = PlanetTerrainSystem:terrainOf(self.planet)
+    local stats = terrain and PlanetTerrainSystem:isShowing(self.planet)
+        and string.format("terrain: %d patches, %d tiles, %d made, %d wanted, LOD %.2f", terrain.stats.drawn,
+            terrain.stats.used, terrain.stats.made, terrain.stats.wanted, terrain.lodScale)
+        or "far body"
+    if self.tourDir and self.tourFrame % 20 == 1 then
+        local now = TimeStamp.Now()
+        local ms = self.lastStamp and self.lastStamp:getDifference(now) * 1000 / 20 or 0
+        self.lastStamp = now
+        Log.Info("PlanetAltitude: %s m, frame %d (%.1f ms a frame): %s", self.height, self.tourFrame, ms, stats)
+        if self.tourFrame == 21 and Renderer:statsGpuAvailable() then
+            local passes = {}
+            for i = 0, math.min(5, Renderer:statsGpuPassCount()) - 1 do
+                passes[#passes + 1] = string.format("%s %.1f", ffi.string(Renderer:statsGpuPassLabel(i)),
+                    tonumber(Renderer:statsGpuPassSmoothUs(i)) / 1000)
+            end
+            Log.Info("  GPU %.1f ms busy: %s", tonumber(Renderer:statsGpuBusyUs()) / 1000, table.concat(passes, ", "))
+        end
+    end
     self:immediateUI(function()
         DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y, 40, 20, 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
+        DrawEx.TextAdditive(HUD_FONT, stats, HUD_FONT_SIZE, HUD_X, HUD_Y + 22, 40, 20, 0.9, 0.9, 0.9, 0.9, 0.0, 0.5)
     end)
 end
 
@@ -171,7 +378,21 @@ function PlanetAltitudeTestbed:onPostRender(data)
     Application.onPostRender(self, data)
     if not self.tourDir then return end
     self.tourFrame = self.tourFrame + 1
-    if self.tourFrame < TOUR_FRAMES then return end
+    -- Once the terrain has every tile it wants (and its morphs have settled), or after a while regardless.
+    local terrain = PlanetTerrainSystem:terrainOf(self.planet)
+    local settled = not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0)
+    if self.tourFrame < TOUR_FRAMES or (not settled and self.tourFrame < TOUR_MAX_FRAMES) then return end
+    -- Settled: held still a while, the frames' time measured (the terrain's steady cost), then captured.
+    if not self.holdStamp then
+        self.holdStamp, self.holdFrames = TimeStamp.Now(), 0
+        return
+    end
+    self.holdFrames = self.holdFrames + 1
+    if self.holdFrames < TOUR_HOLD_FRAMES then return end
+    Log.Info("PlanetAltitude: %s m settled: %.1f ms a frame over %d frames, %d patches", self.height,
+        self.holdStamp:getDifference(TimeStamp.Now()) * 1000 / self.holdFrames, self.holdFrames,
+        terrain and terrain.stats.drawn or 0)
+    self.holdStamp = nil
     self:captureSave(string.format("%s/alt_%d.png", self.tourDir, HEIGHTS[self.tourStep]))
     self.tourStep, self.tourFrame = self.tourStep + 1, 0
     if not HEIGHTS[self.tourStep] then

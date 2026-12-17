@@ -157,8 +157,12 @@ function DiscoveryThings.list()
             thing.size = math.max(0.5, math.min(2, math.sqrt(thing.radius / t)))
         end
     end
+    -- A station's ranges are a body's of size 1; an asteroid base's signal is as faint as its `stealth`.
+    local AsteroidBase = M("Modules.Constructs.Components").AsteroidBase
     for entity in Registry:view(M("Modules.Constructs.Components").SpaceStation) do
-        out[#out + 1] = { space = "entity", key = entity.id, what = "station", entity = entity, radius = bodyRadius(entity), size = 1 }
+        local base = entity:get(AsteroidBase)
+        out[#out + 1] = { space = "entity", key = entity.id, what = "station", entity = entity,
+            radius = bodyRadius(entity), size = base and base:getStealth() or 1 }
     end
     for index, spec in ipairs(M("Modules.Spawning.Systems.SpawnerSystem").fields or {}) do
         out[#out + 1] = { space = "field", key = index, what = "field", index = index, radius = spec.halfExtent or 1, size = 1 }

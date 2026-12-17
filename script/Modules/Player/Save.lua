@@ -3,9 +3,9 @@ local SaveGame = require("Core.Save.SaveGame")
 local SaveMigrations = require("Core.Save.SaveMigrations")
 local Player = require("Modules.Player.Components")
 
--- What the Player module saves: the player's contracts, who the player and the player's ship are,
--- the player's finances, and what the player owns in the systems they are not in (`FarAssets`).
--- Rules: doc/script/savegame.md
+-- What the Player module saves: the player's contracts, the fleet groups of the player's ships, who the
+-- player and the player's ship are and the course plotted while docked, the player's finances, and
+-- what the player owns in the systems they are not in (`FarAssets`). Rules: doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
     version = 1,
@@ -25,19 +25,27 @@ SaveSchema.component(Player.Contract, {
     end,
 })
 
+-- The fleet groups a ship of the player's is in (`PlayerFleet:assignGroup`), with the ship.
+SaveSchema.component(Player.FleetGroup, { version = 1, fields = { mask = "number" } })
+
 SaveGame.section {
     id = "player",
     version = 1,
     save = function(ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         if not PlayerManager.player then return nil end
-        local ship = PlayerManager.ship and ctx:refOf(PlayerManager.ship.id)
-        return { player = ctx:refOf(PlayerManager.player.id), ship = ship }
+        local course = require("Modules.Player.Systems.PlayerDockingSystem"):getCourse()
+        return {
+            player = ctx:refOf(PlayerManager.player.id),
+            ship = PlayerManager.ship and ctx:refOf(PlayerManager.ship.id),
+            course = course and ctx:refOf(course.id),
+        }
     end,
     load = function(data, ctx)
         local PlayerManager = require("Modules.Player.Managers.PlayerManager")
         PlayerManager.player = ctx:entityOf(data.player)
         PlayerManager.ship = ctx:entityOf(data.ship)
+        require("Modules.Player.Systems.PlayerDockingSystem"):setCourse(ctx:entityOf(data.course))
     end,
 }
 

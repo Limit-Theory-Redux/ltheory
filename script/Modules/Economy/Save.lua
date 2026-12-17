@@ -3,7 +3,9 @@ local SaveGame = require("Core.Save.SaveGame")
 local SaveTypes = require("Core.Save.SaveTypes")
 local Economy = require("Modules.Economy.Components")
 local Recipes = require("Shared.Definitions.RecipeDefs")
+local ProductionModules = require("Shared.Definitions.ProductionModuleDefs")
 local SaveContent = require("Core.Save.SaveContent")
+local SaveMigrations = require("Core.Save.SaveMigrations")
 
 -- What the Economy module saves: its components, and the economy's clock and books. Times in the
 -- components are on the economy's clock (`MarketplaceSystem.time`), which is saved with them.
@@ -118,17 +120,30 @@ SaveSchema.component(Economy.Marketplace, {
     },
 })
 
--- A line's recipe is saved by its key in `RecipeDefs`.
-local recipeKeys = {}
+-- A line (a production module) is saved by its type's key in `ProductionModuleDefs`, its size and its
+-- recipe's key in `RecipeDefs`.
+local recipeKeys, moduleKeys = {}, {}
 for key, recipe in pairs(Recipes) do recipeKeys[recipe] = key end
+for key, module in pairs(ProductionModules) do
+    if rawtype(module) == "table" then moduleKeys[module] = key end
+end
+
+---The key of the module type that runs a saved recipe key, or nil.
+---@param recipeKey string|nil
+---@return string|nil
+local function moduleKeyFor(recipeKey)
+    local recipe = Recipes[SaveContent.resolve("recipe", recipeKey)]
+    local module = recipe and ProductionModules.forRecipe(recipe)
+    return module and moduleKeys[module]
+end
 
 SaveSchema.component(Economy.Production, {
-    version = 1,
+    version = 2,
     save = function(cmp)
         local lines = {}
         for i, line in ipairs(cmp.lines) do
-            lines[i] = { recipe = recipeKeys[line.recipe], running = line.running, progress = line.progress,
-                cycles = line.cycles, time = line.time }
+            lines[i] = { module = moduleKeys[line.module], size = line.size, recipe = recipeKeys[line.recipe],
+                running = line.running, progress = line.progress, cycles = line.cycles, time = line.time }
         end
         return { stockCapCycles = cmp.stockCapCycles, lines = lines }
     end,
@@ -137,17 +152,32 @@ SaveSchema.component(Economy.Production, {
         cmp.lines = {}
         for _, l in ipairs(rec.lines or {}) do
             local recipe = Recipes[SaveContent.resolve("recipe", l.recipe)]
-            if recipe then
-                cmp:addRecipe(recipe)
-                local line = cmp.lines[#cmp.lines]
+            local module = ProductionModules[SaveContent.resolve("productionModule", l.module)]
+            if module and recipe and not ProductionModules.runs(module, recipe) then
+                -- Content moved the recipe to another type: the module becomes the type that runs it.
+                module = ProductionModules.forRecipe(recipe)
+            end
+            if not recipe then
+                ctx:missingContent("recipe", tostring(l.recipe))
+            elseif not module then
+                ctx:missingContent("productionModule", tostring(l.module))
+            else
+                local line = cmp:addModule(module, recipe, l.size)
                 line.running, line.progress, line.cycles = l.running or false, l.progress or 0, l.cycles or 0
                 for state, seconds in pairs(l.time or {}) do line.time[state] = seconds end
-            else
-                ctx:missingContent("recipe", tostring(l.recipe))
             end
         end
     end,
 })
+
+-- v1 -> v2: lines became production modules. Each saved line is a module of size 1, of the type that runs
+-- its recipe, keeping its progress and times.
+SaveMigrations.register(SaveSchema.of(Economy.Production).id, 1, function(rec)
+    for _, l in ipairs(rec.lines or {}) do
+        l.module, l.size = moduleKeyFor(l.recipe), 1
+    end
+    return rec
+end)
 
 SaveSchema.component(Economy.Yield, {
     version = 1,
@@ -163,11 +193,14 @@ SaveSchema.component(Economy.EconomyAgent, {
     fields = {
         kind = "string", orders = "string", trips = "number", joined = "number", earned = "number", spent = "number",
         earnedBy = "any", escortWardId = "entityId", projectId = "entityId",
+        -- A direct order (`AgentCommands`) stands through a save: it flies again on load.
+        command = "string", commandTargetId = "entityId", commandAt = "any", commandIssuedAt = "number",
     },
     afterLoad = function(cmp)
         cmp.state = Enums.EconomyAgentState.Idle
         cmp.activity = "idle"
         cmp.job, cmp.order, cmp.waitUntil, cmp.resume = nil, nil, nil, false
+        cmp.commandApplied = false
     end,
 })
 
@@ -208,8 +241,103 @@ SaveGame.section {
     end,
 }
 
--- Each market's prices over time (`PriceHistorySystem`): each tier's sample times and schedule, and
--- each market's prices by item, slot for slot. Markets that weren't saved are left out.
+-- Each market's prices over time (`PriceHistorySystem`), tier by tier: its schedule, the times of
+-- the samples it keeps (the oldest first), and each market's items with the run of samples from the
+-- first with a price to the last, from sample `from` on (1: the oldest kept). A price is saved in
+-- half credits, a whole number: orders are priced in whole credits, so a mid price is a whole or a
+-- half one. Markets that weren't saved are left out; so is an item the game no longer has on load.
+
+---A tier's samples as saved: the numbers of the oldest and the newest it keeps.
+---@param tier PriceHistoryTier
+---@return integer first, integer last
+local function keptSamples(tier)
+    return math.max(1, tier.count - tier.keep + 1), tier.count
+end
+
+---@param tier PriceHistoryTier
+---@param k integer a sample's number
+---@return integer
+local function slotOf(tier, k)
+    return (k - 1) % tier.keep + 1
+end
+
+---An item's run of samples in a tier, or nil when it has no price in any it keeps.
+---@param tier PriceHistoryTier
+---@param values PriceHistorySeries
+---@return { from: integer, prices: integer[] }|nil
+local function saveRun(tier, values)
+    local first, last = keptSamples(tier)
+    local from, to = nil, nil
+    for k = first, last do
+        if (values[slotOf(tier, k)] or 0) > 0 then
+            from = from or k
+            to = k
+        end
+    end
+    if not from then return nil end
+    local prices = {}
+    for k = from, to do prices[#prices + 1] = math.floor((values[slotOf(tier, k)] or 0) * 2 + 0.5) end
+    return { from = from - first + 1, prices = prices }
+end
+
+---@param tier PriceHistoryTier
+---@param ctx SaveContext
+local function saveTier(tier, ctx)
+    local first, last = keptSamples(tier)
+    local times, markets = {}, {}
+    for k = first, last do times[#times + 1] = tier.times[slotOf(tier, k)] end
+    for marketId, items in pairs(tier.series) do
+        local ref = ctx:refOf(marketId)
+        if ref then
+            local list = {}
+            for itemId, values in pairs(items) do
+                local run = saveRun(tier, values)
+                local key = SaveTypes.itemKey(itemId)
+                if run and key then list[#list + 1] = { item = key, from = run.from, prices = run.prices } end
+            end
+            table.sort(list, function(a, b) return a.item < b.item end)
+            markets[#markets + 1] = { market = ref, items = list }
+        end
+        ctx:step(nil, nil)
+    end
+    table.sort(markets, function(a, b) return tostring(a.market) < tostring(b.market) end)
+    return { step = tier.step, keep = tier.keep, count = tier.count, nextAt = tier.nextAt, times = times,
+        markets = markets }
+end
+
+---Loads a saved tier into `tier`, which is empty; a part that isn't what a save writes is skipped.
+---@param tier PriceHistoryTier
+---@param saved table
+---@param ctx SaveContext
+local function loadTier(tier, saved, ctx)
+    local count, times = saved.count, saved.times
+    if type(count) ~= "number" or type(times) ~= "table" or #times ~= math.min(count, tier.keep) then return end
+    tier.count, tier.nextAt = count, type(saved.nextAt) == "number" and saved.nextAt or 0
+    local first = keptSamples(tier)
+    for i, time in ipairs(times) do tier.times[slotOf(tier, first + i - 1)] = time end
+    for _, market in ipairs(type(saved.markets) == "table" and saved.markets or {}) do
+        local marketId = ctx:idOf(market.market)
+        if marketId and type(market.items) == "table" then
+            local items = {}
+            for _, item in ipairs(market.items) do
+                local itemId = SaveTypes.itemId(item.item, ctx)
+                local from, prices = item.from, item.prices
+                if itemId and type(from) == "number" and type(prices) == "table" and from >= 1
+                    and from + #prices - 1 <= #times then
+                    local values = {}
+                    for j, price in ipairs(prices) do
+                        values[slotOf(tier, first + from + j - 2)] = type(price) == "number" and price / 2 or 0
+                    end
+                    values.last = first + from + #prices - 2
+                    items[itemId] = values
+                end
+            end
+            tier.series[marketId] = items
+        end
+        ctx:step(nil, nil)
+    end
+end
+
 SaveGame.section {
     id = "economy.priceHistory",
     version = 1,
@@ -217,25 +345,7 @@ SaveGame.section {
     save = function(ctx)
         local PriceHistory = require("Modules.Economy.Systems.PriceHistorySystem")
         local tiers = {}
-        for _, tier in ipairs(PriceHistory.tiers) do
-            local markets = {}
-            for marketId, items in pairs(tier.series) do
-                local ref = ctx:refOf(marketId)
-                if ref then
-                    local list = {}
-                    for itemId, values in pairs(items) do
-                        local slots = {}
-                        for slot = 1, math.min(tier.count, tier.keep) do slots[slot] = values[slot] or 0 end
-                        list[#list + 1] = { item = itemId, values = slots }
-                    end
-                    table.sort(list, function(a, b) return a.item < b.item end)
-                    markets[#markets + 1] = { market = ref, items = list }
-                end
-            end
-            table.sort(markets, function(a, b) return tostring(a.market) < tostring(b.market) end)
-            tiers[#tiers + 1] = { step = tier.step, keep = tier.keep, count = tier.count, nextAt = tier.nextAt,
-                times = tier.times, markets = markets }
-        end
+        for _, tier in ipairs(PriceHistory.tiers) do tiers[#tiers + 1] = saveTier(tier, ctx) end
         return { tiers = tiers }
     end,
     load = function(data, ctx)
@@ -243,19 +353,11 @@ SaveGame.section {
         local Marketplace = require("Modules.Economy.Systems.MarketplaceSystem")
         PriceHistory:clear()
         PriceHistory.lastNow = Marketplace:now()
-        for i, saved in ipairs(data.tiers or {}) do
+        for i, saved in ipairs(type(data) == "table" and type(data.tiers) == "table" and data.tiers or {}) do
             local tier = PriceHistory.tiers[i]
             -- A tier whose shape changed since starts over.
-            if tier and saved.step == tier.step and saved.keep == tier.keep then
-                tier.count, tier.nextAt, tier.times = saved.count, saved.nextAt, saved.times
-                for _, market in ipairs(saved.markets) do
-                    local marketId = ctx:idOf(market.market)
-                    if marketId then
-                        local items = {}
-                        for _, item in ipairs(market.items) do items[item.item] = item.values end
-                        tier.series[marketId] = items
-                    end
-                end
+            if tier and type(saved) == "table" and saved.step == tier.step and saved.keep == tier.keep then
+                loadTier(tier, saved, ctx)
             end
         end
     end,

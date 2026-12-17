@@ -20,11 +20,13 @@ local StationKit = require("Shared.Generation.Hulls.StationKit")
 local BaseModules = require("Shared.Generation.Hulls.BaseModules")
 local BerthClamp = require("Shared.Generation.Hulls.BerthClamp")
 local HullRays = require("Shared.Helpers.HullRays")
+local HullMountDiscovery = require("Modules.Constructs.Managers.Generators.HullMountDiscovery")
 local DockPath = require("Shared.Helpers.DockPath")
 local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
 local Rulesets = require("Config.Gen.Rulesets")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
+local FrameScheduler = require("Shared.Tools.FrameScheduler")
 
 ---@class AsteroidBaseGenerator
 ---@overload fun(): AsteroidBaseGenerator
@@ -48,6 +50,12 @@ local SINK = 0.022
 local STEEPEST = 0.45
 -- The extra emplacements tried for a base short of sockets.
 local EXTRA_BATTERIES = 4
+-- The least cosine between a slot's facing and the deck its socket stands on: a turret on a deck turned
+-- further than this would sit askew.
+local SOCKET_TILT = 0.5
+-- How a socket is held to its deck, as a station's hardpoints are (`ArmamentRecipes.Station`'s
+-- `minNormalDot` and `socketTolerance`): a socket that would fail there is none.
+local SOCKET_FACING, SOCKET_TOLERANCE = 0.35, 0.003
 -- The docking frame: its ring's radius, section across and along, in the throat's radius.
 local FRAME_R, FRAME_TR, FRAME_TH = 1.22, 0.11, 0.18
 -- A dent's throat, in its rim's radius.
@@ -259,6 +267,30 @@ end
 
 -- Host ------------------------------------------------------------------------------------------------
 
+-- The profiler's scope of a base built in one frame. A build in a task opens none: it yields inside the
+-- engine's and the kit's own steps too, and a scope open across a yield would be closed by whatever ran
+-- meanwhile. The scheduler times a task's turns itself.
+function AsteroidBaseGenerator.beginScope()
+    if not FrameScheduler:inTask() then Profiler.Begin('Gen.AsteroidBase') end
+end
+
+function AsteroidBaseGenerator.endScope()
+    if not FrameScheduler:inTask() then Profiler.End() end
+end
+
+-- A task's turn may end here (`FrameScheduler`).
+local function pause()
+    FrameScheduler:checkpoint()
+end
+
+-- The rays' trimesh of `mesh` (`HullRays.of`): one engine call when the mesh is new. In a task, the
+-- frame may end after it.
+local function trimeshOf(mesh)
+    local rays = HullRays.of(mesh)
+    FrameScheduler:checkpoint()
+    return rays
+end
+
 -- Rocks generated, by fingerprint, while a base uses one: {lodMesh, xform, rayMesh}.
 local hosts = setmetatable({}, { __mode = "v" })
 
@@ -272,13 +304,17 @@ local function makeHost(seed, opts)
         made = { lodMesh = lodMesh, xform = stats.xform }
         made.rayMesh = AsteroidMeshPool.meshAt(lodMesh, AsteroidBaseGenerator.RAY_LOD)
         hosts[fp] = made
+        FrameScheduler:checkpoint()
     end
+    local rays = trimeshOf(made.rayMesh)
+    local cave = AsteroidProcMesh.caveFrame(spec, made.xform)
+    FrameScheduler:checkpoint()
     return { seed = seed, spec = spec, fingerprint = fp, lodMesh = made.lodMesh, xform = made.xform,
-        rayMesh = made.rayMesh, rays = HullRays.of(made.rayMesh), cave = AsteroidProcMesh.caveFrame(spec, made.xform),
-        made = made }
+        rayMesh = made.rayMesh, rays = rays, cave = cave, made = made }
 end
 
----The rock: its archetype with the cave; without the cave should that fail; a plain chunk last.
+---The rock: its archetype with the cave; without the cave should that fail; a plain chunk last. In a
+---task, it yields between the steps of the rock's levels.
 local function hostOf(seed, archetype, carve, fallbacks)
     local tries = {
         { { sizeClass = "large", archetype = archetype, carve = carve } },
@@ -329,19 +365,22 @@ end
 ---@field fallbacks table What fell back, and how often
 
 ---Builds a base of `baseType` from `seed` in `style` (a `HullStyleDefs` style name; Industrial when
----unknown) as station `kind` (the type's own when nil). `opts.archetype` forces its rock's archetype.
----Never fails: each stage falls back (`fallbacks`).
+---unknown) as station `kind` (the type's own when nil). `opts.archetype` forces its rock's archetype and
+---`opts.hostSeed` its rock's seed (a saved base keeps its rock). Never fails: each stage falls back
+---(`fallbacks`). In a task (`FrameScheduler`), the frames are drawn between the steps of its rock's
+---levels, its modules and its stages.
 ---@param seed integer
 ---@param baseType string
 ---@param style string|nil
 ---@param kind string|nil
----@param opts table|nil {archetype}
+---@param opts table|nil {archetype, hostSeed}
 ---@return AsteroidBase
 function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
     opts = opts or {}
-    Profiler.Begin('Gen.AsteroidBase')
+    AsteroidBaseGenerator.beginScope()
     local types = Rulesets.Bases.Standard.types
-    local fallbacks = { dropped = 0, struts = 0, retried = 0, extraBatteries = 0, berthsShort = 0, outerShort = 0 }
+    local fallbacks = { dropped = 0, struts = 0, retried = 0, extraBatteries = 0, berthsShort = 0, outerShort = 0,
+        socketsDropped = 0 }
     local rules = types[baseType]
     if not rules then
         fallbacks.type = tostring(baseType)
@@ -363,7 +402,9 @@ function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
     local archetype = draw(hostRng, rules.host.archetype, "archetype")
     archetype = opts.archetype or archetype
     base.hostRadiusM = draw(hostRng, rules.host.radiusM, "radiusM")
+    -- Drawn whether given or not, as the kind.
     local hostSeed = hostRng:get31()
+    hostSeed = opts.hostSeed or hostSeed
 
     -- The cave's parameters, by name in a set order (the stream's draws must not follow a table's).
     local carve = {}
@@ -379,11 +420,12 @@ function AsteroidBaseGenerator:generate(seed, baseType, style, kind, opts)
             Log.Warn("AsteroidBaseGenerator: base %d (%s) failed past its rock: %s", seed, baseType, fallbacks.error)
         end
     end
-    Profiler.End()
+    AsteroidBaseGenerator.endScope()
     return base
 end
 
----Everything past the rock (`generate`): its kit, placed, berths and sockets.
+---Everything past the rock (`generate`): its kit, placed, berths and sockets. In a task, it yields
+---between its modules and its stages.
 function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, placeRng)
     local fallbacks = base.fallbacks
     host.archetype = host.spec.archetype
@@ -414,6 +456,7 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
     base.look = placer.look
     self:front(placer)
     base.front = { axis = placer.axis, mouth = placer.mouth }
+    pause()
 
     -- The docking frame and the berths outside it first: the modules keep clear of them.
     local innerCount = draw(placeRng, rules.berths, "berths")
@@ -423,19 +466,24 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
     placer.caveCap = draw(placeRng, rules.caveShipRadiusM, "caveShipRadiusM") / placer.mPerUnit
     placer.outerCap = draw(placeRng, rules.outerShipRadiusM, "outerShipRadiusM") / placer.mPerUnit
     if cave.mode ~= "none" then self:dockFrame(placer, outerCount) end
+    pause()
 
     -- The modules, the large first.
     local wanted = {}
     for _, entry in ipairs(rules.kit) do
         for _ = 1, draw(kitRng, entry.count, entry.module) do wanted[#wanted + 1] = entry.module end
     end
-    for _, kindName in ipairs(wanted) do self:module(placer, kindName) end
+    for _, kindName in ipairs(wanted) do
+        self:module(placer, kindName)
+        pause()
+    end
     -- Emplacements until it has its sockets.
     local least = draw(kitRng, rules.minSockets, "minSockets")
     for _ = 1, EXTRA_BATTERIES do
         if #placer.slots >= least then break end
         fallbacks.extraBatteries = fallbacks.extraBatteries + 1
         self:module(placer, "battery", true)
+        pause()
     end
 
     local lightsFrom = #builder.vertices
@@ -450,20 +498,27 @@ function AsteroidBaseGenerator:build(base, rules, draw, host, style, kitRng, pla
         fallbacks.berthsShort = fallbacks.berthsShort + math.max(0, outerCount - #base.berths)
     end
     self:relight(placer, lightsFrom)
+    pause()
 
     -- The kit's mesh, in the rock's coordinates.
     base.kit = { form = form, generation = generation, parts = {} }
     local far = 0
     if #builder.vertices > 0 then
-        for _, v in ipairs(builder.vertices) do far = math.max(far, v[1] * v[1] + v[2] * v[2] + v[3] * v[3]) end
+        for i, v in ipairs(builder.vertices) do
+            if i % 4096 == 0 then pause() end
+            far = math.max(far, v[1] * v[1] + v[2] * v[2] + v[3] * v[3])
+        end
         base.kit.mesh = builder:finish(math.sqrt(far), true, 30, { x = 0, y = 0, z = 0 })
         base.kit.parts = builder:getParts()
+        pause()
     end
     -- How far from its middle anything of it stands: the rock (its radius) or the kit.
     base.radius = math.max(Config.gen.asteroids.radius, math.sqrt(far))
     self:sockets(placer)
+    pause()
     -- The berths' glides checked against the rock and the kit, each berth's clamp built.
     self:fitBerths(placer)
+    pause()
     self:clamps(placer)
     for _, b in ipairs(base.berths) do
         base.ports[#base.ports + 1] = { x = b.at[1], y = b.at[2], z = b.at[3], dx = b.out[1], dy = b.out[2], dz = b.out[3],
@@ -522,6 +577,7 @@ function AsteroidBaseGenerator:dockFrame(p, outerCount)
             centre, walls = c, dists
             break
         end
+        pause()
     end
     if not centre then
         p.base.fallbacks.frame = "loose"
@@ -576,12 +632,14 @@ function AsteroidBaseGenerator:dockFrame(p, outerCount)
                     clear = clear, outer = true, anchor = tip }
                 p.keepOut[#p.keepOut + 1] = { at, clear + throat * 0.3 }
             end
+            pause()
         end
     end
     p.base.fallbacks.outerShort = p.base.fallbacks.outerShort + (outerCount - #arms)
     local frameBuilder = BaseModules:builder(p.form)
     local ctx = StationKit:context(frameBuilder, p.kitRng, p.form, 10, 1)
     self:entrance(p, ctx, rf, tr, th, struts, arms, walls, centre)
+    pause()
     merge(p.builder, frameBuilder, frameOf(centre, e1, e2, axis, s))
     p.base.cave.frame = { centre = centre, axis = axis, radius = rf, throat = throat }
     p.throat, p.rim, p.frameCentre = throat, rim, centre
@@ -628,6 +686,7 @@ function AsteroidBaseGenerator:entrance(p, ctx, rf, tr, th, struts, arms, walls,
     local e1, e2 = across(p.axis, 0)
     local reach = rf * BULKHEAD_REACH
     local function wallAt(a, z)
+        pause()
         local d = add(mul(e1, math.cos(a)), mul(e2, math.sin(a)))
         local t = cast(p.rays, madd(centre, p.axis, z * s), d, reach)
         return t and t / s
@@ -791,6 +850,7 @@ function AsteroidBaseGenerator:module(p, kindName, wide)
         end
     end
     local box = boxOf(mb)
+    pause()
     local s = p.s
     -- Its ground: its lowest point, or above it what it is sunk by.
     local floor = box.min[3] + math.min(info.sink or 0, (box.max[3] - box.min[3]) * 0.8)
@@ -804,6 +864,7 @@ function AsteroidBaseGenerator:module(p, kindName, wide)
             if attempt > 1 then p.base.fallbacks.retried = p.base.fallbacks.retried + 1 end
             break
         end
+        pause()
     end
     if not place then
         p.base.fallbacks.dropped = p.base.fallbacks.dropped + 1
@@ -901,6 +962,7 @@ function AsteroidBaseGenerator:innerBerths(p, count)
     local near, open = {}, {}
     for _, at in ipairs(candidates) do
         if walled(at) then near[#near + 1] = at else open[#open + 1] = at end
+        pause()
     end
     candidates = near
     for _, at in ipairs(open) do candidates[#candidates + 1] = at end
@@ -928,6 +990,7 @@ function AsteroidBaseGenerator:innerBerths(p, count)
             base.berths[#base.berths + 1] = berth
             self:berthLights(p, berth)
         end
+        pause()
     end
     base.fallbacks.berthsShort = base.fallbacks.berthsShort + (count - placed)
     if cave.mode == "tunnel" then self:tunnelLights(p) end
@@ -1031,7 +1094,7 @@ end
 function AsteroidBaseGenerator:fitBerths(p)
     local base = p.base
     local bodies = { p.rays }
-    if base.kit.mesh then bodies[2] = HullRays.of(base.kit.mesh) end
+    if base.kit.mesh then bodies[2] = trimeshOf(base.kit.mesh) end
     local step = (p.throat or (p.cave.radius) or 0.05) * CHECK_STEP
     -- The berths in a cave share their way in: a point checked for one is checked for all.
     local memo = {}
@@ -1082,6 +1145,7 @@ function AsteroidBaseGenerator:fitBerths(p)
         else
             base.fallbacks.berthsDropped = base.fallbacks.berthsDropped + 1
         end
+        pause()
     end
     base.berths = kept
 end
@@ -1114,30 +1178,87 @@ function AsteroidBaseGenerator:clamps(p)
     end
 end
 
----The weapon sockets on the modules, each on the kit's surface under its slot, in a station hull's
----shape (`structuralSockets`).
+---The weapon sockets on the modules, each on the kit's surface under its slot and facing as the deck
+---there does, in a station hull's shape (`structuralSockets`). A slot with no deck under it, or a deck
+---turned more than `SOCKET_TILT` from the slot, or one its turret's mount would not stand on, has none
+---(`fallbacks.socketsDropped`). Each stands alone: a slot has no mirrored twin, so no socket is half a pair.
 function AsteroidBaseGenerator:sockets(p)
     local base = p.base
     local Weapon = Enums.Weapon
-    local kitRays = base.kit.mesh and HullRays.of(base.kit.mesh)
+    local kitRays = base.kit.mesh and trimeshOf(base.kit.mesh)
     for i, slot in ipairs(p.slots) do
+        pause()
         local at, n = slot.at, slot.normal
         if kitRays then
             local lift = slot.radius
-            local t = cast(kitRays, madd(at, n, lift), mul(n, -1), lift * 2)
-            if t then at = madd(at, n, lift - t) end
+            local function deck(o)
+                local t = cast(kitRays, madd(o, n, lift), mul(n, -1), lift * 2)
+                return t and madd(o, n, lift - t)
+            end
+            at = deck(at)
+            if at then
+                -- The deck's facing, from two more points on it a little way off, on whichever sides of
+                -- the socket the deck goes on; none measured (a socket on a rail's edge), no socket.
+                local u, v = across(n)
+                local e = lift * 0.1
+                local around = { deck(madd(at, u, e)), deck(madd(at, v, e)), deck(madd(at, u, -e)),
+                    deck(madd(at, v, -e)) }
+                local m
+                for k = 1, 4 do
+                    local a, b = around[k], around[k % 4 + 1]
+                    if a and b and not m then m = norm(cross(sub(a, at), sub(b, at))) end
+                end
+                if m and dot(m, n) < 0 then m = mul(m, -1) end
+                if m and dot(m, n) >= SOCKET_TILT then n = m else at = nil end
+            end
+        end
+        if not at then
+            base.fallbacks.socketsDropped = base.fallbacks.socketsDropped + 1
+            goto next_slot
         end
         local mount = slot.mount or {}
         local id = "base_" .. i
         base.sockets[#base.sockets + 1] = {
-            socketId = id, pairId = id,
+            socketId = id,
             zone = Weapon.MountZone.Mid, side = Weapon.MountSide.Starboard, surfaceBand = Weapon.MountSurfaceBand.Top,
             mountSizeClass = Weapon.MountSizeClass[mount.size or "M"] or Weapon.MountSizeClass.M,
             mountRole = Weapon.MountRole[mount.role or "Line"] or Weapon.MountRole.Line,
             localPosition = Position(at[1], at[2], at[3]), surfaceNormal = Vec3f(n[1], n[2], n[3]),
             footprintRadius = slot.radius, forwardClearance = slot.radius * 4, clearanceHeight = slot.radius * 0.5,
         }
+        ::next_slot::
     end
+    -- Each socket checked as its turret's mount will be (`HullMountDiscovery`): one that would not stand
+    -- would leave the whole base unarmed.
+    if kitRays and #base.sockets > 0 then
+        local stands = HullMountDiscovery:socketsStand(base.kit.mesh, base.sockets, SOCKET_FACING, SOCKET_TOLERANCE)
+        local kept = {}
+        for i, socket in ipairs(base.sockets) do
+            if stands[i] then
+                kept[#kept + 1] = socket
+            else
+                base.fallbacks.socketsDropped = base.fallbacks.socketsDropped + 1
+            end
+        end
+        base.sockets = kept
+    end
+end
+
+---The base's rock by level of detail, finest first (`AsteroidMeshPool.meshAt`), made once per rock
+---while a base uses it; its `RAY_LOD` level is the mesh placement cast on.
+---@param base AsteroidBase
+---@return Mesh[]
+function AsteroidBaseGenerator:hostLods(base)
+    local made = base.host and base.host.made
+    if not made then return {} end
+    if not made.lods then
+        local lods = {}
+        for i = 1, #AsteroidMeshPool.getLodRanges() do
+            lods[i] = i == self.RAY_LOD and made.rayMesh or AsteroidMeshPool.meshAt(made.lodMesh, i)
+        end
+        made.lods = lods
+    end
+    return made.lods
 end
 
 ---A station generation's hull material grimed by `grime` (0..1): its paint and accent darker, fewer of
@@ -1162,7 +1283,7 @@ end
 ---The meshes a base is drawn with: its rock at `lod` (the finest by default) in the asteroid material
 ---and its ore, its kit in its style's hull material grimed as its look has it (occlusion and albedo set
 ---once), and its moving parts' meshes, each with its part; and the wear its kit is drawn with
----(`HullMaterials.setWear` on the entity that draws it).
+---(`HullMaterials.setWear` on the entity that draws it). In a task, it yields between its meshes.
 ---@param base AsteroidBase
 ---@param lod integer|nil
 ---@return table { host = MeshWithMaterial, kit = MeshWithMaterial|nil, parts = { {mesh, material, part} },
@@ -1180,7 +1301,8 @@ function AsteroidBaseGenerator:meshes(base, lod)
     local ore, richness = AsteroidOre.forComposition(host.seed, host.spec.composition)
     AsteroidOre.writeMaterial(rock, ore, richness, AsteroidOre.veinsFor(host.spec, host.xform))
     rock:commit()
-    out.host = { mesh = AsteroidMeshPool.meshAt(host.lodMesh, lod or 1), material = rock }
+    pause()
+    out.host = { mesh = self:hostLods(base)[lod or 1], material = rock }
     local kit = base.kit
     if kit and kit.mesh then
         if not kit.prepared then
@@ -1190,9 +1312,11 @@ function AsteroidBaseGenerator:meshes(base, lod)
             local albedo = 0.15 * (1 - 0.85 * (base.look and base.look.grime or 0))
             GenUtil.ComputeAO(kit.mesh, reach)
             HullMaterials.scaleAlbedo(kit.mesh, albedo)
+            pause()
             for _, part in ipairs(kit.parts) do
                 GenUtil.ComputeAO(part.mesh, reach)
                 HullMaterials.scaleAlbedo(part.mesh, albedo)
+                pause()
             end
             kit.prepared = true
         end
