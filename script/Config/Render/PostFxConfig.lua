@@ -43,7 +43,21 @@ Config.render.postFx = {
             k     = 2.3,
             power = 1.25,
             scale = 0.8,
-            black = 0.8
+            black = 0.8,
+            -- The black point's toe power n, x * x^n / (x^n + black^n): 1 is the curve above; higher leaves the
+            -- highlights nearly whole and sinks the shadows harder
+            toe = 1.0,
+            -- How much of the highlights' hue to keep, 0..1: per channel, the shoulder turns bright colours white;
+            -- 1 applies it to the brightest channel and scales the others with it
+            keepHue = 0.0
+        },
+        -- A colour LUT on the display value, last in the tonemap pass: `file` names res/lut/<file>.png, a size^3 LUT
+        -- as a strip size wide and size^2 tall (slice b from the top, red across, green down: the identity is
+        -- res/lut/identity.png). "" is none and costs nothing. `strength` blends it in, 0..1. A grade made on a
+        -- capture in any tool can be baked into one (tools/lut/make_lut.py).
+        lut = {
+            file     = "",
+            strength = 1.0
         },
         -- The original game's grade, after the curve (any tonemapper): each channel (r, g, b) through a
         -- quartic bezier with fixed ends 0 and 1 on the display value, its three inner control points
@@ -130,5 +144,12 @@ Config.render.postFx = {
     dither = {
         enable   = true,
         strength = 0.3
+    },
+    -- Film grain on the finished image (filter/film), strongest in the mid-tones and new every frame, its size
+    -- PhotoConfig `grainSize`. 0 is none and costs nothing; a look may set it, and photo mode starts from it.
+    -- `enable` is the player's Film Grain setting (Settings > Graphics), which no look sets: off, no look has grain.
+    film = {
+        enable = true,
+        grain  = 0.0
     }
 }
