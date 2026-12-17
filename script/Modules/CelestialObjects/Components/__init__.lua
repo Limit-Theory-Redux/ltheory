@@ -1,6 +1,7 @@
 return {
     Age = require("Modules.CelestialObjects.Components.AgeComponent"),
     Atmosphere = require("Modules.CelestialObjects.Components.AtmosphereComponent"),
+    Climate = require("Modules.CelestialObjects.Components.ClimateComponent"),
     Composition = require("Modules.CelestialObjects.Components.CompositionComponent"),
     Density = require("Modules.CelestialObjects.Components.DensityComponent"),
     Eccentricity = require("Modules.CelestialObjects.Components.EccentricityComponent"),

@@ -117,7 +117,9 @@ shipyard and the tiers it builds from when its ruleset's `productionTiers` says 
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
 The factions of a system with a shipyard buy their ships' hulls from it at its asking price
 (`SpawnerSystem:buyHull`), and the hull is used up: a lost ship is a drain on the whole chain, not on
-credits. Without a shipyard, a ship costs a fixed sum, gone from the economy.
+credits. Without a shipyard, or while the shipyard has no hull built, a ship costs a fixed sum
+(`shipCost`), gone from the economy: a ship from outside. Without that, a shipyard starved of ore could
+never get the miners that bring it (`Economy/FleetBuyingTest`).
 
 `MarketMakerSystem` reposts a station's orders every few seconds: it takes them back (their escrow
 returns), then bids for each input up to a stock target and asks for all it holds of each output.
