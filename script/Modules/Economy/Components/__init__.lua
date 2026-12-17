@@ -7,6 +7,7 @@ return {
     MarketMaker = require('Modules.Economy.Components.MarketMakerComponent'),
     Mining = require('Modules.Economy.Components.MiningComponent'),
     MiningLaser = require('Modules.Economy.Components.MiningLaserComponent'),
+    OnboardRefinery = require('Modules.Economy.Components.OnboardRefineryComponent'),
     Item = require('Modules.Economy.Components.ItemComponent'),
     OrderStatus = require('Modules.Economy.Components.OrderStatusComponent'),
     Ownership = require('Modules.Economy.Components.OwnershipComponent'),

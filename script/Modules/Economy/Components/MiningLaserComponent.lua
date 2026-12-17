@@ -8,12 +8,19 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---doesn't have, it is the first of them.
 ---@class MiningLaserComponent: Component
 ---@field model string The model's key in `Config.game.mining.lasers`
----@overload fun(self: MiningLaserComponent, model: string|nil): MiningLaserComponent subclass internal
----@overload fun(model: string|nil): MiningLaserComponent subclass external
-local MiningLaserComponent = Subclass("MiningLaserComponent", Component, function(self, model)
+---@field count integer How many of them the ship fires at once on a mining run (an industry ship's several)
+---@overload fun(self: MiningLaserComponent, model: string|nil, count: integer|nil): MiningLaserComponent subclass internal
+---@overload fun(model: string|nil, count: integer|nil): MiningLaserComponent subclass external
+local MiningLaserComponent = Subclass("MiningLaserComponent", Component, function(self, model, count)
     self:setComponentName("EconomyMiningLaser")
     self.model = model or Config.game.mining.lasers[1].model
+    self.count = math.max(1, count or 1)
 end)
+
+---@return integer
+function MiningLaserComponent:getCount()
+    return self.count or 1
+end
 
 ---The config's entry of a model: `{ model, name, price, rangeM, rate, burnS, rechargeS }`; nil for
 ---one it doesn't have.
