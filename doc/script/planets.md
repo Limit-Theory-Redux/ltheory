@@ -234,8 +234,10 @@ Its air, clouds and shading stay the same material's.
   gradient worked out analytically, in one evaluation a pixel. Its octaves stop where a pixel
   would cover them, so the cost stays bounded at any distance.
 - **Relief.** The mesh holds a quarter of the relief the far body is shaded with (about 9.5 km
-  peaks on an Earth-sized world). The far body's shading eases toward that share as it nears, so
-  the ground does not jump when the mesh takes over.
+  peaks on an Earth-sized world). The light is turned by the far body's full relief from orbit, so
+  the ground's forms read from space, easing to the mesh's own as the eye comes down from about a
+  third of the planet's radius over the ground to a fiftieth. The far body and the mesh shade alike
+  at any height, so the ground does not jump when the mesh takes over.
 - **Pressure.** When the atlas fills, the split distance shrinks a little each frame until it fits,
   and grows back when there is room.
 - **Colliders.** Ground for colliders is read back at the level that puts about one vertex every
