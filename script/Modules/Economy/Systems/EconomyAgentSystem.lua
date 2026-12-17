@@ -29,6 +29,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local JobPlanner = require("Shared.Economy.JobPlanner")
 local JobSnapshot = require("Modules.Economy.Managers.JobSnapshot")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
+local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
 
 -- The agent is the decision-making of a ship's commander: it lives on the person and moves with command.
 PeopleManager:registerCommandComponent(Economy.EconomyAgent)
@@ -631,6 +632,8 @@ end
 ---@param now number
 ---@param dt number
 function EconomyAgentSystem:step(ship, agent, now, dt)
+    -- Its owner's direct order goes first: its captain doesn't think of work while it stands.
+    if agent.command then return AgentCommands:step(ship, agent) end
     local state = agent.state
     local inventory = ship:get(Economy.Inventory)
 

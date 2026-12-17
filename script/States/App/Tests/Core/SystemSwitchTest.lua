@@ -7,7 +7,8 @@
 -- placed. Back in the first system, the entities and the Lua heap are about where they were on the
 -- first visit. A ship the player bought there before the first jump waits there while they are away
 -- (`FarAssets`) and is back on their return, where it was, with its cargo and crew;
--- given books that earn, it pays the player while away and its books show it when they are back. A
+-- given books that earn, it pays the player while away, as time passes there and not only at the
+-- jump home (`FarAssetsSystem`, which the game runs), and its books show it when they are back. A
 -- second ship bought with it is lost while the player is away: it is gone on their return.
 --
 --   LTHEORY_SWITCH_FRAMES   frames to run in each system before jumping on (default 120)
@@ -253,6 +254,11 @@ function SystemSwitchTest:checkFleet()
         self:check(data ~= nil and data.systems ~= nil and #data.systems == 1, "the record is in a save (%s)", tostring(err or (data and "read") or "missing"))
         if data then SaveGame.sections["player.farAssets"].load(data, nil) end
         os.remove(path)
+        -- Paid as time passes here: the game runs FarAssetsSystem (not loaded here, to see that it
+        -- is), told to settle often for the test.
+        local system = package.loaded['Modules.Player.Systems.FarAssetsSystem']
+        if system then system.settleS, system.untilSettle = 0.5, 0.5 end
+        f.awayBook = PlayerFinances.book[FarAssets.category] or 0
         return
     end
     self:check(here ~= nil and FarAssets.bySystem[self.home] == nil, "back home, the bought ship is in the player's fleet again")
@@ -261,14 +267,8 @@ function SystemSwitchTest:checkFleet()
         for _, row in ipairs(PlayerFleet:ships()) do
             if row.name == f.doomed then gone = false end
         end
-        -- Told on the flight HUD (`AssetsRenderSystem`), which takes the losses, or still waiting for it.
-        local told = false
-        for _, loss in ipairs(FarAssets.losses) do
-            if loss.name == f.doomed and loss.system == self.home then told = true end
-        end
-        for _, alert in ipairs(require('Modules.UI.Systems.AssetsRenderSystem').alerts) do
-            if alert.text:find(f.doomed:upper(), 1, true) then told = true end
-        end
+        -- Told on the flight HUD while away (seen then, as the alert may have run out by now), or now.
+        local told = f.told or self:toldOfLoss(f.doomed)
         self:check(gone and told, "the ship lost away is gone, and the player was told (%s, %s)", tostring(gone), tostring(told))
     end
     if not here then return end
@@ -292,6 +292,20 @@ function SystemSwitchTest:checkFleet()
     local off = math.sqrt((p.x - f.yard.x) ^ 2 + (p.y - f.yard.y) ^ 2 + (p.z - f.yard.z) ^ 2)
     local near = require('Config.Gen.UniverseScaleConfig'):toGameUnits(50e3, "starSystem")
     self:check(off < near, "where it was when the player left (%.0f off, within %.0f)", off, near)
+end
+
+---Whether the player is told of the loss of the ship named `name` in the home system: on the flight
+---HUD (`AssetsRenderSystem`, which takes the losses and shows each for `alertS`), or still waiting for it.
+---@param name string
+---@return boolean
+function SystemSwitchTest:toldOfLoss(name)
+    for _, loss in ipairs(FarAssets.losses) do
+        if loss.name == name and loss.system == self.home then return true end
+    end
+    for _, alert in ipairs(require('Modules.UI.Systems.AssetsRenderSystem').alerts) do
+        if alert.text:find(name:upper(), 1, true) then return true end
+    end
+    return false
 end
 
 ---Away (`LTHEORY_SWITCH_RECALL`): orders the home system's ships here, then waits for the bought one
@@ -449,6 +463,10 @@ function SystemSwitchTest:onInput(data)
     if os.getenv('LTHEORY_SWITCH_ONE') == '1' and self.phase == "away" and self.frames == 100 then
         return self:quit(Core.ExitCode.Success)
     end
+    -- The second ship is lost away, at a payment there: its alert is watched for while away.
+    if self.phase == "away" and self.fleet and self.fleet.doomed and not self.fleet.told then
+        self.fleet.told = self:toldOfLoss(self.fleet.doomed)
+    end
     -- The ship bought at home joins the economy a step after it is bought, well before the jump.
     if not self.phase and self.frames == math.floor(FRAMES / 2) then self:buyFleetShip() end
     if os.getenv('LTHEORY_SWITCH_RECALL') == '1' and self.frames >= 10 and self:recallStep() then return end
@@ -464,6 +482,12 @@ function SystemSwitchTest:onInput(data)
         if #links == 0 then return self:finish() end
         self:jump(links[1])
     elseif self.phase == "away" then
+        local f = self.fleet
+        if f and f.awayBook then
+            local paid = (PlayerFinances.book[FarAssets.category] or 0) - f.awayBook
+            self:check(package.loaded['Modules.Player.Systems.FarAssetsSystem'] ~= nil and paid > 0,
+                "away, the far ships are paid as time passes, before the trip home (%.1f)", paid)
+        end
         self:jump(self.home)
     elseif self.phase == "back" then
         local again = self:measure()

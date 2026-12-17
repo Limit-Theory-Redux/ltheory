@@ -203,7 +203,10 @@ SaveArchetypes.define("spawner.station", {
 SaveArchetypes.mark(entity, "spawner.station")          -- where the entity is made
 ```
 
-Recipes are versioned and migrated like components (kind id `archetype.<name>`).
+Recipes are versioned and migrated like components (kind id `archetype.<name>`). A station's recipe
+(`spawner.station`) is at version 2: version 2 added `base = { type, hostSeed, archetype, fingerprint }`
+for a station built into a rock (`doc/script/asteroid-bases.md`), and its migration from version 1
+keeps the recipe as it was, a station that is no base.
 
 ## Upgrade rules
 
@@ -271,8 +274,8 @@ Which to choose:
 
 ### Changing content
 
-- **Rename an item, recipe, ship kind or station kind:** add `SaveContent.alias(kind, old, new)`
-  next to its definition, and keep it forever.
+- **Rename an item, recipe, ship kind, station kind or asteroid base type (`baseType`):** add
+  `SaveContent.alias(kind, old, new)` next to its definition, and keep it forever.
 - **Remove one:** nothing to do; saves that name it report it and drop what needed it. Never give
   the name to something else.
 - **Add a mod:** `SaveContent.registerMod(id, version)`; the save's content manifest (the optional
@@ -396,6 +399,11 @@ changing a schema, a migration, an archetype or the serializer.
   changes; a newer game's optional data is skipped and reported, and this game's next save leaves it
   out; renamed and removed content.
 - `Save/SaveFixturesTest`: every game fixture in `res/test/save/` loaded through the game and run.
+- `Save/AsteroidBaseSaveTest`: asteroid bases spawned into the real game, saved and loaded through its
+  own path: a base keeps its type, its rock, its ports and its place; a version 1 station recipe loads
+  as a station that is no base; no field rock within a base's clearance; a ship in a cave loads
+  outside the rock; a den located only within its stealth's share of a station's range; then its
+  collision's contact cost, its frame time with traffic, and its death as a dark hulk.
 - `Save/GameSaveTest`: the real game (the Galaxy scenario with its history and economy) saved and
   loaded through its own path; every section the same after the load (the same bytes, but for
   rigid bodies' rotations, which the physics engine normalizes and may give back a float's last digit

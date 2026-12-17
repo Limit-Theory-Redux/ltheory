@@ -92,6 +92,7 @@ local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSy
 require('Modules.Player.Systems.PlayerOperationsSystem')
 local _                        = require('Modules.Player.Systems.PlayerContractSystem') -- the player's security contracts
 local _                        = require('Modules.Player.Systems.PlayerFinancesSystem') -- the player's book
+local _                        = require('Modules.Player.Systems.FarAssetsSystem') -- pays the player's ships in other systems, as time passes
 local MissionSystem            = require('Modules.Missions').System -- the player's missions
 local Discovery                = require('Modules.Discovery') -- what the player knows, and its signals
 local DevTools                 = require('Shared.Tools.DevTools')

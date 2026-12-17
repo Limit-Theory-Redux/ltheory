@@ -41,6 +41,8 @@ SaveSchema.transient(Constructs.Turret, { entity = true, reason = "a hull's turr
 SaveSchema.transient(Constructs.StationDrone, { entity = true, reason = "a station's drone, drawn near the camera" })
 SaveSchema.transient(Constructs.StationPart,
     { entity = true, reason = "a station's moving part, rebuilt with the station" })
+-- An asteroid base's rock and kit: rebuilt from its station's recipe (`spawner.station`'s `base`).
+SaveSchema.transient(Constructs.AsteroidBase, { reason = "rebuilt from its station's recipe" })
 
 -- What is in flight or burning: gone by the time a save loads.
 SaveSchema.transient(Constructs.Beam, { entity = true, reason = "a beam firing" })
