@@ -139,6 +139,13 @@ shifting equilibrium for the item, bounded to a range around the start price, ti
 pays more the emptier the stock is, an ask asks more the less the station has. The equilibrium only
 follows trades, so prices find their level through what is traded without running away on the
 station's own quotes. A station that can't pay for every bid scales them down alike.
+An input's bid stays under what its line's cycle is worth (`bidCeilings`), and an output's ask over
+what its inputs cost the station (`costOf`; nothing for a line with no inputs). Neither that floor nor
+the markup of a scarce stock lifts an ask above `downstreamShare` (0.9) of the best bid for the item at
+another station, the most the chain downstream pays, though it stays at the glut price or more. Without
+that cap, a station short of inputs bid them up, its floor rose above the next station's ceiling, and
+the goods sat while both starved; with it, the station sells at what the chain pays, and its reference
+price, and with that what its own lines may bid, follows.
 
 ## Agents
 
