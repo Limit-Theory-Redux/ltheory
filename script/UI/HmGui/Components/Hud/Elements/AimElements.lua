@@ -47,6 +47,9 @@ HudElement.define {
 local CAPACITOR = { radius = 408, half = 19.8, segments = 12, gap = 0.25, width = 2.4, low = 0.25 }
 local CHARGED, LOW = { 0.2, 0.9, 1 }, { 1, 0.67, 0.2 }
 local EMPTY, LABEL, VALUE = { 0.1, 0.6, 1 }, { 0.1, 0.6, 1 }, { 0.75, 0.88, 1 }
+-- The charge's label by whole percent, rounded down: it reads 100% only when the capacitor is full.
+local PERCENT = {}
+for i = 0, 100 do PERCENT[i] = string.format("%d%%", i) end
 
 --- Draws the capacitor round the painter's anchor: its segments from the bottom up, lit as far as
 --- `charge` (0 to 1) reaches, and its name and charge under the lowest.
@@ -70,7 +73,7 @@ local function drawCapacitor(painter, charge)
     local rad = math.rad(c.half)
     local x, y = c.radius * math.cos(rad) + 14, c.radius * math.sin(rad) + 16
     painter.text("CAPACITOR", x, y, 10, LABEL, 0.9)
-    painter.text(string.format("%d%%", math.floor(charge * 100 + 0.5)), x, y + 19, 16, VALUE, 1)
+    painter.text(PERCENT[math.max(0, math.min(100, math.floor(charge * 100)))], x, y + 19, 16, VALUE, 1)
 end
 
 HudElement.define {
