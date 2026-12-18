@@ -43,6 +43,11 @@ local Loadout             = require('UI.HmGui.Views.Gameplay.Docked.Loadout')
 local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
 local ShipOverviewHold    = require('UI.HmGui.Views.Gameplay.Docked.ShipOverviewHold')
 local Finances            = require('UI.HmGui.Views.Gameplay.Docked.Finances')
+local Fleets              = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
+local FleetsLook          = require('UI.HmGui.Views.Gameplay.Docked.FleetsLook')
+local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
+local ShipKinds           = require('Shared.Definitions.ShipKindDefs')
+local SensorHudStyle      = require('UI.HmGui.Components.Hud.Sensor.SensorHudStyle')
 local Game                = require('States.App.LTheoryRedux')
 
 ---@class DockedScreensTestbed: LimitTheoryRedux
@@ -82,6 +87,53 @@ function DockedScreensTest:loadoutCards(frame)
     if frame == 23 then self:check(Loadout.selected() == "internal.1", "the loadout lists the reactor") end
     if frame == 24 then Loadout.select("mining-laser") end
     if frame == 34 then self:check(Loadout.selected() == "mining-laser", "the loadout lists the mining laser") end
+end
+
+---The Fleets screen: the two ships put in groups (1 both, 3 the fighter), then the popup for an order the
+---hauler lacks the equipment for (Mine), shot and closed.
+function DockedScreensTest:fleetsPopup(frame)
+    local hauler, fighter = PlayerFleet:ships()[1], PlayerFleet:ships()[2]
+    if frame == 2 and fighter then
+        PlayerFleet:setInGroup(hauler.ship, 1, true)
+        PlayerFleet:setInGroup(fighter.ship, 1, true)
+        PlayerFleet:setInGroup(fighter.ship, 3, true)
+    end
+    if frame == 12 and hauler then
+        Fleets.state().selected = hauler.ship.id
+        Fleets.state().popup = { ship = hauler.ship, name = hauler.name, order = "mine" }
+    end
+    if frame == 22 and SHOTS then self.shotPending = "Fleets popup" end
+    if frame == 24 then
+        self:check(Fleets.state().popup ~= nil, "the fleets screen asks before Mine orders for a ship without a laser")
+        Fleets.state().popup = nil
+    end
+end
+
+---The Fleets screen's data: each ship's hull icon and what it carries (read from the ship, not its
+---kind), the warning for orders it lacks the equipment for, an agent's payouts per job, and the hull
+---icons the HUD and the docked screens share.
+function DockedScreensTest:checkFleets()
+    local hauler, fighter = PlayerFleet:ships()[1], PlayerFleet:ships()[2]
+    if not (hauler and fighter) then return end
+    self:check(hauler.hull == ShipKinds.Hauler.hull and fighter.armed and not hauler.armed and not hauler.mines,
+        "the fleet reads each ship's hull and what it carries")
+    local onMine = setmetatable({ orders = "mine", command = nil }, { __index = hauler })
+    self:check(not FleetsLook.can(hauler, FleetsLook.order("mine")) and FleetsLook.doing(onMine).icon
+        == FleetsLook.GLYPH.warn, "the fleet warns of a hauler on Mine orders without a mining laser")
+    self:check(not PlayerFleet:setOrders(hauler.ship, "escort"), "an unarmed ship can't escort")
+    local agent = Economy.EconomyAgent("Test")
+    agent:addEarnings("trade", 100)
+    agent:finishTrip()
+    agent:addEarnings("trade", 50)
+    agent:addEarnings("contract", 5)
+    agent:finishTrip()
+    local first = agent.payouts[1] == 100 and agent.payouts[2] == 55
+    for _ = 1, Economy.EconomyAgent.PAYOUTS do agent:finishTrip() end
+    self:check(first and #agent.payouts == Economy.EconomyAgent.PAYOUTS and agent.trips == 2 + agent.PAYOUTS,
+        "an agent keeps what each of its last jobs earned")
+    local large = Enums.ShipHulls.Large
+    self:check(HullIconDefs.of(large).count == 5 and SensorHudStyle.hullIcon({ kind = "ship", hull = large })
+        == HullIconDefs.byHull[large], "the HUD and the docked screens share the hull icons")
 end
 
 function DockedScreensTest:finishTest()
@@ -200,6 +252,7 @@ end
 ---the operation's project report, the ship overview, the global market and the intel.
 function DockedScreensTest:checkScreenData()
     self:check(#PlayerFleet:ships() == 2, "the fleet lists the two ships")
+    self:checkFleets()
     local cargo = PlayerManager:cargo()
     self:check(next(cargo) ~= nil, "the hold has the cargo bought")
     local patrol = false
@@ -276,6 +329,7 @@ end
 ---end), then checks what they read and finishes.
 function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Loadout" then self:loadoutCards(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Fleets" then self:fleetsPopup(self.stepFrames % SCREEN_FRAMES) end
     if self.stepFrames % SCREEN_FRAMES ~= 1 then
         if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then
             self.shotPending = SCREENS[self.screenIndex]
