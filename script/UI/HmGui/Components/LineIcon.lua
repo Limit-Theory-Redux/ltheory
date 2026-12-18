@@ -107,6 +107,72 @@ local ICONS = {
 }
 LineIcon.ICONS = ICONS
 
+--- Each overview category's icon: what a row (or a marker in the world) is
+--- is told by its icon
+---@type table<string, string>
+LineIcon.CATEGORY = {
+    celestial = "planet",
+    station = "station",
+    gate = "gate",
+    ship = "ship",
+    asteroid = "asteroid",
+    salvage = "cargo",
+    resource = "harvester",
+}
+
+--- A point on a quadratic curve from (x1, y1) to (x2, y2) through control
+--- (qx, qy), at `t`.
+local function quad(x1, y1, qx, qy, x2, y2, t)
+    local u = 1 - t
+    return u * u * x1 + 2 * u * t * qx + t * t * x2, u * u * y1 + 2 * u * t * qy + t * t * y2
+end
+
+--- Draw an icon centred on screen pixel (x, y), `size` pixels square, in
+--- immediate mode (the world overlay, under the Gui): the same strokes as
+--- `draw`.
+---@param name string an ICONS key (an unknown one draws `cargo`)
+---@param x number
+---@param y number
+---@param size number
+---@param color Color
+function LineIcon.drawAt(name, x, y, size, color)
+    local DrawEx = require("UI.DrawEx")
+    local icon = ICONS[name] or ICONS.cargo
+    local w = math.max(1.25, size / 12)
+    local x0, y0 = x - size / 2, y - size / 2
+    for _, a in ipairs(icon.arcs) do
+        local r = size * a[1] / 2
+        local n = math.max(4, math.ceil(math.abs(a[3]) / 15))
+        local px, py
+        for i = 0, n do
+            local ang = math.rad(a[2] + a[3] * i / n)
+            local qx, qy = x + r * math.sin(ang), y - r * math.cos(ang)
+            if px then DrawEx.SimpleLine(px, py, qx, qy, color, w) end
+            px, py = qx, qy
+        end
+    end
+    for _, l in ipairs(icon.lines) do
+        local x1, y1 = x0 + l[1] * size, y0 + l[2] * size
+        local x2, y2 = x0 + l[3] * size, y0 + l[4] * size
+        if l[5] == 0 then
+            DrawEx.SimpleLine(x1, y1, x2, y2, color, w)
+        else
+            -- Bent `bend` degrees clockwise: it bows to the left of its way
+            local dx, dy = x2 - x1, y2 - y1
+            local len = math.sqrt(dx * dx + dy * dy)
+            local h = len / 2 * math.tan(math.rad(l[5]) / 4) * 2
+            local nx, ny = dy / math.max(len, 1e-6), -dx / math.max(len, 1e-6)
+            local qx, qy = (x1 + x2) / 2 + nx * h, (y1 + y2) / 2 + ny * h
+            local px, py = x1, y1
+            for i = 1, 6 do
+                local cx, cy = quad(x1, y1, qx, qy, x2, y2, i / 6)
+                DrawEx.SimpleLine(px, py, cx, cy, color, w)
+                px, py = cx, cy
+            end
+        end
+    end
+end
+
 --- Whether there is an icon of this name.
 ---@param name string|nil
 ---@return boolean

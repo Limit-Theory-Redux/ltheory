@@ -5,7 +5,8 @@ local UIMouse = require("Input.UIMouse")
 -- what it is doing: a module's cooldown and burn, the mining laser's cycle,
 -- as a bar filling from the bottom and the seconds left.
 --
--- A harvesting tool's readout (HarvestReadout) sits over the bar while it runs.
+-- A harvesting tool's readout (HarvestReadout) sits over the bar while it
+-- runs, its own panel: it stays clear when the idle HUD dims (HudFocus).
 --
 -- The guns follow the slots in the same row, after a gap and a rule, in
 -- the same look (WeaponsPanel.drawSlot): its class icon, what it is doing in colour and motion.
@@ -26,6 +27,7 @@ local GAP = 2
 local GUNS_GAP = 14  -- between the slots and the guns, a rule in the middle
 local WeaponsPanel = require("UI.HmGui.Views.Gameplay.WeaponsPanel")
 local HarvestReadout = require("UI.HmGui.Views.Gameplay.HarvestReadout")
+local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
 local DRAG_START = 6 -- pixels the cursor moves before a press is a drag
 
 --- The press being followed: { slot, x, y, dragging }.
@@ -69,16 +71,17 @@ local function drawSlot(index, info, highlight)
     Gui:endContainer()
 
     -- The foot: a rule under every slot, teal while it runs, and what it
-    -- is doing as a line filling from the left
+    -- is doing as a line filling from the left (not for a harvesting tool:
+    -- its cycle is the ring on the harvest readout just above)
     Gui:beginStackContainer()
     Gui:setFixedSize(W - 8, info and info.active and 2 or 1)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
     Gui:setBackgroundColor((highlight or (info and info.active)) and C.teal or C.edge)
-    if info and info.progress and info.progress > 0 then
+    if info and info.kind ~= "tool" and info.progress and info.progress > 0 then
         Gui:beginStackContainer()
         Gui:setFixedSize(math.max(1, math.floor((W - 8) * info.progress)), 2)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setBackgroundColor(info.kind == "tool" and C.teal or C.sub)
+        Gui:setBackgroundColor(C.sub)
         Gui:endContainer()
     end
     Gui:endContainer()
@@ -110,17 +113,23 @@ function ActionBarPanel.render()
     local hovered = nil
     local over
 
+    -- The harvest readout over the bar while a harvesting tool runs: a
+    -- panel of its own, never dimmed with the idle HUD
+    Gui:setGroupAlpha(1)
+    Gui:beginStackContainer()
+    Gui:setScale(s)
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
+    Gui:setPadding(0, 22 + math.max(H, WeaponsPanel.SIZE) + 10)
+    HarvestReadout.render(game)
+    Gui:endContainer()
+    Gui:setGroupAlpha(HudFocus.last or 1)
+
     Gui:beginStackContainer()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
     Gui:setPadding(0, 22)
-
-    -- The harvest readout sits over the bar while a harvesting tool runs
-    Gui:beginVerticalContainer()
-    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
-    Gui:setSpacing(10)
-    HarvestReadout.render(game)
 
     Gui:beginHorizontalContainer()
     over = Gui:isMouseOver(FocusType.Scroll)
@@ -149,7 +158,6 @@ function ActionBarPanel.render()
         for _, info in ipairs(guns) do WeaponsPanel.drawSlot(info, WeaponsPanel.SIZE) end
         Gui:endContainer()
     end
-    Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()
 

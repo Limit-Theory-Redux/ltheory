@@ -56,15 +56,7 @@ local NO_COLOR = C.none
 --- Each category's icon (LineIcon): what a row is is told by its icon, the
 --- names are neutral; colour is kept for what it means (a ship's faction,
 --- hostile, a resource's tier, the target).
-local CATEGORY_ICONS = {
-    celestial = "planet",
-    station = "station",
-    gate = "gate",
-    ship = "ship",
-    asteroid = "asteroid",
-    salvage = "cargo",
-    resource = "harvester",
-}
+local CATEGORY_ICONS = LineIcon.CATEGORY
 local ICON = 14
 local HOSTILE = C.hostile
 

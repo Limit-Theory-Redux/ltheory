@@ -10,7 +10,8 @@ local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 --- shows (UI/HmGui/Views/Gameplay/OverviewPanel.lua).
 ---
 --- Five categories, each with its own source:
----   celestial  the star, the planets, their moons, the belts and rings:
+---   celestial  the star, the planets, their moons and the star's belts
+---              (not a planet's rings or belts, where nothing is done):
 ---              walked out of the system's entity tree once per system, as
 ---              the system map does, since they never come or go
 ---   station    the stations the player can dock at (`npcs.places.docks`),
@@ -366,7 +367,10 @@ local function walkCelestials(root, systemName)
             end
             -- The shared names (CelestialNames) when the system was named
             name = require("Modules.CelestialObjects.Managers.CelestialNames"):of(entity, name)
-            found[#found + 1] = { entity = entity, name = name, kind = kind }
+            -- A planet's ring or belt is not listed: nothing is done there,
+            -- it is passed on the way to its planet
+            local ofPlanet = kind == "Ring" or (kind == "Belt" and parentName ~= nil)
+            if not ofPlanet then found[#found + 1] = { entity = entity, name = name, kind = kind } end
         end
         local children = entity:get(CoreComponents.Children)
         if children then

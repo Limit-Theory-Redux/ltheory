@@ -128,8 +128,8 @@ function LootSystem:drop(position, contents, hot, pickupDelay)
         self.world:addRigidBody(body)
         canister.inWorld = true
     end
-    canister.label = { entity = entity, label = "Cargo: " .. LootSystem.describe(contents),
-                       color = cfg().color }
+    -- Named for what it is, not what is in it: the contents show once it is looted
+    canister.label = { entity = entity, label = "Jettisoned Cargo", color = cfg().color }
     local list = labels(self)
     if list then list[#list + 1] = canister.label end
     self.canisters[#self.canisters + 1] = canister
@@ -216,7 +216,6 @@ function LootSystem:collect(canister, hold, now, events)
         canister.empty = true
         return
     end
-    canister.label.label = "Cargo: " .. LootSystem.describe(left)
     -- What is left waits for room; the ship is told so, now and then
     canister.full = hold:getUsedMass()
     if not canister.warnedAt or now - canister.warnedAt >= cfg().fullWarningInterval then

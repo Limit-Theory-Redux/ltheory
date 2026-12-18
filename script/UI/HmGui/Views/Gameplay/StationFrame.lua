@@ -554,7 +554,6 @@ function StationFrame.segmented(options, current, opts)
         Gui:setFixedHeight(px(opts.height or 26))
         Gui:setPadding(px(opts.pad or 10), 0)
         local hover = not on and Gui:isMouseOver(FocusType.Mouse)
-        if hover then Sfx.hover("sf.seg|" .. tostring(o.id)) end
         Gui:setBackgroundColor(on and C.SELECT or (hover and C.HOVER or C.NONE))
         txt(o.label, F.BODY_SEMI, opts.size or 12, on and C.ACCENT or (hover and C.TEXT or C.DIM))
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
@@ -946,6 +945,7 @@ function StationFrame.textField(id, value, width, onTyped)
     local ok, typed = pcall(function() return require("ffi").string(f.view.state.textData():text()) end)
     if ok and typed and typed ~= f.value then
         f.value = typed
+        Sfx.tick()
         onTyped(typed)
     end
     return f.view
@@ -1399,13 +1399,12 @@ local function segment(label, width)
     Gui:beginStackContainer()
     Gui:setFixedSize(px(width), px(StationFrame.STEP_H))
     local hover = Gui:isMouseOver(FocusType.Mouse)
-    if hover then Sfx.hover("sf.step|" .. label) end
     Gui:setBackgroundColor(hover and C.SELECT or C.NONE)
     txt(label, F.MONO, 13, hover and C.ACCENT or C.SUB)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     local wasClicked = clicked(hover)
-    if wasClicked then Sfx.play("ui_click", 0.7) end
+    if wasClicked then Sfx.tick() end
     return wasClicked
 end
 
@@ -1700,7 +1699,6 @@ local function tabStrip(args)
         Gui:setFixedHeight(px(TABS_H))
         Gui:setPadding(px(14), 0)
         local hover = Gui:isMouseOver(FocusType.Mouse)
-        if hover and not active then Sfx.hover("sf.tab|" .. tab.label) end
         txt(tab.label, F.BODY_SEMI, 13, active and C.TEXT or (hover and C.SUB or C.DIM))
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         if active then

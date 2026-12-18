@@ -153,8 +153,7 @@ function Academy:note(event, amount)
                         if self.progress[t.id] >= t.goal then
                             local game = Meridian
                             if game and game.notify then
-                                game:alert("ACADEMY", string.format("Academy: %s. The reward is ready to claim.",
-                                    t.text), { 0.45, 0.92, 0.85 })
+                                game:alert("ACADEMY", string.format("Academy: %s", t.text), { 0.45, 0.92, 0.85 })
                             end
                         end
                     end

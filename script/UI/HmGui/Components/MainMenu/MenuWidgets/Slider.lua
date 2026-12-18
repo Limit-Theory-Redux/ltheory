@@ -1,3 +1,4 @@
+local Sfx = require("Shared.Audio.Sfx")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local Label = require("UI.HmGui.Components.MainMenu.MenuWidgets.Label")
@@ -44,6 +45,7 @@ local function Slider(args)
             end
             if v ~= args.get() then
                 args.set(v)
+                Sfx.tick()
             end
         end
 

@@ -11,6 +11,7 @@ local EconomyComponents = require("Modules.Economy.Components")
 local AsteroidOre       = require("Shared.Helpers.AsteroidOre")
 local AsteroidMotion    = require("Modules.CelestialObjects.Systems.AsteroidMotion")
 local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem")
+local ConstructComponents = require("Modules.Constructs.Components")
 local Units             = require("Shared.Units")
 
 --- AsteroidFieldSystem — spawns/despawns asteroid entities based on player distance.
@@ -70,9 +71,48 @@ local function getRenderOrigin(beltEntity)
     return 0, 0, 0
 end
 
+--- A place `r` clear of every rock of the belts (drawn or solid): `pos`
+--- itself when nothing is in the way, else moved out from the rocks it is
+--- in, a few passes over for rocks it is pushed into.
+---@param beltEntities Entity[]
+---@param x number
+---@param y number
+---@param z number
+---@param r number
+---@return number x, number y, number z, boolean moved
+local function clearOfRocks(beltEntities, x, y, z, r)
+    local moved = false
+    for _ = 1, 6 do
+        local hit = false
+        for _, beltEntity in ipairs(beltEntities) do
+            local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
+            if beltCmp then
+                local bx, by, bz = getRenderOrigin(beltEntity)
+                for _, a in ipairs(beltCmp:getAsteroidData()) do
+                    local mx, my, mz = AsteroidMotion.offset(a)
+                    local dx, dy, dz = x - (bx + a.px + mx), y - (by + a.py + my), z - (bz + a.pz + mz)
+                    local reach = r + (a.scale or 0) * 1.15
+                    local d2 = dx * dx + dy * dy + dz * dz
+                    if d2 < reach * reach then
+                        local d = math.sqrt(d2)
+                        if d < 1e-6 then dx, dy, dz, d = 0, 1, 0, 1 end
+                        -- Out along the line from the rock's heart
+                        local push = (reach - d) * 1.05
+                        x, y, z = x + dx / d * push, y + dy / d * push, z + dz / d * push
+                        hit, moved = true, true
+                    end
+                end
+            end
+        end
+        if not hit then break end
+    end
+    return x, y, z, moved
+end
+
 local spawnedAsteroids = {}  -- [beltEntity] = { [asteroidIndex] = entity }
 local timeSinceUpdate = 0
 local wasWarping = false     -- the drive engaged at the last update
+local clearedFor = nil       -- the warp destination already moved clear of the rocks
 local totalSpawned = 0       -- Global count across all belts/rings
 
 -- Reused across calls (and across belts within one `update()`, since each
@@ -297,6 +337,32 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
     if refEntity then
         local rbCmp = refEntity:get(PhysicsComponents.RigidBody)
         local rb = rbCmp and rbCmp:getRigidBody()
+        local shipR = rb and rb:getBoundingRadius() + (Config.game.travelDrive.asteroidClearance or 0) or 0
+        -- Warping to a place in a field: the place is moved out of any rock
+        -- there, so the ship drops out of warp in the open, not inside one
+        local ap = refEntity:get(ConstructComponents.AutoPilot)
+        local apTarget = ap and ap:getTargetEntity()
+        if warping and ap and not (apTarget and apTarget:isValid()) then
+            local to = ap:getTargetPos()
+            if to and to ~= clearedFor then
+                local x, y, z, moved = clearOfRocks(beltEntities, to.x, to.y, to.z, shipR)
+                if moved then
+                    to = Position(x, y, z)
+                    ap:setTargetPos(to)
+                    destination = to
+                end
+                clearedFor = to
+            end
+        elseif not warping then
+            clearedFor = nil
+        end
+        -- Out of warp inside a rock all the same (it was flying to a ship or
+        -- a place it stopped short of): eased out of it
+        if landed and rb then
+            local p = rb:getPos()
+            local x, y, z, moved = clearOfRocks(beltEntities, p.x, p.y, p.z, shipR)
+            if moved then rb:setPos(Position(x, y, z)) end
+        end
         if rb then
             local p = rb:getPos()
             refX, refY, refZ = p.x, p.y, p.z

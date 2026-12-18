@@ -31,7 +31,7 @@ local Reputation = require("Modules.NPC.Reputation")
 ---@field z number
 ---@field systemId integer
 ---@field t number sim time of the sighting
----@field source string who saw it ("a patrol's report"...)
+---@field source string who saw it, short ("patrol report", "near Ostrava Hub"...)
 
 ---@class BountyBoard
 local BountyBoard = {

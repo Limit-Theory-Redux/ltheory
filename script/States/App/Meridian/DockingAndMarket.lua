@@ -263,6 +263,8 @@ function Meridian:completeDockPlayer(dock)
     if defense then defense:setCurrentShield(defense:getMaxShield()) end
 
     self.docked = dock
+    -- What was picked up out there stays out there: the loot cards close
+    require("UI.HmGui.Views.Gameplay.AckAlertsPanel").clear()
     ShipVoice.play("docking_complete")
     self:updatePlayerVisibility()
     self:setOrbitFocus(dock.entity, self:orbitDistances(dock.radius))

@@ -1,3 +1,5 @@
+local Sfx = require("Shared.Audio.Sfx")
+
 local meta = {
     __call = function(cls, ...)
         return cls:new(...)
@@ -184,6 +186,8 @@ function Slider.new(_, args)
 
                 if self.state.sound then
                     self.state.sound():play(1.0)
+                else
+                    Sfx.tick()
                 end
             end
 

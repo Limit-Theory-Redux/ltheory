@@ -473,7 +473,7 @@ function Meridian:bountyLead(contract, pos)
     local lead = contract.lead
     if not lead or lead.systemId ~= self.currentSystemId then
         lead = { x = pos.x, y = pos.y, z = pos.z, systemId = self.currentSystemId,
-            t = (self.simTime or 0) - Config.game.sensors.leads.initialAge, source = "the board's report" }
+            t = (self.simTime or 0) - Config.game.sensors.leads.initialAge, source = "board report" }
         contract.lead = lead
     end
     return lead
@@ -504,7 +504,7 @@ function Meridian:updateBountyLeads(dt)
             local source
             for _, dock in ipairs(self.npcs.places and self.npcs.places.docks or {}) do
                 if not dock.hideout and not dock.outpost and dock.position and p:distance(dock.position) <= lc.stationRange then
-                    source = "seen near " .. (dock.label or "a station")
+                    source = "near " .. (dock.label or "a station")
                     break
                 end
             end
@@ -512,12 +512,12 @@ function Meridian:updateBountyLeads(dt)
                 for _, other in ipairs(self.npcs.records) do
                     if other ~= r and not other.dead and other.body and Factions.isLawful(other.faction)
                         and p:distance(other.body:getPos()) <= lc.patrolRange then
-                        source = "a patrol's report"
+                        source = "patrol report"
                         break
                     end
                 end
             end
-            if not source and self.npcs:loudness(r) >= lc.loudAbove then source = "weapons fire reported" end
+            if not source and self.npcs:loudness(r) >= lc.loudAbove then source = "weapons fire" end
             if source then
                 c.lead = { x = p.x, y = p.y, z = p.z, systemId = self.currentSystemId, t = now, source = source }
             end
@@ -593,6 +593,7 @@ function Meridian:mapNpcs()
             or (d <= detectAt and SignalTracker:isIdentified(key)) then
             if contract then
                 contract.shownOffset = nil
+                contract.sighting = { kind = "identified" }
                 -- Identified: named for the contract, in gold
                 npc = {
                     entity = npc.entity, faction = npc.faction, role = npc.role, record = record,
@@ -610,8 +611,11 @@ function Meridian:mapNpcs()
             for _, step in ipairs(cfg.strength) do
                 if loud < step[1] then strength = step[2] break end
             end
-            local label = contract and string.format("'%s' (%s signature)", contract.callsign, strength:lower())
+            -- (A bounty's: its name and "(estimate)"; how loud it is and
+            -- where it was seen go in the bounty tracker, StatusPanel)
+            local label = contract and string.format("'%s' (estimate)", contract.callsign)
                 or (strength .. " signature")
+            if contract then contract.sighting = { kind = "signal", strength = strength } end
             -- Entity ids are 64-bit integers (FFI cdata): reduced and made a
             -- plain number before any maths
             local offset, track = SignalTracker:observe({
@@ -636,7 +640,7 @@ function Meridian:mapNpcs()
             if ldx * ldx + ldy * ldy + ldz * ldz < sweepR * sweepR then
                 lead.x, lead.y, lead.z = p.x, p.y, p.z
                 lead.t = now
-                lead.source = "updated sweep"
+                lead.source = "your sweep"
                 if self.notify and (not contract._lastLeadRefresh or now - contract._lastLeadRefresh > 6) then
                     contract._lastLeadRefresh = now
                     self:logMessage(string.format("'%s' has left the vicinity. Coordinates have been updated.",
@@ -645,11 +649,10 @@ function Meridian:mapNpcs()
             end
             local offset = { x = lead.x - p.x, y = lead.y - p.y, z = lead.z - p.z }
             contract.shownOffset = offset
-            local age = math.max(0, now - lead.t)
+            contract.sighting = { kind = "lead", age = math.max(0, now - lead.t), source = lead.source }
             out[#out + 1] = {
                 entity = npc.entity, signature = true, lead = true, sizeClass = npc.sizeClass,
-                label = string.format("'%s' last seen %d min ago (%s)", contract.callsign,
-                    math.floor(age / 60), lead.source),
+                label = string.format("'%s' (estimate)", contract.callsign),
                 color = { 1.0, 0.82, 0.3 },
                 offset = offset, uncertainty = self:bountyLeadSigma(lead),
                 bounty = true,

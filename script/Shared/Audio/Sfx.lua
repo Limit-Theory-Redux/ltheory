@@ -54,6 +54,13 @@ function Sfx.hover(key)
     if not last or now - last > 0.12 then Sfx.play("ui_hover", 0.5, 0.03) end
 end
 
+--- A faint tick as a value changes under the player's hand: a slider
+--- dragged, a key typed into a field, a number stepped. Rate-limited so a
+--- drag is a patter, not a buzz.
+function Sfx.tick()
+    Sfx.play("ui_hover", 0.45, 0.035)
+end
+
 --- Whether `key` may sound again, `minGap` seconds after it last did (and
 --- if so, marks it as sounding now).
 ---@param key string

@@ -140,8 +140,20 @@ end
 local function bountyStatus(game, k)
     if k.revenge then return "Hunting you", HULL_BAD end
     if not k.systemId or k.systemId == game.currentSystemId then
-        if k.record and not k.record.dead and not k.record.removed then return "In this system", HULL_BAD end
-        return "Last seen in this system", HULL_LOW
+        if not k.record or k.record.dead or k.record.removed then return "Last seen in this system", HULL_LOW end
+        -- What the sensors make of it (Meridian:mapNpcs): in range, a
+        -- signal, or only where it was last seen and by whom
+        local seen = k.sighting
+        if seen and seen.kind == "identified" then return "In sensor range", HULL_BAD end
+        if seen and seen.kind == "signal" then
+            return string.format("%s signal · position estimated", seen.strength or "Faint"), HULL_LOW
+        end
+        if seen and seen.kind == "lead" then
+            local mins = math.floor((seen.age or 0) / 60)
+            local ago = mins < 1 and "just now" or string.format("%d min ago", mins)
+            return clip(string.format("Last seen %s · %s", ago, seen.source or "report"), 40), HULL_LOW
+        end
+        return "In this system", HULL_BAD
     end
     local jumps = BountyBoard.jumpsBetween(game.galaxy, game.currentSystemId, k.systemId)
     return string.format("In %s%s", clip(k.systemName or "?", 22),

@@ -181,7 +181,6 @@ function EdgeStyle.tab(label, key, active)
     Gui:beginVerticalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Default)
     local hover = (Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered())
-    if hover then Sfx.hover("edge.tab|" .. label) end
     Gui:beginHorizontalContainer()
     Gui:setPadding(6, 9)
     Gui:setSpacing(4)

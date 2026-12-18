@@ -1,9 +1,10 @@
 local DrawEx = require("UI.DrawEx")
 local PoiIcons = require("UI.PoiIcons")
+local LineIcon = require("UI.HmGui.Components.LineIcon")
 
 --- One look for everything marked in the view -- ships, stations, gates, the
---- star, planets and moons, rocks, wrecks, caches and clouds: its place icon
---- (UI/PoiIcons) on it, and beside the icon one line, its name and then its
+--- star, planets and moons, rocks, wrecks, caches and clouds: the icon the
+--- overview gives it (LineIcon; a ship its hull class's, UI/PoiIcons) on it, and beside the icon one line, its name and then its
 --- distance, dimmer. What to do with it, when there is anything, goes on a
 --- second line under the name, and only for the one being looked at.
 ---
@@ -28,6 +29,16 @@ local LINE = 16              -- a line's height
 local NAME = { 0.89, 0.91, 0.93 }
 local DIM = { 0.58, 0.62, 0.67 }
 local HINT = { 0.76, 0.80, 0.85 }
+
+--- The overview's icon (LineIcon) for each place kind (PoiIcons) that is
+--- not a ship: a marker in the world looks as its row does
+---@type table<string, string>
+local LINE_OF = {
+    star = "planet", planet = "planet", moon = "planet", belt = "planet",
+    station = "station", gate = "gate", anomaly = "gate", asteroid = "asteroid",
+    salvage = "cargo", cache = "cargo", gas = "harvester", radiation = "harvester",
+    signal = "ship",
+}
 
 ---@param kind string|nil
 ---@return boolean
@@ -111,7 +122,15 @@ function WorldMarker.hintWidth(hint, s) return measure(hint, px(HINT_SIZE, s)) e
 ---@param rgb table|nil its tint (nil: the kind's colour)
 ---@param alpha number
 function WorldMarker.icon(kind, x, y, s, rgb, alpha)
-    PoiIcons.draw(kind, x, y, WorldMarker.iconR(s, kind), rgb, alpha)
+    local line = kind and (LINE_OF[kind] or (PoiIcons.isPlanet(kind) and "planet")
+        or (LineIcon.has(kind) and kind)) or nil
+    if line then
+        local c = rgb or (kind and PoiIcons.COLORS[kind]) or NAME
+        local r = WorldMarker.iconR(s, kind)
+        LineIcon.drawAt(line, x, y, r * 2.1, Color(c[1], c[2], c[3], alpha))
+    else
+        PoiIcons.draw(kind, x, y, WorldMarker.iconR(s, kind), rgb, alpha)
+    end
 end
 
 --- The name and distance, from `x`, centred on `y`.

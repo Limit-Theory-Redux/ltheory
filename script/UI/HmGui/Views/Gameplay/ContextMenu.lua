@@ -10,7 +10,6 @@
 local UIMouse = require("Input.UIMouse")
 local Motion = require("UI.HmGui.Components.Motion")
 local E = require("UI.HmGui.Styles.EdgeStyle")
-local Sfx = require("Shared.Audio.Sfx")
 local C = E.color
 
 ---@class ContextMenuAction
@@ -198,7 +197,6 @@ function ContextMenu.render()
         Gui:setFixedSize(WIDTH, ROW_H)
         Gui:setPadding(8, 0)
         local hover = Gui:isMouseOver(FocusType.Mouse)
-        if hover and enabled then Sfx.hover("menu|" .. action.label) end
         Gui:setBackgroundColor(hover and enabled and C.tealWash or C.none)
         Gui:text(action.label, font(14), enabled and (hover and C.text or C.sub) or C.faint)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)

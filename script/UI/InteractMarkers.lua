@@ -23,6 +23,7 @@
 ---
 --- Drawn by Meridian's HUD (SensorsAndHud), in window pixels.
 local PoiIcons = require("UI.PoiIcons")
+local LineIcon = require("UI.HmGui.Components.LineIcon")
 local WorldMarker = require("UI.WorldMarker")
 local WorldLabelRenderSystem = require("Modules.UI.Systems.WorldLabelRenderSystem")
 local UIMouse = require("Input.UIMouse")
@@ -195,11 +196,13 @@ function InteractMarkers.draw(game, w, h)
         if not listed then
             goto next_entry
         elseif e.signature then
-            -- The nearest few signals, and always the selected one and a
-            -- bounty's (in gold)
+            -- Every ship's signal (no ship goes unmarked); the nearest few
+            -- of the rest, and always the selected one and a bounty's (in
+            -- gold)
             local selected = e.trackKey ~= nil and e.trackKey == SignalTracker.selected
-            if selected or e.bounty or signals < Config.game.sensors.markers then
-                signals = signals + 1
+            local ship = e.category == "ship" and not e.lead
+            if ship or selected or e.bounty or signals < Config.game.sensors.markers then
+                if not ship then signals = signals + 1 end
                 local hint = e.lead and "Last known place" or (e.trackKey and "Scan to identify") or "Fly closer to identify"
                 list[#list + 1] = { e = e, hint = hint, color = e.color or SIGNAL, signal = true,
                     pinnedSignal = selected or e.bounty == true }
@@ -301,6 +304,34 @@ function InteractMarkers.draw(game, w, h)
     end
     if #shown == 0 then return end
 
+    -- Signals the sensors put in one place (on the screen) are one marker:
+    -- the selected or a bounty's kept over the rest
+    do
+        local kept, merged = {}, {}
+        local function keep(item)
+            for _, k in ipairs(kept) do
+                if math.abs(k.px - item.px) < iconR and math.abs(k.py - item.py) < iconR then return false end
+            end
+            kept[#kept + 1] = item
+            return true
+        end
+        for pass = 1, 2 do
+            for _, item in ipairs(shown) do
+                if item.signal and not item.edge and (item.pinnedSignal == true) == (pass == 1) then
+                    if not keep(item) then merged[item] = true end
+                end
+            end
+        end
+        if next(merged) then
+            local left = {}
+            for _, item in ipairs(shown) do
+                if not merged[item] then left[#left + 1] = item end
+            end
+            if merged[hovered] then hovered = nil end
+            shown = left
+        end
+    end
+
     -- The one nearest the crosshair shows what to do with it (cursor hidden)
     local teach
     if not cursor then
@@ -371,7 +402,9 @@ function InteractMarkers.draw(game, w, h)
                 end
             end
         else
-            local kind = item.signal and "signal" or e.category == "asteroid" and "asteroid" or PoiIcons.kindOfEntry(e)
+            -- (A signal by its overview row's icon: what it may be)
+            local kind = item.signal and (LineIcon.CATEGORY[e.category] or "signal")
+                or e.category == "asteroid" and "asteroid" or PoiIcons.kindOfEntry(e)
             local tint = WorldMarker.soften(item.color)
             if item.ring and item.ring > 14 * s then
                 local c = item.color
