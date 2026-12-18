@@ -188,6 +188,7 @@ the target panel's wireframe.
 | Large | five, a ring without its bottom one | large |
 | VeryLarge | six, a ring | large |
 
+The icons live in `HullIconDefs` (`Shared/Definitions`), which the docked Fleets screen draws too.
 `SensorHudStyle.hullIcon` gives a contact's diamond count and size group, and
 the painter draws the cluster with HmGui's shapes (`HudPainter.contactIcon`),
 so it stays sharp at any size. The map icons are made from the game map icons' SVG by

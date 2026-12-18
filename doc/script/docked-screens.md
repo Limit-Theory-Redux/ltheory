@@ -124,9 +124,20 @@ operation's log.
   comes to after tax, and the best bid in the system with its station (`PlayerIntel:market`).
   **Order on Commodities** opens the item on the exchange for an order at a limit price. The game
   keeps no goods at stations, so the layouts' station warehouse isn't there.
-- **Fleets**: the player's ships (`PlayerFleet:ships`): what each does, what it has earned and
-  carries, and its standing orders as toggles (any work, trade, mine, security, escort; mine only for
-  a ship with a laser, escort only for an armed one).
+- **Fleets**: the player's ships (`PlayerFleet:ships`), in a list and a panel for the selected ship.
+  The list: four tiles (the ships as their hull size icons in their standing orders' colour, what they
+  earned split by ship, what they are doing now by work and on the player's direct orders, the lowest
+  hull); a row a ship with its hull size icon, name, kind and orders, what it is doing as a glyph in
+  its work's colour (cyan on a direct order, amber when its orders need equipment it lacks) over two
+  short lines, hull and hold as bars, its fleet groups, and what it earned with a sparkline of its
+  last jobs; and the fleet groups at the foot as the HUD's group strip shows them, a cell a digit with
+  a dot a ship and what they do; a click on a cell lists only that group. The panel: the ship's crew
+  as figures, what it is doing (Resume while on a direct order), its standing orders as five glyph
+  buttons (any work, trade, mine, security, escort), its fleet groups as ten digits, what its last
+  eight jobs earned as bars, and its hull, hold and project. An order the ship lacks the equipment
+  for, read from what it carries (Mine a mining laser, Security and Escort weapons), asks first in a
+  popup that says what it needs: Order anyway gives it (its captain waits for work it can do), and an
+  unarmed ship can't escort.
 - **Contracts**: the contracts the player's ship may take (`PlayerContracts:open`), best paying first,
   with who posted each and how it pays the player. Above them, **Hire an escort** for the ship the
   player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
