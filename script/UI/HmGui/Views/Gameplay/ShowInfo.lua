@@ -356,7 +356,14 @@ function ShowInfo.render()
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(C.edge)
-    LineIcon.draw(iconOf(ref), 24, C.sub)
+    local picture = ref.kind == "item"
+        and require("UI.HmGui.Views.Gameplay.StationFrame").itemTexture(ItemTiers.resolveItem(ref.id)) or nil
+    if picture then
+        Gui:image(picture)
+        Gui:setFixedSize(38, 38)
+    else
+        LineIcon.draw(iconOf(ref), 24, C.sub)
+    end
     Gui:endContainer()
     Gui:beginVerticalContainer()
     Gui:setSpacing(2)

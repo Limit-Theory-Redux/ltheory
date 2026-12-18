@@ -624,7 +624,53 @@ local function chip(value, color)
 end
 StationFrame.chip = chip
 
---- An item badge: its kind's icon in a frame of its tier's colour
+-- Item pictures, res/tex2d/item/<id>.png (made by tools/art/item_renders.py),
+-- by item id: the texture, or false where an item has none.
+local itemTextures = {} ---@type table<integer, Tex2D|false>
+
+--- The rendered picture of an item, or nil when it has none.
+---@param item ItemDefinition|nil
+---@return Tex2D|nil
+function StationFrame.itemTexture(item)
+    if not item then return nil end
+    local tex = itemTextures[item.id]
+    if tex == nil then
+        local name = "item/" .. item.id
+        tex = Resource.Exists(ResourceType.Tex2D, name) and Cache.Texture(name, true) or false
+        itemTextures[item.id] = tex
+    end
+    return tex or nil
+end
+
+--- An item's picture `size` design pixels square, or its kind's line icon
+--- where it has no picture.
+---@param item ItemDefinition|nil
+---@param size number design pixels
+function StationFrame.itemIcon(item, size)
+    local tex = StationFrame.itemTexture(item)
+    if tex then
+        Gui:image(tex)
+        Gui:setFixedSize(px(size), px(size))
+    else
+        LineIcon.draw(StationFrame.iconKind(item), px(size - 4), C.SUB)
+    end
+end
+
+--- An item's picture in a hairline square, neutral (`iconBadge` for an item)
+---@param itemOrId ItemRef|nil
+---@param size number|nil design pixels (default 32)
+function StationFrame.itemBadge(itemOrId, size)
+    local d = size or 32
+    Gui:beginStackContainer()
+    Gui:setFixedSize(px(d), px(d))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(C.EDGE)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    StationFrame.itemIcon(ItemTiers.resolveItem(itemOrId), d - 2)
+    Gui:endContainer()
+end
+
+--- An item badge: its picture in a frame of its tier's colour
 function StationFrame.badge(item, size)
     local color = StationFrame.itemColor(item)
     Gui:beginStackContainer()
@@ -632,11 +678,8 @@ function StationFrame.badge(item, size)
     Gui:setBackgroundColor(Color(color.r, color.g, color.b, 0.14))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(color)
-    -- The kind's icon (StationFrame.iconKind), in the tier's frame
-    local inner = math.floor((size or 36) * 0.68)
-    Gui:image(Cache.Texture("ui/item_" .. StationFrame.iconKind(item), true))
-    Gui:setFixedSize(px(inner), px(inner))
-    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    StationFrame.itemIcon(item, math.floor((size or 36) * 0.9))
     Gui:endContainer()
 end
 local badge = StationFrame.badge
@@ -1061,9 +1104,7 @@ function StationFrame.itemTwoLine(width, itemOrId, bottom, maxChars, noIcon)
     if width then Gui:setFixedWidth(px(width)) end
     Gui:setSpacing(px(GAP))
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    if not noIcon then
-        LineIcon.draw(StationFrame.iconKind(ItemTiers.resolveItem(itemOrId)), px(ICON - 4), C.SUB)
-    end
+    if not noIcon then StationFrame.itemIcon(ItemTiers.resolveItem(itemOrId), ICON) end
     Gui:beginVerticalContainer()
     if width then Gui:setFixedWidth(px(width - ICON - GAP)) end
     Gui:setSpacing(px(1))
