@@ -97,7 +97,7 @@ function Meridian:buildOutpostDefense(entry)
         defense:setCurrentShield(math.min(record.defense.shield, defense:getMaxShield()))
     end
     local r, g, b = Factions.color(Factions.Player)
-    local label = { entity = ship, label = record.name .. " Defences", color = { r, g, b } }
+    local label = { entity = ship, label = record.name .. " Defences", color = { r, g, b }, category = "station" }
     table.insert(self.labeledEntities, label)
     entry.defense = { handle = construction.shipHandle, entity = ship, battery = battery, label = label }
 end

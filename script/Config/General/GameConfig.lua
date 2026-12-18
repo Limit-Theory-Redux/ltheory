@@ -1369,7 +1369,7 @@ Config.game = {
         noiseShare  = 0.10,
         maxNoise    = 3.5e5,  -- ~3.5M km max signature offset
         refresh     = 5,
-        markers     = 6,   -- signatures marked at the screen's edge, nearest first
+        markers     = 6,   -- signals marked in the view, nearest first (the selected one and bounties always)
         -- Loudness under each threshold reads as this word
         strength    = { { 0.25, "Faint" }, { 0.5, "Moderate" }, { 0.8, "Strong" }, { 9, "Loud" } },
         -- The scan (G): on the selected signal, or the locked target. Its

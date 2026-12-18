@@ -667,114 +667,6 @@ function Meridian:mapNpcs()
     end
     return out
 end
---- every bounty target), as a small diamond where the sensors put it when it
---- is on screen, and as an arrow at the screen's edge pointing the way to it
---- when it is not, with the distance. Bounty targets in gold.
----@param w number
----@param h number
----@param font string
-function Meridian:drawSignatureMarkers(w, h, font)
-    local contacts = self.sensorContacts
-    local here = self:shipPosition()
-    if not contacts or #contacts == 0 or not here then return end
-    local camEntity = CameraManager:getActiveCameraEntity()
-    local camTransform = camEntity and camEntity:get(PhysicsComponents.Transform)
-    if not camTransform then return end
-    local cam = camTransform:getPos()
-    local rot = CameraManager:getViewRot()
-    local fwd, rt, up = rot:getForward(), rot:getRight(), rot:getUp()
-    local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
-    local aspect = w / h
-
-    -- Nearest first, bounty targets always
-    local list = {}
-    for _, c in ipairs(contacts) do
-        local rbCmp = c.entity:isValid() and c.entity:get(PhysicsComponents.RigidBody)
-        local body = rbCmp and rbCmp:getRigidBody()
-        if body then
-            local p = body:getPos()
-            local x, y, z = p.x + c.offset.x, p.y + c.offset.y, p.z + c.offset.z
-            local d = math.sqrt((x - here.x) ^ 2 + (y - here.y) ^ 2 + (z - here.z) ^ 2)
-            list[#list + 1] = { c = c, x = x, y = y, z = z, d = d }
-        end
-    end
-    -- Always marked: the selected signal, bounties, hostiles, hideout leads
-    local selected = SignalTracker.selected
-    local function pinned(c)
-        return c.bounty or c.hostile or c.hideoutLead or (selected ~= nil and c.trackKey == selected) or false
-    end
-    table.sort(list, function(a, b)
-        local ap, bp = pinned(a.c), pinned(b.c)
-        if ap ~= bp then return ap == true end
-        return a.d < b.d
-    end)
-
-    local margin = 46
-    local cx, cy = w / 2, h / 2
-    for i, m in ipairs(list) do
-        if i > Config.game.sensors.markers and not pinned(m.c) then break end
-        local isSelected = selected ~= nil and m.c.trackKey == selected
-        local color = (m.c.hostile and { r = 1.0, g = 0.25, b = 0.2, a = 1.0 })
-            or (m.c.hideoutLead and { r = 1.0, g = 0.45, b = 0.3, a = 0.95 })
-            or (m.c.bounty and { r = 1.0, g = 0.82, b = 0.3, a = 0.95 })
-            or (m.c.salvage and { r = 0.25, g = 0.92, b = 0.86, a = 0.92 })
-            or (m.c.resourceZone and { r = (m.c.color and m.c.color[1]) or 0.72, g = (m.c.color and m.c.color[2]) or 0.50, b = (m.c.color and m.c.color[3]) or 1.0, a = 0.92 })
-            or { r = 0.9, g = 0.78, b = 0.45, a = 0.8 }
-        local rx, ry, rz = m.x - cam.x, m.y - cam.y, m.z - cam.z
-        local depth = rx * fwd.x + ry * fwd.y + rz * fwd.z
-        local sx = (rx * rt.x + ry * rt.y + rz * rt.z)
-        local sy = (rx * up.x + ry * up.y + rz * up.z)
-        local px, py
-        local onScreen = false
-        if depth > 0 then
-            px = cx + sx / (depth * tanHalf * aspect) * cx
-            py = cy - sy / (depth * tanHalf) * cy
-            onScreen = px > margin and px < w - margin and py > margin and py < h - margin
-        end
-        local dist = UniverseScaleConfig:formatDistance(m.d)
-        if onScreen then
-            -- Only draw on-screen marker/text for unidentified sensor signatures;
-            -- identified ships already have a single clean WorldLabelRenderSystem label.
-            if m.c.signature then
-                -- Where it may be: a ring as wide as the uncertainty there
-                local sigma = m.c.uncertainty
-                if sigma and sigma > 0 then
-                    local r = sigma / (depth * tanHalf) * cy
-                    if r > 14 then
-                        DrawEx.Ring(px, py, math.min(r, h * 0.6),
-                            { r = color.r, g = color.g, b = color.b, a = (m.c.lead and 0.18 or 0.3) }, false)
-                    end
-                end
-                DrawEx.Ring(px, py, 9, color, m.c.bounty)
-                DrawEx.Point(px, py, 3, color)
-                if isSelected then
-                    DrawEx.Ring(px, py, 15, { r = 0.95, g = 0.98, b = 1.0, a = 0.95 }, true)
-                end
-                local text = m.c.label .. "  " .. dist
-                if sigma and sigma > 0 then text = text .. "  ±" .. UniverseScaleConfig:formatDistance(sigma) end
-                DrawEx.TextAlpha(font, text, 11, px - 160, py + 10, 320, 14,
-                    color.r, color.g, color.b, color.a, 0.5, 0.5)
-            end
-        elseif m.d >= 5.0 then
-            -- Off screen (or behind): an arrow at the edge, pointing the way
-            -- (suppressed within 50 km so close/overlapping points never whip around the edge)
-            local dx, dy = sx, -sy
-            local len = math.sqrt(dx * dx + dy * dy)
-            if len < 1e-6 then dx, dy, len = 0, 1, 1 end
-            dx, dy = dx / len, dy / len
-            -- The edge of the screen, less the margin, along that direction
-            local tx = dx ~= 0 and (cx - margin) / math.abs(dx) or math.huge
-            local ty = dy ~= 0 and (cy - margin) / math.abs(dy) or math.huge
-            local t = math.min(tx, ty)
-            local ex, ey = cx + dx * t, cy + dy * t
-            local nx, ny = -dy, dx
-            DrawEx.Tri(ex + dx * 12, ey + dy * 12, ex + nx * 7, ey + ny * 7, ex - nx * 7, ey - ny * 7, color)
-            DrawEx.TextAlpha(font, dist, 10, ex - dx * 26 - 60, ey - dy * 22 - 7, 120, 14,
-                color.r, color.g, color.b, color.a, 0.5, 0.5)
-        end
-    end
-end
-
 --- The radial guides: round the reticle, a chevron for each thing being
 --- hunted -- the locked targets (the selected one larger and brighter), the
 --- bounty contracts (in their difficulty's colour), a revenge hunter --
@@ -1102,10 +994,10 @@ function Meridian:drawNavigation(dt)
     -- banner up top (Meridian:alert), and item gains are in AckAlertsPanel.
     local _ = notifStep
 
-    -- Legacy signature markers only when live SensorHud is not drawing crisp vector icons
+    -- (Signals are marked with the rest of what the overview lists:
+    -- UI/InteractMarkers)
     if self:isTravelGame() and not self.docked and not liveSensorHud then
         self:drawIonTrails(w, h)
-        self:drawSignatureMarkers(w, h, font)
     end
     -- What is being hunted: guides round the reticle pointing the way
     if self:isTravelGame() and not self.docked and not self.playerDead then

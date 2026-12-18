@@ -1,6 +1,9 @@
 --- Markers in the view on what the player can do something with: salvage
 --- wrecks and sites, cargo caches, loot canisters, gas clouds and radiation
---- zones, wormholes, and the nearest few rocks while in a field.
+--- zones, wormholes, the nearest few rocks while in a field, and the sensors'
+--- signals (unidentified ships, salvage and zone signals, last sightings) at
+--- where the sensors put them, with a faint ring as wide as how far off that
+--- may be. Only what the overview's filters show is marked.
 ---
 --- Each is marked the one way everything in the view is (UI/WorldMarker):
 --- its icon on it, its name and distance beside. What to do with it ("3:
@@ -55,6 +58,7 @@ local ROCK = { 0.85, 0.72, 0.55 }
 local VIOLET = { 0.68, 0.50, 1.00 }
 local GREY = { 0.55, 0.60, 0.65 }
 local BLOCKED = { 1.0, 0.40, 0.34 } -- a hint saying what is missing ("Needs a ...")
+local SIGNAL = { 0.90, 0.78, 0.45 }
 
 --- The action bar's key for a mount, or nil when it isn't on the bar.
 ---@param mountId string|nil
@@ -183,9 +187,24 @@ function InteractMarkers.draw(game, w, h)
     -- nearest few rocks with ore while the laser could reach them soon
     local reach = Config.game.mining.playerRange * game:fitStat("scanRange", 1)
     local list = {}
-    local things, rocks = 0, 0
+    local things, rocks, signals = 0, 0, 0
+    local SignalTracker = require("Modules.Sensors.SignalTracker")
     for _, e in ipairs(SystemOverview.entries) do -- (nearest first)
-        if e.entity:isValid() and not e.signature then
+        -- (Filtered out of the overview: not marked either)
+        local listed = e.entity:isValid() and SystemOverview:shows(e.category)
+        if not listed then
+            goto next_entry
+        elseif e.signature then
+            -- The nearest few signals, and always the selected one and a
+            -- bounty's (in gold)
+            local selected = e.trackKey ~= nil and e.trackKey == SignalTracker.selected
+            if selected or e.bounty or signals < Config.game.sensors.markers then
+                signals = signals + 1
+                local hint = e.lead and "Last known place" or (e.trackKey and "Scan to identify") or "Fly closer to identify"
+                list[#list + 1] = { e = e, hint = hint, color = e.color or SIGNAL, signal = true,
+                    pinnedSignal = selected or e.bounty == true }
+            end
+        else
             if e.category == "asteroid" then
                 if not e.asteroidField and not e.spent and rocks < MAX_ROCKS and e.distance <= reach * ROCK_REACH then
                     rocks = rocks + 1
@@ -200,6 +219,7 @@ function InteractMarkers.draw(game, w, h)
                 end
             end
         end
+        ::next_entry::
     end
     if #list == 0 then return end
 
@@ -229,6 +249,11 @@ function InteractMarkers.draw(game, w, h)
         local rb = e.entity:get(PhysicsComponents.RigidBody)
         local body = rb and rb:getRigidBody()
         local p = body and body:getPos()
+        -- A signal where the sensors put it, not where it is
+        if item.signal then
+            local o = e.offset
+            p = (p and o) and Position(p.x + o.x, p.y + o.y, p.z + o.z) or e.estimate
+        end
         if p then
             local rx, ry, rz = p.x - cam.x, p.y - cam.y, p.z - cam.z
             local depth = rx * fwd.x + ry * fwd.y + rz * fwd.z
@@ -246,6 +271,12 @@ function InteractMarkers.draw(game, w, h)
                 local size = e.resourceZone and 0 or (e.radius or 0) * k
                 item.px, item.py = px, py
                 item.reach = math.max(iconR + 6 * s, math.min(HOVER_MAX * s, size))
+                -- How far off a signal's place may be, on the screen
+                if item.signal and e.uncertainty then item.ring = e.uncertainty * k end
+            elseif item.signal then
+                -- (A signal out of view is not held on the edge: the radial
+                -- guides point to the selected one and the bounties)
+                goto next_item
             else
                 -- Out of view (or behind): held on the screen's edge, in the
                 -- direction to turn to it
@@ -266,6 +297,7 @@ function InteractMarkers.draw(game, w, h)
                 hovered = item
             end
         end
+        ::next_item::
     end
     if #shown == 0 then return end
 
@@ -286,8 +318,8 @@ function InteractMarkers.draw(game, w, h)
     local job = game.salvageJob
     for _, item in ipairs(shown) do
         local e = item.e
-        item.pinned = SystemOverview.same(game.target, e.entity) or game:isTarget(e.entity)
-            or (job ~= nil and e.salvageHulk ~= nil and job.hulk == e.salvageHulk)
+        item.pinned = item.pinnedSignal or (not item.signal and (SystemOverview.same(game.target, e.entity)
+            or game:isTarget(e.entity))) or (job ~= nil and e.salvageHulk ~= nil and job.hulk == e.salvageHulk)
     end
     local order = {}
     if hovered then order[1] = hovered end
@@ -339,8 +371,13 @@ function InteractMarkers.draw(game, w, h)
                 end
             end
         else
-            local kind = e.category == "asteroid" and "asteroid" or PoiIcons.kindOfEntry(e)
+            local kind = item.signal and "signal" or e.category == "asteroid" and "asteroid" or PoiIcons.kindOfEntry(e)
             local tint = WorldMarker.soften(item.color)
+            if item.ring and item.ring > 14 * s then
+                local c = item.color
+                DrawEx.Ring(px, py, math.min(item.ring, h * 0.6),
+                    { r = c[1], g = c[2], b = c[3], a = e.lead and 0.18 or 0.3 }, false)
+            end
             WorldMarker.icon(kind, px, py, s, tint, 0.95 * alpha)
             local name = e.category == "asteroid" and (e.name:match("^Asteroid: (.+)$") or e.name) or e.name
             -- Compute live remaining harvest fraction (0..1) for wrecks, asteroids, and resource zones

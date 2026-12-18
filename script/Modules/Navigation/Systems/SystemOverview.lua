@@ -79,7 +79,9 @@ local SystemOverview = {
 ---@field trackKey string|nil a signal's track (Modules/Sensors/SignalTracker): it can be scanned
 ---@field uncertainty number|nil how far off a signal's place may be, game units
 ---@field estimate Position|nil where the sensors put a signal (not where it is)
+---@field offset table|nil { x, y, z } from the thing to where the sensors put it: its estimate, live
 ---@field lead boolean|nil a last sighting or a suspected place: no live signal
+---@field bounty boolean|nil a signal of a ship with a bounty on it
 ---@field salvageHulk SalvageHulk|nil for a wreck
 ---@field anomaly UnstableAnomaly|nil for a wormhole
 ---@field salvageSite table|nil for a charted salvage site
@@ -201,6 +203,15 @@ end
 ---@private
 function SystemOverview:ensureSettings()
     if not self.settingsLoaded then self:loadSettings() end
+end
+
+--- Whether a category is switched on: what the overview lists is what the
+--- view marks (WorldLabelRenderSystem, UI/InteractMarkers).
+---@param category string|nil
+---@return boolean
+function SystemOverview:shows(category)
+    self:ensureSettings()
+    return category ~= nil and self.filters[category] == true
 end
 
 ---@param category string
@@ -435,7 +446,8 @@ function SystemOverview:refresh(game)
             areas[#areas + 1] = { pos = pos, radius = c.uncertainty }
             if distanceBetween(here, pos) > c.uncertainty then
                 add({ entity = c.entity, name = c.label, kind = "Lead", category = "station", radius = 0,
-                    color = c.color, signature = true, lead = true, uncertainty = c.uncertainty, estimate = pos }, pos)
+                    color = c.color, signature = true, lead = true, uncertainty = c.uncertainty, estimate = pos,
+                    offset = c.offset }, pos)
             end
         end
     end
@@ -481,7 +493,7 @@ function SystemOverview:refresh(game)
                 end
                 add({ entity = npc.entity, name = npc.label or "Salvage Signal", kind = "Signal",
                     category = "salvage", radius = 0, color = npc.color, signature = true,
-                    trackKey = npc.trackKey, uncertainty = npc.uncertainty, estimate = pos }, pos)
+                    trackKey = npc.trackKey, uncertainty = npc.uncertainty, estimate = pos, offset = npc.offset }, pos)
             end
         elseif npc.resourceZone then
             -- Undiscovered gas/radiation signals show under Zones; discovered zones added below
@@ -492,7 +504,7 @@ function SystemOverview:refresh(game)
                 end
                 add({ entity = npc.entity, name = npc.label or "Resource Signal", kind = "Signal",
                     category = npc.anomaly and "gate" or "resource", radius = 0, color = npc.color, signature = true,
-                    trackKey = npc.trackKey, uncertainty = npc.uncertainty, estimate = pos }, pos)
+                    trackKey = npc.trackKey, uncertainty = npc.uncertainty, estimate = pos, offset = npc.offset }, pos)
             end
         elseif not npc.anomaly then
             -- (A charted wormhole is not a ship: it is listed below, under
@@ -506,7 +518,7 @@ function SystemOverview:refresh(game)
                 add({ entity = npc.entity, name = npc.label, kind = npc.lead and "Last seen" or "Signature",
                     category = "ship", radius = 0, color = npc.color, hostile = false,
                     signature = true, trackKey = npc.trackKey, uncertainty = npc.uncertainty, estimate = pos,
-                    lead = npc.lead }, pos)
+                    offset = npc.offset, lead = npc.lead, bounty = npc.bounty }, pos)
             else
                 local hostile = npc.faction and Factions.isHostile(npc.faction, Factions.Player) or false
                 local kind = hostile and "HOSTILE" or "Ship"

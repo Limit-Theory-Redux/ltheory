@@ -7,6 +7,7 @@ local WorldMarker         = require("UI.WorldMarker")
 local Moons               = require("Modules.CelestialObjects.Managers.Moons")
 local BountyBadge         = require("UI.BountyBadge")
 local Units               = require("Shared.Units")
+local SystemOverview      = require("Modules.Navigation.Systems.SystemOverview")
 
 --- WorldLabelRenderSystem — marks what is listed in `labeledEntities` in the
 --- view: ships, stations, gates, the star, planets and moons, each the one
@@ -14,6 +15,9 @@ local Units               = require("Shared.Units")
 --- distance beside. Priority orders who keeps its place when they crowd
 --- (enemies > ships > stations/gates > celestials > moons); a label nudges up
 --- or down to a free slot, or (anything but an enemy) shows its icon alone.
+---
+--- What the overview's filters switch off is not marked either: its
+--- category (`overviewCategory`) the same as its row's.
 ---
 --- The icon is always there; its name and distance only when they matter:
 --- under the mouse, close by, a threat, or just revealed by a sensor pulse.
@@ -91,6 +95,19 @@ local function entryPriority(entry)
     return PRIORITY.celestial
 end
 
+--- The overview's category an entry is listed under, or nil for one it does
+--- not list (a scenario's own labels): always marked.
+---@param entry table
+---@return string|nil
+local function overviewCategory(entry)
+    if entry.npcRecord then return "ship" end
+    if entry.category == "station" or entry.category == "gate" then return entry.category end
+    if entry.isMoon then return "celestial" end
+    local name = entry.entity and tostring(entry.entity) or ""
+    if name:find("PlanetEntity", 1, true) or name:find("StarEntity", 1, true) then return "celestial" end
+    return nil
+end
+
 local function overlapsAny(occupied, x1, y1, x2, y2)
     for i = 1, #occupied do
         local r = occupied[i]
@@ -137,6 +154,9 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
         -- A ship beyond sensor range carries no label (Meridian:updateSensors)
         if entry.hidden then goto next_label end
         if skip and entry.entity and skip(entry.entity) then goto next_label end
+        -- Filtered out of the overview
+        local listedAs = overviewCategory(entry)
+        if listedAs and not SystemOverview:shows(listedAs) then goto next_label end
         -- A moon only near its planet
         if entry.isMoon and not Moons.shown(entry.entity, camPos) then goto next_label end
 

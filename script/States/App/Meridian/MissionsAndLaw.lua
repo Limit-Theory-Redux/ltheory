@@ -748,32 +748,9 @@ function Meridian:updateSensors(dt)
     -- What the sensors make of every ship: identified ones keep their label
     -- in space; signatures lose it (and a lock on one is dropped)
     local identified = {}
-    local contacts = {}
     for _, entry in ipairs(self:mapNpcs()) do
-        if entry.signature then
-            contacts[#contacts + 1] = entry
-        else
-            identified[entry.entity.id] = true
-        end
+        if not entry.signature then identified[entry.entity.id] = true end
     end
-    -- Testing (debug.revealShips): every hostile is marked like a contact,
-    -- in red, wherever it is
-    local reveal = Config.game.debug and Config.game.debug.revealShips
-    if reveal then
-        for _, entry in ipairs(self:mapNpcs()) do
-            if not entry.signature and self:isHostileFaction(entry.faction) then
-                contacts[#contacts + 1] = {
-                    entity = entry.entity, label = entry.label or "Hostile", hostile = true,
-                    offset = { x = 0, y = 0, z = 0 },
-                }
-            end
-        end
-    end
-    -- Suspected pirate hideouts, where the leads put them
-    for _, c in ipairs(require("Modules.Sensors.PirateIntel"):contacts(self)) do
-        contacts[#contacts + 1] = c
-    end
-    self.sensorContacts = contacts
     for _, npc in ipairs(self.npcs:mapEntries()) do
         local entry = npc.record and npc.record.labelEntry
         if entry then
