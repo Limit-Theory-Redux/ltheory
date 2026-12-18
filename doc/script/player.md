@@ -446,8 +446,11 @@ damaged data is dropped or reported.
 ## The ship and the system
 
 `PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens: hull, flight numbers, defense, engines, hold, and its mounts (the hull's sockets, with the
-weapon its battery puts on each). `PlayerIntel` is what the player knows of the system, which so far
+screens: hull, flight numbers, defense, engines, the afterburner's fuel against its tank, hold, its
+mounts (the hull's sockets, with the weapon its battery puts on each and the weapon group that fires
+it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read without changing the ship, so a ship
+never flown shows the default groups), its capacitor's banks (each marked used when a weapon draws on
+it) and the power its fitted modules supply and draw. `PlayerIntel` is what the player knows of the system, which so far
 is every market: `market()` (each item's prices at every market, best bid and ask), `stations()` (by
 distance from the player's ship, with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous
 first).

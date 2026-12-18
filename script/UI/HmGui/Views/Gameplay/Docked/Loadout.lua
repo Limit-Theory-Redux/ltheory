@@ -98,6 +98,9 @@ local function rowsOf(ship, summary, data)
     return rows
 end
 
+-- The rows as this screen lists them, for the Ship overview's loadout.
+Loadout.rows = rowsOf
+
 ---Adds a vital: its label and value over a bar of its share (none without one).
 local function vital(label, value, ratio, color)
     Gui:beginVerticalContainer()
