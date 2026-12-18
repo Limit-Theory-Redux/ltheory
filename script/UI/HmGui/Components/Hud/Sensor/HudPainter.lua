@@ -10,6 +10,7 @@
 --   p.line(color, alpha, width, x0, y0, x1, y1)
 
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
+local HullIconDefs = require("Shared.Definitions.HullIconDefs")
 
 local DEG, paint, iconTexture = Style.DEG, Style.color, Style.iconTexture
 local hullIcon, iconName = Style.hullIcon, Style.iconName
@@ -17,20 +18,9 @@ local ICON_FILL, GLOW_FILL, FONT, FONT_MIN = Style.ICON_FILL, Style.GLOW_FILL, S
 local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = true }
 local NO_OUTLINE = Color(0, 0, 0, 0)
 local SHAPE_GAIN = 1.6 -- how much brighter than its colour HmGui's circle and triangle shaders draw a shape
--- Where a hull size icon's diamonds sit, by count, packed edge to edge on a grid turned 45 degrees: one, a
--- pair, a chevron, a diamond of four, a ring of six (a point at its top and bottom) without its bottom one,
--- and the whole ring. In steps from the cluster's middle, a step being half a diamond's height.
-local CLUSTERS = {
-    { { 0, 0 } },
-    { { -1, 0 }, { 1, 0 } },
-    { { 0, -0.5 }, { -1, 0.5 }, { 1, 0.5 } },
-    { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } },
-    { { 0, -1.5 }, { -1, -0.5 }, { 1, -0.5 }, { -1, 1.5 }, { 1, 1.5 } },
-    { { 0, -2 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 0, 2 } },
-}
-local CLUSTER_STEP = 1.1 / 6 -- a step, in icon sizes: the ring of six is 1.1 sizes tall
--- The gap between neighbours, in steps, and the least gap in window pixels, so small icons don't blur into one
-local CLUSTER_GAP, CLUSTER_GAP_MIN = 0.09, 2
+-- Where a hull size icon's diamonds sit (`HullIconDefs`), and the least gap between them in window pixels,
+-- so small icons don't blur into one
+local CLUSTERS, CLUSTER_GAP_MIN = HullIconDefs.clusters, 2
 
 local painterCount = 0 -- each painter defines its looks under its own names
 
@@ -218,9 +208,7 @@ function HudPainter.new()
     --- A hull size icon ({ count, group }, from `SensorHudStyle.hullIcon`): `count` diamonds packed
     --- in a cluster about `size` tall at six, centred on x, y so it sits where the contact is.
     local function hull(icon, x, y, size, c, alpha)
-        local step = CLUSTER_STEP * size
-        local gap = math.max(CLUSTER_GAP_MIN / s, CLUSTER_GAP * step)
-        local d = 2 * step - math.sqrt(2) * gap
+        local step, d = HullIconDefs.measure(size, CLUSTER_GAP_MIN / s)
         for _, p in ipairs(CLUSTERS[icon.count] or CLUSTERS[1]) do
             diamond(x + p[1] * step, y + p[2] * step, d, c, alpha)
         end

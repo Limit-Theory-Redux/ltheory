@@ -6,6 +6,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local ConstructComponents = require("Modules.Constructs.Components")
 local PlayerComponents = require("Modules.Player.Components")
+local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 
 -- Design: doc/script/player.md
 
@@ -77,6 +78,51 @@ end
 ---@field earned number
 ---@field cargo integer Units held
 ---@field projectId integer|nil The open project it is assigned to (`assign`)
+---@field hull integer Its hull (`Enums.ShipHulls`)
+---@field health number|nil Its hull's health
+---@field maxHealth number|nil
+---@field cargoMass number What its hold carries, by mass
+---@field cargoCapacity number What its hold takes, by mass
+---@field cargoWhat integer|nil The item it carries most of, by mass
+---@field payouts number[] What its last jobs earned, the latest last (`EconomyAgentComponent.payouts`)
+---@field state integer|nil Its captain's state (`Enums.EconomyAgentState`)
+---@field job string|nil The kind of job it is on (`EconomyJob.kind`)
+---@field command string|nil Its direct order (`AgentCommands`); nil on its standing orders
+---@field mines boolean Whether it carries a mining laser
+---@field armed boolean Whether it carries weapons
+
+---What a ship's hold carries: its mass, its capacity, and the item it holds most of by mass.
+---@param inventory InventoryComponent|nil
+---@return number mass, number capacity, integer|nil most
+local function holdOf(inventory)
+    if not inventory then return 0, 0, nil end
+    local Items = require("Shared.Registries.Items")
+    local most, mostMass = nil, 0
+    for itemId in pairs(inventory:getInventory()) do
+        local definition = Items:getDefinition(itemId)
+        local mass = InventoryManager:count(inventory, itemId) * (definition and definition.mass or 0)
+        if mass > mostMass then most, mostMass = itemId, mass end
+    end
+    return InventoryManager:getMass(inventory), inventory:getCapacity(), most
+end
+
+---Adds a ship's hull, hold, payouts, direct order and what it is fitted with to its row.
+---@param row PlayerFleetRow
+---@param agent EconomyAgentComponent|nil
+local function addDetail(row, agent)
+    local ship = row.ship
+    local defense = ship:get(ConstructComponents.Defense)
+    local kind = ShipKinds[row.kind]
+    row.hull = kind and kind.hull or Enums.ShipHulls.Solo
+    row.health = defense and defense:getCurrentHealth() or nil
+    row.maxHealth = defense and defense:getMaxHealth() or nil
+    row.cargoMass, row.cargoCapacity, row.cargoWhat = holdOf(ship:get(Economy.Inventory))
+    row.payouts = agent and agent.payouts or {}
+    row.state, row.command = agent and agent.state, agent and agent.command
+    row.job = agent and agent.job and agent.job.kind or nil
+    row.mines = ship:get(Economy.MiningLaser) ~= nil
+    row.armed = ship:get(ConstructComponents.WeaponControl) ~= nil
+end
 
 ---The player's ships (not the one they fly), in the order they were bought.
 ---@return PlayerFleetRow[]
@@ -95,11 +141,13 @@ function PlayerFleet:ships()
             for itemId in pairs(inventory and inventory:getInventory() or {}) do
                 units = units + InventoryManager:count(inventory, itemId)
             end
-            rows[#rows + 1] = {
+            local row = {
                 ship = ship, name = name and name:getName() or tostring(ship), kind = entry.kind,
                 activity = agent and agent:getActivity() or "starting", orders = agent and agent.orders or "any",
                 earned = agent and agent.earned or 0, cargo = units, projectId = self:assignedTo(ship),
             }
+            addDetail(row, agent)
+            rows[#rows + 1] = row
         end
     end
     return rows
@@ -359,7 +407,8 @@ end
 ---@param kind string "follow", "hold", "attack", "guard", "dock" or "resume"
 ---@param target Entity|nil What the order is about (`targetFor` when nil)
 ---@param label string|nil What the ships are called in the acknowledgement ("Group 2"), if anything
----@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[], ack: string }
+---@return { ordered: Entity[], gaveUp: { ship: Entity, what: string }[], cant: { ship: Entity, why: string }[],
+---ack: string }
 function PlayerFleet:command(ships, kind, target, label)
     local AgentCommands = require("Modules.Economy.Managers.AgentCommands")
     local result = { ordered = {}, gaveUp = {}, cant = {} }
@@ -442,7 +491,9 @@ function PlayerFleet:acknowledge(kind, target, result, label)
         return nil
     end
     for _, c in ipairs(result.cant) do parts[#parts + 1] = string.format("%s can't: %s", nameOf(c.ship), c.why) end
-    for _, g in ipairs(result.gaveUp) do parts[#parts + 1] = string.format("%s gave up its %s", nameOf(g.ship), g.what) end
+    for _, g in ipairs(result.gaveUp) do
+        parts[#parts + 1] = string.format("%s gave up its %s", nameOf(g.ship), g.what)
+    end
     local text = table.concat(parts, "; ")
     self:tell(text)
     return text
@@ -568,7 +619,9 @@ function PlayerFleet:watchOrders(own)
         else
             local what = e.was.targetName or "the target"
             text = string.format("%s: %s is down, back to standing orders%s", lead, what, more)
-            if e.was.kind == "guard" then text = string.format("%s: lost %s, back to standing orders%s", lead, what, more) end
+            if e.was.kind == "guard" then
+                text = string.format("%s: lost %s, back to standing orders%s", lead, what, more)
+            end
         end
         self:tell(text)
     end
