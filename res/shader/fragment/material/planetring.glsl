@@ -191,31 +191,39 @@ RingParams buildRingParams() {
     return rp;
 }
 
-// Radial optical depth & rich band albedo with distance-based ringlet LOD
+// Radial optical depth & rich band albedo with distance + step-footprint anti-aliasing
 void evalRingBand(
     RingParams rp,
     float rNorm,
     vec2 dirRot,
     float sampleDist,
     float ringWidth,
+    float drNorm,
     out float tau,
     out vec3 albedo)
 {
     // Band structure: gossamer C ring, luminous semi-translucent B ring, crisp Cassini gap, airy A ring
+    float stepSoft = drNorm * 0.65;
     tau = mix(0.065, 0.56, smoothstep(rp.cEnd - 0.025, rp.cEnd + 0.025, rNorm));
     tau *= mix(1.0, 0.56, smoothstep(rp.aStart - 0.01, rp.aStart + 0.025, rNorm));
-    tau *= 1.0 - 0.97 * band(rNorm, rp.bEnd, rp.aStart, 0.004);
-    tau *= 1.0 - 0.94 * band(rNorm, rp.encke - 0.005, rp.encke + 0.005, 0.0022);
+    tau *= 1.0 - 0.97 * band(rNorm, rp.bEnd, rp.aStart, max(0.004, stepSoft));
+    // Attenuate sub-step narrow gaps smoothly so grazing rays don't alias across them
+    float enckeVis = 1.0 - smoothstep(0.006, 0.025, drNorm);
+    tau *= 1.0 - 0.94 * enckeVis * band(rNorm, rp.encke - 0.005, rp.encke + 0.005, max(0.0022, stepSoft));
 
     for (int i = 0; i < 6; i++) {
         float gw = rp.gapW[i];
-        tau *= 1.0 - rp.gapS[i] * band(rNorm, rp.gapP[i] - gw, rp.gapP[i] + gw, gw * 0.55);
+        float gVis = 1.0 - smoothstep(gw * 1.2, gw * 4.5, drNorm);
+        tau *= 1.0 - rp.gapS[i] * gVis * band(rNorm, rp.gapP[i] - gw, rp.gapP[i] + gw, max(gw * 0.55, stepSoft));
     }
 
-    // Crisp multi-scale ringlets with smooth distance anti-aliasing
-    float lodMid  = 1.0 - smoothstep(ringWidth * 2.2, ringWidth * 9.0, sampleDist);
-    float lodFine = 1.0 - smoothstep(ringWidth * 0.4, ringWidth * 2.4, sampleDist);
-    float n1 = fbm1(rNorm * 44.0 + rp.off10);
+    // Crisp multi-scale ringlets with both distance AND step-size Nyquist anti-aliasing
+    float lodCoarse = 1.0 - smoothstep(0.010, 0.042, drNorm);
+    float lodMid  = (1.0 - smoothstep(ringWidth * 2.2, ringWidth * 9.0, sampleDist))
+                  * (1.0 - smoothstep(0.0018, 0.0075, drNorm));
+    float lodFine = (1.0 - smoothstep(ringWidth * 0.4, ringWidth * 2.4, sampleDist))
+                  * (1.0 - smoothstep(0.00045, 0.0020, drNorm));
+    float n1 = mix(0.5, fbm1(rNorm * 44.0 + rp.off10), lodCoarse);
     float n2 = mix(0.5, fbm1(rNorm * 220.0 + rp.off11), lodMid);
     float n3 = mix(0.5, vnoise1(rNorm * 840.0 + rp.off12), lodFine);
     float ringlets = 0.50 * n1 + 0.34 * n2 + 0.16 * n3;
@@ -237,20 +245,20 @@ void evalRingBand(
     albedo = rp.baseColor;
     albedo = mix(albedo * vec3(0.76, 0.62, 0.54), albedo, smoothstep(rp.cEnd - 0.035, rp.cEnd + 0.035, rNorm));
     albedo = mix(albedo, albedo * vec3(0.90, 0.96, 1.06), smoothstep(rp.aStart, rp.aStart + 0.05, rNorm));
-    float hue = mix(0.5, fbm1(rNorm * 135.0 + rp.off14), 0.45 + 0.55 * lodMid);
+    float hue = mix(0.5, fbm1(rNorm * 135.0 + rp.off14), (0.45 + 0.55 * lodMid) * lodCoarse);
     albedo *= mix(vec3(1.16, 0.82, 0.58), vec3(0.86, 0.96, 1.12), hue);
     float fineTint = mix(0.5, vnoise1(rNorm * 460.0 + rp.off15), lodFine);
     albedo *= 0.76 + 0.48 * fineTint;
 }
 
 // Planet umbra + soft angular penumbra shadow cast onto the ring volume
-float evalPlanetShadow(vec3 p, vec3 sunDir, float rPlanet) {
+float evalPlanetShadow(vec3 p, vec3 sunDir, float rPlanet, float stepSize) {
     if (rPlanet <= 0.0) return 1.0;
     float proj = dot(p, sunDir);
     if (proj >= 0.0) return 1.0;
     vec3 perp = p - sunDir * proj;
     float dAxis = length(perp);
-    float penumbra = max(rPlanet * 0.028, (-proj) * 0.012);
+    float penumbra = max(max(rPlanet * 0.028, (-proj) * 0.012), stepSize * 0.45);
     return smoothstep(rPlanet - penumbra, rPlanet + penumbra, dAxis);
 }
 
@@ -284,6 +292,17 @@ void marchSegment(
     float sunSign = (sunLocal.y >= 0.0) ? 1.0 : -1.0;
     float equatorialBlend = smoothstep(0.0, 0.25, sunYAbs);
     float invSunMu = 1.0 / max(sunYAbs, 0.30);
+
+    // Per-step footprint in radial-band and 3D-noise units (Nyquist anti-aliasing)
+    float rdHoriz = length(rd.xz);
+    float drNorm = ds * rdHoriz / max(ringWidth, 1e-6);
+    float stepHorizSigma = ds * rdHoriz / max(sigma, 1e-4);
+    float stepVertSigma  = ds * abs(rd.y) / max(sigma, 1e-4);
+    float broadStepCell  = max(stepHorizSigma * (0.22 / 2.4), stepVertSigma * 1.55);
+    float fineStepCell   = max(stepHorizSigma * (0.75 / 2.0), stepVertSigma * 2.4);
+    float broadStepLod   = 1.0 - smoothstep(0.55, 1.85, broadStepCell);
+    float fineStepLod    = 1.0 - smoothstep(0.45, 1.35, fineStepCell);
+    float glintStepLod   = 1.0 - smoothstep(0.55, 1.65, ds * (3.2 / max(sigma, 1e-4)));
 
     vec3 halfVec = normalize(sunLocal - rd);
 
@@ -319,8 +338,8 @@ void marchSegment(
         vec2 dirRot = pRot / max(r, 1e-6);
 
         // Distance-adaptive 3D volumetric cloud detail (0 afar -> 1 close up / inside)
-        float nearDetail = 1.0 - smoothstep(ringWidth * 0.10, ringWidth * 1.15, s);
-        float closeDetail = 1.0 - smoothstep(sigma * 3.0, sigma * 26.0, s);
+        float nearDetail = (1.0 - smoothstep(ringWidth * 0.10, ringWidth * 1.15, s)) * broadStepLod;
+        float closeDetail = (1.0 - smoothstep(sigma * 3.0, sigma * 26.0, s)) * fineStepLod;
 
         // Sculpted 3D billowing dust wisps & clear pockets (sleek horizontal orbital ribbons)
         float wisp = 1.0;
@@ -350,7 +369,7 @@ void marchSegment(
         float vertEdge = 1.0 - smoothstep(2.25, 3.15, absYn);
 
         if (abs(rNorm - cachedR) > bandEps) {
-            evalRingBand(rp, rNorm, dirRot, s, ringWidth, tau, albedo);
+            evalRingBand(rp, rNorm, dirRot, s, ringWidth, drNorm, tau, albedo);
             cachedR = rNorm;
         }
 
@@ -375,7 +394,7 @@ void marchSegment(
 
         // --- Physically inspired continuous 3D illumination ---
         // 1. Planet umbra + soft penumbra shadow
-        float pShadow = evalPlanetShadow(p, sunLocal, rPlanet);
+        float pShadow = evalPlanetShadow(p, sunLocal, rPlanet, ds);
 
         // 2. Continuous vertical self-shadowing (zero flip when crossing y = 0)
         float ySun = yn * sunSign;
@@ -406,7 +425,8 @@ void marchSegment(
         sampleColor = max(mix(vec3(lum(sampleColor)), sampleColor, 1.22), vec3(0.0));
 
         // 3D volumetric ice-crystal glints suspended in depth up close
-        if (nearDetail > 0.10 && pShadow > 0.25 && tau > 0.025) {
+        float glintVis = nearDetail * glintStepLod;
+        if (glintVis > 0.10 && pShadow > 0.25 && tau > 0.025) {
             float cellScale = 3.2 / max(sigma, 1e-4);
             ivec3 cell = ivec3(floor(vec3(pRot.x * cellScale, yn * 4.0, pRot.y * cellScale)));
             float pick = hash31(cell);
@@ -421,7 +441,7 @@ void marchSegment(
                 ));
                 float glint = 0.35 + 0.65 * pow(abs(dot(crystalN, halfVec)), 5.0);
                 vec3 tint = mix(vec3(1.0, 0.88, 0.70), vec3(0.76, 0.90, 1.0), hash31(cell + ivec3(31, 11, 2)));
-                float sBoost = twinkle * glint * nearDetail * pShadow * vertGauss;
+                float sBoost = twinkle * glint * glintVis * pShadow * vertGauss;
                 sampleColor += tint * sBoost * 2.4;
             }
         }
@@ -522,13 +542,11 @@ void main() {
     // Adaptive step budget: clean shadow edges afar, ultra-smooth up close & grazing
     float firstDist = (len0 > 0.0) ? seg0.x : seg1.x;
     float grazing = 1.0 - smoothstep(0.03, 0.36, abs(rd.y));
-    // Steps follow how much structure the ray crosses, not how near the
-    // ring is: about one and a half steps per sigma of the sheet's height,
-    // one per ~4 sigma of dust along it (the jitter hides the spacing). A
-    // steep view, even from close by, crosses only the sheet's few sigma;
-    // a grazing one runs along it and takes the full budget of 28.
+    // Steps follow how much structure the ray crosses: ~2 steps per sigma of
+    // vertical sheet height so midpoint quadrature integrates the Gaussian
+    // profile cleanly without needing aggressive screen-space dithering.
     float spanSigma = totalLen * (abs(rd.y) + 0.25 * length(rd.xz)) / sigma;
-    int totalSteps = clamp(int(spanSigma * 1.0 + 0.5), 10, 28);
+    int totalSteps = clamp(int(spanSigma * 1.25 + 0.5), 14, 32);
 
     // Keep horizontal in-ring sightlines airy and translucent so nearby rocks,
     // distant asteroid silhouettes, stars, and the planet read cleanly through
@@ -542,16 +560,14 @@ void main() {
     // Gentle grazing relief outside so edge-on stays sleek and translucent too
     pathScale *= mix(1.0, 0.48, grazing * (1.0 - insideRing));
 
-    // Inside the ring the whole screen is ring, every pixel on the
-    // grazing (most expensive) budget. The dust there is thinned to a few
-    // percent (pathScale), so a short march looks the same; the jitter
-    // hides the coarser steps.
-    totalSteps = int(mix(float(totalSteps), 8.0, insideRing) + 0.5);
+    // Inside the ring the whole screen is ring; keep a moderate 14-step budget
+    // (combined with step-size Nyquist filtering) so dust stays smooth and fast.
+    totalSteps = int(mix(float(totalSteps), 14.0, insideRing) + 0.5);
 
     int steps0 = 0;
     int steps1 = 0;
     if (len0 > 0.0 && len1 > 0.0) {
-        steps0 = clamp(int(float(totalSteps) * (len0 / totalLen) + 0.5), 4, totalSteps - 4);
+        steps0 = clamp(int(float(totalSteps) * (len0 / totalLen) + 0.5), 6, totalSteps - 6);
         steps1 = totalSteps - steps0;
     } else if (len0 > 0.0) {
         steps0 = totalSteps;
@@ -567,7 +583,10 @@ void main() {
     float forwardLobe = pow(max(cosTheta, 0.0), 7.0);
 
     RingParams rp = buildRingParams();
-    float jitter = ign(gl_FragCoord.xy);
+    // Smooth midpoint quadrature outside (zero screen-door IGN pattern);
+    // add only very subtle centered jitter at extreme grazing / inside angles.
+    float jitterAmp = mix(0.0, 0.16, max(insideRing, grazing * 0.5));
+    float jitter = 0.5 + (ign(gl_FragCoord.xy) - 0.5) * jitterAmp;
 
     vec3 accum = vec3(0.0);
     float trans = 1.0;
