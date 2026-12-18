@@ -2,13 +2,14 @@
 -- generator in every style, flies the Bulk profile, and stays off the player's lists; a tanker's hold
 -- takes gases and liquids only; the economy's plan gives a faction a big hauler for every few of its
 -- stations; and in the Galaxy scenario a freighter and a tanker spawned beside a station are built at the
--- size their seed gives, with their holds. A shipyard sells a kind's `hullCost` in hulls at once.
+-- size their seed gives, with their holds. A shipyard sells a big kind its class's hull.
 local Registry = require('Core.ECS.Registry')
 local Scenarios = require('Config.Scenarios')
 local ScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local SpawnerSystem = require('Modules.Spawning.Systems.SpawnerSystem')
 local EconomyPlanner = require('Modules.Spawning.Managers.EconomyPlanner')
 local ShipKinds = require('Shared.Definitions.ShipKindDefs')
+local HullClasses = require('Shared.Economy.HullClasses')
 local HullStyles = require('Shared.Definitions.HullStyleDefs')
 local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGenerators')
 local FlightProfileRegistry = require('Shared.Registries.FlightProfileRegistry')
@@ -70,9 +71,10 @@ function BigShipsTest:checkKinds()
             local generation = HullStyles.generationOf(HullStyles.styles[styleName], name)
             if generation and generation.id == "freighter" then styled = styled + 1 end
         end
-        self:check(styled == 4 and def.flightProfile == "Bulk" and (def.hullCost or 1) > 1 and def.capacity > 600 * 5,
-            "%s: a freighter hull in %d of 4 styles, the %s profile, %d hulls, a hold of %d", name, styled,
-            tostring(def.flightProfile), def.hullCost or 1, def.capacity)
+        local weight = HullClasses:weightOf(name)
+        self:check(styled == 4 and def.flightProfile == "Bulk" and weight > 1 and def.capacity > 600 * 5,
+            "%s: a freighter hull in %d of 4 styles, the %s profile, a %s hull worth %d solo hulls, a hold of %d",
+            name, styled, tostring(def.flightProfile), HullClasses:classOf(name), weight, def.capacity)
     end
     local listed = {}
     for _, role in ipairs(PlayerOperations:roles()) do listed[role] = true end
@@ -183,9 +185,9 @@ function BigShipsTest:checkSpawned()
     end
 end
 
----A shipyard sells a kind's hulls at once: the leader pays the asking price for each.
+---A shipyard sells a big kind's hull of its class (`HullClasses`): the leader pays its asking price.
 function BigShipsTest:checkBuyHulls()
-    local hullId = Items.Constructs["ShipHull,Solo"].id
+    local hullId = HullClasses:itemOf("Freighter")
     local yard
     for _, station in ipairs(SpawnerSystem:getStations()) do
         if station.kind == "Shipyard" and Registry:hasEntity(station.entity) then yard = station.entity break end
@@ -200,15 +202,15 @@ function BigShipsTest:checkBuyHulls()
     if not yard then return end
     local inventory = yard:get(Economy.Inventory)
     local before = InventoryManager:count(inventory, hullId)
-    if before < 4 then
-        InventoryManager:add(inventory, hullId, 4 - before)
+    if before < 1 then
+        InventoryManager:add(inventory, hullId, 1)
         before = InventoryManager:count(inventory, hullId)
     end
     local leader = self.owner.leader
     AccountManager:deposit(AccountManager:accountOf(leader), 10e6, "test")
-    local price = SpawnerSystem:buyHull(leader, 4)
+    local price = SpawnerSystem:buyHull(leader, "Freighter")
     local after = InventoryManager:count(inventory, hullId)
-    self:check(price ~= nil and before - after == 4, "a shipyard sells 4 hulls at once for %s (%d left of %d)",
+    self:check(price ~= nil and before - after == 1, "a shipyard sells a freighter's large hull for %s (%d left of %d)",
         tostring(price), after, before)
 end
 
