@@ -143,7 +143,7 @@ operation's log.
   player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
   it (anyone, or the player's own ships); while it is open, how long is left, what it holds and has
   paid out, and Cancel (what it holds comes back).
-- **Shipyard**: the ships the station sells (`PlayerFleet:offers`): a card a kind with what it can
+- **Shipyard**: the ships the station sells (`PlayerShipyard:offers`): a card a kind with what it can
   do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
   Build ship project.
 

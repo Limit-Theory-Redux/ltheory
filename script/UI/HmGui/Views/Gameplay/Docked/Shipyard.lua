@@ -5,6 +5,7 @@
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
+local PlayerShipyard = require("Modules.Player.Managers.PlayerShipyard")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 local C = Style.Color
@@ -84,7 +85,7 @@ end
 ---Draws the Shipyard screen into the content area.
 ---@param ctx DockedContext
 function Shipyard.draw(ctx)
-    local offers = PlayerFleet:offers(ctx.station)
+    local offers = PlayerShipyard:offers(ctx.station)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(16)

@@ -202,9 +202,9 @@ refineries, ore works and power plants.
 
 `PlayerFleet` is the player's ships beyond the one they fly:
 
-- **Buying**: a shipyard sells the player haulers, miners and fighters (`offers`, `buy`) at its hull's
-  asking price, when it has one in stock (`SpawnerSystem:sellShip`); in a system with no shipyard
-  every market sells them at `shipCost`. The ship is crewed by the player's employees, owned by the
+- **Buying**: a shipyard sells the player haulers, miners and fighters (`PlayerShipyard`: `offers`,
+  `buy`; `PlayerFleet:buy` goes through it) at its hull's asking price, when it has one in stock; in a
+  system with no shipyard every market sells them at `shipCost`. The ship is crewed by the player's employees, owned by the
   player, and joins the economy as an AI captain's: what it earns goes to the player's account.
 - **Standing orders** (`setOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
   (sales and trade routes), `mine` (mining, salvage, sales), `security` (patrols, sweeps, escorts), or
