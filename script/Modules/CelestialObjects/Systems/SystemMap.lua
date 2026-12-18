@@ -9,19 +9,16 @@ local MapLabels             = require("UI.MapLabels")
 local MapFrame              = require("UI.MapFrame")
 local PoiIcons              = require("UI.PoiIcons")
 
---- Each icon's size on the map: centre to edge, pixels
+--- Each icon's size on the map: centre to edge, pixels (a planet's by
+--- `PoiIcons.isPlanet`, big enough for its type's glyph)
 local ICON_R = {
-    star = 15, planet = 10, moon = 6, station = 10, gate = 10, ship = 6,
-    anomaly = 10, gas = 10, radiation = 10, salvage = 9, cache = 7, signal = 8,
+    star = 15, moon = 6, station = 9, gate = 9,
+    anomaly = 9, gas = 9, radiation = 9, salvage = 9, cache = 8, signal = 8,
 }
-local Pipelines             = require("Render.Pipelines")
+local PLANET_ICON_R = 12
 
 -- Scratch color for the shapes below (the batcher copies it at the call).
 local shapeColor = Color(0, 0, 0, 0)
-
--- Pipeline state of the asteroid dots: the dot mesh, alpha blended.
-local dotState = { blend = BlendMode.Alpha }
-local dotParamsType
 
 local function formatDistance(gameUnits)
     return UniverseScaleConfig:formatDistance(gameUnits)
@@ -32,20 +29,24 @@ end
 local SystemMap = {}
 
 ------------------------------------------------------------------------------
--- The schematic layout (the default; the corner label switches to true
--- scale). At true scale a system is mostly empty: planets are specks, and
--- their moons, rings and stations sit on top of them until zoomed in a very
--- long way. The schematic layout is to be read at a glance instead:
+-- The schematic layout. At true scale a system is mostly empty: planets are
+-- specks, and their moons, rings and stations sit on top of them until zoomed
+-- in a very long way. The schematic layout is to be read at a glance instead,
+-- and is not to scale:
 --
---   * distance from the star is compressed (log), the outermost body at
---     LAYOUT_RADIUS map units, so inner and outer orbits are spread evenly;
---   * each planet's neighbourhood (its moons, ring, stations, the ships about
---     it) is magnified to a fixed size round the planet (`neighbourhood`),
+--   * the star's orbits (planets, belts) are evenly spaced out to
+--     LAYOUT_RADIUS map units, in their order from the star; anything between
+--     two orbits is placed between them in proportion;
+--   * each planet's neighbourhood (its moons, ring, stations) is magnified to a fixed size round the planet (`neighbourhood`),
 --     easing into the compressed layout at its edge.
 --
 -- Everything is drawn as (map position + pan) x zoom, as at true scale; only
 -- the map position of a world point (`SystemMap:project`) differs. Directions
 -- are kept: a planet is drawn where it is in its orbit.
+--
+-- Only the main places are on it: the star, planets and their moons, belts,
+-- stations, gates, the sites found by scanning, bounty targets and the
+-- player's ship; not every ship and asteroid.
 ------------------------------------------------------------------------------
 
 local LAYOUT_RADIUS = 1000
@@ -88,46 +89,51 @@ function SystemMap:_buildLayout(state)
         end
     end
 
-    -- The star's orbits: the compression runs from half the innermost to
-    -- the outermost
-    local rmin, rmax = math.huge, 0
+    -- The star's orbits, innermost first: each gets an even step out from
+    -- the star (orbits within a few percent of each other share one)
+    local radii = {}
     for _, entry in ipairs(state.entities) do
-        if entry.isPlanet or (entry.isBelt and not entry.isRing) or entry.isStarLevel then
-            local r = math.sqrt((entry.pos.x - sx) ^ 2 + (entry.pos.z - sz) ^ 2)
-            if entry.isBelt then r = entry.orbitRadius or r end
-            local outer = r + (entry.beltWidth or 0) * 0.5
-            if r > 0 then rmin = math.min(rmin, r) end
-            rmax = math.max(rmax, outer)
+        if entry.isPlanet or (entry.isBelt and not entry.isRing) then
+            local r = entry.isBelt and entry.orbitRadius
+                or math.sqrt((entry.pos.x - sx) ^ 2 + (entry.pos.z - sz) ^ 2)
+            if r and r > 0 then radii[#radii + 1] = r end
         end
         if entry.isPlanet then
             layout.planets[#layout.planets + 1] = entry
             layout.zone[entry] = math.max((entry.scale or 0) * 8, (reach[tostring(entry.entity)] or 0) * 1.25)
         end
     end
-    if rmin == math.huge then rmin = math.max(rmax * 0.1, 1) end
-    if rmax <= rmin then rmax = rmin * 10 end
-    layout.r0 = rmin * 0.5
-    layout.logMax = math.log(1 + rmax / layout.r0)
+    table.sort(radii)
+    local knots = { 0 }
+    for _, r in ipairs(radii) do
+        if r > knots[#knots] * 1.04 then knots[#knots + 1] = r end
+    end
+    if #knots == 1 then knots[2] = 1 end
+    layout.knots = knots
+    layout.step = LAYOUT_RADIUS / (#knots - 1)
 
     -- A neighbourhood is as big as the room between neighbouring orbits allows
-    local radii = {}
-    for _, planet in ipairs(layout.planets) do
-        local r = math.sqrt((planet.pos.x - sx) ^ 2 + (planet.pos.z - sz) ^ 2)
-        radii[#radii + 1] = self:_radial(layout, r)
-    end
-    table.sort(radii)
-    local gap = LAYOUT_RADIUS * 0.3
-    for i = 2, #radii do gap = math.min(gap, radii[i] - radii[i - 1]) end
-    layout.neighbourhood = math.max(32, math.min(115, gap * 0.48))
+    layout.neighbourhood = math.max(32, math.min(115, layout.step * 0.45))
     state.layout = layout
 end
 
---- Map distance from the star for a world distance (schematic).
+--- Map distance from the star for a world distance (schematic): the orbits
+--- evenly spaced, in between in proportion, past the outermost slowly
+--- (log) so a far gate stays near.
 ---@param layout table
 ---@param r number
 ---@return number
 function SystemMap:_radial(layout, r)
-    return LAYOUT_RADIUS * math.log(1 + math.max(0, r) / layout.r0) / layout.logMax
+    local knots, step = layout.knots, layout.step
+    r = math.max(0, r)
+    local n = #knots
+    for i = 2, n do
+        if r <= knots[i] then
+            return step * ((i - 2) + (r - knots[i - 1]) / (knots[i] - knots[i - 1]))
+        end
+    end
+    local last = knots[n] - knots[n - 1]
+    return step * ((n - 1) + math.log(1 + (r - knots[n]) / last))
 end
 
 --- Map units per world unit inside a planet's neighbourhood.
@@ -224,18 +230,6 @@ function SystemMap:beltOnScreen(state, cx, cy, entry)
     return ocx, ocy, math.max(1, inner), outer, mid
 end
 
---- Screen pixels per world unit for an entry's asteroid dots, or nil when
---- they cannot be drawn (a belt round the star in the schematic layout,
---- whose compression the dot mesh cannot follow).
----@return number|nil
----@param state table
----@param entry table a map entry
-function SystemMap:dotScale(state, entry)
-    if not state.schematic or not state.layout then return state.zoom end
-    if entry._parentPlanet then return state.zoom * self:localScale(state, entry._parentPlanet) end
-    return nil
-end
-
 --- The centre on screen and the radius on screen of an entry's orbit (a
 --- belt's or ring's middle line): about its planet, or the star.
 ---@param state table
@@ -319,14 +313,18 @@ function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
         state._npcEntries = {}
     end
 
-    -- NPC ships come and go: after the static entries, refreshed every call.
-    -- Each ship keeps its entry table, so a selection of it holds; a
-    -- selected ship that is gone is deselected.
+    -- The sensor entries come and go: after the static entries, refreshed
+    -- every call. Only the main ones: sites found by scanning and bounty
+    -- targets, not every ship or signal. Each keeps its entry table, so a
+    -- selection of it holds; a selected one that is gone is deselected.
     for i = #state.entities, (state._staticCount or #state.entities) + 1, -1 do
         state.entities[i] = nil
     end
     local live = {}
     for _, npc in ipairs(npcEntries or {}) do
+        local kind = PoiIcons.kindOfEntry(npc)
+        local isShip = kind == nil or kind == "signal" or kind:find("^ship%-") ~= nil
+        if isShip and not npc.bounty then goto next_npc end
         local entry = state._npcEntries[npc.entity]
         if not entry then
             entry = { entity = npc.entity, isNpc = true, size = 4, labelPriority = 30 }
@@ -337,7 +335,7 @@ function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
         if body then
             entry.label = npc.label
             entry.color = npc.color
-            entry.poi = PoiIcons.kindOfEntry(npc)
+            entry.poi = kind
             -- Testing (debug.revealShips): hostiles big, red, always named
             local game = Meridian
             local hostile = not npc.signature and game and game.isHostileFaction and game:isHostileFaction(npc.faction)
@@ -362,6 +360,7 @@ function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
             live[npc.entity] = entry
             table.insert(state.entities, entry)
         end
+        ::next_npc::
     end
     for entity in pairs(state._npcEntries) do
         if not live[entity] then state._npcEntries[entity] = nil end
@@ -480,12 +479,9 @@ function SystemMap:_walk(state, entity, parentPos, parentEntity)
             isRing = true
             color = { 0.65, 0.55, 0.42 }
             pointSize = 4
-            isBelt = true  -- reuse belt rendering logic (annulus + dots)
-        elseif name:find("AsteroidEntity") then
-            label = "Asteroid"
-            color = { 0.7, 0.5, 0.3 }
-            pointSize = 3
+            isBelt = true  -- drawn as a belt: a band about its planet
         end
+        -- (A single asteroid is not on the map: its belt is)
 
         if label then
             -- Celestials by their names (Vega II, Vega II a)
@@ -599,7 +595,7 @@ function SystemMap:updateInput(state, dt)
 
     -- Follow selected: use clickPos (belt nav target) or entity position
     if state.selected and not state.dragging then
-        -- Update clickPos for ring asteroids (parent planet moves)
+        -- A point picked on a ring moves with its planet
         if state.selected._clickLocalX and state.selected.parentPos then
             state.selected.clickPos = Position(
                 state.selected.parentPos.x + state.selected._clickLocalX,
@@ -646,45 +642,15 @@ function SystemMap:updateInput(state, dt)
             end
 
             if entry.isBelt and entry.orbitRadius and entry.orbitRadius > 0 then
-                -- Check individual asteroid dots first (higher priority)
-                local beltCmp = entry.entity:get(CelestialComponents.AsteroidBelt)
-                -- Center on parent (planet for rings, star for belts)
-                local ocx, ocy, innerR, outerR, beltScreenR = self:beltOnScreen(state, hx, hy, entry)
-                local dotZoom = self:dotScale(state, entry)
-
-                -- Check individual asteroid dots
-                local isRing = entry.parentPos ~= nil
-                local dotClickThreshold = isRing and 20 or (math.min(Window:width(), Window:height()) * 2)
-                if beltCmp and dotZoom and beltScreenR > dotClickThreshold then
-                    local asteroids = beltCmp:getAsteroidData()
-                    local mdxB = mp.x - ocx
-                    local mdyB = mp.y - ocy
-                    local mouseAngle = math.atan2(mdyB, mdxB)
-                    local indices = beltCmp:getAsteroidsInAngleRange(mouseAngle - 0.1, mouseAngle + 0.1)
-                    local bestAsteroidDist = 400
-                    for _, i in ipairs(indices) do
-                        local a = asteroids[i]
-                        local ax = ocx + a.px * dotZoom
-                        local ay = ocy + a.pz * dotZoom
-                        local ad = (mp.x - ax)^2 + (mp.y - ay)^2
-                        if ad < bestAsteroidDist and ad < bestDist then
-                            bestDist = ad
-                            bestEntry = entry
-                            local ctrX = entry.parentPos and entry.parentPos.x or 0
-                            local ctrZ = entry.parentPos and entry.parentPos.z or 0
-                            bestClickPos = Position(ctrX + a.px, a.py, ctrZ + a.pz)
-                            bestAsteroidDist = ad
-                        end
-                    end
-                end
-
-                -- Annulus ring click fallback
+                -- A belt or ring: anywhere on its band, the point of its
+                -- middle line under the cursor
+                local ocx, ocy, innerR, outerR = self:beltOnScreen(state, hx, hy, entry)
                 local mdx = mp.x - ocx
                 local mdy = mp.y - ocy
                 local mouseDistFromCenter = math.sqrt(mdx * mdx + mdy * mdy)
                 local clickPad = 10
                 if mouseDistFromCenter >= innerR - clickPad and mouseDistFromCenter <= outerR + clickPad then
-                    local d = 10000  -- very low priority, dots always win
+                    local d = 400  -- after anything with an icon near the cursor
                     if d < bestDist then
                         bestDist = d
                         local angle = math.atan2(mdy, mdx)
@@ -845,68 +811,6 @@ function SystemMap:draw(state, x, y, sx, sy)
                     end
                 end
             end
-
-            -- Draw individual asteroid dots — only when ring is visible on screen
-            local beltCmp2 = entry.entity:get(CelestialComponents.AsteroidBelt)
-            -- Rings: show dots like moons (orbit > 20px). Belts: only at very high zoom.
-            local isRing = entry.parentPos ~= nil
-            local dotThreshold = isRing and 20 or (math.min(sx, sy) * 2)
-            local dotZoom = self:dotScale(state, entry)
-            if beltCmp2 and dotZoom and beltScreenRadius > dotThreshold then
-                local dotOcx, dotOcy = ocx, ocy
-
-                -- Skip if ring center is far off screen (no dots visible)
-                local rOuter = outerR
-                if dotOcx + rOuter < x or dotOcx - rOuter > x + sx
-                    or dotOcy + rOuter < y or dotOcy - rOuter > y + sy then
-                    goto skip_dots
-                end
-
-                -- Static dot mesh — built ONCE per belt/ring, never rebuilt
-                local asteroids = beltCmp2:getAsteroidData()
-                local cacheKey = tostring(entry.entity)
-                if not state._dotCache then state._dotCache = {} end
-                local cache = state._dotCache[cacheKey]
-
-                if not cache then
-                    -- Build mesh once with world-space positions (asteroid local x,z)
-                    local dotMesh = Mesh.Create()
-                    local dotCount = 0
-                    for i = 1, #asteroids do
-                        local a = asteroids[i]
-                        -- All 4 verts at same world pos; UV encodes corner (0/1)
-                        local vi = dotCount * 4
-                        dotMesh:addVertex(a.px, a.pz, 0, 0, 0, 1, 0, 0)
-                        dotMesh:addVertex(a.px, a.pz, 0, 0, 0, 1, 1, 0)
-                        dotMesh:addVertex(a.px, a.pz, 0, 0, 0, 1, 1, 1)
-                        dotMesh:addVertex(a.px, a.pz, 0, 0, 0, 1, 0, 1)
-                        dotMesh:addQuad(vi, vi + 1, vi + 2, vi + 3)
-                        dotCount = dotCount + 1
-                    end
-                    state._dotCache[cacheKey] = { mesh = dotMesh, count = dotCount }
-                    cache = state._dotCache[cacheKey]
-                end
-
-                if cache.count > 0 then
-                    local dotShader = Cache.Shader('mappoints', 'ui/mappoints')
-                    local pass = Renderer:currentPass()
-                    pass:setPipeline(Pipelines.get(dotShader, dotState))
-                    dotParamsType = dotParamsType or dotShader:blockType('Params')
-                    local p = pass:alloc(dotParamsType)
-                    p.mapGeom.x, p.mapGeom.y, p.mapGeom.z, p.mapGeom.w = dotOcx, dotOcy, sx, sy
-                    p.mapParams.x, p.mapParams.y = dotZoom, 3.0
-                    p.dotColor.x, p.dotColor.y, p.dotColor.z, p.dotColor.w = 0.8, 0.6, 0.3, 0.7
-                    pass:drawMesh(cache.mesh)
-                end
-            end
-            ::skip_dots::
-
-            -- Highlight selected asteroid
-            if state.selected and state.selected.clickPos and state.selected.entity == entry.entity then
-                local cp = state.selected.clickPos
-                local ax, ay = self:toScreen(state, cx, cy, cp)
-                DrawEx.SimpleRect(ax - 3, ay - 3, 6, 6, Color(0.25, 0.82, 0.75, 1.0))
-            end
         end
     end
 
@@ -952,10 +856,12 @@ function SystemMap:draw(state, x, y, sx, sy)
 
             -- Its icon (UI/PoiIcons), the same as over the game world
             local kind = entry.poi or PoiIcons.kindOf(entry.entity)
-            local r = ICON_R[kind] or math.max(6, (entry.size or 7) * 0.6)
+            local r = PoiIcons.isPlanet(kind) and PLANET_ICON_R or ICON_R[kind] or math.max(6, (entry.size or 7) * 0.6)
             local ps = r * 2
-            -- A planet, a moon or a ship in its own colour; the rest in their kind's
-            local tint = (entry.isPlanet or entry.isMoon or entry.isNpc) and c or nil
+            -- A bounty target in its gold; the rest in their kind's colour (a
+            -- planet in its family's)
+            local tint = entry.isNpc and c or nil
+            if not tint then c = PoiIcons.COLORS[kind] or c end
             PoiIcons.draw(kind, screenX, screenY, r, tint, 1)
 
             -- Draw selection ring
@@ -1105,6 +1011,13 @@ function SystemMap:drawLegend(state, x, y)
         text('Roboto', row[1], 13, x, ty, 120, 20, SUB)
         text('FiraMono', tostring(row[2]), 13, x + 96, ty, 40, 20, TEXT, 1)
         ty = ty + 24
+    end
+    -- What a planet's frame says
+    ty = ty + 12
+    for _, row in ipairs({ { "rocky", "Rocky" }, { "giant", "Giant" }, { "exotic", "Exotic" } }) do
+        PoiIcons.draw("planet-" .. row[1], x + 8, ty + 10, 8, nil, 1)
+        text('Roboto', row[2], 12, x + 24, ty, 120, 20, SUB)
+        ty = ty + 22
     end
     text('Roboto', "Schematic, not to scale", 11, x, ty + 8, 200, 16, DIM)
 end

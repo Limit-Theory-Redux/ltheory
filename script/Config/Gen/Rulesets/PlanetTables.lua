@@ -45,6 +45,19 @@ function PlanetTables.isExotic(planetType)
     return false
 end
 
+--- The giants (the rest are rocky or exotic).
+PlanetTables.giants = { [T.GasGiant] = true, [T.IceGiant] = true, [T.HotJupiter] = true, [T.SuperPuff] = true }
+
+--- A type's family, which its map icon's frame shows: "rocky", "giant" or
+--- "exotic".
+---@param planetType string|nil
+---@return string
+function PlanetTables.family(planetType)
+    if PlanetTables.isExotic(planetType) then return "exotic" end
+    if planetType and PlanetTables.giants[planetType] then return "giant" end
+    return "rocky"
+end
+
 --- What each type is called (`short` for the overview's Type column) and a
 --- line about it (the overview's tooltip, the map).
 ---@type table<string, { name: string, short: string, about: string }>

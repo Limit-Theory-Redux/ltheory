@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Place icons for the system map and the world overlay. Each icon is a group on a 24 x 24 grid, one every
      32 units along the row in the order of ICONS in make_poi_icons.py: 1.75 strokes, round caps and joins.
-     The design canvas they were drawn on: https://claude.ai/artifact/8zevznHPsw3DtVuVF8F5X5 -->
+     The design canvas they were drawn on: https://claude.ai/artifact/8zevznHPsw3DtVuVF8F5X5; moon, station, gate,
+     anomaly, salvage and cache since simplified to plain shapes for the schematic system map. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="544" height="24" viewBox="0 0 544 24">
   <g fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
     <g id="star">
@@ -12,18 +13,15 @@
       <path d="M15.67 7.25A10.5 3.2 -25 1 1 6 11.75"/>
     </g>
     <g id="moon" transform="translate(64 0)">
-      <path d="M10.97 3.06A9 9 0 1 0 20.94 13.03A7.2 7.2 0 0 1 10.97 3.06Z"/>
+      <circle fill="#ffffff" stroke="none" cx="12" cy="12" r="5.5"/>
     </g>
     <g id="station" transform="translate(96 0)">
-      <rect x="2.5" y="5" width="5" height="14" rx="1"/>
-      <rect x="16.5" y="5" width="5" height="14" rx="1"/>
-      <path d="M7.5 12H9.5M14.5 12H16.5"/>
-      <rect fill="#ffffff" stroke="none" x="9.5" y="8.5" width="5" height="7" rx="1"/>
+      <rect x="4.5" y="4.5" width="15" height="15" rx="1.5"/>
+      <rect fill="#ffffff" stroke="none" x="9.5" y="9.5" width="5" height="5" rx="0.8"/>
     </g>
     <g id="gate" transform="translate(128 0)">
-      <circle cx="4.7" cy="12" r="3.6"/>
-      <circle cx="19.3" cy="12" r="3.6"/>
-      <path stroke-width="1.4" d="M9.4 8.4H10.6M13.4 8.4H14.6M9.4 15.6H10.6M13.4 15.6H14.6M11.3 12H12.7"/>
+      <path d="M5.5 20.5V11A6.5 6.5 0 0 1 18.5 11V20.5"/>
+      <path d="M3 20.5H21"/>
     </g>
     <g id="belt" transform="translate(160 0)" fill="#ffffff" stroke="none">
       <circle cx="21.27" cy="8.25" r="2.1"/>
@@ -41,8 +39,8 @@
       <circle fill="#ffffff" stroke="none" cx="15.2" cy="14.6" r="1"/>
     </g>
     <g id="anomaly" transform="translate(256 0)">
-      <circle fill="#ffffff" stroke="none" cx="12" cy="12" r="1.6"/>
-      <path d="M12 8.80Q15.63 4.21 21.45 13.67M14.77 13.60Q16.93 19.04 5.83 19.35M9.23 13.60Q3.43 12.75 8.72 2.98"/>
+      <path d="M12 3.2L21 19.5H3Z"/>
+      <circle fill="#ffffff" stroke="none" cx="12" cy="14.2" r="1.9"/>
     </g>
     <g id="gas" transform="translate(288 0)">
       <path d="M7 18H17.5A4 4 0 0 0 17.5 10A5.5 5.5 0 0 0 7 11A3.5 3.5 0 0 0 7 18Z"/>
@@ -54,10 +52,10 @@
       <path d="M16.5 4.21A9 9 0 0 1 21 12L15.5 12A3.5 3.5 0 0 0 13.75 8.97Z"/>
     </g>
     <g id="salvage" transform="translate(352 0)">
-      <path fill="#ffffff" stroke="none" transform="rotate(-45 12 12)" d="M3.5 10.6L12.72 10.6A4.5 4.5 0 0 1 21.21 10.4L16.8 10.4A1.6 1.6 0 0 0 16.8 13.6L21.21 13.6A4.5 4.5 0 0 1 12.72 13.4L3.5 13.4A1.4 1.4 0 0 1 3.5 10.6Z"/>
+      <path d="M4.5 10V4.5H10M14 19.5H19.5V14M8.5 15.5L15.5 8.5"/>
     </g>
     <g id="cache" transform="translate(384 0)">
-      <path d="M12 2.8L20 7.4V16.6L12 21.2L4 16.6V7.4ZM4 7.4L12 12L20 7.4M12 12V21.2"/>
+      <path d="M12 3.5L19.4 7.75V16.25L12 20.5L4.6 16.25V7.75Z"/>
     </g>
     <g id="signal" transform="translate(416 0)">
       <circle fill="#ffffff" stroke="none" cx="12" cy="12" r="2"/>

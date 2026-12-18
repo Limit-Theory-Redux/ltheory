@@ -51,7 +51,6 @@ function Meridian:openSystemMap()
     self.mapState.enabled = true
     self.galaxyMapState.enabled = false
     self.mapState._entityListBuilt = false
-    self.mapState._dotCache = nil
     SystemMap:collectEntities(self.mapState, self.universe, self.playerShip, self:mapNpcs())
     CursorManager:free()
 end

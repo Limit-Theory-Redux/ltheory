@@ -176,7 +176,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
             local ship = entry.npcRecord ~= nil
             ---@type string|nil
             local kind = ship and PoiIcons.shipKind(entity) or entry.poi or PoiIcons.kindOf(entity)
-            if kind and not ship and (kind == "star" or kind == "planet" or kind == "moon") then
+            if kind and not ship and (kind == "star" or PoiIcons.isPlanet(kind) or kind == "moon") then
                 local scale = transform:getScale()
                 local size = (scale or 0) / (dot * tanHalfFov) * resY * 0.5
                 if size > ICON_UNTIL * s then kind = nil end
@@ -250,7 +250,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
                 if not c.ship then places[#places + 1] = box end
                 occupied[#occupied + 1] = box
                 local col = c.entry.color
-                local tint = c.ship and col or ((c.icon == "planet" or c.icon == "moon") and WorldMarker.soften(col) or nil)
+                local tint = c.ship and col or ((c.icon == "moon") and WorldMarker.soften(col) or nil)
                 WorldMarker.icon(c.icon, c.px, c.py, s, tint, 0.98 * c.alpha)
             end
         end

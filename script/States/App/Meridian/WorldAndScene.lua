@@ -281,7 +281,6 @@ function Meridian:collectSceneSystems()
     self.orbiters, self.followers = OrbitalSystem:collectOrbiters(self.universe)
     GravityWellSystem:collectZones(self.universe)
     self.mapState._entityListBuilt = false
-    self.mapState._dotCache = nil
     SystemMap:collectEntities(self.mapState, self.universe, self.playerShip, self:mapNpcs())
 end
 

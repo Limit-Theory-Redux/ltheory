@@ -5,6 +5,8 @@ map icons they are not cropped to their shapes: the whole grid square is drawn, 
 and centre. Written to res/tex2d/poi-icon/<name>.png, 128 x 128 with the grid's 24 units over 120 pixels,
 white with the shape in the alpha channel.
 
+The planet icons (planet-icons.svg, PLANET_ICONS) are rendered the same way.
+
 Run from the repository root: python -I tools/ui-icons/make_poi_icons.py   (needs numpy and Pillow)
 """
 import os
@@ -19,12 +21,19 @@ import svgshapes  # noqa: E402
 from make_map_icons import fill_coverage, stroke_coverage, save, shapes_for, SS  # noqa: E402
 
 SVG = os.path.join(HERE, 'poi-icons.svg')
+PLANET_SVG = os.path.join(HERE, 'planet-icons.svg')
 OUT = os.path.join(HERE, '..', '..', 'res', 'tex2d', 'poi-icon')
 
 SIZE, GRID, STEP, FILL = 128, 24, 32, 120
 
 ICONS = ['star', 'planet', 'moon', 'station', 'gate', 'belt', 'asteroid', 'ship-small', 'anomaly', 'gas',
          'radiation', 'salvage', 'cache', 'signal', 'ship-medium', 'ship-large', 'ship-capital']
+
+# The planet icons in planet-icons.svg, laid out the same way: each family's frame alone, then each type's
+# frame with its glyph (PoiIcons.planetKind)
+PLANET_ICONS = ['planet-rocky', 'planet-giant', 'planet-exotic'] + ['planet-' + t for t in (
+    'Rocky', 'GasGiant', 'Icy', 'Desert', 'Lava', 'Ocean', 'Barren', 'Toxic', 'IceGiant', 'HotJupiter', 'SuperPuff',
+    'Eyeball', 'Iron', 'Methane', 'Carbon', 'Hycean', 'Shattered', 'Crystal', 'Living', 'Ecumenopolis')]
 
 # Icons that also get a soft glow (<name>-glow.png, as the map icons have): the
 # ship markers, drawn over the world and at the screen's edge by the HUD
@@ -65,6 +74,10 @@ def main():
         save(alpha, os.path.join(OUT, f'{name}.png'))
         if name in GLOWS:
             save(glow(alpha), os.path.join(OUT, f'{name}-glow.png'), GLOW_BLUR)
+        print(name)
+    _, planet_shapes = svgshapes.read(PLANET_SVG)
+    for i, name in enumerate(PLANET_ICONS):
+        save(render(shapes_for(planet_shapes, [name]), i), os.path.join(OUT, f'{name}.png'))
         print(name)
 
 

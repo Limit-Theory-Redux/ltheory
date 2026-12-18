@@ -53,6 +53,11 @@ ship-large and ship-capital) are in `poi-icons.svg`: one group per icon, each on
 with the grid over 120 pixels, not cropped, so every icon keeps its size and
 centre. `script/UI/PoiIcons.lua` draws them, tinted.
 
+The planets have their own icons in `planet-icons.svg`, laid out the same
+way and rendered by the same script: each family's frame alone
+(`planet-rocky`, `planet-giant`, `planet-exotic`, for small sizes) and each
+planet type's frame with its glyph inside (`planet-<Type>`).
+
 ```sh
 python -I tools/ui-icons/make_poi_icons.py
 ```

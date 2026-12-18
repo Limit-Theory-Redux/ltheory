@@ -525,7 +525,6 @@ function Meridian:finishDeploy(kind, anchor)
     SystemOverview:invalidate()
     if self.mapState then
         self.mapState._entityListBuilt = false
-        self.mapState._dotCache = nil
     end
     self:notify(string.format("%s deployed (the kit from %s). Dock to set up its lines and market.",
         record.name, source.label), { 0.3, 1.0, 0.45 })

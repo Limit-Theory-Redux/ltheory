@@ -1,4 +1,5 @@
 local DrawEx = require("UI.DrawEx")
+local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 
 --- Icons for the places in a system: the same set on the system map and over
 --- the game world, so a thing looks the same in both. Drawn in
@@ -8,6 +9,11 @@ local DrawEx = require("UI.DrawEx")
 ---     star  planet  moon  station  gate  belt  asteroid
 ---     ship-small  ship-medium  ship-large  ship-capital
 ---     anomaly  gas  radiation  salvage  cache  signal
+---
+--- A planet's icon is its family's frame (a ring for rocky worlds, a ringed
+--- planet for giants, a diamond for exotics) with its type's glyph inside,
+--- `planet-<Type>` (tools/ui-icons/planet-icons.svg), in its family's colour;
+--- drawn small, the frame alone (`planet-<family>`).
 ---
 --- A ship is a four-point star by its hull class: small plain, medium with a
 --- centre cut, large in a diamond, capital in two (`PoiIcons.shipKind`).
@@ -38,6 +44,47 @@ PoiIcons.COLORS = {
     cache = { 0.95, 0.75, 0.82 },
     signal = { 0.91, 0.85, 0.66 },
 }
+
+--- Each planet family's colour
+PoiIcons.FAMILY_COLORS = {
+    rocky = { 0.56, 0.83, 0.77 },
+    giant = { 0.91, 0.72, 0.42 },
+    exotic = { 0.77, 0.61, 1.00 },
+}
+
+--- Each planet icon's family (planet-<Type> and planet-<family>)
+---@type table<string, string>
+PoiIcons.PLANET_FAMILY = {}
+for family, rgb in pairs(PoiIcons.FAMILY_COLORS) do
+    PoiIcons.COLORS["planet-" .. family] = rgb
+    PoiIcons.PLANET_FAMILY["planet-" .. family] = family
+end
+for _, planetType in pairs(Enums.Gen.PlanetTypes) do
+    local family = PlanetTables.family(planetType)
+    PoiIcons.COLORS["planet-" .. planetType] = PoiIcons.FAMILY_COLORS[family]
+    PoiIcons.PLANET_FAMILY["planet-" .. planetType] = family
+end
+
+--- Below this radius (pixels, centre to edge) a planet's glyph would blur:
+--- its family's frame alone
+local GLYPH_FROM_R = 9
+
+--- Whether a kind is a planet's (the generic "planet" or a type's).
+---@param kind string|nil
+---@return boolean
+function PoiIcons.isPlanet(kind)
+    return kind == "planet" or (kind ~= nil and PoiIcons.PLANET_FAMILY[kind] ~= nil)
+end
+
+--- A planet's icon by its type (its Type component's subtype); "planet"
+--- when it has none.
+---@param entity Entity|nil
+---@return string
+function PoiIcons.planetKind(entity)
+    local typeCmp = entity and entity.get and entity:get(require("Modules.Core.Components").Type)
+    local kind = typeCmp and ("planet-" .. tostring(typeCmp:getSubtype())) or nil
+    return kind and PoiIcons.PLANET_FAMILY[kind] and kind or "planet"
+end
 
 --- The kinds by an entity's type (its name, e.g. "PlanetEntity(12)"); first
 --- match wins, so the longer names come first
@@ -75,6 +122,7 @@ function PoiIcons.kindOf(entity)
     end
     local name = entity and tostring(entity) or ""
     if name:find("SpaceshipEntity", 1, true) then return PoiIcons.shipKind(entity) end
+    if name:find("PlanetEntity", 1, true) then return PoiIcons.planetKind(entity) end
     for _, t in ipairs(BY_TYPE) do
         if name:find(t[1], 1, true) then return t[2] end
     end
@@ -141,6 +189,8 @@ function PoiIcons.draw(kind, x, y, r, rgb, alpha)
     local a = alpha or 1
     local c = rgb or (kind and PoiIcons.COLORS[kind]) or PoiIcons.COLORS["ship-medium"]
     if kind and PoiIcons.COLORS[kind] then
+        local family = PoiIcons.PLANET_FAMILY[kind]
+        if family and r < GLYPH_FROM_R then kind = "planet-" .. family end
         local side = r * SIDE_PER_R
         DrawEx.IconSmooth(texture(kind), x, y, side, side, Color(c[1], c[2], c[3], a))
     else
