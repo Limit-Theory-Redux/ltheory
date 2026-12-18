@@ -99,13 +99,18 @@ Config.render.speedFeel = {
     -- speed; a layer with `fadeIn` fades in between those two speeds.
     dust = {
         streakTime = 0.05, -- seconds of motion a streak shows
+        -- How much shows at rest (x the opacity), rising to all of it at
+        -- `fullAt` x max speed: dust is there to show motion, not to speckle
+        -- a still view
+        restOpacity = 0.2,
+        fullAt      = 0.9,
         layers = {
             -- Close specks, from rest through boost and into travel mode
             -- (cube 3 km wide); they move at up to 5x max speed
-            { cell = 0.3, count = 1100, widthPx = 1.6, color = { 0.3, 0.32, 0.38 },
+            { cell = 0.3, count = 550, widthPx = 1.15, color = { 0.17, 0.18, 0.21 },
               maxSpeed = 5 },
             -- Far specks that join when the travel drive takes off (30 km)
-            { cell = 3.0, count = 800, widthPx = 1.8, color = { 0.34, 0.36, 0.42 },
+            { cell = 3.0, count = 500, widthPx = 1.3, color = { 0.24, 0.25, 0.30 },
               maxSpeed = 25, fadeIn = { 3.5, 6 } },
         },
         -- Travel mode: long, bright streaks, pushed aside around the ship by

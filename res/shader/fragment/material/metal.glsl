@@ -24,6 +24,20 @@ uniform sampler2D texNormal;
 uniform sampler2D texSpec;
 
 #define ENABLE_PAINT 1
+
+// A digit as a 3x5 bitmap, rows top to bottom, 3 bits each (hull numbers)
+int digitGlyph(int d) {
+  if (d == 0) return 31599;
+  if (d == 1) return 9362;
+  if (d == 2) return 29671;
+  if (d == 3) return 29391;
+  if (d == 4) return 23497;
+  if (d == 5) return 31183;
+  if (d == 6) return 31215;
+  if (d == 7) return 29330;
+  if (d == 8) return 31727;
+  return 31695;
+}
 #define ENABLE_BUMPMAP 1
 
 void main() {
@@ -100,6 +114,22 @@ void main() {
   diff *= (0.88 + 0.24 * grit);
   diff = mix(diff, diff * 1.24 + vec3(0.016, 0.017, 0.019), scuff * 0.72);
 
+  // Panel lines: thin grooves on an object-space grid, each face's own two
+  // axes (triplanar), panels a little longer along the hull than across.
+  // They darken the albedo and, below, dip the normal across each groove.
+  vec3 panelCell = vertPos.xyz * vec3(2.2, 2.2, 1.4);
+  vec3 gridD = abs(fract(panelCell) - 0.5);      // 0.5 at a groove
+  vec3 groove = smoothstep(0.46, 0.49, gridD);   // per axis, 1 on a groove
+  // Every other groove along the hull is skipped at random, so panels vary
+  float skip = step(0.45, noise(floor(panelCell.zzz * 1.0 + 7.3)));
+  groove.z *= skip;
+  float panelX = max(groove.z, groove.y);
+  float panelY = max(groove.x, groove.z);
+  float panelZ = max(groove.x, groove.y);
+  float panel = panelX * w.x + panelY * w.y + panelZ * w.z;
+  diff *= 1.0 - 0.45 * panel;
+  rough = mix(rough, 0.95, panel * 0.6);
+
 #if ENABLE_BUMPMAP
   {
     const float bumpStrength = 1.15;
@@ -123,6 +153,9 @@ void main() {
     vec3 nY = vec3(vn.x + tY.x, vn.y * max(tY.z, 0.05), vn.z + tY.y);
     vec3 nZ = vec3(vn.x + tZ.x, vn.y + tZ.y, vn.z * max(tZ.z, 0.05));
     vec3 objN = normalize(nX * w.x + nY * w.y + nZ * w.z);
+    // Each groove's walls face across it
+    vec3 grooveSide = sign(fract(panelCell) - 0.5) * groove * 0.35;
+    objN = normalize(objN - grooveSide * (1.0 - abs(vn)));
     N = normalize((mWorldIT * vec4(objN, 0.0)).xyz);
   }
 #endif
@@ -161,6 +194,33 @@ void main() {
     // Military satin/matte paint roughness rather than glossy lacquer.
     float paintRough = clamp(paintGloss + 0.22 + 0.14 * grime - 0.10 * scuff, 0.42, 0.90);
     rough = mix(rough, paintRough, alpha);
+  }
+#endif
+
+  // Hull number: two digits on each flank near the bow, from the paint's
+  // phase (a ship's hull has one of 1 or more, each its own: ShipModels),
+  // stencilled in the paint colour, worn like the rest of the paint
+#if ENABLE_PAINT
+  if (paintColor.w > 0.001 && w.x > 0.7 && paintAttrib.w >= 1.0) {
+    // 3x5 cells per digit, the two digits side by side along the hull,
+    // reading left to right from either side
+    vec2 q = vec2(-vertPos.z - 0.55, vertPos.y + 0.12) / 0.15;
+    if (vertPos.x < 0.0) q.x = 7.0 - q.x;
+    if (q.x >= 0.0 && q.x < 7.0 && q.y >= 0.0 && q.y < 5.0) {
+      int digitIndex = q.x < 3.5 ? 0 : 1;
+      float lx = q.x - (digitIndex == 0 ? 0.0 : 4.0);
+      if (lx >= 0.0 && lx < 3.0) {
+        int number = int(mod(floor(fract(paintAttrib.w) * 9973.0), 100.0));
+        int digit = digitIndex == 0 ? number / 10 : number - (number / 10) * 10;
+        int row = 4 - int(q.y);
+        int bit = 14 - (row * 3 + int(lx));
+        float on = float((digitGlyph(digit) >> bit) & 1);
+        vec2 inCell = fract(vec2(lx, q.y));
+        on *= step(0.08, inCell.x) * step(inCell.x, 0.92) * step(0.08, inCell.y) * step(inCell.y, 0.92);
+        vec3 stencil = linear(clamp(paintColor.xyz, vec3(0.0), vec3(1.5))) * 0.8 + vec3(0.05);
+        diff = mix(diff, stencil * (0.8 + 0.2 * grit), on * 0.85 * (1.0 - 0.5 * scuff));
+      }
+    }
   }
 #endif
 

@@ -395,7 +395,8 @@ function CapitalHullGenerator:generate(seed, recipe)
 
     local lamps = ShipModels.lampsOf(glow, engines, archetype, recipe.faction)
     local hullMesh = hull:getMesh()
-    local hullMat, glowMat, _, trimMat = ShipModels.materialsFor(archetype, recipe.faction, recipe.material)
+    local hullMat, glowMat, _, trimMat = ShipModels.materialsFor(archetype, recipe.faction, recipe.material,
+        deckRng:getUniform())
     local meshes = MeshBuilder.assemble({
         { mesh = hullMesh, material = hullMat },
         { mesh = trim,     material = trimMat },

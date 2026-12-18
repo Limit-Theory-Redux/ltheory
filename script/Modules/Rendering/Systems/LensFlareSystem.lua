@@ -16,10 +16,13 @@ local DEFAULT_COLOR = { 1.0, 0.9, 0.7 }
 --- entity-bound wrapper over it.
 local warnedNaN = false
 
+---@class LensFlareSmoothing
+---@field time TimeStamp the last frame it was drawn or hidden
+---@field intensity number
+
 ---@class LensFlareSystem
----@field _lastTime TimeStamp|nil
----@field _smoothedIntensity number|nil
-local LensFlareSystem = {}
+---@field _smoothing table<string, LensFlareSmoothing> per `opts.key`
+local LensFlareSystem = { _smoothing = {} }
 
 ---@class LensFlareOptions
 ---@field color number[]|nil { r, g, b } tint (default 1.0, 0.9, 0.7)
@@ -29,6 +32,21 @@ local LensFlareSystem = {}
 ---@field ghosts number|nil 0-1, the ghost chain's strength (default 1)
 ---@field halo number|nil 0-1, the iris halo's strength (default 1)
 ---@field xStreak number|nil 0-1, the diagonal streaks (default: from the intensity)
+---@field key string|nil which source's brightness to ease from frame to frame
+--- (each needs its own: the sun and an explosion sharing one made the
+--- sun's flare jump between their brightnesses); nil draws it as computed
+
+--- How large `entity` is for hiding a light: its body's bounding radius, else
+--- its transform's scale (planets and moons, whose scale is their radius).
+---@param entity Entity
+---@param transform TransformComponent
+---@return number
+local function occluderRadius(entity, transform)
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if rb then return rb:getBoundingRadius() end
+    return transform:getScale() or 0
+end
 
 --- Draw lens flare for a world-space position (general API).
 ---@param worldPos Position world position of the bright source
@@ -97,14 +115,17 @@ function LensFlareSystem:drawAt(worldPos, opts)
                 local entDir = toCam:normalize()
                 local dotProduct = lightDir.x * entDir.x + lightDir.y * entDir.y + lightDir.z * entDir.z
                 if dotProduct > 0.95 then
-                    local entScale = entTransform:getScale() or 0
+                    -- Its body's radius where it has one: the transform's
+                    -- scale is a model scale, far larger than a ship (so a
+                    -- ship crossing the sun blotted it out in flickers)
+                    local entScale = occluderRadius(entry.entity, entTransform)
                     local angularRadius = entScale / math.max(1, entDist)
                     if angularRadius > 0 then
                         local angularSep = math.acos(Math.Clamp(dotProduct, -1, 1))
                         local innerR = angularRadius * 0.94
                         local outerR = angularRadius * 1.08
                         if angularSep <= innerR then
-                            return -- light is fully behind this object
+                            occlusionVisibility = 0 -- fully behind this object
                         elseif angularSep < outerR then
                             local t = (angularSep - innerR) / (outerR - innerR)
                             occlusionVisibility = math.min(occlusionVisibility, t * t * (3.0 - 2.0 * t))
@@ -142,19 +163,25 @@ function LensFlareSystem:drawAt(worldPos, opts)
 
     -- Cap rate of change of flare brightness so grazing planets/rings or
     -- panning across a star never causes rapid HDR brightness flickering.
-    local now = TimeStamp.Now()
-    local dt = self._lastTime and Math.Clamp(now:getDifference(self._lastTime), 0.001, 0.05) or 0.016
-    self._lastTime = now
-    local prev = self._smoothedIntensity
-    local intensity
-    if prev == nil then
-        intensity = rawIntensity
-    else
-        local maxDelta = 1.2 * dt
-        local eased = prev + (rawIntensity - prev) * math.min(1.0, dt * 3.0)
-        intensity = prev + Math.Clamp(eased - prev, -maxDelta, maxDelta)
+    local intensity = rawIntensity
+    local key = opts.key
+    if key then
+        local now = TimeStamp.Now()
+        local state = self._smoothing[key]
+        if state then
+            local gap = now:getDifference(state.time)
+            if gap < 0.25 then
+                local dt = Math.Clamp(gap, 0.001, 0.05)
+                local prev = state.intensity
+                local maxDelta = 1.2 * dt
+                local eased = prev + (rawIntensity - prev) * math.min(1.0, dt * 3.0)
+                intensity = prev + Math.Clamp(eased - prev, -maxDelta, maxDelta)
+            end
+            state.time, state.intensity = now, intensity
+        else
+            self._smoothing[key] = { time = now, intensity = intensity }
+        end
     end
-    self._smoothedIntensity = intensity
 
     if intensity < 0.01 then return end
 
@@ -187,6 +214,7 @@ function LensFlareSystem:draw(lightEntity, occluders, maxDist, opts)
     if not lightTransform then return end
     opts = opts or {}
     opts.occluders = occluders
+    opts.key = opts.key or tostring(lightEntity)
     if maxDist then opts.maxDist = maxDist end
     self:drawAt(lightTransform:getPos(), opts)
 end

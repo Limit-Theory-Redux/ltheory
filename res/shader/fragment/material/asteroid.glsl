@@ -7,10 +7,14 @@
 #include fog
 #include draw_block
 #include fade
+#include asteroid_tint
 
 #define scale (drawScale.x)
 
 #group 1
+layout(std140) uniform MaterialParams {
+  float tintSeed;  // 0..1, AsteroidMotion's phase over 2pi, as the far rock
+};
 uniform sampler2D texDiffuse;
 
 void main() {
@@ -28,6 +32,7 @@ void main() {
   c *= radians(360.0);
   c *= uv.x;
   c *= c;
+  c = asteroidTint(tintSeed, vertPos.xyz, c);
   // c *= textureLod(envMap, N, 9.0).xyz;
   // c = applyFog(c, V);
 

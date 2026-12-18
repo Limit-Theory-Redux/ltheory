@@ -270,7 +270,11 @@ local function spawnAsteroid(beltEntity, idx, physicsWorld)
     local lodMesh = beltCmp:getLodMesh() or AsteroidMeshPool:getFromSeed(a.rotSeed)
     local mesh = lodMesh and lodMesh:get(0)
     if mesh then
-        local render = entity:add(RenderComp({ { mesh = mesh, material = Materials.Asteroid:instance() } }))
+        -- Its mineral tint from the same seed the far rock's shader used
+        local material = Materials.Asteroid:instance()
+        material:params().tintSeed = AsteroidMotion.of(a).phase / (2 * math.pi)
+        material:commit()
+        local render = entity:add(RenderComp({ { mesh = mesh, material = material } }))
         -- It takes the place of the rock the field drew: no fade in
         if render then render:appearAtOnce() end
     end

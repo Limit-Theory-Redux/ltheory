@@ -54,6 +54,11 @@ void main () {
     float diffScale = mix(0.66, 0.94, r);
     float specScale = mix(1.05, 0.14, r);
     light += lightColor * (NdotL * diffScale + NdotL * spec * specScale);
+
+    // Rim: the star grazing the hull's silhouette when it is behind or
+    // beside it, a thin bright outline that shows its shape against space
+    float rim = pow(1.0 - NdotV, 4.0) * smoothstep(-0.2, 0.6, dot(L, -V)) * smoothstep(-0.25, 0.15, dot(N, L));
+    light += lightColor * rim * mix(0.55, 0.25, r);
   }
 
   outColor = vec4(light, 1.0);

@@ -12,7 +12,7 @@ local PlanetMaterials = {}
 --- when it is rescaled after creation (Benchmark scales its planet to Earth size).
 ---   and, from its type (SolarSystemVisualizer), any of `cloudCover`,
 ---   `oceanColor`, `seaLevel`, `glowColor`, `style`, `cloudTint`, `highlands`,
----   `glow`, `iceCaps`, `glowMode`, `sparkle`, `sparkleColor`, `prism` -- left out, the material's default (the look from
+---   `glow`, `iceCaps`, `glowMode`, `sparkle`, `sparkleColor`, `prism`, `atmoTint` -- left out, the material's default (the look from
 ---   before planet types)
 function PlanetMaterials.planet(matPlanet, matAtmo, gen)
     local p = matPlanet:params()
@@ -21,13 +21,15 @@ function PlanetMaterials.planet(matPlanet, matAtmo, gen)
     p.atmoScale = gen.atmoScale
     for _, key in ipairs({ "cloudCover", "oceanColor", "seaLevel", "glowColor", "style",
                            "cloudTint", "highlands", "glow", "iceCaps", "glowMode", "sparkle",
-                           "sparkleColor", "prism" }) do
+                           "sparkleColor", "prism", "atmoTint" }) do
         if gen[key] ~= nil then p[key] = gen[key] end
     end
     matPlanet:commit()
 
     if matAtmo then
-        matAtmo:params().atmoScale = gen.atmoScale
+        local pa = matAtmo:params()
+        pa.atmoScale = gen.atmoScale
+        if gen.atmoTint then pa.atmoTint = gen.atmoTint end
         matAtmo:commit()
     end
 end

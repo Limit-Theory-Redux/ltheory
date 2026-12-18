@@ -1075,11 +1075,22 @@ function ShipModels.emitArchetype(archetype, hull, glow, dims, rng, trim)
 end
 
 --- Build materials for a ship's `{ hull, glow, trim }` set given archetype & faction.
-function ShipModels.materialsFor(archetype, faction, customMaterial)
+--- `hullNumber` (0..1, from the ship's seed) picks the number painted on its
+--- flanks (metal.glsl: a paint phase of 1 or more).
+---@param archetype string
+---@param faction string|nil
+---@param customMaterial MaterialInstance|nil
+---@param hullNumber number|nil
+---@return MaterialInstance hull
+---@return MaterialInstance glow
+---@return table palette
+---@return MaterialInstance trim
+function ShipModels.materialsFor(archetype, faction, customMaterial, hullNumber)
     local pal = paletteFor(archetype, faction)
     local hullTex = ARCHETYPE_TEX[archetype] or pal.hullTex or "01"
     local trimTex = pal.trimTex or (hullTex == "03" and "01" or "03")
-    local hullMat = customMaterial or MeshBuilder.metalMaterial(pal.paint, { 0.22, 2.4, 0.35, 0.12 }, hullTex)
+    local hullMat = customMaterial
+        or MeshBuilder.metalMaterial(pal.paint, { 0.22, 2.4, 0.35, 1.0 + (hullNumber or 0.12) }, hullTex)
     -- Canopies, visors and nav lights: lit, not lamps (at full strength they
     -- outshine the hull and bloom over it)
     local glowMat = MeshBuilder.emissiveMaterial(pal.glow[1], pal.glow[2], pal.glow[3], GLOW_INTENSITY)
@@ -1184,7 +1195,8 @@ function ShipModels.build(seed, archetype, opts)
     local engines = ShipModels.emitArchetype(archetype, hull, glow, dims, rng, trim)
     local lamps = ShipModels.lampsOf(glow, engines, archetype, opts.faction)
     local hullMesh = hull:getMesh()
-    local hullMat, glowMat, _, trimMat = ShipModels.materialsFor(archetype, opts.faction, opts.material)
+    local hullMat, glowMat, _, trimMat = ShipModels.materialsFor(archetype, opts.faction, opts.material,
+        rng:getUniform())
     local meshes = MeshBuilder.assemble({
         { mesh = hullMesh, material = hullMat },
         { mesh = trim,     material = trimMat },

@@ -9,7 +9,7 @@
 //      carved turbulent voids, incandescent plasma cracks, and cooling embers
 //      (strictly non-spherical: no uniform density floor)
 //   3. 3D tilted expanding plasma shockwave ring (analytical ray-plane hit)
-//   4. 14 ballistic 3D glowing hull-debris / ember streaks shooting outward
+//   4. Ballistic hull fragments: tumbling hot chunks and fine cooling sparks
 //
 // All fields are pure trig/value-noise => deterministic across GPUs.
 //
@@ -202,55 +202,84 @@ vec3 evalShockwaveRing(vec3 roLocal, vec3 rd, float u, float ph, float sd) {
   return ringCol * intensity * 0.85;
 }
 
-// Analytical 3D ballistic hull-debris & glowing ember streaks shooting outward.
-vec3 evalDebrisStreaks(vec3 roLocal, vec3 rd, float u, float sd) {
-  float debEnv = smoothstep(0.01, 0.06, u) * (1.0 - smoothstep(0.48, 0.95, u));
+// Ballistic hull fragments flung from the blast: a few big tumbling chunks
+// (a hot, flickering head with a short smoke-dark ember wake) and many fine
+// sparks (thin bright streaks that cool from white to red as they slow).
+// Each is the closest approach of the eye ray to a short segment; `pix` is
+// the angular size of a pixel, and no streak is drawn thinner than a pixel
+// (with its glow scaled down to match), so a thin one does not crawl and
+// break up into stepped lines as it moves.
+const int CHUNKS = 7;
+const int SPARKS = 26;
+
+float fragmentGlow(vec3 roLocal, vec3 rd, vec3 pTail, vec3 pHead, float width,
+                   float pix, out float vSeg, out float headD2) {
+  vec3 seg = pHead - pTail;
+  float c = max(dot(seg, seg), 1e-6);
+  vec3 w0 = roLocal - pTail;
+  float b = dot(rd, seg);
+  float d = dot(rd, w0);
+  float e = dot(seg, w0);
+  float denom = max(c - b * b, 1e-6);
+  vSeg = clamp((e - b * d) / denom, 0.0, 1.0);
+  float sRay = max(0.0, b * vSeg - d);
+  vec3 diff = (roLocal + rd * sRay) - (pTail + seg * vSeg);
+  float d2 = dot(diff, diff);
+  vec3 hd = roLocal + rd * max(0.0, dot(pHead - roLocal, rd)) - pHead;
+  headD2 = dot(hd, hd);
+  // Never thinner than a pixel at that distance; keep the energy the same
+  float wPix = max(width, pix * max(sRay, 1e-3));
+  return exp(-d2 / (wPix * wPix)) * (width / wPix);
+}
+
+vec3 evalDebrisStreaks(vec3 roLocal, vec3 rd, float u, float sd, float tAge, float pix) {
+  float debEnv = smoothstep(0.005, 0.04, u) * (1.0 - smoothstep(0.55, 0.98, u));
   if (debEnv <= 0.001) {
     return vec3(0.0);
   }
-
   vec3 total = vec3(0.0);
-  for (int i = 0; i < 14; i++) {
+
+  for (int i = 0; i < CHUNKS; i++) {
     float fi = float(i);
     vec3 h = hash31(sd * 2.13 + fi * 19.37 + 3.1);
     vec3 dir = normalize(h + vec3(1e-4));
-    float speed = 1.15 + 1.15 * fract(sin(fi * 43.17 + sd) * 43758.5453);
-    float lifeJitter = 0.65 + 0.35 * fract(sin(fi * 17.83 + sd * 1.9) * 19283.123);
-
-    // Decelerating ballistic distance from origin
-    float dist = speed * (1.0 - exp(-2.4 * u)) * 1.18;
-    float trailLen = (0.16 + 0.28 * speed * (1.0 - 0.50 * u)) * smoothstep(0.0, 0.12, u);
-
+    vec3 hj = hash31(sd * 0.91 + fi * 7.77 + 1.3) * 0.5 + 0.5;
+    float speed = 0.55 + 0.75 * hj.x;
+    float dist = speed * (1.0 - exp(-1.6 * u)) * 1.5;
+    float trail = (0.10 + 0.22 * speed) * (1.0 - 0.6 * u) * smoothstep(0.0, 0.08, u);
     vec3 pHead = dir * dist;
-    vec3 pTail = dir * max(0.0, dist - trailLen);
-    vec3 seg = pHead - pTail;
-    float segLen2 = max(dot(seg, seg), 1e-5);
+    vec3 pTail = dir * max(0.0, dist - trail);
+    float vSeg, headD2;
+    float wake = fragmentGlow(roLocal, rd, pTail, pHead, 0.010 + 0.010 * hj.y, pix, vSeg, headD2);
+    // Tumbling: a hot face turning toward and away from the eye
+    float tumble = 0.55 + 0.45 * sin(tAge * (7.0 + 9.0 * hj.z) + fi * 2.3);
+    float cool = smoothstep(0.05, 0.75 * (0.7 + 0.3 * hj.y), u);
+    vec3 hot = mix(vec3(1.0, 0.86, 0.55), vec3(0.85, 0.22, 0.04), cool);
+    float headW = max(0.022 + 0.02 * hj.x, pix * 1.5 * length(pHead - roLocal));
+    float head = exp(-headD2 / (headW * headW)) * ((0.022 + 0.02 * hj.x) / headW);
+    float fade = 1.0 - smoothstep(0.6 * (0.7 + 0.3 * hj.z), 0.98, u);
+    total += (hot * head * (1.6 * tumble) + vec3(0.55, 0.12, 0.03) * wake * pow(vSeg, 2.5) * 0.7) * fade;
+  }
 
-    // Closest point between camera ray (roLocal + s*rd) and segment (pTail + v*seg)
-    vec3 w0 = roLocal - pTail;
-    float a = dot(rd, rd);
-    float b = dot(rd, seg);
-    float c = segLen2;
-    float d = dot(rd, w0);
-    float e = dot(seg, w0);
-    float denom = max(a * c - b * b, 1e-5);
-
-    float vSeg = clamp((a * e - b * d) / denom, 0.0, 1.0);
-    float sRay = max(0.0, (b * vSeg - d) / a);
-
-    vec3 diff = (roLocal + rd * sRay) - (pTail + seg * vSeg);
-    float d2 = dot(diff, diff);
-
-    // Sleek molten shrapnel core + tapered glowing orange-red ember wake
-    float thickness = mix(0.004, 0.011, vSeg);
-    float glow = exp(-d2 / (thickness * thickness));
-    float taper = pow(vSeg, 1.8);
-    float headSpark = exp(-d2 / (0.014 * 0.014)) * smoothstep(0.88, 1.0, vSeg);
-
-    vec3 streakCol = mix(vec3(0.95, 0.16, 0.02), vec3(1.0, 0.72, 0.25), vSeg);
-    float individualFade = 1.0 - smoothstep(0.45 * lifeJitter, 0.96 * lifeJitter, u);
-    total += (streakCol * glow * taper * 0.90 + vec3(1.0, 0.88, 0.58) * headSpark * 1.10)
-           * individualFade;
+  for (int i = 0; i < SPARKS; i++) {
+    float fi = float(i) + 40.0;
+    vec3 dir = normalize(hash31(sd * 1.71 + fi * 13.91 + 0.7) + vec3(1e-4));
+    vec3 hj = hash31(sd * 0.37 + fi * 5.13 + 2.9) * 0.5 + 0.5;
+    float speed = 1.2 + 1.6 * hj.x;
+    float sparkLife = 0.35 + 0.45 * hj.y;
+    float k = clamp(u / sparkLife, 0.0, 1.0);
+    float dist = speed * (1.0 - exp(-3.0 * u)) * 1.2;
+    // The streak is the distance it covered in the last instant: long while
+    // it is fast, shrinking to a dot as it slows
+    float trail = (0.06 + 0.5 * speed * exp(-3.0 * u)) * smoothstep(0.0, 0.05, u);
+    vec3 pHead = dir * dist;
+    vec3 pTail = dir * max(0.0, dist - trail);
+    float vSeg, headD2;
+    float g = fragmentGlow(roLocal, rd, pTail, pHead, 0.0035 + 0.003 * hj.z, pix, vSeg, headD2);
+    vec3 col = mix(vec3(1.0, 0.93, 0.75), vec3(1.0, 0.45, 0.08), smoothstep(0.0, 0.5, k));
+    col = mix(col, vec3(0.6, 0.08, 0.01), smoothstep(0.5, 1.0, k));
+    float fade = 1.0 - smoothstep(0.55, 1.0, k);
+    total += col * g * pow(vSeg, 1.6) * fade * 1.3;
   }
 
   return total * debEnv;
@@ -262,6 +291,8 @@ void main() {
 
   vec3 ro = eye;
   vec3 rd = normalize(pos - eye);
+  // The angle one pixel subtends (taken before any discard or branch)
+  float pix = max(length(fwidth(rd)), 1e-5);
 
   // Oversized bounding sphere matching the billboard overshoot (QUAD_SCALE = 2.45).
   const float BOUND = 2.25;
@@ -296,9 +327,11 @@ void main() {
   vec3 jet1 = normalize(hash31(sd * 1.41 + 5.3) + vec3(1e-4));
   vec3 jet2 = normalize(hash31(sd * 2.19 + 9.1) + vec3(1e-4));
 
-  // Jittered entry kills slice banding.
-  float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + sd)
-                    * 43758.5453);
+  // Jittered entry kills slice banding. Interleaved gradient noise, not the
+  // fract(sin(dot(...)) * 43758) hash: at supersampled pixel coordinates its
+  // argument runs to ~1e5, where GPU sin is too coarse, and it fell into
+  // stripes across the screen.
+  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float s = tNear + baseStep * jit * 1.5;
 
   vec3 accum = vec3(0.0);
@@ -352,7 +385,7 @@ void main() {
   // Add analytical 3D shockwave ring + flying glowing hull debris streaks
   vec3 roLocal = oc / size;
   vec3 shockCol = evalShockwaveRing(roLocal, rd, u, ph, sd);
-  vec3 debrisCol = evalDebrisStreaks(roLocal, rd, u, sd);
+  vec3 debrisCol = evalDebrisStreaks(roLocal, rd, u, sd, age, pix);
 
   // Brief blinding center flash corona (non-spherical star-like core pulse)
   float dRayCenter = length(cross(roLocal, rd));

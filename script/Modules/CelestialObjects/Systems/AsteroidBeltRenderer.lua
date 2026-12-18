@@ -81,6 +81,24 @@ end
 ---@field radius number
 ---@field count integer rocks in it
 
+--- A rock's size: mostly gravel and boulders (a steep power law), a
+--- share of middling rocks, and about one in a hundred a giant up to
+--- 2.5x the belt's usual largest.
+---@param rng RNG
+---@param minScale number
+---@param maxScale number
+---@return number
+local function rockScale(rng, minScale, maxScale)
+    local u = rng:getUniform()
+    local kind = rng:getUniform()
+    if kind < 0.01 then
+        return maxScale * (1.2 + 1.3 * u)
+    elseif kind < 0.12 then
+        return minScale + (maxScale - minScale) * (0.35 + 0.65 * u)
+    end
+    return minScale + (maxScale - minScale) * u * u * u * 0.6
+end
+
 --- Generate asteroid transforms for a belt
 ---@param params table { orbitRadius, width, count, inclination, seed, minScale, maxScale, fields: AsteroidFieldSpec|nil }
 ---@return table asteroids Array of { px, py, pz, rotSeed, scale, field? }
@@ -135,7 +153,7 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
                     py = field.py + fRng:getGaussian() * sigma * flatten,
                     pz = field.pz + fRng:getGaussian() * sigma,
                     rotSeed = fRng:get31(),
-                    scale = minScale + (maxScale - minScale) * fRng:getUniform() * fRng:getUniform(),
+                    scale = rockScale(fRng, minScale, maxScale),
                     field = field.index,
                 })
             end
@@ -162,7 +180,7 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
         local py = vertOffset
         local pz = math.sin(angle) * r
 
-        local scale = minScale + (maxScale - minScale) * rng:getUniform() * rng:getUniform()
+        local scale = rockScale(rng, minScale, maxScale)
         local rotSeed = rng:get31()
 
         table.insert(asteroids, {

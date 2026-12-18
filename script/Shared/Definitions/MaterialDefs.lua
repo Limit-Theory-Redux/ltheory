@@ -79,6 +79,7 @@ MaterialType {
         oceanColor = Vec3f(0.01, 0.13, 0.20),
         seaLevel   = 0.8,
         cloudTint  = Vec3f(1.0, 1.0, 1.0),
+        atmoTint   = Vec3f(1.0, 1.0, 1.0),
     },
     textures = {
         surface = { sampler = Samplers.LinearMipClamp }, -- set per planet
@@ -97,12 +98,13 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetAtmosphere MaterialType
--- Per instance: atmoScale.
+-- Per instance: atmoScale, atmoTint.
 MaterialType {
     name   = "PlanetAtmosphere",
     timedPass = "Atmosphere",
     shader = { "wvp", "material/atmosphere" },
     state  = { blend = BlendMode.Alpha },
+    defaults = { atmoTint = Vec3f(1.0, 1.0, 1.0) },
 }
 
 ---@class Materials

@@ -2,7 +2,7 @@
 #define common_scattering2
 
 #define iSteps 16
-#define jSteps 1
+#define jSteps 3
 #define CLOUDS_ENABLED 0
 
 #include math
@@ -164,8 +164,17 @@ vec4 atmosphere(
         jT += jStepSize;
       }
 
+      /* The planet's own shadow: air on the night side gets no starlight,
+         eased over a little height so the terminator glows (twilight). */
+      float toward = dot(iPos, dSun);
+      float lit = 1.0;
+      if (toward < 0.0) {
+        float closest = length(iPos - dSun * toward);
+        lit = smoothstep(rPlanet * 0.985, rPlanet * 1.01, closest);
+      }
+
       /* Accumulate attenuated in-scattering. */
-      vec3 attn = exp(-(kMie * (iOdMie + jMie) + kRlh * (iOdRlh + jRlh)));
+      vec3 attn = lit * exp(-(kMie * (iOdMie + jMie) + kRlh * (iOdRlh + jRlh)));
       totalRlh += odStepRlh * attn;
       totalMie += odStepMie * attn;
       iT += stepSize;
@@ -198,7 +207,9 @@ const float hRayleigh = 0.1;
 const float hMie = 0.03;
 const float pMie = 0.758;
 
-vec4 atmosphereDefault(vec3 rd, vec3 ro, float rPlanet, float rAtmo) {
+// `tint` scales the Rayleigh coefficients per channel: (1, 1, 1) is a blue
+// sky; more red than blue scatters red most (an orange haze)
+vec4 atmosphereDefault(vec3 rd, vec3 ro, float rPlanet, float rAtmo, vec3 tint) {
   float atmoScale = (rAtmo - rPlanet) / rAtmo;
   return atmosphere(
     rd,
@@ -207,7 +218,7 @@ vec4 atmosphereDefault(vec3 rd, vec3 ro, float rPlanet, float rAtmo) {
     22.0,
     1.0,
     rAtmo / rPlanet,
-    kRayleigh,
+    kRayleigh * tint,
     kMie,
     atmoScale * hRayleigh,
     atmoScale * hMie,

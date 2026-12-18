@@ -6,6 +6,7 @@
 #include math
 #include fog
 #include dither
+#include asteroid_tint
 
 
 #group 1
@@ -13,6 +14,7 @@ uniform sampler2D texDiffuse;
 
 in float vertScale;
 flat in float vertFade;
+flat in float vertSeed;
 
 void main() {
   if (vertFade != 0.0) {
@@ -32,6 +34,7 @@ void main() {
   c *= radians(360.0);
   c *= uv.x;
   c *= c;
+  c = asteroidTint(vertSeed, vertPos.xyz, c);
   // c *= textureLod(envMap, N, 9.0).xyz;
   // c = applyFog(c, V);
 

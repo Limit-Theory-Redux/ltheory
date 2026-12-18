@@ -39,6 +39,7 @@ layout(std140) uniform MaterialParams {
   float sparkle;    // glints where the light falls (diamond, crystal, bare metal; 0 none)
   vec3 sparkleColor;
   float prism;      // a crystal sheen whose colour shifts with the view (0 none)
+  vec3 atmoTint;    // the air's colour: x the Rayleigh coefficients ((1, 1, 1) a blue sky)
 };
 uniform samplerCube surface;
 
@@ -252,7 +253,7 @@ void main() {
     // life only in the dark
     float dark = mix(1.0, 1.0 - smoothstep(-0.1, 0.25, litNL), nightOnly);
     color += glowColor * glow * crack * dark * (1.0 - finalCloudAlpha * mix(1.0, 0.6, nightOnly));
-    vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
+    vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo, atmoTint);
     color = atmo.xyz + color * (1.0 - atmo.w);
 
     FRAGMENT_CORRECT_DEPTH;

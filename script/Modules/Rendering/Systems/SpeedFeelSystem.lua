@@ -460,7 +460,9 @@ function SpeedFeelSystem:updateDust(dc, d, travel, v, facing, ringU, ringV, ring
         length = math.min(length, 0.8 * lc.cell)
         layer.streakX, layer.streakY, layer.streakZ = dirX * length, dirY * length, dirZ * length
 
-        layer.opacity = lc.fadeIn and band(rel, lc.fadeIn[1], lc.fadeIn[2]) or 1
+        local moving = dc.restOpacity + (1 - dc.restOpacity) * clamp01(rel / dc.fullAt)
+        layer.opacity = (lc.fadeIn and band(rel, lc.fadeIn[1], lc.fadeIn[2]) or 1)
+            * math.max(moving, travel)
         layer.brightness = brightness
         layer.widthPx = lc.widthPx * widthScale
     end

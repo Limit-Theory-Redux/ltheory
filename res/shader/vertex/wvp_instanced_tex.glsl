@@ -35,6 +35,7 @@ layout(location = 11) in vec3 instanceRelEye;
 out vec3 objPos;
 out float vertScale;
 flat out float vertFade;
+flat out float vertSeed;
 
 /* `v` turned by `angle` about the unit `axis` (Rodrigues). */
 vec3 rotateAbout(vec3 v, vec3 axis, float angle) {
@@ -74,6 +75,7 @@ void main() {
   pos = wp;
   objPos = vertex_position;
   vertScale = posScale.w;
+  vertSeed = phase / 6.2831853;
   gl_Position = mProj * (mView * vec4(wp, 1.0));
   VS_END
 }

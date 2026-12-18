@@ -285,7 +285,7 @@ local function strikeContact(self, field, eventIndex, record, entity)
                 record.mountId)
         end
         self:spawnImpactEffect(battery, component.visual, hitPosition,
-            defense and absorbed > 0)
+            defense and absorbed > 0, entity)
         battery.lastImpact = {
             shotSerial = record.shotSerial,
             mountId = record.mountId,
@@ -488,7 +488,8 @@ end
 ---@param visual table Projectile/beam effect definition (visual.impact)
 ---@param position Position|Vec3f Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
-function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp)
+---@param target Entity|nil what was hit (its shield ripples when `shieldUp`)
+function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp, target)
     local impact = visual and visual.impact
     self.impactDiagCount = (self.impactDiagCount or 0) + 1
     if self.impactDiagCount <= 5 then
@@ -515,6 +516,7 @@ function ProjectileSystem:spawnImpactEffect(state, visual, position, shieldUp)
         intensity = preset.intensity,
         radius = preset.radius,
         duration = preset.duration,
+        shieldOf = shieldUp and target or nil,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)

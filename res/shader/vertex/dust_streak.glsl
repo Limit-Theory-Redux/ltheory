@@ -94,7 +94,7 @@ void main() {
   vec3 a = abs(rel) / (0.5 * cell);
   float edge = max(a.x, max(a.y, a.z));
   float faces = 1.0 - smoothstep(0.6, 1.0, edge);
-  float near = smoothstep(0.0, 0.05 * cell, length(rel));
+  float near = smoothstep(0.02 * cell, 0.15 * cell, length(rel));
   float lengthPx = distance(onScreen(c0, halfVp), onScreen(mix(c0, c1, tMax), halfVp));
   float spread = pow(widthPx / (widthPx + lengthPx), 0.5);
   // Specks nearly straight ahead (or behind) bunch up around the point the

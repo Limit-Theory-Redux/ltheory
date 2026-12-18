@@ -336,7 +336,7 @@ function BeamSystem:update(state, dt)
             if tickInterval and damageDuration >= tickInterval then
                 self:spawnImpactEffect(state, component.effect,
                     hitPosition or targetPoint or (targetBody and targetBody:getPos()),
-                    defense and absorbed > 0)
+                    defense and absorbed > 0, target)
             end
             state.lastBeamImpact = {
                 shotSerial = beam.shotSerial,
@@ -372,7 +372,8 @@ end
 ---@param effectDef table Beam effect definition (visual.impact)
 ---@param position Position|Vec3f|nil Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
-function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp)
+---@param target Entity|nil what was hit (its shield ripples when `shieldUp`)
+function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, target)
     local impact = effectDef and effectDef.visual and effectDef.visual.impact
     if not impact or not position then
         return
@@ -390,6 +391,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp)
         intensity = preset.intensity,
         radius = preset.radius,
         duration = preset.duration,
+        shieldOf = shieldUp and target or nil,
     })
     state.lightEffects = state.lightEffects or {}
     table.insert(state.lightEffects, entity)
