@@ -53,6 +53,7 @@ local STATE_COLORS = {
     DockingToBuy = Color(0.3, 0.9, 0.4, 1), Buying = Color(0.3, 0.9, 0.4, 1),
     DockingToSell = Color(0.6, 1, 0.5, 1), Selling = Color(0.6, 1, 0.5, 1),
     FlyingToMine = Color(1, 0.65, 0.2, 1), Mining = Color(1, 0.55, 0.1, 1), Fighting = Color(1, 0.25, 0.2, 1),
+    FlyingToHandOver = Color(1, 0.65, 0.2, 1),
 }
 -- Line colours for chart series, in turn.
 local SERIES_COLORS = {
@@ -112,6 +113,13 @@ function EconomySim:onPreSim(data)
                 .. "%d offers of %d in all, the largest %.0f mass", b.floor, b.samplesWith, b.samples, b.offers,
                 b.trades, b.largest)
         end
+        local r = require('Modules.Economy.Managers.OnboardRefining').totals
+        local industry = 0
+        for _, agent in ipairs(SpawnerSystem:getAgents()) do
+            if agent.kind == "IndustryShip" and Registry:hasEntity(agent.entity) then industry = industry + 1 end
+        end
+        Log.Info("EconomySim: %d industry ships, %d batches refined into %d units, %d hand-overs of %d ore for %d",
+            industry, r.batches, r.made, r.handOvers, r.fedOre, r.fedPaid)
         self.sampler:finish()
         self:quit()
     end

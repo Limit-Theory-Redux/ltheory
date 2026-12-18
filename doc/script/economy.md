@@ -281,6 +281,36 @@ player ship, the orbit camera on the miner that starts mining first (Left and Ri
 The laser fires in pulses round its spot until its capacitor is empty, then recharges while the ship
 circles and moves on to the spot that faces it.
 
+### Industry ships
+
+An industry ship (`ShipKindDefs.IndustryShip`) mines and refines. It runs the miner's job and
+`MiningSystem` run, with its `MiningLaserComponent`'s `count` of lasers: a run takes ore that many times
+as fast (the rate runs teach, `observedRate`, is a laser's). Its refinery (`OnboardRefineryComponent`)
+runs `OnboardRecipes`: each `RecipeDefs` recipe that makes one material from one ore, without the energy
+cells a station needs.
+
+- **Planning.** For an industry ship the planner pairs each rock with the bids for the material its ore
+  makes, not the ore's. A run lasts `refineRunS`, and the flight to the buyer and the refining overlap:
+  the job takes the longer of them. It sets out with an empty hold and sells what it holds first.
+- **Batches.** When the run ends, all the ore in the hold becomes one batch: an end time,
+  `doneAt` = now + ore × a unit's seconds ÷ lines (`OnboardRefining`). Nothing runs each frame: the ore
+  becomes the material the first time the ship's cargo is looked at after `doneAt`, at the sale. A ship
+  that docks before then waits at its berth. The snapshot counts a batch's ore as its material. The batch
+  is saved with its end time on the economy's clock; jobs are not, and after a load the captain sells
+  the material once the batch is done.
+- **Feeding.** While an industry ship mines, the board lists it as a buyer of its ore (a bid marked
+  `feed`), at `feedShare` of what a unit is worth refined at its buyer's price, never below the best
+  station bid for the ore, for the room in its hold. The board's pairing of rocks with bids makes that
+  a mining run for any miner. Haulers' trades and salvage leave it out. A feeder flies to `handOverGapM`
+  off the ship's hull (no port) and hands the ore over, paid by the ship's owner (nothing changes hands
+  between ships of one owner). The bid leaves the board when the run ends, the ship docks or it is lost.
+  A feeder on its way then ends its job and keeps the ore for its next job.
+- **Cost.** One step for each batch, one bid for each mining industry ship at each board rebuild, and
+  for each industry ship in the planner, rocks × the bids for their materials. Other ships plan as
+  before.
+
+`Economy/IndustryShipTest` checks the recipes, the planner, a batch, its save record and feeding.
+
 ## Salvage
 
 A lost ship leaves a wreck (`WreckSystem`) with scrap in its hull (its kind's `scrap`), the cargo it

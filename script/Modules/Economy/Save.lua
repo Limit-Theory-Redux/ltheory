@@ -44,7 +44,29 @@ SaveSchema.component(Economy.Price, { version = 1, fields = { price = "number" }
 SaveSchema.component(Economy.Expiry, { version = 1, fields = { expireAt = "number" } })
 SaveSchema.component(Economy.OrderStatus, { version = 1, fields = { status = "number" } })
 SaveSchema.component(Economy.Ownership, { version = 1, fields = { owner = "entityId" } })
-SaveSchema.component(Economy.MiningLaser, { version = 1, fields = { model = { type = "string", default = "MkI" } } })
+SaveSchema.component(Economy.MiningLaser, {
+    version = 1,
+    fields = { model = { type = "string", default = "MkI" }, count = { type = "number", default = 1 } },
+})
+
+-- An on-board refinery's batch keeps its end time on the economy's clock, so it resumes with the same time
+-- left. Its feeding is the mining run's, started again by the agent.
+SaveSchema.component(Economy.OnboardRefinery, {
+    version = 1,
+    save = function(cmp)
+        local b = cmp.batch
+        return { lines = cmp.lines, batch = b and { ore = SaveTypes.itemKey(b.ore), oreCount = b.oreCount,
+            output = SaveTypes.itemKey(b.output), outCount = b.outCount, doneAt = b.doneAt } }
+    end,
+    load = function(cmp, rec, ctx)
+        cmp.lines = rec.lines or cmp.lines
+        local b = rec.batch
+        local ore, output = b and SaveTypes.itemId(b.ore, ctx), b and SaveTypes.itemId(b.output, ctx)
+        cmp.batch = ore and output and { ore = ore, oreCount = b.oreCount, output = output, outCount = b.outCount,
+            doneAt = b.doneAt } or nil
+        cmp.feeding, cmp.feedRoom = nil, 0
+    end,
+})
 SaveSchema.component(Economy.PlayerList, { version = 1, fields = { players = "any" } })
 
 SaveSchema.component(Economy.Fence, {
