@@ -17,6 +17,7 @@ layout(std140) uniform Params {
     float seed;
     float brightnessScale;
     vec3 genStarDir;
+    float maxBrightness;  // the brightest the gas may get (gamma space luminance)
 };
 #group 3
 uniform sampler1D lutR;
@@ -55,26 +56,37 @@ float bgDensity(vec3 p) {
   return (kBrightConstant * brightnessScale) + (kBrightCell * brightnessScale) * fSmoothNoise(p * 4.0 + seed, 8, 2.0);
 }
 
+// Eases a colour's luminance above `knee` towards `limit`, keeping its hue.
+vec3 softCap(vec3 c, float knee, float limit) {
+  float l = lum(c);
+  if (l <= knee) return c;
+  float room = max(limit - knee, 1e-4);
+  return c * (knee + room * (1.0 - exp(-(l - knee) / room))) / l;
+}
+
 vec4 generate(vec3 dir) {
   float stretch = 1.0 + exp(-8.0 * abs(dir.y));
-  vec3 c = vec3(0.0);
-  c += vec3(bgDensity(dir));
+  vec3 bg = vec3(bgDensity(dir));
   #if ENABLE_HORIZON
-    c *= stretch;
+    bg *= stretch;
   #endif
   float opacity = 1.0;
   float w = 1.0 / float(kSamples);
 
-  /* Central Star. */ {
+  /* Central Star. */
+  vec3 star; {
     /* Dots between normalized Vec3fs may still be > 1 due to fp precision! */
     float d = max(0.0, 1.0 - dot(dir, genStarDir));
     float dd = 0.0;
     dd += 8.0 * exp(-sqrt(4096.0 * d));
     dd += 4.0 * exp(-sqrt(sqrt(1024.0 * d)));
-    c += dd * color;
+    star = dd * color;
   }
 
-  /* Absorption. */ {
+  /* Absorption: what the gas does to the light behind it along this ray. Near
+     its bright filaments it emits, so it can multiply the light many times. */
+  vec3 through = vec3(1.0);
+  {
     vec3 cEmit = color;
     dir *= kScale;
     #if ENABLE_HORIZON
@@ -95,25 +107,16 @@ vec4 generate(vec3 dir) {
       vec3 vs = exp(-q * wave * t);
       vs -= 1.25 *         exp(-pow( 8.0 * abs(t - 0.90), 0.75));
       vs += 0.50 * cEmit * exp(-pow(10.0 * abs(t - 0.90), 0.50));
-      c *= exp(-k * w * vs);
-      // c = mix(c, vec3(avg(c)), 1.0 - exp(-w));
+      through *= exp(-k * w * vs);
       opacity *= exp(-k * w * avg(vs));
     }
   }
 
-  #if 0
-  /* Normalization. */ {
-    float l = lum(c);
-    if (l > 1.0) {
-      const float limit = 2.0;
-      const float k = 1.0 / (limit - 1.0);
-      c /= l;
-      l = 1.0 - (1.0 / k) * (exp(-k*(l - 1.0)) - 1.0);
-      c *= l;
-    }
-  }
-  #endif
-
+  /* The gas is capped (softly, from 70% of the cap), so no cloud outshines
+     the star or blooms across the screen; the star's glow is dimmed by the
+     gas in front of it but never brightened by it. */
+  vec3 c = softCap(bg * through, 0.7 * maxBrightness, maxBrightness);
+  c += star * min(through, vec3(1.0));
   return vec4(c, opacity);
 }
 

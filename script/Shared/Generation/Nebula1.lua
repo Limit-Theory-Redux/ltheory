@@ -16,6 +16,7 @@ local function generateNebulaIFS(rng, res, starDir)
     end
 
     p.brightnessScale = GameState.gen.nebulaBrightnessScale
+    p.maxBrightness = Config.gen.nebulaMaxBrightness
 
     p.roughness = 0.65 + 0.05 * rng:getSign() * rng:getUniform() ^ 2
 

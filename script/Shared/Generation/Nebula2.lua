@@ -47,9 +47,20 @@ local function generateNebulaLightTransport(rng, res, _starDir)
         end
     end
 
-    buffSrc:genMipmap()
+    -- Cap the clouds' brightness (Config.gen.nebulaMaxBrightness)
+    local cap = Cache.Shader('fullscreen_ndc', 'gen/nebula_cap')
+    local capParams = cap:blockType('Params')()
+    capParams.maxBrightness = Config.gen.nebulaMaxBrightness
+    TexGen.CubeInto(buffDst, {
+        label  = 'Nebula.Cap',
+        shader = cap,
+        params = capParams,
+        inputs = { { buffSrc:view(), Samplers.LinearClamp } },
+    })
+
+    buffDst:genMipmap()
     Profiler.End()
-    return buffSrc
+    return buffDst
 end
 
 Generator.Add('Nebula', 0.1, generateNebulaLightTransport)
