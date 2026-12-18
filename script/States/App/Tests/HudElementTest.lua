@@ -35,8 +35,8 @@ local HudElementTest = Subclass("HudElementTest", Application)
 
 local BUILT_IN = {
     "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "heat-warning", "aim-reticle",
-    "capacitor", "missile-warning", "fleet-strip", "radar", "target-panel", "edge-glow", "contacts-in-view",
-    "target-brackets", "edge-markers",
+    "capacitor", "weapon-groups", "missile-warning", "fleet-strip", "radar", "target-panel", "edge-glow",
+    "contacts-in-view", "target-brackets", "edge-markers",
 }
 
 function HudElementTest:onInit()
@@ -139,7 +139,8 @@ function HudElementTest:onInit()
         capacitor:update({ weapons = weapons }, 0.016)
         return capacitor:hasNews()
     end
-    check(not newsAt(nil) and newsAt({ charge = 0.5, firing = false }) and not newsAt({ charge = 1, firing = false }),
+    check(not newsAt(nil) and newsAt({ charge = 0.5, firing = false }) and not newsAt({ charge = 1, firing = false })
+        and not newsAt({ firing = false, groups = {}, picked = 1 }),
         "the capacitor: news while it isn't full, none when full or without a capacitor")
 
     -- elements follow the profile's mode

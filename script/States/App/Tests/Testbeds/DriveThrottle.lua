@@ -3,7 +3,8 @@
 -- wheel (the test feeds notches through the binding, as the mouse wheel does) and back up. Checks that
 -- the wheel moves the throttle only while the drive runs, that the drive settles slower at a lower
 -- throttle and faster again at full, and that the chase camera leaves the wheel to the drive
--- meanwhile. Saves a screenshot of the HUD at each throttle to LTHEORY_THROTTLE_SHOTS (default: the
+-- meanwhile, then to the weapon groups while the player steers, and takes it back with the cursor
+-- freed. Saves a screenshot of the HUD at each throttle to LTHEORY_THROTTLE_SHOTS (default: the
 -- working folder), logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 ./target/release/ltr Testbeds/DriveThrottle
@@ -66,7 +67,8 @@ local STEPS = {
         self.idleThrottle = self.player:getDriveThrottle()
     end },
     { wait = 0.3, run = function(self)
-        self:check(self.player:getDriveThrottle() == self.idleThrottle, "the wheel leaves the throttle alone while the drive is off")
+        self:check(self.player:getDriveThrottle() == self.idleThrottle,
+            "the wheel leaves the throttle alone while the drive is off")
         self.player:toggleDrive()
     end },
     { wait = 3.5 + SETTLE_S, run = function(self)
@@ -94,8 +96,16 @@ local STEPS = {
         self.player:toggleDrive()
     end },
     { wait = 1.5, run = function(self)
+        local groups = require('Modules.Player.Managers.PlayerWeaponGroups'):count()
+        self:check(self.player.controllers[Enums.CameraMode.Chase].wheelTaken == (groups > 1), string.format(
+            "once the drive stops the wheel picks the weapon groups (%d) while the player steers", groups))
+        -- Freed as the right mouse button frees it, without moving the system cursor.
+        self.player.cursorFree = true
+    end },
+    { wait = 0.3, run = function(self)
         self:check(self.player.controllers[Enums.CameraMode.Chase].wheelTaken == false,
-            "the wheel goes back to the camera once the drive stops")
+            "with the cursor freed the wheel goes back to the camera")
+        self.player.cursorFree = false
         self:finishTest()
     end },
 }

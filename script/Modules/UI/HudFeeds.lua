@@ -12,7 +12,8 @@
 --   aim         the flight's cursor, the weapons' aim, the target and its leads (PlayerAim)
 --   fleet       the player's groups, how many ships each, what they do, and the fleet's latest line
 --               (PlayerFleet:feed), refreshed every `FLEET_PERIOD` seconds; nil without ships here
---   weapons     the weapons' capacitor charge (whether they fire is the aim feed's)
+--   weapons     the weapons' capacitor charge and the weapon groups with the picked one
+--               (PlayerWeaponGroups:feed); whether they fire is the aim feed's
 --   missiles    the guided missiles homing on the ship: how many, and how soon the nearest hits
 -- A feed is nil while there is nothing to show (no ship; no meshes; no sensor).
 --
@@ -43,6 +44,7 @@
 --   mode     the HUD's mode changed (noted from outside, with `note`)
 --   fire     the trigger is held on the ship's weapons
 --   missile  a guided missile homes on the ship
+--   group    another weapon group was picked
 --   fleet    the fleet answered an order, an order ended, or what a group does changed
 -- A value seen for the first time (a new ship, the first refresh) is no event,
 -- except in the sensor's picture: what it hears, knows and targets is news
@@ -60,6 +62,7 @@ local SensorComponents    = require("Modules.Sensors.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local SensorPicture       = require("Modules.Sensors.SensorPicture")
 local PlayerAim           = require("Modules.Player.Managers.PlayerAim")
+local PlayerWeaponGroups  = require("Modules.Player.Managers.PlayerWeaponGroups")
 local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem")
 
 ---@class HudFlightFeed
@@ -120,7 +123,9 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field mining table|nil the hand-fired mining laser while it is on: { direction, reach, lasing }
 
 ---@class HudWeaponsFeed
----@field charge number the capacitor's charge over all its banks, 0 to 1
+---@field charge number|nil the capacitor's charge over all its banks, 0 to 1; nil without a capacitor
+---@field groups HudWeaponGroup[] the weapon groups, in their order (none before they are known)
+---@field picked integer the picked group's number
 
 ---@class HudMissilesFeed
 ---@field count integer the guided missiles closing in on the ship that still steer
@@ -135,7 +140,7 @@ local ProjectileSystem    = require("Modules.Constructs.Systems.ProjectileSystem
 ---@field sensor SensorPictureData|nil
 ---@field aim HudAimFeed|nil
 ---@field fleet table|nil { groups = { { n, count, doing } }, ack = string|nil, ackAge = number }
----@field weapons HudWeaponsFeed|nil nil without a capacitor
+---@field weapons HudWeaponsFeed|nil nil without a capacitor and weapon groups
 ---@field missiles HudMissilesFeed|nil nil while no missile homes on the ship
 ---@field time number the feeds' clock: simulated seconds of refreshes
 ---@field events table<string, number> each event's last time on the clock
@@ -317,13 +322,16 @@ end
 ---@return HudWeaponsFeed|nil
 local function weaponsOf(ship)
     local capacitor = ship:get(ConstructComponents.WeaponCapacitor)
-    if not capacitor then return nil end
     local charge, max = 0, 0
-    for _, bank in ipairs(capacitor:getBanks()) do
+    for _, bank in ipairs(capacitor and capacitor:getBanks() or {}) do
         charge, max = charge + bank.charge, max + bank.maxCharge
     end
-    if max <= 0 then return nil end
-    return { charge = charge / max }
+    local groups = PlayerWeaponGroups.ship == ship and PlayerWeaponGroups:feed()
+    if max <= 0 and not groups then return nil end
+    return {
+        charge = max > 0 and charge / max or nil,
+        groups = groups and groups.groups or {}, picked = groups and groups.picked or 1,
+    }
 end
 
 --- The guided shots in flight that threaten `ship` (`ProjectileSystem:homingOn`): those that still
@@ -383,7 +391,7 @@ function HudFeeds:clear()
     fleetLeft, fleetSeen = 0, nil
     self.events = {}
     lastRot.ship = nil
-    seen.ship, seen.speed = nil, nil
+    seen.ship, seen.speed, seen.picked = nil, nil, nil
     forgetSensor()
 end
 
@@ -521,6 +529,9 @@ function HudFeeds:update(player, dt)
     self.missiles = missilesOf(ship, rb)
     if self.aim.firing and self.aim.armed then happened(self, "fire") end
     if self.missiles then happened(self, "missile") end
+    local picked = self.weapons and #self.weapons.groups > 0 and self.weapons.picked or nil
+    if picked and seen.picked and picked ~= seen.picked and before.view then happened(self, "group") end
+    seen.picked = picked
     self:noteEvents(before)
     self:updateFleet(dt)
     self:updateSensor(ship)

@@ -9,6 +9,7 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 local Registry = require("Core.ECS.Registry")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local WeaponTrackingSystem = require("Modules.Constructs.Systems.WeaponTrackingSystem")
+local PlayerWeaponGroups = require("Modules.Player.Managers.PlayerWeaponGroups")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 ---How the player aims the ship's weapons by hand. Each frame (`update`, after the player controller):
@@ -17,9 +18,9 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---  what the ray meets (a rock, a hull), else at `freeConvergenceM`.
 ---- **The target**: the one the player picked (`targetNearestReticle`, `pick`, `clearTarget`), else the hostile
 ---  contact whose lead point lies nearest the aim ray within the assist cone.
----- **The lead**: for each kind of weapon on the ship, where its shot meets the target
----  (`WeaponTrackingSystem:solveIntercept` on the target's motion track): a projectile's intercept, a
----  beam's target itself, a missile's intercept at its launch speed.
+---- **The lead**: for each kind of weapon in the picked weapon group (`PlayerWeaponGroups`), where its
+---  shot meets the target (`WeaponTrackingSystem:solveIntercept` on the target's motion track): a
+---  projectile's intercept, a beam's target itself, a missile's intercept at its launch speed.
 ---- **The assist**: the Aim Assist setting's strength (0 off .. 1 full) and its cone. Within the cone
 ---  the guns' aim is pulled from the ray's point to the lead (`weightOf`); at full strength and within
 ---  half the cone they aim at the lead itself. A missile launcher locks a target kept within its seeker
@@ -27,8 +28,9 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---- **The mining laser**, fired by hand: pointed along the aim ray within its gimbal, or at the rock
 ---  with ore in the cone.
 ---
----The player's battery (`WeaponBattery:setManualAim`) reads `state` and fires whenever the trigger
----is held, at the target or at nothing. The HUD reads `feed` (the `aim` HUD feed).
+---The player's battery (`WeaponBattery:setManualAim`) reads `state` and fires the picked group's
+---mounts (`state.firing`) whenever the trigger is held, at the target or at nothing. The HUD reads
+---`feed` (the `aim` HUD feed).
 ---@class PlayerAim
 ---@overload fun(self: PlayerAim): PlayerAim class internal
 ---@overload fun(): PlayerAim class external
@@ -158,14 +160,15 @@ function PlayerAim:aimRay(player, shipBody)
     return Position(p.x, p.y, p.z), shipBody:getRot():getForward(), false
 end
 
----The weapons on the battery's mounts, one entry per kind and speed: { kind, speed, range, weapon,
----count }, the most mounts first.
+---The weapons on the battery's mounts that fire (`firing`; nil: every mount), one lead group per kind
+---and speed: { kind, speed, range, weapon, count }, the most mounts first.
 ---@param battery WeaponBattery
+---@param firing table<string, boolean>|nil
 ---@return table[]
-local function weaponGroups(battery)
+local function leadGroups(battery, firing)
     local groups, byKey = {}, {}
     for _, mount in ipairs(battery.turrets or {}) do
-        local weapon = WeaponSystem:resolveWeapon(mount.component)
+        local weapon = (not firing or firing[mount.mountId]) and WeaponSystem:resolveWeapon(mount.component)
         if weapon then
             local kind = PlayerAim.kindOf(weapon)
             local speed = kind ~= "beam" and weapon.effect.speed or 0
@@ -439,6 +442,7 @@ end
 ---@param dt number
 function PlayerAim:update(player, battery, world, dt)
     local ship = player and player:getShip()
+    PlayerWeaponGroups:sync(ship, battery)
     local shipBody = bodyOf(ship)
     if not shipBody then
         self.state, self.feed, self.ray = nil, nil, nil
@@ -455,7 +459,9 @@ function PlayerAim:update(player, battery, world, dt)
 
     local mining = aimMiningLaser(self, ship, shipBody, world, strength, cone)
     local armed = battery and battery:isValid()
-    local groups = armed and weaponGroups(battery) or {}
+    -- Only the picked weapon group's mounts fire, and only theirs lead and lock.
+    local firing = PlayerWeaponGroups:firingMounts()
+    local groups = armed and leadGroups(battery, firing) or {}
     local velocity = shipBody:getVelocity()
 
     -- The target: picked, else the assist's in the cone.
@@ -511,7 +517,7 @@ function PlayerAim:update(player, battery, world, dt)
 
     self.state = {
         origin = origin, dir = dir, depth = depth,
-        target = target, track = track, leads = leads, groups = groups,
+        target = target, track = track, leads = leads, groups = groups, firing = firing,
         strength = strength, cone = cone, lock = lock,
         -- How much the assist pulls a weapon of `kind` to its lead `point` (seen from the aim ray).
         weightOf = function(kind, point)

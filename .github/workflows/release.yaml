@@ -15,16 +15,16 @@ on:
       - "**/.gitattributes"
       - "**/.editorconfig"
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
 jobs:
   gen-build-version:
     name: Generate Build Version
+    # A newer push cancels the builds of an older one; publishing is never cancelled (see release).
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-gen-build-version
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.build_name.outputs.build }}
@@ -53,6 +53,10 @@ jobs:
   build-windows:
     needs: gen-build-version
     name: Build Windows
+    # A newer push cancels the builds of an older one; publishing is never cancelled (see release).
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-build-windows
+      cancel-in-progress: true
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -99,6 +103,10 @@ jobs:
   build-macos:
     needs: gen-build-version
     name: Build macOS
+    # A newer push cancels the builds of an older one; publishing is never cancelled (see release).
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-build-macos
+      cancel-in-progress: true
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -135,6 +143,10 @@ jobs:
   build-linux:
     needs: gen-build-version
     name: Build Linux (Ubuntu 22.04)
+    # A newer push cancels the builds of an older one; publishing is never cancelled (see release).
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-build-linux
+      cancel-in-progress: true
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -183,6 +195,11 @@ jobs:
   release:
     name: New release
     environment: game-release-signing
+    # Publishing runs to its end: cancelling it between removing the old release and publishing the
+    # new one would leave no 'latest' release. A newer run's publish waits for this one.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-publish
+      cancel-in-progress: false
     permissions:
       contents: write
     needs:
@@ -253,47 +270,63 @@ jobs:
           "${signer}" sign ./*.zip
           # A secret that does not belong to the committed public key fails here, before publishing.
           "${signer}" verify .release-signer/tools/release-signer/game-release.mldsa.pub ./*.zip
-      - name: echo repo
-        run: echo ${{github.repository}}
-      - name: Get latest release ID
-        uses: octokit/request-action@dad4362715b7fb2ddedf9772c8670824af564f0d # v2.4.0
-        id: get_latest_release
-        with:
-          route: GET /repos/${{github.repository}}/releases/tags/latest
+      # The new release is built as a draft with every file first. Until that is complete the published
+      # 'latest' release stays as it is, so a failed upload leaves players on the previous build.
+      # Only then is the old release swapped for the draft: three small API calls, each retried.
+      - name: Publish the 'latest' release
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Delete latest release
-        uses: octokit/request-action@dad4362715b7fb2ddedf9772c8670824af564f0d # v2.4.0
-        with:
-          route: DELETE /repos/${{github.repository}}/releases/{release_id}
-          release_id: ${{ fromJson(steps.get_latest_release.outputs.data).id }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Delete 'latest' tag ref
-        uses: octokit/request-action@dad4362715b7fb2ddedf9772c8670824af564f0d # v2.4.0
-        with:
-          route: DELETE /repos/${{github.repository}}/git/refs/tags/latest
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Re-create 'latest' tag with the current SHA
-        uses: octokit/request-action@dad4362715b7fb2ddedf9772c8670824af564f0d # v2.4.0
-        with:
-          route: POST /repos/${{github.repository}}/git/refs
-          ref: refs/tags/latest
-          sha: ${{ github.sha }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          name: "Nightly ${{ needs.gen-build-version.outputs.build }}"
-          body: "Build log: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          tag_name: latest
-          draft: false
-          prerelease: true
-          files: |
-            ./*.zip
-            ./*.zip.minisig
-            ./*.zip.mldsa
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          BUILD: ${{ needs.gen-build-version.outputs.build }}
+          BODY: "Build log: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          set -euo pipefail
+          retry() {
+            local attempt=1
+            until "$@"; do
+              if (( attempt >= 6 )); then return 1; fi
+              echo "Attempt ${attempt} failed: $*; retrying in $(( attempt * 20 )) s" >&2
+              sleep $(( attempt * 20 ))
+              attempt=$(( attempt + 1 ))
+            done
+          }
+          shopt -s nullglob
+          files=(./*.zip ./*.zip.minisig ./*.zip.mldsa)
+          (( ${#files[@]} > 0 )) || { echo "No release files to publish." >&2; exit 1; }
+          draft_tag="nightly-${BUILD}"
+
+          # Drafts left by an earlier failed run of this build.
+          for id in $(gh api "repos/${REPO}/releases" --paginate \
+              --jq ".[] | select(.draft and .tag_name == \"${draft_tag}\") | .id"); do
+            retry gh api -X DELETE "repos/${REPO}/releases/${id}"
+          done
+
+          create_draft() {
+            gh api -X POST "repos/${REPO}/releases" -f tag_name="${draft_tag}" -f target_commitish="${SHA}" \
+              -f name="Nightly ${BUILD}" -f body="${BODY}" -F draft=true -F prerelease=true --jq .id > draft_id
+          }
+          retry create_draft
+          draft_id=$(cat draft_id)
+          retry gh release upload "${draft_tag}" "${files[@]}" --clobber --repo "${REPO}"
+          uploaded=$(gh api "repos/${REPO}/releases/${draft_id}" --jq '.assets | length')
+          if (( uploaded != ${#files[@]} )); then
+            echo "The draft holds ${uploaded} of ${#files[@]} files; 'latest' is left as it was." >&2
+            exit 1
+          fi
+
+          # Swap: remove the old release, point the tag at this commit, publish the draft as 'latest'.
+          old_id=$(gh api "repos/${REPO}/releases/tags/latest" --jq .id 2>/dev/null || true)
+          if [[ "${old_id}" =~ ^[0-9]+$ ]]; then retry gh api -X DELETE "repos/${REPO}/releases/${old_id}"; fi
+          move_tag() {
+            if gh api "repos/${REPO}/git/refs/tags/latest" > /dev/null 2>&1; then
+              gh api -X PATCH "repos/${REPO}/git/refs/tags/latest" -f sha="${SHA}" -F force=true > /dev/null
+            else
+              gh api -X POST "repos/${REPO}/git/refs" -f ref=refs/tags/latest -f sha="${SHA}" > /dev/null
+            fi
+          }
+          retry move_tag
+          retry gh api -X PATCH "repos/${REPO}/releases/${draft_id}" -f tag_name=latest -F draft=false \
+            -F prerelease=true > /dev/null
+          echo "Published 'latest': Nightly ${BUILD} at ${SHA}"

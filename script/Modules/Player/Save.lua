@@ -4,9 +4,10 @@ local SaveMigrations = require("Core.Save.SaveMigrations")
 local SaveTypes = require("Core.Save.SaveTypes")
 local Player = require("Modules.Player.Components")
 
--- What the Player module saves: the player's contracts, the fleet groups of the player's ships, who the
--- player and the player's ship are and the course plotted while docked, the player's finances and
--- project reports, and what the player owns in the systems they are not in (`FarAssets`). Rules:
+-- What the Player module saves: the player's contracts, the fleet groups and weapon groups of the
+-- player's ships, who the player and the player's ship are and the course plotted while docked, the
+-- player's finances and project reports, and what the player owns in the systems they are not in
+-- (`FarAssets`). Rules:
 -- doc/script/savegame.md
 
 SaveSchema.component(Player.Contract, {
@@ -29,6 +30,40 @@ SaveSchema.component(Player.Contract, {
 
 -- The fleet groups a ship of the player's is in (`PlayerFleet:assignGroup`), with the ship.
 SaveSchema.component(Player.FleetGroup, { version = 1, fields = { mask = "number" } })
+
+-- A ship's weapon groups (`PlayerWeaponGroups`), with the ship: each group's kind and its mounts by
+-- name, and the picked group. A group of a kind the game doesn't know, or a mount name that isn't a
+-- string, is dropped and reported; the mounts are checked against the ship's when it next flies.
+SaveSchema.component(Player.WeaponGroups, {
+    version = 1,
+    save = function(cmp)
+        local groups = {}
+        for i, group in ipairs(cmp.groups) do groups[i] = { kind = group.kind, mounts = group.mounts } end
+        return { groups = groups, picked = cmp.picked }
+    end,
+    load = function(cmp, rec, ctx)
+        local known = {}
+        local kinds = require("Modules.Player.Managers.PlayerWeaponGroups").KINDS
+        for _, kind in ipairs(kinds) do known[kind] = true end
+        cmp.groups = {}
+        for _, group in ipairs(type(rec.groups) == "table" and rec.groups or {}) do
+            if type(group) == "table" and known[group.kind] and type(group.mounts) == "table" then
+                local mounts = {}
+                for _, id in ipairs(group.mounts) do
+                    if type(id) == "string" then
+                        mounts[#mounts + 1] = id
+                    else
+                        ctx:warn("weapon group mount %s dropped", tostring(id))
+                    end
+                end
+                cmp.groups[#cmp.groups + 1] = { kind = group.kind, mounts = mounts }
+            else
+                ctx:warn("weapon group of kind %s dropped", tostring(type(group) == "table" and group.kind))
+            end
+        end
+        cmp.picked = type(rec.picked) == "number" and rec.picked or 1
+    end,
+})
 
 SaveGame.section {
     id = "player",
