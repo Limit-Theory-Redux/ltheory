@@ -132,6 +132,28 @@ function Motion.flash(key, value, duration)
     return i * i
 end
 
+--- How long a clicked button stays lit, seconds.
+Motion.PRESS = 0.32
+
+--- How lit a button is from being pressed (0..1): full while the left
+--- button is held on it, then a pulse that fades over `Motion.PRESS` after
+--- the click. Call with the button's key and whether the mouse is on it,
+--- before its colours are set.
+---@param key string
+---@param hover boolean
+---@return number
+function Motion.press(key, hover)
+    local s = touch("press|" .. key, 0)
+    local mouse = Input:mouse()
+    if hover and mouse:isPressed(MouseControl.Left) then s.lit = now end
+    local glow = (hover and mouse:isDown(MouseControl.Left)) and 1 or 0
+    if s.lit >= 0 then
+        local u = (now - s.lit) / Motion.PRESS
+        if u < 1 then glow = math.max(glow, (1 - u) * (1 - u)) end
+    end
+    return glow
+end
+
 --- `a` towards `b` by `k` (0..1).
 ---@param a Color
 ---@param b Color

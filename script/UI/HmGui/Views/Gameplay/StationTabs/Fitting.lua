@@ -279,13 +279,47 @@ function StationTabs.fitting(_station, W, H)
     end
     table.sort(groups, function(a, b) return a.order < b.order end)
     local colW = math.floor((midW - 16) / 2)
-    local columns = { {}, {} }
-    local heights = { 0, 0 }
-    for _, grp in ipairs(groups) do
-        local hgt = 50 + #grp.slots * 60
-        local c = heights[1] <= heights[2] and 1 or 2
-        table.insert(columns[c], grp)
-        heights[c] = heights[c] + hgt + 16
+    -- Into the two columns, the taller one taking the next group. A group
+    -- too long for the room under the ship (a capital's many module slots)
+    -- is split in two, its halves side by side, until the slots fit.
+    local room = H - 96 - 16 - (flying and 64 or 0)
+    local columns, heights
+    local function heightOf(grp) return 50 + #grp.slots * 60 end
+    local function balance()
+        columns, heights = { {}, {} }, { 0, 0 }
+        for _, grp in ipairs(groups) do
+            local c = heights[1] <= heights[2] and 1 or 2
+            table.insert(columns[c], grp)
+            heights[c] = heights[c] + heightOf(grp) + 16
+        end
+    end
+    balance()
+    for _ = 1, 4 do
+        if math.max(heights[1], heights[2]) <= room then break end
+        local longest, at = nil, nil
+        for i, grp in ipairs(groups) do
+            if #grp.slots >= 4 and (not longest or #grp.slots > #longest.slots) then longest, at = grp, i end
+        end
+        if not longest or not at then break end
+        local half = math.ceil(#longest.slots / 2)
+        local rest = { key = longest.key .. "+", label = longest.label, color = longest.color,
+            order = longest.order, slots = {}, continued = true, total = longest.total or longest.slots }
+        for i = half + 1, #longest.slots do rest.slots[#rest.slots + 1] = longest.slots[i] end
+        longest.total = longest.total or longest.slots
+        local kept = {}
+        for i = 1, half do kept[i] = longest.slots[i] end
+        longest.slots = kept
+        table.insert(groups, at + 1, rest)
+        -- (a split group's halves go one to each column: the first half
+        -- left, the second right, in slot order)
+        columns = { {}, {} }
+        heights = { 0, 0 }
+        for _, grp in ipairs(groups) do
+            local c
+            if grp.continued then c = 2 elseif grp.total then c = 1 else c = heights[1] <= heights[2] and 1 or 2 end
+            table.insert(columns[c], grp)
+            heights[c] = heights[c] + heightOf(grp) + 16
+        end
     end
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(16))
@@ -295,15 +329,19 @@ function StationTabs.fitting(_station, W, H)
         Gui:setFixedWidth(px(colW))
         Gui:setSpacing(px(16))
         for _, grp in ipairs(columns[c]) do
+            -- (a split group's count is over all its slots, on its first half)
+            local all = grp.total or grp.slots
             local used = 0
-            for _, s in ipairs(grp.slots) do if s.fitted then used = used + 1 end end
+            for _, s in ipairs(all) do if s.fitted then used = used + 1 end end
             StationFrame.panel(colW, nil, { pad = 16, padY = 14, spacing = 8 })
             Gui:beginStackContainer()
             Gui:setFixedWidth(px(colW - 32))
-            txt(grp.label, F.HEAD, 15, grp.color)
+            txt(grp.continued and (grp.label .. " (cont.)") or grp.label, F.HEAD, 15, grp.color)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            txt(string.format("%d / %d", used, #grp.slots), F.BODY, 12, C.DIM)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+            if not grp.continued then
+                txt(string.format("%d / %d", used, #all), F.BODY, 12, C.DIM)
+                Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+            end
             Gui:endContainer()
             for _, s in ipairs(grp.slots) do
                 local on = s.id == st.slot

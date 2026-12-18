@@ -462,7 +462,7 @@ function Application:handleAppInput()
         self:togglePause()
     end
 
-    if not Gui:hasActiveInput() then
+    if not require("UI.HmGui.Components.Default.TextView").typing() then
         if Input:isPressed(Bindings.ToggleWireframe) then
             GameState.debug.physics.drawWireframes = not GameState.debug.physics.drawWireframes
         end

@@ -446,10 +446,6 @@ InGame:addContent({ render = function() TargetSensorPanel.render() end })
 local WindowsPanel = require("UI.HmGui.Views.Gameplay.WindowsPanel")
 InGame:addContent({ render = function() solid(); WindowsPanel.render() end })
 
--- The debug menu (~), top right
-local DebugMenu = require("UI.HmGui.Views.Gameplay.DebugMenu")
-InGame:addContent({ render = function() DebugMenu.render() end })
-
 -- The targets, top centre (X clears one; right click for its menu)
 local TargetsPanel = require("UI.HmGui.Views.Gameplay.TargetsPanel")
 InGame:addContent({ render = function() dimmed(); TargetsPanel.render() end })
@@ -497,6 +493,10 @@ InGame:addContent({ render = function() ContextMenu.render() end })
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 InGame:addContent({ render = function() ItemTooltip.renderOverlay() end })
 InGame:addContent({ render = function() require("UI.HmGui.Components.Hud.EntityTooltip").renderOverlay() end })
+
+-- The debug menu (~), top right: drawn last, over everything
+local DebugMenu = require("UI.HmGui.Views.Gameplay.DebugMenu")
+InGame:addContent({ render = function() solid(); DebugMenu.render() end })
 
 InGame:addContent({ render = function() UIMouse.endFrame() end })
 

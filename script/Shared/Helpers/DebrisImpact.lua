@@ -38,7 +38,7 @@ function DebrisImpact.strike(ship, damage, pos, spark)
         health:setCurrentHealth(math.max(0, health:getCurrentHealth() - hullDamage))
     end
     if Meridian and ship == Meridian.playerShip then
-        Sfx.play(absorbed > 0 and "shield_hit" or "hull_hit", 0.55, 0.12)
+        Sfx.play("shield_fizz", 0.7, 0.6)
     end
     sparkSerial = sparkSerial + 1
     require("Modules.Constructs.Entities.ImpactEffectEntity")(sparkSerial, {

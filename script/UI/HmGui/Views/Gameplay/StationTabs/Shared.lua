@@ -110,7 +110,7 @@ function Shared.numberField(id, value, onTyped)
         f = {
             value = value,
             view = UIComponent.TextView {
-                text = tostring(value),
+                text = UIComponent.TextView.grouped(value),
                 editable = true,
                 multiline = false,
                 style = {
@@ -127,8 +127,8 @@ function Shared.numberField(id, value, onTyped)
         }
         fields[id] = f
     end
-    local ok, typed = pcall(function() return require("ffi").string(f.view.state.textData():text()) end)
-    local n = ok and tonumber((typed or ""):match("^%s*(%d+)%s*$"))
+    -- Digits only, shown with their commas (TextView.number)
+    local n = require("UI.HmGui.Components.Default.TextView").number(f.view)
     if n and n >= 1 and n ~= f.value then
         n = math.min(n, 1000000000)
         f.value = n

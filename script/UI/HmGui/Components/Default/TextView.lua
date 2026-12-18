@@ -9,6 +9,12 @@ local meta = {
 ---@class UIComponentTextViewFactory
 ---@overload fun(args: UIComponentTextViewConstructor): UIComponentTextView
 local TextView = setmetatable({}, meta)
+
+--- When a text box last drew itself with the keyboard (Motion.now): a box
+--- clicked into keeps the engine's focus after it is gone from the screen
+--- (a tab changed, a panel closed), which must not keep the keys from the
+--- game (`TextView.typing`)
+TextView.focusedAt = -math.huge
 TextView.__index = TextView
 
 ---@class UIComponentTextView: UIComponent
@@ -297,6 +303,7 @@ function TextView.new(_, args)
         if Input:isPressed(Button.MouseLeft) then
             Gui:setFocus(mouseOver)
         end
+        if Gui:hasFocus() then TextView.focusedAt = require("UI.HmGui.Components.Motion").now() end
 
         if self.state.callback and Gui:hasFocus() and Gui:getTextViewChanges(self.state.textData()) then
             self.state:callback()
@@ -304,6 +311,44 @@ function TextView.new(_, args)
     end
 
     return newTextView
+end
+
+--- Whether a text box on the screen has the keyboard (typing goes to it,
+--- not to the game's keys): the engine's focus, held by a box drawn this
+--- frame or the last.
+---@return boolean
+function TextView.typing()
+    local Motion = require("UI.HmGui.Components.Motion")
+    return Gui:hasActiveInput() and Motion.now() - TextView.focusedAt <= math.max(0.25, Motion.dt() * 3)
+end
+
+--- A whole number with thousands commas ("12,500"); "" for nil.
+---@param n number|nil
+---@return string
+function TextView.grouped(n)
+    if not n then return "" end
+    local s = tostring(math.floor(math.abs(n) + 0.5))
+    return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+end
+
+--- A number box's number: what is typed with everything but digits thrown
+--- out, the box shown again with its thousands commas (the cursor at the
+--- end). Nil while it holds no digits.
+---@param view table a TextView
+---@return integer|nil
+function TextView.number(view)
+    local ok, typed = pcall(function() return require("ffi").string(view.state.textData():text()) end)
+    if not ok or not typed then return nil end
+    local digits = typed:gsub("%D", ""):gsub("^0+(%d)", "%1")
+    local n = tonumber(digits)
+    if #digits > 12 then n = 999999999999 end
+    local shown = n and TextView.grouped(n) or ""
+    if shown ~= typed then
+        local data = view.state.textData()
+        data:setText(shown)
+        data:setCursorPos(#shown)
+    end
+    return n and math.floor(n) or nil
 end
 
 -- Add to global UIComponent table

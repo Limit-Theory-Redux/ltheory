@@ -40,6 +40,16 @@ local function shape(lines, arcs)
     return { lines = lines, arcs = arcs or {} }
 end
 
+--- A rank chevron, its point up at `y`
+---@param y number
+---@return number[][]
+local function chevron(y)
+    return { { 0.2, y + 0.2, 0.5, y, 0 }, { 0.5, y, 0.8, y + 0.2, 0 } }
+end
+
+local STAR4 = { 0.5, 0.08, 0.61, 0.39, 0.92, 0.5, 0.61, 0.61, 0.5, 0.92, 0.39, 0.61, 0.08, 0.5, 0.39, 0.39 }
+local CROWN = { 0.18, 0.72, 0.18, 0.34, 0.34, 0.5, 0.5, 0.24, 0.66, 0.5, 0.82, 0.34, 0.82, 0.72 }
+
 local HEX = { 0.5, 0.14, 0.81, 0.32, 0.81, 0.68, 0.5, 0.86, 0.19, 0.68, 0.19, 0.32 }
 
 ---@type table<string, LineIconShape>
@@ -103,6 +113,17 @@ local ICONS = {
         { 0.5, 0.06, 0.5, 0.2, 0 }, { 0.5, 0.8, 0.5, 0.94, 0 },
     }, { { 0.74, 0, 360 }, { 0.38, 0, 360 } }),
     asteroid = shape(loop({ 0.42, 0.14, 0.74, 0.22, 0.86, 0.5, 0.7, 0.82, 0.36, 0.86, 0.14, 0.6, 0.2, 0.3 })),
+    -- Bounty tiers, Petty to Dreadnought: each a step more insignia than
+    -- the last (BountyBadge)
+    bounty1 = shape(chevron(0.4)),
+    bounty2 = shape(with(chevron(0.28), chevron(0.5))),
+    bounty3 = shape(with(with(chevron(0.18), chevron(0.4)), chevron(0.62))),
+    bounty4 = shape(with(loop({ 0.5, 0.1, 0.9, 0.5, 0.5, 0.9, 0.1, 0.5 }),
+        { { 0.33, 0.6, 0.5, 0.43, 0 }, { 0.5, 0.43, 0.67, 0.6, 0 } })),
+    bounty5 = shape(loop(STAR4)),
+    bounty6 = shape(with(loop(CROWN), { { 0.18, 0.82, 0.82, 0.82, 0 } })),
+    bounty7 = shape(with(loop({ 0.28, 0.62, 0.28, 0.4, 0.39, 0.5, 0.5, 0.32, 0.61, 0.5, 0.72, 0.4, 0.72, 0.62 }),
+        { { 0.28, 0.7, 0.72, 0.7, 0 } }), { { 0.92, 0, 360 } }),
     info = shape({ { 0.5, 0.46, 0.5, 0.7, 0 }, { 0.5, 0.31, 0.5, 0.32, 0 } }, { { 0.78, 0, 360 } }),
 }
 LineIcon.ICONS = ICONS
@@ -135,10 +156,11 @@ end
 ---@param y number
 ---@param size number
 ---@param color Color
-function LineIcon.drawAt(name, x, y, size, color)
+---@param weight number|nil stroke width in pixels (default: a twelfth of the size, at least 1.25)
+function LineIcon.drawAt(name, x, y, size, color, weight)
     local DrawEx = require("UI.DrawEx")
     local icon = ICONS[name] or ICONS.cargo
-    local w = math.max(1.25, size / 12)
+    local w = weight or math.max(1.25, size / 12)
     local x0, y0 = x - size / 2, y - size / 2
     for _, a in ipairs(icon.arcs) do
         local r = size * a[1] / 2

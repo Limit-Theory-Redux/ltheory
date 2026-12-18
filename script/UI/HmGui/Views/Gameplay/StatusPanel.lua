@@ -195,7 +195,7 @@ local function renderBounties(game)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(6)
-        BountyBadge.gui(13, tc)
+        BountyBadge.gui(13, k.tier)
         Gui:text(clip(string.format("'%s'", k.callsign or "?"), 30), E.font(13, "medium"), Color(tc[1], tc[2], tc[3], 1))
         Gui:endContainer()
         if left then

@@ -7,7 +7,7 @@ local stationKey = S.stationKey
 local StationTabs = {}
 ------------------------------------------------------------------------------
 -- HANGAR: the player's ships and hulls at this station (goods: the Storage
--- tab). Hulls wait in berths, and a station has as many as are needed.
+-- tab). A station keeps as many as the player has.
 
 local PER_ROW = 3
 
@@ -21,10 +21,10 @@ function StationTabs.hangar(_station, W, H)
     end
     local cards = S.shipCards(key, true)
     StationFrame.panel(W, H, { pad = 24, padY = 20, spacing = 16 })
-    StationFrame.titleBar("HANGAR", string.format("%d ship%s  ·  berths: no limit", #cards,
+    StationFrame.titleBar("HANGAR", string.format("%d ship%s", #cards,
         #cards == 1 and "" or "s"))
     if #cards == 0 then
-        StationFrame.empty(W, "No ships here", "Build a hull in Industry or buy one on the Market; it is berthed here.",
+        StationFrame.empty(W, "No ships here", "Build a hull in Industry or buy one on the Market; it waits here.",
             "ship")
     else
         local fitRows = math.max(1, math.floor((H - 140 + 12) / (S.SHIP_CARD_H + 12)))

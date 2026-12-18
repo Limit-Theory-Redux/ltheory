@@ -75,7 +75,7 @@ function GravityWellSystem:_walkForZones(entity, _parentEntity, _parentName)
     if name:find("StarEntity") then
         zoneType = "star"; bodyName = CelestialNames:of(entity, "Star")
     elseif name:find("PlanetEntity") then
-        zoneType = "planet"; bodyName = CelestialNames:of(entity, name:match("^(.-)%(") or "Planet")
+        zoneType = "planet"; bodyName = CelestialNames:of(entity, "Planet")
     elseif name:find("MoonEntity") then
         zoneType = "moon"; bodyName = CelestialNames:of(entity, "Moon")
     end

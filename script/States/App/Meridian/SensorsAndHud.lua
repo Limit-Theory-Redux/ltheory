@@ -21,7 +21,6 @@ return function(MeridianClass, D)
     local SystemOverview = D.SystemOverview
     local SystemMap = D.SystemMap
     local BountyBoard = D.BountyBoard
-    local ContractBoard = D.ContractBoard
     local SalvageSites = D.SalvageSites
     local ResourceZones = D.ResourceZones
     local GalaxyMap = D.GalaxyMap
@@ -35,9 +34,7 @@ return function(MeridianClass, D)
     local Factions = D.Factions
     local PlayerFleet = D.PlayerFleet
     local AbilitySystem = D.AbilitySystem
-    local UniverseScaleConfig = D.UniverseScaleConfig
     local SignalTracker = require("Modules.Sensors.SignalTracker")
-    local TargetBrackets = require("UI.TargetBrackets")
     local PirateIntel = require("Modules.Sensors.PirateIntel")
 
 ------------------------------------------------------------------------------
@@ -670,140 +667,6 @@ function Meridian:mapNpcs()
     end
     return out
 end
---- The radial guides: round the reticle, a chevron for each thing being
---- hunted -- the locked targets (the selected one larger and brighter), the
---- bounty contracts (in their difficulty's colour), a revenge hunter --
---- pointing the way to turn to it, with its name and distance beside. A
---- faint ring carries them while there is any. A guide fades as its target
---- comes near the crosshair (you are on it).
----@param w number
----@param h number
----@param font string
-function Meridian:drawRadialGuides(w, h, font)
-    local here = self:shipPosition()
-    if not here then return end
-    -- What to point at: { entity, label, color, size, offset }. An offset
-    -- points at where the sensors put it rather than where it is
-    local items, seen = {}, {}
-    local function add(entity, label, color, size, offset)
-        if not entity or not entity:isValid() then return end
-        local key = tostring(entity.id)
-        if seen[key] then return end
-        seen[key] = true
-        items[#items + 1] = { entity = entity, label = label, color = color, size = size, offset = offset }
-    end
-    if self.target and self.target:isValid() then
-        add(self.target, self.targetName or "Target", { r = 0.45, g = 0.95, b = 1.0, a = 1.0 }, 1.35)
-    end
-    -- The selected signal, at its estimate
-    local sel = SignalTracker.selected and SignalTracker:get(SignalTracker.selected)
-    if sel and sel.entity:isValid() then
-        add(sel.entity, sel.label, { r = 0.95, g = 0.98, b = 1.0, a = 1.0 }, 1.25, SignalTracker.offsetOf(sel))
-    end
-    for _, c in ipairs(BountyBoard.contracts) do
-        local r = c.record
-        if r and not r.dead and not r.removed then
-            local tc = BountyBoard.tierColor(c.tier)
-            local label = string.format("%s '%s'", c.tierName or "Bounty", c.callsign)
-            if c.shownOffset then label = label .. " (estimate)" end
-            add(r.entity, label, { r = tc[1], g = tc[2], b = tc[3], a = 1.0 }, 1.15, c.shownOffset)
-        end
-    end
-    -- Station contracts: the trader under escort, the station to deliver to
-    local docksByKey
-    for _, k in ipairs(ContractBoard.contracts) do
-        local kc = ContractBoard.kindColor(k.kind)
-        local color = { r = kc[1], g = kc[2], b = kc[3], a = 1.0 }
-        local r = k.record
-        if r and not r.dead and not r.removed and not (r.pilot and r.pilot.docked) then
-            add(r.entity, k.markName and ("Mark: " .. k.markName) or string.format("Convoy '%s'", k.convoy or "?"), color, 1.1)
-        elseif k.kind ~= "escort" or k.ready then
-            local key, _, system = ContractBoard.handInAt(k)
-            if system == self.currentSystemId then
-                if not docksByKey then
-                    docksByKey = {}
-                    for _, d in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
-                        if d.key then docksByKey[d.key] = d end
-                    end
-                end
-                local d = docksByKey[key]
-                if d then
-                    add(d.entity, string.format("%s: %s", ContractBoard.KIND_NAMES[k.kind], d.label or "?"), color, 0.95)
-                end
-            end
-        end
-    end
-    for _, entry in ipairs(self.targets or {}) do
-        add(entry.entity, entry.name or "Target", { r = 1.0, g = 0.35, b = 0.3, a = 0.9 }, 1.0)
-    end
-    if #items == 0 then return end
-
-    local camEntity = CameraManager:getActiveCameraEntity()
-    local camTransform = camEntity and camEntity:get(PhysicsComponents.Transform)
-    if not camTransform then return end
-    local cam = camTransform:getPos()
-    local rot = CameraManager:getViewRot()
-    local fwd, rt, up = rot:getForward(), rot:getRight(), rot:getUp()
-    local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
-    local aspect = w / h
-    local cx, cy = w / 2, h / 2
-    local R = h * 0.15
-
-    local ringDrawn = false
-    for _, it in ipairs(items) do
-        local rbCmp = it.entity:get(PhysicsComponents.RigidBody)
-        local body = rbCmp and rbCmp:getRigidBody()
-        if body then
-            local p = body:getPos()
-            if it.offset then p = Position(p.x + it.offset.x, p.y + it.offset.y, p.z + it.offset.z) end
-            local d = math.sqrt((p.x - here.x) ^ 2 + (p.y - here.y) ^ 2 + (p.z - here.z) ^ 2)
-            -- Don't render erratic radial arrows when within 50 km of an estimated/lead location
-            if not (it.offset and d < 5.0) then
-                local rx, ry, rz = p.x - cam.x, p.y - cam.y, p.z - cam.z
-                local depth = rx * fwd.x + ry * fwd.y + rz * fwd.z
-                local sx = rx * rt.x + ry * rt.y + rz * rt.z
-                local sy = rx * up.x + ry * up.y + rz * up.z
-                local dx, dy, onAxis
-                local bracketed = false
-                if depth > 0 then
-                    -- Where it is on screen, from the centre
-                    dx = sx / (depth * tanHalf * aspect) * cx
-                    dy = -sy / (depth * tanHalf) * cy
-                    onAxis = math.sqrt(dx * dx + dy * dy)
-                    -- A locked target on screen is in its reticle already:
-                    -- no guide to it as well
-                    bracketed = TargetBrackets.framed(it.entity)
-                else
-                    -- Behind: the way round
-                    dx, dy = sx, -sy
-                    onAxis = math.huge
-                end
-                local len = math.sqrt(dx * dx + dy * dy)
-                if len < 1e-6 then dx, dy, len = 0, -1, 1 end
-                dx, dy = dx / len, dy / len
-                -- On it (near the crosshair): the guide fades away
-                local fade = math.min(1, math.max(0, (onAxis - R * 0.5) / (R * 0.6)))
-                if fade > 0.02 and not bracketed then
-                    if not ringDrawn then
-                        DrawEx.Ring(cx, cy, R, { r = 0.7, g = 0.85, b = 1.0, a = 0.10 }, false)
-                        ringDrawn = true
-                    end
-                    local c = it.color
-                    local col = { r = c.r, g = c.g, b = c.b, a = c.a * fade }
-                    local s = 9 * it.size
-                    local ex, ey = cx + dx * R, cy + dy * R
-                    local nx, ny = -dy, dx
-                    -- A triangle pointing out
-                    DrawEx.Tri(ex + dx * s * 1.6, ey + dy * s * 1.6, ex + nx * s, ey + ny * s, ex - nx * s, ey - ny * s, col)
-                    local text = string.format("%s  %s", it.label, UniverseScaleConfig:formatDistance(d))
-                    -- Beside the chevron, on its outer side
-                    local tx, ty = ex + dx * (s * 1.6 + 16), ey + dy * (s * 1.6 + 12)
-                    DrawEx.TextAlpha(font, text, 11, tx - 130, ty - 7, 260, 14, c.r, c.g, c.b, 0.9 * fade, 0.5, 0.5)
-                end
-            end
-        end
-    end
-end
 
 --- Testing (debug.traceNpcLoss): anything other than NpcSystem that
 --- destroys an NPC ship's entity is logged with its call stack.
@@ -1002,9 +865,8 @@ function Meridian:drawNavigation(dt)
     if self:isTravelGame() and not self.docked and not liveSensorHud then
         self:drawIonTrails(w, h)
     end
-    -- What is being hunted: guides round the reticle pointing the way
+    -- (No guides round the reticle: the markers in the view point the way)
     if self:isTravelGame() and not self.docked and not self.playerDead then
-        self:drawRadialGuides(w, h, font)
         -- What can be worked, opened or collected: marked in the view
         require("UI.InteractMarkers").draw(self, w, h)
         -- What F does, pinned on the thing it is done to

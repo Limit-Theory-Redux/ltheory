@@ -572,8 +572,11 @@ end
 ---@param entity Entity
 function Meridian:collectEntities(entity)
     local name = tostring(entity)
-    -- The label in space: the celestial's name (its type name otherwise)
-    local label = require("Modules.CelestialObjects.Managers.CelestialNames"):of(entity, name)
+    -- The label in space: the celestial's chart name, or what kind it is
+    -- until it has one (never `name`, the entity's type and id, which is
+    -- for code: "PlanetEntity(57)")
+    local CelestialNames = require("Modules.CelestialObjects.Managers.CelestialNames")
+    local label = CelestialNames:of(entity, CelestialNames.kindOf(entity) or "Unknown")
 
     local bodies = self.travelBodies or {}
     self.travelBodies = bodies
@@ -1049,6 +1052,8 @@ function Meridian:softenCollisions()
         if touched then break end
     end
     if not touched then return end
+    -- Shield against hull or rock: a soft fizz, once per knock
+    require("Shared.Audio.Sfx").play("shield_fizz", 0.7, 0.6)
 
     local cfg = Config.game.shipFlight
     --- `before` plus the change, the change no longer than `limit`.

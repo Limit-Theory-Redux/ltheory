@@ -535,6 +535,9 @@ Config.game = {
         lanceRange = Units.km(1500),
         anchorSpeed = 0.08,
         deploySeconds = 6.0,
+        -- Seconds the anchor takes to let go once the lance stops: until
+        -- then the ship stays held, nose on the body
+        releaseSeconds = 4.0,
         minerals = { "Helium-3", "Cryonite", "Titanite", "Neodymite" },
         -- A realm holding at least `minRealmSystems` systems runs one moon
         -- mining operation in its capital (Modules/Economy/Managers/LunarOps.lua):

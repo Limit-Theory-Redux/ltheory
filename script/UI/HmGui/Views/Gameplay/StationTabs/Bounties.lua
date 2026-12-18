@@ -129,13 +129,12 @@ function StationTabs.bounties(_station, W, H)
     end
     for i = first, last do
         local o = offers[i]
-        local tc = tierColor(o.tier)
         local _, click = StationFrame.row(StationFrame.CARD, st.index == i)
         Gui:beginHorizontalContainer()
         Gui:setFixedWidth(px(150))
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(px(8))
-        StationFrame.iconBadge("mercenary", 30, tc)
+        require("UI.BountyBadge").gui(px(30), o.tier)
         txt(o.tierName, F.HEAD, 16, C.TEXT)
         Gui:endContainer()
         StationFrame.twoLine(nameW, "'" .. clip(o.callsign, 22) .. "'", o.nemesis and "NEMESIS  ·  it knows you" or o.kind,

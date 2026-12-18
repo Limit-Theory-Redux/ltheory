@@ -7,6 +7,11 @@
 --- callers scale their root container with `EdgeStyle.hudScale()`.
 local Sfx = require("Shared.Audio.Sfx")
 local ScrollBar = require("UI.HmGui.Components.ScrollBar")
+local Motion = require("UI.HmGui.Components.Motion")
+
+-- A button's flash as it is pressed (Motion.press)
+local PRESS_FILL = Color(0.45, 0.95, 0.88, 0.55)
+local PRESS_EDGE = Color(0.85, 1.00, 0.97, 1.0)
 
 local EdgeStyle = {}
 
@@ -213,13 +218,14 @@ function EdgeStyle.button(label, width, primary, enabled)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     local hover = enabled and (Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered())
     if hover then Sfx.hover("edge.button|" .. label) end
+    local glow = enabled and Motion.press("edge.button|" .. label, hover) or 0
     Gui:setBorderWidth(1)
     if primary then
-        Gui:setBackgroundColor(hover and C.teal or C.tealSoft)
-        Gui:setBorderColor(C.teal)
+        Gui:setBackgroundColor(Motion.mix(hover and C.teal or C.tealSoft, PRESS_FILL, glow))
+        Gui:setBorderColor(Motion.mix(C.teal, PRESS_EDGE, glow))
     else
-        Gui:setBackgroundColor(hover and C.hover or C.none)
-        Gui:setBorderColor(hover and C.teal or C.edge)
+        Gui:setBackgroundColor(Motion.mix(hover and C.hover or C.none, PRESS_FILL, glow * 0.8))
+        Gui:setBorderColor(Motion.mix(hover and C.teal or C.edge, PRESS_EDGE, glow))
     end
     Gui:text(label, EdgeStyle.font(13, "medium"),
         not enabled and C.faint or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
@@ -243,13 +249,14 @@ function EdgeStyle.rowButton(label, width, primary, enabled, height)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     local hover = enabled and (Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered())
     if hover then Sfx.hover("edge.row|" .. label) end
+    local glow = enabled and Motion.press("edge.row|" .. label, hover) or 0
     Gui:setBorderWidth(1)
     if primary and enabled then
-        Gui:setBackgroundColor(hover and C.teal or C.tealSoft)
-        Gui:setBorderColor(C.teal)
+        Gui:setBackgroundColor(Motion.mix(hover and C.teal or C.tealSoft, PRESS_FILL, glow))
+        Gui:setBorderColor(Motion.mix(C.teal, PRESS_EDGE, glow))
     else
-        Gui:setBackgroundColor(hover and C.hover or C.none)
-        Gui:setBorderColor(hover and C.teal or C.edge)
+        Gui:setBackgroundColor(Motion.mix(hover and C.hover or C.none, PRESS_FILL, glow * 0.8))
+        Gui:setBorderColor(Motion.mix(hover and C.teal or C.edge, PRESS_EDGE, glow))
     end
     Gui:text(label, EdgeStyle.font(11, "medium"),
         not enabled and C.faint or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))

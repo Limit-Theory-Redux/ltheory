@@ -43,6 +43,7 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public hunterTimer number|nil
 ---@field public drawerTab string|nil the drawer tab open (WindowsPanel), nil when shut
 ---@field public interactHold number|nil seconds F has been held on a hold-to-do interaction
+---@field public lanceRelease number|nil seconds left before a stopped lance lets go of the helm (updateLanceRelease)
 ---@field public interactHeld boolean|nil it went off and F is still down
 ---@field public academyPoll number|nil seconds to the Academy's next poll
 ---@field public cloak MeridianCloak|nil
@@ -1064,7 +1065,7 @@ function Meridian:onInput(data)
     end
     if self.pauseMenuOpen then return end
     -- Typing in a field (an order's units): the keys are the field's
-    if Gui:hasActiveInput() then return end
+    if require("UI.HmGui.Components.Default.TextView").typing() then return end
     -- ~: the debug menu
     if Input:isPressed(Button.KeyboardBackquote) then self:toggleDebugMenu() end
     -- The ship lost: nothing but the camera (and the death screen's buttons)

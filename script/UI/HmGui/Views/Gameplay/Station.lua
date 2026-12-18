@@ -224,6 +224,8 @@ local function screen()
         onSetHome = dock and function() game:setHomeStation(dock) end or nil,
         onUndock = function() game:undockPlayer() end,
         undockKey = ControlsHelp.keyOf(GeneralActions.Interact),
+        -- How far F has been held to undock (0..1)
+        undockHeld = math.min(1, (game.interactHold or 0) / Config.ui.general.holdToConfirm),
         body = function(W, H) drawTab(station, W, H) end,
     })
 end
@@ -262,12 +264,13 @@ local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 Station:addContent({ render = function() ItemTooltip.renderOverlay() end })
 Station:addContent({ render = function() require("UI.HmGui.Components.Hud.EntityTooltip").renderOverlay() end })
 
--- The debug menu (~) over the station screen too
-local DebugMenu = require("UI.HmGui.Views.Gameplay.DebugMenu")
-Station:addContent({ render = function() DebugMenu.render() end })
 -- A question that has to be answered first (Meridian:confirmStandingCost),
 -- over everything
 local ConfirmDialog = require("UI.HmGui.Views.Gameplay.ConfirmDialog")
 Station:addContent({ render = function() ConfirmDialog.render() end })
+
+-- The debug menu (~) over the station screen too: drawn last, over everything
+local DebugMenu = require("UI.HmGui.Views.Gameplay.DebugMenu")
+Station:addContent({ render = function() DebugMenu.render() end })
 
 return Station

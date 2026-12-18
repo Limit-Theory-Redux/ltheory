@@ -14,6 +14,7 @@ pub enum SfxKind {
     UiHover,
     UiCredits,
     ShieldHit,
+    ShieldFizz,
     HullHit,
     PlayerHitRumble,
     WarpCharge,
@@ -36,6 +37,7 @@ impl SfxKind {
             "ui_hover" => Some(Self::UiHover),
             "ui_credits" => Some(Self::UiCredits),
             "shield_hit" => Some(Self::ShieldHit),
+            "shield_fizz" => Some(Self::ShieldFizz),
             "hull_hit" => Some(Self::HullHit),
             "player_hit" => Some(Self::PlayerHitRumble),
             "warp_charge" => Some(Self::WarpCharge),
@@ -59,6 +61,7 @@ impl SfxKind {
             Self::UiHover => 0.014,
             Self::UiCredits => 0.55,
             Self::ShieldHit => 0.08,
+            Self::ShieldFizz => 0.42,
             Self::HullHit => 0.13,
             Self::PlayerHitRumble => 0.34,
             Self::WarpCharge => 0.50,
@@ -84,6 +87,8 @@ impl SfxKind {
             Self::TradeBuy | Self::TradeSell => (1.15, 0.45, 2.2, 1.08),
             Self::IndustryCraft | Self::IndustryReprocess => (1.42, 0.30, 3.0, 1.18),
             Self::ShieldHit | Self::HullHit | Self::PlayerHitRumble => (1.75, 0.24, 4.2, 1.30),
+            // Clean and quiet: a hiss, not a hit
+            Self::ShieldFizz => (1.0, 0.50, 2.0, 1.0),
             Self::WarpCharge | Self::WarpEngage => (1.38, 0.32, 3.2, 1.18),
             // Soft and clean: felt more than heard
             Self::WellEnter | Self::WellExit | Self::WellThrum => (1.05, 0.50, 2.0, 1.0),
@@ -291,6 +296,26 @@ impl ProceduralSfxSound {
                 let shimmer = ((self.phase_a * TAU) + fm).sin();
                 let crackle = self.white() * (-t * 45.0).exp() * 0.60;
                 (shimmer * 0.7 + crackle) * env * 0.20
+            }
+            SfxKind::ShieldFizz => {
+                // Soft shield fizz on contact: band-passed noise that sizzles
+                // and fades, with a faint electric whine under it
+                let env = (t / 0.012).min(1.0) * (1.0 - norm).powi(2);
+                let n = self.white();
+                // One-pole high-pass then low-pass: a hiss band around 3-6 kHz
+                self.lp_state += (n - self.lp_state) * (dt_f * 1800.0 * TAU).min(0.9);
+                let hiss = n - self.lp_state;
+                let nr = self.white_r();
+                self.lp_state_r += (hiss - self.lp_state_r) * (dt_f * 6500.0 * TAU).min(0.9);
+                // Crackle: sparse brighter grains
+                let grain = if nr > 0.93 { nr * 0.6 } else { 0.0 };
+                let hz = 820.0 - 260.0 * norm;
+                self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
+                let whine = (self.phase_a * TAU).sin() * 0.10 * (-t * 9.0).exp();
+                // Slow flutter so it sizzles rather than hisses flat
+                self.phase_b = (self.phase_b + 23.0 * dt_f) % 1.0;
+                let flutter = 0.75 + 0.25 * (self.phase_b * TAU).sin();
+                (self.lp_state_r * 0.9 * flutter + grain * (-t * 14.0).exp() + whine) * env * 0.22
             }
             SfxKind::HullHit => {
                 // Heavy metallic hull crunch + sub impact thump
@@ -500,6 +525,7 @@ mod tests {
             "ui_hover",
             "ui_credits",
             "shield_hit",
+            "shield_fizz",
             "hull_hit",
             "player_hit",
             "warp_charge",

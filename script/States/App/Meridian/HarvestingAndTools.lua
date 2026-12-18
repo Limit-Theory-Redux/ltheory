@@ -211,6 +211,7 @@ end
 ---@param dt number
 function Meridian:updateMining(dt)
     if not self:isTravelGame() then return end
+    self:updateLanceRelease(dt)
     if self.docked or self.mapMode ~= 0 or self.jump then
         if self.miningJob then self:stopMining() end
         self.miningTarget, self.miningScan = nil, nil
@@ -361,6 +362,44 @@ function Meridian:hasLanceFrame(kind)
     return hull.lanceFrame == true
 end
 
+--- Lock the helm onto a body for a lance: the ship turns to face it and
+--- holds there (the pilot cannot steer) until the lance stops and the
+--- anchor lets go (`releaseSeconds`, Meridian:updateLanceRelease).
+---@param info table the body (moonInfo, planetInfo)
+function Meridian:lockLance(info)
+    self.lanceRelease = nil
+    if not self.player then return end
+    self.player:setFacing(function()
+        local ship = self.playerShip
+        local rbCmp = ship and ship:isValid() and ship:get(PhysicsComponents.RigidBody)
+        local body = rbCmp and rbCmp:getRigidBody()
+        if not body or not info.entity or not info.entity:isValid() then return nil end
+        local mrb = info.entity:get(PhysicsComponents.RigidBody)
+        local mbody = mrb and mrb:getRigidBody()
+        local there = mbody and mbody:getPos() or info.pos
+        local here = body:getPos()
+        local dx, dy, dz = there.x - here.x, there.y - here.y, there.z - here.z
+        local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if len < 1e-6 then return nil end
+        return Vec3f(dx / len, dy / len, dz / len)
+    end)
+end
+
+--- The anchor letting go after the lance stopped: the ship stays held,
+--- nose on the body, for `releaseSeconds`, then the helm is the pilot's.
+---@param dt number
+function Meridian:updateLanceRelease(dt)
+    if not self.lanceRelease then return end
+    self.lanceRelease = self.lanceRelease - dt
+    if self.lanceRelease > 0 then
+        self:holdAnchor()
+        return
+    end
+    self.lanceRelease = nil
+    if self.player then self.player:setFacing(nil) end
+    self:notify("Anchor released: the helm is yours.", { 0.78, 1.0, 0.86 })
+end
+
 --- Keep the ship still while the lance is anchored.
 function Meridian:holdAnchor()
     local rbCmp = self.playerShip and self.playerShip:isValid() and self.playerShip:get(PhysicsComponents.RigidBody)
@@ -418,16 +457,20 @@ end
 function Meridian:targetRock(entity, name)
     local info = self:rockInfoFor(entity)
     if not info then return end
-    if not self:addTarget({ entity = entity, kind = "rock", rock = info,
-        name = self:knowsRock(info) and info.rock.item or (name or "Rock") }) then return end
+    -- The target goes by what it is (Vega II a, Vega III, an asteroid), not
+    -- by what can be mined from it: that is said beside it
+    local CelestialNames = require("Modules.CelestialObjects.Managers.CelestialNames")
+    local title = (info.moon or info.planet) and CelestialNames:of(entity, info.moon and "Moon" or "Planet")
+        or "Asteroid"
+    if not self:addTarget({ entity = entity, kind = "rock", rock = info, name = title }) then return end
     self.rockTarget = info
     if info.moon then
-        self:notify(string.format("Moon targeted: %s%s", info.rock.item,
+        self:notify(string.format("Moon targeted: %s (%s)%s", title, info.rock.item,
             self:rockInReach(info) and "" or "  ·  out of a lance's reach"), { 0.8, 0.68, 0.52 })
         return
     end
     if info.planet then
-        self:notify(string.format("Planet targeted: %s%s", info.rock.item,
+        self:notify(string.format("Planet targeted: %s (%s)%s", title, info.rock.item,
             self:rockInReach(info) and "" or "  ·  out of a Planetary Lance's reach"), { 0.8, 0.68, 0.52 })
         return
     end
@@ -567,6 +610,7 @@ function Meridian:startLance(mountId, kind, target)
     if self.rockTarget ~= info then self:targetRock(info.entity) end
     self.miningJob = { mountId = mountId, rock = info, progress = 0, lance = true, deploy = cfg.deploySeconds }
     self:holdAnchor()
+    self:lockLance(info)
     self:notify(string.format("Anchoring: the %s fires on %s in %ds.", lanceName, info.rock.item,
         math.floor(cfg.deploySeconds + 0.5)), { 0.78, 1.0, 0.86 })
 end
@@ -588,7 +632,12 @@ end
 ---@param why string|nil
 ---@param color table|nil
 function Meridian:stopMining(why, color)
-    if self.miningJob and self.miningJob.lance and why then why = why .. " Anchor released." end
+    if self.miningJob and self.miningJob.lance then
+        -- The anchor takes a moment to let go (updateLanceRelease)
+        local secs = Config.game.moons.releaseSeconds
+        self.lanceRelease = secs
+        if why then why = string.format("%s Releasing the anchor (%ds).", why, math.floor(secs + 0.5)) end
+    end
     self.miningJob = nil
     MiningBeam:stop()
     if why then self:notify(why, color or { 0.75, 0.8, 0.85 }) end

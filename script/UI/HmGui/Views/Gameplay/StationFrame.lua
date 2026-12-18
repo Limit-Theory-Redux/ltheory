@@ -259,6 +259,10 @@ function StationFrame.gap(w, h)
 end
 
 --- Whether the last-begun box was clicked (call right after beginning it)
+-- A button's flash as it is pressed (Motion.press)
+local PRESS_FILL = Color(0.45, 0.95, 0.88, 0.55)
+local PRESS_EDGE = Color(0.85, 1.00, 0.97, 1.0)
+
 local function clicked(hover)
     -- (not through a scroll bar: a press on one is the bar's)
     return hover and Input:mouse():isPressed(MouseControl.Left) and not ScrollBar.anyHovered()
@@ -327,7 +331,7 @@ local function readNav()
         if not still then nav.list = nil end
     end
     -- Typing, a menu or a question up: the keys are theirs
-    if Gui:hasActiveInput() or require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen()
+    if require("UI.HmGui.Components.Default.TextView").typing() or require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen()
         or (Meridian and Meridian.confirmationShowing and Meridian:confirmationShowing()) then
         nav.held = nil
         return
@@ -464,24 +468,28 @@ function StationFrame.button(label, opts)
     Gui:setPadding(px(opts.pad or 14), 0)
     local hover = enabled and Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
     if hover then Sfx.hover("sf.button|" .. index .. "|" .. label) end
+    -- Pressed: it lights up, and pulses brighter as it is clicked
+    local glow = enabled and Motion.press("sf.button|" .. label, hover and not opts.hold) or 0
     local color
     if opts.kind == "primary" then
         Gui:setBackgroundColor(enabled
-            and (hover and Color(0.25, 0.82, 0.75, 0.34) or Color(0.25, 0.82, 0.75, 0.20))
+            and Motion.mix(hover and Color(0.25, 0.82, 0.75, 0.34) or Color(0.25, 0.82, 0.75, 0.20), PRESS_FILL, glow)
             or C.SELECT)
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(enabled and (hover and C.ACCENT_HI or C.ACCENT) or C.RULE)
+        Gui:setBorderColor(enabled and Motion.mix(hover and C.ACCENT_HI or C.ACCENT, PRESS_EDGE, glow) or C.RULE)
         color = enabled and C.TEXT or C.DIM
     else
         local on = opts.kind == "on"
-        Gui:setBackgroundColor((on or hover) and C.SELECT or C.NONE)
+        Gui:setBackgroundColor(Motion.mix((on or hover) and C.SELECT or C.NONE, PRESS_FILL, glow * 0.8))
         Gui:setBorderWidth(1)
-        Gui:setBorderColor((on and enabled) and C.ACCENT or C.DASH)
+        Gui:setBorderColor(Motion.mix((on and enabled) and C.ACCENT or C.DASH, PRESS_EDGE, glow))
         color = not enabled and C.DIM or (on and C.ACCENT or C.TEXT)
     end
     local progress, fired, tapped = 0, false, false
     if opts.hold and enabled then
         progress, fired, tapped = holdState(index .. "|" .. label, hover)
+        -- Held on the keyboard instead (its key): the ring shows that too
+        if opts.keyHeld then progress = math.max(progress, opts.keyHeld) end
     end
     if opts.hold or opts.key then
         -- the label, its key cap, and the hold ring after them: a faint
@@ -1662,7 +1670,8 @@ local function header(args)
             args.onSetHome()
         end
     end
-    if button("UNDOCK", { height = 44, size = 13, pad = 26, hold = true, key = args.undockKey }) and args.onUndock then
+    if button("UNDOCK", { height = 44, size = 13, pad = 26, hold = true, key = args.undockKey,
+        keyHeld = args.undockHeld }) and args.onUndock then
         args.onUndock()
     end
     Gui:endContainer()

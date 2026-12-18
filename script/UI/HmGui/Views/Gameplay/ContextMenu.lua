@@ -98,7 +98,7 @@ end
 local function quantityRow(m)
     if not m.field then
         m.field = UIComponent.TextView {
-            text = tostring(m.qty),
+            text = UIComponent.TextView.grouped(m.qty),
             editable = true,
             multiline = false,
             style = {
@@ -113,8 +113,7 @@ local function quantityRow(m)
             callback = function() end,
         }
     end
-    local ok, typed = pcall(function() return require("ffi").string(m.field.state.textData():text()) end)
-    local n = ok and tonumber((typed or ""):match("^%s*(%d+)%s*$"))
+    local n = require("UI.HmGui.Components.Default.TextView").number(m.field)
     if n then m.qty = math.max(1, math.min(n, m.max or n)) end
 
     Gui:beginHorizontalContainer()

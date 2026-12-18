@@ -19,7 +19,7 @@ local function effectiveVolume(gain)
 end
 
 --- Play a named procedural SFX (`ui_click`, `ui_confirm`, `ui_error`,
---- `shield_hit`, `hull_hit`, `player_hit`, `sonar_ping`, ...).
+--- `shield_hit`, `shield_fizz`, `hull_hit`, `player_hit`, `sonar_ping`, ...).
 ---@param kind string
 ---@param gain number|nil default 1.0
 ---@param minGap number|nil minimum seconds between plays of this kind

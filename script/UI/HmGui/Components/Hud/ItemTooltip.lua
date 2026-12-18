@@ -23,6 +23,9 @@ local ABIL_TEXT   = Color(0.76, 0.92, 1.00, 1.00)
 
 local CARD_W = 296
 local INNER_W = CARD_W - 26
+-- The item's picture at the head of the card, and the header text beside it
+local ICON = 38
+local HEAD_W = INNER_W - ICON - 9
 
 ---@type ItemRef|nil
 local hoveredItem = nil
@@ -210,13 +213,13 @@ local function layout(data, style)
     local L = {}
     -- Name and tier pill: the pill is measured, the name gets the rest
     local pillW = textWidth(PILL_FONT, PILL_SIZE, style.label) + 12
-    L.name = fitText(data.name, NAME_FONT, NAME_SIZE, INNER_W - pillW - COLUMN_GAP)
+    L.name = fitText(data.name, NAME_FONT, NAME_SIZE, HEAD_W - pillW - COLUMN_GAP)
     -- Group and optional slot/class badge (omitted for plain commodities)
     local hasBadge = data.badge and data.badge ~= ""
     local badgeW = hasBadge and textWidth(MONO_FONT, 10, data.badge) or 0
     L.badge = hasBadge and data.badge or nil
     L.group = fitText(data.group, SMALL_FONT, SMALL_SIZE,
-        hasBadge and (INNER_W - badgeW - COLUMN_GAP) or INNER_W)
+        hasBadge and (HEAD_W - badgeW - COLUMN_GAP) or HEAD_W)
     -- Stats: the value is measured first; a value too wide to share the row
     -- with its label goes on a line of its own under it
     L.stats = {}
@@ -251,8 +254,9 @@ local function layout(data, style)
 
     -- Height, as the containers below add it up (padding, spacing, lines)
     local small, mono11, mono10 = lineHeight(SMALL_FONT, SMALL_SIZE), lineHeight(MONO_FONT, 11), lineHeight(MONO_FONT, 10)
-    local h = 8 + math.max(lineHeight(NAME_FONT, NAME_SIZE), lineHeight(PILL_FONT, PILL_SIZE) + 2)
-        + 3 + math.max(small, mono10) + 8        -- header
+    local rows = math.max(lineHeight(NAME_FONT, NAME_SIZE), lineHeight(PILL_FONT, PILL_SIZE) + 2)
+        + 3 + math.max(small, mono10)
+    local h = 8 + math.max(ICON, rows) + 8       -- header
     h = h + 1                                    -- divider
     local body, items = 0, 0
     for _, row in ipairs(L.stats) do
@@ -375,16 +379,38 @@ function ItemTooltip.renderOverlay()
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(CARD_W - 3)
 
-    -- Header band with tier-tinted wash
-    Gui:beginVerticalContainer()
+    -- Header band with tier-tinted wash: the item's picture, then its name
+    -- and group beside it
+    Gui:beginHorizontalContainer()
     Gui:setFixedWidth(CARD_W - 3)
     Gui:setPadding(11, 8)
-    Gui:setSpacing(3)
+    Gui:setSpacing(9)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setBackgroundColor(style.headerTint)
+
+    local item = ItemTiers.resolveItem(target)
+    local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
+    Gui:beginStackContainer()
+    Gui:setFixedSize(ICON, ICON)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(style.border)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    local tex = StationFrame.itemTexture(item)
+    if tex then
+        Gui:image(tex)
+        Gui:setFixedSize(ICON - 2, ICON - 2)
+    else
+        require("UI.HmGui.Components.LineIcon").draw(StationFrame.iconKind(item), ICON - 12, style.color)
+    end
+    Gui:endContainer()
+
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(HEAD_W)
+    Gui:setSpacing(3)
 
     -- Row 1: Item Name + Tier Pill
     Gui:beginStackContainer()
-    Gui:setFixedWidth(INNER_W)
+    Gui:setFixedWidth(HEAD_W)
     Gui:text(L.name, Cache.Font(NAME_FONT, NAME_SIZE), style.color)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
 
@@ -400,7 +426,7 @@ function ItemTooltip.renderOverlay()
 
     -- Row 2: Group + optional Slot/Class Badge
     Gui:beginStackContainer()
-    Gui:setFixedWidth(INNER_W)
+    Gui:setFixedWidth(HEAD_W)
     Gui:text(L.group, Cache.Font(SMALL_FONT, SMALL_SIZE), LABEL_COL)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     if L.badge then
@@ -409,6 +435,7 @@ function ItemTooltip.renderOverlay()
     end
     Gui:endContainer()
 
+    Gui:endContainer() -- name and group
     Gui:endContainer() -- header
 
     -- Divider

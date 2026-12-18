@@ -35,12 +35,14 @@ local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 local WindowsPanel = {}
 
 local C = E.color
-local WIDTH = 420        -- the drawer, fade included
-local SOLID = 350        -- how much of it is solid before it fades
+local WIDTH = 540        -- the drawer, fade included
+local SOLID = 470        -- how much of it is solid before it fades
 local PAD = 32           -- the content's left and right padding
-local INNER = WIDTH - 2 * PAD - 20
+-- The content: inside the solid part, clear of the fade by a pad
+local INNER = SOLID - 2 * PAD
 local TOP = 76           -- design pixels from the top of the screen
 local BOTTOM = 150       -- and from the bottom (the bottom strip)
+local TABS_H = 40        -- the tab strip and its hairline
 
 --- The tab shown last frame (a page opened anew starts at its top)
 ---@type string|nil
@@ -652,7 +654,11 @@ function WindowsPanel.render()
     -- not fit (a container clips what lies outside it)
     -- (a stack: the scroll bar sits over the page's right edge)
     Gui:beginStackContainer()
-    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    -- A fixed height (what is left under the tabs): a container left to
+    -- stretch grows to hold all it has, and then nothing scrolls and the end
+    -- of a long page (Career's infamy) goes off the screen
+    Gui:setFixedHeight(math.max(120, Window:height() / s - TOP - BOTTOM - TABS_H))
     local pagePos, pageScale = Gui:containerPos(), Gui:containerScale()
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)

@@ -2,6 +2,7 @@ local UIMouse = require("Input.UIMouse")
 local MessageLogPanel = require("UI.HmGui.Views.Gameplay.MessageLogPanel")
 local Sfx = require("Shared.Audio.Sfx")
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local ControlsHelp = require("Input.ControlsHelp")
 
 -- The bottom of the flight HUD: the strip that darkens the bottom edge so
 -- the log, the action bar and the sensor read over any background
@@ -69,7 +70,7 @@ function MenuBarPanel.render()
     local tab = game.drawerTab
     local items = {}
     for _, t in ipairs(require("UI.HmGui.Views.Gameplay.WindowsPanel").TABS) do
-        items[#items + 1] = { key = t.key, label = t.label, active = tab == t.id,
+        items[#items + 1] = { key = ControlsHelp.keyOf(t.binding) or "", label = t.label, active = tab == t.id,
             fn = function() game:toggleWindow(t.id) end }
     end
     items[#items + 1] = { key = "R", label = "Overview", active = game.overviewShown == true,

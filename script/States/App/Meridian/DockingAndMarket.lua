@@ -98,7 +98,7 @@ end
 ---@return MeridianInteraction|nil
 function Meridian:interaction()
     if self.docked then
-        return { kind = "undock", key = "F", label = "Undock", dock = self.docked }
+        return { kind = "undock", key = "F", label = "Undock", dock = self.docked, hold = true }
     end
     if not self.playerShip or self.jump or self.jumpDepart or self.playerDead then return nil end
     -- A gate: where it goes, how dangerous it is there and who holds it,

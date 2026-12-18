@@ -8,6 +8,7 @@ local Moons               = require("Modules.CelestialObjects.Managers.Moons")
 local BountyBadge         = require("UI.BountyBadge")
 local Units               = require("Shared.Units")
 local SystemOverview      = require("Modules.Navigation.Systems.SystemOverview")
+local CelestialNames      = require("Modules.CelestialObjects.Managers.CelestialNames")
 
 --- WorldLabelRenderSystem — marks what is listed in `labeledEntities` in the
 --- view: ships, stations, gates, the star, planets and moons, each the one
@@ -19,8 +20,9 @@ local SystemOverview      = require("Modules.Navigation.Systems.SystemOverview")
 --- What the overview's filters switch off is not marked either: its
 --- category (`overviewCategory`) the same as its row's.
 ---
---- The icon is always there; its name and distance only when they matter:
---- under the mouse, close by, a threat, or just revealed by a sensor pulse.
+--- The icon is always there; a ship's name and distance too, and anything
+--- else's when they matter: under the mouse, close by, a threat, or just
+--- revealed by a sensor pulse.
 --- A pulse (`pulse`) sweeps out from the ship: markers appear as it reaches
 --- them, near first, their names showing for a moment.
 ---@class WorldLabelRenderSystem
@@ -179,6 +181,8 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
             -- The distance and the line's width are remade only when the label
             -- or the distance moved enough to show (half a percent)
             local dist = math.sqrt(relX * relX + relY * relY + relZ * relZ)
+            -- A celestial goes by its chart name as soon as it has one
+            if entry.npcRecord == nil then entry.label = CelestialNames:of(entity, entry.label) end
             local shown = entry.shownDist
             if entry.shownLabel ~= entry.label or not shown or math.abs(dist - shown) > shown * 0.005
                 or entry.shownScale ~= s then
@@ -249,7 +253,8 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
         local reach = (c.icon and WorldMarker.iconR(s, c.icon) or 0) + HOVER_R * s
         local dx, dy = mouse.x - c.px, mouse.y - c.py
         c.hovered = dx * dx + dy * dy <= reach * reach
-        c.named = c.hovered or c.dist <= CLOSE or c.priority >= PRIORITY.enemy or names
+        -- (a ship always: who it is matters at any range)
+        c.named = c.ship or c.hovered or c.dist <= CLOSE or c.priority >= PRIORITY.enemy or names
     end
 
     -- The icons first, under the text; each keeps text off itself. Far off,

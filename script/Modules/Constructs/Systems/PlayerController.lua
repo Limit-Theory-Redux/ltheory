@@ -29,6 +29,7 @@ local ShipFraming             = require("Modules.Cameras.ShipFraming")
 ---@field public cameraEntities table<integer, Entity>
 ---@field public pilotingModes table<integer, boolean>
 ---@field public dead boolean|nil
+---@field public facing (fun(): Vec3f|nil)|nil the heading a lance holds the ship to (setFacing)
 ---@field public cycleModes integer[]
 ---@field public shipOrbitDistances table
 ---@field public orbitTarget Entity|nil
@@ -273,6 +274,16 @@ function PlayerController:setInputBlocked(blocked)
     if blocked then self.freeCursorHeld = false end
 end
 
+--- Hold the ship's nose on a heading (a lance anchored on a moon or a
+--- planet): while `facing` is set, the pilot's stick and thrust do nothing
+--- and the ship turns to face what it returns each frame (a unit vector;
+--- nil: hold as it is). nil lets the pilot fly again.
+---@param facing (fun(): Vec3f|nil)|nil
+function PlayerController:setFacing(facing)
+    self.facing = facing
+    if not facing and self.ship then ShipFlightSystem:centreStick(self.ship) end
+end
+
 --- Whether the mouse steers the ship. Off while the cursor belongs to a
 --- panel (the overview): moving the mouse to click a row should not turn the
 --- ship on the way there. The keyboard still flies it.
@@ -331,7 +342,10 @@ function PlayerController:update(dt)
     -- Manual flight only when piloting AND not on autopilot. The mouse
     -- steers in both piloting cameras: by its movement in first person, and
     -- toward the cursor in chase.
-    if self:isPiloting() and not AutoPilotSystem:isActive(self.ship) then
+    if self.facing and not AutoPilotSystem:isActive(self.ship) then
+        local course = self.facing()
+        if course then ShipFlightSystem:steerToward(self.ship, course, dt) end
+    elseif self:isPiloting() and not AutoPilotSystem:isActive(self.ship) then
         local isFPS = (self.mode == Enums.CameraMode.FirstPerson)
         local drive = self.ship:get(ConstructComponents.TravelDrive)
         local mouseAim = not self.mouseSteeringOff and not FreeLook.held and not self.freeCursorHeld

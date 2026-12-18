@@ -336,7 +336,9 @@ function StationTabs.market(station, W, H)
     end
     local CLASS_W = showClass and 72 or 0
     local COL = 96
-    local cols = { { 0, "Commodity" } }
+    -- The name column is headed by the section at the top of the list (as it
+    -- scrolled last frame): Ores, Modules, Weapons...
+    local cols = { { 0, st.topSection or "Commodity" } }
     if showClass then
         cols[#cols + 1] = { CLASS_W, "Class", RIGHT }
     end
@@ -350,6 +352,9 @@ function StationTabs.market(station, W, H)
     local ROW_H, HEAD_H = 44, 32
     local listH = H - 40 - 30 - 30
     local first = StationFrame.list("market", #lines, math.max(1, math.floor(listH / ROW_H)), ROW_H)
+    local top = lines[first]
+    local topSection = top and (top.header or top.section) or nil
+    st.topSection = topSection and (topSection:sub(1, 1):upper() .. topSection:sub(2)) or nil
     if #lines == 0 then
         if query ~= "" then
             StationFrame.empty(listW, string.format("Nothing matches '%s'", query),
