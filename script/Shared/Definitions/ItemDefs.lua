@@ -153,6 +153,7 @@ end
 ---@field BasiliskHull ItemDefinition
 ---@field MinotaurHull ItemDefinition
 ---@field BakunawaHull ItemDefinition
+---@field JormungandrHull ItemDefinition
 ---@field StarbaseFabricator ItemDefinition
 ---@field RefineryOutpostKit ItemDefinition
 ---@field ManufacturingOutpostKit ItemDefinition

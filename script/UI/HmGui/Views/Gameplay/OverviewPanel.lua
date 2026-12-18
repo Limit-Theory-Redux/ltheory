@@ -225,11 +225,17 @@ local function actionsFor(entry)
         end
     end
 
-    -- Rocks and moons: the mining laser's or the Lunar Lance's target (a field
-    -- is a place, not a rock; a moon is cut at its surface: Moons)
-    if (entry.category == "asteroid" and not entry.asteroidField) or entry.kind == "Moon" then
-        -- A moon takes a Lunar Lance, a rock a mining laser
-        if game:miningMount(nil, entry.kind == "Moon" and "moon" or "mining") then
+    -- Rocks, moons and planets: the mining laser's or a lance's target (a
+    -- field is a place, not a rock; a moon or a planet is cut at its surface)
+    local planetLance = game:miningMount(nil, "planet") ~= nil
+    if (entry.category == "asteroid" and not entry.asteroidField) or entry.kind == "Moon"
+        or (entry.kind == "Planet" and planetLance) then
+        -- A planet takes a Planetary Lance, a moon either lance, a rock a
+        -- mining laser
+        local tool = entry.kind == "Planet" and planetLance
+            or entry.kind == "Moon" and (planetLance or game:miningMount(nil, "moon") ~= nil)
+            or entry.kind ~= "Planet" and entry.kind ~= "Moon" and game:miningMount(nil, "mining") ~= nil
+        if tool then
             if game.miningJob then
                 add("Stop mining", function() game:stopMining("Mining stopped.") end)
             else
@@ -512,7 +518,7 @@ local function drawRow(entry, apTarget)
     LineIcon.draw(CATEGORY_ICONS[entry.category] or "cargo", ICON, targeted and GOLD or colorOf(entry))
     Gui:endContainer()
     nameCell(marker, entry, 28, COL_NAME, targeted and GOLD or (entry.hostile and HOSTILE or C.text), 13)
-    cell(entry.kind:sub(1, 1):upper() .. entry.kind:sub(2), COL_KIND, DIM, 11)
+    cell(entry.typeLabel or (entry.kind:sub(1, 1):upper() .. entry.kind:sub(2)), COL_KIND, DIM, 11)
     Gui:beginStackContainer()
     Gui:setFixedWidth(COL_DIST)
     Gui:text(UniverseScaleConfig:formatDistance(entry.distance), E.mono(12), GREY)

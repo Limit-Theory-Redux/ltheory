@@ -355,6 +355,8 @@ local BUILDERS = {
     mining     = buildMiningTool,
     -- The Lunar Lance: the capital array's citadel and barrels
     moon       = buildXLLaser,
+    -- The Planetary Lance: the same, bigger (its mount scales it)
+    planet     = buildXLLaser,
     salvage    = buildSalvageTool,
     scoop      = buildGasScoopTool,
     collector  = buildCollectorTool,
@@ -373,12 +375,14 @@ local WEAPON_TEX = {
     missile    = "02_green",
     mining     = "02_tan",
     moon       = "01",
+    planet     = "01",
     salvage    = "02_tan",
 }
 
 local TOOL_COLORS = {
     mining    = { 1.00, 0.76, 0.18 },
     moon      = { 0.80, 1.00, 0.88 },
+    planet    = { 1.00, 0.78, 0.45 },
     salvage   = { 0.22, 0.95, 0.86 },
     scoop     = { 0.35, 0.85, 1.00 },
     collector = { 0.78, 0.38, 1.00 },
@@ -387,6 +391,7 @@ local TOOL_COLORS = {
 local TOOL_PAINT = {
     mining    = { 0.95, 0.72, 0.15, 0.65 },
     moon      = { 0.82, 0.86, 0.90, 0.60 },
+    planet    = { 0.66, 0.70, 0.76, 0.62 },
     salvage   = { 0.18, 0.72, 0.68, 0.55 },
     scoop     = { 0.32, 0.62, 0.88, 0.55 },
     collector = { 0.58, 0.34, 0.85, 0.55 },
@@ -394,7 +399,7 @@ local TOOL_PAINT = {
 
 --- Classify a WeaponDefinition (or mounted tool kind) into a turret archetype key.
 ---@param weapon WeaponDefinition|nil
----@param toolKind string|nil "mining"|"moon"|"salvage"|"scoop"|"collector"
+---@param toolKind string|nil "mining"|"moon"|"planet"|"salvage"|"scoop"|"collector"
 ---@return string archetype, boolean isMk2, table glowRGB, table|nil hullPaint
 function WeaponModels.classify(weapon, toolKind)
     if toolKind and BUILDERS[toolKind] then

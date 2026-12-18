@@ -38,6 +38,7 @@ local PALETTES = {
     phoenix         = { paint = { 0.22, 0.76, 0.82, 0.62 }, glow = { 0.28, 0.96, 1.00 }, trim = { 0.96, 0.74, 0.22 }, hullTex = "02_gray",  trimTex = "03" },
     behemoth        = { paint = { 0.68, 0.72, 0.58, 0.54 }, glow = { 0.95, 0.82, 0.35 }, trim = { 0.95, 0.78, 0.32 }, hullTex = "02_tan",   trimTex = "03" },
     bakunawa        = { paint = { 0.80, 0.82, 0.86, 0.58 }, glow = { 0.78, 1.00, 0.88 }, trim = { 0.70, 0.95, 0.85 }, hullTex = "02_gray",  trimTex = "03" },
+    jormungandr     = { paint = { 0.62, 0.66, 0.72, 0.60 }, glow = { 1.00, 0.74, 0.42 }, trim = { 0.95, 0.80, 0.55 }, hullTex = "02_gray",  trimTex = "03" },
     wraith          = { paint = { 0.22, 0.26, 0.36, 0.72 }, glow = { 0.96, 0.30, 0.42 }, trim = { 0.96, 0.30, 0.42 }, hullTex = "03",       trimTex = "01" },
     sphinx          = { paint = { 0.30, 0.78, 0.86, 0.60 }, glow = { 0.30, 0.96, 0.90 }, trim = { 0.35, 0.95, 1.00 }, hullTex = "02_gray",  trimTex = "03" },
     basilisk        = { paint = { 0.34, 0.58, 0.94, 0.64 }, glow = { 0.35, 0.88, 1.00 }, trim = { 0.45, 0.85, 1.00 }, hullTex = "01",       trimTex = "03" },
@@ -74,6 +75,7 @@ local ARCHETYPE_TEX = {
     phoenix         = "02_gray",
     behemoth        = "02_tan",
     bakunawa        = "02_gray",
+    jormungandr     = "02_gray",
     wraith          = "03",
     sphinx          = "02_gray",
     basilisk        = "01",
@@ -820,6 +822,50 @@ local function buildBakunawaGeometry(hull, glow, trim, dims)
 end
 
 -------------------------------------------------------------------------------
+-- 12c. JORMUNGANDR (Planet Extractor: the Bakunawa grown long, twin anchoring
+-- rings, a segmented reactor spine and a lance with five focusing collars)
+-------------------------------------------------------------------------------
+local function buildJormungandrGeometry(hull, glow, trim, dims)
+    local L, B, H = dims.length, dims.beam, dims.height
+    local hL, hB, hH = L * 0.5, B * 0.5, H * 0.5
+    local engines = {}
+    -- The spine: segments of reactor and hold, aft of the rings
+    for i, z in ipairs({ hL * 0.18, hL * 0.42, hL * 0.66 }) do
+        local k = 1.0 - 0.08 * i
+        hull:addBeveledBox({ 0, 0, z }, { hB * 0.52 * k, hH * 0.58 * k, hL * 0.11 }, 0.08, { ao = 0.90, foreScale = 0.9 })
+        glow:addBox({ 0, hH * 0.60 * k, z }, { hB * 0.30 * k, hH * 0.03, hL * 0.06 })
+    end
+    trim:addHullRibs({ 0, 0, hL * 0.42 }, { hB * 0.56, hH * 0.62, hL * 0.34 }, 5, { ao = 0.66 })
+    -- Side holds, slung either side of the spine
+    hull:addBeveledBox({ hB * 0.78, -hH * 0.12, hL * 0.44 }, { hB * 0.20, hH * 0.34, hL * 0.30 }, 0.05, { ao = 0.86, mirror = true })
+    trim:addBox({ hB * 0.62, -hH * 0.12, hL * 0.44 }, { hB * 0.06, hH * 0.10, hL * 0.26 }, { ao = 0.72, mirror = true })
+    -- The lance: longer and heavier than a Bakunawa's, five collars
+    trim:addPrism({ 0, 0, -hL * 0.34 }, L * 0.82, {
+        radiusA = hB * 0.18, radiusB = hB * 0.28, sides = 10, axis = "z", ao = 0.76,
+    })
+    for i, zOff in ipairs({ -hL * 0.96, -hL * 0.78, -hL * 0.60, -hL * 0.42, -hL * 0.24 }) do
+        local r = hB * (0.28 + 0.05 * i)
+        hull:addTorus({ 0, 0, zOff }, r, hB * 0.05, { axis = "z", majorSegs = 20, minorSegs = 6, ao = 0.86 })
+        glow:addTorus({ 0, 0, zOff }, r * 0.82, hB * 0.018, { axis = "z", majorSegs = 20, minorSegs = 4 })
+    end
+    glow:addBox({ 0, 0, -hL * 1.08 }, { hB * 0.12, hB * 0.12, hL * 0.03 })
+    -- Twin anchoring rings, braced
+    for _, z in ipairs({ -hL * 0.06, hL * 0.06 }) do
+        hull:addTorus({ 0, 0, z }, hB * 1.0, hB * 0.09, { axis = "z", majorSegs = 32, minorSegs = 8, ao = 0.88 })
+        glow:addTorus({ 0, 0, z }, hB * 0.90, hB * 0.025, { axis = "z", majorSegs = 32, minorSegs = 6 })
+    end
+    trim:addBox({ 0, 0, 0 }, { hB * 0.96, hH * 0.07, hL * 0.10 }, { ao = 0.72 })
+    trim:addBox({ 0, 0, 0 }, { hB * 0.07, hB * 0.96, hL * 0.10 }, { ao = 0.72 })
+    trim:addBeveledBox({ hB * 1.06, 0, 0 }, { hB * 0.10, hH * 0.26, hL * 0.14 }, 0.04, { ao = 0.74, mirror = true })
+    -- Bridge high on the aft spine
+    hull:addBeveledBox({ 0, hH * 0.82, hL * 0.70 }, { hB * 0.28, hH * 0.22, hL * 0.10 }, 0.05, { ao = 0.94 })
+    glow:addBox({ 0, hH * 0.84, hL * 0.60 }, { hB * 0.22, hH * 0.06, hL * 0.02 })
+    addEngine(engines, trim, glow, hB * 0.40, 0, hL * 0.94, hH * 0.26, hH * 0.32, L * 0.09, true)
+    addEngine(engines, trim, glow, 0, -hH * 0.22, hL * 0.92, hH * 0.22, hH * 0.26, L * 0.08, false)
+    return engines
+end
+
+-------------------------------------------------------------------------------
 -- 13. WRAITH (Stealth Blockade Runner / Smuggler — razor delta dart)
 -------------------------------------------------------------------------------
 local function buildWraithGeometry(hull, glow, trim, dims)
@@ -1003,6 +1049,8 @@ function ShipModels.emitArchetype(archetype, hull, glow, dims, rng, trim)
         return buildBehemothGeometry(hull, glow, t, dims)
     elseif archetype == "bakunawa" then
         return buildBakunawaGeometry(hull, glow, t, dims)
+    elseif archetype == "jormungandr" then
+        return buildJormungandrGeometry(hull, glow, t, dims)
     elseif archetype == "wraith" then
         return buildWraithGeometry(hull, glow, t, dims)
     elseif archetype == "sphinx" then
@@ -1060,6 +1108,8 @@ function ShipModels.defaultDimensions(archetype)
         return { length = 6.6, beam = 2.8, height = 1.65 }
     elseif archetype == "bakunawa" then
         return { length = 7.0, beam = 3.0, height = 1.80 }
+    elseif archetype == "jormungandr" then
+        return { length = 9.0, beam = 3.4, height = 2.00 }
     elseif archetype == "wraith" then
         return { length = 5.0, beam = 3.2, height = 0.95 }
     elseif archetype == "sphinx" then

@@ -1,3 +1,4 @@
+local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 local OreData = require("Shared.Data.OreData")
 
 --- PlanetShowcase: one planet to look at, different per seed (the Planet
@@ -33,13 +34,15 @@ local Ruleset = {
         aspects = {
             orbitRadius = { type = Enums.Gen.Rule.Fixed, value = 1.0 },    -- habitable-zone close-in
             size = { type = Enums.Gen.Rule.Range, min = 0.6, max = 2.5 },  -- Earth radii
+            -- Any type, evenly (the exotics too: this is where to look at them)
             type = {
-                type = Enums.Gen.Rule.Weighted,
-                values = {
-                    { value = Enums.Gen.PlanetTypes.Rocky,  weight = 0.5 },
-                    { value = Enums.Gen.PlanetTypes.Icy,    weight = 0.25 },
-                    { value = Enums.Gen.PlanetTypes.Desert, weight = 0.25 },
-                }
+                type = Enums.Gen.Rule.Custom,
+                default = Enums.Gen.PlanetTypes.Rocky,
+                fn = function(rng, _rule, _context)
+                    local weights = {}
+                    for _, t in pairs(Enums.Gen.PlanetTypes) do weights[t] = 1 end
+                    return PlanetTables.pick(rng, weights) or Enums.Gen.PlanetTypes.Rocky
+                end,
             },
             atmosphere = { type = Enums.Gen.Rule.Fixed, value = true },
             asteroidRing = { type = Enums.Gen.Rule.Fixed, value = Enums.Gen.AsteroidRingTypes.Rocky },

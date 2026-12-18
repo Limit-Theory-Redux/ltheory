@@ -25,7 +25,7 @@
 common   = ["Desoxene", "Bauxite", "Chondrite", "Siderite", "Ice", "Hydrogen", "Helium", "Nitrogen"]
 uncommon = ["Pyrite", "Beronite", "Oxygen"]
 rare     = ["Moralite", "Cobaltite", "Cryonite", "Helium-3", "Titanite"]
-exotic   = ["Iridite", "Degenerate Matter", "Neodymite"]
+exotic   = ["Iridite", "Degenerate Matter", "Neodymite", "Diamond", "Resonant Quartz", "Lumen Spore", "Xeno Relics"]
 
 # Mining laser cut-time multiplier per rarity tier (1.0 = base cycle time).
 [cut_time]
@@ -140,4 +140,146 @@ ores = [
 ores = [
     { item = "Titanite", weight = 0.7 },
     { item = "Neodymite", weight = 0.3 },
+]
+
+# Planets: one deposit each, by the planet's type (planet_<type>; Modules/
+# CelestialObjects/Managers/Planets.lua), its ore picked by weight from the
+# planet's seed. Only a Planetary Lance on a Jormungandr cuts a planet. The
+# exotic worlds hold what is found nowhere else: Diamond (carbon worlds),
+# Resonant Quartz (crystal worlds), Lumen Spore (living worlds), and the
+# relics of a dead ecumenopolis.
+
+[composition.planet_Rocky]
+ores = [
+    { item = "Bauxite", weight = 0.5 },
+    { item = "Pyrite", weight = 0.3 },
+    { item = "Titanite", weight = 0.2 },
+]
+
+[composition.planet_GasGiant]
+ores = [
+    { item = "Hydrogen", weight = 0.45 },
+    { item = "Helium", weight = 0.3 },
+    { item = "Helium-3", weight = 0.25 },
+]
+
+[composition.planet_Icy]
+ores = [
+    { item = "Ice", weight = 0.6 },
+    { item = "Cryonite", weight = 0.4 },
+]
+
+[composition.planet_Desert]
+ores = [
+    { item = "Siderite", weight = 0.5 },
+    { item = "Pyrite", weight = 0.3 },
+    { item = "Titanite", weight = 0.2 },
+]
+
+[composition.planet_Lava]
+ores = [
+    { item = "Pyrite", weight = 0.4 },
+    { item = "Moralite", weight = 0.35 },
+    { item = "Cobaltite", weight = 0.25 },
+]
+
+[composition.planet_Ocean]
+ores = [
+    { item = "Ice", weight = 0.6 },
+    { item = "Oxygen", weight = 0.4 },
+]
+
+[composition.planet_Barren]
+ores = [
+    { item = "Siderite", weight = 0.5 },
+    { item = "Titanite", weight = 0.3 },
+    { item = "Neodymite", weight = 0.2 },
+]
+
+[composition.planet_Toxic]
+ores = [
+    { item = "Pyrite", weight = 0.5 },
+    { item = "Nitrogen", weight = 0.3 },
+    { item = "Beronite", weight = 0.2 },
+]
+
+[composition.planet_IceGiant]
+ores = [
+    { item = "Helium-3", weight = 0.45 },
+    { item = "Cryonite", weight = 0.3 },
+    { item = "Nitrogen", weight = 0.25 },
+]
+
+[composition.planet_HotJupiter]
+ores = [
+    { item = "Helium-3", weight = 0.5 },
+    { item = "Hydrogen", weight = 0.3 },
+    { item = "Degenerate Matter", weight = 0.2 },
+]
+
+[composition.planet_SuperPuff]
+ores = [
+    { item = "Helium-3", weight = 0.4 },
+    { item = "Hydrogen", weight = 0.3 },
+    { item = "Helium", weight = 0.3 },
+]
+
+[composition.planet_Eyeball]
+ores = [
+    { item = "Ice", weight = 0.4 },
+    { item = "Bauxite", weight = 0.3 },
+    { item = "Titanite", weight = 0.3 },
+]
+
+[composition.planet_Iron]
+ores = [
+    { item = "Siderite", weight = 0.4 },
+    { item = "Cobaltite", weight = 0.25 },
+    { item = "Iridite", weight = 0.2 },
+    { item = "Neodymite", weight = 0.15 },
+]
+
+[composition.planet_Methane]
+ores = [
+    { item = "Nitrogen", weight = 0.45 },
+    { item = "Hydrogen", weight = 0.35 },
+    { item = "Cryonite", weight = 0.2 },
+]
+
+[composition.planet_Carbon]
+ores = [
+    { item = "Diamond", weight = 0.7 },
+    { item = "Chondrite", weight = 0.3 },
+]
+
+[composition.planet_Hycean]
+ores = [
+    { item = "Helium-3", weight = 0.35 },
+    { item = "Oxygen", weight = 0.35 },
+    { item = "Ice", weight = 0.3 },
+]
+
+[composition.planet_Shattered]
+ores = [
+    { item = "Degenerate Matter", weight = 0.4 },
+    { item = "Iridite", weight = 0.35 },
+    { item = "Neodymite", weight = 0.25 },
+]
+
+[composition.planet_Crystal]
+ores = [
+    { item = "Resonant Quartz", weight = 0.75 },
+    { item = "Beronite", weight = 0.25 },
+]
+
+[composition.planet_Living]
+ores = [
+    { item = "Lumen Spore", weight = 0.85 },
+    { item = "Oxygen", weight = 0.15 },
+]
+
+[composition.planet_Ecumenopolis]
+ores = [
+    { item = "Xeno Relics", weight = 0.75 },
+    { item = "Iridite", weight = 0.25 },
 ]

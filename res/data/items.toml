@@ -1807,4 +1807,42 @@ group = "Constructs"
 mass = 1400
 price = 145000
 
-# The next free item id: 241
+# Planetary extraction: the Lunar Lance's big brother on the Bakunawa's,
+# and the minerals only a planet gives (res/data/ores.toml [composition.planet_*])
+
+[[item]]
+id = 241
+name = "Planetary Lance"
+group = "Equipment"
+mass = 380
+price = 236000
+
+[[item]]
+id = 242
+name = "Jormungandr Hull"
+group = "Constructs"
+mass = 2600
+price = 420000
+
+[[item]]
+id = 243
+name = "Diamond"
+group = "Raw Materials"
+mass = 2
+price = 330
+
+[[item]]
+id = 244
+name = "Resonant Quartz"
+group = "Raw Materials"
+mass = 3
+price = 460
+
+[[item]]
+id = 245
+name = "Lumen Spore"
+group = "Raw Materials"
+mass = 1
+price = 270
+
+# The next free item id: 246

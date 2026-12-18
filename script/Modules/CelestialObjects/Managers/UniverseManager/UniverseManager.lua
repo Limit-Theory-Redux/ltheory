@@ -11,6 +11,7 @@ local GenerationContext = require("Modules.CelestialObjects.Managers.UniverseMan
 local RulesetValidator = require("Modules.CelestialObjects.Managers.UniverseManager.RulesetValidator")
 local PositionCalculator = require("Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 
 ---@class UniverseManager
 ---@field profiler QuickProfiler
@@ -283,6 +284,19 @@ local PLANET_PHYSICS = {
     [PT.Barren]   = { density = 5000, albedo = 0.12, day = 60,              size = { 0.3, 1.0 } },
     [PT.Toxic]    = { density = 5200, albedo = 0.75, day = 90,              size = { 0.7, 1.4 } },
     [PT.IceGiant] = { density = 1600, albedo = 0.3,  day = 16, field = 0,   size = { 3.5, 5.0 } },
+    -- Inflated by its star's heat: bigger than a Jupiter, and as dark as soot
+    [PT.HotJupiter] = { density = 600, albedo = 0.05, day = 10, field = 0, size = { 9.0, 14.0 }, giant = true },
+    -- A giant's girth on a Neptune's mass
+    [PT.SuperPuff]  = { density = 100, albedo = 0.4,  day = 12, field = 0, size = { 6.0, 9.0 }, giant = true },
+    [PT.Eyeball]    = { density = 5300, albedo = 0.3, day = 24, field = 0.8, size = { 0.8, 1.6 } },
+    [PT.Iron]       = { density = 8000, albedo = 0.15, day = 60, field = 0.3, size = { 0.3, 0.9 } },
+    [PT.Methane]    = { density = 1900, albedo = 0.22, day = 70,             size = { 0.4, 1.0 } },
+    [PT.Carbon]     = { density = 6000, albedo = 0.05, day = 20, field = 0.6, size = { 1.2, 2.2 } },
+    [PT.Hycean]     = { density = 2500, albedo = 0.3, day = 20, field = 0.8, size = { 1.6, 2.6 } },
+    [PT.Shattered]  = { density = 6500, albedo = 0.1, day = 30,              size = { 0.6, 1.3 } },
+    [PT.Crystal]    = { density = 4500, albedo = 0.55, day = 30, field = 0.7, size = { 0.7, 1.5 } },
+    [PT.Living]     = { density = 5200, albedo = 0.2, day = 26, field = 0.5, size = { 0.9, 1.5 } },
+    [PT.Ecumenopolis] = { density = 5400, albedo = 0.25, day = 24, field = 0.5, size = { 0.9, 1.3 } },
 }
 
 --- Compute gravity and mass for a celestial body
@@ -504,7 +518,8 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     planet:add(SpatialComponents.Inclination(context:get("inclination")))
 
     -- Tidal locking: planets within ~0.3 AU are tidally locked to their star
-    local tidallyLocked = orbitRadius < 0.3
+    -- (and some kinds are by what they are, wherever they orbit)
+    local tidallyLocked = orbitRadius < 0.3 or PlanetTables.alwaysLocked[planetType] == true
     if tidallyLocked then
         planet:add(CelestialComponents.TidalLock(true))
         -- Tidally locked planets have extremely long "rotation" (same as orbital period)
@@ -519,8 +534,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     end
     -- Close-in planets lose atmospheres (< 0.2 AU for rocky, always for desert)
     local hasAtmosphere = RuleEvaluator.evaluate(pRNG, cfg.planets.aspects.atmosphere, context, "planets.aspects.atmosphere")
-    if hasAtmosphere and orbitRadius < 0.2 and planetType ~= Enums.Gen.PlanetTypes.GasGiant
-        and planetType ~= Enums.Gen.PlanetTypes.IceGiant then
+    if hasAtmosphere and orbitRadius < 0.2 and not PlanetTables.keepsAir[planetType] then
         hasAtmosphere = false -- too close to star, atmosphere stripped
     end
     if hasAtmosphere then
@@ -597,7 +611,9 @@ function UniverseManager:_generateMoon(rng, cfg, context)
     end
     context:set("orbitRadius", moonOrbitRadius)
 
-    local size = planetType == Enums.Gen.PlanetTypes.GasGiant and mRNG:getUniformRange(0.1, 0.5)
+    local giant = planetType == Enums.Gen.PlanetTypes.GasGiant
+        or (PLANET_PHYSICS[planetType] and PLANET_PHYSICS[planetType].giant)
+    local size = giant and mRNG:getUniformRange(0.1, 0.5)
         or planetType == Enums.Gen.PlanetTypes.Icy and mRNG:getUniformRange(0.05, 0.3)
         or mRNG:getUniformRange(0.05, 0.2)
     context:set("moonSize", size)

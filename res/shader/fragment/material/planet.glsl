@@ -28,13 +28,16 @@ layout(std140) uniform MaterialParams {
   vec3 oceanColor;
   float seaLevel;   // terrain below this (h2 above it) is sea: 0.8 the usual, 1 none, lower more
   vec3 glowColor;
-  float style;      // 0 terrain, 1 gas giant bands
+  float style;      // 0 terrain, 1 gas giant bands, 2 terrain by its star (an eyeball world)
   vec3 cloudTint;
   float highlands;  // how far the high ground takes color3 (0 not at all)
-  float glow;       // lava: how bright the cracks glow, lit or not
+  float glow;       // how bright what glows of itself is (glowMode says what that is)
   float iceCaps;    // the share of each pole under ice (0 none)
-  float _pad1;
-  float _pad2;
+  float glowMode;   // 0 lava in the low ground, 1 the whole face (a hot giant), 2 city lights,
+                    // 3 bioluminescence, 4 fissures through the crust
+  float sparkle;    // glints where the light falls (diamond, crystal, bare metal; 0 none)
+  vec3 sparkleColor;
+  float prism;      // a crystal sheen whose colour shifts with the view (0 none)
 };
 uniform samplerCube surface;
 
@@ -115,6 +118,7 @@ void main() {
 
     vec3 color;
     float crack = 0.0;
+    float nightOnly = 0.0; // 1: what glows shows only in the dark (lights, life)
     if (style > 0.5) {
         // A gas giant: bands of latitude, warped by the surface noise into
         // eddies, in its four colors; no ground, no sea
@@ -124,9 +128,13 @@ void main() {
         float b2 = 0.5 + 0.5 * sin(lat * 7.0 + warp * 3.0 + 1.7);
         color = mix(mix(color1, color2, b1), mix(color3, color4, b1), b2);
         color = 1.0 - exp(-pow2(4.0 * color));
+        // A hot giant glows of its own heat, brightest in the warm bands
+        crack = 0.55 + 0.45 * b1;
     } else {
-        // Base terrain color, the high ground toward color3
-        color = mix(color1, color2, h1);
+        // Base terrain color, the high ground toward color3 (an eyeball
+        // world's base is its temperate ring, in color3 and color4)
+        bool eyeball = style > 1.5;
+        color = eyeball ? mix(color3, color4, h1) : mix(color1, color2, h1);
         color = mix(color, color3, highlands * smoothstep(0.55, 0.9, h1));
         color = 1.0 - exp(-pow2(4.0 * color));
         color *= visibility(vertPos, 9, 0.70, h1, 0.002, 2.0);
@@ -136,8 +144,43 @@ void main() {
         float capEdge = 1.0 - iceCaps + ((map.x - 0.5) * 0.5 + (h1 - 0.5) * 0.5) * iceCaps;
         float cap = smoothstep(capEdge, capEdge + 0.06, latitude);
         color = mix(color, vec3(0.85, 0.9, 0.95), cap);
-        // Lava: the low ground is molten
-        crack = 1.0 - smoothstep(0.02, 0.12, h1);
+        // An eyeball world: its climate is where its star stands. Scorched
+        // desert face-on, ice on the far side, a temperate ring between,
+        // the edges ragged with the terrain
+        if (eyeball) {
+            float s = NL + (h1 - 0.5) * 0.3 + (map.y - 0.5) * 0.15;
+            vec3 hot = 1.0 - exp(-pow2(4.0 * mix(color1, color2, h1)));
+            color = mix(color, hot, smoothstep(0.3, 0.5, s));
+            color = mix(color, vec3(0.85, 0.9, 0.95), 1.0 - smoothstep(-0.16, -0.03, s));
+        }
+        bool land = h2 <= seaLevel;
+        if (glowMode < 0.5) {
+            // Lava: the low ground is molten
+            crack = 1.0 - smoothstep(0.02, 0.12, h1);
+        } else if (glowMode < 1.5) {
+            crack = 1.0;
+        } else if (glowMode < 2.5) {
+            // A city: a grid of blocks by day; by night the districts still
+            // powered (big patches), lit block by block
+            vec3 cell = floor(vertPos * 140.0);
+            color *= 0.8 + 0.25 * noise(cell);
+            float district = smoothstep(0.62, 0.7, smoothNoise(vertPos * 7.0 + 3.1));
+            float lit = step(0.45, noise(cell + 17.0)) * (0.4 + 0.6 * noise(cell + 5.0));
+            crack = land ? district * lit + 0.04 * noise(cell + 9.0) : 0.0;
+            nightOnly = 1.0;
+        } else if (glowMode < 3.5) {
+            // Life: swirls of light in the shallows and over the land
+            float swirl = smoothstep(0.55, 0.85, map.y) * (0.6 + 0.4 * smoothNoise(vertPos * 40.0));
+            float shore = 1.0 - smoothstep(0.0, 0.08, abs(h2 - seaLevel));
+            crack = max(swirl * (land ? 1.0 : 0.5), shore * 0.8);
+            nightOnly = 1.0;
+        } else {
+            // Fissures: the crust broken along long winding lines, and the
+            // low ground molten
+            float line = 1.0 - smoothstep(0.0, 0.05, abs(map.y - 0.5));
+            crack = max(line, 1.0 - smoothstep(0.05, 0.2, h1));
+            color *= 1.0 - 0.6 * line;
+        }
     }
 
     // Multi-layer clouds
@@ -182,10 +225,26 @@ void main() {
     float finalCloudAlpha = clamp(cloudDensity * 1.2, 0.0, 0.8);
     color = mix(color * cloudShadow, cloudLit, finalCloudAlpha);
 
+    // A crystal sheen: the colour turns with the angle it is seen at
+    if (prism > 0.0) {
+        float t = dot(N, -V) * 3.0 + map.y * 2.0;
+        vec3 rainbow = 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67)));
+        color = mix(color, color * (0.4 + 1.2 * rainbow), prism * (1.0 - finalCloudAlpha));
+    }
+
     // Atmosphere
     color *= light;
-    // What glows of itself (lava) shows on the night side too
-    color += glowColor * glow * crack * (1.0 - finalCloudAlpha);
+    // Glints: the sun caught by facets, and a soft highlight where it reflects
+    if (sparkle > 0.0) {
+        float facing = saturate(dot(reflect(V, N), L));
+        float facet = step(0.94, noise(floor(vertPos * 700.0)));
+        color += sparkleColor * sparkle * (0.35 * pow(facing, 24.0) + 1.6 * facet * pow(facing, 3.0))
+               * saturate(NL * 4.0) * (1.0 - finalCloudAlpha);
+    }
+    // What glows of itself shows on the night side too; city lights and
+    // life only in the dark
+    float dark = mix(1.0, 1.0 - smoothstep(-0.1, 0.25, NL), nightOnly);
+    color += glowColor * glow * crack * dark * (1.0 - finalCloudAlpha * mix(1.0, 0.6, nightOnly));
     vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
     color = atmo.xyz + color * (1.0 - atmo.w);
 

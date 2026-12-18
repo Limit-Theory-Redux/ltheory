@@ -85,6 +85,10 @@ local function tradedItems(station)
             local def = Items:getByName(name)
             if def then traded[def.id] = true end
         end
+        for _, name in ipairs(Config.game.planets.minerals) do
+            local def = Items:getByName(name)
+            if def then traded[def.id] = true end
+        end
     end
     for _, def in pairs(Items.byName) do
         local price = def.startEquilibriumPrice

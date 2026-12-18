@@ -31,6 +31,7 @@ Hulls.all = {}
 ---@field cargoCapacity? integer base cargo hold capacity in tonnes (overrides default)
 ---@field bonuses? table<string, number> built-in role multipliers (miningRate, scanRange, warpSpool, etc.)
 ---@field lanceFrame? boolean the hull can anchor and power a Lunar Lance (tool kind "moon")
+---@field planetFrame? boolean the hull can anchor and power a Planetary Lance (tool kind "planet")
 
 --- A registered hull.
 ---@class HullDefinition: HullSpec

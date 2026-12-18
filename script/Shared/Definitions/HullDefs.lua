@@ -387,6 +387,33 @@ Hulls:add({
     },
 })
 
+Hulls:add({
+    id = 16,
+    name = "Jormungandr",
+    class = "C",
+    role = "Planet Extractor",
+    description = "The Bakunawa grown into a world-serpent: twin anchoring rings, a reactor spine and a hold like a freighter's, built around one Planetary Lance. The only hull that can cut a planet.",
+    item = Items.Constructs.JormungandrHull,
+    moduleSlots = 6,
+    cargoCapacity = 9000,
+    bonuses = { miningRate = 1.25 },
+    lanceFrame = true,
+    planetFrame = true,
+    scale = 0.046,
+    stats = { maxHealth = 6200, maxShield = 1800, shieldRegen = 22 },
+    capacitor = { maxCharge = 140.0, chargeRate = 60.0 },
+    sockets = {
+        {
+            pairId = Pair.ForeHeavy, zone = Zone.Fore, surfaceBand = Band.Top,
+            mountSizeClass = Size.XL, mountRole = Role.Heavy, z = 0.97, xFactor = 0.30,
+        },
+        {
+            pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,
+            mountSizeClass = Size.S, mountRole = Role.PointDefense, z = -0.30, xFactor = 0.62,
+        },
+    },
+})
+
 return Hulls
 
--- The next free hull id: 16
+-- The next free hull id: 17

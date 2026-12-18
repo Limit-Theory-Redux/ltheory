@@ -59,6 +59,19 @@ Enums.Gen.PlanetTypes = {
     Barren = "Barren",     -- airless grey rock (Mercury, the Moon)
     Toxic = "Toxic",       -- smothered in yellow cloud (Venus)
     IceGiant = "IceGiant", -- banded, cold blues (Neptune)
+    -- Uncommon, and real: worlds astronomers have found or expect
+    HotJupiter = "HotJupiter", -- a giant hugging its star: night side aglow (51 Pegasi b)
+    SuperPuff = "SuperPuff",   -- a giant as light as candy floss, hazy and swollen (Kepler-51)
+    Eyeball = "Eyeball",       -- tidally locked: a scorched day face, an iced night, a green ring between
+    Iron = "Iron",             -- a stripped metal core, bright and airless (Mercury writ large)
+    Methane = "Methane",       -- orange haze over methane lakes (Titan)
+    -- Exotic: rare (one in about nine systems has one)
+    Carbon = "Carbon",         -- graphite plains, tar seas, diamond glints (55 Cancri e)
+    Hycean = "Hycean",         -- a warm ocean under a hydrogen sky (K2-18b)
+    Shattered = "Shattered",   -- broken by some old catastrophe: the molten core shows through
+    Crystal = "Crystal",       -- silicate spires and glass rain, prismatic in the light
+    Living = "Living",         -- choked with life: the night side glows with it
+    Ecumenopolis = "Ecumenopolis", -- one dead city, pole to pole; a few districts still lit
 }
 
 ---@enum GenMoonTypes

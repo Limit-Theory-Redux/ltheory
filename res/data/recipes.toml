@@ -2416,4 +2416,84 @@ outputs = [
     { item = "Anodised Sludge", count = 1 },
 ]
 
-# The next free recipe id: 158
+[[recipe]]
+id = 158
+name = "Planetary Lance Factory"
+class = "Factory"
+duration = 900
+inputs = [
+    { item = "Lunar Lance", count = 1 },
+    { item = "Fusion Reactor Core", count = 6 },
+    { item = "Quantum Core Lattice", count = 4 },
+    { item = "Superconductor Coil", count = 12 },
+    { item = "Energy Cell", count = 80 },
+]
+outputs = [
+    { item = "Planetary Lance", count = 1 },
+    { item = "Waste", count = 90 },
+]
+
+[[recipe]]
+id = 159
+name = "Jormungandr Hull Drydock"
+class = "Drydock"
+duration = 600
+inputs = [
+    { item = "Bakunawa Hull", count = 1 },
+    { item = "Structural Hull Frame", count = 14 },
+    { item = "Fusion Reactor Core", count = 6 },
+    { item = "Armored Keel Section", count = 8 },
+    { item = "Capital Drive Core", count = 3 },
+    { item = "Energy Cell", count = 60 },
+]
+outputs = [
+    { item = "Jormungandr Hull", count = 1 },
+    { item = "Waste", count = 4000 },
+]
+
+[[recipe]]
+id = 160
+name = "Diamond Optics Press"
+class = "Refinery"
+duration = 50
+inputs = [
+    { item = "Diamond", count = 3 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Optics Matrix", count = 4 },
+    { item = "Carbon", count = 3 },
+    { item = "Waste", count = 1 },
+]
+
+[[recipe]]
+id = 161
+name = "Quartz Resonator Growth"
+class = "Factory"
+duration = 60
+inputs = [
+    { item = "Resonant Quartz", count = 3 },
+    { item = "Silicon", count = 2 },
+    { item = "Energy Cell", count = 3 },
+]
+outputs = [
+    { item = "Exotic Stabilizer", count = 2 },
+    { item = "Waste", count = 1 },
+]
+
+[[recipe]]
+id = 162
+name = "Lumen Protein Culture"
+class = "Refinery"
+duration = 45
+inputs = [
+    { item = "Lumen Spore", count = 4 },
+    { item = "Water", count = 2 },
+    { item = "Energy Cell", count = 2 },
+]
+outputs = [
+    { item = "Biomass", count = 10 },
+    { item = "Optics Matrix", count = 3 },
+]
+
+# The next free recipe id: 163

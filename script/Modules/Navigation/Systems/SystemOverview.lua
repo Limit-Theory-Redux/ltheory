@@ -3,6 +3,8 @@ local CoreComponents = require("Modules.Core.Components")
 local AsteroidFieldSystem = require("Modules.CelestialObjects.Systems.AsteroidFieldSystem")
 local Factions = require("Modules.NPC.Factions")
 local Moons = require("Modules.CelestialObjects.Managers.Moons")
+local Planets = require("Modules.CelestialObjects.Managers.Planets")
+local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 
 --- What is in the star system, nearest first: the list the overview panel
 --- shows (UI/HmGui/Views/Gameplay/OverviewPanel.lua).
@@ -63,6 +65,8 @@ local SystemOverview = {
 ---@field entity Entity
 ---@field name string
 ---@field kind string what it is, for the Type column ("Planet", "Station"...)
+---@field typeLabel string|nil what the Type column shows instead of `kind` (a planet's class)
+---@field about string|nil a line about it (a planet's class)
 ---@field category string "celestial", "station", "gate", "ship" or "asteroid"
 ---@field distance number to its surface, in game units
 ---@field radius number
@@ -414,7 +418,9 @@ function SystemOverview:refresh(game)
         local pos, radius = placeOf(body.entity)
         -- A moon only near its planet: from farther out they are noise
         if body.kind == "Moon" and not Moons.shown(body.entity, here) then pos = nil end
+        local info = body.kind == "Planet" and PlanetTables.info[Planets.typeOf(body.entity) or ""] or nil
         add({ entity = body.entity, name = body.name, kind = body.kind,
+            typeLabel = info and info.short or nil, about = info and info.about or nil,
             category = "celestial", radius = radius }, pos)
     end
 

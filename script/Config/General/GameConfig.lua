@@ -549,6 +549,21 @@ Config.game = {
         },
     },
 
+    -- Planets (Modules/CelestialObjects/Managers/Planets.lua): one deposit
+    -- each, by the planet's type (res/data/ores.toml [composition.planet_*]).
+    -- Only a Planetary Lance (tool kind "planet") on a hull with a planet
+    -- frame (the Jormungandr) cuts one; it reaches `lanceRange` off the
+    -- surface, anchors as a Lunar Lance does (Config.game.moons), and cuts
+    -- moons too. Only the trade hubs deal in the `minerals` found on
+    -- planets alone, and no station line runs on them: they are the
+    -- player's to sell or refine.
+    planets = {
+        units      = 2400,  -- units a planet's deposit holds untouched
+        regrowPerSecond = 0.25,
+        lanceRange = Units.km(4000),
+        minerals   = { "Diamond", "Resonant Quartz", "Lumen Spore" },
+    },
+
     -- Credits (Modules/Economy/Managers/PlayerWallet.lua): bounties and repairs.
     -- A bounty is paid for the killing blow on a ship whose faction the
     -- `bountyIssuer` is hostile to (an outlaw), by the ship's role.

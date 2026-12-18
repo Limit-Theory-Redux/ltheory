@@ -96,7 +96,7 @@ HANDLERS.surveyScan = function(_ship, fitting, game)
     local AsteroidOre = require("Shared.Helpers.AsteroidOre")
     if game.markSurveyed then game:markSurveyed(info) end
     if info.moon then require("Modules.Progression.Academy"):note("moonSurvey", 1) end
-    local found = info.moon and string.format("%s x%d (moon)", info.rock.item, math.floor(info.rock.yield))
+    local found = info.lance and string.format("%s x%d (%s)", info.rock.item, math.floor(info.rock.yield), info.lance)
         or AsteroidOre.describeEntity(info.entity)
     game:notify(string.format("Survey: %s", found),
         { 0.5, 1.0, 0.7 })

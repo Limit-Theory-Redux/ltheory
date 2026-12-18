@@ -1386,4 +1386,13 @@ size = "XL"
 description = "A siege-scale cutting beam for moons, fired from far off the surface. Only a Bakunawa's anchoring frame can carry and power it: the ship holds still while it fires."
 tool = { kind = "moon", cycle = 20, units = 12 }
 
-# The next free module id: 135
+[[module]]
+id = 135
+name = "Planetary Lance"
+item = "Planetary Lance"
+slot = "weapon"
+size = "XL"
+description = "A Lunar Lance rebuilt to cut a planet from orbit, through its air: it reaches farther and cuts more a cycle, and it cuts moons as well. Only a Jormungandr's frame can carry and power it."
+tool = { kind = "planet", cycle = 24, units = 30 }
+
+# The next free module id: 136

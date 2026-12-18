@@ -22,6 +22,7 @@ return function(MeridianClass, D)
     local CameraManager = D.CameraManager
     local ShipFlightSystem = D.ShipFlightSystem
     local Moons = require("Modules.CelestialObjects.Managers.Moons")
+    local Planets = require("Modules.CelestialObjects.Managers.Planets")
     local Hulls = require("Shared.Registries.Hulls")
     local Units = require("Shared.Units")
     local LunarOps = D.LunarOps
@@ -106,9 +107,46 @@ function Meridian:moonInfo(moon)
     local body = rb and rb:getRigidBody()
     if not body then return nil end
     local info = { entity = moon, pos = body:getPos(), radius = body:getBoundingRadius(), moon = true,
-        rock = Moons.deposit(moon) }
+        lance = "moon", rock = Moons.deposit(moon) }
     self:markSurveyed(info)
     return info
+end
+
+--- A planet as mineableRock describes a rock: its deposit (Planets.deposit),
+--- known from the start, cut from orbit by a Planetary Lance. Nil for a
+--- planet with no type.
+---@param planet Entity
+---@return table|nil
+function Meridian:planetInfo(planet)
+    local rb = planet and planet:isValid() and planet:get(PhysicsComponents.RigidBody)
+    local body = rb and rb:getRigidBody()
+    local rock = body and Planets.deposit(planet)
+    if not body or not rock then return nil end
+    local info = { entity = planet, pos = body:getPos(), radius = body:getBoundingRadius(), planet = true,
+        lance = "planet", rock = rock }
+    self:markSurveyed(info)
+    return info
+end
+
+--- The planet whose surface is within a Planetary Lance's reach, nearest
+--- first; nil when there is none.
+---@param reachScale number|nil
+---@return table|nil
+function Meridian:planetInReach(reachScale)
+    local here = self:shipPosition()
+    if not here then return nil end
+    local range = self:miningReach("planet") * (reachScale or 1)
+    local best, bestD
+    for _, b in ipairs(self.travelBodies or {}) do
+        if b.kind == "planet" then
+            local info = self:planetInfo(b.entity)
+            if info then
+                local d = here:distance(info.pos) - info.radius
+                if d <= range and (not bestD or d < bestD) then best, bestD = info, d end
+            end
+        end
+    end
+    return best
 end
 
 --- The moon whose surface is within a Lunar Lance's reach, nearest first;
@@ -118,7 +156,7 @@ end
 function Meridian:moonInReach(reachScale)
     local here = self:shipPosition()
     if not here then return nil end
-    local range = Config.game.moons.lanceRange * self:fitStat("scanRange", 1) * (reachScale or 1)
+    local range = self:miningReach("moon") * (reachScale or 1)
     local best, bestD
     for _, b in ipairs(self.travelBodies or {}) do
         if b.kind == "moon" then
@@ -150,10 +188,11 @@ function Meridian:mineableRock(ignoreLaser, reachScale)
         end
     end
     best = best or (rocks[1] and rocks[1].info)
-    -- No rock near: a moon's surface, for a survey (a laser cannot cut one)
+    -- No rock near: a moon's or a planet's surface, for a survey (a laser
+    -- cannot cut one)
     if not best then
-        local moon = ignoreLaser and self:moonInReach(reachScale)
-        if moon and moon.rock.yield >= 1 then return moon end
+        local surface = ignoreLaser and (self:moonInReach(reachScale) or self:planetInReach(reachScale))
+        if surface and surface.rock.yield >= 1 then return surface end
         return nil
     end
     local rock = self.npcs.mining:trackAsteroid(best.field, best.asteroid,
@@ -183,6 +222,7 @@ function Meridian:updateMining(dt)
     if self.miningScan <= 0 then
         self.miningScan = Config.game.mining.playerScanInterval
         self.miningTarget = self:miningMount(nil, "mining") and self:mineableRock()
+            or self:miningMount(nil, "planet") and (self:planetInReach() or self:moonInReach())
             or self:miningMount(nil, "moon") and self:moonInReach() or nil
     end
 
@@ -205,7 +245,7 @@ function Meridian:updateMining(dt)
         return
     end
     if not self:rockInReach(info) then
-        self:stopMining(info.moon and "Lance stopped: the moon has moved out of reach."
+        self:stopMining(info.lance and string.format("Lance stopped: the %s has moved out of reach.", info.lance)
             or "Mining stopped: the rock is out of the laser's reach.")
         return
     end
@@ -258,10 +298,10 @@ function Meridian:updateMining(dt)
 end
 
 --- The mining tool on a mount (the given one, or the first), or nil: a
---- mining laser (kind "mining") or a Lunar Lance ("moon"); either when no
---- kind is given.
+--- mining laser (kind "mining"), a Lunar Lance ("moon") or a Planetary Lance
+--- ("planet"); any when no kind is given.
 ---@param mountId string|nil
----@param kind "mining"|"moon"|nil
+---@param kind "mining"|"moon"|"planet"|nil
 ---@return FittingDefinition|nil def, string|nil mountId
 function Meridian:miningMount(mountId, kind)
     local loadout = self.playerShip and self.playerShip:isValid()
@@ -274,7 +314,7 @@ function Meridian:miningMount(mountId, kind)
         if not mountId or id == mountId then
             local def = loadout:getWeapon(id)
             local k = def and def.tool and def.tool.kind
-            if (k == "mining" or k == "moon") and (not kind or k == kind) then return def, id end
+            if (k == "mining" or k == "moon" or k == "planet") and (not kind or k == kind) then return def, id end
         end
     end
     return nil
@@ -291,26 +331,34 @@ function Meridian:miningCycle(def, itemId)
     local job = self.miningJob
     itemId = itemId or (job and job.rock and job.rock.rock and job.rock.rock.itemId)
     local cycle = def.tool.cycle / math.max(0.1, self:fitStat("miningRate", 1))
-    -- A lance's cycle is the same whatever the moon holds
-    if def.tool.kind == "moon" then return cycle end
+    -- A lance's cycle is the same whatever the body holds
+    if def.tool.kind == "moon" or def.tool.kind == "planet" then return cycle end
     return cycle * require("Shared.Data.OreData").cutTime(itemId)
 end
 
 --- How far off a surface a mining tool reaches: a laser's `playerRange`, a
---- Lunar Lance's `lanceRange` (both times the fit's scanRange).
----@param moon boolean|nil a moon (the lance's work)
+--- lance's `lanceRange` off a moon or a planet (all times the fit's
+--- scanRange).
+---@param lance "moon"|"planet"|nil the body a lance is cutting (nil: a laser on a rock)
 ---@return number
-function Meridian:miningReach(moon)
-    local base = moon and Config.game.moons.lanceRange or Config.game.mining.playerRange
+function Meridian:miningReach(lance)
+    local base = lance == "planet" and Config.game.planets.lanceRange
+        or lance == "moon" and Config.game.moons.lanceRange
+        or Config.game.mining.playerRange
     return base * self:fitStat("scanRange", 1)
 end
 
---- Whether the active hull can anchor and power a Lunar Lance (a Bakunawa).
+--- Whether the active hull can anchor and power a lance of a kind: a Lunar
+--- Lance ("moon") on a Bakunawa or a Jormungandr, a Planetary Lance
+--- ("planet") only on a Jormungandr.
+---@param kind "moon"|"planet"
 ---@return boolean
-function Meridian:hasLanceFrame()
+function Meridian:hasLanceFrame(kind)
     local active = PlayerFleet:active()
     local hull = active and Hulls:get(active.hullId)
-    return hull ~= nil and hull.lanceFrame == true
+    if not hull then return false end
+    if kind == "planet" then return hull.planetFrame == true end
+    return hull.lanceFrame == true
 end
 
 --- Keep the ship still while the lance is anchored.
@@ -327,13 +375,13 @@ function Meridian:rockInReach(info)
     local rbCmp = self.playerShip and self.playerShip:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
     if not body or not info.pos then return false end
-    -- A moon moves on its orbit: where it is now
-    if info.moon and info.entity:isValid() then
+    -- A moon or a planet moves on its orbit: where it is now
+    if info.lance and info.entity:isValid() then
         local mrb = info.entity:get(PhysicsComponents.RigidBody)
         local mbody = mrb and mrb:getRigidBody()
         if mbody then info.pos = mbody:getPos() end
     end
-    return body:getPos():distance(info.pos) <= self:rockRadius(info) + self:miningReach(info.moon) * 1.05
+    return body:getPos():distance(info.pos) <= self:rockRadius(info) + self:miningReach(info.lance) * 1.05
 end
 
 --- How far a rock's surface reaches from its centre: the reach is measured
@@ -341,7 +389,7 @@ end
 ---@param info table
 ---@return number
 function Meridian:rockRadius(info)
-    if info.moon then return info.radius or 0 end
+    if info.lance then return info.radius or 0 end
     return (info.scale or 0) * (Config.game.mining.rockRadiusScale or 1.4)
 end
 
@@ -351,6 +399,7 @@ end
 ---@return table|nil
 function Meridian:rockInfoFor(entity)
     if Moons.isMoon(entity) then return self:moonInfo(entity) end
+    if Planets.isPlanet(entity) then return self:planetInfo(entity) end
     if not entity or not self.npcs or not self.npcs.mining then return nil end
     for _, info in ipairs(AsteroidFieldSystem:getSpawnedEntities()) do
         if info.entity and info.entity.id == entity.id and info.field and info.asteroid then
@@ -374,7 +423,12 @@ function Meridian:targetRock(entity, name)
     self.rockTarget = info
     if info.moon then
         self:notify(string.format("Moon targeted: %s%s", info.rock.item,
-            self:rockInReach(info) and "" or "  ·  out of a Lunar Lance's reach"), { 0.8, 0.68, 0.52 })
+            self:rockInReach(info) and "" or "  ·  out of a lance's reach"), { 0.8, 0.68, 0.52 })
+        return
+    end
+    if info.planet then
+        self:notify(string.format("Planet targeted: %s%s", info.rock.item,
+            self:rockInReach(info) and "" or "  ·  out of a Planetary Lance's reach"), { 0.8, 0.68, 0.52 })
         return
     end
     self:notify(string.format("Rock targeted: %s%s", self:knowsRock(info) and info.rock.item or (name or "an unsurveyed rock"),
@@ -399,23 +453,35 @@ function Meridian:toggleMining(mountId)
         self:releaseTarget(info.entity, true)
         info = nil
     end
-    -- The tool for the target: a lance for a moon, a laser for a rock
+    -- The tool for the target: a Planetary Lance for a planet, either lance
+    -- for a moon, a laser for a rock
     local def, laserMount
     if mountId then
         def, laserMount = self:miningMount(mountId)
     else
-        def, laserMount = self:miningMount(nil, (info and info.moon) and "moon" or "mining")
+        if info and info.planet then
+            def, laserMount = self:miningMount(nil, "planet")
+        elseif info and info.moon then
+            def, laserMount = self:miningMount(nil, "moon")
+            if not def then def, laserMount = self:miningMount(nil, "planet") end
+        else
+            def, laserMount = self:miningMount(nil, "mining")
+        end
         if not def then def, laserMount = self:miningMount() end
     end
     if not def or not laserMount then
         self:blocked("No mining laser fitted: a Mining Laser Mk I goes on a weapon mount.")
         return
     end
-    if def.tool.kind == "moon" then
-        self:startLance(laserMount, (info and info.moon) and info or nil)
+    if def.tool.kind == "moon" or def.tool.kind == "planet" then
+        self:startLance(laserMount, def.tool.kind, info and info.lance and info or nil)
         return
     end
     mountId = laserMount
+    if info and info.planet then
+        self:blocked("A mining laser cannot cut a planet: that takes a Planetary Lance on a Jormungandr.")
+        return
+    end
     if info and info.moon then
         self:blocked("A mining laser cannot cut a moon: that takes a Lunar Lance on a Bakunawa.")
         return
@@ -443,30 +509,45 @@ function Meridian:toggleMining(mountId)
     end, "mining", false)
 end
 
---- Fire the Lunar Lance at a moon (the given one, else the nearest in its
---- reach): only from a Bakunawa's frame, only from a near stop. The ship
---- anchors, the lance charges for `deploySeconds`, then cuts a cycle at a
---- time until stopped; the ship is held still until then.
+--- Fire a lance at the given moon or planet, else the nearest in its reach:
+--- a Lunar Lance ("moon") cuts moons, from a Bakunawa's or a Jormungandr's
+--- frame; a Planetary Lance ("planet") cuts planets and moons, only from a
+--- Jormungandr's. Only from a near stop: the ship anchors, the lance charges
+--- for `deploySeconds`, then cuts a cycle at a time until stopped; the ship
+--- is held still until then.
 ---@param mountId string the lance's mount
----@param moon table|nil the targeted moon (moonInfo)
-function Meridian:startLance(mountId, moon)
+---@param kind "moon"|"planet" the lance's kind
+---@param target table|nil the targeted body (moonInfo, planetInfo)
+function Meridian:startLance(mountId, kind, target)
     local cfg = Config.game.moons
-    if not self:hasLanceFrame() then
-        self:blocked("A Lunar Lance needs a Bakunawa's anchoring frame to fire.")
+    local lanceName = kind == "planet" and "Planetary Lance" or "Lunar Lance"
+    if not self:hasLanceFrame(kind) then
+        self:blocked(kind == "planet" and "A Planetary Lance needs a Jormungandr's frame to fire."
+            or "A Lunar Lance needs a Bakunawa's anchoring frame to fire.")
         return
     end
-    local info = moon or self:moonInReach()
+    if target and target.planet and kind ~= "planet" then
+        self:blocked("A Lunar Lance cannot cut a planet: that takes a Planetary Lance on a Jormungandr.")
+        return
+    end
+    local info = target
     if not info then
-        self:blocked(string.format("No moon within the Lunar Lance's reach (%d km off the surface).",
-            math.floor(Units.toKm(self:miningReach(true)) + 0.5)))
+        info = kind == "planet" and (self:planetInReach() or self:moonInReach()) or self:moonInReach()
+    end
+    if not info then
+        self:blocked(kind == "planet"
+            and string.format("No planet or moon within the Planetary Lance's reach (%d km off a planet).",
+                math.floor(Units.toKm(self:miningReach("planet")) + 0.5))
+            or string.format("No moon within the Lunar Lance's reach (%d km off the surface).",
+                math.floor(Units.toKm(self:miningReach("moon")) + 0.5)))
         return
     end
     if not self:rockInReach(info) then
-        self:blocked("The targeted moon is out of the Lunar Lance's reach: close in on it.")
+        self:blocked(string.format("The targeted %s is out of the %s's reach: close in on it.", info.lance, lanceName))
         return
     end
     if info.rock.yield < 1 then
-        self:blocked("This moon's deposit is cut out for now: it grows back slowly.")
+        self:blocked(string.format("This %s's deposit is cut out for now: it grows back slowly.", info.lance))
         return
     end
     local ship = self.playerShip
@@ -474,7 +555,7 @@ function Meridian:startLance(mountId, moon)
     local profile = ConstructComponents.FlightProfile
     local top = profile and profile.ProfileOf(ship).maxSpeed or Config.game.shipFlight.maxSpeedGame
     if ShipFlightSystem:getSpeed(ship) > cfg.anchorSpeed * top then
-        self:blocked("Come to a stop to anchor the Lunar Lance.")
+        self:blocked(string.format("Come to a stop to anchor the %s.", lanceName))
         return
     end
     if PlayerCargo:get():getRoomFor(info.rock.itemId) < 1 then
@@ -486,7 +567,7 @@ function Meridian:startLance(mountId, moon)
     if self.rockTarget ~= info then self:targetRock(info.entity) end
     self.miningJob = { mountId = mountId, rock = info, progress = 0, lance = true, deploy = cfg.deploySeconds }
     self:holdAnchor()
-    self:notify(string.format("Anchoring: the Lunar Lance fires on %s in %ds.", info.rock.item,
+    self:notify(string.format("Anchoring: the %s fires on %s in %ds.", lanceName, info.rock.item,
         math.floor(cfg.deploySeconds + 0.5)), { 0.78, 1.0, 0.86 })
 end
 
@@ -828,7 +909,7 @@ function Meridian:harvestStatus()
         local cyc = def and self:miningCycle(def) or 1
         local known = self:knowsRock(info)
         return {
-            kind = info.moon and "MOON" or "ROCK",
+            kind = info.planet and "PLANET" or info.moon and "MOON" or "ROCK",
             source = known and rock.item or "Unsurveyed",
             item = known and rock.item or "Ore",
             left = math.floor(rock.yield),
@@ -838,7 +919,7 @@ function Meridian:harvestStatus()
             gained = job.gained or 0,
             charging = (job.lance and job.deploy > 0)
                 and math.min(1, 1 - job.deploy / Config.game.moons.deploySeconds) or nil,
-            color = info.moon and { 0.78, 1.0, 0.86 } or { 1.0, 0.62, 0.30 },
+            color = info.lance and { 0.78, 1.0, 0.86 } or { 1.0, 0.62, 0.30 },
         }
     end
     job = self.salvageJob

@@ -1124,11 +1124,33 @@ function SystemMap:drawSelectedInfo(state, right, y)
     ty = ty + 20
     text('RobotoMedium', entry.label, 24, x, ty, cw, 32, TEXT)
     ty = ty + 34
-    local kind = entry.isStar and "Star" or entry.isMoon and "Moon" or entry.isPlanet and "Planet"
+    local Planets = require("Modules.CelestialObjects.Managers.Planets")
+    local planet = entry.isPlanet and entry.entity or nil
+    local kind = entry.isStar and "Star" or entry.isMoon and "Moon"
+        or entry.isPlanet and (Planets.className(planet) or "Planet")
         or entry.isRing and "Ring" or entry.isBelt and "Asteroid belt" or entry.isStation and "Station"
         or entry.isGate and "Jump gate" or "Object"
-    text('Roboto', kind, 13, x, ty, cw, 18, DIM)
+    text('Roboto', kind, 13, x, ty, cw, 18, planet and Planets.isExotic(planet) and TEAL or DIM)
     ty = ty + 28
+    -- A planet: a line about its kind
+    local about = planet and Planets.about(planet)
+    if about then
+        local line = ""
+        for word in about:gmatch("%S+") do
+            if #line + #word + 1 > 40 then
+                text('Roboto', line, 12, x, ty, cw, 16, SUB)
+                ty = ty + 17
+                line = word
+            else
+                line = line == "" and word or (line .. " " .. word)
+            end
+        end
+        if line ~= "" then
+            text('Roboto', line, 12, x, ty, cw, 16, SUB)
+            ty = ty + 17
+        end
+        ty = ty + 10
+    end
     DrawEx.SimpleRect(x, ty, cw, 1, Color(1, 1, 1, 0.08))
     ty = ty + 12
 
@@ -1141,6 +1163,11 @@ function SystemMap:drawSelectedInfo(state, right, y)
     end
     if entry.scale and entry.scale > 0 then rows[#rows + 1] = { "Radius", formatDistance(entry.scale) } end
     if entry.orbitRadius and entry.orbitRadius > 0 then rows[#rows + 1] = { "Orbit", formatDistance(entry.orbitRadius) } end
+    -- What a lance would cut from it
+    local deposit = planet and Planets.deposit(planet)
+        or entry.isMoon and entry.entity and require("Modules.CelestialObjects.Managers.Moons").deposit(entry.entity)
+        or nil
+    if deposit then rows[#rows + 1] = { "Deposit", deposit.item } end
     for _, row in ipairs(rows) do
         text('Roboto', row[1], 13, x, ty, cw, 22, SUB)
         text('FiraMono', row[2], 13, x, ty, cw, 22, TEXT, 1)

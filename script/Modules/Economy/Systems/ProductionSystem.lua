@@ -51,6 +51,10 @@ local function needsMoonMineral(recipe)
         for _, name in ipairs(Config.game.moons.minerals) do
             if entry.item.displayName == name then return true end
         end
+        -- (a planet's minerals: no station line runs on those at all)
+        for _, name in ipairs(Config.game.planets.minerals) do
+            if entry.item.displayName == name then return true end
+        end
     end
     return false
 end

@@ -1172,6 +1172,7 @@ function NpcSystem:update(dt)
     if dt <= 0 then return end
     self.mining:update(dt)
     Moons.update(dt)
+    require("Modules.CelestialObjects.Managers.Planets").update(dt)
     -- What the pilots path round this step (Avoidance)
     Avoidance.gather(self.flight, self.places and self.places.docks)
     -- Where every ship is, for the searches this step
