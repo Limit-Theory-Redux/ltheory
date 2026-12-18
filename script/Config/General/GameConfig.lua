@@ -186,6 +186,9 @@ Config.game = {
         -- the ship than `asteroidClearance` beyond its hull.
         asteroidKeepRadius = Units.km(600),
         asteroidClearance  = Units.m(500),
+        -- Warping to an asteroid field: how far out past its edge the ship
+        -- drops out, so it never warps in among the rocks
+        fieldStandoff      = Units.km(100),
     },
 
     -- The galaxy around the played star system: other systems as nodes, and

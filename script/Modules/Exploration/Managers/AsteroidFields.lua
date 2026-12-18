@@ -102,8 +102,9 @@ function AsteroidFields:overviewEntries(shipPos)
                 radius = radius,
                 color = { 0.90, 0.55, 0.40 }, -- EdgeStyle rock
                 asteroidField = place.field,
-                -- Stop inside its edge, among the rocks
-                arrivalRange = radius * 0.6,
+                -- Stop out past its edge (Config.game.travelDrive.fieldStandoff),
+                -- looking in on the rocks, and fly the last stretch in
+                arrivalRange = radius + Config.game.travelDrive.fieldStandoff,
             }
         end
     end
