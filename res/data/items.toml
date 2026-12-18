@@ -1807,8 +1807,8 @@ group = "Constructs"
 mass = 1400
 price = 145000
 
-# Planetary extraction: the Lunar Lance's big brother on the Bakunawa's,
-# and the minerals only a planet gives (res/data/ores.toml [composition.planet_*])
+# Planetary extraction: the Planetary Lance and the Jormungandr that carries
+# it, and the minerals only a planet gives (res/data/ores.toml [composition.planet_*])
 
 [[item]]
 id = 241

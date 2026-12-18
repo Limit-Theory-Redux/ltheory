@@ -2422,11 +2422,14 @@ name = "Planetary Lance Factory"
 class = "Factory"
 duration = 900
 inputs = [
-    { item = "Lunar Lance", count = 1 },
-    { item = "Fusion Reactor Core", count = 6 },
-    { item = "Quantum Core Lattice", count = 4 },
-    { item = "Superconductor Coil", count = 12 },
-    { item = "Energy Cell", count = 80 },
+    { item = "Fusion Reactor Core", count = 10 },
+    { item = "Avionics & Sensor Suite", count = 6 },
+    { item = "Carbon-Titanium Alloy", count = 18 },
+    { item = "Quantum Core Lattice", count = 10 },
+    { item = "Superconductor Coil", count = 16 },
+    { item = "Higgs Condensate", count = 10 },
+    { item = "Exotic Stabilizer", count = 6 },
+    { item = "Energy Cell", count = 100 },
 ]
 outputs = [
     { item = "Planetary Lance", count = 1 },
@@ -2439,12 +2442,18 @@ name = "Jormungandr Hull Drydock"
 class = "Drydock"
 duration = 600
 inputs = [
-    { item = "Bakunawa Hull", count = 1 },
-    { item = "Structural Hull Frame", count = 14 },
-    { item = "Fusion Reactor Core", count = 6 },
-    { item = "Armored Keel Section", count = 8 },
-    { item = "Capital Drive Core", count = 3 },
-    { item = "Energy Cell", count = 60 },
+    { item = "Structural Hull Frame", count = 20 },
+    { item = "Sublight Thruster Assembly", count = 6 },
+    { item = "Fusion Reactor Core", count = 8 },
+    { item = "Avionics & Sensor Suite", count = 6 },
+    { item = "Armored Keel Section", count = 10 },
+    { item = "Modular Cargo Bay", count = 10 },
+    { item = "Shield Emitter Matrix", count = 8 },
+    { item = "Capital Drive Core", count = 4 },
+    { item = "Carbon-Titanium Alloy", count = 20 },
+    { item = "Higgs Condensate", count = 12 },
+    { item = "Exotic Stabilizer", count = 12 },
+    { item = "Energy Cell", count = 70 },
 ]
 outputs = [
     { item = "Jormungandr Hull", count = 1 },

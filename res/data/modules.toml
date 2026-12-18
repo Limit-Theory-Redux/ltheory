@@ -1392,7 +1392,7 @@ name = "Planetary Lance"
 item = "Planetary Lance"
 slot = "weapon"
 size = "XL"
-description = "A Lunar Lance rebuilt to cut a planet from orbit, through its air: it reaches farther and cuts more a cycle, and it cuts moons as well. Only a Jormungandr's frame can carry and power it."
+description = "A siege-scale cutting beam built to cut a planet from orbit, through its air: it reaches farther than a Lunar Lance, cuts more a cycle, and cuts moons as well. Only a Jormungandr's frame can carry and power it."
 tool = { kind = "planet", cycle = 24, units = 30 }
 
 # The next free module id: 136

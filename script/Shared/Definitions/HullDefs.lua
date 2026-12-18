@@ -392,7 +392,7 @@ Hulls:add({
     name = "Jormungandr",
     class = "C",
     role = "Planet Extractor",
-    description = "The Bakunawa grown into a world-serpent: twin anchoring rings, a reactor spine and a hold like a freighter's, built around one Planetary Lance. The only hull that can cut a planet.",
+    description = "A world-serpent of a platform, the Bakunawa's far bigger kin: twin anchoring rings, a reactor spine and a hold like a freighter's, built around one Planetary Lance. The only hull that can cut a planet.",
     item = Items.Constructs.JormungandrHull,
     moduleSlots = 6,
     cargoCapacity = 9000,
