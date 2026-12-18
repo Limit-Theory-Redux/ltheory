@@ -11,33 +11,28 @@ stats yet: ships still fly and fight on their kind's numbers (`ShipKindDefs`, `F
 
 ## The data
 
-Three TOML files under `res/data/fitting/`, each read and checked once:
+Four definition tables under `script/Shared/Definitions/`, checked once:
 
-- `modules.toml` (`FittingData`): the module **types** (the stats each type's modules carry) and the
-  **designs** modules are built from (every number a module starts with).
-- `slots.toml` (`FittingData`): the **slot types** (what each takes), the slot type of each weapon
+- `ModuleTypeDefs` (`FittingData`): the module **types**, by id, and the stats each type's modules
+  carry.
+- `ModuleDesignDefs` (`FittingData`): the **designs** modules are built from, every number a module
+  starts with, in catalogue order.
+- `SlotDefs` (`FittingData`): the **slot types** (what each takes), the slot type of each weapon
   mount role, and the rules for a hull's size class, internal slot count and slot sizes.
-- `loadouts.toml` (`Loadouts`): the **default loadouts**, below.
+- `LoadoutDefs` (`Loadouts`): the **default loadouts**, below.
 
-A new design is one more entry in `modules.toml`:
+A new design is one more entry in `ModuleDesignDefs`:
 
-```toml
-[[designs]]
-id = "shield-sm"                 # never reused: saves name it
-type = "shield-generator"        # a [types.*] id
-size = "sm"                      # sm, m, l or xl
-maker = "Orrin Dynamics"
-archetype = "Aegis shield"
-revision = 1.0
-year = 140
-health = 100
-power = { idle = 1, full = 8 }   # MW drawn idle and fully working
-heat = 6                         # a second, fully working
-mass = 500                       # kg
-volume = 2.5                     # m3
-stats = { maxShield = 500, regen = 25 }  # every stat its type names, and no other
-traits = []
+```lua
+{ id = "shield-sm", type = "shield-generator", size = "sm",   -- id never reused: saves name it
+    maker = "Orrin Dynamics", archetype = "Aegis shield", revision = 1.0, year = 140,
+    health = 100, power = { idle = 1, full = 8 }, heat = 6, mass = 500, volume = 2.5,
+    stats = { maxShield = 500, regen = 25 },                  -- every stat its type names, and no other
+    traits = {} },
 ```
+
+`type` is a `ModuleTypeDefs` id and `size` is `sm`, `m`, `l` or `xl`. `power` is the MW drawn idle
+and fully working, `heat` a second fully working, `mass` in kg and `volume` in m3.
 
 A stat's kind is `number` (at least 0), `flag`, `text` or `banks`. A capacitor's `banks` is a list of
 `{ id, group, sizes, charge, rate }`: each bank charges the weapons of its group (`laser` or
@@ -45,7 +40,7 @@ A stat's kind is `number` (at least 0), `flag`, `text` or `banks`. A capacitor's
 
 `FittingData.get()` stops the game with a list of every problem when the data doesn't check: an
 unknown type, a missing or extra stat, a bad size, an id used twice, a slot type that takes nothing
-that exists, a module type no slot takes. `FittingData.build(modules, slots)` checks any pair of
+that exists, a module type no slot takes. `FittingData.build(types, designs, slots)` checks any such
 tables, so tests can try broken data.
 
 ## Modules
@@ -56,7 +51,7 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
 
 ## The rules
 
-`FitRules` holds the rules, all driven by `slots.toml`:
+`FitRules` holds the rules, all driven by `SlotDefs`:
 
 - **Fit.** A module fits a slot whose type takes its module type, and whose size is its own or
   larger. A weapon fits a mount whose type takes its family (laser, plasma or missile).
@@ -96,10 +91,11 @@ size, or the largest smaller one; then the loadout's internal modules go, in ord
 free internal slot each fits. Weapon mounts are left to the ship's weapons, and stations get no
 modules.
 
-```toml
-[loadouts.Frigate]
-internal = ["shield-m", "capacitor-m-twin", "dronebay-m", "sensor-m", "computer-m", "armor-m"]
-reactor = "reactor-m"            # optional: a design for a slot type, in place of its default
+```lua
+Frigate = {
+    internal = { "shield-m", "capacitor-m-twin", "dronebay-m", "sensor-m", "computer-m", "armor-m" },
+    reactor = "reactor-m",       -- optional: a design for a slot type, in place of its default
+},
 ```
 
 `Loadouts.get()` stops the game when a loadout names an unknown design, a design for a slot type that

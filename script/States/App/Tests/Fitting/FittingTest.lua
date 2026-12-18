@@ -1,8 +1,8 @@
 --[=[
 FittingTest: checks the fitting data and the slots on generated hulls, without drawing.
 
-- The module catalogue and the slot rules (`res/data/fitting/`) read and check, and a module copies its
-  design's numbers.
+- The module catalogue and the slot rules (`ModuleTypeDefs`, `ModuleDesignDefs`, `SlotDefs`) check, and a
+  module copies its design's numbers.
 - Broken data is refused, each problem named.
 - The fit rules: a module fits a slot whose type takes its type and whose size is its own or larger; a
   weapon fits a mount whose type takes its family.
@@ -11,9 +11,9 @@ FittingTest: checks the fitting data and the slots on generated hulls, without d
 - Every style's ships, its drone and a station get their slots: the reserved ones first, internal slots
   by size class, an engine slot per nozzle (one without a nozzle when the hull marks none), a mount per
   socket typed by its role; a station has no engine or thruster slots.
-- Default loadouts (`res/data/fitting/loadouts.toml`) read and check, broken ones are refused, and every
-  ship kind and the player have one. A ship is built with its kind's: a reactor, thrusters and an
-  engine in every slot for them, and its internal modules each in a slot it fits.
+- Default loadouts (`LoadoutDefs`) check, broken ones are refused, and every ship kind and the player
+  have one. A ship is built with its kind's: a reactor, thrusters and an engine in every slot for them,
+  and its internal modules each in a slot it fits.
 
 Launch: ltr Fitting/FittingTest
 Logs "FittingTest: N checks passed, M failed"; a failure ends with an error (exit code 1, `Core.Call`).
@@ -33,6 +33,9 @@ local StationGenerator = require("Modules.Constructs.Managers.Generators.Station
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
 local DroneKinds = require("Shared.Definitions.DroneKindDefs")
+local ModuleTypeDefs = require("Shared.Definitions.ModuleTypeDefs")
+local ModuleDesignDefs = require("Shared.Definitions.ModuleDesignDefs")
+local SlotDefs = require("Shared.Definitions.SlotDefs")
 
 ---@class FittingTest: Application
 local FittingTest = Subclass("FittingTest", Application)
@@ -60,12 +63,13 @@ local function anyMatch(problems, pattern)
     return false
 end
 
+-- Copies of the game's module types, designs and slot rules, to break without touching the game's own.
 local function freshTables()
-    return assert(FittingData.read(FittingData.PATHS.modules)), assert(FittingData.read(FittingData.PATHS.slots))
+    return DeepClone(ModuleTypeDefs), DeepClone(ModuleDesignDefs), DeepClone(SlotDefs)
 end
 
-local function designOf(modules, id)
-    for _, design in ipairs(modules.designs) do
+local function designOf(designs, id)
+    for _, design in ipairs(designs) do
         if design.id == id then return design end
     end
 end
@@ -98,19 +102,19 @@ function FittingTest:checkData(data)
 end
 
 function FittingTest:checkBrokenData()
-    local modules, slots = freshTables()
-    designOf(modules, "shield-sm").type = "shield"
-    designOf(modules, "reactor-sm").size = "huge"
-    designOf(modules, "engine-sm").stats.boost = nil
-    designOf(modules, "engine-m").stats.warp = 3
-    designOf(modules, "capacitor-sm-twin").stats.banks[1].group = "photon"
-    designOf(modules, "cargo-sm").power = { idle = 2, full = 1 }
-    modules.designs[#modules.designs + 1] = designOf(modules, "computer-sm")
+    local types, designs, slots = freshTables()
+    designOf(designs, "shield-sm").type = "shield"
+    designOf(designs, "reactor-sm").size = "huge"
+    designOf(designs, "engine-sm").stats.boost = nil
+    designOf(designs, "engine-m").stats.warp = 3
+    designOf(designs, "capacitor-sm-twin").stats.banks[1].group = "photon"
+    designOf(designs, "cargo-sm").power = { idle = 2, full = 1 }
+    designs[#designs + 1] = designOf(designs, "computer-sm")
     slots.slotTypes.missile.takes = { "torpedo" }
     slots.slotTypes.internal.takes = { "shield-generator" }
     slots.mountTypes.default = nil
     slots.internal.reserved = { ship = { "reactor", "warp" }, moon = {} }
-    local data, problems = FittingData.build(modules, slots)
+    local data, problems = FittingData.build(types, designs, slots)
     self:check(data == nil, "broken data is refused")
     for _, expected in ipairs({
         "design shield-sm: type: unknown type 'shield'",
@@ -129,6 +133,8 @@ function FittingTest:checkBrokenData()
     }) do
         self:check(anyMatch(problems, expected), "a problem named: " .. expected)
     end
+    self:check(designOf(ModuleDesignDefs, "shield-sm").type == "shield-generator"
+        and SlotDefs.mountTypes.default == "energy", "the game's own data is left as it was")
 end
 
 function FittingTest:checkLoadoutData(data)
@@ -146,9 +152,9 @@ function FittingTest:checkLoadoutData(data)
         "a single-type slot's default design is of its type and size")
     self:check(default("internal", "m") == nil and default("energy", "m") == nil,
         "internal slots and mounts have no default design")
-    local broken, problems = Loadouts.build({ loadouts = {
+    local broken, problems = Loadouts.build({
         Wrong = { reactor = "engine-sm", internal = { "warp-core", "reactor-sm", "engine-sm" }, hull = "x" },
-    } }, data)
+    }, data)
     self:check(broken == nil, "a broken loadout is refused")
     for _, expected in ipairs({
         "loadouts.Wrong.reactor: reactor slots take no engine",
