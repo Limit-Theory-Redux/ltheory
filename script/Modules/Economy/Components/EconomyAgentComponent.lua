@@ -30,6 +30,8 @@ local Component = require("Core.ECS.Component")
 ---@field earned number Credits earned, all told
 ---@field spent number Credits spent on purchases, all told
 ---@field earnedBy table<string, number> Credits earned per job kind
+---@field payouts number[] What its last jobs earned, the latest last (at most `PAYOUTS`)
+---@field earnedAtTrip number What it had earned, all told, when its last job ended
 ---@field activity string What the agent does now, for display
 ---@overload fun(self: EconomyAgentComponent, kind: string|nil): EconomyAgentComponent subclass internal
 ---@overload fun(kind: string|nil): EconomyAgentComponent subclass external
@@ -46,6 +48,8 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     self.earned = 0
     self.spent = 0
     self.earnedBy = {}
+    self.payouts = {}
+    self.earnedAtTrip = 0
     self.activity = "idle"
     -- Its owner's standing orders (`EconomyAgentComponent.Orders`): which work its captain takes.
     self.orders = "any"
@@ -106,6 +110,16 @@ function EconomyAgentComponent:addEarnings(kind, credits)
     self.earnedBy[kind] = (self.earnedBy[kind] or 0) + credits
 end
 
+---Ends a job: counts the trip, and keeps what it earned since the last one (its sale, a contract's
+---fee, a bounty) among the last `PAYOUTS`.
+function EconomyAgentComponent:finishTrip()
+    self.trips = self.trips + 1
+    local payouts = self.payouts
+    payouts[#payouts + 1] = self.earned - self.earnedAtTrip
+    self.earnedAtTrip = self.earned
+    while #payouts > EconomyAgentComponent.PAYOUTS do table.remove(payouts, 1) end
+end
+
 ---@return integer trips, number earned, number spent
 function EconomyAgentComponent:getStats()
     return self.trips, self.earned, self.spent
@@ -114,6 +128,9 @@ end
 ---The standing orders an owner can give its ship's captain, and the planner's code for each (`JobPlanner`
 ---`Agent.Orders`): any work, trade (sales and trade routes), mining (mining, salvage and sales of what it
 ---mined), security (patrols, sweeps, escorts) or escorting one ship (`escortWardId`, the owner's own).
+-- How many of its last jobs' earnings an agent keeps (`payouts`).
+EconomyAgentComponent.PAYOUTS = 8
+
 EconomyAgentComponent.Orders = { any = 0, trade = 1, mine = 2, security = 3, escort = 4 }
 
 return EconomyAgentComponent

@@ -917,7 +917,7 @@ function EconomyAgentSystem:endFight(ship, agent)
         agent:addEarnings("patrol", paid)
         PeopleManager:reportEarnings(ship, "patrol", paid)
     end
-    agent.trips = agent.trips + 1
+    agent:finishTrip()
     self:endJob(agent)
 end
 
@@ -959,7 +959,7 @@ function EconomyAgentSystem:sell(ship, agent)
         agent:addEarnings(activity, earned)
         PeopleManager:reportEarnings(ship, activity, earned + fee)
         if sold > 0 then
-            agent.trips = agent.trips + 1
+            agent:finishTrip()
             Log.Debug("[EconomyAgent] %s sold %d %s at %s for %d (contract fee %d)", tostring(ship), sold,
                 itemName(job.itemId), nameOf(job.destination), earned, fee)
         end
