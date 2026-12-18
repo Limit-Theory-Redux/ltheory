@@ -108,6 +108,18 @@ local function reconcile(cmp, mounts)
     cmp.picked = math.max(1, math.min(math.floor(tonumber(cmp.picked) or 1), #groups))
 end
 
+---The groups `ship` has in step with `battery`'s mounts, as `sync` would leave them, and the picked
+---group's number; read without changing the ship (a ship never flown has the default groups).
+---@param ship Entity
+---@param battery WeaponBattery|nil
+---@return WeaponGroup[] groups, integer picked
+function PlayerWeaponGroups.groupsOf(ship, battery)
+    local cmp = ship:get(Player.WeaponGroups)
+    local view = { groups = cmp and cmp.groups or {}, picked = cmp and cmp.picked or 1 }
+    reconcile(view, mountsOf(battery))
+    return view.groups, view.picked
+end
+
 ---Follows the player's ship and its battery (nil: unarmed), bringing the ship's groups in step when
 ---either is new or the groups were loaded. Call once a frame, before the other calls.
 ---@param ship Entity|nil
