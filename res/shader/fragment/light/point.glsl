@@ -36,6 +36,14 @@ void main () {
     ? saturate(1.0 - distanceToLight / lightRadius)
     : 1.0;
 
+  // A spotlight (a headlamp) lights only inside its cone, softening over
+  // its outer fifth
+  if (dot(spotDir, spotDir) > 0.5) {
+    float c = dot(-L * Lmag, spotDir);
+    float edge = mix(spotCone, 1.0, 0.2);
+    radiusAttenuation *= smoothstep(spotCone, edge, c);
+  }
+
   vec3 light = vec3(0.0);
   if (mat == Material_Metal) {
     float r = clamp(rough, 0.22, 0.96);

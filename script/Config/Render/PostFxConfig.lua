@@ -5,8 +5,12 @@ Config.render.postFx = {
         strength = 0.3
     },
     bloom = {
-        enable = true,
-        radius = 128
+        enable    = true,
+        radius    = 128,
+        -- Only what is brighter than this blooms (scene light before the
+        -- tonemap: stars, plumes, weapons, explosions), eased in over `knee`
+        threshold = 0.8,
+        knee      = 0.4,
     },
     radialblur = {
         enable    = false,

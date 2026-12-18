@@ -5,6 +5,8 @@
 #group 2
 layout(std140) uniform Params {
     vec2 size;
+    float threshold;  // the brightness bloom starts from (Config.render.postFx.bloom)
+    float knee;       // eased in over this much below it
 };
 #group 3
 uniform sampler2D src;
@@ -38,6 +40,13 @@ void main() {
            karis(uv + vec2(-d.x,  d.y)) +
            karis(uv + vec2( d.x,  d.y));
   vec3 c = k.xyz / max(k.w, 1e-6);
+  // Soft threshold: only what is brighter than `threshold` blooms (eased in
+  // over `knee` below it), so broad mid-bright areas (a nebula, the lit face
+  // of a planet) stay crisp and only hot things glow
+  float l = lum(c);
+  float soft = clamp(l - threshold + knee, 0.0, 2.0 * knee);
+  soft = soft * soft / (4.0 * knee + 1e-5);
+  c *= max(soft, l - threshold) / max(l, 1e-5);
   float a = lum(c);
   // c *= (1.0 - exp(-lum(c))) / lum(c);
   outColor = vec4(c, a);

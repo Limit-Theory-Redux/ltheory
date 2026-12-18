@@ -1087,6 +1087,41 @@ function ShipModels.materialsFor(archetype, faction, customMaterial)
     return hullMat, glowMat, pal, trimMat
 end
 
+--- The most lamps one ship gets (`ShipModels.lampsOf`)
+local MAX_LAMPS = 4
+
+--- Where a ship's glowing parts (canopy, visors, nav lights) light the hull
+--- round them: the glow builder's tracked parts (`MeshBuilder:trackParts`),
+--- leaving out the rings in the nozzles (the engines light those), the
+--- biggest first, at most MAX_LAMPS. In the engines' space (`z = -zMesh`,
+--- as `toWorldScaled` takes it), each `{ x, y, z, size, r, g, b }`.
+---@param glow MeshBuilder tracking since before the geometry was emitted
+---@param engines table[] the emitted engines
+---@param archetype string
+---@param faction string|nil
+---@return table[]
+function ShipModels.lampsOf(glow, engines, archetype, faction)
+    local pal = paletteFor(archetype, faction)
+    local parts = glow:takeParts()
+    local lamps = {}
+    for _, part in ipairs(parts) do
+        local nozzle = false
+        for _, e in ipairs(engines) do
+            local dx, dy, dz = part.x - e.x, part.y - e.y, part.z + e.z
+            if dx * dx + dy * dy + dz * dz < (e.radius * 2.0) ^ 2 then nozzle = true break end
+        end
+        if not nozzle and part.size > 0 then
+            lamps[#lamps + 1] = {
+                x = part.x, y = part.y, z = -part.z, size = part.size,
+                r = pal.glow[1], g = pal.glow[2], b = pal.glow[3],
+            }
+        end
+    end
+    table.sort(lamps, function(a, b) return a.size > b.size end)
+    for i = #lamps, MAX_LAMPS + 1, -1 do lamps[i] = nil end
+    return lamps
+end
+
 --- Recommended default dimensions for each ship archetype.
 function ShipModels.defaultDimensions(archetype)
     if archetype == "solo" or archetype == "fighter" or archetype == "pirateScout" then
@@ -1145,7 +1180,9 @@ function ShipModels.build(seed, archetype, opts)
     local hull = MeshBuilder.new()
     local glow = MeshBuilder.new()
     local trim = MeshBuilder.new()
+    glow:trackParts()
     local engines = ShipModels.emitArchetype(archetype, hull, glow, dims, rng, trim)
+    local lamps = ShipModels.lampsOf(glow, engines, archetype, opts.faction)
     local hullMesh = hull:getMesh()
     local hullMat, glowMat, _, trimMat = ShipModels.materialsFor(archetype, opts.faction, opts.material)
     local meshes = MeshBuilder.assemble({
@@ -1157,6 +1194,7 @@ function ShipModels.build(seed, archetype, opts)
         mesh = hullMesh,
         meshes = meshes,
         engines = engines,
+        lamps = lamps,
         dimensions = dims,
     }
 end

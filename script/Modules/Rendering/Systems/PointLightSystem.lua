@@ -151,6 +151,11 @@ function PointLightSystem:collect()
             end
         end
     end
+    for _, list in pairs(LightManager:getSourceLights()) do
+        for _, light in ipairs(list) do
+            if light.intensity > 0 then lights[#lights + 1] = light end
+        end
+    end
     return lights
 end
 

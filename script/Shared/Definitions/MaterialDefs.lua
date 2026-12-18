@@ -83,10 +83,15 @@ MaterialType {
     textures = {
         surface = { sampler = Samplers.LinearMipClamp }, -- set per planet
     },
-    -- drawUser[0].x: the time of the cloud motion
+    -- drawUser[0].x: the time of the cloud motion; [1..3]: the moons that
+    -- can shadow it; [4], [5].x: its ring's plane and band, for the ring's
+    -- shadow (Eclipses)
     perDraw  = function(entity, user)
         ---@cast entity Entity
         user[0].x = entity:get(CelestialComponents.Simulation.CloudMotion):getTime()
+        local Eclipses = require("Modules.CelestialObjects.Managers.Eclipses")
+        Eclipses.fill(entity, user, 1)
+        Eclipses.fillRing(entity, user, 4)
     end,
 }
 
@@ -143,6 +148,11 @@ MaterialType {
     textures = {
         surface = { sampler = Samplers.LinearMipClamp }, -- set per moon
     },
+    -- drawUser[1..3]: its planet and sibling moons that can shadow it (Eclipses)
+    perDraw  = function(entity, user)
+        ---@cast entity Entity
+        require("Modules.CelestialObjects.Managers.Eclipses").fill(entity, user, 1)
+    end,
 }
 
 ---@class Materials

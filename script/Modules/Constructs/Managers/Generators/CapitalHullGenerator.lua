@@ -362,6 +362,7 @@ function CapitalHullGenerator:generate(seed, recipe)
     local hull = MeshBuilder.new()
     local glow = MeshBuilder.new()
     local trim = MeshBuilder.new()
+    glow:trackParts()
     local engines = ShipModels.emitArchetype(archetype, hull, glow, dimensions, frameRng, trim)
     local sockets = addStructuralSockets(hull, dimensions, mountDecks)
 
@@ -392,6 +393,7 @@ function CapitalHullGenerator:generate(seed, recipe)
         end
     end
 
+    local lamps = ShipModels.lampsOf(glow, engines, archetype, recipe.faction)
     local hullMesh = hull:getMesh()
     local hullMat, glowMat, _, trimMat = ShipModels.materialsFor(archetype, recipe.faction, recipe.material)
     local meshes = MeshBuilder.assemble({
@@ -413,6 +415,7 @@ function CapitalHullGenerator:generate(seed, recipe)
         },
         sockets = sockets,
         engines = engines,
+        lamps = lamps,
     }
 end
 

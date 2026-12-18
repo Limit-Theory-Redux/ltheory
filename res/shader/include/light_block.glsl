@@ -10,12 +10,15 @@
      - lightRadius (light falloff radius; 0 = no falloff)
      - lightColor (RGB color, pre-multiplied by intensity)
      - lightIntensity (light intensity multiplier)
+     - spotDir, spotCone (a spotlight's direction and the cosine of its half
+       angle; spotDir is zero for a light that shines every way)
 ----------------------------------------------------------------------------- */
 
 #group 2
 layout(std140) uniform PointLight {
     vec4 positionRadius;    // xyz = position, w = radius
     vec4 colorIntensity;    // rgb = color, w = intensity
+    vec4 spotDirCone;       // xyz = a spotlight's direction (zero: every way), w = cos of its half angle
 };
 
 // Convenience accessors
@@ -23,3 +26,5 @@ layout(std140) uniform PointLight {
 #define lightRadius positionRadius.w
 #define lightColor (colorIntensity.rgb * colorIntensity.w)
 #define lightIntensity colorIntensity.w
+#define spotDir spotDirCone.xyz
+#define spotCone spotDirCone.w

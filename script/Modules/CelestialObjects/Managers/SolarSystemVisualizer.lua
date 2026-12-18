@@ -12,6 +12,7 @@ local GenUtil             = require("Core.ECS.Mesh.Util.GenUtil")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local SpatialComponents   = require("Modules.Spatial.Components")
+local Eclipses = require("Modules.CelestialObjects.Managers.Eclipses")
 
 ---@class SolarSystemVisualizer
 local SolarSystemVisualizer = {}
@@ -663,6 +664,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     if transform then rb:setPos(transform:getPos()) end
     rb:setRot(Quat.FromAxisAngle(Vec3f(1, 0, 0), tiltRad))
     rbCmp:setRigidBody(rb)
+    if parentEntity then Eclipses.setRing(parentEntity, entity, innerRadius, outerRadius) end
     if physicsWorld then
         physicsWorld:addRigidBody(rb)
     end

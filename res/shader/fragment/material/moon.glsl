@@ -4,6 +4,8 @@
 #include color
 #include noise
 #include scattering2
+#include draw_block
+#include eclipse
 
 #group 1
 layout(std140) uniform MaterialParams {
@@ -63,6 +65,8 @@ void main() {
     float shadow = computeShadowing(p, L);
 
     // NO ambient — dark side is black
+    // In its planet's or a sibling moon's shadow
+    shadow *= eclipse(pos, L, drawUser[1], drawUser[2], drawUser[3]);
     float lighting = NL * shadow;  // Only direct light
     lighting += 0.002;  // Barely visible glow on dark side
 

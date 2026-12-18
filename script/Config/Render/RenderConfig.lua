@@ -2,8 +2,6 @@
 Config.render.general = {
     superSampleRate     = 1,   -- 1.0-2.0
     downSampleRate      = 4,
-    thrusterLights      = false,
-    pulseLights         = false,
     deferredLighting    = true,
     fullscreen          = false,
     fullscreenExclusive = false,
@@ -19,6 +17,19 @@ Config.render.general = {
 Config.render.window = {
     defaultResX = 1920,
     defaultResY = 1080,
+}
+
+-- The lights a ship carries (EnginePlumeSystem): sizes in the ship's
+-- radius, strengths per ship radius (a point light falls off as 1/distance,
+-- so a light scaled with its ship looks the same on every hull).
+Config.render.shipLights = {
+    engine   = { radius = 3.0, intensity = 0.21 },  -- behind the stern, with the throttle
+    lamp     = { radius = 0.6, intensity = 0.014 }, -- round each glowing part (canopy, nav lights)
+    headlamp = {
+        enabled = true,
+        radius = 60.0, intensity = 2.8,
+        cone = 0.906,                               -- cosine of the half angle (25 degrees)
+    },
 }
 
 -- Dithered fade-in for newly appearing opaque scene bodies (`fade.glsl`).

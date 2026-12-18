@@ -27,11 +27,13 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local RenderingComponents = require("Modules.Rendering.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local LightManager = require("Modules.Rendering.Managers.LightManager")
 
 local EnginePlumeSystem = {
     ships = {},       -- the ships drawn this frame: { entity, team }
     state = {},       -- entity id (string) -> { throttle, lx, ly, lz, lastSpeed }
     plumes = {},      -- this frame's nozzles to draw
+    lights = {},      -- this frame's ship lights (engines, lamps, headlamps), for LightManager
     renderEntity = nil,
     time = 0,
 }
@@ -89,6 +91,29 @@ end
 
 local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
 
+--- The next light of this frame's list, reused from the last
+---@param self table EnginePlumeSystem
+---@param n integer
+---@param pos Position
+---@param r number
+---@param g number
+---@param b number
+---@param radius number
+---@param intensity number
+---@return table
+local function pushLight(self, n, pos, r, g, b, radius, intensity)
+    local light = self.lights[n]
+    if not light then
+        light = { color = Vec3f(0, 0, 0) }
+        self.lights[n] = light
+    end
+    light.pos = pos
+    light.color.x, light.color.y, light.color.z = r, g, b
+    light.radius, light.intensity = radius, intensity
+    light.dir, light.cone = nil, nil
+    return light
+end
+
 --- Set the ships to draw plumes for, and how hard each pushes. Once a
 --- simulation step.
 ---@param dt number
@@ -99,6 +124,8 @@ function EnginePlumeSystem:update(dt, ships)
     local plumes = self.plumes
     local count = 0
     local ease = 1.0 - math.exp(-CFG.ease * math.max(dt, 0))
+    local LCFG = Config.render.shipLights
+    local nLights = 0
 
     for _, s in ipairs(ships) do
         local entity = s.entity
@@ -147,12 +174,39 @@ function EnginePlumeSystem:update(dt, ships)
                 end
                 st.throttle = st.throttle + (target - st.throttle) * ease
 
+                -- The lamps at its glowing parts, and its headlamp
+                local shipRadius = math.max(rb:getBoundingRadius(), 1e-4)
+                local shipData = entity:get(ConstructComponents.ShipData)
+                local lamps = shipData and shipData:getGeneratedLamps()
+                if lamps and #lamps > 0 then
+                    local scale = rbCmp:getScale()
+                    for _, lamp in ipairs(lamps) do
+                        nLights = nLights + 1
+                        local lit = rbCmp:toWorldScaled(Vec3f(lamp.x, lamp.y, lamp.z))
+                        pushLight(self, nLights, lit, lamp.r, lamp.g, lamp.b,
+                            math.max(LCFG.lamp.radius * shipRadius, lamp.size * scale * 2.5),
+                            LCFG.lamp.intensity * shipRadius)
+                    end
+                end
+                if LCFG.headlamp.enabled then
+                    nLights = nLights + 1
+                    local at = Position(pos.x + fwd.x * shipRadius * 0.95,
+                        pos.y + fwd.y * shipRadius * 0.95,
+                        pos.z + fwd.z * shipRadius * 0.95)
+                    local light = pushLight(self, nLights, at, 1.0, 0.96, 0.88,
+                        LCFG.headlamp.radius * shipRadius, LCFG.headlamp.intensity * shipRadius)
+                    light.dir = light.dir0 or Vec3f(0, 0, 0)
+                    light.dir0 = light.dir
+                    light.dir.x, light.dir.y, light.dir.z = fwd.x, fwd.y, fwd.z
+                    light.cone = LCFG.headlamp.cone
+                end
+
                 -- No plume or nozzle glow when stationary / not thrusting
                 local th = st.throttle
                 if travel or th >= CFG.minThrottle then
                     -- The nozzles: where the hull's generator put its engines
                     -- (ShipData), else estimated from the ship's size, at its stern
-                    local radius = math.max(rb:getBoundingRadius(), 1e-4)
+                    local radius = shipRadius
                     local color = COLORS[s.team or ""] or DEFAULT_COLOR
                     local plumeType = travel and 1 or (PLUME_TYPES[s.team or ""] or 0)
                     local thClamped = math.min(1, th)
@@ -185,7 +239,6 @@ function EnginePlumeSystem:update(dt, ships)
                         p.seed = (i * 7.31 + (tonumber(entity.id) or 0) % 97) % 31
                     end
 
-                    local shipData = entity:get(ConstructComponents.ShipData)
                     local engines = shipData and shipData:getGeneratedEngines()
                     if engines and #engines > 0 then
                         -- The hull's own space to the world, as the turrets go
@@ -216,11 +269,27 @@ function EnginePlumeSystem:update(dt, ships)
                                 lengthShare * radius)
                         end
                     end
+
+                    -- The engine light: behind the stern, in the engine's
+                    -- colour, as strong as the throttle
+                    local last = plumes[count]
+                    if last then
+                        nLights = nLights + 1
+                        local back = radius * 0.25
+                        pushLight(self, nLights,
+                            Position(pos.x - fwd.x * (radius + back), pos.y - fwd.y * (radius + back),
+                                pos.z - fwd.z * (radius + back)),
+                            last.r, last.g, last.b,
+                            LCFG.engine.radius * radius,
+                            LCFG.engine.intensity * radius * (travel and 1.5 or th))
+                    end
                 end
             end
         end
     end
     for index = #plumes, count + 1, -1 do plumes[index] = nil end
+    for index = #self.lights, nLights + 1, -1 do self.lights[index] = nil end
+    LightManager:setSourceLights("ships", self.lights)
     -- Ships that went
     for key in pairs(self.state) do
         if not seen[key] then self.state[key] = nil end
@@ -340,6 +409,8 @@ end
 --- Forget every ship and remove the render entity (with the scene).
 function EnginePlumeSystem:clear()
     self.state = {}
+    self.lights = {}
+    LightManager:setSourceLights("ships", self.lights)
     for i = #self.plumes, 1, -1 do self.plumes[i] = nil end
     if self.renderEntity and self.renderEntity:isValid() then
         local Registry = require("Core.ECS.Registry")

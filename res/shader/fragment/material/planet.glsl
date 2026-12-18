@@ -5,6 +5,7 @@
 #include noise
 #include scattering2
 #include draw_block
+#include eclipse
 
 // Per-draw values of the group-2 draw block (see MaterialDefs.lua).
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
@@ -109,6 +110,12 @@ void main() {
     vec3 V = normalize(pos - eye);
     float NL = dot(N, L);
     float light = mix(exp(-max(0.0, pow(max(0.0, 1.0 - NL), 4.0))), 1.0, 0.01);
+    // In a moon's shadow, or its ring's
+    float eclipsed = eclipse(pos, L, drawUser[1], drawUser[2], drawUser[3])
+                   * ringShadow(pos, L, origin, drawUser[4], drawUser[5].x);
+    light *= eclipsed;
+    // How lit it looks: in the shadow it is night (city lights show)
+    float litNL = mix(min(NL, -0.2), NL, eclipsed);
 
     // Sample terrain map
     vec4 map = texture(surface, vertPos);
@@ -209,7 +216,7 @@ void main() {
     float cloudShadow = 1.0 - cloudThickness * 0.2;
     cloudShadow = max(0.85, cloudShadow);
 
-    float cloudNL = max(0.0, NL);
+    float cloudNL = max(0.0, litNL);
     vec3 cloudLit = cloudColor * (0.8 + 0.5 * cloudNL);
 
     // Subtle rim lighting
@@ -239,11 +246,11 @@ void main() {
         float facing = saturate(dot(reflect(V, N), L));
         float facet = step(0.94, noise(floor(vertPos * 700.0)));
         color += sparkleColor * sparkle * (0.35 * pow(facing, 24.0) + 1.6 * facet * pow(facing, 3.0))
-               * saturate(NL * 4.0) * (1.0 - finalCloudAlpha);
+               * saturate(litNL * 4.0) * (1.0 - finalCloudAlpha);
     }
     // What glows of itself shows on the night side too; city lights and
     // life only in the dark
-    float dark = mix(1.0, 1.0 - smoothstep(-0.1, 0.25, NL), nightOnly);
+    float dark = mix(1.0, 1.0 - smoothstep(-0.1, 0.25, litNL), nightOnly);
     color += glowColor * glow * crack * dark * (1.0 - finalCloudAlpha * mix(1.0, 0.6, nightOnly));
     vec4 atmo = atmosphereDefault(V, eye - origin, rPlanet, rAtmo);
     color = atmo.xyz + color * (1.0 - atmo.w);

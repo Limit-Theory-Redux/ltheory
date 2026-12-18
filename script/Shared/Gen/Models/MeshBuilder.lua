@@ -15,6 +15,8 @@
 ---@class MeshBuilder
 ---@field mesh Mesh
 ---@field mirrorX boolean
+---@field track MeshPartTrack|nil the part being added (`trackParts`)
+---@field parts MeshPart[]|nil the parts added since `trackParts`
 local MeshBuilder = {}
 MeshBuilder.__index = MeshBuilder
 
@@ -94,6 +96,8 @@ function MeshBuilder:addTri(p0, p1, p2, ao)
     local ex2, ey2, ez2 = p2[1] - p0[1], p2[2] - p0[2], p2[3] - p0[3]
     local nx, ny, nz = normalize3(cross3(ex1, ey1, ez1, ex2, ey2, ez2))
     local u = faceAO(ao, ny)
+    local track = self.track
+    if track then track:extend(p0); track:extend(p1); track:extend(p2) end
     local i0 = mesh:getVertexCount()
     mesh:addVertex(p0[1], p0[2], p0[3], nx, ny, nz, u, 0.5)
     mesh:addVertex(p1[1], p1[2], p1[3], nx, ny, nz, u, 0.5)
@@ -108,6 +112,8 @@ function MeshBuilder:addQuad(p0, p1, p2, p3, ao)
     local ex2, ey2, ez2 = p2[1] - p0[1], p2[2] - p0[2], p2[3] - p0[3]
     local nx, ny, nz = normalize3(cross3(ex1, ey1, ez1, ex2, ey2, ez2))
     local u = faceAO(ao, ny)
+    local track = self.track
+    if track then track:extend(p0); track:extend(p1); track:extend(p2); track:extend(p3) end
     local i0 = mesh:getVertexCount()
     mesh:addVertex(p0[1], p0[2], p0[3], nx, ny, nz, u, 0.0)
     mesh:addVertex(p1[1], p1[2], p1[3], nx, ny, nz, u, 0.25)
@@ -881,6 +887,98 @@ function MeshBuilder.beaconMaterial(r, g, b)
         end
     end
     return mat
+end
+
+--- The bounds of the part being built, each side of x = 0 apart (a part
+--- added with `mirror` is two pieces). See `MeshBuilder:trackParts`.
+---@class MeshPartTrack
+---@field pos number[] min x, y, z then max x, y, z of the points at x >= 0
+---@field neg number[] the same at x <= 0
+---@field mirror boolean the part was added with `mirror`
+local PartTrack = {}
+PartTrack.__index = PartTrack
+
+local function emptyBox() return { 1e30, 1e30, 1e30, -1e30, -1e30, -1e30 } end
+
+local function grow(b, p)
+    for k = 1, 3 do
+        if p[k] < b[k] then b[k] = p[k] end
+        if p[k] > b[k + 3] then b[k + 3] = p[k] end
+    end
+end
+
+---@param p number[] a point { x, y, z }
+function PartTrack:extend(p)
+    if p[1] >= -1e-6 then grow(self.pos, p) end
+    if p[1] <= 1e-6 then grow(self.neg, p) end
+end
+
+--- A tracked part: its centre and half size.
+---@class MeshPart
+---@field x number
+---@field y number
+---@field z number
+---@field size number the largest half extent
+
+---@param b number[]
+---@return MeshPart|nil
+local function partOf(b)
+    if b[1] > b[4] then return nil end
+    return {
+        x = (b[1] + b[4]) * 0.5, y = (b[2] + b[5]) * 0.5, z = (b[3] + b[6]) * 0.5,
+        size = math.max(b[4] - b[1], b[5] - b[2], b[6] - b[3]) * 0.5,
+    }
+end
+
+--- From now on, remember where each part this builder adds sits (each call of
+--- an `add*` shape, not the triangles and quads it is made of; a mirrored
+--- part as its two pieces). `takeParts` hands them over. The ship models use
+--- it to put lights at their glowing parts.
+function MeshBuilder:trackParts()
+    self.parts = {}
+    local depth = 0
+    for name, fn in pairs(MeshBuilder) do
+        if type(fn) == "function" and name:match("^add") and not name:match("^add[TQ]") then
+            self[name] = function(builder, ...)
+                depth = depth + 1
+                local outer = depth == 1
+                if outer then
+                    local mirror = false
+                    for i = 1, select("#", ...) do
+                        local a = select(i, ...)
+                        if type(a) == "table" and a.mirror then mirror = true end
+                    end
+                    builder.track = setmetatable({ pos = emptyBox(), neg = emptyBox(), mirror = mirror }, PartTrack)
+                end
+                fn(builder, ...)
+                depth = depth - 1
+                if outer then
+                    local t = builder.track
+                    builder.track = nil
+                    local apart = t.mirror and t.pos[1] > 1e-3 and t.neg[4] < -1e-3
+                    if apart then
+                        builder.parts[#builder.parts + 1] = partOf(t.pos)
+                        builder.parts[#builder.parts + 1] = partOf(t.neg)
+                    else
+                        local b, n = t.pos, t.neg
+                        if n[1] <= n[4] then
+                            grow(b, { n[1], n[2], n[3] })
+                            grow(b, { n[4], n[5], n[6] })
+                        end
+                        builder.parts[#builder.parts + 1] = partOf(b)
+                    end
+                end
+            end
+        end
+    end
+end
+
+--- The parts tracked since `trackParts` (empty when not tracking).
+---@return MeshPart[]
+function MeshBuilder:takeParts()
+    local parts = self.parts or {}
+    self.parts = {}
+    return parts
 end
 
 --- Assemble a `MeshWithMaterial[]` list, skipping any empty builder meshes.

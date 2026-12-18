@@ -43,7 +43,6 @@ GameState.render = {
     fov                 = Config.render.camera.fov,
     zNear               = Config.render.camera.zNear,
     zFar                = Config.render.camera.zFar,
-    thrusterLights      = Config.render.general.thrusterLights,
     -- Speed effects (Settings > Graphics; SpeedFeelSystem)
     speedFov            = Config.render.speedFeel.settings.fov,
     speedShake          = Config.render.speedFeel.settings.shake,
@@ -53,7 +52,6 @@ GameState.render = {
     speedTravelDrive    = Config.render.speedFeel.settings.travelDrive,
     speedDust           = Config.render.speedFeel.settings.dust,
     speedIntensity      = Config.render.speedFeel.settings.intensity,
-    pulseLights         = Config.render.general.pulseLights,
     renderDistances     = {
         Ship = 10000,
         Station = 100000

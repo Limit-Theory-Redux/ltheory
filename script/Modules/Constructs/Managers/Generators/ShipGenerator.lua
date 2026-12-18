@@ -133,6 +133,7 @@ end
 ---@field meshes MeshWithMaterial[]|nil its render parts, each with its material
 ---@field sockets table|nil weapon mount sockets
 ---@field engines table|nil engine placements
+---@field lamps table[]|nil where its glowing parts light the hull (ShipModels.lampsOf)
 ---@field generator table|nil generation metadata
 ---@field dimensions table|nil
 
@@ -163,6 +164,7 @@ local function applyGeneratedShipData(entity, shipType, config, generated, mesh,
     if type(generated) == "table" then
         shipData:setGeneratedMountSockets(generated.sockets)
         shipData:setGeneratedEngines(generated.engines)
+        shipData:setGeneratedLamps(generated.lamps)
         shipData:setGenerationMetadata(generated.generator or (generated.dimensions and {
             dimensions = generated.dimensions,
         }) or nil)

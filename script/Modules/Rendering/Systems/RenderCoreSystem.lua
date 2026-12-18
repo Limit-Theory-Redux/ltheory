@@ -910,6 +910,63 @@ function RenderCoreSystem:renderPhysicsWireframes(eye)
     self.debugPhysics:drawWireframes(eye)
 end
 
+-- The most point lights drawn in a frame (the nearest)
+local MAX_POINT_LIGHTS = 64
+
+--- The point lights to draw this frame and where: each on screen with the
+--- rectangle its sphere covers in the lighting buffer (`x, y, w, h`; none
+--- when it covers the eye or has no radius: the whole screen), the nearest
+--- MAX_POINT_LIGHTS. A light whose sphere is wholly behind the eye or off
+--- the screen is left out.
+---@param lights table[]
+---@param eye Position
+---@return table[] `{ light, renderPos, x, y, w, h, near }`
+function RenderCoreSystem:lightRects(lights, eye)
+    local rot = CameraManager:getViewRot()
+    local fwd, right, up = rot:getForward(), rot:getRight(), rot:getUp()
+    local W, H = self.ssResX or self.resX, self.ssResY or self.resY
+    local tanY = math.tan(math.rad(CameraManager:getFov()) / 2)
+    local tanX = tanY * W / H
+    local out = {}
+    for _, light in ipairs(lights) do
+        local rp = light.pos:relativeTo(eye)
+        local r = light.radius or 0
+        local z = rp.x * fwd.x + rp.y * fwd.y + rp.z * fwd.z
+        local dist = math.sqrt(rp.x * rp.x + rp.y * rp.y + rp.z * rp.z)
+        local entry = { light = light, renderPos = rp, near = dist - r }
+        if r <= 0 or dist <= r * 1.05 then
+            out[#out + 1] = entry
+        elseif z + r > 0 then
+            local x = rp.x * right.x + rp.y * right.y + rp.z * right.z
+            local y = rp.x * up.x + rp.y * up.y + rp.z * up.z
+            -- The sphere's extent on screen, generous: its centre's
+            -- projection, give or take its radius over its nearest depth
+            local zn = math.max(z - r, 1e-6)
+            local zc = math.max(z, zn)
+            local sx0 = (x / zc - r / zn) / tanX
+            local sx1 = (x / zc + r / zn) / tanX
+            local sy0 = (y / zc - r / zn) / tanY
+            local sy1 = (y / zc + r / zn) / tanY
+            if z - r <= 0 then sx0, sx1, sy0, sy1 = -1, 1, -1, 1 end
+            if sx1 >= -1 and sx0 <= 1 and sy1 >= -1 and sy0 <= 1 then
+                local px0 = math.floor((math.max(sx0, -1) + 1) * 0.5 * W)
+                local px1 = math.ceil((math.min(sx1, 1) + 1) * 0.5 * W)
+                local py0 = math.floor((1 - math.min(sy1, 1)) * 0.5 * H)
+                local py1 = math.ceil((1 - math.max(sy0, -1)) * 0.5 * H)
+                if px1 > px0 and py1 > py0 then
+                    entry.x, entry.y, entry.w, entry.h = px0, py0, px1 - px0, py1 - py0
+                    out[#out + 1] = entry
+                end
+            end
+        end
+    end
+    if #out > MAX_POINT_LIGHTS then
+        table.sort(out, function(a, b) return a.near < b.near end)
+        for i = #out, MAX_POINT_LIGHTS + 1, -1 do out[i] = nil end
+    end
+    return out
+end
+
 -- Deferred lighting pass: global environment + directional + point lights
 -- accumulate in one pass (additive pipelines after the global term), then
 -- composite with albedo
@@ -944,21 +1001,33 @@ function RenderCoreSystem:deferredLighting()
         end
     end
 
-    -- 3. Point lights (stations, engines, weapon effects, etc.)
+    -- 3. Point lights (stations, engines, weapon effects, etc.): each only
+    -- over the part of the screen its sphere covers (`lightRects`), at most
+    -- MAX_POINT_LIGHTS, the nearest
     local pointLights = LightManager:getPointLights()
     if #pointLights > 0 then
         local pointShader = Cache.Shader('fullscreen_ray', 'light/point')
         pass:setPipeline(Pipelines.get(pointShader, FullscreenAdditive))
         local PointLight = pointShader:blockType('PointLight')
-        for _, light in ipairs(pointLights) do
-            local renderPos = light.pos:relativeTo(eye)
+        for _, entry in ipairs(self:lightRects(pointLights, eye)) do
+            local light, renderPos = entry.light, entry.renderPos
             local p = pass:alloc(PointLight)
             p.positionRadius.x, p.positionRadius.y, p.positionRadius.z = renderPos.x, renderPos.y, renderPos.z
             p.positionRadius.w = light.radius or 0.0
             p.colorIntensity.x, p.colorIntensity.y, p.colorIntensity.z = light.color.x, light.color.y, light.color.z
             p.colorIntensity.w = light.intensity or 1.0
+            if light.dir then
+                p.spotDirCone.x, p.spotDirCone.y, p.spotDirCone.z = light.dir.x, light.dir.y, light.dir.z
+                p.spotDirCone.w = light.cone or 0.8
+            end
+            if entry.w then
+                pass:setScissor(entry.x, entry.y, entry.w, entry.h)
+            else
+                pass:clearScissor()
+            end
             pass:drawFullscreen()
         end
+        pass:clearScissor()
     end
     pass:finish()
 
@@ -998,6 +1067,8 @@ function RenderCoreSystem:bloom(radius)
         end
         local p = pass:alloc(T)
         p.size.x, p.size.y = self.resX, self.resY
+        p.threshold = self.postSettings.bloom.threshold or 0.8
+        p.knee = self.postSettings.bloom.knee or 0.4
         pass:drawFullscreen()
         pass:finish()
     end

@@ -22,7 +22,9 @@ void main() {
 
   vec3 c = c1;
 
-  vec3 dark = sqrt(c1 * c2);
+  // Only ever lifts: the glow is just the bright parts, so a pixel next to
+  // none is left as it is
+  vec3 dark = max(c1, sqrt(c1 * c2));
   vec3 f1 = (c2 / max(avg(c2), 1e-8)) * (1.0 - exp(-1.25 * avg(c2))) * exp(-4.0 * c1);
   // vec3 f1 = c2 * exp(-4.0 * c1);
   float f2 = exp(-l1);
