@@ -171,7 +171,13 @@ function EnginePlumeSystem:update(dt, ships)
                         end
                         p.x, p.y, p.z = x, y, z
                         p.fx, p.fy, p.fz = fwd.x, fwd.y, fwd.z
-                        p.r, p.g, p.b = color[1], color[2], color[3]
+                        -- Each ship's exhaust leans a little off its team's
+                        -- colour (each channel up to ~10% either way, kept by
+                        -- the ship's id), so a fleet is not one flat colour.
+                        local id = tonumber(entity.id) or 0
+                        p.r = clamp(color[1] * (0.9 + 0.2 * ((id * 0.618) % 1)), 0, 1)
+                        p.g = clamp(color[2] * (0.9 + 0.2 * ((id * 0.414) % 1)), 0, 1)
+                        p.b = clamp(color[3] * (0.9 + 0.2 * ((id * 0.732) % 1)), 0, 1)
                         p.alpha = alpha
                         p.throttle = travel and 1.5 or th
                         p.head, p.width, p.length = head, width, length

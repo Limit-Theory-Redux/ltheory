@@ -1304,7 +1304,7 @@ function SalvageSites:mapEntries(game)
                         label = "Salvage Signal",
                         color = { 0.25, 0.88, 0.84 },
                         offset = offset,
-                        uncertainty = track.sigma,
+                        uncertainty = track.shownSigma or track.sigma,
                         trackKey = trackKey,
                         site = site,
                     }

@@ -844,17 +844,21 @@ function MeshBuilder.trimMaterial(texSet, tintColor)
 end
 
 --- Create an unlit emissive accent material (`Materials.DebugColor`).
+--- Unlit, it shows its colour as it is, whatever lights the hull round it:
+--- `intensity` (default 1) dims it to sit with a hull in starlight.
 ---@param r number
 ---@param g number
 ---@param b number
+---@param intensity number|nil
 ---@return MaterialInstance
-function MeshBuilder.emissiveMaterial(r, g, b)
+function MeshBuilder.emissiveMaterial(r, g, b, intensity)
     local Materials = require("Shared.Registries.Materials")
     local mat = Materials.DebugColor:instance()
+    local k = intensity or 1
     if mat and mat.params then
         local c = mat:params().color
         if c then
-            c.x, c.y, c.z = r or 0.3, g or 0.85, b or 1.0
+            c.x, c.y, c.z = (r or 0.3) * k, (g or 0.85) * k, (b or 1.0) * k
             mat:commit()
         end
     end

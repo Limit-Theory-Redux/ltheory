@@ -13,6 +13,10 @@ local MeshBuilder = require("Shared.Gen.Models.MeshBuilder")
 
 local ShipModels = {}
 
+--- How bright a ship's unlit accents (canopy glass, visors, nav lights,
+--- the ring in each nozzle) are against their palette colour
+local GLOW_INTENSITY = 0.42
+
 -- Faction/role hull paint accents (for Materials.Metal paintColor),
 -- emissive accent colors (cockpit glass, bridge strips, nav beacons), and
 -- texture set pairings (`hullTex` + contrasting `trimTex`).
@@ -715,6 +719,8 @@ local function buildScarabGeometry(hull, glow, trim, dims)
             radiusA = hH * 0.36, radiusB = hH * 0.36, sides = 10, axis = "z", ao = 0.86, mirror = true,
         })
         trim:addHullRibs({ hB * 0.72, 0.0, zOff }, { hH * 0.40, hH * 0.40, L * 0.07 }, 2, { ao = 0.66, mirror = true })
+        -- Pylon from the body out to the pod
+        trim:addBox({ hB * 0.57, 0.0, zOff }, { hB * 0.17, hH * 0.12, L * 0.06 }, { ao = 0.70, mirror = true })
     end
     hull:addBeveledBox({ 0, hH * 0.68, hL * 0.22 }, { hB * 0.30, hH * 0.28, hL * 0.24 }, 0.07, { ao = 0.92, foreScale = 0.76 })
     glow:addBox({ 0, hH * 0.72, -hL * 0.02 }, { hB * 0.22, hH * 0.08, hL * 0.03 })
@@ -760,7 +766,7 @@ local function buildPhoenixGeometry(hull, glow, trim, dims)
     hull:addWedge({ 0, hH * 0.44, -hL * 0.36 }, { hB * 0.18, hH * 0.16, hL * 0.22 }, "fore", { ao = 0.92 })
     glow:addBox({ 0, hH * 0.46, -hL * 0.54 }, { hB * 0.12, hH * 0.06, hL * 0.04 })
     addEngine(engines, trim, glow, 0, 0, hL * 0.92, hH * 0.24, hH * 0.28, L * 0.12, false)
-    addEngine(engines, trim, glow, hB * 0.52, -hH * 0.08, hL * 0.82, hH * 0.16, hH * 0.20, L * 0.10, true)
+    addEngine(engines, trim, glow, hB * 0.52, -hH * 0.08, hL * 0.72, hH * 0.16, hH * 0.20, L * 0.10, true)
     return engines
 end
 
@@ -816,8 +822,8 @@ local function buildBakunawaGeometry(hull, glow, trim, dims)
     -- Bridge on the back of the body
     hull:addBeveledBox({ 0, hH * 0.78, hL * 0.58 }, { hB * 0.30, hH * 0.22, hL * 0.14 }, 0.05, { ao = 0.94 })
     glow:addBox({ 0, hH * 0.80, hL * 0.44 }, { hB * 0.24, hH * 0.06, hL * 0.02 })
-    addEngine(engines, trim, glow, hB * 0.36, 0, hL * 0.92, hH * 0.24, hH * 0.30, L * 0.10, true)
-    addEngine(engines, trim, glow, 0, -hH * 0.20, hL * 0.90, hH * 0.20, hH * 0.24, L * 0.09, false)
+    addEngine(engines, trim, glow, hB * 0.36, 0, hL * 0.84, hH * 0.24, hH * 0.30, L * 0.10, true)
+    addEngine(engines, trim, glow, 0, -hH * 0.20, hL * 0.82, hH * 0.20, hH * 0.24, L * 0.09, false)
     return engines
 end
 
@@ -860,8 +866,8 @@ local function buildJormungandrGeometry(hull, glow, trim, dims)
     -- Bridge high on the aft spine
     hull:addBeveledBox({ 0, hH * 0.82, hL * 0.70 }, { hB * 0.28, hH * 0.22, hL * 0.10 }, 0.05, { ao = 0.94 })
     glow:addBox({ 0, hH * 0.84, hL * 0.60 }, { hB * 0.22, hH * 0.06, hL * 0.02 })
-    addEngine(engines, trim, glow, hB * 0.40, 0, hL * 0.94, hH * 0.26, hH * 0.32, L * 0.09, true)
-    addEngine(engines, trim, glow, 0, -hH * 0.22, hL * 0.92, hH * 0.22, hH * 0.26, L * 0.08, false)
+    addEngine(engines, trim, glow, hB * 0.40, 0, hL * 0.84, hH * 0.26, hH * 0.32, L * 0.09, true)
+    addEngine(engines, trim, glow, 0, -hH * 0.22, hL * 0.82, hH * 0.22, hH * 0.26, L * 0.08, false)
     return engines
 end
 
@@ -921,6 +927,7 @@ local function buildSphinxGeometry(hull, glow, trim, dims)
     trim:addBox({ 0, 0, hL * 0.26 }, { hB * 0.06, hB * 0.78, hL * 0.07 }, { ao = 0.72 })
     trim:addStrut({ hB * 0.32, hH * 0.10, -hL * 0.30 }, { hB * 0.68, hH * 0.30, -hL * 0.42 }, 0.05, { ao = 0.72 })
     trim:addDish({ hB * 0.72, hH * 0.32, -hL * 0.46 }, hB * 0.24, hB * 0.10, { axis = "-z", segs = 12, ao = 0.84 })
+    trim:addStrut({ hB * 0.72, hH * 0.32, -hL * 0.46 }, { hB * 0.72, hH * 0.32, -hL * 0.55 }, 0.015, { ao = 0.72 })
     glow:addBox({ hB * 0.72, hH * 0.32, -hL * 0.56 }, { 0.04, 0.04, 0.04 })
     glow:addWedge({ 0, hH * 0.34, -hL * 0.44 }, { hB * 0.16, hH * 0.12, hL * 0.18 }, "fore")
     trim:addPrism({ -hB * 0.36, -hH * 0.06, -hL * 0.58 }, L * 0.36, {
@@ -1073,7 +1080,9 @@ function ShipModels.materialsFor(archetype, faction, customMaterial)
     local hullTex = ARCHETYPE_TEX[archetype] or pal.hullTex or "01"
     local trimTex = pal.trimTex or (hullTex == "03" and "01" or "03")
     local hullMat = customMaterial or MeshBuilder.metalMaterial(pal.paint, { 0.22, 2.4, 0.35, 0.12 }, hullTex)
-    local glowMat = MeshBuilder.emissiveMaterial(pal.glow[1], pal.glow[2], pal.glow[3])
+    -- Canopies, visors and nav lights: lit, not lamps (at full strength they
+    -- outshine the hull and bloom over it)
+    local glowMat = MeshBuilder.emissiveMaterial(pal.glow[1], pal.glow[2], pal.glow[3], GLOW_INTENSITY)
     local trimMat = MeshBuilder.trimMaterial(trimTex)
     return hullMat, glowMat, pal, trimMat
 end

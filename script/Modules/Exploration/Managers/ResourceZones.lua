@@ -679,7 +679,7 @@ function ResourceZones:mapEntries(game)
                         label = z.kind == "gas" and "Gas Pocket Signal" or "Radiation Signal",
                         color = z.color,
                         offset = offset,
-                        uncertainty = track.sigma,
+                        uncertainty = track.shownSigma or track.sigma,
                         trackKey = trackKey,
                         zone = z,
                     }

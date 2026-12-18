@@ -625,7 +625,7 @@ function Meridian:mapNpcs()
                 entity = npc.entity, signature = true, sizeClass = npc.sizeClass, loudness = loud,
                 label = label,
                 color = contract and { 1.0, 0.82, 0.3 } or { 0.85, 0.75, 0.45 },
-                offset = offset, uncertainty = track.sigma, trackKey = key,
+                offset = offset, uncertainty = track.shownSigma or track.sigma, trackKey = key,
                 bounty = contract ~= nil,
             }
         elseif p and contract then

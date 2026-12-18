@@ -4,6 +4,10 @@ local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem"
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Factions            = require("Modules.NPC.Factions")
 
+--- Seconds for a marker's shown uncertainty to close half the way to the
+--- sensors' (SignalTracker:observe)
+local SHOWN_HALF_LIFE = 1.2
+
 --- Signal tracking: where the sensors put what they hear but cannot name
 --- (ships beyond identification, salvage, resource zones, unstable
 --- anomalies), how sure they are, and what the player's scans and pulses
@@ -66,6 +70,7 @@ local SignalTracker = {
 ---@field passive number what listening gives, game units
 ---@field refined number|nil what scans and pulses narrowed it to
 ---@field sigma number the uncertainty now: the smaller of the two
+---@field shownSigma number|nil the uncertainty the marker shows: `sigma`, eased (`observe`)
 ---@field truth NpcPoint|nil where it was at the last look
 ---@field distance number from the player's ship at the last look
 ---@field identifyAt number its identify range (the scan reaches a multiple of it)
@@ -150,7 +155,7 @@ end
 ---@param t SignalTrack
 ---@return NpcPoint
 function SignalTracker.offsetOf(t)
-    local s = (t.identified and 0 or t.sigma) * 0.6
+    local s = (t.identified and 0 or (t.shownSigma or t.sigma)) * 0.6
     return { x = t.dir.x * s, y = t.dir.y * s, z = t.dir.z * s }
 end
 
@@ -236,6 +241,16 @@ function SignalTracker:observe(o)
             t.refined = math.min(t.refined or t.passive, math.max(0.03, t.sigma * 0.30))
             t.sigma = math.min(t.passive, t.refined)
         end
+    end
+    -- What the marker shows eases to it: the passive noise is a share of
+    -- the distance, so flying in fast (in warp) would shrink it, and slide
+    -- the estimate across the screen, every frame. Seen afresh: at once.
+    local since = o.now - (t.seenAt or 0)
+    if not t.shownSigma or since > 2 or since < 0 then
+        t.shownSigma = t.sigma
+    else
+        local k = 1 - 0.5 ^ (since / SHOWN_HALF_LIFE)
+        t.shownSigma = t.shownSigma + (t.sigma - t.shownSigma) * k
     end
     t.seenAt = o.now
     return SignalTracker.offsetOf(t), t

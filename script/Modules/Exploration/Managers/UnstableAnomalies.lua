@@ -502,7 +502,7 @@ function UnstableAnomalies:mapEntries(game)
                         label = loud >= 0.5 and "Unstable Anomaly Signal (Swelling)" or "Unstable Anomaly Signal (Faint)",
                         color = { 0.65, 0.48, 1.00 },
                         offset = offset,
-                        uncertainty = track.sigma,
+                        uncertainty = track.shownSigma or track.sigma,
                         trackKey = key,
                     }
                 end

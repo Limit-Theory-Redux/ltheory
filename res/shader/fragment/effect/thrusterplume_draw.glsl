@@ -50,6 +50,14 @@ float tube(float r2, float w) { return exp(-r2 / (w * w)) / (1.7725 * w); }
 // The light the gas gives at a point (per half width of path): `p` in the box's axes, `t` 0 at
 // the nozzle to 1 at the tip, `along` the distance from the nozzle in half widths.
 vec3 glow(vec3 p, float t, float along, float flicker) {
+  // The colour drifts a step round the wheel towards the tip as the gas
+  // cools (blue towards violet, orange towards gold), a little more or less
+  // for each plume, so a fleet's exhausts are not all one flat colour.
+  vec3 turned = vec3(engineColor.b * 0.35 + engineColor.r * 0.65,
+                     engineColor.r * 0.35 + engineColor.g * 0.65,
+                     engineColor.g * 0.35 + engineColor.b * 0.65);
+  float drift = smoothstep(0.2, 1.0, t) * (0.40 + 0.30 * noise(seed * 1.7));
+  vec3 ec = mix(engineColor, turned, drift);
   float r2 = dot(p.xy, p.xy);
   float rest = max(1.0 - t, 0.0);
   vec3 c;
@@ -62,7 +70,7 @@ vec3 glow(vec3 p, float t, float along, float flicker) {
     vec2 at = 0.45 * vec2(noise(id * 3.1) - 0.5, noise(id * 7.3) - 0.5);
     float mote = step(0.75, noise(id)) * exp(-pow2((fract(cell) - 0.5) * 5.0))
                * exp(-dot(p.xy - at, p.xy - at) * 120.0) * rest;
-    c = hot(engineColor, 0.55) * core * 1.3 + engineColor * sheath * 0.8 + hot(engineColor, 0.7) * mote * 3.0;
+    c = hot(ec, 0.55) * core * 1.3 + ec * sheath * 0.8 + hot(ec, 0.7) * mote * 3.0;
   } else if (isType(TYPE_FUSION)) {
     // A blinding narrow jet held in a magnetic nozzle (a bright ring round its root), in a broad
     // faint halo of the drive's colour.
@@ -70,19 +78,19 @@ vec3 glow(vec3 p, float t, float along, float flicker) {
     float halo = tube(r2, 0.6) * pow(rest, 3.0);
     float ring = exp(-pow2((t - 0.03) * 60.0)) * exp(-pow2((sqrt(r2) - 0.55) * 10.0)) * 4.0;
     float shimmer = 0.92 + 0.08 * sin(along * 2.0 - time * 60.0 + seed);
-    c = vec3(1.0, 0.95, 0.85) * core * 1.1 * shimmer + engineColor * halo * 1.5 + hot(engineColor, 0.5) * ring;
+    c = vec3(1.0, 0.95, 0.85) * core * 1.1 * shimmer + ec * halo * 1.5 + hot(ec, 0.5) * ring;
   } else if (isType(TYPE_BIO)) {
     // Plasma pushed out in pulses: bulbs that swell and fade as they drift back.
     float bulb = 0.5 + 0.5 * sin(along * 0.35 - time * 9.0 + seed);
     float width = mix(0.3, 0.6, t) * (0.7 + 0.5 * bulb);
     float veins = 0.75 + 0.25 * valueNoise(vec2(along * 0.8 - time * 6.0, (p.x + p.y) * 4.0 + seed));
-    c = engineColor * tube(r2, width) * pow(rest, 1.8) * (0.6 + 1.2 * bulb) * veins
-      + hot(engineColor, 0.6) * tube(r2, 0.12) * pow(rest, 3.0) * 0.5;
+    c = ec * tube(r2, width) * pow(rest, 1.8) * (0.6 + 1.2 * bulb) * veins
+      + hot(ec, 0.6) * tube(r2, 0.12) * pow(rest, 3.0) * 0.5;
   } else if (isType(TYPE_AFTERBURNER)) {
     // A short, wide, ragged flame, orange where it leaves the hot core, with shock diamonds.
     float turbulence = valueNoise(vec2(along * 0.9 - time * 35.0, (p.x - p.y) * 3.0 + seed));
     float width = mix(0.4, 0.7, t) * (0.85 + 0.3 * turbulence);
-    vec3 fire = mix(hot(engineColor, 0.7), vec3(1.6, 0.55, 0.12), smoothstep(0.1, 0.6, t));
+    vec3 fire = mix(hot(ec, 0.7), vec3(1.6, 0.55, 0.12), smoothstep(0.1, 0.6, t));
     float diamonds = 1.0 + 2.0 * pow(max(0.0, cos(along * 1.4)), 8.0) * step(t, 0.5);
     c = fire * tube(r2, width) * pow(rest, 1.4) * (1.2 + 0.9 * turbulence)
       + vec3(1.0, 0.9, 0.8) * tube(r2, 0.12) * pow(rest, 3.0) * diamonds * 0.8;
@@ -90,15 +98,15 @@ vec3 glow(vec3 p, float t, float along, float flicker) {
     // Bright rings fired back down a faint column, a few a second.
     float rings = pow(max(0.0, sin(along * 0.5 - time * 18.0 + seed)), 12.0)
                 * exp(-pow2((sqrt(r2) - mix(0.2, 0.55, t)) * 9.0)) * pow(rest, 1.2) * 4.0;
-    c = engineColor * tube(r2, 0.3) * pow(rest, 2.0) * 0.6 + hot(engineColor, 0.6) * rings;
+    c = ec * tube(r2, 0.3) * pow(rest, 2.0) * 0.6 + hot(ec, 0.6) * rings;
   } else {
     // Chemical (the default): a white-hot core narrowing away from the nozzle, bright shock
     // diamonds along it, inside a softer envelope that cools towards the tip.
     float core = tube(r2, mix(0.2, 0.05, t)) * pow(rest, 1.8);
     float envelope = tube(r2, mix(0.55, 0.32, t)) * pow(rest, 2.4);
     float diamonds = 1.0 + 1.6 * pow(max(0.0, cos(along * 1.1 - time * 2.0)), 10.0) * step(t, 0.55);
-    vec3 cool = mix(engineColor, engineColor * vec3(1.15, 0.8, 0.7), smoothstep(0.2, 0.9, t));
-    c = cool * envelope * 1.6 + mix(engineColor, vec3(1.0), 0.65) * core * diamonds * 1.4;
+    vec3 cool = mix(ec, ec * vec3(1.15, 0.8, 0.7), smoothstep(0.2, 0.9, t));
+    c = cool * envelope * 1.6 + mix(ec, vec3(1.0), 0.65) * core * diamonds * 1.4;
     c *= flicker;
   }
   // The gas fades out before the box's sides and its tip, so its edges never show.
