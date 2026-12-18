@@ -170,11 +170,12 @@ white one further out while you scan or just after a pulse), an arc round your
 ship your heat, and ripples over a contact that it heard your last pulse.
 
 **Hull size icons** (BFett's and IllustrisJack's, from the Discord HUD
-thread): a cluster of small diamonds, one per hull size, so the bigger the
-ship, the more diamonds. The icon is the hull, not its role: a scan tells what
-a ship does. The hull size comes from the signature's `hull`
-(`Enums.ShipHulls`); a ship without one gets the smallest hull of its size
-class. The hulls fall in three size groups (Solo and Small, Compact and
+thread): a cluster of diamonds, one per hull size, so the bigger the ship,
+the more diamonds. They are packed edge to edge on a grid turned 45 degrees,
+with a thin gap between them (at least two pixels). The icon is the hull, not its
+role: a scan tells what a ship does. The hull size comes from the signature's
+`hull` (`Enums.ShipHulls`); a ship without one gets the smallest hull of its
+size class. The hulls fall in three size groups (Solo and Small, Compact and
 Medium, Large and VeryLarge), which size the radar's dots and icons and pick
 the target panel's wireframe.
 
@@ -183,7 +184,7 @@ the target panel's wireframe.
 | Solo | one diamond | small |
 | Small | a pair | small |
 | Compact | three, a chevron | medium |
-| Medium | four, a square | medium |
+| Medium | four, a diamond of four | medium |
 | Large | five, a ring without its bottom one | large |
 | VeryLarge | six, a ring | large |
 
