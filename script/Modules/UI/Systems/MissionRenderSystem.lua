@@ -83,7 +83,8 @@ local function dashedRing(toScreen, ctx, centre, radius, alpha)
     local px, py
     for i = 0, RING_SEGMENTS do
         local a = i / RING_SEGMENTS * 2 * math.pi
-        ringPoint.x, ringPoint.y, ringPoint.z = centre.x + radius * math.cos(a), centre.y, centre.z + radius * math.sin(a)
+        ringPoint.x, ringPoint.y, ringPoint.z =
+            centre.x + radius * math.cos(a), centre.y, centre.z + radius * math.sin(a)
         local x, y = toScreen(ctx, ringPoint)
         if x and px and i % 2 == 1 then DrawEx.SimpleLine(px, py, x, y, MapStyle.color(C.Mission, alpha), 1) end
         px, py = x, y
