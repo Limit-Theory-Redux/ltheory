@@ -1,11 +1,13 @@
 -- The HUD elements for aiming and firing: the reticle with the flight's cursor, the gun pip, the
 -- target's brackets and the leads (the `aim` feed; see Hud/Aim/AimReticle for what it draws), the
--- weapons' capacitor right of the reticle (the `weapons` feed), and the warning under it while a
--- guided missile homes on you (the `missiles` feed). See HudElement for what an element is.
+-- weapons' capacitor right of the reticle (the `weapons` feed), the warning under it while a guided
+-- missile homes on you (the `missiles` feed), and the weapon groups left of the radar (the `weapons`
+-- feed; Hud/Aim/WeaponGroupsRow). See HudElement for what an element is.
 
 local HudElement = require("UI.HmGui.Components.Hud.HudElement")
 local HudPainter = require("UI.HmGui.Components.Hud.Sensor.HudPainter")
 local AimReticle = require("UI.HmGui.Components.Hud.Aim.AimReticle")
+local WeaponGroupsRow = require("UI.HmGui.Components.Hud.Aim.WeaponGroupsRow")
 
 HudElement.define {
     id = "aim-reticle", name = "Aiming reticle", kind = "reticle",
@@ -90,9 +92,9 @@ HudElement.define {
             weapons = feeds.weapons
         end
         -- News while it isn't full: it shows while it recharges.
-        function element:hasNews() return weapons ~= nil and weapons.charge < 1 end
+        function element:hasNews() return weapons ~= nil and weapons.charge ~= nil and weapons.charge < 1 end
         function element:draw(view)
-            if not weapons then return end
+            if not weapons or not weapons.charge then return end
             painter.begin(view.s * view.size, view.alpha)
             painter.anchor(view.x, view.y)
             Gui:beginStackContainer()
@@ -150,6 +152,37 @@ HudElement.define {
             Gui:beginStackContainer()
             Gui:setClipping(false)
             drawMissileWarning(painter, clock)
+            Gui:endContainer()
+            Gui:setPosition(0, 0)
+            Gui:setPercentSize(100, 100)
+        end
+        return element
+    end,
+}
+
+HudElement.define {
+    id = "weapon-groups", name = "Weapon groups", kind = "weapons",
+    about = "Your weapon groups: the one your trigger fires, picked with the mouse wheel, left of the radar.",
+    reads = { "weapons" },
+    anchor = "bc", home = { 650, 954 },
+    box = { -36, -20, 100, 40 },
+    text = true,
+    news = { "group", "fire" },
+    new = function()
+        local painter = HudPainter.new()
+        local weapons, time, pickedAgo
+        local element = {}
+        function element:update(feeds)
+            weapons, time = feeds.weapons, feeds.time or 0
+            pickedAgo = feeds.since and feeds:since("group") or math.huge
+        end
+        function element:draw(view)
+            if not weapons then return end
+            painter.begin(view.s * view.size, view.alpha)
+            painter.anchor(view.x, view.y)
+            Gui:beginStackContainer()
+            Gui:setClipping(false)
+            WeaponGroupsRow.render(painter, weapons, time, pickedAgo)
             Gui:endContainer()
             Gui:setPosition(0, 0)
             Gui:setPercentSize(100, 100)

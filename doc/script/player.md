@@ -80,9 +80,9 @@ key and the station's name.
 ## Aiming
 
 The player's guns are turrets on gimbals (`PlayerArmament`); `PlayerAim` aims them each frame,
-right after the controller has moved the cursor, and the player's battery fires whenever the
-trigger is held, at a target or at nothing (`WeaponBattery:setManualAim`, which makes it think
-every frame).
+right after the controller has moved the cursor, and the player's battery fires the picked weapon
+group (see [Weapon groups](#weapon-groups)) whenever the trigger is held, at a target or at nothing
+(`WeaponBattery:setManualAim`, which makes it think every frame).
 
 - **The aim ray** runs from the camera's eye through the flight's cursor (chase and first person),
   else along the nose. The guns converge on its point at the target's depth; with no target, on
@@ -93,7 +93,7 @@ every frame).
 - **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
   one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
   whose lead lies nearest the aim ray within its cone.
-- **The lead**: for each kind of weapon on the ship, where its shot meets the target, on the target's
+- **The lead**: for each kind of weapon in the picked group, where its shot meets the target, on the target's
   motion track (`WeaponTrackingSystem:solveIntercept`, the AI's intercept solver). A projectile's
   lead depends on its speed; a beam's is the target itself; a missile's is its launch intercept.
 - **Aim Assist** (Settings > Interface): its strength (0 off .. 1 full) and its cone. Within the
@@ -114,6 +114,29 @@ The numbers are `Config.game.playerAim`. `Tests/Player/AimAssistTest` checks the
 intercept, that shots at a crossing ship miss with the assist off and hit on its lead or with the
 assist full, free fire, assisted and free beams, the missile lock and the mining laser's gimbal
 (`LTHEORY_AIM_SHOTS=<dir>` saves a screenshot of each phase).
+
+### Weapon groups
+
+The ship's weapons fire in groups (`PlayerWeaponGroups`), kept on the ship (`Player.WeaponGroups`)
+and saved with it, the pick too. They follow what the ship carries: by default one group for the
+direct-fire weapons (guns and beams), one for the missiles, and last the mining laser's, so a ship
+with only guns has two. Each frame they are brought in step with the ship's mounts, by the mounts'
+names: a new mount joins the first group of its kind, a mount gone leaves its group, and a group left
+without mounts goes (the mining laser's stays).
+
+- **Picking**: while the player steers, the mouse wheel picks the group (`ShipActions.WeaponGroup`):
+  a notch down the next, up the one before, round the ends, one a turn at most every `turnGapS`
+  (0.12 s), so a touchpad's burst of notches picks once. While the travel drive runs the wheel is its
+  throttle, and with the cursor freed (the right button) it zooms the chase camera
+  ([flight](flight.md#writers)). The digits stay the fleet's groups.
+- **Firing**: the trigger fires the picked group alone: only its mounts get ready
+  (`aim.firing`, read by `WeaponTrackingSystem:updateManual`), only its weapons lead and lock, and
+  the gun pip is where its guns converge. With the mining laser's group picked the trigger holds the
+  laser on and lets it go with the trigger; the mine key still turns it on and off.
+- **The HUD**: the Weapon groups element, left of the radar, numbers the groups in circles, rings the
+  picked one (lit and pulsing while it fires) with its weapons' icons under it, and lights the wheel
+  beside them for a moment after a pick (`Hud/Aim/WeaponGroupsRow.lua`; the `weapons` feed, see
+  [HUD feeds](hud-feeds.md)).
 
 ## Trading
 
@@ -147,8 +170,9 @@ contract's cargo earns its fee the same way (`payRecover`); for an order, on wha
 ## Mining
 
 The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
-(R) turns it on and off. While it is on it fires along the ship's nose, and the player flies and aims
-the ship. It takes ore from the mineable rock it meets within its reach (an ore field's, or a belt's
+(R) turns it on and off, and with its weapon group picked the trigger holds it on
+([Weapon groups](#weapon-groups)). While it is on it fires along the ship's nose, and the player flies
+and aims the ship. It takes ore from the mineable rock it meets within its reach (an ore field's, or a belt's
 or ring's: [Mining belts and rings](asteroids.md#mining-belts-and-rings)), the most where it hits one
 of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
 it fires again. A full hold turns it off.
@@ -499,7 +523,10 @@ works docked.
 `Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
 laser takes ore while the player keeps the controls, more on a vein than off one, that an empty
 capacitor stops it until it refills, that it follows the laser onto another rock, and that a full hold
-turns it off. `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
+turns it off. `Tests/Player/WeaponGroupsTest` checks the groups made from the fit and shown in the
+HUD's feed, that the wheel picks round the ends and once a turn, that the trigger fires the picked
+group's mounts alone and holds the mining laser with its group picked, and that the groups and the pick
+last through a save and a load (`LTHEORY_WEAPON_GROUPS_SHOTS=<dir>`: the HUD row). `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
 docks there, buys and sells, undocks, and checks each step. `Tests/Player/BusyPortsTest` fills that
 station's ports and checks that the player goes before ships still flying in, waits for a port while
 every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the
