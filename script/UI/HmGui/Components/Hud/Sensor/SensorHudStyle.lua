@@ -4,7 +4,7 @@
 -- threat), and from T2 on, when it's classed, its standing: green owned, cyan
 -- friendly, grey neutral (and wrecks), red hostile. White is yours: your scan
 -- and pulse, the ring on your target, the arrow toward it. The HUD itself is
--- blue. Ships and wrecks show as their hull's class icon (`hullIcon`), the rest
+-- blue. Ships and wrecks show as their hull's size icon (`hullIcon`), the rest
 -- as the game map icons (station, asteroid, planet, star; res/tex2d/map-icon).
 
 local SensorModel = require("Modules.Sensors.SensorModel")
@@ -88,25 +88,25 @@ local function iconName(o)
     return o.kind
 end
 
--- The hull class icons: a shape per size group, with more sides the more dangerous, and square pips
--- under it for the class within its group, none for the group's smallest. The icon is the hull, not
--- its role: a scan tells what a ship does.
-local HullShape = { None = 0, Circle = 1, Triangle = 2, Diamond = 3 }
+-- The hull size icons: a cluster of small diamonds, one per hull size (Solo 1 to VeryLarge 6), so the
+-- bigger the ship, the more of them. The icon is the hull, not its role: a scan tells what a ship does.
+-- `group` is the hull's size group (1 small, 2 medium, 3 large), which sizes the radar's dot and icon
+-- and picks the target panel's wireframe.
 local HULLS = Enums.ShipHulls
 local HULL_ICONS = {
-    [HULLS.Solo] = { shape = HullShape.Circle, pips = 0 },
-    [HULLS.Small] = { shape = HullShape.Circle, pips = 1 },
-    [HULLS.Compact] = { shape = HullShape.Triangle, pips = 0 },
-    [HULLS.Medium] = { shape = HullShape.Triangle, pips = 1 },
-    [HULLS.Large] = { shape = HullShape.Diamond, pips = 0 },
-    [HULLS.VeryLarge] = { shape = HullShape.Diamond, pips = 1 },
+    [HULLS.Solo] = { count = 1, group = 1 },
+    [HULLS.Small] = { count = 2, group = 1 },
+    [HULLS.Compact] = { count = 3, group = 2 },
+    [HULLS.Medium] = { count = 4, group = 2 },
+    [HULLS.Large] = { count = 5, group = 3 },
+    [HULLS.VeryLarge] = { count = 6, group = 3 },
 }
--- A ship or wreck whose signature has no hull: its size class's shape (SensorModel.shipClass), no pips.
+-- A ship or wreck whose signature has no hull: the smallest hull of its size class (SensorModel.shipClass).
 local CLASS_ICONS = { HULL_ICONS[HULLS.Solo], HULL_ICONS[HULLS.Compact], HULL_ICONS[HULLS.Large] }
 
---- A ship's or wreck's hull icon ({ shape, pips }, the shape a `HullShape`); nil for anything else.
+--- A ship's or wreck's hull size icon ({ count, group }); nil for anything else.
 ---@param o SensorObject
----@return { shape: integer, pips: integer }|nil
+---@return { count: integer, group: integer }|nil
 local function hullIcon(o)
     if o.kind ~= "ship" and o.kind ~= "wreck" then return nil end
     return HULL_ICONS[o.hull] or CLASS_ICONS[SensorModel.shipClass(o)] or CLASS_ICONS[1]
@@ -124,5 +124,5 @@ return {
     ICON_FILL = ICON_FILL, GLOW_FILL = GLOW_FILL, iconTexture = iconTexture,
     clamp = clamp, wrapDegrees = wrapDegrees, color = color, lerp = lerp,
     contactColor = contactColor, iconName = iconName, ghostAlpha = ghostAlpha,
-    HullShape = HullShape, hullIcon = hullIcon,
+    hullIcon = hullIcon,
 }
