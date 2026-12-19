@@ -1395,4 +1395,13 @@ size = "XL"
 description = "A siege-scale cutting beam built to cut a planet from orbit, through its air: it reaches farther than a Lunar Lance, cuts more a cycle, and cuts moons as well. Only a Jormungandr's frame can carry and power it."
 tool = { kind = "planet", cycle = 24, units = 30 }
 
-# The next free module id: 136
+[[module]]
+id = 136
+name = "Cavern Bore"
+item = "Cavern Bore"
+slot = "weapon"
+size = "M"
+description = "A structural plasma-arc excavator that hollows a belt asteroid into a concealed player Asteroid Hideout. Target a belt rock with a Hideout Anchor Kit in your cargo hold and fire to carve the tunnel, cavern, and hidden dock."
+tool = { kind = "carve", cycle = 18, units = 1 }
+
+# The next free module id: 137

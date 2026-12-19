@@ -985,8 +985,14 @@ end
 ---@return Entity station
 function Meridian:buildPlayerStation(record)
     local p = record.position
+    local archetype = "outpost"
+    if record.kind == "hideout" then
+        archetype = "hideout"
+    elseif record.kind == "refinery" and type(record.anchorId) == "string" and record.anchorId:sub(1, 2) == "b:" then
+        archetype = "miningOutpost"
+    end
     local station = StationGenerator:createStation(1000003 * record.id + 17, {
-        archetype = "outpost",
+        archetype = archetype,
         position = Position(p.x, p.y, p.z),
         scale = self.cfg.stationScale * (Config.game.outposts.scale or 0.8),
         isKinematic = true,

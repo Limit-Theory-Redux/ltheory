@@ -992,6 +992,7 @@ function Meridian:playerStationDock(entry)
     local rbCmp = entry.entity:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
     if not body then return nil end
+    local isHideout = entry.record.kind == "hideout"
     return {
         entity = entry.entity,
         label = entry.record.name,
@@ -1000,6 +1001,9 @@ function Meridian:playerStationDock(entry)
         radius = body:getBoundingRadius(),
         faction = Factions.Player,
         outpost = entry.record,
+        hideout = isHideout or nil,
+        revealed = isHideout or nil,
+        playerHideout = isHideout or nil,
     }
 end
 

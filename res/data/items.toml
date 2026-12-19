@@ -1845,4 +1845,18 @@ group = "Raw Materials"
 mass = 1
 price = 270
 
-# The next free item id: 246
+[[item]]
+id = 246
+name = "Cavern Bore"
+group = "Equipment"
+mass = 85
+price = 48000
+
+[[item]]
+id = 247
+name = "Hideout Anchor Kit"
+group = "Constructs"
+mass = 1200
+price = 285000
+
+# The next free item id: 248

@@ -2505,4 +2505,36 @@ outputs = [
     { item = "Optics Matrix", count = 3 },
 ]
 
-# The next free recipe id: 163
+[[recipe]]
+id = 163
+name = "Cavern Bore Factory"
+class = "Factory"
+duration = 180
+inputs = [
+    { item = "Carbon-Titanium Alloy", count = 4 },
+    { item = "Optics Matrix", count = 3 },
+    { item = "Fusion Reactor Core", count = 1 },
+    { item = "Energy Cell", count = 16 },
+]
+outputs = [
+    { item = "Cavern Bore", count = 1 },
+    { item = "Waste", count = 14 },
+]
+
+[[recipe]]
+id = 164
+name = "Hideout Anchor Kit Assembly"
+class = "Factory"
+duration = 300
+inputs = [
+    { item = "Carbon-Titanium Alloy", count = 12 },
+    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Fusion Reactor Core", count = 3 },
+    { item = "Energy Cell", count = 30 },
+]
+outputs = [
+    { item = "Hideout Anchor Kit", count = 1 },
+    { item = "Waste", count = 35 },
+]
+
+# The next free recipe id: 165

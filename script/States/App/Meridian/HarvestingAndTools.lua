@@ -29,6 +29,8 @@ return function(MeridianClass, D)
     local LunarOps = D.LunarOps
     local EconomyComponents = D.EconomyComponents
     local StationTradeSystem = D.StationTradeSystem
+    local PlayerStations = D.PlayerStations
+    local SystemOverview = D.SystemOverview
 
 --- How far off the crosshair a point is, as the angle (radians) between the
 --- camera's view and the way to it; nil without a camera.
@@ -252,7 +254,7 @@ function Meridian:updateMining(dt)
         return
     end
     local hold = PlayerCargo:get()
-    if hold:getRoomFor(info.rock.itemId) < 1 then
+    if not job.carve and hold:getRoomFor(info.rock.itemId) < 1 then
         self:stopMining("Mining stopped: the hold is full.", { 1.0, 0.4, 0.3 })
         ShipVoice.play("cargo_full")
         return
@@ -269,10 +271,32 @@ function Meridian:updateMining(dt)
         return
     end
 
-    -- A cycle at a time: at the end of each the cut ore goes into the hold,
-    -- and the next cycle starts on its own
+    -- Cavern Bore: structural plasma-arc excavation of a belt asteroid into a player Asteroid Hideout
     local cycle = self:miningCycle(def)
     job.progress = job.progress + dt
+    if job.carve then
+        local frac = math.min(1, job.progress / math.max(cycle, 0.1))
+        local stage = math.floor(frac * 4)
+        if stage > (job.carveStage or 0) and stage < 4 then
+            job.carveStage = stage
+            if info.field and info.asteroid then
+                -- Trigger visible rock-chip ejection and crevice crack glow while boring
+                local origYield = info.rock.yield
+                info.rock.yield = math.max(1, math.floor(origYield * (1 - stage * 0.2)))
+                AsteroidFieldSystem:onAsteroidMined(info.field, info.asteroid, info.entity, self:shipPosition())
+                info.rock.yield = origYield
+            end
+            self:notify(string.format("Cavern Bore: excavating interior tunnel — %d%%", stage * 25),
+                { 1.0, 0.72, 0.32 })
+        end
+        if job.progress >= cycle then
+            self:completeCarveHideout(job)
+        end
+        return
+    end
+
+    -- A cycle at a time: at the end of each the cut ore goes into the hold,
+    -- and the next cycle starts on its own
     if job.progress < cycle then return end
     job.progress = 0
     local want = math.min(def.tool.units, math.floor(info.rock.yield), hold:getRoomFor(info.rock.itemId))
@@ -312,7 +336,7 @@ end
 --- mining laser (kind "mining"), a Lunar Lance ("moon") or a Planetary Lance
 --- ("planet"); any when no kind is given.
 ---@param mountId string|nil
----@param kind "mining"|"moon"|"planet"|nil
+---@param kind "mining"|"moon"|"planet"|"carve"|nil
 ---@return FittingDefinition|nil def, string|nil mountId
 function Meridian:miningMount(mountId, kind)
     local loadout = self.playerShip and self.playerShip:isValid()
@@ -325,7 +349,10 @@ function Meridian:miningMount(mountId, kind)
         if not mountId or id == mountId then
             local def = loadout:getWeapon(id)
             local k = def and def.tool and def.tool.kind
-            if (k == "mining" or k == "moon" or k == "planet") and (not kind or k == kind) then return def, id end
+            if (k == "mining" or k == "moon" or k == "planet" or k == "carve")
+                and (not kind or k == kind) then
+                return def, id
+            end
         end
     end
     return nil
@@ -342,8 +369,8 @@ function Meridian:miningCycle(def, itemId)
     local job = self.miningJob
     itemId = itemId or (job and job.rock and job.rock.rock and job.rock.rock.itemId)
     local cycle = def.tool.cycle / math.max(0.1, self:fitStat("miningRate", 1))
-    -- A lance's cycle is the same whatever the body holds
-    if def.tool.kind == "moon" or def.tool.kind == "planet" then return cycle end
+    -- A lance's or Cavern Bore's cycle is the same whatever the body holds
+    if def.tool.kind == "moon" or def.tool.kind == "planet" or def.tool.kind == "carve" then return cycle end
     return cycle * require("Shared.Data.OreData").cutTime(itemId)
 end
 
@@ -530,6 +557,10 @@ function Meridian:toggleMining(mountId)
         self:startLance(laserMount, def.tool.kind, info and info.lance and info or nil)
         return
     end
+    if def.tool.kind == "carve" then
+        self:startCarve(laserMount, info)
+        return
+    end
     mountId = laserMount
     if info and info.planet then
         self:blocked("A mining laser cannot cut a planet: that takes a Planetary Lance on a Jormungandr.")
@@ -560,6 +591,134 @@ function Meridian:toggleMining(mountId)
     MiningBeam:start(self.playerShip, info.entity, function()
         return self:mountPosition(mountId)
     end, "mining", false)
+end
+
+--- Fire a Cavern Bore at a belt asteroid to structurally hollow it out into a
+--- concealed player Asteroid Hideout (requires 1 Hideout Anchor Kit in cargo).
+---@param mountId string
+---@param target table|nil
+function Meridian:startCarve(mountId, target)
+    if target and (target.moon or target.planet) then
+        self:blocked("A Cavern Bore hollows belt asteroids — target an asteroid in a belt.")
+        return
+    end
+    local info = target
+    if info and not self:rockInReach(info) then
+        self:blocked("Targeted asteroid is out of Cavern Bore reach: close in on it.")
+        return
+    end
+    info = info or self:mineableRock()
+    if not info or info.moon or info.planet then
+        self:blocked("No belt asteroid within Cavern Bore reach.")
+        return
+    end
+
+    local kitDef = PlayerStations.kitOf("hideout")
+    local hold = PlayerCargo:get()
+    if not kitDef or hold:count(kitDef.id) < 1 then
+        self:blocked("Need a Hideout Anchor Kit in your cargo hold to seal and anchor the carved cavern.")
+        return
+    end
+
+    -- Ensure spacing from existing stations and gates so the carved hideout sits clear
+    local rockPos = info.pos
+    if not rockPos and info.entity and info.entity:isValid() then
+        local rbCmp = info.entity:get(PhysicsComponents.RigidBody)
+        local rb = rbCmp and rbCmp:getRigidBody()
+        rockPos = rb and rb:getPos() or nil
+    end
+    if not rockPos then
+        self:blocked("Could not lock onto asteroid coordinates.")
+        return
+    end
+    local minSpace = (Config.game.outposts and Config.game.outposts.minSpacing) or Units.km(12)
+    local places = self.npcs and self.npcs.places
+    if places and places.docks then
+        for _, dock in ipairs(places.docks) do
+            if dock.position and rockPos:distance(dock.position) < minSpace then
+                self:blocked("Too close to an existing station to carve a hidden hideout here.")
+                return
+            end
+        end
+    end
+
+    if self.salvageJob then self:stopSalvage() end
+    if self.rockTarget ~= info then self:targetRock(info.entity) end
+    self.miningJob = {
+        mountId = mountId,
+        rock = info,
+        progress = 0,
+        carve = true,
+        carveStage = 0,
+        kitItemId = kitDef.id,
+        carvePos = rockPos,
+    }
+    MiningBeam:start(self.playerShip, info.entity, function()
+        return self:mountPosition(mountId)
+    end, "lance", false)
+    self:notify("Cavern Bore engaged — hollowing asteroid into a concealed Asteroid Hideout...",
+        { 1.0, 0.72, 0.32 })
+end
+
+--- Finish structural carving: consume the Hideout Anchor Kit, clear the host rock,
+--- deploy and spawn the player's permanent carved-cave Asteroid Hideout.
+---@param job table
+function Meridian:completeCarveHideout(job)
+    local info = job.rock
+    local kitId = job.kitItemId
+    local rockPos = job.carvePos or (info and info.pos)
+    self:stopMining()
+    if not rockPos or not kitId then return end
+
+    local hold = PlayerCargo:get()
+    if hold:remove(kitId, 1) < 1 then
+        self:blocked("Hideout Anchor Kit missing from cargo hold — excavation aborted.")
+        return
+    end
+
+    -- Clear the original belt rock so the carved-cave base replaces it cleanly
+    if info and info.rock then
+        info.rock.yield = 0
+        if info.field and info.asteroid then
+            AsteroidFieldSystem:onAsteroidMined(info.field, info.asteroid, info.entity, self:shipPosition())
+        end
+        if info.entity and info.entity:isValid() then
+            self:releaseTarget(info.entity, true)
+        end
+    end
+
+    local sysId = self.currentSystemId or 1
+    local system = self.galaxy and self.galaxy.systems and self.galaxy.systems[sysId]
+    local seedPart = (info and info.asteroid and tonumber(info.asteroid.rotSeed)) or math.floor((self.simTime or 0) * 100)
+    local anchor = {
+        id = string.format("c:%d:%d", sysId, math.floor(math.abs(seedPart))),
+        position = { x = rockPos.x, y = rockPos.y, z = rockPos.z },
+    }
+    local record = PlayerStations:deploy("hideout", sysId, anchor, system and system.name)
+    if not record then
+        hold:add(kitId, 1)
+        return
+    end
+
+    self:buildPlayerStation(record)
+    local entry = self.playerStationEntities and self.playerStationEntities[#self.playerStationEntities]
+    local places = self.npcs and self.npcs.places
+    if entry and places then
+        local dock = self:openPlayerStation(entry, places.docks)
+        if dock then
+            table.insert(places.stations, dock.position)
+        end
+    end
+    require("Modules.Exploration.Managers.CapitalBerths"):enterSystem(self)
+    SystemOverview:invalidate()
+    if self.mapState then
+        self.mapState._entityListBuilt = false
+    end
+
+    self:notify(string.format("%s hollowed and sealed — stealth transponder online, fence & 2 private lines active.",
+        record.name), { 0.32, 0.96, 0.65 })
+    ShipVoice.play("outpost_online")
+    self:autosave()
 end
 
 --- Fire a lance at the given moon or planet, else the nearest in its reach:

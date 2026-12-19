@@ -1301,6 +1301,12 @@ Config.game = {
                 classes = {}, lines = 0,
                 description = "A market and storage, and nothing else to run.",
             },
+            hideout = {
+                name = "Asteroid Hideout", kit = "HideoutAnchorKit",
+                classes = { "Refinery", "Factory", "Powerplant" }, lines = 2,
+                isHideout = true,
+                description = "A concealed carved-cave asteroid hideout with a built-in fence, two private lines, and safe harbour even while wanted.",
+            },
         },
         -- The order the kinds are offered in
         order = { "refinery", "manufacturing", "trading" },
@@ -1329,6 +1335,7 @@ Config.game = {
             trading       = 850,
             manufacturing = 550,
             refinery      = 450,
+            hideout       = 350,
         },
         -- An outpost's size, as a share of a generated station's
         scale = 0.8,
