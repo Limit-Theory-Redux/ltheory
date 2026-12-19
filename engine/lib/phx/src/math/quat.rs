@@ -3,7 +3,7 @@ use glam::{Mat3, Quat as GlamQuat, Vec3};
 use super::{approximately_equal, validate_f64};
 use crate::error::Error;
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct Quat(pub GlamQuat); // made field public for direct access if needed
 
@@ -122,12 +122,12 @@ impl std::ops::Deref for Quat {
         float w;"
 )]
 impl Quat {
-    #[bind(name = "Create")]
+    #[bind(name = "Create", out_param = true)]
     pub fn new(x: f32, y: f32, z: f32, w: f32) -> Self {
         Self(GlamQuat { x, y, z, w })
     }
 
-    #[bind(name = "Identity")]
+    #[bind(name = "Identity", out_param = true)]
     pub fn identity() -> Self {
         Self(GlamQuat::IDENTITY)
     }
@@ -162,6 +162,7 @@ impl Quat {
         self._get_axis_y()
     }
 
+    #[bind(out_param = true)]
     pub fn canonicalize(&self) -> Self {
         Self(self._canonicalize())
     }
@@ -187,6 +188,7 @@ impl Quat {
             && approximately_equal(cq.w, cp.w)
     }
 
+    #[bind(out_param = true)]
     pub fn inverse(&self) -> Self {
         Self(self.0.normalize().inverse())
     }
@@ -195,6 +197,7 @@ impl Quat {
         self.0 = self.0.normalize().inverse();
     }
 
+    #[bind(out_param = true)]
     pub fn lerp(&self, p: &Quat, t: f32) -> Self {
         Self(self.0.lerp(p.0, t))
     }
@@ -203,6 +206,7 @@ impl Quat {
         self.0 = self.0.lerp(p.0, t);
     }
 
+    #[bind(out_param = true)]
     pub fn mul(&self, p: &Quat) -> Self {
         Self(self.0.mul_quat(p.0))
     }
@@ -216,6 +220,7 @@ impl Quat {
         self.0.mul_vec3(*v)
     }
 
+    #[bind(out_param = true)]
     pub fn normalize(&self) -> Self {
         Self(self.0.normalize())
     }
@@ -224,6 +229,7 @@ impl Quat {
         self.0 = self.0.normalize();
     }
 
+    #[bind(out_param = true)]
     pub fn scale(&self, scale: f32) -> Self {
         Self::new(
             scale * self.0.x,
@@ -240,6 +246,7 @@ impl Quat {
         self.0.w *= scale;
     }
 
+    #[bind(out_param = true)]
     pub fn slerp(&self, p: &Quat, t: f32) -> Self {
         Self(self.0.slerp(p.0, t))
     }
@@ -269,27 +276,33 @@ impl Quat {
         Vec3::new(yaw, pitch, roll)
     }
 
+    #[bind(out_param = true)]
     pub fn from_axis_angle(axis: &Vec3, radians: f32) -> Self {
         Self(GlamQuat::from_axis_angle(*axis, radians))
     }
 
+    #[bind(out_param = true)]
     pub fn from_euler(yaw: f32, pitch: f32, roll: f32) -> Self {
         Self(GlamQuat::from_euler(glam::EulerRot::YXZ, yaw, pitch, roll))
     }
 
+    #[bind(out_param = true)]
     pub fn from_look(forward: &Vec3, up: &Vec3) -> Self {
         Self::from_look_static(forward, up)
     }
 
     /// As [`Quat::from_look`]; a degenerate `up` is handled the same way.
+    #[bind(out_param = true)]
     pub fn from_look_up(look: &Vec3, up: &Vec3) -> Self {
         Self::from_look_static(look, up)
     }
 
+    #[bind(out_param = true)]
     pub fn look_at(eye: &Vec3, target: &Vec3, up: &Vec3) -> Self {
         Self::look_at_static(eye, target, up)
     }
 
+    #[bind(out_param = true)]
     pub fn from_rotate_to(from: &Vec3, to: &Vec3) -> Self {
         let f = from.normalize();
         let t = to.normalize();

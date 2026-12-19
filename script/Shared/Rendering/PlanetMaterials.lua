@@ -85,7 +85,7 @@ function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, layers, s
     local width = math.max(outerRadius - innerRadius, 0.1)
     p.rMin = innerRadius
     p.rMax = outerRadius
-    p.seed = seed
+    p.seed = tonumber(seed) or 0
     p.ringHeight = (sigma and sigma > 0) and sigma or (width * 0.015)
     p.planetRadius = (planetRadius and planetRadius > 0) and planetRadius or (innerRadius * 0.55)
     p.layers = layers or 1

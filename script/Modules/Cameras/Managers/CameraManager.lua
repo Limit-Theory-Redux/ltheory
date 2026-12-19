@@ -194,6 +194,15 @@ function CameraManager:getActiveCameraName()
     return self.activeCamera
 end
 
+---Get the entity the active camera's controller follows, if any
+---@return Entity|nil
+function CameraManager:getFollowed()
+    local data = self.activeCameraData
+    local controller = data and data:getController()
+    if type(controller) ~= "table" then return nil end
+    return rawget(controller, "target")
+end
+
 ---Get the currently active camera entity
 ---@return Entity|nil entity Active camera entity, or nil if none active
 function CameraManager:getActiveCameraEntity()

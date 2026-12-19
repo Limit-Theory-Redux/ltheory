@@ -229,6 +229,13 @@ function Application:onRender(_data)
     Profiler.End()
 end
 
+-- GC headroom above the baseline: half the heap, at least 8 MB. A fixed 8 MB on a heap of 100 MB or more
+-- started a new cycle almost at once after each one ended, so the whole heap was marked over and over.
+local GC_MARGIN_KB = 8192
+local function marginFor(heapKB)
+    return math.max(GC_MARGIN_KB, heapKB * 0.5)
+end
+
 function Application:onPostRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPostRender')
@@ -247,9 +254,8 @@ function Application:onPostRender(data)
     -- to currentMem + margin, so the heap is always BELOW it, cleaning
     -- never starts, GC.Step never runs, and the Lua heap grows unbounded
     -- (measured ~30 MB/s -> 3 GB in minutes).
-    local GC_MARGIN_KB = 8192 -- 8 MB of headroom above the baseline
     if self.gcAdaptive and self.gcThresholdKB == 0 then
-        self.gcThresholdKB = currentMem + GC_MARGIN_KB
+        self.gcThresholdKB = currentMem + marginFor(currentMem)
     end
 
     -- Start cleaning if memory exceeds threshold
@@ -261,22 +267,43 @@ function Application:onPostRender(data)
     if self.cleaning then
         Profiler.Begin('GC.Step')
 
-        -- GC work per frame is bounded by time, not memory: a step sized
-        -- in KB (the old policy, a share of the overshoot) ran 10-25 ms on a
-        -- busy heap and showed as hitches. 2 ms a frame keeps the heap level
-        -- in play; a heap far past its threshold (after a load) gets 4 ms.
-        local overshoot = currentMem - self.gcThresholdKB
-        local budget = overshoot > 32768 and 0.004 or 0.002
+        -- GC work a frame is bounded by time (`GC.StepFor`), not by an amount of memory. Steps sized in KB
+        -- became long pauses on a large heap: LuaJIT does GC work in proportion to the KB asked, in one go.
+        --
+        -- A cycle must still end within a few frames. Its last step (LuaJIT's atomic phase) can't be split, and
+        -- it re-scans every table written while the cycle ran, so a cycle spread over dozens of frames ends in
+        -- one long pause. So the budget grows with each frame the cycle has run
+        -- (`spreadFrames`), and with the overshoot above the threshold for a heap that allocates fast. A small
+        -- heap finishes its cycle inside the base budget and pays no more.
+        --
+        -- Past one margin of overshoot the cap gives way: the budget grows with the overshoot without limit. If
+        -- the game allocates faster than the capped budget collects, the heap would otherwise grow for good (and
+        -- with it the Rust memory that finalizers free). Longer frames are the price; the heap stays bounded.
+        local GC_BUDGET_MS, GC_BUDGET_MAX_MS, GC_BUDGET_GROWTH_MS, GC_CHUNK_KB = 2, 16, 2, 32
+        local overshoot = math.max(0, currentMem - self.gcThresholdKB)
+        local pressure = overshoot / marginFor(self.gcThresholdKB)
+        local budgetMs = math.min(GC_BUDGET_MAX_MS, GC_BUDGET_MS + GC_BUDGET_GROWTH_MS * GC.debug.spreadFrames
+            + (GC_BUDGET_MAX_MS - GC_BUDGET_MS) * math.min(1, pressure))
+        if pressure > 1 then
+            budgetMs = GC_BUDGET_MAX_MS * pressure
+            if not self.gcBehindWarned then
+                self.gcBehindWarned = true
+                Log.Warn("GC is behind the allocation rate: heap %.0f MB, %.1fx its margin over the threshold; "
+                    .. "stepping %.0f ms a frame until it catches up", currentMem / 1024, pressure, budgetMs)
+            end
+        end
 
-        local done = GC.Step(budget)
+        local done = GC.StepFor(budgetMs, GC_CHUNK_KB)
         if done then
             self.cleaning = false
+            self.gcBehindWarned = false
             -- Re-baseline the adaptive threshold after a completed
             -- collect: memory now sits at the post-collect level; the
             -- next drain should only fire when the heap GROWS beyond
             -- it again (by the margin), not on the very next frame.
             if self.gcAdaptive then
-                self.gcThresholdKB = GC.GetMemory() + GC_MARGIN_KB
+                local heap = GC.GetMemory()
+                self.gcThresholdKB = heap + marginFor(heap)
             end
         end
 

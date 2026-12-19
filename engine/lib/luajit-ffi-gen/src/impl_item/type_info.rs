@@ -37,6 +37,7 @@ const COPY_TYPES: &[&str] = &[
     "Vec4",
     "Box3",
     "Position",
+    "Quat",
     "WindowPos",
     "WindowMode",
     "MouseControl",
