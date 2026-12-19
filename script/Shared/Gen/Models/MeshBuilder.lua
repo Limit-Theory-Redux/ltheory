@@ -106,7 +106,13 @@ function MeshBuilder:addTri(p0, p1, p2, ao)
 end
 
 --- Add a single flat-shaded quad (p0, p1, p2, p3 in CCW order from outside).
-function MeshBuilder:addQuad(p0, p1, p2, p3, ao)
+---@param p0 number[]
+---@param p1 number[]
+---@param p2 number[]
+---@param p3 number[]
+---@param ao number|nil
+---@param v number[]|nil Per-corner second texture coordinates
+function MeshBuilder:addQuad(p0, p1, p2, p3, ao, v)
     local mesh = self.mesh
     local ex1, ey1, ez1 = p1[1] - p0[1], p1[2] - p0[2], p1[3] - p0[3]
     local ex2, ey2, ez2 = p2[1] - p0[1], p2[2] - p0[2], p2[3] - p0[3]
@@ -115,25 +121,32 @@ function MeshBuilder:addQuad(p0, p1, p2, p3, ao)
     local track = self.track
     if track then track:extend(p0); track:extend(p1); track:extend(p2); track:extend(p3) end
     local i0 = mesh:getVertexCount()
-    mesh:addVertex(p0[1], p0[2], p0[3], nx, ny, nz, u, 0.0)
-    mesh:addVertex(p1[1], p1[2], p1[3], nx, ny, nz, u, 0.25)
-    mesh:addVertex(p2[1], p2[2], p2[3], nx, ny, nz, u, 0.75)
-    mesh:addVertex(p3[1], p3[2], p3[3], nx, ny, nz, u, 1.0)
+    mesh:addVertex(p0[1], p0[2], p0[3], nx, ny, nz, u, v and v[1] or 0.0)
+    mesh:addVertex(p1[1], p1[2], p1[3], nx, ny, nz, u, v and v[2] or 0.25)
+    mesh:addVertex(p2[1], p2[2], p2[3], nx, ny, nz, u, v and v[3] or 0.75)
+    mesh:addVertex(p3[1], p3[2], p3[3], nx, ny, nz, u, v and v[4] or 1.0)
     mesh:addTri(i0, i0 + 1, i0 + 2)
     mesh:addTri(i0, i0 + 2, i0 + 3)
 end
 
 --- Add a quad with mirrored X copy when `mirror` is true (reversing winding on
 --- the mirrored side so normals remain strictly outward!).
-function MeshBuilder:addQuadSym(p0, p1, p2, p3, ao, mirror)
-    self:addQuad(p0, p1, p2, p3, ao)
+---@param p0 number[]
+---@param p1 number[]
+---@param p2 number[]
+---@param p3 number[]
+---@param ao number|nil
+---@param mirror boolean|nil
+---@param v number[]|nil Per-corner second texture coordinates
+function MeshBuilder:addQuadSym(p0, p1, p2, p3, ao, mirror, v)
+    self:addQuad(p0, p1, p2, p3, ao, v)
     if mirror then
         self:addQuad(
             { -p0[1], p0[2], p0[3] },
             { -p3[1], p3[2], p3[3] },
             { -p2[1], p2[2], p2[3] },
             { -p1[1], p1[2], p1[3] },
-            ao)
+            ao, v and { v[1], v[4], v[3], v[2] })
     end
 end
 
@@ -378,8 +391,9 @@ function MeshBuilder:addPrism(center, length, opts)
 end
 
 --- Add a lofted hull along Z from ordered cross-section stations.
---- Each station is `{ z, x, y, yOff?, chine? }` ordered from fore (-Z) to aft (+Z).
---- Uses an 8-point chined naval/sci-fi cross-section for crisp armored hulls!
+--- Each station is `{ z, x, y, xOff?, yOff? }` ordered from fore (-Z) to aft (+Z).
+--- Uses an 8-point chined naval/sci-fi cross-section for crisp armored hulls.
+--- axis='x' turns the loft across the beam (local +X points toward the bow).
 function MeshBuilder:addChinedLoft(stations, opts)
     opts = opts or {}
     local ao = opts.ao or 0.90
@@ -387,10 +401,16 @@ function MeshBuilder:addChinedLoft(stations, opts)
     local closeAft = opts.closeAft ~= false
     local rings = {}
 
+    local function point(x, y, z)
+        if opts.axis == "x" then return { z, y, -x } end
+        return { x, y, z }
+    end
+
     for idx, st in ipairs(stations) do
         local z = st.z
         local bx = st.x or st.beam or 1.0
         local by = st.y or st.height or 0.5
+        local xOff = st.xOff or 0.0
         local yOff = st.yOff or 0.0
         local topW = st.topW or 0.58
         local botW = st.botW or 0.62
@@ -398,42 +418,49 @@ function MeshBuilder:addChinedLoft(stations, opts)
         local chineBotY = st.chineBotY or -0.25
         -- 8 points clockwise looking from +Z
         rings[idx] = {
-            { -bx * topW, yOff + by,            z }, -- 1 top port
-            {  bx * topW, yOff + by,            z }, -- 2 top stbd
-            {  bx,        yOff + by * chineY,   z }, -- 3 upper chine stbd
-            {  bx * 0.96, yOff + by * chineBotY, z }, -- 4 lower chine stbd
-            {  bx * botW, yOff - by,            z }, -- 5 bottom stbd
-            { -bx * botW, yOff - by,            z }, -- 6 bottom port
-            { -bx * 0.96, yOff + by * chineBotY, z }, -- 7 lower chine port
-            { -bx,        yOff + by * chineY,   z }, -- 8 upper chine port
+            point(xOff - bx * topW, yOff + by, z), -- 1 top port
+            point(xOff + bx * topW, yOff + by, z), -- 2 top stbd
+            point(xOff + bx, yOff + by * chineY, z), -- 3 upper chine stbd
+            point(xOff + bx * 0.96, yOff + by * chineBotY, z), -- 4 lower chine stbd
+            point(xOff + bx * botW, yOff - by, z), -- 5 bottom stbd
+            point(xOff - bx * botW, yOff - by, z), -- 6 bottom port
+            point(xOff - bx * 0.96, yOff + by * chineBotY, z), -- 7 lower chine port
+            point(xOff - bx, yOff + by * chineY, z), -- 8 upper chine port
         }
     end
 
+    -- Ship armor: uv.y runs across each facet, independent of its taper.
+    -- Negative ranges distinguish keel and wing profiles from plain parts.
+    local across
+    if opts.panelUV then
+        local start = opts.axis == "x" and -4 or -2
+        across = { start, start, start + 1, start + 1 }
+    end
     for s = 1, #rings - 1 do
         local a, b = rings[s], rings[s + 1]
         local segAO = stations[s].ao or ao
         for i = 1, 8 do
             local j = (i % 8) + 1
-            self:addQuad(a[i], b[i], b[j], a[j], segAO)
+            self:addQuadSym(a[i], b[i], b[j], a[j], segAO, opts.mirror, across)
         end
     end
 
     if closeFore and #rings > 0 then
         local st = stations[1]
-        local fc = { 0, st.yOff or 0, st.z }
+        local fc = point(st.xOff or 0, st.yOff or 0, st.z)
         local r = rings[1]
         for i = 1, 8 do
             local j = (i % 8) + 1
-            self:addTri(fc, r[i], r[j], (st.ao or ao) * 0.92)
+            self:addTriSym(fc, r[i], r[j], (st.ao or ao) * 0.92, opts.mirror)
         end
     end
     if closeAft and #rings > 0 then
         local st = stations[#stations]
-        local ac = { 0, st.yOff or 0, st.z }
+        local ac = point(st.xOff or 0, st.yOff or 0, st.z)
         local r = rings[#rings]
         for i = 1, 8 do
             local j = (i % 8) + 1
-            self:addTri(ac, r[j], r[i], (st.ao or ao) * 0.78)
+            self:addTriSym(ac, r[j], r[i], (st.ao or ao) * 0.78, opts.mirror)
         end
     end
 end
@@ -811,10 +838,13 @@ end
 ---@param paintColor table|nil { r, g, b, weight? }
 ---@param paintAttrib table|nil { gloss?, scale?, shape?, phase? }
 ---@param texSet string|nil
+---@param shipReflectance number|nil ship lighting multiplier (nil uses ordinary scene metal)
+---@param materialType MaterialType|nil
 ---@return MaterialInstance
-function MeshBuilder.metalMaterial(paintColor, paintAttrib, texSet)
+function MeshBuilder.metalMaterial(paintColor, paintAttrib, texSet, shipReflectance, materialType)
     local Materials = require("Shared.Registries.Materials")
-    local mat = Materials.Metal and Materials.Metal:instance()
+    local metal = materialType or Materials.Metal
+    local mat = metal and metal:instance()
         or Materials.DebugColor:instance()
     local dirty = applyMetalTextureSet(mat, texSet)
     if mat and mat.params and paintColor then
@@ -829,6 +859,7 @@ function MeshBuilder.metalMaterial(paintColor, paintAttrib, texSet)
             p.paintColor.y = paintColor[2] or 0.65
             p.paintColor.z = paintColor[3] or 0.85
             p.paintColor.w = paintColor[4] or 0.65
+            if shipReflectance then p.shipReflectance = shipReflectance end
             dirty = true
         end
     end
@@ -849,6 +880,11 @@ function MeshBuilder.trimMaterial(texSet, tintColor)
     return MeshBuilder.metalMaterial(paint, { 0.62, 3.5, 0.5, 0.35 }, texSet or "03")
 end
 
+--- Darker drive and equipment metal, without painted markings.
+function MeshBuilder.shipTrim(texSet, materialType)
+    return MeshBuilder.metalMaterial({ 0, 0, 0, 0 }, nil, texSet or "03", 0.54, materialType)
+end
+
 --- Create an unlit emissive accent material (`Materials.DebugColor`).
 --- Unlit, it shows its colour as it is, whatever lights the hull round it:
 --- `intensity` (default 1) dims it to sit with a hull in starlight.
@@ -856,10 +892,11 @@ end
 ---@param g number
 ---@param b number
 ---@param intensity number|nil
+---@param materialType MaterialType|nil
 ---@return MaterialInstance
-function MeshBuilder.emissiveMaterial(r, g, b, intensity)
+function MeshBuilder.emissiveMaterial(r, g, b, intensity, materialType)
     local Materials = require("Shared.Registries.Materials")
-    local mat = Materials.DebugColor:instance()
+    local mat = (materialType or Materials.DebugColor):instance()
     local k = intensity or 1
     if mat and mat.params then
         local c = mat:params().color

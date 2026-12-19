@@ -45,7 +45,7 @@ void main () {
   }
 
   vec3 light = vec3(0.0);
-  if (mat == Material_Metal) {
+  if (mat == Material_Metal || mat == Material_Ship) {
     float r = clamp(rough, 0.22, 0.96);
     float specWeight = mix(0.68, 0.14, r);
     light += lightColor * Lmag * cookTorrance(L * Lmag, p, N, max(r * r, 0.05), specWeight)
@@ -59,6 +59,11 @@ void main () {
   }
 
   light *= kPointLightMult;
+  if (mat == Material_Ship) {
+    // Overlapping engine, muzzle and impact lights can sit almost on a
+    // plate. Keep their hue and bound the contribution from each one.
+    light /= 1.0 + 8.0 * max(light.r, max(light.g, light.b));
+  }
 
   outColor = vec4(light, 1.0);
 }

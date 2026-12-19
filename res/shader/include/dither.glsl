@@ -3,7 +3,7 @@
 
 /* -- Dither (fragment) ------------------------------------------------------------
    A pixel's dither value, 0 to 1: interleaved gradient noise, even over the screen
-   and still from frame to frame. Used for ray-march jitter (`thrusterplume_draw`),
+   and still from frame to frame. Used for
    body fade-in (`fade`), and asteroid field LOD cross-fade.
 ----------------------------------------------------------------------------- */
 

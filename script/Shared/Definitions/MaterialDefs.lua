@@ -55,19 +55,54 @@ MaterialType {
     end,
 }
 
+local metalTextures = {
+    texDiffuse = { tex = Cache.Texture('metal/01_d') },
+    texNormal  = { tex = Cache.Texture('metal/01_n') },
+    texSpec    = { tex = Cache.Texture('metal/01_s') },
+}
+
 ---@class Materials
 ---@field Metal MaterialType
 MaterialType {
     name     = "Metal",
     shader   = { "wvp", "material/metal" },
     state    = { blend = BlendMode.Disabled },
-    -- The paint stripes (`paintAttrib`, `paintColor`) were never set from Lua;
-    -- zero is what the shader has always run with.
-    textures = {
-        texDiffuse = { tex = Cache.Texture('metal/01_d') },
-        texNormal  = { tex = Cache.Texture('metal/01_n') },
-        texSpec    = { tex = Cache.Texture('metal/01_s') },
-    },
+    textures = metalTextures,
+}
+
+-- Shared meshes can be drawn by ships at different throttle settings.
+-- The preview renderer has no flight state and shows a cold, closed nozzle.
+local plumeSystem
+---@param entity Entity|nil
+---@param user ffi.cdata*
+local function driveDraw(entity, user)
+    plumeSystem = plumeSystem or require("Modules.Rendering.Systems.EnginePlumeSystem")
+    local id = entity and entity.id
+    local st = id and plumeSystem.state[tostring(id)]
+    user[0].x = st and st.aperture or 0
+    user[0].y = st and st.heat or 0
+    user[0].z = st and st.throttle or 0
+    user[0].w = (tonumber(id) or 0) % 101
+end
+
+---@class Materials
+---@field DriveMetal MaterialType
+MaterialType {
+    name     = "DriveMetal",
+    shader   = { "wvp_drive", "material/metal" },
+    state    = { blend = BlendMode.Disabled },
+    textures = metalTextures,
+    perDraw  = driveDraw,
+}
+
+---@class Materials
+---@field DriveGlow MaterialType
+MaterialType {
+    name     = "DriveGlow",
+    shader   = { "wvp_drive", "material/driveglow" },
+    state    = { blend = BlendMode.Disabled },
+    defaults = { color = Vec3f(1.0, 1.0, 1.0) },
+    perDraw  = driveDraw,
 }
 
 ---@class Materials

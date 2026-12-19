@@ -33,7 +33,7 @@ void main () {
     light += lightColor * NdotL;
   }
 
-  else if (mat == Material_Metal) {
+  else if (mat == Material_Metal || mat == Material_Ship) {
     vec3 V = normalize(eye - p);
     vec3 H = normalize(L + V);
     float NdotL = max(0.0, dot(N, L));
@@ -57,8 +57,13 @@ void main () {
 
     // Rim: the star grazing the hull's silhouette when it is behind or
     // beside it, a thin bright outline that shows its shape against space
-    float rim = pow(1.0 - NdotV, 4.0) * smoothstep(-0.2, 0.6, dot(L, -V)) * smoothstep(-0.25, 0.15, dot(N, L));
+    float rim = pow(max(1.0 - NdotV, 0.0), 4.0) * smoothstep(-0.2, 0.6, dot(L, -V)) * smoothstep(-0.25, 0.15, dot(N, L));
     light += lightColor * rim * mix(0.55, 0.25, r);
+    if (mat == Material_Ship) {
+      // Roll off intense starlight without shifting the star's hue.
+      float peak = max(lightColor.r, max(lightColor.g, lightColor.b));
+      light /= 1.0 + 0.86 * peak;
+    }
   }
 
   outColor = vec4(light, 1.0);

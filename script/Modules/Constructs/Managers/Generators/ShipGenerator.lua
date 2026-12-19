@@ -1,7 +1,7 @@
 ---Dispatches ship mesh/entity creation by Enums.ShipType.
----Fighter and Basic use the legacy generators; Capital uses
----CapitalHullGenerator when config.generation.id is LayeredCapital and the
----legacy capital generator otherwise. Every path returns a ShipEntity with
+---Fighter and Basic use ShipModels directly. Capital uses
+---CapitalHullGenerator when config.generation.id is LayeredCapital and
+---ShipModels directly otherwise. Every path returns a ShipEntity with
 ---ShipData (generated mesh + mount sockets) and, when placement config is
 ---given, a rigid body positioned/scaled accordingly.
 local ShipEntity = require('Modules.Constructs.Entities.SpaceshipEntity')
@@ -80,7 +80,7 @@ local function generateShipMesh(seed, shipType, hull, config)
     local result
     if shipType == Enums.ShipType.Fighter then
         Log.Debug("@@@ ShipGenerator.Fighter:(create) - hull = %s", hull)
-        Profiler.Begin('Gen.ShipFighter.Placeholder')
+        Profiler.Begin('Gen.ShipFighter.ShipModels')
         result = ShipModels.build(effectiveSeed, config.archetype or "fighter", {
             faction = config.faction,
             material = config.material,
@@ -100,7 +100,7 @@ local function generateShipMesh(seed, shipType, hull, config)
             result = CapitalHullGenerator:generate(effectiveSeed, genRecipe)
             Profiler.End()
         else
-            Profiler.Begin('Gen.ShipCapital.Placeholder')
+            Profiler.Begin('Gen.ShipCapital.ShipModels')
             result = ShipModels.build(effectiveSeed, config.archetype or "capital", {
                 faction = config.faction,
                 material = config.material,
@@ -109,7 +109,7 @@ local function generateShipMesh(seed, shipType, hull, config)
         end
     elseif shipType == Enums.ShipType.Basic then
         Log.Debug("@@@ ShipGenerator.Basic:(create) - hull = %s", hull)
-        Profiler.Begin('Gen.ShipBasic.Placeholder')
+        Profiler.Begin('Gen.ShipBasic.ShipModels')
         local archetype = config.archetype or config.role or "trader"
         result = ShipModels.build(effectiveSeed, archetype, {
             faction = config.faction,

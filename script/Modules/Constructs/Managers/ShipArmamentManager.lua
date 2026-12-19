@@ -95,7 +95,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
     local clearance = math.max(
         bodyComponent:getRadius() * (placement.clearanceMultiplier or 0.04),
         bodyComponent:getRadius() * (placement.minimumClearanceFraction or 0.02))
-    local localClearance = clearance / math.max(bodyComponent:getScale(), 0.0001)
+    local hullScale = math.max(bodyComponent:getScale(), 0.0001)
     local installedMounts = {}
     local beamMountCount = 0
     local projectileMountCount = 0
@@ -116,6 +116,16 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
                 projectileMountCount = projectileMountCount + 1
             else
                 error("loadout mount has an unsupported effect kind: " .. mount.mountId)
+            end
+            -- A structural pad has a usable footprint in mesh units. Keep the
+            -- swivel seated even on long ships where radius-based clearance
+            -- alone would lift small guns several turret heights off the deck.
+            local localClearance = clearance / hullScale
+            if mount.footprintRadius and mount.footprintRadius > 0 then
+                local seatRadius = mount.footprintRadius * 0.78
+                mount.minimumTurretScale = seatRadius * hullScale
+                -- The shallowest WeaponModels base reaches 0.54 below its pivot.
+                localClearance = math.min(localClearance, seatRadius * 0.45)
             end
             -- The mount is found on the mesh, where forward is -Z; the body's
             -- frame (RigidBodyComponent:toWorldScaled) has it +Z
@@ -193,6 +203,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
             entity = generatedTurret.entity,
             component = turretComponent,
             body = turretBody,
+            minimumTurretScale = mount.minimumTurretScale,
             localPosition = generatedTurret.localPosition,
             bodyLocalPosition = generatedTurret.bodyLocalPosition,
             localRotation = generatedTurret.localRotation

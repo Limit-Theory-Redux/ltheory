@@ -7,6 +7,7 @@ const float Material_SIZE       = 4.0;
 
 const float Material_Diffuse = 0.0 / Material_SIZE;
 const float Material_Metal   = 1.0 / Material_SIZE;
+const float Material_Ship    = 1.5 / Material_SIZE;
 const float Material_Ice     = 2.0 / Material_SIZE;
 const float Material_NoShade = 3.0 / Material_SIZE;
 
