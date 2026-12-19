@@ -24,6 +24,7 @@ local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
 
 local Sfx = require("Shared.Audio.Sfx")
+local TextEntry = require("UI.HmGui.Components.TextEntry")
 local LineIcon = require("UI.HmGui.Components.LineIcon")
 local Motion = require("UI.HmGui.Components.Motion")
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
@@ -917,82 +918,39 @@ function StationFrame.sortRows(rows, sort, by, tie)
     return rows
 end
 
--- The text boxes, by id: their views and the text they last held
-local textFields = {}
---- A one-line text box (`width` design pixels): `onTyped` hears each change.
+--- A one-line text box (`width` design pixels): `onTyped` hears each change
+--- (TextEntry.text, in the station's look).
 ---@param id string
 ---@param value string
 ---@param width number
 ---@param onTyped fun(s: string)
----@return table UIComponent
+---@return TextEntryField
 function StationFrame.textField(id, value, width, onTyped)
-    local str = value or ""
-    local f = textFields[id]
-    if f and f.value ~= str then f = nil end
-    if not f then
-        f = {
-            value = str,
-            view = UIComponent.TextView {
-                text = str,
-                editable = true,
-                multiline = false,
-                style = {
-                    font = { size = px(13), family = "Roboto" },
-                    brush = C.TEXT,
-                    selectionBrush = C.SELECT,
-                    cursorBrush = C.TEXT,
-                },
-                width = px(width),
-                backgroundColor = C.NONE,
-                align = { AlignHorizontal.Left, AlignVertical.Center },
-                callback = function() end,
-            },
-        }
-        textFields[id] = f
-    end
-    local ok, typed = pcall(function() return require("ffi").string(f.view.state.textData():text()) end)
-    if ok and typed and typed ~= f.value then
-        f.value = typed
+    return TextEntry.text(id, value, {
+        width = px(width), size = px(13), color = C.TEXT, selection = C.SELECT,
+    }, function(typed)
         Sfx.tick()
         onTyped(typed)
-    end
-    return f.view
+    end)
 end
 
--- What each list's search box holds
----@type table<string, string>
-local searches = {}
-
---- A list's search box: `hint` inside it while empty, an x to clear it.
---- Returns what to look for, trimmed and lower-cased ("" for everything).
+--- A list's search box: `hint` inside it while empty, a cross to clear it
+--- (TextEntry.search, in the station's look). Returns what to look for,
+--- trimmed and lower-cased ("" for everything).
 ---@param id string
 ---@param width number|nil design pixels (default 200)
 ---@param hint string|nil (default "Search")
 ---@return string
 function StationFrame.search(id, width, hint)
-    local w = width or 200
-    local value = searches[id] or ""
-    Gui:beginHorizontalContainer()
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setSpacing(px(4))
-    Gui:beginStackContainer()
-    Gui:setFixedSize(px(w), px(28))
-    Gui:setBackgroundColor(C.TILE)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(value ~= "" and C.VALUE or C.RULE)
-    Gui:setPaddingEx(px(6), px(4), px(6), px(4))
-    if value == "" then
-        txt(hint or "Search", F.BODY, 12, C.DIM)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setMarginEx(px(5), 0, 0, 0)
-    end
-    StationFrame.textField("search:" .. id, value, w - 12, function(typed) searches[id] = typed end):render()
-    Gui:endContainer()
-    if value ~= "" and StationFrame.button("x", { height = 28, size = 12, pad = 8 }) then
-        searches[id] = ""
-    end
-    Gui:endContainer()
-    return StationFrame.query(id)
+    return TextEntry.search(id, {
+        width = px(width or 200), height = px(28), hint = hint,
+        font = Cache.Font(F.BODY, px(12)), size = px(13), pad = px(6),
+        colors = {
+            box = C.TILE, edge = C.RULE, edgeOn = C.VALUE, hint = C.DIM, text = C.TEXT,
+            select = C.SELECT, cross = C.SUB, crossOn = C.TEXT,
+        },
+        onTyped = Sfx.tick,
+    })
 end
 
 --- What a list's search box holds (as `search` returns it) without drawing
@@ -1000,13 +958,13 @@ end
 ---@param id string
 ---@return string
 function StationFrame.query(id)
-    return ((searches[id] or ""):match("^%s*(.-)%s*$") or ""):lower()
+    return TextEntry.query(id)
 end
 
 --- Empty a list's search box.
 ---@param id string
 function StationFrame.clearSearch(id)
-    searches[id] = ""
+    TextEntry.clearSearch(id)
 end
 
 --- Whether any of the texts holds `query` (from `search`; "" matches all).

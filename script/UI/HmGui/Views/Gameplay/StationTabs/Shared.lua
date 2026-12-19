@@ -20,6 +20,7 @@ local ShipFittingSystem = require("Modules.Constructs.Systems.ShipFittingSystem"
 local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 local Hulls = require("Shared.Registries.Hulls")
 local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
+local TextEntry = require("UI.HmGui.Components.TextEntry")
 local Sfx = require("Shared.Audio.Sfx")
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 
@@ -98,43 +99,20 @@ function Shared.lawfulLimit(itemId, units)
     return units, nil
 end
 
-local fields = {}
+--- A whole-number box for a stepper (TextEntry.number, in the station's look)
 ---@param id string
 ---@param value integer
 ---@param onTyped fun(n: integer)
----@return table UIComponent
+---@return TextEntryField
 function Shared.numberField(id, value, onTyped)
-    local f = fields[id]
-    if f and f.value ~= value then f = nil end
-    if not f then
-        f = {
-            value = value,
-            view = UIComponent.TextView {
-                text = UIComponent.TextView.grouped(value),
-                editable = true,
-                multiline = false,
-                style = {
-                    font = { size = px(16), family = "FiraMono" },
-                    brush = C.TEXT,
-                    selectionBrush = C.SELECT,
-                    cursorBrush = C.TEXT,
-                },
-                width = px(StationFrame.STEP_VALUE_W - 24),
-                backgroundColor = C.TILE,
-                align = { AlignHorizontal.Right, AlignVertical.Center },
-                callback = function() end,
-            },
-        }
-        fields[id] = f
-    end
-    -- Digits only, shown with their commas (TextView.number)
-    local n = require("UI.HmGui.Components.Default.TextView").number(f.view)
-    if n and n >= 1 and n ~= f.value then
-        n = math.min(n, 1000000000)
-        f.value = n
-        onTyped(n)
-    end
-    return f.view
+    return TextEntry.number(id, value, {
+        width = px(StationFrame.STEP_VALUE_W - 24),
+        size = px(16),
+        color = C.TEXT,
+        selection = C.SELECT,
+        background = C.TILE,
+        align = { AlignHorizontal.Right, AlignVertical.Center },
+    }, onTyped)
 end
 
 --- A one-line text box (StationFrame.textField)

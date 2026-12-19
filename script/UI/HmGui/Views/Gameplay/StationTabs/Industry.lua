@@ -5,6 +5,7 @@ local PlayerStations, PlayerFactories, PlayerBlueprints = S.PlayerStations, S.Pl
 local ProductionDefinition = S.ProductionDefinition
 local StationFrame, state = S.StationFrame, S.state
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
+local TextEntry = require("UI.HmGui.Components.TextEntry")
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
 local grouped, clip = StationFrame.grouped, StationFrame.clip
@@ -125,8 +126,15 @@ function StationTabs.industry(station, W, H)
         StationFrame.more(#programs, last, 20)
     elseif st.mode == "reprocess" then
         -- Direct Ore Reprocessing view
-        local oreW, feeW, profitW, actW = 148, 74, 92, 108
-        local prodW = math.max(120, leftW - 28 - 64 - oreW - feeW - profitW - actW)
+        -- Material and product share what the number columns leave, the
+        -- material a little more (its name is the row's subject); each
+        -- clips its names to the width it gets.
+        local feeW, profitW, actW = 74, 92, 108
+        local nameSpace = math.max(300, leftW - 28 - 64 - feeW - profitW - actW)
+        local oreW = math.floor(nameSpace * 0.56)
+        local prodW = nameSpace - oreW
+        local oreChars = math.max(14, math.floor((oreW - 36) / 7.5))
+        local prodChars = math.max(12, math.floor(prodW / 7.5))
         StationFrame.columns({
             { oreW, "MATERIAL" },
             { prodW, "PRODUCT" },
@@ -157,7 +165,7 @@ function StationTabs.industry(station, W, H)
                 end
 
                 StationFrame.row(rowH)
-                StationFrame.itemTwoLine(oreW, row.item, string.format("%s on hand", grouped(row.total)), 18)
+                StationFrame.itemTwoLine(oreW, row.item, string.format("%s on hand", grouped(row.total)), oreChars)
 
                 -- Product column: hoverable primary product link + quantity/extra outputs
                 Gui:beginVerticalContainer()
@@ -165,12 +173,12 @@ function StationTabs.industry(station, W, H)
                 Gui:setSpacing(px(1))
                 if #outs > 0 then
                     local firstOut = outs[1]
-                    ItemTooltip.link(firstOut.item, { font = F.BODY_SEMI, size = px(13), maxChars = 22 })
+                    ItemTooltip.link(firstOut.item, { font = F.BODY_SEMI, size = px(13), maxChars = prodChars })
                     local subParts = { "×" .. grouped(firstOut.count) }
                     for j = 2, #outs do
                         subParts[#subParts + 1] = string.format("%s ×%s", outs[j].item.displayName, grouped(outs[j].count))
                     end
-                    txt(clip(table.concat(subParts, "  ·  "), 30), F.BODY, 11, C.DIM)
+                    txt(clip(table.concat(subParts, "  ·  "), math.floor(prodW / 6)), F.BODY, 11, C.DIM)
                 else
                     txt(string.format("Need %d for 1 batch", row.orePerBatch or 1), F.BODY, 12, C.DIM)
                 end
@@ -472,9 +480,23 @@ function StationTabs.industry(station, W, H)
             if button("-", { height = 34, width = 32, size = 14 }) then
                 st.runs = math.max(1, runs - 1)
             end
-            cell(36, tostring(runs), F.MONO_MED, 15, C.TEXT, AlignHorizontal.Center)
+            local maxRuns = useCopy and bpcRuns or 999
+            Gui:beginStackContainer()
+            Gui:setFixedSize(px(64), px(34))
+            Gui:setBackgroundColor(C.TILE)
+            Gui:setBorderWidth(px(1))
+            Gui:setBorderColor(C.RULE)
+            Gui:setChildrenAlignment(AlignHorizontal.Stretch, AlignVertical.Center)
+            TextEntry.number("industryRuns", runs, {
+                width = px(64),
+                size = px(15),
+                color = C.TEXT,
+                selection = C.SELECT,
+                align = { AlignHorizontal.Center, AlignVertical.Center },
+            }, function(n) st.runs = n end, 1, maxRuns):render()
+            Gui:endContainer()
             if button("+", { height = 34, width = 32, size = 14 }) then
-                st.runs = math.min(useCopy and bpcRuns or 99, runs + 1)
+                st.runs = math.min(maxRuns, runs + 1)
             end
             if canRuns > 1 and button("MAX (" .. canRuns .. ")", { height = 34, size = 12, pad = 10 }) then
                 st.runs = useCopy and math.min(canRuns, bpcRuns) or canRuns

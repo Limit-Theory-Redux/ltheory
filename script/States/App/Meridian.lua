@@ -158,6 +158,7 @@ local CelestialLightingSystem = require('Modules.Rendering.Systems.CelestialLigh
 local LensFlareSystem = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem = require('Modules.UI.Systems.WorldLabelRenderSystem')
 local TargetBrackets = require('UI.TargetBrackets')
+local TextEntry = require('UI.HmGui.Components.TextEntry')
 -- General actions read (updated) by their own systems, not Meridian's input
 local UPDATED_ELSEWHERE = {
     CycleCamera = true,       -- PlayerController
@@ -1057,7 +1058,10 @@ function Meridian:onInput(data)
     -- pause menu (Return to Game / Controls / Back to Main Menu / Exit); from
     -- the Controls screen it goes back to the pause menu.
     if Input:isPressed(ApplicationBindings.Escape) then
-        if self.controlsOpen then
+        if TextEntry.typing() then
+            -- Typing: Escape lets go of the box, nothing else
+            TextEntry.blur()
+        elseif self.controlsOpen then
             self:closeControls()
         elseif self.settingsOpen then
             -- Back, asking about unsaved changes first
@@ -1073,7 +1077,7 @@ function Meridian:onInput(data)
     end
     if self.pauseMenuOpen then return end
     -- Typing in a field (an order's units): the keys are the field's
-    if require("UI.HmGui.Components.Default.TextView").typing() then return end
+    if TextEntry.typing() then return end
     -- ~: the debug menu
     if Input:isPressed(Button.KeyboardBackquote) then self:toggleDebugMenu() end
     -- The ship lost: nothing but the camera (and the death screen's buttons)

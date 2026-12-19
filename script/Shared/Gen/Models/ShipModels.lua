@@ -793,6 +793,11 @@ local function buildBehemothGeometry(hull, glow, trim, dims)
     return engines
 end
 
+--- Where a hull's bow weapon fires from, by archetype: the tip of its
+--- spinal barrel, in its half-lengths ahead of its centre (the lance's
+--- glowing focus box, below, at its front face)
+ShipModels.BOW_MUZZLE = { bakunawa = 1.09, jormungandr = 1.11 }
+
 -------------------------------------------------------------------------------
 -- 12b. BAKUNAWA (Stationary Moon Extractor: anchoring ring around a spinal lance)
 -------------------------------------------------------------------------------

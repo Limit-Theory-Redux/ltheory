@@ -198,7 +198,7 @@ local function wrapText(text, fontName, size, maxW, maxLines)
     return lines
 end
 
-local NAME_FONT, NAME_SIZE   = "RajdhaniBold", 15
+local NAME_FONT, NAME_SIZE   = "TitilliumWebSemiBold", 15
 local PILL_FONT, PILL_SIZE   = "TitilliumWebSemiBold", 10
 local SMALL_FONT, SMALL_SIZE = "TitilliumWeb", 11
 -- Values and the footer: the same face as the labels, a weight heavier

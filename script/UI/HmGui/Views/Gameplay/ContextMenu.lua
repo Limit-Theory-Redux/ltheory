@@ -10,6 +10,7 @@
 local UIMouse = require("Input.UIMouse")
 local Motion = require("UI.HmGui.Components.Motion")
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local TextEntry = require("UI.HmGui.Components.TextEntry")
 local C = E.color
 
 ---@class ContextMenuAction
@@ -96,25 +97,11 @@ end
 --- The quantity row: "Quantity [ n ] of max", with 1 / ALL.
 ---@param m ContextMenuState
 local function quantityRow(m)
-    if not m.field then
-        m.field = UIComponent.TextView {
-            text = UIComponent.TextView.grouped(m.qty),
-            editable = true,
-            multiline = false,
-            style = {
-                font = { size = 14, family = "FiraMono" },
-                brush = C.text,
-                selectionBrush = C.tealWash,
-                cursorBrush = C.text,
-            },
-            width = 72,
-            backgroundColor = Color(0.08, 0.11, 0.16, 1.0),
-            align = { AlignHorizontal.Right, AlignVertical.Center },
-            callback = function() end,
-        }
-    end
-    local n = require("UI.HmGui.Components.Default.TextView").number(m.field)
-    if n then m.qty = math.max(1, math.min(n, m.max or n)) end
+    local field = TextEntry.number("contextMenu:qty", m.qty, {
+        width = 72, size = 14, color = C.text, selection = C.tealWash,
+        background = Color(0.08, 0.11, 0.16, 1.0),
+        align = { AlignHorizontal.Right, AlignVertical.Center },
+    }, function(n) m.qty = math.max(1, math.min(n, m.max or n)) end)
 
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(WIDTH)
@@ -124,7 +111,7 @@ local function quantityRow(m)
     Gui:text("Qty", font(12), C.dim)
     Gui:beginStackContainer()
     Gui:setFixedSize(72, 22)
-    m.field:render()
+    field:render()
     Gui:endContainer()
     Gui:text("of " .. tostring(m.max), font(12), C.dim)
     local function chip(label, value)
@@ -135,8 +122,7 @@ local function quantityRow(m)
         Gui:text(label, font(11), hover and C.text or C.sub)
         Gui:endContainer()
         if hover and Input:mouse():isPressed(MouseControl.Left) then
-            m.qty = value
-            m.field = nil -- shown afresh with the new number
+            m.qty = value -- the box shows it afresh
         end
     end
     chip("1", 1)

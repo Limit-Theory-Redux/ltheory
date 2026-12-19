@@ -202,7 +202,10 @@ function ActionBinding:update(dt)
     self.prevValue = self.value
     self.consumed = false
     
-    local kbValue = self:readDeviceBindings(self.deviceBindings.keyboard)
+    -- While a text box has the keyboard the keys are its letters, not the
+    -- game's (TextEntry)
+    local typing = require("UI.HmGui.Components.Default.TextView").typing()
+    local kbValue = typing and 0.0 or self:readDeviceBindings(self.deviceBindings.keyboard)
     local mouseValue = self:readDeviceBindings(self.deviceBindings.mouse)
     local gamepadValue = self:readDeviceBindings(self.deviceBindings.gamepad)
     

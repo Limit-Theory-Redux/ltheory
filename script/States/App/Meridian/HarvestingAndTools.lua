@@ -25,6 +25,7 @@ return function(MeridianClass, D)
     local Planets = require("Modules.CelestialObjects.Managers.Planets")
     local Hulls = require("Shared.Registries.Hulls")
     local Units = require("Shared.Units")
+    local ShipModels = require("Shared.Gen.Models.ShipModels")
     local LunarOps = D.LunarOps
     local EconomyComponents = D.EconomyComponents
     local StationTradeSystem = D.StationTradeSystem
@@ -262,7 +263,7 @@ function Meridian:updateMining(dt)
         job.deploy = job.deploy - dt
         if job.deploy <= 0 then
             MiningBeam:start(self.playerShip, info.entity, function()
-                return self:mountPosition(job.mountId)
+                return self:bowMuzzle() or self:mountPosition(job.mountId)
             end, "lance", true)
         end
         return
@@ -626,6 +627,22 @@ function Meridian:mountPosition(mountId)
     local localPos = mount.bodyLocalPosition or mount.localPosition
     if not localPos then return nil end
     return rbCmp:toWorldScaled(localPos)
+end
+
+--- Where the player's hull fires its bow weapon from (a lance's spinal
+--- barrel), in the world; nil for a hull without one.
+---@return Position|nil
+function Meridian:bowMuzzle()
+    local ship = self.playerShip
+    if not (ship and ship:isValid()) then return nil end
+    local rbCmp = ship:get(PhysicsComponents.RigidBody)
+    local shipData = rbCmp and rbCmp:getRigidBody() and ship:get(ConstructComponents.ShipData)
+    local meta = shipData and shipData:getGenerationMetadata()
+    local reach = meta and ShipModels.BOW_MUZZLE[meta.archetype or ""]
+    local length = meta and meta.dimensions and meta.dimensions.length
+    if not (rbCmp and reach and length) then return nil end
+    -- The hull's own space has its bow ahead (+z), as the engines' (ShipModels)
+    return rbCmp:toWorldScaled(Vec3f(0, 0, length * 0.5 * reach))
 end
 
 --- Stop the mining laser, with a word why (nil: say nothing).
