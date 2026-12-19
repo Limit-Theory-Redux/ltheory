@@ -264,7 +264,8 @@ MaterialType {
         tilt     = 0.0,
         flares   = 0.0,
         wind     = 0.0,
-        disc     = 0.0,
+        disc        = 0.0,
+        prominences = 0.65,
     },
     perDraw  = function(_entity, user)
         user[0].x = Engine:getTime()

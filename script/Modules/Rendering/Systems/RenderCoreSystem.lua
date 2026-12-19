@@ -7,6 +7,39 @@ local LightManager       = require("Modules.Rendering.Managers.LightManager")
 local RigidBodyComponent = require("Modules.Physics.Components.RigidBodyComponent")
 local Cache              = require("Render.Cache")
 local Pipelines          = require("Render.Pipelines")
+local ffi                = require("ffi")
+
+local TONEMAPPER_IDS = {
+    [Enums.Tonemappers.Linear]        = 0,
+    [Enums.Tonemappers.Reinhard]      = 1,
+    [Enums.Tonemappers.ACES]          = 2,
+    [Enums.Tonemappers.Filmic]        = 3,
+    [Enums.Tonemappers.Uncharted2]    = 4,
+    [Enums.Tonemappers.Lottes]        = 5,
+    [Enums.Tonemappers.Uchimura]      = 6,
+    [Enums.Tonemappers.GranTurismo]   = 7,
+    [Enums.Tonemappers.NarkowiczACES] = 8,
+    [Enums.Tonemappers.ReinhardExt]   = 9,
+    [Enums.Tonemappers.ReinhardLum]   = 10,
+    [Enums.Tonemappers.AgX]           = 11,
+    [Enums.Tonemappers.Illustris]     = 12,
+    [Enums.Tonemappers.LimitTheory]   = 13,
+}
+
+local SPLIT_TONE_FIELDS = {
+    { "grade1", "grade1u", "grade1v", "grade1d" },
+    { "grade2", "grade2u", "grade2v", "grade2d" },
+    { "grade3", "grade3u", "grade3v", "grade3d" },
+}
+
+local function packSplitTone(p, grade)
+    for i, f in ipairs(SPLIT_TONE_FIELDS) do
+        for k, src in ipairs({ grade.points[i], grade.across[i], grade.up[i], grade.diagonal[i] }) do
+            local v = p[f[k]]
+            v.x, v.y, v.z = src[1], src[2], src[3]
+        end
+    end
+end
 
 -- Pipeline states of the fullscreen passes (post-processing, lighting,
 -- present). The vertex shader (`fullscreen_ndc`, `fullscreen_ray`) maps the
@@ -154,6 +187,7 @@ function RenderCoreSystem:registerVars()
         fxaa       = Config.render.postFx.fxaa,
         dither     = Config.render.postFx.dither,
         colorgrade = Config.render.postFx.colorgrade,
+        film       = Config.render.postFx.film,
     }
 
     -- Extra strengths on top of the post settings, set every frame by
@@ -243,7 +277,7 @@ end
 -- their shader on the frame they first show: a 40-170 ms hitch.
 local POST_FILTERS = {
     'aberration', 'bloomcomposite', 'bloompre', 'blur', 'colorgrade', 'dither',
-    'downsample', 'downsample4', 'fxaa', 'identity', 'radialblur', 'sharpen_cas',
+    'downsample', 'downsample4', 'film', 'fxaa', 'identity', 'radialblur', 'sharpen_cas',
     'tonemap', 'tonemap_limittheory', 'traveldrive', 'vignette',
 }
 
@@ -517,6 +551,10 @@ function RenderCoreSystem:render(data)
 
     Profiler.Begin('Render.Post.RadialBlur')
     self:radialBlur()
+    Profiler.End()
+
+    Profiler.Begin('Render.Post.Film')
+    self:film()
     Profiler.End()
 
     Profiler.Begin('Render.UI.Backdrop')
@@ -1118,11 +1156,19 @@ function RenderCoreSystem:bloom(radius)
         pass:finish()
     end
 
+    local settings = self.postSettings.bloom
+    local tint = settings.glowTint or { 0.1, 0.3, 1.0, 0.15 }
+    local glow = settings.glow or 0.0
     for _ = 1, 3 do
         self:blur(B, A, 1, 0, radius, width)
         self:blur(A, B, 0, 1, radius, width)
 
-        self:applyFilter('bloomcomposite', nil, A:mipView(0))
+        self:applyFilter('bloomcomposite', function(p)
+            p.spread = settings.spread or 0.15
+            p.haze = settings.haze or 0.10
+            p.glow = glow / 3
+            p.glowTint.x, p.glowTint.y, p.glowTint.z, p.glowTint.w = tint[1], tint[2], tint[3], tint[4]
+        end, A:mipView(0))
     end
 end
 
@@ -1391,55 +1437,73 @@ function RenderCoreSystem:tonemap(dt)
         -- exposure = math.max(exposure, settings.exposure * 0.05)
     end
 
-    -- Legacy path
-    if settings.mode == Enums.Tonemappers.Legacy then
-        self:applyFilter('tonemap_limittheory', function(p)
-            p.exposure = exposure
-            p.size.x, p.size.y = self.resX, self.resY
-        end)
-        return
-    end
-
-    -- Modern tonemappers
-    local modeId = 0
-    if settings.mode == Enums.Tonemappers.Linear then
-        modeId = 0
-    elseif settings.mode == Enums.Tonemappers.Reinhard then
-        modeId = 1
-    elseif settings.mode == Enums.Tonemappers.ACES then
-        modeId = 2
-    elseif settings.mode == Enums.Tonemappers.Filmic then
-        modeId = 3
-    elseif settings.mode == Enums.Tonemappers.Uncharted2 then
-        modeId = 4
-    elseif settings.mode == Enums.Tonemappers.Lottes then
-        modeId = 5
-    elseif settings.mode == Enums.Tonemappers.Uchimura then
-        modeId = 6
-    elseif settings.mode == Enums.Tonemappers.GranTurismo then
-        modeId = 7
-    elseif settings.mode == Enums.Tonemappers.NarkowiczACES then
-        modeId = 8
-    elseif settings.mode == Enums.Tonemappers.ReinhardExt then
-        modeId = 9
-    elseif settings.mode == Enums.Tonemappers.ReinhardLum then
-        modeId = 10
-    elseif settings.mode == Enums.Tonemappers.AgX then
-        modeId = 11
-    elseif settings.mode == Enums.Tonemappers.Illustris then
-        modeId = 12
-    end
+    local modeId = TONEMAPPER_IDS[settings.mode] or 0
+    local curve = settings.limitTheory
+    local grade = settings.splitTone
+    local gradeStrength = grade and grade.enable and grade.strength or 0
+    local vignette = self.postSettings.vignette
+    local vignetteStrength = (vignette.enable and vignette.beforeCurve) and vignette.strength or 0
+    local lutCfg = settings.lut
+    local lut, lutSize = self:colorLut(lutCfg and lutCfg.file or "")
+    local lutStrength = (lutSize > 2 and lutCfg) and lutCfg.strength or 0
 
     self:applyFilter('tonemap', function(p)
         p.mode = modeId
         p.exposure = exposure
         p.size.x, p.size.y = self.resX, self.resY
-    end)
+        p.ltCurve.x, p.ltCurve.y, p.ltCurve.z, p.ltCurve.w = curve.k, curve.power, curve.scale, curve.black
+        p.ltShape.x, p.ltShape.y = curve.toe, curve.keepHue
+        p.grade.x = gradeStrength
+        p.vignette.x, p.vignette.y = vignetteStrength, vignette.hardness
+        p.lutParams.x, p.lutParams.y = lutStrength, lutSize
+        if gradeStrength > 0 then packSplitTone(p, grade) end
+    end, lut:view())
+end
+
+--- Load and cache a size^3 colour LUT from res/lut/<file>.png (strip size x size^2).
+--- Falls back to a 2^3 identity volume when `file` is empty or fails to load.
+---@param file string
+---@return Tex3D, integer
+function RenderCoreSystem:colorLut(file)
+    self.luts = self.luts or {}
+    local key = (file and file ~= "") and file or ""
+    local cached = self.luts[key]
+    if cached then return cached.tex, cached.size end
+    local entry
+    if key ~= "" then
+        local ok, src = pcall(Tex2D.Load, "./res/lut/" .. key .. ".png")
+        local size = ok and src and src:getSize() or nil
+        if size and size.x >= 2 and size.y == size.x * size.x then
+            local tex = Tex3D.Create(size.x, size.x, size.x, TexFormat.RGBA8)
+            tex:setDataBytes(src:getDataBytes(PixelFormat.RGBA, DataFormat.U8), PixelFormat.RGBA, DataFormat.U8)
+            entry = { tex = tex, size = size.x }
+        else
+            Log.Warn("Colour LUT res/lut/%s.png didn't load as a size x size^2 strip: none", key)
+        end
+    end
+    if not entry then
+        entry = self.luts[""]
+        if not entry then
+            local data = ffi.new("uint8_t[32]")
+            for i = 0, 7 do
+                data[4 * i] = (i % 2) * 255
+                data[4 * i + 1] = (math.floor(i / 2) % 2) * 255
+                data[4 * i + 2] = math.floor(i / 4) * 255
+                data[4 * i + 3] = 255
+            end
+            local tex = Tex3D.Create(2, 2, 2, TexFormat.RGBA8)
+            tex:setDataBytes(Bytes.FromData(data, 32), PixelFormat.RGBA, DataFormat.U8)
+            entry = { tex = tex, size = 2 }
+            self.luts[""] = entry
+        end
+    end
+    self.luts[key] = entry
+    return entry.tex, entry.size
 end
 
 function RenderCoreSystem:vignette()
     local settings = self.postSettings.vignette
-    local strength = settings.enable and settings.strength or 0
+    local strength = (settings.enable and not settings.beforeCurve) and settings.strength or 0
     -- The speed part is round (the setting's darkens per axis: squarish)
     local round = math.min(1, self.motionFx.vignette)
     if strength <= 0 and round <= 0 then return end
@@ -1448,6 +1512,19 @@ function RenderCoreSystem:vignette()
         p.hardness = settings.hardness
         p.roundStrength = round
         p.aspect = self.resX / self.resY
+    end)
+end
+
+function RenderCoreSystem:film()
+    local film = self.postSettings.film
+    local grain = (film and film.enable) and (film.grain or 0) or 0
+    if grain <= 0 then return end
+    self:applyFilter('film', function(p)
+        p.size.x, p.size.y = self.resX, self.resY
+        p.grain = grain
+        p.grainSize = 1.5
+        p.letterbox = 0
+        p.seed = (Engine:getTime() * 7.31) % 61
     end)
 end
 

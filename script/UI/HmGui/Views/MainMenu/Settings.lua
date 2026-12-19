@@ -293,6 +293,31 @@ local graphicsTab = flatten {
             GameState.render.bloom = v
             UserSettings.applyPostFx()
         end),
+    checkRow(272, 642, "Film Grain",
+        "Subtle film grain used by the Limit Theory and Deep Space looks.",
+        function() return GameState.render.filmGrain ~= false end,
+        function(v)
+            GameState.render.filmGrain = v
+            UserSettings.applyPostFx()
+        end),
+    dropdownRow(272, 704, 260, "Look", {
+        toolTip = "Post-processing and colour grading preset:\nRealistic, Meridian (Default), Limit Theory, or Deep Space.",
+        selections = (function()
+            local Looks = require("Shared.Rendering.Looks")
+            local list = {}
+            for _, id in ipairs(Config.render.looks.order) do
+                list[#list + 1] = Looks.name(id)
+            end
+            return list
+        end)(),
+        getIndex = function()
+            return require("Shared.Rendering.Looks").index(GameState.render.look)
+        end,
+        setIndex = function(index)
+            GameState.render.look = Config.render.looks.order[index] or Config.render.looks.default
+            UserSettings.applyPostFx()
+        end
+    }),
     dropdownRow(972, 98, 260, "Texture Quality", {
         toolTip = "Size of the planet and moon surface textures.\nShows from the next new game.",
         selections = names(UserSettings.textureQualities),

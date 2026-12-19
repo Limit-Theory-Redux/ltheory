@@ -196,7 +196,7 @@ void main() {
     // Adaptive step budget (smooth both from outside and while flying inside)
     int steps = int(clamp(span * 14.0, 12.0, 24.0) + 0.5);
     float dt = span / float(steps);
-    float jitter = ign(gl_FragCoord.xy);
+    float jitter = 0.5 + (ign(gl_FragCoord.xy) - 0.5) * 0.25;
 
     // Scattering phase toward system star
     float cosTheta = dot(rd, sunDir);

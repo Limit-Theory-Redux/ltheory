@@ -57,6 +57,8 @@ local defaults = {
         brightness          = Config.render.general.brightness,
         bloom               = Config.render.postFx.bloom.enable,
         smoothing           = Config.render.postFx.fxaa.enable,
+        look                = Config.render.looks.default,
+        filmGrain           = Config.render.postFx.film.enable,
         textureQuality      = Config.render.general.textureQuality,
         speedFov            = Config.render.speedFeel.settings.fov,
         speedShake          = Config.render.speedFeel.settings.shake,
@@ -184,10 +186,13 @@ function UserSettings.applyBrightness()
     Config.render.postFx.tonemap.exposure = baseExposure * 2 ^ ((brightness - 0.5) * 2)
 end
 
----Bloom and Smoothing (FXAA) on or off: the renderer checks both every frame.
+---Bloom, Smoothing (FXAA), Look preset, and Film Grain: applied onto Config.render.postFx.
 function UserSettings.applyPostFx()
+    local Looks = require("Shared.Rendering.Looks")
+    Looks.apply(GameState.render.look)
     Config.render.postFx.bloom.enable = GameState.render.bloom
     Config.render.postFx.fxaa.enable = GameState.render.smoothing
+    Config.render.postFx.film.enable = GameState.render.filmGrain ~= false
 end
 
 ---Planet and moon texture size from the Texture Quality setting. Used when
@@ -244,7 +249,8 @@ local groups = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
         { "render", "superSampleRate" }, { "render", "fov" }, { "render", "brightness" },
-        { "render", "bloom" }, { "render", "smoothing" }, { "render", "textureQuality" },
+        { "render", "bloom" }, { "render", "smoothing" }, { "render", "look" },
+        { "render", "filmGrain" }, { "render", "textureQuality" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },
         { "render", "speedAberration" }, { "render", "speedVignette" },
         { "render", "speedTravelDrive" }, { "render", "speedDust" }, { "render", "speedIntensity" },

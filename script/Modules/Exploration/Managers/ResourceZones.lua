@@ -205,6 +205,16 @@ local function removeLabel(game, entity)
     game.labeledEntities[entity.id] = nil
 end
 
+local function isClear(pos, avoid, existing)
+    for _, a in ipairs(avoid) do
+        if distance3(pos, a.pos) < a.radius then return false end
+    end
+    for _, other in ipairs(existing) do
+        if distance3(pos, other.position) < 4.0e6 then return false end
+    end
+    return true
+end
+
 local function pickZonePosition(game, rng, existing, isRadiation)
     local avoid = { { pos = { x = 0, y = 0, z = 0 }, radius = 3.5e6 } }
     local docks = game.npcs and game.npcs.places and game.npcs.places.docks or {}
@@ -212,6 +222,51 @@ local function pickZonePosition(game, rng, existing, isRadiation)
         if d.position then avoid[#avoid + 1] = { pos = d.position, radius = 3.5e4 } end
     end
     local AU = 1.5e7
+
+    -- Gas clouds gather preferentially at planetary L4/L5 Trojan Lagrange points
+    -- (+/- 60 deg ahead or behind a planet along its orbital ring, upstream #788 concept).
+    if not isRadiation and game.planets and #game.planets > 0 then
+        local candidates = {}
+        local cos60, sin60 = 0.5, 0.8660254
+        for _, planet in ipairs(game.planets) do
+            local t = planet and planet:isValid() and planet:get(Physics.Transform)
+            local p = t and t:getPos()
+            if p then
+                local r2 = p.x * p.x + p.z * p.z
+                if r2 > (AU * 0.4) * (AU * 0.4) then
+                    -- L4 (+60 deg) and L5 (-60 deg) in the XZ orbital plane
+                    candidates[#candidates + 1] = {
+                        x = p.x * cos60 - p.z * sin60,
+                        y = p.y,
+                        z = p.x * sin60 + p.z * cos60,
+                    }
+                    candidates[#candidates + 1] = {
+                        x = p.x * cos60 + p.z * sin60,
+                        y = p.y,
+                        z = -p.x * sin60 + p.z * cos60,
+                    }
+                end
+            end
+        end
+        -- Shuffle candidate Trojan slots deterministically and pick the first clear one
+        for i = #candidates, 2, -1 do
+            local j = rng:getInt(1, i)
+            candidates[i], candidates[j] = candidates[j], candidates[i]
+        end
+        for _, c in ipairs(candidates) do
+            local jitterR = AU * 0.04
+            local ang = rng:getUniform() * math.pi * 2
+            local pos = {
+                x = c.x + math.cos(ang) * jitterR * rng:getUniform(),
+                y = c.y + (rng:getUniform() * 2 - 1) * AU * 0.03,
+                z = c.z + math.sin(ang) * jitterR * rng:getUniform(),
+            }
+            if isClear(pos, avoid, existing) then
+                return StarHazard.keepOut(game, pos)
+            end
+        end
+    end
+
     local minAU = isRadiation and 0.45 or 1.0
     local maxAU = isRadiation and 2.8 or 6.2
     for _ = 1, 24 do
@@ -219,16 +274,9 @@ local function pickZonePosition(game, rng, existing, isRadiation)
         local ang = rng:getUniform() * math.pi * 2
         local y = (rng:getUniform() * 2 - 1) * AU * 0.10
         local pos = { x = math.cos(ang) * r, y = y, z = math.sin(ang) * r }
-        local ok = true
-        for _, a in ipairs(avoid) do
-            if distance3(pos, a.pos) < a.radius then ok = false break end
+        if isClear(pos, avoid, existing) then
+            return StarHazard.keepOut(game, pos)
         end
-        if ok then
-            for _, other in ipairs(existing) do
-                if distance3(pos, other.position) < 4.0e6 then ok = false break end
-            end
-        end
-        if ok then return StarHazard.keepOut(game, pos) end
     end
     local r = AU * (minAU + rng:getUniform() * 2.0)
     local ang = rng:getUniform() * math.pi * 2

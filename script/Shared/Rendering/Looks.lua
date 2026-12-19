@@ -1,0 +1,110 @@
+--- Switchable post-processing looks (Config.render.looks).
+--- Applying a look restores all overridden fields in Config.render.postFx
+--- to their defaults and writes the chosen look's overrides in place.
+local Looks = {}
+
+-- Player-controlled settings that no look may overwrite
+local PLAYER_FIELDS = {
+    postFx = {
+        ["tonemap.exposure"] = true,
+        ["bloom.enable"]     = true,
+        ["fxaa.enable"]      = true,
+        ["film.enable"]      = true,
+    },
+}
+
+---@type { [1]: table, [2]: string, [3]: any }[]|nil
+local defaults = nil
+---@type string|nil
+local current = nil
+
+local function eachField(section, config, values, fn, prefix)
+    for key, value in pairs(values) do
+        local path = prefix and (prefix .. "." .. key) or key
+        local own = config[key]
+        if own == nil then
+            Log.Warn("Looks: %s.%s is not in the config, skipped", section, path)
+        elseif PLAYER_FIELDS[section] and PLAYER_FIELDS[section][path] then
+            Log.Warn("Looks: %s.%s is a player setting, skipped", section, path)
+        elseif type(value) == "table" and value[1] == nil and type(own) == "table" then
+            eachField(section, own, value, fn, path)
+        else
+            fn(config, key, value, path)
+        end
+    end
+end
+
+local function eachLookField(look, fn)
+    for section, values in pairs(look) do
+        local config = Config.render[section]
+        if type(config) == "table" then
+            eachField(section, config, values, fn)
+        end
+    end
+end
+
+local function readDefaults()
+    defaults = {}
+    local seen = {}
+    for _, look in pairs(Config.render.looks.presets) do
+        eachLookField(look, function(config, key)
+            seen[config] = seen[config] or {}
+            if not seen[config][key] then
+                seen[config][key] = true
+                defaults[#defaults + 1] = { config, key, config[key] }
+            end
+        end)
+    end
+end
+
+--- Apply a named look (Enums.Looks value) onto Config.render.postFx.
+---@param name string|nil
+function Looks.apply(name)
+    local cfg = Config.render.looks
+    if not cfg.presets[name] then
+        if name ~= nil then
+            Log.Warn("Looks: no look '%s', using '%s'", tostring(name), cfg.default)
+        end
+        name = cfg.default
+    end
+    if not defaults then readDefaults() end
+    for _, d in ipairs(defaults) do
+        d[1][d[2]] = d[3]
+    end
+    eachLookField(cfg.presets[name], function(config, key, value)
+        config[key] = value
+    end)
+    if name ~= current then
+        Log.Info("Looks: %s", name)
+    end
+    current = name
+end
+
+---@return string
+function Looks.current()
+    return current or Config.render.looks.default
+end
+
+---@param name string
+---@return string
+function Looks.name(name)
+    return Config.render.looks.names[name] or tostring(name)
+end
+
+---@param name string|nil
+---@return integer
+function Looks.index(name)
+    for i, n in ipairs(Config.render.looks.order) do
+        if n == name then return i end
+    end
+    return 1
+end
+
+---@param name string|nil
+---@return string
+function Looks.next(name)
+    local order = Config.render.looks.order
+    return order[Looks.index(name) % #order + 1]
+end
+
+return Looks
