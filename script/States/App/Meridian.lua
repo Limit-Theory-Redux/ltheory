@@ -28,9 +28,8 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public target Entity|nil
 ---@field public buildTask thread|nil
 ---@field public mapMode integer|nil
----@field public mapState table|nil
----@field public map3DState table|nil
----@field public galaxyMapState table|nil
+---@field public mapState SystemMapState|nil
+---@field public galaxyMapState GalaxyMapState|nil
 ---@field public hudHidden boolean|nil
 ---@field public playerDead MeridianPlayerDeath|nil
 ---@field public gpuLostHandled boolean|nil the lost GPU device was dealt with (saved, said)
@@ -171,7 +170,6 @@ local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local CursorManager = require('Input.CursorManager')
 local OrbitalSystem = require('Modules.CelestialObjects.Systems.OrbitalSystem')
 local SystemMap = require('Modules.CelestialObjects.Systems.SystemMap')
-local SystemMap3D = require('Modules.CelestialObjects.Systems.SystemMap3D')
 local MemoryReporter = require('Modules.Profiling.MemoryReporter')
 local BountyBoard = require('Modules.Economy.Managers.BountyBoard')
 local MeridianSensors = require('Modules.Sensors.MeridianSensors')
@@ -1146,11 +1144,11 @@ function Meridian:onInput(data)
                     self.mapClosedFrame = true
                 end
             end
-        elseif self.mapMode == 1 then
+        else
             SystemMap:updateInput(self.mapState, dt)
 
-            if GeneralActions.AutoPilotToggle:isPressed() and self.mapState.selected then
-                local sel = self.mapState.selected
+            local sel = self.mapState.selected
+            if GeneralActions.AutoPilotToggle:isPressed() and sel then
                 if sel.clickPos then
                     local parentEnt = sel._parentEntity
                     local localX = sel._clickLocalX
@@ -1161,16 +1159,6 @@ function Meridian:onInput(data)
                 end
                 self.mapMode = 0
                 self.mapState.enabled = false
-                self.mapClosedFrame = true
-            end
-        else
-            SystemMap3D:updateInput(self.map3DState, dt)
-
-            if GeneralActions.AutoPilotToggle:isPressed() and self.map3DState.selected then
-                AutoPilotSystem:engageEntity(self.playerShip, self.map3DState.selected.entity)
-                self.mapMode = 0
-                self.map3DState.enabled = false
-                SystemMap3D:deactivate(self.map3DState)
                 self.mapClosedFrame = true
             end
         end

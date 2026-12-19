@@ -20,6 +20,8 @@ local PLANET_ICON_R = 12
 -- Scratch color for the shapes below (the batcher copies it at the call).
 local shapeColor = Color(0, 0, 0, 0)
 
+---@param gameUnits number
+---@return string
 local function formatDistance(gameUnits)
     return UniverseScaleConfig:formatDistance(gameUnits)
 end
@@ -61,12 +63,80 @@ local function smooth(e)
     return e * e * (3 - 2 * e)
 end
 
+---One thing on the system map: a celestial, station, gate, the ship, or a sensor contact.
+---@class SystemMapEntry
+---@field entity Entity
+---@field label string|nil
+---@field pos Position
+---@field scale number
+---@field color number[] {r, g, b}
+---@field size number its marker's size in pixels
+---@field orbitRadius number|nil
+---@field beltWidth number|nil
+---@field isStar boolean|nil
+---@field isPlanet boolean|nil
+---@field isMoon boolean|nil
+---@field isBelt boolean|nil
+---@field isRing boolean|nil
+---@field isStation boolean|nil
+---@field isGate boolean|nil
+---@field isNpc boolean|nil a sensor contact (refreshed every collectEntities)
+---@field poi string|nil its PoiIcons kind
+---@field offset Vec3f|nil where the sensors put a signature, off where it is
+---@field labelPriority number|nil
+---@field alwaysLabel boolean|nil
+---@field parentPos Position|nil its parent's position (rings, moons)
+---@field _parentEntity Entity|nil
+---@field _parentPlanet SystemMapEntry|nil the planet it belongs to
+---@field clickPos Position|nil a point picked on a belt or ring, to fly to
+---@field _clickLocalX number|nil that point off its parent, so it moves with it
+---@field _clickLocalZ number|nil
+
+---The schematic layout's fixed numbers (SystemMap:_buildLayout).
+---@class SystemMapLayout
+---@field star SystemMapEntry|nil
+---@field planets SystemMapEntry[]
+---@field zone table<SystemMapEntry, number> each planet's neighbourhood reach (world units)
+---@field knots number[] the star's orbit radii, innermost first, from 0
+---@field step number map units between neighbouring orbits
+---@field neighbourhood number a planet neighbourhood's map radius
+---@field planetMap table<SystemMapEntry, number[]>|nil where each planet is on the map this frame
+
+---The system map's view and contents (SystemMap:create).
+---@class SystemMapState
+---@field enabled boolean
+---@field schematic boolean the readable layout; false: true scale
+---@field panX number
+---@field panY number
+---@field zoom number
+---@field zoomTarget number
+---@field minZoom number
+---@field maxZoom number
+---@field zoomSpeed number
+---@field panSpeed number
+---@field entities SystemMapEntry[]
+---@field shipEntity Entity|nil
+---@field selected SystemMapEntry|nil
+---@field autopilotPos Position|nil the autopilot's destination (its intercept point)
+---@field autopilotTargetPos Position|nil
+---@field dragging boolean
+---@field lastMouseX number
+---@field lastMouseY number
+---@field layout SystemMapLayout|nil
+---@field hasAutoFit boolean|nil
+---@field _entityListBuilt boolean|nil false: walk the system again on the next collectEntities
+---@field _staticCount integer|nil entries before the sensor contacts
+---@field _npcEntries table<Entity, SystemMapEntry>|nil
+---@field _planetIdx integer|nil
+---@field _planetEntries table<Entity, SystemMapEntry>|nil
+
 --- Work out the layout's fixed numbers from the walked entries: where the
 --- star is, the compression, which entries are planets and how far each
 --- planet's neighbourhood reaches.
----@param state table
+---@param state SystemMapState
 function SystemMap:_buildLayout(state)
-    local layout = { planets = {}, zone = {} }
+    ---@type SystemMapLayout
+    local layout = { planets = {}, zone = {}, knots = {}, step = 1, neighbourhood = 32 }
     local star = nil
     for _, entry in ipairs(state.entities) do
         if entry.isStar then star = entry end
@@ -120,7 +190,7 @@ end
 --- Map distance from the star for a world distance (schematic): the orbits
 --- evenly spaced, in between in proportion, past the outermost slowly
 --- (log) so a far gate stays near.
----@param layout table
+---@param layout SystemMapLayout
 ---@param r number
 ---@return number
 function SystemMap:_radial(layout, r)
@@ -137,8 +207,8 @@ function SystemMap:_radial(layout, r)
 end
 
 --- Map units per world unit inside a planet's neighbourhood.
----@param state table
----@param planet table entry
+---@param state SystemMapState
+---@param planet SystemMapEntry
 ---@return number
 function SystemMap:localScale(state, planet)
     local layout = state.layout
@@ -148,7 +218,7 @@ function SystemMap:localScale(state, planet)
 end
 
 --- Each frame: where each planet is on the map (they orbit).
----@param state table
+---@param state SystemMapState
 function SystemMap:_updateLayout(state)
     local layout = state.layout
     if not layout then return end
@@ -162,8 +232,13 @@ function SystemMap:_updateLayout(state)
 end
 
 --- The compressed position about the star alone.
+---@param state SystemMapState
+---@param wx number
+---@param wz number
+---@return number mx, number mz
 function SystemMap:_starProject(state, wx, wz)
     local layout = state.layout
+    if not layout then return wx, wz end
     local star = layout.star
     local sx, sz = 0, 0
     if star then sx, sz = star.pos.x, star.pos.z end
@@ -175,7 +250,7 @@ function SystemMap:_starProject(state, wx, wz)
 end
 
 --- Where a world point (x, z) is on the map.
----@param state table
+---@param state SystemMapState
 ---@param wx number
 ---@param wz number
 ---@return number mx, number mz
@@ -203,7 +278,7 @@ function SystemMap:project(state, wx, wz)
 end
 
 --- A world point on screen.
----@param state table
+---@param state SystemMapState
 ---@param cx number the map's centre on screen
 ---@param cy number
 ---@param p Position|table {x, z}
@@ -216,10 +291,10 @@ end
 --- A belt or ring on screen: its centre, and its inner, outer and middle
 --- radii.
 ---@return number ocx, number ocy, number inner, number outer, number mid
----@param state table
+---@param state SystemMapState
 ---@param cx number the map's centre on screen
 ---@param cy number
----@param entry table the belt's map entry
+---@param entry SystemMapEntry the belt's map entry
 function SystemMap:beltOnScreen(state, cx, cy, entry)
     local half = (entry.beltWidth or entry.orbitRadius * 0.1) * 0.5
     local ocx, ocy, mid = self:orbitOnScreen(state, cx, cy, entry)
@@ -232,10 +307,10 @@ end
 
 --- The centre on screen and the radius on screen of an entry's orbit (a
 --- belt's or ring's middle line): about its planet, or the star.
----@param state table
+---@param state SystemMapState
 ---@param cx number
 ---@param cy number
----@param entry table
+---@param entry SystemMapEntry
 ---@param radius number|nil world radius (default the entry's orbit)
 ---@return number ocx, number ocy, number screenRadius
 function SystemMap:orbitOnScreen(state, cx, cy, entry, radius)
@@ -253,10 +328,11 @@ function SystemMap:orbitOnScreen(state, cx, cy, entry, radius)
     return ocx, ocy, self:_radial(state.layout, radius) * state.zoom
 end
 
----@param config table|nil
----@return table state
+---@param config {zoom: number|nil, minZoom: number|nil, maxZoom: number|nil, zoomSpeed: number|nil, panSpeed: number|nil}|nil
+---@return SystemMapState state
 function SystemMap:create(config)
     config = config or {}
+    ---@type SystemMapState
     return {
         enabled    = false,
         schematic  = true, -- the readable layout (see above); false: true scale
@@ -279,7 +355,7 @@ function SystemMap:create(config)
 end
 
 --- Collect all entities with positions from the star system hierarchy
----@param state table
+---@param state SystemMapState
 ---@param rootEntity Entity
 ---@param shipEntity Entity|nil
 ---@param npcEntries table[]|nil the NPC ships ({entity, label, color}), refreshed every call
@@ -327,14 +403,14 @@ function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
         if isShip and not npc.bounty then goto next_npc end
         local entry = state._npcEntries[npc.entity]
         if not entry then
-            entry = { entity = npc.entity, isNpc = true, size = 4, labelPriority = 30 }
+            entry = { entity = npc.entity, isNpc = true, size = 4, labelPriority = 30, pos = Position(), scale = 0, color = { 1, 1, 1 } }
             state._npcEntries[npc.entity] = entry
         end
         local rbCmp = npc.entity:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then
             entry.label = npc.label
-            entry.color = npc.color
+            entry.color = npc.color or entry.color
             entry.poi = kind
             -- Testing (debug.revealShips): hostiles big, red, always named
             local game = Meridian
@@ -428,7 +504,7 @@ function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
     end
 end
 
----@param state table
+---@param state SystemMapState
 ---@param entity Entity
 ---@param parentPos Position|nil
 ---@param parentEntity Entity|nil
@@ -547,7 +623,7 @@ function SystemMap:_walk(state, entity, parentPos, parentEntity)
 end
 
 --- Handle input for the map (pan, zoom, click)
----@param state table
+---@param state SystemMapState
 ---@param dt number
 function SystemMap:updateInput(state, dt)
     if not state.enabled then return end
@@ -692,8 +768,8 @@ end
 
 --- How big a world radius about an entry is on screen: the star's on the
 --- compressed radial scale, a planet's or moon's on its neighbourhood's.
----@param state table
----@param entry table
+---@param state SystemMapState
+---@param entry SystemMapEntry
 ---@param radius number world units
 ---@return number pixels
 function SystemMap:radiusOnScreen(state, entry, radius)
@@ -709,7 +785,7 @@ local WELL_EDGE = { 0.45, 0.70, 1.00, 0.10 }
 local WELL_INTERDICT = { 1.00, 0.40, 0.30, 0.12 }
 
 --- Draw the wells of the star, planets and moons on the map.
----@param state table
+---@param state SystemMapState
 ---@param cx number the map's centre on screen
 ---@param cy number
 ---@param x number the map's rectangle
@@ -722,6 +798,10 @@ function SystemMap:drawWells(state, cx, cy, x, y, sx, sy)
     for _, zone in ipairs(GravityWellSystem.zones) do byEntity[zone.parentEntity] = zone end
     local minDepth = Config.game.gravityWells.interdiction.minDepth
     local maxQuad = math.max(sx, sy) * 4
+    ---@param ocx number
+    ---@param ocy number
+    ---@param r number
+    ---@param c number[]
     local function ring(ocx, ocy, r, c)
         if r < 6 or r * 2 > maxQuad then return end
         if ocx + r < x or ocx - r > x + sx or ocy + r < y or ocy - r > y + sy then return end
@@ -745,7 +825,7 @@ function SystemMap:drawWells(state, cx, cy, x, y, sx, sy)
 end
 
 --- Draw the system map overlay
----@param state table
+---@param state SystemMapState
 ---@param x number
 ---@param y number
 ---@param sx number
@@ -888,8 +968,10 @@ function SystemMap:draw(state, x, y, sx, sy)
 
     -- Draw autopilot nav: target marker + intercept marker + lines
     -- Target marker (yellow crosshair on actual target)
-    if state.autopilotTargetPos then
-        local tp = state.autopilotTargetPos
+    local targetPos, interceptPos = state.autopilotTargetPos, state.autopilotPos
+    local selected = state.selected
+    if targetPos then
+        local tp = targetPos
         local tpx, tpy = self:toScreen(state, cx, cy, tp)
         local ms = 6
         DrawEx.SimpleRect(tpx - ms, tpy - 0.5, ms * 2, 1, Color(0.25, 0.82, 0.75, 0.9))
@@ -898,9 +980,9 @@ function SystemMap:draw(state, x, y, sx, sy)
             tpx + ms + 2, tpy - 5, 80, 12, 1.0, 0.8, 0.3, 0.9, 0.0, 0.5)
     end
     -- Intercept marker (cyan, only if different from target)
-    if state.autopilotPos and state.autopilotTargetPos then
-        local ip = state.autopilotPos
-        local tp = state.autopilotTargetPos
+    if interceptPos and targetPos then
+        local ip = interceptPos
+        local tp = targetPos
         local ipx, ipy = self:toScreen(state, cx, cy, ip)
         local tpx2, tpy2 = self:toScreen(state, cx, cy, tp)
         local sep = math.sqrt((ipx - tpx2) ^ 2 + (ipy - tpy2) ^ 2)
@@ -913,8 +995,9 @@ function SystemMap:draw(state, x, y, sx, sy)
         end
     end
     -- Selection marker (when no autopilot, just map selection)
-    if not state.autopilotTargetPos and state.selected and state.selected.clickPos then
-        local cp = state.selected.clickPos
+    local selectedClick = selected and selected.clickPos
+    if not targetPos and selectedClick then
+        local cp = selectedClick
         local cpx, cpy = self:toScreen(state, cx, cy, cp)
         local ms = 6
         DrawEx.SimpleRect(cpx - ms, cpy - 0.5, ms * 2, 1, Color(0.25, 0.82, 0.75, 0.9))
@@ -923,15 +1006,16 @@ function SystemMap:draw(state, x, y, sx, sy)
             cpx + ms + 2, cpy - 5, 80, 12, 0.25, 0.82, 0.75, 0.9, 0.0, 0.5)
     end
 
-    if state.autopilotPos and state.shipEntity then
-        local shipRb = state.shipEntity:get(PhysicsComponents.RigidBody)
+    local shipEntity = state.shipEntity
+    if interceptPos and shipEntity then
+        local shipRb = shipEntity:get(PhysicsComponents.RigidBody)
         if shipRb and shipRb:getRigidBody() then
             local shipPos = shipRb:getRigidBody():getPos()
             local shipSX, shipSY = self:toScreen(state, cx, cy, shipPos)
 
             -- Yellow line: ship → actual target position
-            if state.autopilotTargetPos then
-                local tp = state.autopilotTargetPos
+            if targetPos then
+                local tp = targetPos
                 local tSX, tSY = self:toScreen(state, cx, cy, tp)
                 local tLen = math.sqrt((tSX-shipSX)^2 + (tSY-shipSY)^2)
                 if tLen > 5 then
@@ -940,7 +1024,7 @@ function SystemMap:draw(state, x, y, sx, sy)
             end
 
             -- White line: ship → predicted intercept position
-            local ap = state.autopilotPos
+            local ap = interceptPos
             local destSX, destSY = self:toScreen(state, cx, cy, ap)
 
             local ldx = destSX - shipSX
@@ -958,7 +1042,7 @@ function SystemMap:draw(state, x, y, sx, sy)
                     (ap.x - shipPos.x)^2 + (ap.z - shipPos.z)^2)
                 local distStr = formatDistance(worldDist)
                 -- The autopilot's estimate, from its flight profile
-                local apCmp = state.shipEntity:get(ConstructComponents.AutoPilot)
+                local apCmp = shipEntity:get(ConstructComponents.AutoPilot)
                 local eta = apCmp and apCmp:isActive() and apCmp.eta or 0
                 local etaStr = ""
                 if eta > 0 then
@@ -989,12 +1073,21 @@ local SUB = { 0.76, 0.79, 0.82 }
 local DIM = { 0.55, 0.58, 0.62 }
 local TEAL = { 0.25, 0.82, 0.75 }
 
+---@param font string
+---@param s string
+---@param size number
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param rgb number[]
+---@param alignX number|nil
 local function text(font, s, size, x, y, w, h, rgb, alignX)
     DrawEx.TextAlpha(font, s, size, x, y, w, h, rgb[1], rgb[2], rgb[3], 1, alignX or 0, 0.5)
 end
 
 --- The counts of what is in the system, under a small label.
----@param state table
+---@param state SystemMapState
 ---@param x number
 ---@param y number
 function SystemMap:drawLegend(state, x, y)
@@ -1024,7 +1117,7 @@ end
 
 --- What the selection is, against the right edge: a dark band fading out to
 --- the left, the name large, then its numbers.
----@param state table
+---@param state SystemMapState
 ---@param right number the map's right edge
 ---@param y number
 function SystemMap:drawSelectedInfo(state, right, y)

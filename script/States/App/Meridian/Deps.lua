@@ -58,7 +58,6 @@ local Deps = {
     CoordinateRebaser = require('Modules.CelestialObjects.Managers.CoordinateRebaser'),
     OrbitalSystem = require('Modules.CelestialObjects.Systems.OrbitalSystem'),
     SystemMap = require('Modules.CelestialObjects.Systems.SystemMap'),
-    SystemMap3D = require('Modules.CelestialObjects.Systems.SystemMap3D'),
     MemoryReporter = require('Modules.Profiling.MemoryReporter'),
     ConstructManager = require('Modules.Constructs.Managers.ConstructManager'),
     StationGenerator = require('Modules.Constructs.Managers.Generators.StationGenerator'),

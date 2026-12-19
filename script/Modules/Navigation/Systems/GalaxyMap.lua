@@ -22,6 +22,61 @@ local SEARCH_ID = "galaxyMap"
 --- links inside one territory in that colour too. Click or hover a system to
 --- inspect its factions, stations, and logged resources; right-click for
 --- navigation actions (Set Destination, Jump Drive, Clear Course).
+---A clickable rectangle the map drew this frame.
+---@class GalaxyMapRect
+---@field x number
+---@field y number
+---@field w number
+---@field h number
+
+---@class GalaxyMapButton: GalaxyMapRect
+---@field id integer the system it acts on
+---@field route integer[]|nil (SET DESTINATION) the route to it
+
+---@class GalaxyMapPill: GalaxyMapRect
+---@field id string the filter's id
+
+---@class GalaxyMapFleetPill: GalaxyMapRect
+---@field fleetId integer
+
+---@class GalaxyMapMenuItem: GalaxyMapRect
+---@field enabled boolean
+---@field action fun()
+
+---The galaxy map's view (GalaxyMap:create).
+---@class GalaxyMapState
+---@field enabled boolean
+---@field galaxy Galaxy|nil
+---@field currentId integer the system the ship is in
+---@field visited table<integer, boolean>
+---@field selectedId integer|nil
+---@field hoveredId integer|nil
+---@field route integer[]|nil route to the selection (systems after the current one)
+---@field course integer[]|nil the route the ship is following
+---@field contextMenu {systemId: integer, x: number, y: number}|nil
+---@field menuItems GalaxyMapMenuItem[]|nil hit rects from drawContextMenu
+---@field destBtnRect GalaxyMapButton|nil SET DESTINATION on the info card
+---@field claimBtnRect GalaxyMapButton|nil CLAIM SYSTEM on the info card
+---@field filter string the active filter pill's id
+---@field searchRect GalaxyMapRect|nil where the search box goes (drawSearchBox)
+---@field filterRects GalaxyMapPill[]|nil
+---@field fleetRects GalaxyMapFleetPill[]|nil
+---@field centerX number
+---@field centerZ number
+---@field panX number
+---@field panY number
+---@field zoom number
+---@field zoomTarget number
+---@field zoomSpeed number
+---@field minZoom number
+---@field maxZoom number
+---@field dragging boolean
+---@field rDownX number|nil where the right button went down
+---@field rDownY number|nil
+---@field rDragged boolean
+---@field lastMouseX number
+---@field lastMouseY number
+
 ---@class GalaxyMap
 local GalaxyMap = {}
 
@@ -39,24 +94,26 @@ local COLORS = {
     hovered    = { r = 0.25, g = 0.82, b = 0.75, a = 0.92 },
 }
 
----@return table state
+---@return GalaxyMapState
 function GalaxyMap:create()
+    ---@type GalaxyMapState
     return {
-        enabled     = false,
-        galaxy      = nil,   ---@type Galaxy|nil
-        currentId   = 1,
-        visited     = {},    ---@type table<integer, boolean>
-        selectedId  = nil,   ---@type integer|nil
-        hoveredId   = nil,   ---@type integer|nil
-        route       = nil,   ---@type integer[]|nil route to the selection (systems after the current one)
-        course      = nil,   ---@type integer[]|nil the route the ship is following
-        contextMenu = nil,   ---@type table|nil { systemId, x, y }
-        menuItems   = nil,   ---@type table[]|nil hit rects from drawContextMenu
-        destBtnRect   = nil,   ---@type table|nil hit rect for SET DESTINATION button on info card
-        claimBtnRect  = nil,   ---@type table|nil hit rect for CLAIM SYSTEM on info card
-        filter        = "all", ---@type string active filter pill id
-        searchRect    = nil,   ---@type table|nil where the search box goes (drawSearchBox)
-        filterRects   = nil,   ---@type table[]|nil hit rects for filter pills
+        enabled       = false,
+        galaxy        = nil,
+        currentId     = 1,
+        visited       = {},
+        selectedId    = nil,
+        hoveredId     = nil,
+        route         = nil,
+        course        = nil,
+        contextMenu   = nil,
+        menuItems     = nil,
+        destBtnRect   = nil,
+        claimBtnRect  = nil,
+        filter        = "all",
+        searchRect    = nil,
+        filterRects   = nil,
+        fleetRects    = nil,
         centerX       = 0,
         centerZ       = 0,
         panX          = 0,
@@ -64,6 +121,8 @@ function GalaxyMap:create()
         zoom          = 1,
         zoomTarget    = 1,
         zoomSpeed     = 0.15,
+        minZoom       = 0.2,
+        maxZoom       = 50,
         dragging      = false,
         rDownX        = nil,
         rDownY        = nil,
@@ -74,7 +133,7 @@ function GalaxyMap:create()
 end
 
 --- Show the galaxy, centred and fitted to the window.
----@param state table
+---@param state GalaxyMapState
 ---@param galaxy Galaxy
 ---@param currentId integer the system the ship is in
 ---@param course integer[]|nil the route being followed, if any
@@ -108,7 +167,7 @@ function GalaxyMap:open(state, galaxy, currentId, course)
 end
 
 --- Forget the systems visited (a new game).
----@param state table
+---@param state GalaxyMapState
 function GalaxyMap:reset(state)
     state.visited = {}
     state.course = nil
@@ -117,7 +176,7 @@ function GalaxyMap:reset(state)
     state.filter = "all"
 end
 
----@param state table
+---@param state GalaxyMapState
 ---@param system GalaxySystem
 ---@return number x, number y screen position
 ---@param cx number the map's centre on screen
@@ -129,10 +188,16 @@ local function toScreen(state, system, cx, cy)
 end
 
 --- A system's hostility level (Config.game.hostility.levels), or nil.
+---@param system GalaxySystem
+---@return table|nil
 local function hostilityOf(system)
     return system.hostility and Config.game.hostility.levels[system.hostility] or nil
 end
 
+---@param state GalaxyMapState
+---@param mx number
+---@param my number
+---@return GalaxySystem|nil
 local function pickSystem(state, mx, my)
     local cx, cy = Window:width() / 2, Window:height() / 2
     local best, bestDist = nil, PICK_RADIUS
@@ -144,10 +209,16 @@ local function pickSystem(state, mx, my)
     return best
 end
 
+---@param mx number
+---@param my number
+---@param r GalaxyMapRect|nil
+---@return boolean
 local function inRect(mx, my, r)
-    return r and mx >= r.x and mx <= r.x + r.w and my >= r.y and my <= r.y + r.h
+    return r ~= nil and mx >= r.x and mx <= r.x + r.w and my >= r.y and my <= r.y + r.h
 end
 
+---@param state GalaxyMapState
+---@param route integer[]|nil
 local function setDestination(state, route)
     if not route or #route == 0 then return end
     local game = Meridian
@@ -206,6 +277,10 @@ local function shareArcs(px, py, rad, systemId, alpha)
     end
 end
 
+---@param state GalaxyMapState
+---@param system GalaxySystem
+---@param query string
+---@return boolean
 local function systemMatchesFilter(state, system, query)
     local id = system.id
     local f = state.filter or "all"
@@ -249,7 +324,7 @@ local function systemMatchesFilter(state, system, query)
     return true
 end
 
----@param state table
+---@param state GalaxyMapState
 ---@param dt number
 function GalaxyMap:updateInput(state, dt)
     if not state.enabled or not state.galaxy then return end
@@ -377,6 +452,8 @@ function GalaxyMap:updateInput(state, dt)
 end
 
 --- The route the map shows: the one to the selection, else the course.
+---@param state GalaxyMapState
+---@return integer[]|nil
 local function shownRoute(state)
     if state.selectedId then return state.route end
     return state.course
@@ -399,14 +476,14 @@ local function ensureBgStars()
     return BG_STARS
 end
 
----@param state table
+---@param state GalaxyMapState
 ---@param x number
 ---@param y number
 ---@param sx number
 ---@param sy number
 function GalaxyMap:draw(state, x, y, sx, sy)
-    if not state.enabled or not state.galaxy then return end
     local galaxy = state.galaxy
+    if not state.enabled or not galaxy then return end
     local cx, cy = x + sx / 2, y + sy / 2
 
     DrawEx.SimpleRect(x, y, sx, sy, COLORS.background)
@@ -665,6 +742,15 @@ local SUB = { 0.76, 0.79, 0.82 }
 local DIM = { 0.55, 0.58, 0.62 }
 local TEAL = { 0.25, 0.82, 0.75 }
 
+---@param font string
+---@param s string
+---@param size number
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param rgb number[]
+---@param alignX number|nil
 local function text(font, s, size, x, y, w, h, rgb, alignX)
     DrawEx.TextAlpha(font, s, size, x, y, w, h, rgb[1], rgb[2], rgb[3], 1, alignX or 0, 0.5)
 end
@@ -677,7 +763,7 @@ end
 
 --- Top-center live fleet telemetry strip: shows active PlayerArmy fleets, orders,
 --- and transit ETA; click a pill to select that fleet for right-click RTS dispatch.
----@param state table
+---@param state GalaxyMapState
 ---@param x number
 ---@param y number
 ---@param sx number
@@ -730,6 +816,9 @@ function GalaxyMap:drawFleetTelemetry(state, x, y, sx)
 end
 
 --- What the colours mean, top left: who holds what, then the hostility key.
+---@param x number
+---@param y number
+---@param state GalaxyMapState|nil
 function GalaxyMap:drawLegend(x, y, state)
     local powers = {}
     for _, p in ipairs(Polities.list) do
@@ -776,7 +865,7 @@ function GalaxyMap:drawLegend(x, y, state)
 end
 
 --- Resource / system search bar and quick filter pills at bottom-left of the Galaxy Map.
----@param state table
+---@param state GalaxyMapState
 ---@param x number
 ---@param y number
 ---@param filterActive boolean
@@ -831,7 +920,7 @@ local SEARCH_SELECT = Color(0.25, 0.82, 0.75, 0.30)
 
 --- The search box (TextEntry), over the map where drawSearchAndFilters
 --- left room for it last frame. Drawn in the UI pass (InGame).
----@param state table
+---@param state GalaxyMapState
 function GalaxyMap:drawSearchBox(state)
     local r = state.enabled and state.searchRect
     if not r then return end
@@ -868,12 +957,13 @@ local KIND_LABEL = {
 }
 
 --- The highlighted, selected, or course-destination system card against the right edge.
----@param state table
+---@param state GalaxyMapState
 ---@param right number the map's right edge
 ---@param y number
 function GalaxyMap:drawInfo(state, right, y)
     state.destBtnRect = nil
     local galaxy = state.galaxy
+    if not galaxy then return end
     local previewing = state.hoveredId ~= nil and state.hoveredId ~= state.selectedId
     local id = state.hoveredId or state.selectedId or (state.course and state.course[#state.course])
     if not id then return end
@@ -1068,7 +1158,7 @@ function GalaxyMap:drawInfo(state, right, y)
 end
 
 --- Right-click context menu on a star system.
----@param state table
+---@param state GalaxyMapState
 function GalaxyMap:drawContextMenu(state)
     state.menuItems = nil
     local menu = state.contextMenu

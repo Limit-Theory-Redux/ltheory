@@ -14,7 +14,7 @@ In order: each step builds on the one before. The design for 1-4 is in `ai/ideas
 
 1. **Routes and waypoints.** Autopilot only flies to one target. Add a `NavigationComponent`
    (ordered waypoints, current leg, route state) and a `NavigationSystem` that feeds
-   `AutoPilotSystem` one leg at a time. On `SystemMap`/`SystemMap3D`, shift-click appends a
+   `AutoPilotSystem` one leg at a time. On `SystemMap`, shift-click appends a
    waypoint and the route is drawn with an ETA per leg. Add a `ClearRoute` binding. Pure Lua.
 2. **Docking** (started). F docks at a station in range (repair), NPC traders and miners
    dock on their runs (Legacy DockAt/Undock). Still to do: docking ports and an approach
@@ -181,7 +181,7 @@ them). 37 files are left, all of them live code:
       dummy `PhysicsWorld` alloc in `RapierWrapper::replace` (`physics/wrappers.rs:83`).
 - [ ] **LuaJIT hot paths:** hoist per-frame `require(...)` calls and migrate `WeaponCombatSystem`
       / `CameraSystem` off `Registry:iterEntities` coroutines to `view`;
-      cache view models/timers in `StationTabs` & `SystemMap3D` instead of rebuilding/sorting
+      cache view models/timers in `StationTabs` instead of rebuilding/sorting
       every frame; preallocate scratch tables in `EnginePlumeSystem`, `AsteroidFieldSystem`,
       `NpcSystem`, and `RenderCoreSystem`; cache `ffi.typeof` in `EventBus.lua` /
       `PayloadConverter.lua`.
