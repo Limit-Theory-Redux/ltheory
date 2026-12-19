@@ -168,10 +168,11 @@ function ShipFittingSystem:apply(ship)
                     rend:setMeshes(meshes)
                 end
                 if mount.body and weaponDef and weaponDef.turretScale and not toolKind then
-                    mount.body:setScale(weaponDef.turretScale)
+                    mount.body:setScale(math.max(weaponDef.turretScale, mount.minimumTurretScale or 0))
                 elseif mount.body and toolKind then
                     -- The Lunar Lance is a capital-sized array, not a tool head
-                    mount.body:setScale(toolKind == "planet" and 0.0015 or toolKind == "moon" and 0.0011 or 0.00062)
+                    local toolScale = toolKind == "planet" and 0.0015 or toolKind == "moon" and 0.0011 or 0.00062
+                    mount.body:setScale(math.max(toolScale, mount.minimumTurretScale or 0))
                 end
             end
         end
@@ -275,6 +276,7 @@ function ShipFittingSystem:mounts(ship)
                 turret = component,
                 entity = turret.entity,
                 body = turret.body,
+                minimumTurretScale = turret.minimumTurretScale,
             }
         end
     end

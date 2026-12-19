@@ -13,7 +13,7 @@ local ShipModels = require("Shared.Gen.Models.ShipModels")
 local MeshIndexData = require("Shared.Helpers.MeshIndexData")
 
 local GENERATOR_ID = Enums.ShipGeneration.LayeredCapital
-local GENERATOR_VERSION = 3
+local GENERATOR_VERSION = 4
 local MountZone = Enums.Weapon.MountZone
 local MountSide = Enums.Weapon.MountSide
 local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
@@ -396,7 +396,7 @@ function CapitalHullGenerator:generate(seed, recipe)
     local lamps = ShipModels.lampsOf(glow, engines, archetype, recipe.faction)
     local hullMesh = hull:getMesh()
     local hullMat, glowMat, _, trimMat = ShipModels.materialsFor(archetype, recipe.faction, recipe.material,
-        deckRng:getUniform())
+        deckRng:getUniform(), dimensions)
     local meshes = MeshBuilder.assemble({
         { mesh = hullMesh, material = hullMat },
         { mesh = trim,     material = trimMat },

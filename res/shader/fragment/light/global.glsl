@@ -32,7 +32,7 @@ void main () {
     light += linear(textureLod(irMap, N, 8.0).xyz);
   }
 
-  else if (mat == Material_Metal) {
+  else if (mat == Material_Metal || mat == Material_Ship) {
     float NdotV = clamp(dot(N, -V), 0.001, 1.0);
     float r = clamp(rough, 0.18, 0.98);
     float fresnel = pow(max(1.0 - NdotV, 1e-4), 4.0) * (1.0 - r * 0.60);
@@ -42,6 +42,12 @@ void main () {
     // bare-alloy scuffs and grazing armor bevels catch controlled env sheen.
     float specWeight = clamp((1.0 - r) * 0.52 + fresnel * 0.38, 0.05, 0.66);
     light += mix(envDiff * 0.72, envSpec * 0.88, specWeight);
+    if (mat == Material_Ship) {
+      // An environment map can contain the star itself.
+      light /= 1.0 + max(light.r, max(light.g, light.b));
+      // Soft sky fill keeps the unlit side legible against black space.
+      light += vec3(0.145, 0.185, 0.255) * (0.65 + 0.42 * N.y + 1.85 * fresnel);
+    }
   }
 
   else if (mat == Material_NoShade) {
