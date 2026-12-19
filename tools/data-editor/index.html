@@ -816,13 +816,13 @@ function renderWeapons(app) {
       <h4><span>${esc(c.label || key)}</span><span class="pill teal mono">${esc(key)}</span></h4>
       <div class="field"><label>Description</label><textarea class="w_desc" style="min-height:48px">${esc(c.description || '')}</textarea></div>
       <div class="row3">
-        <div class="field"><label>Optimal (GU)</label><input class="w_opt mono" type="number" step="0.1" value="${c.optimal}"></div>
-        <div class="field"><label>Falloff (GU)</label><input class="w_fall mono" type="number" step="0.1" value="${c.falloff}"></div>
-        <div class="field"><label>Tracking</label><input class="w_trk mono" type="number" step="0.05" value="${c.tracking}"></div>
+        <div class="field"><label>Optimal (m)</label><input class="w_opt mono" type="number" step="1000" value="${c.optimal_m ?? ''}"></div>
+        <div class="field"><label>Falloff (m)</label><input class="w_fall mono" type="number" step="1000" value="${c.falloff_m ?? ''}"></div>
+        <div class="field"><label>Tracking</label><input class="w_trk mono" type="number" step="0.05" value="${c.tracking ?? ''}"></div>
       </div>
       <div class="row2">
-        <div class="field"><label>vs Shield Mult</label><input class="w_shd mono" type="number" step="0.05" value="${c.shield_mult}"></div>
-        <div class="field"><label>vs Armor Mult</label><input class="w_arm mono" type="number" step="0.05" value="${c.armor_mult}"></div>
+        <div class="field"><label>vs Shield Mult</label><input class="w_shd mono" type="number" step="0.05" value="${c.shield_mult ?? ''}"></div>
+        <div class="field"><label>vs Armor Mult</label><input class="w_arm mono" type="number" step="0.05" value="${c.armor_mult ?? ''}"></div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
         <div style="display:flex;gap:12px;font-size:11px;color:var(--sub)">
@@ -841,8 +841,8 @@ async function saveWeaponClass(key, btn) {
   const fields = {
     ...orig,
     description: card.querySelector('.w_desc').value.trim(),
-    optimal: Number(card.querySelector('.w_opt').value),
-    falloff: Number(card.querySelector('.w_fall').value),
+    optimal_m: Number(card.querySelector('.w_opt').value),
+    falloff_m: Number(card.querySelector('.w_fall').value),
     tracking: Number(card.querySelector('.w_trk').value),
     shield_mult: Number(card.querySelector('.w_shd').value),
     armor_mult: Number(card.querySelector('.w_arm').value),

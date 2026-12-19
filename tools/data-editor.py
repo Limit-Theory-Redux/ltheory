@@ -260,7 +260,7 @@ def surgical_update_weapon_class(path: Path, class_key: str, fields: dict[str, A
 
     lines = [f"[classes.{class_key}]"]
     order = [
-        "label", "description", "optimal", "falloff", "tracking",
+        "label", "description", "optimal_m", "falloff_m", "tracking",
         "shield_mult", "armor_mult", "guided", "anti_swarm",
     ]
     for k in order:
@@ -310,11 +310,53 @@ def load_all_data() -> dict[str, Any]:
     }
 
 
+def find_luajit() -> str | None:
+    """Find luajit on PATH, or use the bundled mlua-sys luajit binary in target/."""
+    import shutil
+
+    for name in ("luajit", "luajit.exe"):
+        found = shutil.which(name)
+        if found:
+            return found
+
+    target_dir = REPO_ROOT / "target"
+    if target_dir.is_dir():
+        candidates: list[Path] = []
+        for pattern in (
+            "*/build/mlua-sys*/out/luajit-build/build/src/luajit",
+            "*/build/mlua-sys*/out/luajit-build/build/src/luajit.exe",
+            "*/build/mlua-sys/*/out/luajit-build/build/src/luajit",
+            "*/build/mlua-sys/*/out/luajit-build/build/src/luajit.exe",
+        ):
+            for p in target_dir.glob(pattern):
+                if p.is_file() and os.access(p, os.X_OK):
+                    candidates.append(p)
+        if candidates:
+            candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            return str(candidates[0])
+
+    for fallback in ("lua5.1", "lua"):
+        found = shutil.which(fallback)
+        if found:
+            return found
+    return None
+
+
 def run_tool(kind: str) -> dict[str, Any]:
+    luajit = find_luajit()
+    if not luajit:
+        return {
+            "ok": False,
+            "code": 127,
+            "output": (
+                "luajit not found on PATH or in target/*/build/mlua-sys*/out/luajit-build/build/src/.\n"
+                "Build the engine once (`cargo build`) or install luajit on PATH."
+            ),
+        }
     cmd_map = {
-        "data-check": ["luajit", "tools/data-check.lua"],
-        "duel-sim": ["luajit", "tools/weapon-duel-sim.lua", "--trials", "8"],
-        "economy": ["luajit", "tools/economy-sim.lua", "--recipes"],
+        "data-check": [luajit, "tools/data-check.lua"],
+        "duel-sim": [luajit, "tools/weapon-duel-sim.lua", "--trials", "8"],
+        "economy": [luajit, "tools/economy-sim.lua", "--recipes"],
     }
     cmd = cmd_map.get(kind)
     if not cmd:
@@ -330,7 +372,7 @@ def run_tool(kind: str) -> dict[str, Any]:
         out = (proc.stdout or "") + (("\n" + proc.stderr) if proc.stderr else "")
         return {"ok": proc.returncode == 0, "code": proc.returncode, "output": out.strip()}
     except FileNotFoundError:
-        return {"ok": False, "code": 127, "output": "luajit not found on PATH"}
+        return {"ok": False, "code": 127, "output": f"Failed to execute {luajit}"}
     except subprocess.TimeoutExpired:
         return {"ok": False, "code": 124, "output": "Command timed out after 60s"}
 
