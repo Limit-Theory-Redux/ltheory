@@ -16,7 +16,7 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public simTime number|nil
 ---@field public universe Entity|nil
 ---@field public starEntity Entity|nil
----@field public labeledEntities table|nil
+---@field public labeledEntities WorldLabel[]
 ---@field public beltEntities table|nil
 ---@field public stations table|nil
 ---@field public gates table|nil
@@ -102,7 +102,7 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field handle table the construction's ship handle
 ---@field entity Entity
 ---@field battery WeaponBattery|nil
----@field label table its entry in labeledEntities
+---@field label WorldLabel its entry in labeledEntities
 ---@field wreck number|nil seconds the wreck has left, once shot down
 
 ---@class MeridianCloak

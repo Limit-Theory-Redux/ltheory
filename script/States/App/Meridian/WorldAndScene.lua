@@ -470,10 +470,10 @@ function Meridian:destroyScene(keepShip)
     for _, n in pairs(BountyBoard.nemeses) do n.posted = nil end
     -- Canisters float in this system's space, and go with it
     LootSystem:clear()
-    SalvageSites:clear(self)
-    ResourceZones:clear(self)
+    SalvageSites:clear()
+    ResourceZones:clear()
     require("Modules.Exploration.Managers.CapitalBerths"):clear()
-    require("Modules.Exploration.Managers.UnstableAnomalies"):clear(self)
+    require("Modules.Exploration.Managers.UnstableAnomalies"):clear()
     -- What the sensors made of this system's signals goes with it
     require("Modules.Sensors.SignalTracker"):reset()
     require("Modules.Sensors.PirateIntel"):reset()
@@ -565,7 +565,7 @@ function Meridian:nameCelestials()
     local system = self.galaxy and self.galaxy.systems and self.galaxy.systems[self.currentSystemId]
     CelestialNames:name(self.universe, system and system.name or nil)
     for _, entry in ipairs(self.labeledEntities or {}) do
-        entry.label = CelestialNames:of(entry.entity, entry.label)
+        entry.label = CelestialNames:of(entry.entity, entry.label) or entry.label
     end
     SystemOverview:invalidate()
 end

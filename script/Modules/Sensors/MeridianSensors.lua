@@ -30,33 +30,23 @@ local MeridianSensors = {
     lastPicture = nil,
     syncTimer = 0,
     baseDials = nil,
-    lastHull = nil,
     lastShipId = nil,
     pulseToastCooldown = 0,
 }
 
---- Pick fighter / frigate / capital sensor preset from hull name or radius.
----@param game table
+--- Pick fighter / frigate / capital sensor preset from the ship's size.
 ---@param ship Entity
 ---@return SensorDials dials
-local function presetForPlayerShip(game, ship)
-    local hullName = game.playerHullName or ""
-    local lower = hullName:lower()
+local function presetForPlayerShip(ship)
+    local rbCmp = ship:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    local r = rb and rb:getBoundingRadiusCompound() or 0
+    local metres = r / UniverseScaleConfig.globalScale
     local preset = SensorModel.hulls.frigate
-    if lower:find("fighter") or lower:find("interceptor") or lower:find("scout") or lower:find("shuttle") then
+    if metres > 0 and metres < 20 then
         preset = SensorModel.hulls.fighter
-    elseif lower:find("capital") or lower:find("battleship") or lower:find("carrier") or lower:find("dreadnought") or lower:find("cruiser") then
+    elseif metres > 140 then
         preset = SensorModel.hulls.capital
-    else
-        local rbCmp = ship:get(PhysicsComponents.RigidBody)
-        local rb = rbCmp and rbCmp:getRigidBody()
-        local r = rb and rb:getBoundingRadiusCompound() or 0
-        local metres = r / UniverseScaleConfig.globalScale
-        if metres > 0 and metres < 20 then
-            preset = SensorModel.hulls.fighter
-        elseif metres > 140 then
-            preset = SensorModel.hulls.capital
-        end
     end
     return SensorModel.copyDials(preset)
 end
@@ -76,8 +66,8 @@ local function shipPowerMw(entity)
 end
 
 --- Standing string for SensorHud colours ("owned", "friendly", "neutral", "hostile").
----@param game table
----@param faction integer|nil
+---@param game Meridian
+---@param faction string|nil
 ---@return string
 local function standingFor(game, faction)
     if not faction then return "neutral" end
@@ -131,7 +121,7 @@ local function ensureSignature(entity, args)
 end
 
 --- Sync SensorSignature components onto Meridian's live world entities.
----@param game table
+---@param game Meridian
 local function syncSignatures(game)
     local toMetres = 1 / UniverseScaleConfig.globalScale
 
@@ -194,7 +184,7 @@ local function syncSignatures(game)
     for _, entry in ipairs(game.playerStationEntities or {}) do
         local ent = entry.entity
         if ent and ent:isValid() then
-            local name = entry.name or "Outpost"
+            local name = entry.record.name or "Outpost"
             local obj = ensureSignature(ent, {
                 kind = "station",
                 label = name,
@@ -212,9 +202,9 @@ local function syncSignatures(game)
 
     -- Jump gates (bright navigational beacon)
     for _, gate in ipairs(game.jumpGates or {}) do
-        local ent = gate.entity or gate
+        local ent = gate.entity
         if ent and ent:isValid() then
-            local name = gate.label or gate.name or "Jump Gate"
+            local name = "Jump Gate"
             ensureSignature(ent, {
                 kind = "station",
                 label = name,
@@ -254,7 +244,7 @@ local function syncSignatures(game)
                 obj.wellDepth = where and GravityWellSystem:depthAt(where) or 0
 
                 -- Determine live ship activity for thermal/EM signature & T3 icon
-                local firing = rec and rec.battery and rec.battery.firing
+                local firing = rec and rec.battery and rec.battery:isFiring()
                 local speed = ShipFlightSystem:getSpeed(ent) or 0
                 if firing then
                     obj.activity = "firing"
@@ -327,7 +317,7 @@ local function syncSignatures(game)
 end
 
 --- Attach either the scenario's own HUD or Meridian's live tactical SensorHud.
----@param game table
+---@param game Meridian
 ---@return UIComponent[]|nil
 function MeridianSensors:setup(game)
     self:reset()
@@ -358,7 +348,7 @@ function MeridianSensors:setup(game)
 end
 
 --- Handle sensor hotkeys in flight (Focus Radar, Active Pulse, Hold Scan).
----@param game table
+---@param game Meridian
 ---@param dt number
 function MeridianSensors:handleInput(game, dt)
     if self.managedByScenario or not self.hud or not game.playerShip or not game.playerShip:isValid() then
@@ -402,7 +392,7 @@ function MeridianSensors:handleInput(game, dt)
 end
 
 --- Step the live sensor simulation and feed Meridian's tactical SensorHud.
----@param game table
+---@param game Meridian
 ---@param dt number
 function MeridianSensors:update(game, dt)
     if self.managedByScenario or not self.hud then return end
@@ -418,13 +408,11 @@ function MeridianSensors:update(game, dt)
     end
 
     -- Ensure the player's ship carries a SensorComponent scaled to hull & fittings
-    local sensor = ship:get(SensorComponents.Sensor)
-    local hullName = game.playerHullName or ""
-    if not sensor or self.lastShipId ~= ship.id or self.lastHull ~= hullName then
-        local base = presetForPlayerShip(game, ship)
+    local sensor = ship:get(SensorComponents.Sensor) --[[@as SensorComponent|nil]]
+    if not sensor or self.lastShipId ~= ship.id then
+        local base = presetForPlayerShip(ship)
         self.baseDials = base
         self.lastShipId = ship.id
-        self.lastHull = hullName
         if not sensor then
             sensor = SensorComponents.Sensor(base)
             ship:add(sensor)
@@ -447,7 +435,7 @@ function MeridianSensors:update(game, dt)
     local driveState = drive and drive:getState()
     local speed = ShipFlightSystem:getSpeed(ship) or 0
     local maxSpeed = Config.game.shipFlight.maxSpeedGame or 1
-    local firing = game.playerBattery and game.playerBattery.firing
+    local firing = game.playerBattery ~= nil and game.playerBattery:isFiring()
 
     if cloaked then
         dials.ownMw = base.ownMw * 0.08
@@ -479,7 +467,7 @@ function MeridianSensors:update(game, dt)
     -- Keep SensorComponent target synced with Meridian's locked target
     local targetView = nil
     if game.target and game.target:isValid() then
-        local sig = game.target:get(SensorComponents.SensorSignature)
+        local sig = game.target:get(SensorComponents.SensorSignature) --[[@as SensorSignatureComponent|nil]]
         if sig then
             targetView = sensor:getView(sig)
         end
@@ -509,7 +497,6 @@ function MeridianSensors:reset()
     self.managedByScenario = false
     self.syncTimer = 0
     self.baseDials = nil
-    self.lastHull = nil
     self.lastShipId = nil
 end
 

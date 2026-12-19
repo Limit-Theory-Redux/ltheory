@@ -83,7 +83,7 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field plunder ItemStack[]|nil what a pirate took from haulers
 ---@field label string
 ---@field plainLabel string|nil its label before it became a convoy
----@field labelEntry table its entry in `game.labeledEntities`
+---@field labelEntry WorldLabel its entry in `game.labeledEntities`
 ---@field dead number|nil seconds its wreck has left
 ---@field removed boolean|nil
 ---@field removing boolean|nil
@@ -982,7 +982,7 @@ function NpcSystem:loudness(record)
     local loud = ({ small = 0.3, medium = 0.5, large = 0.7 })[stats.sizeClass or "medium"] or 0.5
     local activity = record.pilot:getActivity() or ""
     local battery = record.battery
-    if battery and ((battery.projectiles and #battery.projectiles > 0) or (battery.beams and #battery.beams > 0)) then
+    if battery and battery:isFiring() then
         loud = loud + 0.35
     end
     if activity:find("^Mining") then loud = loud + 0.2 end

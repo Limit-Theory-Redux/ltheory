@@ -198,7 +198,7 @@ BountyBoard.systemName = systemName
 
 --- Whether a posted offer still stands: not older than `refresh`, and its
 --- nemesis (if one) still about.
----@param game table Meridian
+---@param game Meridian
 ---@param offer table
 ---@return boolean
 function BountyBoard:offerValid(game, offer)
@@ -215,7 +215,7 @@ local CHECK_EVERY = 5
 --- may be posted again), then bring it up to `maxOffers`: a nemesis now and
 --- then, the rest new targets of the tiers this system posts. Returns how
 --- many went.
----@param game table Meridian
+---@param game Meridian
 ---@return integer
 function BountyBoard:prune(game)
     local gone = 0
@@ -229,7 +229,7 @@ function BountyBoard:prune(game)
     end
     self.checkedAt = game.simTime or 0
     local c = cfg()
-    local here = game.currentSystemId
+    local here = game.currentSystemId or 1
     -- Just after an accept the board stays short: no rerolling for a
     -- better target
     if (game.simTime or 0) < self.refillAt then return gone end
@@ -273,7 +273,7 @@ function BountyBoard:prune(game)
 end
 
 --- Keep the board up: offers that no longer stand are replaced as they go.
----@param game table Meridian
+---@param game Meridian
 function BountyBoard:refresh(game)
     if not game.npcs or not game.npcs.places then return end
     local here = game.currentSystemId
@@ -331,7 +331,7 @@ end
 
 --- Take an offer on: the target is built where it lurks.
 ---@param offer table
----@param game table Meridian
+---@param game Meridian
 ---@return boolean, string|nil reason
 function BountyBoard:accept(offer, game)
     if #self.contracts >= cfg().maxContracts then return false, "you have as many contracts as you can work" end
@@ -363,7 +363,7 @@ end
 --- Arriving in a system: the targets of the contracts here are built,
 --- where they were (or near the gate they came through), as hurt as they
 --- were.
----@param game table
+---@param game Meridian
 function BountyBoard:enterSystem(game)
     local here = game.currentSystemId
     for _, c in ipairs(self.contracts) do
@@ -411,7 +411,7 @@ end
 --- Each simulation step: contracts run out of time; targets the player is
 --- not near may move on to a neighbouring system in range. Returns what to
 --- tell the player: { text, color } each.
----@param game table
+---@param game Meridian
 ---@param dt number
 ---@return table[]
 function BountyBoard:update(game, dt)
@@ -671,7 +671,7 @@ end
 --- Contracts whose ship is gone from this system: killed by someone else
 --- (void); out through a gate (followed to the next system if in range,
 --- else it got away: a nemesis).
----@param game table
+---@param game Meridian
 ---@return string[] void
 ---@return table[] escaped nemeses
 ---@return table[] followed contracts

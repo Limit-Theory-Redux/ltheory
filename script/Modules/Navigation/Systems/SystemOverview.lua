@@ -389,7 +389,7 @@ end
 ------------------------------------------------------------------------------
 
 --- Rebuild the list if it is time.
----@param game table the game state (Meridian)
+---@param game Meridian
 ---@param dt number
 ---@param force boolean|nil rebuild now regardless of the timer
 function SystemOverview:update(game, dt, force)
@@ -401,7 +401,7 @@ function SystemOverview:update(game, dt, force)
 end
 
 --- Rebuild the list from what the game holds now.
----@param game table
+---@param game Meridian
 function SystemOverview:refresh(game)
     local cfg = Config.game.overview
     local entries, counts = {}, {}

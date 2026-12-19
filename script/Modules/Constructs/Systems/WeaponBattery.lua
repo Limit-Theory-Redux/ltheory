@@ -223,6 +223,12 @@ function WeaponBattery:isValid()
     return self.ship ~= nil and self.ship:isValid()
 end
 
+--- Whether a shot of its is in flight or a beam of its is lit.
+---@return boolean
+function WeaponBattery:isFiring()
+    return #self.projectiles > 0 or #self.beams > 0
+end
+
 ---@return boolean
 function WeaponBattery:isAIActive()
     return self.control:isActive()

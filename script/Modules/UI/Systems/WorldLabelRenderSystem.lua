@@ -26,6 +26,21 @@ local CelestialNames      = require("Modules.CelestialObjects.Managers.Celestial
 --- A pulse (`pulse`) sweeps out from the ship: markers appear as it reaches
 --- them, near first, their names showing for a moment.
 ---@class WorldLabelRenderSystem
+--- Something marked in the world with its name (`game.labeledEntities`).
+---@class WorldLabel
+---@field entity Entity
+---@field label string
+---@field color number[]|nil
+---@field category string|nil "station", "gate" or "npc"
+---@field isMoon boolean|nil shown only near its planet
+---@field npcRecord NpcRecord|nil an NPC ship's
+---@field hidden boolean|nil beyond sensor range
+---@field shownLabel string|nil (the text last measured, and its sizes)
+---@field shownDist number|nil
+---@field shownScale number|nil
+---@field shownDistText string|nil
+---@field shownWidth number|nil
+
 local WorldLabelRenderSystem = {}
 
 local NUDGE_OFFSETS  = { 0, -18, 18, -36, 36 }
@@ -75,15 +90,12 @@ function WorldLabelRenderSystem:occupied()
     return frameOccupied
 end
 
+---@param entry WorldLabel
+---@return number
 local function entryPriority(entry)
-    if entry.priority then return entry.priority end
     local rec = entry.npcRecord
-    if entry.hostile or entry.isBounty then
-        return PRIORITY.enemy
-    end
     if rec then
-        local pilot = rec.pilot
-        if (pilot and pilot.hostile) or Factions.isPirate(rec.faction) or rec.bounty then
+        if Factions.isPirate(rec.faction) or rec.bountyTier then
             return PRIORITY.enemy
         end
         return PRIORITY.npc
@@ -99,7 +111,7 @@ end
 
 --- The overview's category an entry is listed under, or nil for one it does
 --- not list (a scenario's own labels): always marked.
----@param entry table
+---@param entry WorldLabel
 ---@return string|nil
 local function overviewCategory(entry)
     if entry.npcRecord then return "ship" end
@@ -121,7 +133,7 @@ local function overlapsAny(occupied, x1, y1, x2, y2)
 end
 
 --- Mark the entries in the view.
----@param labeledEntities table Array of { entity, label, isMoon, category, priority, npcRecord, color, hidden, poi }
+---@param labeledEntities WorldLabel[]|nil
 ---@param skip (fun(entity: Entity): boolean)|nil none for these (the locked targets: their reticles mark them)
 function WorldLabelRenderSystem:draw(labeledEntities, skip)
     if not labeledEntities then return end
@@ -182,7 +194,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
             -- or the distance moved enough to show (half a percent)
             local dist = math.sqrt(relX * relX + relY * relY + relZ * relZ)
             -- A celestial goes by its chart name as soon as it has one
-            if entry.npcRecord == nil then entry.label = CelestialNames:of(entity, entry.label) end
+            if entry.npcRecord == nil then entry.label = CelestialNames:of(entity, entry.label) or entry.label end
             local shown = entry.shownDist
             if entry.shownLabel ~= entry.label or not shown or math.abs(dist - shown) > shown * 0.005
                 or entry.shownScale ~= s then
@@ -199,7 +211,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
             -- on screen to read by itself
             local ship = entry.npcRecord ~= nil
             ---@type string|nil
-            local kind = ship and PoiIcons.shipKind(entity) or entry.poi or PoiIcons.kindOf(entity)
+            local kind = ship and PoiIcons.shipKind(entity) or PoiIcons.kindOf(entity)
             if kind and not ship and (kind == "star" or PoiIcons.isPlanet(kind) or kind == "moon") then
                 local scale = transform:getScale()
                 local size = (scale or 0) / (dot * tanHalfFov) * resY * 0.5
