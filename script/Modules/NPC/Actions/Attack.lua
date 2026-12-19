@@ -116,7 +116,12 @@ function Attack:onUpdate(npc, ctx, dt)
                 flight.weaponOverclockDmg = nil
             end
         elseif self.volleyCharge > 0 then
+            local prev = self.volleyCharge
             self.volleyCharge = self.volleyCharge - dt
+            if prev > 0.85 and self.volleyCharge <= 0.85 then
+                local Sfx = require("Shared.Audio.Sfx")
+                if Sfx and Sfx.play then Sfx.play("salvo_warning", 0.85, 0.25) end
+            end
             if self.volleyCharge <= 0 then
                 self.volleyActive = 3.0
                 if flight then flight.weaponOverclockDmg = 1.65 end
@@ -128,11 +133,11 @@ function Attack:onUpdate(npc, ctx, dt)
                 self.volleyCd = ctx.rng:getUniformRange(16, 22)
                 if Meridian.notify then
                     local label = npc.label or "Heavy hostile"
-                    Meridian:notify(string.format("%s charging heavy salvo — evade or deploy decoys!", label),
+                    Meridian:notify(string.format("%s charging heavy salvo — brace or evade!", label),
                         { 1.0, 0.58, 0.25 })
                 end
                 local Sfx = require("Shared.Audio.Sfx")
-                if Sfx and Sfx.play then Sfx.play("ui_alert", 0.55) end
+                if Sfx and Sfx.play then Sfx.play("salvo_warning", 0.72, 0.25) end
             end
         end
     end

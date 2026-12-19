@@ -197,7 +197,7 @@ HANDLERS.gravField = function(ship, fitting, game)
     local dur = fitting.ability.duration or 8
     local radius = 2.5 -- 25 km
     local count = 0
-    local ships = game.npcs and game.npcs.ships or {}
+    local ships = game.npcs and game.npcs.records or {}
     for _, npc in ipairs(ships) do
         local ent = npc.entity
         if ent and ent:isValid() and ent ~= ship then
@@ -266,7 +266,7 @@ HANDLERS.interdictPulse = function(ship, fitting, game)
     local dur = fitting.ability.duration or 10
     local radius = 3.0 -- 30 km
     local count = 0
-    local ships = game.npcs and game.npcs.ships or {}
+    local ships = game.npcs and game.npcs.records or {}
     for _, npc in ipairs(ships) do
         local ent = npc.entity
         if ent and ent:isValid() and ent ~= ship then

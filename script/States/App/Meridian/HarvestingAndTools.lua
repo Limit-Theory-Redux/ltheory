@@ -1436,10 +1436,57 @@ end
 ---
 --- state is one of "firing", "reloading", "ready", "aiming", "no sight",
 --- "out of range", "no target", "holding" (weapons off, the trigger free).
+--- Sync each player turret's `groupDisabled` flag from weapon group toggles.
+function Meridian:syncWeaponGroups()
+    self.weaponGroups = self.weaponGroups or {}
+    self.weaponGroupEnabled = self.weaponGroupEnabled or { [1] = true, [2] = true, [3] = true }
+    local battery = self.playerBattery
+    if not battery or not battery.turretsById then return end
+    for _, mountId in ipairs(battery.mountIds or {}) do
+        local mount = battery.turretsById[mountId]
+        local turret = mount and mount.component
+        if turret then
+            local gIdx = self.weaponGroups[mountId] or 1
+            turret.groupDisabled = (self.weaponGroupEnabled[gIdx] == false)
+        end
+    end
+end
+
+--- Toggle a weapon group (1..3) on or off.
+---@param gIdx integer
+function Meridian:toggleWeaponGroup(gIdx)
+    self.weaponGroupEnabled = self.weaponGroupEnabled or { [1] = true, [2] = true, [3] = true }
+    local nextState = (self.weaponGroupEnabled[gIdx] == false)
+    self.weaponGroupEnabled[gIdx] = nextState
+    self:syncWeaponGroups()
+    local Sfx = require("Shared.Audio.Sfx")
+    if Sfx and Sfx.play then Sfx.play("ui_click", 0.55) end
+    if self.notify then
+        self:notify(string.format("Weapon Group %d: %s", gIdx, nextState and "ON" or "OFF"),
+            nextState and { 0.45, 0.90, 0.85 } or { 0.72, 0.72, 0.78 })
+    end
+end
+
+--- Cycle a weapon mount's assigned group (1 -> 2 -> 3 -> 1).
+---@param mountId string
+function Meridian:cycleMountGroup(mountId)
+    self.weaponGroups = self.weaponGroups or {}
+    local cur = self.weaponGroups[mountId] or 1
+    local nxt = (cur % 3) + 1
+    self.weaponGroups[mountId] = nxt
+    self:syncWeaponGroups()
+    local Sfx = require("Shared.Audio.Sfx")
+    if Sfx and Sfx.play then Sfx.play("ui_click", 0.50) end
+    if self.notify then
+        self:notify(string.format("Assigned mount to Weapon Group %d", nxt), { 0.75, 0.88, 1.0 })
+    end
+end
+
 ---@return table[]
 function Meridian:weaponMounts()
     local battery = self.playerBattery
     if not battery or not battery.mountIds then return {} end
+    self:syncWeaponGroups()
     local loadout = self.playerShip and self.playerShip:isValid()
         and self.playerShip:get(ConstructComponents.Loadout)
     local beaming = {}
@@ -1460,8 +1507,12 @@ function Meridian:weaponMounts()
             local cooldown = turret.cooldown or 0
             local targetEntity = battery:getMountTarget(mountId)
             local firing = (turret.shotGlow or 0) > 0 or beaming[mountId] == true
+            local gIdx = self.weaponGroups[mountId] or 1
+            local groupOn = self.weaponGroupEnabled[gIdx] ~= false
             local state
-            if firing then
+            if not groupOn then
+                state = "disabled"
+            elseif firing then
                 state = "firing"
             elseif cooldown > 0.05 then
                 state = "reloading"
@@ -1501,6 +1552,8 @@ function Meridian:weaponMounts()
                 mountId = mountId,
                 name = def and def.name or (weapon and weapon.name) or mountId,
                 size = weapon and weapon.mountSizeClass,
+                group = gIdx,
+                enabled = groupOn,
                 classLabel = profile and profile.label or nil,
                 classKey = profile and profile.key or nil,
                 rangeBand = rangeBand,

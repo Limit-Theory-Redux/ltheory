@@ -1200,6 +1200,9 @@ function Meridian:onInput(data)
 
     -- Hold V to orbit locked target at optimal weapon range; release to resume manual flight
     if not self.docked and self.mapMode == 0 and self.playerShip then
+        if GeneralActions.ToggleWeaponGroup1:isPressed() then self:toggleWeaponGroup(1) end
+        if GeneralActions.ToggleWeaponGroup2:isPressed() then self:toggleWeaponGroup(2) end
+        if GeneralActions.ToggleWeaponGroup3:isPressed() then self:toggleWeaponGroup(3) end
         if GeneralActions.OrbitHold:isDown() then
             if self.target and self.target:isValid() then
                 local ap = self.playerShip:get(ConstructComponents.AutoPilot)
@@ -1429,6 +1432,41 @@ function Meridian:onStateSim(data)
     self.npcs:update(dt)
     self:updateOutpostDefenses(dt)
     self:updatePlayerForces(dt)
+    -- Sovereign Command Spire (K · C): project fleetAura (+damage, +tracking, +shield regen)
+    -- onto all player-owned escorts/mercenaries/drones within 60 km (6.0 GU).
+    if self.playerShip and self.playerShip:isValid() and not self.docked and self.npcs then
+        local loadout = self.playerShip:get(ConstructComponents.Loadout)
+        local aura = loadout and loadout:getStat("fleetAura", 0) or 0
+        local pPos = self:shipPosition()
+        for _, npc in ipairs(self.npcs.records or {}) do
+            if npc.unit and npc.entity and npc.entity:isValid() then
+                local flight = npc.entity:get(ConstructComponents.ShipFlightControl)
+                local inRange = false
+                if aura > 0 and pPos then
+                    local tr = npc.entity:get(PhysicsComponents.Transform)
+                    local nPos = tr and tr:getPos()
+                    inRange = nPos ~= nil and pPos:distance(nPos) <= 6.0
+                end
+                if inRange then
+                    if flight then
+                        flight.weaponOverclockDmg = 1.0 + aura
+                        flight.fireControlTrack = 1.0 + aura
+                        flight._auraApplied = true
+                    end
+                    local def = npc.entity:get(ConstructComponents.Defense)
+                    if def and def:getMaxShield() > 0 and def:getCurrentShield() < def:getMaxShield()
+                        and (def:getShieldRegenDelay() or 0) <= 0
+                    then
+                        def:setCurrentShield(def:getCurrentShield() + def:getShieldRegen() * aura * dt)
+                    end
+                elseif flight and flight._auraApplied then
+                    flight.weaponOverclockDmg = nil
+                    flight.fireControlTrack = nil
+                    flight._auraApplied = nil
+                end
+            end
+        end
+    end
     self:updateLunarOperation(dt)
     self:updateLunarBeams(dt)
     self:updateLoot(dt)

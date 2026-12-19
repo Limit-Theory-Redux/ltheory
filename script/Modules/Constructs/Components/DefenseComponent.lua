@@ -28,7 +28,12 @@ local DefenseComponent = Subclass("DefenseComponent", Component, function(
     self._armor = armor or 0
     self._shieldRegen = shieldRegen or 0
     self._shieldResist = 0
+    self._shieldRegenDelay = 0
 end)
+
+--- Seconds passive shield regeneration pauses after taking combat damage.
+--- Active Shield Boost and Repair Transfer Drones still restore shields immediately.
+DefenseComponent.COMBAT_REGEN_DELAY = 3.5
 
 -- GETTERS
 function DefenseComponent:getMaxHealth() return self._maxHealth end
@@ -38,6 +43,7 @@ function DefenseComponent:getCurrentShield() return self._currentShield end
 function DefenseComponent:getArmor() return self._armor end
 function DefenseComponent:getShieldRegen() return self._shieldRegen end
 function DefenseComponent:getShieldResist() return self._shieldResist end
+function DefenseComponent:getShieldRegenDelay() return self._shieldRegenDelay or 0 end
 
 -- SETTERS
 function DefenseComponent:setCurrentHealth(value)
@@ -101,6 +107,8 @@ function DefenseComponent:applyDamage(damage, profile)
         local usedFrac = shieldDmg > 0 and (absorbed / shieldDmg) or 1.0
         remaining = damage * math.max(0, 1.0 - usedFrac)
     end
+    -- Any incoming combat hit pauses passive shield recharge briefly
+    self._shieldRegenDelay = DefenseComponent.COMBAT_REGEN_DELAY
     if remaining <= 0 then
         return 0, absorbed
     end
@@ -115,6 +123,10 @@ end
 ---@param dt number
 function DefenseComponent:update(dt)
     if self._maxShield <= 0 or self._shieldRegen <= 0 then
+        return
+    end
+    if (self._shieldRegenDelay or 0) > 0 then
+        self._shieldRegenDelay = math.max(0, self._shieldRegenDelay - dt)
         return
     end
     if self._currentShield < self._maxShield then

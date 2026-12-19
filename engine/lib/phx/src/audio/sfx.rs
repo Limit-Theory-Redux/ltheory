@@ -26,6 +26,7 @@ pub enum SfxKind {
     TradeSell,
     IndustryCraft,
     IndustryReprocess,
+    SalvoWarning,
 }
 
 impl SfxKind {
@@ -49,6 +50,7 @@ impl SfxKind {
             "trade_sell" => Some(Self::TradeSell),
             "industry_craft" => Some(Self::IndustryCraft),
             "industry_reprocess" => Some(Self::IndustryReprocess),
+            "salvo_warning" => Some(Self::SalvoWarning),
             _ => None,
         }
     }
@@ -73,6 +75,7 @@ impl SfxKind {
             Self::TradeSell => 0.30,
             Self::IndustryCraft => 0.42,
             Self::IndustryReprocess => 0.46,
+            Self::SalvoWarning => 0.48,
         }
     }
 
@@ -84,6 +87,7 @@ impl SfxKind {
             Self::UiClick | Self::UiConfirm | Self::UiError | Self::UiHover | Self::UiCredits => {
                 (1.12, 0.55, 2.0, 1.05)
             }
+            Self::SalvoWarning => (1.20, 0.42, 2.4, 1.12),
             Self::TradeBuy | Self::TradeSell => (1.15, 0.45, 2.2, 1.08),
             Self::IndustryCraft | Self::IndustryReprocess => (1.42, 0.30, 3.0, 1.18),
             Self::ShieldHit | Self::HullHit | Self::PlayerHitRumble => (1.75, 0.24, 4.2, 1.30),
@@ -484,6 +488,26 @@ impl ProceduralSfxSound {
                 let right = (body + settle + self.lp_state_r * crunch_env) * 0.54;
                 return self.apply_bus(left, right, dt_f);
             }
+            SfxKind::SalvoWarning => {
+                // Iconic sci-fi triple warning beep (3 rapid 90ms pulses over 0.48s)
+                let period = 0.16;
+                let local = t % period;
+                let on_dur = 0.095;
+                if local < on_dur {
+                    let attack = (local / 0.008).min(1.0);
+                    let release = ((on_dur - local) / 0.018).min(1.0);
+                    let env = attack * release;
+                    // Slight pitch step on the 3rd pulse for urgency
+                    let step = if t >= 0.32 { 1.12 } else { 1.0 };
+                    self.phase_a = (self.phase_a + 1180.0 * step * dt_f) % 1.0;
+                    self.phase_b = (self.phase_b + 1770.0 * step * dt_f) % 1.0;
+                    ((self.phase_a * TAU).sin() * 0.72 + (self.phase_b * TAU).sin() * 0.28)
+                        * env
+                        * 0.52
+                } else {
+                    0.0
+                }
+            }
         };
 
         self.apply_bus(sig, sig, dt_f)
@@ -528,6 +552,7 @@ mod tests {
             "trade_sell",
             "industry_craft",
             "industry_reprocess",
+            "salvo_warning",
         ] {
             let kind = SfxKind::from_name(name).expect("known sfx kind");
             let mut sfx = ProceduralSfxSound::new(kind, 0.8);

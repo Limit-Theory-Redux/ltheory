@@ -76,7 +76,8 @@ function WeaponSystem:updateFromTracking(state)
         turret.ready = aim ~= nil and aim.ready == true
         local burstReady = (turret.burstRemaining or 0) > 0
             and (turret.burstGap or 0) <= 0
-        readyByMount[mount.mountId] = solution ~= nil
+        readyByMount[mount.mountId] = not turret.groupDisabled
+            and solution ~= nil
             and inRange
             and hasSight
             and turret.ready

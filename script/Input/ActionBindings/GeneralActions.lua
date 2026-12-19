@@ -34,6 +34,24 @@ local GeneralActions = {
         keyboard = { Control.Single(Button.KeyboardV) },
     }),
 
+    ---@type ActionBinding
+    ToggleWeaponGroup1 = ActionBinding({
+        label = "Toggle weapon group 1", group = "Combat",
+        keyboard = { Control.Single(Button.KeyboardF1) },
+    }),
+
+    ---@type ActionBinding
+    ToggleWeaponGroup2 = ActionBinding({
+        label = "Toggle weapon group 2", group = "Combat",
+        keyboard = { Control.Single(Button.KeyboardF2) },
+    }),
+
+    ---@type ActionBinding
+    ToggleWeaponGroup3 = ActionBinding({
+        label = "Toggle weapon group 3", group = "Combat",
+        keyboard = { Control.Single(Button.KeyboardF3) },
+    }),
+
     --- Hang where you are over the body whose gravity well you are in:
     --- its pull cancelled, moving with it (GravityWellSystem).
     ---@type ActionBinding

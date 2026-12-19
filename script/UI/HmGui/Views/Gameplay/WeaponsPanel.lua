@@ -21,6 +21,7 @@ local STATE = {
     ["out of range"] = { color = C.hostile, blink = true },
     ["no target"]    = { color = C.dim, dim = 0.7 },
     ["holding"]      = { color = C.sub, dim = 0.7 },
+    ["disabled"]     = { color = C.dim, dim = 0.28 },
 }
 
 local TRACK_COL = Color(1.0, 1.0, 1.0, 0.14)
@@ -47,7 +48,8 @@ function WeaponsPanel.mounts()
 end
 
 --- One circular weapon dial (`size` x `size` HUD pixels) with a clockwise
---- filling radial cycle arc (`0 -> 360 deg`).
+--- filling radial cycle arc (`0 -> 360 deg`). Left-click toggles the dial's
+--- weapon group on/off; right-click cycles its group assignment (1 -> 2 -> 3).
 ---@param info table a Meridian:weaponMounts entry
 ---@param size number|nil outer slot size (defaults to WeaponsPanel.SIZE)
 function WeaponsPanel.drawSlot(info, size)
@@ -56,10 +58,13 @@ function WeaponsPanel.drawSlot(info, size)
     local st = STATE[info.state] or STATE["no target"]
     local glow = info.glow or 0
     local progress = math.max(0, math.min(1, info.progress or 1))
+    local disabled = info.enabled == false
 
-    -- Arc color: range-band tinted when targeting, state-colored otherwise
+    -- Arc color: dimmed when group disabled, range-band tinted when targeting
     local arcCol = st.color
-    if info.firing then
+    if disabled then
+        arcCol = C.dim
+    elseif info.firing then
         arcCol = C.hostile
     elseif info.rangeBand then
         if info.rangeBand == "OPTIMAL" then
@@ -74,6 +79,7 @@ function WeaponsPanel.drawSlot(info, size)
     Gui:beginStackContainer()
     Gui:setClipping(false)
     Gui:setFixedSize(d, d)
+    local over = Gui:isMouseOver(FocusType.Mouse)
 
     -- Subtle dark circular backing disc inset cleanly inside the arc
     Gui:arc(DISC_BG, arcD * 0.42, 0, 360)
@@ -81,7 +87,7 @@ function WeaponsPanel.drawSlot(info, size)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
     -- Firing flash halo inside the dial
-    if glow > 0.02 then
+    if not disabled and glow > 0.02 then
         Gui:arc(Color(0.94, 0.54, 0.29, 0.28 * glow), arcD * 0.40, 0, 360)
         Gui:setFixedSize(arcD - 6, arcD - 6)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
@@ -94,7 +100,7 @@ function WeaponsPanel.drawSlot(info, size)
 
     -- Clockwise growing & filling weapon cycle arc (0 -> 360 deg from 12 o'clock)
     local sweep = progress * 360
-    if sweep > 1.0 then
+    if not disabled and sweep > 1.0 then
         local thick = (info.firing or glow > 0.1) and 3.4 or 2.8
         Gui:arc(arcCol, thick, 0, sweep)
         Gui:setFixedSize(arcD, arcD)
@@ -103,25 +109,44 @@ function WeaponsPanel.drawSlot(info, size)
 
     local t = clock:getElapsed()
     -- Aiming: a short arc runs round the dial while the turret swings on
-    if st.sweep and not info.firing then
+    if not disabled and st.sweep and not info.firing then
         Gui:arc(Color(arcCol.r, arcCol.g, arcCol.b, 0.8), 2.2, (t * 300) % 360, 60)
         Gui:setFixedSize(arcD, arcD)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
 
-    -- The weapon's class icon, tinted by what it is doing: it kicks when it
-    -- fires, blinks with no shot to take, and is faint when it waits
+    -- The weapon's class icon, tinted by what it is doing
     local a = st.dim or 1
-    if st.blink then a = 0.45 + 0.55 * (0.5 + 0.5 * math.cos(t * 7)) end
+    if not disabled and st.blink then a = 0.45 + 0.55 * (0.5 + 0.5 * math.cos(t * 7)) end
     local iconD = math.floor(arcD * 0.64 + 0.5)
-    if info.firing or glow > 0.1 then iconD = iconD + math.floor(3 * glow + 0.5) end
-    local ic = info.firing and C.hostile or arcCol
+    if not disabled and (info.firing or glow > 0.1) then iconD = iconD + math.floor(3 * glow + 0.5) end
+    local ic = (not disabled and info.firing) and C.hostile or arcCol
     Gui:image(icon(info.classKey))
     Gui:setImageColor(Color(ic.r, ic.g, ic.b, a))
     Gui:setFixedSize(iconD, iconD)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
+    -- Tiny weapon group badge (1 / 2 / 3) at bottom-right corner
+    local gIdx = info.group or 1
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Bottom)
+    Gui:setPadding(3, 0)
+    Gui:setBackgroundColor(Color(0.03, 0.05, 0.09, 0.90))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(disabled and C.dim or arcCol)
+    Gui:text(tostring(gIdx), Cache.Font("FiraMono", 10), disabled and C.dim or C.text)
     Gui:endContainer()
+
+    Gui:endContainer()
+
+    if over and Meridian then
+        local mouse = Input:mouse()
+        if mouse:isPressed(MouseControl.Left) and Meridian.toggleWeaponGroup then
+            Meridian:toggleWeaponGroup(gIdx)
+        elseif mouse:isPressed(MouseControl.Right) and Meridian.cycleMountGroup and info.mountId then
+            Meridian:cycleMountGroup(info.mountId)
+        end
+    end
 end
 
 return WeaponsPanel

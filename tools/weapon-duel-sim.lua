@@ -468,4 +468,216 @@ if not onlyHull then
             print(string.format("    %-8s avg %5.1f%%  (%s)", nameA, (sum / math.max(1, cnt)) * 100, table.concat(parts, ", ")))
         end
     end
+
+    -- 4. Multi-mount / Keystone / N-vs-1 Fleet Simulator
+    local function makeFleetShip(hull, mountsSpec, mods)
+        mods = mods or {}
+        local maxHp = hull.stats.maxHealth * (mods.maxHealth or 1)
+        local maxShd = hull.stats.maxShield * (mods.maxShield or 1)
+        local regen = hull.stats.shieldRegen * (mods.shieldRegen or 1)
+        local armor = (HULL_BASE_ARMOR[hull.class] or 2) + (mods.armor or 0)
+        local def = DefenseComponent(maxHp, maxShd, armor, regen)
+        local weapons = {}
+        local prefSum, prefCnt = 0, 0
+        for _, m in ipairs(mountsSpec) do
+            local w = WEAPON_BY_SHORT[m.wep:lower()]
+            for _ = 1, (m.count or 2) do
+                weapons[#weapons + 1] = { wep = w, cd = 0 }
+                prefSum = prefSum + w.prefRangeGU * (mods.weaponRange or 1)
+                prefCnt = prefCnt + 1
+            end
+        end
+        return {
+            hull = hull,
+            class = hull.class,
+            hp = maxHp,
+            def = def,
+            cap = hull.capacitor.maxCharge,
+            capMax = hull.capacitor.maxCharge,
+            capRate = hull.capacitor.chargeRate,
+            speed = (HULL_COMBAT_SPEED[hull.class] or 0.5) * (mods.thrust or 1),
+            dmgMult = mods.weaponDamage or 1,
+            rangeMult = mods.weaponRange or 1,
+            trackMult = mods.weaponTracking or 1,
+            prefRangeGU = prefCnt > 0 and (prefSum / prefCnt) or 4.0,
+            weapons = weapons,
+        }
+    end
+
+    local function simFleetBattle(hullA, specA, countA, modsA, hullB, specB, countB, modsB, startDistGU)
+        local dt, maxTime = 0.05, 240.0
+        local teamA, teamB = {}, {}
+        for i = 1, countA do teamA[i] = makeFleetShip(hullA, specA, modsA) end
+        for i = 1, countB do teamB[i] = makeFleetShip(hullB, specB, modsB) end
+
+        local dist = startDistGU or 5.5
+        local t = 0
+        local function aliveFirst(team)
+            for _, s in ipairs(team) do if s.hp > 0 then return s end end
+            return nil
+        end
+        local function fireShip(att, tgt)
+            local vOrbit = math.sqrt(tgt.speed * tgt.speed + (att.speed * 0.45) ^ 2)
+            for _, slot in ipairs(att.weapons) do
+                slot.cd = slot.cd - dt
+                if slot.cd <= 0 and dist <= slot.wep.maxRangeGU * att.rangeMult then
+                    local cost = slot.wep.def.capacitorCost or 0
+                    if att.cap >= cost then
+                        att.cap = att.cap - cost
+                        slot.cd = slot.wep.cycleTime
+                        -- Apply Keystone range & tracking modifiers
+                        local effW = {
+                            profile = {
+                                tracking = slot.wep.profile.tracking * att.trackMult,
+                                guided = slot.wep.profile.guided,
+                                antiSwarm = slot.wep.profile.antiSwarm,
+                                shieldMult = slot.wep.profile.shieldMult,
+                                armorMult = slot.wep.profile.armorMult,
+                            },
+                            optimalGU = slot.wep.optimalGU * att.rangeMult,
+                            falloffGU = slot.wep.falloffGU * att.rangeMult,
+                        }
+                        local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW)
+                        local hit, mult = rollQuality(ch, bonus)
+                        if hit then
+                            local raw = slot.wep.shotDamage * att.dmgMult * mult
+                            local hullDmg = tgt.def:applyDamage(raw, slot.wep.profile)
+                            tgt.hp = tgt.hp - hullDmg
+                        end
+                    end
+                end
+            end
+        end
+
+        while t < maxTime do
+            local leadA, leadB = aliveFirst(teamA), aliveFirst(teamB)
+            if not leadA or not leadB then break end
+            t = t + dt
+            local errA = leadA.prefRangeGU - dist
+            local errB = leadB.prefRangeGU - dist
+            local radA = Math.Clamp(errA * 0.5, -1, 1) * leadA.speed * 0.65
+            local radB = Math.Clamp(errB * 0.5, -1, 1) * leadB.speed * 0.65
+            dist = math.max(0.6, dist + (radA + radB) * dt)
+
+            for _, s in ipairs(teamA) do
+                if s.hp > 0 then
+                    s.def:update(dt)
+                    s.cap = math.min(s.capMax, s.cap + s.capRate * dt)
+                    local tgt = aliveFirst(teamB)
+                    if tgt then fireShip(s, tgt) end
+                end
+            end
+            for _, s in ipairs(teamB) do
+                if s.hp > 0 then
+                    s.def:update(dt)
+                    s.cap = math.min(s.capMax, s.cap + s.capRate * dt)
+                    local tgt = aliveFirst(teamA)
+                    if tgt then fireShip(s, tgt) end
+                end
+            end
+        end
+        local aUp, bUp = 0, 0
+        for _, s in ipairs(teamA) do if s.hp > 0 then aUp = aUp + 1 end end
+        for _, s in ipairs(teamB) do if s.hp > 0 then bUp = bUp + 1 end end
+        if aUp > 0 and bUp == 0 then return "A", t, aUp
+        elseif bUp > 0 and aUp == 0 then return "B", t, bUp
+        else return "draw", t, aUp end
+    end
+
+    local function fleetWinRate(hullA, specA, countA, modsA, hullB, specB, countB, modsB, nTrials)
+        local winsA, sumT = 0, 0
+        for i = 1, nTrials do
+            math.randomseed(50000 + i * 7919)
+            local d = ENGAGE_RANGES[((i - 1) % #ENGAGE_RANGES) + 1]
+            local w, t = simFleetBattle(hullA, specA, countA, modsA, hullB, specB, countB, modsB, d)
+            if w == "A" then winsA = winsA + 1 elseif w == "draw" then winsA = winsA + 0.5 end
+            sumT = sumT + t
+        end
+        return winsA / nTrials, sumT / nTrials
+    end
+
+    print("\n=== CAPITAL KEYSTONE (K) RPS MATRIX (Leviathan: 2×Sunspear + 2×Rail) ===")
+    local levHull = getHullByClass("C")
+    local levFit = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } }
+    local keystones = {
+        { name = "AegisCitadel",  mods = { armor = 8, maxShield = 1.45, shieldRegen = 1.25, thrust = 0.88 } },
+        { name = "SiegeBastion",  mods = { weaponRange = 1.35, weaponDamage = 1.30, weaponTracking = 0.65, thrust = 0.80 } },
+        { name = "BroadsideOvr",  mods = { weaponTracking = 1.35, weaponDamage = 1.25, weaponRange = 0.75, maxShield = 0.85 } },
+    }
+    for _, kA in ipairs(keystones) do
+        local parts, sum, cnt = {}, 0, 0
+        for _, kB in ipairs(keystones) do
+            if kA ~= kB then
+                local wr = fleetWinRate(levHull, levFit, 1, kA.mods, levHull, levFit, 1, kB.mods, trials)
+                sum = sum + wr; cnt = cnt + 1
+                parts[#parts + 1] = string.format("vs %-12s %3.0f%%", kB.name, wr * 100)
+            end
+        end
+        print(string.format("  %-13s avg %5.1f%%  (%s)", kA.name, sum / cnt * 100, table.concat(parts, ", ")))
+    end
+
+    print("\n=== MIXED RPS LOADOUT DUELS (L Hydra: 2×Fore + 2×Mid) ===")
+    local hydraHull = getHullByClass("L")
+    local mixedFits = {
+        { name = "Beam+Rail",   spec = { { wep = "Beam", count = 2 },   { wep = "Rail", count = 2 } } },
+        { name = "Plasma+Rail", spec = { { wep = "Plasma", count = 2 }, { wep = "Rail", count = 2 } } },
+        { name = "Beam+Torp",   spec = { { wep = "Beam", count = 2 },   { wep = "Torp", count = 2 } } },
+        { name = "Plasma+Flak", spec = { { wep = "Plasma", count = 2 }, { wep = "Flak", count = 2 } } },
+    }
+    for _, fA in ipairs(mixedFits) do
+        local parts, sum, cnt = {}, 0, 0
+        for _, fB in ipairs(mixedFits) do
+            if fA ~= fB then
+                local wr = fleetWinRate(hydraHull, fA.spec, 1, nil, hydraHull, fB.spec, 1, nil, trials)
+                sum = sum + wr; cnt = cnt + 1
+                parts[#parts + 1] = string.format("vs %-11s %3.0f%%", fB.name, wr * 100)
+            end
+        end
+        print(string.format("  %-12s avg %5.1f%%  (%s)", fA.name, sum / cnt * 100, table.concat(parts, ", ")))
+    end
+
+    print("\n=== FLEET-RATIO BENCHMARKS (How many smaller ships to kill 1 larger hull?) ===")
+    local harpyHull = getHullByClass("S")
+    local manticoreHull = getHullByClass("M")
+    local ratios = {
+        {
+            label = "S Harpies (2×Plasma + 2×Bolt) vs 1× L Hydra (2×Rail + 2×Beam)",
+            hA = harpyHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Bolt", count = 2 } },
+            hB = hydraHull, specB = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
+            ns = { 2, 3, 4, 5, 6 },
+        },
+        {
+            label = "M Manticores (2×Rail + 2×Beam) vs 1× L Hydra (2×Rail + 2×Beam)",
+            hA = manticoreHull, specA = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 } },
+            hB = hydraHull,     specB = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 } },
+            ns = { 1, 2, 3, 4 },
+        },
+        {
+            label = "S Harpies (2×Plasma + 2×Bolt) vs 1× C Leviathan (2×Sunspr + 2×Rail)",
+            hA = harpyHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Bolt", count = 2 } },
+            hB = levHull,   specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } },
+            ns = { 4, 6, 8, 10, 12 },
+        },
+        {
+            label = "M Manticores (2×Rail + 2×Beam) vs 1× C Leviathan (2×Sunspr + 2×Rail)",
+            hA = manticoreHull, specA = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
+            hB = levHull,       specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } },
+            ns = { 2, 3, 4, 5, 6 },
+        },
+        {
+            label = "L Hydras (2×Rail + 2×Beam) vs 1× C Leviathan (2×Sunspr + 2×Rail)",
+            hA = hydraHull, specA = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
+            hB = levHull,   specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } },
+            ns = { 1, 2, 3, 4 },
+        },
+    }
+    for _, r in ipairs(ratios) do
+        local cells = {}
+        for _, n in ipairs(r.ns) do
+            local wr, ttk = fleetWinRate(r.hA, r.specA, n, nil, r.hB, r.specB, 1, nil, 12)
+            cells[#cells + 1] = string.format("%dx: %3.0f%% (%.0fs)", n, wr * 100, ttk)
+        end
+        print("  " .. r.label)
+        print("    " .. table.concat(cells, "  |  "))
+    end
 end
