@@ -440,16 +440,7 @@ function Application:onPostRender(data)
         end
     end)
 
-    -- Render info overlay: drawn last, on top. Hidden in capture mode unless
-    -- LTHEORY_OVERLAY=1 (so validation captures stay identical).
-    RenderInfoOverlay:tick()
-    GeneralActions.RenderInfoOverlay:update(data:deltaTime())
-    if GeneralActions.RenderInfoOverlay:isPressed() then RenderInfoOverlay:toggle() end
-    if RenderInfoOverlay.visible and (not self.captureMode or RenderInfoOverlay.forced) then
-        self:immediateUI(function() RenderInfoOverlay:draw() end)
-    end
-    -- The performance panel (Settings > Interface, `ltr --perf-panel`), in the bottom-right corner.
-    if PerfPanel.active then self:immediateUI(function() PerfPanel:draw() end) end
+    self:drawOverlays(data:deltaTime())
 
     Profiler.End()
 
@@ -459,6 +450,20 @@ function Application:onPostRender(data)
     -- Without this, every scope's total stays 0 and the printed table is
     -- empty (begin/end only accumulate into scope.frame).
     Profiler.LoopMarker()
+end
+
+---The overlays, drawn last, on top: the render info overlay (hidden in capture mode unless
+---LTHEORY_OVERLAY=1, so validation captures stay identical) and the performance panel
+---(Settings > Interface, `ltr --perf-panel`) in the bottom-right corner.
+---@param dt number seconds since the last frame
+function Application:drawOverlays(dt)
+    RenderInfoOverlay:tick()
+    GeneralActions.RenderInfoOverlay:update(dt)
+    if GeneralActions.RenderInfoOverlay:isPressed() then RenderInfoOverlay:toggle() end
+    if RenderInfoOverlay.visible and (not self.captureMode or RenderInfoOverlay.forced) then
+        self:immediateUI(function() RenderInfoOverlay:draw() end)
+    end
+    if PerfPanel.active then self:immediateUI(function() PerfPanel:draw() end) end
 end
 
 function Application:captureTick()
