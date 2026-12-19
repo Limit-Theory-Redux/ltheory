@@ -1344,6 +1344,19 @@ function SalvageSites:identifyRange()
     return cfg().identifyRange
 end
 
+--- Where the sites not found yet roughly are, for the system map.
+---@return MapArea[]
+function SalvageSites:mapAreas()
+    local MapAreas = require("Modules.Exploration.MapAreas")
+    local out = {}
+    for _, site in ipairs(self.sites) do
+        if not site.discovered and not site.cleared then
+            out[#out + 1] = MapAreas.around(site.position, site.seed, "Wreckage readings", { 0.25, 0.88, 0.84 })
+        end
+    end
+    return out
+end
+
 --- Sensor signatures & discovered site entries for SystemMap and HUD markers.
 ---@param game Meridian
 ---@return table[]

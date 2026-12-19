@@ -12,7 +12,7 @@
 # exotic resources (like Proton Condensate and Neutron Flux) to more dangerous space.
 
 [settings]
-detect_range   = 10000000   # ~0.67 AU base sensor signature range
+detect_range   = 37400000   # ~2.5 AU base sensor signature range
 identify_range = 250000     # ~2.5M km auto-discovery range
 stream_range   = 260000     # spawn visual cloud/anomaly within this distance
 scan_interval  = 0.35

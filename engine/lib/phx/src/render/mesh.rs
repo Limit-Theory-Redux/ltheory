@@ -546,6 +546,12 @@ impl Mesh {
     }
 
     pub fn get_vertex(&mut self, index: i32) -> &mut Vertex {
+        // A negative index would wrap to a huge one: say what was asked for
+        let count = self.shared.as_ref().vertex.len();
+        assert!(
+            index >= 0 && (index as usize) < count,
+            "Mesh:getVertex: index {index} is out of range (the mesh has {count} vertices)"
+        );
         let ptr = &raw mut self.shared.as_mut().vertex[index as usize];
         #[allow(unsafe_code)] // TODO: remove
         unsafe {

@@ -170,7 +170,7 @@ function ExplorationData.salvage()
 
     salvageCache = {
         sitesPerSystem  = s.sites_per_system or { 3, 5 },
-        detectRange     = s.detect_range or 8.0e6,
+        detectRange     = s.detect_range or 3.74e7,
         identifyRange   = s.identify_range or 2.0e5,
         streamRange     = s.stream_range or 1.5e5,
         salvageRange    = s.salvage_range or 2.5,
@@ -227,7 +227,7 @@ function ExplorationData.zones()
     end
 
     zonesCache = {
-        detectRange   = s.detect_range or 1.0e7,
+        detectRange   = s.detect_range or 3.74e7,
         identifyRange = s.identify_range or 2.5e5,
         streamRange   = s.stream_range or 1.8e5,
         scanInterval  = s.scan_interval or 0.35,

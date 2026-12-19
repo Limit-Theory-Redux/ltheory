@@ -264,8 +264,8 @@ function ModuleModels.buildForLoadout(loadout, dimensions)
         and { 0.88, 0.74, 0.30, 0.48 }
         or { 0.45, 0.62, 0.78, 0.32 }
     local entries = {
-        { mesh = hull, material = MeshBuilder.metalMaterial(paint, { 0.20, 2.0, 0.4, 0.0 }, "02_gray") },
-        { mesh = trim, material = MeshBuilder.trimMaterial("03") },
+        { mesh = hull, material = MeshBuilder.metalMaterial(paint, { 0.20, 2.0, 0.4, 0.0 }, "02_gray", 0.86) },
+        { mesh = trim, material = MeshBuilder.shipTrim() },
     }
     -- Deterministic order over accent color buckets
     local keys = {}

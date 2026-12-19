@@ -39,7 +39,7 @@ function TurretLoadoutGenerator:create(parent, mounts)
                 bodyMesh = mesh,
                 position = mount.position,
                 localRotation = mount.localRotation,
-                scale = mountWeapon.turretScale,
+                scale = math.max(mountWeapon.turretScale or 1, mount.minimumTurretScale or 0),
                 weaponId = mount.weaponId,
                 weaponRef = mount.weaponRef or mountWeapon.weaponRef,
                 pairId = mount.pairId,

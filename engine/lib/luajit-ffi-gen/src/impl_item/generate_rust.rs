@@ -7,6 +7,17 @@ use super::method_info::*;
 use super::type_info::*;
 use crate::args::ImplAttrArgs;
 
+/// How a wrapper takes a parameter that Lua can pass nil for, and what the
+/// wrapper's nil check turns it into.
+enum NilChecked {
+    /// `*const T`, checked into `&T`.
+    Ref,
+    /// `*mut T`, checked into `&mut T`.
+    MutRef,
+    /// `Option<Box<T>>`, checked into `Box<T>`.
+    Boxed,
+}
+
 impl ImplInfo {
     pub fn gen_rust_ffi(&self, attr_args: &ImplAttrArgs) -> TokenStream {
         let module_name = attr_args.name().unwrap_or(self.name.as_ref());
@@ -26,7 +37,7 @@ impl ImplInfo {
 
             quote! {
                 #[unsafe(no_mangle)]
-                pub unsafe extern "C-unwind" fn #free_method_ident(ptr: Box<#module_ident>) {
+                pub unsafe extern "C-unwind" fn #free_method_ident(ptr: Option<Box<#module_ident>>) {
                     #[cfg(not(test))]
                     {
                         if let Err(err) = ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(move || {
@@ -64,10 +75,13 @@ impl ImplInfo {
         let self_ident = format_ident!("{}", self.name);
 
         let self_token = if let Some(self_param) = &method.self_param {
+            // A pointer, not a reference: Lua can pass nil, and a null
+            // reference is undefined behaviour before any check could run.
+            // The body turns it into a reference or panics (`gen_nil_check`).
             if self_param.is_mutable {
-                quote! { this: &mut #self_ident, }
+                quote! { this: *mut #self_ident, }
             } else {
-                quote! { this: &#self_ident, }
+                quote! { this: *const #self_ident, }
             }
         } else {
             quote! {}
@@ -84,7 +98,7 @@ impl ImplInfo {
             && let Some(ret_ty) = &method.ret
         {
             let return_ty_token = self.gen_wrapper_return_type(ret_ty, true);
-            param_tokens.push(quote! { out: &mut #return_ty_token })
+            param_tokens.push(quote! { out: *mut #return_ty_token })
         }
 
         let ret_token = if !method.bind_args.gen_out_param()
@@ -97,8 +111,14 @@ impl ImplInfo {
             quote! {}
         };
 
+        let lifetime_token = if method.ret.as_ref().is_some_and(Self::returns_reference) {
+            quote! { <'ffi> }
+        } else {
+            quote! {}
+        };
+
         // Generate function body.
-        let func_body = self.gen_wrapper_body(&self_ident, method);
+        let func_body = self.gen_wrapper_body(&self_ident, &func_name, method);
 
         #[cfg(feature = "log_ffi_calls")]
         let ffi_call_log = quote! {tracing::trace!("Calling: {}", #func_name);};
@@ -107,7 +127,7 @@ impl ImplInfo {
 
         quote! {
             #[unsafe(no_mangle)]
-            pub unsafe extern "C-unwind" fn #func_ident(#self_token #(#param_tokens),*) #ret_token {
+            pub unsafe extern "C-unwind" fn #func_ident #lifetime_token (#self_token #(#param_tokens),*) #ret_token {
                 #ffi_call_log
 
                 #[cfg(not(test))]
@@ -134,7 +154,12 @@ impl ImplInfo {
     // Note: We return a list of token streams here, because a single parameter can generate multiple parameters in the wrapper function.
     fn gen_wrapper_param(&self, param: &ParamInfo) -> Vec<TokenStream> {
         let name_ident = format_ident!("{}", param.name);
-        let param_type = param.ty.as_ffi(&self.name).0;
+        let param_type = match self.nil_checked(&param.ty) {
+            Some((NilChecked::Ref, inner)) => format!("*const {inner}"),
+            Some((NilChecked::MutRef, inner)) => format!("*mut {inner}"),
+            Some((NilChecked::Boxed, boxed)) => format!("Option<{boxed}>"),
+            None => param.ty.as_ffi(&self.name).0,
+        };
         let param_type_tokens: TokenStream =
             param_type.parse().expect("Unable to parse Rust FFI type");
 
@@ -152,7 +177,84 @@ impl ImplInfo {
         tokens
     }
 
-    fn gen_wrapper_body(&self, self_ident: &Ident, method: &MethodInfo) -> TokenStream {
+    /// Whether Lua can pass nil for a parameter of this type where Rust
+    /// needs a value: a reference or a `Box` (an `Option` is how a method
+    /// says nil is fine). With the type the reference points at, or the
+    /// whole `Box<..>` type.
+    fn nil_checked(&self, ty: &TypeInfo) -> Option<(NilChecked, String)> {
+        if !matches!(ty, TypeInfo::Plain { .. } | TypeInfo::Box { .. }) {
+            return None;
+        }
+        let rust_ty = ty.as_ffi(&self.name).0;
+        if let Some(inner) = rust_ty.strip_prefix("&mut ") {
+            Some((NilChecked::MutRef, inner.to_string()))
+        } else if let Some(inner) = rust_ty.strip_prefix('&') {
+            Some((NilChecked::Ref, inner.to_string()))
+        } else if rust_ty.starts_with("Box<") {
+            Some((NilChecked::Boxed, rust_ty))
+        } else {
+            None
+        }
+    }
+
+    /// Rebind `name` from what crossed the FFI (a pointer, an `Option<Box>`)
+    /// to what the method takes, or panic saying which argument was nil: an
+    /// engine error with the Lua traceback, where it used to be undefined
+    /// behaviour.
+    fn gen_nil_check(name: &str, kind: &NilChecked, func_name: &str) -> TokenStream {
+        let name_ident = format_ident!("{name}");
+        let what = if name == "this" { "self" } else { name };
+        let message = format!("{func_name}: '{what}' is nil");
+        match kind {
+            NilChecked::Ref => quote! {
+                // SAFETY: Lua passes a pointer to a live value of this type, or nil.
+                let #name_ident = match unsafe { #name_ident.as_ref() } {
+                    Some(value) => value,
+                    None => panic!(#message),
+                };
+            },
+            NilChecked::MutRef => quote! {
+                // SAFETY: Lua passes a pointer to a live value of this type, or nil.
+                let #name_ident = match unsafe { #name_ident.as_mut() } {
+                    Some(value) => value,
+                    None => panic!(#message),
+                };
+            },
+            NilChecked::Boxed => quote! {
+                let #name_ident = match #name_ident {
+                    Some(value) => value,
+                    None => panic!(#message),
+                };
+            },
+        }
+    }
+
+    fn gen_wrapper_body(
+        &self,
+        self_ident: &Ident,
+        func_name: &str,
+        method: &MethodInfo,
+    ) -> TokenStream {
+        // Nil checks come first: `this`, each reference or Box parameter,
+        // then the out parameter.
+        let mut nil_checks = vec![];
+        if let Some(self_param) = &method.self_param {
+            let kind = if self_param.is_mutable {
+                NilChecked::MutRef
+            } else {
+                NilChecked::Ref
+            };
+            nil_checks.push(Self::gen_nil_check("this", &kind, func_name));
+        }
+        for param in &method.params {
+            if let Some((kind, _)) = self.nil_checked(&param.ty) {
+                nil_checks.push(Self::gen_nil_check(&param.name, &kind, func_name));
+            }
+        }
+        if method.bind_args.gen_out_param() && method.ret.is_some() {
+            nil_checks.push(Self::gen_nil_check("out", &NilChecked::MutRef, func_name));
+        }
+
         let method_ident = format_ident!("{}", method.name);
         let accessor_token = if method.self_param.is_some() {
             quote! { this.#method_ident }
@@ -295,6 +397,7 @@ impl ImplInfo {
 
             if method.bind_args.gen_out_param() {
                 quote! {
+                    #(#nil_checks)*
                     #use_convert_to_string
                     #(#prelude);*
                     #method_call
@@ -302,6 +405,7 @@ impl ImplInfo {
                 }
             } else {
                 quote! {
+                    #(#nil_checks)*
                     #use_convert_to_string
                     #(#prelude);*
                     #method_call
@@ -310,10 +414,31 @@ impl ImplInfo {
             }
         } else {
             quote! {
+                #(#nil_checks)*
                 #use_convert_to_string
                 #(#prelude);*
                 #accessor_token(#(#param_tokens),*);
             }
+        }
+    }
+
+    /// Whether the wrapper hands a reference back (`gen_wrapper_return_type`
+    /// writes it `&'ffi T`). The wrapper then declares `'ffi`: with `this`
+    /// a pointer there is no reference parameter left for the return type's
+    /// lifetime to be elided from.
+    fn returns_reference(ty: &TypeInfo) -> bool {
+        let ty = if let TypeInfo::Result { inner } = ty {
+            &**inner
+        } else {
+            ty
+        };
+        match ty {
+            TypeInfo::Plain { is_ref, ty }
+            | TypeInfo::Option {
+                is_ref,
+                inner_ty: ty,
+            } => is_ref.is_reference() && !matches!(ty, TypeVariant::Str | TypeVariant::String),
+            _ => false,
         }
     }
 
@@ -333,8 +458,8 @@ impl ImplInfo {
                     let ty_ident = format_ident!("{}", ty.as_ffi(&self.name).0);
 
                     match is_ref {
-                        TypeRef::MutableReference => quote! { &mut #ty_ident },
-                        TypeRef::Reference => quote! { &#ty_ident },
+                        TypeRef::MutableReference => quote! { &'ffi mut #ty_ident },
+                        TypeRef::Reference => quote! { &'ffi #ty_ident },
                         TypeRef::Value if ty.is_copyable(&self.name) || never_box => {
                             quote! { #ty_ident }
                         }
@@ -354,8 +479,8 @@ impl ImplInfo {
                         let ty_ident = format_ident!("{}", ty.as_ffi(&self.name).0);
 
                         match is_ref {
-                            TypeRef::MutableReference => quote! { Option<&mut #ty_ident> },
-                            TypeRef::Reference => quote! { Option<&#ty_ident> },
+                            TypeRef::MutableReference => quote! { Option<&'ffi mut #ty_ident> },
+                            TypeRef::Reference => quote! { Option<&'ffi #ty_ident> },
                             TypeRef::Value if ty.is_copyable(&self.name) => {
                                 // We pin a thread-local instance of Option<T> using
                                 // gen_buffered_ret to encode None, so instead we

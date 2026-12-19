@@ -196,7 +196,7 @@ fn test_managed() {
     let mut t = PlainTest::default();
 
     unsafe {
-        PlainTest_SetManaged(&mut t, Box::new(ManagedData::new(5)));
+        PlainTest_SetManaged(&mut t, Some(Box::new(ManagedData::new(5))));
         assert_eq!(t.val_managed.val, 5);
 
         let mut data = ManagedData::new(9);
@@ -207,7 +207,7 @@ fn test_managed() {
         PlainTest_SetManagedRef(&mut t, &data);
         assert_eq!(PlainTest_GetManagedRef(&t).val, 7);
 
-        PlainTest_SetManaged(&mut t, Box::new(ManagedData::new(11)));
+        PlainTest_SetManaged(&mut t, Some(Box::new(ManagedData::new(11))));
         let mut result = ManagedData::default();
         PlainTest_GetManagedViaOutParam(&t, &mut result);
         assert_eq!(result.val, 11);
@@ -279,5 +279,72 @@ fn test_strings() {
 
         let data = PlainTest_GetStringRef(&t);
         assert_eq!(t.val_str, data.as_str());
+    }
+}
+
+// Nil from Lua where a method needs a value: a panic that names the function
+// and the argument (in the game, an engine error with the Lua traceback),
+// where the wrapper used to take a null reference.
+
+#[test]
+#[should_panic(expected = "PlainTest_Func1: 'self' is nil")]
+fn test_nil_self_panics() {
+    unsafe {
+        PlainTest_Func1(std::ptr::null());
+    }
+}
+
+#[test]
+#[should_panic(expected = "PlainTest_Func2: 'self' is nil")]
+fn test_nil_mutable_self_panics() {
+    unsafe {
+        PlainTest_Func2(std::ptr::null_mut());
+    }
+}
+
+#[test]
+#[should_panic(expected = "PlainTest_SetManagedRef: 'val' is nil")]
+fn test_nil_reference_argument_panics() {
+    let mut t = PlainTest::default();
+
+    unsafe {
+        PlainTest_SetManagedRef(&mut t, std::ptr::null());
+    }
+}
+
+#[test]
+#[should_panic(expected = "PlainTest_SetManagedMut: 'val' is nil")]
+fn test_nil_mutable_reference_argument_panics() {
+    let mut t = PlainTest::default();
+
+    unsafe {
+        PlainTest_SetManagedMut(&mut t, std::ptr::null_mut());
+    }
+}
+
+#[test]
+#[should_panic(expected = "PlainTest_SetManaged: 'val' is nil")]
+fn test_nil_managed_value_panics() {
+    let mut t = PlainTest::default();
+
+    unsafe {
+        PlainTest_SetManaged(&mut t, None);
+    }
+}
+
+#[test]
+#[should_panic(expected = "PlainTest_GetManagedViaOutParam: 'out' is nil")]
+fn test_nil_out_parameter_panics() {
+    let t = PlainTest::default();
+
+    unsafe {
+        PlainTest_GetManagedViaOutParam(&t, std::ptr::null_mut());
+    }
+}
+
+#[test]
+fn test_freeing_nil_does_nothing() {
+    unsafe {
+        PlainTest_Free(None);
     }
 }

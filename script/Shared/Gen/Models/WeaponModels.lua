@@ -484,8 +484,8 @@ function WeaponModels.getTurretMeshes(weapon, toolKind)
     local trimMesh = trim:getMesh()
     local glowMesh = glow:getMesh()
     local hullTex = WEAPON_TEX[archetype] or "01"
-    local hullMat = MeshBuilder.metalMaterial(hullPaint, { 0.20, 1.8, 0.35, 0.1 }, hullTex)
-    local trimMat = MeshBuilder.trimMaterial("03")
+    local hullMat = MeshBuilder.metalMaterial(hullPaint, { 0.20, 1.8, 0.35, 0.1 }, hullTex, 0.86)
+    local trimMat = MeshBuilder.shipTrim()
     local glowMat = MeshBuilder.emissiveMaterial(glowRGB[1], glowRGB[2], glowRGB[3])
 
     local meshes = MeshBuilder.assemble({

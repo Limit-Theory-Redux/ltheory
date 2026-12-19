@@ -763,6 +763,20 @@ function ResourceZones:identifyRange()
     return cfg().identifyRange
 end
 
+--- Where the zones not found yet roughly are, for the system map.
+---@return MapArea[]
+function ResourceZones:mapAreas()
+    local MapAreas = require("Modules.Exploration.MapAreas")
+    local out = {}
+    for _, z in ipairs(self.zones) do
+        if not z.discovered and not spent(z) then
+            local label = z.kind == "gas" and "Gas readings" or "Radiation readings"
+            out[#out + 1] = MapAreas.around(z.position, z.seed, label, z.color)
+        end
+    end
+    return out
+end
+
 --- Sensor signatures & discovered zone entries for SystemMap and HUD markers.
 function ResourceZones:mapEntries(game)
     local out = {}

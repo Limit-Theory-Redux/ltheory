@@ -668,6 +668,20 @@ function Meridian:mapNpcs()
     return out
 end
 
+--- Where the system's undiscovered salvage, zones and anomalies roughly
+--- are: wide circles on the system map (MapAreas).
+---@return MapArea[]
+function Meridian:mapAreas()
+    local out = {}
+    local managers = {
+        SalvageSites, ResourceZones, require("Modules.Exploration.Managers.UnstableAnomalies"),
+    }
+    for _, manager in ipairs(managers) do
+        for _, area in ipairs(manager:mapAreas()) do out[#out + 1] = area end
+    end
+    return out
+end
+
 --- Testing (debug.traceNpcLoss): anything other than NpcSystem that
 --- destroys an NPC ship's entity is logged with its call stack.
 

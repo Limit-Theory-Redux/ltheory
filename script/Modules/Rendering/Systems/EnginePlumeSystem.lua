@@ -31,7 +31,7 @@ local LightManager = require("Modules.Rendering.Managers.LightManager")
 
 local EnginePlumeSystem = {
     ships = {},       -- the ships drawn this frame: { entity, team }
-    state = {},       -- entity id (string) -> { throttle, lx, ly, lz, lastSpeed }
+    state = {},       -- entity id -> throttle, actuator travel, heat and motion history
     plumes = {},      -- this frame's nozzles to draw
     lights = {},      -- this frame's ship lights (engines, lamps, headlamps), for LightManager
     renderEntity = nil,
@@ -48,7 +48,7 @@ local CFG = {
     fullLength = 2.4,     -- at full throttle (boost goes past it)
     travelLength = 7.0,   -- under the travel drive
     idleAlpha = 0.0,
-    minThrottle = 0.02,   -- below this (and not in travel drive), draw no plume
+    minThrottle = 0.02,   -- below this, draw no plume
     minSpeed = 0.004,     -- below this speed with no thrust input, target is 0
     -- With the hull's own engine positions (ShipData), in nozzle radii:
     nozzleHead = 1.6,     -- the nozzle glow
@@ -71,13 +71,14 @@ local DEFAULT_COLOR = { 0.55, 0.78, 1.00 }
 
 -- Plume type ids matching thrusterplume_draw.glsl
 local PLUME_TYPES = {
+    fusion = 2, ion = 1, chemical = 0, pulse = 5, afterburner = 4,
     player   = 2, -- Fusion
     pirate   = 4, -- Afterburner
     security = 1, -- Ion
     trader   = 0, -- Chemical
     miner    = 0, -- Chemical
 }
-local MIN_STEPS, MAX_STEPS = 4, 16
+local MIN_STEPS, MAX_STEPS = 8, 16
 
 local meshHead, meshCube, shaderHead, shaderPlume, DrawBlock
 local function ensureResources()
@@ -177,7 +178,8 @@ function EnginePlumeSystem:update(dt, ships)
                 local rot = rb:getRot()
                 local fwd = rot:getForward()
                 if not st then
-                    st = { throttle = 0, lx = pos.x, ly = pos.y, lz = pos.z, lastSpeed = 0 }
+                    st = { throttle = 0, aperture = 0, heat = 0,
+                        lx = pos.x, ly = pos.y, lz = pos.z, lastSpeed = 0 }
                     self.state[key] = st
                 end
 
@@ -209,6 +211,15 @@ function EnginePlumeSystem:update(dt, ships)
                     target = 0
                 end
                 st.throttle = st.throttle + (target - st.throttle) * ease
+                -- Separate actuator and thermal response. The metal stays
+                -- hot briefly after cutoff while the iris settles shut.
+                local pressure = clamp(st.throttle, 0, 1)
+                local opening = pressure * pressure * (3 - 2 * pressure)
+                local step = math.max(dt, 0)
+                local servo = opening > st.aperture and 9 or 5
+                st.aperture = st.aperture + (opening - st.aperture) * (1 - math.exp(-servo * step))
+                local thermal = pressure > st.heat and 12 or 2.6
+                st.heat = st.heat + (pressure - st.heat) * (1 - math.exp(-thermal * step))
 
                 -- The lamps at its glowing parts, and its headlamp
                 local shipRadius = math.max(rb:getBoundingRadius(), 1e-4)
@@ -244,20 +255,21 @@ function EnginePlumeSystem:update(dt, ships)
                     light.cone = LCFG.headlamp.cone
                 end
 
-                -- No plume or nozzle glow when stationary / not thrusting
+                -- Only the recessed slots shimmer at idle. The jet and
+                -- additive light come on as pressure rises.
                 local th = st.throttle
-                if travel or th >= CFG.minThrottle then
+                if th >= CFG.minThrottle then
                     -- The nozzles: where the hull's generator put its engines
                     -- (ShipData), else estimated from the ship's size, at its stern
                     local radius = shipRadius
                     local color = COLORS[s.team or ""] or DEFAULT_COLOR
                     local plumeType = travel and 1 or (PLUME_TYPES[s.team or ""] or 0)
                     local thClamped = math.min(1, th)
-                    local lengthShare = travel and CFG.travelLength
+                    local lengthShare = travel and CFG.travelLength * thClamped
                         or (CFG.idleLength + (CFG.fullLength - CFG.idleLength) * th)
-                    local alpha = travel and 1.0 or (CFG.idleAlpha + (1 - CFG.idleAlpha) * thClamped)
-                    local headShare = travel and 1.0 or thClamped
-                    local widthShare = travel and 1.3 or (0.35 + 0.65 * thClamped)
+                    local alpha = CFG.idleAlpha + (1 - CFG.idleAlpha) * thClamped * (0.38 + 0.62 * st.heat)
+                    local headShare = thClamped
+                    local widthShare = 0.35 + (travel and 0.95 or 0.65) * thClamped
 
                     local function add(i, x, y, z, head, width, length)
                         count = count + 1
@@ -276,7 +288,7 @@ function EnginePlumeSystem:update(dt, ships)
                         p.g = clamp(color[2] * (0.9 + 0.2 * ((id * 0.414) % 1)), 0, 1)
                         p.b = clamp(color[3] * (0.9 + 0.2 * ((id * 0.732) % 1)), 0, 1)
                         p.alpha = alpha
-                        p.throttle = travel and 1.5 or th
+                        p.throttle = travel and 1.5 * thClamped or th
                         p.head, p.width, p.length = head, width, length
                         p.plumeType = plumeType
                         p.seed = (i * 7.31 + (tonumber(entity.id) or 0) % 97) % 31
@@ -287,12 +299,17 @@ function EnginePlumeSystem:update(dt, ships)
                         for i, e in ipairs(engines) do
                             local k = first + i - 1
                             local nozzle = e.radius * scale
-                            -- The jet's length goes with the nozzle's size, in the
-                            -- same proportion to the hull as the estimate's
-                            add(i, points:getX(k), points:getY(k), points:getZ(k),
+                            -- The moving petals extend past the fixed rim.
+                            local back = nozzle * (e.skirt or 0)
+                            add(i, points:getX(k) - fwd.x * back, points:getY(k) - fwd.y * back,
+                                points:getZ(k) - fwd.z * back,
                                 nozzle * CFG.nozzleHead * headShare,
                                 nozzle * widthShare * 1.8,
-                                nozzle * CFG.nozzleLength * lengthShare)
+                                nozzle * CFG.nozzleLength * lengthShare * (e.jetLength or 1))
+                            local jet = plumes[count]
+                            if not travel and e.plume then
+                                jet.plumeType = PLUME_TYPES[e.plume] or plumeType
+                            end
                         end
                     else
                         local targetable = entity:get(ConstructComponents.Targetable)
@@ -321,7 +338,7 @@ function EnginePlumeSystem:update(dt, ships)
                             pos.z - fwd.z * (radius + back),
                             last.r, last.g, last.b,
                             LCFG.engine.radius * radius,
-                            LCFG.engine.intensity * radius * (travel and 1.5 or th))
+                            LCFG.engine.intensity * radius * last.throttle)
                     end
                 end
             end

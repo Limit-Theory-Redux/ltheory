@@ -51,7 +51,8 @@ local UnstableAnomalies = {
     scanTimer = 0,
 }
 
-local DETECT_RANGE   = 1.2e7   -- ~0.8 AU passive signature range
+local Units = require("Shared.Units")
+local DETECT_RANGE   = Units.au(2.5) -- passive signature range
 local IDENTIFY_RANGE = 2.8e5   -- ~2.8M km auto-discovery range
 local STREAM_RANGE   = 2.0e5   -- drawn (the black hole) within this distance
 local TRANSIT_RANGE  = 1.2     -- 12 km approach range to enter wormhole
@@ -419,6 +420,19 @@ function UnstableAnomalies:update(game, dt)
             end
         end
     end
+end
+
+--- Where the anomalies not found yet roughly are, for the system map.
+---@return MapArea[]
+function UnstableAnomalies:mapAreas()
+    local MapAreas = require("Modules.Exploration.MapAreas")
+    local out = {}
+    for _, a in ipairs(self.anomalies) do
+        if not a.discovered and not a.collapsed then
+            out[#out + 1] = MapAreas.around(a.position, a.seed, "Anomalous readings", { 0.65, 0.48, 1.00 })
+        end
+    end
+    return out
 end
 
 function UnstableAnomalies:mapEntries(game)

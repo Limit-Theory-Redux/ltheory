@@ -54,7 +54,7 @@ fn test_primitives() {
     let mut t = BoxTest::default();
 
     unsafe {
-        BoxTest_SetPrimitive(&mut t, Box::new(6));
+        BoxTest_SetPrimitive(&mut t, Some(Box::new(6)));
         assert_eq!(*BoxTest_GetPrimitive(&t), 6);
     }
 }
@@ -64,7 +64,7 @@ fn test_custom_managed() {
     let mut t = BoxTest::default();
 
     unsafe {
-        BoxTest_SetManaged(&mut t, Box::new(ManagedData::new(6)));
+        BoxTest_SetManaged(&mut t, Some(Box::new(ManagedData::new(6))));
         assert_eq!(BoxTest_GetManaged(&t).val, 6);
     }
 }
@@ -74,7 +74,7 @@ fn test_custom_copyable() {
     let mut t = BoxTest::default();
 
     unsafe {
-        BoxTest_SetCopyable(&mut t, Box::new(CopyableData::new(6)));
+        BoxTest_SetCopyable(&mut t, Some(Box::new(CopyableData::new(6))));
         assert_eq!(BoxTest_GetCopyable(&t).val, 6);
     }
 }

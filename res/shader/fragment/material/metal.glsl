@@ -11,13 +11,13 @@
 
 #define scale (drawScale.x)
 
-// const vec4 paintAttrib = vec4(0.01, 2.0, 0.5, 0.0);
-// const vec4 paintColor = vec4(3.0 * 0.1, 3.0 * 0.6, 3.0 * 1.0, 1.0);
+// For ship armor, paintAttrib stores half-beam, half-length, finish family and wear phase.
 
 #group 1
 layout(std140) uniform MaterialParams {
   vec4 paintAttrib;
   vec4 paintColor;
+  float shipReflectance; // positive for ship armor and fittings
 };
 uniform sampler2D texDiffuse;
 uniform sampler2D texNormal;
@@ -25,19 +25,163 @@ uniform sampler2D texSpec;
 
 #define ENABLE_PAINT 1
 
-// A digit as a 3x5 bitmap, rows top to bottom, 3 bits each (hull numbers)
-int digitGlyph(int d) {
-  if (d == 0) return 31599;
-  if (d == 1) return 9362;
-  if (d == 2) return 29671;
-  if (d == 3) return 29391;
-  if (d == 4) return 23497;
-  if (d == 5) return 31183;
-  if (d == 6) return 31215;
-  if (d == 7) return 29330;
-  if (d == 8) return 31727;
-  return 31695;
+// Loft coordinates come from MeshBuilder. The transverse coordinate follows
+// the chines through changes of section. Distances along the keel use the
+// ship's dimensions, so joints stay at the same station on a resized hull.
+float shipLine(float d, float width) {
+  float aa = max(0.0001, fwidth(d) * 0.65);
+  return (1.0 - smoothstep(width - aa, width + aa, abs(d))) * min(1.0, width * 1.6 / aa);
 }
+
+// Clipped corners on inspection covers and recessed service channels.
+float accessCover(vec2 p, vec2 halfSize, float clip) {
+  vec2 q = abs(p) - halfSize;
+  return max(max(q.x, q.y), (q.x + q.y + clip) * 0.7071);
+}
+
+void shipMetal(vec3 vn, vec3 w, vec3 uvw, vec3 texel, float specSample) {
+  bool armor = paintAttrib.w >= 1.0;
+  int family = armor ? int(paintAttrib.z) : 0;
+  bool wing = uv.y < -2.5;
+  bool profile = uv.y < -0.5;
+  float across = uv.y + (wing ? 4.0 : 2.0);
+  float edge = min(across, 1.0 - across);
+  float x = abs(vertPos.x) / max(paintAttrib.x, 0.01);
+  float z = vertPos.z / max(paintAttrib.y, 0.01);
+  float run = wing ? x : z;
+
+  // Stagger the breaks at the nose cap, weapon bed, intake and engine
+  // bulkhead. A dogleg lets the seam clear the inspection panel.
+  float jog = clamp((0.26 - edge) * 0.34, 0.0, 0.046);
+  float joint = min(abs(z + 0.72 + jog), abs(z + 0.41 - jog));
+  joint = min(joint, min(abs(z - 0.09 + 0.065 * x), abs(z - 0.64 - jog)));
+  if (wing) joint = min(abs(x - 0.83 - jog), abs(x - 1.13 + jog));
+  float hatch = accessCover(vec2(run, across) - (wing ? vec2(0.98, 0.46) : vec2(0.39, 0.51)),
+      wing ? vec2(0.092, 0.22) : vec2(0.166, 0.30), 0.055);
+  // Restrict service slots to the outward shoulders. Using both sides
+  // of every facet would duplicate a long black slit across the bow.
+  float slotZ = family == 3 ? -0.26 : (family == 8 ? -0.83 : -0.54);
+  float channel = accessCover(vec2(run - slotZ, across - 0.19), vec2(0.071, 0.044), 0.021);
+  float seam = max(shipLine(joint, 0.0025), shipLine(hatch, 0.004));
+  float rim = shipLine(hatch + 0.012, 0.003);
+  float lip = shipLine(edge, 0.022);
+  float fastener = shipLine(edge - 0.095, 0.019) * shipLine(joint - 0.014, 0.0045);
+  float recess = profile ? max(seam, fastener) : 0.0;
+  float cavity = profile && abs(vn.x) > 0.35 ? 1.0 - smoothstep(-0.008, 0.003, channel) : 0.0;
+
+  // Broad oxide stains span neighboring plates. Fine abrasions trail
+  // aft, with paint loss concentrated on lips and near the hot section.
+  vec3 p = vertPos + vec3(0.0, 2.71, paintAttrib.w * 7.0);
+  float oxide = smoothNoise(p * 2.3);
+  float streak = smoothNoise(p * vec3(36.0, 36.0, 4.0));
+  float grit = smoothNoise(p * 52.0);
+  float alloy = dot(texel, vec3(0.30, 0.58, 0.12));
+  float brushed = clamp((alloy - 0.17) * 0.67 + (specSample - 0.45) * 0.21, -0.19, 0.22);
+  float grime = smoothstep(0.29, 0.84, 0.36 * oxide + 0.39 * streak + 0.25 * grit);
+  float heat = smoothstep(0.47, 0.94, z + 0.19 * (streak - 0.5));
+  float wear = smoothstep(0.55, 0.81, 0.53 * grit + 0.32 * streak + 0.15 * specSample);
+  vec3 iron = vec3(0.18, 0.20, 0.22);
+  vec3 plate = vec3(0.46, 0.48, 0.49);
+  vec3 bronze = vec3(0.64, 0.36, 0.15);
+  vec3 paint = linear(paintColor.rgb);
+  vec3 c = vec3(0.255, 0.27, 0.29);
+  float accent = 0.0;
+  float pin = 0.0;
+  if (armor) {
+    // Bare alloys, fired ceramic, dark carbon and worn enamel. Paint
+    // follows the hardware of each family, with exposed metal between.
+    if (family == 1) {
+      float blade = x - (0.21 + 0.44 * z);
+      accent = shipLine(blade, 0.062) * smoothstep(-0.54, -0.20, z);
+      pin = shipLine(blade - 0.107, 0.009) * smoothstep(-0.18, 0.01, z);
+      if (wing) accent = smoothstep(0.86, 1.27, x) * smoothstep(0.06, 0.13, edge);
+      c = mix(plate, vec3(0.67, 0.63, 0.54), 0.52);
+    } else if (family == 2) {
+      c = mix(iron, plate, 0.56);
+      float prow = x - 0.31 - z * 0.25;
+      pin = shipLine(prow, 0.014) * (1.0 - smoothstep(-0.31, 0.15, z));
+      accent = smoothstep(0.42, 0.46, z - 0.21 * x) * smoothstep(0.48, 0.65, x);
+    } else if (family == 3) {
+      c = vec3(0.52, 0.45, 0.33);
+      accent = max(1.0 - smoothstep(-0.71, -0.66, z), smoothstep(0.84, 0.90, x));
+      pin = shipLine(z + 0.60, 0.014);
+      if (x > 0.44 && z < -0.70) c = iron;
+    } else if (family == 4) {
+      c = mix(iron, vec3(0.46, 0.27, 0.18), 0.38);
+      float claw = z + x * 0.81 - 0.43;
+      accent = max(shipLine(claw, 0.064), shipLine(claw - 0.156, 0.019));
+    } else if (family == 5) {
+      c = mix(plate, vec3(0.39, 0.55, 0.53), 0.24);
+      pin = max(shipLine(z + 0.33, 0.014), shipLine(z - 0.56, 0.011));
+      accent = wing ? smoothstep(0.17, 0.24, edge) : smoothstep(0.68, 0.80, x);
+    } else if (family == 6) {
+      c = mix(iron, plate, 0.61);
+      float runway = abs(x - 0.58);
+      pin = shipLine(runway - 0.20, 0.012);
+      accent = shipLine(runway - 0.255, 0.03) * smoothstep(-0.9, -0.55, z);
+    } else if (family == 7) {
+      c = vec3(0.145, 0.16, 0.19);
+      accent = shipLine(z - 0.79 * x + 0.18, 0.016) * smoothstep(0.67, 0.86, x);
+    } else {
+      c = vec3(0.30, 0.355, 0.40);
+      pin = shipLine(x - 0.26, 0.018);
+      accent = shipLine(x - 0.51, 0.048) * (1.0 - smoothstep(-0.40, 0.06, z));
+    }
+    if (profile) {
+      float sill = smoothstep(0.72, 0.97, abs(vn.x)) * (1.0 - smoothstep(0.23, 0.26, across));
+      c = mix(c, iron * 0.58, sill);
+      c *= 1.0 - 0.23 * (1.0 - smoothstep(-0.01, 0.0, hatch));
+    }
+    c = mix(c, 0.58 * paint + vec3(0.055), accent * (0.82 - 0.57 * wear));
+    c = mix(c, bronze, pin * (0.92 - 0.62 * wear));
+  } else {
+    c = mix(c, paint, 0.22 * paintColor.w);
+  }
+  c *= (0.98 + brushed + 0.17 * (grit - 0.5)) * (1.0 - 0.32 * grime);
+  c *= mix(vec3(1.0), vec3(0.60, 0.49, 0.40), heat * (0.63 + 0.36 * streak));
+  float deposit = profile ? 1.0 - smoothstep(0.0, 0.048, min(joint, abs(hatch))) : 0.0;
+  c *= 1.0 - 0.31 * deposit * (0.42 + streak);
+  c *= 1.0 - 0.74 * max(cavity, recess);
+  if (profile) c += (lip * 0.25 + rim * 0.20) * (0.45 + wear) * (1.0 - recess);
+
+  vec2 nx = texture(texNormal, uvw.zy).xy * 2.0 - 1.0;
+  vec2 ny = texture(texNormal, uvw.xz).xy * 2.0 - 1.0;
+  vec2 nz = texture(texNormal, uvw.xy).xy * 2.0 - 1.0;
+  vec3 detail = w.x * vec3(0.0, nx.yx) + w.y * vec3(ny.x, 0.0, ny.y) + w.z * vec3(nz, 0.0);
+  float rough = 0.48 + grime * 0.22 - specSample * 0.19 - wear * 0.10;
+  vec3 n = normalize(vn + detail * 0.68 + vec3(streak - 0.5, grit - 0.5, 0.0) * 0.084);
+  // Object-space surface gradient of the panel relief. Use the same
+  // filtered masks as the color so narrow seams fade with distance.
+  float depth = 0.0035 * recess + 0.006 * cavity - (profile ? 0.0016 * lip : 0.0);
+  vec3 dx = dFdx(vertPos.xyz), dy = dFdy(vertPos.xyz);
+  vec3 tx = cross(dy, vn), ty = cross(vn, dx);
+  float area = dot(dx, tx);
+  vec3 slope = (tx * dFdx(depth) + ty * dFdy(depth)) * sign(area) / max(abs(area), 1e-9);
+  n = normalize(n + slope / (1.0 + 2.5 * length(slope)));
+  // Nozzle finishes from Frame:drive. The outer surfaces range from
+  // blued steel to machined edges (2..3). Inside the bell (4..5) the
+  // liner picks up heat discoloration, then carbon toward the throat.
+  if (uv.y >= 2.0) {
+    float polished = clamp(uv.y - 2.0, 0.0, 1.0);
+    vec3 steel = mix(vec3(0.26, 0.25, 0.25), vec3(1.24, 1.29, 1.33), polished);
+    if (uv.y >= 4.0) {
+      float axial = uv.y - 4.0;
+      float temper = smoothstep(0.03, 0.43, axial + (streak - 0.5) * 0.21);
+      steel = mix(vec3(1.02, 0.69, 0.43), vec3(0.42, 0.55, 0.72), temper);
+      steel *= 1.0 - smoothstep(0.32, 1.18, axial) * 0.79;
+      polished = 0.68 - 0.57 * axial;
+    }
+    c = steel * (0.95 + brushed + 0.22 * streak - 0.35 * grime);
+    rough = 0.61 - 0.34 * polished + 0.085 * grit;
+  }
+  setAlbedo(c * shipReflectance * uv.x);
+  setAlpha(1.0);
+  setDepth();
+  setNormal(normalize((mWorldIT * vec4(n, 0.0)).xyz));
+  setRoughness(clamp(rough + recess * 0.20, 0.24, 0.83));
+  setMaterial(Material_Ship);
+}
+
 #define ENABLE_BUMPMAP 1
 
 void main() {
@@ -49,6 +193,7 @@ void main() {
   // up to ~0.5 stations) so armor panels tile crisply on every model size.
   float safeScale = max(scale, 0.0001);
   float uvScale = 0.60 * clamp(pow(safeScale / 0.015, 0.22), 0.70, 2.80);
+  if (shipReflectance > 0.0) uvScale = 1.25;
   vec3 uvw = uvScale * vertPos.xyz;
 
   // Sharp, smooth 3-tap triplanar blend weights (eliminates 45-degree chamfer glitches).
@@ -70,6 +215,12 @@ void main() {
       texture(texSpec, uvX).x * w.x
     + texture(texSpec, uvY).x * w.y
     + texture(texSpec, uvZ).x * w.z;
+
+  if (shipReflectance > 0.0) {
+    shipMetal(vn, w, uvw, diff, specSample);
+    FRAGMENT_CORRECT_DEPTH;
+    return;
+  }
 
   // Multi-scale procedural hull weathering in object space:
   //   1) Macro carbon grime & warm/slate oxidation patches across large hulls
@@ -194,33 +345,6 @@ void main() {
     // Military satin/matte paint roughness rather than glossy lacquer.
     float paintRough = clamp(paintGloss + 0.22 + 0.14 * grime - 0.10 * scuff, 0.42, 0.90);
     rough = mix(rough, paintRough, alpha);
-  }
-#endif
-
-  // Hull number: two digits on each flank near the bow, from the paint's
-  // phase (a ship's hull has one of 1 or more, each its own: ShipModels),
-  // stencilled in the paint colour, worn like the rest of the paint
-#if ENABLE_PAINT
-  if (paintColor.w > 0.001 && w.x > 0.7 && paintAttrib.w >= 1.0) {
-    // 3x5 cells per digit, the two digits side by side along the hull,
-    // reading left to right from either side
-    vec2 q = vec2(-vertPos.z - 0.55, vertPos.y + 0.12) / 0.15;
-    if (vertPos.x < 0.0) q.x = 7.0 - q.x;
-    if (q.x >= 0.0 && q.x < 7.0 && q.y >= 0.0 && q.y < 5.0) {
-      int digitIndex = q.x < 3.5 ? 0 : 1;
-      float lx = q.x - (digitIndex == 0 ? 0.0 : 4.0);
-      if (lx >= 0.0 && lx < 3.0) {
-        int number = int(mod(floor(fract(paintAttrib.w) * 9973.0), 100.0));
-        int digit = digitIndex == 0 ? number / 10 : number - (number / 10) * 10;
-        int row = 4 - int(q.y);
-        int bit = 14 - (row * 3 + int(lx));
-        float on = float((digitGlyph(digit) >> bit) & 1);
-        vec2 inCell = fract(vec2(lx, q.y));
-        on *= step(0.08, inCell.x) * step(inCell.x, 0.92) * step(0.08, inCell.y) * step(inCell.y, 0.92);
-        vec3 stencil = linear(clamp(paintColor.xyz, vec3(0.0), vec3(1.5))) * 0.8 + vec3(0.05);
-        diff = mix(diff, stencil * (0.8 + 0.2 * grit), on * 0.85 * (1.0 - 0.5 * scuff));
-      }
-    }
   }
 #endif
 
