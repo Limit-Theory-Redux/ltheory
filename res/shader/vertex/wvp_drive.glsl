@@ -26,7 +26,9 @@ void main() {
   } else if (uv.y >= 6.0) {
     // Optical flutter in the recessed hot slots. The displacement is a
     // fraction of nozzle radius, independent of camera or pixel motion.
-    float radius = uv.y - 6.0;
+    // Frame:drive stores the radius at a quarter scale (6..7.9), which
+    // keeps the slots of a large nozzle out of the petals' range above.
+    float radius = (uv.y - 6.0) * 4.0;
     vec2 p = vertPos.xy / max(radius, 0.0001);
     float phase = shaderTime * 3.8 + drive.w + vertPos.z * 8.0;
     float wave = sin(dot(p, vec2(5.0, 3.0)) + phase);

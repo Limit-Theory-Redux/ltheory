@@ -305,8 +305,12 @@ function Frame:drive(x, y, lip, radius, style)
     local hub = design.hub or 0.13
     strip(self.trim, depth, bore, depth - 0.17, hub, 0.38, 2.52, 2)
     -- Leave depth clearance for the heat ripple, including on tiny hulls.
+    -- The slots carry the nozzle radius for wvp_drive at a quarter scale,
+    -- so that a tall capital hull (r of 2 or more) stays below the petals'
+    -- range, which starts at 8.
+    local slot = 6 + math.min(r * 0.25, 1.9)
     strip(self.glow, depth + 0.074, bore - 0.021, depth + 0.044, bore - 0.105,
-        1, 6 + r, 6 + r, design.vanes or 6)
+        1, slot, slot, design.vanes or 6)
 
     if design.vanes then
         -- Swept stator blades connect the liner to a projecting, stepped
