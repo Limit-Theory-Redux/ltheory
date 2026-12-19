@@ -273,7 +273,7 @@ function Meridian:unitNodes(unit)
     local function around(key, reach)
         local p, radius = self:basePlace(key)
         if not p then return end
-        local r = math.max(reach, radius * 2)
+        local r = math.max(reach, radius * 5.0 + 2.5)
         -- Each unit starts its round at a different quarter, so they spread out
         for i = 0, 3 do
             local a = (i + unit.id) * math.pi / 2
@@ -310,7 +310,7 @@ function Meridian:unitNodes(unit)
             local p, radius = self:outpostPlace(PlayerStations.keyOf(entry.record.id))
             if p then
                 local a = unit.id * 1.7
-                local r = radius * 2.5
+                local r = math.max(Config.game.forces.guardRadius, radius * 5.5 + 2.5)
                 nodes[#nodes + 1] = { x = p.x + math.cos(a) * r, y = p.y, z = p.z + math.sin(a) * r }
             end
         end
@@ -318,7 +318,7 @@ function Meridian:unitNodes(unit)
             for _, dock in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
                 if dock.position and not dock.hideout and not Factions.isHostile(dock.faction, Factions.Player) then
                     local a = unit.id * 1.7
-                    local r = math.max(Config.game.forces.guardRadius, (dock.radius or 0.5) * 2.5)
+                    local r = math.max(Config.game.forces.guardRadius, (dock.radius or 0.5) * 5.5 + 2.5)
                     nodes[#nodes + 1] = { x = dock.position.x + math.cos(a) * r, y = dock.position.y, z = dock.position.z + math.sin(a) * r }
                 end
             end

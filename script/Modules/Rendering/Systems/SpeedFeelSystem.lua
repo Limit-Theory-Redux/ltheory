@@ -122,6 +122,8 @@ function SpeedFeelSystem:resetEasing()
     self.fovKick = 0
     self.boostEase, self.boostEaseRate = 0, 0
     self.boostKickEnv = 0
+    self.travelOverlaySmooth = 0
+    self.travelWasActive = false
 end
 
 -- One step of a critically damped spring from `x` (moving at `v`) toward
@@ -262,7 +264,7 @@ function SpeedFeelSystem:onPreRender(e)
     elseif d.state == "charging" or d.state == "active" then
         self.exitT = nil
     end
-    local exitScale, exitFade, flash = 1, 0, 0
+    local exitScale, exitFade = 1, 0
     if self.exitT then
         local ex = cfg.travelExit
         local t = self.exitT
@@ -271,12 +273,10 @@ function SpeedFeelSystem:onPreRender(e)
         if self:getExitStyle() == "collapse" then
             exitScale = (1 - k) ^ 2
             exitFade = t < ex.duration and 1 or 0
-            flash = t >= ex.duration and ex.blink * math.exp(-(t - ex.duration) / ex.blinkTime) or 0
-            done = t > ex.duration + 4 * ex.blinkTime
+            done = t > ex.duration
         else
             exitScale = 1 + (ex.expandTo - 1) * (1 - (1 - k) ^ 2)
             exitFade = (1 - k) ^ 2
-            flash = ex.blink * math.exp(-t / ex.blinkTime)
             done = t > ex.duration
         end
         self.exitT = (not done) and (t + (paused and 0 or dt)) or nil
@@ -393,25 +393,50 @@ function SpeedFeelSystem:onPreRender(e)
         and I * (cfg.vignette.boost * d.boost + cfg.vignette.travel * d.travel
             + cfg.vignette.well * self.wellEase) or 0
 
-    -- Travel drive overlay: the strength its material was written with
-    -- (Shared/Definitions/MaterialDefs.lua, TravelDrive)
-    local overlay = 0
+    -- Travel drive overlay: smooth ramp in during charge/warp and silky
+    -- exponential fade-out on approach/deceleration so it never flickers back
+    -- into charge-up mode or snaps off abruptly.
+    local targetOverlay = 0
     if cues.travelDrive then
         if d.state == "charging" then
-            overlay = d.charge
+            targetOverlay = d.charge
+            self.travelWasActive = false
         elseif d.state == "active" then
-            overlay = 0.7 + 0.3 * math.min(1, d.multiplier / 50)
+            self.travelWasActive = true
+            local s = clamp01((d.multiplier - 1.0) / 18.0)
+            targetOverlay = s * s * (3.0 - 2.0 * s)
         elseif d.state == "decelerating" then
-            overlay = clamp01((d.multiplier - 1) / 50)
+            local s = clamp01((d.multiplier - 1.0) / 18.0)
+            targetOverlay = s * s * (3.0 - 2.0 * s)
         end
-        overlay = math.max(overlay, exitFade * self.exitOverlay)
-        if fp then overlay = overlay * fp.travelDrive end
-        overlay = overlay * facing
-        fx.ringX, fx.ringY, fx.ringRadius = ringU, ringV, ringR * exitScale
+        if fp then targetOverlay = targetOverlay * fp.travelDrive end
+        targetOverlay = targetOverlay * facing
     end
-    fx.travelDrive = I * cfg.travelDrive.gain * overlay
-    fx.travelFlash = cues.travelDrive and I * flash or 0
-    fx.driveSpeed = d.multiplier
+    local curOverlay = self.travelOverlaySmooth or 0
+    local rate = targetOverlay >= curOverlay and 5.0 or 2.4
+    local kOverlay = 1.0 - math.exp(-rate * step)
+    curOverlay = curOverlay + (targetOverlay - curOverlay) * kOverlay
+    if curOverlay < 0.002 and targetOverlay == 0 then
+        curOverlay = 0
+        self.travelWasActive = false
+    end
+    self.travelOverlaySmooth = curOverlay
+
+    if cues.travelDrive then
+        fx.ringX, fx.ringY, fx.ringRadius = ringU, ringV, ringR
+    end
+    fx.travelDrive = I * cfg.travelDrive.gain * curOverlay
+    -- No abrupt exit strobe flash; keep transition purely smooth
+    fx.travelFlash = 0
+    -- Hold driveSpeed in the active-warp regime while fading out so the shader
+    -- never bounces back into charge-up pinch/filaments as multiplier drops < 40.
+    if d.state == "charging" and not self.travelWasActive then
+        fx.driveSpeed = 1.0
+    elseif self.travelWasActive and curOverlay > 0 then
+        fx.driveSpeed = math.max(42.0, d.multiplier)
+    else
+        fx.driveSpeed = d.multiplier
+    end
 
     if self.dust then
         self:updateDust(cfg.dust, d, travelShown, v, facing, ringU, ringV,

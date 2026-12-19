@@ -538,6 +538,44 @@ void main() {
   c *= 2.85 * radians(360.0);
   c *= uv.x;
 
+  // Optical-camo & dimensional phase stealth (CloakVisuals via drawUser[1]):
+  //   x = phase (0..1), y = time, z = mode (0 = active cloak, 1 = arrival cover)
+  float cloakPhase = drawUser[1].x;
+  float materialId = Material_Metal;
+  if (cloakPhase > 0.001) {
+    float cloakTime = drawUser[1].y;
+    float cloakMode = clamp(drawUser[1].z, 0.0, 1.0);
+    // Sweeping longitudinal dissolve wave from nose to tail during engage/disengage
+    float waveFront = mix(-1.35, 1.35, cloakPhase);
+    float hullZ = vertPos.z;
+    float cloakedZone = smoothstep(waveFront + 0.22, waveFront - 0.22, hullZ) * smoothstep(0.0, 0.15, cloakPhase);
+    float frontBand = exp(-pow((hullZ - waveFront) / 0.11, 2.0)) * sin(clamp(cloakPhase, 0.0, 1.0) * 3.14159);
+
+    vec3 viewDir = normalize(-pos);
+    float ndv = abs(dot(N, viewDir));
+    float fresnel = pow(1.0 - ndv, 2.3);
+
+    // Moving phase scanlines & micro-shimmer lattice across the cloaked hull
+    float scan = 0.5 + 0.5 * sin(vertPos.z * 26.0 - cloakTime * 5.5 + vertPos.y * 8.0);
+    float shimmer = 0.5 + 0.5 * sin(vertPos.x * 19.0 + vertPos.y * 17.0 + cloakTime * 4.2);
+
+    // Screen-space interleaved gradient noise for optical-camo ghost transparency:
+    // center of the hull ghosts into space behind it while grazing edges stay crisp.
+    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float keepProb = mix(1.0, clamp(0.20 + 0.72 * fresnel + 0.14 * scan * shimmer + frontBand * 0.9, 0.18, 1.0), cloakedZone);
+    if (ign > keepProb) discard;
+
+    // Distinct colourblind-safe stealth palettes:
+    //   Active cloak: electric cyan-teal; Post-jump arrival cover: warm silver-gold
+    vec3 stealthTint = mix(vec3(0.14, 0.92, 0.88), vec3(0.95, 0.86, 0.54), cloakMode);
+    vec3 darkStealth = c * mix(1.0, 0.18, cloakedZone);
+    float rimGlow = (fresnel * (0.65 + 0.35 * scan) * cloakedZone) + frontBand * 1.15;
+    c = mix(darkStealth, stealthTint * (0.45 + 0.95 * rimGlow), clamp(rimGlow * 0.85 + 0.18 * cloakedZone, 0.0, 1.0));
+    if (rimGlow > 0.38) {
+      materialId = Material_NoShade;
+    }
+  }
+
   FRAGMENT_CORRECT_DEPTH;
 
   setAlbedo(c);
@@ -545,5 +583,5 @@ void main() {
   setDepth();
   setNormal(N);
   setRoughness(rough);
-  setMaterial(Material_Metal);
+  setMaterial(materialId);
 }

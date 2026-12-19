@@ -1793,7 +1793,7 @@ Config.game = {
     forces = {
         maxPerBase        = 6,     -- ships/crew one station or outpost can be home to
         maxPerOutpost     = 6,     -- legacy alias for maxPerBase
-        guardRadius       = Units.km(30),   -- how far around its base a guard flies
+        guardRadius       = Units.km(55),   -- how far around its base a guard flies
         wageInterval      = 60,    -- seconds of game time between paydays
         -- Off-screen, each work cycle of a miner, harvester or trader may be
         -- ambushed by pirates, by its work system's danger: the crew and its

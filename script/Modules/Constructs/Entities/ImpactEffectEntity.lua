@@ -31,24 +31,41 @@ local function renderShield(pass, shield, color, fade, eye)
     if not body then return end
     if not shieldMesh then
         shieldMesh = Gen.Primitive.IcoSphere(3, 1.0)
-        shieldShader = Cache.Shader("wvp", "effect/shieldhit_draw")
+        shieldShader = Cache.Shader("effect/shieldhit_vert", "effect/shieldhit_draw")
         ShieldBlock = shieldShader:blockType("DrawBlock")
     end
     local pos = body:getPos()
-    local r = body:getBoundingRadius() * 1.15
+    local rot = body:getRot()
+    local rt, up, fwd = rot:getRight(), rot:getUp(), rot:getForward()
+    local r = body:getBoundingRadius() * 1.12
+    -- Hull-hugging ellipsoid (slightly elongated along ship forward, flattened vertically)
+    local rx, ry, rz = r * 1.04, r * 0.84, r * 1.22
     local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
     local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
     local shieldFade = fade * ImpactGlare.bubbleDim(dist / math.max(r, 1e-6))
+    -- Express hit direction in ship-local space to match objPos
+    local hx = shield.dir.x * rt.x + shield.dir.y * rt.y + shield.dir.z * rt.z
+    local hy = shield.dir.x * up.x + shield.dir.y * up.y + shield.dir.z * up.z
+    local hz = shield.dir.x * fwd.x + shield.dir.y * fwd.y + shield.dir.z * fwd.z
+    local hLen = math.sqrt(hx * hx + hy * hy + hz * hz)
+    if hLen > 1e-6 then hx, hy, hz = hx / hLen, hy / hLen, hz / hLen else hx, hy, hz = 0, 0, 1 end
+
     pass:setPipeline(Pipelines.get(shieldShader, Pipelines.Additive))
     local d = pass:alloc(ShieldBlock)
     local m = d.mWorld
-    m[0], m[5], m[10], m[15] = r, r, r, 1
-    m[12], m[13], m[14] = dx, dy, dz
+    m[0], m[1], m[2], m[3] = rt.x * rx, rt.y * rx, rt.z * rx, 0
+    m[4], m[5], m[6], m[7] = up.x * ry, up.y * ry, up.z * ry, 0
+    m[8], m[9], m[10], m[11] = fwd.x * rz, fwd.y * rz, fwd.z * rz, 0
+    m[12], m[13], m[14], m[15] = dx, dy, dz, 1
     local it = d.mWorldIT
-    it[0], it[5], it[10], it[15] = 1 / r, 1 / r, 1 / r, 1
+    local irx, iry, irz = 1 / math.max(rx, 1e-6), 1 / math.max(ry, 1e-6), 1 / math.max(rz, 1e-6)
+    it[0], it[1], it[2], it[3] = rt.x * irx, rt.y * irx, rt.z * irx, 0
+    it[4], it[5], it[6], it[7] = up.x * iry, up.y * iry, up.z * iry, 0
+    it[8], it[9], it[10], it[11] = fwd.x * irz, fwd.y * irz, fwd.z * irz, 0
+    it[12], it[13], it[14], it[15] = 0, 0, 0, 1
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = color[1], color[2], color[3], shieldFade
-    user[4], user[5], user[6], user[7] = shield.dir.x, shield.dir.y, shield.dir.z, 1 - fade
+    user[4], user[5], user[6], user[7] = hx, hy, hz, 1 - fade
     pass:drawMesh(shieldMesh)
 end
 

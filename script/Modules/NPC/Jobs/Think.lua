@@ -46,17 +46,17 @@ local function patrolNodes(places)
         local p = dock.position
         if p and not dock.hideout then
             local a = index * 2.39996
-            local r = (dock.radius or 0.5) * 2.5 + 0.5
+            local r = math.max((dock.radius or 0.5) * 6.0 + 3.0, 6.0)
             nodes[#nodes + 1] = { x = p.x + math.cos(a) * r, y = p.y, z = p.z + math.sin(a) * r }
         end
     end
     if #docks == 0 then
-        for _, p in ipairs(places.stations) do nodes[#nodes + 1] = { x = p.x + 2.0, y = p.y, z = p.z } end
+        for _, p in ipairs(places.stations) do nodes[#nodes + 1] = { x = p.x + 6.0, y = p.y, z = p.z } end
     end
     for index, gate in ipairs(places.gates) do
         local p = gate.position
         local a = index * 1.7
-        nodes[#nodes + 1] = { x = p.x + math.cos(a) * 1.5, y = p.y, z = p.z + math.sin(a) * 1.5 }
+        nodes[#nodes + 1] = { x = p.x + math.cos(a) * 4.0, y = p.y, z = p.z + math.sin(a) * 4.0 }
     end
     if #nodes == 0 then
         for _, p in ipairs(places.pointsOfInterest) do nodes[#nodes + 1] = p end

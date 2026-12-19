@@ -445,17 +445,23 @@ end
 ---@param dt number
 function Meridian:updateCloak(dt)
     local cloak, cfg = self.cloak, Config.game.cloak
-    if not cloak then return end
-    if cloak.active then
-        cloak.charge = cloak.charge - dt
-        if cloak.charge <= 0 then
-            cloak.charge = 0
-            self:setCloak(false)
-            self:notify("Cloak drained.", { 0.7, 0.7, 1.0 })
+    if cloak then
+        if cloak.active then
+            cloak.charge = cloak.charge - dt
+            if cloak.charge <= 0 then
+                cloak.charge = 0
+                self:setCloak(false)
+                self:notify("Cloak drained.", { 0.7, 0.7, 1.0 })
+            end
+        else
+            cloak.charge = math.min(cfg.maxCharge, cloak.charge + cfg.rechargeRate * dt)
         end
-    else
-        cloak.charge = math.min(cfg.maxCharge, cloak.charge + cfg.rechargeRate * dt)
     end
+    local CloakVisuals = require("Shared.Helpers.CloakVisuals")
+    local isCloaked = cloak ~= nil and cloak.active == true
+    local isArrival = self.arrivalGrace ~= nil
+    CloakVisuals.update(self.playerShip, (isCloaked or isArrival) and not self.docked and not self.playerDead,
+        isArrival and not isCloaked, dt)
 end
 
 --- Where a bounty target was last seen (`Config.game.sensors.leads`): a

@@ -61,6 +61,14 @@ local metalTextures = {
     texSpec    = { tex = Cache.Texture('metal/01_s') },
 }
 
+local cloakVisuals
+---@param entity Entity|nil
+---@param user ffi.cdata*
+local function metalDraw(entity, user)
+    cloakVisuals = cloakVisuals or require("Shared.Helpers.CloakVisuals")
+    cloakVisuals.fillDrawUser(entity, user)
+end
+
 ---@class Materials
 ---@field Metal MaterialType
 MaterialType {
@@ -68,6 +76,7 @@ MaterialType {
     shader   = { "wvp", "material/metal" },
     state    = { blend = BlendMode.Disabled },
     textures = metalTextures,
+    perDraw  = metalDraw,
 }
 
 -- Shared meshes can be drawn by ships at different throttle settings.
@@ -83,6 +92,7 @@ local function driveDraw(entity, user)
     user[0].y = st and st.heat or 0
     user[0].z = st and st.throttle or 0
     user[0].w = (tonumber(id) or 0) % 101
+    metalDraw(entity, user)
 end
 
 ---@class Materials
