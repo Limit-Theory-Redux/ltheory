@@ -128,7 +128,8 @@ def tracked_files() -> list[str]:
             ["git", "-c", "core.quotepath=off", "ls-files"],
             cwd=REPO, capture_output=True, text=True, encoding="utf-8", check=True,
         ).stdout
-        return [line for line in listing.split("\n") if line]
+        # A file deleted but not yet committed is still listed: it is gone
+        return [line for line in listing.split("\n") if line and (REPO / line).is_file()]
     except (OSError, subprocess.CalledProcessError):
         skip = {".git", "target", "bin", "log", "crash"}
         return [
