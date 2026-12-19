@@ -121,7 +121,7 @@ function AIWeaponSystem:getCandidates(state)
     return self:getCandidatesFromRegistry()
 end
 
----@param state table
+---@param state WeaponBattery
 ---@param dt number
 function AIWeaponSystem:update(state, dt)
     local control = state.control

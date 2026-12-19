@@ -1,17 +1,17 @@
 local Component = require("Core.ECS.Component")
 
 ---@class WeaponControlComponent: Component
----@field mode integer|string
+---@field mode integer
 ---@field sequence string[]
 ---@field sequenceIndex integer
 ---@field triggerHeld boolean
 ---@field active boolean
 ---@field interShotGap number
 ---@field shotSerial integer
----@overload fun(mode?: integer|string, sequence?: string[]): WeaponControlComponent
+---@overload fun(mode?: integer, sequence?: string[]): WeaponControlComponent
 local WeaponControlComponent = Subclass("WeaponControlComponent", Component, function(self, mode, sequence)
     ---@cast self WeaponControlComponent
-    ---@cast mode integer|string|nil
+    ---@cast mode integer|nil
     ---@cast sequence string[]|nil
     self:setComponentName("WeaponControl")
     local fireModes = Enums.Weapon.FireMode
@@ -34,7 +34,7 @@ function WeaponControlComponent:getMode()
     return self.mode
 end
 
----@param mode integer|string
+---@param mode integer
 function WeaponControlComponent:setMode(mode)
     local fireModes = Enums.Weapon.FireMode
     assert(mode == fireModes.Volley or mode == fireModes.Sequence)

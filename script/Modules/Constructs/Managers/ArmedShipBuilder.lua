@@ -43,8 +43,8 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 ---@field mountIds string[]
 ---@field loadout table[]
 ---@field loadoutByMount table<string, table>
----@field turrets table[]
----@field turretsById table<string, table>
+---@field turrets WeaponMount[]
+---@field turretsById table<string, WeaponMount>
 ---@field generatedWeapons table<string, table>
 ---@field trackingModule table|nil
 ---@field control WeaponControlComponent

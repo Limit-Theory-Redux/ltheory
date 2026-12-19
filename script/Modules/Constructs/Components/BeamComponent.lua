@@ -16,6 +16,11 @@ local Component = require("Core.ECS.Component")
 ---@field visual table|nil
 ---@field remainingDuration number
 ---@field nextTick number
+---@field _rpgResolved boolean|nil its hit roll was made (TurretHitModel)
+---@field _rpgHit boolean|nil
+---@field _rpgMult number|nil the rolled hit's damage multiplier
+---@field hitValidated boolean|nil whether it struck this frame (BeamSystem)
+---@field hitReason string|nil
 ---@overload fun(source: Entity, target: Entity, effect: BeamDefinition, damagePerSecond: number, duration: number, targetPoint: Position|Vec3f|nil, visual: table|nil, targetPointLocal: Vec3f|nil, aimAngles: Vec3f|nil, swayPhase: number|nil, swayTime: number|nil, swayBasis: table|nil): BeamComponent
 local BeamComponent = Subclass("BeamComponent", Component, function(self, source, target, effect, damagePerSecond, duration, targetPoint, visual, targetPointLocal, aimAngles, swayPhase, swayTime, swayBasis)
     ---@cast self BeamComponent

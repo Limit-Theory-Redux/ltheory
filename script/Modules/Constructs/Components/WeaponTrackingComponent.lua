@@ -1,6 +1,12 @@
 local Component = require("Core.ECS.Component")
 
 ---@class WeaponTrackingComponent: Component
+---@field moduleRef table|nil
+---@field moduleStats table<string, number>
+---@field track ContactTrack|nil
+---@field targetKey string|nil
+---@field sampleTime number
+---@field confidence number
 ---@overload fun(config?: table): WeaponTrackingComponent
 local WeaponTrackingComponent = Subclass("WeaponTrackingComponent", Component, function(self, config)
     self:setComponentName("WeaponTracking")
@@ -12,9 +18,6 @@ local WeaponTrackingComponent = Subclass("WeaponTrackingComponent", Component, f
     self.targetKey = nil
     self.sampleTime = 0
     self.confidence = 0
-    self.mountSolutions = {}
-    self.targetPointByMount = {}
-    self.lastTargetPoint = nil
 end)
 
 function WeaponTrackingComponent:getModuleRef()
@@ -29,14 +32,12 @@ function WeaponTrackingComponent:getTrack()
     return self.track
 end
 
+---@param targetKey string|nil
 function WeaponTrackingComponent:reset(targetKey)
     self.track = nil
     self.targetKey = targetKey
     self.sampleTime = 0
     self.confidence = 0
-    self.mountSolutions = {}
-    self.targetPointByMount = {}
-    self.lastTargetPoint = nil
 end
 
 return WeaponTrackingComponent

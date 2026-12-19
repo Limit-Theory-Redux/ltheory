@@ -12,6 +12,26 @@ local LoadoutGenerator = require("Modules.Constructs.Managers.Generators.Loadout
 local TurretLoadoutGenerator = require("Modules.Constructs.Managers.Generators.TurretLoadoutGenerator")
 local WeaponResolver = require("Shared.Content.WeaponResolver")
 
+---An installed turret as the weapon systems drive it: its mount on the hull and its turret entity.
+---@class WeaponMount
+---@field mountId string
+---@field entity Entity the turret
+---@field component TurretComponent
+---@field body RigidBody kept out of the physics world (WeaponBattery:syncTurretTransforms moves it)
+---@field localPosition Vec3f where the mount sits on the mesh
+---@field bodyLocalPosition Position|nil where the turret sits in the ship body's frame
+---@field localRotation Quat
+---@field surfaceNormal Vec3f
+---@field pairId string|nil a Weapon.MountPairId
+---@field mountSizeClass string|nil
+---@field mountRole string|nil
+---@field surfaceBand string|nil
+---@field parentBody RigidBody|nil
+---@field zoneMatch boolean|nil
+---@field sideMatch boolean|nil
+---@field weaponId integer|nil
+---@field weaponRef ProceduralContentRef|nil
+
 ---@class ShipArmamentManager
 ---@field mountDiscovery HullMountDiscovery
 ---@field loadoutGenerator LoadoutGenerator
@@ -188,6 +208,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
         -- of the physics world or they pollute weapon raycasts. Track them for
         -- ownership/cleanup only (matches pre-refactor world composition).
         shipHandle.scope:trackRigidBody(turretBody)
+        ---@type WeaponMount
         local record = {
             mountId = generatedTurret.mountId,
             entity = generatedTurret.entity,

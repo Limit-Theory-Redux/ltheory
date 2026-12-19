@@ -3,6 +3,26 @@
 ---WeaponRegistry; Shared/Definitions/WeaponDefs.lua is the data source.
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 
+--- How far off a shot goes (radians), per shot.
+---@class WeaponAccuracy
+---@field spread number
+---@field trackingJitter number
+
+--- How a turret turns to its target.
+---@class WeaponTracking
+---@field traverseRate number radians a second
+---@field aimTolerance number radians off that still counts as on target
+
+--- How a battery of the weapon fires: all at once (Volley) or one after
+--- another (Sequence), by the ship's size.
+---@class WeaponFirePolicy
+---@field defaultMode integer Enums.Weapon.FireMode
+---@field modeBySizeClass table<string, integer>|nil
+
+---@class WeaponAI
+---@field activeByDefault boolean|nil
+---@field targetRange number
+
 ---@class WeaponDefinitionConstructor
 ---@field id integer
 ---@field weaponRef ProceduralContentRef|nil
@@ -18,15 +38,15 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 ---@field launcherFamilyId integer|string|nil
 ---@field turretScale number
 ---@field mountSizeClass string|nil
----@field supportedSizeClasses table|nil
+---@field supportedSizeClasses string[]|nil
 ---@field combatRole string|nil
 ---@field laserProfileId integer|nil
 ---@field laserProfile LaserProfileDefinition|nil
----@field accuracy table
----@field tracking table
----@field firePolicy table
+---@field accuracy WeaponAccuracy
+---@field tracking WeaponTracking
+---@field firePolicy WeaponFirePolicy
 ---@field capacityPolicy table<integer, { id: integer }>|nil
----@field ai table
+---@field ai WeaponAI
 ---@field effect ProjectileDefinition|BeamDefinition
 ---@field baseWeaponId integer|nil a generated weapon: the registry weapon it was made from
 ---@field family string|nil a generated weapon's Enums.Weapon.Family

@@ -67,6 +67,71 @@ end
 ---@field aiConfig table|nil AIWeaponSystem config override {targetRange, defaultMode, modeBySizeClass}
 ---@field aiTargetRotationInterval number|nil seconds between AI focus target rotations (default 8)
 
+---A live contact as WeaponCombatSystem:refreshTargets keeps it (one record per entity, kept while
+---it lives, so the weapon systems can compare records across frames).
+---@class WeaponContact
+---@field id EntityId
+---@field entity Entity
+---@field body RigidBody
+---@field enabled boolean
+---@field team string
+---@field sizeClass string
+---@field label string
+---@field position Position|nil where it was this frame
+---@field velocity Vec3f|nil from its last two positions
+---@field healthFraction number
+---@field frame integer the last frame it was seen
+---@field exploded boolean|nil its death explosion was spawned
+---@field shapeResolved boolean|nil surface and targetPointSeed were looked up
+---@field surface TargetSurface|nil its hull triangles, when it has a generated mesh
+---@field targetPointSeed integer|nil
+
+---One mount's aim this turn (WeaponTrackingSystem:update), read by WeaponSystem:updateFromTracking.
+---@class WeaponMountTracking
+---@field weapon WeaponDefinition
+---@field solution WeaponFireSolution|nil
+---@field aimPosition Position
+---@field aim table|nil
+---@field sourcePosition Position
+---@field targetPoint Position
+---@field targetBody RigidBody the contact this mount engages
+
+---A shot in flight (WeaponBattery:spawnProjectile), flown by ProjectileSystem and drawn by Pulse.Render.
+---@class WeaponProjectile
+---@field entity Entity
+---@field body RigidBody
+---@field component ProjectileComponent
+---@field mountId string
+---@field weaponId integer|nil
+---@field range number its weapon's range (the hit roll's)
+---@field shotSerial integer
+---@field effect table its Pulse instance (the drawn streak)
+---@field pulseDistance number
+---@field lightIntensity number|nil
+---@field lightBaseIntensity number|nil its light's intensity when it began to fade
+---@field pColorR number
+---@field pColorG number
+---@field pColorB number
+---@field pulseHeadSize number
+---@field pulseTailWidth number
+---@field pulseTailLength number
+---@field shaderKey string|nil
+---@field slot integer|nil its slot in the shot field (ProjectileSystem:launch)
+---@field battery WeaponBattery|nil the battery that fired it (ProjectileSystem:launch)
+---@field dissipating boolean|nil it hit or ran out and is fading
+---@field dissipationDuration number|nil
+---@field dissipationRemaining number|nil
+
+---A lit beam (WeaponBattery:spawnBeam), run by BeamSystem.
+---@class WeaponBeam
+---@field entity Entity
+---@field component BeamComponent
+---@field sourceBody RigidBody
+---@field targetPoint Position|Vec3f|nil where it ends this frame
+---@field mountId string
+---@field weaponId integer|nil
+---@field shotSerial integer
+
 ---@class WeaponBattery
 ---@field name string
 ---@field construction ArmedShipConstruction
@@ -82,8 +147,8 @@ end
 ---@field targeting TargetingComponent
 ---@field weaponTrackingComponent WeaponTrackingComponent
 ---@field weaponCapacitor WeaponCapacitorComponent
----@field turrets table[]
----@field turretsById table<string, table>
+---@field turrets WeaponMount[]
+---@field turretsById table<string, WeaponMount>
 ---@field mountIds string[]
 ---@field mountCount integer
 ---@field weapon WeaponDefinition|nil
@@ -94,11 +159,33 @@ end
 ---@field losObstacles LineOfSightObstacle[]
 ---@field world Physics|nil set by WeaponCombatSystem:addBattery
 ---@field capacitorOwnerKey string|nil unique per battery, set by WeaponCombatSystem:addBattery
----@field projectiles table[]
----@field beams table[]
+---@field weaponCapacitorRequestId string|nil its standing capacitor reservation (WeaponSystem)
+---@field projectiles WeaponProjectile[]
+---@field beams WeaponBeam[]
 ---@field lightEffects Entity[]
 ---@field lastShotOrder table
----@field targetCandidates table[]
+---@field targetCandidates WeaponContact[]
+---@field mountTargetByMount table<string, RigidBody>|nil mount id -> the contact it engages
+---@field mountTargetEntities table<RigidBody, WeaponContact>|nil
+---@field contactRecords table<RigidBody, WeaponContact>|nil
+---@field contactTrackKeys table<RigidBody, string>|nil
+---@field contactTracks table<string, ContactTrack>|nil
+---@field mountSurfaces table<string, TargetSurface>|nil
+---@field mountTargetPointSeeds table<string, integer>|nil
+---@field weaponTargetEntity Entity|nil the focus target
+---@field weaponTargetBody RigidBody|nil
+---@field aiTargetRotationTimer number|nil
+---@field aiTargetSizeClass string|nil
+---@field aiWasActive boolean|nil
+---@field deltaTime number|nil this turn's step (WeaponSystem:update)
+---@field aimStep integer|nil turns aimed
+---@field targetPointTime number|nil
+---@field beamSwayBasisByMount table<string, table>|nil
+---@field trackingByMount table<string, WeaponMountTracking>|nil
+---@field trackingPickByMount table<string, table>|nil
+---@field trackingPointOptions table|nil
+---@field trackingStreams table<string, {seed: number, rng: RNG}>|nil
+---@field interceptWarm table<string, WeaponInterceptWarm>|nil
 ---@field focusTargetEntity Entity|nil
 ---@field attackEntity Entity|nil
 ---@field attackEntities Entity[]
@@ -300,7 +387,7 @@ end
 ---The surface triangles and target-point seed of a contact, once: weapons aim
 ---at points on a ship's hull rather than at its centre. Contacts without a
 ---generated mesh are aimed at their centre.
----@param candidate table a target candidate record (cached by WeaponCombatSystem)
+---@param candidate WeaponContact
 local function resolveTargetShape(candidate)
     if candidate.shapeResolved then
         return
@@ -433,8 +520,8 @@ function WeaponBattery:getMountTarget(mountId)
 end
 
 ---WeaponSystem callback: a beam weapon fired.
----@param mount table
----@param solution table
+---@param mount WeaponMount
+---@param solution WeaponFireSolution
 ---@param weapon WeaponDefinition
 ---@param shotSerial integer
 function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
@@ -458,15 +545,13 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
     })
     table.insert(self.beams, {
         entity = entity,
-        component = entity:get(ConstructComponents.Beam),
+        component = assert(entity:get(ConstructComponents.Beam) --[[@as BeamComponent|nil]],
+            "a beam entity has a Beam component"),
         sourceBody = mount.body,
         targetPoint = beamTargetPoint,
-        targetPointLocal = solution.targetPointLocal,
         mountId = mount.mountId,
+        weaponId = weapon.id,
         shotSerial = shotSerial,
-        lightColor = presentation and presentation.lightColor,
-        lightRadius = presentation and presentation.lightRadius,
-        lightIntensity = presentation and presentation.lightIntensity,
     })
     local isPlayer = Meridian and self.ship == Meridian.playerShip
     Sfx.playWeaponFire(mount.body and mount.body:getPos(), weapon, isPlayer)
@@ -474,7 +559,7 @@ end
 
 ---How fast a mount is moving: the ship's velocity (the turret bodies are
 ---not simulated, so their own reads zero).
----@param mount table
+---@param mount WeaponMount
 ---@return Vec3f
 function WeaponBattery:sourceVelocity(mount)
     if self.shipBody then
@@ -484,8 +569,8 @@ function WeaponBattery:sourceVelocity(mount)
 end
 
 ---WeaponSystem callback: a projectile weapon fired.
----@param mount table
----@param solution table
+---@param mount WeaponMount
+---@param solution WeaponFireSolution
 ---@param weapon WeaponDefinition
 ---@param shotSerial integer
 function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
@@ -546,19 +631,20 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
     })
     -- Its own ship is not something it can hit: the shot starts inside the
     -- ship's contact sphere, and would strike it the moment it was fired
-    local projCmp = entity:get(ConstructComponents.Projectile)
-    if projCmp then projCmp.sourceShip = self.ship end
+    local projCmp = assert(entity:get(ConstructComponents.Projectile) --[[@as ProjectileComponent|nil]],
+        "a projectile entity has a Projectile component")
+    projCmp.sourceShip = self.ship
+    ---@type WeaponProjectile
     local record = {
         entity = entity,
         body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
         component = projCmp,
         mountId = mount.mountId,
         weaponId = weapon.id,
+        range = weapon.range,
         shotSerial = shotSerial,
         effect = pulse,
         pulseDistance = 0,
-        lightColor = visual.lightColor,
-        lightRadius = visual.lightRadius,
         lightIntensity = visual.lightIntensity,
         pColorR = visual.bodyColor.r,
         pColorG = visual.bodyColor.g,
@@ -566,7 +652,7 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
         pulseHeadSize = visual.headSize,
         pulseTailWidth = visual.tailWidth,
         pulseTailLength = visual.tailLength,
-        shaderKey = projectile.shaderKey or (projectile.archetype == "missile" and "missile"),
+        shaderKey = projectile.shaderKey or (projectile.archetype == "missile" and "missile" or nil),
     }
     table.insert(self.projectiles, record)
     ProjectileSystem:launch(self, record)

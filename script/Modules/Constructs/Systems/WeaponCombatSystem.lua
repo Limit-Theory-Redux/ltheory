@@ -42,6 +42,8 @@ local Sfx = require("Shared.Audio.Sfx")
 ---@class WeaponCombatSystem
 ---@field world Physics
 ---@field batteries WeaponBattery[]
+---@field targets table<EntityId, WeaponContact> entity id -> its contact record
+---@field liveScratch WeaponContact[]|nil
 ---@overload fun(world: Physics): WeaponCombatSystem
 local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     ---@cast self WeaponCombatSystem
@@ -178,7 +180,7 @@ function WeaponCombatSystem:ensureRenderEntity()
         end))
 end
 
----@return table[] the live projectiles of all batteries
+---@return WeaponProjectile[] the live projectiles of all batteries
 function WeaponCombatSystem:collectProjectiles()
     local batteries = self.batteries
     if #batteries == 1 then
@@ -200,7 +202,7 @@ end
 
 ---The live contacts this frame, as stable candidate records.
 ---@param dt number
----@return table[]
+---@return WeaponContact[]
 function WeaponCombatSystem:refreshTargets(dt)
     self.frame = self.frame + 1
     local frame = self.frame
@@ -226,6 +228,8 @@ function WeaponCombatSystem:refreshTargets(dt)
                     team = targetable:getTeam(),
                     sizeClass = targetable:getSizeClass(),
                     label = targetable:getTeam() .. ":" .. targetable:getSizeClass(),
+                    healthFraction = 1.0,
+                    frame = frame,
                 }
                 self.targets[entity.id] = record
             end
@@ -272,7 +276,7 @@ end
 
 ---The contacts one battery may engage.
 ---@param battery WeaponBattery
----@param live table[]
+---@param live WeaponContact[]
 local function selectCandidates(battery, live)
     local candidates = battery.targetCandidates
     for index = #candidates, 1, -1 do
