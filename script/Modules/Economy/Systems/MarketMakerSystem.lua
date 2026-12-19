@@ -32,7 +32,8 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---and run itself broke, and the chain would lose the buyer at its end.
 ---An input only `optional` lines use (RecipeDefs) is bid for from `sidelineBudgetShare` of the budget
 ---and what the other bids leave of the rest, and never becomes a Supply project: those lines run on
----what is brought.
+---what is brought. An input the chain's lines use too is stocked for those lines only, so a sideline that
+---shares them (a shipyard's larger hulls) runs on what they leave, not on a target many times theirs.
 ---@class MarketMakerSystem
 local MarketMakerSystem = Class("MarketMakerSystem", function(self)
     self:registerVars()
@@ -270,6 +271,18 @@ function MarketMakerSystem:repost(entity, maker)
             for _, stack in ipairs(line.recipe.inputs) do chain[stack.item.id] = true end
         end
     end
+    -- What the chain's lines alone use of each input, a cycle each and per second: the stock target of an
+    -- input they use.
+    local chainFlows, chainRates = {}, {}
+    for _, line in ipairs(production:getLines()) do
+        if not line.recipe.optional then
+            for _, stack in ipairs(line.recipe.inputs) do
+                local id, count = stack.item.id, stack.count * line.size
+                chainFlows[id] = (chainFlows[id] or 0) + count
+                chainRates[id] = (chainRates[id] or 0) + count / line.recipe.duration
+            end
+        end
+    end
     local wanted, cost = {}, 0
     local sideline, sidelineCost = {}, 0
     local fees, feeCost = {}, 0
@@ -291,7 +304,9 @@ function MarketMakerSystem:repost(entity, maker)
     local targets, bids = {}, {}
     for itemId, perCycle in pairs(inputs) do
         if needed[itemId] then
-            local target = math.max(perCycle * maker:getStockCycles(), math.ceil(inputRates[itemId] * maker:getResupplyS()))
+            local rate = inputRates[itemId]
+            if chain[itemId] then perCycle, rate = chainFlows[itemId], chainRates[itemId] end
+            local target = math.max(perCycle * maker:getStockCycles(), math.ceil(rate * maker:getResupplyS()))
             local stock = InventoryManager:count(inventory, itemId)
             targets[itemId] = target
             bids[itemId] = self:bidPrice(self:referencePrice(marketplace, itemId), stock / target)
