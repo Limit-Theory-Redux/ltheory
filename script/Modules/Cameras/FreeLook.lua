@@ -46,19 +46,20 @@ function FreeLook.update(dt, enabled)
 end
 
 --- Turn a direction given in the ship's frame (x right, y up, z forward) by
---- the look: yaw about up, then pitch about right.
+--- the look: pitch about right, then yaw about up (intrinsic yaw-then-pitch,
+--- so vertical mouse motion always pitches cleanly regardless of yaw angle).
 ---@param x number
 ---@param y number
 ---@param z number
 ---@return number, number, number
 function FreeLook.apply(x, y, z)
-    local cy, sy = math.cos(FreeLook.yaw), math.sin(FreeLook.yaw)
-    local x1 = x * cy + z * sy
-    local z1 = -x * sy + z * cy
     local cp, sp = math.cos(FreeLook.pitch), math.sin(FreeLook.pitch)
-    local y2 = y * cp + z1 * sp
-    local z2 = -y * sp + z1 * cp
-    return x1, y2, z2
+    local y1 = y * cp + z * sp
+    local z1 = -y * sp + z * cp
+    local cy, sy = math.cos(FreeLook.yaw), math.sin(FreeLook.yaw)
+    local x2 = x * cy + z1 * sy
+    local z2 = -x * sy + z1 * cy
+    return x2, y1, z2
 end
 
 --- Whether the view is turned at all.

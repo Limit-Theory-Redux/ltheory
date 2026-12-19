@@ -137,8 +137,24 @@ function ChaseCameraController:onPreRender(dt)
     if not isFiniteNumber(self.warpPull) then self.warpPull = 0 end
     if not isFiniteNumber(self.radius) then self.radius = self.radiusT end
     local scale = 0.25 * self.radius * shipRadius * (1 + 0.35 * self.warpPull)
-    -- Free look (right button held) swings the camera round the ship
-    local prx, pry, prz = FreeLook.apply(self.posRel.x, self.posRel.y, self.posRel.z)
+    -- Free look (right button held) orbits the camera around the ship using
+    -- standard spherical coordinates (azimuth + pole-safe elevation) so
+    -- horizontal and vertical mouse motion behave consistently at every angle.
+    local prx, pry, prz = self.posRel.x, self.posRel.y, self.posRel.z
+    local freeLookActive = FreeLook.active()
+    if freeLookActive then
+        local r = math.sqrt(prx * prx + pry * pry + prz * prz)
+        if r > 1e-6 then
+            local baseAzim = math.atan2(prx, -prz)
+            local baseElev = math.asin(Math.Clamp(pry / r, -1, 1))
+            local azim = baseAzim - FreeLook.yaw
+            local elev = Math.Clamp(baseElev - FreeLook.pitch, -1.45, 1.45)
+            local ce, se = math.cos(elev), math.sin(elev)
+            prx = r * ce * math.sin(azim)
+            pry = r * se
+            prz = -r * ce * math.cos(azim)
+        end
+    end
     local pr = { x = prx, y = pry, z = prz }
     -- Zoomed all the way in, still outside the hull
     local prLen = math.sqrt(prx * prx + pry * pry + prz * prz)
@@ -180,6 +196,28 @@ function ChaseCameraController:onPreRender(dt)
         off.x, off.y, off.z = offX, offY, offZ
         self.rotSmooth = self.rotT
         self.initialized = true
+    elseif freeLookActive then
+        -- Orbit on the sphere around the ship instead of cutting a Cartesian
+        -- chord through the hull, and aim from the smoothed camera offset so
+        -- the ship stays dead center during fast panning.
+        local rate = FreeLook.held and 24.0 or 14.0
+        local lerpF = 1.0 - math.exp(-rate * dt)
+        off.x = off.x + (offX - off.x) * lerpF
+        off.y = off.y + (offY - off.y) * lerpF
+        off.z = off.z + (offZ - off.z) * lerpF
+        local targetDist = math.sqrt(offX * offX + offY * offY + offZ * offZ)
+        local curDist = math.sqrt(off.x * off.x + off.y * off.y + off.z * off.z)
+        if curDist > 1e-6 and targetDist > 1e-6 then
+            local k = targetDist / curDist
+            off.x, off.y, off.z = off.x * k, off.y * k, off.z * k
+        end
+        local aimDir = Vec3f(-off.x, -off.y, -off.z)
+        local aimLen = aimDir:length()
+        if aimLen == aimLen and aimLen > 1e-6 then
+            self.rotSmooth = Quat.FromLook(aimDir:normalize(), shipUp)
+        else
+            self.rotSmooth = self.rotT
+        end
     else
         local lerpF = 1.0 - math.exp(-10.0 * dt)
         off.x = off.x + (offX - off.x) * lerpF
