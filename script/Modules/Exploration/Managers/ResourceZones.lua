@@ -172,9 +172,39 @@ local function drawJet(pass, eye, ox, oy, oz, dx, dy, dz, length, width, r, g, b
     pass:drawMesh(beamMesh)
 end
 
+local function drawSegmentBeam(pass, eye, ax, ay, az, bx, by, bz, width, r, g, b, alpha, seed)
+    local dx, dy, dz = bx - ax, by - ay, bz - az
+    local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if len < 1e-6 then return end
+    drawJet(pass, eye, ax, ay, az, dx / len, dy / len, dz / len, len, width, r, g, b, alpha, seed)
+end
+
 --- Build the additive render callback for a streamed Pulsar / Radiation Anomaly.
+--- Realistic astrophysical / sci-fi visual:
+---   * Dense white-blue ionized core + layered corona glow
+---   * Tilted equatorial accretion disk with differential Keplerian plasma arcs
+---   * Magnetic dipole flux loops arching from pole to pole
+---   * Collimated two-layer relativistic jets (core + sheath) with outward-streaming plasma knots
 local function makeRadiationRenderer(zone)
     local phase = tonumber(zone.seed % 65536)
+    -- Deterministic tilted spin axis for this pulsar/anomaly
+    local tiltA = 0.35 + ((zone.seed % 100) / 100) * 0.45
+    local tiltAz = ((zone.seed % 360) / 360) * math.pi * 2
+    local ax = math.sin(tiltA) * math.cos(tiltAz)
+    local ay = math.cos(tiltA)
+    local az = math.sin(tiltA) * math.sin(tiltAz)
+    -- Orthonormal equatorial basis (u, v) perpendicular to spin axis (ax, ay, az)
+    local refX, refY, refZ = 0, 1, 0
+    if math.abs(ay) > 0.92 then refX, refY, refZ = 1, 0, 0 end
+    local ux = ay * refZ - az * refY
+    local uy = az * refX - ax * refZ
+    local uz = ax * refY - ay * refX
+    local uLen = math.max(1e-6, math.sqrt(ux * ux + uy * uy + uz * uz))
+    ux, uy, uz = ux / uLen, uy / uLen, uz / uLen
+    local vx = ay * uz - az * uy
+    local vy = az * ux - ax * uz
+    local vz = ax * uy - ay * ux
+
     return function(_entity, blendMode)
         if blendMode ~= BlendMode.Additive then return end
         local fade = spent(zone) and (zone.fade or 0) or 1
@@ -184,28 +214,195 @@ local function makeRadiationRenderer(zone)
         local pass = Renderer:currentPass()
         local t = ResourceZones.clock
         local c = zone.color
+        local ac = zone.accent or {
+            math.min(1.0, c[1] * 0.55 + 0.45),
+            math.min(1.0, c[2] * 0.65 + 0.35),
+            math.min(1.0, c[3] * 0.60 + 0.40),
+        }
         local fill = math.max(0.25, zone.remaining / math.max(1, zone.capacity))
+        local ox, oy, oz = zone.position.x, zone.position.y, zone.position.z
+        local pulse = 0.82 + 0.18 * math.sin(t * 3.4 + phase)
+        local diskR = zone.radius * 0.58 * (0.45 + 0.55 * fade)
 
-        -- Pulsar / Radiation Anomaly: bright pulsing core + twin precessing relativistic jets
-        local pulse = 0.72 + 0.28 * math.sin(t * 4.8 + phase)
+        -- 1. Core + multi-layered magnetospheric corona + orbiting accretion plasma motes
         pass:setPipeline(Pipelines.get(quadShader, Pipelines.Additive))
-        drawBillboard(pass, eye, zone.position.x, zone.position.y, zone.position.z,
-            c[1], c[2], c[3], 0.35 * fill * pulse * fade, zone.radius * 0.75)
-        drawBillboard(pass, eye, zone.position.x, zone.position.y, zone.position.z,
-            0.92, 0.88, 1.00, 0.90 * pulse * fade * fade, zone.coreRadius * 0.65 * fade)
+        drawBillboard(pass, eye, ox, oy, oz,
+            c[1], c[2], c[3], 0.24 * fill * pulse * fade, zone.radius * 0.85)
+        drawBillboard(pass, eye, ox, oy, oz,
+            ac[1], ac[2], ac[3], 0.48 * fill * pulse * fade, zone.coreRadius * 1.15 * fade)
+        drawBillboard(pass, eye, ox, oy, oz,
+            0.94, 0.96, 1.00, 0.95 * pulse * fade * fade, zone.coreRadius * 0.42 * fade)
 
-        local precess = t * 0.85 + phase
-        local tilt = 0.48
-        local jx = math.sin(tilt) * math.cos(precess)
-        local jy = math.cos(tilt)
-        local jz = math.sin(tilt) * math.sin(precess)
-        local jetLen = zone.radius * 1.45 * (0.4 + 0.6 * fade)
-        local jetWidth = zone.coreRadius * 0.32 * pulse * fade
+        -- Outward-streaming relativistic plasma knots along both polar jets
+        local jetLen = zone.radius * 1.25 * (0.4 + 0.6 * fade)
+        for k = 0, 4 do
+            local uFrac = ((t * 0.55 + k * 0.20 + phase * 0.01) % 1.0)
+            local knotDist = zone.coreRadius * 0.35 + uFrac * jetLen * 0.92
+            local knotA = (1.0 - uFrac) * 0.72 * fill * fade
+            local knotSz = zone.coreRadius * (0.28 + 0.38 * uFrac) * fade
+            drawBillboard(pass, eye, ox + ax * knotDist, oy + ay * knotDist, oz + az * knotDist,
+                ac[1], ac[2], ac[3], knotA, knotSz)
+            drawBillboard(pass, eye, ox - ax * knotDist, oy - ay * knotDist, oz - az * knotDist,
+                ac[1], ac[2], ac[3], knotA, knotSz)
+        end
+
+        -- Equatorial accretion plasma clouds orbiting with Keplerian shear
+        for i = 0, 15 do
+            local ringFrac = 0.42 + ((i * 37) % 100) / 100 * 0.65
+            local ang = (i / 16) * math.pi * 2 + t * (0.45 / math.max(0.35, ringFrac)) + phase
+            local rr = diskR * ringFrac
+            local ca, sa = math.cos(ang), math.sin(ang)
+            local px = ox + (ux * ca + vx * sa) * rr
+            local py = oy + (uy * ca + vy * sa) * rr
+            local pz = oz + (uz * ca + vz * sa) * rr
+            local shimmer = 0.55 + 0.45 * math.sin(t * 2.8 + i * 1.7)
+            local mSize = zone.coreRadius * (0.26 + 0.22 * (1.0 - ringFrac * 0.5)) * fade
+            drawBillboard(pass, eye, px, py, pz,
+                c[1], c[2], c[3], 0.32 * fill * shimmer * fade, mSize)
+        end
+
+        -- 2. Equatorial accretion filaments + magnetic dipole flux arcs + collimated polar jets
         pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
-        drawJet(pass, eye, zone.position.x, zone.position.y, zone.position.z,
-            jx, jy, jz, jetLen, jetWidth, c[1], c[2], c[3], 0.75 * fill * pulse * fade, phase)
-        drawJet(pass, eye, zone.position.x, zone.position.y, zone.position.z,
-            -jx, -jy, -jz, jetLen, jetWidth, c[1], c[2], c[3], 0.75 * fill * pulse * fade, phase + 13)
+
+        -- Segmented glowing equatorial accretion ring (inner hot ring + outer shear ring)
+        local segs = 16
+        for ring = 1, 2 do
+            local rr = diskR * (ring == 1 and 0.48 or 0.82)
+            local rot = t * (ring == 1 and 0.55 or 0.24) + phase + ring * 1.1
+            local segW = zone.coreRadius * (ring == 1 and 0.085 or 0.055) * fade
+            local segA = (ring == 1 and 0.36 or 0.20) * fill * fade
+            local prevX, prevY, prevZ
+            for s = 0, segs do
+                local ang = rot + (s / segs) * math.pi * 2
+                local ca, sa = math.cos(ang), math.sin(ang)
+                local px = ox + (ux * ca + vx * sa) * rr
+                local py = oy + (uy * ca + vy * sa) * rr
+                local pz = oz + (uz * ca + vz * sa) * rr
+                if prevX then
+                    drawSegmentBeam(pass, eye, prevX, prevY, prevZ, px, py, pz,
+                        segW, ring == 1 and ac[1] or c[1], ring == 1 and ac[2] or c[2], ring == 1 and ac[3] or c[3],
+                        segA, phase + s + ring * 31)
+                end
+                prevX, prevY, prevZ = px, py, pz
+            end
+        end
+
+        -- 2 dipole magnetic flux arcs looping from north pole to south pole (r = R * sin^2(theta))
+        local loopSteps = 10
+        local loopR = diskR * 1.05
+        for loopIdx = 0, 1 do
+            local loopAz = loopIdx * math.pi + t * 0.18 + phase
+            local dx = ux * math.cos(loopAz) + vx * math.sin(loopAz)
+            local dy = uy * math.cos(loopAz) + vy * math.sin(loopAz)
+            local dz = uz * math.cos(loopAz) + vz * math.sin(loopAz)
+            local prevX, prevY, prevZ
+            for s = 0, loopSteps do
+                local theta = (s / loopSteps) * math.pi
+                local sinT = math.sin(theta)
+                local cosT = math.cos(theta)
+                local rField = loopR * sinT * sinT
+                local radOut = rField * sinT
+                local axial = rField * cosT
+                local px = ox + dx * radOut + ax * axial
+                local py = oy + dy * radOut + ay * axial
+                local pz = oz + dz * radOut + az * axial
+                if prevX then
+                    drawSegmentBeam(pass, eye, prevX, prevY, prevZ, px, py, pz,
+                        zone.coreRadius * 0.045 * fade, ac[1], ac[2], ac[3], 0.24 * fill * pulse * fade, phase + s * 7)
+                end
+                prevX, prevY, prevZ = px, py, pz
+            end
+        end
+
+        -- Collimated polar relativistic jets: tight white-hot core + softer outer plasma sheath
+        local coreW = zone.coreRadius * 0.11 * pulse * fade
+        local sheathW = zone.coreRadius * 0.34 * pulse * fade
+        drawJet(pass, eye, ox, oy, oz, ax, ay, az, jetLen * 0.85, coreW, 0.92, 0.95, 1.0, 0.72 * fill * fade, phase)
+        drawJet(pass, eye, ox, oy, oz, -ax, -ay, -az, jetLen * 0.85, coreW, 0.92, 0.95, 1.0, 0.72 * fill * fade, phase + 5)
+        drawJet(pass, eye, ox, oy, oz, ax, ay, az, jetLen, sheathW, c[1], c[2], c[3], 0.34 * fill * pulse * fade, phase + 11)
+        drawJet(pass, eye, ox, oy, oz, -ax, -ay, -az, jetLen, sheathW, c[1], c[2], c[3], 0.34 * fill * pulse * fade, phase + 17)
+    end
+end
+
+--- Additive vacuum-vortex renderer for active Nebula Siphon gas harvesting:
+--- draws inward-spiraling luminous gas tendrils and accelerating mist motes
+--- being vacuumed from the cloud straight into the player's siphon mount.
+local function renderGasSiphonVortex(_entity, blendMode)
+    if blendMode ~= BlendMode.Additive then return end
+    local game = Meridian
+    if not game or not game.scoopJob or game.docked or game.mapMode ~= 0 then return end
+    local job = game.scoopJob
+    local zone = job.zone
+    if not zone or not game.playerShip or not game.playerShip:isValid() then return end
+
+    local intake = game.mountPosition and game:mountPosition(job.mountId) or game:shipPosition()
+    if not intake then return end
+    local eye = CameraManager:getEye()
+    if not eye then return end
+    ensureShaders()
+
+    local pass = Renderer:currentPass()
+    local t = ResourceZones.clock
+    local c = zone.color or { 0.35, 0.85, 1.0 }
+    local ac = zone.accent or { 0.75, 0.96, 1.0 }
+    local ix, iy, iz = intake.x, intake.y, intake.z
+
+    -- Build a ship-oriented basis (forward = nose) so the vacuum funnel opens ahead/around the scoop
+    local rbCmp = game.playerShip:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    local rot = rb and rb:getRot()
+    local shipR = math.max(rb and rb:getBoundingRadius() or 0.025, 0.018)
+    local fwd = rot and rot:mulV(Vec3f(0, 0, -1)) or Vec3f(0, 0, -1)
+    local right = rot and rot:mulV(Vec3f(1, 0, 0)) or Vec3f(1, 0, 0)
+    local up = rot and rot:mulV(Vec3f(0, 1, 0)) or Vec3f(0, 1, 0)
+
+    local funnelLen = shipR * 12.0
+    local funnelRad = shipR * 4.2
+
+    -- 1. Spiraling inward gas tendrils (6 curved multi-segment streams pulled into the intake)
+    pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
+    local streams = 6
+    local segs = 5
+    for s = 0, streams - 1 do
+        local baseAng = (s / streams) * math.pi * 2 + t * 2.2
+        local prevX, prevY, prevZ
+        for k = 0, segs do
+            -- u = 0 at intake nozzle, u = 1 out in the cloud
+            local u = k / segs
+            local swirl = baseAng + u * 2.4 - t * 1.4
+            local r = funnelRad * (u ^ 1.15) * (0.85 + 0.15 * math.sin(t * 3.5 + s))
+            local distFwd = funnelLen * u
+            local px = ix + fwd.x * distFwd + (right.x * math.cos(swirl) + up.x * math.sin(swirl)) * r
+            local py = iy + fwd.y * distFwd + (right.y * math.cos(swirl) + up.y * math.sin(swirl)) * r
+            local pz = iz + fwd.z * distFwd + (right.z * math.cos(swirl) + up.z * math.sin(swirl)) * r
+            if prevX then
+                local segAlpha = (1.0 - u * 0.72) * 0.42
+                local segW = shipR * (0.14 + 0.22 * (1.0 - u))
+                drawSegmentBeam(pass, eye, prevX, prevY, prevZ, px, py, pz,
+                    segW, c[1], c[2], c[3], segAlpha, s * 13 + k)
+            end
+            prevX, prevY, prevZ = px, py, pz
+        end
+    end
+
+    -- 2. Luminous gas motes accelerating inward along the funnel + glowing intake halo
+    pass:setPipeline(Pipelines.get(quadShader, Pipelines.Additive))
+    local pulse = 0.75 + 0.25 * math.sin(t * 8.0)
+    drawBillboard(pass, eye, ix, iy, iz, ac[1], ac[2], ac[3], 0.75 * pulse, shipR * 1.15)
+    local motes = 18
+    for m = 1, motes do
+        -- phase goes 1 -> 0 so motes visibly accelerate inward into the nozzle!
+        local life = 1.0 - ((t * (1.15 + (m % 4) * 0.18) + m * 0.173) % 1.0)
+        local u = life * life -- accelerates as it nears the nozzle
+        local ang = m * 2.39996 + t * 3.8 + u * 3.2
+        local r = funnelRad * (u ^ 1.05) * (0.55 + 0.45 * ((m * 29) % 10) / 10)
+        local distFwd = funnelLen * u
+        local mx = ix + fwd.x * distFwd + (right.x * math.cos(ang) + up.x * math.sin(ang)) * r
+        local my = iy + fwd.y * distFwd + (right.y * math.cos(ang) + up.y * math.sin(ang)) * r
+        local mz = iz + fwd.z * distFwd + (right.z * math.cos(ang) + up.z * math.sin(ang)) * r
+        local alpha = math.sin(life * math.pi) * 0.85
+        local mSize = shipR * (0.28 + 0.35 * (1.0 - u))
+        drawBillboard(pass, eye, mx, my, mz, ac[1], ac[2], ac[3], alpha, mSize)
     end
 end
 
@@ -305,6 +502,12 @@ function ResourceZones:clear()
         end
     end
     self.zones = {}
+    if self.siphonVisualEntity then
+        if self.siphonVisualEntity:isValid() then
+            Registry:destroyEntity(self.siphonVisualEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        end
+        self.siphonVisualEntity = nil
+    end
 end
 
 function ResourceZones:syncPersisted(zone)
@@ -566,6 +769,11 @@ function ResourceZones:enterSystem(game)
     self:clear()
     if not game or not game:isTravelGame() then return end
     self.currentSystemId = game.currentSystemId or 1
+    self.siphonVisualEntity = PhysicalEntity(
+        "GasSiphonVortexVisual",
+        (game.seed or 42) + 88123,
+        RenderingComponents.Render(renderGasSiphonVortex)
+    )
 
     local sys = game.galaxy and game.galaxy.systems and game.galaxy.systems[self.currentSystemId]
     local baseSeed = (sys and sys.seed or game.seed or 42) + 441299 + self.currentSystemId * 6133

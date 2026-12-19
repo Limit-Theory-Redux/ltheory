@@ -113,40 +113,114 @@ local function renderAll(_entity, blendMode)
             if distSq <= maxVis * maxVis then
                 local dist = math.sqrt(distSq)
                 local fade = math.min(1, math.max(0, 1.15 - dist / maxVis))
-                local pulse = 0.72 + 0.28 * math.sin(t * 2.4 + berth.phase)
+                -- Blade Runner / Cyberpunk hologram shimmer: steady carrier + subtle high-freq scanline & micro-glitch
+                local scanWave = 0.86 + 0.14 * math.sin(t * 11.0 + berth.phase * 3.0)
+                local glitchDip = ((math.sin(t * 27.3 + berth.phase) * math.sin(t * 13.7)) > 0.94) and 0.55 or 1.0
+                local holoFlicker = scanWave * glitchDip
                 local frameR = berth.halfSize
-                local cr, cg, cb = isCap and 0.25 or 0.35, isCap and 0.92 or 0.78, isCap and 0.85 or 0.92
-                local ar, ag, ab = 0.98, 0.78, 0.32
+                local depth = frameR * 0.72
 
-                -- 4 corner positions of the holographic exterior berth rectangle
-                local rx, ry, rz = berth.right.x * frameR, berth.right.y * frameR, berth.right.z * frameR
-                local ux, uy, uz = berth.up.x * frameR * 0.65, berth.up.y * frameR * 0.65, berth.up.z * frameR * 0.65
-                local c1x, c1y, c1z = bx - rx - ux, by - ry - uy, bz - rz - uz
-                local c2x, c2y, c2z = bx + rx - ux, by + ry - uy, bz + rz - uz
-                local c3x, c3y, c3z = bx + rx + ux, by + ry + uy, bz + rz + uz
-                local c4x, c4y, c4z = bx - rx + ux, by - ry + uy, bz - rz + uz
+                -- Neon cyan primary + Blade Runner amber-gold docking chevrons + magenta holo-emitter accents
+                local cr, cg, cb = isCap and 0.12 or 0.18, isCap and 0.94 or 0.84, isCap and 1.00 or 0.96
+                local ar, ag, ab = 1.00, 0.72, 0.18
+                local mr, mg, mb = 1.00, 0.24, 0.62
 
-                -- Hologram guide frame lines + approach corridor toward station airlock
-                local lineW = math.max(frameR * 0.035, 0.008)
-                local lineA = (isCap and 0.52 or 0.28) * fade * pulse
-                pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
-                drawLineBeam(pass, eye, c1x, c1y, c1z, c2x, c2y, c2z, lineW, cr, cg, cb, lineA, berth.phase)
-                drawLineBeam(pass, eye, c2x, c2y, c2z, c3x, c3y, c3z, lineW, cr, cg, cb, lineA, berth.phase + 1)
-                drawLineBeam(pass, eye, c3x, c3y, c3z, c4x, c4y, c4z, lineW, cr, cg, cb, lineA, berth.phase + 2)
-                drawLineBeam(pass, eye, c4x, c4y, c4z, c1x, c1y, c1z, lineW, cr, cg, cb, lineA, berth.phase + 3)
-
-                -- Subtle transfer corridor beam linking berth to station airlock
+                -- Forward axis pointing from station airlock outward through berth center
                 local sx, sy, sz = berth.airlock.x, berth.airlock.y, berth.airlock.z
-                drawLineBeam(pass, eye, bx, by, bz, sx, sy, sz, lineW * 0.55, ar, ag, ab, 0.14 * fade, berth.phase + 7)
+                local fx, fy, fz = bx - sx, by - sy, bz - sz
+                local fLen = math.max(1e-6, math.sqrt(fx * fx + fy * fy + fz * fz))
+                fx, fy, fz = fx / fLen, fy / fLen, fz / fLen
 
-                -- Corner holographic beacons + autonomous cargo transfer drones
+                local rx, ry, rz = berth.right.x * frameR, berth.right.y * frameR, berth.right.z * frameR
+                local ux, uy, uz = berth.up.x * frameR * 0.62, berth.up.y * frameR * 0.62, berth.up.z * frameR * 0.62
+                local dx, dy, dz = fx * depth * 0.5, fy * depth * 0.5, fz * depth * 0.5
+
+                -- Front (outer entry) and rear (station-side) holographic frame corners
+                local f1x, f1y, f1z = bx + dx - rx - ux, by + dy - ry - uy, bz + dz - rz - uz
+                local f2x, f2y, f2z = bx + dx + rx - ux, by + dy + ry - uy, bz + dz + rz - uz
+                local f3x, f3y, f3z = bx + dx + rx + ux, by + dy + ry + uy, bz + dz + rz + uz
+                local f4x, f4y, f4z = bx + dx - rx + ux, by + dy - ry + uy, bz + dz - rz + uz
+
+                local r1x, r1y, r1z = bx - dx - rx - ux, by - dy - ry - uy, bz - dz - rz - uz
+                local r2x, r2y, r2z = bx - dx + rx - ux, by - dy + ry - uy, bz - dz + rz - uz
+                local r3x, r3y, r3z = bx - dx + rx + ux, by - dy + ry + uy, bz - dz + rz + uz
+                local r4x, r4y, r4z = bx - dx - rx + ux, by - dy - ry + uy, bz - dz - rz + uz
+
+                local lineW = math.max(frameR * 0.024, 0.006)
+                local lineA = (isCap and 0.62 or 0.36) * fade * holoFlicker
+                local rearA = lineA * 0.58
+
+                pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
+
+                -- 1. Outer & inner holographic rectangular frames + 4 longitudinal cradle rails
+                drawLineBeam(pass, eye, f1x, f1y, f1z, f2x, f2y, f2z, lineW, cr, cg, cb, lineA, berth.phase)
+                drawLineBeam(pass, eye, f2x, f2y, f2z, f3x, f3y, f3z, lineW, cr, cg, cb, lineA, berth.phase + 1)
+                drawLineBeam(pass, eye, f3x, f3y, f3z, f4x, f4y, f4z, lineW, cr, cg, cb, lineA, berth.phase + 2)
+                drawLineBeam(pass, eye, f4x, f4y, f4z, f1x, f1y, f1z, lineW, cr, cg, cb, lineA, berth.phase + 3)
+
+                drawLineBeam(pass, eye, r1x, r1y, r1z, r2x, r2y, r2z, lineW * 0.8, cr, cg, cb, rearA, berth.phase + 4)
+                drawLineBeam(pass, eye, r2x, r2y, r2z, r3x, r3y, r3z, lineW * 0.8, cr, cg, cb, rearA, berth.phase + 5)
+                drawLineBeam(pass, eye, r3x, r3y, r3z, r4x, r4y, r4z, lineW * 0.8, cr, cg, cb, rearA, berth.phase + 6)
+                drawLineBeam(pass, eye, r4x, r4y, r4z, r1x, r1y, r1z, lineW * 0.8, cr, cg, cb, rearA, berth.phase + 7)
+
+                drawLineBeam(pass, eye, f1x, f1y, f1z, r1x, r1y, r1z, lineW * 0.7, cr, cg, cb, rearA, berth.phase + 8)
+                drawLineBeam(pass, eye, f2x, f2y, f2z, r2x, r2y, r2z, lineW * 0.7, cr, cg, cb, rearA, berth.phase + 9)
+                drawLineBeam(pass, eye, f3x, f3y, f3z, r3x, r3y, r3z, lineW * 0.7, cr, cg, cb, rearA, berth.phase + 10)
+                drawLineBeam(pass, eye, f4x, f4y, f4z, r4x, r4y, r4z, lineW * 0.7, cr, cg, cb, rearA, berth.phase + 11)
+
+                -- 2. Sweeping horizontal hologram scanline moving top-to-bottom across the entry plane
+                local scanU = ((t * 0.42 + berth.phase * 0.3) % 1.0) * 2.0 - 1.0
+                local slx = bx + dx + berth.up.x * (frameR * 0.62 * scanU)
+                local sly = by + dy + berth.up.y * (frameR * 0.62 * scanU)
+                local slz = bz + dz + berth.up.z * (frameR * 0.62 * scanU)
+                drawLineBeam(pass, eye, slx - rx, sly - ry, slz - rz, slx + rx, sly + ry, slz + rz,
+                    lineW * 0.65, cr, cg, cb, lineA * 0.65, berth.phase + 19)
+
+                -- 3. Animated Blade Runner amber-gold approach chevrons pulsing inward toward the airlock
+                local chevronCount = 3
+                for cIdx = 0, chevronCount - 1 do
+                    local chFrac = (cIdx + 0.5) / chevronCount
+                    local wave = math.max(0, math.sin((t * 3.2 - cIdx * 1.1 + berth.phase)))
+                    local chA = (isCap and 0.78 or 0.44) * (0.30 + 0.70 * wave) * fade * holoFlicker
+                    local distOut = depth * (0.95 - chFrac * 1.25)
+                    local cx = bx + fx * distOut
+                    local cy = by + fy * distOut
+                    local cz = bz + fz * distOut
+                    local cw = frameR * (0.52 - chFrac * 0.08)
+                    local tipOff = depth * 0.22
+                    local tipX, tipY, tipZ = cx - fx * tipOff, cy - fy * tipOff, cz - fz * tipOff
+                    local leftX, leftY, leftZ = cx - berth.right.x * cw, cy - berth.right.y * cw, cz - berth.right.z * cw
+                    local rightX, rightY, rightZ = cx + berth.right.x * cw, cy + berth.right.y * cw, cz + berth.right.z * cw
+                    -- Bottom & top docking guide chevrons
+                    local offUpX, offUpY, offUpZ = berth.up.x * frameR * 0.42, berth.up.y * frameR * 0.42, berth.up.z * frameR * 0.42
+                    drawLineBeam(pass, eye, leftX - offUpX, leftY - offUpY, leftZ - offUpZ,
+                        tipX - offUpX, tipY - offUpY, tipZ - offUpZ, lineW * 0.85, ar, ag, ab, chA, berth.phase + 20 + cIdx)
+                    drawLineBeam(pass, eye, rightX - offUpX, rightY - offUpY, rightZ - offUpZ,
+                        tipX - offUpX, tipY - offUpY, tipZ - offUpZ, lineW * 0.85, ar, ag, ab, chA, berth.phase + 25 + cIdx)
+                    drawLineBeam(pass, eye, leftX + offUpX, leftY + offUpY, leftZ + offUpZ,
+                        tipX + offUpX, tipY + offUpY, tipZ + offUpZ, lineW * 0.85, ar, ag, ab, chA * 0.7, berth.phase + 30 + cIdx)
+                    drawLineBeam(pass, eye, rightX + offUpX, rightY + offUpY, rightZ + offUpZ,
+                        tipX + offUpX, tipY + offUpY, tipZ + offUpZ, lineW * 0.85, ar, ag, ab, chA * 0.7, berth.phase + 35 + cIdx)
+                end
+
+                -- 4. Subtle holo-projector cones linking station airlock to rear frame corners
+                drawLineBeam(pass, eye, sx, sy, sz, r1x, r1y, r1z, lineW * 0.45, mr, mg, mb, 0.16 * fade * holoFlicker, berth.phase + 41)
+                drawLineBeam(pass, eye, sx, sy, sz, r2x, r2y, r2z, lineW * 0.45, mr, mg, mb, 0.16 * fade * holoFlicker, berth.phase + 42)
+                drawLineBeam(pass, eye, sx, sy, sz, r3x, r3y, r3z, lineW * 0.45, mr, mg, mb, 0.16 * fade * holoFlicker, berth.phase + 43)
+                drawLineBeam(pass, eye, sx, sy, sz, r4x, r4y, r4z, lineW * 0.45, mr, mg, mb, 0.16 * fade * holoFlicker, berth.phase + 44)
+
+                -- Corner holographic emitter nodes + autonomous cargo transfer drones
                 pass:setPipeline(Pipelines.get(quadShader, Pipelines.Additive))
-                local beaconSize = frameR * 0.14
-                local beaconA = (isCap and 0.85 or 0.50) * fade * pulse
-                drawQuad(pass, eye, c1x, c1y, c1z, cr, cg, cb, beaconA, beaconSize)
-                drawQuad(pass, eye, c2x, c2y, c2z, cr, cg, cb, beaconA, beaconSize)
-                drawQuad(pass, eye, c3x, c3y, c3z, cr, cg, cb, beaconA, beaconSize)
-                drawQuad(pass, eye, c4x, c4y, c4z, cr, cg, cb, beaconA, beaconSize)
+                local beaconSize = frameR * 0.11
+                local beaconA = (isCap and 0.90 or 0.55) * fade * holoFlicker
+                drawQuad(pass, eye, f1x, f1y, f1z, cr, cg, cb, beaconA, beaconSize)
+                drawQuad(pass, eye, f2x, f2y, f2z, cr, cg, cb, beaconA, beaconSize)
+                drawQuad(pass, eye, f3x, f3y, f3z, cr, cg, cb, beaconA, beaconSize)
+                drawQuad(pass, eye, f4x, f4y, f4z, cr, cg, cb, beaconA, beaconSize)
+                drawQuad(pass, eye, r1x, r1y, r1z, mr, mg, mb, beaconA * 0.65, beaconSize * 0.75)
+                drawQuad(pass, eye, r2x, r2y, r2z, mr, mg, mb, beaconA * 0.65, beaconSize * 0.75)
+                drawQuad(pass, eye, r3x, r3y, r3z, mr, mg, mb, beaconA * 0.65, beaconSize * 0.75)
+                drawQuad(pass, eye, r4x, r4y, r4z, mr, mg, mb, beaconA * 0.65, beaconSize * 0.75)
 
                 -- Autonomous cargo transfer drones shuttling along curved Bézier arcs
                 local droneSize = frameR * 0.085

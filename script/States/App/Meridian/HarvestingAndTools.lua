@@ -873,11 +873,38 @@ function Meridian:targetSalvage(entity, name)
         { 0.30, 0.92, 0.85 })
 end
 
+--- Find a tractorable loot/jettisoned cargo canister within reach (prefers the
+--- currently selected Overview entry if it is a canister).
+---@param shipPos Position|nil
+---@param scan number
+---@return table|nil canister
+local function findTractorCanister(shipPos, scan)
+    local LootSystem = require("Modules.Economy.Systems.LootSystem")
+    local canisters = LootSystem.canisters or {}
+    if #canisters == 0 or not shipPos then return nil end
+    local reach = (require("Shared.Data.ExplorationData").salvage().salvageRange or 0.6) * math.max(1, scan or 1) * 2.5
+    local reachSq = reach * reach
+    local sel = require("Modules.Navigation.Systems.SystemOverview").selected
+    local best, bestD2 = nil, reachSq
+    for _, c in ipairs(canisters) do
+        if not c.empty and c.entity and c.entity:isValid() and c.body then
+            local p = c.body:getPos()
+            local dx, dy, dz = p.x - shipPos.x, p.y - shipPos.y, p.z - shipPos.z
+            local d2 = dx * dx + dy * dy + dz * dz
+            if d2 <= reachSq then
+                if sel and c.entity == sel then return c end
+                if d2 < bestD2 then best, bestD2 = c, d2 end
+            end
+        end
+    end
+    return best
+end
+
 --- Start or stop the Tractor Beam Mk I on the given mount (action bar slot).
 ---@param mountId string|nil
 function Meridian:toggleSalvage(mountId)
     if self.salvageJob then
-        self:stopSalvage("Salvaging stopped.")
+        self:stopSalvage(self.salvageJob.canister and "Tractor beam disengaged." or "Salvaging stopped.")
         return
     end
     if self.docked then
@@ -893,6 +920,24 @@ function Meridian:toggleSalvage(mountId)
     local shipPos = self:shipPosition()
     local scan = self:fitStat("scanRange", 1)
 
+    -- If a jettisoned cargo / loot canister is explicitly selected in Overview, tractor it first
+    local sel = require("Modules.Navigation.Systems.SystemOverview").selected
+    local selCanister = nil
+    if sel and sel:isValid() then
+        local c = findTractorCanister(shipPos, scan)
+        if c and c.entity == sel then selCanister = c end
+    end
+
+    if selCanister then
+        if self.miningJob then self:stopMining() end
+        selCanister.pickupDelay = 0
+        self.salvageJob = { mountId = mountId, canister = selCanister, progress = 0 }
+        MiningBeam:start(self.playerShip, selCanister.entity, function()
+            return self:mountPosition(mountId)
+        end, "salvage")
+        return
+    end
+
     ---@type SalvageHulk|nil
     local hulk = self.salvageTarget
     if hulk and (not hulk.entity or not hulk.entity:isValid() or hulk.charges < 1) then
@@ -905,15 +950,28 @@ function Meridian:toggleSalvage(mountId)
         return
     end
     hulk = hulk or SalvageSites:nearestHulk(shipPos, scan)
-    if not hulk then
-        self:blocked("No salvageable wreck in reach.")
+    if hulk then
+        if self.miningJob then self:stopMining() end
+        self.salvageJob = { mountId = mountId, hulk = hulk, progress = 0 }
+        MiningBeam:start(self.playerShip, hulk.entity, function()
+            return self:mountPosition(mountId)
+        end, "salvage")
         return
     end
-    if self.miningJob then self:stopMining() end
-    self.salvageJob = { mountId = mountId, hulk = hulk, progress = 0 }
-    MiningBeam:start(self.playerShip, hulk.entity, function()
-        return self:mountPosition(mountId)
-    end, "salvage")
+
+    -- Fallback: tractor-pull the nearest jettisoned cargo / loot canister in reach
+    local canister = findTractorCanister(shipPos, scan)
+    if canister then
+        if self.miningJob then self:stopMining() end
+        canister.pickupDelay = 0
+        self.salvageJob = { mountId = mountId, canister = canister, progress = 0 }
+        MiningBeam:start(self.playerShip, canister.entity, function()
+            return self:mountPosition(mountId)
+        end, "salvage")
+        return
+    end
+
+    self:blocked("No salvageable wreck or cargo canister in reach.")
 end
 
 --- Stop the Tractor Beam Mk I.
@@ -939,9 +997,41 @@ function Meridian:updateSalvage(dt)
     MiningBeam:update(dt)
     local def = self:salvageMount(job.mountId)
     if not def then
-        self:stopSalvage("The salvager beam is gone.")
+        self:stopSalvage("The tractor beam is gone.")
         return
     end
+
+    -- Cargo canister tractor-pull mode: reel the canister smoothly toward the ship
+    if job.canister then
+        local c = job.canister
+        if c.empty or not c.entity or not c.entity:isValid() or not c.body then
+            self:stopSalvage(nil)
+            return
+        end
+        local shipPos = self:shipPosition()
+        if not shipPos then self:stopSalvage() return end
+        local p = c.body:getPos()
+        local dx, dy, dz = shipPos.x - p.x, shipPos.y - p.y, shipPos.z - p.z
+        local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        local maxReach = (require("Shared.Data.ExplorationData").salvage().salvageRange or 0.6)
+            * math.max(1, self:fitStat("scanRange", 1)) * 2.75
+        if dist > maxReach then
+            self:stopSalvage("Tractor beam lost lock: canister out of reach.")
+            return
+        end
+        if dist > 0.005 then
+            local pullSpeed = 0.24
+            local step = math.min(dist * 0.9, pullSpeed * dt)
+            local f = step / dist
+            local np = Position(p.x + dx * f, p.y + dy * f, p.z + dz * f)
+            c.body:setPos(np)
+            local tr = c.entity:get(PhysicsComponents.Transform)
+            if tr then tr:setPos(np) end
+        end
+        job.progress = (job.progress + dt) % 1.0
+        return
+    end
+
     local hulk = job.hulk
     if not hulk or not hulk.entity or not hulk.entity:isValid() or hulk.charges < 1 then
         self:stopSalvage("Salvaging complete: wreck stripped clean.")
@@ -1068,6 +1158,7 @@ function Meridian:updateResourceHarvesting(dt)
             self:stopScoop(label .. " stopped: left gas cloud.")
         else
             job.zone = zone
+            zone.harvestPulse = math.max(zone.harvestPulse or 0, 0.50)
             -- Flying/orbiting inside the cloud boosts ram-scoop intake speed
             local rbCmp = self.playerShip and self.playerShip:get(PhysicsComponents.RigidBody)
             local body = rbCmp and rbCmp:getRigidBody()
@@ -1157,6 +1248,21 @@ function Meridian:harvestStatus()
         }
     end
     job = self.salvageJob
+    if job and job.canister then
+        local c = job.canister
+        local desc = require("Modules.Economy.Systems.LootSystem").describe(c.contents or {})
+        return {
+            kind = "CARGO",
+            source = desc ~= "" and desc or "Jettisoned Cargo",
+            item = "Pulling",
+            left = 1,
+            sourceFrac = 1,
+            cycle = job.progress or 0,
+            remaining = 0,
+            gained = 0,
+            color = { 0.30, 0.94, 0.86 },
+        }
+    end
     if job and job.hulk then
         local hulk = job.hulk
         local def = self:salvageMount(job.mountId)

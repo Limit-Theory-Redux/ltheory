@@ -512,13 +512,18 @@ local function drawRow(entry, apTarget)
     elseif same(game.lookingAt, entry.entity) then
         marker = "o "
     end
+    local isHome = entry.category == "station" and game and game.isHomeEntity and game:isHomeEntity(entry.entity)
+    local homeCol = Color(0.32, 0.92, 0.85, 1.0)
     Gui:beginStackContainer()
     Gui:setFixedWidth(COL_ICON)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    LineIcon.draw(CATEGORY_ICONS[entry.category] or "cargo", ICON, targeted and GOLD or colorOf(entry))
+    LineIcon.draw(CATEGORY_ICONS[entry.category] or "cargo", ICON,
+        targeted and GOLD or (isHome and homeCol or colorOf(entry)))
     Gui:endContainer()
-    nameCell(marker, entry, 28, COL_NAME, targeted and GOLD or (entry.hostile and HOSTILE or C.text), 13)
-    cell(entry.typeLabel or (entry.kind:sub(1, 1):upper() .. entry.kind:sub(2)), COL_KIND, DIM, 11)
+    nameCell(marker, entry, 28, COL_NAME,
+        targeted and GOLD or (entry.hostile and HOSTILE or (isHome and homeCol or C.text)), 13)
+    local kindLabel = isHome and "Home Station" or (entry.typeLabel or (entry.kind:sub(1, 1):upper() .. entry.kind:sub(2)))
+    cell(kindLabel, COL_KIND, isHome and homeCol or DIM, 11)
     Gui:beginStackContainer()
     Gui:setFixedWidth(COL_DIST)
     Gui:text(UniverseScaleConfig:formatDistance(entry.distance), E.mono(12), GREY)

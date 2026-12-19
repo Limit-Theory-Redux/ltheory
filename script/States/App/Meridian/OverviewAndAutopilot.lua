@@ -268,6 +268,22 @@ function Meridian:setHomeStation(dock)
     require("Modules.Progression.Academy"):note("home")
 end
 
+--- Whether `entity` is the player's designated home station in the current system.
+---@param entity Entity|nil
+---@return boolean
+function Meridian:isHomeEntity(entity)
+    local home = self.homeStation
+    if not entity or not home or not home.key then return false end
+    if home.systemId ~= (self.currentSystemId or 1) then return false end
+    local places = self.npcs and self.npcs.places
+    for _, dock in ipairs(places and places.docks or {}) do
+        if dock.key == home.key and dock.entity == entity then
+            return true
+        end
+    end
+    return false
+end
+
 --- Autopilot to the player's home station and dock there (routing across jump
 --- gates if the home station is in another system).
 function Meridian:navigateHome()

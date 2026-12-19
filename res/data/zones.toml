@@ -20,7 +20,7 @@ respawn_after  = [2400, 5400]  # game seconds before a spent zone re-forms elsew
 
 [gas]
 per_system       = [2, 4]
-radius           = [4.5, 8.0]   # large volumetric harvestable cloud radius (45-80 km)
+radius           = [7.5, 13.5]  # expansive volumetric harvestable cloud radius (75-135 km)
 capacity         = [60, 140]    # gas units before cloud depletes
 move_speed_bonus = 0.45         # up to +45% scoop speed when flying/orbiting inside
 

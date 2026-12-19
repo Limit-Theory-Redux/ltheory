@@ -131,7 +131,7 @@ function StationTabs.contracts(_station, W, H)
             or (ContractBoard.isMark(o.kind) and (o.kind == "hit" and "a security captain: a serious crime" or "a trader: a crime"))
             or (o.kind == "escort" and string.format("%d ambush%s expected", o.ambushes, o.ambushes == 1 and "" or "es"))
             or (o.rare and "rare here: premium pay" or "for this station")
-        StationFrame.twoLine(titleW, clip(o.title, 52), sub, C.TEXT, F.HEAD_SEMI)
+        StationFrame.twoLine(titleW, clip(o.title, math.max(52, math.floor(titleW / 7.5))), sub, C.TEXT, F.HEAD_SEMI)
         cell(110, clock(o.duration), F.MONO, 14, C.SUB, RIGHT)
         cell(140, StationFrame.credits(o.reward), F.MONO, 15, C.VALUE, RIGHT)
         StationFrame.endRow()
@@ -151,6 +151,8 @@ function StationTabs.contracts(_station, W, H)
         StationFrame.empty(leftW, "No contracts taken", "Pick one above and sign it: it shows here until done.",
             "info")
     end
+    local myTitleW = leftW - 32 - 24 - 150 - 140 - 24
+    local myTitleChars = math.max(64, math.floor(myTitleW / 7.2))
     for i = mf, ml do
         local k = contracts[i]
         if k then
@@ -165,8 +167,8 @@ function StationTabs.contracts(_station, W, H)
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setSpacing(px(12))
             Gui:beginVerticalContainer()
-            Gui:setFixedWidth(px(leftW - 32 - 24 - 150 - 140 - 24))
-            txt(clip(k.title or "?", 64), F.HEAD_SEMI, 14, kc)
+            Gui:setFixedWidth(px(myTitleW))
+            txt(clip(k.title or "?", myTitleChars), F.HEAD_SEMI, 14, kc)
             local where, wc = contractWhere(g, k)
             if why and why:find("on hand") then where = where .. "  ·  " .. why end
             if k.expiresAt then where = where .. "  ·  " .. clock(k.expiresAt - (g.simTime or 0)) .. " left" end

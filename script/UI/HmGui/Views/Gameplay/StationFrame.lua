@@ -445,20 +445,25 @@ local function holdState(key, hover)
     return held, false, false
 end
 
+---@type { text: string, at: number }|nil
+local holdPopup = nil
+
 --- A button. opts: kind "primary" (accent fill), "outline" (accent edge),
 --- "on" (selected: accent on slate), else plain; width, height, size,
 --- enabled; hold (held for a moment to go off, a ring filling: for what
---- is hard to take back). Returns whether it was clicked (or held through).
+--- is hard to take back); popupHold (show hold hint as a floating popup
+--- instead of shifting adjacent controls). Returns whether it was clicked
+--- (or held through).
 --- A label in capitals is shown in sentence case (`sentence`).
 ---@return boolean
 ---@param label string
----@param opts table|nil { kind, width, height, size, pad, enabled, hold }
+---@param opts table|nil { kind, width, height, size, pad, enabled, hold, popupHold }
 function StationFrame.button(label, opts)
     opts = opts or {}
     local enabled = opts.enabled ~= false
     buttonNo = buttonNo + 1
     local index = buttonNo
-    local why = failureFor(index, label)
+    local why = not opts.popupHold and failureFor(index, label) or nil
     if why then
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(12))
@@ -527,13 +532,20 @@ function StationFrame.button(label, opts)
     if opts.hold then
         wasClicked = fired
         if tapped and not fired then
-            lastClick = { frame = frameNo, index = index, label = label }
-            StationFrame.failed("Hold to confirm")
+            if opts.popupHold then
+                holdPopup = { text = "Hold to confirm", at = Motion.now() }
+            else
+                lastClick = { frame = frameNo, index = index, label = label }
+                StationFrame.failed("Hold to confirm")
+            end
         end
     else
         wasClicked = clicked(hover)
     end
-    if fired then Sfx.play("ui_confirm", 0.6) end
+    if fired then
+        Sfx.play("ui_confirm", 0.6)
+        if opts.popupHold then holdPopup = nil end
+    end
     if wasClicked then
         if not opts.hold then Sfx.play("ui_click", 0.7) end
         lastClick = { frame = frameNo, index = index, label = label }
@@ -1626,8 +1638,8 @@ local function header(args)
             args.onSetHome()
         end
     end
-    if button("UNDOCK", { height = 44, size = 13, pad = 26, hold = true, key = args.undockKey,
-        keyHeld = args.undockHeld }) and args.onUndock then
+    if button("UNDOCK", { height = 44, size = 13, pad = 26, hold = true, popupHold = true,
+        key = args.undockKey, keyHeld = args.undockHeld }) and args.onUndock then
         args.onUndock()
     end
     Gui:endContainer()
@@ -1755,6 +1767,25 @@ function StationFrame.draw(args)
     Gui:endContainer()
 
     Gui:endContainer()
+
+    -- Floating hold-to-confirm popup anchored just below the top-right UNDOCK button
+    if holdPopup then
+        local age = Motion.now() - holdPopup.at
+        if age >= 2.2 then
+            holdPopup = nil
+        else
+            local fade = age > 1.7 and math.max(0, (2.2 - age) / 0.5) or 1
+            Gui:beginStackContainer()
+            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
+            Gui:setMarginEx(0, px(HEADER_H - 14), px(PAD), 0)
+            Gui:setPadding(px(12), px(6))
+            Gui:setBackgroundColor(Color(0.06, 0.08, 0.12, 0.96 * fade))
+            Gui:setBorderWidth(1)
+            Gui:setBorderColor(Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.85 * fade))
+            txt(holdPopup.text, F.BODY_SEMI, 12, Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, fade))
+            Gui:endContainer()
+        end
+    end
 
     Gui:endContainer()
 end

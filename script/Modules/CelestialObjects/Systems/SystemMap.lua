@@ -985,6 +985,19 @@ function SystemMap:draw(state, x, y, sx, sy)
             if not tint then c = PoiIcons.COLORS[kind] or c end
             PoiIcons.draw(kind, screenX, screenY, r, tint, 1)
 
+            local isHome = Meridian and Meridian.isHomeEntity and Meridian:isHomeEntity(entry.entity)
+            if isHome then
+                local hc = Color(0.32, 0.92, 0.85, 0.95)
+                DrawEx.Ring(screenX, screenY, r + 4, { r = 0.32, g = 0.92, b = 0.85, a = 0.9 }, false)
+                -- Small crisp house glyph above the home station icon
+                local homeX, homeY = screenX, screenY - r - 10
+                DrawEx.SimpleLine(homeX - 5, homeY + 1, homeX, homeY - 4, hc, 1.5)
+                DrawEx.SimpleLine(homeX, homeY - 4, homeX + 5, homeY + 1, hc, 1.5)
+                DrawEx.SimpleLine(homeX - 3.5, homeY + 0.5, homeX - 3.5, homeY + 5, hc, 1.4)
+                DrawEx.SimpleLine(homeX + 3.5, homeY + 0.5, homeX + 3.5, homeY + 5, hc, 1.4)
+                DrawEx.SimpleLine(homeX - 3.5, homeY + 5, homeX + 3.5, homeY + 5, hc, 1.4)
+            end
+
             -- Draw selection ring
             if state.selected and state.selected.entity == entry.entity then
                 DrawEx.Ring(screenX, screenY, r + 6,
@@ -994,10 +1007,11 @@ function SystemMap:draw(state, x, y, sx, sy)
             -- Label: placed with the others after the loop, clear of them
             local isSelected = state.selected ~= nil and state.selected.entity == entry.entity
             MapLabels.add(labels, {
-                text = entry.label, x = screenX, y = screenY, anchor = ps / 2 + (isSelected and 6 or 0),
-                priority = entry.labelPriority or MapLabels.priorityOf(entry.entity),
-                always = isSelected or entry.alwaysLabel == true,
-                color = { c[1], c[2], c[3], 0.9 },
+                text = isHome and ((entry.label or "") .. "  [HOME]") or (entry.label or ""),
+                x = screenX, y = screenY, anchor = ps / 2 + (isSelected and 6 or 0),
+                priority = isHome and 90 or (entry.labelPriority or MapLabels.priorityOf(entry.entity)),
+                always = isSelected or isHome or entry.alwaysLabel == true,
+                color = isHome and { 0.32, 0.92, 0.85, 0.98 } or { c[1], c[2], c[3], 0.9 },
             })
         end
         ::next_map_entity::

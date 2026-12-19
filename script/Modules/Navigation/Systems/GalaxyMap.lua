@@ -670,14 +670,28 @@ function GalaxyMap:draw(state, x, y, sx, sy)
                 local kc = ContractBoard.kindColor(job.kind)
                 DrawEx.Ring(px, py, size + 19, { r = kc[1], g = kc[2], b = kc[3], a = 0.8 * alpha }, false)
             end
-            local label = system.name
+            -- Home station system indicator: crisp teal house icon above the system node
+            local homeSysId = game and game.homeStation and game.homeStation.systemId or nil
+            local isHomeSys = homeSysId ~= nil and system.id == homeSysId
+            if isHomeSys then
+                local hc = Color(0.32, 0.92, 0.85, 0.95 * alpha)
+                DrawEx.Ring(px, py, size + 6, { r = 0.32, g = 0.92, b = 0.85, a = 0.85 * alpha }, false)
+                local hx, hy = px, py - size - 11
+                DrawEx.SimpleLine(hx - 6, hy + 1, hx, hy - 5, hc, 1.8)
+                DrawEx.SimpleLine(hx, hy - 5, hx + 6, hy + 1, hc, 1.8)
+                DrawEx.SimpleLine(hx - 4, hy + 0.5, hx - 4, hy + 6, hc, 1.5)
+                DrawEx.SimpleLine(hx + 4, hy + 0.5, hx + 4, hy + 6, hc, 1.5)
+                DrawEx.SimpleLine(hx - 4, hy + 6, hx + 4, hy + 6, hc, 1.5)
+            end
+            local label = isHomeSys and (system.name .. " [HOME]") or system.name
             MapLabels.add(labels, {
                 text = label, x = px, y = py, anchor = size / 2 + 2, size = 11,
-                -- The selection, hover, and where you are always; then matches & route
-                always = system.id == state.selectedId or system.id == state.hoveredId or system.id == state.currentId,
-                priority = (filterActive and isMatch) and 40
-                    or (onRoute[system.id] and 50 or (state.visited[system.id] and 20 or 10)),
-                color = { c[1], c[2], c[3], 0.95 * alpha },
+                -- The selection, hover, home system, and where you are always; then matches & route
+                always = system.id == state.selectedId or system.id == state.hoveredId
+                    or system.id == state.currentId or isHomeSys,
+                priority = isHomeSys and 80 or ((filterActive and isMatch) and 40
+                    or (onRoute[system.id] and 50 or (state.visited[system.id] and 20 or 10))),
+                color = isHomeSys and { 0.32, 0.92, 0.85, 0.98 * alpha } or { c[1], c[2], c[3], 0.95 * alpha },
             })
         end
     end

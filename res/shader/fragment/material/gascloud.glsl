@@ -107,19 +107,19 @@ float cloudEnvelope(vec3 p, vec3 l1, vec3 l2, vec3 l3) {
     float r = length(p);
     if (r >= 0.995) return 0.0;
     // Slight equatorial flattening like a real interstellar gas pocket
-    vec3 pe = vec3(p.x, p.y * 1.18, p.z);
-    float d0 = length(pe) / 0.64;
-    float d1 = length((p - l1) * vec3(0.95, 1.25, 1.05)) / 0.54;
-    float d2 = length((p - l2) * vec3(1.10, 1.15, 0.90)) / 0.50;
-    float d3 = length((p - l3) * vec3(0.90, 1.30, 1.10)) / 0.46;
+    vec3 pe = vec3(p.x, p.y * 1.15, p.z);
+    float d0 = length(pe) / 0.78;
+    float d1 = length((p - l1) * vec3(0.95, 1.22, 1.05)) / 0.66;
+    float d2 = length((p - l2) * vec3(1.08, 1.15, 0.92)) / 0.62;
+    float d3 = length((p - l3) * vec3(0.92, 1.26, 1.08)) / 0.58;
 
-    float e0 = smoothstep(1.0, 0.12, d0);
-    float e1 = smoothstep(1.0, 0.16, d1) * 0.85;
-    float e2 = smoothstep(1.0, 0.16, d2) * 0.80;
-    float e3 = smoothstep(1.0, 0.18, d3) * 0.72;
+    float e0 = smoothstep(1.0, 0.08, d0);
+    float e1 = smoothstep(1.0, 0.10, d1) * 0.85;
+    float e2 = smoothstep(1.0, 0.10, d2) * 0.80;
+    float e3 = smoothstep(1.0, 0.12, d3) * 0.72;
     float env = max(max(e0, e1), max(e2, e3));
-    // Hard-zero safety feather before unit sphere boundary so no silhouette seam ever shows
-    float edgeGuard = smoothstep(0.99, 0.76, r);
+    // Long gradual radial feather so outer mist dissolves smoothly into space
+    float edgeGuard = pow(smoothstep(0.995, 0.42, r), 1.35);
     return env * edgeGuard;
 }
 
@@ -271,7 +271,7 @@ void main() {
 
     // Distance fade far across the star system
     float firstDistWorld = tStart * worldScale;
-    float farFade = clamp(1.0 - firstDistWorld / 3.0e5, 0.0, 1.0);
+    float farFade = clamp(1.0 - firstDistWorld / 6.0e5, 0.0, 1.0);
     float opacity = (1.0 - trans);
     float finalAlpha = clamp(opacity * cloudFade * farFade, 0.0, 0.94);
     if (finalAlpha < 1e-4) discard;

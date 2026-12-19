@@ -438,8 +438,13 @@ function SignalTracker:toggleScan(game)
         return
     end
     local t = self:subject(game)
+    local overviewSel = require("Modules.Navigation.Systems.SystemOverview").selected
+    if overviewSel and overviewSel:isValid() and (not t or t.entity ~= overviewSel) then
+        local picked = self:selectEntity(game, overviewSel)
+        if picked then t = picked end
+    end
     if not t then
-        game:notify("Nothing to scan: select a signal (Shift+Tab, or the overview's Scan) or lock a target.",
+        game:notify("Nothing to scan: select a signal or POI in the overview, or lock a target.",
             { 0.75, 0.8, 0.85 })
         return
     end
