@@ -24,6 +24,8 @@ local Items = require("Shared.Registries.Items")
 ---@field reward { credits: integer|nil, items: { name: string, count: integer }[]|nil, blueprintRuns: integer|nil }
 ---@field tasks AcademyTask[]
 
+---@alias AcademySave { progress: table<string, integer>, claimed: table<string, boolean>, graduated: string|nil, bought: { [1]: integer, [2]: integer }[], trackerHidden: boolean }
+
 ---@class Academy
 ---@field progress table<string, integer> task id -> count
 ---@field claimed table<string, boolean> task or chapter id -> claimed
@@ -327,7 +329,7 @@ end
 ------------------------------------------------------------------------------
 -- Saving
 
----@return table
+---@return AcademySave
 function Academy:snapshot()
     local bought = {}
     for itemId, sys in pairs(self.bought) do bought[#bought + 1] = { itemId, sys } end
@@ -335,10 +337,10 @@ function Academy:snapshot()
         trackerHidden = self.trackerHidden }
 end
 
----@param state table|nil
+---@param state AcademySave|nil
 function Academy:restore(state)
     self:reset()
-    if type(state) ~= "table" then return end
+    if not state then return end
     for k, v in pairs(state.progress or {}) do self.progress[tostring(k)] = math.floor(tonumber(v) or 0) end
     for k, v in pairs(state.claimed or {}) do self.claimed[tostring(k)] = v == true end
     self.graduated = type(state.graduated) == "string" and state.graduated or nil

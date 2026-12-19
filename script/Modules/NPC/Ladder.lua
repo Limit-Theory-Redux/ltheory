@@ -9,6 +9,8 @@
 ---@field at number points it takes
 ---@field name string
 
+---@alias LadderSave { points: number }
+
 ---@class Ladder
 ---@field points number
 ---@field key string its name (its block of Config.game)
@@ -115,15 +117,15 @@ function Ladder.careerRows()
     }
 end
 
----@return table
+---@return LadderSave
 function Ladder:snapshot()
     return { points = self.points }
 end
 
----@param state table|nil
+---@param state LadderSave|nil
 function Ladder:restore(state)
     self:reset()
-    if type(state) == "table" then self.points = tonumber(state.points) or 0 end
+    if state then self.points = tonumber(state.points) or 0 end
 end
 
 return Ladder

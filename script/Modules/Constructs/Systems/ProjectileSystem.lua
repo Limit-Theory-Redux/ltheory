@@ -96,8 +96,8 @@ end
 
 ---A battery's new shot (`WeaponBattery:spawnProjectile`'s record) flies from now on: into the field,
 ---with what it hits and how it homes.
----@param battery table
----@param record table its `entity`, `body` and `component`
+---@param battery WeaponBattery
+---@param record WeaponProjectile
 function ProjectileSystem:launch(battery, record)
     local field = self:field()
     local c = record.component
@@ -106,17 +106,18 @@ function ProjectileSystem:launch(battery, record)
     -- misses streak visibly past.
     if c.targetEntity and c._rpgResolved == nil then
         local profile = WeaponClassData.forWeaponId(record.weaponId)
-        local hit, mult = TurretHitModel.roll(c.sourceShip, c.targetEntity, c.range, 0.90, profile)
+        local hit, mult = TurretHitModel.roll(c.sourceShip, c.targetEntity, record.range, 0.90, profile)
         c._rpgResolved = true
         c._rpgHit = hit
         c._rpgMult = mult
-        require("HitProbe").roll(c, hit, TurretHitModel.hitChance(c.sourceShip, c.targetEntity, c.range, 0.90, profile))
+        require("HitProbe").roll(c, hit, TurretHitModel.hitChance(c.sourceShip, c.targetEntity, record.range, 0.90, profile))
     end
 
     local p = record.body:getPos()
     local v = c:getVelocity()
     local guidance = c.guidance
     local target = c.targetEntity
+    ---@type EntityId|integer
     local targetId = 0
     local proximity = 0
     if guidance and target then
@@ -152,7 +153,7 @@ function ProjectileSystem:launch(battery, record)
 end
 
 ---A shot leaves the field (it is gone, or it fades where it stopped).
----@param record table
+---@param record WeaponProjectile
 function ProjectileSystem:release(record)
     local slot = record.slot
     if slot and self.shotField then
@@ -163,7 +164,7 @@ function ProjectileSystem:release(record)
 end
 
 ---How far a shot in flight has flown (nil once it has stopped).
----@param record table
+---@param record WeaponProjectile
 ---@return number|nil
 function ProjectileSystem:flown(record)
     return record.slot and self.shotField and self.shotField:getFlown(record.slot)
@@ -214,7 +215,7 @@ end
 
 ---A shot stopped (it struck, or ran out): it fades where it is, or is gone.
 ---@param self ProjectileSystem
----@param record table
+---@param record WeaponProjectile
 local function stopShot(self, record)
     if record.slot then
         self.shotField:placeBody(record.slot, record.body)
@@ -229,7 +230,7 @@ end
 ---@param self ProjectileSystem
 ---@param field ShotField
 ---@param eventIndex integer
----@param record table
+---@param record WeaponProjectile
 ---@param entity Entity
 ---@return boolean struck
 ---@return boolean destroyed
@@ -279,7 +280,7 @@ local function strikeContact(self, field, eventIndex, record, entity)
         require("HitProbe").damage(component, totalDamage, hullDamage, absorbed,
             defense and defense:getCurrentShield(), defense and defense:getShieldRegen(),
             impactHealth:getCurrentHealth())
-        local battery = record.battery
+        local battery = assert(record.battery, "a shot in flight has its battery")
         if wasAlive and battery.reportDamage then
             battery:reportDamage(entity, totalDamage, hullDamage, impactHealth:isDestroyed(),
                 record.mountId)
@@ -346,7 +347,7 @@ function ProjectileSystem:step(dt)
     end
 end
 
----@param projectile table
+---@param projectile WeaponProjectile
 ---@return boolean
 function ProjectileSystem:beginDissipation(projectile)
     if projectile.dissipating then
@@ -378,7 +379,7 @@ end
 
 ---A battery's shots after the batch step: those in flight sync their body and pulse
 ---effect from `ShotField`; those fading dim and are removed when done.
----@param state table
+---@param state WeaponBattery
 ---@param dt number
 ---@return boolean|nil false when there are no projectiles
 function ProjectileSystem:update(state, dt)
@@ -441,50 +442,9 @@ function ProjectileSystem:update(state, dt)
     end
 end
 
----@param state table
----@param projectile table
----@param hit table
----@param deferTargetDestroyed boolean|nil
----@return boolean
-function ProjectileSystem:applyImpact(state, projectile, hit, deferTargetDestroyed)
-    assert(state and projectile and projectile.component and hit and hit.position)
-    local component = projectile.component
-    local target = component.targetEntity
-    local health = target
-        and target.isValid
-        and target:isValid()
-        and target:get(CoreComponents.Health)
-    if not health or health:isDestroyed() then
-        return false
-    end
-    local totalDamage = component:getDamage()
-    local hullDamage = totalDamage
-    local defense = target:get(getConstructComponents().Defense)
-    if defense then
-        hullDamage = defense:applyDamage(totalDamage)
-    end
-    if hullDamage > 0 and not self:applyDamage(component, health, hullDamage) then
-        return false
-    end
-    if state.reportDamage then
-        state:reportDamage(target, totalDamage, hullDamage, health:isDestroyed(),
-            projectile.mountId)
-    end
-
-    state.lastImpact = {
-        shotSerial = projectile.shotSerial,
-        mountId = projectile.mountId,
-        position = hit.position,
-    }
-
-    if health:isDestroyed() and not deferTargetDestroyed and state.onTargetDestroyed then
-        state:onTargetDestroyed()
-    end
-    return true
-end
 ---Spawn a transient impact light at the hit position. Effect data comes
 ---from the weapon's effect.visual.impact (hull vs shield variants).
----@param state table
+---@param state WeaponBattery
 ---@param visual table Projectile/beam effect definition (visual.impact)
 ---@param position Position|Vec3f Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit

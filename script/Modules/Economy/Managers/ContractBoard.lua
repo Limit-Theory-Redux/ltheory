@@ -20,9 +20,77 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 --- A contract is a record (where, what, until when), saved with the game;
 --- an escort's ship lives only in its system, and the contract ends with it.
 --- Every station keeps its own board, drawn afresh every `refresh` seconds.
+---@alias ContractKind "courier"|"procure"|"mining"|"escort"|"raid"|"hit"|"smuggle"|"salvage"
+
+--- Where an escort goes: a station here, or out through a gate.
+---@class ContractEscortTarget
+---@field kind "station"|"gate"
+---@field key string|nil the station's key
+---@field label string
+---@field gateTo integer|nil the system through the gate
+---@field position Position|nil
+
+--- An offer on a station's board, and the same record once taken (a
+--- contract): which fields it has depends on its kind.
+---@class Contract
+---@field kind ContractKind
+---@field title string
+---@field reward number
+---@field duration number|nil seconds to do it in, from accepting
+---@field postedAt number|nil sim time it went on the board
+---@field issuerKey string
+---@field issuerLabel string
+---@field issuerSystem integer
+---@field issuerFaction string|nil
+---@field itemId integer|nil the goods (courier, procure, mining, smuggle)
+---@field units integer|nil
+---@field rare boolean|nil mining: an ore not mined in the issuer's system
+---@field shortage boolean|nil drawn from what the station is short of
+---@field rebuild boolean|nil procure: for a lost ship the station rebuilds
+---@field destKey string|nil courier, smuggle: where it goes
+---@field destLabel string|nil
+---@field destSystem integer|nil
+---@field destMissing boolean|nil the destination turned out not to exist; any station of its system takes it
+---@field jumps integer|nil
+---@field collateral number|nil the deposit
+---@field escortTo ContractEscortTarget|nil
+---@field ambushes integer|nil
+---@field convoy string|nil the escorted trader's name
+---@field escorts integer|nil raid, hit: the mark's escorts
+---@field markName string|nil
+---@field record NpcRecord|nil the escorted trader or the mark, while it flies
+---@field siteId integer|nil salvage
+---@field siteSystem integer|nil
+---@field siteName string|nil
+---@field siteArchetype string|nil
+---@field goal integer|nil salvage cycles to strip
+---@field progress integer|nil
+---@field id integer|nil once taken
+---@field expiresAt number|nil once taken; nil when done
+---@field ready boolean|nil the work is done, to hand in
+---@field over boolean|nil
+---@field warned boolean|nil
+
+---@class ContractBoardSave
+---@field contracts Contract[]
+---@field nextId integer
+---@field completed integer
+
+--- A station's board.
+---@class ContractBoardBoard
+---@field offers Contract[]
+---@field checkedAt number|nil
+---@field waiting number[]|nil sim times emptied slots refill
+
+---@class ContractMessage
+---@field text string
+---@field color number[]
+
 ---@class ContractBoard
 local ContractBoard = {
-    boards = {},      -- station key -> { offers = {}, drawnAt }
+    ---@type table<string, ContractBoardBoard> station key -> its board
+    boards = {},
+    ---@type Contract[]
     contracts = {},
     nextId = 1,
     completed = 0,
@@ -39,18 +107,28 @@ local KIND_COLORS = {
     salvage = { 0.25, 0.90, 0.84 },
 }
 ContractBoard.KIND_COLORS = KIND_COLORS
+---@param kind ContractKind
+---@return number[]
 function ContractBoard.kindColor(kind) return KIND_COLORS[kind] or { 0.8, 0.8, 0.8 } end
 
 --- Kinds that carry goods to another station (a courier, a smuggler).
+---@param kind ContractKind
+---@return boolean
 function ContractBoard.carries(kind) return kind == "courier" or kind == "smuggle" end
 --- Kinds whose target is a ship to destroy (the hideouts' raids and hits).
+---@param kind ContractKind
+---@return boolean
 function ContractBoard.isMark(kind) return kind == "raid" or kind == "hit" end
 --- Kinds that live with their system's ships (not saved; void on leaving).
+---@param kind ContractKind
+---@return boolean
 local function ofTheSystem(kind) return kind == "escort" or ContractBoard.isMark(kind) end
 
 --- Where a contract is handed in: key, label, system.
+---@param k Contract
+---@return string|nil key, string|nil label, integer system
 function ContractBoard.handInAt(k)
-    if ContractBoard.carries(k.kind) then return k.destKey, k.destLabel, k.destSystem end
+    if ContractBoard.carries(k.kind) then return k.destKey, k.destLabel, k.destSystem or k.issuerSystem end
     return k.issuerKey, k.issuerLabel, k.issuerSystem
 end
 
@@ -66,7 +144,13 @@ local function random()
     rng = rng or RNG.FromTime()
     return rng
 end
+---@param r RNG
+---@param range number[] { low, high }
+---@return number
 local function between(r, range) return range[1] + (range[2] - range[1]) * r:getUniform() end
+---@param n number
+---@param step number
+---@return number
 local function roundTo(n, step) return math.floor(n / step + 0.5) * step end
 
 --- A new game.
@@ -86,6 +170,8 @@ end
 -- Drawing a station's board
 
 --- What a station's lines use (its recipes' inputs, not waste or virtual).
+---@param station Entity|nil
+---@return ItemDefinition[]
 local function stationNeeds(station)
     local Economy = require("Modules.Economy.Components")
     local production = station and station:get(Economy.Production)
@@ -139,6 +225,8 @@ local function stationWants(station)
 end
 
 --- The ores there are (any system), and which this one has.
+---@param game Meridian
+---@return ItemDefinition[] all, table<integer, boolean> here
 local function oreChoices(game)
     local here = {}
     for _, id in ipairs(game.systemOreIds and game:systemOreIds() or {}) do here[id] = true end
@@ -152,6 +240,9 @@ end
 
 --- The stations a courier can go to: other stations here, and those of
 --- systems within reach (their ledgers: GalaxyEconomy).
+---@param game Meridian
+---@param dock StationDock
+---@return { key: string, label: string, systemId: integer, jumps: integer }[]
 local function courierDestinations(game, dock)
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
@@ -173,18 +264,26 @@ local function courierDestinations(game, dock)
     return out
 end
 
+---@param game Meridian
+---@param id integer|nil
+---@return string
 local function systemName(game, id)
     local system = game.galaxy and game.galaxy.systems[id]
     return system and system.name or "?"
 end
 
 --- One new offer of a kind for a station, or nil if it has nothing of the kind.
+---@param game Meridian
+---@param dock StationDock
+---@param kind ContractKind
+---@return Contract|nil
 function ContractBoard:draw(game, dock, kind)
     local r = random()
     local c = cfg()
     local now = game.simTime or 0
+    ---@type Contract
     local offer = {
-        kind = kind, issuerKey = dock.key, issuerLabel = dock.label, issuerSystem = game.currentSystemId,
+        kind = kind, title = "", reward = 0, issuerKey = dock.key, issuerLabel = dock.label, issuerSystem = game.currentSystemId,
         issuerFaction = dock.faction,
     }
     if kind == "courier" then
@@ -323,7 +422,7 @@ function ContractBoard:draw(game, dock, kind)
         offer.title = string.format("Escort '%s' to warp point (%d waves)", offer.convoy, ambushes)
     elseif kind == "raid" or kind == "hit" then
         -- A ship to destroy, here: a trader (raid) or a security captain (hit)
-        local hc = Config.game.hideouts[kind]
+        local hc = kind == "raid" and Config.game.hideouts.raid or Config.game.hideouts.hit
         offer.escorts = r:getInt(hc.escorts[1], hc.escorts[2])
         offer.reward = roundTo(hc.base + hc.perEscort * offer.escorts, 50)
         offer.duration = hc.time
@@ -386,7 +485,7 @@ end
 --- what it wants, the salvage site not yet stripped, its station still there).
 ---@param game Meridian
 ---@param dock StationDock
----@param offer table
+---@param offer Contract
 ---@return boolean
 function ContractBoard:offerValid(game, dock, offer)
     local now = game.simTime or 0
@@ -423,7 +522,7 @@ end
 --- their place. Returns how many went.
 ---@param game Meridian
 ---@param dock StationDock
----@param b table the board
+---@param b ContractBoardBoard
 ---@return integer
 function ContractBoard:prune(game, dock, b)
     local gone = 0
@@ -464,7 +563,7 @@ local CHECK_EVERY = 5
 --- A station's board: offers that no longer stand are replaced as they go.
 ---@param game Meridian
 ---@param dock StationDock the dock record
----@return table[] offers
+---@return Contract[] offers
 function ContractBoard:board(game, dock)
     if not dock or not dock.key then return {} end
     local now = game.simTime or 0
@@ -500,7 +599,7 @@ end
 ---@return boolean, string|nil reason
 ---@param game Meridian
 ---@param dock StationDock
----@param offer table one of the station board's offers
+---@param offer Contract one of the station board's offers
 function ContractBoard:accept(game, dock, offer)
     local c = cfg()
     if #self.contracts >= c.maxActive then return false, "you have as many contracts as you can work" end
@@ -553,6 +652,8 @@ end
 ---@return integer units, StockComponent|nil hangar
 local function onHand(dock, itemId, clean, now)
     local hangar = dock and dock.key and PlayerFactories:hangar(dock.key)
+    ---@param store StockComponent|nil
+    ---@return integer
     local function n(store)
         if not store then return 0 end
         return store:count(itemId) - (clean and store:hotCount(itemId, now) or 0)
@@ -565,7 +666,7 @@ ContractBoard.onHand = onHand
 ---@return boolean, string|nil why not
 ---@param game Meridian
 ---@param dock StationDock|nil the station docked at
----@param contract table
+---@param contract Contract
 function ContractBoard:canDeliver(game, dock, contract)
     local done = contract.kind == "escort" or ContractBoard.isMark(contract.kind)
     if contract.kind == "escort" and not contract.ready then return false, "an escort ends when the trader arrives" end
@@ -607,21 +708,22 @@ end
 ---@return boolean, string|nil
 ---@param game Meridian
 ---@param dock StationDock|nil the station docked at
----@param contract table
+---@param contract Contract
 function ContractBoard:deliver(game, dock, contract)
     local ok, why = self:canDeliver(game, dock, contract)
     if not ok or not dock then return false, why or "dock to hand it in" end
-    if contract.kind ~= "salvage" and contract.kind ~= "escort" and not ContractBoard.isMark(contract.kind) then
+    local itemId, units = contract.itemId, contract.units
+    if itemId and units then
         -- From the hold, then the hangar here; for a lawful station only the
         -- clean units of each (a store gives its clean ones first)
         local clean = not ContractBoard.carries(contract.kind) and not Factions.isPirate(dock.faction)
         local now = game.simTime or 0
-        local need = contract.units
-        local _, hangar = onHand(dock, contract.itemId)
+        local need = units
+        local _, hangar = onHand(dock, itemId)
         for _, store in ipairs({ PlayerCargo:get(), hangar or false }) do
             if store and need > 0 then
-                local can = store:count(contract.itemId) - (clean and store:hotCount(contract.itemId, now) or 0)
-                need = need - store:remove(contract.itemId, math.min(need, can))
+                local can = store:count(itemId) - (clean and store:hotCount(itemId, now) or 0)
+                need = need - store:remove(itemId, math.min(need, can))
             end
         end
         -- What was asked for here goes on the station's shelves (and into the
@@ -629,7 +731,7 @@ function ContractBoard:deliver(game, dock, contract)
         -- station wanted
         if not ContractBoard.carries(contract.kind) and not dock.outpost
             and dock.entity and dock.entity:isValid() then
-            require("Modules.Economy.Systems.StationTradeSystem"):deliver(dock.entity, contract.itemId, contract.units)
+            require("Modules.Economy.Systems.StationTradeSystem"):deliver(dock.entity, itemId, units)
         end
     end
     PlayerWallet:add(contract.reward + (contract.collateral or 0),
@@ -640,9 +742,9 @@ function ContractBoard:deliver(game, dock, contract)
 end
 
 --- Record salvage progress at a site for any active Salvage Lead contract.
----@param game table
----@param site table
----@param amount integer
+---@param game Meridian|nil
+---@param site SalvageSite
+---@param amount integer|nil
 function ContractBoard:onSalvageProgress(game, site, amount)
     if not site then return end
     for _, k in ipairs(self.contracts) do
@@ -664,7 +766,7 @@ end
 --- (FactionRanks) with the issuer.
 --- An escort over (done, failed or void): its trader goes back to being an
 --- ordinary trader in the view and the overview, not one still to escort.
----@param k table the contract
+---@param k Contract
 function ContractBoard.releaseConvoy(k)
     local r = k.kind == "escort" and k.record
     if not r then return end
@@ -681,7 +783,7 @@ end
 --- A contract whose work is done out there (an escort arrived, a mark
 --- destroyed): it waits, with no clock, to be handed in at the station that
 --- issued it.
----@param k table the contract
+---@param k Contract
 function ContractBoard:complete(k)
     k.ready = true
     k.over = true
@@ -690,6 +792,9 @@ function ContractBoard:complete(k)
     k.record = nil
 end
 
+---@param contract Contract
+---@param success boolean
+---@param faction string|nil who it was done for (default the issuer)
 function ContractBoard:finish(contract, success, faction)
     for i, k in ipairs(self.contracts) do
         if k == contract then table.remove(self.contracts, i) break end
@@ -717,6 +822,9 @@ end
 -- Each step: deadlines
 
 --- Returns what to tell the player: { text, color } each.
+---@param game Meridian
+---@param _dt number
+---@return ContractMessage[]
 function ContractBoard:update(game, _dt)
     local out = {}
     local now = game.simTime or 0
@@ -726,15 +834,16 @@ function ContractBoard:update(game, _dt)
         local left = k.ready and math.huge or ((k.expiresAt or now) - now)
         if left <= 0 then
             table.remove(self.contracts, i)
-            if ContractBoard.carries(k.kind) then
+            local itemId = k.itemId
+            if ContractBoard.carries(k.kind) and itemId then
                 -- The cargo is no longer theirs to deliver (check hold and station hangars)
-                local need = k.units
+                local need = k.units or 0
                 local hold = PlayerCargo:get()
-                need = need - hold:remove(k.itemId, need)
+                need = need - hold:remove(itemId, need)
                 if need > 0 then
                     for _, rec in pairs(PlayerFactories.stations or {}) do
                         if rec.hangar then
-                            need = need - rec.hangar:remove(k.itemId, need)
+                            need = need - rec.hangar:remove(itemId, need)
                             if need <= 0 then break end
                         end
                     end
@@ -764,6 +873,7 @@ end
 
 --- Arriving in a system: a courier bound for a station that turned out not
 --- to exist here (provisional) may be handed in at any station of it.
+---@param game Meridian
 function ContractBoard:enterSystem(game)
     local keys = {}
     for _, d in ipairs(game.npcs and game.npcs.places and game.npcs.places.docks or {}) do
@@ -778,7 +888,7 @@ end
 
 --- Leaving a system: an escort under way there fails (its trader goes
 --- with the scene).
----@return table[] messages
+---@return ContractMessage[] messages
 ---@param _game Meridian
 function ContractBoard:leaveSystem(_game)
     local out = {}
@@ -799,36 +909,46 @@ end
 ------------------------------------------------------------------------------
 -- Saving (escorts are the system's, and not kept)
 
+---@return ContractBoardSave
 function ContractBoard:snapshot()
     local out = {}
     for _, k in ipairs(self.contracts) do
         if not ofTheSystem(k.kind) or k.ready then
-            out[#out + 1] = {
+            out[#out + 1] = { ---@type Contract
                 ready = k.ready, convoy = k.convoy, markName = k.markName, progress = k.progress, goal = k.goal,
                 id = k.id, kind = k.kind, itemId = k.itemId, units = k.units, reward = k.reward,
                 collateral = k.collateral, expiresAt = k.expiresAt, rare = k.rare, title = k.title,
                 issuerKey = k.issuerKey, issuerLabel = k.issuerLabel, issuerSystem = k.issuerSystem,
                 issuerFaction = k.issuerFaction, destKey = k.destKey, destLabel = k.destLabel,
                 destSystem = k.destSystem, jumps = k.jumps,
+                siteId = k.siteId, siteSystem = k.siteSystem, siteName = k.siteName, siteArchetype = k.siteArchetype,
             }
         end
     end
     return { contracts = out, nextId = self.nextId, completed = self.completed }
 end
 
+---@param state ContractBoardSave
 function ContractBoard:restore(state)
     self:reset()
-    self.nextId = state.nextId
-    self.completed = state.completed
+    self.nextId = math.floor(tonumber(state.nextId) or 1)
+    self.completed = math.floor(tonumber(state.completed) or 0)
+    ---@param v unknown
+    ---@return integer|nil
+    local function int(v)
+        local n = tonumber(v)
+        return n and math.floor(n)
+    end
     for _, k in ipairs(state.contracts) do
         self.contracts[#self.contracts + 1] = {
-            id = tonumber(k.id), kind = k.kind, itemId = tonumber(k.itemId), units = tonumber(k.units),
-            reward = tonumber(k.reward), collateral = tonumber(k.collateral), expiresAt = tonumber(k.expiresAt),
-            rare = k.rare, title = k.title, issuerKey = k.issuerKey, issuerLabel = k.issuerLabel,
-            issuerSystem = tonumber(k.issuerSystem), issuerFaction = k.issuerFaction, destKey = k.destKey,
-            destLabel = k.destLabel, destSystem = tonumber(k.destSystem), jumps = tonumber(k.jumps),
+            id = int(k.id), kind = k.kind, itemId = int(k.itemId), units = int(k.units),
+            reward = tonumber(k.reward) or 0, collateral = tonumber(k.collateral), expiresAt = tonumber(k.expiresAt),
+            rare = k.rare, title = k.title or "", issuerKey = k.issuerKey, issuerLabel = k.issuerLabel,
+            issuerSystem = int(k.issuerSystem) or 1, issuerFaction = k.issuerFaction, destKey = k.destKey,
+            destLabel = k.destLabel, destSystem = int(k.destSystem), jumps = int(k.jumps),
             ready = k.ready == true or nil, over = k.ready == true or nil, convoy = k.convoy, markName = k.markName,
-            progress = tonumber(k.progress), goal = tonumber(k.goal),
+            progress = int(k.progress), goal = int(k.goal),
+            siteId = int(k.siteId), siteSystem = int(k.siteSystem), siteName = k.siteName, siteArchetype = k.siteArchetype,
         }
     end
 end

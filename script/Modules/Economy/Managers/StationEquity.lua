@@ -22,6 +22,12 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 --- A polity does not sell the majority of a station in its capital, and
 --- buying past `takenFrom` shares counts as share taken from it (the
 --- tariff and embargo rule, Config.game.influence.tariff).
+--- What a game saves of a stake: the stake and its station's key.
+---@class EquityStakeSave: EquityStake
+---@field key string
+
+---@alias StationEquitySave { stakes: EquityStakeSave[], timer: number }
+
 ---@class StationEquity
 local StationEquity = {
     ---@type table<string, EquityStake> by station key
@@ -366,7 +372,7 @@ end
 ------------------------------------------------------------------------------
 -- Saving
 
----@return table
+---@return StationEquitySave
 function StationEquity:snapshot()
     local stakes = {}
     for key, s in pairs(self.stakes) do
@@ -376,10 +382,10 @@ function StationEquity:snapshot()
     return { stakes = stakes, timer = self.timer }
 end
 
----@param state table|nil
+---@param state StationEquitySave|nil
 function StationEquity:restore(state)
     self:reset()
-    if type(state) ~= "table" then return end
+    if not state then return end
     for _, s in ipairs(state.stakes or {}) do
         self.stakes[s.key] = { shares = s.shares, systemId = s.systemId, label = s.label, value = s.value,
             paid = s.paid, earned = s.earned }

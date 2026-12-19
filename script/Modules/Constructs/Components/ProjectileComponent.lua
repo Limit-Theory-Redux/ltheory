@@ -14,6 +14,9 @@ local Component = require("Core.ECS.Component")
 ---@field guidanceState table
 ---@field previousPosition Position|Vec3f|nil
 ---@field sourceShip Entity|nil
+---@field _rpgResolved boolean|nil its hit roll was made (TurretHitModel)
+---@field _rpgHit boolean|nil
+---@field _rpgMult number|nil the rolled hit's damage multiplier
 ---@overload fun(source: Entity, velocity: Vec3f, damage: number, lifetime: number, guidance?: table, targetBody?: table, targetEntity?: Entity, visual?: table): ProjectileComponent
 local ProjectileComponent = Subclass("ProjectileComponent", Component, function(self, source, velocity, damage, lifetime, guidance, targetBody, targetEntity, visual)
     ---@cast self ProjectileComponent

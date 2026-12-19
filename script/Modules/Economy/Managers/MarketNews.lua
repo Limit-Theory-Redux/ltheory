@@ -1,3 +1,5 @@
+---@alias MarketNewsSave { items: MarketNewsItem[] }
+
 --- What has moved the markets lately, and where: price events starting and
 --- ending (MarketEvents), relief appeals (Relief), ships lost and the parts
 --- their stations now want (Attrition), systems changing hands (Polities).
@@ -55,7 +57,7 @@ function MarketNews:near(galaxy, fromId, range)
     return out
 end
 
----@return table
+---@return MarketNewsSave
 function MarketNews:snapshot()
     local out = {}
     for _, it in ipairs(self.items) do
@@ -64,7 +66,7 @@ function MarketNews:snapshot()
     return { items = out }
 end
 
----@param state table|nil
+---@param state MarketNewsSave|nil
 function MarketNews:restore(state)
     self:reset()
     for _, it in ipairs(state and state.items or {}) do

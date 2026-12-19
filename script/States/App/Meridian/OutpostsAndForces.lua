@@ -561,7 +561,7 @@ end
 
 --- A ship died: it leaves a canister of what its role's loot table rolls
 --- (res/data/loot.toml). The player's own ships leave nothing.
----@param record table NpcSystem's record
+---@param record NpcRecord
 function Meridian:onNpcDestroyed(record)
     -- Only a ship that was shot to pieces: one whose entity is already gone
     -- (removed, not killed) has no wreck, and its body may be freed with it

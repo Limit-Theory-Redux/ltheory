@@ -652,7 +652,7 @@ function SignalTracker:identify(game, t)
         require("Modules.Exploration.Managers.UnstableAnomalies"):discover(subject, game, false)
         t.label = "Unstable wormhole to " .. subject.destName
     elseif t.kind == "salvage" then
-        require("Modules.Exploration.Managers.SalvageSites"):discoverSite(subject, game, false)
+        require("Modules.Exploration.Managers.SalvageSites"):discoverSite(subject --[[@as SalvageSite]], game, false)
         t.label = subject.name
     elseif t.kind == "zone" then
         require("Modules.Exploration.Managers.ResourceZones"):discoverZone(subject, game, false)
@@ -678,7 +678,7 @@ function SignalTracker:analyse(game, t)
     local lines = {}
     local subject = t.subject
     if t.kind == "ship" then
-        lines = self:readShip(game, subject)
+        lines = self:readShip(game, subject --[[@as NpcRecord]])
     elseif t.kind == "station" then
         lines = self:readStation(game, subject --[[@as StationDock]])
     elseif t.kind == "anomaly" then
@@ -705,7 +705,7 @@ end
 
 --- A ship analysed: who, what it carries, and for a pirate the way home.
 ---@param game Meridian
----@param record table
+---@param record NpcRecord
 ---@return string[]
 function SignalTracker:readShip(game, record)
     local lines = {}

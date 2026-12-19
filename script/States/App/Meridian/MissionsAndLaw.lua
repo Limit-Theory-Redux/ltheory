@@ -82,16 +82,16 @@ end
 --- Build a bounty target: a pirate of its tier (tougher and bigger up the
 --- list, Config.game.bounties.tiers) where the offer says it lurks, named
 --- for it, with its escorts, ready to run when badly hurt.
----@param offer table { tier, callsign, spot }
----@return table|nil record
+---@param offer { tier: integer, callsign: string, spot: NpcPoint|nil }
+---@return NpcRecord|nil record
 function Meridian:spawnBountyTarget(offer)
-    if not self.npcs or not offer.spot then return nil end
+    local spawnSpot = offer.spot
+    if not self.npcs or not spawnSpot then return nil end
     local t = BountyBoard.tier(offer.tier)
     local base = Config.game.npc.roles[t.role]
     if not base then return nil end
     self.bountyRng = self.bountyRng or RNG.Create((self.seed or 1) + 131)
     -- Never spawn a bounty target inside or right next to the star
-    local spawnSpot = offer.spot
     if self.starEntity and self.starEntity:isValid() then
         local tr = self.starEntity:get(PhysicsComponents.Transform)
         if tr then
@@ -137,12 +137,13 @@ end
 
 --- An escort contract's trader, launched from the station that posted it,
 --- bound for its destination (Actions.Convoy, paced by updateEscorts).
----@param offer table the contract
+---@param offer Contract
 ---@param dock StationDock the station's dock
----@return table|nil record
+---@return NpcRecord|nil record
 function Meridian:spawnConvoy(offer, dock)
     if not self.npcs or not self.npcs.places then return nil end
     local places, t = self.npcs.places, offer.escortTo
+    if not t then return nil end
     local to
     if t.kind == "station" then
         for _, d in ipairs(places.docks or {}) do
@@ -203,7 +204,7 @@ function Meridian:updateEscorts(_dt)
     for _, k in ipairs(ContractBoard.contracts) do
         local record = k.record
         local c = record and record.convoy
-        if c and not k.over then
+        if record and c and not k.over then
             local ended
             if record.dead or record.removed and not c.arrived then
                 ended = "lost"
@@ -532,8 +533,8 @@ end
 
 --- A hideout job's mark (ContractBoard raid / hit): a trader going about its
 --- business, or a security captain on patrol, with escorts.
----@param offer table
----@return table|nil record
+---@param offer Contract
+---@return NpcRecord|nil record
 function Meridian:spawnMark(offer)
     local places = self.npcs and self.npcs.places
     if not places then return nil end
@@ -558,7 +559,7 @@ function Meridian:spawnMark(offer)
         maxHealth = (base.maxHealth or 500) * 1.5, maxShield = (base.maxShield or 0) * 1.5,
     } or nil)
     if not record then return nil end
-    record.label = offer.kind == "raid" and string.format("Trader '%s'", offer.markName) or offer.markName
+    record.label = offer.kind == "raid" and string.format("Trader '%s'", offer.markName) or offer.markName or "Mark"
     record.labelEntry.label = record.label
     record.markContract = offer
     for _ = 1, offer.escorts or 0 do

@@ -674,10 +674,7 @@ function Meridian:updateArrivalGrace(dt)
         local top = profile and profile.ProfileOf(ship).maxSpeed or Config.game.shipFlight.maxSpeedGame
         moved = ShipFlightSystem:getSpeed(ship) > cfg.graceSpeed * top
     end
-    local fired = false
-    for _, mount in ipairs(self.playerBattery and self.playerBattery.turrets or {}) do
-        if mount.component and mount.component.isFiring and mount.component:isFiring() then fired = true end
-    end
+    local fired = self.playerBattery ~= nil and self.playerBattery:isFiring()
     grace.left = grace.left - dt
     if grace.left <= 0 or moved or fired or self.docked or self.playerDead then
         self.arrivalGrace = nil

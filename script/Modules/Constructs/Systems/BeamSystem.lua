@@ -43,7 +43,7 @@ local function getEntityPosition(entity)
     return transform and transform.getPos and transform:getPos() or nil
 end
 
----@param beam table
+---@param beam WeaponBeam
 ---@param component BeamComponent
 ---@param sourcePosition Position|Vec3f|nil
 ---@param targetPoint Position|Vec3f|nil
@@ -206,7 +206,7 @@ function BeamSystem:validateHit(world, sourceBody, targetBody, sourcePosition, t
     return false, "blocked", hit and hit.position
 end
 
----@param state table
+---@param state WeaponBattery
 ---@param sourceBody RigidBody|nil
 ---@param targetBody RigidBody|nil
 ---@param sourcePosition Position|Vec3f|nil
@@ -229,7 +229,7 @@ local function validateBeam(state, sourceBody, targetBody, sourcePosition, targe
         targetPoint)
 end
 
----@param state table
+---@param state WeaponBattery
 ---@param dt number
 function BeamSystem:update(state, dt)
     local destroyedTargets = {}
@@ -242,16 +242,14 @@ function BeamSystem:update(state, dt)
         local target = component:getTarget()
         local targetHealth = target and target:get(CoreComponents.Health)
         local targetBodyComponent = target and target:get(PhysicsComponents.RigidBody)
-        local targetBody = beam.targetBody
-            or (targetBodyComponent and targetBodyComponent:getRigidBody())
+        local targetBody = targetBodyComponent and targetBodyComponent:getRigidBody()
         if not baseTargetPoint and targetBody and targetBody.getPos then
             baseTargetPoint = targetBody:getPos()
             component.baseTargetPoint = baseTargetPoint
         end
 
         local sourceBody = beam.sourceBody or getRigidBody(component:getSource())
-        local sourcePosition = beam.sourcePosition
-            or (sourceBody and sourceBody.getPos and sourceBody:getPos())
+        local sourcePosition = (sourceBody and sourceBody:getPos())
             or getEntityPosition(component:getSource())
         local swayTime = component.swayTime or 0
         local targetPoint = baseTargetPoint
@@ -272,7 +270,6 @@ function BeamSystem:update(state, dt)
         end
         component.swayTime = swayTime + duration
         component.targetPoint = targetPoint
-        beam.baseTargetPoint = baseTargetPoint
         beam.targetPoint = targetPoint
 
         -- EVE-style RPG hit roll once per beam burst: range + angular velocity +
@@ -302,9 +299,6 @@ function BeamSystem:update(state, dt)
         end
         component.hitValidated = hitValidated
         component.hitReason = hitReason
-        beam.hitValidated = hitValidated
-        beam.hitReason = hitReason
-        beam.hitPosition = hitPosition
         updateBeamLightTransform(beam, component, sourcePosition, targetPoint, hitPosition)
         local damageDuration = getDamageDuration(component, duration)
 
@@ -368,7 +362,7 @@ end
 ---Spawn a transient impact light at the hit position. Effect data comes
 ---from the beam's visual.impact (hull vs shield variants). Rate-limited by
 ---the caller to the beam tick interval.
----@param state table
+---@param state WeaponBattery
 ---@param effectDef table Beam effect definition (visual.impact)
 ---@param position Position|Vec3f|nil Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
@@ -398,7 +392,7 @@ function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, targ
     table.insert(state.lightEffects, entity)
 end
 
----@param beam table
+---@param beam WeaponBeam
 ---@param health HealthComponent
 ---@return boolean
 function BeamSystem:applyDamage(beam, health)

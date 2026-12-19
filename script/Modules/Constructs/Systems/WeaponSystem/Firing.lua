@@ -10,33 +10,19 @@ return function(WeaponSystemClass, D)
     local WeaponRegistry = D.WeaponRegistry
     local PointLightEffectEntity = D.PointLightEffectEntity
     local PhysicsComponents = D.PhysicsComponents
-    local BeamAimHelper = D.BeamAimHelper
     local ROOT_EPSILON = D.ROOT_EPSILON
 
+---Turn the mounts' aims (WeaponTrackingSystem) into fire: line of sight, readiness, the fire plan.
+---@param state WeaponBattery
 function WeaponSystem:updateFromTracking(state)
     local control = state.control
-    local targetBody = state.weaponTargetBody or state.targetBody
+    local targetBody = state.weaponTargetBody
     local trackingByMount = state.trackingByMount or {}
     local readyByMount = {}
     local weaponByMount = {}
-    local sightCount = 0
-    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0 }
-    local sightByMount = {}
-    local sightReasonByMount = {}
-    local readyCount = 0
-    state.sightHitPosition = nil
 
     if not targetBody then
         self:releaseStateCapacitorReservation(state)
-        state.readyByMount = {}
-        state.sightCount = 0
-        state.sightReasons = sightReasons
-        state.sightByMount = {}
-        state.sightReasonByMount = {}
-        state.readyCount = 0
-        state.sightHitPosition = nil
-        state.targetPointByMount = {}
-        state.lastTargetPoint = nil
         control.interShotGap = 0
         for _, mount in ipairs(state.turrets or {}) do
             mount.component.burstRemaining = 0
@@ -71,13 +57,11 @@ function WeaponSystem:updateFromTracking(state)
             + (sourcePosition.z - targetPoint.z) ^ 2)
         local inRange = distance <= weapon.range
         local hasSight = false
-        local sightReason = solution and "none" or "no_solution" ---@type string
-        local sightHitPosition
         if solution then
             -- LOS validates against THIS mount's engaged contact; role
             -- groups engaging different contacts don't block each other.
             local mountTargetBody = tracking.targetBody or targetBody
-            hasSight, sightReason, sightHitPosition = self:hasLineOfSight(
+            hasSight = self:hasLineOfSight(
                 state.world,
                 mount.body,
                 mountTargetBody,
@@ -85,18 +69,6 @@ function WeaponSystem:updateFromTracking(state)
                 targetPoint,
                 state.losObstacles)
         end
-        if sightHitPosition and not state.sightHitPosition then
-            state.sightHitPosition = sightHitPosition
-        end
-        if hasSight then
-            sightCount = sightCount + 1
-        end
-        sightByMount[mount.mountId] = hasSight
-        sightReasonByMount[mount.mountId] = sightReason
-        if sightReasons[sightReason] ~= nil then
-            sightReasons[sightReason] = sightReasons[sightReason] + 1
-        end
-
         turret.fireSolution = solution
         turret.aimPosition = aimPosition
         turret.inRange = inRange
@@ -110,17 +82,7 @@ function WeaponSystem:updateFromTracking(state)
             and turret.ready
             and (turret.cooldown <= 0 or burstReady)
             and ((turret.burstRemaining or 0) == 0 or (turret.burstGap or 0) <= 0)
-        if readyByMount[mount.mountId] then
-            readyCount = readyCount + 1
-        end
     end
-
-    state.readyByMount = readyByMount
-    state.sightCount = sightCount
-    state.sightReasons = sightReasons
-    state.sightByMount = sightByMount
-    state.sightReasonByMount = sightReasonByMount
-    state.readyCount = readyCount
 
     local hasBurstPending = false
     for _, mount in ipairs(state.turrets or {}) do
@@ -216,8 +178,8 @@ function WeaponSystem:updateFromTracking(state)
     state.lastShotOrder = plan.shots
 end
 
----@param state table
----@param mount table
+---@param state WeaponBattery
+---@param mount WeaponMount
 ---@param weapon WeaponDefinition
 ---@param shotSerial integer
 ---@return Entity|nil
@@ -272,11 +234,10 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
     return entity
 end
 
----@param state table
+---@param state WeaponBattery
 ---@param dt number
 function WeaponSystem:update(state, dt)
     local control = state.control
-    local targetBody = state.weaponTargetBody or state.targetBody
     if not control then
         return
     end
@@ -287,272 +248,6 @@ function WeaponSystem:update(state, dt)
     end
 
     state.deltaTime = dt
-    if state.weaponTrackingComponent then
-        self:updateFromTracking(state)
-        return
-    end
-
-    if not targetBody then
-        self:releaseStateCapacitorReservation(state)
-        state.readyByMount = {}
-        state.sightCount = 0
-        state.sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0 }
-        state.sightByMount = {}
-        state.sightReasonByMount = {}
-        state.readyCount = 0
-        state.sightHitPosition = nil
-        state.targetPointByMount = {}
-        state.lastTargetPoint = nil
-        control.interShotGap = 0
-        for _, mount in ipairs(state.turrets or {}) do
-            mount.component.burstRemaining = 0
-            mount.component.burstGap = 0
-            mount.component.fireSolution = nil
-            mount.component.aimPosition = nil
-            mount.component.inRange = false
-            mount.component.hasLineOfSight = false
-            mount.component.ready = false
-        end
-        return
-    end
-
-    local targetPosition = targetBody:getPos()
-    local targetVelocity = state.targetVelocity or targetBody:getVelocity()
-    state.targetPointTime = (state.targetPointTime or 0) + dt
-    local targetPointByMount = {}
-    local readyByMount = {}
-    local weaponByMount = {}
-    local sightCount = 0
-    local sightReasons = { none = 0, source = 0, target = 0, other = 0, hull = 0 }
-    local sightByMount = {}
-    local sightReasonByMount = {}
-    local readyCount = 0
-    state.sightHitPosition = nil
-    state.aimStep = (state.aimStep or 0) + 1
-    state.beamSwayBasisByMount = state.beamSwayBasisByMount or {}
-    local targetPointRng = RNG.Create(state.targetPointSeed or 0)
-    local beamSwayRng = RNG.Create(state.beamSwaySeed or 0)
-    assert(targetPointRng and beamSwayRng,
-        "weapon system could not create deterministic target and sway RNG streams")
-
-    for mountIndex, mount in ipairs(state.turrets) do
-        local turret = mount.component
-        local body = mount.body
-        local weapon = self:resolveWeapon(turret)
-        weaponByMount[mount.mountId] = weapon
-        turret.cooldown = math.max(0, turret.cooldown - dt)
-        -- How recently it fired (1 at the shot, fading out): the HUD's flash
-        turret.shotGlow = math.max(0, (turret.shotGlow or 0) - dt * 4)
-
-        local sourcePosition = body:getPos()
-        local sourceVelocity = state.sourceVelocity and state:sourceVelocity(mount)
-            or body:getVelocity()
-        local effect = weapon.effect
-        assert(effect, "ship weapon has no effect definition: " .. tostring(turret.weaponId))
-        local targetPoint = targetPosition
-        local targetPointLocal = nil
-        if state.targetSurface then
-            local toSourceX = sourcePosition.x - targetPosition.x
-            local toSourceY = sourcePosition.y - targetPosition.y
-            local toSourceZ = sourcePosition.z - targetPosition.z
-            local toSourceLength = math.sqrt(
-                toSourceX * toSourceX + toSourceY * toSourceY + toSourceZ * toSourceZ)
-            local pointOptions = state.targetPointOptions or {}
-            local sampledOptions = {
-                motionAmplitude = pointOptions.motionAmplitude,
-                motionFrequency = pointOptions.motionFrequency,
-                minFacingDot = pointOptions.minFacingDot or 0.15,
-            }
-            if toSourceLength > ROOT_EPSILON then
-                sampledOptions.viewDirection = Vec3f(
-                    toSourceX / toSourceLength,
-                    toSourceY / toSourceLength,
-                    toSourceZ / toSourceLength)
-            end
-            local targetPointSample = self:sampleTargetPoint(
-                state.targetSurface,
-                targetPointRng:get64(),
-                state.targetPointTime,
-                sampledOptions)
-            targetPoint = self:targetPointToWorld(targetPointSample, targetBody)
-            targetPointLocal = Vec3f(
-                targetPointSample.position.x,
-                targetPointSample.position.y,
-                targetPointSample.position.z)
-            targetPointByMount[mount.mountId] = {
-                position = targetPoint,
-                triangleIndex = targetPointSample.triangleIndex,
-                normal = targetPointSample.normal,
-            }
-        end
-        local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()
-        local mountRotation = parentRotation * turret:getLocalRotation()
-        local beamSwayPhase = beamSwayRng:getUniform() * math.pi * 2
-        local beamSwayBasis
-        if effect.kind == Enums.Weapon.Effect.Beam then
-            beamSwayBasis = BeamAimHelper.getBasis(
-                sourcePosition,
-                targetPoint,
-                state.beamSwayBasisByMount[mount.mountId])
-            state.beamSwayBasisByMount[mount.mountId] = beamSwayBasis
-        end
-        local solution
-        if effect.kind == Enums.Weapon.Effect.Beam then
-            solution = {
-                time = 0,
-                position = targetPoint,
-                targetPoint = targetPoint,
-                targetPointLocal = targetPointLocal,
-                swayPhase = beamSwayPhase,
-                swayTime = state.targetPointTime,
-            }
-        else
-            solution = self:solveIntercept(
-                sourcePosition,
-                sourceVelocity,
-                targetPoint,
-                targetVelocity,
-                effect.speed,
-                weapon.intercept and weapon.intercept.maxPredictionTime)
-        end
-
-        local aimPosition = solution and solution.position or targetPosition
-        if solution then
-            local accuracySeed = effect.kind == Enums.Weapon.Effect.Beam
-                and mountIndex
-                or state.aimStep * 17 + mountIndex
-            local accurateAim = self:applyAccuracy(
-                sourcePosition,
-                solution.position,
-                weapon,
-                accuracySeed)
-            if effect.kind == Enums.Weapon.Effect.Beam then
-                accurateAim.position = BeamAimHelper.computeEndpoint(
-                    sourcePosition,
-                    targetPoint,
-                    effect,
-                    state.targetPointTime,
-                    beamSwayPhase,
-                    accurateAim.angles,
-                    beamSwayBasis)
-            end
-            solution = {
-                time = solution.time,
-                position = accurateAim.position,
-                aimOffset = accurateAim.offset,
-                aimAngles = accurateAim.angles,
-                targetPoint = targetPoint,
-                targetPointLocal = targetPointLocal,
-                swayPhase = beamSwayPhase,
-                swayTime = state.targetPointTime,
-                swayBasis = beamSwayBasis,
-            }
-            aimPosition = solution.position
-        end
-        local aim = self:aimTurret(
-            turret,
-            sourcePosition,
-            aimPosition,
-            dt,
-            weapon,
-            mountRotation)
-        local turretRotation = Quat.FromEuler(aim.yaw, aim.pitch, 0)
-        body:setRot(mountRotation * turretRotation)
-
-        local distance = math.sqrt(
-            (sourcePosition.x - aimPosition.x) ^ 2
-            + (sourcePosition.y - aimPosition.y) ^ 2
-            + (sourcePosition.z - aimPosition.z) ^ 2)
-        local inRange = distance <= weapon.range
-        local hasSight = false
-        local sightReason = solution and "none" or "no_solution" ---@type string
-        local sightHitPosition = nil
-        if solution ~= nil then
-            hasSight, sightReason, sightHitPosition = self:hasLineOfSight(
-                state.world,
-                body,
-                targetBody,
-                sourcePosition,
-                targetPoint,
-                state.losObstacles)
-        end
-        if not sightReason then
-            sightReason = solution and "none" or "no_solution"
-        end
-        if sightHitPosition and not state.sightHitPosition then
-            state.sightHitPosition = sightHitPosition
-        end
-
-        if hasSight then
-            sightCount = sightCount + 1
-        end
-        sightByMount[mount.mountId] = hasSight
-        sightReasonByMount[mount.mountId] = sightReason
-        if sightReasons[sightReason] ~= nil then
-            sightReasons[sightReason] = sightReasons[sightReason] + 1
-        end
-
-        turret.fireSolution = solution
-        turret.aimPosition = aimPosition
-        turret.inRange = inRange
-        turret.hasLineOfSight = hasSight
-        readyByMount[mount.mountId] = solution ~= nil
-            and inRange
-            and hasSight
-            and aim.ready
-            and turret.cooldown <= 0
-        if readyByMount[mount.mountId] then
-            readyCount = readyCount + 1
-        end
-    end
-
-    state.readyByMount = readyByMount
-    state.sightCount = sightCount
-    state.sightReasons = sightReasons
-    state.sightByMount = sightByMount
-    state.sightReasonByMount = sightReasonByMount
-    state.targetPointByMount = targetPointByMount
-    local firstMountId = state.mountIds and state.mountIds[1]
-    state.lastTargetPoint = firstMountId and targetPointByMount[firstMountId] or nil
-    state.readyCount = readyCount
-
-    if not control.triggerHeld then
-        self:releaseStateCapacitorReservation(state)
-        return
-    end
-    if control.interShotGap > 0 then
-        return
-    end
-
-    local order = control.mode == Enums.Weapon.FireMode.Sequence and control.sequence or state.mountIds
-    local plan = self:planFire(control.mode, order, readyByMount, control.sequenceIndex)
-    if not self:fundStateFirePlan(state, control.mode, plan, weaponByMount) then
-        return
-    end
-    if #plan.shots == 0 then
-        return
-    end
-
-    for _, mountId in ipairs(plan.shots) do
-        local mount = state.turretsById[mountId]
-        local weapon = weaponByMount[mountId]
-        if mount and mount.component.fireSolution then
-            control.shotSerial = control.shotSerial + 1
-            self:spawnFiringLight(state, mount, weapon, control.shotSerial)
-            mount.component.cooldown = weapon.cooldown
-            mount.component.shotGlow = 1
-            if weapon.effect.kind == Enums.Weapon.Effect.Beam then
-                state:spawnBeam(mount, mount.component.fireSolution, weapon, control.shotSerial)
-            elseif weapon.effect.kind == Enums.Weapon.Effect.Projectile then
-                state:spawnProjectile(mount, mount.component.fireSolution, weapon, control.shotSerial)
-            else
-                error("unsupported weapon effect kind: " .. tostring(weapon.effect.kind))
-            end
-        end
-    end
-
-    control.sequenceIndex = plan.nextIndex
-    control.interShotGap = weaponByMount[plan.shots[1]].interShotGap
-    state.lastShotOrder = plan.shots
+    self:updateFromTracking(state)
 end
 end

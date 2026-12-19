@@ -139,8 +139,8 @@ step("galaxy", function()
 end)
 
 step("galaxy map", function()
-    -- As M pressed three times would (2D, 3D, galaxy), then a click on the target
-    Game.mapMode = 3
+    -- As M pressed twice would (system, galaxy), then a click on the target
+    Game.mapMode = 2
     Game.galaxyMapState.enabled = true
     GalaxyMap:open(Game.galaxyMapState, theGalaxy(), Game.currentSystemId, nil)
     Game.galaxyMapState.selectedId = state.target

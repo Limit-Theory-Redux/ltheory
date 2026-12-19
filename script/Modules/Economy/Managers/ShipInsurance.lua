@@ -2,6 +2,8 @@ local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 
+---@alias ShipInsuranceSave table<string, { tier: string, hullId: integer|nil, cost: number }>
+
 --- Hull cover for the player's fleet, bought at a station's Fitting tab
 --- for the ship being flown. If an insured ship is destroyed, its hull is
 --- replaced: a new one of the same kind waits at the station the pilot
@@ -88,7 +90,7 @@ function ShipInsurance:clear(shipId)
     if shipId then self.policies[shipId] = nil end
 end
 
----@return table
+---@return ShipInsuranceSave
 function ShipInsurance:snapshot()
     local out = {}
     for shipId, p in pairs(self.policies) do
@@ -97,7 +99,7 @@ function ShipInsurance:snapshot()
     return out
 end
 
----@param data table|nil
+---@param data ShipInsuranceSave|nil
 function ShipInsurance:restore(data)
     self:reset()
     if type(data) ~= "table" then return end

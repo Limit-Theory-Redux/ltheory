@@ -103,7 +103,7 @@ function DataResearch.list(stationKey)
 end
 
 --- Execute a reverse-engineering decode. Returns ok, message.
----@param game table
+---@param game Meridian
 ---@param stationKey string|nil
 ---@param program table
 ---@return boolean, string

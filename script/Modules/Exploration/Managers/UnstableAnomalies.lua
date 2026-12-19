@@ -154,41 +154,18 @@ local function makeHoleRenderer(anom)
     end
 end
 
-local function stabilityWord(remaining)
-    local frac = remaining / BASE_LIFETIME
-    if frac > 0.55 then return "Stable"
-    elseif frac > 0.22 then return "Destabilizing"
-    else return "Critical" end
-end
-
-local function addLabel(game, entity, text, color)
-    if not game or not game.labeledEntities or not entity then return end
-    game.labeledEntities[entity.id] = {
-        entity = entity,
-        name = text,
-        color = color or { 0.62, 0.45, 1.00 },
-        kind = "anomaly",
-    }
-end
-
-local function removeLabel(game, entity)
-    if not game or not game.labeledEntities or not entity then return end
-    game.labeledEntities[entity.id] = nil
-end
-
 function UnstableAnomalies:reset()
     self:clear()
     self.persisted = {}
     self.currentSystemId = nil
 end
 
-function UnstableAnomalies:clear(game)
+function UnstableAnomalies:clear()
     for _, a in ipairs(self.anomalies) do
         if a.visualEntity and a.visualEntity:isValid() then
             Registry:destroyEntity(a.visualEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
         end
         if a.anchorEntity then
-            removeLabel(game, a.anchorEntity)
             if a.anchorEntity:isValid() then
                 Registry:destroyEntity(a.anchorEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
             end
@@ -255,18 +232,10 @@ function UnstableAnomalies:analyse(anom, game)
     return lines
 end
 
-function UnstableAnomalies:updateLabel(anom, game)
-    if not anom.discovered or not anom.anchorEntity or anom.collapsed then return end
-    local text = string.format("Unstable wormhole to %s (%s · %s)",
-        anom.destName, anom.destHostilityName, stabilityWord(anom.remaining))
-    addLabel(game, anom.anchorEntity, text, { 0.65, 0.48, 1.00 })
-end
-
 function UnstableAnomalies:discover(anom, game, silent)
     if not anom or anom.discovered or anom.collapsed then return end
     anom.discovered = true
     require("Modules.Progression.Academy"):note("anomaly")
-    self:updateLabel(anom, game)
     self:syncPersisted(anom)
     if not silent and game then
         if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.65) end
@@ -292,7 +261,7 @@ end
 --- preferring a shortcut linking opposite security tiers across the galaxy.
 ---@param game table
 function UnstableAnomalies:enterSystem(game)
-    self:clear(game)
+    self:clear()
     if not game or not game:isTravelGame() or not game.galaxy then return end
     local systems = game.galaxy.systems or {}
     if #systems < 2 then return end
@@ -360,9 +329,6 @@ function UnstableAnomalies:enterSystem(game)
             anchorBody = rb,
             visualEntity = nil,
         }
-        if anom.discovered and not anom.collapsed then
-            self:updateLabel(anom, game)
-        end
         self.anomalies[#self.anomalies + 1] = anom
     end
 end
@@ -416,7 +382,6 @@ function UnstableAnomalies:update(game, dt)
             a.remaining = a.remaining - dt
             if a.remaining <= 0 then
                 a.collapsed = true
-                removeLabel(game, a.anchorEntity)
                 if a.visualEntity and a.visualEntity:isValid() then
                     Registry:destroyEntity(a.visualEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
                     a.visualEntity = nil

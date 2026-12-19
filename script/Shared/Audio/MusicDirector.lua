@@ -135,13 +135,8 @@ function MusicDirector:update(game, dt)
 
         -- 2. Player weapons firing
         local battery = game.playerBattery
-        if battery and battery.turrets then
-            for _, mount in ipairs(battery.turrets) do
-                if mount.component and mount.component.isFiring and mount.component:isFiring() then
-                    targetIntensity = math.max(targetIntensity, 0.80)
-                    break
-                end
-            end
+        if battery and battery:isFiring() then
+            targetIntensity = math.max(targetIntensity, 0.80)
         end
 
         -- 3. Nearby hostile ships & active attackers

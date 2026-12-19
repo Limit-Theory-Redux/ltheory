@@ -4,6 +4,8 @@ local Items = require("Shared.Registries.Items")
 local FactionRanks = require("Modules.NPC.FactionRanks")
 local Fittings = require("Shared.Registries.Fittings")
 
+---@alias SovereignResearchSave { hubKey: string|nil, hubLabel: string|nil, rank: integer, active: SovereignActive|nil, owed: integer[], done: table<string, boolean>, patterns: integer[], arrays: integer[] }
+
 --- The player's own faction's gear line ("sovereign", res/data/modules.toml)
 --- and the research hub that unlocks it (Config.game.sovereignGear).
 ---
@@ -663,7 +665,7 @@ local function copySet(t)
     return out
 end
 
----@return table
+---@return SovereignResearchSave
 function SovereignResearch:snapshot()
     local owed = {}
     for i, r in ipairs(self.owed) do owed[i] = r end
@@ -681,10 +683,10 @@ function SovereignResearch:snapshot()
     }
 end
 
----@param state table|nil
+---@param state SovereignResearchSave|nil
 function SovereignResearch:restore(state)
     self:reset()
-    if type(state) ~= "table" then return end
+    if not state then return end
     self.hubKey, self.hubLabel = state.hubKey, state.hubLabel
     self.rank = state.rank or 0
     local a = state.active

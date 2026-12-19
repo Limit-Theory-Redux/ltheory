@@ -45,7 +45,7 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 16
+SaveGame.SCHEMA = 18
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
@@ -95,16 +95,22 @@ local function copy(value, path)
 end
 SaveGame.copy = copy
 
+--- A store as saved: its units by item id, and its stolen lots.
+---@class SavedStock
+---@field units table<integer, integer>
+---@field capacity number|nil nil: no limit
+---@field hot table<integer, { units: integer, cools: number }[]>|nil
+
 ---@param stock StockComponent|nil
----@return table|nil
+---@return SavedStock|nil
 local function stockOut(stock)
     if not stock then return nil end
-    local units = {}
+    local units = {} ---@type table<integer, integer>
     for itemId, n in pairs(stock.units or {}) do
         if n and n > 0 then units[itemId] = n end
     end
     -- Stolen goods: the hot lots, by item
-    local hot
+    local hot ---@type table<integer, { units: integer, cools: number }[]>|nil
     for itemId, lots in pairs(stock.hot or {}) do
         hot = hot or {}
         local list = {}
@@ -114,7 +120,7 @@ local function stockOut(stock)
     return { units = units, capacity = stock.capacity, hot = hot }
 end
 
----@param saved table
+---@param saved SavedStock
 ---@return StockComponent
 local function stockIn(saved)
     local stock = StockComponent(saved.capacity)
@@ -224,9 +230,54 @@ local function playerOut(game)
     return out
 end
 
+--- Everything a save keeps of a game: each manager's section is what its
+--- own snapshot writes and its restore reads.
+---@class SaveGameState
+---@field schema integer
+---@field game { scenario: string|nil, settings: table|nil, seed: PackedSeed, system: integer, time: number, course: table|nil, hostilityAccepted: table, revealedHideouts: table, homeStation: table|nil, pilotName: string|nil }
+---@field player SavedPlayer
+---@field wallet { balance: number }
+---@field cargo SavedStock
+---@field fleet { ships: table, nextId: integer, activeId: integer|nil }
+---@field reputation table<string, number>
+---@field reputationCalm table|nil
+---@field polities PolitiesSave
+---@field factories table<string, { hangar: SavedStock|nil, pooled: boolean|nil, leases: table|nil, lastTick: number|nil }>
+---@field factoryPool SavedStock|nil
+---@field orders table<string, table[]>
+---@field intel table
+---@field galaxyEconomy GalaxyEconomySave
+---@field stations table<string, table>
+---@field structures PlayerStationsSave
+---@field forces PlayerForcesSave
+---@field bounties BountyBoardSave
+---@field factionRanks FactionRanksSave
+---@field contracts ContractBoardSave
+---@field marketEvents table
+---@field wanted table
+---@field priceHistory table
+---@field blueprints table
+---@field salvageSites table<string, SalvageSitePersisted>
+---@field resourceZones table
+---@field unstableAnomalies table
+---@field professions table
+---@field systemSurvey SystemSurveySave
+---@field shipInsurance ShipInsuranceSave
+---@field playerFaction PlayerFactionSave
+---@field playerArmy PlayerArmySave
+---@field relief ReliefSave
+---@field equity StationEquitySave
+---@field infamy LadderSave
+---@field renown LadderSave
+---@field pirateLord PirateLordSave
+---@field sovereignResearch SovereignResearchSave
+---@field logistics LogisticsSave
+---@field marketNews MarketNewsSave
+---@field academy AcademySave
+
 --- Everything a save keeps of a game.
 ---@param game Meridian
----@return table state
+---@return SaveGameState state
 function SaveGame.capture(game)
     -- The ship's fit as it is now, not as it was last refitted (not a lost
     -- ship's: the active one is the one waiting at the station)
@@ -245,7 +296,8 @@ function SaveGame.capture(game)
         }
     end
 
-    return {
+    ---@type SaveGameState
+    local state = {
         schema = SaveGame.SCHEMA,
         game = {
             scenario = game.startScenarioId,
@@ -261,7 +313,7 @@ function SaveGame.capture(game)
         },
         player = playerOut(game),
         wallet = { balance = PlayerWallet.balance },
-        cargo = stockOut(PlayerCargo:get()),
+        cargo = assert(stockOut(PlayerCargo:get())),
         fleet = {
             ships = copy(PlayerFleet.ships, "fleet"),
             nextId = PlayerFleet.nextId,
@@ -303,6 +355,7 @@ function SaveGame.capture(game)
         marketNews = require("Modules.Economy.Managers.MarketNews"):snapshot(),
         academy = require("Modules.Progression.Academy"):snapshot(),
     }
+    return state
 end
 
 --- What the list of saves shows of one.
@@ -350,7 +403,7 @@ end
 --- reset (resetGalaxy) and its first build, so everything built after --
 --- the ship above all -- is built from it.
 ---@param game Meridian
----@param state table
+---@param state SaveGameState
 function SaveGame.restoreManagers(game, state)
     local g = state.game
     game.simTime = g.time
@@ -453,14 +506,15 @@ end
 --- Read a slot.
 ---@param slot string
 ---@return table|nil meta
----@return table|string|nil state or the problem
+---@return SaveGameState|string|nil state or the problem
 ---@return boolean|nil fromBackup
 function SaveGame.read(slot)
     local meta, state, fromBackup = SaveFile.read(SaveGame.path(slot))
-    if not meta or type(state) ~= "table" then return nil, state end
+    if not meta or type(state) ~= "table" then return nil, type(state) == "string" and state or nil end
     local ok, problem = SaveGame.check(state)
     if not ok then return nil, problem end
-    return meta, state, fromBackup
+    -- Checked: this build's schema, every section there
+    return meta, state --[[@as SaveGameState]], fromBackup
 end
 
 --- Every slot's summary (nil where it is empty), for the screens.

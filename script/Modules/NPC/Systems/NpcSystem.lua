@@ -42,7 +42,7 @@ local Demand = require("Modules.Economy.Managers.Demand")
 
 --- An escorted convoy's run (MissionsAndLaw starts it, Actions/Convoy flies it).
 ---@class NpcConvoyRun
----@field contract table the escort contract offer
+---@field contract Contract|nil the escort contract, while it stands
 ---@field total number the route's length
 ---@field marks number[] where along it (0..1) the ambush waves come
 ---@field nextMark integer
@@ -54,6 +54,9 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field remaining number|nil how far it has left to go
 ---@field arrived boolean|nil reached its warp point
 ---@field abandoned boolean|nil
+---@field escortDist number|nil how far the player's ship is from it
+---@field departedSaid boolean|nil
+---@field waitingSaid boolean|nil
 
 --- A gate hauler's errand: where it takes the imports it carries.
 ---@class NpcImportRun
@@ -83,7 +86,7 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field plunder ItemStack[]|nil what a pirate took from haulers
 ---@field label string
 ---@field plainLabel string|nil its label before it became a convoy
----@field labelEntry table its entry in `game.labeledEntities`
+---@field labelEntry WorldLabel its entry in `game.labeledEntities`
 ---@field dead number|nil seconds its wreck has left
 ---@field removed boolean|nil
 ---@field removing boolean|nil
@@ -112,7 +115,7 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field assignment { nodes: fun(): table[] }|nil a player combat unit's patrol
 ---@field lunarMoon Entity|nil the moon a lunar extraction ship works
 ---@field scannedAt number|nil when it last scanned the player
----@field markContract table|nil the contract it is the mark of
+---@field markContract Contract|nil the contract it is the mark of
 ---@field hailed boolean|nil the player hailed it
 
 --- The star system's NPC ships: it builds them, gives them jobs (Think),
@@ -982,7 +985,7 @@ function NpcSystem:loudness(record)
     local loud = ({ small = 0.3, medium = 0.5, large = 0.7 })[stats.sizeClass or "medium"] or 0.5
     local activity = record.pilot:getActivity() or ""
     local battery = record.battery
-    if battery and ((battery.projectiles and #battery.projectiles > 0) or (battery.beams and #battery.beams > 0)) then
+    if battery and battery:isFiring() then
         loud = loud + 0.35
     end
     if activity:find("^Mining") then loud = loud + 0.2 end

@@ -190,21 +190,6 @@ local function makeRadiationRenderer(zone)
     end
 end
 
-local function addLabel(game, entity, text, color, kind)
-    if not game or not game.labeledEntities or not entity then return end
-    game.labeledEntities[entity.id] = {
-        entity = entity,
-        name = text,
-        color = color,
-        kind = kind or "resource",
-    }
-end
-
-local function removeLabel(game, entity)
-    if not game or not game.labeledEntities or not entity then return end
-    game.labeledEntities[entity.id] = nil
-end
-
 local function isClear(pos, avoid, existing)
     for _, a in ipairs(avoid) do
         if distance3(pos, a.pos) < a.radius then return false end
@@ -289,11 +274,10 @@ function ResourceZones:reset()
     self.currentSystemId = nil
 end
 
-function ResourceZones:clear(game)
+function ResourceZones:clear()
     for _, z in ipairs(self.zones) do
         self:despawnVisuals(z)
         if z.anchorEntity then
-            removeLabel(game, z.anchorEntity)
             if z.anchorEntity:isValid() then
                 Registry:destroyEntity(z.anchorEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
             end
@@ -311,23 +295,7 @@ function ResourceZones:syncPersisted(zone)
     }
 end
 
-function ResourceZones:updateZoneLabel(zone, game)
-    if not zone.discovered or not zone.anchorEntity then return end
-    if spent(zone) then
-        removeLabel(game, zone.anchorEntity)
-        return
-    end
-    local text
-    if zone.remaining <= 0 then
-        text = zone.name .. " (Depleted)"
-    else
-        text = string.format("%s [%s · %d]", zone.name, zone.primaryItem, math.floor(zone.remaining))
-    end
-    local col = zone.remaining <= 0 and { 0.45, 0.50, 0.55 } or zone.color
-    addLabel(game, zone.anchorEntity, text, col, zone.kind == "gas" and "gas_field" or "radiation_zone")
-end
-
-function ResourceZones:ensureAnchor(zone, game)
+function ResourceZones:ensureAnchor(zone)
     if not (zone.anchorEntity and zone.anchorEntity:isValid()) then
         local entity = PhysicalEntity(
             zone.kind == "gas" and "GasField" or "RadiationAnomaly",
@@ -348,7 +316,6 @@ function ResourceZones:ensureAnchor(zone, game)
         zone.anchorEntity = entity
         zone.anchorBody = rb
     end
-    self:updateZoneLabel(zone, game)
 end
 
 function ResourceZones:spawnVisuals(zone)
@@ -431,7 +398,6 @@ function ResourceZones:beginFade(zone, game)
         zone.targetRadius = (zone.baseRadius or zone.radius) * 0.22
         zone.harvestPulse = 1.0
     end
-    removeLabel(game, zone.anchorEntity)
     if game then
         game:notify(string.format("%s is spent: the %s disperses.", zone.name,
             zone.kind == "gas" and "cloud" or "anomaly"), { 0.70, 0.78, 0.85 })
@@ -501,7 +467,7 @@ end
 function ResourceZones:discoverZone(zone, game, silent)
     if not zone or zone.discovered then return end
     zone.discovered = true
-    self:ensureAnchor(zone, game)
+    self:ensureAnchor(zone)
     self:syncPersisted(zone)
     if not silent and game then
         if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.55) end
@@ -514,7 +480,7 @@ end
 --- Populate deterministic Gas Fields and Pulsar/Radiation Anomalies for this system.
 ---@param game table
 function ResourceZones:enterSystem(game)
-    self:clear(game)
+    self:clear()
     if not game or not game:isTravelGame() then return end
     self.currentSystemId = game.currentSystemId or 1
 
@@ -564,7 +530,7 @@ function ResourceZones:enterSystem(game)
             anchorBody = nil,
             visualEntity = nil,
         }
-        self:ensureAnchor(zone, game)
+        self:ensureAnchor(zone)
         self.zones[#self.zones + 1] = zone
     end
 
@@ -665,7 +631,6 @@ function ResourceZones:scoopCycle(game, zone, units)
     end
 
     self:syncPersisted(zone)
-    self:updateZoneLabel(zone, game)
     require("Modules.Progression.ProfessionTracks"):addXp("prospector", math.max(4, take * 2), game)
     -- The harvest readout shows the take; only a trace of something else is logged
     if extraMsg ~= "" then game:logMessage("Trace caught" .. extraMsg .. ".", zone.color) end
@@ -710,7 +675,6 @@ function ResourceZones:collectCycle(game, zone, units, intensity)
     end
 
     self:syncPersisted(zone)
-    self:updateZoneLabel(zone, game)
     require("Modules.Progression.ProfessionTracks"):addXp("prospector", math.max(8, take * 4), game)
     -- The harvest readout shows the take; only a trace of something else is logged
     if extraMsg ~= "" then game:logMessage("Trace caught" .. extraMsg .. ".", zone.color) end

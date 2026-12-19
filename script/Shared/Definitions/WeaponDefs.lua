@@ -410,8 +410,7 @@ for _, v in ipairs(MARK_II) do
         spec.cooldown = (base.cooldown or 0) * MK2_COOLDOWN
         spec.range = (base.range or 0) * MK2_RANGE
         if base.ai then
-            spec.ai = {}
-            for k, value in pairs(base.ai) do spec.ai[k] = value end
+            spec.ai = { activeByDefault = base.ai.activeByDefault, targetRange = base.ai.targetRange }
             if base.ai.targetRange then spec.ai.targetRange = base.ai.targetRange * MK2_RANGE end
         end
         WeaponDefinition(spec)
@@ -469,8 +468,7 @@ for _, v in ipairs(FACTION_GUNS) do
         spec.cooldown = (base.cooldown or 0) * v.cooldown
         spec.range = (base.range or 0) * v.range
         if base.ai then
-            spec.ai = {}
-            for k, value in pairs(base.ai) do spec.ai[k] = value end
+            spec.ai = { activeByDefault = base.ai.activeByDefault, targetRange = base.ai.targetRange }
             if base.ai.targetRange then spec.ai.targetRange = base.ai.targetRange * v.range end
         end
         WeaponDefinition(spec)

@@ -5,6 +5,8 @@ local Items = require("Shared.Registries.Items")
 local Actions = require("Modules.NPC.Actions")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 
+---@alias PirateLordSave { seized: { key: string, systemId: integer, label: string, clan: string }[], plunderTimer: number, plunderTotal: number }
+
 --- The pirate's ways (Config.game.pirateLord), past the Black Flag itself
 --- (PlayerFaction, Infamy, Influence.terror):
 ---
@@ -390,7 +392,7 @@ function PirateLord:update(game, dt)
     self:updateHunters(game, dt)
 end
 
----@return table
+---@return PirateLordSave
 function PirateLord:snapshot()
     local seized = {}
     for key, s in pairs(self.seized) do
@@ -399,10 +401,10 @@ function PirateLord:snapshot()
     return { seized = seized, plunderTimer = self.plunderTimer, plunderTotal = self.plunderTotal }
 end
 
----@param state table|nil
+---@param state PirateLordSave|nil
 function PirateLord:restore(state)
     self:reset()
-    if type(state) ~= "table" then return end
+    if not state then return end
     for _, s in ipairs(state.seized or {}) do
         self.seized[s.key] = { systemId = s.systemId, label = s.label, clan = s.clan }
     end

@@ -11,32 +11,8 @@ return function(WeaponSystemClass, D)
     local ROOT_EPSILON = D.ROOT_EPSILON
     local clamp = D.clamp
 
-local function getCapacitorBanks(capacitor)
-    if not capacitor then
-        return nil
-    end
-    if capacitor.getBanks then
-        return capacitor:getBanks()
-    end
-    return capacitor.banks or capacitor
-end
-
-local function ensureBankId(bank, declarationIndex)
-    if bank.id == nil then
-        bank.id = "bank_" .. tostring(declarationIndex)
-    else
-        bank.id = tostring(bank.id)
-    end
-    return bank.id
-end
-
----@param capacitor table
----@return table<string, table>
-local function getReservationLedger(capacitor)
-    capacitor.weaponReservationScopes = capacitor.weaponReservationScopes or {}
-    return capacitor.weaponReservationScopes
-end
-
+---@param ownerKey string|nil
+---@return string|nil
 local function normalizeReservationOwner(ownerKey)
     if ownerKey == nil then
         return nil
@@ -48,6 +24,9 @@ local function normalizeReservationOwner(ownerKey)
     return normalized
 end
 
+---@param requestId string|nil
+---@param ownerKey string|nil
+---@return string|nil
 local function reservationStorageKey(requestId, ownerKey)
     local normalizedOwner = normalizeReservationOwner(ownerKey)
     if requestId == nil or normalizedOwner == nil then
@@ -60,52 +39,43 @@ local function reservationStorageKey(requestId, ownerKey)
     }, ":")
 end
 
----@param capacitor table
+---@param capacitor WeaponCapacitorComponent
 ---@param storageKey string
----@param reservation table
+---@param reservation CapacitorReservation
 local function setReservation(capacitor, storageKey, reservation)
-    getReservationLedger(capacitor)[storageKey] = reservation
-    if capacitor.setReservation then
-        capacitor:setReservation(reservation.requestId, reservation)
-    end
+    capacitor.scopes[storageKey] = reservation
+    capacitor:setReservation(assert(reservation.requestId), reservation)
 end
 
----@param capacitor table
+---@param capacitor WeaponCapacitorComponent
 ---@param storageKey string
----@return table|nil the reservation removed
+---@return CapacitorReservation|nil the reservation removed
 local function removeReservation(capacitor, storageKey)
-    local ledger = getReservationLedger(capacitor)
+    local ledger = capacitor.scopes
     local reservation = ledger[storageKey]
     ledger[storageKey] = nil
-    if reservation and capacitor.removeReservation then
-        local visible
-        if capacitor.getReservation then
-            visible = capacitor:getReservation(reservation.requestId)
-        elseif capacitor.reservations then
-            visible = capacitor.reservations[reservation.requestId]
-        end
+    local requestId = reservation and reservation.requestId
+    if requestId then
+        local visible = capacitor:getReservation(requestId)
         if visible == reservation
             or (visible and visible.storageKey == storageKey)
         then
-            capacitor:removeReservation(reservation.requestId)
+            capacitor:removeReservation(requestId)
         end
     end
     return reservation
 end
 
-local function nextReservationId(capacitor, prefix)
-    if capacitor.nextReservationId then
-        return capacitor:nextReservationId(prefix)
-    end
-    capacitor.reservationSerial = (capacitor.reservationSerial or 0) + 1
-    return (prefix or "capacitor") .. ":" .. tostring(capacitor.reservationSerial)
-end
-
 -- JIT note: the comparator is made once; a closure made per call is FNEW, which LuaJIT can't compile.
+---@param left string
+---@param right string
+---@return boolean
 local function byReservationId(left, right)
     return tostring(left) < tostring(right)
 end
 
+---@param ledger table<string, CapacitorReservation>
+---@return string[]
 local function sortedReservationIds(ledger)
     local ids = {}
     for id in pairs(ledger or {}) do
@@ -115,6 +85,9 @@ local function sortedReservationIds(ledger)
     return ids
 end
 
+---@param ledger table<string, CapacitorReservation>
+---@param bankId string
+---@return number
 local function reservedAmount(ledger, bankId)
     local amount = 0
     for _, requestId in ipairs(sortedReservationIds(ledger)) do
@@ -128,6 +101,9 @@ local function reservedAmount(ledger, bankId)
     return amount
 end
 
+---@param bank CapacitorBank
+---@param weapon WeaponDefinition
+---@return boolean
 local function bankSupportsWeapon(bank, weapon)
     local supported = bank.supportedSizeClasses
     if not supported or #supported == 0 or weapon.mountSizeClass == nil then
@@ -142,6 +118,10 @@ local function bankSupportsWeapon(bank, weapon)
     return false
 end
 
+---@param bank CapacitorBank
+---@param weapon WeaponDefinition
+---@param declarationIndex integer
+---@return CapacitorCandidate
 local function bankPreference(bank, weapon, declarationIndex)
     local sizeClass = weapon.mountSizeClass and WeaponMountSizing:normalize(weapon.mountSizeClass)
     local supported = bank.supportedSizeClasses
@@ -165,16 +145,13 @@ local function bankPreference(bank, weapon, declarationIndex)
     }
 end
 
+---@param mode integer
+---@param weapon WeaponDefinition
+---@param capacitor WeaponCapacitorComponent|nil
 local function validateCapacityPolicy(mode, weapon, capacitor)
     local policy = weapon.capacityPolicy and weapon.capacityPolicy[mode]
     if capacitor then
-        local configuredPolicy
-        if capacitor.getPolicy then
-            configuredPolicy = capacitor:getPolicy(mode)
-        elseif capacitor.policies then
-            configuredPolicy = capacitor.policies[mode]
-        end
-        policy = configuredPolicy or policy
+        policy = capacitor:getPolicy(mode) or policy
     end
     local policies = Enums.Weapon.CapacityPolicy
     if mode == Enums.Weapon.FireMode.Volley then
@@ -186,6 +163,10 @@ local function validateCapacityPolicy(mode, weapon, capacitor)
     end
 end
 
+---@param capacitor WeaponCapacitorComponent|nil
+---@param requestId string|nil
+---@param ownerKey string|nil
+---@return boolean
 local function releaseReservation(capacitor, requestId, ownerKey)
     if not capacitor or not requestId then
         return false
@@ -197,12 +178,12 @@ local function releaseReservation(capacitor, requestId, ownerKey)
     return removeReservation(capacitor, storageKey) ~= nil
 end
 
----@param capacitor table
+---@param capacitor WeaponCapacitorComponent
 ---@param dt number
 function WeaponSystem:rechargeCapacitors(capacitor, dt)
     assert(capacitor and dt >= 0)
-    local banks = getCapacitorBanks(capacitor)
-    for _, bank in ipairs(banks or {}) do
+    local banks = capacitor:getBanks()
+    for _, bank in ipairs(banks) do
         bank.charge = clamp(
             (bank.charge or 0) + (bank.chargeRate or 0) * dt,
             0,
@@ -211,7 +192,7 @@ function WeaponSystem:rechargeCapacitors(capacitor, dt)
     self:refreshCapacitorReservations(capacitor)
 end
 
----@param capacitor table
+---@param capacitor WeaponCapacitorComponent
 ---@param cost number
 ---@return boolean
 function WeaponSystem:dischargeCapacitors(capacitor, cost)
@@ -219,11 +200,10 @@ function WeaponSystem:dischargeCapacitors(capacitor, cost)
     if cost == 0 then
         return true
     end
-    local banks = getCapacitorBanks(capacitor) or {}
-    local ledger = getReservationLedger(capacitor)
+    local banks = capacitor:getBanks()
+    local ledger = capacitor.scopes
     local available = 0
-    for declarationIndex, bank in ipairs(banks) do
-        ensureBankId(bank, declarationIndex)
+    for _, bank in ipairs(banks) do
         available = available + math.max(0,
             (bank.charge or 0) - reservedAmount(ledger, bank.id))
     end
@@ -231,8 +211,7 @@ function WeaponSystem:dischargeCapacitors(capacitor, cost)
         return false
     end
     local remaining = cost
-    for declarationIndex, bank in ipairs(banks) do
-        ensureBankId(bank, declarationIndex)
+    for _, bank in ipairs(banks) do
         local free = math.max(0,
             (bank.charge or 0) - reservedAmount(ledger, bank.id))
         local used = math.min(free, remaining)
@@ -245,12 +224,12 @@ function WeaponSystem:dischargeCapacitors(capacitor, cost)
     return true
 end
 
----@param capacitor table
+---@param capacitor WeaponCapacitorComponent
 function WeaponSystem:refreshCapacitorReservations(capacitor)
     if not capacitor then
         return
     end
-    local ledger = getReservationLedger(capacitor)
+    local ledger = capacitor.scopes
     local requestIds = sortedReservationIds(ledger)
     for _, storageKey in ipairs(requestIds) do
         local reservation = ledger[storageKey]
@@ -270,17 +249,17 @@ function WeaponSystem:refreshCapacitorReservations(capacitor)
 end
 
 ---@param mode integer
----@param plan table
----@param weaponByMount table<string, table>
----@param capacitor table|nil
+---@param plan WeaponFirePlan
+---@param weaponByMount table<string, WeaponDefinition>
+---@param capacitor WeaponCapacitorComponent|nil
 ---@param requestId string|nil
 ---@param ownerKey string|nil
----@return table
+---@return CapacitorReservation
 function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requestId, ownerKey)
     assert(mode and plan and weaponByMount)
-    local demands = {}
-    local selectedShots = {}
-    local selectedWeapons = {}
+    local demands = {} ---@type CapacitorDemand[]
+    local selectedShots = {} ---@type string[]
+    local selectedWeapons = {} ---@type table<string, WeaponDefinition>
     local required = 0
     for order, mountId in ipairs(plan.shots or {}) do
         if mode == Enums.Weapon.FireMode.Sequence and order > 1 then
@@ -316,7 +295,7 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
             shots = selectedShots,
         }
     end
-    requestId = tostring(requestId or nextReservationId(capacitor, "weapon"))
+    requestId = tostring(requestId or capacitor:nextReservationId("weapon"))
     local normalizedOwnerKey = normalizeReservationOwner(ownerKey)
     if #demands == 0 then
         local storageKey = reservationStorageKey(requestId, normalizedOwnerKey)
@@ -336,13 +315,12 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
         "capacitor reservations require a non-empty owner key")
     local storageKey = assert(reservationStorageKey(requestId, normalizedOwnerKey))
 
-    local banks = getCapacitorBanks(capacitor) or {}
-    local ledger = getReservationLedger(capacitor)
+    local banks = capacitor:getBanks()
+    local ledger = capacitor.scopes
     removeReservation(capacitor, storageKey)
 
     for _, demand in ipairs(demands) do
         for declarationIndex, bank in ipairs(banks) do
-            ensureBankId(bank, declarationIndex)
             if bankSupportsWeapon(bank, demand.weapon) then
                 table.insert(demand.candidates,
                     bankPreference(bank, demand.weapon, declarationIndex))
@@ -377,8 +355,8 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
         return left.order < right.order
     end)
 
-    local allocations = {}
-    local allocatedByBank = {}
+    local allocations = {} ---@type CapacitorAllocation[]
+    local allocatedByBank = {} ---@type table<string, number>
     local allocated = 0
     for _, demand in ipairs(demands) do
         local remaining = demand.amount
@@ -413,6 +391,7 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
             break
         end
     end
+    ---@type CapacitorReservation
     local reservation = {
         requestId = requestId,
         ownerKey = normalizedOwnerKey,
@@ -431,7 +410,7 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
     return reservation
 end
 
----@param capacitor table
+---@param capacitor WeaponCapacitorComponent
 ---@param requestId string
 ---@param ownerKey string
 ---@return boolean
@@ -443,7 +422,7 @@ function WeaponSystem:commitFireReservation(capacitor, requestId, ownerKey)
     if not storageKey then
         return false
     end
-    local ledger = getReservationLedger(capacitor)
+    local ledger = capacitor.scopes
     local reservation = ledger[storageKey]
     if not reservation
         or reservation.ownerKey ~= normalizeReservationOwner(ownerKey)
@@ -451,7 +430,7 @@ function WeaponSystem:commitFireReservation(capacitor, requestId, ownerKey)
     then
         return false
     end
-    local banks = getCapacitorBanks(capacitor) or {}
+    local banks = capacitor:getBanks()
     local bankById = {}
     for _, bank in ipairs(banks) do
         bankById[tostring(bank.id)] = bank
@@ -479,7 +458,7 @@ function WeaponSystem:commitFireReservation(capacitor, requestId, ownerKey)
     return true
 end
 
----@param capacitor table
+---@param capacitor WeaponCapacitorComponent
 ---@param requestId string
 ---@param ownerKey string
 ---@return boolean
@@ -487,29 +466,32 @@ function WeaponSystem:releaseFireReservation(capacitor, requestId, ownerKey)
     return releaseReservation(capacitor, requestId, ownerKey)
 end
 
+---@param state WeaponBattery
+---@return string
 function WeaponSystem:getStateCapacitorRequestId(state)
     if not state.weaponCapacitorRequestId then
-        local ownerKey = state.capacitorOwnerKey
-            or state.weaponCapacitorOwnerKey
-            or state.seed
-            or state.name
-            or "weapon-state"
+        local ownerKey = state.capacitorOwnerKey or state.name or "weapon-state"
         state.weaponCapacitorRequestId = "weapon:" .. tostring(ownerKey)
     end
     return state.weaponCapacitorRequestId
 end
 
+---@param state WeaponBattery|nil
 function WeaponSystem:releaseStateCapacitorReservation(state)
-    if state and state.weaponCapacitor and state.weaponCapacitorRequestId then
+    local requestId = state and state.weaponCapacitorRequestId
+    if state and state.weaponCapacitor and requestId then
         self:releaseFireReservation(
             state.weaponCapacitor,
-            state.weaponCapacitorRequestId,
-            state.capacitorOwnerKey
-                or state.weaponCapacitorOwnerKey
-                or state.weaponCapacitorRequestId)
+            requestId,
+            state.capacitorOwnerKey or requestId)
     end
 end
 
+---@param state WeaponBattery
+---@param mode integer
+---@param plan WeaponFirePlan|nil
+---@param weaponByMount table<string, WeaponDefinition>
+---@return boolean
 function WeaponSystem:fundStateFirePlan(state, mode, plan, weaponByMount)
     if not plan or #(plan.shots or {}) == 0 then
         self:releaseStateCapacitorReservation(state)
@@ -525,31 +507,27 @@ function WeaponSystem:fundStateFirePlan(state, mode, plan, weaponByMount)
         weaponByMount,
         state.weaponCapacitor,
         requestId,
-        state.capacitorOwnerKey
-            or state.weaponCapacitorOwnerKey
-            or requestId)
+        state.capacitorOwnerKey or requestId)
     if not reservation.ready then
         return false
     end
     return self:commitFireReservation(
         state.weaponCapacitor,
         requestId,
-        state.capacitorOwnerKey
-            or state.weaponCapacitorOwnerKey
-            or requestId)
+        state.capacitorOwnerKey or requestId)
 end
 
 ---@param mode integer
----@param plan table
----@param weaponByMount table<string, table>
----@param capacitor table
----@return table
+---@param plan WeaponFirePlan
+---@param weaponByMount table<string, WeaponDefinition>
+---@param capacitor WeaponCapacitorComponent|nil
+---@return WeaponFirePlan
 function WeaponSystem:gateFirePlan(mode, plan, weaponByMount, capacitor)
     assert(mode and plan and weaponByMount)
     if not capacitor then
         return plan
     end
-    local requestId = nextReservationId(capacitor, "gate")
+    local requestId = capacitor:nextReservationId("gate")
     local reservation = self:reserveFirePlan(
         mode, plan, weaponByMount, capacitor, requestId, "gateFirePlan")
     if not reservation.ready then

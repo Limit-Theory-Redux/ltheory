@@ -410,9 +410,9 @@ end
 
 ---@param sourcePosition Position|Vec3f
 ---@param targetPosition Position|Vec3f
----@param weapon table
+---@param weapon WeaponDefinition
 ---@param seed GameSeed
----@return table
+---@return {position: Position, offset: Vec3f, angles: Vec3f}
 function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed)
     assert(sourcePosition and targetPosition and weapon)
     local dx = targetPosition.x - sourcePosition.x

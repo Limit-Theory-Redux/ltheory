@@ -251,7 +251,7 @@ end
 --- and the scenario's own things; then the systems that run it.
 ---@param seed GameSeed|nil the game's seed (nil: a new one)
 ---@param scenario Scenario|nil nil = the default scenario
----@param load table|nil a saved game's state (SaveGame): the game is the
+---@param load SaveGameState|nil a saved game's state (SaveGame): the game is the
 ---  saved one, made again from its seed and put back as it was
 ---@async
 function Meridian:startGame(seed, scenario, load)
@@ -366,7 +366,7 @@ end
 --- The rest of loading, once the game's own start has run: into the saved
 --- system the way a jump goes (if the save was elsewhere), and the ship where
 --- it was.
----@param state table
+---@param state SaveGameState
 function Meridian:finishLoad(state)
     local saved = state.game and state.game.system or 1
     if self.galaxy and saved ~= self.currentSystemId and self.galaxy.systems[saved] then

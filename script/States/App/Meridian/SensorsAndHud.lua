@@ -462,7 +462,7 @@ end
 --- contract's first sighting in a system is the board's report, a while
 --- old; sightings after it come from stations, patrols and gunfire
 --- (Meridian:updateBountyLeads).
----@param contract table
+---@param contract BountyContract
 ---@param pos Position|NpcPoint the target's place, for a first report
 ---@return BountyLead
 function Meridian:bountyLead(contract, pos)
@@ -638,8 +638,8 @@ function Meridian:mapNpcs()
                 lead.x, lead.y, lead.z = p.x, p.y, p.z
                 lead.t = now
                 lead.source = "your sweep"
-                if self.notify and (not contract._lastLeadRefresh or now - contract._lastLeadRefresh > 6) then
-                    contract._lastLeadRefresh = now
+                if self.notify and (not contract.leadRefreshedAt or now - contract.leadRefreshedAt > 6) then
+                    contract.leadRefreshedAt = now
                     self:logMessage(string.format("'%s' has left the vicinity. Coordinates have been updated.",
                         contract.callsign), { 1.0, 0.82, 0.3 })
                 end

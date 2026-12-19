@@ -3,6 +3,8 @@ local Productions = require("Shared.Registries.Productions")
 local OreData = require("Shared.Data.OreData")
 local LunarOps = require("Modules.Economy.Managers.LunarOps")
 
+---@alias GalaxyEconomySave { stations: table<string, GalaxyLedger>, systems: table<integer, GalaxySystemState> }
+
 --- The economies of the systems the player is not in, kept going cheaply:
 --- the same economy as the live system's, on plain data.
 ---
@@ -1214,13 +1216,13 @@ function GalaxyEconomy:update(dt, now, currentSystemId, galaxy, frameMs)
 end
 
 --- For a save.
----@return table
+---@return GalaxyEconomySave
 function GalaxyEconomy:snapshot()
     return { stations = self.stations, systems = self.systems }
 end
 
 --- From a save.
----@param state table
+---@param state GalaxyEconomySave
 function GalaxyEconomy:restoreState(state)
     self.stations = state.stations or {}
     self.systems = state.systems or {}

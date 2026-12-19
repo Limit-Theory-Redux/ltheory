@@ -12,6 +12,12 @@ return function(WeaponSystemClass, D)
     local wrapAngle = D.wrapAngle
     local stepAngle = D.stepAngle
 
+---The mounts that fire this turn: every ready one (volley), or the next ready one in order (sequence).
+---@param mode integer a Weapon.FireMode
+---@param mountIds string[] the firing order
+---@param readyByMount table<string, boolean>
+---@param sequenceIndex integer|nil where the sequence goes on from
+---@return WeaponFirePlan
 function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex)
     local fireModes = Enums.Weapon.FireMode
     assert(mode == fireModes.Volley or mode == fireModes.Sequence, "unsupported weapon fire mode")
@@ -66,9 +72,9 @@ function WeaponSystem:selectFireMode(sizeClass, aiConfig)
 end
 
 ---@param origin Position|Vec3f
----@param candidates table[]
+---@param candidates WeaponContact[]
 ---@param range number
----@return table|nil
+---@return WeaponContact|nil
 function WeaponSystem:selectNearestTarget(origin, candidates, range)
     assert(origin and candidates and range >= 0)
 
@@ -104,11 +110,11 @@ end
 ---contacts win. Hysteresis keeps the current target unless a candidate
 ---scores decisively better.
 ---@param origin Position|Vec3f
----@param candidates table[]
+---@param candidates WeaponContact[]
 ---@param range number
 ---@param combatRole string|nil
 ---@param currentEntity Entity|nil
----@return table|nil best, number bestScore
+---@return WeaponContact|nil best, number bestScore
 function WeaponSystem:selectPriorityTarget(
     origin, candidates, range, combatRole, currentEntity)
     assert(origin and candidates and range >= 0)
@@ -155,13 +161,13 @@ end
 ---Scoring: role-based size-class weight divided by distance. An explicit
 ---focusTarget (set by external systems) overrides scoring when valid and
 ---in range.
----@param mount table Mount record with body/position context
----@param candidates table[] Live candidate records
----@param origin Vec3f
+---@param mount WeaponMount
+---@param candidates WeaponContact[] Live candidate records
+---@param origin Position|Vec3f
 ---@param range number Weapon range in game units
 ---@param combatRole string|nil Weapon combat role for priority weights
 ---@param focusTargetEntity Entity|nil External focus override
----@return table|nil best Chosen candidate record
+---@return WeaponContact|nil best Chosen candidate record
 function WeaponSystem:chooseBestTarget(
     mount, candidates, origin, range, combatRole, focusTargetEntity)
     assert(mount and candidates and origin and range >= 0)
@@ -258,7 +264,7 @@ end
 ---@param dt number
 ---@param weapon table
 ---@param baseRotation Quat|nil
----@param trackingConfig table|nil
+---@param trackingConfig WeaponTrackingConfig|nil
 ---@return table
 function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation, trackingConfig)
     assert(turret and origin and target and dt >= 0 and weapon)

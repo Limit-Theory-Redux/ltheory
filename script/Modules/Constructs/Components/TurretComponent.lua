@@ -27,6 +27,11 @@ local Component = require("Core.ECS.Component")
 ---@field ready boolean
 ---@field aimError number|nil
 ---@field withinAimLimits boolean|nil
+---@field fireSolution WeaponFireSolution|nil where its next shot goes (WeaponTrackingSystem), nil when it has none
+---@field aimPosition Position|nil
+---@field inRange boolean|nil
+---@field hasLineOfSight boolean|nil
+---@field shotGlow number|nil how recently it fired: 1 at the shot, fading out (the HUD's flash)
 ---@overload fun(mountId: string, localPosition: Position, config?: table): TurretComponent
 local TurretComponent = Subclass("TurretComponent", Component, function(self, mountId, localPosition, config)
     ---@cast self TurretComponent
