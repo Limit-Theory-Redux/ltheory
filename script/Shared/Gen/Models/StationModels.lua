@@ -408,14 +408,18 @@ local function buildHideout(hull, glow, beacon, trim, _rng)
 end
 
 local BUILDERS = {
-    tradeHub = buildTradeHub,
-    refinery = buildRefinery,
-    shipyard = buildShipyard,
-    outpost  = buildOutpost,
-    hideout  = buildHideout,
+    tradeHub      = buildTradeHub,
+    refinery      = buildRefinery,
+    shipyard      = buildShipyard,
+    outpost       = buildOutpost,
+    hideout       = buildHideout,
+    miningOutpost = buildOutpost,
 }
 
---- Generate a placeholder space station model (`{ mesh, meshes, archetype }`).
+--- Generate a space station model (`{ mesh, meshes, archetype, parts }`).
+--- Pirate hideouts (`hideout`) and belt mining outposts (`miningOutpost`) use
+--- GPU SDF carved-cave asteroid bases (`AsteroidBaseModels`), falling back to
+--- the procedural metal builder if invoked headless without a GPU renderer.
 ---@param seed GameSeed
 ---@param config table|nil { archetype?, material?, paintColor? }
 ---@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string }
@@ -425,8 +429,16 @@ function StationModels.generate(seed, config)
     local archetype = config.archetype
     if not archetype or not BUILDERS[archetype] then
         -- Deterministically pick among the non-hideout station architectures
-        local pool = { "tradeHub", "refinery", "shipyard", "outpost" }
+        local pool = { "tradeHub", "refinery", "shipyard", "outpost", "miningOutpost" }
         archetype = pool[rng:getInt(1, #pool)]
+    end
+
+    if archetype == "hideout" or archetype == "miningOutpost" then
+        local AsteroidBaseModels = require("Shared.Gen.Models.AsteroidBaseModels")
+        local ok, result = pcall(AsteroidBaseModels.generate, seed, archetype, config)
+        if ok and result then
+            return result
+        end
     end
 
     local hull = MeshBuilder.new()

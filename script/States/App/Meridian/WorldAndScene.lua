@@ -922,6 +922,8 @@ function Meridian:spawnStations()
             stationArchetype = "refinery"
         elseif i == 3 then
             stationArchetype = "shipyard"
+        else
+            stationArchetype = "miningOutpost"
         end
         local station = StationGenerator:createStation(self.rng:get31(), {
             archetype = stationArchetype,

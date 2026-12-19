@@ -191,14 +191,32 @@ function CapitalBerths:enterSystem(game)
     if not docks or #docks == 0 then return end
 
     for idx, dock in ipairs(docks) do
-        if dock.entity and dock.entity:isValid() and dock.position and not dock.hideout then
+        if dock.entity and dock.entity:isValid() and dock.position then
+            local arch = dock.entity.stationArchetype
+            local isCave = (arch == "hideout" or arch == "miningOutpost")
             local r = math.max(dock.radius or 0.4, 0.25)
-            local ang = (idx * 2.39996) % (math.pi * 2)
-            local dirX, dirZ = math.cos(ang), math.sin(ang)
-            local offset = r * 1.85
+            local dirX, dirY, dirZ
+            local rightVec, upVec
+            if isCave then
+                -- Align berth directly outside the carved cave mouth (-Z in station local space)
+                local rbCmp = dock.entity:get(Physics.RigidBody)
+                local rb = rbCmp and rbCmp:getRigidBody()
+                local rot = rb and rb:getRot() or nil
+                local fwd = rot and rot:mulV(Vec3f(0, 0, -1)) or Vec3f(0, 0, -1)
+                dirX, dirY, dirZ = fwd.x, fwd.y, fwd.z
+                rightVec = rot and rot:mulV(Vec3f(1, 0, 0)) or Vec3f(1, 0, 0)
+                upVec = rot and rot:mulV(Vec3f(0, 1, 0)) or Vec3f(0, 1, 0)
+            else
+                local ang = (idx * 2.39996) % (math.pi * 2)
+                dirX, dirY, dirZ = math.cos(ang), 0, math.sin(ang)
+                rightVec = Vec3f(-dirZ, 0, dirX)
+                upVec = Vec3f(0, 1, 0)
+            end
+            local offset = r * (isCave and 1.75 or 1.85)
+            local airlockOff = r * (isCave and 0.65 or 0.95)
             local p = dock.position
-            local berthPos = Position(p.x + dirX * offset, p.y, p.z + dirZ * offset)
-            local airlockPos = Position(p.x + dirX * (r * 0.95), p.y, p.z + dirZ * (r * 0.95))
+            local berthPos = Position(p.x + dirX * offset, p.y + dirY * offset, p.z + dirZ * offset)
+            local airlockPos = Position(p.x + dirX * airlockOff, p.y + dirY * airlockOff, p.z + dirZ * airlockOff)
             local berth = {
                 dock = dock,
                 position = berthPos,
@@ -206,8 +224,8 @@ function CapitalBerths:enterSystem(game)
                 radius = r,
                 captureRadius = r * 1.45,
                 halfSize = r * 0.55,
-                right = Vec3f(-dirZ, 0, dirX),
-                up = Vec3f(0, 1, 0),
+                right = rightVec,
+                up = upVec,
                 phase = idx * 1.73,
             }
             self.berths[#self.berths + 1] = berth
