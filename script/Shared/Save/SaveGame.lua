@@ -517,17 +517,33 @@ function SaveGame.read(slot)
     return meta, state --[[@as SaveGameState]], fromBackup
 end
 
+--- Whether a save's metadata matches this build's schema.
+---@param meta table|nil
+---@return boolean
+function SaveGame.isCompatible(meta)
+    return meta ~= nil and meta.schema == SaveGame.SCHEMA
+end
+
 --- Every slot's summary (nil where it is empty), for the screens.
----@return table[] { slot, name, meta|nil, problem|nil }
+---@return table[] { slot, name, meta|nil, compatible: boolean, incompatibleReason: string|nil, problem|nil }
 function SaveGame.list()
     local rows = {}
     for _, slot in ipairs(SaveGame.SLOTS) do
         local meta, problem = SaveFile.readMeta(SaveGame.path(slot))
+        local compatible = SaveGame.isCompatible(meta)
+        local incompatibleReason = nil
+        if meta and not compatible then
+            incompatibleReason = meta.gameVersion
+                and string.format("Incompatible with game version (saved in v%s)", tostring(meta.gameVersion))
+                or "Incompatible with game version"
+        end
         rows[#rows + 1] = {
             slot = slot,
             name = meta and meta.name or (meta == nil and problem ~= "no file" and "Unreadable pilot")
                 or "Empty slot",
             meta = meta,
+            compatible = compatible,
+            incompatibleReason = incompatibleReason,
             problem = meta == nil and problem ~= "no file" and problem or nil,
         }
     end
@@ -569,12 +585,12 @@ function SaveGame.remove(slot)
     SaveGame.invalidate()
 end
 
---- The most recent save in any slot, for Continue.
+--- The most recent compatible save in any slot, for Continue.
 ---@return string|nil slot
 function SaveGame.latest()
     local best, bestAt = nil, -1
     for _, row in ipairs(SaveGame.listCached()) do
-        if row.meta and (row.meta.savedAt or 0) > bestAt then
+        if row.meta and row.compatible and (row.meta.savedAt or 0) > bestAt then
             best, bestAt = row.slot, row.meta.savedAt or 0
         end
     end
