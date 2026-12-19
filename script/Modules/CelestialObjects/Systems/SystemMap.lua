@@ -830,7 +830,7 @@ local AREA_TEXT = { 0.70, 0.78, 0.85 }
 
 --- The rough places of what the sensors have not found yet (salvage, gas
 --- and radiation zones, anomalies): a faint disc and its edge, named.
----@param state table
+---@param state SystemMapState
 ---@param cx number the map's centre on screen
 ---@param cy number
 ---@param x number the map's rectangle
