@@ -199,9 +199,10 @@ local function wrapText(text, fontName, size, maxW, maxLines)
 end
 
 local NAME_FONT, NAME_SIZE   = "RajdhaniBold", 15
-local PILL_FONT, PILL_SIZE   = "DejaVuSansMonoBold", 9
+local PILL_FONT, PILL_SIZE   = "TitilliumWebSemiBold", 10
 local SMALL_FONT, SMALL_SIZE = "TitilliumWeb", 11
-local MONO_FONT              = "FiraMono"
+-- Values and the footer: the same face as the labels, a weight heavier
+local VALUE_FONT             = "TitilliumWebSemiBold"
 local ABIL_FONT              = "TitilliumWebSemiBold"
 local COLUMN_GAP             = 10 -- least room between a row's left and right text
 local DESC_MAX_LINES         = 5
@@ -216,7 +217,7 @@ local function layout(data, style)
     L.name = fitText(data.name, NAME_FONT, NAME_SIZE, HEAD_W - pillW - COLUMN_GAP)
     -- Group and optional slot/class badge (omitted for plain commodities)
     local hasBadge = data.badge and data.badge ~= ""
-    local badgeW = hasBadge and textWidth(MONO_FONT, 10, data.badge) or 0
+    local badgeW = hasBadge and textWidth(VALUE_FONT, 10, data.badge) or 0
     L.badge = hasBadge and data.badge or nil
     L.group = fitText(data.group, SMALL_FONT, SMALL_SIZE,
         hasBadge and (HEAD_W - badgeW - COLUMN_GAP) or HEAD_W)
@@ -225,7 +226,7 @@ local function layout(data, style)
     L.stats = {}
     for _, st in ipairs(data.stats) do
         local value = tostring(st.value or "")
-        local valueW = textWidth(MONO_FONT, 11, value)
+        local valueW = textWidth(VALUE_FONT, 11, value)
         local labelW = textWidth(SMALL_FONT, SMALL_SIZE, st.label)
         local row = { tone = st.tone }
         if valueW + COLUMN_GAP + math.min(labelW, 60) <= INNER_W then
@@ -233,7 +234,7 @@ local function layout(data, style)
             row.value = value
         else
             row.label = fitText(st.label, SMALL_FONT, SMALL_SIZE, INNER_W)
-            row.below = fitText(value, MONO_FONT, 11, INNER_W)
+            row.below = fitText(value, VALUE_FONT, 11, INNER_W)
         end
         L.stats[#L.stats + 1] = row
     end
@@ -243,24 +244,24 @@ local function layout(data, style)
     -- Footer: mass and value on the right, the origin in what is left; both
     -- on their own lines when they can't share one
     L.footerRight = data.massText .. " · " .. data.priceText
-    local rightW = textWidth(MONO_FONT, 10, L.footerRight)
+    local rightW = textWidth(VALUE_FONT, 10, L.footerRight)
     if rightW + COLUMN_GAP + 60 <= INNER_W then
-        L.origin = fitText(data.origin, MONO_FONT, 10, INNER_W - rightW - COLUMN_GAP)
+        L.origin = fitText(data.origin, VALUE_FONT, 10, INNER_W - rightW - COLUMN_GAP)
     else
         L.footerStacked = true
-        L.origin = fitText(data.origin, MONO_FONT, 10, INNER_W)
-        L.footerRight = fitText(L.footerRight, MONO_FONT, 10, INNER_W)
+        L.origin = fitText(data.origin, VALUE_FONT, 10, INNER_W)
+        L.footerRight = fitText(L.footerRight, VALUE_FONT, 10, INNER_W)
     end
 
     -- Height, as the containers below add it up (padding, spacing, lines)
-    local small, mono11, mono10 = lineHeight(SMALL_FONT, SMALL_SIZE), lineHeight(MONO_FONT, 11), lineHeight(MONO_FONT, 10)
+    local small, value11, value10 = lineHeight(SMALL_FONT, SMALL_SIZE), lineHeight(VALUE_FONT, 11), lineHeight(VALUE_FONT, 10)
     local rows = math.max(lineHeight(NAME_FONT, NAME_SIZE), lineHeight(PILL_FONT, PILL_SIZE) + 2)
-        + 3 + math.max(small, mono10)
+        + 3 + math.max(small, value10)
     local h = 8 + math.max(ICON, rows) + 8       -- header
     h = h + 1                                    -- divider
     local body, items = 0, 0
     for _, row in ipairs(L.stats) do
-        body = body + (row.below and (small + mono11) or math.max(small, mono11))
+        body = body + (row.below and (small + value11) or math.max(small, value11))
         items = items + 1
     end
     if L.ability then
@@ -271,7 +272,7 @@ local function layout(data, style)
         body = body + 1 + #L.description * small
         items = items + 2
     end
-    body = body + 1 + (L.footerStacked and 2 * mono10 or mono10)
+    body = body + 1 + (L.footerStacked and 2 * value10 or value10)
     items = items + 2
     h = h + 8 + body + math.max(0, items - 1) * 5 + 8 + 2 -- body padding, spacing, border
     L.height = h
@@ -430,7 +431,7 @@ function ItemTooltip.renderOverlay()
     Gui:text(L.group, Cache.Font(SMALL_FONT, SMALL_SIZE), LABEL_COL)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     if L.badge then
-        Gui:text(L.badge, Cache.Font(MONO_FONT, 10), LABEL_COL)
+        Gui:text(L.badge, Cache.Font(VALUE_FONT, 10), LABEL_COL)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     end
     Gui:endContainer()
@@ -458,7 +459,7 @@ function ItemTooltip.renderOverlay()
             Gui:setFixedWidth(INNER_W)
             Gui:setSpacing(0)
             Gui:text(row.label, Cache.Font(SMALL_FONT, SMALL_SIZE), LABEL_COL)
-            Gui:text(row.below, Cache.Font(MONO_FONT, 11), vCol)
+            Gui:text(row.below, Cache.Font(VALUE_FONT, 11), vCol)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
         else
@@ -466,7 +467,7 @@ function ItemTooltip.renderOverlay()
             Gui:setFixedWidth(INNER_W)
             Gui:text(row.label, Cache.Font(SMALL_FONT, SMALL_SIZE), LABEL_COL)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:text(row.value, Cache.Font(MONO_FONT, 11), vCol)
+            Gui:text(row.value, Cache.Font(VALUE_FONT, 11), vCol)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
         end
@@ -505,15 +506,15 @@ function ItemTooltip.renderOverlay()
         Gui:beginVerticalContainer()
         Gui:setFixedWidth(INNER_W)
         Gui:setSpacing(0)
-        Gui:text(L.origin, Cache.Font(MONO_FONT, 10), FOOTER_COL)
-        Gui:text(L.footerRight, Cache.Font(MONO_FONT, 10), VALUE_COL)
+        Gui:text(L.origin, Cache.Font(VALUE_FONT, 10), FOOTER_COL)
+        Gui:text(L.footerRight, Cache.Font(VALUE_FONT, 10), VALUE_COL)
         Gui:endContainer()
     else
         Gui:beginStackContainer()
         Gui:setFixedWidth(INNER_W)
-        Gui:text(L.origin, Cache.Font(MONO_FONT, 10), FOOTER_COL)
+        Gui:text(L.origin, Cache.Font(VALUE_FONT, 10), FOOTER_COL)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:text(L.footerRight, Cache.Font(MONO_FONT, 10), VALUE_COL)
+        Gui:text(L.footerRight, Cache.Font(VALUE_FONT, 10), VALUE_COL)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
     end

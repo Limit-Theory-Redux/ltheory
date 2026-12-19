@@ -328,7 +328,7 @@ function Shared.shipCards(key, withActive)
         local hull = Hulls:forItem(row.item.id)
         if hull then
             cards[#cards + 1] = {
-                name = string.format("%s hull  x%d", hull.displayName, row.units),
+                name = string.format("%s hull  ×%d", hull.displayName, row.units),
                 sub = string.format("Class %s", hull.class or "?"),
                 line = "New, empty: fit it out to fly it",
                 label = "FIT OUT",

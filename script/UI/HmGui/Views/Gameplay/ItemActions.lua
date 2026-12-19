@@ -55,7 +55,7 @@ local function jettison(item, units)
     LootSystem:attach(game.world, game)
     LootSystem:drop(drop, { { id = item.id, units = removed } }, false, 6.0)
     Sfx.play("ui_click", 0.6)
-    game:notify("Jettisoned: " .. (removed > 1 and string.format("%s x%d", item.displayName, removed)
+    game:notify("Jettisoned: " .. (removed > 1 and string.format("%s ×%d", item.displayName, removed)
         or item.displayName), { 0.85, 0.78, 0.45 })
 end
 
@@ -68,7 +68,7 @@ local function salvage(store, overflow, item, units)
     local parts = ItemSalvage.salvage(store, item, units, overflow)
     if not parts then return end
     Sfx.play("ui_click", 0.6)
-    Meridian:notify(string.format("Salvaged %s x%d: %s", item.displayName, units, ItemSalvage.describe(parts)),
+    Meridian:notify(string.format("Salvaged %s ×%d: %s", item.displayName, units, ItemSalvage.describe(parts)),
         { 0.55, 0.85, 0.80 })
 end
 

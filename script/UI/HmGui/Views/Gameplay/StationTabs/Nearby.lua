@@ -275,7 +275,7 @@ function StationTabs.nearby(_station, W, H)
                 clip(sp.sellAt.label .. " · " .. sp.sellAt.systemName, 44), C.GAIN, F.MONO)
             if spreadMode == "affordable" then
                 StationFrame.twoLine(marginW, StationFrame.creditsSigned(sp.tripProfit),
-                    string.format("x%d  (+%d%%)", sp.units, roiPct), C.VALUE, F.MONO_MED, RIGHT)
+                    string.format("×%d  (+%d%%)", sp.units, roiPct), C.VALUE, F.MONO_MED, RIGHT)
             elseif spreadMode == "roi" then
                 StationFrame.twoLine(marginW, string.format("+%d%%", roiPct),
                     StationFrame.creditsSigned(sp.margin) .. "/u", C.GAIN, F.MONO_MED, RIGHT)
@@ -318,7 +318,7 @@ function StationTabs.nearby(_station, W, H)
             StationFrame.twoLine(evW, clip(e.title, 44), clip(e.text, 64),
                 e.factor > 1 and C.WARN or C.GAIN, F.BODY_SEMI)
             cell(nDistW, n.j == 0 and "Here" or (n.j .. "j"), F.MONO, 13, n.j == 0 and C.VALUE or C.SUB, RIGHT)
-            cell(nMultW, string.format("x%.1f", e.factor), F.MONO_MED, 13,
+            cell(nMultW, string.format("×%.1f", e.factor), F.MONO_MED, 13,
                 e.factor > 1 and C.WARN or C.GAIN, RIGHT)
             cell(nLeftW, leftMin .. "m", F.MONO, 13, C.DIM, RIGHT)
             StationFrame.endRow()

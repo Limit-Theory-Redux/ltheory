@@ -68,7 +68,7 @@ HANDLERS.afterburner = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
     if not flight then return false, "nothing to burn with" end
     flight.abilityThrustScale = fitting.ability.magnitude or 2.0
-    game:logMessage(string.format("Wyrmfire Burner: %gx thrust for %gs",
+    game:logMessage(string.format("Wyrmfire Burner: %g× thrust for %gs",
         flight.abilityThrustScale, fitting.ability.duration or 5), { 0.6, 0.9, 1.0 })
     return true
 end
@@ -96,7 +96,7 @@ HANDLERS.surveyScan = function(_ship, fitting, game)
     local AsteroidOre = require("Shared.Helpers.AsteroidOre")
     if game.markSurveyed then game:markSurveyed(info) end
     if info.moon then require("Modules.Progression.Academy"):note("moonSurvey", 1) end
-    local found = info.lance and string.format("%s x%d (%s)", info.rock.item, math.floor(info.rock.yield), info.lance)
+    local found = info.lance and string.format("%s ×%d (%s)", info.rock.item, math.floor(info.rock.yield), info.lance)
         or AsteroidOre.describeEntity(info.entity)
     game:notify(string.format("Survey: %s", found),
         { 0.5, 1.0, 0.7 })

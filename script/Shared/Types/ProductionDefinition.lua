@@ -50,7 +50,7 @@ function ProductionDefinition:describe()
         if #entries == 0 then return "nothing" end
         local parts = {}
         for _, entry in ipairs(entries) do
-            parts[#parts + 1] = string.format("%s x%d", entry.item.displayName, entry.count)
+            parts[#parts + 1] = string.format("%s ×%d", entry.item.displayName, entry.count)
         end
         return table.concat(parts, ", ")
     end

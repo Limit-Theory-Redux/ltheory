@@ -32,7 +32,7 @@ function GameplayHUDSystem:draw(shipEntity, modeName, piloting)
         if driveState == "charging" then
             driveStr = string.format(" | Drive: CHARGING %.0f%%", drive:getChargeProgress() * 100)
         elseif driveState == "active" then
-            driveStr = string.format(" | Drive: ACTIVE x%.0f", drive:getCurrentMult())
+            driveStr = string.format(" | Drive: ACTIVE ×%.0f", drive:getCurrentMult())
         elseif driveState == "decelerating" then
             driveStr = " | Drive: DECELERATING"
         end
@@ -68,7 +68,7 @@ function GameplayHUDSystem:draw(shipEntity, modeName, piloting)
         string.format("FPS: %d", RenderCoreSystem:getSmoothFPS()),
         string.format("Frametime: %.2f ms", RenderCoreSystem:getSmoothFrameTime(true)),
         string.format("Speed: %s%s", speedStr, driveStr),
-        string.format("Zone: %s | Max Drive: x%d", zoneName, maxDriveSpeed),
+        string.format("Zone: %s | Max Drive: ×%d", zoneName, maxDriveSpeed),
         apLine,
     }
     if GameState.paused then

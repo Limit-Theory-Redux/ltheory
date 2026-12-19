@@ -256,7 +256,7 @@ function StationTabs.fence(_station, W, H)
             Gui:endContainer()
         end
         StationFrame.para(recW, string.format("The pirates know people: they make every record of you go away, "
-            .. "everywhere, for %.0fx the fines.", cfgH.bribeFactor), 13, C.DIM)
+            .. "everywhere, for %.0f× the fines.", cfgH.bribeFactor), 13, C.DIM)
         if button(string.format("BRIBE  ·  %s", StationFrame.credits(bribe)), { kind = "primary",
                 width = StationFrame.split(recW, 1)[1], height = 38, size = 12, enabled = PlayerWallet:has(bribe) }) then
             if PlayerWallet:remove(bribe, "Bribe") then

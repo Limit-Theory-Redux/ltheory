@@ -253,7 +253,7 @@ local function hullMountSummary(hull)
     local parts = {}
     for _, label in ipairs({ "Capital", "Large", "Mid", "Small" }) do
         if sizes[label] then
-            parts[#parts + 1] = string.format("%dx %s", sizes[label], label)
+            parts[#parts + 1] = string.format("%d× %s", sizes[label], label)
         end
     end
     return #parts > 0 and table.concat(parts, ", ") or "None"
@@ -276,15 +276,17 @@ function ItemTiers.describe(itemOrId)
     local abilityText = nil
     local desc = nil
     local origin = "Station Market"
+    -- The line under the name: the item's group, or a hull's role
+    local group = tostring(item.group or "Item")
 
     if fit then
         -- No prose description on modules/weapons: pure WoW-style stat & combat rows.
         if fit.slot == "weapon" then
-            local size = string.upper(ItemTiers.classLabel(fit.sizeClass or "M"))
+            local size = ItemTiers.classLabel(fit.sizeClass or "M")
             if fit.tool and fit.tool.kind then
-                badge = string.format("%s · TOOL", size)
+                badge = string.format("%s · Tool", size)
             else
-                badge = string.format("%s · WEAPON", size)
+                badge = string.format("%s · Weapon", size)
                 local typeName = fit.weaponId and weaponName(fit.weaponId)
                 if typeName then
                     stats[#stats + 1] = { label = "Weapon Class", value = typeName, tone = "normal" }
@@ -364,7 +366,7 @@ function ItemTiers.describe(itemOrId)
                 end
             end
         else
-            badge = string.format("%s · MODULE", string.upper(ItemTiers.classLabel(fit.moduleClass or "S")))
+            badge = string.format("%s · Module", ItemTiers.classLabel(fit.moduleClass or "S"))
         end
 
         -- What it does: the same attributes the refit screen lists. An
@@ -394,11 +396,9 @@ function ItemTiers.describe(itemOrId)
         local hull = Hulls:forItem(item.id)
         if hull then
             local cls = ItemTiers.classLabel(hull.class or "S")
-            badge = string.format("%s · %s", string.upper(cls), hull.role and string.upper(hull.role) or "SHIP HULL")
+            -- Its role under its name; the class is the first row
+            group = hull.role or "Ship Hull"
             stats[#stats + 1] = { label = "Hull Class", value = cls, tone = "normal" }
-            if hull.role then
-                stats[#stats + 1] = { label = "Role", value = hull.role, tone = "good" }
-            end
             stats[#stats + 1] = { label = "Weapon Slots", value = hullMountSummary(hull), tone = "good" }
             stats[#stats + 1] = { label = "Module Slots", value = tostring(hull.moduleSlots or 0), tone = "good" }
             if hull.stats then
@@ -434,7 +434,7 @@ function ItemTiers.describe(itemOrId)
                         value = string.format("+%d%%", math.floor((hull.bonuses.warpSpool - 1) * 100 + 0.5)), tone = "good" }
                 end
             end
-            origin = "Shipyard · Drydock"
+            origin = "Built at stations with a drydock"
         else
             local g = tostring(item.group or "Goods")
             if string.lower(g):find("contraband") then
@@ -453,7 +453,16 @@ function ItemTiers.describe(itemOrId)
     end
 
     local mass = item.mass or 0
-    local massText = mass > 0 and string.format("%.1f t", mass) or "0 t"
+    local massText
+    if mass >= 100 then
+        -- Whole tonnes, with thousands separators
+        local digits = tostring(math.floor(mass + 0.5)):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+        massText = digits:gsub("^,", "") .. " t"
+    elseif mass > 0 then
+        massText = string.format("%.1f t", mass)
+    else
+        massText = "0 t"
+    end
     local priceText = formatCredits(item.startEquilibriumPrice)
 
     return {
@@ -461,7 +470,7 @@ function ItemTiers.describe(itemOrId)
         tier = tier,
         style = style,
         name = tostring(item.displayName or "Unknown Item"),
-        group = tostring(item.group or "Item"),
+        group = group,
         badge = badge,
         stats = stats,
         ability = abilityText,

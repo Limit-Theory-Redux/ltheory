@@ -241,7 +241,7 @@ function AckAlertsPanel.render()
                 Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
                 ItemTooltip.link(entry.id, { font = "RobotoMedium", size = 12, maxChars = 32 })
                 Gui:endContainer()
-                Gui:text("x" .. tostring(entry.units), E.mono(12), C.sub)
+                Gui:text("×" .. tostring(entry.units), E.mono(12), C.sub)
                 Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
                 Gui:endContainer()
             end

@@ -332,7 +332,7 @@ local function drawScanState(game, t)
         local strength = SignalTracker:strengthOf(game, t)
         local maxS = Config.game.sensors.scan.maxStrength
         drawBar("REACH", strength / maxS, strength > 0 and ACCENT or WARN_COL,
-            strength > 0 and string.format("x%.1f", strength) or "WEAK", false)
+            strength > 0 and string.format("×%.1f", strength) or "WEAK", false)
         if stage == "SIGNAL" then
             local located = SignalTracker.locatedSigma(t)
             drawBar("FIX", located / math.max(located, t.sigma), scanning and SCAN_COL or GREY,

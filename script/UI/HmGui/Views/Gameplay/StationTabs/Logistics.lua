@@ -397,7 +397,7 @@ local function quartermasterPanel(width, height, key)
         record.sellSurplus = not record.sellSurplus
     end
     local s = Config.game.logistics.surplus
-    txt(string.format("Sells what is over %dx its target (or %d of what has none) to %s, "
+    txt(string.format("Sells what is over %d× its target (or %d of what has none) to %s, "
         .. "never ships, modules or weapons.", s.keepFactor, s.keepMin,
         Logistics.tradeNetwork() and string.format("the best buyer up to %d jumps away (couriers' fee taken off)",
             Config.game.logistics.courier.maxJumps)

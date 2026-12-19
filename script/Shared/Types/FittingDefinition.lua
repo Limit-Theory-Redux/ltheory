@@ -151,11 +151,11 @@ FittingDefinition.ABILITIES = {
     shieldBoost = { name = "Shield Boost", effect = function(a)
         return string.format("restores %d%% of shield", math.floor((a.magnitude or 0.5) * 100 + 0.5)) end },
     afterburner = { name = "Wyrmfire Burner", effect = function(a)
-        return string.format("x%.1f thrust for %gs", a.magnitude or 2.0, a.duration or 0) end },
+        return string.format("×%.1f thrust for %gs", a.magnitude or 2.0, a.duration or 0) end },
     repairPulse = { name = "Repair Pulse", effect = function(a)
         return string.format("repairs %d%% of hull", math.floor((a.magnitude or 0.2) * 100 + 0.5)) end },
     surveyScan  = { name = "Survey Scan", effect = function(a)
-        return string.format("x%.1f scan reach", a.magnitude or 2.5) end },
+        return string.format("×%.1f scan reach", a.magnitude or 2.5) end },
     cloak       = { name = "Phase Cloak", effect = function(a)
         return a.duration and string.format("hidden for %gs", a.duration) or "hides the ship" end },
     chaff       = { name = "ECM Chaff", effect = function(a)
@@ -214,7 +214,7 @@ function FittingDefinition:attributes()
         for _, k in ipairs(keys) do
             local v = t[k]
             out[#out + 1] = { label = k, value = kind == "add" and string.format("%+g", v)
-                or string.format("x%.2f", v), tone = "normal" }
+                or string.format("×%.2f", v), tone = "normal" }
         end
     end
     local ability = self.ability

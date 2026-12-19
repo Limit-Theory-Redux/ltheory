@@ -190,7 +190,7 @@ function MessageLogPanel.render()
             Gui:endContainer()
             RichText.renderLine(row.line, Cache.Font(FONT_NAME, FONT_SIZE), row.color)
             -- the same line again: how many times
-            if row.count > 1 then Gui:text("x" .. row.count, E.mono(10), C.teal) end
+            if row.count > 1 then Gui:text("×" .. row.count, E.mono(10), C.teal) end
             Gui:endContainer()
         end
     end

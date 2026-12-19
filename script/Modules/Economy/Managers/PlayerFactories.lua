@@ -772,7 +772,7 @@ function PlayerFactories:missingFor(key, recipe)
     for _, entry in ipairs(recipe.inputs) do
         local short = entry.count - hangar:count(entry.item.id)
         if short > 0 then
-            parts[#parts + 1] = string.format("%s x%d", entry.item.displayName, short)
+            parts[#parts + 1] = string.format("%s ×%d", entry.item.displayName, short)
         end
     end
     if #parts == 0 then return nil end

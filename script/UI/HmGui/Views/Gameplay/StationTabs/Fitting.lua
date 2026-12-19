@@ -178,7 +178,7 @@ function StationTabs.fitting(_station, W, H)
         local classW = 68
         StationFrame.itemTwoLine(leftW - 32 - 32 - classW - 56 - 32, row.fitting, sub, 22, true)
         cell(classW, classBadge, F.BODY_SEMI, 12, C.SUB, RIGHT)
-        cell(56, "x" .. grouped(row.units), F.BODY, 14, C.SUB, RIGHT)
+        cell(56, "×" .. grouped(row.units), F.BODY, 14, C.SUB, RIGHT)
         StationFrame.endRow()
         if click then
             -- Into the selected slot if it takes it, else the first free one that does
@@ -445,9 +445,9 @@ function StationTabs.fitting(_station, W, H)
         { "DEFENCE", { { grouped(stats.maxShield or 0), "Shield" }, { grouped(stats.armor or 0), "Armour" },
             { grouped(stats.maxHealth or 0), "Hull" } } },
         { "GUNNERY", { { grouped(totalDps), "Damage / s" },
-            { string.format("x%.2f", stats.weaponRange or 1), "Range" },
-            { string.format("x%.2f", stats.weaponTracking or 1), "Tracking" } } },
-        { "FLIGHT", { { string.format("x%.2f", stats.thrust or 1), "Thrust" }, { string.format("x%.2f", stats.turn or 1), "Turn" },
+            { string.format("×%.2f", stats.weaponRange or 1), "Range" },
+            { string.format("×%.2f", stats.weaponTracking or 1), "Tracking" } } },
+        { "FLIGHT", { { string.format("×%.2f", stats.thrust or 1), "Thrust" }, { string.format("×%.2f", stats.turn or 1), "Turn" },
             { cargoText, "Hold" } } },
     }) do
         Gui:beginVerticalContainer()

@@ -23,7 +23,7 @@ local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 -- Supersampling choices (Off, 2x, 4x) as `GameState.render.superSampleRate`
 -- values (the renderer reads it every frame, user.ini keeps it).
 local superSampleRates = { 1, 2, 4 }
-local superSampleNames = { "Off", "2x", "4x" }
+local superSampleNames = { "Off", "2×", "4×" }
 
 local function getSuperSampleStep()
     local rate = GameState.render.superSampleRate
@@ -304,7 +304,7 @@ local graphicsTab = flatten {
     }),
     dropdownRow(972, 160, 260, "Supersampling", {
         toolTip =
-        "Renders the scene at 2x or 4x the screen resolution, for smoother edges.\nCosts frame rate. 4x only fits screens up to 2048 pixels wide; larger screens use 2x.",
+        "Renders the scene at 2× or 4× the screen resolution, for smoother edges.\nCosts frame rate. 4× only fits screens up to 2048 pixels wide; larger screens use 2×.",
         selections = superSampleNames,
         getIndex = getSuperSampleStep,
         setIndex = function(step) GameState.render.superSampleRate = superSampleRates[step] end

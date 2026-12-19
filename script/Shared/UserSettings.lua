@@ -136,7 +136,7 @@ end
 ---@param size { [1]: integer, [2]: integer }
 ---@return string
 function UserSettings.resolutionName(size)
-    return string.format("%dx%d", size[1], size[2])
+    return string.format("%d×%d", size[1], size[2])
 end
 
 ---Resize the window to GameState.render.resX x resY, in windowed mode only: a

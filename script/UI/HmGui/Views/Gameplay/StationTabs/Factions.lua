@@ -803,7 +803,7 @@ local function renderArmy(W, H)
             local crewFee = math.max(1500, math.floor(basePrice * 0.15 + 0.5))
             local canCom = PlayerWallet.balance >= crewFee
             StationFrame.row(StationFrame.CARD, false, 16, 10)
-            StationFrame.twoLine(sideW - 216, string.format("%s  (x%d)", hull.name, entry.qty),
+            StationFrame.twoLine(sideW - 216, string.format("%s  (×%d)", hull.name, entry.qty),
                 string.format("Class %s  ·  Crew fee %s", hull.class or "S", StationFrame.credits(crewFee)),
                 C.VALUE, F.BODY_SEMI)
             if button("COMMISSION", { width = 104, height = 28, size = 11, kind = canCom and "primary" or nil, enabled = canCom }) then

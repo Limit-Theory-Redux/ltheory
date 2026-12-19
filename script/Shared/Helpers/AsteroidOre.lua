@@ -201,7 +201,7 @@ function AsteroidOre.describeEntity(entity)
     local ore, units = AsteroidOre.ofEntity(entity)
     if not ore then return "nothing" end
     if units < 1 then return ore.displayName .. ", spent" end
-    return string.format("%s x%d", ore.displayName, units)
+    return string.format("%s ×%d", ore.displayName, units)
 end
 
 return AsteroidOre

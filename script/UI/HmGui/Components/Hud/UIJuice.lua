@@ -435,7 +435,7 @@ function UIJuice.renderOverlay()
             local kickFont = Cache.Font("RobotoMedium", math.max(10, math.floor(11 * s + 0.5)))
             local detFont = Cache.Font("Roboto", math.max(12, math.floor(13 * s + 0.5)))
             local maxTextW = 560 * s
-            local kickText = (b.count or 1) > 1 and string.format("%s  x%d", b.kicker, b.count) or b.kicker
+            local kickText = (b.count or 1) > 1 and string.format("%s  ×%d", b.kicker, b.count) or b.kicker
             local kw = kickFont:getSize(kickText).z
             local lines = b.detail ~= "" and wrapLines(detFont, b.detail, maxTextW) or {}
             local dw = 0

@@ -229,7 +229,7 @@ local function historyPanel(_station, item, W, H)
             txt(string.format("%s  ·  %s", e.title, e.text), F.BODY_SEMI, 13, e.factor > 1 and C.WARN or C.VALUE)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             local left = math.max(0, e.endsAt - now)
-            txt(string.format("x%.2f now  ·  %d:%02d left", f, math.floor(left / 60), math.floor(left % 60)),
+            txt(string.format("×%.2f now  ·  %d:%02d left", f, math.floor(left / 60), math.floor(left % 60)),
                 F.MONO, 12, C.SUB)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()

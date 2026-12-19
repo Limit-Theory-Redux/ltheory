@@ -82,7 +82,7 @@ function LootSystem.describe(contents)
         if entry.units > 0 then
             local def = Items:getDefinition(entry.id)
             local name = def and def.displayName or ("item " .. entry.id)
-            parts[#parts + 1] = entry.units > 1 and string.format("%s x%d", name, entry.units) or name
+            parts[#parts + 1] = entry.units > 1 and string.format("%s ×%d", name, entry.units) or name
         end
     end
     return table.concat(parts, ", ")

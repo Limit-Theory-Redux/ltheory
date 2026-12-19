@@ -104,7 +104,7 @@ function Hulls.describe(def)
     end
     local parts = {}
     for _, size in ipairs({ "XL", "L", "M", "S" }) do
-        if sizes[size] then parts[#parts + 1] = string.format("%dx%s", sizes[size], size) end
+        if sizes[size] then parts[#parts + 1] = string.format("%d×%s", sizes[size], size) end
     end
     return string.format("%s-class  ·  %s mounts, %d module slots, %d hull, %d shield",
         def.class or "?", table.concat(parts, " "), def.moduleSlots, def.stats.maxHealth, def.stats.maxShield)

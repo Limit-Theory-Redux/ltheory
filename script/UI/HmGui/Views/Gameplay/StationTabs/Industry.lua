@@ -166,9 +166,9 @@ function StationTabs.industry(station, W, H)
                 if #outs > 0 then
                     local firstOut = outs[1]
                     ItemTooltip.link(firstOut.item, { font = F.BODY_SEMI, size = px(13), maxChars = 22 })
-                    local subParts = { "x" .. grouped(firstOut.count) }
+                    local subParts = { "×" .. grouped(firstOut.count) }
                     for j = 2, #outs do
-                        subParts[#subParts + 1] = string.format("%s x%s", outs[j].item.displayName, grouped(outs[j].count))
+                        subParts[#subParts + 1] = string.format("%s ×%s", outs[j].item.displayName, grouped(outs[j].count))
                     end
                     txt(clip(table.concat(subParts, "  ·  "), 30), F.BODY, 11, C.DIM)
                 else
@@ -305,7 +305,7 @@ function StationTabs.industry(station, W, H)
                 if outItem and outItem.item then
                     ItemTooltip.link(outItem.item, { font = F.BODY_SEMI, size = px(13), maxChars = math.floor(bpW / 8) - 4 })
                     if (outItem.count or 1) > 1 then
-                        txt("x" .. grouped(outItem.count), F.MONO, 11, C.DIM)
+                        txt("×" .. grouped(outItem.count), F.MONO, 11, C.DIM)
                     end
                 else
                     txt(clip(r.displayName, 26), F.BODY_SEMI, 13, (owned or bpcRuns > 0) and C.TEXT or C.SUB)
@@ -314,7 +314,7 @@ function StationTabs.industry(station, W, H)
                 cell(profitW, StationFrame.creditsSigned(rowProfit), F.MONO, 12,
                     rowProfit >= 0 and C.GAIN or C.WARN, RIGHT)
                 cell(statusW + 20, licLabel, F.BODY_SEMI, 12, licColor, RIGHT)
-                cell(readyW, canRuns > 0 and ("x" .. tostring(canRuns)) or "-", F.MONO, 13,
+                cell(readyW, canRuns > 0 and ("×" .. tostring(canRuns)) or "-", F.MONO, 13,
                     canRuns > 0 and C.GAIN or C.DIM, RIGHT)
                 StationFrame.endRow()
                 if clicked then
@@ -380,7 +380,7 @@ function StationTabs.industry(station, W, H)
         if chosenOut and chosenOut.item then
             ItemTooltip.link(chosenOut.item, { font = F.HEAD, size = px(20), maxChars = 34 })
             if (chosenOut.count or 1) > 1 then
-                txt("x" .. grouped(chosenOut.count), F.MONO, 14, C.SUB)
+                txt("×" .. grouped(chosenOut.count), F.MONO, 14, C.SUB)
             end
         else
             txt(chosenLabel:upper(), F.HEAD, 20, C.TEXT)
