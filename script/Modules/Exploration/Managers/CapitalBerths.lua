@@ -3,6 +3,7 @@
 --- large industrial & capital hulls (Titan, Behemoth, Minotaur, Bakunawa, Jormungandr, etc.)
 --- can dock without squeezing into small fighter bays, with animated autonomous cargo transfer
 --- drones shuttling along curved arcs between the berth and station airlock.
+local ffi            = require("ffi")
 local Registry       = require("Core.ECS.Registry")
 local Entity         = require("Core.ECS.Entity")
 local Core           = require("Modules.Core.Components")
@@ -40,8 +41,8 @@ local function ensureAssets()
         quadBlock = quadShader:blockType("DrawBlock")
     end
     if not beamMesh then
-        beamMesh = Gen.Primitive.Billboard(-1, -1, 1, 1)
-        beamShader = Cache.Shader("billboard/beam_draw", "effect/beam_draw")
+        beamMesh = Gen.Primitive.Billboard(-1, 0, 1, 1)
+        beamShader = Cache.Shader("billboard/axis_draw", "effect/beam_draw")
         beamBlock = beamShader:blockType("DrawBlock")
     end
 end
@@ -61,14 +62,14 @@ local function drawLineBeam(pass, eye, ax, ay, az, bx, by, bz, width, r, g, b, a
     local dx, dy, dz = bx - ax, by - ay, bz - az
     local len = math.sqrt(dx * dx + dy * dy + dz * dz)
     if len < 1e-6 then return end
+    local startRel = Vec3f(ax - eye.x, ay - eye.y, az - eye.z)
+    local dir = Vec3f(dx / len, dy / len, dz / len)
+    local m = Matrix.LookUp(startRel, -dir, Math.OrthoVector(dir))
     local d = pass:alloc(beamBlock)
-    local m = d.mWorld
-    m[0], m[5], m[10], m[15] = 1, 1, 1, 1
-    m[12], m[13], m[14] = (ax + bx) * 0.5 - eye.x, (ay + by) * 0.5 - eye.y, (az + bz) * 0.5 - eye.z
+    ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
-    u[0], u[1], u[2], u[3] = dx / len, dy / len, dz / len, len * 0.5
-    u[4], u[5], u[6], u[7] = r, g, b, a
-    u[8], u[9], u[10], u[11] = width, 1.0, seed or 0, 1.0
+    u[0], u[1], u[2], u[3] = r, g, b, a
+    u[4], u[5], u[6] = width, len, seed or 0
     pass:drawMesh(beamMesh)
 end
 
