@@ -1,4 +1,4 @@
-local Recipes = require("Shared.Registries.Recipes")
+local Productions = require("Shared.Registries.Productions")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
 
@@ -125,7 +125,7 @@ local producerByItem = nil
 local function producerFor(itemId)
     if not producerByItem then
         producerByItem = {}
-        for _, r in ipairs(Recipes:getAll()) do
+        for _, r in ipairs(Productions:getAll()) do
             local out = r.outputs and r.outputs[1]
             if out and out.item and out.item.name ~= "Waste" and not producerByItem[out.item.id] then
                 producerByItem[out.item.id] = r
@@ -206,7 +206,7 @@ function ShoppingList:requirements(stationKey)
     end
 
     for _, entry in ipairs(self.entries) do
-        local r = Recipes:get(entry.recipeId)
+        local r = Productions:getDefinition(entry.recipeId)
         if r then
             relevantRecipes[r.id] = true
             local visited = { [r.id] = true }

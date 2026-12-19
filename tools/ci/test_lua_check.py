@@ -221,6 +221,35 @@ class Suppressions(unittest.TestCase):
         self.assertEqual(lc.check_suppressions(None), [])
 
 
+class MissingRequires(unittest.TestCase):
+    def found(self, text):
+        return [(d.line, d.message) for d in lc.find_missing_requires("script/X.lua", text)]
+
+    def test_flags_nonexistent_modules(self):
+        text = "\n".join([
+            'local R = require("Shared.Registries.Recipes")',
+            "local B = require 'Does.Not.Exist'",
+            'local OK = require("Shared.Registries.Productions")',
+            'local ffi = require("ffi")',
+        ])
+        hits = self.found(text)
+        self.assertEqual([line for line, _ in hits], [1, 2])
+        self.assertIn("Shared.Registries.Recipes", hits[0][1])
+        self.assertIn("Does.Not.Exist", hits[1][1])
+
+    def test_ignores_comments_and_dynamic_prefixes(self):
+        text = "\n".join([
+            '-- local R = require("Shared.Registries.Recipes")',
+            '--[[ local R = require("Shared.Registries.Recipes") ]]',
+            'local m = require("States.App.Meridian." .. name)',
+            'obj:require("Not.A.Module")',
+        ])
+        self.assertEqual(self.found(text), [])
+
+    def test_tree_has_none(self):
+        self.assertEqual(lc.check_requires(None), [])
+
+
 class VectorStubs(unittest.TestCase):
     """A `self` in a base class's field resolves to the base, so every vector
     type repeats its base's `self`-typed methods with its own type."""

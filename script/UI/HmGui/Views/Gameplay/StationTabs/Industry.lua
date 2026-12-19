@@ -84,7 +84,7 @@ function StationTabs.industry(station, W, H)
         end)
 
     if st.mode == "buildlist" then
-        local Recipes = require("Shared.Registries.Recipes")
+        local Productions = require("Shared.Registries.Productions")
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
         Gui:setPadding(px(20), px(10))
@@ -114,7 +114,7 @@ function StationTabs.industry(station, W, H)
             Gui:setSpacing(px(6))
             txt(string.format("QUEUED RECIPES (%d)", shopCount), F.BODY_SEMI, 11, C.DIM)
             for _, entry in ipairs(ShoppingList.entries) do
-                local r = Recipes:get(entry.recipeId)
+                local r = Productions:getDefinition(entry.recipeId)
                 if r then
                     local outItem = r.outputs and r.outputs[1] and r.outputs[1].item
                     Gui:beginStackContainer()

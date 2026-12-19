@@ -172,6 +172,71 @@ def check_preload_limits() -> None:
         )
 
 
+# --------------------------------------------------------------------------- missing requires
+
+# LuaLS does not error on an unresolved `require("...")` string: it silently
+# types the result as `unknown`, which also hides invalid method calls on it.
+# Check every literal `require` against the runtime search paths so typos and
+# renamed modules fail statically instead of crashing on a lazy code path.
+REQUIRE_SEARCH_PATTERNS = (
+    "script/{m}.lua",
+    "script/{m}/__init__.lua",
+    "script/{m}.ext.lua",
+    "script/{m}.ffi.lua",
+    "engine/lib/phx/script/{m}.lua",
+    "engine/lib/phx/script/ffi_ext/{m}.lua",
+    "engine/lib/phx/script/ffi_gen/{m}.lua",
+    "engine/lib/phx/script/ffi_common/{m}.lua",
+)
+BUILTIN_LUA_MODULES = frozenset({
+    "ffi", "jit", "bit", "string", "table", "math", "io", "os", "debug",
+    "package", "coroutine", "lfs", "jit.opt", "jit.util", "jit.v", "jit.dump",
+    "jit.p", "jit.zone", "jit.bc", "table.new", "table.clear",
+})
+REQUIRE_LITERAL_RE = re.compile(
+    r"""(?<![.\w:])require\s*(?:\(\s*(["'])([^"']+)\1\s*\)|(["'])([^"']+)\3(?!\s*\.\.))"""
+)
+BLOCK_COMMENT_RE = re.compile(r"--\[(=*)\[.*?\]\1\]", re.DOTALL)
+
+
+def module_exists(module_name: str, repo_root: Path = REPO_ROOT) -> bool:
+    if module_name in BUILTIN_LUA_MODULES:
+        return True
+    rel = module_name.replace(".", "/")
+    return any((repo_root / pat.format(m=rel)).is_file() for pat in REQUIRE_SEARCH_PATTERNS)
+
+
+def find_missing_requires(rel_path: str, text: str, repo_root: Path = REPO_ROOT) -> list[Diagnostic]:
+    """Every literal `require(...)` whose target module does not exist on disk."""
+    stripped = BLOCK_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    found: list[Diagnostic] = []
+    for number, line in enumerate(stripped.splitlines(), start=1):
+        code = re.sub(r"--.*$", "", line)
+        for match in REQUIRE_LITERAL_RE.finditer(code):
+            module_name = match.group(2) if match.group(2) is not None else match.group(4)
+            if not module_exists(module_name, repo_root):
+                found.append(Diagnostic(
+                    "require-check",
+                    rel_path,
+                    number,
+                    match.start() + 1,
+                    "error",
+                    "missing-require",
+                    f"module '{module_name}' not found on Lua search path",
+                ))
+    return found
+
+
+def check_requires(target_set: set[str] | None) -> list[Diagnostic]:
+    found: list[Diagnostic] = []
+    for path in list_checked_lua_files():
+        rel = normalize_rel_path(path)
+        if target_set is not None and rel not in target_set:
+            continue
+        found.extend(find_missing_requires(rel, path.read_text(encoding="utf-8", errors="replace")))
+    return found
+
+
 # --------------------------------------------------------------------------- suppressions
 
 # A finding is fixed, not hidden: no checker is told to look away, and no value is
@@ -667,6 +732,12 @@ def main() -> int:
                 failures.append(f"lua-language-server: {e}")
                 print(f"lua-language-server did not complete: {e}", file=sys.stderr)
 
+    print("\n=== missing requires ===")
+    require_diags = check_requires(target_set)
+    for d in require_diags:
+        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+    print(f"found {len(require_diags)} missing require(s).")
+
     print("\n=== suppressions ===")
     suppression_diags = check_suppressions(target_set)
     for d in suppression_diags:
@@ -678,7 +749,7 @@ def main() -> int:
     for d in untyped_diags:
         print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
     print(f"found {len(untyped_diags)} issue(s) over the allowance (tools/ci/untyped_params.json).")
-    suppression_diags = suppression_diags + untyped_diags
+    suppression_diags = require_diags + suppression_diags + untyped_diags
 
     all_diags = sorted(luacheck_diags + luals_diags + suppression_diags,
                        key=lambda d: (d.file, d.line, d.col, d.tool))

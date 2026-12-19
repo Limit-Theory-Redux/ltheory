@@ -313,7 +313,7 @@ end
 ---@return boolean, string|nil
 HANDLERS.onboardRefine = function(_ship, fitting, game)
     local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
-    local Recipes = require("Shared.Registries.Recipes")
+    local Productions = require("Shared.Registries.Productions")
     local hold = PlayerCargo:get()
     if not hold then return false, "no cargo hold" end
 
@@ -321,7 +321,7 @@ HANDLERS.onboardRefine = function(_ship, fitting, game)
     local refinedBatches, totalProduced = 0, 0
     local lastName = nil
 
-    for _, recipe in ipairs(Recipes:getAll()) do
+    for _, recipe in ipairs(Productions:getAll()) do
         if recipe.class == "Refinery" and recipe.inputs and #recipe.inputs == 1 and recipe.outputs then
             local inp = recipe.inputs[1]
             local have = hold:count(inp.item.id)
