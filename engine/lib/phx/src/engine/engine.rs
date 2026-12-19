@@ -366,6 +366,17 @@ impl Engine {
             if !self.winit_window.window().has_focus() && !run_in_background() {
                 self.winit_window.window().focus_window();
             }
+            // A grab holds the cursor where it is (macOS locks it in place), which can be outside
+            // the window: on the Dock icon that focused it, say, where a click would land. It is
+            // put in the window's middle first.
+            if grab != CursorGrabMode::None {
+                let size = self.winit_window.window().inner_size();
+                let middle =
+                    PhysicalPosition::new(size.width as f64 / 2.0, size.height as f64 / 2.0);
+                if let Err(err) = self.winit_window.window().set_cursor_position(middle) {
+                    warn!("Could not centre the cursor for its grab: {:?}", err);
+                }
+            }
             attempt_grab(self.winit_window.window(), grab);
             self.applied_grab = grab;
         }
