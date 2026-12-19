@@ -93,7 +93,7 @@ end
 
 --- Everything a ship is carrying: its manifest, its ore and its plunder.
 ---@param record table an NPC's record
----@return table[] { {id, units} }
+---@return ItemStack[]
 function Manifests.carried(record)
     local byId = {}
     local function add(id, units)
@@ -102,7 +102,7 @@ function Manifests.carried(record)
     for _, entry in ipairs(record.manifest or {}) do add(entry.id, entry.units) end
     for _, entry in ipairs(record.plunder or {}) do add(entry.id, entry.units) end
     if record.cargo then add(record.cargo.itemId, record.cargo.count) end
-    local out = {}
+    local out = {} ---@type ItemStack[]
     for id, units in pairs(byId) do out[#out + 1] = { id = id, units = units } end
     table.sort(out, function(a, b) return a.id < b.id end)
     return out
@@ -111,11 +111,11 @@ end
 --- What comes through a wreck: `survival` of each stack (a fresh share for
 --- each), the rest burnt up.
 ---@param record table an NPC's record
----@param rng table
----@return table[] { {id, units} }
+---@param rng RNG
+---@return ItemStack[]
 function Manifests.survivors(record, rng)
     local share = cfg().survival
-    local out = {}
+    local out = {} ---@type ItemStack[]
     for _, entry in ipairs(Manifests.carried(record)) do
         local units = math.floor(entry.units * (share[1] + (share[2] - share[1]) * rng:getUniform()) + 0.5)
         if units > 0 then out[#out + 1] = { id = entry.id, units = units } end
@@ -124,8 +124,8 @@ function Manifests.survivors(record, rng)
 end
 
 --- Add stacks to a list of stacks, in place.
----@param into table[]
----@param stacks table[]
+---@param into ItemStack[]
+---@param stacks ItemStack[]
 function Manifests.merge(into, stacks)
     for _, entry in ipairs(stacks) do
         local found = false

@@ -24,13 +24,13 @@ if type(file.recipe) ~= "table" or #file.recipe == 0 then
     error("res/data/recipes.toml has no [[recipe]] entries", 0)
 end
 
---- A recipe's `inputs` or `outputs`, as { item = ItemDefinition, count }.
+--- A recipe's `inputs` or `outputs`, checked.
 ---@param f Fields
 ---@param key string
----@return table[]
+---@return RecipeEntry[]
 local function entries(f, key)
     local list = f:tbl(key)
-    local out = {}
+    local out = {} ---@type RecipeEntry[]
     for i, entry in ipairs(list) do
         if type(entry) ~= "table" then f:fail("%s, entry %d is not { item = ..., count = ... }", key, i) end
         for k in pairs(entry) do
@@ -43,6 +43,7 @@ local function entries(f, key)
         if type(entry.count) ~= "number" or entry.count < 1 or entry.count % 1 ~= 0 then
             f:fail("%s, entry %d (%s) needs a whole `count` of at least 1", key, i, entry.item)
         end
+        assert(item)
         out[#out + 1] = { item = item, count = entry.count }
     end
     return out

@@ -590,7 +590,7 @@ end
 --- What a target of a tier leaves in its wreck: Mk II fittings.
 ---@param tierIndex integer
 ---@param roll RNG|nil
----@return table[] { id, units } items
+---@return ItemStack[]
 function BountyBoard.rollPrizes(tierIndex, roll)
     roll = roll or random()
     local t = BountyBoard.tier(tierIndex)
@@ -598,7 +598,7 @@ function BountyBoard.rollPrizes(tierIndex, roll)
     for _, f in ipairs(BountyBoard.prizePool()) do
         if f.slot == "weapon" and not f.tool then weapons[#weapons + 1] = f else modules[#modules + 1] = f end
     end
-    local out = {}
+    local out = {} ---@type ItemStack[]
     local chance = t.prize or 0
     while chance > 0 do
         if roll:getUniform() < math.min(1, chance) then

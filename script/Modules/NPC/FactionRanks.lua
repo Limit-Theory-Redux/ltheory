@@ -159,7 +159,7 @@ end
 ---@param faction string|nil
 ---@param toughness number the ship's hull plus shields as spawned
 ---@param rng RNG
----@return { id: integer, units: integer }|nil
+---@return ItemStack|nil
 function FactionRanks.rollDrop(faction, toughness, rng)
     local gear = FactionRanks.gear(faction)
     if #gear == 0 then return nil end
@@ -175,7 +175,12 @@ function FactionRanks.rollDrop(faction, toughness, rng)
     local rank = tier.rank
     if rank > 1 and rng:getUniform() >= d.topShare then rank = rank - 1 end
     for _, f in ipairs(gear) do
-        if f.rank == rank then return { id = f.itemId, units = 1 } end
+        local id = f.itemId
+        if f.rank == rank and id then
+            ---@type ItemStack
+            local stack = { id = id, units = 1 }
+            return stack
+        end
     end
     return nil
 end

@@ -9,16 +9,26 @@ local Items = require("Shared.Registries.Items")
 ---@class LootData
 local LootData = {}
 
+--- What a wreck may leave of one item (loot.toml)
+---@class LootDrop
+---@field id integer the item's id
+---@field chance number 0..1
+---@field min integer units, at least 1
+---@field max integer
+
 local FILE = "loot.toml"
+---@type table<string, LootDrop[]>|nil
 local tables
 
+---@return table<string, LootDrop[]>
 local function load()
     if tables then return tables end
     local raw = Toml.load(FILE)
-    tables = {}
+    local t = {} ---@type table<string, LootDrop[]>
+    tables = t
     for role, entry in pairs(raw.role or {}) do
         local f = Fields.of(entry, "loot for role '" .. tostring(role) .. "'", { "drops" })
-        local drops = {}
+        local drops = {} ---@type LootDrop[]
         for i, drop in ipairs(f:tbl("drops")) do
             -- Inline tables carry no line of their own: errors name the role's
             if type(drop) ~= "table" then f:fail("drop %d is not { item = ..., chance = ... }", i) end
@@ -42,11 +52,12 @@ local function load()
                 f:fail("drop %d (%s): `min` and `max` must be whole numbers, 1 <= min <= max", i, drop.item)
             end
             assert(item)
-            drops[#drops + 1] = { id = item.id, chance = chance, min = min, max = max }
+            -- (whole numbers, checked above)
+            drops[#drops + 1] = { id = item.id, chance = chance, min = math.floor(min), max = math.floor(max) }
         end
-        tables[role] = drops
+        t[role] = drops
     end
-    return tables
+    return t
 end
 
 --- Every role with a loot table, sorted (for tools).
@@ -58,19 +69,19 @@ function LootData.roles()
     return list
 end
 
---- A role's drops, as { id, chance, min, max } (nil: it drops nothing).
+--- A role's drops (nil: it drops nothing).
 ---@param role string
----@return table[]|nil
+---@return LootDrop[]|nil
 function LootData.drops(role)
     return load()[role]
 end
 
---- Roll what a wreck of `role` leaves: { { id, units }, ... }, possibly empty.
+--- Roll what a wreck of `role` leaves, possibly nothing.
 ---@param role string
----@param rng table with getUniform() and getInt(lo, hi)
----@return table[]
+---@param rng RNG
+---@return ItemStack[]
 function LootData.roll(role, rng)
-    local contents = {}
+    local contents = {} ---@type ItemStack[]
     for _, drop in ipairs(load()[role] or {}) do
         if rng:getUniform() < drop.chance then
             contents[#contents + 1] = { id = drop.id, units = rng:getInt(drop.min, drop.max) }

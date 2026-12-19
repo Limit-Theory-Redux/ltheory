@@ -243,5 +243,52 @@ class VectorStubs(unittest.TestCase):
             with self.subTest(type=name):
                 self.assertEqual(bases.get(base, set()) - fields, set())
 
+class UntypedParams(unittest.TestCase):
+    def scan(self, src):
+        return [(h.param, h.line) for h in lc.untyped_params.scan(src)]
+
+    def test_indexed_untyped_param_is_found(self):
+        src = "local function add(def)\n    return def.id\nend\n"
+        self.assertEqual(self.scan(src), [("def", 1)])
+
+    def test_declared_param_passes(self):
+        src = "---@param def ItemDefinition|nil\nlocal function add(def)\n    return def.id\nend\n"
+        self.assertEqual(self.scan(src), [])
+
+    def test_every_index_form(self):
+        for body in ("p.x", "p[1]", "p:m()"):
+            with self.subTest(body=body):
+                self.assertEqual(self.scan(f"function M.f(p)\n    return {body}\nend\n"), [("p", 1)])
+
+    def test_not_indexed_and_exempt_names_pass(self):
+        src = ("function M:f(a, _b, ...)\n    print(a .. 'x', _b.y, self.z)\n"
+               "    local t = { a = 1 }\n    return t.a\nend\n")
+        self.assertEqual(self.scan(src), [])
+
+    def test_anonymous_callback_is_typed_by_its_callee(self):
+        self.assertEqual(self.scan("table.sort(xs, function(a, b) return a.n < b.n end)\n"), [])
+
+    def test_assigned_function_and_typed_signature(self):
+        self.assertEqual(self.scan("M.f = function(p) return p.x end\n"), [("p", 1)])
+        self.assertEqual(self.scan("---@type fun(p: Vec3f): number\nM.f = function(p) return p.x end\n"), [])
+
+    def test_strings_and_comments_are_not_code(self):
+        src = ('local function f(p)\n    -- p.x in a comment\n    local s = "p.x" .. [[p.y]]\n'
+               '    --[[ p:z() ]]\n    return s\nend\n')
+        self.assertEqual(self.scan(src), [])
+
+    def test_the_body_ends_at_its_end(self):
+        src = ("local function f(p)\n    if p then return 1 end\n    for i = 1, 2 do end\nend\n"
+               "local function g(q)\n    return q\nend\np.x = 1\n")
+        self.assertEqual(self.scan(src), [])
+
+    def test_ratchet(self):
+        r = lc.untyped_params.ratchet({"a.lua": 3, "b.lua": 1, "new.lua": 1}, {"a.lua": 3, "b.lua": 2})
+        self.assertEqual(r.over, {"new.lua": (1, 0)})
+        self.assertEqual(r.stale, {"b.lua": (1, 2)})
+        r = lc.untyped_params.ratchet({"a.lua": 4}, {"a.lua": 3}, files={"b.lua"})
+        self.assertEqual((r.over, r.stale), ({}, {}))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

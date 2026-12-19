@@ -9,18 +9,37 @@ local Items = require("Shared.Registries.Items")
 ---@class OreData
 local OreData = {}
 
+--- An ore a composition holds, and how often (ores.toml)
+---@class OreEntry
+---@field id integer the ore's item id
+---@field weight number
+---@field minHostility integer|nil this composition's own limit
+---@field maxHostility integer|nil
+
+---@class OreSecurityRule
+---@field minHostility integer|nil
+---@field maxHostility integer|nil
+
+---@class OreTable
+---@field compositions table<string, OreEntry[]>
+---@field fallback OreEntry[]
+---@field rarity table<integer, string> item id -> rarity tier name
+---@field cutTime table<string, number> tier -> cut-time multiplier
+---@field security table<integer, OreSecurityRule> by item id
+
 local FILE = "ores.toml"
+---@type OreTable|nil
 local data
 
 --- A list of `{ item, weight }` entries as `{ id, weight }`, checked.
----@param list table
+---@param list table[]|nil the TOML's `ores`
 ---@param where string for errors
----@return table[]
+---@return OreEntry[]
 local function resolve(list, where)
     if type(list) ~= "table" or #list == 0 then
         error(string.format("res/data/%s: %s needs a non-empty `ores` list", FILE, where), 0)
     end
-    local out = {}
+    local out = {} ---@type OreEntry[]
     for i, entry in ipairs(list) do
         local def = type(entry) == "table" and Items:getByName(entry.item)
         if not def then
@@ -41,16 +60,23 @@ local function resolve(list, where)
     return out
 end
 
+---@return OreTable
 local function load()
     if data then return data end
     local raw = Toml.load(FILE)
-    data = { compositions = {} }
-    data.fallback = resolve(raw.fallback and raw.fallback.ores, "[fallback]")
+    ---@type OreTable
+    local d = {
+        compositions = {},
+        fallback = resolve(raw.fallback and raw.fallback.ores, "[fallback]"),
+        rarity = {},
+        cutTime = {},
+        security = {},
+    }
+    data = d
     for key, comp in pairs(raw.composition or {}) do
-        data.compositions[key] = resolve(comp.ores, "[composition." .. key .. "]")
+        d.compositions[key] = resolve(comp.ores, "[composition." .. key .. "]")
     end
     -- [rarity]: tier name -> list of ore names, as itemId -> tier name
-    data.rarity = {}
     -- (A tool may load the data without the game's config: then the tier
     -- names are not checked against it)
     local tiers = rawget(_G, "Config") and Config.game and Config.game.mining and Config.game.mining.rarity
@@ -64,34 +90,32 @@ local function load()
                 error(string.format("res/data/%s: [rarity] %s, ore %d names no item '%s' (see items.toml)",
                     FILE, tier, i, tostring(name)), 0)
             end
-            if data.rarity[def.id] then
+            if d.rarity[def.id] then
                 error(string.format("res/data/%s: [rarity] puts %s in two tiers", FILE, name), 0)
             end
-            data.rarity[def.id] = tier
+            d.rarity[def.id] = tier
         end
     end
     -- [cut_time]: optional tier -> cycle-time multiplier (overrides GameConfig)
-    data.cutTime = {}
     for tier, mult in pairs(raw.cut_time or {}) do
         if type(mult) == "number" and mult > 0 then
-            data.cutTime[tier] = mult
+            d.cutTime[tier] = mult
         end
     end
     -- [security]: ore name -> { min_hostility = n, max_hostility = n }
-    data.security = {}
     for name, rule in pairs(raw.security or {}) do
         local def = Items:getByName(name)
         if not def then
             error(string.format("res/data/%s: [security] names no item '%s' (see items.toml)", FILE, tostring(name)), 0)
         end
         if type(rule) == "table" then
-            data.security[def.id] = {
+            d.security[def.id] = {
                 minHostility = rule.min_hostility,
                 maxHostility = rule.max_hostility,
             }
         end
     end
-    return data
+    return d
 end
 
 --- Whether an ore is allowed to spawn in a star system of `hostility` (0..4).
@@ -127,22 +151,24 @@ function OreData.cutTime(itemId)
     return tiers[tier] or 1.0
 end
 
---- A composition by its key in ores.toml, as `{ { id, weight }, ... }` (a
---- fresh copy: a ruleset may keep it).
+--- A composition by its key in ores.toml (a fresh copy: a ruleset may
+--- keep it).
 ---@param key string
----@return table[]
+---@return OreEntry[]
 function OreData.composition(key)
     local list = load().compositions[key]
     if not list then
         error(string.format("res/data/%s has no [composition.%s] (a ruleset asks for it)", FILE, key), 0)
     end
-    local copy = {}
-    for i, e in ipairs(list) do copy[i] = { id = e.id, weight = e.weight } end
+    local copy = {} ---@type OreEntry[]
+    for i, e in ipairs(list) do
+        copy[i] = { id = e.id, weight = e.weight, minHostility = e.minHostility, maxHostility = e.maxHostility }
+    end
     return copy
 end
 
---- The fallback ores, for a field with no composition: `{ { id, weight } }`.
----@return table[]
+--- The fallback ores, for a field with no composition.
+---@return OreEntry[]
 function OreData.fallback()
     return load().fallback
 end

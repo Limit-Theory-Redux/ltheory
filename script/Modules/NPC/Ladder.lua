@@ -86,7 +86,7 @@ end
 ---@param name string
 ---@param color number[]
 ---@param description string
----@return table
+---@return ProfessionStatus
 function Ladder:entry(name, color, description)
     local rank, nextRank = self:rank()
     return {
@@ -105,7 +105,7 @@ function Ladder:entry(name, color, description)
 end
 
 --- The player's two names, as Career rows: renown, then infamy.
----@return table[]
+---@return ProfessionStatus[]
 function Ladder.careerRows()
     return {
         require("Modules.NPC.Renown"):entry("Renown", { 1.0, 0.82, 0.4 },

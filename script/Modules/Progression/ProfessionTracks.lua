@@ -9,8 +9,43 @@ local ProfessionTracks = {
     xp = {}, -- trackId -> number
 }
 
+---@class ProfessionRank
+---@field rank integer
+---@field title string
+---@field xp number the XP it takes
+
+--- A profession (professions.toml [[tracks]])
+---@class ProfessionTrack
+---@field id string
+---@field name string
+---@field color number[]|nil { r, g, b }
+---@field description string|nil
+---@field perk_step number|nil the bonus each rank adds (0.05: +5%)
+---@field perk_label string|nil a format for the bonus, its percent the %d
+
+---@class ProfessionConfig
+---@field ranks ProfessionRank[] lowest first
+---@field tracks ProfessionTrack[]
+---@field byId table<string, ProfessionTrack>
+
+--- A track as the UI shows it (ProfessionTracks:all)
+---@class ProfessionStatus
+---@field id string
+---@field name string
+---@field color number[]
+---@field description string
+---@field rank integer
+---@field maxRank integer
+---@field title string
+---@field xp integer
+---@field nextXp number|nil
+---@field unit string|nil what xp counts (default "XP")
+---@field perk string
+
+---@type ProfessionConfig|nil
 local cfgCache = nil
 
+---@return ProfessionConfig
 local function loadCfg()
     if cfgCache then return cfgCache end
     local raw = Toml.load("professions.toml")
@@ -22,8 +57,8 @@ local function loadCfg()
         { rank = 5, title = "Legend", xp = 2000 },
     }
     table.sort(ranks, function(a, b) return (a.rank or 0) < (b.rank or 0) end)
-    local tracks = raw.tracks or {}
-    local byId = {}
+    local tracks = raw.tracks or {} ---@type ProfessionTrack[]
+    local byId = {} ---@type table<string, ProfessionTrack>
     for _, t in ipairs(tracks) do byId[t.id] = t end
     cfgCache = { ranks = ranks, tracks = tracks, byId = byId }
     return cfgCache
@@ -52,7 +87,7 @@ end
 --- Award XP to a profession track; notifies the player on rank-up.
 ---@param trackId string
 ---@param amount number
----@param game table|nil
+---@param game Meridian|nil to tell the player
 function ProfessionTracks:addXp(trackId, amount, game)
     if not amount or amount <= 0 then return end
     local c = loadCfg()
@@ -82,10 +117,10 @@ function ProfessionTracks:multiplier(trackId)
 end
 
 --- All tracks with current rank, title, XP, next XP, and perk string (for UI).
----@return table[]
+---@return ProfessionStatus[]
 function ProfessionTracks:all()
     local c = loadCfg()
-    local out = {}
+    local out = {} ---@type ProfessionStatus[]
     for _, t in ipairs(c.tracks) do
         local rank, title, cur, nextXp = self:status(t.id)
         local pct = math.floor(math.max(0, rank - 1) * (t.perk_step or 0) * 100 + 0.5)

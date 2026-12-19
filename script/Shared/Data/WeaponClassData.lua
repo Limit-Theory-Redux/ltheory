@@ -7,16 +7,40 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@class WeaponClassData
 local WeaponClassData = {}
 
+--- A weapon class's tactical profile (weapons.toml [classes])
+---@class WeaponClassProfile
+---@field key string
+---@field label string
+---@field description string
+---@field optimalM number optimal range, metres
+---@field falloffM number falloff, metres
+---@field optimal number optimal range, game units
+---@field falloff number falloff, game units
+---@field tracking number
+---@field shieldMult number
+---@field armorMult number
+---@field guided boolean
+---@field antiSwarm boolean
+
+---@class WeaponClassTable
+---@field classes table<string, WeaponClassProfile>
+---@field byTypeId table<integer, WeaponClassProfile> by Enums.Weapon.Type
+---@field map table<string, string> weapon type name -> class key
+
+---@type WeaponClassTable|nil
 local cache = nil
 
+---@param meters number
+---@return number
 local function toGU(meters)
     return ScaleConfig:toGameUnits(meters, "starSystem")
 end
 
+---@return WeaponClassTable
 local function load()
     if cache then return cache end
     local raw = Toml.load("weapons.toml")
-    local classes = {}
+    local classes = {} ---@type table<string, WeaponClassProfile>
     for key, c in pairs(raw.classes or {}) do
         classes[key] = {
             key        = key,
@@ -33,7 +57,7 @@ local function load()
             antiSwarm  = c.anti_swarm == true,
         }
     end
-    local byTypeId = {}
+    local byTypeId = {} ---@type table<integer, WeaponClassProfile>
     local enumTypes = Enums and Enums.Weapon and Enums.Weapon.Type or {}
     for typeName, classKey in pairs(raw.weapon_map or {}) do
         local id = enumTypes[typeName]
@@ -45,8 +69,8 @@ local function load()
     return cache
 end
 
----@param weaponId integer|string|nil
----@return table|nil profile
+---@param weaponId integer|string|nil a weapon type (Enums.Weapon.Type) or its name
+---@return WeaponClassProfile|nil
 function WeaponClassData.forWeaponId(weaponId)
     if weaponId == nil then return nil end
     local d = load()
@@ -57,15 +81,15 @@ function WeaponClassData.forWeaponId(weaponId)
     return nil
 end
 
----@param weapon table|nil WeaponDefinition or fitting def
----@return table|nil profile
+---@param weapon WeaponDefinition|nil
+---@return WeaponClassProfile|nil
 function WeaponClassData.forWeapon(weapon)
     if not weapon then return nil end
-    return WeaponClassData.forWeaponId(weapon.id or weapon.weaponId)
+    return WeaponClassData.forWeaponId(weapon.id)
 end
 
 ---@param classKey string
----@return table|nil
+---@return WeaponClassProfile|nil
 function WeaponClassData.class(classKey)
     return load().classes[classKey]
 end

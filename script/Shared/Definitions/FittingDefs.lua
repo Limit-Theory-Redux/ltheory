@@ -40,14 +40,14 @@ for _, value in pairs(Stat) do STATS[value] = true end
 
 --- A module's `effects.add` or `effects.scale`, checked.
 ---@param f Fields
----@param effects table
+---@param effects table the TOML's `effects`
 ---@param kind string "add" or "scale"
----@return table|nil
+---@return table<string, number>|nil by FittingDefinition.Stat
 local function statTable(f, effects, kind)
     local t = effects[kind]
     if t == nil then return nil end
     if type(t) ~= "table" then f:fail("effects.%s must be a table of stats", kind) end
-    local out = {}
+    local out = {} ---@type table<string, number>
     for stat, value in pairs(t) do
         if not STATS[stat] then
             local names = {}

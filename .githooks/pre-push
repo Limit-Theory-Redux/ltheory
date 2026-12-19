@@ -48,7 +48,7 @@ fi
 
 # Lua checks: scripts, the engine's Lua (types the scripts use), or the
 # checker's own config/code changed.
-if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|tools/ci/(test_)?lua_check\.py|tools/ci/save_schema\.py|script/Shared/Save/schema\.lock)$'; then
+if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|tools/ci/(test_)?lua_check\.py|tools/ci/untyped_params\.(py|json)|tools/ci/save_schema\.py|script/Shared/Save/schema\.lock)$'; then
     PY_BIN="python3"
     if ! command -v "$PY_BIN" >/dev/null 2>&1; then
         PY_BIN="python"

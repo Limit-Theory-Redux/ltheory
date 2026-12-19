@@ -32,10 +32,37 @@ local PALETTES = {
     },
 }
 
+--- Where the carved tunnel and cavern sit, in station local units.
+---@class AsteroidCaveGeom
+---@field mouthZ number
+---@field elbowX number
+---@field elbowZ number
+---@field cavernX number
+---@field cavernY number
+---@field cavernZ number
+---@field tunnelR number
+---@field cavernRx number
+---@field cavernRy number
+---@field cavernRz number
+---@field hasShaft boolean
+---@field seed number
+
+--- A moving part before materials are applied.
+---@class AsteroidRawPart
+---@field hull Mesh|nil
+---@field trim Mesh|nil
+---@field glow Mesh|nil
+---@field beacon Mesh|nil
+---@field pivot Vec3f
+---@field axis Vec3f
+---@field sign number
+---@field phase number
+---@field rate number
+
 --- Build the carved host asteroid mesh from sdf/asteroid_cave.glsl.
 ---@param rng RNG
 ---@param archetype string "hideout"|"miningOutpost"
----@return Mesh rockMesh, table caveGeom
+---@return Mesh rockMesh, AsteroidCaveGeom caveGeom
 local function buildCarvedRock(rng, archetype)
     local isMining = (archetype == "miningOutpost")
     local seed = rng:getUniformRange(1.0, 999.0)
@@ -70,6 +97,7 @@ local function buildCarvedRock(rng, archetype)
     mesh:computeOcclusion(density, 0.12)
     mesh:scaleUniform(ROCK_SCALE)
 
+    ---@type AsteroidCaveGeom
     local caveGeom = {
         mouthZ   = -0.78 * ROCK_SCALE,
         elbowX   = bendX * ROCK_SCALE,
@@ -88,6 +116,11 @@ local function buildCarvedRock(rng, archetype)
 end
 
 --- Add interior docking bay deck, gantry ribs, and runway guide lights along the cave tunnel.
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param beacon MeshBuilder
+---@param trim MeshBuilder
+---@param cave AsteroidCaveGeom
 local function buildCaveInterior(hull, glow, beacon, trim, cave)
     local cx, cy, cz = cave.cavernX, cave.cavernY, cave.cavernZ
     local floorY = cy - cave.cavernRy * 0.68
@@ -129,6 +162,12 @@ local function buildCaveInterior(hull, glow, beacon, trim, cave)
 end
 
 --- Add Pirate Den ("hideout") recessed blast-door mouth & scrap-built exterior surface modules.
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param beacon MeshBuilder
+---@param trim MeshBuilder
+---@param cave AsteroidCaveGeom
+---@param rng RNG
 local function buildPirateDenKit(hull, glow, beacon, trim, cave, rng)
     local mz = cave.mouthZ
     local rM = cave.tunnelR * 1.18
@@ -171,6 +210,12 @@ local function buildPirateDenKit(hull, glow, beacon, trim, cave, rng)
 end
 
 --- Add Industrial Mining Outpost ("miningOutpost") headframe, smelter, hoppers, pipes & radar.
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param beacon MeshBuilder
+---@param trim MeshBuilder
+---@param cave AsteroidCaveGeom
+---@param parts AsteroidRawPart[]
 local function buildMiningOutpostKit(hull, glow, beacon, trim, cave, parts)
     local mz = cave.mouthZ
     local rM = cave.tunnelR * 1.24
@@ -230,7 +275,7 @@ end
 ---@param seed GameSeed
 ---@param archetype string "hideout"|"miningOutpost"
 ---@param config table|nil { material?, paintColor? }
----@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string, parts: table[], cave: table }
+---@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string, parts: table[], cave: AsteroidCaveGeom }
 function AsteroidBaseModels.generate(seed, archetype, config)
     config = config or {}
     archetype = (archetype == "miningOutpost") and "miningOutpost" or "hideout"
@@ -242,6 +287,7 @@ function AsteroidBaseModels.generate(seed, archetype, config)
     local trim = MeshBuilder.new()
     local glow = MeshBuilder.new()
     local beacon = MeshBuilder.new()
+    ---@type AsteroidRawPart[]
     local rawParts = {}
 
     buildCaveInterior(hull, glow, beacon, trim, cave)

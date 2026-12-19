@@ -6,13 +6,18 @@
 ---never change or be reused, for the same reason item ids must not: a station
 ---records which recipes it runs. `name` is the lookup key, the plain letters
 ---of the name; `displayName` is the name as written.
+--- So many of an item a recipe takes or makes
+---@class RecipeEntry
+---@field item ItemDefinition
+---@field count integer
+
 ---@class ProductionDefinition
 ---@field id integer
 ---@field name string
 ---@field displayName string
 ---@field class string one of the ProductionClass values ("Powerplant", ...)
----@field inputs { item: ItemDefinition, count: integer }[]
----@field outputs { item: ItemDefinition, count: integer }[]
+---@field inputs RecipeEntry[]
+---@field outputs RecipeEntry[]
 ---@field duration number seconds for one run at Legacy's pace
 ---@overload fun(args: table): ProductionDefinition
 local ProductionDefinition = Class("ProductionDefinition")
@@ -26,7 +31,7 @@ ProductionDefinition.Class = {
     Misc       = "Misc",       -- P4: everything else
 }
 
----@param args { id: integer, name: string, displayName?: string, class: string, duration: number, inputs: table[]|nil, outputs: table[]|nil }
+---@param args { id: integer, name: string, displayName?: string, class: string, duration: number, inputs: RecipeEntry[]|nil, outputs: RecipeEntry[]|nil }
 ---@return ProductionDefinition
 function ProductionDefinition.new(args)
     assert(args.name, "ProductionDefinition needs a name")

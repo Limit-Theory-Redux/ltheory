@@ -4,6 +4,11 @@
 ---Thruster") and is what the UI and the logs show. `id` is
 ---written by hand in `res/data/items.toml` and must never change:
 ---see the note in `Shared/Registries/Items.lua`.
+--- So many units of one item (cargo, loot, a manifest)
+---@class ItemStack
+---@field id integer the item's id
+---@field units integer
+
 ---@class ItemDefinition
 ---@field id integer
 ---@field group string

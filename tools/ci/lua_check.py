@@ -40,6 +40,9 @@ from pathlib import Path
 from typing import Iterable
 from urllib.parse import unquote, urlparse
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import untyped_params  # noqa: E402
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = "script"
@@ -208,6 +211,40 @@ def check_suppressions(target_set: set[str] | None) -> list[Diagnostic]:
             continue
         found.extend(find_suppressions(rel, path.read_text(encoding="utf-8", errors="replace")))
     return found
+
+
+# --------------------------------------------------------------------------- untyped parameters
+
+
+def scan_untyped_params() -> dict[str, list[untyped_params.UntypedParam]]:
+    """Every checked file's functions that index a parameter of no declared type."""
+    found = {}
+    for path in list_checked_lua_files():
+        hits = untyped_params.scan(path.read_text(encoding="utf-8", errors="replace"))
+        if hits:
+            found[normalize_rel_path(path)] = hits
+    return found
+
+
+def check_untyped_params(target_set: set[str] | None) -> list[Diagnostic]:
+    """The ratchet (untyped_params.py): a file over its allowance fails with
+    its findings; a file under it fails until the allowance is lowered."""
+    found = scan_untyped_params()
+    counts = untyped_params.count_by_file(found)
+    result = untyped_params.ratchet(counts, untyped_params.load_baseline(), target_set)
+    diags: list[Diagnostic] = []
+    for rel, (n, allowed) in result.over.items():
+        for hit in found.get(rel, []):
+            diags.append(Diagnostic(
+                "untyped-params", rel, hit.line, hit.col, "error", "untyped-param",
+                f"parameter `{hit.param}` is indexed (line {hit.used_line}) but has no `---@param "
+                f"{hit.param} Type`; this file may have {allowed} such, it has {n}"))
+    for rel, (n, allowed) in result.stale.items():
+        diags.append(Diagnostic(
+            "untyped-params", rel, 1, 1, "error", "untyped-param-baseline",
+            f"{n} untyped indexed parameter(s), down from {allowed}: lower the allowance with "
+            "`python3 tools/ci/lua_check.py --update-untyped-baseline`"))
+    return diags
 
 
 # --------------------------------------------------------------------------- luacheck
@@ -493,7 +530,7 @@ def write_step_summary(
         f"- **Scope:** {scope_desc} (`--mode {mode}`)",
         f"- **luacheck:** {len(luacheck_diags)} issue(s)",
         f"- **lua-language-server:** {len(luals_diags)} issue(s)",
-        f"- **suppressions:** {len(suppression_diags)}",
+        f"- **suppressions and untyped parameters:** {len(suppression_diags)}",
         f"- **Total:** {errors} error(s), {warnings} warning(s)",
         "",
     ]
@@ -539,12 +576,29 @@ def main() -> int:
         default=os.cpu_count() or 1,
         help="lua-language-server worker processes (default: CPU count)",
     )
+    parser.add_argument(
+        "--update-untyped-baseline",
+        action="store_true",
+        help="Rewrite tools/ci/untyped_params.json from today's findings, never raising a file's count, and exit",
+    )
     parser.add_argument("--skip-luacheck", action="store_true")
     parser.add_argument("--skip-luals", action="store_true")
     args = parser.parse_args()
 
     if args.print_luals_version:
         print(LUALS_VERSION)
+        return 0
+    if args.update_untyped_baseline:
+        counts = untyped_params.count_by_file(scan_untyped_params())
+        old = untyped_params.load_baseline()
+        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if old and n > old.get(f, 0)}
+        if raised:
+            for f, (n, allowed) in sorted(raised.items()):
+                print(f"{f}: {n} untyped indexed parameter(s), allowed {allowed}", file=sys.stderr)
+            print("The allowance only goes down: give those parameters their `---@param` types.", file=sys.stderr)
+            return 1
+        untyped_params.write_baseline(counts)
+        print(f"Wrote {untyped_params.BASELINE_PATH.name}: {sum(counts.values())} in {len(counts)} file(s).")
         return 0
     luals_dir = args.luals_dir or default_luals_dir()
     if args.install_only:
@@ -618,6 +672,13 @@ def main() -> int:
     for d in suppression_diags:
         print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
     print(f"found {len(suppression_diags)} suppression(s).")
+
+    print("\n=== untyped parameters ===")
+    untyped_diags = check_untyped_params(target_set)
+    for d in untyped_diags:
+        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+    print(f"found {len(untyped_diags)} issue(s) over the allowance (tools/ci/untyped_params.json).")
+    suppression_diags = suppression_diags + untyped_diags
 
     all_diags = sorted(luacheck_diags + luals_diags + suppression_diags,
                        key=lambda d: (d.file, d.line, d.col, d.tool))

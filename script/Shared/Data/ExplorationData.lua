@@ -8,9 +8,103 @@ local Items = require("Shared.Registries.Items")
 ---@class ExplorationData
 local ExplorationData = {}
 
+---@class SalvageArchetype
+---@field key string
+---@field label string
+---@field tier integer
+---@field weight number
+---@field minHostility integer
+---@field maxHostility integer
+---@field hulks integer[] { min, max }
+---@field caches integer[] { min, max }
+---@field charges integer[] { min, max }
+---@field guardChance number
+---@field guardCount integer[] { min, max }
+---@field moduleChance number
+---@field bpcChance number
+
+--- What salvage sites leave: item names (items.toml)
+---@class SalvageMaterials
+---@field scrap string
+---@field electronics string
+---@field data string
+---@field wafer string
+---@field relic string
+---@field black_box string|nil
+---@field core_fragment string|nil
+
+---@class SalvageConfig
+---@field sitesPerSystem integer[] { min, max }
+---@field detectRange number
+---@field identifyRange number
+---@field streamRange number
+---@field salvageRange number
+---@field cacheScanRange number
+---@field cacheScanTime number
+---@field scanInterval number
+---@field guardSpawnRange number
+---@field materials SalvageMaterials
+---@field archetypes table<string, SalvageArchetype>
+---@field archetypeOrder string[] the archetypes' keys, sorted
+---@field modulePool string[] item names
+---@field rareModulePool string[] item names
+
+--- A kind of gas field or radiation vent. Its yields are item NAMES
+--- (items.toml): look them up with Items:getByName.
+---@class ZoneType
+---@field name string
+---@field item string|nil the main yield's item name
+---@field secondary string|nil the second yield's item name
+---@field color number[] { r, g, b }
+---@field accent number[]|nil { r, g, b }
+---@field weight number
+---@field minHostility integer
+---@field maxHostility integer
+
+---@class GasZonesConfig
+---@field perSystem integer[] { min, max }
+---@field radius number[] { min, max }
+---@field capacity integer[] { min, max }
+---@field moveSpeedBonus number
+---@field types ZoneType[]
+
+---@class RadiationZonesConfig
+---@field perSystem integer[] { min, max }
+---@field radius number[] { min, max }
+---@field coreRadius number
+---@field capacity integer[] { min, max }
+---@field maxYieldMult number
+---@field safeHeat number
+---@field shieldDrain number
+---@field hullBurn number
+---@field types ZoneType[]
+
+---@class ZonesConfig
+---@field detectRange number
+---@field identifyRange number
+---@field streamRange number
+---@field scanInterval number
+---@field gas GasZonesConfig
+---@field radiation RadiationZonesConfig
+
+--- A gas field or radiation vent a system has (ExplorationData.survey)
+---@class SurveyedZone
+---@field kind "gas"|"radiation"
+---@field type ZoneType
+---@field radius number
+---@field coreRadius number
+---@field capacity integer
+
+---@type SalvageConfig|nil
 local salvageCache = nil
+---@type ZonesConfig|nil
 local zonesCache = nil
 
+--- An item's name, checked against items.toml; nil for none named.
+---@param file string
+---@param where string
+---@param name string|nil
+---@return string|nil
 local function checkItem(file, where, name)
     if not name or name == "" then return nil end
     local def = Items:getByName(name)
@@ -21,6 +115,19 @@ local function checkItem(file, where, name)
     return def.name
 end
 
+--- An item's name that must be there (checkItem).
+---@param file string
+---@param where string
+---@param name string
+---@return string
+local function needItem(file, where, name)
+    return checkItem(file, where, name) or error(string.format("res/data/%s: %s names no item", file, where), 0)
+end
+
+---@param file string
+---@param where string
+---@param list string[]|nil
+---@return string[]
 local function checkItemList(file, where, list)
     local out = {}
     for i, name in ipairs(list or {}) do
@@ -30,7 +137,7 @@ local function checkItemList(file, where, list)
 end
 
 --- Load and validate `res/data/salvage.toml`.
----@return table
+---@return SalvageConfig
 function ExplorationData.salvage()
     if salvageCache then return salvageCache end
     local file = "salvage.toml"
@@ -39,8 +146,8 @@ function ExplorationData.salvage()
     local m = raw.materials or {}
     local p = raw.pools or {}
 
-    local archetypes = {}
-    local archetypeOrder = {}
+    local archetypes = {} ---@type table<string, SalvageArchetype>
+    local archetypeOrder = {} ---@type string[]
     for key, a in pairs(raw.archetypes or {}) do
         archetypeOrder[#archetypeOrder + 1] = key
         archetypes[key] = {
@@ -72,11 +179,11 @@ function ExplorationData.salvage()
         scanInterval    = s.scan_interval or 0.35,
         guardSpawnRange = s.guard_spawn_range or 1.2e4,
         materials = {
-            scrap         = checkItem(file, "[materials].scrap", m.scrap or "Hull Scrap"),
-            electronics   = checkItem(file, "[materials].electronics", m.electronics or "Salvaged Electronics"),
-            data          = checkItem(file, "[materials].data", m.data or "Volatile Circuit"),
-            wafer         = checkItem(file, "[materials].wafer", m.wafer or "Encrypted Field Array"),
-            relic         = checkItem(file, "[materials].relic", m.relic or "Xeno Relics"),
+            scrap         = needItem(file, "[materials].scrap", m.scrap or "Hull Scrap"),
+            electronics   = needItem(file, "[materials].electronics", m.electronics or "Salvaged Electronics"),
+            data          = needItem(file, "[materials].data", m.data or "Volatile Circuit"),
+            wafer         = needItem(file, "[materials].wafer", m.wafer or "Encrypted Field Array"),
+            relic         = needItem(file, "[materials].relic", m.relic or "Xeno Relics"),
             black_box     = m.black_box and checkItem(file, "[materials].black_box", m.black_box) or nil,
             core_fragment = m.core_fragment and checkItem(file, "[materials].core_fragment", m.core_fragment) or nil,
         },
@@ -89,7 +196,7 @@ function ExplorationData.salvage()
 end
 
 --- Load and validate `res/data/zones.toml`.
----@return table
+---@return ZonesConfig
 function ExplorationData.zones()
     if zonesCache then return zonesCache end
     local file = "zones.toml"
@@ -98,6 +205,9 @@ function ExplorationData.zones()
     local g = raw.gas or {}
     local r = raw.radiation or {}
 
+    ---@param section string
+    ---@param list table[]|nil the TOML's types
+    ---@return ZoneType[]
     local function parseTypes(section, list)
         local out = {}
         for i, t in ipairs(list or {}) do
@@ -146,9 +256,10 @@ end
 --- Filter a list of entries with `{ minHostility, maxHostility }` for a system's
 --- hostility level (0..4). Returns empty table if none qualify (so e.g. Peaceful
 --- systems can legitimately have zero Pulsar anomalies).
----@param list table[]
+---@generic T: ZoneType|SalvageArchetype
+---@param list T[]
 ---@param hostility integer|nil
----@return table[]
+---@return T[]
 function ExplorationData.filterByHostility(list, hostility)
     local h = tonumber(hostility) or 0
     local out = {}
@@ -168,11 +279,13 @@ end
 ---@param seed GameSeed the system's seed
 ---@param systemId integer
 ---@param hostility integer
----@return { kind: string, type: table, radius: number, coreRadius: number, capacity: integer }[]
+---@return SurveyedZone[]
 function ExplorationData.survey(seed, systemId, hostility)
     local c = ExplorationData.zones()
     -- A uint64 seed stays cdata through + and *, which RNG.Create takes
     local rng = RNG.Create(seed + 441299 + systemId * 6133 + 77)
+    ---@param list ZoneType[]
+    ---@return ZoneType
     local function pick(list)
         local total = 0
         for _, entry in ipairs(list) do total = total + (entry.weight or 1) end
@@ -183,7 +296,7 @@ function ExplorationData.survey(seed, systemId, hostility)
         end
         return list[#list]
     end
-    local out = {}
+    local out = {} ---@type SurveyedZone[]
     local gasTypes = ExplorationData.filterByHostility(c.gas.types, hostility)
     if #gasTypes > 0 then
         for _ = 1, rng:getInt(c.gas.perSystem[1], c.gas.perSystem[2]) do
