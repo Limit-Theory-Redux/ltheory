@@ -417,10 +417,33 @@ impl RenderPass {
 /// after a draw), so write the fields, then draw. Hand-written because the
 /// FFI generator cannot return raw pointers; the Lua side casts the result
 /// to `T*` (see `ffi_ext/RenderPass.lua`).
+///
+/// Like a generated wrapper, it takes pointers and checks them (nil from Lua
+/// is an engine error, not a null reference), and a panic in here (a pass
+/// that has ended, a block larger than a ring chunk) is caught and reported
+/// with the Lua traceback instead of aborting at the `extern` boundary.
 #[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
-pub extern "C" fn RenderPass_Alloc(pass: &RenderPass, r: &mut Renderer, size: u32) -> *mut u8 {
-    pass.alloc(r, size)
+pub unsafe extern "C-unwind" fn RenderPass_Alloc(
+    pass: *const RenderPass,
+    r: *mut Renderer,
+    size: u32,
+) -> *mut u8 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: Lua passes a pointer to its live pass handle, or nil.
+        let Some(pass) = (unsafe { pass.as_ref() }) else {
+            panic!("RenderPass_Alloc: 'self' is nil");
+        };
+        // SAFETY: Lua passes a pointer to the engine's renderer, or nil.
+        let Some(r) = (unsafe { r.as_mut() }) else {
+            panic!("RenderPass_Alloc: 'r' is nil");
+        };
+        pass.alloc(r, size)
+    }));
+    match result {
+        Ok(ptr) => ptr,
+        Err(err) => internal::ffi_panicked("RenderPass_Alloc", &*err),
+    }
 }
 
 impl Renderer {
