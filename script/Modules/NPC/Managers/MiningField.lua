@@ -21,7 +21,46 @@ local MiningField = Class("MiningField", function(self)
     self.rocks = {}
     -- field entity -> asteroid seed -> rock, for AsteroidOre's yield provider
     self.rocksByField = setmetatable({}, { __mode = "k" })
+    -- field entity -> its place in the system's belt list (a rock's key)
+    self.fieldIndex = setmetatable({}, { __mode = "k" })
+    ---@type integer|nil the system the rocks are in
+    self.systemId = nil
+    ---@type integer the `generation` the rocks were built in
+    self.generation = -1
 end)
+
+--- A worked rock of a system the player is not in (or of every system, in a
+--- save): what was left of it and when, so it grows back over the game time
+--- in between rather than coming back full.
+---@class MiningRockSaved
+---@field yield number units left at `at`
+---@field max number the rock's untouched maximum
+---@field at number the game clock (`simTime`) when it was put away
+
+--- "system:field:asteroid seed" -> the rock's state. Shared by every
+--- MiningField: it outlives the system that is live.
+---@type table<string, MiningRockSaved>
+local stowed = {}
+--- Bumped by a new game or a load: a field built before it belongs to
+--- another game and has nothing to put away.
+local generation = 0
+
+---@param systemId integer
+---@param fieldIndex integer
+---@param rotSeed integer
+---@return string
+local function rockKey(systemId, fieldIndex, rotSeed)
+    return systemId .. ":" .. fieldIndex .. ":" .. rotSeed
+end
+
+--- How much a rock left at `yield` at game time `at` holds at `now`.
+---@param saved MiningRockSaved
+---@param now number
+---@return number
+local function regrown(saved, now)
+    local grown = Config.game.mining.regrowPerSecond * math.max(0, now - saved.at)
+    return math.min(saved.max, saved.yield + grown)
+end
 
 ---@class MiningRock
 ---@field position table {x, y, z}
@@ -32,6 +71,7 @@ end)
 ---@field yield number units left
 ---@field yieldMax number
 ---@field claimed table|nil the miner working it
+---@field key string|nil "system:field:asteroid seed", what it is saved under
 
 --- Where a belt's rock data is measured from: the parent body when there is
 --- one (rings), else the belt itself.
@@ -46,14 +86,112 @@ local function beltOrigin(belt)
     return t and t:getPos() or nil
 end
 
---- Pick the mineable rocks from the belts.
+--- Put the worked rocks of the live system away at game time `now`: the
+--- ones grown back full are forgotten.
+---@param now number
+function MiningField:stow(now)
+    if self.generation ~= generation then return end
+    for _, rock in ipairs(self.rocks) do
+        local key = rock.key
+        if key then
+            if rock.yield < rock.yieldMax then
+                stowed[key] = { yield = rock.yield, max = rock.yieldMax, at = now }
+            else
+                stowed[key] = nil
+            end
+        end
+    end
+end
+
+--- Everything a save keeps of the worked rocks, the live system's included.
+---@param field MiningField|nil the live system's field
+---@param now number
+---@return table<string, MiningRockSaved>
+function MiningField.save(field, now)
+    if field then field:stow(now) end
+    local out = {}
+    for key, saved in pairs(stowed) do
+        -- A rock that has grown back full since is not worth keeping
+        if regrown(saved, now) < saved.max then
+            out[key] = { yield = saved.yield, max = saved.max, at = saved.at }
+        end
+    end
+    return out
+end
+
+---@param data table<string, MiningRockSaved>
+function MiningField.restore(data)
+    generation = generation + 1
+    stowed = {}
+    for key, saved in pairs(data) do
+        stowed[key] = { yield = saved.yield, max = saved.max, at = saved.at }
+    end
+end
+
+--- A new game: no rock has been touched.
+function MiningField.reset()
+    generation = generation + 1
+    stowed = {}
+end
+
+--- The worked rocks of `systemId` come back as they were left, grown back
+--- by the game time since: a stripped belt stays stripped a while, wherever
+--- the player went in between.
+---@param belts Entity[]
+---@param systemId integer
+---@param now number
+function MiningField:unstow(belts, systemId, now)
+    local prefix = systemId .. ":"
+    local dataByIndex = {}
+    for key, saved in pairs(stowed) do
+        if key:sub(1, #prefix) == prefix then
+            local fieldIndex, rotSeed = key:match("^%d+:(%d+):(%d+)$")
+            local belt = belts[tonumber(fieldIndex) or 0]
+            local left = regrown(saved, now)
+            stowed[key] = nil
+            if belt and left < saved.max then
+                local idx = tonumber(fieldIndex) --[[@as integer]]
+                local seedNum = tonumber(rotSeed)
+                local rock = self.rocksByField[belt] and self.rocksByField[belt][seedNum]
+                if not rock then
+                    -- A rock off the miners' sample: the player was mining it
+                    local bySeed = dataByIndex[idx]
+                    if not bySeed then
+                        bySeed = {}
+                        local beltCmp = belt:get(CelestialComponents.AsteroidBelt)
+                        for _, a in ipairs(beltCmp and beltCmp:getAsteroidData() or {}) do bySeed[a.rotSeed] = a end
+                        dataByIndex[idx] = bySeed
+                    end
+                    local a = bySeed[seedNum]
+                    local origin = a and beltOrigin(belt)
+                    if a and origin then
+                        rock = self:trackAsteroid(belt, a,
+                            { x = origin.x + a.px, y = origin.y + a.py, z = origin.z + a.pz })
+                    end
+                end
+                if rock then rock.yield = math.min(rock.yieldMax, left) end
+            end
+        end
+    end
+end
+
+--- Pick the mineable rocks from the belts, and put back what was taken
+--- from them before.
 ---@param belts Entity[] AsteroidBelt entities (belts and the belt bands of rings)
 ---@param seed GameSeed
-function MiningField:build(belts, seed)
+---@param systemId integer the system the belts are in
+---@param now number the game clock (`simTime`)
+function MiningField:build(belts, seed, systemId, now)
     local cfg = Config.game.mining
     local rng = RNG.Create(seed)
+    -- The system being left keeps what was taken from it
+    if self.systemId then self:stow(now) end
+    self.systemId = systemId
+    self.generation = generation
     self.rocks = {}
     self.rocksByField = setmetatable({}, { __mode = "k" })
+    self.fieldIndex = setmetatable({}, { __mode = "k" })
+    for i, belt in ipairs(belts) do self.fieldIndex[belt] = i end
     local fallbackFields = 0
     -- The rocks of the system that just went are nobody's answer any more:
     -- the ones below are to be built from their untouched maximum
@@ -85,6 +223,7 @@ function MiningField:build(belts, seed)
                         field = belt,
                         yield = units,
                         yieldMax = units,
+                        key = rockKey(systemId, self.fieldIndex[belt], a.rotSeed),
                     }
                     table.insert(self.rocks, rock)
                     bySeed[a.rotSeed] = rock
@@ -96,6 +235,7 @@ function MiningField:build(belts, seed)
         Log.Debug("Mining: %d of %d fields had no composition, used the ores.toml fallback",
             fallbackFields, #belts)
     end
+    self:unstow(belts, systemId, now)
     Log.Info("Mining: %d mineable rocks", #self.rocks)
 
     -- A rock the miners have been stripping should say what is left of it,
@@ -137,6 +277,8 @@ function MiningField:trackAsteroid(field, asteroid, position)
         field = field,
         yield = units,
         yieldMax = AsteroidOre.units(asteroid),
+        key = self.systemId and self.fieldIndex[field]
+            and rockKey(self.systemId, self.fieldIndex[field], asteroid.rotSeed) or nil,
     }
     table.insert(self.rocks, rock)
     local bySeed = self.rocksByField[field]

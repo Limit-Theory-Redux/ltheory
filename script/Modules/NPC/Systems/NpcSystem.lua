@@ -1113,9 +1113,11 @@ local ROLES = { "security", "trader", "blockadeRunner", "miner", "pirate", "pira
 --- Fill the system with the NPCs its hostility level calls for.
 ---@param level table Config.game.hostility.levels[n]
 ---@param seed GameSeed the system's seed
-function NpcSystem:populate(level, seed)
+---@param systemId integer
+---@param now number the game clock
+function NpcSystem:populate(level, seed, systemId, now)
     self.rng = RNG.Create(seed + 3)
-    self.mining:build(self.places.belts or {}, seed + 4)
+    self.mining:build(self.places.belts or {}, seed + 4, systemId, now)
     self.level = level
     self.replenish = Config.game.npc.replenishInterval
     local totalWanted = 0

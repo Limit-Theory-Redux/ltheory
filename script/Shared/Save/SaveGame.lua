@@ -45,13 +45,13 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 18
+SaveGame.SCHEMA = 19
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
     "orders", "intel", "galaxyEconomy", "stations", "structures", "forces", "bounties", "factionRanks",
     "contracts", "marketEvents", "wanted", "priceHistory", "blueprints", "salvageSites", "resourceZones",
-    "unstableAnomalies", "professions" }
+    "unstableAnomalies", "professions", "asteroids", "salvageBattles" }
 
 --- The slots, in the order the screens list them: one character each. A
 --- character's slot is written by the game alone (autosave: docking, jumps,
@@ -259,6 +259,8 @@ end
 ---@field blueprints table
 ---@field salvageSites table<string, SalvageSitePersisted>
 ---@field resourceZones table
+---@field asteroids table<string, MiningRockSaved>
+---@field salvageBattles { seq: integer, list: SalvageBattle[] }
 ---@field unstableAnomalies table
 ---@field professions table
 ---@field systemSurvey SystemSurveySave
@@ -338,7 +340,9 @@ function SaveGame.capture(game)
         priceHistory = require("Modules.Economy.Managers.PriceHistory"):snapshot(),
         blueprints = require("Modules.Economy.Managers.PlayerBlueprints"):save(),
         salvageSites = require("Modules.Exploration.Managers.SalvageSites"):save(),
+        salvageBattles = require("Modules.Exploration.Managers.SalvageSites"):saveBattles(),
         resourceZones = require("Modules.Exploration.Managers.ResourceZones"):save(),
+        asteroids = require("Modules.NPC.Managers.MiningField").save(game.npcs and game.npcs.mining, game.simTime or 0),
         unstableAnomalies = require("Modules.Exploration.Managers.UnstableAnomalies"):save(),
         professions = require("Modules.Progression.ProfessionTracks"):save(),
         systemSurvey = require("Modules.Exploration.Managers.SystemSurveyLog"):snapshot(),
@@ -428,7 +432,9 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.Economy.Managers.MarketEvents"):restore(state.marketEvents)
     require("Modules.Economy.Managers.PlayerBlueprints"):restore(state.blueprints)
     require("Modules.Exploration.Managers.SalvageSites"):restore(state.salvageSites)
+    require("Modules.Exploration.Managers.SalvageSites"):restoreBattles(state.salvageBattles)
     require("Modules.Exploration.Managers.ResourceZones"):restore(state.resourceZones)
+    require("Modules.NPC.Managers.MiningField").restore(state.asteroids)
     require("Modules.Exploration.Managers.UnstableAnomalies"):restore(state.unstableAnomalies)
     require("Modules.Progression.ProfessionTracks"):restore(state.professions)
     require("Modules.NPC.Wanted"):restore(state.wanted)

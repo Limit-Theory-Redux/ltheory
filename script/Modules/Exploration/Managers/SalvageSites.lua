@@ -87,6 +87,9 @@ local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 ---@field cleared boolean|nil
 ---@field guardsSpawned boolean|nil
 ---@field hasGuards boolean|nil
+---@field gen integer|nil how many sites stood at its place before it
+---@field clearedAt number|nil the game clock when it was cleared
+---@field battle boolean|nil wreckage the border war left
 ---@field guardCount integer|nil
 ---@field streamed boolean|nil hulks and caches spawned
 ---@field anchorEntity Entity|nil
@@ -101,6 +104,17 @@ local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 ---@field guardsSpawned boolean|nil
 ---@field hulkCharges integer[]|nil
 ---@field openedCaches boolean[]|nil
+---@field gen integer|nil how many sites stood at this place before this one
+---@field clearedAt number|nil the game clock when it was cleared
+
+--- Wreckage a strike in the border war left in a system the player was not
+--- in: a site of its own until it is cleared or drifts off.
+---@class SalvageBattle
+---@field systemId integer
+---@field id integer the site's id in its system (BATTLE_ID_BASE and up)
+---@field seed integer
+---@field at number the game clock when the fighting was
+---@field archetype string "wreck" or "derelict"
 
 ---@class SalvageDrop
 ---@field id integer
@@ -121,6 +135,10 @@ local SalvageSites = {
     wreckSeq = 0,
     ---@type table<string, SalvageSitePersisted> per-site state keyed by "sysId:siteId"
     persisted = {},
+    ---@type SalvageBattle[] wreckage the border war has left, every system's
+    battles = {},
+    ---@type integer the last battle site's id
+    battleSeq = 0,
     ---@type integer|nil
     currentSystemId = nil,
     ---@type Physics|nil
@@ -152,6 +170,30 @@ end
 ---@return string
 local function siteKey(systemId, siteId)
     return string.format("%d:%d", systemId or 1, siteId or 1)
+end
+
+--- Battle sites' ids start here, clear of a system's own places.
+local BATTLE_ID_BASE = 1000
+
+--- The game clock (`simTime`).
+---@return number
+local function now()
+    return Meridian and Meridian.simTime or 0
+end
+
+--- Whether a cleared place has been empty long enough for a new site: its
+--- own draw from the config's range for the `gen`-th site there.
+---@param key string
+---@param gen integer
+---@param clearedAt number|nil
+---@return boolean
+local function respawnDue(key, gen, clearedAt)
+    if not clearedAt then return false end
+    local range = cfg().respawnAfter
+    local h = 0
+    for i = 1, #key do h = (h * 31 + key:byte(i)) % 2147483647 end
+    local delay = range[1] + RNG.Create(h + gen * 7919 + 1):getUniform() * (range[2] - range[1])
+    return now() - clearedAt >= delay
 end
 
 ---@param name string|nil
@@ -351,6 +393,8 @@ end
 function SalvageSites:reset()
     self:clear()
     self.persisted = {}
+    self.battles = {}
+    self.battleSeq = 0
     self.currentSystemId = nil
 end
 
@@ -434,104 +478,142 @@ function SalvageSites:enterSystem(game)
     local _, index = game:currentHostility()
     local hostility = index or 0
     local count = rng:getInt(c.sitesPerSystem[1], c.sitesPerSystem[2])
+    local sysId = self.currentSystemId
 
     for i = 1, count do
-        local archetype, archCfg = pickArchetype(rng, hostility)
-        local pos = pickSitePosition(game, rng, self.sites)
-        local key = siteKey(self.currentSystemId, i)
+        local key = siteKey(sysId, i)
         local saved = self.persisted[key]
-
-        local hulkCount = rng:getInt(archCfg.hulks[1], archCfg.hulks[2])
-        local cacheCount = rng:getInt(archCfg.caches[1], archCfg.caches[2])
-        local hulks = {} ---@type SalvageHulk[]
-        for h = 1, hulkCount do
-            local ang = (h / hulkCount) * math.pi * 2 + rng:getUniform() * 0.8
-            local dist = (h == 1 and archetype == "abandoned_station") and 0
-                or (0.6 + rng:getUniform() * 1.4)
-            local offset = {
-                x = math.cos(ang) * dist,
-                y = (rng:getUniform() * 2 - 1) * 0.35,
-                z = math.sin(ang) * dist,
-            }
-            local scale = archetype == "abandoned_station" and (h == 1 and 0.12 or 0.035)
-                or (archetype == "derelict" and 0.055 or 0.032)
-            local maxCharges = rng:getInt(archCfg.charges[1], archCfg.charges[2])
-            local savedCharges = saved and saved.hulkCharges and saved.hulkCharges[h]
-            hulks[h] = {
-                index = h,
-                seed = baseSeed + i * 101 + h * 17,
-                offset = offset,
-                pos = { x = pos.x + offset.x, y = pos.y + offset.y, z = pos.z + offset.z },
-                scale = scale,
-                maxCharges = maxCharges,
-                charges = savedCharges ~= nil and savedCharges or maxCharges,
-                tumbleAxis = {
-                    x = rng:getUniform() * 2 - 1,
-                    y = rng:getUniform() * 2 - 1,
-                    z = rng:getUniform() * 2 - 1,
-                },
-                tumbleSpeed = 0.04 + rng:getUniform() * 0.08,
-                tumbleAngle = rng:getUniform() * math.pi * 2,
-                entity = nil,
-                body = nil,
-                inWorld = false,
-            }
+        local gen = saved and saved.gen or 0
+        -- Cleared long enough ago: something else has come to rest there
+        if saved and saved.cleared and respawnDue(key, gen, saved.clearedAt) then
+            gen = gen + 1
+            saved = { gen = gen }
+            self.persisted[key] = saved
         end
-
-        local caches = {} ---@type SalvageCache[]
-        for k = 1, cacheCount do
-            local ang = rng:getUniform() * math.pi * 2
-            local dist = 0.45 + rng:getUniform() * 1.1
-            local offset = {
-                x = math.cos(ang) * dist,
-                y = (rng:getUniform() * 2 - 1) * 0.3,
-                z = math.sin(ang) * dist,
-            }
-            local opened = saved and saved.openedCaches and saved.openedCaches[k] == true or false
-            caches[k] = {
-                index = k,
-                seed = baseSeed + i * 211 + k * 29,
-                offset = offset,
-                pos = { x = pos.x + offset.x, y = pos.y + offset.y, z = pos.z + offset.z },
-                opened = opened,
-                scanProgress = 0,
-                entity = nil,
-                body = nil,
-            }
-        end
-
-        ---@type SalvageSite
-        local site = {
-            id = i,
-            key = key,
-            systemId = self.currentSystemId,
-            seed = baseSeed + i * 37,
-            archetype = archetype,
-            archetypeLabel = archCfg.label,
-            tier = archCfg.tier,
-            name = generateSiteName(archetype, rng, i),
-            position = pos,
-            loudness = archetype == "abandoned_station" and 0.72 or (archetype == "derelict" and 0.50 or 0.32),
-            discovered = saved and saved.discovered == true or false,
-            cleared = saved and saved.cleared == true or false,
-            guardsSpawned = saved and saved.guardsSpawned == true or false,
-            hasGuards = rng:getUniform() < archCfg.guardChance,
-            guardCount = rng:getInt(archCfg.guardCount[1], archCfg.guardCount[2]),
-            contractId = nil,
-            streamed = false,
-            anchorEntity = nil,
-            anchorBody = nil,
-            hulks = hulks,
-            caches = caches,
-        }
-
-        -- Always create the lightweight anchor entity so SystemMap, SystemMap3D,
-        -- and HUD signature markers can project both undiscovered signals and
-        -- discovered sites; only discovered sites receive a world label.
-        self:ensureAnchor(site)
-
-        self.sites[#self.sites + 1] = site
+        -- Each place draws its site on its own, so one changing leaves the others be
+        self:buildSite(game, RNG.Create(baseSeed + i * 6271 + gen * 104729), baseSeed + gen * 99991,
+            i, key, saved, gen, hostility, nil)
     end
+
+    -- What the fighting here left while the player was elsewhere
+    self:pruneBattles()
+    for _, b in ipairs(self.battles) do
+        if b.systemId == sysId then
+            local key = siteKey(sysId, b.id)
+            self:buildSite(game, RNG.Create(b.seed), b.seed, b.id, key, self.persisted[key], 0, hostility, b)
+        end
+    end
+end
+
+--- Build one site and add it to the system's: the `gen`-th to stand at
+--- place `i`, or the wreckage a battle left (`battle`).
+---@param game Meridian
+---@param rng RNG the site's own draw
+---@param baseSeed GameSeed
+---@param i integer the site's id
+---@param key string
+---@param saved SalvageSitePersisted|nil
+---@param gen integer
+---@param hostility integer
+---@param battle SalvageBattle|nil
+function SalvageSites:buildSite(game, rng, baseSeed, i, key, saved, gen, hostility, battle)
+    local archetype, archCfg = pickArchetype(rng, hostility)
+    if battle then archetype, archCfg = battle.archetype, cfg().archetypes[battle.archetype] end
+    local pos = pickSitePosition(game, rng, self.sites)
+
+    local hulkCount = rng:getInt(archCfg.hulks[1], archCfg.hulks[2])
+    local cacheCount = rng:getInt(archCfg.caches[1], archCfg.caches[2])
+    local hulks = {} ---@type SalvageHulk[]
+    for h = 1, hulkCount do
+        local ang = (h / hulkCount) * math.pi * 2 + rng:getUniform() * 0.8
+        local dist = (h == 1 and archetype == "abandoned_station") and 0
+            or (0.6 + rng:getUniform() * 1.4)
+        local offset = {
+            x = math.cos(ang) * dist,
+            y = (rng:getUniform() * 2 - 1) * 0.35,
+            z = math.sin(ang) * dist,
+        }
+        local scale = archetype == "abandoned_station" and (h == 1 and 0.12 or 0.035)
+            or (archetype == "derelict" and 0.055 or 0.032)
+        local maxCharges = rng:getInt(archCfg.charges[1], archCfg.charges[2])
+        local savedCharges = saved and saved.hulkCharges and saved.hulkCharges[h]
+        hulks[h] = {
+            index = h,
+            seed = baseSeed + i * 101 + h * 17,
+            offset = offset,
+            pos = { x = pos.x + offset.x, y = pos.y + offset.y, z = pos.z + offset.z },
+            scale = scale,
+            maxCharges = maxCharges,
+            charges = savedCharges ~= nil and savedCharges or maxCharges,
+            tumbleAxis = {
+                x = rng:getUniform() * 2 - 1,
+                y = rng:getUniform() * 2 - 1,
+                z = rng:getUniform() * 2 - 1,
+            },
+            tumbleSpeed = 0.04 + rng:getUniform() * 0.08,
+            tumbleAngle = rng:getUniform() * math.pi * 2,
+            entity = nil,
+            body = nil,
+            inWorld = false,
+        }
+    end
+
+    local caches = {} ---@type SalvageCache[]
+    for k = 1, cacheCount do
+        local ang = rng:getUniform() * math.pi * 2
+        local dist = 0.45 + rng:getUniform() * 1.1
+        local offset = {
+            x = math.cos(ang) * dist,
+            y = (rng:getUniform() * 2 - 1) * 0.3,
+            z = math.sin(ang) * dist,
+        }
+        local opened = saved and saved.openedCaches and saved.openedCaches[k] == true or false
+        caches[k] = {
+            index = k,
+            seed = baseSeed + i * 211 + k * 29,
+            offset = offset,
+            pos = { x = pos.x + offset.x, y = pos.y + offset.y, z = pos.z + offset.z },
+            opened = opened,
+            scanProgress = 0,
+            entity = nil,
+            body = nil,
+        }
+    end
+
+    ---@type SalvageSite
+    local site = {
+        id = i,
+        key = key,
+        systemId = self.currentSystemId,
+        seed = baseSeed + i * 37,
+        archetype = archetype,
+        archetypeLabel = battle and "Battle wreckage" or archCfg.label,
+        tier = archCfg.tier,
+        name = generateSiteName(archetype, rng, i),
+        gen = gen,
+        clearedAt = saved and saved.clearedAt or nil,
+        battle = battle ~= nil or nil,
+        position = pos,
+        loudness = archetype == "abandoned_station" and 0.72 or (archetype == "derelict" and 0.50 or 0.32),
+        discovered = saved and saved.discovered == true or false,
+        cleared = saved and saved.cleared == true or false,
+        guardsSpawned = saved and saved.guardsSpawned == true or false,
+        hasGuards = rng:getUniform() < archCfg.guardChance,
+        guardCount = rng:getInt(archCfg.guardCount[1], archCfg.guardCount[2]),
+        contractId = nil,
+        streamed = false,
+        anchorEntity = nil,
+        anchorBody = nil,
+        hulks = hulks,
+        caches = caches,
+    }
+
+    -- Always create the lightweight anchor entity so SystemMap, SystemMap3D,
+    -- and HUD signature markers can project both undiscovered signals and
+    -- discovered sites; only discovered sites receive a world label.
+    self:ensureAnchor(site)
+
+    self.sites[#self.sites + 1] = site
 end
 
 ---@param site SalvageSite|nil
@@ -547,7 +629,49 @@ function SalvageSites:syncPersisted(site)
         guardsSpawned = site.guardsSpawned,
         hulkCharges = hulkCharges,
         openedCaches = openedCaches,
+        gen = site.gen,
+        clearedAt = site.clearedAt,
     }
+end
+
+--- A strike in the border war on a system the player is not in: now and
+--- then it leaves wreckage there to find, the oldest drifting off when the
+--- system has too much.
+---@param systemId integer
+---@param rng RNG
+function SalvageSites:recordBattle(systemId, rng)
+    local c = cfg()
+    if systemId == self.currentSystemId or rng:getUniform() >= c.battleChance then return end
+    self.battleSeq = self.battleSeq + 1
+    self.battles[#self.battles + 1] = {
+        systemId = systemId,
+        id = BATTLE_ID_BASE + self.battleSeq,
+        seed = rng:getInt(1, 2147483646),
+        at = now(),
+        archetype = rng:getUniform() < 0.3 and "derelict" or "wreck",
+    }
+    self:pruneBattles()
+end
+
+--- Drop battle wreckage that is cleared, has drifted off with age, or is
+--- past the most a system keeps (the oldest first).
+function SalvageSites:pruneBattles()
+    local c = cfg()
+    local t = now()
+    local perSystem = {}
+    for i = #self.battles, 1, -1 do
+        local b = self.battles[i]
+        local key = siteKey(b.systemId, b.id)
+        local p = self.persisted[key]
+        local n = perSystem[b.systemId] or 0
+        local live = b.systemId == self.currentSystemId
+        if not live and ((p and p.cleared) or t - b.at > c.battleLifetime or n >= c.battlesPerSystem) then
+            table.remove(self.battles, i)
+            self.persisted[key] = nil
+        else
+            perSystem[b.systemId] = n + 1
+        end
+    end
 end
 
 --- Create the lightweight site anchor entity so Overview, Map, and AutoPilot
@@ -840,6 +964,7 @@ function SalvageSites:checkCleared(site, game)
     end
     site.cleared = true
     if site.transient then return true end
+    site.clearedAt = now()
     self:syncPersisted(site)
     -- Gone from the HUD, the overview and the map
     if game then
@@ -1503,6 +1628,8 @@ function SalvageSites:save()
             guardsSpawned = v.guardsSpawned == true,
             hulkCharges = hc,
             openedCaches = oc,
+            gen = v.gen,
+            clearedAt = v.clearedAt,
         }
     end
     return out
@@ -1518,7 +1645,28 @@ function SalvageSites:restore(data)
             guardsSpawned = v.guardsSpawned,
             hulkCharges = v.hulkCharges,
             openedCaches = v.openedCaches,
+            gen = v.gen,
+            clearedAt = v.clearedAt,
         }
+    end
+end
+
+--- The border war's wreckage, for the save.
+---@return { seq: integer, list: SalvageBattle[] }
+function SalvageSites:saveBattles()
+    local list = {}
+    for i, b in ipairs(self.battles) do
+        list[i] = { systemId = b.systemId, id = b.id, seed = b.seed, at = b.at, archetype = b.archetype }
+    end
+    return { seq = self.battleSeq, list = list }
+end
+
+---@param data { seq: integer, list: SalvageBattle[] }
+function SalvageSites:restoreBattles(data)
+    self.battleSeq = data.seq
+    self.battles = {}
+    for i, b in ipairs(data.list) do
+        self.battles[i] = { systemId = b.systemId, id = b.id, seed = b.seed, at = b.at, archetype = b.archetype }
     end
 end
 

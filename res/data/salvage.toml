@@ -22,6 +22,10 @@ cache_scan_range = 0.8        # close-range cargo cache scan distance (8 km)
 cache_scan_time  = 3.0        # seconds in range to unlock a cache
 scan_interval    = 0.35
 guard_spawn_range = 12000
+respawn_after    = [3600, 7200]  # game seconds before a cleared site's place holds a new site
+battle_chance    = 0.6           # chance a raid or purge in the border war leaves wreckage behind
+battles_per_system = 2           # battle wreckage sites a system keeps at most (oldest drift off)
+battle_lifetime  = 10800         # game seconds unvisited battle wreckage lasts
 
 # Base salvage material item names (from items.toml) so renaming them in
 # items.toml only requires updating this file.

@@ -100,6 +100,25 @@ local function cfg()
     return ExplorationData.zones()
 end
 
+--- The game clock (`simTime`): when a zone ran dry, and when it re-forms.
+---@return number
+local function now()
+    return Meridian and Meridian.simTime or 0
+end
+
+--- How long after running dry zone `key`'s `gen`-th cloud re-forms: its own
+--- draw from the config's range, the same each time it is asked.
+---@param key string
+---@param gen integer
+---@return number
+local function respawnDelay(key, gen)
+    local range = cfg().respawnAfter
+    local h = 0
+    for i = 1, #key do h = (h * 31 + key:byte(i)) % 2147483647 end
+    local rng = RNG.Create(h + gen * 7919 + 1)
+    return range[1] + rng:getUniform() * (range[2] - range[1])
+end
+
 local function zoneKey(systemId, zoneId)
     return string.format("%d:%d", systemId or 1, zoneId or 1)
 end
@@ -289,10 +308,74 @@ function ResourceZones:clear()
 end
 
 function ResourceZones:syncPersisted(zone)
+    if zone.remaining < 1 and not zone.spentAt then zone.spentAt = now() end
     self.persisted[zone.key] = {
         discovered = zone.discovered,
         remaining = zone.remaining,
+        spentAt = zone.spentAt,
+        gen = zone.gen,
     }
+end
+
+--- Whether a zone that ran dry has been gone long enough to re-form.
+---@param key string
+---@param gen integer
+---@param spentAt number|nil
+---@return boolean
+local function respawnDue(key, gen, spentAt)
+    return spentAt ~= nil and now() - spentAt >= respawnDelay(key, gen)
+end
+
+--- Where a zone's `gen`-th cloud lies: the first is the system's own draw
+--- (`pos`); each one after re-forms somewhere new.
+---@param game table
+---@param baseSeed GameSeed
+---@param zone table|nil the zone itself, left out of the clearance check
+---@param id integer
+---@param gen integer
+---@param kind string
+---@param pos table the first cloud's place
+---@return table
+function ResourceZones:placeFor(game, baseSeed, zone, id, gen, kind, pos)
+    if gen <= 0 then return pos end
+    local others = {}
+    for _, z in ipairs(self.zones) do
+        if z ~= zone then others[#others + 1] = z end
+    end
+    return pickZonePosition(game, RNG.Create(baseSeed + id * 104729 + gen * 7919), others, kind == "radiation")
+end
+
+---@param kind string
+---@param typeName string
+---@param id integer
+---@param gen integer
+---@return string
+local function zoneName(kind, typeName, id, gen)
+    return string.format("%s %s-%d", typeName, kind == "gas" and "G" or "P", id + gen * 10)
+end
+
+--- A spent zone re-forms: a fresh cloud of the same kind somewhere else in
+--- the system, full and uncharted.
+---@param zone table
+---@param game Meridian
+function ResourceZones:reform(zone, game)
+    self:despawnVisuals(zone)
+    if zone.anchorEntity and zone.anchorEntity:isValid() then
+        Registry:destroyEntity(zone.anchorEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    end
+    zone.anchorEntity, zone.anchorBody = nil, nil
+    zone.gen = (zone.gen or 0) + 1
+    zone.position = self:placeFor(game, zone.baseSeed, zone, zone.id, zone.gen, zone.kind, zone.position)
+    zone.name = zoneName(zone.kind, zone.typeName, zone.id, zone.gen)
+    zone.seed = zone.baseSeed + zone.id * 43 + zone.gen * 977
+    zone.remaining = zone.capacity
+    zone.spentAt = nil
+    zone.fade = nil
+    zone.discovered = false
+    zone.gasStage = 0
+    zone.radius, zone.currentRadius, zone.targetRadius = zone.baseRadius, zone.baseRadius, zone.baseRadius
+    self:ensureAnchor(zone)
+    self:syncPersisted(zone)
 end
 
 function ResourceZones:ensureAnchor(zone)
@@ -495,6 +578,14 @@ function ResourceZones:enterSystem(game)
         local pos = pickZonePosition(game, rng, self.zones, kind == "radiation")
         local key = zoneKey(self.currentSystemId, id)
         local saved = self.persisted[key]
+        local gen = saved and saved.gen or 0
+        -- Run dry long enough ago: a new cloud has formed somewhere else
+        if saved and respawnDue(key, gen, saved.spentAt) then
+            gen = gen + 1
+            saved = { discovered = false, remaining = capacity, gen = gen }
+            self.persisted[key] = saved
+        end
+        pos = self:placeFor(game, baseSeed, nil, id, gen, kind, pos)
         local remaining = saved and saved.remaining ~= nil and saved.remaining or capacity
 
         local stage, scaleMult = 0, 1.0
@@ -507,9 +598,13 @@ function ResourceZones:enterSystem(game)
             id = id,
             key = key,
             systemId = self.currentSystemId,
-            seed = baseSeed + id * 43,
+            seed = baseSeed + id * 43 + gen * 977,
             kind = kind,
-            name = string.format("%s %s-%d", typeDef.name, kind == "gas" and "G" or "P", id),
+            name = zoneName(kind, typeDef.name, id, gen),
+            typeName = typeDef.name,
+            baseSeed = baseSeed,
+            gen = gen,
+            spentAt = saved and saved.spentAt or nil,
             primaryItem = typeDef.item,
             secondaryItem = typeDef.secondary,
             color = typeDef.color,
@@ -742,6 +837,10 @@ function ResourceZones:update(game, dt)
     -- Listening alone charts only what is close; further out it takes a scan
     local identifyAt = c.identifyRange * game:fitStat("scanRange", 1) * Config.game.sensors.scan.passiveShare
     for _, z in ipairs(self.zones) do
+        -- A cloud that ran dry long enough ago forms again elsewhere
+        if z.remaining < 1 and not z.fade and respawnDue(z.key, z.gen or 0, z.spentAt) then
+            self:reform(z, game)
+        end
         local d = distance3(shipPos, z.position)
         if not z.discovered and d <= identifyAt then
             self:discoverZone(z, game, false)
@@ -863,6 +962,8 @@ function ResourceZones:save()
         out[k] = {
             discovered = v.discovered == true,
             remaining = v.remaining,
+            spentAt = v.spentAt,
+            gen = v.gen,
         }
     end
     return out
@@ -871,7 +972,7 @@ end
 function ResourceZones:restore(data)
     self.persisted = {}
     for k, v in pairs(data) do
-        self.persisted[k] = { discovered = v.discovered, remaining = v.remaining }
+        self.persisted[k] = { discovered = v.discovered, remaining = v.remaining, spentAt = v.spentAt, gen = v.gen }
     end
 end
 

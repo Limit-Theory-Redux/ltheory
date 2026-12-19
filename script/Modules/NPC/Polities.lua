@@ -940,6 +940,8 @@ function Polities:tick(rng)
                 local watched = targetOwner.isPlayer and Research:hasArray(t.id)
                 if targetOwner.isPlayer then hit = hit * Research:borderLoss(t.id) end
                 hit = self:move(t.id, targetOwner.id, polity.id, hit)
+                -- The fighting may leave wreckage there to find
+                require("Modules.Exploration.Managers.SalvageSites"):recordBattle(t.id, rng)
                 local sysName = self.galaxy and self.galaxy.systems[t.id].name or tostring(t.id)
                 if watched then
                     -- The array saw them coming: a banner, and half the loss

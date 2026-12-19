@@ -43,6 +43,10 @@ local ExplorationData = {}
 ---@field cacheScanTime number
 ---@field scanInterval number
 ---@field guardSpawnRange number
+---@field respawnAfter number[] { min, max } game seconds before a cleared site's place holds a new one
+---@field battleChance number chance a strike in the border war leaves wreckage
+---@field battlesPerSystem integer wreckage sites a system keeps at most
+---@field battleLifetime number game seconds unvisited wreckage drifts before it is gone
 ---@field materials SalvageMaterials
 ---@field archetypes table<string, SalvageArchetype>
 ---@field archetypeOrder string[] the archetypes' keys, sorted
@@ -84,6 +88,7 @@ local ExplorationData = {}
 ---@field identifyRange number
 ---@field streamRange number
 ---@field scanInterval number
+---@field respawnAfter number[] { min, max } game seconds before a spent zone re-forms
 ---@field gas GasZonesConfig
 ---@field radiation RadiationZonesConfig
 
@@ -178,6 +183,10 @@ function ExplorationData.salvage()
         cacheScanTime   = s.cache_scan_time or 3.0,
         scanInterval    = s.scan_interval or 0.35,
         guardSpawnRange = s.guard_spawn_range or 1.2e4,
+        respawnAfter    = s.respawn_after or { 3600, 7200 },
+        battleChance    = s.battle_chance or 0.6,
+        battlesPerSystem = s.battles_per_system or 2,
+        battleLifetime  = s.battle_lifetime or 10800,
         materials = {
             scrap         = needItem(file, "[materials].scrap", m.scrap or "Hull Scrap"),
             electronics   = needItem(file, "[materials].electronics", m.electronics or "Salvaged Electronics"),
@@ -231,6 +240,7 @@ function ExplorationData.zones()
         identifyRange = s.identify_range or 2.5e5,
         streamRange   = s.stream_range or 1.8e5,
         scanInterval  = s.scan_interval or 0.35,
+        respawnAfter  = s.respawn_after or { 2400, 5400 },
         gas = {
             perSystem      = g.per_system or { 2, 4 },
             radius         = g.radius or { 1.8, 3.2 },

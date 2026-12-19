@@ -160,7 +160,8 @@ function Meridian:populateSystem()
     local level, hostilityIdx = self:currentHostility()
     require("Shared.Helpers.AsteroidOre").setHostility(hostilityIdx)
     if level then
-        self.npcs:populate(level, system and system.seed or assert(self.seed, "a system is populated after the game's seed is set"))
+        self.npcs:populate(level, system and system.seed or assert(self.seed, "a system is populated after the game's seed is set"),
+            self.currentSystemId or 1, self.simTime or 0)
     end
     -- The player's own ships in this system, back at their posts
     self:spawnPlayerForces()
@@ -193,6 +194,7 @@ function Meridian:resetGalaxy()
     require("Modules.NPC.FactionRanks"):reset()
     SalvageSites:reset()
     ResourceZones:reset()
+    require("Modules.NPC.Managers.MiningField").reset()
     require("Modules.Exploration.Managers.UnstableAnomalies"):reset()
     require("Modules.Sensors.SignalTracker"):reset()
     require("Modules.Sensors.PirateIntel"):reset()

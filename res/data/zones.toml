@@ -16,6 +16,7 @@ detect_range   = 37400000   # ~2.5 AU base sensor signature range
 identify_range = 250000     # ~2.5M km auto-discovery range
 stream_range   = 260000     # spawn visual cloud/anomaly within this distance
 scan_interval  = 0.35
+respawn_after  = [2400, 5400]  # game seconds before a spent zone re-forms elsewhere in its system
 
 [gas]
 per_system       = [2, 4]
