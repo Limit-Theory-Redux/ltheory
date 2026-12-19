@@ -174,6 +174,9 @@ function MiningSystem:begin(ship, rock, quantity, maxSeconds, now)
 
     local mining = ship:add(Economy.Mining(rock.id, rock:get(Economy.Item):getItem(), quantity, now + maxSeconds))
     mining.startedAt = now
+    -- An industry ship fires several lasers: the run takes ore that many times as fast.
+    local laser = ship:get(Economy.MiningLaser)
+    mining.lasers = laser and laser:getCount() or 1
     local pos, centre = shipBody:getPos(), rockBody:getPos()
     mining.from = pos
     mining.fromRot = shipBody:getRot()
@@ -297,7 +300,7 @@ function MiningSystem:stop(ship, mining)
     local elapsed = require("Modules.Economy.Systems.MarketplaceSystem"):now() - (mining.startedAt or 0)
     -- Only runs flown in the scene teach the rate: a virtual run takes ore at it.
     if mining.startedAt and elapsed >= self.minObservedS and not mining.virtual then
-        local rate = mining.taken / elapsed
+        local rate = mining.taken / elapsed / (mining.lasers or 1)
         self.observedRate = self.observedRate and (self.observedWeight * rate + (1 - self.observedWeight) * self.observedRate) or rate
     end
 end
@@ -305,6 +308,7 @@ end
 ---Units of ore a run takes a second on average, settling, pulse pauses, recharges and the spot
 ---turned away included: what runs have taken so far, or before any has ended, an estimate from the
 ---pulses. Far below `rate`, the rate while the laser is on the rock.
+---For one laser: a ship firing several takes that many times as much.
 ---@return number
 function MiningSystem:expectedRate()
     if self.observedRate and self.observedRate > 0 then return self.observedRate end
@@ -357,7 +361,7 @@ function MiningSystem:updateRun(ship, mining, dt)
         self:laserOff(mining)
         mining.from, mining.settle = shipBody:getPos(), 0
         mining.lasing = false
-        self:extract(ship, mining, deposit, self:expectedRate() * dt)
+        self:extract(ship, mining, deposit, self:expectedRate() * (mining.lasers or 1) * dt)
         return self:checkEnd(ship, mining, deposit)
     end
 
@@ -429,7 +433,7 @@ function MiningSystem:updateRun(ship, mining, dt)
     mining.lasing = hit ~= nil
     if hit then
         self:laserOn(ship, mining, nose, hit)
-        self:extract(ship, mining, deposit, self.rate * dt)
+        self:extract(ship, mining, deposit, self.rate * (mining.lasers or 1) * dt)
     else
         self:laserOff(mining)
     end

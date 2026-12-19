@@ -16,4 +16,5 @@ Enums.EconomyAgentState = {
     FlyingToSalvage = 11, -- flying to the wreck it salvages
     Salvaging = 12,    -- at the wreck, cutting scrap into its hold
     Commanded = 13,    -- flying its owner's direct order (`AgentCommands`), not thinking of work
+    FlyingToHandOver = 14, -- flying to an industry ship to hand it the ore it mined
 }

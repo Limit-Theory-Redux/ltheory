@@ -988,7 +988,7 @@ function SpawnerSystem:startPending()
             local kind = ShipKinds[ship.kind]
             EconomySetup.equipAgent(ship.entity, {
                 kind = ship.kind, capacity = kind.capacity, accepts = kind.accepts, miningLaser = kind.miningLaser,
-                name = ship.name,
+                lasers = kind.lasers, refineLines = kind.refineLines, name = ship.name,
                 owner = ship.owner, credits = not ship.owner and kind.credits or nil,
             })
             local agent = ship.projectId and PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
@@ -1188,8 +1188,9 @@ end
 -- The kind of ship each kind of work calls for.
 local KIND_FOR_WORK = { trade = "Hauler", mining = "Miner", patrol = "Fighter" }
 -- The big kinds that take on work too large for a light hold, the largest first (those a faction buys:
--- not `buys = false`).
-local BIG_FOR_WORK = { trade = { "BulkFreighter", "ContainerShip", "Freighter" } }
+-- not `buys = false`). An industry ship mines and refines: its work is a material bid for in bulk whose
+-- ore the fields hold (`JobBoardSystem:largestRefineLoad`).
+local BIG_FOR_WORK = { trade = { "BulkFreighter", "ContainerShip", "Freighter" }, mining = { "IndustryShip" } }
 -- The work whose unfilled value buys ships: fighters come from the defense Fleet project instead.
 local DEMAND_WORK = { "trade", "mining" }
 
@@ -1476,10 +1477,13 @@ function SpawnerSystem:upkeepFleets()
         -- A big ship in place of a light one, for a faction that runs enough light ones for the work, when
         -- the largest open job fills enough of its hold
         if kind and not marauders and (fleet[kind] or 0) >= self.bigAfterLight and BIG_FOR_WORK[work] then
-            local load = board:largestTradeLoad(claimed)
+            local load = work == "mining" and board:largestRefineLoad(claimed) or board:largestTradeLoad(claimed)
             for _, name in ipairs(BIG_FOR_WORK[work]) do
                 local def = ShipKinds[name]
-                if def and def.buys ~= false and load >= def.capacity * self.bigFill
+                -- A hauler's hold fills on a trade; an industry ship refines many loads of its own ore
+                -- into one, so a bid for more than a light hold's worth of the material is its work.
+                local need = work == "mining" and ShipKinds.Hauler.capacity or def and def.capacity * self.bigFill
+                if def and def.buys ~= false and load >= need
                     and (fleet[name] or 0) < self.maxBigPerKind then
                     kind = name
                     break
