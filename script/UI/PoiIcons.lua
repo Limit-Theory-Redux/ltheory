@@ -13,7 +13,7 @@ local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 --- A planet's icon is its family's frame (a ring for rocky worlds, a ringed
 --- planet for giants, a diamond for exotics) with its type's glyph inside,
 --- `planet-<Type>` (tools/ui-icons/planet-icons.svg), in its family's colour;
---- drawn small, the frame alone (`planet-<family>`).
+--- drawn small, the frame alone (`planet-family-<family>`).
 ---
 --- A ship is a four-point star by its hull class: small plain, medium with a
 --- centre cut, large in a diamond, capital in two (`PoiIcons.shipKind`).
@@ -52,12 +52,12 @@ PoiIcons.FAMILY_COLORS = {
     exotic = { 0.77, 0.61, 1.00 },
 }
 
---- Each planet icon's family (planet-<Type> and planet-<family>)
+--- Each planet icon's family (planet-<Type> and planet-family-<family>)
 ---@type table<string, string>
 PoiIcons.PLANET_FAMILY = {}
 for family, rgb in pairs(PoiIcons.FAMILY_COLORS) do
-    PoiIcons.COLORS["planet-" .. family] = rgb
-    PoiIcons.PLANET_FAMILY["planet-" .. family] = family
+    PoiIcons.COLORS["planet-family-" .. family] = rgb
+    PoiIcons.PLANET_FAMILY["planet-family-" .. family] = family
 end
 for _, planetType in pairs(Enums.Gen.PlanetTypes) do
     local family = PlanetTables.family(planetType)
@@ -190,7 +190,7 @@ function PoiIcons.draw(kind, x, y, r, rgb, alpha)
     local c = rgb or (kind and PoiIcons.COLORS[kind]) or PoiIcons.COLORS["ship-medium"]
     if kind and PoiIcons.COLORS[kind] then
         local family = PoiIcons.PLANET_FAMILY[kind]
-        if family and r < GLYPH_FROM_R then kind = "planet-" .. family end
+        if family and r < GLYPH_FROM_R then kind = "planet-family-" .. family end
         local side = r * SIDE_PER_R
         DrawEx.IconSmooth(texture(kind), x, y, side, side, Color(c[1], c[2], c[3], a))
     else

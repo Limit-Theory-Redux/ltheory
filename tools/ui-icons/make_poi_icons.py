@@ -31,7 +31,7 @@ ICONS = ['star', 'planet', 'moon', 'station', 'gate', 'belt', 'asteroid', 'ship-
 
 # The planet icons in planet-icons.svg, laid out the same way: each family's frame alone, then each type's
 # frame with its glyph (PoiIcons.planetKind)
-PLANET_ICONS = ['planet-rocky', 'planet-giant', 'planet-exotic'] + ['planet-' + t for t in (
+PLANET_ICONS = ['planet-family-rocky', 'planet-family-giant', 'planet-family-exotic'] + ['planet-' + t for t in (
     'Rocky', 'GasGiant', 'Icy', 'Desert', 'Lava', 'Ocean', 'Barren', 'Toxic', 'IceGiant', 'HotJupiter', 'SuperPuff',
     'Eyeball', 'Iron', 'Methane', 'Carbon', 'Hycean', 'Shattered', 'Crystal', 'Living', 'Ecumenopolis')]
 
