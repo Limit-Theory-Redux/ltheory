@@ -113,6 +113,11 @@ function Moons.deposit(moon)
         yieldMax = units,
         icy = icy,
     }
+    -- As it was left, grown back since
+    local seed = seedCmp and seedCmp:getSeed() or 0
+    require("Modules.NPC.Managers.MiningField").recallDeposit(rock,
+        string.format("moon:%d:%s", Meridian and Meridian.currentSystemId or 1, tostring(seed)),
+        Config.game.moons.regrowPerSecond)
     Moons.deposits[moon] = rock
     return rock
 end

@@ -23,6 +23,7 @@ return function(MeridianClass, D)
     local ShipFlightSystem = D.ShipFlightSystem
     local Moons = require("Modules.CelestialObjects.Managers.Moons")
     local Planets = require("Modules.CelestialObjects.Managers.Planets")
+    local MiningField = require("Modules.NPC.Managers.MiningField")
     local Hulls = require("Shared.Registries.Hulls")
     local Units = require("Shared.Units")
     local ShipModels = require("Shared.Gen.Models.ShipModels")
@@ -305,6 +306,7 @@ function Meridian:updateMining(dt)
         if not self.npcs.mining:take(info.rock) then break end
         if PlayerCargo:add(info.rock.itemId, 1) < 1 then
             info.rock.yield = info.rock.yield + 1
+            MiningField.note(info.rock)
             break
         end
         got = got + 1

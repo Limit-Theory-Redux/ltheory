@@ -110,6 +110,11 @@ function Planets.deposit(planet)
         yield = units,
         yieldMax = units,
     }
+    -- As it was left, grown back since
+    local seed = seedCmp and seedCmp:getSeed() or 0
+    require("Modules.NPC.Managers.MiningField").recallDeposit(rock,
+        string.format("planet:%d:%s", Meridian and Meridian.currentSystemId or 1, tostring(seed)),
+        Config.game.planets.regrowPerSecond)
     Planets.deposits[planet] = rock
     return rock
 end

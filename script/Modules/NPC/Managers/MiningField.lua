@@ -36,6 +36,7 @@ end)
 ---@field yield number units left at `at`
 ---@field max number the rock's untouched maximum
 ---@field at number the game clock (`simTime`) when it was put away
+---@field rate number|nil units it grows back a second: a moon's or planet's deposit (else a belt rock's)
 
 --- "system:field:asteroid seed" -> the rock's state. Shared by every
 --- MiningField: it outlives the system that is live.
@@ -58,7 +59,7 @@ end
 ---@param now number
 ---@return number
 local function regrown(saved, now)
-    local grown = Config.game.mining.regrowPerSecond * math.max(0, now - saved.at)
+    local grown = (saved.rate or Config.game.mining.regrowPerSecond) * math.max(0, now - saved.at)
     return math.min(saved.max, saved.yield + grown)
 end
 
@@ -72,6 +73,9 @@ end
 ---@field yieldMax number
 ---@field claimed table|nil the miner working it
 ---@field key string|nil "system:field:asteroid seed", what it is saved under
+---@field depositKey string|nil a moon's or planet's deposit: what it is saved under
+---@field regrowRate number|nil a moon's or planet's deposit: units it grows back a second
+---@field icy boolean|nil a moon's deposit: an icy moon's
 
 --- Where a belt's rock data is measured from: the parent body when there is
 --- one (rings), else the belt itself.
@@ -113,7 +117,7 @@ function MiningField.save(field, now)
     for key, saved in pairs(stowed) do
         -- A rock that has grown back full since is not worth keeping
         if regrown(saved, now) < saved.max then
-            out[key] = { yield = saved.yield, max = saved.max, at = saved.at }
+            out[key] = { yield = saved.yield, max = saved.max, at = saved.at, rate = saved.rate }
         end
     end
     return out
@@ -124,7 +128,7 @@ function MiningField.restore(data)
     generation = generation + 1
     stowed = {}
     for key, saved in pairs(data) do
-        stowed[key] = { yield = saved.yield, max = saved.max, at = saved.at }
+        stowed[key] = { yield = saved.yield, max = saved.max, at = saved.at, rate = saved.rate }
     end
 end
 
@@ -306,7 +310,45 @@ end
 function MiningField:take(rock)
     if rock.yield < 1 then return false end
     rock.yield = rock.yield - 1
+    MiningField.note(rock)
     return true
+end
+
+--- The game clock (`simTime`).
+---@return number
+local function clock()
+    return Meridian and Meridian.simTime or 0
+end
+
+--- A moon's or planet's deposit whose yield changed: kept as it is now, so
+--- leaving the system (or saving) needs nothing more. It grows back at its
+--- own rate in the meantime, here or not, as a belt rock does.
+---@param rock MiningRock
+function MiningField.note(rock)
+    local key = rock.depositKey
+    if not key then return end
+    if rock.yield < rock.yieldMax then
+        stowed[key] = { yield = rock.yield, max = rock.yieldMax, at = clock(), rate = rock.regrowRate }
+    else
+        stowed[key] = nil
+    end
+end
+
+--- A moon's or planet's deposit, just made: as it was left, grown back by
+--- the game time since.
+---@param rock MiningRock
+---@param key string
+---@param rate number units it grows back a second
+function MiningField.recallDeposit(rock, key, rate)
+    rock.depositKey, rock.regrowRate = key, rate
+    local saved = stowed[key]
+    if not saved then return end
+    local left = regrown(saved, clock())
+    if left >= saved.max then
+        stowed[key] = nil
+    else
+        rock.yield = math.min(rock.yieldMax, left)
+    end
 end
 
 --- Yields grow back (Legacy Yield:update).
