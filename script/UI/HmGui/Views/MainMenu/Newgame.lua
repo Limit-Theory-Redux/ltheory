@@ -10,6 +10,7 @@ local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local Scenarios = require("Config.Scenarios")
 local Custom = require("Config.Scenarios.Custom")
 local Hulls = require("Shared.Registries.Hulls")
+local TextEntry = require("UI.HmGui.Components.TextEntry")
 ---@type RNG
 local rng = RNG.FromTime()
 
@@ -108,48 +109,24 @@ end
 
 -- THE SEED FIELD
 local FIELD_W, FIELD_H = 340, 40
+-- The panel, and Back and Start along its foot
+local PANEL_W, PANEL_H = 1508, 1018
+local BUTTON_W, BUTTON_GAP = 200, 24
 
----The text in a TextView. `TextData:text()` gives a C string (`const char *`),
----not a Lua string, so it is copied into one.
----@return string
----@param textView table a text input component
-local function textOf(textView)
-    return ffi.string(textView.state.textData():text())
-end
+-- What the two fields hold (TextEntry keeps the boxes)
+local seedText, pilotName = "", ""
 
-local seedView = UIComponent.TextView {
-    text = "",
-    editable = true,
-    multiline = false,
-    style = {
-        font = { size = 24, family = "Unageo" },
-        brush = MenuStyle.color.fieldText,
-        selectionBrush = MenuStyle.color.selection,
-        cursorBrush = MenuStyle.color.text,
-    },
+---@type TextEntryOptions
+local FIELD_STYLE = {
     width = FIELD_W - 20,
-    align = { AlignHorizontal.Left, AlignVertical.Center },
-    -- with a callback, the TextView copies what is typed into its text data
-    callback = function() end,
-}
-
-local nameView = UIComponent.TextView {
-    text = "",
-    editable = true,
-    multiline = false,
-    style = {
-        font = { size = 24, family = "Unageo" },
-        brush = MenuStyle.color.fieldText,
-        selectionBrush = MenuStyle.color.selection,
-        cursorBrush = MenuStyle.color.text,
-    },
-    width = FIELD_W - 20,
-    align = { AlignHorizontal.Left, AlignVertical.Center },
-    callback = function() end,
+    size = 24,
+    family = "Unageo",
+    color = MenuStyle.color.fieldText,
+    selection = MenuStyle.color.selection,
 }
 
 local function rollSeed()
-    seedView.state.textData():setText(seedToText(rng:get64()))
+    seedText = seedToText(rng:get64())
 end
 
 -- A new random seed each time the view opens, so the player can see (and note
@@ -164,22 +141,22 @@ local function switchToMainScreen()
 end
 
 local function startNewGame()
-    local seed = textToSeed(textOf(seedView)) or rng:get64()
+    local seed = textToSeed(seedText) or rng:get64()
 
     -- Route through the app state's scene builder (UniverseManager +
     -- Rulesets + SolarSystemVisualizer) via the seam the state exposes
     -- in onInit (GameState.startGame).
     if GameState.startGame then
         GameState.startGame(seed, isCustom() and Scenarios.find("Custom", custom) or Scenarios.default,
-            textOf(nameView))
+            pilotName)
     end
 end
 
 ---A text field at a row of the panel.
 ---@param y number
----@param view table the field's TextView
+---@param draw fun() draws the field's TextEntry box
 ---@return table
-local function field(y, view)
+local function field(y, draw)
     return UIComponent.MenuRaw {
         x = 305, y = y, w = FIELD_W, h = FIELD_H,
         fn = function(_ctx)
@@ -190,7 +167,7 @@ local function field(y, view)
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setMarginEx(10, 0, 0, 0)
-            view:render()
+            draw()
             Gui:endContainer()
         end
     }
@@ -202,23 +179,15 @@ NewgameView:addContent(UIComponent.MenuScreen {
             contents = {
                 UIComponent.MenuLabel { x = 0, y = 88, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54, align = "center", text = "NEW GAME", color = MenuStyle.color.text },
                 UIComponent.MenuMainNav { selected = 2 },
-                -- All five pilots taken: Start says so (Meridian:requestNewGame)
-                UIComponent.MenuLabel { x = 17, y = 948, w = 300, h = 40, size = 15, font = "regular",
-                    text = function() return Meridian and Meridian.newGameProblem or "" end,
-                    color = MenuStyle.color.dim },
-                UIComponent.MenuButton { x = 17, y = 996, w = 140, h = 44, title = "Back", callback = switchToMainScreen },
-                UIComponent.MenuButton {
-                    x = 178, y = 996, w = 140, h = 44, title = "Start", style = "go",
-                    toolTip = "Starts the game with the universe seed.",
-                    callback = startNewGame
-                },
             }
         },
         UIComponent.MenuPanel {
-            x = 432, y = 52, w = 1508, h = 1018,
+            x = 432, y = 52, w = PANEL_W, h = PANEL_H,
             contents = {
                 UIComponent.MenuLabel { x = 100, y = 128, h = 40, text = "Pilot Name" },
-                field(128, nameView),
+                field(128, function()
+                    TextEntry.text("newgame:name", pilotName, FIELD_STYLE, function(t) pilotName = t end):render()
+                end),
                 UIComponent.MenuLabel { x = 100, y = 202, h = 40, text = "Mode" },
                 UIComponent.MenuSegmented {
                     x = 305, y = 200, w = 510,
@@ -235,11 +204,29 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     end
                 },
                 UIComponent.MenuLabel { x = 100, y = 308, h = 40, text = "Universe Seed" },
-                field(308, seedView),
+                field(308, function()
+                    TextEntry.text("newgame:seed", seedText, FIELD_STYLE, function(t) seedText = t end):render()
+                end),
                 UIComponent.MenuButton {
                     x = 665, y = 307, w = 150, h = 42, size = 26, uppercase = false, title = "New Seed",
                     toolTip = "Picks a new random seed.\nYou can also type a number, or any text.",
                     callback = rollSeed
+                },
+                -- Back and Start, centred along the panel's foot; above them,
+                -- why Start cannot (all five pilots taken: Meridian:requestNewGame)
+                UIComponent.MenuLabel { x = (PANEL_W - 600) / 2, y = PANEL_H - 140, w = 600, h = 40, size = 17,
+                    font = "regular", align = "center",
+                    text = function() return Meridian and Meridian.newGameProblem or "" end,
+                    color = MenuStyle.color.dim },
+                UIComponent.MenuButton {
+                    x = PANEL_W / 2 - BUTTON_W - BUTTON_GAP / 2, y = PANEL_H - 92, w = BUTTON_W, h = 52,
+                    title = "Back", callback = switchToMainScreen,
+                },
+                UIComponent.MenuButton {
+                    x = PANEL_W / 2 + BUTTON_GAP / 2, y = PANEL_H - 92, w = BUTTON_W, h = 52,
+                    title = "Start", style = "go",
+                    toolTip = "Starts the game with the universe seed.",
+                    callback = startNewGame
                 },
                 UIComponent.MenuGroup {
                     visible = isCustom,

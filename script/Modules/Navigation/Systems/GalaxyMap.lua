@@ -11,6 +11,10 @@ local Factions = require("Modules.NPC.Factions")
 local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 local Sfx = require("Shared.Audio.Sfx")
+local TextEntry = require("UI.HmGui.Components.TextEntry")
+
+-- The search box's TextEntry id
+local SEARCH_ID = "galaxyMap"
 
 --- Galaxy Map: the galaxy's star systems from above (universe X/Z) and the
 --- jump-gate links between them. Each system sits in a disc of its owner's
@@ -50,11 +54,8 @@ function GalaxyMap:create()
         menuItems   = nil,   ---@type table[]|nil hit rects from drawContextMenu
         destBtnRect   = nil,   ---@type table|nil hit rect for SET DESTINATION button on info card
         claimBtnRect  = nil,   ---@type table|nil hit rect for CLAIM SYSTEM on info card
-        search        = "",    ---@type string resource/system search query
-        searchFocused = false, ---@type boolean whether typing into the search bar
         filter        = "all", ---@type string active filter pill id
-        searchRect    = nil,   ---@type table|nil hit rect for search box
-        clearRect     = nil,   ---@type table|nil hit rect for clear-search button
+        searchRect    = nil,   ---@type table|nil where the search box goes (drawSearchBox)
         filterRects   = nil,   ---@type table[]|nil hit rects for filter pills
         centerX       = 0,
         centerZ       = 0,
@@ -88,7 +89,6 @@ function GalaxyMap:open(state, galaxy, currentId, course)
     state.contextMenu = nil
     state.menuItems = nil
     state.destBtnRect = nil
-    state.searchFocused = false
     state.rDownX, state.rDownY, state.rDragged = nil, nil, false
     if Meridian then SystemSurveyLog:recordSystemVisit(Meridian) end
 
@@ -113,8 +113,7 @@ function GalaxyMap:reset(state)
     state.visited = {}
     state.course = nil
     state.contextMenu = nil
-    state.search = ""
-    state.searchFocused = false
+    TextEntry.clearSearch(SEARCH_ID)
     state.filter = "all"
 end
 
@@ -161,23 +160,6 @@ local function setDestination(state, route)
     state.enabled = false
     game.mapClosedFrame = true
 end
-
-local SEARCH_KEYS = {
-    { Button.KeyboardA, "a" }, { Button.KeyboardB, "b" }, { Button.KeyboardC, "c" },
-    { Button.KeyboardD, "d" }, { Button.KeyboardE, "e" }, { Button.KeyboardF, "f" },
-    { Button.KeyboardG, "g" }, { Button.KeyboardH, "h" }, { Button.KeyboardI, "i" },
-    { Button.KeyboardJ, "j" }, { Button.KeyboardK, "k" }, { Button.KeyboardL, "l" },
-    { Button.KeyboardM, "m" }, { Button.KeyboardN, "n" }, { Button.KeyboardO, "o" },
-    { Button.KeyboardP, "p" }, { Button.KeyboardQ, "q" }, { Button.KeyboardR, "r" },
-    { Button.KeyboardS, "s" }, { Button.KeyboardT, "t" }, { Button.KeyboardU, "u" },
-    { Button.KeyboardV, "v" }, { Button.KeyboardW, "w" }, { Button.KeyboardX, "x" },
-    { Button.KeyboardY, "y" }, { Button.KeyboardZ, "z" },
-    { Button.KeyboardKey0, "0" }, { Button.KeyboardKey1, "1" }, { Button.KeyboardKey2, "2" },
-    { Button.KeyboardKey3, "3" }, { Button.KeyboardKey4, "4" }, { Button.KeyboardKey5, "5" },
-    { Button.KeyboardKey6, "6" }, { Button.KeyboardKey7, "7" }, { Button.KeyboardKey8, "8" },
-    { Button.KeyboardKey9, "9" },
-    { Button.KeyboardSpace, " " }, { Button.KeyboardMinus, "-" },
-}
 
 local FILTER_PILLS = {
     { id = "all",       label = "ALL" },
@@ -272,26 +254,6 @@ end
 function GalaxyMap:updateInput(state, dt)
     if not state.enabled or not state.galaxy then return end
 
-    -- Keyboard typing into the Galaxy Map search box
-    if state.searchFocused then
-        if Input:isPressed(Button.KeyboardEscape) or Input:isPressed(Button.KeyboardEnter) then
-            state.searchFocused = false
-        elseif Input:isPressed(Button.KeyboardBackspace) then
-            local s = state.search or ""
-            if #s > 0 then state.search = s:sub(1, #s - 1) end
-        else
-            local s = state.search or ""
-            if #s < 28 then
-                for _, entry in ipairs(SEARCH_KEYS) do
-                    if Input:isPressed(entry[1]) then
-                        state.search = s .. entry[2]
-                        break
-                    end
-                end
-            end
-        end
-    end
-
     local MapActions = require("Input.ActionBindings.MapActions")
     MapActions.Zoom:update(dt)
     MapActions.Pan:update(dt)
@@ -368,18 +330,8 @@ function GalaxyMap:updateInput(state, dt)
             state.contextMenu = nil
             return
         end
-        if state.clearRect and inRect(mp.x, mp.y, state.clearRect) then
-            Sfx.play("ui_click", 0.55)
-            state.search = ""
-            state.searchFocused = false
-            return
-        end
-        if state.searchRect and inRect(mp.x, mp.y, state.searchRect) then
-            Sfx.play("ui_click", 0.55)
-            state.searchFocused = true
-            return
-        end
-        state.searchFocused = false
+        -- (the search box is the UI's: TextEntry)
+        if state.searchRect and inRect(mp.x, mp.y, state.searchRect) then return end
         if state.filterRects then
             for _, fr in ipairs(state.filterRects) do
                 if inRect(mp.x, mp.y, fr) then
@@ -573,7 +525,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
 
     -- Active search / filter matching
-    local query = (state.search or ""):match("^%s*(.-)%s*$"):lower()
+    local query = TextEntry.query(SEARCH_ID)
     local filterActive = (query ~= "") or ((state.filter or "all") ~= "all")
     local matchedById = {}
     local matchCount = 0
@@ -836,32 +788,9 @@ function GalaxyMap:drawSearchAndFilters(state, x, y, filterActive, matchCount, t
     drawGlassPanel(x, y - 10, panelW, panelH)
     x = x + 12
 
+    -- The box itself is the UI's (drawSearchBox, over the map)
     local boxW, boxH = 246, 26
-    local boxRect = { x = x, y = y, w = boxW, h = boxH }
-    state.searchRect = boxRect
-    state.clearRect = nil
-
-    local focused = state.searchFocused == true
-    local hoverBox = inRect(mp.x, mp.y, boxRect)
-    DrawEx.SimpleRect(x, y, boxW, boxH, Color(0.025, 0.045, 0.080, 0.92))
-    DrawEx.SimpleBorder(1, x, y, boxW, boxH,
-        focused and Color(0.25, 0.82, 0.75, 0.95)
-        or (hoverBox and Color(0.45, 0.65, 0.82, 0.65) or Color(0.38, 0.56, 0.74, 0.38)))
-
-    local q = state.search or ""
-    if q == "" and not focused then
-        text('Roboto', "Search resource or system...", 12, x + 10, y, boxW - 20, boxH, DIM)
-    else
-        local cursor = (focused and (math.floor(os.clock() * 2) % 2 == 0)) and "_" or ""
-        text('FiraMono', q .. cursor, 12, x + 10, y, boxW - 34, boxH, TEXT)
-    end
-
-    if q ~= "" then
-        local cr = { x = x + boxW - 22, y = y + 3, w = 18, h = boxH - 6 }
-        state.clearRect = cr
-        local hoverClear = inRect(mp.x, mp.y, cr)
-        text('RobotoMedium', "x", 12, cr.x, cr.y, cr.w, cr.h, hoverClear and TEXT or SUB, 0.5)
-    end
+    state.searchRect = { x = x, y = y, w = boxW, h = boxH }
 
     if filterActive then
         local countTxt = string.format("%d / %d systems", matchCount, totalSystems)
@@ -891,6 +820,36 @@ function GalaxyMap:drawSearchAndFilters(state, x, y, filterActive, matchCount, t
         px = px + pw + 6
     end
     state.filterRects = rects
+end
+
+local SEARCH_BOX = Color(0.025, 0.045, 0.080, 0.92)
+local SEARCH_EDGE = Color(0.38, 0.56, 0.74, 0.38)
+local SEARCH_EDGE_ON = Color(0.25, 0.82, 0.75, 0.95)
+local SEARCH_HINT = Color(0.52, 0.60, 0.68, 1.0)
+local SEARCH_TEXT = Color(0.90, 0.94, 0.98, 1.0)
+local SEARCH_SELECT = Color(0.25, 0.82, 0.75, 0.30)
+
+--- The search box (TextEntry), over the map where drawSearchAndFilters
+--- left room for it last frame. Drawn in the UI pass (InGame).
+---@param state table
+function GalaxyMap:drawSearchBox(state)
+    local r = state.enabled and state.searchRect
+    if not r then return end
+    Gui:beginLayerAtPos(Vec2f(r.x, r.y))
+    TextEntry.search(SEARCH_ID, {
+        width = r.w,
+        height = r.h,
+        hint = "Search resource or system...",
+        font = Cache.Font("Roboto", 12),
+        size = 12,
+        pad = 10,
+        colors = {
+            box = SEARCH_BOX, edge = SEARCH_EDGE, edgeOn = SEARCH_EDGE_ON, hint = SEARCH_HINT,
+            text = SEARCH_TEXT, select = SEARCH_SELECT, cross = SEARCH_HINT, crossOn = SEARCH_TEXT,
+        },
+        onTyped = Sfx.tick,
+    })
+    Gui:endLayer()
 end
 
 local ARCHETYPE_LABEL = {

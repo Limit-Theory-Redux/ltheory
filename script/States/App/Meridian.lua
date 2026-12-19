@@ -944,9 +944,11 @@ function Meridian:onRender(data)
             Profiler.Begin('UI.Navigation')
             self:drawNavigation(data:deltaTime())
             Profiler.End()
-            -- The galaxy map covers the UI, except a question asked from it
-            -- (claiming a system), which sits over it
-            local mapUnder = self.mapMode == 2 and self:confirmationShowing()
+            -- The galaxy map sits under the UI in flight: its search box
+            -- (GalaxyMapSearch) and a question asked from it (claiming a
+            -- system) are drawn over it, and the HUD hides while it is open.
+            -- Docked, it covers the station's screens.
+            local mapUnder = self.mapMode == 2 and (not self.docked or self:confirmationShowing())
             if mapUnder then
                 GalaxyMap:draw(self.galaxyMapState, 0, 0, Window:width(), Window:height())
             end
@@ -1076,8 +1078,12 @@ function Meridian:onInput(data)
         end
     end
     if self.pauseMenuOpen then return end
-    -- Typing in a field (an order's units): the keys are the field's
-    if TextEntry.typing() then return end
+    -- Typing in a field (an order's units, the galaxy map's search): the
+    -- keys are the field's (a jump drive charging goes on charging)
+    if TextEntry.typing() then
+        self:updateJumpDrive(dt)
+        return
+    end
     -- ~: the debug menu
     if Input:isPressed(Button.KeyboardBackquote) then self:toggleDebugMenu() end
     -- The ship lost: nothing but the camera (and the death screen's buttons)
@@ -1090,18 +1096,17 @@ function Meridian:onInput(data)
     for name, binding in pairs(GeneralActions) do
         if not UPDATED_ELSEWHERE[name] and not name:match("^Module%d$") then binding:update(dt) end
     end
-    local mapTyping = (self.mapMode == 2 and self.galaxyMapState and self.galaxyMapState.searchFocused)
     for slot, binding in ipairs({ GeneralActions.Module1, GeneralActions.Module2,
                                   GeneralActions.Module3, GeneralActions.Module4,
                                   GeneralActions.Module5, GeneralActions.Module6,
                                   GeneralActions.Module7, GeneralActions.Module8 }) do
         binding:update(dt)
-        if binding:isPressed() and not self.docked and not mapTyping then
+        if binding:isPressed() and not self.docked then
             self:useAction(slot)
         end
     end
 
-    if GeneralActions.CycleMapMode:isPressed() and not mapTyping then
+    if GeneralActions.CycleMapMode:isPressed() then
         -- 2D map, 3D map, then the galaxy map when there is a galaxy
         self:setMapMode((self.mapMode + 1) % (self.galaxy and 3 or 2))
     elseif self.mapMode ~= 0 and Input:mouse():isPressed(MouseControl.Left) then
@@ -1129,18 +1134,16 @@ function Meridian:onInput(data)
             if not self:confirmationShowing() then
                 GalaxyMap:updateInput(self.galaxyMapState, dt)
 
-                if not mapTyping then
-                    -- J: the jump drive to the selected system
-                    if GeneralActions.Jump:isPressed() and self.galaxyMapState.selectedId then
-                        self:engageJumpDrive(self.galaxyMapState.selectedId)
-                    end
-                    local route = self.galaxyMapState.route
-                    if GeneralActions.AutoPilotToggle:isPressed() and route and #route > 0 then
-                        self:setCourse(route)
-                        self.mapMode = 0
-                        self.galaxyMapState.enabled = false
-                        self.mapClosedFrame = true
-                    end
+                -- J: the jump drive to the selected system
+                if GeneralActions.Jump:isPressed() and self.galaxyMapState.selectedId then
+                    self:engageJumpDrive(self.galaxyMapState.selectedId)
+                end
+                local route = self.galaxyMapState.route
+                if GeneralActions.AutoPilotToggle:isPressed() and route and #route > 0 then
+                    self:setCourse(route)
+                    self.mapMode = 0
+                    self.galaxyMapState.enabled = false
+                    self.mapClosedFrame = true
                 end
             end
         elseif self.mapMode == 1 then
