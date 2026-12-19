@@ -25,6 +25,8 @@
    - [Docked station screens](script/docked-screens.md)
    - [Asteroids](script/asteroids.md)
    - [Many ships, always smooth](script/scale.md)
+   - [Performance panel](script/perf-panel.md)
+   - [Seeds and determinism](script/determinism.md)
    - [Seeds and determinism](script/determinism.md)
    - [HmGui](../script/UI/HmGui/README.md)
    - [Sensors](script/sensors.md)

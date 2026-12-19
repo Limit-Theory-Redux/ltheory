@@ -2,6 +2,7 @@ local Bindings = require('States.ApplicationBindings')
 local ShaderHotReload = require('Render.ShaderHotReload')
 local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
+local PerfPanel = require('Shared.Tools.PerfPanel')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 local HitchRecorder = require("Shared.Tools.HitchRecorder")
@@ -114,6 +115,7 @@ function Application:eventLoop()
     end
 
     HitchRecorder:frameStart()
+    PerfPanel:tick()
     EventBus:startEventIteration()
     SubscriberProfile:frame()
     GpuTimingLog:frame()
@@ -220,6 +222,7 @@ function Application:appInit()
     -- Settings
     self.profilerFont = Font.Load('NovaMono', 10)
     RenderInfoOverlay:init()
+    PerfPanel:init(self.captureMode)
     self.lastUpdate = TimeStamp.Now()
     self.profiling = false
     self.toggleProfiler = false
@@ -445,6 +448,8 @@ function Application:onPostRender(data)
     if RenderInfoOverlay.visible and (not self.captureMode or RenderInfoOverlay.forced) then
         self:immediateUI(function() RenderInfoOverlay:draw() end)
     end
+    -- The performance panel (Settings > Interface, `ltr --perf-panel`), in the bottom-right corner.
+    if PerfPanel.active then self:immediateUI(function() PerfPanel:draw() end) end
 
     Profiler.End()
 

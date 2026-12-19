@@ -19,6 +19,7 @@ Config.ui.general = {
     hudMissions                      = "on", -- the mission tracker: "on" or "off" (Settings > Interface)
     tutorials                        = true, -- tutorial missions handed when first relevant (Settings > Interface)
     devTools                         = false, -- developer tools in the map's menu and the pause menu (Settings > Interface)
+    perfPanel                        = false, -- the performance panel in the bottom-right corner (Settings > Interface)
 
     rangeDistances = {3000.0, 6000.0, 10000.0}, -- maximum distances within which objects appear on tactical map
 
