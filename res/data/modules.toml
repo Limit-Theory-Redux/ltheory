@@ -22,7 +22,7 @@
 #                Laser, Plasma, LaserGreen, LaserBlue, LaserViolet, LaserBolt,
 #                XLLongChargeLaser, MissileRocket, MissileTorpedo, FlakCannon,
 #                Railgun
-#   size         the smallest mount it fits: "S", "M", "L" or "XL"
+#   size         the smallest mount it fits: "S", "M", "L" or "C"
 #   tool         instead of `weapon`, for a mounted tool the action bar runs:
 #                { kind = "mining", cycle = <s>, units = <per cycle> } (the
 #                miningRate stat shortens the cycle)
@@ -89,36 +89,35 @@ id = 5
 name = "Sunspear Array"
 item = "Sunspear Array"
 slot = "weapon"
-description = "The XL long-charge laser: slow to charge, ruinous when it lands."
+description = "The capital long-charge laser: slow to charge, ruinous when it lands."
 weapon = "XLLongChargeLaser"
-size = "XL"
+size = "C"
 
 [[module]]
 id = 6
 name = "Aegis Cell"
 item = "Aegis Cell"
 slot = "module"
-description = "Capacitor bank that deepens shields and speeds recovery at a slight thrust penalty."
-effects.add = { maxShield = 65 }
-effects.scale = { shieldRegen = 1.12, thrust = 0.94 }
+description = "Capacitor bank that deepens shields and speeds recovery across any hull class, at a slight thrust penalty."
+effects.scale = { maxShield = 1.24, shieldRegen = 1.12, thrust = 0.94 }
 
 [[module]]
 id = 7
 name = "Drakescale Plating"
 item = "Drakescale Plating"
 slot = "module"
-description = "Composite armor plates bolted over the hull: tougher, heavier, slower."
-effects.add = { armor = 5, maxHealth = 180 }
-effects.scale = { thrust = 0.92, turn = 0.90 }
+description = "Composite armor plates bolted over the hull: scales hull integrity and adds armor at a handling cost."
+effects.add = { armor = 5 }
+effects.scale = { maxHealth = 1.28, thrust = 0.92, turn = 0.90 }
 
 [[module]]
 id = 8
 name = "Vault Pod"
 item = "Vault Pod"
 slot = "module"
-description = "External cargo pod adding 1,200 t of hold space at the cost of agility."
-effects.add = { cargoMass = 1200 }
-effects.scale = { thrust = 0.94, turn = 0.92 }
+description = "External cargo pod expanding hold capacity (+400 t and +35%) at the cost of agility."
+effects.add = { cargoMass = 400 }
+effects.scale = { cargoMass = 1.35, thrust = 0.94, turn = 0.92 }
 
 [[module]]
 id = 9
@@ -300,9 +299,9 @@ name = "Sunspear Array Mk II"
 item = "Sunspear Array Mk II"
 prize = true
 slot = "weapon"
-description = "A tuned long-charge laser: charges sooner and lands harder."
+description = "A tuned capital long-charge laser: charges sooner and lands harder."
 weapon = "XLLongChargeLaserMk2"
-size = "XL"
+size = "C"
 
 [[module]]
 id = 28
@@ -310,9 +309,8 @@ name = "Aegis Cell Mk II"
 item = "Aegis Cell Mk II"
 prize = true
 slot = "module"
-description = "Tuned shield capacitor bank: deeper buffer and faster recovery with minimal mass drag."
-effects.add = { maxShield = 95 }
-effects.scale = { shieldRegen = 1.20, thrust = 0.97 }
+description = "Tuned shield capacitor bank: deeper buffer and faster recovery across any hull class with minimal mass drag."
+effects.scale = { maxShield = 1.36, shieldRegen = 1.20, thrust = 0.97 }
 
 [[module]]
 id = 29
@@ -320,9 +318,9 @@ name = "Drakescale Plating Mk II"
 item = "Drakescale Plating Mk II"
 prize = true
 slot = "module"
-description = "Refined composite plate: heavier armor with half the handling drag of standard plating."
-effects.add = { armor = 7, maxHealth = 240 }
-effects.scale = { thrust = 0.96, turn = 0.95 }
+description = "Refined composite plate: scales hull integrity and heavy armor with half the handling drag of standard plating."
+effects.add = { armor = 7 }
+effects.scale = { maxHealth = 1.40, thrust = 0.96, turn = 0.95 }
 
 [[module]]
 id = 30
@@ -784,9 +782,9 @@ id = 74
 name = "Vault Pod Mk II"
 item = "Vault Pod Mk II"
 slot = "module"
-description = "Composite high-volume cargo pod: adds 1,800 t hold capacity with minimal handling drag."
-effects.add = { cargoMass = 1800 }
-effects.scale = { thrust = 0.97, turn = 0.97 }
+description = "Composite high-volume cargo pod: expands hold capacity (+600 t and +50%) with minimal handling drag."
+effects.add = { cargoMass = 600 }
+effects.scale = { cargoMass = 1.50, thrust = 0.97, turn = 0.97 }
 
 [[module]]
 id = 75
@@ -1382,8 +1380,8 @@ id = 134
 name = "Lunar Lance"
 item = "Lunar Lance"
 slot = "weapon"
-size = "XL"
-description = "A siege-scale cutting beam for moons, fired from far off the surface. Only a Bakunawa's anchoring frame can carry and power it: the ship holds still while it fires."
+size = "C"
+description = "A capital utility cutting beam for moons, fired from far off the surface. Only a Bakunawa's anchoring frame can carry and power it: the ship holds still while it fires."
 tool = { kind = "moon", cycle = 20, units = 12 }
 
 [[module]]
@@ -1391,8 +1389,8 @@ id = 135
 name = "Planetary Lance"
 item = "Planetary Lance"
 slot = "weapon"
-size = "XL"
-description = "A siege-scale cutting beam built to cut a planet from orbit, through its air: it reaches farther than a Lunar Lance, cuts more a cycle, and cuts moons as well. Only a Jormungandr's frame can carry and power it."
+size = "C"
+description = "A capital utility cutting beam built to cut a planet from orbit, through its air: it reaches farther than a Lunar Lance, cuts more a cycle, and cuts moons as well. Only a Jormungandr's frame can carry and power it."
 tool = { kind = "planet", cycle = 24, units = 30 }
 
 [[module]]
@@ -1445,4 +1443,27 @@ description = "Hardens hull and shield harmonics to cut all incoming damage by 6
 effects.scale = { turn = 0.96 }
 ability = { key = "damageBarrier", cooldown = 28, duration = 5, magnitude = 0.60 }
 
-# The next free module id: 142
+# --------------------------------------------------------------------------
+# Large & Capital Capstone Modules
+# --------------------------------------------------------------------------
+
+[[module]]
+id = 142
+name = "Aegis Citadel Core"
+item = "Aegis Citadel Core"
+slot = "module"
+class = "C"
+description = "Capital-class bastion core: massively reinforces shield matrix and hull plating at the cost of sublight agility."
+effects.add = { armor = 8 }
+effects.scale = { maxShield = 1.45, shieldRegen = 1.25, thrust = 0.88, turn = 0.90 }
+
+[[module]]
+id = 143
+name = "Siege Gyro-Stabilizer"
+item = "Siege Gyro-Stabilizer"
+slot = "module"
+class = "L"
+description = "Heavy-hull fire-control capstone: anchors broadside batteries for higher damage, reach, and tracking at the cost of maneuverability and shield capacity."
+effects.scale = { weaponDamage = 1.28, weaponRange = 1.20, weaponTracking = 1.15, turn = 0.90, maxShield = 0.92 }
+
+# The next free module id: 144

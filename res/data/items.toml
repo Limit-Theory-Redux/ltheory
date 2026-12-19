@@ -1894,4 +1894,18 @@ group = "Equipment"
 mass = 40
 price = 19500
 
-# The next free item id: 253
+[[item]]
+id = 253
+name = "Aegis Citadel Core"
+group = "Equipment"
+mass = 240
+price = 165000
+
+[[item]]
+id = 254
+name = "Siege Gyro-Stabilizer"
+group = "Equipment"
+mass = 140
+price = 92000
+
+# The next free item id: 255

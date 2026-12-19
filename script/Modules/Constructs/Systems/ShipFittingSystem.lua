@@ -90,19 +90,50 @@ function ShipFittingSystem:computeStats(ship)
         [Stat.WarpSpool] = 1,
     }
 
-    -- Every fitting's adds first, then every scale, so the order modules were
-    -- fitted in cannot change the answer
+    -- Smooth diminishing returns when stacking multiple positive bonuses to the
+    -- same stat (1st = 100%, 2nd = 82%, 3rd = 58%, 4th = 34%, 5th+ = 18%).
+    -- Negative tradeoffs still apply in full so diverse builds beat pure stacking.
+    local STACK_PENALTY = { 1.00, 0.82, 0.58, 0.34, 0.18 }
+    local addPos = {} ---@type table<string, number[]>
+    local scalePos = {} ---@type table<string, number[]>
+
     local fitted = loadout:listAll()
     for _, def in ipairs(fitted) do
         for stat, value in pairs(def.effects and def.effects.add or {}) do
-            stats[stat] = (stats[stat] or 0) + value
+            if value > 0 then
+                addPos[stat] = addPos[stat] or {}
+                addPos[stat][#addPos[stat] + 1] = value
+            else
+                stats[stat] = (stats[stat] or 0) + value
+            end
         end
     end
+    for stat, list in pairs(addPos) do
+        table.sort(list, function(a, b) return a > b end)
+        for i, v in ipairs(list) do
+            local mult = STACK_PENALTY[i] or STACK_PENALTY[#STACK_PENALTY]
+            stats[stat] = (stats[stat] or 0) + v * mult
+        end
+    end
+
     for _, def in ipairs(fitted) do
         for stat, value in pairs(def.effects and def.effects.scale or {}) do
-            stats[stat] = (stats[stat] or 1) * value
+            if value > 1 then
+                scalePos[stat] = scalePos[stat] or {}
+                scalePos[stat][#scalePos[stat] + 1] = value
+            else
+                stats[stat] = (stats[stat] or 1) * value
+            end
         end
     end
+    for stat, list in pairs(scalePos) do
+        table.sort(list, function(a, b) return a > b end)
+        for i, v in ipairs(list) do
+            local mult = STACK_PENALTY[i] or STACK_PENALTY[#STACK_PENALTY]
+            stats[stat] = (stats[stat] or 1) * (1 + (v - 1) * mult)
+        end
+    end
+
     -- The player's own ship: their faction's hull refit (SovereignResearch)
     if loadout.flownByPlayer then
         local scale, add = require("Modules.NPC.SovereignResearch"):shipEffects()

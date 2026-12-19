@@ -26,11 +26,12 @@ local SIZE_ORDER = { s = 1, m = 2, l = 3, xl = 4 }
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local TONE_COLOR = { good = C.GAIN, warn = C.WARN, normal = C.TEXT }
 
---- A size class as written on the page: "s" -> "S", "xl" -> "XL" (S when unknown).
+--- A size class as written on the page: "s" -> "S", "xl" -> "C" (Capital).
 ---@param class string|nil
 ---@return string
 local function sizeLetter(class)
-    return tostring(class or "S"):upper()
+    local up = tostring(class or "S"):upper()
+    return up == "XL" and "C" or up
 end
 
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
@@ -171,11 +172,12 @@ function StationTabs.fitting(_station, W, H)
         local _, click = StationFrame.row(StationFrame.CARD, false, 16, 12)
         StationFrame.itemBadge(row.fitting, 32)
         local classBadge = kind == "module" and (sizeLetter(row.fitting.moduleClass) .. " Module")
-            or (sizeLetter(row.fitting.sizeClass) .. " Mount")
+            or (row.fitting.tool and ("U · " .. sizeLetter(row.fitting.sizeClass) .. " Utility")
+                or (sizeLetter(row.fitting.sizeClass) .. " Weapon"))
         local sub = kind == "module" and clip(row.fitting:describeEffects(), 32)
             or clip(row.fitting.description or "", 32)
         if selected and not good then sub = "won't fit slot · " .. sub end
-        local classW = 68
+        local classW = 82
         StationFrame.itemTwoLine(leftW - 32 - 32 - classW - 56 - 32, row.fitting, sub, 22, true)
         cell(classW, classBadge, F.BODY_SEMI, 12, C.SUB, RIGHT)
         cell(56, "×" .. grouped(row.units), F.BODY, 14, C.SUB, RIGHT)
@@ -498,8 +500,10 @@ function StationTabs.fitting(_station, W, H)
         txt(string.format("SELECTED SLOT  ·  %s", selected.kind == "mount"
             and (ShipFittingSystem.formatMountName(selected.mountId):upper()) or "MODULE"), F.BODY_SEMI, 12, C.ACCENT)
         txt(f and clip(f.displayName, 28) or "Empty slot", F.HEAD, 22, f and StationFrame.itemColor(f) or C.TEXT)
-        txt(f and (f.slot == "weapon" and string.format("%s Mount%s", sizeLetter(f.sizeClass),
-                f.tool and "  ·  tool" or "") or string.format("%s Module", sizeLetter(f.moduleClass)))
+        txt(f and (f.slot == "weapon"
+                and (f.tool and ("U · " .. sizeLetter(f.sizeClass) .. " Utility")
+                    or (sizeLetter(f.sizeClass) .. " Weapon"))
+                or string.format("%s Module", sizeLetter(f.moduleClass)))
             or (selected.kind == "mount" and string.format("Empty %s Mount", sizeLetter(selected.size))
                 or string.format("Empty %s Module Slot", sizeLetter(loadout.hullClass))), F.BODY, 13, C.SUB)
         if f then attributeRows(f, rightW - 40) end

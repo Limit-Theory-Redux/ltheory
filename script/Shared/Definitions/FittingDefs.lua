@@ -110,7 +110,8 @@ for _, entry in ipairs(file.module) do
     -- Won, sold by a fence, awarded or researched: kept off the markets and the haulers
     if def.prize or def.line or def.pattern then item.prize = true end
     if slot == Slot.Weapon then
-        def.sizeClass = Size[f:oneOf("size", Size)]
+        local mountSizes = { S = Size.S, M = Size.M, L = Size.L, C = Size.XL, XL = Size.XL }
+        def.sizeClass = mountSizes[f:oneOf("size", mountSizes)]
         if entry.effects or entry.ability then f:fail("a weapon takes no `effects` or `ability`") end
         if entry.tool ~= nil then
             -- A tool on a mount (the mining laser), not a gun

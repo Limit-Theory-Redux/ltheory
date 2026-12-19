@@ -2617,4 +2617,36 @@ outputs = [
     { item = "Waste", count = 55 },
 ]
 
-# The next free recipe id: 170
+[[recipe]]
+id = 170
+name = "Aegis Citadel Core Factory"
+class = "Factory"
+duration = 1200
+inputs = [
+    { item = "Energy Cell", count = 16 },
+    { item = "Carbon-Titanium Alloy", count = 8 },
+    { item = "Shield Emitter Matrix", count = 3 },
+    { item = "Quantum Core Lattice", count = 2 },
+]
+outputs = [
+    { item = "Aegis Citadel Core", count = 1 },
+    { item = "Waste", count = 180 },
+]
+
+[[recipe]]
+id = 171
+name = "Siege Gyro-Stabilizer Factory"
+class = "Factory"
+duration = 960
+inputs = [
+    { item = "Energy Cell", count = 12 },
+    { item = "Carbon-Titanium Alloy", count = 6 },
+    { item = "Optics Matrix", count = 3 },
+    { item = "Quantum Entangler", count = 2 },
+]
+outputs = [
+    { item = "Siege Gyro-Stabilizer", count = 1 },
+    { item = "Waste", count = 120 },
+]
+
+# The next free recipe id: 172
