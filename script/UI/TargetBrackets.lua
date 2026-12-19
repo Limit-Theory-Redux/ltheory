@@ -36,6 +36,9 @@ local LOCK_TIME = 0.4    -- seconds a new lock's square takes to close in
 local LOCK_SPREAD = 1.8  -- how much wider than its rest it starts
 local RED = { 1.0, 0.27, 0.22 }
 local PALE = { 0.75, 0.88, 1.0 }
+local TAG_TEAL = { 0.34, 0.89, 0.78 }
+local TAG_GOLD = { 0.96, 0.78, 0.33 }
+local TAG_RED  = { 0.96, 0.36, 0.36 }
 
 -- The entities locked this frame, by id (as text)
 ---@type table<string, boolean>
@@ -107,6 +110,32 @@ local function line(x0, y0, x1, y1, c, a, width)
     DrawEx.SimpleLine(x0, y0, x1, y1, Color(c[1], c[2], c[3], a), width)
 end
 
+--- Best enabled weapon mount telemetry for the active combat target.
+---@param game Meridian
+---@return table|nil
+local function bestMountTelemetry(game)
+    if not game.weaponMounts then return nil end
+    local mounts = game:weaponMounts()
+    if not mounts or #mounts == 0 then return nil end
+    local best = nil
+    for _, m in ipairs(mounts) do
+        if m.enabled ~= false and m.hitPct ~= nil and m.lockTag ~= nil then
+            if not best or m.hitPct > best.hitPct then
+                best = m
+            end
+        end
+    end
+    return best
+end
+
+---@param tag string
+---@return table
+local function tagColor(tag)
+    if tag == "LOCK" then return TAG_TEAL end
+    if tag == "FALLOFF" or tag == "TRACKING" then return TAG_GOLD end
+    return TAG_RED
+end
+
 --- Draw the reticles.
 ---@param game Meridian
 ---@param w number window width
@@ -126,6 +155,8 @@ function TargetBrackets.draw(game, w, h)
     local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
     local cx, cy = w / 2, h / 2
     local s = h / 1080
+    local activeTelemetry = nil
+    local telemetryChecked = false
 
     for _, t in ipairs(list) do
         local entity = t.entity
@@ -177,8 +208,46 @@ function TargetBrackets.draw(game, w, h)
                     end
                     local dx, dy, dz = p.x - here.x, p.y - here.y, p.z - here.z
                     local d = math.max(0, math.sqrt(dx * dx + dy * dy + dz * dz) - radius)
-                    DrawEx.TextAlpha(DIST_FONT, UniverseScaleConfig:formatDistance(d), distSize, px - tw / 2, py + half + 4 * s,
-                        tw, 14 * s, PALE[1], PALE[2], PALE[3], a * 0.85, 0.5, 0.5)
+                    local distStr = UniverseScaleConfig:formatDistance(d)
+                    local rowY = py + half + 4 * s
+                    local rowH = 14 * s
+
+                    if active and t.kind ~= "rock" then
+                        if not telemetryChecked then
+                            activeTelemetry = bestMountTelemetry(game)
+                            telemetryChecked = true
+                        end
+                    end
+
+                    if active and t.kind ~= "rock" and activeTelemetry then
+                        local tag = activeTelemetry.lockTag
+                        local badgeStr = tag == "OUT" and "OUT"
+                            or string.format("%d%% %s", activeTelemetry.hitPct, tag)
+                        local tc = tagColor(tag)
+                        local tagSize = math.max(8, math.floor(10 * s + 0.5))
+                        local distW = Cache.Font(DIST_FONT, distSize):getSize(distStr).z
+                        local badgeTextW = Cache.Font(DIST_FONT, tagSize):getSize(badgeStr).z
+                        local padX = 5 * s
+                        local pillW = badgeTextW + padX * 2
+                        local pillH = rowH
+                        local gap = 6 * s
+                        local totalW = distW + gap + pillW
+                        local leftX = px - totalW * 0.5
+
+                        DrawEx.TextAlpha(DIST_FONT, distStr, distSize, leftX, rowY, distW, rowH,
+                            PALE[1], PALE[2], PALE[3], a * 0.90, 0.0, 0.5)
+
+                        local pillX = leftX + distW + gap
+                        DrawEx.SimpleRect(pillX, rowY, pillW, pillH,
+                            Color(0.03, 0.05, 0.09, 0.80 * a))
+                        DrawEx.SimpleBorder(math.max(1, s), pillX, rowY, pillW, pillH,
+                            Color(tc[1], tc[2], tc[3], 0.78 * a))
+                        DrawEx.TextAlpha(DIST_FONT, badgeStr, tagSize, pillX, rowY, pillW, pillH,
+                            tc[1], tc[2], tc[3], a, 0.5, 0.5)
+                    else
+                        DrawEx.TextAlpha(DIST_FONT, distStr, distSize, px - tw / 2, rowY,
+                            tw, rowH, PALE[1], PALE[2], PALE[3], a * 0.85, 0.5, 0.5)
+                    end
                 end
             end
         end

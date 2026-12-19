@@ -60,12 +60,20 @@ function WeaponsPanel.drawSlot(info, size)
     local progress = math.max(0, math.min(1, info.progress or 1))
     local disabled = info.enabled == false
 
-    -- Arc color: dimmed when group disabled, range-band tinted when targeting
+    -- Arc color: dimmed when group disabled, lockTag/range-band tinted when targeting
     local arcCol = st.color
     if disabled then
         arcCol = C.dim
     elseif info.firing then
         arcCol = C.hostile
+    elseif info.lockTag then
+        if info.lockTag == "LOCK" then
+            arcCol = C.teal
+        elseif info.lockTag == "FALLOFF" or info.lockTag == "TRACKING" then
+            arcCol = C.gold
+        else
+            arcCol = C.hostile
+        end
     elseif info.rangeBand then
         if info.rangeBand == "OPTIMAL" then
             arcCol = C.teal
@@ -115,16 +123,26 @@ function WeaponsPanel.drawSlot(info, size)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
 
-    -- The weapon's class icon, tinted by what it is doing
+    -- The weapon's class icon, tinted by what it is doing (dimmed behind live hit % when locked)
+    local showLivePct = not disabled and info.hitPct ~= nil
     local a = st.dim or 1
     if not disabled and st.blink then a = 0.45 + 0.55 * (0.5 + 0.5 * math.cos(t * 7)) end
+    local iconAlpha = showLivePct and (a * 0.26) or a
     local iconD = math.floor(arcD * 0.64 + 0.5)
     if not disabled and (info.firing or glow > 0.1) then iconD = iconD + math.floor(3 * glow + 0.5) end
     local ic = (not disabled and info.firing) and C.hostile or arcCol
     Gui:image(icon(info.classKey))
-    Gui:setImageColor(Color(ic.r, ic.g, ic.b, a))
+    Gui:setImageColor(Color(ic.r, ic.g, ic.b, iconAlpha))
     Gui:setFixedSize(iconD, iconD)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+
+    -- Live per-mount hit % readout synced with the target bracket lock tag (Concept C)
+    if showLivePct then
+        local pctStr = info.lockTag == "OUT" and "OUT" or string.format("%d%%", info.hitPct)
+        local txtCol = info.firing and C.text or arcCol
+        Gui:text(pctStr, Cache.Font("FiraMono", 11), txtCol)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    end
 
     -- Tiny weapon group badge (1 / 2 / 3) at bottom-right corner
     local gIdx = info.group or 1

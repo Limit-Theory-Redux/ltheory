@@ -1533,8 +1533,10 @@ function Meridian:weaponMounts()
             local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
             local profile = weapon and WeaponClassData.forWeapon(weapon) or nil
             local evalTarget = targetEntity or self.target
-            local rangeBand, hitPct, targetDist
-            if evalTarget and evalTarget:isValid() and self.playerShip and self.playerShip:isValid() then
+            local rangeBand, hitPct, lockTag, targetDist
+            if evalTarget and evalTarget:isValid()
+                and (targetEntity ~= nil or evalTarget:get(ConstructComponents.Defense) ~= nil)
+                and self.playerShip and self.playerShip:isValid() then
                 local shipPos = self:shipPosition()
                 local tRb = evalTarget:get(PhysicsComponents.RigidBody)
                 local tBody = tRb and tRb:getRigidBody()
@@ -1543,8 +1545,10 @@ function Meridian:weaponMounts()
                     local dx, dy, dz = tPos.x - shipPos.x, tPos.y - shipPos.y, tPos.z - shipPos.z
                     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
                     targetDist = d
-                    rangeBand = TurretHitModel.rangeBand(d, profile, weapon and weapon.range)
-                    local ch = TurretHitModel.hitChance(self.playerShip, evalTarget, weapon and weapon.range, nil, profile)
+                    local ch, _, tag, band = TurretHitModel.hitChance(
+                        self.playerShip, evalTarget, weapon and weapon.range, nil, profile)
+                    rangeBand = band or TurretHitModel.rangeBand(d, profile, weapon and weapon.range)
+                    lockTag = tag
                     hitPct = math.floor(ch * 100 + 0.5)
                 end
             end
@@ -1557,6 +1561,7 @@ function Meridian:weaponMounts()
                 classLabel = profile and profile.label or nil,
                 classKey = profile and profile.key or nil,
                 rangeBand = rangeBand,
+                lockTag = lockTag,
                 hitPct = hitPct,
                 distance = targetDist,
                 optimal = profile and profile.optimal or (weapon and weapon.range) or nil,

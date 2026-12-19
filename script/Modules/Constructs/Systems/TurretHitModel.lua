@@ -60,17 +60,17 @@ end
 ---@param weaponRange number|nil
 ---@param trackingSpeed number|nil rad/s
 ---@param profile table|nil WeaponClassData profile
----@return number chance, number damageScale
+---@return number chance, number damageScale, string lockTag, string rangeBand
 function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackingSpeed, profile)
     local sPos, sVel = entityKinematics(sourceShip)
     local tPos, tVel = entityKinematics(targetEntity)
-    if not sPos or not tPos then return 0.82, 1.0 end
+    if not sPos or not tPos then return 0.82, 1.0, "LOCK", "OPTIMAL" end
 
     local dx = tPos.x - sPos.x
     local dy = tPos.y - sPos.y
     local dz = tPos.z - sPos.z
     local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
-    if dist < 1e-4 then return 0.92, 1.0 end
+    if dist < 1e-4 then return 0.92, 1.0, "LOCK", "OPTIMAL" end
 
     local srcLoadout = sourceShip and sourceShip:get(ConstructComponents.Loadout)
     local srcFlight  = sourceShip and sourceShip:get(ConstructComponents.ShipFlightControl)
@@ -82,6 +82,8 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     local range = math.max(1.5, (weaponRange or 3.5) * rangeScale)
     local optimal = ((profile and profile.optimal) or (range * 0.75)) * rangeScale
     local falloff = ((profile and profile.falloff) or math.max(0.5, range * 0.40)) * rangeScale
+    local band = dist <= optimal and "OPTIMAL"
+        or (dist <= optimal + falloff * 1.35 and "FALLOFF" or "OUT")
     local rangeExp = 0
     if dist > optimal then
         local over = (dist - optimal) / math.max(0.25, falloff)
@@ -101,7 +103,10 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     if profile and profile.guided then
         local chance = math.max(0.10, math.min(0.96, (0.5 ^ rangeExp) * shroudMult))
         local sigScale = math.min(1.18, math.max(0.65, hullProfile))
-        return chance, sigScale
+        local pct = math.floor(chance * 100 + 0.5)
+        local tag = band == "OUT" and "OUT"
+            or (band == "FALLOFF" and "FALLOFF" or (pct < 65 and "TRACKING" or "LOCK"))
+        return chance, sigScale, tag, band
     end
 
     -- Tangential (orbit) speed -> angular velocity
@@ -127,12 +132,25 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     local trackRatio = omega / math.max(0.015, effectiveTrack)
     local trackExp = trackRatio * trackRatio * 0.85
 
-    local chance = (0.5 ^ (rangeExp + trackExp)) * shroudMult
+    local chance = math.max(0.10, math.min(0.95, (0.5 ^ (rangeExp + trackExp)) * shroudMult))
     local bonusScale = 1.0
     if profile and profile.antiSwarm and (sizeClass == "small" or sizeClass == Enums.Target.SizeClass.Small) then
         bonusScale = 1.45
     end
-    return math.max(0.10, math.min(0.95, chance)), bonusScale
+    local pct = math.floor(chance * 100 + 0.5)
+    local tag
+    if band == "OUT" then
+        tag = "OUT"
+    elseif trackExp > rangeExp and pct < 50 then
+        tag = "EVADING"
+    elseif band == "FALLOFF" then
+        tag = "FALLOFF"
+    elseif pct < 65 then
+        tag = "TRACKING"
+    else
+        tag = "LOCK"
+    end
+    return chance, bonusScale, tag, band
 end
 
 --- Estimate defender's current orbit evasion (0..0.90) against an attacker's
