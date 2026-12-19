@@ -22,6 +22,7 @@ function Loader.defineType()
             RNG*   RNG_FromStr         (cstr s);
             RNG*   RNG_FromTime        ();
             void   RNG_Rewind          (RNG*);
+            void   RNG_Reseed          (RNG*, uint64 seed);
             bool   RNG_Chance          (RNG*, double probability);
             int    RNG_Get31           (RNG*);
             uint32 RNG_Get32           (RNG*);
@@ -73,6 +74,7 @@ function Loader.defineType()
         local mt = {
             __index = {
                 rewind          = libphx.RNG_Rewind,
+                reseed          = libphx.RNG_Reseed,
                 chance          = libphx.RNG_Chance,
                 get31           = libphx.RNG_Get31,
                 get32           = libphx.RNG_Get32,

@@ -192,7 +192,7 @@ read_globals = {
     "Mesh", "Metric", "MipFilter", "MouseControl", "MouseState", "Octree",
     "NpcFlight", "Payload", "PayloadTable", "PayloadType", "Physics", "Pipeline",
     "PipelineDesc", "PixelFormat", "Plane", "Polygon", "PolygonMode",
-    "PresentMode", "Profiler", "Quat", "Ray", "ReadbackTicket", "RenderPass", "RockIndex", "ScopeTimers", "SensorField", "ShipPoints",
+    "PresentMode", "Profiler", "Quat", "Ray", "ReadbackTicket", "RenderPass", "RockIndex", "ScopeTimers", "SensorField", "ShipPoints", "Intercept",
     "RenderPassDesc", "Resource", "ResourceType", "RigidBody", "RNG", "Sampler",
     "SamplerDesc", "SamplerFilter", "Samplers", "SceneList", "SDF", "Shader",
     "ShaderError", "ShaderWatcher", "Shape", "ShotField", "Sound", "SoundInstance", "Sphere",

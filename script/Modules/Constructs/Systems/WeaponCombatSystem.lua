@@ -351,6 +351,7 @@ function WeaponCombatSystem:update(dt)
     if dt <= 0 then
         return
     end
+    WeaponTrackingSystem:advance(dt)
     for _, battery in ipairs(self.batteries) do
         AIWeaponSystem:update(battery, dt)
         WeaponTrackingSystem:update(battery, dt)
@@ -462,6 +463,7 @@ function WeaponCombatSystem:clear()
         Registry:destroyEntity(self.renderEntity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
     end
     self.renderEntity = nil
+    WeaponTrackingSystem:clear()
 end
 
 return WeaponCombatSystem

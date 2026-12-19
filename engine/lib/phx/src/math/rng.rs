@@ -93,6 +93,12 @@ impl Rng {
         self.init();
     }
 
+    /// Starts the generator over from `seed`: the sequence `Create(seed)` gives, without making
+    /// one.
+    pub fn reseed(&mut self, seed: u64) {
+        self.seed = seed;
+        self.init();
+    }
     pub fn chance(&mut self, probability: f64) -> bool {
         self.get_uniform() < probability
     }

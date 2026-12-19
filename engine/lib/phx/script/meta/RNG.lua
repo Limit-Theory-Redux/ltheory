@@ -17,6 +17,11 @@ function RNG.FromTime() end
 
 function RNG:rewind() end
 
+-- Starts the generator over from `seed`: the sequence `Create(seed)` gives, without making
+-- one.
+---@param seed integer|uint64
+function RNG:reseed(seed) end
+
 ---@param probability number
 ---@return boolean
 function RNG:chance(probability) end
