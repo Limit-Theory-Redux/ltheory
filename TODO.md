@@ -279,10 +279,6 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
       `OUT_DIR` workaround (`engine/lib/luajit-ffi-gen/src/`).
 - [ ] **HmGui tests** are disabled on Windows and macOS (`engine/lib/phx/src/ui/hmgui/mod.rs:30`).
 - [ ] **Split large files:** `render/bsp.rs`, `ui/hmgui/gui.rs`, the wgpu executor.
-- [ ] **Old UI code** (`script/UI/*.lua`, not HmGui) has open TODOs for focus tracking,
-      disabled containers and scroll views (`State.lua:111,196,200`, `ScrollView.lua:78,137`,
-      `Panel.lua:89`, `NavGroup.lua:50`, `Slider.lua:30`, `Collapsible.lua:50`,
-      `Canvas.lua:47`). Port the remaining users to HmGui or drop it.
 
 ## 7. Lua & Gameplay Correctness
 

@@ -215,11 +215,7 @@
     "script/States/Application.lua": 2,
     "script/Types/MusicObject.lua": 1,
     "script/Types/ResponsiveSize.lua": 1,
-    "script/UI/Collapsible.lua": 2,
-    "script/UI/Container.lua": 8,
     "script/UI/DrawEx.lua": 5,
-    "script/UI/Graph.lua": 1,
-    "script/UI/Hidden.lua": 1,
     "script/UI/HmGui/Components/Default/Button.lua": 1,
     "script/UI/HmGui/Components/Default/Checkbox.lua": 1,
     "script/UI/HmGui/Components/Default/Container.lua": 1,
@@ -270,13 +266,6 @@
     "script/UI/HmGui/Views/MainMenu/Settings.lua": 4,
     "script/UI/InteractMarkers.lua": 1,
     "script/UI/MapFrame.lua": 1,
-    "script/UI/MapLabels.lua": 3,
-    "script/UI/NavGroup.lua": 3,
-    "script/UI/Panel.lua": 3,
-    "script/UI/ScrollView.lua": 5,
-    "script/UI/Slider.lua": 1,
-    "script/UI/State.lua": 2,
-    "script/UI/Widget.lua": 18,
-    "script/UI/Window.lua": 2
+    "script/UI/MapLabels.lua": 3
   }
 }
