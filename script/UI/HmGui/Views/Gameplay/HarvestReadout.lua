@@ -166,7 +166,11 @@ function HarvestReadout.render(game)
     Gui:setPadding(14, 6)
     Gui:setBackgroundColor(fade(C.bg, a * 0.85))
 
-    side(AlignHorizontal.Right, st.kind, clip(st.source, 18), st.sourceFrac, tool,
+    local title = (st.kind == "Asteroid" or st.kind == "Moon" or st.kind == "Planet")
+        and (st.kind .. ": " .. clip(st.source, 18))
+        or clip(st.source, 18)
+    local head = (st.kind == "Asteroid" or st.kind == "Moon" or st.kind == "Planet") and "" or st.kind
+    side(AlignHorizontal.Right, head, title, st.sourceFrac, tool,
         string.format("%s %s left", thousands(st.left), st.kind == "WRECK" and "charges" or clip(st.item, 14)), a)
     ring(st, tool, a, done)
     side(AlignHorizontal.Left, "HOLD", string.format("%d%%", math.floor(full * 100 + 0.5)), full, holdColor,

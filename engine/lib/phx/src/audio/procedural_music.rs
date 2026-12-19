@@ -567,8 +567,8 @@ struct ExploreMovement {
     motifs: bool,
 }
 
-const EXPLORE_MOVEMENTS: [ExploreMovement; 6] = [
-    // Drift: the original hypnotic eighths
+const EXPLORE_MOVEMENTS: [ExploreMovement; 8] = [
+    // Drift: hypnotic steady eighths
     ExploreMovement {
         steps_per_beat: 2.0,
         octave: 0.0,
@@ -577,49 +577,67 @@ const EXPLORE_MOVEMENTS: [ExploreMovement; 6] = [
         pluck_period: 8.75,
         motifs: false,
     },
-    // Slow bloom: quarter notes with long tails, melodic bells
+    // Slow bloom: sparse sustained notes with long tails, melodic bells
     ExploreMovement {
-        steps_per_beat: 1.0,
+        steps_per_beat: 2.0,
         octave: 0.0,
-        density: 1.0,
-        decay: 1.4,
-        pluck_period: 7.0,
+        density: 0.52,
+        decay: 1.35,
+        pluck_period: 6.5,
         motifs: true,
     },
-    // Triplet glitter: lighter, quicker, shorter notes
+    // Shimmer: lighter, brighter, crisp decay
     ExploreMovement {
-        steps_per_beat: 3.0,
+        steps_per_beat: 2.0,
         octave: 0.0,
-        density: 0.78,
+        density: 0.76,
         decay: 3.6,
-        pluck_period: 10.5,
+        pluck_period: 10.0,
         motifs: false,
     },
     // Low murmur: an octave down, warm and close
     ExploreMovement {
         steps_per_beat: 2.0,
         octave: -12.0,
-        density: 0.85,
+        density: 0.82,
         decay: 2.0,
-        pluck_period: 9.0,
+        pluck_period: 8.5,
         motifs: true,
     },
     // High glints: an octave up and sparse
     ExploreMovement {
         steps_per_beat: 2.0,
         octave: 12.0,
-        density: 0.55,
+        density: 0.50,
         decay: 3.8,
-        pluck_period: 12.0,
+        pluck_period: 11.5,
         motifs: false,
     },
-    // Dotted echoes: dotted eighths that play against the delay
+    // Echoing pulse: buoyant steady eighths with motif bells
     ExploreMovement {
-        steps_per_beat: 4.0 / 3.0,
+        steps_per_beat: 2.0,
         octave: 0.0,
-        density: 0.95,
-        decay: 2.2,
-        pluck_period: 8.0,
+        density: 0.88,
+        decay: 2.1,
+        pluck_period: 7.5,
+        motifs: true,
+    },
+    // Deep resonance: low octave pedal with lingering bell motifs
+    ExploreMovement {
+        steps_per_beat: 2.0,
+        octave: -12.0,
+        density: 0.58,
+        decay: 1.5,
+        pluck_period: 6.0,
+        motifs: true,
+    },
+    // Celestial chimes: airy high octave with delicate melodic motifs
+    ExploreMovement {
+        steps_per_beat: 2.0,
+        octave: 12.0,
+        density: 0.64,
+        decay: 2.4,
+        pluck_period: 7.0,
         motifs: true,
     },
 ];
@@ -1648,8 +1666,8 @@ impl ProceduralMusicSound {
             self.combat_engaged = false;
         }
         if combat_active > 0.01 {
-            // Cyberpunk tempo (~106..118 BPM: heavier, groovier than frantic 128)
-            let bpm = 106.0 + 12.0 * combat_active;
+            // Steady cyberpunk groove tempo (intensity drives layers/filters, not BPM drift)
+            let bpm = 112.0_f32;
             let step_dur = 60.0 / (bpm * 4.0);
             self.combat_filter_lfo = (self.combat_filter_lfo + dt_f * 0.095) % 1.0;
             let filter_sweep = 0.5 + 0.5 * (self.combat_filter_lfo * TAU).sin();

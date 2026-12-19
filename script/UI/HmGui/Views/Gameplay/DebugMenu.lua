@@ -144,10 +144,15 @@ local function itemsTab(game)
     local list = g.byGroup[DebugMenu.group] or {}
     local pages = math.max(1, math.ceil(#list / PAGE))
     DebugMenu.page = math.max(1, math.min(DebugMenu.page, pages))
+    local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
     for i = (DebugMenu.page - 1) * PAGE + 1, math.min(#list, DebugMenu.page * PAGE) do
         local def = list[i]
         row(function()
-            label(def.displayName, 330, GREY, 12)
+            Gui:beginStackContainer()
+            Gui:setFixedWidth(330)
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            ItemTooltip.link(def, { font = "Roboto", size = 12, maxChars = 42 })
+            Gui:endContainer()
             for _, n in ipairs({ 1, 10, 100 }) do
                 if button("+" .. n, 60) then game:debugGiveItem(def, n) end
             end

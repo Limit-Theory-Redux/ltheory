@@ -888,6 +888,33 @@ function AutoPilotSystem:update(dt, shipEntity)
             fx, fy, fz = fx * k, fy * k, fz * k
         end
         if fLen > 1e-9 then rb:applyForce(Vec3f(fx, fy, fz)) end
+
+        -- Stuck detection: if sublight approach is commanding thrust but the ship
+        -- makes negligible progress for 4 seconds (e.g. wedged against an asteroid
+        -- or station), disengage autopilot with a clear error message.
+        local maxSpd = flightCfg.maxSpeedGame or 1.0
+        if not isOrbit and dist > safeRange * 1.5 and fLen > maxForce * 0.2 then
+            local prevDist = ap._stuckPrevDist
+            if prevDist and dist >= prevDist - math.max(0.01, maxSpd * 0.08 * dt) and speed < maxSpd * 0.15 then
+                ap._stuckTime = (ap._stuckTime or 0) + dt
+                if ap._stuckTime >= 4.0 then
+                    ap._stuckTime = 0
+                    ap._stuckPrevDist = nil
+                    self:disengage(shipEntity)
+                    if Meridian and Meridian.notify then
+                        Meridian:notify("Autopilot disengaged: ship obstructed.", { 1.0, 0.42, 0.32 })
+                    end
+                    require("Shared.Audio.Sfx").play("ui_error", 0.65, 0.2)
+                    return
+                end
+            else
+                ap._stuckTime = 0
+            end
+            ap._stuckPrevDist = dist
+        else
+            ap._stuckTime = 0
+            ap._stuckPrevDist = nil
+        end
     end
 
     -- Steering: point ship toward desired velocity direction. Circling a

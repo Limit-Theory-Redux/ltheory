@@ -12,7 +12,7 @@ local RIGHT = AlignHorizontal.Right
 local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 local game, stationKey, notify = S.game, S.stationKey, S.notify
 local numberField = S.numberField
-local buyNow, sellNow, placeOrder, move = S.buyNow, S.sellNow, S.placeOrder, S.move
+local buyNow, sellNow, placeOrder = S.buyNow, S.sellNow, S.placeOrder
 local marketFill, ownerName = S.marketFill, S.ownerName
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
@@ -611,8 +611,9 @@ function StationTabs.market(station, W, H)
     end
     Gui:endContainer()
 
-    -- How many, at what
-    st.qty = math.max(1, math.min(st.qty or 1, buying and 1000000000 or math.max(1, inH)))
+    -- How many, at what (selling draws from both station storage and ship hold)
+    local avail = inH + inC
+    st.qty = math.max(1, math.min(st.qty or 1, buying and 1000000000 or math.max(1, avail)))
     local best = buying and (quote.ask or quote.bid or quote.last) or (quote.bid or quote.ask or quote.last)
     st.price = math.max(1, st.price or math.floor(best or item.startEquilibriumPrice or 10))
     -- Two steppers, one over the other, the same shape: four steps round
@@ -639,7 +640,7 @@ function StationTabs.market(station, W, H)
             local unitPrice = quote.ask or st.price
             st.qty = math.max(1, math.floor(PlayerWallet:get() / math.max(1, unitPrice)))
         else
-            st.qty = math.max(1, inH)
+            st.qty = math.max(1, avail)
         end
     end
     Gui:endContainer()
@@ -654,12 +655,7 @@ function StationTabs.market(station, W, H)
         priceField))
     if shortcut("Best") and best then st.price = math.max(1, math.floor(best)) end
     Gui:endContainer()
-    st.qty = math.min(st.qty, buying and 1000000000 or math.max(1, inH))
-    if not buying and inC > 0 then
-        if button(string.format("Move %s from cargo to storage", grouped(inC)), { height = 30, size = 12 }) then
-            move(item, hold, store, inC, "to storage")
-        end
-    end
+    st.qty = math.min(st.qty, buying and 1000000000 or math.max(1, avail))
 
     -- What it comes to
     local now, nowUnits = marketFill(station, st.side, item.id, st.qty)
@@ -691,14 +687,14 @@ function StationTabs.market(station, W, H)
     line(buying and "Order total" or "Order nets", grouped(total) .. " cr", C.TEXT, 16)
 
     -- Do it
-    local canNow = buying and (quote.ask ~= nil) or (inH > 0)
+    local canNow = buying and (quote.ask ~= nil) or (avail > 0)
     if button(buying and string.format("BUY %s NOW", grouped(st.qty)) or string.format("SELL %s NOW", grouped(st.qty)),
             { kind = "primary", width = tradeW, height = 46, size = 14, enabled = canNow,
               -- selling a hull or a module is held, not clicked
               hold = not buying and StationFrame.iconKind(item) ~= "cargo" and StationFrame.iconKind(item) ~= "resource" }) then
-        if buying then buyNow(station, item.id, st.qty) else sellNow(station, item.id, math.min(st.qty, inH)) end
+        if buying then buyNow(station, item.id, st.qty) else sellNow(station, item.id, math.min(st.qty, avail)) end
     end
-    local canOrder = buying and PlayerWallet:has(orderValue + fee) or (not buying and inH >= st.qty and PlayerWallet:has(fee))
+    local canOrder = buying and PlayerWallet:has(orderValue + fee) or (not buying and avail >= st.qty and PlayerWallet:has(fee))
     if button(string.format("Place %s order at %s", buying and "buy" or "sell", grouped(st.price)),
             { width = tradeW, height = 38, size = 13, enabled = canOrder }) then
         placeOrder(station, st.side, item.id, st.qty, st.price)
@@ -721,7 +717,7 @@ function StationTabs.market(station, W, H)
     else
         StationFrame.para(tradeW, buying
             and "Bought goods go to your storage here. Credits for an order are held until it fills, is cancelled or lapses."
-            or "You sell from your storage here: move goods out of the hold first. Goods for an order are held until it fills.",
+            or "Sells from station storage and your ship's hold. Goods for an order are held until it fills.",
             11, C.DIM)
     end
     Gui:endContainer()

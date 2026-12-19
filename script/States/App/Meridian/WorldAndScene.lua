@@ -1049,21 +1049,48 @@ function Meridian:softenCollisions()
     if not rb or not pre.spin then return end
     local me = addressOf(rb)
     local touched = false
+    local otherBody = nil
     local collision = Collision()
     while self.world:getNextCollision(collision) do
-        for _, body in ipairs({ collision.body0, collision.body1 }) do
-            if addressOf(body) == me then
-                touched = true
-            elseif body ~= nil then
-                local parent = body:getParentBody()
-                if parent ~= nil and addressOf(parent) == me then touched = true end
-            end
+        local b0, b1 = collision.body0, collision.body1
+        local b0Me = addressOf(b0) == me or (b0 ~= nil and b0:getParentBody() ~= nil and addressOf(b0:getParentBody()) == me)
+        local b1Me = addressOf(b1) == me or (b1 ~= nil and b1:getParentBody() ~= nil and addressOf(b1:getParentBody()) == me)
+        if b0Me then
+            touched, otherBody = true, b1
+            break
+        elseif b1Me then
+            touched, otherBody = true, b0
+            break
         end
-        if touched then break end
     end
     if not touched then return end
-    -- Shield against hull or rock: a soft fizz, once per knock
-    require("Shared.Audio.Sfx").play("shield_fizz", 0.7, 0.6)
+    -- Soft muted shield deflection bump on contact (longer cooldown so grazing rocks doesn't spam)
+    require("Shared.Audio.Sfx").play("shield_fizz", 0.32, 0.85)
+    -- Localized shield hex ripple at the contact side
+    local now = self.simTime or 0
+    if self.playerShip and self.playerShip:isValid() and now - (self._lastBumpShieldAt or -10) >= 0.45 then
+        self._lastBumpShieldAt = now
+        local shipPos = rb:getPos()
+        local dx, dy, dz = 0, 0, 1
+        if otherBody then
+            local oPos = otherBody:getPos()
+            dx, dy, dz = oPos.x - shipPos.x, oPos.y - shipPos.y, oPos.z - shipPos.z
+            local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if len > 1e-6 then dx, dy, dz = dx / len, dy / len, dz / len end
+        end
+        local r = rb:getBoundingRadius() * 1.05
+        local hitPos = Position(shipPos.x + dx * r, shipPos.y + dy * r, shipPos.z + dz * r)
+        local ImpactEffectEntity = require("Modules.Constructs.Entities.ImpactEffectEntity")
+        self._bumpImpactSerial = (self._bumpImpactSerial or 900000) + 1
+        ImpactEffectEntity(self._bumpImpactSerial, {
+            position = hitPos,
+            color = { 0.35, 0.78, 1.0 },
+            intensity = 0.0,
+            radius = 0.001,
+            duration = 0.55,
+            shieldOf = self.playerShip,
+        })
+    end
 
     local cfg = Config.game.shipFlight
     --- `before` plus the change, the change no longer than `limit`.

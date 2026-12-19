@@ -380,9 +380,11 @@ local function writeWorld(m, p, eye)
     m[12], m[13], m[14], m[15] = p.x - eye.x, p.y - eye.y, p.z - eye.z, 1
 end
 
+local PLUME_PIPELINE = { blend = BlendMode.Additive, cull = CullFace.Front, depthTest = true, depthWrite = false }
+
 --- Draw ray-marched volumetric plume boxes (`Primitive.Cube` + `wvp/thrusterplume_draw`).
 local function drawVolumetricPlumes(pass, shader, mesh, plumes, eye, time)
-    pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
+    pass:setPipeline(Pipelines.get(shader, PLUME_PIPELINE))
     for i = 1, #plumes do
         local p = plumes[i]
         local f2 = p.fx * p.fx + p.fy * p.fy + p.fz * p.fz

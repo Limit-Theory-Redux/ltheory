@@ -124,9 +124,9 @@ void main() {
   vec3 lo = min(a, b), hi = max(a, b);
   float s0 = max(max(lo.x, lo.y), lo.z);
   float s1 = min(min(hi.x, hi.y), hi.z);
-  // On the far face with the eye outside the box, the near face has drawn this ray.
-  bool near = abs(s0 - 1.0) < abs(s1 - 1.0);
-  if (!near && s0 > 0.0) discard;
+  // Drawn with CullFace.Front (back faces only), so the ray always enters at
+  // max(s0, 0.0) and exits at the back face `s1` — even when the camera is
+  // inside the bounding box or the near plane clips the front face.
   s0 = max(s0, 0.0);
   if (s1 <= s0) discard;
 

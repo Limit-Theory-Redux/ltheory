@@ -468,7 +468,6 @@ function StationFrame.button(label, opts)
     Gui:setFixedHeight(px(opts.height or 34))
     Gui:setPadding(px(opts.pad or 14), 0)
     local hover = enabled and Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
-    if hover then Sfx.hover("sf.button|" .. index .. "|" .. label) end
     -- Pressed: it lights up, and pulses brighter as it is clicked
     local glow = enabled and Motion.press("sf.button|" .. label, hover and not opts.hold) or 0
     local color
@@ -575,7 +574,7 @@ function StationFrame.segmented(options, current, opts)
             Gui:endContainer()
         end
         if clicked(hover) then
-            Sfx.play("ui_click", 0.7)
+            Sfx.play("ui_hover", 0.75)
             picked = o.id
         end
     end
@@ -598,7 +597,6 @@ function StationFrame.filters(list, current, width)
         if width then Gui:setFixedWidth(px(width)) end
         Gui:setFixedHeight(px(28))
         local hover = Gui:isMouseOver(FocusType.Mouse)
-        if hover and not on then Sfx.hover("sf.filter|" .. tostring(f.id)) end
         txt(f.label, F.BODY_SEMI, 13, (on or hover) and C.TEXT or C.DIM)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         if on then
@@ -610,7 +608,7 @@ function StationFrame.filters(list, current, width)
         end
         Gui:endContainer()
         if clicked(hover) and not on then
-            Sfx.play("ui_click", 0.7)
+            Sfx.play("ui_hover", 0.75)
             picked = f.id
         end
     end
@@ -1677,7 +1675,7 @@ local function tabStrip(args)
         end
         Gui:endContainer()
         if clicked(hover) and not active and args.onTab then
-            Sfx.play("ui_click", 0.7)
+            Sfx.play("ui_hover", 0.75)
             args.onTab(tab.id)
         end
     end
@@ -1723,7 +1721,7 @@ function StationFrame.draw(args)
         local at = 1
         for i, tab in ipairs(args.tabs) do if tab.id == args.active then at = i end end
         local tab = args.tabs[(at - 1 + nav.tab) % #args.tabs + 1]
-        Sfx.play("ui_click", 0.7)
+        Sfx.play("ui_hover", 0.75)
         args.onTab(tab.id)
         args.active = tab.id
     end

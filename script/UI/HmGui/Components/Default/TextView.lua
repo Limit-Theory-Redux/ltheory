@@ -331,14 +331,14 @@ function TextView.grouped(n)
     return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
 end
 
---- A number box's number: what is typed with everything but digits thrown
---- out, the box shown again with its thousands commas (the cursor at the
---- end). Nil while it holds no digits.
+--- Strip non-digits from a numeric TextView immediately and play ui_error if
+--- any invalid character (e.g. a letter) was typed.
 ---@param view table a TextView
 ---@return integer|nil
 function TextView.number(view)
     local ok, typed = pcall(function() return require("ffi").string(view.state.textData():text()) end)
     if not ok or not typed then return nil end
+    local rejected = typed:find("[^%d,]") ~= nil
     local digits = typed:gsub("%D", ""):gsub("^0+(%d)", "%1")
     local n = tonumber(digits)
     if #digits > 12 then n = 999999999999 end
@@ -347,6 +347,9 @@ function TextView.number(view)
         local data = view.state.textData()
         data:setText(shown)
         data:setCursorPos(#shown)
+    end
+    if rejected then
+        require("Shared.Audio.Sfx").play("ui_error", 0.55, 0.12)
     end
     return n and math.floor(n) or nil
 end

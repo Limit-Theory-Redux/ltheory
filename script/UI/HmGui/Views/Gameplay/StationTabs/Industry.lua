@@ -268,13 +268,12 @@ function StationTabs.industry(station, W, H)
             runs = function(e) return e.canRuns end,
         }, recipeName)
 
-        local profitW, statusW, readyW = 84, 92, 54
-        local bpW = math.max(180, leftW - 28 - 48 - profitW - statusW - 20 - readyW)
+        local profitW, statusW = 88, 96
+        local bpW = math.max(200, leftW - 28 - 48 - profitW - statusW - 20)
         StationFrame.columns({
             { bpW, "RECIPE", nil, "name" },
             { profitW, "PROFIT", RIGHT, "profit" },
             { statusW + 20, "PROFICIENCY", RIGHT },
-            { readyW, "RUNS", RIGHT, "runs" },
         }, nil, sort)
         local rowH = 48
         local vis = math.max(3, math.floor((H - 180) / (rowH + 1)))
@@ -293,7 +292,7 @@ function StationTabs.industry(station, W, H)
                 if outpost then
                     licLabel, licColor = "Outpost", C.VALUE
                 elseif useCopyRow then
-                    licLabel, licColor = string.format("%d runs", bpcRuns), C.ACCENT
+                    licLabel, licColor = string.format("%d run%s", bpcRuns, bpcRuns == 1 and "" or "s"), C.ACCENT
                 elseif owned then
                     local m = PlayerBlueprints:mastery(r.id)
                     licLabel = m.tier
@@ -322,8 +321,6 @@ function StationTabs.industry(station, W, H)
                 cell(profitW, StationFrame.creditsSigned(rowProfit), F.MONO, 12,
                     rowProfit >= 0 and C.GAIN or C.WARN, RIGHT)
                 cell(statusW + 20, licLabel, F.BODY_SEMI, 12, licColor, RIGHT)
-                cell(readyW, canRuns > 0 and ("×" .. tostring(canRuns)) or "-", F.MONO, 13,
-                    canRuns > 0 and C.GAIN or C.DIM, RIGHT)
                 StationFrame.endRow()
                 if clicked then
                     st.recipeId = r.id
@@ -398,12 +395,12 @@ function StationTabs.industry(station, W, H)
         if outpost then
             badgeText, badgeColor = "OUTPOST LINE", C.VALUE
         elseif useCopy then
-            badgeText, badgeColor = string.format("%d runs", bpcRuns), C.ACCENT
+            badgeText, badgeColor = string.format("%d run%s", bpcRuns, bpcRuns == 1 and "" or "s"), C.ACCENT
         elseif owned then
             badgeText = mastery.nextTier
                 and string.format("%s  ·  %d/%d runs to %s", mastery.tier, mastery.runs, mastery.nextRuns,
                     mastery.nextTier)
-                or string.format("%s (%d runs)", mastery.tier, mastery.runs)
+                or string.format("%s (%d run%s)", mastery.tier, mastery.runs, mastery.runs == 1 and "" or "s")
             badgeColor = mastery.tier == "Master" and C.VALUE or (mastery.tier == "Skilled" and C.GAIN or C.SUB)
         else
             badgeText, badgeColor = "NOT LEARNED", C.WARN
@@ -412,14 +409,17 @@ function StationTabs.industry(station, W, H)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
 
-        -- Economics summary strip
+        -- Economics summary strip (includes buildable runs folded from the list)
+        local canBuildRuns = PlayerFactories:runsPossible(key, chosen, true)
         Gui:beginHorizontalContainer()
-        Gui:setSpacing(px(22))
+        Gui:setSpacing(px(18))
         StationFrame.stat("INPUT COST", StationFrame.credits(inCost), C.SUB, nil, 15)
         StationFrame.stat("OUTPUT VALUE", StationFrame.credits(outVal), C.TEXT, nil, 15)
         StationFrame.stat("EST. PROFIT", StationFrame.creditsSigned(profit),
             profit >= 0 and C.GAIN or C.WARN, nil, 15)
         StationFrame.stat("RUN TIME", runSecs .. "s", C.VALUE, nil, 15)
+        StationFrame.stat("CAN BUILD", canBuildRuns > 0 and ("×" .. tostring(canBuildRuns)) or "0",
+            canBuildRuns > 0 and C.GAIN or C.DIM, nil, 15)
         StationFrame.stat("STATION FEE", fee > 0 and StationFrame.credits(fee) or "FREE",
             fee == 0 and C.GAIN or C.SUB, nil, 15)
         Gui:endContainer()

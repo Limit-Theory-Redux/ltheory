@@ -91,12 +91,33 @@ function Shared.lawfulLimit(itemId, units)
     end
     local key = Shared.stationKey()
     local hangar = key and PlayerFactories:hangar(key)
-    -- Only the clean units: the hot ones stay hot whatever else is held
-    local ok = math.min(units, StolenGoods.sellable(hangar, itemId, Shared.game().simTime or 0))
+    local hold = PlayerCargo:get()
+    local now = Shared.game().simTime or 0
+    -- Only the clean units across both station storage and ship cargo hold
+    local cleanHangar = StolenGoods.sellable(hangar, itemId, now)
+    local cleanHold = StolenGoods.sellable(hold, itemId, now)
+    local ok = math.min(units, cleanHangar + cleanHold)
     if ok < units then
         return ok, fenceHere and "stolen goods are hot: sell them to the fence" or "stolen goods are hot: only a pirate fence buys them"
     end
     return units, nil
+end
+
+--- Pull any shortfall needed for a sale/sell-order from the ship's cargo hold
+--- into station storage so MarketSystem can transact seamlessly from both.
+---@param key string
+---@param itemId integer
+---@param units integer
+local function stageFromHold(key, itemId, units)
+    local hangar = PlayerFactories:hangar(key)
+    local hold = PlayerCargo:get()
+    if not hangar or not hold then return end
+    local have = hangar:count(itemId)
+    if have >= units then return end
+    local need = math.min(units - have, hold:count(itemId))
+    if need > 0 then
+        hold:moveTo(hangar, itemId, need, Shared.game().simTime or 0)
+    end
 end
 
 --- A whole-number box for a stepper (TextEntry.number, in the station's look)
@@ -148,6 +169,7 @@ function Shared.sellNow(station, itemId, units)
         return
     end
     if why then Shared.notify(string.format("Selling only %d: %s.", units, why), false) end
+    stageFromHold(key, itemId, units)
     local result = MarketSystem:sellAtMarket(station, key, itemId, units)
     local sold = result.filled + (result.scrapped or 0)
     if sold > 0 then
@@ -175,6 +197,7 @@ function Shared.placeOrder(station, side, itemId, units, price)
             Shared.notify("Cannot sell it here: " .. why, false)
             return
         end
+        stageFromHold(key, itemId, units)
     end
     local result = MarketSystem:placeOrder(station, key, side, itemId, units, price)
     local tradeSfx = side == "sell" and "trade_sell" or "trade_buy"

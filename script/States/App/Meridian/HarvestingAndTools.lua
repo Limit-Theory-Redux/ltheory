@@ -1143,7 +1143,7 @@ function Meridian:harvestStatus()
         local cyc = def and self:miningCycle(def) or 1
         local known = self:knowsRock(info)
         return {
-            kind = info.planet and "PLANET" or info.moon and "MOON" or "ROCK",
+            kind = info.planet and "Planet" or info.moon and "Moon" or "Asteroid",
             source = known and rock.item or "Unsurveyed",
             item = known and rock.item or "Ore",
             left = math.floor(rock.yield),

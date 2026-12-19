@@ -95,7 +95,9 @@ local function newField(text, opts, number)
             callback = function() end,
         },
         render = function(self)
+            if number then TextView.number(self.view) end
             self.view:render()
+            if number then TextView.number(self.view) end
             afterDraw()
         end,
     }
