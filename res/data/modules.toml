@@ -62,18 +62,18 @@ id = 2
 name = "Starbolt Turret"
 item = "Starbolt Turret"
 slot = "weapon"
-description = "A bolt laser: accurate, steady damage, hungry for power."
+description = "A light bolt laser: accurate, steady shield damage, fits small point-defense mounts."
 weapon = "LaserBolt"
-size = "M"
+size = "S"
 
 [[module]]
 id = 3
 name = "Hornet Launcher"
 item = "Hornet Launcher"
 slot = "weapon"
-description = "A flak cannon. Spreads fire; made for small, fast things."
+description = "A close-range flak cannon: blistering tracking and bonus damage against small, fast hulls."
 weapon = "FlakCannon"
-size = "M"
+size = "S"
 
 [[module]]
 id = 4

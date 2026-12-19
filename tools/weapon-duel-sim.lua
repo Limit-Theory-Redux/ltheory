@@ -1,0 +1,471 @@
+--[[----------------------------------------------------------------------------
+  weapon-duel-sim: headless 1v1 weapon dueling testbed for Meridian.
+
+  Loads the real game definitions (res/data/weapons.toml, WeaponDefs.lua,
+  HullDefs.lua) and simulates tactical 1v1 orbital duels across S / M / L / C
+  hull classes using the exact TurretHitModel hit/evasion math, capacitor
+  budgets, shield regeneration, and DefenseComponent shield/armor mitigation.
+
+  Usage:
+      luajit tools/weapon-duel-sim.lua                     full S/M/L/C report
+      luajit tools/weapon-duel-sim.lua --hull M            single hull class
+      luajit tools/weapon-duel-sim.lua --trials 40         more Monte Carlo trials
+      luajit tools/weapon-duel-sim.lua --duel Plasma Railgun M   verbose 1v1
+------------------------------------------------------------------------------]]
+
+local repoRoot = (function()
+    local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
+    local dir = thisFile:match("^(.*)[/\\]tools[/\\]weapon%-duel%-sim%.lua$")
+    return dir or "."
+end)()
+
+package.path = table.concat({
+    repoRoot .. "/script/?.lua",
+    repoRoot .. "/script/?/__init__.lua",
+    package.path,
+}, ";")
+
+-- Minimal engine shims (same pattern as tools/data-check.lua)
+dofile(repoRoot .. "/script/Core/Structures/Class.lua")
+Log = {
+    Warn = function() end,
+    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
+    Info = function() end,
+    Debug = function() end,
+}
+Math = {
+    Round = function(x) return math.floor(x + 0.5) end,
+    Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
+}
+function SetLengthMetamethod(_) end
+rawtype = type
+local _nextGuid = 0
+Guid = { Create = function() _nextGuid = _nextGuid + 1; return _nextGuid end }
+function Color(r, g, b, a) return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 } end
+function Vec3f(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
+
+Enums = {}
+dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
+Enums.Target = {
+    SizeClass = { Small = "small", Medium = "medium", Large = "large", Capital = "capital" },
+}
+require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+
+-- Load real game data
+local WeaponClassData = require("Shared.Data.WeaponClassData")
+require("Shared.Definitions.WeaponDefs")
+local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local DefenseComponent = require("Modules.Constructs.Components.DefenseComponent")
+
+-- Load hulls (via Shared.Definitions)
+require("Shared.Definitions")
+local Hulls = require("Shared.Registries.Hulls")
+
+-- ---------------------------------------------------------------------------
+-- Combat model constants (matching TurretHitModel.lua & ShipFlightSystem.lua)
+-- ---------------------------------------------------------------------------
+local TRACK_TO_RAD_S = 0.14
+local SIZE_PROFILE = { S = 0.72, M = 1.00, L = 1.48, C = 2.15 }
+local SRC_TRACK_BONUS = { S = 1.30, M = 1.05, L = 0.78, C = 0.55 }
+-- Typical combat cruise/orbit speeds in GU/s (1 GU = 10 km; so 0.85 = 8.5 km/s scaled)
+-- Yields realistic angular velocities 0.05..0.28 rad/s at combat ranges
+local HULL_COMBAT_SPEED = { S = 0.85, M = 0.60, L = 0.40, C = 0.24 }
+-- Base hull armor by class (mirrors ShipFittingSystem / Hull combat survivability)
+local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 8.0, C = 14.0 }
+-- Representative combat hulls per class
+local CLASS_HULL_NAME = { S = "Harpy", M = "Manticore", L = "Hydra", C = "Leviathan" }
+
+-- Mount size ordering (s < m < l < c)
+local MOUNT_ORDER = { s = 1, m = 2, l = 3, c = 4 }
+
+-- Weapons to evaluate in the dueling testbed (core standard archetypes)
+local WEAPON_CATALOG = {
+    { key = "FlakCannon",        short = "Flak",    size = "s", enumId = Enums.Weapon.Type.FlakCannon },
+    { key = "LaserBolt",         short = "Bolt",    size = "s", enumId = Enums.Weapon.Type.LaserBolt },
+    { key = "Laser",             short = "Beam",    size = "m", enumId = Enums.Weapon.Type.Laser },
+    { key = "Plasma",            short = "Plasma",  size = "m", enumId = Enums.Weapon.Type.Plasma },
+    { key = "MissileRocket",     short = "Rocket",  size = "m", enumId = Enums.Weapon.Type.MissileRocket },
+    { key = "Railgun",           short = "Rail",    size = "l", enumId = Enums.Weapon.Type.Railgun },
+    { key = "MissileTorpedo",    short = "Torp",    size = "l", enumId = Enums.Weapon.Type.MissileTorpedo },
+    { key = "XLLongChargeLaser", short = "Sunspr",  size = "c", enumId = Enums.Weapon.Type.XLLongChargeLaser },
+}
+
+-- Resolve live WeaponDefinition + WeaponClassProfile for each entry
+for _, w in ipairs(WEAPON_CATALOG) do
+    w.def = assert(WeaponRegistry:get(w.enumId), "missing weapon def: " .. w.key)
+    w.profile = assert(WeaponClassData.forWeaponId(w.enumId), "missing weapon profile: " .. w.key)
+    -- Beam weapons (damage == 0, damagePerSecond > 0): model per-cycle burst
+    -- Laser turrets fire continuous pulses; XLLongChargeLaser fires a 1.1s beam per cooldown
+    if (w.def.damage or 0) <= 0 and (w.def.damagePerSecond or 0) > 0 then
+        w.isBeam = true
+        if w.key == "XLLongChargeLaser" then
+            w.beamDuration = 1.10
+            w.shotDamage = w.def.damagePerSecond * w.beamDuration
+            w.cycleTime = (w.def.cooldown or 2.8) + w.beamDuration
+        else
+            -- Standard beam turret: fires continuously in short ticks (cooldown = 0.08s)
+            w.beamDuration = w.def.cooldown or 0.08
+            w.shotDamage = w.def.damagePerSecond * w.beamDuration
+            w.cycleTime = w.beamDuration
+        end
+    else
+        w.isBeam = false
+        w.shotDamage = w.def.damage or 0
+        w.cycleTime = math.max(0.05, w.def.cooldown or 1.0)
+    end
+    w.rawDps = w.shotDamage / w.cycleTime
+    w.capPerSec = (w.def.capacitorCost or 0) / w.cycleTime
+    w.optimalGU = w.profile.optimal
+    w.falloffGU = w.profile.falloff
+    w.maxRangeGU = w.def.range or (w.optimalGU + w.falloffGU * 1.5)
+    -- Preferred orbit distance: 80% of optimal (matching AutoPilotSystem.lua)
+    w.prefRangeGU = math.max(0.8, w.optimalGU * 0.80)
+end
+
+local WEAPON_BY_SHORT = {}
+for _, w in ipairs(WEAPON_CATALOG) do
+    WEAPON_BY_SHORT[w.short:lower()] = w
+    WEAPON_BY_SHORT[w.key:lower()] = w
+end
+
+-- Exact TurretHitModel hit chance + roll (mirrored from TurretHitModel.lua)
+local function calcHitChance(attClass, defClass, dist, vOrbit, w)
+    local profile = w.profile
+    local optimal = w.optimalGU
+    local falloff = w.falloffGU
+    local rangeExp = 0
+    if dist > optimal then
+        local over = (dist - optimal) / math.max(0.25, falloff)
+        rangeExp = over * over
+    end
+
+    local hullProfile = SIZE_PROFILE[defClass] or 1.0
+    if profile.guided then
+        local chance = math.max(0.10, math.min(0.96, 0.5 ^ rangeExp))
+        local sigScale = math.min(1.18, math.max(0.65, hullProfile))
+        return chance, sigScale
+    end
+
+    local omega = vOrbit / math.max(dist, 0.55)
+    local srcTrackBonus = SRC_TRACK_BONUS[attClass] or 1.05
+    local baseTrack = profile.tracking * TRACK_TO_RAD_S * srcTrackBonus
+    local effectiveTrack = baseTrack * hullProfile
+    local trackRatio = omega / math.max(0.015, effectiveTrack)
+    local trackExp = trackRatio * trackRatio * 0.85
+
+    local chance = 0.5 ^ (rangeExp + trackExp)
+    local bonusScale = 1.0
+    if profile.antiSwarm and defClass == "S" then
+        bonusScale = 1.45
+    end
+    return math.max(0.10, math.min(0.95, chance)), bonusScale
+end
+
+local function rollQuality(chance, bonusScale)
+    local r = math.random()
+    if r > chance then return false, 0.0 end
+    local q = r / math.max(0.01, chance)
+    local mult
+    if q < 0.08 then mult = 1.50
+    elseif q < 0.30 then mult = 1.20
+    elseif q < 0.78 then mult = 1.00
+    else mult = 0.65 end
+    return true, mult * bonusScale
+end
+
+--- Count how many mounts on `hull` can fit weapon `w`, or use a fixed battery
+--- of 2 mounts (1 pair) for fair apples-to-apples weapon comparison.
+local function getHullByClass(classLetter)
+    local targetName = CLASS_HULL_NAME[classLetter]
+    for _, h in ipairs(Hulls:getAll()) do
+        if h.name == targetName then return h end
+    end
+    error("Hull not found for class: " .. tostring(classLetter))
+end
+
+local function maxMountSizeForHull(hull)
+    local best = 1
+    for _, s in ipairs(hull.sockets or {}) do
+        local o = MOUNT_ORDER[s.mountSizeClass] or 1
+        if o > best then best = o end
+    end
+    return best
+end
+
+--- Simulate one 1v1 duel between (hullA, wepA) and (hullB, wepB).
+--- Both ships start at `startDistGU` and maneuver toward their weapon's
+--- preferred orbit range while orbiting tangentially at their combat speed.
+local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
+    local dt = 0.05
+    local maxTime = 180.0
+    local mountsA, mountsB = 2, 2 -- 1 symmetric pair of the tested weapon
+
+    local function makeShip(hull, wep, mounts)
+        local def = DefenseComponent(
+            hull.stats.maxHealth,
+            hull.stats.maxShield,
+            HULL_BASE_ARMOR[hull.class] or 2,
+            hull.stats.shieldRegen
+        )
+        return {
+            hull = hull,
+            class = hull.class,
+            wep = wep,
+            mounts = mounts,
+            hp = hull.stats.maxHealth,
+            def = def,
+            cap = hull.capacitor.maxCharge,
+            capMax = hull.capacitor.maxCharge,
+            capRate = hull.capacitor.chargeRate,
+            speed = HULL_COMBAT_SPEED[hull.class] or 0.5,
+            cooldown = 0,
+            shots = 0,
+            hits = 0,
+            totalDmg = 0,
+        }
+    end
+
+    local a = makeShip(hullA, wepA, mountsA)
+    local b = makeShip(hullB, wepB, mountsB)
+
+    local dist = startDistGU or Math.Clamp((wepA.prefRangeGU + wepB.prefRangeGU) * 0.5, 2.5, 9.5)
+    local t = 0
+    local sumDist, steps = 0, 0
+
+    local function stepFire(att, tgt)
+        att.cooldown = att.cooldown - dt
+        if att.cooldown > 0 then return end
+        if dist > att.wep.maxRangeGU then return end
+        local cost = (att.wep.def.capacitorCost or 0) * att.mounts
+        if att.cap < cost then return end
+
+        att.cap = att.cap - cost
+        att.cooldown = att.wep.cycleTime
+
+        -- Relative tangential speed: both orbit, with partial angular cancellation
+        local vOrbit = math.sqrt(tgt.speed * tgt.speed + (att.speed * 0.45) ^ 2)
+        local chance, bonusScale = calcHitChance(att.class, tgt.class, dist, vOrbit, att.wep)
+
+        for _ = 1, att.mounts do
+            att.shots = att.shots + 1
+            local hit, mult = rollQuality(chance, bonusScale)
+            if hit then
+                att.hits = att.hits + 1
+                local raw = att.wep.shotDamage * mult
+                local hullDmg, absorbed = tgt.def:applyDamage(raw, att.wep.profile)
+                tgt.hp = tgt.hp - hullDmg
+                att.totalDmg = att.totalDmg + hullDmg + absorbed
+            end
+        end
+    end
+
+    while t < maxTime and a.hp > 0 and b.hp > 0 do
+        t = t + dt
+        steps = steps + 1
+        sumDist = sumDist + dist
+
+        -- Range control: each ship pushes/pulls distance toward its preferred range.
+        local errA = a.wep.prefRangeGU - dist -- >0 wants farther, <0 wants closer
+        local errB = b.wep.prefRangeGU - dist
+        local radA = Math.Clamp(errA * 0.5, -1, 1) * a.speed * 0.65
+        local radB = Math.Clamp(errB * 0.5, -1, 1) * b.speed * 0.65
+        dist = math.max(0.6, dist + (radA + radB) * dt)
+
+        -- Regen shields & capacitor
+        a.def:update(dt)
+        b.def:update(dt)
+        a.cap = math.min(a.capMax, a.cap + a.capRate * dt)
+        b.cap = math.min(b.capMax, b.cap + b.capRate * dt)
+
+        -- Fire weapons
+        stepFire(a, b)
+        stepFire(b, a)
+    end
+
+    local winner = "draw"
+    if a.hp > 0 and b.hp <= 0 then winner = "A"
+    elseif b.hp > 0 and a.hp <= 0 then winner = "B"
+    else
+        -- Timeout tiebreak by remaining % effective HP
+        local pctA = (a.hp + a.def:getCurrentShield()) / (a.hull.stats.maxHealth + a.hull.stats.maxShield)
+        local pctB = (b.hp + b.def:getCurrentShield()) / (b.hull.stats.maxHealth + b.hull.stats.maxShield)
+        if pctA > pctB + 0.02 then winner = "A"
+        elseif pctB > pctA + 0.02 then winner = "B" end
+    end
+
+    if verbose then
+        local avgKm = (sumDist / math.max(1, steps)) * 10
+        print(string.format("  Winner: %s  |  TTK: %.1fs  |  Avg Range: %.1f km", winner, t, avgKm))
+        print(string.format("  A (%s %s): HP %.0f/%.0f, Shd %.0f/%.0f, Hit %.0f%% (%d/%d), EffDPS %.1f",
+            a.hull.name, a.wep.short, math.max(0, a.hp), a.hull.stats.maxHealth,
+            a.def:getCurrentShield(), a.hull.stats.maxShield,
+            100 * a.hits / math.max(1, a.shots), a.hits, a.shots, a.totalDmg / math.max(0.1, t)))
+        print(string.format("  B (%s %s): HP %.0f/%.0f, Shd %.0f/%.0f, Hit %.0f%% (%d/%d), EffDPS %.1f",
+            b.hull.name, b.wep.short, math.max(0, b.hp), b.hull.stats.maxHealth,
+            b.def:getCurrentShield(), b.hull.stats.maxShield,
+            100 * b.hits / math.max(1, b.shots), b.hits, b.shots, b.totalDmg / math.max(0.1, t)))
+    end
+
+    return winner, t
+end
+
+local ENGAGE_RANGES = { 2.5, 5.5, 9.0 } -- Close (25 km), Mid (55 km), Long (90 km)
+
+local function runMatchup(hullA, wepA, hullB, wepB, trials)
+    local winsA, winsB, draws, sumT = 0, 0, 0, 0
+    for i = 1, trials do
+        math.randomseed(10000 + i * 7919)
+        local startDist = ENGAGE_RANGES[((i - 1) % #ENGAGE_RANGES) + 1]
+        local w, t = simulateDuel(hullA, wepA, hullB, wepB, false, startDist)
+        if w == "A" then winsA = winsA + 1
+        elseif w == "B" then winsB = winsB + 1
+        else draws = draws + 1 end
+        sumT = sumT + t
+    end
+    return (winsA + draws * 0.5) / trials, sumT / trials
+end
+
+-- ---------------------------------------------------------------------------
+-- CLI argument parsing
+-- ---------------------------------------------------------------------------
+local args = { ... }
+local trials = 24
+local onlyHull = nil
+local duelA, duelB, duelClass = nil, nil, nil
+do
+    local i = 1
+    while i <= #args do
+        if args[i] == "--trials" and args[i + 1] then
+            trials = math.max(1, tonumber(args[i + 1]) or 24)
+            i = i + 2
+        elseif args[i] == "--hull" and args[i + 1] then
+            onlyHull = args[i + 1]:upper()
+            i = i + 2
+        elseif args[i] == "--duel" and args[i + 1] and args[i + 2] then
+            duelA = args[i + 1]
+            duelB = args[i + 2]
+            duelClass = (args[i + 3] or "M"):upper()
+            i = i + 4
+        else
+            i = i + 1
+        end
+    end
+end
+
+-- Single verbose duel mode
+if duelA and duelB then
+    local wA = assert(WEAPON_BY_SHORT[duelA:lower()], "Unknown weapon: " .. duelA)
+    local wB = assert(WEAPON_BY_SHORT[duelB:lower()], "Unknown weapon: " .. duelB)
+    local hull = getHullByClass(duelClass)
+    print(string.format("=== Verbose Duel: %s (%s) — %s vs %s ===", hull.name, duelClass, wA.short, wB.short))
+    math.randomseed(42)
+    simulateDuel(hull, wA, hull, wB, true)
+    os.exit(0)
+end
+
+-- 1. Print Weapon Spec Table
+print("========================================================================================")
+print("MERIDIAN HEADLESS WEAPON DUELING TESTBED")
+print("========================================================================================")
+print(string.format("%-8s %-4s %7s %7s %7s %8s %6s %6s %6s %7s",
+    "Weapon", "Size", "RawDPS", "Cycle", "Cap/s", "Opt(km)", "Track", "ShdM", "ArmM", "Special"))
+print(string.rep("-", 88))
+for _, w in ipairs(WEAPON_CATALOG) do
+    local spec = w.profile.guided and "Guided" or (w.profile.antiSwarm and "Anti-S" or "-")
+    print(string.format("%-8s %-4s %7.1f %6.2fs %7.1f %8.0f %6.2f %5.2fx %5.2fx %7s",
+        w.short, w.size:upper(), w.rawDps, w.cycleTime, w.capPerSec,
+        w.profile.optimalM / 1000, w.profile.tracking,
+        w.profile.shieldMult, w.profile.armorMult, spec))
+end
+print("")
+
+-- 2. Round-Robin Matrices per Hull Class
+local classes = onlyHull and { onlyHull } or { "S", "M", "L", "C" }
+for _, cls in ipairs(classes) do
+    local hull = getHullByClass(cls)
+    local maxMount = maxMountSizeForHull(hull)
+    local eligible = {}
+    for _, w in ipairs(WEAPON_CATALOG) do
+        if (MOUNT_ORDER[w.size] or 1) <= maxMount then
+            eligible[#eligible + 1] = w
+        end
+    end
+
+    print(string.format("=== CLASS %s: %s (HP %.0f, Shd %.0f, Reg %.0f/s, Arm %.1f, Cap %.0f+%.0f/s, Spd %.2f) ===",
+        cls, hull.name, hull.stats.maxHealth, hull.stats.maxShield, hull.stats.shieldRegen,
+        HULL_BASE_ARMOR[cls], hull.capacitor.maxCharge, hull.capacitor.chargeRate, HULL_COMBAT_SPEED[cls]))
+
+    -- Header
+    local hdr = string.format("%-8s", "Row\\Col")
+    for _, w in ipairs(eligible) do hdr = hdr .. string.format(" %7s", w.short) end
+    hdr = hdr .. " |  AvgWin%   Status"
+    print(hdr)
+    print(string.rep("-", #hdr))
+
+    for _, wA in ipairs(eligible) do
+        local line = string.format("%-8s", wA.short)
+        local sumWr, count = 0, 0
+        for _, wB in ipairs(eligible) do
+            if wA == wB then
+                line = line .. string.format(" %7s", "---")
+            else
+                local wr = runMatchup(hull, wA, hull, wB, trials)
+                sumWr = sumWr + wr
+                count = count + 1
+                line = line .. string.format(" %6.0f%%", wr * 100)
+            end
+        end
+        local avg = count > 0 and (sumWr / count * 100) or 50
+        local status = avg >= 72 and "OVERPOWERED" or (avg <= 28 and "WEAK" or "balanced")
+        print(string.format("%s |  %6.1f%%   %s", line, avg, status))
+    end
+    print("")
+end
+
+-- 3. Cross-Class RPS Check (does size-class / weapon-class rock-paper-scissors hold?)
+if not onlyHull then
+    print("=== CROSS-CLASS RPS CHECKS (A vs B, % Win Rate for A & Avg TTK) ===")
+    local checks = {
+        { "S", "Flak",   "S", "Bolt",   "Flak anti-swarm screen vs Bolt interceptor" },
+        { "S", "Plasma", "L", "Rail",   "Agile S Plasma orbiter vs L Railgun sniper" },
+        { "L", "Flak",   "S", "Plasma", "L Flak anti-fighter vs S Plasma orbiter" },
+        { "M", "Rocket", "S", "Bolt",   "M Guided Rocket vs evasive S Bolt" },
+        { "L", "Rail",   "L", "Beam",   "L Armor-piercing Rail vs L Shield-shred Beam" },
+        { "C", "Sunspr", "C", "Rail",   "C Sunspear Capital Laser vs C Railgun" },
+        { "C", "Sunspr", "S", "Plasma", "C Sunspear tracking penalty vs S orbiter" },
+    }
+    for _, c in ipairs(checks) do
+        local hA, wA = getHullByClass(c[1]), WEAPON_BY_SHORT[c[2]:lower()]
+        local hB, wB = getHullByClass(c[3]), WEAPON_BY_SHORT[c[4]:lower()]
+        local wr, ttk = runMatchup(hA, wA, hB, wB, trials)
+        print(string.format("  %-14s vs %-14s -> %5.0f%% (TTK %4.1fs)  [%s]",
+            c[1] .. " " .. c[2], c[3] .. " " .. c[4], wr * 100, ttk, c[5]))
+    end
+
+    print("\n=== SAME-MOUNT-TIER RPS SUMMARY ===")
+    local tiers = {
+        { label = "S-Mount (on S Harpy)",     hull = "S", list = { "Flak", "Bolt" } },
+        { label = "M-Mount (on M Manticore)", hull = "M", list = { "Beam", "Plasma", "Rocket" } },
+        { label = "L-Mount (on L Hydra)",     hull = "L", list = { "Rail", "Torp" } },
+        { label = "L/C-Mount (on C Leviathan)", hull = "C", list = { "Rail", "Torp", "Sunspr" } },
+    }
+    for _, tier in ipairs(tiers) do
+        local hull = getHullByClass(tier.hull)
+        print(string.format("  %s:", tier.label))
+        for _, nameA in ipairs(tier.list) do
+            local wA = WEAPON_BY_SHORT[nameA:lower()]
+            local parts, sum, cnt = {}, 0, 0
+            for _, nameB in ipairs(tier.list) do
+                if nameA ~= nameB then
+                    local wB = WEAPON_BY_SHORT[nameB:lower()]
+                    local wr = runMatchup(hull, wA, hull, wB, trials)
+                    sum = sum + wr
+                    cnt = cnt + 1
+                    parts[#parts + 1] = string.format("vs %s %.0f%%", nameB, wr * 100)
+                end
+            end
+            print(string.format("    %-8s avg %5.1f%%  (%s)", nameA, (sum / math.max(1, cnt)) * 100, table.concat(parts, ", ")))
+        end
+    end
+end

@@ -9,58 +9,69 @@
 
 [classes.laser]
 label       = "LASER"
-description = "Mid-range precision beam. Balanced tracking and shreds shields, weaker against heavy armor."
-optimal_m   = 55000
+description = "Mid-range precision beam. Shreds shields reliably at 60 km, slightly weaker against heavy hull armor."
+optimal_m   = 62000
 falloff_m   = 30000
-tracking    = 1.25
-shield_mult = 1.35
-armor_mult  = 0.75
+tracking    = 1.35
+shield_mult = 1.45
+armor_mult  = 0.90
 guided      = false
 anti_swarm  = false
 
 [classes.pulse_rifle]
 label       = "PULSE"
-description = "Close-range plasma brawler. Fast turret tracking and balanced punch; rewards closing distance."
-optimal_m   = 30000
-falloff_m   = 18000
+description = "Close-range plasma brawler. High tracking and heavy hull punch; dominates inside 28 km, falls off at range."
+optimal_m   = 28000
+falloff_m   = 14000
 tracking    = 1.95
-shield_mult = 1.05
-armor_mult  = 1.05
+shield_mult = 0.95
+armor_mult  = 1.15
 guided      = false
 anti_swarm  = false
 
 [classes.railgun]
 label       = "RAIL"
-description = "Long-range hyper-velocity sniper. Pierces armor & hull from afar, slow to track fast close orbiters."
+description = "Long-range hyper-velocity sniper. Pierces heavy armor from afar, slow to track fast close orbiters."
 optimal_m   = 115000
 falloff_m   = 45000
-tracking    = 0.42
-shield_mult = 0.75
+tracking    = 0.45
+shield_mult = 0.72
 armor_mult  = 1.45
 guided      = false
 anti_swarm  = false
 
 [classes.missile]
 label       = "MISSILE"
-description = "Guided standoff ordnance. Ignores orbit speed, hits medium and heavy hulls hard; countered by decoys."
+description = "Guided standoff ordnance. Ignores orbit speed, steady armor punch; lower burst DPS than close turrets."
 optimal_m   = 82000
-falloff_m   = 32000
+falloff_m   = 30000
 tracking    = 1.00
-shield_mult = 1.00
-armor_mult  = 1.25
+shield_mult = 0.80
+armor_mult  = 1.15
 guided      = true
 anti_swarm  = false
 
 [classes.flak]
 label       = "FLAK"
-description = "Close point-defense screen. Blistering tracking with bonus damage against small scouts & drones."
-optimal_m   = 18000
+description = "Close point-defense screen. Blistering tracking with bonus damage against small scouts & drones; poor vs heavy armor."
+optimal_m   = 22000
 falloff_m   = 14000
-tracking    = 2.25
-shield_mult = 0.90
-armor_mult  = 0.85
+tracking    = 2.40
+shield_mult = 0.85
+armor_mult  = 0.70
 guided      = false
 anti_swarm  = true
+
+[classes.capital_beam]
+label       = "SPINAL"
+description = "Capital-class spinal lance. Devastating shield & standoff output against large/capital hulls, sluggish traverse against nimble orbiters."
+optimal_m   = 95000
+falloff_m   = 38000
+tracking    = 0.30
+shield_mult = 1.35
+armor_mult  = 0.82
+guided      = false
+anti_swarm  = false
 
 # Map Enums.Weapon.Type names (and Mk II variants) to their weapon class.
 [weapon_map]
@@ -69,8 +80,8 @@ LaserGreen          = "laser"
 LaserBlue           = "laser"
 LaserBolt           = "laser"
 LaserBoltMk2        = "laser"
-XLLongChargeLaser   = "laser"
-XLLongChargeLaserMk2 = "laser"
+XLLongChargeLaser   = "capital_beam"
+XLLongChargeLaserMk2 = "capital_beam"
 Plasma              = "pulse_rifle"
 PlasmaMk2           = "pulse_rifle"
 Railgun             = "railgun"
@@ -85,7 +96,7 @@ VanguardPulse       = "pulse_rifle"
 ReaverFlak          = "flak"
 ShadeRail           = "railgun"
 CorsairBeam         = "laser"
-SovereignLance      = "laser"
+SovereignLance      = "capital_beam"
 BulwarkBeamMk2      = "laser"
 LanceRailMk2        = "railgun"
 VanguardPulseMk2    = "pulse_rifle"

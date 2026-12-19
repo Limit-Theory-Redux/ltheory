@@ -16,7 +16,7 @@ LaserProfileDefinition {
     photonEnergyEv = 1.90745,
     powerWatts = 1800,
     strength = 1.00,
-    baseDamagePerSecond = 18,
+    baseDamagePerSecond = 48,
     presentation = {
         kind = Enums.Weapon.Visual.Beam,
         bodyColor = Color(2.2, 0.04, 0.02, 1.0),
@@ -43,7 +43,7 @@ LaserProfileDefinition {
     photonEnergyEv = 2.33053,
     powerWatts = 1944,
     strength = 1.08,
-    baseDamagePerSecond = 18,
+    baseDamagePerSecond = 48,
     presentation = {
         kind = Enums.Weapon.Visual.Beam,
         bodyColor = Color(0.03, 2.2, 0.04, 1.0),
@@ -70,7 +70,7 @@ LaserProfileDefinition {
     photonEnergyEv = 2.75520,
     powerWatts = 2070,
     strength = 1.15,
-    baseDamagePerSecond = 18,
+    baseDamagePerSecond = 48,
     presentation = {
         kind = Enums.Weapon.Visual.Beam,
         bodyColor = Color(0.02, 0.20, 2.3, 1.0),
@@ -97,7 +97,7 @@ LaserProfileDefinition {
     photonEnergyEv = 3.06134,
     powerWatts = 2160,
     strength = 1.20,
-    baseDamagePerSecond = 18,
+    baseDamagePerSecond = 48,
     presentation = {
         kind = Enums.Weapon.Visual.Beam,
         bodyColor = Color(0.45, 0.04, 2.5, 1.0),

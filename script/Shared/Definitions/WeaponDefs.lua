@@ -103,13 +103,13 @@ WeaponDefinition {
     name = "Plasma Turret",
     category = Enums.Weapon.Category.Turret,
     range = range(60000), -- 60 km
-    damage = 28,
-    cooldown = 0.90,
+    damage = 39,
+    cooldown = 0.78,
     interShotGap = 0.12,
     capacitorCost = 1.0,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
     turretScale = 0.00075,
-    mountSizeClass = Enums.Weapon.MountSizeClass.L,
+    mountSizeClass = Enums.Weapon.MountSizeClass.M,
     combatRole = Enums.Weapon.CombatRole.Heavy,
     effect = assert(ProjectileRegistry:get(Enums.Weapon.Projectile.Plasma)),
     accuracy = {
@@ -149,9 +149,9 @@ WeaponDefinition {
     name = "Laser Bolt Turret",
     category = Enums.Weapon.Category.Turret,
     range = range(64000), -- 64 km
-    damage = 9,
-    -- Point defense: rapid, near-continuous cycling.
-    cooldown = 0.12,
+    damage = 6.2,
+    -- Point defense / light skirmisher: rapid, steady cycling.
+    cooldown = 0.20,
     interShotGap = 0.02,
     capacitorCost = 0.22,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
@@ -192,14 +192,14 @@ WeaponDefinition {
 
 WeaponDefinition {
     id = Enums.Weapon.Type.XLLongChargeLaser,
-    name = "XL Long-Charge Laser",
+    name = "Capital Long-Charge Laser",
     category = Enums.Weapon.Category.Turret,
-    range = range(95000), -- 95 km
+    range = range(110000), -- 110 km
     damage = 0,
-    damagePerSecond = 240,
-    cooldown = 2.8,
+    damagePerSecond = 265,
+    cooldown = 2.4,
     interShotGap = 0,
-    capacitorCost = 3.5,
+    capacitorCost = 4.2,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
     turretScale = 0.00125,
     mountSizeClass = Enums.Weapon.MountSizeClass.C,
@@ -280,26 +280,26 @@ WeaponDefinition(missileDefinition(
     "M Rocket Launcher",
     Enums.Weapon.MountSizeClass.M,
     1.4,
-    42,
-    1.8))
+    46,
+    1.75))
 
 WeaponDefinition(missileDefinition(
     Enums.Weapon.Type.MissileTorpedo,
     "L Torpedo Launcher",
     Enums.Weapon.MountSizeClass.L,
     2.8,
-    88,
+    132,
     3.4))
 
 WeaponDefinition {
     id = Enums.Weapon.Type.FlakCannon,
     name = "Flak Cannon",
     category = Enums.Weapon.Category.Turret,
-    -- Anti-fighter screen: fast cycling + high per-shot damage so the
-    -- fighter's small health pool evaporates on contact.
+    -- Anti-fighter screen: blistering tracking + 1.45x anti-swarm bonus vs S hulls,
+    -- lower raw DPS vs armored M/L/C hulls.
     range = range(48000), -- 48 km
-    damage = 14,
-    cooldown = 0.20,
+    damage = 8.0,
+    cooldown = 0.28,
     interShotGap = 0.03,
     capacitorCost = 0.30,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
@@ -342,15 +342,15 @@ WeaponDefinition {
     id = Enums.Weapon.Type.Railgun,
     name = "Assault Railgun",
     category = Enums.Weapon.Category.Turret,
-    -- Anti-medium/hull: heavy hypervelocity slug, moderate cycle.
-    range = range(85000), -- 85 km
-    damage = 55,
-    cooldown = 1.6,
+    -- Anti-armor sniper: heavy hypervelocity slug at long range, slow to track close orbiters.
+    range = range(135000), -- 135 km
+    damage = 112,
+    cooldown = 1.65,
     interShotGap = 0.10,
-    capacitorCost = 2.2,
+    capacitorCost = 2.4,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
     turretScale = 0.0007,
-    mountSizeClass = Enums.Weapon.MountSizeClass.M,
+    mountSizeClass = Enums.Weapon.MountSizeClass.L,
     combatRole = Enums.Weapon.CombatRole.Line,
     effect = assert(ProjectileRegistry:get(Enums.Weapon.Projectile.RailSlug)),
     accuracy = {
