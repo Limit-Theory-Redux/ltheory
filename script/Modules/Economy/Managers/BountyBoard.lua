@@ -33,15 +33,78 @@ local Reputation = require("Modules.NPC.Reputation")
 ---@field t number sim time of the sighting
 ---@field source string who saw it, short ("patrol report", "near Ostrava Hub"...)
 
+--- A target that got away (or killed the player), remembered a tier up.
+---@class BountyNemesis
+---@field callsign string
+---@field tier integer
+---@field escapes integer
+---@field wins integer
+---@field posted boolean|nil on the board this system visit
+
+--- A bounty on the board, and the same record once taken (a contract).
+---@class BountyContract
+---@field tier integer
+---@field tierName string
+---@field callsign string
+---@field kind string "Pirate", "Pirate scout", "Nemesis" or "Hunter"
+---@field reward number
+---@field systemId integer|nil where it lurks
+---@field systemName string|nil
+---@field spot { x: number, y: number, z: number }|nil where it waits (nil: placed on arrival)
+---@field area string|nil said on the board: where it is
+---@field nemesis BountyNemesis|nil
+---@field postedAt number|nil
+---@field homeId integer|nil the system it was taken in
+---@field arrivedFrom integer|nil the system it fled from
+---@field expiresAt number|nil
+---@field wanderTimer number|nil
+---@field hull number|nil 0..1 as it was last seen
+---@field record NpcRecord|nil its ship, while in the player's system
+---@field revenge boolean|nil a revenge leader tracked off the board
+---@field warned boolean|nil
+---@field lead BountyLead|nil where it was last seen (Meridian:updateBountyLeads)
+---@field leadRefreshedAt number|nil
+---@field sighting BountySighting|nil how the sensors have it now, for the tracker
+---@field shownOffset NpcPoint|nil where the sensors put it, from where it is
+
+--- How a bounty target shows to the sensors now.
+---@class BountySighting
+---@field kind "identified"|"signal"|"lead"
+---@field strength string|nil a signal's
+---@field age number|nil a lead's, seconds
+---@field source string|nil a lead's
+
+---@class BountyVoucher
+---@field callsign string
+---@field tier integer
+---@field credits integer
+---@field standing number
+---@field commendations integer
+
+---@class BountyPaid
+---@field count integer
+---@field credits integer
+---@field standing number
+---@field commendations integer
+
+---@class BountyMessage
+---@field text string
+---@field color number[]
+---@field quiet boolean|nil log only
+
 ---@class BountyBoard
 local BountyBoard = {
+    ---@type BountyContract[]
     offers = {},
+    ---@type BountyContract[]
     contracts = {},
     -- The player's (saved)
-    vouchers = {},       -- { callsign, tier, credits, standing, commendations }
+    ---@type BountyVoucher[]
+    vouchers = {},
     commendations = 0,
     kills = 0,
-    nemeses = {},        -- callsign -> { callsign, tier, escapes, wins }
+    ---@type table<string, BountyNemesis> callsign -> nemesis
+    nemeses = {},
     refillAt = 0,        -- sim time before which an emptied slot is not refilled
 }
 
@@ -71,6 +134,8 @@ function BountyBoard.tier(index)
 end
 
 --- A tier's colour {r, g, b}
+---@param index integer|nil
+---@return number[]
 function BountyBoard.tierColor(index)
     return TIER_COLORS[math.max(1, math.min(#TIER_COLORS, index or 1))]
 end
@@ -84,6 +149,8 @@ local function random()
 end
 
 --- A new callsign (not one in use)
+---@param self BountyBoard
+---@return string
 local function newCallsign(self)
     for _ = 1, 20 do
         local name = ADJECTIVES[random():getInt(1, #ADJECTIVES)] .. " " .. NOUNS[random():getInt(1, #NOUNS)]
@@ -125,7 +192,7 @@ end
 
 --- How many jumps between two systems through the gate network (nil when
 --- unreachable).
----@param galaxy table
+---@param galaxy Galaxy|nil
 ---@param a integer
 ---@param b integer
 ---@return integer|nil
@@ -199,7 +266,7 @@ BountyBoard.systemName = systemName
 --- Whether a posted offer still stands: not older than `refresh`, and its
 --- nemesis (if one) still about.
 ---@param game Meridian
----@param offer table
+---@param offer BountyContract
 ---@return boolean
 function BountyBoard:offerValid(game, offer)
     local now = game.simTime or 0
@@ -295,11 +362,11 @@ end
 --- Put an offer up: where the target lurks (here, or another system: it is
 --- placed there when the player arrives), its tier, its worth.
 ---@param where integer|nil the system (default here)
----@return table|nil offer
+---@return BountyContract|nil offer
 ---@param game Meridian
 ---@param tierIndex integer
 ---@param callsign string
----@param nemesis table|nil the NPC record of a nemesis
+---@param nemesis BountyNemesis|nil
 function BountyBoard:post(game, tierIndex, callsign, nemesis, where)
     local here = assert(game.currentSystemId, "bounties are posted in a system")
     where = where or here
@@ -313,6 +380,7 @@ function BountyBoard:post(game, tierIndex, callsign, nemesis, where)
         area = string.format("in %s, %d jump%s away", systemName(game, where), jumps, jumps == 1 and "" or "s")
     end
     local t = BountyBoard.tier(tierIndex)
+    ---@type BountyContract
     local offer = {
         tier = tierIndex,
         tierName = t.name,
@@ -330,7 +398,7 @@ function BountyBoard:post(game, tierIndex, callsign, nemesis, where)
 end
 
 --- Take an offer on: the target is built where it lurks.
----@param offer table
+---@param offer BountyContract
 ---@param game Meridian
 ---@return boolean, string|nil reason
 function BountyBoard:accept(offer, game)
@@ -390,7 +458,7 @@ end
 
 --- Leaving a system: each target here is remembered where it is and how
 --- hurt (its ship goes with the scene). A revenge hunt ends.
----@param _game table
+---@param _game Meridian
 function BountyBoard:leaveSystem(_game)
     local CoreComponents = require("Modules.Core.Components")
     for i = #self.contracts, 1, -1 do
@@ -413,7 +481,7 @@ end
 --- tell the player: { text, color } each.
 ---@param game Meridian
 ---@param dt number
----@return table[]
+---@return BountyMessage[]
 function BountyBoard:update(game, dt)
     local out = {}
     local now = game.simTime or 0
@@ -464,7 +532,7 @@ function BountyBoard:update(game, dt)
 end
 
 --- Give a contract up (its target flies on, and goes with the system).
----@param contract table
+---@param contract BountyContract
 function BountyBoard:abandon(contract)
     for i, c in ipairs(self.contracts) do
         if c == contract then
@@ -475,8 +543,8 @@ function BountyBoard:abandon(contract)
 end
 
 --- The contract on a ship, or nil.
----@param record table|nil
----@return table|nil
+---@param record NpcRecord|nil
+---@return BountyContract|nil
 function BountyBoard:contractOn(record)
     if not record then return nil end
     for _, c in ipairs(self.contracts) do
@@ -487,13 +555,14 @@ end
 
 --- Track a ship as a contract without the board (a revenge leader): its
 --- kill earns a voucher like any.
----@param record table
+---@param record NpcRecord
 ---@param tierIndex integer
 ---@param callsign string
----@param nemesis table|nil
----@return table contract
+---@param nemesis BountyNemesis|nil
+---@return BountyContract contract
 function BountyBoard:track(record, tierIndex, callsign, nemesis)
     local t = BountyBoard.tier(tierIndex)
+    ---@type BountyContract
     local contract = {
         tier = tierIndex, tierName = t.name, callsign = callsign, kind = nemesis and "Nemesis" or "Hunter",
         reward = t.credits, record = record, nemesis = nemesis, revenge = true,
@@ -506,13 +575,14 @@ end
 -- The kill, the voucher, the cash-in
 
 --- A contracted ship was killed by the player or their ships: a voucher.
----@param record table
----@return table|nil contract, table|nil voucher
+---@param record NpcRecord
+---@return BountyContract|nil contract, BountyVoucher|nil voucher
 function BountyBoard:claim(record)
     local contract = self:contractOn(record)
     if not contract then return nil end
     self:abandon(contract)
     local t = BountyBoard.tier(contract.tier)
+    ---@type BountyVoucher
     local voucher = {
         callsign = contract.callsign,
         tier = contract.tier,
@@ -541,9 +611,10 @@ end
 
 --- Docked at a station that pays: every voucher cashed. Returns what was
 --- paid, or nil with none to cash.
----@return table|nil { count, credits, standing, commendations }
+---@return BountyPaid|nil
 function BountyBoard:cash()
     if #self.vouchers == 0 then return nil end
+    ---@type BountyPaid
     local paid = { count = #self.vouchers, credits = 0, standing = 0, commendations = 0 }
     local tiers = 0
     for _, v in ipairs(self.vouchers) do
@@ -576,7 +647,7 @@ end
 -- Prizes
 
 --- The Mk II fittings, by kind, for prizes and requisitions.
----@return table[] fittings
+---@return FittingDefinition[] fittings
 function BountyBoard.prizePool()
     local Fittings = require("Shared.Registries.Fittings")
     local pool = {}
@@ -615,7 +686,7 @@ function BountyBoard.rollPrizes(tierIndex, roll)
 end
 
 --- What a Mk II costs in commendations at the requisitions.
----@param f table FittingDefinition
+---@param f FittingDefinition
 ---@return integer
 function BountyBoard.requisitionPrice(f)
     local p = cfg().requisitionPrice
@@ -628,8 +699,8 @@ function BountyBoard.requisitionPrice(f)
 end
 
 --- Buy a Mk II with commendations, into a hangar.
----@param f table FittingDefinition
----@param hangar table a StockComponent
+---@param f FittingDefinition
+---@param hangar StockComponent|nil
 ---@return boolean, string|nil reason
 function BountyBoard:requisition(f, hangar)
     local price = BountyBoard.requisitionPrice(f)
@@ -645,9 +716,9 @@ end
 
 --- A target that got away (or killed the player): it remembers, and comes
 --- back a tier up.
----@param contract table
+---@param contract BountyContract
 ---@param how string "escaped" or "won"
----@return table nemesis
+---@return BountyNemesis nemesis
 function BountyBoard:promote(contract, how)
     local n = self.nemeses[contract.callsign] or { callsign = contract.callsign, tier = contract.tier,
         escapes = 0, wins = 0 }
@@ -659,7 +730,7 @@ function BountyBoard:promote(contract, how)
 end
 
 --- The highest-tier nemesis, or nil.
----@return table|nil
+---@return BountyNemesis|nil
 function BountyBoard:topNemesis()
     local best
     for _, n in pairs(self.nemeses) do
@@ -673,8 +744,8 @@ end
 --- else it got away: a nemesis).
 ---@param game Meridian
 ---@return string[] void
----@return table[] escaped nemeses
----@return table[] followed contracts
+---@return BountyNemesis[] escaped nemeses
+---@return BountyContract[] followed contracts
 function BountyBoard:voidGone(game)
     local void, escaped, followed = {}, {}, {}
     local c = cfg()

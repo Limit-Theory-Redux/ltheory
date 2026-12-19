@@ -27,6 +27,9 @@ local HULL_BAD = E.color.hostile
 
 local WIDTH = 300
 
+---@param str unknown
+---@param max integer
+---@return string
 local function clip(str, max)
     str = tostring(str or "")
     if #str <= max then return str end
@@ -39,6 +42,9 @@ local function formatClock(seconds)
 end
 
 --- Live status line and color for an active station contract in flight.
+---@param game Meridian
+---@param k Contract
+---@return string text, Color color
 local function contractStatus(game, k)
     if k.ready then
         local _, label = ContractBoard.handInAt(k)
@@ -69,8 +75,9 @@ local function contractStatus(game, k)
         local hold = PlayerCargo:get()
         local have = k.itemId and hold:count(k.itemId) or 0
         local dest = k.destLabel or "?"
-        if k.destSystem and k.destSystem ~= game.currentSystemId and k.destSystemName then
-            dest = dest .. ", " .. k.destSystemName
+        local destSystem = k.destSystem and game.galaxy and game.galaxy.systems[k.destSystem]
+        if destSystem and k.destSystem ~= game.currentSystemId then
+            dest = dest .. ", " .. destSystem.name
         end
         if have < (k.units or 0) then
             return string.format("Missing cargo (%d/%d) · %s", have, k.units or 0, clip(dest, 18)), HULL_BAD
@@ -88,6 +95,7 @@ local function contractStatus(game, k)
     end
 end
 
+---@param game Meridian
 local function renderContracts(game)
     local contracts = ContractBoard.contracts
     if not contracts or #contracts == 0 then return end
@@ -135,7 +143,7 @@ end
 
 --- Where a bounty's target is, as its second line.
 ---@param game Meridian
----@param k table the bounty contract
+---@param k BountyContract
 ---@return string text, Color color
 local function bountyStatus(game, k)
     if k.revenge then return "Hunting you", HULL_BAD end

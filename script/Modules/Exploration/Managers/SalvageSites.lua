@@ -47,7 +47,8 @@ local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 ---@field entity Entity|nil while streamed in
 ---@field body RigidBody|nil while streamed in
 ---@field inWorld boolean
----@field site table|nil parent salvage site (or transient ship wreck site)
+---@field site SalvageSite|nil the site it belongs to (a ship wreck's own one-hulk site)
+---@field playerDrops SalvageDrop[]|nil the player's own wreck: what it holds
 ---@field vx number|nil drift velocity x
 ---@field vy number|nil drift velocity y
 ---@field vz number|nil drift velocity z
@@ -56,19 +57,73 @@ local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 ---@field age number|nil seconds alive (transient combat wrecks)
 ---@field lifetime number|nil max seconds before vanishing (transient combat wrecks)
 
+--- A cargo cache at a salvage site, opened by holding position near it.
+---@class SalvageCache
+---@field index integer
+---@field seed GameSeed
+---@field offset { x: number, y: number, z: number }
+---@field pos { x: number, y: number, z: number }
+---@field opened boolean
+---@field scanProgress number seconds held near it
+---@field entity Entity|nil while streamed in
+---@field body RigidBody|nil
+---@field site SalvageSite|nil set when streamed in
+
+--- A salvage site: a seeded system site, or the one-hulk site of a ship
+--- wreck (`transient`, with only the fields the loot rolls need).
+---@class SalvageSite
+---@field transient boolean|nil a ship wreck's: not saved, not on the map
+---@field id integer|nil
+---@field key string|nil "sysId:siteId"
+---@field systemId integer|nil
+---@field seed GameSeed|nil
+---@field archetype string "wreck", "derelict" or "abandoned_station"
+---@field archetypeLabel string
+---@field tier integer
+---@field name string
+---@field position { x: number, y: number, z: number }|nil
+---@field loudness number|nil
+---@field discovered boolean|nil
+---@field cleared boolean|nil
+---@field guardsSpawned boolean|nil
+---@field hasGuards boolean|nil
+---@field guardCount integer|nil
+---@field streamed boolean|nil hulks and caches spawned
+---@field anchorEntity Entity|nil
+---@field anchorBody RigidBody|nil
+---@field hulks SalvageHulk[]
+---@field caches SalvageCache[]
+
+--- What is kept of a site between visits (and saved).
+---@class SalvageSitePersisted
+---@field discovered boolean|nil
+---@field cleared boolean|nil
+---@field guardsSpawned boolean|nil
+---@field hulkCharges integer[]|nil
+---@field openedCaches boolean[]|nil
+
+---@class SalvageDrop
+---@field id integer
+---@field units integer
+---@field name string|nil
+
+---@class SalvageBlueprintDrop
+---@field name string
+---@field runs integer
+
 ---@class SalvageSites
 local SalvageSites = {
-    ---@type table[] sites in the current star system
+    ---@type SalvageSite[] sites in the current star system
     sites = {},
     ---@type SalvageHulk[] transient combat ship wrecks in the current system
     shipWrecks = {},
     ---@type integer
     wreckSeq = 0,
-    ---@type table<string, table> persisted per-site state keyed by "sysId:siteId"
+    ---@type table<string, SalvageSitePersisted> per-site state keyed by "sysId:siteId"
     persisted = {},
     ---@type integer|nil
     currentSystemId = nil,
-    ---@type table|nil Physics world
+    ---@type Physics|nil
     world = nil,
     ---@type number
     scanTimer = 0,
@@ -92,10 +147,15 @@ local function cfg()
     return ExplorationData.salvage()
 end
 
+---@param systemId integer|nil
+---@param siteId integer|nil
+---@return string
 local function siteKey(systemId, siteId)
     return string.format("%d:%d", systemId or 1, siteId or 1)
 end
 
+---@param name string|nil
+---@return ItemDefinition|nil
 local function itemByName(name)
     if not name then return nil end
     local def = Items:getByName(name)
@@ -103,6 +163,9 @@ local function itemByName(name)
     return Items.byName and Items.byName[name:gsub("[^%w]", "")]
 end
 
+---@param a {x: number, y: number, z: number}
+---@param b {x: number, y: number, z: number}
+---@return number
 local function distance3(a, b)
     local dx = a.x - b.x
     local dy = a.y - b.y
@@ -117,6 +180,9 @@ local function getCacheModel()
     return cacheModelCache
 end
 
+---@param archetype string
+---@param seed GameSeed
+---@return table[] meshes { mesh, material } each
 local function buildHulkMesh(archetype, seed)
     local PropModels = require("Shared.Gen.Models.PropModels")
     local ok, meshes = pcall(PropModels.buildWreck, archetype, seed)
@@ -130,6 +196,16 @@ local function buildHulkMesh(archetype, seed)
     return { { mesh = mesh, material = mat } }
 end
 
+---@param name string
+---@param seed GameSeed
+---@param pos {x: number, y: number, z: number}
+---@param scale number
+---@param meshes table[]|nil
+---@param lightColor Color|nil
+---@param lightRadius number|nil
+---@param lightIntensity number|nil
+---@param collidable boolean
+---@return Entity, RigidBody
 local function createStaticEntity(name, seed, pos, scale, meshes, lightColor, lightRadius, lightIntensity, collidable)
     ---@type Component[]
     local comps = {
@@ -157,6 +233,10 @@ local function createStaticEntity(name, seed, pos, scale, meshes, lightColor, li
     return entity, rb
 end
 
+---@param self SalvageSites
+---@param entity Entity|nil
+---@param body RigidBody|nil
+---@param inWorld boolean|nil
 local function destroyEntity(self, entity, body, inWorld)
     if self.world and inWorld and body then
         pcall(function() self.world:removeRigidBody(body) end)
@@ -169,6 +249,9 @@ end
 --- Seconds a stripped wreck or an opened cache takes to shrink away.
 local VANISH_TIME = 1.4
 
+---@param rng RNG
+---@param hostility number|nil
+---@return string key, table archetype the config entry
 local function pickArchetype(rng, hostility)
     local c = cfg()
     local archetypes = c.archetypes
@@ -198,6 +281,10 @@ local function pickArchetype(rng, hostility)
     return eligible[1].key, eligible[1].cfg
 end
 
+---@param archetype string
+---@param rng RNG
+---@param index integer
+---@return string
 local function generateSiteName(archetype, rng, index)
     local callsign = CALLSIGNS[rng:getInt(1, #CALLSIGNS)]
     if archetype == "abandoned_station" then
@@ -216,6 +303,10 @@ local function generateSiteName(archetype, rng, index)
 end
 
 --- Pick a safe position in the star system away from planets/stars.
+---@param game Meridian
+---@param rng RNG
+---@param existing SalvageSite[]
+---@return {x: number, y: number, z: number}
 local function pickSitePosition(game, rng, existing)
     local avoid = {}
     local docks = game.npcs and game.npcs.places and game.npcs.places.docks or {}
@@ -387,7 +478,7 @@ function SalvageSites:enterSystem(game)
             }
         end
 
-        local caches = {}
+        local caches = {} ---@type SalvageCache[]
         for k = 1, cacheCount do
             local ang = rng:getUniform() * math.pi * 2
             local dist = 0.45 + rng:getUniform() * 1.1
@@ -409,6 +500,7 @@ function SalvageSites:enterSystem(game)
             }
         end
 
+        ---@type SalvageSite
         local site = {
             id = i,
             key = key,
@@ -442,6 +534,7 @@ function SalvageSites:enterSystem(game)
     end
 end
 
+---@param site SalvageSite|nil
 function SalvageSites:syncPersisted(site)
     if not site or site.transient then return end
     local hulkCharges = {}
@@ -459,6 +552,7 @@ end
 
 --- Create the lightweight site anchor entity so Overview, Map, and AutoPilot
 --- can target/approach/warp to a salvage site (and signatures can project it).
+---@param site SalvageSite
 function SalvageSites:ensureAnchor(site)
     if not (site.anchorEntity and site.anchorEntity:isValid()) then
         local entity, body = createStaticEntity(
@@ -478,6 +572,9 @@ function SalvageSites:ensureAnchor(site)
 end
 
 --- Mark a site as discovered (either via passive sensors or a station lead).
+---@param site SalvageSite|nil
+---@param game Meridian|nil
+---@param silent boolean|nil
 function SalvageSites:discoverSite(site, game, silent)
     if not site or site.discovered then return end
     site.discovered = true
@@ -493,6 +590,10 @@ function SalvageSites:discoverSite(site, game, silent)
 end
 
 --- Reveal a site by id (used by Salvage Lead contracts).
+---@param systemId integer
+---@param siteId integer
+---@param game Meridian|nil
+---@return SalvageSite|nil
 function SalvageSites:revealSite(systemId, siteId, game)
     local key = siteKey(systemId, siteId)
     local p = self.persisted[key] or {}
@@ -510,6 +611,8 @@ function SalvageSites:revealSite(systemId, siteId, game)
 end
 
 --- Pick an uncleared salvage site in the current system for a Salvage Lead contract.
+---@param rng RNG|nil
+---@return SalvageSite|nil
 function SalvageSites:pickContractSite(rng)
     local candidates = {}
     for _, site in ipairs(self.sites) do
@@ -523,6 +626,7 @@ function SalvageSites:pickContractSite(rng)
 end
 
 --- Spawn physical hulks and cargo caches when the player enters streamRange.
+---@param site SalvageSite
 function SalvageSites:spawnSiteContents(site)
     if site.streamed then return end
     site.streamed = true
@@ -569,6 +673,7 @@ function SalvageSites:spawnSiteContents(site)
     end
 end
 
+---@param site SalvageSite
 function SalvageSites:despawnSiteContents(site)
     if not site.streamed then return end
     site.streamed = false
@@ -583,6 +688,8 @@ function SalvageSites:despawnSiteContents(site)
 end
 
 --- Spawn pirate scavengers guarding a salvage site once.
+---@param site SalvageSite
+---@param game Meridian|nil
 function SalvageSites:spawnGuards(site, game)
     if site.guardsSpawned or not site.hasGuards or site.cleared then return end
     site.guardsSpawned = true
@@ -609,6 +716,11 @@ function SalvageSites:spawnGuards(site, game)
 end
 
 --- Roll loot for a salvage cycle or a cracked cargo cache.
+---@param site SalvageSite
+---@param rng RNG
+---@param mult integer
+---@param isCache boolean
+---@return SalvageDrop[] drops, SalvageBlueprintDrop|nil bpc
 function SalvageSites:rollLoot(site, rng, mult, isCache)
     local c = cfg()
     local archCfg = c.archetypes[site.archetype] or c.archetypes.wreck
@@ -670,6 +782,11 @@ function SalvageSites:rollLoot(site, rng, mult, isCache)
 end
 
 --- Deliver rolled drops into the player's hold (overflow dropped as a canister).
+---@param game Meridian|nil
+---@param pos {x: number, y: number, z: number}|nil
+---@param drops SalvageDrop[]
+---@param bpc SalvageBlueprintDrop|nil
+---@param prefix string
 function SalvageSites:grantDrops(game, pos, drops, bpc, prefix)
     local hold = PlayerCargo:get()
     local gotNames, gotItems, overflow = {}, {}, {}
@@ -710,6 +827,9 @@ function SalvageSites:grantDrops(game, pos, drops, bpc, prefix)
 end
 
 --- Check if all hulks and caches at a site are exhausted.
+---@param site SalvageSite
+---@param game Meridian|nil
+---@return boolean
 function SalvageSites:checkCleared(site, game)
     if site.cleared then return true end
     for _, h in ipairs(site.hulks) do
@@ -732,9 +852,9 @@ end
 --- Spawn a transient salvageable ship wreck where an NPC ship was destroyed.
 --- Requires a salvage tool (Tractor Beam Mk I / Mk II) to strip.
 ---@param game Meridian
----@param pos table { x, y, z }
----@param record table destroyed NPC record
----@param rng table|nil
+---@param pos {x: number, y: number, z: number}
+---@param record NpcRecord|nil the ship destroyed
+---@param rng RNG|nil
 ---@return SalvageHulk|nil
 function SalvageSites:spawnShipWreck(game, pos, record, rng)
     if not game or not pos then return nil end
@@ -807,6 +927,7 @@ function SalvageSites:spawnShipWreck(game, pos, record, rng)
         inWorld = true
     end
 
+    ---@type SalvageSite
     local site = {
         transient = true,
         archetype = "wreck",
@@ -820,6 +941,7 @@ function SalvageSites:spawnShipWreck(game, pos, record, rng)
     local driftSpeed = 0.012 + rand01() * 0.018
     local theta = rand01() * math.pi * 2
     local phi = (rand01() * 2 - 1) * 0.5
+    ---@type SalvageHulk
     local hulk = {
         index = self.wreckSeq,
         seed = seed,
@@ -856,10 +978,10 @@ end
 --- Spawn a recoverable wreck of the player's own destroyed ship holding
 --- surviving cargo and ~50% of fitted modules (stays in space for 30 min).
 ---@param game Meridian
----@param pos table { x, y, z }
+---@param pos {x: number, y: number, z: number}
 ---@param shipName string
----@param drops table[] list of { id, units, name }
----@return table|nil hulk
+---@param drops SalvageDrop[]
+---@return SalvageHulk|nil hulk
 function SalvageSites:spawnPlayerWreck(game, pos, shipName, drops)
     if not game or not pos or not drops or #drops == 0 then return nil end
     self.world = self.world or game.world
@@ -878,6 +1000,7 @@ function SalvageSites:spawnPlayerWreck(game, pos, shipName, drops)
     end
 
     local labelName = string.format("Your Wreck (%s)", shipName or "Ship")
+    ---@type SalvageSite
     local site = {
         transient = true,
         archetype = "wreck",
@@ -888,6 +1011,7 @@ function SalvageSites:spawnPlayerWreck(game, pos, shipName, drops)
         caches = {},
     }
 
+    ---@type SalvageHulk
     local hulk = {
         index = self.wreckSeq,
         seed = seed,
@@ -918,12 +1042,13 @@ end
 
 --- Execute one Tractor Beam Mk I cycle on a hulk.
 ---@param game Meridian
----@param hulk table
----@param units integer
+---@param hulk SalvageHulk|nil
+---@param units integer|nil
 ---@return boolean ok
 function SalvageSites:salvageCycle(game, hulk, units)
     if not hulk or hulk.charges < 1 then return false end
     local site = hulk.site
+    if not site then return false end
     local take = math.min(hulk.charges, math.max(1, units or 1))
     hulk.charges = hulk.charges - take
     if hulk.playerDrops then
@@ -956,10 +1081,13 @@ function SalvageSites:salvageCycle(game, hulk, units)
 end
 
 --- Crack open a Cargo Cache once scanned.
+---@param cache SalvageCache
+---@param game Meridian
 function SalvageSites:openCache(cache, game)
     if cache.opened then return end
-    cache.opened = true
     local site = cache.site
+    if not site then return end
+    cache.opened = true
     local rng = RNG.Create(cache.seed + 777)
     local drops, bpc = self:rollLoot(site, rng, 1, true)
     if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.65) end
@@ -999,6 +1127,10 @@ function SalvageSites:hulkInfoFor(entity)
 end
 
 --- Whether a hulk is within the Tractor Beam Mk I's reach of shipPos.
+---@param shipPos {x: number, y: number, z: number}|nil
+---@param hulk SalvageHulk|nil
+---@param extraScale number|nil
+---@return boolean
 function SalvageSites:hulkInReach(shipPos, hulk, extraScale)
     if not shipPos or not hulk or not hulk.pos then return false end
     local reach = (hulk.scale or 0.04) * 2.0 + cfg().salvageRange * (extraScale or 1)
@@ -1006,7 +1138,7 @@ function SalvageSites:hulkInReach(shipPos, hulk, extraScale)
 end
 
 --- Nearest salvageable hulk within reach.
----@param shipPos table|nil
+---@param shipPos {x: number, y: number, z: number}|nil
 ---@param extraScale number|nil
 ---@return SalvageHulk|nil
 function SalvageSites:nearestHulk(shipPos, extraScale)
@@ -1037,6 +1169,8 @@ end
 
 --- Per-frame update: passive sensor discovery, entity streaming, guard spawns,
 --- cargo cache scanning, and slow derelict tumble.
+---@param game Meridian
+---@param dt number
 function SalvageSites:update(game, dt)
     self:updateVanishing(dt or 0)
     if not game or not game:isTravelGame() or (#self.sites == 0 and #(self.shipWrecks or {}) == 0) then return end
@@ -1058,6 +1192,7 @@ function SalvageSites:update(game, dt)
     local drag = math.exp(-0.55 * math.max(dt, 0))
     local spinDrag = math.exp(-0.40 * math.max(dt, 0))
 
+    ---@param h SalvageHulk
     local function updateHulkBody(h)
         if not (h.body and h.charges > 0) then return end
         -- Integrate pushed drift & spin decay
@@ -1117,7 +1252,7 @@ function SalvageSites:update(game, dt)
                             shipPos.x + nx * shipRadius,
                             shipPos.y + ny * shipRadius,
                             shipPos.z + nz * shipRadius)
-                        DebrisImpact.strike(shipEntity, dmg, contactPos, DEBRIS_SPARK)
+                        if shipEntity then DebrisImpact.strike(shipEntity, dmg, contactPos, DEBRIS_SPARK) end
                     end
                 end
             end
@@ -1342,6 +1477,7 @@ function SalvageSites:overviewEntries(shipPos)
     return out
 end
 
+---@return table<string, SalvageSitePersisted>
 function SalvageSites:save()
     local out = {}
     for k, v in pairs(self.persisted) do
@@ -1359,6 +1495,7 @@ function SalvageSites:save()
     return out
 end
 
+---@param data table<string, SalvageSitePersisted>
 function SalvageSites:restore(data)
     self.persisted = {}
     for k, v in pairs(data) do

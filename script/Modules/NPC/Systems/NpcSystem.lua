@@ -42,7 +42,7 @@ local Demand = require("Modules.Economy.Managers.Demand")
 
 --- An escorted convoy's run (MissionsAndLaw starts it, Actions/Convoy flies it).
 ---@class NpcConvoyRun
----@field contract table the escort contract offer
+---@field contract Contract|nil the escort contract, while it stands
 ---@field total number the route's length
 ---@field marks number[] where along it (0..1) the ambush waves come
 ---@field nextMark integer
@@ -54,6 +54,9 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field remaining number|nil how far it has left to go
 ---@field arrived boolean|nil reached its warp point
 ---@field abandoned boolean|nil
+---@field escortDist number|nil how far the player's ship is from it
+---@field departedSaid boolean|nil
+---@field waitingSaid boolean|nil
 
 --- A gate hauler's errand: where it takes the imports it carries.
 ---@class NpcImportRun
@@ -112,7 +115,7 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field assignment { nodes: fun(): table[] }|nil a player combat unit's patrol
 ---@field lunarMoon Entity|nil the moon a lunar extraction ship works
 ---@field scannedAt number|nil when it last scanned the player
----@field markContract table|nil the contract it is the mark of
+---@field markContract Contract|nil the contract it is the mark of
 ---@field hailed boolean|nil the player hailed it
 
 --- The star system's NPC ships: it builds them, gives them jobs (Think),

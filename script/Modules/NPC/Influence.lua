@@ -23,7 +23,7 @@ local function gains()
 end
 
 --- A contract done in the system being played.
----@param contract table
+---@param contract Contract
 function Influence.contract(contract)
     local g = gains()
     local systemId = contract.issuerSystem or Polities.currentId
