@@ -325,13 +325,21 @@ local function actionsFor(entry)
         return items
     end
 
-    -- Something named that a scan reads more of: a ship, a station (a
-    -- hideout gives itself away), a charted anomaly, site or zone
-    local scannable = (entry.category == "ship" and entry.faction ~= "player")
-        or (entry.dock and not entry.dock.outpost) or entry.anomaly or entry.salvageSite or entry.resourceZone
-    if scannable then
+    -- Show Scan only when there is still intel to uncover: unanalysed ships
+    -- (cargo/fittings/bounty), unrevealed hideouts, or unanalysed anomalies.
+    local SignalTracker = require("Modules.Sensors.SignalTracker")
+    local canScan = false
+    if entry.category == "ship" and entry.faction ~= "player" and entry.entity then
+        local t = SignalTracker.tracks[SignalTracker.shipKey(entry.entity)]
+        canScan = not (t and t.analysed)
+    elseif entry.dock and entry.dock.hideout and not entry.dock.revealed then
+        canScan = true
+    elseif entry.anomaly and not entry.anomaly.analysed then
+        local t = SignalTracker.tracks["anomaly:" .. tostring(entry.anomaly.key)]
+        canScan = not (t and t.analysed)
+    end
+    if canScan then
         add("Scan", function()
-            local SignalTracker = require("Modules.Sensors.SignalTracker")
             if SignalTracker:selectEntity(game, entry.entity) and not SignalTracker.scanning then
                 SignalTracker:toggleScan(game)
             end
