@@ -517,16 +517,18 @@ end
 function PlayerForces.harvestableIn(systemId)
     local h, seed = systemOf(systemId)
     local ids, seen, gas = {}, {}, false
+    ---@param def ItemDefinition|nil
     local function add(def)
-        if def and not seen[def.id] then
+        if def and def.id and not seen[def.id] then
             seen[def.id] = true
             ids[#ids + 1] = def.id
         end
     end
+    -- (a zone type names its yields: ExplorationData.zones)
     for _, zone in ipairs(require("Shared.Data.ExplorationData").survey(seed, systemId, h)) do
         if zone.kind == "gas" then gas = true end
-        add(zone.type.item)
-        add(zone.type.secondary)
+        if zone.type.item then add(Items:getByName(zone.type.item)) end
+        if zone.type.secondary then add(Items:getByName(zone.type.secondary)) end
     end
     for _, name in ipairs(HARVEST_POOL_BY_TIER[math.max(0, math.min(4, h))] or HARVEST_POOL_BY_TIER[1]) do
         if SALVAGE[name] then add(Items:getByName(name)) end
