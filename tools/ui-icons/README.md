@@ -55,7 +55,8 @@ centre. `script/UI/PoiIcons.lua` draws them, tinted.
 
 The planets have their own icons in `planet-icons.svg`, laid out the same
 way and rendered by the same script: each family's frame alone
-(`planet-rocky`, `planet-giant`, `planet-exotic`, for small sizes) and each
+(`planet-family-rocky`, `planet-family-giant`, `planet-family-exotic`, for small
+sizes) and each
 planet type's frame with its glyph inside (`planet-<Type>`).
 
 ```sh
