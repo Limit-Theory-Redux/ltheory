@@ -39,6 +39,14 @@ local PlayerForces = {
     owed = 0,
 }
 
+---@class PlayerUnitLedgerEntry
+---@field time number simTime of the event
+---@field kind string "sale" | "deposit" | "trade" | "buy" | "shift" | "wage"
+---@field text string human-readable description
+---@field credits number signed cash delta (+earned, -spent/wage, 0 for deposit/shift)
+---@field units integer|nil cargo units involved
+---@field value number|nil estimated credit value of deposited cargo
+
 ---@class PlayerUnit
 ---@field id integer
 ---@field kind string one of PlayerForces.Kind
@@ -50,10 +58,12 @@ local PlayerForces = {
 ---@field shield number|nil last seen shield
 ---@field earned number|nil lifetime credits earned for player
 ---@field wagesPaid number|nil lifetime wages deducted for this unit
+---@field depositedValue number|nil estimated credit value of lifetime cargo deposited into storage
 ---@field hiredAt number|nil simTime when unit was hired
 ---@field delivered number|nil lifetime cargo units deposited into home hangar
 ---@field cycles integer|nil lifetime completed work cycles
 ---@field lastTick number|nil simTime of last credited cycle / live presence
+---@field ledger PlayerUnitLedgerEntry[]|nil recent activity ledger (oldest to newest, capped)
 ---@field focus integer|nil the item a Crew chief sent it after (Logistics)
 ---@field chiefOrder string|nil its own order, while a Crew chief has it depositing
 ---@field awaySystemId integer|nil a harvester working another system than its home's
@@ -243,13 +253,56 @@ local function newUnit(self, kind, systemId, homeKey, now)
         order = PlayerForces.defaultOrder(kind),
         earned = 0,
         wagesPaid = 0,
+        depositedValue = 0,
         hiredAt = now or 0,
         delivered = 0,
         cycles = 0,
         lastTick = now or 0,
+        ledger = {},
     }
     self.units[id] = unit
     return unit
+end
+
+local MAX_LEDGER_ENTRIES = 24
+
+--- Record an activity or payroll entry on a unit's ledger (capped ring buffer).
+--- Consecutive wage deductions are coalesced so payroll ticks don't push out
+--- sales and cargo deliveries.
+---@param unit PlayerUnit|nil
+---@param now number simTime
+---@param kind string "sale" | "deposit" | "trade" | "buy" | "shift" | "wage"
+---@param text string
+---@param credits number|nil
+---@param units integer|nil
+---@param estValue number|nil
+function PlayerForces.recordLedger(unit, now, kind, text, credits, units, estValue)
+    if not unit then return end
+    if not unit.ledger then unit.ledger = {} end
+    local cr = credits or 0
+    local val = estValue or 0
+    if kind == "deposit" and val > 0 then
+        unit.depositedValue = (unit.depositedValue or 0) + val
+    end
+    local n = #unit.ledger
+    if kind == "wage" and n > 0 and unit.ledger[n].kind == "wage" then
+        local prev = unit.ledger[n]
+        prev.time = now or prev.time or 0
+        prev.credits = (prev.credits or 0) + cr
+        prev.text = text
+        return
+    end
+    unit.ledger[n + 1] = {
+        time = now or 0,
+        kind = kind,
+        text = text,
+        credits = cr,
+        units = units,
+        value = val > 0 and val or nil,
+    }
+    while #unit.ledger > MAX_LEDGER_ENTRIES do
+        table.remove(unit.ledger, 1)
+    end
 end
 
 --- Estimated net credits/hr for one unit (earnings minus wages over tenure).
@@ -448,7 +501,9 @@ function PlayerForces:payWages(now)
     if due <= 0 then return events, left end
     if PlayerWallet:remove(due, "Crew & mercenary wages") then
         for _, entry in ipairs(earners) do
-            entry.unit.wagesPaid = (entry.unit.wagesPaid or 0) + due * (entry.wage / totalPerHour)
+            local share = due * (entry.wage / totalPerHour)
+            entry.unit.wagesPaid = (entry.unit.wagesPaid or 0) + share
+            PlayerForces.recordLedger(entry.unit, now, "wage", "Wages paid", -share)
         end
         self.owed = self.owed - due
         return events, left
@@ -457,7 +512,10 @@ function PlayerForces:payWages(now)
     local scale = self.owed / totalPerHour
     for _, entry in ipairs(earners) do
         local share = math.max(1, math.ceil(entry.wage * scale))
-        if not PlayerWallet:remove(share, "Crew wages") then
+        if PlayerWallet:remove(share, "Crew wages") then
+            entry.unit.wagesPaid = (entry.unit.wagesPaid or 0) + share
+            PlayerForces.recordLedger(entry.unit, now, "wage", "Wages paid", -share)
+        else
             PlayerForces.returnGear(entry.unit)
             self.units[entry.unit.id] = nil
             left[#left + 1] = entry.unit.id
@@ -719,11 +777,18 @@ function PlayerForces:workUnits(list, now)
                         if unit.order == PlayerForces.Order.Deposit then
                             local added = hangar:add(ore.id, units)
                             unit.delivered = (unit.delivered or 0) + added
+                            if added > 0 then
+                                PlayerForces.recordLedger(unit, now, "deposit",
+                                    string.format("Mined %d %s -> storage", added, ore.displayName),
+                                    0, added, added * unitPrice)
+                            end
                             local overflow = units - added
                             if overflow > 0 then
                                 local cr = overflow * unitPrice
                                 PlayerWallet:add(cr, unit.name .. " ore overflow")
                                 unit.earned = (unit.earned or 0) + cr
+                                PlayerForces.recordLedger(unit, now, "sale",
+                                    string.format("Sold %d %s (overflow)", overflow, ore.displayName), cr, overflow)
                             end
                             events[#events + 1] = {
                                 text = string.format("%s mined %d %s into storage.", unit.name, added, ore.displayName),
@@ -732,6 +797,8 @@ function PlayerForces:workUnits(list, now)
                             local cr = units * unitPrice
                             PlayerWallet:add(cr, unit.name .. " ore sales")
                             unit.earned = (unit.earned or 0) + cr
+                            PlayerForces.recordLedger(unit, now, "sale",
+                                string.format("Sold %d %s", units, ore.displayName), cr, units)
                             events[#events + 1] = {
                                 text = string.format("%s sold %d %s for %s.",
                                     unit.name, units, ore.displayName, PlayerWallet.format(cr)),
@@ -750,11 +817,18 @@ function PlayerForces:workUnits(list, now)
                         if unit.order == PlayerForces.Order.Deposit then
                             local added = hangar:add(item.id, units)
                             unit.delivered = (unit.delivered or 0) + added
+                            if added > 0 then
+                                PlayerForces.recordLedger(unit, now, "deposit",
+                                    string.format("Shuttled %d %s -> storage", added, item.displayName),
+                                    0, added, added * unitPrice)
+                            end
                             local overflow = units - added
                             if overflow > 0 then
                                 local cr = overflow * unitPrice
                                 PlayerWallet:add(cr, unit.name .. " mineral overflow")
                                 unit.earned = (unit.earned or 0) + cr
+                                PlayerForces.recordLedger(unit, now, "sale",
+                                    string.format("Sold %d %s (overflow)", overflow, item.displayName), cr, overflow)
                             end
                             events[#events + 1] = {
                                 text = string.format("%s shuttled %d %s into storage.", unit.name, added, item.displayName),
@@ -763,6 +837,8 @@ function PlayerForces:workUnits(list, now)
                             local cr = units * unitPrice
                             PlayerWallet:add(cr, unit.name .. " mineral sales")
                             unit.earned = (unit.earned or 0) + cr
+                            PlayerForces.recordLedger(unit, now, "sale",
+                                string.format("Sold %d %s", units, item.displayName), cr, units)
                             events[#events + 1] = {
                                 text = string.format("%s sold %d %s for %s.",
                                     unit.name, units, item.displayName, PlayerWallet.format(cr)),
@@ -782,11 +858,18 @@ function PlayerForces:workUnits(list, now)
                         if unit.order == PlayerForces.Order.Deposit then
                             local added = hangar:add(item.id, units)
                             unit.delivered = (unit.delivered or 0) + added
+                            if added > 0 then
+                                PlayerForces.recordLedger(unit, now, "deposit",
+                                    string.format("Harvested %d %s -> storage", added, item.displayName),
+                                    0, added, added * unitPrice)
+                            end
                             local overflow = units - added
                             if overflow > 0 then
                                 local cr = overflow * unitPrice
                                 PlayerWallet:add(cr, unit.name .. " salvage overflow")
                                 unit.earned = (unit.earned or 0) + cr
+                                PlayerForces.recordLedger(unit, now, "sale",
+                                    string.format("Sold %d %s (overflow)", overflow, item.displayName), cr, overflow)
                             end
                             events[#events + 1] = {
                                 text = string.format("%s harvested %d %s into storage.", unit.name, added, item.displayName),
@@ -795,6 +878,8 @@ function PlayerForces:workUnits(list, now)
                             local cr = units * unitPrice
                             PlayerWallet:add(cr, unit.name .. " salvage sales")
                             unit.earned = (unit.earned or 0) + cr
+                            PlayerForces.recordLedger(unit, now, "sale",
+                                string.format("Sold %d %s", units, item.displayName), cr, units)
                             events[#events + 1] = {
                                 text = string.format("%s sold %d %s for %s.",
                                     unit.name, units, item.displayName, PlayerWallet.format(cr)),
@@ -807,6 +892,7 @@ function PlayerForces:workUnits(list, now)
                         -- Supply Home Hangar: buy missing inputs for active leases at homeKey
                         local budget = cycles * ((kc and kc.supplyBudget) or 4500)
                         local boughtUnits = 0
+                        local spent = 0
                         for _, lease in ipairs(PlayerFactories:leases(unit.homeKey)) do
                             local recipe = Productions:getDefinition(lease.id)
                             if recipe and budget > 0 then
@@ -819,6 +905,7 @@ function PlayerForces:workUnits(list, now)
                                         if canBuy > 0 and PlayerWallet:remove(canBuy * price, unit.name .. " supply buy") then
                                             hangar:add(entry.item.id, canBuy)
                                             budget = budget - canBuy * price
+                                            spent = spent + canBuy * price
                                             boughtUnits = boughtUnits + canBuy
                                         end
                                     end
@@ -827,6 +914,8 @@ function PlayerForces:workUnits(list, now)
                         end
                         if boughtUnits > 0 then
                             unit.delivered = (unit.delivered or 0) + boughtUnits
+                            PlayerForces.recordLedger(unit, now, "buy",
+                                string.format("Stocked %d factory input unit(s)", boughtUnits), -spent, boughtUnits, spent)
                             events[#events + 1] = {
                                 text = string.format("%s stocked %d factory input unit(s) into storage.", unit.name, boughtUnits),
                             }
@@ -836,6 +925,7 @@ function PlayerForces:workUnits(list, now)
                             if cr > 0 then
                                 PlayerWallet:add(cr, unit.name .. " trade profit")
                                 unit.earned = (unit.earned or 0) + cr
+                                PlayerForces.recordLedger(unit, now, "trade", "Trade arbitrage profit", cr)
                             end
                         end
                     else
@@ -843,6 +933,7 @@ function PlayerForces:workUnits(list, now)
                         if cr > 0 then
                             PlayerWallet:add(cr, unit.name .. " trade profit")
                             unit.earned = (unit.earned or 0) + cr
+                            PlayerForces.recordLedger(unit, now, "trade", "Trade arbitrage profit", cr)
                             events[#events + 1] = {
                                 text = string.format("%s earned %s trading.", unit.name, PlayerWallet.format(cr)),
                             }
@@ -937,10 +1028,12 @@ function PlayerForces:snapshot()
             shield = unit.shield,
             earned = unit.earned or 0,
             wagesPaid = unit.wagesPaid or 0,
+            depositedValue = unit.depositedValue or 0,
             hiredAt = unit.hiredAt or 0,
             delivered = unit.delivered or 0,
             cycles = unit.cycles or 0,
             lastTick = unit.lastTick or 0,
+            ledger = unit.ledger or {},
             focus = unit.focus,
             chiefOrder = unit.chiefOrder,
             awaySystemId = unit.awaySystemId,
@@ -958,6 +1051,8 @@ function PlayerForces:restore(saved)
     for _, unit in ipairs(saved.units) do
         assert(PlayerForces.isValidKind(unit.kind), "a saved unit of an unknown kind: " .. tostring(unit.kind))
         assert(PlayerForces.validOrder(unit.kind, unit.order), "a saved unit with an unknown order: " .. tostring(unit.order))
+        unit.depositedValue = unit.depositedValue or 0
+        unit.ledger = unit.ledger or {}
         self.units[unit.id] = unit
     end
     self.nextId = saved.nextId

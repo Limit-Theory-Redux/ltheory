@@ -470,22 +470,40 @@ end
 -- Career: each profession's rank and what it gives
 ------------------------------------------------------------------------------
 
+local careerExpandedId = nil
+
 local function career(_game)
-    labels("Professions", "Novice → Legend")
+    labels("Professions")
     -- Then combat: the hunter's renown, the pirate's infamy
     local rows = ProfessionTracks:all()
     local firstName = #rows + 1
     for _, name in ipairs(require("Modules.NPC.Ladder").careerRows()) do rows[#rows + 1] = name end
     for n, tr in ipairs(rows) do
-        if n == firstName then labels("Combat", "Renown · Infamy") end
+        if n == firstName then labels("Combat") end
         local col = Color(tr.color[1] or 0.7, tr.color[2] or 0.85, tr.color[3] or 1.0, 1.0)
-        card(INNER, C.hair, function()
+        local expanded = careerExpandedId == tr.id
+        local borderCol = expanded and Color(col.r, col.g, col.b, 0.55) or C.hair
+        card(INNER, borderCol, function()
             Gui:setSpacing(6)
-            -- Name, and a pip per rank
+            local hover = Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
+            if hover then
+                Gui:setBackgroundColor(C.hover)
+                if Input:mouse():isPressed(MouseControl.Left) then
+                    careerExpandedId = expanded and nil or tr.id
+                    expanded = careerExpandedId == tr.id
+                end
+            end
+
+            -- Name + expand indicator, and a pip per rank
             Gui:beginStackContainer()
             Gui:setFixedWidth(INNER - 24)
-            Gui:text(tr.name, E.font(14, "medium"), C.text)
+            Gui:beginHorizontalContainer()
+            Gui:setSpacing(6)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:text(expanded and "▾" or "▸", E.font(11), expanded and col or C.dim)
+            Gui:text(tr.name, E.font(14, "medium"), C.text)
+            Gui:endContainer()
             Gui:beginHorizontalContainer()
             Gui:setSpacing(3)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -514,7 +532,57 @@ local function career(_game)
             local f = tr.nextXp and tr.xp / math.max(1, tr.nextXp) or 1
             E.bar(f, INNER - 24, col)
             Gui:text(tr.perk, E.font(12), C.sub)
-            if tr.description ~= "" then E.para(tr.description, E.font(11), C.dim, INNER - 24) end
+
+            if expanded then
+                Gui:beginStackContainer()
+                Gui:setFixedSize(INNER - 24, 1)
+                Gui:setBackgroundColor(C.hairSoft)
+                Gui:endContainer()
+
+                if tr.description ~= "" then
+                    E.label("How to earn")
+                    E.para(tr.description, E.font(11), C.sub, INNER - 24)
+                end
+
+                if tr.bountyPrice and tr.bountyPrice > 0 then
+                    Gui:beginStackContainer()
+                    Gui:setFixedWidth(INNER - 24)
+                    E.label("Price on your head")
+                    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                    Gui:text(thousands(tr.bountyPrice) .. " cr", E.mono(12), col)
+                    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+                    Gui:endContainer()
+                end
+
+                if tr.ranks and #tr.ranks > 0 then
+                    E.label("Rank progression")
+                    for _, rd in ipairs(tr.ranks) do
+                        local isCur = rd.rank == tr.rank
+                        local isDone = rd.rank < tr.rank
+                        local mark = isCur and "▸" or (isDone and "✓" or "·")
+                        local titleCol = isCur and col or (isDone and C.text or C.dim)
+                        local perkCol = isCur and C.text or (isDone and C.sub or C.dim)
+                        Gui:beginVerticalContainer()
+                        Gui:setFixedWidth(INNER - 24)
+                        Gui:setSpacing(1)
+                        Gui:beginStackContainer()
+                        Gui:setFixedWidth(INNER - 24)
+                        Gui:beginHorizontalContainer()
+                        Gui:setSpacing(5)
+                        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                        Gui:text(mark, E.mono(11), titleCol)
+                        Gui:text(string.format("%d. %s", rd.rank, rd.title), E.font(11, isCur and "medium" or nil), titleCol)
+                        Gui:endContainer()
+                        Gui:text(string.format("%s %s", thousands(rd.xp), unit), E.mono(10), isCur and col or C.dim)
+                        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+                        Gui:endContainer()
+                        if rd.perk and rd.perk ~= "" then
+                            E.para("   " .. rd.perk, E.font(10), perkCol, INNER - 24)
+                        end
+                        Gui:endContainer()
+                    end
+                end
+            end
         end)
     end
 end

@@ -130,10 +130,16 @@ function DeliverCargo:onUpdate(npc, ctx, _dt)
         local def = Items:getDefinition(itemId)
         local itemName = (def and def.displayName) or cargo.item or "cargo"
 
+        local now = nowOf(ctx)
         if unit.order == PlayerForces.Order.Deposit then
             local hangar = PlayerFactories:hangar(unit.homeKey)
             local added = hangar and hangar:add(itemId, units) or 0
             unit.delivered = (unit.delivered or 0) + added
+            if added > 0 then
+                PlayerForces.recordLedger(unit, now, "deposit",
+                    string.format("Deposited %d %s -> storage", added, itemName),
+                    0, added, added * unitPrice)
+            end
             local overflow = units - added
             if overflow > 0 then
                 if station and station:isValid() and not (dock and dock.outpost) then
@@ -142,6 +148,8 @@ function DeliverCargo:onUpdate(npc, ctx, _dt)
                 local cr = overflow * unitPrice
                 PlayerWallet:add(cr, unit.name .. " overflow sale")
                 unit.earned = (unit.earned or 0) + cr
+                PlayerForces.recordLedger(unit, now, "sale",
+                    string.format("Sold %d %s (overflow)", overflow, itemName), cr, overflow)
             end
             Log.Debug("PlayerWorker: %s deposited %d %s (%d overflow sold)", unit.name, added, itemName, overflow)
         else
@@ -152,11 +160,13 @@ function DeliverCargo:onUpdate(npc, ctx, _dt)
             local cr = units * unitPrice
             PlayerWallet:add(cr, unit.name .. " sales")
             unit.earned = (unit.earned or 0) + cr
+            PlayerForces.recordLedger(unit, now, "sale",
+                string.format("Sold %d %s", units, itemName), cr, units)
             Log.Debug("PlayerWorker: %s sold %d %s for %d cr", unit.name, units, itemName, cr)
         end
 
         unit.cycles = (unit.cycles or 0) + 1
-        unit.lastTick = nowOf(ctx)
+        unit.lastTick = now
     end
     cargo.count = 0
     cargo.itemId = nil
@@ -200,9 +210,9 @@ local BuySupply = Subclass("PlayerBuySupply", Action, function(self, dock, itemI
 end)
 function BuySupply:getName() return "Buying supplies" end
 ---@param npc NpcRecord
----@param _ctx NpcSystem
+---@param ctx NpcSystem
 ---@param _dt number
-function BuySupply:onUpdate(npc, _ctx, _dt)
+function BuySupply:onUpdate(npc, ctx, _dt)
     local unit = npc.unit
     local dock = self.dock
     local cargo = ensureCargo(npc)
@@ -225,6 +235,9 @@ function BuySupply:onUpdate(npc, _ctx, _dt)
                         cargo.itemId = self.itemId
                         cargo.item = self.itemName
                         cargo.count = removed
+                        PlayerForces.recordLedger(unit, nowOf(ctx), "buy",
+                            string.format("Bought %d %s for factory", removed, self.itemName or "goods"),
+                            -removed * price, removed)
                         Log.Debug("PlayerWorker: %s bought %d %s for %d cr", unit.name, removed, self.itemName or "goods", removed * price)
                     else
                         PlayerWallet:add(cost, unit.name .. " supply refund")
@@ -248,19 +261,27 @@ function DepositSupply:onUpdate(npc, ctx, _dt)
     local cargo = ensureCargo(npc)
     local units = cargo.count or 0
     if unit and units > 0 and cargo.itemId then
+        local now = nowOf(ctx)
+        local dock = npc.pilot and npc.pilot.docked
+        local unitPrice = itemUnitPrice(dock and dock.entity, cargo.itemId, dock and dock.outpost)
         local hangar = PlayerFactories:hangar(unit.homeKey)
         local added = hangar and hangar:add(cargo.itemId, units) or 0
         unit.delivered = (unit.delivered or 0) + added
+        if added > 0 then
+            PlayerForces.recordLedger(unit, now, "deposit",
+                string.format("Stocked %d %s -> storage", added, cargo.item or "goods"),
+                0, added, added * unitPrice)
+        end
         local overflow = units - added
         if overflow > 0 then
-            local dock = npc.pilot and npc.pilot.docked
-            local unitPrice = itemUnitPrice(dock and dock.entity, cargo.itemId, dock and dock.outpost)
             local cr = overflow * unitPrice
             PlayerWallet:add(cr, unit.name .. " supply overflow")
             unit.earned = (unit.earned or 0) + cr
+            PlayerForces.recordLedger(unit, now, "sale",
+                string.format("Sold %d %s (overflow)", overflow, cargo.item or "goods"), cr, overflow)
         end
         unit.cycles = (unit.cycles or 0) + 1
-        unit.lastTick = nowOf(ctx)
+        unit.lastTick = now
         Log.Debug("PlayerWorker: %s stocked %d %s into %s", unit.name, added, cargo.item or "goods", tostring(unit.homeKey))
     end
     cargo.count = 0
@@ -335,10 +356,13 @@ function TradeDeliver:onUpdate(npc, ctx, _dt)
         local buyPrice = cargo.buyPrice or math.floor(sellPrice * 0.85)
         local spread = math.max(1, sellPrice - buyPrice)
         local profit = math.max(1, math.floor(spread * units))
+        local now = nowOf(ctx)
         PlayerWallet:add(profit, unit.name .. " trade profit")
         unit.earned = (unit.earned or 0) + profit
         unit.cycles = (unit.cycles or 0) + 1
-        unit.lastTick = nowOf(ctx)
+        unit.lastTick = now
+        PlayerForces.recordLedger(unit, now, "trade",
+            string.format("Traded %d %s", units, cargo.item or "cargo"), profit, units)
         Log.Debug("PlayerWorker: %s earned %d cr trading %d %s", unit.name, profit, units, cargo.item or "cargo")
     end
     cargo.count = 0
@@ -368,8 +392,10 @@ function CrewShift:onUpdate(npc, ctx, dt)
     if self.left <= 0 then
         local unit = npc.unit
         if unit then
+            local now = nowOf(ctx)
             unit.cycles = (unit.cycles or 0) + 1
-            unit.lastTick = nowOf(ctx)
+            unit.lastTick = now
+            PlayerForces.recordLedger(unit, now, "shift", "Completed station shift (+1 hand)", 0)
         end
         self:finish(npc)
     end

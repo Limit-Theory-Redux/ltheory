@@ -185,9 +185,8 @@ local function drawCrew(_station, W, H)
     StationFrame.endPanel()
 
     --------------------------------------------------------------------------
-    -- RIGHT PANEL: ACTIVE CREW & FORCES ROSTER
+    -- RIGHT COLUMN: ACTIVE CREW & FORCES ROSTER (+ SELECTED UNIT LEDGER)
     --------------------------------------------------------------------------
-    StationFrame.panel(rightW, H)
     local allUnits = PlayerForces:all()
     local hereUnits = PlayerForces:homedAt(key)
     -- (a copy, in the columns' order: the forces' own lists keep theirs)
@@ -201,6 +200,18 @@ local function drawCrew(_station, W, H)
         net = function(unit) return PlayerForces.unitNetPerHour(unit, sortNow) end,
     }, unitName)
 
+    local selectedUnit = st.selectedUnitId and PlayerForces:get(st.selectedUnitId) or nil
+    if not selectedUnit then st.selectedUnitId = nil end
+
+    local ledgerGap = 14
+    local rosterH = selectedUnit and math.floor((H - ledgerGap) * 0.52) or H
+    local ledgerH = selectedUnit and (H - rosterH - ledgerGap) or 0
+
+    Gui:beginVerticalContainer()
+    Gui:setFixedSize(px(rightW), px(H))
+    Gui:setSpacing(px(ledgerGap))
+
+    StationFrame.panel(rightW, rosterH)
     StationFrame.titleBar("YOUR CREW & FORCES",
         string.format("%d here  ·  %d total", #hereUnits, #allUnits),
         function()
@@ -223,7 +234,7 @@ local function drawCrew(_station, W, H)
     }, nil, rosterSort)
 
     local uRowH = StationFrame.CARD
-    local visR = math.max(4, math.floor((H - 170) / (uRowH + 1)))
+    local visR = math.max(2, math.floor((rosterH - 170) / (uRowH + 1)))
     local firstR, lastR = StationFrame.list("crewRoster", #list, visR, uRowH + 1)
     if #list == 0 then
         StationFrame.empty(rightW, st.scope == "all" and "No crew hired yet" or "No crew homed here",
@@ -266,7 +277,8 @@ local function drawCrew(_station, W, H)
                 statBotCol = unitNet > 0 and C.GAIN or (unitNet < 0 and C.WARN or C.DIM)
             end
 
-            StationFrame.row(uRowH, false)
+            local isSel = st.selectedUnitId == unit.id
+            local _, rowClicked = StationFrame.row(uRowH, isSel)
             local subMax = math.max(54, math.floor(infoW / 6.2))
             StationFrame.iconLine(infoW, unit.kind, clip(unit.name, 30), clip(subLine, subMax - 5), F.BODY_SEMI)
 
@@ -282,6 +294,7 @@ local function drawCrew(_station, W, H)
             Gui:setSpacing(px(6))
             Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
 
+            local controlClicked = false
             -- Role-specific orders: a switch, the current one lit
             local choices
             if PlayerForces.isCombat(unit.kind) then
@@ -294,7 +307,10 @@ local function drawCrew(_station, W, H)
             end
             if choices then
                 local picked = StationFrame.segmented(choices, unit.order)
-                if picked then g:setUnitOrder(unit, picked) end
+                if picked then
+                    g:setUnitOrder(unit, picked)
+                    controlClicked = true
+                end
             end
 
             -- Home base reassignment (non-drones, or drones stay at their outpost)
@@ -302,6 +318,7 @@ local function drawCrew(_station, W, H)
                 local nextBase = nextBaseFor(unit, bases)
                 if button("MOVE BASE", { height = 26, size = 11, pad = 8, enabled = nextBase ~= nil }) and nextBase then
                     g:reassignUnit(unit, nextBase.systemId, nextBase.key)
+                    controlClicked = true
                 end
             end
 
@@ -311,17 +328,127 @@ local function drawCrew(_station, W, H)
             if button(isDrone and "RECALL" or "DISMISS", { height = 26, size = 11, pad = 8, hold = not isDrone,
                     kind = "danger", enabled = canRelease }) then
                 g:releaseUnit(unit)
+                if st.selectedUnitId == unit.id then st.selectedUnitId = nil end
+                controlClicked = true
             end
             Gui:endContainer()
 
             StationFrame.endRow()
+            if rowClicked and not controlClicked then
+                st.selectedUnitId = isSel and nil or unit.id
+            end
         end
     end
     StationFrame.endList()
     StationFrame.more(#list, lastR, 20)
 
-    StationFrame.footer("ELSEWHERE", "Crew in other systems keep working while you are away", C.SUB)
+    if not selectedUnit then
+        StationFrame.footer("LEDGER", "Click any crew member to inspect their live activity & P&L ledger", C.SUB)
+    end
     StationFrame.endPanel()
+
+    --------------------------------------------------------------------------
+    -- SELECTED UNIT ACTIVITY LEDGER PANEL
+    --------------------------------------------------------------------------
+    if selectedUnit then
+        local uStatus = g:unitStatus(selectedUnit)
+        local uHome = g:baseName(selectedUnit.homeKey)
+        local uLive = uStatus.here
+            and (uStatus.activity or (uStatus.docked and "Docked" or "Active"))
+            or ("Working offscreen (" .. uHome .. ")")
+        local earned = math.floor((selectedUnit.earned or 0) + 0.5)
+        local wages = math.floor((selectedUnit.wagesPaid or 0) + 0.5)
+        local netCash = earned - wages
+        local depUnits = selectedUnit.delivered or 0
+        local depVal = math.floor((selectedUnit.depositedValue or 0) + 0.5)
+
+        StationFrame.panel(rightW, ledgerH)
+        StationFrame.titleBar(
+            selectedUnit.name:upper() .. "  ·  LEDGER",
+            string.format("%s  ·  %s", uLive, orderSummary(selectedUnit, g)),
+            function()
+                if button("CLOSE", { height = 26, size = 11, pad = 10 }) then
+                    st.selectedUnitId = nil
+                end
+            end)
+
+        -- Lifetime P&L + storage delivery summary strip
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+        Gui:setPadding(px(20), px(10))
+        Gui:setSpacing(px(22))
+        StationFrame.stat("CASH EARNED", StationFrame.creditsSigned(earned), earned > 0 and C.GAIN or C.DIM, nil, 14)
+        StationFrame.stat("WAGES PAID", wages > 0 and StationFrame.creditsSigned(-wages) or "0 cr",
+            wages > 0 and C.WARN or C.DIM, nil, 14)
+        StationFrame.stat("NET CASH", StationFrame.creditsSigned(netCash),
+            netCash > 0 and C.GAIN or (netCash < 0 and C.WARN or C.DIM), nil, 14)
+        if not PlayerForces.isCombat(selectedUnit.kind) and selectedUnit.kind ~= PlayerForces.Kind.Worker then
+            local depStr = depUnits > 0
+                and (depVal > 0 and string.format("%du (~%s)", depUnits, StationFrame.credits(depVal)) or (depUnits .. "u"))
+                or "0u"
+            StationFrame.stat("DEPOSITED", depStr, depUnits > 0 and C.VALUE or C.DIM, nil, 14)
+        end
+        StationFrame.stat("CYCLES", tostring(selectedUnit.cycles or 0), C.SUB, nil, 14)
+        Gui:endContainer()
+        rule()
+
+        local ledger = selectedUnit.ledger or {}
+        local timeW, amtW = 92, 160
+        local actColW = rightW - 40 - 32 - timeW - amtW
+        StationFrame.columns({
+            { timeW, "WHEN" },
+            { actColW, "ACTIVITY" },
+            { amtW, "VALUE / CASH", RIGHT },
+        })
+
+        local ledRowH = 32
+        local visLed = math.max(2, math.floor((ledgerH - 178) / (ledRowH + 1)))
+        local firstLed, lastLed = StationFrame.list("crewLedger", #ledger, visLed, ledRowH + 1)
+        if #ledger == 0 then
+            StationFrame.empty(rightW, "No ledger entries yet",
+                "Currently: " .. uLive .. ". Completed sales, deposits, and wage ticks will appear here.", "info")
+        else
+            for i = firstLed, lastLed do
+                -- Show newest entries first
+                local entry = ledger[#ledger - i + 1]
+                local age = math.max(0, math.floor(simNow - (entry.time or 0)))
+                local whenStr
+                if age < 60 then
+                    whenStr = string.format("%ds ago", age)
+                elseif age < 3600 then
+                    whenStr = string.format("%dm ago", math.floor(age / 60))
+                else
+                    whenStr = string.format("%dh %dm ago", math.floor(age / 3600), math.floor((age % 3600) / 60))
+                end
+
+                local amtStr, amtCol
+                if (entry.credits or 0) > 0 then
+                    amtStr = StationFrame.creditsSigned(math.floor(entry.credits + 0.5))
+                    amtCol = C.GAIN
+                elseif (entry.credits or 0) < 0 then
+                    amtStr = StationFrame.creditsSigned(math.floor(entry.credits - 0.5))
+                    amtCol = C.WARN
+                elseif (entry.value or 0) > 0 then
+                    amtStr = "~" .. StationFrame.credits(math.floor(entry.value + 0.5)) .. " (stock)"
+                    amtCol = C.VALUE
+                else
+                    amtStr = "—"
+                    amtCol = C.DIM
+                end
+
+                StationFrame.row(ledRowH, false)
+                StationFrame.cell(timeW, whenStr, F.MONO, 11, C.DIM)
+                StationFrame.cell(actColW, clip(entry.text or "", math.floor(actColW / 7)), F.BODY, 12, C.TEXT)
+                StationFrame.cell(amtW, amtStr, F.MONO, 12, amtCol, RIGHT)
+                StationFrame.endRow()
+            end
+        end
+        StationFrame.endList()
+        StationFrame.more(#ledger, lastLed, 20)
+        StationFrame.endPanel()
+    end
+
+    Gui:endContainer()
 end
 
 return drawCrew

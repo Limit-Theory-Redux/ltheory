@@ -27,13 +27,19 @@ function Infamy:job()
     self:add(self:cfg().job)
 end
 
+---@param level integer
+---@return string
+function Infamy:perkTextAt(level)
+    local c = self:cfg()
+    if level < c.terrorFrom then return "hideouts barely know you" end
+    local text = "terror: sways systems · realms hunt you"
+    if level >= c.blackFlag then text = text .. " · Black Flag unlocked" end
+    return text
+end
+
 ---@return string
 function Infamy:perkText()
-    local c, level = self:cfg(), self:level()
-    if level < c.terrorFrom then return "the hideouts barely know you" end
-    local text = "a terror: your piracy sways systems · the realms hunt you"
-    if level >= c.blackFlag then text = text .. " · the Black Flag can be raised" end
-    return text
+    return self:perkTextAt(self:level())
 end
 
 return Infamy

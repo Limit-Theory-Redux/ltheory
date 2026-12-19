@@ -78,10 +78,17 @@ function Ladder:price()
     return math.floor(self.points * self:cfg().perPoint / 100 + 0.5) * 100
 end
 
+--- What rank `level` gives (each ladder its own).
+---@param _level integer
+---@return string
+function Ladder:perkTextAt(_level)
+    return ""
+end
+
 --- What the ladder's current rank gives (each ladder its own).
 ---@return string
 function Ladder:perkText()
-    return ""
+    return self:perkTextAt(self:level())
 end
 
 --- The ladder as a Career row (the shape of ProfessionTracks:all's).
@@ -91,18 +98,32 @@ end
 ---@return ProfessionStatus
 function Ladder:entry(name, color, description)
     local rank, nextRank = self:rank()
+    local level = self:level()
+    local rankDetails = {} ---@type ProfessionRankDetail[]
+    for i = 1, self:rankCount() do
+        local r = self:rankAt(i)
+        rankDetails[#rankDetails + 1] = {
+            rank = i,
+            title = r.name,
+            xp = math.floor(r.at or 0),
+            perk = self:perkTextAt(i),
+        }
+    end
+    local hunted = level >= Config.game.fame.huntedFrom
     return {
         id = self.key,
         name = name,
         color = color,
         description = description,
-        rank = self:level(),
+        rank = level,
         maxRank = self:rankCount(),
         title = rank.name,
         xp = math.floor(self.points),
         nextXp = nextRank and nextRank.at or nil,
         unit = "pts",
         perk = self:perkText(),
+        ranks = rankDetails,
+        bountyPrice = hunted and self:price() or nil,
     }
 end
 

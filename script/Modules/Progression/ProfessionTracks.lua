@@ -28,6 +28,12 @@ local ProfessionTracks = {
 ---@field tracks ProfessionTrack[]
 ---@field byId table<string, ProfessionTrack>
 
+---@class ProfessionRankDetail
+---@field rank integer
+---@field title string
+---@field xp integer
+---@field perk string
+
 --- A track as the UI shows it (ProfessionTracks:all)
 ---@class ProfessionStatus
 ---@field id string
@@ -41,6 +47,8 @@ local ProfessionTracks = {
 ---@field nextXp number|nil
 ---@field unit string|nil what xp counts (default "XP")
 ---@field perk string
+---@field ranks ProfessionRankDetail[]|nil full rank ladder with perks
+---@field bountyPrice integer|nil active bounty on player's head (combat ladders)
 
 ---@type ProfessionConfig|nil
 local cfgCache = nil
@@ -124,6 +132,16 @@ function ProfessionTracks:all()
     for _, t in ipairs(c.tracks) do
         local rank, title, cur, nextXp = self:status(t.id)
         local pct = math.floor(math.max(0, rank - 1) * (t.perk_step or 0) * 100 + 0.5)
+        local rankDetails = {} ---@type ProfessionRankDetail[]
+        for _, r in ipairs(c.ranks) do
+            local rPct = math.floor(math.max(0, (r.rank or 1) - 1) * (t.perk_step or 0) * 100 + 0.5)
+            rankDetails[#rankDetails + 1] = {
+                rank = r.rank or 1,
+                title = r.title or "Novice",
+                xp = math.floor(r.xp or 0),
+                perk = string.format(t.perk_label or "+%d%%", rPct),
+            }
+        end
         out[#out + 1] = {
             id = t.id,
             name = t.name,
@@ -135,6 +153,7 @@ function ProfessionTracks:all()
             xp = math.floor(cur),
             nextXp = nextXp,
             perk = string.format(t.perk_label or "+%d%%", pct),
+            ranks = rankDetails,
         }
     end
     return out

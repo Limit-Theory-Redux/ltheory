@@ -46,11 +46,19 @@ function Renown:payout()
     return 1 + (self:level() - 1) * self:cfg().payoutPerRank
 end
 
+---@param level integer
+---@return string
+function Renown:perkTextAt(level)
+    local pct = math.floor((level - 1) * self:cfg().payoutPerRank * 100 + 0.5)
+    local text = string.format("+%d%% bounty payouts", pct)
+    if level >= Config.game.fame.huntedFrom then text = text .. " · clans hunt you" end
+    if level >= self:cfg().deputyFrom then text = text .. " · cheaper realm charter" end
+    return text
+end
+
 ---@return string
 function Renown:perkText()
-    local text = string.format("+%d%% bounty payouts", math.floor((self:payout() - 1) * 100 + 0.5))
-    if self:level() >= Config.game.fame.huntedFrom then text = text .. " · the clans hunt you" end
-    if self:deputised() then text = text .. " · a realm vouches for you (cheaper charter)" end
+    local text = self:perkTextAt(self:level())
     if not self:open() then text = text .. " · frozen under the Black Flag" end
     return text
 end
