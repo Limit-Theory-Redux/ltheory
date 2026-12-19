@@ -378,14 +378,34 @@ function ShipFittingSystem:unfitWeapon(ship, store, mountId)
     return true
 end
 
---- Whether a module can go on a hull of this class: its own class or bigger.
+--- Whether a standard module can go on a hull of this class: its own class or bigger.
 ---@param def FittingDefinition
 ---@param hullClass string|nil nil: no class known (fits)
 ---@return boolean
 function ShipFittingSystem:moduleFits(def, hullClass)
-    if not def or def:isWeapon() then return false end
+    if not def or def.slot ~= FittingDefinition.Slot.Module then return false end
     if not hullClass then return true end
     return (CLASS_ORDER[hullClass] or 0) >= (CLASS_ORDER[def.moduleClass or "S"] or 1)
+end
+
+--- Whether an Auxiliary (A) module can go on a hull of this class.
+---@param def FittingDefinition
+---@param hullClass string|nil
+---@return boolean
+function ShipFittingSystem:auxiliaryFits(def, hullClass)
+    if not def or not def:isAuxiliary() then return false end
+    if not hullClass then return true end
+    return (CLASS_ORDER[hullClass] or 0) >= (CLASS_ORDER[def.moduleClass or "S"] or 1)
+end
+
+--- Whether a Keystone (K) core can go on this hull (Capital-only).
+---@param def FittingDefinition
+---@param hullClass string|nil
+---@return boolean
+function ShipFittingSystem:keystoneFits(def, hullClass)
+    if not def or not def:isKeystone() then return false end
+    if not hullClass then return false end
+    return hullClass == "C"
 end
 
 --- Fit a module into a slot, out of `store`.
@@ -397,7 +417,7 @@ end
 function ShipFittingSystem:fitModule(ship, store, slot, def)
     local loadout = ship:get(ConstructComponents.Loadout)
     if not loadout then return false, "this ship cannot be refitted" end
-    if def:isWeapon() then return false, "that goes in a weapon mount" end
+    if def.slot ~= FittingDefinition.Slot.Module then return false, "that does not fit a standard module slot" end
     if slot < 1 or slot > loadout:getModuleSlots() then return false, "no such slot" end
     if not self:moduleFits(def, loadout.hullClass) then
         return false, string.format("a %s module needs a %s hull or bigger",
@@ -424,6 +444,87 @@ function ShipFittingSystem:unfitModule(ship, store, slot)
     local def = loadout:getModule(slot)
     if not def then return false, "nothing fitted there" end
     loadout:setModule(slot, nil)
+    if store then store:add(def.itemId, 1) end
+    self:apply(ship)
+    return true
+end
+
+--- Fit an Auxiliary (A) module into a dedicated Auxiliary slot, out of `store`.
+---@param ship Entity
+---@param store StockComponent|nil
+---@param slot integer
+---@param def FittingDefinition
+---@return boolean fitted, string|nil reason
+function ShipFittingSystem:fitAuxiliary(ship, store, slot, def)
+    local loadout = ship:get(ConstructComponents.Loadout)
+    if not loadout then return false, "this ship cannot be refitted" end
+    if not def:isAuxiliary() then return false, "that goes in a different slot" end
+    if slot < 1 or slot > loadout:getAuxiliarySlots() then return false, "no such auxiliary slot" end
+    if not self:auxiliaryFits(def, loadout.hullClass) then
+        return false, string.format("a %s auxiliary needs a %s hull or bigger",
+            def.moduleClass or "S", self.CLASS_NAMES[def.moduleClass or "S"] or "bigger")
+    end
+    if not store or store:count(def.itemId) < 1 then return false, "none in storage" end
+    if store:remove(def.itemId, 1) < 1 then return false, "none in storage" end
+
+    local previous = loadout:getAuxiliary(slot)
+    loadout:setAuxiliary(slot, def)
+    if previous then store:add(previous.itemId, 1) end
+    self:apply(ship)
+    return true
+end
+
+--- Take an Auxiliary (A) module out of its slot, into `store`.
+---@param ship Entity
+---@param store StockComponent|nil
+---@param slot integer
+---@return boolean removed, string|nil reason
+function ShipFittingSystem:unfitAuxiliary(ship, store, slot)
+    local loadout = ship:get(ConstructComponents.Loadout)
+    if not loadout then return false, "nothing fitted there" end
+    local def = loadout:getAuxiliary(slot)
+    if not def then return false, "nothing fitted there" end
+    loadout:setAuxiliary(slot, nil)
+    if store then store:add(def.itemId, 1) end
+    self:apply(ship)
+    return true
+end
+
+--- Fit a Capital Keystone (K) core into a Capital's Keystone slot, out of `store`.
+---@param ship Entity
+---@param store StockComponent|nil
+---@param slot integer
+---@param def FittingDefinition
+---@return boolean fitted, string|nil reason
+function ShipFittingSystem:fitKeystone(ship, store, slot, def)
+    local loadout = ship:get(ConstructComponents.Loadout)
+    if not loadout then return false, "this ship cannot be refitted" end
+    if not def:isKeystone() then return false, "only a Keystone core fits here" end
+    if slot < 1 or slot > loadout:getKeystoneSlots() then return false, "no keystone slot on this hull" end
+    if not self:keystoneFits(def, loadout.hullClass) then
+        return false, "Keystone cores require a Capital (C) hull"
+    end
+    if not store or store:count(def.itemId) < 1 then return false, "none in storage" end
+    if store:remove(def.itemId, 1) < 1 then return false, "none in storage" end
+
+    local previous = loadout:getKeystone(slot)
+    loadout:setKeystone(slot, def)
+    if previous then store:add(previous.itemId, 1) end
+    self:apply(ship)
+    return true
+end
+
+--- Take a Capital Keystone (K) core out of its slot, into `store`.
+---@param ship Entity
+---@param store StockComponent|nil
+---@param slot integer
+---@return boolean removed, string|nil reason
+function ShipFittingSystem:unfitKeystone(ship, store, slot)
+    local loadout = ship:get(ConstructComponents.Loadout)
+    if not loadout then return false, "nothing fitted there" end
+    local def = loadout:getKeystone(slot)
+    if not def then return false, "nothing fitted there" end
+    loadout:setKeystone(slot, nil)
     if store then store:add(def.itemId, 1) end
     self:apply(ship)
     return true
@@ -463,6 +564,12 @@ function ShipFittingSystem:strip(ship, store)
     end
     for slot = 1, loadout:getModuleSlots() do
         if self:unfitModule(ship, store, slot) then count = count + 1 end
+    end
+    for slot = 1, loadout:getAuxiliarySlots() do
+        if self:unfitAuxiliary(ship, store, slot) then count = count + 1 end
+    end
+    for slot = 1, loadout:getKeystoneSlots() do
+        if self:unfitKeystone(ship, store, slot) then count = count + 1 end
     end
     return count
 end

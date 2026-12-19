@@ -67,7 +67,12 @@ if type(file.module) ~= "table" or #file.module == 0 then
 end
 
 local ids, claimed = {}, {}
-local slots = { [Slot.Weapon] = true, [Slot.Module] = true }
+local slots = {
+    [Slot.Weapon] = true,
+    [Slot.Module] = true,
+    [Slot.Auxiliary] = true,
+    [Slot.Keystone] = true,
+}
 for _, entry in ipairs(file.module) do
     local f = Fields.of(entry, "module", FIELDS)
     local id = f:id()
@@ -132,7 +137,10 @@ for _, entry in ipairs(file.module) do
         end
     else
         if entry.weapon or entry.size or entry.tool then f:fail("only a mount fitting has `weapon`, `tool` and `size`") end
-        def.moduleClass = f:optOneOf("class", CLASSES) or "S"
+        def.moduleClass = f:optOneOf("class", CLASSES) or (slot == Slot.Keystone and "C" or "S")
+        if slot == Slot.Keystone and def.moduleClass ~= "C" then
+            f:fail("a keystone module must be class 'C' (Capital-only)")
+        end
         if entry.keystone ~= nil then
             if type(entry.keystone) ~= "boolean" then f:fail("`keystone` is true or false") end
             def.keystone = entry.keystone

@@ -1444,19 +1444,8 @@ effects.scale = { turn = 0.96 }
 ability = { key = "damageBarrier", cooldown = 28, duration = 5, magnitude = 0.60 }
 
 # --------------------------------------------------------------------------
-# Large & Capital Keystone Modules
+# Heavy Standard Modules
 # --------------------------------------------------------------------------
-
-[[module]]
-id = 142
-name = "Aegis Citadel Core"
-item = "Aegis Citadel Core"
-slot = "module"
-class = "C"
-keystone = true
-description = "Capital-class bastion keystone: massively reinforces shield matrix and hull plating at the cost of sublight agility."
-effects.add = { armor = 8 }
-effects.scale = { maxShield = 1.45, shieldRegen = 1.25, thrust = 0.88, turn = 0.90 }
 
 [[module]]
 id = 143
@@ -1464,8 +1453,150 @@ name = "Siege Gyro-Stabilizer"
 item = "Siege Gyro-Stabilizer"
 slot = "module"
 class = "L"
-keystone = true
-description = "Heavy-hull fire-control keystone: anchors broadside batteries for higher damage, reach, and tracking at the cost of maneuverability and shield capacity."
+description = "Heavy-hull fire-control stabilizer: anchors broadside batteries for higher damage, reach, and tracking at the cost of maneuverability and shield capacity."
 effects.scale = { weaponDamage = 1.28, weaponRange = 1.20, weaponTracking = 1.15, turn = 0.90, maxShield = 0.92 }
 
-# The next free module id: 144
+# --------------------------------------------------------------------------
+# Dedicated Auxiliary (A) Modules — Industrial, Recon & Fleet Support
+# --------------------------------------------------------------------------
+
+[[module]]
+id = 144
+name = "Deep-Core Mining Rig"
+item = "Deep-Core Mining Rig"
+slot = "auxiliary"
+class = "M"
+description = "Heavy industrial extraction rig: boosts mining throughput and ore hold at the cost of sublight agility."
+effects.add = { cargoMass = 450 }
+effects.scale = { miningRate = 1.45, thrust = 0.88, turn = 0.90 }
+
+[[module]]
+id = 145
+name = "Vortex Siphon Booster"
+item = "Vortex Siphon Booster"
+slot = "auxiliary"
+class = "S"
+description = "Pressurized collector manifold: accelerates gas/solar harvesting and sensor reach while drawing power from shields."
+effects.scale = { miningRate = 1.35, scanRange = 1.25, maxShield = 0.92 }
+
+[[module]]
+id = 146
+name = "Salvage Disassembler Rig"
+item = "Salvage Disassembler Rig"
+slot = "auxiliary"
+class = "S"
+description = "Automated wreck cutter and cargo expansion bay: speeds salvage/extraction and enlarges hold space at a turn penalty."
+effects.scale = { miningRate = 1.30, cargoMass = 1.15, turn = 0.92 }
+
+[[module]]
+id = 147
+name = "Graviton Tether Array"
+item = "Graviton Tether Array"
+slot = "auxiliary"
+class = "L"
+description = "Wide-area gravitic drag emitter: slows all hostiles within 25 km by 40% for 8s so heavy batteries can track fast orbiters."
+effects.scale = { weaponTracking = 1.10, thrust = 0.94 }
+ability = { key = "gravField", cooldown = 24, duration = 8, magnitude = 0.40 }
+
+[[module]]
+id = 148
+name = "Repair Transfer Drone Bay"
+item = "Repair Transfer Drone Bay"
+slot = "auxiliary"
+class = "L"
+description = "Autonomous maintenance drone bay: restores 18% hull and 25% shields on command, at a slight turn penalty."
+effects.scale = { shieldRegen = 1.10, turn = 0.94 }
+ability = { key = "repairDrone", cooldown = 32, magnitude = 0.18 }
+
+[[module]]
+id = 149
+name = "Sensor Relay Beacon"
+item = "Sensor Relay Beacon"
+slot = "auxiliary"
+class = "M"
+description = "High-power telemetry relay: dramatically extends scan range, tracking, and signature accuracy while exposing your own hull."
+effects.scale = { scanRange = 1.65, signatureAccuracy = 1.40, weaponTracking = 1.18, maxShield = 0.90 }
+
+[[module]]
+id = 150
+name = "Interdiction Pulse Generator"
+item = "Interdiction Pulse Generator"
+slot = "auxiliary"
+class = "M"
+description = "Warp-disruption field projector: pins nearby hostiles within 30 km for 10s to prevent escape, at a thrust penalty."
+effects.scale = { thrust = 0.92 }
+ability = { key = "interdictPulse", cooldown = 28, duration = 10, magnitude = 0.25 }
+
+[[module]]
+id = 151
+name = "Cloaking Field Array"
+item = "Cloaking Field Array"
+slot = "auxiliary"
+class = "S"
+description = "Dedicated stealth-field generator: boosts cloak charge and engages phase stealth on command, trimming shield capacity."
+effects.scale = { signatureRange = 0.78, maxShield = 0.92 }
+ability = { key = "cloakField", cooldown = 25, duration = 15 }
+
+# --------------------------------------------------------------------------
+# Capital-Only Keystone (K) Doctrine Cores (slot = "keystone", class = "C")
+# --------------------------------------------------------------------------
+
+[[module]]
+id = 142
+name = "Aegis Citadel Core"
+item = "Aegis Citadel Core"
+slot = "keystone"
+class = "C"
+description = "Fortress Keystone: massively reinforces shield matrix and hull armor at the cost of sublight agility."
+effects.add = { armor = 8 }
+effects.scale = { maxShield = 1.45, shieldRegen = 1.25, thrust = 0.88, turn = 0.90 }
+
+[[module]]
+id = 152
+name = "Siege Bastion Matrix"
+item = "Siege Bastion Matrix"
+slot = "keystone"
+class = "C"
+description = "Artillery Keystone: extends weapon range (+35%) and firepower (+30%) for capital-scale sniping, at heavy tracking and thrust penalties."
+effects.scale = { weaponRange = 1.35, weaponDamage = 1.30, weaponTracking = 0.65, thrust = 0.80 }
+
+[[module]]
+id = 153
+name = "Broadside Overdrive Core"
+item = "Broadside Overdrive Core"
+slot = "keystone"
+class = "C"
+description = "Brawler Keystone: overclocks turret tracking (+35%) and damage (+25%) for close broadsides, sacrificing range and shield buffer."
+effects.scale = { weaponTracking = 1.35, weaponDamage = 1.25, weaponRange = 0.75, maxShield = 0.85 }
+
+[[module]]
+id = 154
+name = "Sovereign Command Spire"
+item = "Sovereign Command Spire"
+slot = "keystone"
+class = "C"
+description = "Carrier Keystone: projects a fleet command aura (+20% fleet effectiveness) with boosted sensors and shield regen, at -20% self firepower."
+effects.add = { fleetAura = 0.20 }
+effects.scale = { scanRange = 1.35, shieldRegen = 1.15, weaponDamage = 0.80 }
+
+[[module]]
+id = 155
+name = "Deep-Space Fold Core"
+item = "Deep-Space Fold Core"
+slot = "keystone"
+class = "C"
+description = "Expedition Keystone: dramatically expands jump range and halves capital warp spool time, thinning shields and hull bracing."
+effects.add = { jumpRange = 1.20, armor = -4 }
+effects.scale = { warpSpool = 2.00, maxShield = 0.85 }
+
+[[module]]
+id = 156
+name = "Orbital Foundry Core"
+item = "Orbital Foundry Core"
+slot = "keystone"
+class = "C"
+description = "Industrial Flagship Keystone: boosts extraction (+40%) and cargo hold (+50%) and enables mobile onboard ore refining (75% yield penalty vs stations), at -25% weapon damage and -15% turn."
+effects.scale = { miningRate = 1.40, cargoMass = 1.50, weaponDamage = 0.75, turn = 0.85 }
+ability = { key = "onboardRefine", cooldown = 12, magnitude = 0.75 }
+
+# The next free module id: 157

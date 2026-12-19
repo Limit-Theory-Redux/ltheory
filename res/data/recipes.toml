@@ -2649,4 +2649,212 @@ outputs = [
     { item = "Waste", count = 120 },
 ]
 
-# The next free recipe id: 172
+[[recipe]]
+id = 172
+name = "Deep-Core Mining Rig Factory"
+class = "Factory"
+duration = 600
+inputs = [
+    { item = "Energy Cell", count = 6 },
+    { item = "Carbon-Titanium Alloy", count = 3 },
+    { item = "Optics Matrix", count = 2 },
+    { item = "Steel", count = 4 },
+]
+outputs = [
+    { item = "Deep-Core Mining Rig", count = 1 },
+    { item = "Waste", count = 60 },
+]
+
+[[recipe]]
+id = 173
+name = "Vortex Siphon Booster Factory"
+class = "Factory"
+duration = 480
+inputs = [
+    { item = "Energy Cell", count = 4 },
+    { item = "Polymer Composite", count = 3 },
+    { item = "Silicon", count = 2 },
+    { item = "Glassiron", count = 1 },
+]
+outputs = [
+    { item = "Vortex Siphon Booster", count = 1 },
+    { item = "Waste", count = 40 },
+]
+
+[[recipe]]
+id = 174
+name = "Salvage Disassembler Rig Factory"
+class = "Factory"
+duration = 480
+inputs = [
+    { item = "Energy Cell", count = 4 },
+    { item = "Steel", count = 4 },
+    { item = "Polymer Composite", count = 2 },
+    { item = "Optics Matrix", count = 1 },
+]
+outputs = [
+    { item = "Salvage Disassembler Rig", count = 1 },
+    { item = "Waste", count = 42 },
+]
+
+[[recipe]]
+id = 175
+name = "Graviton Tether Array Factory"
+class = "Factory"
+duration = 840
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Carbon-Titanium Alloy", count = 4 },
+    { item = "Superconductor Coil", count = 2 },
+    { item = "Quantum Entangler", count = 1 },
+]
+outputs = [
+    { item = "Graviton Tether Array", count = 1 },
+    { item = "Waste", count = 95 },
+]
+
+[[recipe]]
+id = 176
+name = "Repair Transfer Drone Bay Factory"
+class = "Factory"
+duration = 900
+inputs = [
+    { item = "Energy Cell", count = 10 },
+    { item = "Carbon-Titanium Alloy", count = 5 },
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Avionics & Sensor Suite", count = 1 },
+]
+outputs = [
+    { item = "Repair Transfer Drone Bay", count = 1 },
+    { item = "Waste", count = 105 },
+]
+
+[[recipe]]
+id = 177
+name = "Sensor Relay Beacon Factory"
+class = "Factory"
+duration = 660
+inputs = [
+    { item = "Energy Cell", count = 6 },
+    { item = "Optics Matrix", count = 3 },
+    { item = "Avionics & Sensor Suite", count = 1 },
+    { item = "Gold", count = 2 },
+]
+outputs = [
+    { item = "Sensor Relay Beacon", count = 1 },
+    { item = "Waste", count = 65 },
+]
+
+[[recipe]]
+id = 178
+name = "Interdiction Pulse Generator Factory"
+class = "Factory"
+duration = 720
+inputs = [
+    { item = "Energy Cell", count = 8 },
+    { item = "Carbon-Titanium Alloy", count = 3 },
+    { item = "Superconductor Coil", count = 2 },
+    { item = "Thorium", count = 1 },
+]
+outputs = [
+    { item = "Interdiction Pulse Generator", count = 1 },
+    { item = "Waste", count = 75 },
+]
+
+[[recipe]]
+id = 179
+name = "Cloaking Field Array Factory"
+class = "Factory"
+duration = 660
+inputs = [
+    { item = "Energy Cell", count = 6 },
+    { item = "Fullerene Nanoweave", count = 2 },
+    { item = "Optics Matrix", count = 2 },
+    { item = "Quantum Entangler", count = 1 },
+]
+outputs = [
+    { item = "Cloaking Field Array", count = 1 },
+    { item = "Waste", count = 60 },
+]
+
+[[recipe]]
+id = 180
+name = "Siege Bastion Matrix Factory"
+class = "Factory"
+duration = 1320
+inputs = [
+    { item = "Energy Cell", count = 18 },
+    { item = "Carbon-Titanium Alloy", count = 8 },
+    { item = "Optics Matrix", count = 4 },
+    { item = "Quantum Core Lattice", count = 2 },
+]
+outputs = [
+    { item = "Siege Bastion Matrix", count = 1 },
+    { item = "Waste", count = 200 },
+]
+
+[[recipe]]
+id = 181
+name = "Broadside Overdrive Core Factory"
+class = "Factory"
+duration = 1260
+inputs = [
+    { item = "Energy Cell", count = 18 },
+    { item = "Carbon-Titanium Alloy", count = 8 },
+    { item = "Fusion Reactor Core", count = 2 },
+    { item = "Quantum Core Lattice", count = 2 },
+]
+outputs = [
+    { item = "Broadside Overdrive Core", count = 1 },
+    { item = "Waste", count = 190 },
+]
+
+[[recipe]]
+id = 182
+name = "Sovereign Command Spire Factory"
+class = "Factory"
+duration = 1440
+inputs = [
+    { item = "Energy Cell", count = 20 },
+    { item = "Avionics & Sensor Suite", count = 3 },
+    { item = "Shield Emitter Matrix", count = 2 },
+    { item = "Quantum Core Lattice", count = 3 },
+]
+outputs = [
+    { item = "Sovereign Command Spire", count = 1 },
+    { item = "Waste", count = 220 },
+]
+
+[[recipe]]
+id = 183
+name = "Deep-Space Fold Core Factory"
+class = "Factory"
+duration = 1380
+inputs = [
+    { item = "Energy Cell", count = 20 },
+    { item = "Superconductor Coil", count = 4 },
+    { item = "Quantum Entangler", count = 3 },
+    { item = "Quantum Core Lattice", count = 2 },
+]
+outputs = [
+    { item = "Deep-Space Fold Core", count = 1 },
+    { item = "Waste", count = 210 },
+]
+
+[[recipe]]
+id = 184
+name = "Orbital Foundry Core Factory"
+class = "Factory"
+duration = 1400
+inputs = [
+    { item = "Energy Cell", count = 20 },
+    { item = "Carbon-Titanium Alloy", count = 10 },
+    { item = "Fusion Reactor Core", count = 2 },
+    { item = "Quantum Core Lattice", count = 2 },
+]
+outputs = [
+    { item = "Orbital Foundry Core", count = 1 },
+    { item = "Waste", count = 215 },
+]
+
+# The next free recipe id: 185

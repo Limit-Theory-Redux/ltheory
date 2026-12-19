@@ -182,6 +182,179 @@ HANDLERS.damageBarrier = function(ship, fitting, game)
     return true
 end
 
+--- Graviton Tether Array (A · L): AoE gravitic drag field slowing all hostiles
+--- within 25 km (2.5 GU) so heavy turrets can track fast orbiters.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game table
+---@return boolean, string|nil
+HANDLERS.gravField = function(ship, fitting, game)
+    local PhysicsComponents = require("Modules.Physics.Components")
+    local tr = ship:get(PhysicsComponents.Transform)
+    local pos = tr and tr:getPos()
+    if not pos then return false, "no ship position" end
+    local slow = math.min(0.65, math.max(0.15, fitting.ability.magnitude or 0.40))
+    local dur = fitting.ability.duration or 8
+    local radius = 2.5 -- 25 km
+    local count = 0
+    local ships = game.npcs and game.npcs.ships or {}
+    for _, npc in ipairs(ships) do
+        local ent = npc.entity
+        if ent and ent:isValid() and ent ~= ship then
+            local nTr = ent:get(PhysicsComponents.Transform)
+            local nPos = nTr and nTr:getPos()
+            if nPos and pos:distance(nPos) <= radius then
+                local nFlight = ent:get(ConstructComponents.ShipFlightControl)
+                if nFlight then
+                    nFlight.gravTetherScale = math.max(0.25, 1.0 - slow)
+                    nFlight.gravTetherUntil = Engine:getTime() + dur
+                    count = count + 1
+                end
+            end
+        end
+    end
+    if count == 0 then return false, "no ships within 25 km" end
+    game:logMessage(string.format("Graviton Tether Array: slowed %d ship%s by %d%% for %gs",
+        count, count == 1 and "" or "s", math.floor(slow * 100 + 0.5), dur), { 0.45, 0.85, 1.0 })
+    return true
+end
+
+--- Repair Transfer Drone Bay (A · L): restores hull & shields on self (and
+--- nearby allied ships when present).
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game table
+---@return boolean, string|nil
+HANDLERS.repairDrone = function(ship, fitting, game)
+    local health = ship:get(CoreComponents.Health)
+    local defense = ship:get(ConstructComponents.Defense)
+    local hullFrac = fitting.ability.magnitude or 0.18
+    local hullRep, shdRep = 0, 0
+    if health then
+        local cur, mx = health:getCurrentHealth(), health:getMaxHealth()
+        if cur < mx then
+            hullRep = math.min(mx - cur, mx * hullFrac)
+            health:setCurrentHealth(cur + hullRep)
+        end
+    end
+    if defense then
+        local cur, mx = defense:getCurrentShield(), defense:getMaxShield()
+        if cur < mx then
+            shdRep = math.min(mx - cur, mx * 0.25)
+            defense:setCurrentShield(cur + shdRep)
+        end
+    end
+    if hullRep <= 0 and shdRep <= 0 then
+        return false, "hull and shields are already full"
+    end
+    game:logMessage(string.format("Repair Transfer Drones: +%d hull, +%d shield",
+        math.floor(hullRep + 0.5), math.floor(shdRep + 0.5)), { 0.55, 0.95, 0.72 })
+    return true
+end
+
+--- Interdiction Pulse Generator (A · M): pins nearby hostiles within 30 km
+--- (3.0 GU) for 10s, blocking escape and cutting thrust.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game table
+---@return boolean, string|nil
+HANDLERS.interdictPulse = function(ship, fitting, game)
+    local PhysicsComponents = require("Modules.Physics.Components")
+    local tr = ship:get(PhysicsComponents.Transform)
+    local pos = tr and tr:getPos()
+    if not pos then return false, "no ship position" end
+    local dur = fitting.ability.duration or 10
+    local radius = 3.0 -- 30 km
+    local count = 0
+    local ships = game.npcs and game.npcs.ships or {}
+    for _, npc in ipairs(ships) do
+        local ent = npc.entity
+        if ent and ent:isValid() and ent ~= ship then
+            local nTr = ent:get(PhysicsComponents.Transform)
+            local nPos = nTr and nTr:getPos()
+            if nPos and pos:distance(nPos) <= radius then
+                local nFlight = ent:get(ConstructComponents.ShipFlightControl)
+                if nFlight then
+                    nFlight.gravTetherScale = math.min(nFlight.gravTetherScale or 1.0, 0.75)
+                    nFlight.gravTetherUntil = Engine:getTime() + dur
+                end
+                npc._interdictedUntil = Engine:getTime() + dur
+                count = count + 1
+            end
+        end
+    end
+    if count == 0 then return false, "no targets within 30 km" end
+    game:logMessage(string.format("Interdiction Pulse: pinned %d ship%s for %gs",
+        count, count == 1 and "" or "s", dur), { 1.0, 0.68, 0.35 })
+    return true
+end
+
+--- Cloaking Field Array (A · S): boosts cloak capacitor and engages stealth.
+---@param _ship Entity
+---@param fitting FittingDefinition
+---@param game table
+---@return boolean, string|nil
+HANDLERS.cloakField = function(_ship, fitting, game)
+    if not game.cloak or not game.setCloak then return false, "no cloak system on this ship" end
+    local bonus = fitting.ability.duration or 15
+    local maxC = (Config.game and Config.game.cloak and Config.game.cloak.maxCharge) or 30
+    game.cloak.charge = math.min(maxC, (game.cloak.charge or 0) + bonus)
+    game:setCloak(true)
+    game:logMessage(string.format("Cloaking Field Array engaged (+%gs charge)", bonus), { 0.55, 0.85, 1.0 })
+    return true
+end
+
+--- Orbital Foundry Core (K · C): refines raw ores in the ship's cargo hold
+--- directly in space, at a yield penalty (default 75% efficiency = 25% loss)
+--- compared to a station refinery.
+---@param _ship Entity
+---@param fitting FittingDefinition
+---@param game table
+---@return boolean, string|nil
+HANDLERS.onboardRefine = function(_ship, fitting, game)
+    local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
+    local Recipes = require("Shared.Registries.Recipes")
+    local hold = PlayerCargo:get()
+    if not hold then return false, "no cargo hold" end
+
+    local yieldMult = math.max(0.25, math.min(0.95, fitting.ability.magnitude or 0.75))
+    local refinedBatches, totalProduced = 0, 0
+    local lastName = nil
+
+    for _, recipe in ipairs(Recipes:getAll()) do
+        if recipe.class == "Refinery" and recipe.inputs and #recipe.inputs == 1 and recipe.outputs then
+            local inp = recipe.inputs[1]
+            local have = hold:count(inp.item.id)
+            local runs = math.floor(have / math.max(1, inp.count))
+            if runs > 0 then
+                -- Cap per pulse so mobile refining feels physical and deliberate
+                runs = math.min(runs, 10)
+                if hold:remove(inp.item.id, runs * inp.count) >= runs * inp.count then
+                    for _, out in ipairs(recipe.outputs) do
+                        if out.item.name ~= "Waste" then
+                            local qty = math.floor(runs * out.count * yieldMult)
+                            if qty > 0 then
+                                hold:add(out.item.id, qty)
+                                totalProduced = totalProduced + qty
+                                lastName = out.item.displayName or out.item.name
+                            end
+                        end
+                    end
+                    refinedBatches = refinedBatches + runs
+                end
+            end
+        end
+    end
+
+    if refinedBatches == 0 then
+        return false, "no refinable ore in cargo hold"
+    end
+    game:logMessage(string.format("Orbital Foundry refined %d batch%s -> %d %s (%d%% mobile yield)",
+        refinedBatches, refinedBatches == 1 and "" or "es",
+        totalProduced, lastName or "materials", math.floor(yieldMult * 100 + 0.5)), { 0.95, 0.80, 0.40 })
+    return true
+end
+
 ------------------------------------------------------------------------------
 -- Driving them
 ------------------------------------------------------------------------------

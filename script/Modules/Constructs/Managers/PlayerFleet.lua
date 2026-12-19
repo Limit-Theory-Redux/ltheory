@@ -48,6 +48,8 @@ local PlayerFleet = {
 ---@field stationKey string|nil where it is parked (nil while it is flown)
 ---@field weapons table<string, integer> mount id -> fitting id
 ---@field modules table<integer, integer> slot -> fitting id
+---@field auxiliaries table<integer, integer>|nil auxiliary slot -> fitting id
+---@field keystones table<integer, integer>|nil keystone slot -> fitting id
 ---@field pendingWeapons table<string, integer>|nil
 ---@field actionBar table<integer, string>|nil the ability bar: key -> ref (ActionBar)
 
@@ -84,6 +86,8 @@ function PlayerFleet:commission(hull, stationKey)
         stationKey = stationKey,
         weapons = {},
         modules = {},
+        auxiliaries = {},
+        keystones = {},
     }
     self.ships[id] = ship
     return ship
@@ -175,8 +179,10 @@ end
 function PlayerFleet.fittingCount(ship)
     if not ship then return 0 end
     local count = 0
-    for _ in pairs(ship.weapons) do count = count + 1 end
-    for _ in pairs(ship.modules) do count = count + 1 end
+    for _ in pairs(ship.weapons or {}) do count = count + 1 end
+    for _ in pairs(ship.modules or {}) do count = count + 1 end
+    for _ in pairs(ship.auxiliaries or {}) do count = count + 1 end
+    for _ in pairs(ship.keystones or {}) do count = count + 1 end
     return count
 end
 
@@ -199,24 +205,38 @@ function PlayerFleet:strip(ship, store, entity)
     end
     -- The entity first, so a part that will not fit in the hangar stays on
     -- the ship rather than vanishing from both
-    local kept = { weapons = {}, modules = {} }
-    for mountId, id in pairs(ship.weapons) do
+    local kept = { weapons = {}, modules = {}, auxiliaries = {}, keystones = {} }
+    for mountId, id in pairs(ship.weapons or {}) do
         local before = taken
         hand(id)
         if taken == before then kept.weapons[mountId] = id end
     end
-    for slot, id in pairs(ship.modules) do
+    for slot, id in pairs(ship.modules or {}) do
         local before = taken
         hand(id)
         if taken == before then kept.modules[slot] = id end
     end
+    for slot, id in pairs(ship.auxiliaries or {}) do
+        local before = taken
+        hand(id)
+        if taken == before then kept.auxiliaries[slot] = id end
+    end
+    for slot, id in pairs(ship.keystones or {}) do
+        local before = taken
+        hand(id)
+        if taken == before then kept.keystones[slot] = id end
+    end
     ship.weapons, ship.modules = kept.weapons, kept.modules
+    ship.auxiliaries, ship.keystones = kept.auxiliaries, kept.keystones
     if entity and entity:isValid() and ship.id == self.activeId then
         local loadout = entity:get(ConstructComponents.Loadout)
         if loadout then
             loadout.weapons, loadout.modules = {}, {}
+            loadout.auxiliaries, loadout.keystones = {}, {}
             for mountId, id in pairs(ship.weapons) do loadout.weapons[mountId] = id end
             for slot, id in pairs(ship.modules) do loadout.modules[slot] = id end
+            for slot, id in pairs(ship.auxiliaries) do loadout.auxiliaries[slot] = id end
+            for slot, id in pairs(ship.keystones) do loadout.keystones[slot] = id end
             ShipFittingSystem:apply(entity)
         end
     end
@@ -273,6 +293,10 @@ function PlayerFleet:record(entity)
     for mountId, id in pairs(loadout.weapons) do ship.weapons[mountId] = id end
     ship.modules = {}
     for slot, id in pairs(loadout.modules) do ship.modules[slot] = id end
+    ship.auxiliaries = {}
+    for slot, id in pairs(loadout.auxiliaries or {}) do ship.auxiliaries[slot] = id end
+    ship.keystones = {}
+    for slot, id in pairs(loadout.keystones or {}) do ship.keystones[slot] = id end
     PlayerFleet.recordMountSizes(ship, entity)
 end
 
@@ -303,13 +327,17 @@ function PlayerFleet:restore(entity, turrets, spare)
     local ship = self:active()
     local hull = self.hullOf(ship)
     local moduleSlots = hull and hull.moduleSlots or 0
+    local auxiliarySlots = hull and hull.auxiliarySlots or 0
+    local keystoneSlots = hull and hull.keystoneSlots or 0
     local loadout = entity:get(ConstructComponents.Loadout)
     if not loadout then
-        loadout = entity:add(ConstructComponents.Loadout(moduleSlots))
+        loadout = entity:add(ConstructComponents.Loadout(moduleSlots, auxiliarySlots, keystoneSlots))
     end
     if not loadout then return 0, 0 end
     loadout.flownByPlayer = true
     loadout:setModuleSlots(moduleSlots)
+    loadout:setAuxiliarySlots(auxiliarySlots)
+    loadout:setKeystoneSlots(keystoneSlots)
     -- What size of module the hull takes (S, M, L, C)
     loadout.hullClass = hull and hull.class or nil
     ShipFittingSystem:setMounts(entity, turrets)
@@ -329,23 +357,13 @@ function PlayerFleet:restore(entity, turrets, spare)
     for _, mount in ipairs(ShipFittingSystem:mounts(entity)) do
         mounts[mount.mountId] = mount
     end
-    for mountId, id in pairs(ship.weapons) do
+    for mountId, id in pairs(ship.weapons or {}) do
         local def = Fittings:get(id)
         local mount = mounts[mountId]
         if def and mount and ShipFittingSystem:weaponFits(def, mount.sizeClass) then
             loadout:setWeapon(mountId, def)
         elseif def then
             handBack(def)
-        end
-    end
-    -- A mount fitting found in a module slot (a save from before the mining
-    -- laser moved to a mount): it goes to a mount instead
-    for slot, id in pairs(ship.modules) do
-        local def = Fittings:get(id)
-        if def and def:isWeapon() then
-            ship.modules[slot] = nil
-            ship.pendingWeapons = ship.pendingWeapons or {}
-            table.insert(ship.pendingWeapons, id)
         end
     end
     -- A starting gun: in the smallest free mount that takes it
@@ -371,10 +389,26 @@ function PlayerFleet:restore(entity, turrets, spare)
         end
         ship.pendingWeapons = nil
     end
-    for slot, id in pairs(ship.modules) do
+    for slot, id in pairs(ship.modules or {}) do
         local def = Fittings:get(id)
         if def and slot <= moduleSlots and ShipFittingSystem:moduleFits(def, loadout.hullClass) then
             loadout:setModule(slot, def)
+        elseif def then
+            handBack(def)
+        end
+    end
+    for slot, id in pairs(ship.auxiliaries or {}) do
+        local def = Fittings:get(id)
+        if def and slot <= auxiliarySlots and ShipFittingSystem:auxiliaryFits(def, loadout.hullClass) then
+            loadout:setAuxiliary(slot, def)
+        elseif def then
+            handBack(def)
+        end
+    end
+    for slot, id in pairs(ship.keystones or {}) do
+        local def = Fittings:get(id)
+        if def and slot <= keystoneSlots and ShipFittingSystem:keystoneFits(def, loadout.hullClass) then
+            loadout:setKeystone(slot, def)
         elseif def then
             handBack(def)
         end
@@ -431,7 +465,7 @@ function PlayerFleet.describe(ship)
         local size = tostring(socket.mountSizeClass):upper()
         slots[size] = (slots[size] or 0) + 2
     end
-    for mountId in pairs(ship.weapons) do
+    for mountId in pairs(ship.weapons or {}) do
         local size = ship.mountSizes and ship.mountSizes[mountId]
         if size then fitted[size] = (fitted[size] or 0) + 1 end
     end
@@ -441,9 +475,17 @@ function PlayerFleet.describe(ship)
             parts[#parts + 1] = string.format("%s Mounts: %d (%d)", size, fitted[size] or 0, slots[size])
         end
     end
-    local modules = 0
-    for _ in pairs(ship.modules) do modules = modules + 1 end
+    local modules, aux, key = 0, 0, 0
+    for _ in pairs(ship.modules or {}) do modules = modules + 1 end
+    for _ in pairs(ship.auxiliaries or {}) do aux = aux + 1 end
+    for _ in pairs(ship.keystones or {}) do key = key + 1 end
     parts[#parts + 1] = string.format("Modules: %d (%d)", modules, hull and hull.moduleSlots or 0)
+    if hull and (hull.auxiliarySlots or 0) > 0 then
+        parts[#parts + 1] = string.format("A: %d (%d)", aux, hull.auxiliarySlots)
+    end
+    if hull and (hull.keystoneSlots or 0) > 0 then
+        parts[#parts + 1] = string.format("K: %d (%d)", key, hull.keystoneSlots)
+    end
     return table.concat(parts, "  ·  ")
 end
 

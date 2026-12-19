@@ -1908,4 +1908,95 @@ group = "Equipment"
 mass = 140
 price = 92000
 
-# The next free item id: 255
+[[item]]
+id = 255
+name = "Deep-Core Mining Rig"
+group = "Equipment"
+mass = 48
+price = 28000
+
+[[item]]
+id = 256
+name = "Vortex Siphon Booster"
+group = "Equipment"
+mass = 26
+price = 18500
+
+[[item]]
+id = 257
+name = "Salvage Disassembler Rig"
+group = "Equipment"
+mass = 28
+price = 19500
+
+[[item]]
+id = 258
+name = "Graviton Tether Array"
+group = "Equipment"
+mass = 95
+price = 64000
+
+[[item]]
+id = 259
+name = "Repair Transfer Drone Bay"
+group = "Equipment"
+mass = 110
+price = 78000
+
+[[item]]
+id = 260
+name = "Sensor Relay Beacon"
+group = "Equipment"
+mass = 44
+price = 34000
+
+[[item]]
+id = 261
+name = "Interdiction Pulse Generator"
+group = "Equipment"
+mass = 52
+price = 42000
+
+[[item]]
+id = 262
+name = "Cloaking Field Array"
+group = "Equipment"
+mass = 30
+price = 36000
+
+[[item]]
+id = 263
+name = "Siege Bastion Matrix"
+group = "Equipment"
+mass = 260
+price = 185000
+
+[[item]]
+id = 264
+name = "Broadside Overdrive Core"
+group = "Equipment"
+mass = 250
+price = 178000
+
+[[item]]
+id = 265
+name = "Sovereign Command Spire"
+group = "Equipment"
+mass = 280
+price = 210000
+
+[[item]]
+id = 266
+name = "Deep-Space Fold Core"
+group = "Equipment"
+mass = 220
+price = 195000
+
+[[item]]
+id = 267
+name = "Orbital Foundry Core"
+group = "Equipment"
+mass = 310
+price = 205000
+
+# The next free item id: 268

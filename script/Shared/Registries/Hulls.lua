@@ -22,6 +22,8 @@ Hulls.all = {}
 ---@field description string
 ---@field item ItemDefinition the hull itself, as a good
 ---@field moduleSlots integer
+---@field auxiliarySlots? integer dedicated Auxiliary (A) slots (default 1)
+---@field keystoneSlots? integer dedicated Capital Keystone (K) slots (Capital-only, default 1 on C, 0 otherwise)
 ---@field class string size class: "S", "M", "L" or "C" (what modules it takes)
 ---@field scale number how big the generated hull is
 ---@field stats table { maxHealth, maxShield, shieldRegen }
@@ -37,6 +39,8 @@ Hulls.all = {}
 ---@class HullDefinition: HullSpec
 ---@field displayName string
 ---@field itemId integer
+---@field auxiliarySlots integer
+---@field keystoneSlots integer
 
 --- Register a hull.
 ---@param def HullSpec
@@ -54,6 +58,8 @@ function Hulls:add(def)
     def.displayName = def.displayName or def.name
     def.name = (def.name:gsub("[^%w]", ""))
     def.itemId = def.item.id
+    def.auxiliarySlots = def.auxiliarySlots or (def.class == "C" and 2 or def.class == "L" and 2 or 1)
+    def.keystoneSlots = def.class == "C" and (def.keystoneSlots or 1) or 0
     self.byId[def.id] = def
     self.byName[def.name] = def
     self.byItem[def.itemId] = def
@@ -106,8 +112,10 @@ function Hulls.describe(def)
     for _, size in ipairs({ "C", "L", "M", "S" }) do
         if sizes[size] then parts[#parts + 1] = string.format("%d×%s", sizes[size], size) end
     end
-    return string.format("%s-class  ·  %s mounts, %d module slots, %d hull, %d shield",
-        def.class or "?", table.concat(parts, " "), def.moduleSlots, def.stats.maxHealth, def.stats.maxShield)
+    local extra = string.format(", %d A", def.auxiliarySlots or 0)
+    if (def.keystoneSlots or 0) > 0 then extra = extra .. string.format(", %d K", def.keystoneSlots) end
+    return string.format("%s-class  ·  %s mounts, %d modules%s, %d hull, %d shield",
+        def.class or "?", table.concat(parts, " "), def.moduleSlots, extra, def.stats.maxHealth, def.stats.maxShield)
 end
 
 setmetatable(Hulls, {

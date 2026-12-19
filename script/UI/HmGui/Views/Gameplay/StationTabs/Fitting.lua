@@ -89,7 +89,7 @@ function StationTabs.fitting(_station, W, H)
         g:applyFitToShip()
     end
 
-    -- The slots: mounts by size, then the module slots
+    -- The slots: mounts by size, then modules, dedicated Auxiliary (A), and Capital Keystone (K)
     local slots = {}
     for _, mount in ipairs(ShipFittingSystem:mounts(ship)) do
         slots[#slots + 1] = { kind = "mount", id = "mount:" .. mount.mountId, mountId = mount.mountId,
@@ -98,12 +98,20 @@ function StationTabs.fitting(_station, W, H)
     for slot = 1, loadout:getModuleSlots() do
         slots[#slots + 1] = { kind = "module", id = "module:" .. slot, slot = slot, fitted = loadout:getModule(slot) }
     end
+    for slot = 1, loadout:getAuxiliarySlots() do
+        slots[#slots + 1] = { kind = "auxiliary", id = "aux:" .. slot, slot = slot, fitted = loadout:getAuxiliary(slot) }
+    end
+    for slot = 1, loadout:getKeystoneSlots() do
+        slots[#slots + 1] = { kind = "keystone", id = "key:" .. slot, slot = slot, fitted = loadout:getKeystone(slot) }
+    end
     local selected = nil
     for _, s in ipairs(slots) do if s.id == st.slot then selected = s end end
     if not selected then selected = slots[1]; st.slot = selected and selected.id end
 
     local function fits(def, s)
         if s.kind == "mount" then return def.slot == "weapon" and ShipFittingSystem:weaponFits(def, s.size) end
+        if s.kind == "auxiliary" then return def:isAuxiliary() and ShipFittingSystem:auxiliaryFits(def, loadout.hullClass) end
+        if s.kind == "keystone" then return def:isKeystone() and ShipFittingSystem:keystoneFits(def, loadout.hullClass) end
         return def.slot == "module" and ShipFittingSystem:moduleFits(def, loadout.hullClass)
     end
     local function fitInto(def, s)
@@ -111,6 +119,10 @@ function StationTabs.fitting(_station, W, H)
         if s.kind == "mount" then
             ok, reason = ShipFittingSystem:fitWeapon(ship, hangar, s.mountId, def)
             if ok and not def:isTool() then require("Modules.Progression.Academy"):note("fitGun") end
+        elseif s.kind == "auxiliary" then
+            ok, reason = ShipFittingSystem:fitAuxiliary(ship, hangar, s.slot, def)
+        elseif s.kind == "keystone" then
+            ok, reason = ShipFittingSystem:fitKeystone(ship, hangar, s.slot, def)
         else
             ok, reason = ShipFittingSystem:fitModule(ship, hangar, s.slot, def)
         end
@@ -120,6 +132,8 @@ function StationTabs.fitting(_station, W, H)
     local function unfit(s)
         local ok
         if s.kind == "mount" then ok = ShipFittingSystem:unfitWeapon(ship, hangar, s.mountId)
+        elseif s.kind == "auxiliary" then ok = ShipFittingSystem:unfitAuxiliary(ship, hangar, s.slot)
+        elseif s.kind == "keystone" then ok = ShipFittingSystem:unfitKeystone(ship, hangar, s.slot)
         else ok = ShipFittingSystem:unfitModule(ship, hangar, s.slot) end
         if ok then
             refresh()
@@ -171,16 +185,18 @@ function StationTabs.fitting(_station, W, H)
         local _, click = StationFrame.row(StationFrame.CARD, false, 16, 12)
         StationFrame.itemBadge(row.fitting, 32)
         local classBadge
-        if kind == "module" then
-            classBadge = row.fitting.keystone
-                and ("K · " .. sizeLetter(row.fitting.moduleClass) .. " Keystone")
-                or (sizeLetter(row.fitting.moduleClass) .. " Module")
+        if row.fitting:isKeystone() then
+            classBadge = "K · C Keystone"
+        elseif row.fitting:isAuxiliary() then
+            classBadge = "A · " .. sizeLetter(row.fitting.moduleClass) .. " Auxiliary"
+        elseif kind == "module" then
+            classBadge = sizeLetter(row.fitting.moduleClass) .. " Module"
         else
             classBadge = row.fitting.tool
-                and ("A · " .. sizeLetter(row.fitting.sizeClass) .. " Auxiliary")
+                and ("A · " .. sizeLetter(row.fitting.sizeClass) .. " Tool")
                 or (sizeLetter(row.fitting.sizeClass) .. " Weapon")
         end
-        local sub = kind == "module" and clip(row.fitting:describeEffects(), 32)
+        local sub = (kind ~= "weapon" and kind ~= "tool") and clip(row.fitting:describeEffects(), 32)
             or clip(row.fitting.description or "", 32)
         if selected and not good then sub = "won't fit slot · " .. sub end
         local classW = 94
@@ -197,7 +213,10 @@ function StationTabs.fitting(_station, W, H)
                 end
             end
             if target then fitInto(row.fitting, target)
-            else notify(string.format("No %s slot here takes %s", kind == "module" and "module" or "mount",
+            else notify(string.format("No %s slot here takes %s",
+                row.fitting:isKeystone() and "Keystone (K)"
+                    or (row.fitting:isAuxiliary() and "Auxiliary (A)"
+                    or (kind == "module" and "module" or "mount")),
                 row.fitting.displayName), false) end
         end
     end
@@ -268,17 +287,37 @@ function StationTabs.fitting(_station, W, H)
         StationFrame.endPanel()
     end
 
-    -- Groups: mounts by size, then modules
+    -- Groups: mounts by size, then modules, then dedicated Auxiliary (A) & Keystone (K)
     local groups, byKey = {}, {}
     for _, s in ipairs(slots) do
-        local gk = s.kind == "mount" and ("mount:" .. tostring(s.size)) or "module"
+        local gk, label, color, order
+        if s.kind == "mount" then
+            gk = "mount:" .. tostring(s.size)
+            label = string.format("%s MOUNTS", sizeLetter(s.size))
+            color = C.ACCENT
+            order = SIZE_ORDER[s.size] or 5
+        elseif s.kind == "auxiliary" then
+            gk = "auxiliary"
+            label = string.format("A · %s AUXILIARY", sizeLetter(loadout.hullClass))
+            color = C.GAIN
+            order = 10
+        elseif s.kind == "keystone" then
+            gk = "keystone"
+            label = "K · KEYSTONE CORE"
+            color = C.WARN
+            order = 11
+        else
+            gk = "module"
+            label = string.format("%s MODULES", sizeLetter(loadout.hullClass))
+            color = C.VALUE
+            order = 9
+        end
         if not byKey[gk] then
             byKey[gk] = {
                 key = gk,
-                label = s.kind == "mount" and string.format("%s MOUNTS", sizeLetter(s.size))
-                    or string.format("%s MODULES", sizeLetter(loadout.hullClass)),
-                color = s.kind == "mount" and C.ACCENT or C.VALUE,
-                order = s.kind == "mount" and (SIZE_ORDER[s.size] or 5) or 9,
+                label = label,
+                color = color,
+                order = order,
                 slots = {},
             }
             groups[#groups + 1] = byKey[gk]
@@ -503,22 +542,40 @@ function StationTabs.fitting(_station, W, H)
     StationFrame.panel(rightW, nil, { pad = 20, padY = 18, spacing = 10, accent = true })
     if selected then
         local f = selected.fitted
-        txt(string.format("SELECTED SLOT  ·  %s", selected.kind == "mount"
-            and (ShipFittingSystem.formatMountName(selected.mountId):upper()) or "MODULE"), F.BODY_SEMI, 12, C.ACCENT)
+        local kindLabel
+        if selected.kind == "mount" then
+            kindLabel = ShipFittingSystem.formatMountName(selected.mountId):upper()
+        elseif selected.kind == "auxiliary" then
+            kindLabel = "AUXILIARY (A)"
+        elseif selected.kind == "keystone" then
+            kindLabel = "KEYSTONE CORE (K)"
+        else
+            kindLabel = "MODULE"
+        end
+        txt(string.format("SELECTED SLOT  ·  %s", kindLabel), F.BODY_SEMI, 12, C.ACCENT)
         txt(f and clip(f.displayName, 28) or "Empty slot", F.HEAD, 22, f and StationFrame.itemColor(f) or C.TEXT)
         local slotSub
         if f then
             if f.slot == "weapon" then
-                slotSub = f.tool and ("A · " .. sizeLetter(f.sizeClass) .. " Auxiliary")
+                slotSub = f.tool and ("A · " .. sizeLetter(f.sizeClass) .. " Tool")
                     or (sizeLetter(f.sizeClass) .. " Weapon")
+            elseif f:isKeystone() then
+                slotSub = "K · C Keystone Core"
+            elseif f:isAuxiliary() then
+                slotSub = "A · " .. sizeLetter(f.moduleClass) .. " Auxiliary"
             else
-                slotSub = f.keystone and ("K · " .. sizeLetter(f.moduleClass) .. " Keystone")
-                    or string.format("%s Module", sizeLetter(f.moduleClass))
+                slotSub = string.format("%s Module", sizeLetter(f.moduleClass))
             end
         else
-            slotSub = selected.kind == "mount"
-                and string.format("Empty %s Mount", sizeLetter(selected.size))
-                or string.format("Empty %s Module Slot", sizeLetter(loadout.hullClass))
+            if selected.kind == "mount" then
+                slotSub = string.format("Empty %s Mount", sizeLetter(selected.size))
+            elseif selected.kind == "auxiliary" then
+                slotSub = string.format("Empty %s Auxiliary (A) Slot", sizeLetter(loadout.hullClass))
+            elseif selected.kind == "keystone" then
+                slotSub = "Empty Capital Keystone (K) Core Slot"
+            else
+                slotSub = string.format("Empty %s Module Slot", sizeLetter(loadout.hullClass))
+            end
         end
         txt(slotSub, F.BODY, 13, C.SUB)
         if f then attributeRows(f, rightW - 40) end

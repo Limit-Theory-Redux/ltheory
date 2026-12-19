@@ -44,8 +44,10 @@ local FittingDefinition = Class("FittingDefinition")
 
 --- Where a fitting goes.
 FittingDefinition.Slot = {
-    Weapon = "weapon", -- a hull's weapon mount
-    Module = "module", -- a hull's module slot
+    Weapon    = "weapon",    -- a hull's weapon mount
+    Module    = "module",    -- a hull's standard module slot
+    Auxiliary = "auxiliary", -- a hull's dedicated Auxiliary (A) slot
+    Keystone  = "keystone",  -- a Capital hull's dedicated Keystone (K) core slot
 }
 
 --- The stats a module can change. `add` is summed over the fit, `scale`
@@ -55,7 +57,7 @@ FittingDefinition.Stat = {
     ShieldRegen = "shieldRegen", -- add, and scale
     Armor       = "armor",       -- add
     MaxHealth   = "maxHealth",   -- add, and scale
-    CargoMass   = "cargoMass",   -- add: what the hold takes
+    CargoMass   = "cargoMass",   -- add, and scale: what the hold takes
     Thrust      = "thrust",      -- scale
     Turn        = "turn",        -- scale
     ScanRange   = "scanRange",   -- scale: how far the scanner and the labels reach
@@ -70,6 +72,7 @@ FittingDefinition.Stat = {
     WeaponRange = "weaponRange",       -- scale: weapon optimal & falloff range multiplier
     ShieldResist = "shieldResist",     -- add: flat shield damage resistance (0..0.65)
     WarpSpool = "warpSpool",           -- scale: jump gate / jump drive spool speed multiplier
+    FleetAura = "fleetAura",           -- add: passive combat bonus aura for nearby player fleet (0..0.5)
 }
 
 ---@param args table
@@ -77,8 +80,10 @@ FittingDefinition.Stat = {
 function FittingDefinition.new(args)
     assert(args.name, "FittingDefinition needs a name")
     assert(args.itemName, "fitting '" .. args.name .. "' needs the item it is")
-    assert(args.slot == FittingDefinition.Slot.Weapon or args.slot == FittingDefinition.Slot.Module,
-        "fitting '" .. args.name .. "' needs a slot of 'weapon' or 'module'")
+    local s = args.slot
+    assert(s == FittingDefinition.Slot.Weapon or s == FittingDefinition.Slot.Module
+        or s == FittingDefinition.Slot.Auxiliary or s == FittingDefinition.Slot.Keystone,
+        "fitting '" .. args.name .. "' needs a slot of 'weapon', 'module', 'auxiliary', or 'keystone'")
     ---@class FittingDefinition
     local self = setmetatable({}, FittingDefinition --[[@as table]])
     self.id = args.id
@@ -103,8 +108,8 @@ function FittingDefinition.new(args)
     self.rank = args.rank
     -- A Mk II pattern: reverse-engineered at the player's hub (SovereignResearch)
     self.pattern = args.pattern
-    -- Large/Capital Keystone (K) capstone module
-    self.keystone = args.keystone == true
+    -- Capital Keystone (K) doctrine core
+    self.keystone = args.keystone == true or args.slot == FittingDefinition.Slot.Keystone
     return self
 end
 
@@ -117,6 +122,16 @@ end
 ---@return boolean
 function FittingDefinition:isWeapon()
     return self.slot == FittingDefinition.Slot.Weapon
+end
+
+---@return boolean
+function FittingDefinition:isAuxiliary()
+    return self.slot == FittingDefinition.Slot.Auxiliary
+end
+
+---@return boolean
+function FittingDefinition:isKeystone()
+    return self.slot == FittingDefinition.Slot.Keystone
 end
 
 ---@return boolean
@@ -146,24 +161,140 @@ FittingDefinition.STATS = {
     { key = "signatureAccuracy", label = "Track Accuracy" },
     { key = "marketReach",       label = "Market Reach",   unit = " jumps" },
     { key = "jumpRange",         label = "Jump Range",     percent = true, unit = " of galaxy radius" },
+    { key = "fleetAura",         label = "Fleet Aura",     percent = true },
 }
 
 --- Active abilities: their name, and what one use does from its magnitude
 --- (as AbilitySystem applies it).
 FittingDefinition.ABILITIES = {
-    shieldBoost = { name = "Shield Boost", effect = function(a)
-        return string.format("restores %d%% of shield", math.floor((a.magnitude or 0.5) * 100 + 0.5)) end },
-    afterburner = { name = "Wyrmfire Burner", effect = function(a)
-        return string.format("×%.1f thrust for %gs", a.magnitude or 2.0, a.duration or 0) end },
-    repairPulse = { name = "Repair Pulse", effect = function(a)
-        return string.format("repairs %d%% of hull", math.floor((a.magnitude or 0.2) * 100 + 0.5)) end },
-    surveyScan  = { name = "Survey Scan", effect = function(a)
-        return string.format("×%.1f scan reach", a.magnitude or 2.5) end },
-    cloak       = { name = "Phase Cloak", effect = function(a)
-        return a.duration and string.format("hidden for %gs", a.duration) or "hides the ship" end },
-    chaff       = { name = "ECM Chaff", effect = function(a)
-        return string.format("-%d%% enemy accuracy for %gs",
-            math.floor((a.magnitude or 0.45) * 100 + 0.5), a.duration or 8) end },
+    shieldBoost = {
+        name = "Shield Boost",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("restores %d%% of shield", math.floor((a.magnitude or 0.5) * 100 + 0.5))
+        end,
+    },
+    afterburner = {
+        name = "Wyrmfire Burner",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("×%.1f thrust for %gs", a.magnitude or 2.0, a.duration or 0)
+        end,
+    },
+    repairPulse = {
+        name = "Repair Pulse",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("repairs %d%% of hull", math.floor((a.magnitude or 0.2) * 100 + 0.5))
+        end,
+    },
+    surveyScan = {
+        name = "Survey Scan",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("×%.1f scan reach", a.magnitude or 2.5)
+        end,
+    },
+    cloak = {
+        name = "Phase Cloak",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return a.duration and string.format("hidden for %gs", a.duration) or "hides the ship"
+        end,
+    },
+    chaff = {
+        name = "Mirage Shroud",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("-%d%% enemy accuracy for %gs",
+                math.floor((a.magnitude or 0.55) * 100 + 0.5), a.duration or 6)
+        end,
+    },
+    gravTether = {
+        name = "Maelstrom Anchor",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("-%d%% target thrust for %gs",
+                math.floor((a.magnitude or 0.50) * 100 + 0.5), a.duration or 8)
+        end,
+    },
+    fireControl = {
+        name = "Aether Sightline",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("+%d%% tracking & +25%% range for %gs",
+                math.floor((a.magnitude or 0.45) * 100 + 0.5), a.duration or 8)
+        end,
+    },
+    weaponOverclock = {
+        name = "Fury Conduit",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("+%d%% weapon damage for %gs",
+                math.floor((a.magnitude or 0.35) * 100 + 0.5), a.duration or 7)
+        end,
+    },
+    damageBarrier = {
+        name = "Aegis Bastion",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("-%d%% incoming damage for %gs",
+                math.floor((a.magnitude or 0.60) * 100 + 0.5), a.duration or 5)
+        end,
+    },
+    gravField = {
+        name = "Graviton Tether Array",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("-%d%% thrust to all hostiles within 25 km for %gs",
+                math.floor((a.magnitude or 0.40) * 100 + 0.5), a.duration or 8)
+        end,
+    },
+    repairDrone = {
+        name = "Repair Transfer Drones",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("repairs %d%% hull & 25%% shield (self + fleet)",
+                math.floor((a.magnitude or 0.18) * 100 + 0.5))
+        end,
+    },
+    interdictPulse = {
+        name = "Interdiction Pulse",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("pins hostiles within 30 km for %gs", a.duration or 10)
+        end,
+    },
+    cloakField = {
+        name = "Cloaking Field Array",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("engages stealth cloak (+%gs charge)", a.duration or 15)
+        end,
+    },
+    onboardRefine = {
+        name = "Onboard Refinery",
+        ---@param a table
+        ---@return string
+        effect = function(a)
+            return string.format("refines hold ore in space (%d%% yield)",
+                math.floor((a.magnitude or 0.75) * 100 + 0.5))
+        end,
+    },
 }
 
 local function grouped(n)

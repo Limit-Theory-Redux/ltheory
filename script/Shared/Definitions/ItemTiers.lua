@@ -400,6 +400,12 @@ function ItemTiers.describe(itemOrId)
             stats[#stats + 1] = { label = "Hull Class", value = cls, tone = "normal" }
             stats[#stats + 1] = { label = "Weapon Slots", value = hullMountSummary(hull), tone = "good" }
             stats[#stats + 1] = { label = "Module Slots", value = tostring(hull.moduleSlots or 0), tone = "good" }
+            if (hull.auxiliarySlots or 0) > 0 then
+                stats[#stats + 1] = { label = "Auxiliary (A) Slots", value = tostring(hull.auxiliarySlots), tone = "good" }
+            end
+            if (hull.keystoneSlots or 0) > 0 then
+                stats[#stats + 1] = { label = "Keystone (K) Core", value = tostring(hull.keystoneSlots), tone = "good" }
+            end
             if hull.stats then
                 stats[#stats + 1] = { label = "Hull HP", value = tostring(hull.stats.maxHealth or 0), tone = "normal" }
                 stats[#stats + 1] = {

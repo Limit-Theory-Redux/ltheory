@@ -177,7 +177,6 @@
     "script/Shared/Tools/LuaTimers.lua": 1,
     "script/Shared/Tools/RenderInfoOverlay.lua": 1,
     "script/Shared/Types/BeamDefinition.lua": 1,
-    "script/Shared/Types/FittingDefinition.lua": 6,
     "script/Shared/Types/ItemDefinition.lua": 1,
     "script/Shared/Types/ItemGroup.lua": 1,
     "script/Shared/Types/LaserProfileDefinition.lua": 1,
