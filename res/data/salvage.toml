@@ -14,7 +14,7 @@
 
 [settings]
 sites_per_system = [3, 5]
-detect_range     = 8000000    # ~0.53 AU base sensor signature range
+detect_range     = 37400000   # ~2.5 AU base sensor signature range
 identify_range   = 200000     # ~2M km base discovery range
 stream_range     = 150000     # spawn physical hulks/caches within this distance
 salvage_range    = 2.5        # Tractor Beam Mk I reach beyond target surface (25 km)

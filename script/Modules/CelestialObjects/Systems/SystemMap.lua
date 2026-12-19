@@ -744,6 +744,46 @@ function SystemMap:drawWells(state, cx, cy, x, y, sx, sy)
     end
 end
 
+local AREA_FILL_ALPHA = 0.05
+local AREA_EDGE_ALPHA = 0.35
+local AREA_TEXT = { 0.70, 0.78, 0.85 }
+
+--- The rough places of what the sensors have not found yet (salvage, gas
+--- and radiation zones, anomalies): a faint disc and its edge, named.
+---@param state table
+---@param cx number the map's centre on screen
+---@param cy number
+---@param x number the map's rectangle
+---@param y number
+---@param sx number
+---@param sy number
+function SystemMap:drawAreas(state, cx, cy, x, y, sx, sy)
+    local game = Meridian
+    if not (game and game.mapAreas) then return end
+    local maxQuad = math.max(sx, sy) * 4
+    for _, area in ipairs(game:mapAreas()) do
+        local amx, amz = self:project(state, area.x, area.z)
+        local ax, ay = cx + (amx + state.panX) * state.zoom, cy + (amz + state.panY) * state.zoom
+        -- The map is not to scale: the widest the circle's edge lands from its centre
+        local r = 0
+        for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+            local mx, mz = self:project(state, area.x + d[1] * area.radius, area.z + d[2] * area.radius)
+            local ex, ey = cx + (mx + state.panX) * state.zoom, cy + (mz + state.panY) * state.zoom
+            r = math.max(r, math.sqrt((ex - ax) ^ 2 + (ey - ay) ^ 2))
+        end
+        if r >= 6 and r * 2 <= maxQuad
+            and ax + r > x and ax - r < x + sx and ay + r > y and ay - r < y + sy then
+            local c = area.color
+            DrawEx.Circle(ax, ay, r, Color(c[1], c[2], c[3], AREA_FILL_ALPHA))
+            local pad = 8
+            shapeColor.r, shapeColor.g, shapeColor.b, shapeColor.a = c[1], c[2], c[3], AREA_EDGE_ALPHA
+            Imm.Shape(Shape.Ring, ax - r - pad, ay - r - pad, 2 * r + 2 * pad, 2 * r + 2 * pad, shapeColor, r)
+            DrawEx.TextAlpha('FiraMono', area.label, 12, ax - 100, ay - r - 16, 200, 14,
+                AREA_TEXT[1], AREA_TEXT[2], AREA_TEXT[3], 0.8, 0.5, 0.5)
+        end
+    end
+end
+
 --- Draw the system map overlay
 ---@param state table
 ---@param x number
@@ -789,6 +829,7 @@ function SystemMap:draw(state, x, y, sx, sy)
     end
 
     self:drawWells(state, cx, cy, x, y, sx, sy)
+    self:drawAreas(state, cx, cy, x, y, sx, sy)
 
     -- Draw asteroid belt/ring as solid filled annulus
     for _, entry in ipairs(state.entities) do
