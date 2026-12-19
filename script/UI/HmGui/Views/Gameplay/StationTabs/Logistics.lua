@@ -42,7 +42,8 @@ local function rankRow(inner, record, staff)
         Logistics.rank(record, staff) > 0 and C.GAIN or C.TEXT)
 end
 
-local ROLES = { { nil, "NONE" }, { "Refinery", "REFINERY" }, { "Factory", "FACTORY" }, { "Drydock", "SHIPYARD" } }
+local ROLES = { { nil, "NONE" }, { "Refinery", "REFINING" }, { "Factory", "MANUFACTURING" }, { "Drydock", "SHIPBUILDING" } }
+local ROLE_LABEL = { Refinery = "refining", Factory = "manufacturing", Drydock = "shipbuilding" }
 
 --- The right panel's views, in its title bar.
 local function staffSwitcher()
@@ -323,8 +324,8 @@ local function staffPanel(width, height, key)
         end
     end
     Gui:endContainer()
-    txt(string.format("Its %s lines run %d%% faster. %s", role == "Drydock" and "shipyard"
-        or (role and role:lower() or "role's"), math.floor(c.roles.bonus * 100),
+    txt(string.format("Its %s lines run %d%% faster. %s", (role and ROLE_LABEL[role]) or "role's",
+        math.floor(c.roles.bonus * 100),
         role and ("Changing it costs " .. StationFrame.credits(c.roles.change) .. ".") or "The first is free."),
         F.BODY, 11, C.DIM)
     StationFrame.rule()

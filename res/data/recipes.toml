@@ -83,7 +83,7 @@ outputs = [
 
 [[recipe]]
 id = 6
-name = "Silicon Refinery"
+name = "Silicon"
 class = "Refinery"
 duration = 12
 inputs = [
@@ -97,7 +97,7 @@ outputs = [
 
 [[recipe]]
 id = 7
-name = "Carbon Refinery"
+name = "Carbon"
 class = "Refinery"
 duration = 13
 inputs = [
@@ -111,7 +111,7 @@ outputs = [
 
 [[recipe]]
 id = 8
-name = "Beryllium Refinery"
+name = "Beryllium"
 class = "Refinery"
 duration = 22
 inputs = [
@@ -125,7 +125,7 @@ outputs = [
 
 [[recipe]]
 id = 9
-name = "Aluminium Refinery"
+name = "Aluminium"
 class = "Refinery"
 duration = 15
 inputs = [
@@ -139,7 +139,7 @@ outputs = [
 
 [[recipe]]
 id = 10
-name = "Iron Refinery"
+name = "Iron"
 class = "Refinery"
 duration = 14
 inputs = [
@@ -153,7 +153,7 @@ outputs = [
 
 [[recipe]]
 id = 11
-name = "Copper Refinery"
+name = "Copper"
 class = "Refinery"
 duration = 16
 inputs = [
@@ -168,7 +168,7 @@ outputs = [
 
 [[recipe]]
 id = 12
-name = "Thorium Refinery"
+name = "Thorium"
 class = "Refinery"
 duration = 20
 inputs = [
@@ -183,7 +183,7 @@ outputs = [
 
 [[recipe]]
 id = 13
-name = "Hydrocarbon Refinery"
+name = "Hydrocarbon"
 class = "Refinery"
 duration = 14
 inputs = [
@@ -268,7 +268,7 @@ outputs = [
 
 [[recipe]]
 id = 19
-name = "Isotope Factory"
+name = "Isotope"
 class = "Factory"
 duration = 11
 inputs = [
@@ -283,7 +283,7 @@ outputs = [
 
 [[recipe]]
 id = 20
-name = "Plastics Factory"
+name = "Plastics"
 class = "Factory"
 duration = 9
 inputs = [
@@ -297,7 +297,7 @@ outputs = [
 
 [[recipe]]
 id = 21
-name = "Quantum Entangler Factory"
+name = "Quantum Entangler"
 class = "Factory"
 duration = 11
 inputs = [
@@ -313,7 +313,7 @@ outputs = [
 
 [[recipe]]
 id = 22
-name = "Micronite Factory"
+name = "Micronite"
 class = "Factory"
 duration = 13
 inputs = [
@@ -328,7 +328,7 @@ outputs = [
 
 [[recipe]]
 id = 23
-name = "Glassiron Factory"
+name = "Glassiron"
 class = "Factory"
 duration = 17
 inputs = [
@@ -344,7 +344,7 @@ outputs = [
 
 [[recipe]]
 id = 24
-name = "Oracle's Eye Factory"
+name = "Oracle's Eye"
 class = "Factory"
 duration = 450
 inputs = [
@@ -361,7 +361,7 @@ outputs = [
 
 [[recipe]]
 id = 25
-name = "Cogitator Core Factory"
+name = "Cogitator Core"
 class = "Factory"
 duration = 360
 inputs = [
@@ -379,7 +379,7 @@ outputs = [
 
 [[recipe]]
 id = 26
-name = "Pulse Drive Factory"
+name = "Pulse Drive"
 class = "Factory"
 duration = 900
 inputs = [
@@ -391,13 +391,13 @@ inputs = [
     { item = "Thorium", count = 2 },
 ]
 outputs = [
-    { item = "CMT-20 Drive", count = 1 },
+    { item = "Pulse Drive", count = 1 },
     { item = "Waste", count = 55 },
 ]
 
 [[recipe]]
 id = 27
-name = "Ember Repeater Weapon Factory"
+name = "Ember Repeater"
 class = "Factory"
 duration = 790
 inputs = [
@@ -414,7 +414,7 @@ outputs = [
 
 [[recipe]]
 id = 28
-name = "Imp Hull Drydock"
+name = "Imp Hull"
 class = "Drydock"
 duration = 1800
 inputs = [
@@ -452,7 +452,7 @@ outputs = [
 
 [[recipe]]
 id = 30
-name = "Aegis Cell Factory"
+name = "Aegis Cell"
 class = "Factory"
 duration = 420
 inputs = [
@@ -483,7 +483,7 @@ outputs = [
 
 [[recipe]]
 id = 32
-name = "Vault Pod Factory"
+name = "Vault Pod"
 class = "Factory"
 duration = 360
 inputs = [
@@ -498,7 +498,7 @@ outputs = [
 
 [[recipe]]
 id = 33
-name = "Manoeuvring Thruster Factory"
+name = "Manoeuvring Thruster"
 class = "Factory"
 duration = 480
 inputs = [
@@ -516,7 +516,7 @@ outputs = [
 
 [[recipe]]
 id = 34
-name = "Ward Surge Factory"
+name = "Ward Surge"
 class = "Factory"
 duration = 540
 inputs = [
@@ -533,7 +533,7 @@ outputs = [
 
 [[recipe]]
 id = 35
-name = "Wyrmfire Burner Factory"
+name = "Wyrmfire Burner"
 class = "Factory"
 duration = 600
 inputs = [
@@ -550,7 +550,7 @@ outputs = [
 
 [[recipe]]
 id = 36
-name = "Shield Projector Factory"
+name = "Shield Projector"
 class = "Factory"
 duration = 720
 inputs = [
@@ -567,7 +567,7 @@ outputs = [
 
 [[recipe]]
 id = 37
-name = "Mining Laser Mk I Factory"
+name = "Mining Laser Mk I"
 class = "Factory"
 duration = 540
 inputs = [
@@ -584,7 +584,7 @@ outputs = [
 
 [[recipe]]
 id = 38
-name = "Lodestar Scanner Factory"
+name = "Lodestar Scanner"
 class = "Factory"
 duration = 600
 inputs = [
@@ -600,7 +600,7 @@ outputs = [
 
 [[recipe]]
 id = 39
-name = "Starbolt Turret Weapon Factory"
+name = "Starbolt Turret"
 class = "Factory"
 duration = 850
 inputs = [
@@ -618,7 +618,7 @@ outputs = [
 
 [[recipe]]
 id = 40
-name = "Hornet Launcher Weapon Factory"
+name = "Hornet Launcher"
 class = "Factory"
 duration = 800
 inputs = [
@@ -674,7 +674,7 @@ outputs = [
 
 [[recipe]]
 id = 43
-name = "Harpy Hull Drydock"
+name = "Harpy Hull"
 class = "Drydock"
 duration = 4200
 inputs = [
@@ -691,7 +691,7 @@ outputs = [
 
 [[recipe]]
 id = 44
-name = "Griffin Hull Drydock"
+name = "Griffin Hull"
 class = "Drydock"
 duration = 9000
 inputs = [
@@ -710,7 +710,7 @@ outputs = [
 
 [[recipe]]
 id = 45
-name = "Manticore Hull Drydock"
+name = "Manticore Hull"
 class = "Drydock"
 duration = 14400
 inputs = [
@@ -729,7 +729,7 @@ outputs = [
 
 [[recipe]]
 id = 47
-name = "Tradewind Datalink Factory"
+name = "Tradewind Datalink"
 class = "Factory"
 duration = 660
 inputs = [
@@ -746,7 +746,7 @@ outputs = [
 
 [[recipe]]
 id = 46
-name = "Riftwing Impeller Factory"
+name = "Riftwing Impeller"
 class = "Factory"
 duration = 1100
 inputs = [
@@ -763,7 +763,7 @@ outputs = [
 
 [[recipe]]
 id = 48
-name = "Refinery Outpost Kit Drydock"
+name = "Refinery Outpost Kit"
 class = "Drydock"
 duration = 7200
 inputs = [
@@ -782,7 +782,7 @@ outputs = [
 
 [[recipe]]
 id = 49
-name = "Manufacturing Outpost Kit Drydock"
+name = "Manufacturing Outpost Kit"
 class = "Drydock"
 duration = 9000
 inputs = [
@@ -803,7 +803,7 @@ outputs = [
 
 [[recipe]]
 id = 50
-name = "Iridium Refinery"
+name = "Iridium"
 class = "Refinery"
 duration = 60
 inputs = [
@@ -817,7 +817,7 @@ outputs = [
 
 [[recipe]]
 id = 51
-name = "Familiar Core Factory"
+name = "Familiar Core"
 class = "Factory"
 duration = 900
 inputs = [
@@ -835,7 +835,7 @@ outputs = [
 
 [[recipe]]
 id = 52
-name = "Assault Drone Drydock"
+name = "Assault Drone"
 class = "Drydock"
 duration = 3600
 inputs = [
@@ -889,7 +889,7 @@ outputs = [
 
 [[recipe]]
 id = 55
-name = "Farseer Array Factory"
+name = "Farseer Array"
 class = "Factory"
 duration = 420
 inputs = [
@@ -906,7 +906,7 @@ outputs = [
 
 [[recipe]]
 id = 56
-name = "Huntsman Triangulator Factory"
+name = "Huntsman Triangulator"
 class = "Factory"
 duration = 360
 inputs = [
@@ -922,7 +922,7 @@ outputs = [
 
 [[recipe]]
 id = 57
-name = "Hydra Hull Drydock"
+name = "Hydra Hull"
 class = "Drydock"
 duration = 21600
 inputs = [
@@ -942,7 +942,7 @@ outputs = [
 
 [[recipe]]
 id = 58
-name = "Leviathan Hull Drydock"
+name = "Leviathan Hull"
 class = "Drydock"
 duration = 43200
 inputs = [
@@ -962,7 +962,7 @@ outputs = [
 
 [[recipe]]
 id = 59
-name = "Starfold Drive Factory"
+name = "Starfold Drive"
 class = "Factory"
 duration = 28800
 inputs = [
@@ -980,7 +980,7 @@ outputs = [
 
 [[recipe]]
 id = 60
-name = "Tractor Beam Mk I Factory"
+name = "Tractor Beam Mk I"
 class = "Factory"
 duration = 540
 inputs = [
@@ -997,7 +997,7 @@ outputs = [
 
 [[recipe]]
 id = 61
-name = "Nebula Siphon Factory"
+name = "Nebula Siphon"
 class = "Factory"
 duration = 560
 inputs = [
@@ -1014,7 +1014,7 @@ outputs = [
 
 [[recipe]]
 id = 62
-name = "Sunwell Collector Factory"
+name = "Sunwell Collector"
 class = "Factory"
 duration = 640
 inputs = [
@@ -1130,7 +1130,7 @@ outputs = [
 
 [[recipe]]
 id = 70
-name = "Wasp Swarm Pod Factory"
+name = "Wasp Swarm Pod"
 class = "Factory"
 duration = 720
 inputs = [
@@ -1146,7 +1146,7 @@ outputs = [
 
 [[recipe]]
 id = 71
-name = "Kraken Torpedo Bay Factory"
+name = "Kraken Torpedo Bay"
 class = "Factory"
 duration = 1440
 inputs = [
@@ -1643,7 +1643,7 @@ outputs = [
 
 [[recipe]]
 id = 111
-name = "Scarab Hull Drydock"
+name = "Scarab Hull"
 class = "Drydock"
 duration = 210
 inputs = [
@@ -1662,7 +1662,7 @@ outputs = [
 
 [[recipe]]
 id = 112
-name = "Behemoth Hull Drydock"
+name = "Behemoth Hull"
 class = "Drydock"
 duration = 320
 inputs = [
@@ -1682,7 +1682,7 @@ outputs = [
 
 [[recipe]]
 id = 113
-name = "Sphinx Hull Drydock"
+name = "Sphinx Hull"
 class = "Drydock"
 duration = 220
 inputs = [
@@ -1700,7 +1700,7 @@ outputs = [
 
 [[recipe]]
 id = 114
-name = "Titan Hull Drydock"
+name = "Titan Hull"
 class = "Drydock"
 duration = 460
 inputs = [
@@ -1721,7 +1721,7 @@ outputs = [
 
 [[recipe]]
 id = 115
-name = "Phoenix Hull Drydock"
+name = "Phoenix Hull"
 class = "Drydock"
 duration = 230
 inputs = [
@@ -1740,7 +1740,7 @@ outputs = [
 
 [[recipe]]
 id = 116
-name = "Wraith Hull Drydock"
+name = "Wraith Hull"
 class = "Drydock"
 duration = 210
 inputs = [
@@ -1758,7 +1758,7 @@ outputs = [
 
 [[recipe]]
 id = 117
-name = "Basilisk Hull Drydock"
+name = "Basilisk Hull"
 class = "Drydock"
 duration = 280
 inputs = [
@@ -1777,7 +1777,7 @@ outputs = [
 
 [[recipe]]
 id = 118
-name = "Minotaur Hull Drydock"
+name = "Minotaur Hull"
 class = "Drydock"
 duration = 290
 inputs = [
@@ -2279,7 +2279,7 @@ outputs = [
 
 [[recipe]]
 id = 149
-name = "Cryonite Weave Refinery"
+name = "Cryonite Weave"
 class = "Refinery"
 duration = 40
 inputs = [
@@ -2293,7 +2293,7 @@ outputs = [
 
 [[recipe]]
 id = 150
-name = "Titanite Alloy Refinery"
+name = "Titanite Alloy"
 class = "Refinery"
 duration = 45
 inputs = [
@@ -2307,7 +2307,7 @@ outputs = [
 
 [[recipe]]
 id = 151
-name = "Neodymite Lattice Refinery"
+name = "Neodymite Lattice"
 class = "Refinery"
 duration = 60
 inputs = [
@@ -2321,7 +2321,7 @@ outputs = [
 
 [[recipe]]
 id = 152
-name = "Lunar Lance Factory"
+name = "Lunar Lance"
 class = "Factory"
 duration = 600
 inputs = [
@@ -2338,7 +2338,7 @@ outputs = [
 
 [[recipe]]
 id = 153
-name = "Bakunawa Hull Drydock"
+name = "Bakunawa Hull"
 class = "Drydock"
 duration = 420
 inputs = [
@@ -2418,7 +2418,7 @@ outputs = [
 
 [[recipe]]
 id = 158
-name = "Planetary Lance Factory"
+name = "Planetary Lance"
 class = "Factory"
 duration = 900
 inputs = [
@@ -2438,7 +2438,7 @@ outputs = [
 
 [[recipe]]
 id = 159
-name = "Jormungandr Hull Drydock"
+name = "Jormungandr Hull"
 class = "Drydock"
 duration = 600
 inputs = [
@@ -2507,7 +2507,7 @@ outputs = [
 
 [[recipe]]
 id = 163
-name = "Cavern Bore Factory"
+name = "Cavern Bore"
 class = "Factory"
 duration = 180
 inputs = [
@@ -2539,7 +2539,7 @@ outputs = [
 
 [[recipe]]
 id = 165
-name = "Maelstrom Anchor Factory"
+name = "Maelstrom Anchor"
 class = "Factory"
 duration = 540
 inputs = [
@@ -2555,7 +2555,7 @@ outputs = [
 
 [[recipe]]
 id = 166
-name = "Mirage Shroud Factory"
+name = "Mirage Shroud"
 class = "Factory"
 duration = 480
 inputs = [
@@ -2571,7 +2571,7 @@ outputs = [
 
 [[recipe]]
 id = 167
-name = "Aether Sightline Factory"
+name = "Aether Sightline"
 class = "Factory"
 duration = 540
 inputs = [
@@ -2587,7 +2587,7 @@ outputs = [
 
 [[recipe]]
 id = 168
-name = "Fury Conduit Factory"
+name = "Fury Conduit"
 class = "Factory"
 duration = 600
 inputs = [
@@ -2603,7 +2603,7 @@ outputs = [
 
 [[recipe]]
 id = 169
-name = "Aegis Bastion Factory"
+name = "Aegis Bastion"
 class = "Factory"
 duration = 600
 inputs = [
@@ -2619,7 +2619,7 @@ outputs = [
 
 [[recipe]]
 id = 170
-name = "Aegis Citadel Core Factory"
+name = "Aegis Citadel Core"
 class = "Factory"
 duration = 1200
 inputs = [
@@ -2635,7 +2635,7 @@ outputs = [
 
 [[recipe]]
 id = 171
-name = "Siege Gyro-Stabilizer Factory"
+name = "Siege Gyro-Stabilizer"
 class = "Factory"
 duration = 960
 inputs = [
@@ -2651,7 +2651,7 @@ outputs = [
 
 [[recipe]]
 id = 172
-name = "Deep-Core Mining Rig Factory"
+name = "Deep-Core Mining Rig"
 class = "Factory"
 duration = 600
 inputs = [
@@ -2667,7 +2667,7 @@ outputs = [
 
 [[recipe]]
 id = 173
-name = "Vortex Siphon Booster Factory"
+name = "Vortex Siphon Booster"
 class = "Factory"
 duration = 480
 inputs = [
@@ -2683,7 +2683,7 @@ outputs = [
 
 [[recipe]]
 id = 174
-name = "Salvage Disassembler Rig Factory"
+name = "Salvage Disassembler Rig"
 class = "Factory"
 duration = 480
 inputs = [
@@ -2699,7 +2699,7 @@ outputs = [
 
 [[recipe]]
 id = 175
-name = "Graviton Tether Array Factory"
+name = "Graviton Tether Array"
 class = "Factory"
 duration = 840
 inputs = [
@@ -2715,7 +2715,7 @@ outputs = [
 
 [[recipe]]
 id = 176
-name = "Repair Transfer Drone Bay Factory"
+name = "Repair Transfer Drone Bay"
 class = "Factory"
 duration = 900
 inputs = [
@@ -2731,7 +2731,7 @@ outputs = [
 
 [[recipe]]
 id = 177
-name = "Sensor Relay Beacon Factory"
+name = "Sensor Relay Beacon"
 class = "Factory"
 duration = 660
 inputs = [
@@ -2747,7 +2747,7 @@ outputs = [
 
 [[recipe]]
 id = 178
-name = "Interdiction Pulse Generator Factory"
+name = "Interdiction Pulse Generator"
 class = "Factory"
 duration = 720
 inputs = [
@@ -2763,7 +2763,7 @@ outputs = [
 
 [[recipe]]
 id = 179
-name = "Cloaking Field Array Factory"
+name = "Cloaking Field Array"
 class = "Factory"
 duration = 660
 inputs = [
@@ -2779,7 +2779,7 @@ outputs = [
 
 [[recipe]]
 id = 180
-name = "Siege Bastion Matrix Factory"
+name = "Siege Bastion Matrix"
 class = "Factory"
 duration = 1320
 inputs = [
@@ -2795,7 +2795,7 @@ outputs = [
 
 [[recipe]]
 id = 181
-name = "Broadside Overdrive Core Factory"
+name = "Broadside Overdrive Core"
 class = "Factory"
 duration = 1260
 inputs = [
@@ -2811,7 +2811,7 @@ outputs = [
 
 [[recipe]]
 id = 182
-name = "Sovereign Command Spire Factory"
+name = "Sovereign Command Spire"
 class = "Factory"
 duration = 1440
 inputs = [
@@ -2827,7 +2827,7 @@ outputs = [
 
 [[recipe]]
 id = 183
-name = "Deep-Space Fold Core Factory"
+name = "Deep-Space Fold Core"
 class = "Factory"
 duration = 1380
 inputs = [
@@ -2843,7 +2843,7 @@ outputs = [
 
 [[recipe]]
 id = 184
-name = "Orbital Foundry Core Factory"
+name = "Orbital Foundry Core"
 class = "Factory"
 duration = 1400
 inputs = [

@@ -806,6 +806,14 @@ function renderModuleForm(m) {
 }
 
 /* ======================== RECIPES TAB ======================== */
+const RECIPE_CLASS_LABEL = {
+  Powerplant: 'Power',
+  Refinery: 'Refining',
+  Factory: 'Manufacturing',
+  Drydock: 'Shipbuilding',
+};
+function recipeClassLabel(c) { return RECIPE_CLASS_LABEL[c] || c; }
+
 function renderRecipes(app) {
   const all = mergedRecipes();
   const prices = itemPriceMap();
@@ -820,7 +828,7 @@ function renderRecipes(app) {
   let rows = all.filter(r => {
     if (STATE.filter1 && r.class !== STATE.filter1) return false;
     if (q) {
-      const hay = `${r.id} ${r.name} ${r.class} ${(r.inputs||[]).map(x=>x.item).join(' ')} ${(r.outputs||[]).map(x=>x.item).join(' ')}`.toLowerCase();
+      const hay = `${r.id} ${r.name} ${r.class} ${recipeClassLabel(r.class)} ${(r.inputs||[]).map(x=>x.item).join(' ')} ${(r.outputs||[]).map(x=>x.item).join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -839,8 +847,8 @@ function renderRecipes(app) {
       <div class="toolbar">
         <input class="search" id="srch" placeholder="Search recipes by name, input, or output item..." value="${esc(STATE.search)}">
         <select id="flt1">
-          <option value="">All Classes (${classes.length})</option>
-          ${classes.map(c => `<option value="${esc(c)}" ${STATE.filter1===c?'selected':''}>${esc(c)}</option>`).join('')}
+          <option value="">All Categories (${classes.length})</option>
+          ${classes.map(c => `<option value="${esc(c)}" ${STATE.filter1===c?'selected':''}>${esc(recipeClassLabel(c))}</option>`).join('')}
         </select>
         <button class="btn primary" id="btnNewRec">+ New Recipe (#${nextId})</button>
       </div>
@@ -849,7 +857,7 @@ function renderRecipes(app) {
           <thead><tr>
             <th onclick="sortBy('id')" style="width:58px">ID</th>
             <th onclick="sortBy('name')">Name</th>
-            <th onclick="sortBy('class')" style="width:110px">Class</th>
+            <th onclick="sortBy('class')" style="width:120px">Category</th>
             <th onclick="sortBy('duration')" style="width:62px;text-align:right">Sec</th>
             <th style="width:96px;text-align:right">In Cost</th>
             <th style="width:96px;text-align:right">Out Val</th>
@@ -864,7 +872,7 @@ function renderRecipes(app) {
                 <tr class="${sel && sel.id===r.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${r.id})">
                   <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${r.id}</td>
                   <td><strong>${esc(r.name || '(unnamed)')}</strong></td>
-                  <td><span class="pill">${esc(r.class)}</span></td>
+                  <td><span class="pill">${esc(recipeClassLabel(r.class))}</span></td>
                   <td class="num">${r.duration}s</td>
                   <td class="num dim">${inCost.toLocaleString()}</td>
                   <td class="num">${outVal.toLocaleString()}</td>
@@ -937,7 +945,7 @@ function syncActiveRecipe() {
     tr.classList.add('dirty');
     tr.children[0].innerHTML = `<span class="dirty-dot">●</span>${payload.id}`;
     tr.children[1].innerHTML = `<strong>${esc(payload.name || '(unnamed)')}</strong>`;
-    tr.children[2].innerHTML = `<span class="pill">${esc(payload.class)}</span>`;
+    tr.children[2].innerHTML = `<span class="pill">${esc(recipeClassLabel(payload.class))}</span>`;
     tr.children[3].textContent = payload.duration + 's';
   }
 }
