@@ -127,7 +127,7 @@ void main() {
     vec3 color;
     float crack = 0.0;
     float nightOnly = 0.0; // 1: what glows shows only in the dark (lights, life)
-    if (style > 0.5) {
+    if (style > 0.5 && style < 1.5) {
         // A gas giant: bands of latitude, warped by the surface noise into
         // eddies, in its four colors; no ground, no sea
         float lat = vertPos.y / max(1e-6, length(vertPos));
