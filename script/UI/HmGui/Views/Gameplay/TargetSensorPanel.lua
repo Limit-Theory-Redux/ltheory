@@ -451,10 +451,15 @@ function TargetSensorPanel.render()
     -- Only render in Meridian flight (scenarios with their own HUD keep theirs)
     if MeridianSensors.managedByScenario then return end
 
-    -- A selected signal (Shift+Tab, the overview's Scan): its own card
+    -- A selected signal (Shift+Tab, the overview's Scan): its own card while
+    -- unidentified (or while an active follow-up scan is running on it)
     local track = SignalTracker:subject(game)
     if track and SignalTracker.selected == track.key then
-        drawSignalCard(game, track)
+        if not track.identified or SignalTracker.scanning then
+            drawSignalCard(game, track)
+        else
+            SignalTracker.selected = nil
+        end
         return
     end
 

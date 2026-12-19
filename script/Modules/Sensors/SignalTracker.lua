@@ -666,6 +666,11 @@ function SignalTracker:identify(game, t)
         AutoPilotSystem:engageEntity(game.playerShip, t.entity)
         self.approaching = nil
     end
+    -- Signal is now identified and charted: dismiss the selected signal card
+    if self.selected == t.key then
+        self.selected = nil
+        self.scanning = false
+    end
 end
 
 --- Analysed: the readings, by kind.
