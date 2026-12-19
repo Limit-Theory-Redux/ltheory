@@ -51,7 +51,7 @@ local Polities = {
     cache = {},
     ---@type table<string, table<integer, integer>> jumps from each realm's capital
     capitalDist = {},
-    ---@type table|nil a save's holds, put back when the galaxy is generated
+    ---@type PolitiesSave|nil a save's holds, put back when the galaxy is generated
     pending = nil,
     ---@type integer|nil the start's own level for the home system (the Sandbox's Peaceful)
     homeLevel = nil,
@@ -85,6 +85,17 @@ local GUILD, PLAYER_POLITY_ID = Polities.GUILD, Polities.PLAYER
 ---@field capital integer|nil a realm's capital system (never taken)
 ---@field line string|nil its gear line (Config.game.factionGear.lines; Modules/NPC/FactionRanks.lua)
 ---@field isPlayer boolean|nil true for the player's own founded faction
+
+--- What a game saves of the polities: who holds what (the names come back
+--- from the seed), and the player's own polity if founded.
+---@class PolitiesSave
+---@field clock number
+---@field rounds integer
+---@field systems PolitiesHoldSave[]
+---@field playerPolity { name: string, short: string, color: number[], capital: integer|nil, kind: string }|nil
+
+---@class PolitiesHoldSave: SystemHold
+---@field id integer the system
 
 ---@class SystemHold
 ---@field owner string polity id
@@ -387,10 +398,10 @@ end
 
 --- Put a save's holds (`snapshot`) over the generated ones. Part of the save
 --- layout: `tools/ci/save_schema.py` fingerprints it with `snapshot`.
----@param saved table
+---@param saved PolitiesSave
 function Polities:restoreHolds(saved)
-    if saved.playerPolity then
-        local pp = saved.playerPolity
+    local pp = saved.playerPolity
+    if pp then
         self:registerPlayerPolity(pp.name, pp.short, pp.color, pp.capital, pp.kind)
     end
     self.clock = saved.clock
@@ -400,7 +411,8 @@ function Polities:restoreHolds(saved)
             string.format("the save's hold of system %s by %s does not fit this galaxy", tostring(s.id), tostring(s.owner)))
         assert(type(s.shares) == "table",
             string.format("the save's hold of system %s has no shares (a save of an older layout)", tostring(s.id)))
-        self.hold[s.id] = { owner = s.owner, shares = s.shares, since = s.since, lead = s.lead, leader = s.leader }
+        self.hold[s.id] = { owner = s.owner, shares = s.shares, since = s.since, lead = s.lead, leader = s.leader,
+            playerLead = s.playerLead }
     end
 end
 
@@ -1085,14 +1097,14 @@ end
 ------------------------------------------------------------------------------
 -- Saving: who holds what (the names come back from the seed)
 
----@return table
+---@return PolitiesSave
 function Polities:snapshot()
     local systems = {}
     for id, h in pairs(self.hold) do
         local shares = {}
         for k, s in pairs(h.shares) do shares[k] = s end
         systems[#systems + 1] = { id = id, owner = h.owner, shares = shares, since = h.since,
-            leader = h.leader, lead = h.lead }
+            leader = h.leader, lead = h.lead, playerLead = h.playerLead }
     end
     table.sort(systems, function(a, b) return a.id < b.id end)
     local pp = self.byId[PLAYER_POLITY_ID]
@@ -1107,7 +1119,7 @@ function Polities:snapshot()
 end
 
 --- Kept until the galaxy is generated (`generate` puts it back).
----@param state table
+---@param state PolitiesSave
 function Polities:restore(state)
     self.pending = state
 end

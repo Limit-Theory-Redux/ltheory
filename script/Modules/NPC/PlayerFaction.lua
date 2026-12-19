@@ -25,13 +25,23 @@ local Reputation = require("Modules.NPC.Reputation")
 ---@return SovereignResearch
 local function research() return require("Modules.NPC.SovereignResearch") end
 
+---@class PlayerFactionSave
+---@field founded boolean
+---@field path "lawful"|"pirate"
+---@field name string
+---@field colorIndex integer
+---@field capitalSystemId integer|nil
+---@field taxTimer number
+---@field influenceTimer number
+---@field totalTaxEarned number
+---@field pendingSiegeSystemId integer|nil
+
 ---@class PlayerFaction
 local PlayerFaction = {
     founded = false,
     --- "lawful" (a realm's charter) or "pirate" (the Black Flag: a clan)
     path = "lawful",
     name = "Vanguard Syndicate",
-    tag = "VGD",
     colorIndex = 1,
     capitalSystemId = nil, ---@type integer|nil
     taxTimer = 0,
@@ -537,9 +547,11 @@ function PlayerFaction:update(game, dt)
     end
 end
 
----@return table
+---@return PlayerFactionSave
 function PlayerFaction:snapshot()
     return {
+        influenceTimer = self.influenceTimer,
+        pendingSiegeSystemId = self.pendingSiegeSystemId,
         founded = self.founded,
         path = self.path,
         name = self.name,
@@ -550,16 +562,18 @@ function PlayerFaction:snapshot()
     }
 end
 
----@param data table|nil
+---@param data PlayerFactionSave|nil
 function PlayerFaction:restore(data)
     self:reset()
-    if type(data) ~= "table" then return end
+    if not data then return end
     self.founded = data.founded == true
     self.path = data.path == "pirate" and "pirate" or "lawful"
     if type(data.name) == "string" and #data.name > 0 then self.name = data.name end
     self.colorIndex = tonumber(data.colorIndex) or 1
     self.capitalSystemId = data.capitalSystemId
     self.taxTimer = tonumber(data.taxTimer) or 0
+    self.influenceTimer = tonumber(data.influenceTimer) or 0
+    self.pendingSiegeSystemId = data.pendingSiegeSystemId
     self.totalTaxEarned = tonumber(data.totalTaxEarned) or 0
     if self.founded then
         local Factions = require("Modules.NPC.Factions")

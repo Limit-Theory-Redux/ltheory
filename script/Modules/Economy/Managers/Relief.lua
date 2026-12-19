@@ -19,6 +19,15 @@ local Items = require("Shared.Registries.Items")
 --- earns the part they met before the rest was met by others, and leaves
 --- the system grateful: their share there does not fade and their
 --- contracts there count for more.
+--- What a game saves of the relief appeals.
+---@class ReliefSave
+---@field appeals ReliefAppeal[]
+---@field nextId integer
+---@field timer number
+---@field grateful { [1]: integer, [2]: number }[] system id, when its gratitude ends
+---@field samples { [1]: integer, [2]: number[] }[] system id, its clans' shares
+---@field sampledRound integer
+
 ---@class Relief
 local Relief = {
     ---@type ReliefAppeal[]
@@ -546,7 +555,7 @@ end
 ------------------------------------------------------------------------------
 -- Saving
 
----@return table
+---@return ReliefSave
 function Relief:snapshot()
     local grateful = {}
     for systemId, untilT in pairs(self.grateful) do grateful[#grateful + 1] = { systemId, untilT } end
@@ -562,10 +571,10 @@ function Relief:snapshot()
         samples = samples, sampledRound = self.sampledRound }
 end
 
----@param state table|nil
+---@param state ReliefSave|nil
 function Relief:restore(state)
     self:reset()
-    if type(state) ~= "table" then return end
+    if not state then return end
     for _, a in ipairs(state.appeals or {}) do
         a.convoys = a.convoys or {}
         self.appeals[#self.appeals + 1] = a

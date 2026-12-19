@@ -71,6 +71,11 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 ---@field over boolean|nil
 ---@field warned boolean|nil
 
+---@class ContractBoardSave
+---@field contracts Contract[]
+---@field nextId integer
+---@field completed integer
+
 --- A station's board.
 ---@class ContractBoardBoard
 ---@field offers Contract[]
@@ -904,12 +909,12 @@ end
 ------------------------------------------------------------------------------
 -- Saving (escorts are the system's, and not kept)
 
----@return table
+---@return ContractBoardSave
 function ContractBoard:snapshot()
     local out = {}
     for _, k in ipairs(self.contracts) do
         if not ofTheSystem(k.kind) or k.ready then
-            out[#out + 1] = {
+            out[#out + 1] = { ---@type Contract
                 ready = k.ready, convoy = k.convoy, markName = k.markName, progress = k.progress, goal = k.goal,
                 id = k.id, kind = k.kind, itemId = k.itemId, units = k.units, reward = k.reward,
                 collateral = k.collateral, expiresAt = k.expiresAt, rare = k.rare, title = k.title,
@@ -923,7 +928,7 @@ function ContractBoard:snapshot()
     return { contracts = out, nextId = self.nextId, completed = self.completed }
 end
 
----@param state table the snapshot, as loaded
+---@param state ContractBoardSave
 function ContractBoard:restore(state)
     self:reset()
     self.nextId = math.floor(tonumber(state.nextId) or 1)

@@ -73,7 +73,7 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 
 --- A load waiting for its loading screen (finishLoadGame builds it).
 ---@class MeridianPendingLoad
----@field state table the saved game (SaveGame)
+---@field state SaveGameState
 ---@field seed GameSeed
 ---@field scenario Scenario
 ---@field slot string

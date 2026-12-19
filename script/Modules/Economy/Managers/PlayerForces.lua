@@ -16,6 +16,13 @@ local LunarOps = require("Modules.Economy.Managers.LunarOps")
 --- background (`workSystem` / `workOffscreen`, every payday, a cycle at a time
 --- from their system's own belts) while you are in another. Permanent loss if
 --- destroyed by pirates.
+--- What a game saves of the player's ships.
+---@class PlayerForcesSave
+---@field units PlayerUnit[]
+---@field nextId integer
+---@field paidUntil number
+---@field owed number
+
 ---@class PlayerForces
 local PlayerForces = {
     --- The galaxy's map, set by the game (harvesters' trips out)
@@ -915,11 +922,11 @@ end
 -- Saving
 ------------------------------------------------------------------------------
 
----@return table
+---@return PlayerForcesSave
 function PlayerForces:snapshot()
     local units = {}
     for _, unit in pairs(self.units) do
-        units[#units + 1] = {
+        units[#units + 1] = { ---@type PlayerUnit
             id = unit.id,
             kind = unit.kind,
             name = unit.name,
@@ -945,7 +952,7 @@ function PlayerForces:snapshot()
     return { units = units, nextId = self.nextId, paidUntil = self.paidUntil, owed = self.owed }
 end
 
----@param saved table
+---@param saved PlayerForcesSave
 function PlayerForces:restore(saved)
     self:reset()
     for _, unit in ipairs(saved.units) do

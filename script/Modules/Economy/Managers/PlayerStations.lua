@@ -23,6 +23,11 @@ local Productions = require("Shared.Registries.Productions")
 ---     owner's bids, traders buy the owner's listings. The owner pays no
 ---     broker fee or sales tax there, and the tax an NPC pays on a sale is the
 ---     owner's (MarketSystem).
+--- What a game saves of the player's outposts.
+---@class PlayerStationsSave
+---@field stations PlayerStation[]
+---@field nextId integer
+
 ---@class PlayerStations
 local PlayerStations = {
     ---@type table<integer, PlayerStation>
@@ -37,8 +42,8 @@ local PlayerStations = {
 ---@field name string
 ---@field systemId integer
 ---@field anchorId string the slot it was deployed at ("o:2:3", "b:1:5")
----@field position table { x, y, z }
----@field income table { taxes, sales, purchases } credits, all told
+---@field position { x: number, y: number, z: number }
+---@field income { taxes: number, sales: number, purchases: number } credits, all told
 
 --- The key everything of the player's at an outpost is filed under.
 ---@param id integer
@@ -298,11 +303,11 @@ end
 -- Saving
 ------------------------------------------------------------------------------
 
----@return table
+---@return PlayerStationsSave
 function PlayerStations:snapshot()
     local stations = {}
     for id, station in pairs(self.stations) do
-        stations[#stations + 1] = {
+        stations[#stations + 1] = { ---@type PlayerStation
             id = id, kind = station.kind, name = station.name, systemId = station.systemId,
             anchorId = station.anchorId,
             position = { x = station.position.x, y = station.position.y, z = station.position.z },
@@ -318,7 +323,7 @@ function PlayerStations:snapshot()
     return { stations = stations, nextId = self.nextId }
 end
 
----@param saved table
+---@param saved PlayerStationsSave
 function PlayerStations:restore(saved)
     self:reset()
     for _, station in ipairs(saved.stations) do

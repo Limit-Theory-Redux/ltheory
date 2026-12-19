@@ -4,6 +4,8 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Fittings = require("Shared.Registries.Fittings")
 local Items = require("Shared.Registries.Items")
 
+---@alias FactionRanksSave { merit: table<string, number>, awarded: table<string, integer> }
+
 --- The player's rank with each realm and clan, and the faction gear it
 --- earns (Config.game.factionGear).
 ---
@@ -17,8 +19,10 @@ local Items = require("Shared.Registries.Items")
 --- Merit is kept per faction id, saved with the game: `reset` on a new game.
 ---@class FactionRanks
 local FactionRanks = {
-    merit = {},      -- faction id -> merit
-    awarded = {},    -- faction id -> the highest rank whose fitting was handed over
+    ---@type table<string, number> faction id -> merit
+    merit = {},
+    ---@type table<string, integer> faction id -> the highest rank whose fitting was handed over
+    awarded = {},
     listeners = {},
 }
 
@@ -223,7 +227,7 @@ function FactionRanks:buy(faction, f, hangar)
     return true
 end
 
----@return table
+---@return FactionRanksSave
 function FactionRanks:snapshot()
     local merit, awarded = {}, {}
     for k, v in pairs(self.merit) do merit[k] = v end
@@ -231,7 +235,7 @@ function FactionRanks:snapshot()
     return { merit = merit, awarded = awarded }
 end
 
----@param state table
+---@param state FactionRanksSave
 function FactionRanks:restore(state)
     self:reset()
     for k, v in pairs(state.merit) do self.merit[k] = v end

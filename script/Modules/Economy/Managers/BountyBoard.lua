@@ -74,6 +74,28 @@ local Reputation = require("Modules.NPC.Reputation")
 ---@field age number|nil a lead's, seconds
 ---@field source string|nil a lead's
 
+--- A bounty contract as saved: its nemesis by callsign.
+---@class BountyContractSave
+---@field callsign string
+---@field tier integer
+---@field kind string
+---@field reward number
+---@field systemId integer|nil
+---@field systemName string|nil
+---@field homeId integer|nil
+---@field arrivedFrom integer|nil
+---@field expiresAt number|nil
+---@field hull number|nil
+---@field spot { x: number, y: number, z: number }|nil
+---@field nemesis string|nil
+
+---@class BountyBoardSave
+---@field vouchers BountyVoucher[]
+---@field commendations integer
+---@field kills integer
+---@field nemeses BountyNemesis[]
+---@field contracts BountyContractSave[]
+
 ---@class BountyVoucher
 ---@field callsign string
 ---@field tier integer
@@ -785,7 +807,7 @@ end
 ------------------------------------------------------------------------------
 -- Saving
 
----@return table
+---@return BountyBoardSave
 function BountyBoard:snapshot()
     local nemeses = {}
     for name, n in pairs(self.nemeses) do
@@ -817,7 +839,7 @@ function BountyBoard:snapshot()
     }
 end
 
----@param state table
+---@param state BountyBoardSave
 function BountyBoard:restore(state)
     self:reset()
     self.commendations = state.commendations

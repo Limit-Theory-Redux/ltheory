@@ -11,6 +11,13 @@ local Items = require("Shared.Registries.Items")
 --- them across the Galaxy Map (Garrison, Patrol, Raid, Invade) with real
 --- jump-by-jump transit, offscreen fleet battles & conquest, and live 3D
 --- in-system warship presence when you fly into the same system.
+---@class PlayerArmySave
+---@field fleets ArmyFleet[]
+---@field nextFleetId integer
+---@field nextShipId integer
+---@field selectedFleetId integer|nil
+---@field upkeepTimer number
+
 ---@class PlayerArmy
 local PlayerArmy = {
     ---@type ArmyFleet[]
@@ -575,11 +582,11 @@ function PlayerArmy:update(game, dt)
     end
 end
 
----@return table
+---@return PlayerArmySave
 function PlayerArmy:snapshot()
     local fleets = {}
     for _, f in ipairs(self.fleets) do
-        local ships = {}
+        local ships = {} ---@type ArmyShip[]
         for _, s in ipairs(f.ships) do
             ships[#ships + 1] = {
                 id = s.id, name = s.name, classKey = s.classKey, hullId = s.hullId,
@@ -592,7 +599,7 @@ function PlayerArmy:snapshot()
             routeCopy = {}
             for i, id in ipairs(f.route) do routeCopy[i] = id end
         end
-        fleets[#fleets + 1] = {
+        fleets[#fleets + 1] = { ---@type ArmyFleet
             id = f.id, name = f.name, systemId = f.systemId, order = f.order,
             targetSystemId = f.targetSystemId, route = routeCopy,
             legProgress = f.legProgress or 0, ships = ships,
@@ -608,10 +615,10 @@ function PlayerArmy:snapshot()
     }
 end
 
----@param data table|nil
+---@param data PlayerArmySave|nil
 function PlayerArmy:restore(data)
     self:reset()
-    if type(data) ~= "table" then return end
+    if not data then return end
     self.nextFleetId = tonumber(data.nextFleetId) or 1
     self.nextShipId = tonumber(data.nextShipId) or 1
     self.selectedFleetId = data.selectedFleetId

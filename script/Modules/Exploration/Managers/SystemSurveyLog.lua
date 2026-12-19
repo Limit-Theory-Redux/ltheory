@@ -30,6 +30,8 @@ local Items = require("Shared.Registries.Items")
 ---@field stations table<string, SystemStationEntry>
 ---@field factions table<string, boolean>
 
+---@alias SystemSurveySave table<integer, SystemSurveyRecord>
+
 ---@class SystemSurveyLog
 local SystemSurveyLog = {
     ---@type table<integer, SystemSurveyRecord>
@@ -179,7 +181,7 @@ function SystemSurveyLog:factionsIn(systemId)
     return out
 end
 
----@return table
+---@return SystemSurveySave
 function SystemSurveyLog:snapshot()
     local out = {}
     for sysId, rec in pairs(self.systems) do
@@ -204,7 +206,7 @@ function SystemSurveyLog:snapshot()
     return out
 end
 
----@param data table|nil
+---@param data SystemSurveySave|nil
 function SystemSurveyLog:restore(data)
     self.systems = {}
     if type(data) ~= "table" then return end

@@ -114,6 +114,36 @@ local Logistics = {
 
 ---@alias LogisticsStaff "foremen"|"quartermaster"|"crewChief"|"security"
 
+--- What a game saves of a station's staff (item ids as string keys).
+---@class LogisticsStationSave
+---@field foremen integer
+---@field use table<string, number>
+---@field taken table<string, number>
+---@field clock number
+---@field owed number
+---@field unpaid boolean
+---@field orders LogisticsOrder[]
+---@field quartermaster boolean
+---@field threshold integer
+---@field approvals LogisticsApproval[]
+---@field shortFor table<string, number>
+---@field denied table<string, number>
+---@field inbound { itemId: integer, units: integer, eta: number }[]
+---@field outbound LogisticsShipment[]
+---@field sellSurplus boolean
+---@field crewChief boolean
+---@field security boolean
+---@field posture "crews"|"split"|"station"
+---@field losses LogisticsLoss[]
+---@field repelled integer
+---@field xp table<LogisticsStaff, number>
+---@field role "Refinery"|"Factory"|"Drydock"|nil
+
+---@class LogisticsSave
+---@field stations table<string, LogisticsStationSave> by station key
+---@field nextOrder integer
+---@field nextApproval integer
+
 ---@class LogisticsLoss
 ---@field name string
 ---@field kind string the unit's kind
@@ -1682,7 +1712,7 @@ function Logistics:reportLoss(unit, where, now, repelled)
     while #record.losses > 10 do table.remove(record.losses) end
 end
 
----@return table
+---@return LogisticsSave
 function Logistics:snapshot()
     local out = {}
     for key, record in pairs(self.stations) do
@@ -1714,7 +1744,8 @@ function Logistics:snapshot()
         for _, a in ipairs(record.approvals) do
             approvals[#approvals + 1] = { id = a.id, itemId = a.itemId, units = a.units, cost = a.cost }
         end
-        out[key] = { foremen = record.foremen, use = use, taken = taken, clock = record.clock,
+        out[key] = { ---@type LogisticsStationSave
+            foremen = record.foremen, use = use, taken = taken, clock = record.clock,
             owed = record.owed, unpaid = record.unpaid, orders = orders, quartermaster = record.quartermaster,
             threshold = record.threshold, approvals = approvals, shortFor = shortFor, denied = denied,
             inbound = inbound, outbound = outbound, sellSurplus = record.sellSurplus, crewChief = record.crewChief,
@@ -1725,7 +1756,7 @@ function Logistics:snapshot()
     return { stations = out, nextOrder = self.nextOrder, nextApproval = self.nextApproval }
 end
 
----@param saved table|nil
+---@param saved LogisticsSave|nil
 function Logistics:restore(saved)
     self.stations = {}
     self.nextOrder = saved and saved.nextOrder or 1
