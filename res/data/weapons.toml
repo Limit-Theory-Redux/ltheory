@@ -1,18 +1,18 @@
-# Weapon Classes & Tactical Tradeoffs (5-class RPG combat model)
+# Weapon Classes & Tactical Tradeoffs (5-class combat model)
 # Loaded by script/Shared/Data/WeaponClassData.lua.
 #
-# No ammunition micro: classes differentiate via Optimal/Falloff range bands,
-# tracking speed vs angular velocity, Shield vs Armor damage multipliers,
-# guided missile signature scaling, and anti-swarm flak bonuses.
+# No ammunition micro: classes differentiate via Optimal/Effective range bands,
+# turret tracking vs orbit speed, Shield vs Armor damage multipliers,
+# guided missile hull-profile scaling, and anti-swarm flak bonuses.
 #
 # Ranges are in meters (converted to game units at load time: 10,000 m = 1.0 GU).
 
 [classes.laser]
 label       = "LASER"
-description = "Precision beam weapon. High tracking and shreds shields, weak against thick armor."
-optimal_m   = 40000
-falloff_m   = 24000
-tracking    = 1.55
+description = "Mid-range precision beam. Balanced tracking and shreds shields, weaker against heavy armor."
+optimal_m   = 55000
+falloff_m   = 30000
+tracking    = 1.25
 shield_mult = 1.35
 armor_mult  = 0.75
 guided      = false
@@ -20,10 +20,10 @@ anti_swarm  = false
 
 [classes.pulse_rifle]
 label       = "PULSE"
-description = "Rapid close-range plasma brawler. High angular tracking, balanced damage, short reach."
-optimal_m   = 20000
-falloff_m   = 16000
-tracking    = 2.15
+description = "Close-range plasma brawler. Fast turret tracking and balanced punch; rewards closing distance."
+optimal_m   = 30000
+falloff_m   = 18000
+tracking    = 1.95
 shield_mult = 1.05
 armor_mult  = 1.05
 guided      = false
@@ -31,10 +31,10 @@ anti_swarm  = false
 
 [classes.railgun]
 label       = "RAIL"
-description = "Long-range hyper-velocity sniper. Pierces armor & hull, poor close-range tracking."
-optimal_m   = 58000
-falloff_m   = 30000
-tracking    = 0.62
+description = "Long-range hyper-velocity sniper. Pierces armor & hull from afar, slow to track fast close orbiters."
+optimal_m   = 115000
+falloff_m   = 45000
+tracking    = 0.42
 shield_mult = 0.75
 armor_mult  = 1.45
 guided      = false
@@ -42,9 +42,9 @@ anti_swarm  = false
 
 [classes.missile]
 label       = "MISSILE"
-description = "Guided standoff ordnance. Ignores angular velocity, deals heavy explosive damage to medium/large hulls."
-optimal_m   = 52000
-falloff_m   = 20000
+description = "Guided standoff ordnance. Ignores orbit speed, hits medium and heavy hulls hard; countered by decoys."
+optimal_m   = 82000
+falloff_m   = 32000
 tracking    = 1.00
 shield_mult = 1.00
 armor_mult  = 1.25
@@ -53,10 +53,10 @@ anti_swarm  = false
 
 [classes.flak]
 label       = "FLAK"
-description = "Short-range point-defense screen. Blistering tracking with bonus damage against small scouts & drones."
-optimal_m   = 16000
+description = "Close point-defense screen. Blistering tracking with bonus damage against small scouts & drones."
+optimal_m   = 18000
 falloff_m   = 14000
-tracking    = 2.20
+tracking    = 2.25
 shield_mult = 0.90
 armor_mult  = 0.85
 guided      = false

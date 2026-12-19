@@ -5,6 +5,11 @@ local Component = require("Core.ECS.Component")
 ---@field _targetPitch number
 ---@field abilityThrustScale number|nil
 ---@field chaffStrength number|nil
+---@field gravTetherScale number|nil
+---@field gravTetherUntil number|nil
+---@field fireControlTrack number|nil
+---@field fireControlRange number|nil
+---@field weaponOverclockDmg number|nil
 ---@field fitThrustScale number|nil
 ---@field fitTurnScale number|nil
 ---@field thrustInput number|nil

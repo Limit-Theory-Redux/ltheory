@@ -1,32 +1,74 @@
 local Action = require("Modules.NPC.Actions.Action")
+local ConstructComponents = require("Modules.Constructs.Components")
+local WeaponClassData = require("Shared.Data.WeaponClassData")
 
---- Fight a ship (Legacy Actions/Attack): circle it on the attacker's side, at
---- a distance picked between close and the weapons' reach, picking a new
---- spot every few seconds so the fight keeps moving. The turrets aim and
---- fire by themselves (the ship's weapon battery engages hostile teams in
---- range); this only flies. Ends when the target is gone, or after it has
---- stayed out of reach for a while, or (a guard's attack) when the fight
---- has drawn it further than its leash from the ship it guards.
+--- Fight a ship with role-based orbital & standoff doctrines:
+---   * Brawler / Interceptor (small hull or pulse/flak): fast tight orbit (16-24 km)
+---   * Skirmisher (medium / laser): fluid mid-range orbit (38-52 km)
+---   * Standoff / Sniper (large / capital / railgun / missile): long-range kite (68-95 km)
+--- Large and capital opponents also telegraph a periodic heavy salvo (2.5s warning)
+--- so players can counter with lateral boost, Mirage Shroud, or Ward Surge.
 ---@class NpcAttack: NpcAction
 ---@field target Entity
 ---@field leash { entity: Entity, distance: number }|nil break off beyond `distance` of `entity`
 local Attack = Subclass("NpcAttack", Action, function(self, target, leash)
     self.target = target
-    self.leash = leash -- { entity, distance } or nil
+    self.leash = leash -- { entity: Entity, distance: number } or nil
 end)
 
-local RADIUS_MIN, RADIUS_MAX = 0.8, 2.6 -- game units (weapon reach is ~3.5)
-local GIVE_UP_RANGE = 12.0              -- farther than this...
-local GIVE_UP_TIME = 15.0               -- ...for this long: stop chasing
+local GIVE_UP_RANGE = 24.0 -- game units (240 km)
+local GIVE_UP_TIME = 18.0  -- seconds out of reach before breaking off
 
 -- NpcSystem:isFighting looks for this on the stack
 Attack.isAttack = true
 
 function Attack:getName() return "Attacking" end
 
-function Attack:onStart(_npc, _ctx)
-    self.timer = 0
+--- Pick an NPC's preferred combat orbit radius (in GU) and whether it kites
+--- away when rushed, based on hull size class and fitted weapons.
+---@param npc NpcRecord
+---@return number orbitRadius, boolean isStandoff, boolean isHeavy
+local function pickDoctrine(npc)
+    local entity = npc and npc.entity
+    local targetable = entity and entity:isValid() and entity:get(ConstructComponents.Targetable)
+    local sz = targetable and targetable:getSizeClass() or "medium"
+    local isSmall = (sz == "small" or sz == Enums.Target.SizeClass.Small)
+    local isHeavy = (sz == "large" or sz == Enums.Target.SizeClass.Large
+        or sz == "capital" or sz == Enums.Target.SizeClass.Capital)
+
+    -- Check primary weapon optimal range if available on battery
+    local bestOpt = 0
+    if npc.battery and npc.battery.weapon then
+        local prof = WeaponClassData.forWeapon(npc.battery.weapon)
+        if prof then bestOpt = math.max(bestOpt, prof.optimal or 0) end
+    end
+
+    if bestOpt >= 7.0 or (isHeavy and bestOpt >= 5.0) then
+        -- Sniper / Missile standoff
+        return math.min(9.5, math.max(6.5, bestOpt * 0.82)), true, isHeavy
+    elseif isSmall or (bestOpt > 0 and bestOpt <= 3.2) then
+        -- Fast close-in brawler / interceptor
+        return 1.85, false, false
+    elseif isHeavy then
+        -- Heavy broadside cruiser / capital
+        return 4.8, false, true
+    else
+        -- Mid-range laser skirmisher
+        return 4.2, false, false
+    end
+end
+
+---@param npc NpcRecord
+---@param ctx NpcSystem
+function Attack:onStart(npc, ctx)
+    self.orbitRadius, self.isStandoff, self.isHeavy = pickDoctrine(npc)
+    self.orbitDir = (ctx.rng:getUniform() < 0.5) and 1 or -1
+    self.elevPhase = ctx.rng:getUniform() * math.pi * 2
+    self.rethink = 0
     self.outOfReach = 0
+    self.volleyCd = self.isHeavy and ctx.rng:getUniformRange(10, 16) or 999
+    self.volleyCharge = 0
+    self.volleyActive = 0
 end
 
 ---@param npc NpcRecord
@@ -41,40 +83,84 @@ function Attack:onUpdate(npc, ctx, dt)
 
     local myPos = ctx:positionOf(npc.entity)
     if not myPos then
-        self:finish(npc) -- (its own ship is gone)
+        self:finish(npc)
         return
     end
-    local dist = ctx:distance(npc, targetPos)
+    local dx = myPos.x - targetPos.x
+    local dy = myPos.y - targetPos.y
+    local dz = myPos.z - targetPos.z
+    local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
 
     if self.leash then
         local anchor = ctx:positionOf(self.leash.entity)
         if not anchor or ctx:distance(npc, anchor) > self.leash.distance then
-            self:finish(npc) -- back to its charge
+            self:finish(npc)
             return
         end
     end
 
-    -- A new spot around the target from time to time, or once reached
-    self.timer = self.timer - dt
-    if self.timer <= 0 or (self.spot and self.reached) then
-        local dir = ctx.rng:getDir3()
-        -- On the attacker's side of the target (Legacy: sign of dot)
-        local side = (myPos.x - targetPos.x) * dir.x + (myPos.y - targetPos.y) * dir.y
-            + (myPos.z - targetPos.z) * dir.z
-        local sign = side < 0 and -1 or 1
-        local radius = RADIUS_MIN + (RADIUS_MAX - RADIUS_MIN) * ctx.rng:getUniform() ^ 2
-        self.spot = { x = dir.x * sign * radius, y = dir.y * sign * radius * 0.4, z = dir.z * sign * radius }
-        self.timer = ctx.rng:getUniformRange(5, 10)
-        self.reached = false
+    -- Periodic subtle orbit direction / elevation shift so fights stay organic
+    self.rethink = self.rethink - dt
+    if self.rethink <= 0 then
+        self.rethink = ctx.rng:getUniformRange(8, 14)
+        if ctx.rng:getUniform() < 0.30 then self.orbitDir = -self.orbitDir end
+    end
+    self.elevPhase = self.elevPhase + dt * 0.35
+
+    -- Heavy ship telegraphed salvo cycle against the player
+    if self.isHeavy and Meridian and Meridian.playerShip == self.target and dist <= self.orbitRadius * 1.5 then
+        local flight = npc.entity:get(ConstructComponents.ShipFlightControl)
+        if self.volleyActive > 0 then
+            self.volleyActive = self.volleyActive - dt
+            if self.volleyActive <= 0 and flight then
+                flight.weaponOverclockDmg = nil
+            end
+        elseif self.volleyCharge > 0 then
+            self.volleyCharge = self.volleyCharge - dt
+            if self.volleyCharge <= 0 then
+                self.volleyActive = 3.0
+                if flight then flight.weaponOverclockDmg = 1.65 end
+            end
+        else
+            self.volleyCd = self.volleyCd - dt
+            if self.volleyCd <= 0 then
+                self.volleyCharge = 2.5
+                self.volleyCd = ctx.rng:getUniformRange(16, 22)
+                if Meridian.notify then
+                    local label = npc.label or "Heavy hostile"
+                    Meridian:notify(string.format("%s charging heavy salvo — evade or deploy decoys!", label),
+                        { 1.0, 0.58, 0.25 })
+                end
+                local Sfx = require("Shared.Audio.Sfx")
+                if Sfx and Sfx.play then Sfx.play("ui_alert", 0.55) end
+            end
+        end
     end
 
-    local goal = {
-        x = targetPos.x + self.spot.x,
-        y = targetPos.y + self.spot.y,
-        z = targetPos.z + self.spot.z,
-    }
-    npc.pilot:setGoal(goal, 0.3)
-    if ctx:distance(npc, goal) < 0.3 then self.reached = true end
+    -- Smooth tangential orbit steering around targetPos at self.orbitRadius
+    local horiz = math.sqrt(dx * dx + dz * dz)
+    local rx, rz
+    if horiz > 1e-4 then
+        rx, rz = dx / horiz, dz / horiz
+    else
+        rx, rz = 1, 0
+    end
+    -- Tangent vector around target in XZ plane
+    local tx, tz = -rz * self.orbitDir, rx * self.orbitDir
+    local desiredR = self.orbitRadius
+    -- Standoff ships pull back aggressively when rushed inside 72% of preferred range
+    local radialBias = 0
+    if self.isStandoff and dist < desiredR * 0.72 then
+        radialBias = 1.35
+    elseif dist > desiredR * 1.15 then
+        radialBias = -0.65
+    end
+    local leadStep = math.max(1.2, desiredR * 0.55)
+    local gx = targetPos.x + rx * (desiredR + radialBias * leadStep) + tx * leadStep
+    local gy = targetPos.y + math.sin(self.elevPhase) * math.min(1.6, desiredR * 0.24)
+    local gz = targetPos.z + rz * (desiredR + radialBias * leadStep) + tz * leadStep
+
+    npc.pilot:setGoal({ x = gx, y = gy, z = gz }, 0.45)
 
     if dist > GIVE_UP_RANGE then
         self.outOfReach = self.outOfReach + dt

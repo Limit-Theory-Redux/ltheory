@@ -284,6 +284,32 @@ function Meridian:isHomeEntity(entity)
     return false
 end
 
+--- Optimal combat orbit distance (in game units) for the player's currently
+--- fitted combat weapons (defaults to 3.5 GU / 35 km when unarmed).
+---@return number
+function Meridian:optimalCombatRange()
+    local ConstructComponents = require("Modules.Constructs.Components")
+    local loadout = self.playerShip and self.playerShip:isValid()
+        and self.playerShip:get(ConstructComponents.Loadout)
+    if not loadout then return 3.5 end
+    local WeaponClassData = require("Shared.Data.WeaponClassData")
+    local rangeScale = loadout:getStat("weaponRange", 1.0)
+    local sum, count = 0, 0
+    for id in pairs(loadout.weapons or {}) do
+        local def = loadout:getWeapon(id)
+        if def and not def.tool and def.weaponId then
+            local prof = WeaponClassData.forWeaponId(def.weaponId)
+            if prof and prof.optimal then
+                sum = sum + prof.optimal * rangeScale
+                count = count + 1
+            end
+        end
+    end
+    if count == 0 then return 3.5 end
+    -- Orbit slightly inside optimal (~85%) so natural orbit drift stays in full damage band
+    return math.max(1.2, (sum / count) * 0.85)
+end
+
 --- Autopilot to the player's home station and dock there (routing across jump
 --- gates if the home station is in another system).
 function Meridian:navigateHome()

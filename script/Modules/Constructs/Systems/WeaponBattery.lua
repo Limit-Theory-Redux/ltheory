@@ -267,10 +267,20 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
         end
     end
 
-    local longestRange = self.weapon and self.weapon.range or 0
+    local WeaponClassData = require("Shared.Data.WeaponClassData")
+    ---@param w table|nil
+    ---@return number
+    local function effectiveRange(w)
+        if not w then return 0 end
+        local profile = WeaponClassData.forWeapon(w)
+        local classReach = profile and (profile.optimal + profile.falloff * 1.35) or 0
+        return math.max(w.range or 0, classReach)
+    end
+
+    local longestRange = effectiveRange(self.weapon)
     for _, turret in ipairs(self.turrets) do
         local weapon = WeaponSystem:resolveWeapon(turret.component)
-        longestRange = math.max(longestRange, weapon and weapon.range or 0)
+        longestRange = math.max(longestRange, effectiveRange(weapon))
     end
     self.longestRange = longestRange
     self.engagementRange = options.engagementRange or longestRange * ENGAGEMENT_RANGE_FACTOR
@@ -452,7 +462,7 @@ function WeaponBattery:assignTargets()
     local mountTargetByMount = {}
     local mountSurfaces = {}
     local mountTargetPointSeeds = {}
-    local range = (self.weapon and self.weapon.range or self.longestRange) * 0.9
+    local range = math.max(self.longestRange or 0, self.weapon and self.weapon.range or 0) * 0.95
     for _, mountId in ipairs(self.mountIds) do
         local mount = self.turretsById[mountId]
         if mount and mount.body then

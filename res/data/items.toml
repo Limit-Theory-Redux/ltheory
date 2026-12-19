@@ -1859,4 +1859,32 @@ group = "Constructs"
 mass = 1200
 price = 285000
 
-# The next free item id: 248
+[[item]]
+id = 248
+name = "Maelstrom Anchor"
+group = "Equipment"
+mass = 32
+price = 14500
+
+[[item]]
+id = 249
+name = "Mirage Shroud"
+group = "Equipment"
+mass = 24
+price = 12800
+
+[[item]]
+id = 250
+name = "Aether Sightline"
+group = "Equipment"
+mass = 28
+price = 16200
+
+[[item]]
+id = 251
+name = "Fury Conduit"
+group = "Equipment"
+mass = 35
+price = 18500
+
+# The next free item id: 252

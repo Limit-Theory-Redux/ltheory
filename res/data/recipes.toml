@@ -2537,4 +2537,68 @@ outputs = [
     { item = "Waste", count = 35 },
 ]
 
-# The next free recipe id: 165
+[[recipe]]
+id = 165
+name = "Maelstrom Anchor Factory"
+class = "Factory"
+duration = 540
+inputs = [
+    { item = "Energy Cell", count = 4 },
+    { item = "Glassiron", count = 2 },
+    { item = "Steel", count = 2 },
+    { item = "Quantum Entangler", count = 1 },
+]
+outputs = [
+    { item = "Maelstrom Anchor", count = 1 },
+    { item = "Waste", count = 45 },
+]
+
+[[recipe]]
+id = 166
+name = "Mirage Shroud Factory"
+class = "Factory"
+duration = 480
+inputs = [
+    { item = "Energy Cell", count = 4 },
+    { item = "Polymer Composite", count = 2 },
+    { item = "Silicon", count = 2 },
+    { item = "Optics Matrix", count = 1 },
+]
+outputs = [
+    { item = "Mirage Shroud", count = 1 },
+    { item = "Waste", count = 40 },
+]
+
+[[recipe]]
+id = 167
+name = "Aether Sightline Factory"
+class = "Factory"
+duration = 540
+inputs = [
+    { item = "Energy Cell", count = 4 },
+    { item = "Gold", count = 1 },
+    { item = "Optics Matrix", count = 2 },
+    { item = "Avionics & Sensor Suite", count = 1 },
+]
+outputs = [
+    { item = "Aether Sightline", count = 1 },
+    { item = "Waste", count = 45 },
+]
+
+[[recipe]]
+id = 168
+name = "Fury Conduit Factory"
+class = "Factory"
+duration = 600
+inputs = [
+    { item = "Energy Cell", count = 6 },
+    { item = "Carbon-Titanium Alloy", count = 2 },
+    { item = "Thorium", count = 1 },
+    { item = "Fusion Reactor Core", count = 1 },
+]
+outputs = [
+    { item = "Fury Conduit", count = 1 },
+    { item = "Waste", count = 55 },
+]
+
+# The next free recipe id: 169

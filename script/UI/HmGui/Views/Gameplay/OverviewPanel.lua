@@ -202,7 +202,7 @@ local function actionsFor(entry)
         items[#items + 1] = { label = label, enabled = enabled ~= false, run = run, key = key }
     end
 
-    -- Ships: lock, attack, release (not the player's own drones and hires)
+    -- Ships: lock, attack, orbit at optimal, release (not the player's own drones and hires)
     if entry.category == "ship" and entry.faction ~= "player" and not entry.signature then
         if game:isTarget(entry.entity) then
             if not game.attacking and not entry.hostile then
@@ -215,6 +215,13 @@ local function actionsFor(entry)
                 add("Attack", function() game:attackTarget(entry.entity, entry.name, entry.faction) end)
             end
         end
+        local optRange = game.optimalCombatRange and game:optimalCombatRange() or 3.5
+        add(string.format("Orbit at optimal (%s)", UniverseScaleConfig:formatDistance(optRange)), function()
+            local AutoPilotSystem = require("Modules.Constructs.Systems.AutoPilotSystem")
+            if game.playerShip and game.playerShip:isValid() then
+                AutoPilotSystem:engageOrbit(game.playerShip, entry.entity, optRange)
+            end
+        end)
     end
 
     -- Rocks, moons and planets: the mining laser's or a lance's target (a

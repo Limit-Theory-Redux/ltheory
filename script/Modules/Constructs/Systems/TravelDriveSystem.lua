@@ -204,6 +204,12 @@ function TravelDriveSystem:update(dt, shipEntity)
             end
             return
         end
+        local targetable = shipEntity:get(ConstructComponents.Targetable)
+        local sz = targetable and targetable:getSizeClass() or "medium"
+        local hullWarpScale = (sz == "small" or sz == Enums.Target.SizeClass.Small) and 0.80
+            or ((sz == "large" or sz == Enums.Target.SizeClass.Large) and 1.45
+            or ((sz == "capital" or sz == Enums.Target.SizeClass.Capital) and 2.25 or 1.0))
+
         if state == "idle" then
             local blocker = GravityWellSystem:interdictorLabel(Meridian)
             if blocker then
@@ -214,7 +220,7 @@ function TravelDriveSystem:update(dt, shipEntity)
             drive:setChargeTime(0)
             state = "charging"
             -- Deep in a well, the drive takes longer: say so
-            local need = GravityWellSystem:chargeTimeAt(rb:getPos())
+            local need = GravityWellSystem:chargeTimeAt(rb:getPos()) * hullWarpScale
             local zone = GravityWellSystem.deepZone
             if zone and need > cfg.chargeRequired * 1.15 and Meridian and Meridian.notify then
                 Meridian:notify(string.format("Deep in %s's well: the drive needs %.0f s to charge.",
@@ -241,9 +247,14 @@ function TravelDriveSystem:update(dt, shipEntity)
             TravelDriveSystem.sayInterdicted(blocker, false)
             return
         end
+        local targetable = shipEntity:get(ConstructComponents.Targetable)
+        local sz = targetable and targetable:getSizeClass() or "medium"
+        local hullWarpScale = (sz == "small" or sz == Enums.Target.SizeClass.Small) and 0.80
+            or ((sz == "large" or sz == Enums.Target.SizeClass.Large) and 1.45
+            or ((sz == "capital" or sz == Enums.Target.SizeClass.Capital) and 2.25 or 1.0))
         local chargeTime = drive:getChargeTime() + dt
         drive:setChargeTime(chargeTime)
-        local need = GravityWellSystem:chargeTimeAt(rb:getPos())
+        local need = GravityWellSystem:chargeTimeAt(rb:getPos()) * hullWarpScale
         drive:setChargeNeeded(need)
         if chargeTime >= need then
             drive:setState("active")

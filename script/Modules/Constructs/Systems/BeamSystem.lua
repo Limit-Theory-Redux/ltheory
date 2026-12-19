@@ -310,7 +310,9 @@ function BeamSystem:update(state, dt)
             local defense = target and target:get(ConstructComponents.Defense) or nil
             local sourceShip = component:getSource()
             local srcLoadout = sourceShip and sourceShip.get and sourceShip:get(ConstructComponents.Loadout)
-            local dmgScale = srcLoadout and srcLoadout:getStat("weaponDamage", 1.0) or 1.0
+            local srcFlight = sourceShip and sourceShip.get and sourceShip:get(ConstructComponents.ShipFlightControl)
+            local dmgScale = (srcLoadout and srcLoadout:getStat("weaponDamage", 1.0) or 1.0)
+                * (srcFlight and srcFlight.weaponOverclockDmg or 1.0)
             local rawDamage = component.damagePerSecond * damageDuration * (component._rpgMult or 1.0) * dmgScale
             local hullDamage = rawDamage
             local absorbed = 0

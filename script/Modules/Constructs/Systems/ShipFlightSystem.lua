@@ -43,6 +43,19 @@ local function applyInversion(yaw, pitch)
     return yaw, pitch
 end
 
+--- Hull-size turning agility multiplier: nimble scouts/fighters turn sharply,
+--- cruisers feel weighty, and capitals rotate with deliberate mass.
+---@param shipEntity Entity
+---@return number
+local function hullTurnScale(shipEntity)
+    local targetable = shipEntity and shipEntity:get(ConstructComponents.Targetable)
+    local sz = targetable and targetable:getSizeClass() or "medium"
+    if sz == "small" or sz == Enums.Target.SizeClass.Small then return 1.35 end
+    if sz == "large" or sz == Enums.Target.SizeClass.Large then return 0.55 end
+    if sz == "capital" or sz == Enums.Target.SizeClass.Capital then return 0.28 end
+    return 0.95
+end
+
 --- How much what is fitted helps the ship turn: a module that helps it, or
 --- armour plate that does not (ShipFittingSystem writes `fitTurnScale`). It
 --- scales how quickly the ship reaches the rate asked for.
@@ -55,14 +68,23 @@ local function fitTurnScale(shipEntity)
 end
 
 --- How much the ship's thrust is scaled by what is fitted: engines up,
---- plating and cargo pods down, an afterburner while it burns
---- (ShipFittingSystem writes `fitThrustScale`; AbilitySystem the boost).
+--- plating and cargo pods down, an afterburner while it burns, or a grav-tether
+--- dragging it down (ShipFittingSystem writes `fitThrustScale`; AbilitySystem the boost).
 ---@param shipEntity Entity
 ---@return number
 local function thrustScale(shipEntity)
     local flightCtrl = shipEntity:get(ConstructComponents.ShipFlightControl)
     if not flightCtrl then return 1 end
-    return (flightCtrl.fitThrustScale or 1) * (flightCtrl.abilityThrustScale or 1)
+    local tether = 1
+    if flightCtrl.gravTetherScale then
+        if flightCtrl.gravTetherUntil and Engine:getTime() > flightCtrl.gravTetherUntil then
+            flightCtrl.gravTetherScale = nil
+            flightCtrl.gravTetherUntil = nil
+        else
+            tether = flightCtrl.gravTetherScale
+        end
+    end
+    return (flightCtrl.fitThrustScale or 1) * (flightCtrl.abilityThrustScale or 1) * tether
 end
 
 -- LTR_DEBUG_INPUT=1 logs what the mouse is actually telling the game, once a
@@ -124,11 +146,12 @@ end
 local function applySteering(shipEntity, rb, pitch, yaw, roll, dt, rateScale)
     local cfg = Config.game.shipFlight
     local rot = rb:getRot()
-    local maxRate = (cfg.maxTurnRate or 1.8) * (rateScale or 1)
+    local hullScale = hullTurnScale(shipEntity)
+    local maxRate = (cfg.maxTurnRate or 1.8) * hullScale * (rateScale or 1)
     local rollRate = maxRate * (cfg.rollRateShare or 0.6)
     local gain = cfg.turnRateGain or 6.0
     local step = math.max(dt or 0, 1e-4)
-    local accelLimit = (cfg.maxTurnAccel or 8.0) * fitTurnScale(shipEntity) * step
+    local accelLimit = (cfg.maxTurnAccel or 8.0) * hullScale * fitTurnScale(shipEntity) * step
 
     -- Where the ship is turning now, in its own axes
     local spin = rot:inverse():mulV(rb:getVelocityA())
@@ -144,7 +167,7 @@ local function applySteering(shipEntity, rb, pitch, yaw, roll, dt, rateScale)
     -- A knock (a rock, a hull) can leave the ship spinning faster than it
     -- ever turns itself; the gyros take that out at once, or each knock
     -- while still in contact adds to the last and it tumbles away
-    local spinCap = (cfg.maxTurnRate or 1.8) * 2
+    local spinCap = (cfg.maxTurnRate or 1.8) * hullScale * 2
     local x = axisRate(pitch, Math.Clamp(spin.x, -spinCap, spinCap), maxRate)
     local y = axisRate(-yaw, Math.Clamp(spin.y, -spinCap, spinCap), maxRate)
     local z = axisRate(-roll, Math.Clamp(spin.z, -spinCap, spinCap), rollRate)

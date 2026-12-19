@@ -1404,4 +1404,36 @@ size = "M"
 description = "A structural plasma-arc excavator that hollows a belt asteroid into a concealed player Asteroid Hideout. Target a belt rock with a Hideout Anchor Kit in your cargo hold and fire to carve the tunnel, cavern, and hidden dock."
 tool = { kind = "carve", cycle = 18, units = 1 }
 
-# The next free module id: 137
+[[module]]
+id = 137
+name = "Maelstrom Anchor"
+item = "Maelstrom Anchor"
+slot = "module"
+description = "Projects a gravitic drag field onto your locked target, cutting their thrust by 50% for 8s so heavy guns can track fast orbiters."
+ability = { key = "gravTether", cooldown = 18, duration = 8, magnitude = 0.50 }
+
+[[module]]
+id = 138
+name = "Mirage Shroud"
+item = "Mirage Shroud"
+slot = "module"
+description = "Releases ionized holographic decoys and chaff, slashing incoming turret and missile accuracy by 55% for 6s."
+ability = { key = "chaff", cooldown = 24, duration = 6, magnitude = 0.55 }
+
+[[module]]
+id = 139
+name = "Aether Sightline"
+item = "Aether Sightline"
+slot = "module"
+description = "Overclocks turret fire-control optics for +45% tracking speed and +25% optimal range for 8s."
+ability = { key = "fireControl", cooldown = 22, duration = 8, magnitude = 0.45 }
+
+[[module]]
+id = 140
+name = "Fury Conduit"
+item = "Fury Conduit"
+slot = "module"
+description = "Surges weapon capacitors for +35% weapon damage for 7s — ideal for punishing exposed hulls."
+ability = { key = "weaponOverclock", cooldown = 26, duration = 7, magnitude = 0.35 }
+
+# The next free module id: 141

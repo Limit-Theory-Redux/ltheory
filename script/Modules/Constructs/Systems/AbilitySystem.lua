@@ -103,15 +103,66 @@ HANDLERS.surveyScan = function(_ship, fitting, game)
     return true
 end
 
---- ECM Chaff Pod: floods enemy targeting sensors for a short window, cutting
+--- Mirage Shroud: floods enemy targeting sensors for a short window, cutting
 --- incoming turret and missile accuracy via `TurretHitModel`.
 HANDLERS.chaff = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
     if not flight then return false, "no ship flight control" end
-    local mag = fitting.ability.magnitude or 0.45
+    local mag = fitting.ability.magnitude or 0.55
     flight.chaffStrength = mag
-    game:logMessage(string.format("ECM Chaff deployed: -%d%% enemy accuracy for %gs",
-        math.floor(mag * 100 + 0.5), fitting.ability.duration or 8), { 0.55, 0.92, 1.0 })
+    game:logMessage(string.format("Mirage Shroud deployed: -%d%% incoming accuracy for %gs",
+        math.floor(mag * 100 + 0.5), fitting.ability.duration or 6), { 0.55, 0.92, 1.0 })
+    return true
+end
+
+--- Maelstrom Anchor: slows the locked target's thrust so heavy guns can track
+--- fast orbiters.
+---@param _ship Entity
+---@param fitting FittingDefinition
+---@param game table
+---@return boolean, string|nil
+HANDLERS.gravTether = function(_ship, fitting, game)
+    local target = game and game.target
+    if not target or not target:isValid() then return false, "lock a target first" end
+    local tgtFlight = target:get(ConstructComponents.ShipFlightControl)
+    if not tgtFlight then return false, "target has no flight drive" end
+    local slow = fitting.ability.magnitude or 0.50
+    local dur = fitting.ability.duration or 8
+    tgtFlight.gravTetherScale = math.max(0.25, 1.0 - slow)
+    tgtFlight.gravTetherUntil = Engine:getTime() + dur
+    game:logMessage(string.format("Maelstrom Anchor locked: -%d%% target thrust for %gs",
+        math.floor(slow * 100 + 0.5), dur), { 0.45, 0.85, 1.0 })
+    return true
+end
+
+--- Aether Sightline: boosts turret tracking and optimal range for a burst window.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game table
+---@return boolean, string|nil
+HANDLERS.fireControl = function(ship, fitting, game)
+    local flight = ship:get(ConstructComponents.ShipFlightControl)
+    if not flight then return false, "no ship flight control" end
+    local boost = fitting.ability.magnitude or 0.45
+    flight.fireControlTrack = 1.0 + boost
+    flight.fireControlRange = 1.0 + boost * 0.55
+    game:logMessage(string.format("Aether Sightline active: +%d%% tracking for %gs",
+        math.floor(boost * 100 + 0.5), fitting.ability.duration or 8), { 0.55, 0.95, 0.85 })
+    return true
+end
+
+--- Fury Conduit: surges weapon damage for a decisive burst window.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game table
+---@return boolean, string|nil
+HANDLERS.weaponOverclock = function(ship, fitting, game)
+    local flight = ship:get(ConstructComponents.ShipFlightControl)
+    if not flight then return false, "no ship flight control" end
+    local boost = fitting.ability.magnitude or 0.35
+    flight.weaponOverclockDmg = 1.0 + boost
+    game:logMessage(string.format("Fury Conduit engaged: +%d%% weapon damage for %gs",
+        math.floor(boost * 100 + 0.5), fitting.ability.duration or 7), { 1.0, 0.72, 0.35 })
     return true
 end
 
@@ -168,6 +219,11 @@ function AbilitySystem:expire(ship, abilityKey)
                 flight.abilityThrustScale = nil
             elseif abilityKey == "chaff" then
                 flight.chaffStrength = nil
+            elseif abilityKey == "fireControl" then
+                flight.fireControlTrack = nil
+                flight.fireControlRange = nil
+            elseif abilityKey == "weaponOverclock" then
+                flight.weaponOverclockDmg = nil
             end
         end
     end

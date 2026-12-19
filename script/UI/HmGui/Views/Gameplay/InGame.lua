@@ -37,6 +37,7 @@ local NO_LINES = {}
 local hud = {
     driveText = "", driveAlpha = 0, driveProgress = 0, driveCharging = false,
     apActive = false, apKicker = "", apTarget = "", apMeta = "", apCancelKey = "", apCancelVerb = "",
+    evadeText = "", evadeLevel = 0,
     overlayLines = NO_LINES,
     cameraText = "", cameraAlpha = 0,
 }
@@ -261,6 +262,23 @@ function InGame:onUpdate()
     updateSpeedTape(ship, dt)
     updateDrive(ship, dt)
     updateAutopilot(ship)
+    local tgt = Meridian and Meridian.target
+    if tgt and tgt:isValid() and ship and ship:isValid() and tgt ~= ship then
+        local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
+        local ev = TurretHitModel.evasionVs(ship, tgt)
+        local pct = math.floor(ev * 100 + 0.5)
+        hud.evadeLevel = pct
+        if pct >= 45 then
+            hud.evadeText = string.format("ORBIT EVASION  %d%%", pct)
+        elseif pct >= 22 then
+            hud.evadeText = string.format("EVASION  %d%%", pct)
+        else
+            hud.evadeText = string.format("EVASION  %d%%  ·  EXPOSED", pct)
+        end
+    else
+        hud.evadeText = ""
+        hud.evadeLevel = 0
+    end
     hud.overlayLines = self.overlayLines and self.overlayLines() or NO_LINES
     updateCamera(player, dt)
 end
@@ -380,6 +398,18 @@ local travelBlock = UIComponent.Container {
             Gui:endContainer()
             Gui:endContainer()
         end },
+        UIComponent.Text {
+            visible = function() return hud.evadeText ~= "" end,
+            text = function() return hud.evadeText end,
+            font = "FiraMono",
+            size = 11,
+            color = function()
+                if hud.evadeLevel >= 45 then return Color(0.32, 0.92, 0.85, 0.92)
+                elseif hud.evadeLevel >= 22 then return Color(0.75, 0.84, 0.92, 0.85)
+                else return Color(1.00, 0.62, 0.28, 0.92) end
+            end,
+            outline = true,
+        },
     },
 }
 
