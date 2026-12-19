@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meridian · TOML Data Editor</title>
+<style>
+  :root {
+    --bg: #070c14;
+    --panel: #0c1422;
+    --panel2: #111c2e;
+    --border: rgba(110, 158, 210, 0.22);
+    --border-hi: rgba(87, 227, 199, 0.55);
+    --text: #dce8f5;
+    --sub: #7e97b3;
+    --teal: #57e3c7;
+    --gold: #f5c754;
+    --red: #f55c5c;
+    --green: #47e68c;
+    --mono: ui-monospace, "Fira Mono", "Cascadia Mono", Consolas, monospace;
+    --sans: "Titillium Web", Inter, system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 13px; overflow: hidden;
+  }
+  body { display: flex; flex-direction: column; }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 10px 16px;
+    background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .brand { font-weight: 700; letter-spacing: 0.08em; color: var(--teal); font-size: 14px; }
+  .tabs { display: flex; gap: 6px; }
+  .tab {
+    background: transparent; color: var(--sub); border: 1px solid transparent;
+    padding: 6px 12px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 12px;
+  }
+  .tab:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+  .tab.active {
+    color: var(--teal); background: rgba(87,227,199,0.10); border-color: var(--border-hi);
+  }
+  .spacer { flex: 1; }
+  .btn {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  .btn:hover { border-color: var(--border-hi); color: var(--teal); }
+  .btn.primary {
+    background: rgba(87,227,199,0.16); border-color: var(--teal); color: var(--teal);
+  }
+  .btn.primary:hover { background: rgba(87,227,199,0.26); }
+  .btn.gold { border-color: rgba(245,199,84,0.45); color: var(--gold); }
+  .btn.danger { border-color: rgba(245,92,92,0.45); color: var(--red); }
+  .btn.sm { padding: 3px 8px; font-size: 11px; }
+
+  /* Main split */
+  main { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+  .list-pane {
+    flex: 1; display: flex; flex-direction: column; min-width: 0;
+    border-right: 1px solid var(--border);
+  }
+  .toolbar {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+    background: rgba(12,20,34,0.65); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  input, select, textarea {
+    background: #080e18; color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 6px 9px; font-family: var(--sans); font-size: 12px;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--teal); }
+  .search { flex: 1; min-width: 180px; }
+
+  .table-wrap { flex: 1; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    position: sticky; top: 0; background: var(--panel); color: var(--sub);
+    text-align: left; padding: 8px 10px; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.05em; border-bottom: 1px solid var(--border); cursor: pointer;
+    user-select: none;
+  }
+  th:hover { color: var(--teal); }
+  td {
+    padding: 7px 10px; border-bottom: 1px solid rgba(110,158,210,0.09);
+    vertical-align: middle;
+  }
+  tr:hover td { background: rgba(87,227,199,0.04); cursor: pointer; }
+  tr.selected td { background: rgba(87,227,199,0.12); }
+  .mono { font-family: var(--mono); }
+  .num { font-family: var(--mono); text-align: right; }
+  .pill {
+    display: inline-block; padding: 2px 7px; border-radius: 3px; font-size: 10px;
+    font-weight: 700; letter-spacing: 0.04em; background: rgba(110,158,210,0.14);
+    color: var(--text);
+  }
+  .pill.teal { background: rgba(87,227,199,0.15); color: var(--teal); }
+  .pill.gold { background: rgba(245,199,84,0.15); color: var(--gold); }
+  .pill.red  { background: rgba(245,92,92,0.15); color: var(--red); }
+  .pill.green{ background: rgba(71,230,140,0.15); color: var(--green); }
+  .dim { color: var(--sub); }
+
+  /* Editor drawer */
+  .editor-pane {
+    width: 440px; flex-shrink: 0; display: flex; flex-direction: column;
+    background: var(--panel); overflow: hidden;
+  }
+  .editor-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+  }
+  .editor-head h3 { margin: 0; font-size: 14px; color: var(--teal); }
+  .editor-body { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .editor-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 14px; border-top: 1px solid var(--border); background: var(--panel2);
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--sub); text-transform: uppercase; letter-spacing: 0.04em; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  textarea { font-family: var(--sans); resize: vertical; min-height: 64px; }
+  textarea.code { font-family: var(--mono); font-size: 11px; min-height: 70px; }
+
+  .kv-list { display: flex; flex-direction: column; gap: 6px; }
+  .kv-row { display: flex; gap: 6px; align-items: center; }
+  .kv-row input { flex: 1; min-width: 0; }
+  .kv-row input.cnt { width: 84px; flex: 0 0 84px; text-align: right; font-family: var(--mono); }
+
+  /* Live Meridian Tooltip Preview */
+  .tt-card {
+    background: rgba(6, 11, 20, 0.96); border: 1px solid rgba(97, 143, 189, 0.36);
+    border-left: 3px solid var(--teal); padding: 10px 12px; border-radius: 3px;
+    margin-top: 6px;
+  }
+  .tt-name { font-size: 14px; font-weight: 700; color: var(--text); }
+  .tt-sub { font-size: 11px; color: var(--sub); margin-bottom: 6px; }
+  .tt-desc { font-size: 11px; color: #aec0d4; padding: 6px 0; border-top: 1px solid rgba(115,158,204,0.2); }
+  .tt-foot {
+    display: flex; justify-content: space-between; font-size: 10px; color: #7a8fa6;
+    border-top: 1px solid rgba(115,158,204,0.2); padding-top: 6px; font-family: var(--mono);
+  }
+
+  /* Weapons grid */
+  .wep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; padding: 14px; overflow: auto; flex: 1; }
+  .wep-card { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .wep-card h4 { margin: 0; color: var(--teal); display: flex; justify-content: space-between; align-items: center; }
+
+  /* Raw editor */
+  .raw-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .raw-text {
+    flex: 1; width: 100%; border: none; border-radius: 0; resize: none;
+    padding: 14px; font-family: var(--mono); font-size: 12px; line-height: 1.5;
+    background: #060a12; color: #cfe0f2;
+  }
+
+  /* Terminal drawer */
+  .term-drawer {
+    background: #05080f; border-top: 1px solid var(--border);
+    max-height: 220px; display: none; flex-direction: column; flex-shrink: 0;
+  }
+  .term-drawer.open { display: flex; }
+  .term-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 14px; background: var(--panel2); border-bottom: 1px solid var(--border);
+    font-size: 11px;
+  }
+  .term-out {
+    margin: 0; padding: 10px 14px; overflow: auto; font-family: var(--mono);
+    font-size: 11px; line-height: 1.45; white-space: pre-wrap; color: #c7d9ec;
+  }
+
+  /* Toast */
+  #toast {
+    position: fixed; right: 16px; bottom: 16px; padding: 9px 14px; border-radius: 4px;
+    background: var(--panel2); border: 1px solid var(--teal); color: var(--teal);
+    font-weight: 600; font-size: 12px; opacity: 0; pointer-events: none;
+    transition: opacity 0.18s ease; z-index: 99;
+  }
+  #toast.show { opacity: 1; }
+  #toast.err { border-color: var(--red); color: var(--red); }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="brand">MERIDIAN // DATA EDITOR</span>
+  <div class="tabs">
+    <button class="tab active" data-tab="items">Items <span id="cnt-items" class="dim"></span></button>
+    <button class="tab" data-tab="modules">Modules <span id="cnt-modules" class="dim"></span></button>
+    <button class="tab" data-tab="recipes">Recipes <span id="cnt-recipes" class="dim"></span></button>
+    <button class="tab" data-tab="weapons">Weapons</button>
+    <button class="tab" data-tab="raw">Raw TOML (11)</button>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn primary" onclick="runTool('data-check')">Run data-check.lua</button>
+  <button class="btn gold" onclick="runTool('duel-sim')">Duel Sim</button>
+  <button class="btn" onclick="runTool('economy')">Economy Sim</button>
+  <button class="btn" onclick="reloadAll()">Reload</button>
+</header>
+
+<main id="app"></main>
+
+<div class="term-drawer" id="termDrawer">
+  <div class="term-head">
+    <span id="termTitle" class="mono">Output</span>
+    <button class="btn sm" onclick="document.getElementById('termDrawer').classList.remove('open')">Close</button>
+  </div>
+  <pre class="term-out" id="termOut"></pre>
+</div>
+
+<datalist id="allItemNames"></datalist>
+<div id="toast"></div>
+
+<script>
+let DB = { files: [], items: [], modules: [], recipes: [], weapons: {}, nextIds: {} };
+let STATE = {
+  tab: 'items',
+  search: '',
+  filter1: '',
+  filter2: '',
+  sortKey: 'id',
+  sortDir: 1,
+  selectedId: null,
+  rawFile: 'items.toml',
+  rawContent: '',
+  rawDirty: false,
+};
+
+function toast(msg, isErr = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = isErr ? 'show err' : 'show';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = ''; }, 2800);
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function itemPriceMap() {
+  const m = {};
+  for (const it of DB.items) m[it.name] = Number(it.price || 0);
+  return m;
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function reloadAll() {
+  try {
+    DB = await api('/api/data');
+    document.getElementById('cnt-items').textContent = `(${DB.items.length})`;
+    document.getElementById('cnt-modules').textContent = `(${DB.modules.length})`;
+    document.getElementById('cnt-recipes').textContent = `(${DB.recipes.length})`;
+    const dl = document.getElementById('allItemNames');
+    dl.innerHTML = DB.items.map(it => `<option value="${esc(it.name)}">`).join('');
+    render();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function runTool(kind) {
+  const drawer = document.getElementById('termDrawer');
+  const title = document.getElementById('termTitle');
+  const out = document.getElementById('termOut');
+  drawer.classList.add('open');
+  title.textContent = `Running ${kind}...`;
+  title.style.color = 'var(--gold)';
+  out.textContent = 'Running...';
+  try {
+    const res = await api('/api/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind }),
+    });
+    title.textContent = `${kind} — ${res.ok ? 'PASSED (exit 0)' : 'FAILED (exit ' + res.code + ')'}`;
+    title.style.color = res.ok ? 'var(--green)' : 'var(--red)';
+    out.textContent = res.output || '(no output)';
+  } catch (e) {
+    title.textContent = `${kind} — ERROR`;
+    title.style.color = 'var(--red)';
+    out.textContent = e.message;
+  }
+}
+
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    STATE.tab = btn.dataset.tab;
+    STATE.search = '';
+    STATE.filter1 = '';
+    STATE.filter2 = '';
+    STATE.sortKey = 'id';
+    STATE.sortDir = 1;
+    STATE.selectedId = null;
+    if (STATE.tab === 'raw') await loadRawFile(STATE.rawFile);
+    render();
+  });
+});
+
+function sortBy(key) {
+  if (STATE.sortKey === key) STATE.sortDir *= -1;
+  else { STATE.sortKey = key; STATE.sortDir = 1; }
+  render();
+}
+
+function render() {
+  const app = document.getElementById('app');
+  if (STATE.tab === 'items') renderItems(app);
+  else if (STATE.tab === 'modules') renderModules(app);
+  else if (STATE.tab === 'recipes') renderRecipes(app);
+  else if (STATE.tab === 'weapons') renderWeapons(app);
+  else if (STATE.tab === 'raw') renderRaw(app);
+}
+
+/* ======================== ITEMS TAB ======================== */
+function renderItems(app) {
+  const groups = [...new Set(DB.items.map(i => i.group))];
+  const q = STATE.search.toLowerCase();
+  let rows = DB.items.filter(it => {
+    if (STATE.filter1 && it.group !== STATE.filter1) return false;
+    if (q && !`${it.id} ${it.name} ${it.group} ${it.description || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  rows.sort((a, b) => {
+    const va = a[STATE.sortKey] ?? '';
+    const vb = b[STATE.sortKey] ?? '';
+    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
+    return String(va).localeCompare(String(vb)) * STATE.sortDir;
+  });
+
+  const sel = DB.items.find(i => i.id === STATE.selectedId) || null;
+  app.innerHTML = `
+    <div class="list-pane">
+      <div class="toolbar">
+        <input class="search" id="srch" placeholder="Search items by id, name, description..." value="${esc(STATE.search)}">
+        <select id="flt1">
+          <option value="">All Groups (${groups.length})</option>
+          ${groups.map(g => `<option value="${esc(g)}" ${STATE.filter1===g?'selected':''}>${esc(g)}</option>`).join('')}
+        </select>
+        <button class="btn primary" id="btnNewItem">+ New Item (#${DB.nextIds.item})</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th onclick="sortBy('id')" style="width:56px">ID</th>
+            <th onclick="sortBy('name')">Name</th>
+            <th onclick="sortBy('group')" style="width:140px">Group</th>
+            <th onclick="sortBy('mass')" style="width:74px;text-align:right">Mass</th>
+            <th onclick="sortBy('price')" style="width:96px;text-align:right">Price</th>
+            <th>Description</th>
+          </tr></thead>
+          <tbody>
+            ${rows.map(it => `
+              <tr class="${sel && sel.id===it.id?'selected':''}" onclick="selectRow(${it.id})">
+                <td class="mono dim">${it.id}</td>
+                <td><strong>${esc(it.name)}</strong></td>
+                <td><span class="pill">${esc(it.group)}</span></td>
+                <td class="num">${it.mass ?? 0}</td>
+                <td class="num">${it.price ? Number(it.price).toLocaleString() : '<span class="dim">—</span>'}</td>
+                <td class="dim" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.description || '')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="editor-pane" id="itemEditor"></div>
+  `;
+  bindToolbar();
+  document.getElementById('btnNewItem').onclick = () => {
+    STATE.selectedId = -1;
+    renderItemForm({ id: DB.nextIds.item, name: '', group: STATE.filter1 || 'Equipment', mass: 10, price: 1000, description: '' }, true);
+  };
+  if (sel) renderItemForm(sel, false);
+  else if (STATE.selectedId === -1) renderItemForm({ id: DB.nextIds.item, name: '', group: 'Equipment', mass: 10, price: 1000, description: '' }, true);
+  else document.getElementById('itemEditor').innerHTML = `<div class="editor-body dim">Select an item to edit or click <strong>+ New Item</strong>.</div>`;
+}
+
+function renderItemForm(it, isNew) {
+  const groups = [...new Set(DB.items.map(i => i.group))];
+  const pane = document.getElementById('itemEditor');
+  pane.innerHTML = `
+    <div class="editor-head">
+      <h3>${isNew ? 'New Item' : 'Edit Item #' + it.id}</h3>
+      <span class="pill teal mono">id = ${it.id}</span>
+    </div>
+    <div class="editor-body">
+      <div class="field"><label>Name</label><input id="f_name" value="${esc(it.name)}"></div>
+      <div class="field"><label>Group</label>
+        <input id="f_group" list="grpList" value="${esc(it.group)}">
+        <datalist id="grpList">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Mass (t)</label><input id="f_mass" type="number" step="any" value="${it.mass ?? 0}"></div>
+        <div class="field"><label>Base Price (cr, 0 = untraded)</label><input id="f_price" type="number" step="any" value="${it.price ?? 0}"></div>
+      </div>
+      <div class="field"><label>Description (optional — shown on tooltip)</label>
+        <textarea id="f_desc" placeholder="Optional lore or usage description...">${esc(it.description || '')}</textarea>
+      </div>
+      <div class="field">
+        <label>Live Tooltip Preview</label>
+        <div class="tt-card" id="ttPrev"></div>
+      </div>
+    </div>
+    <div class="editor-foot">
+      <span class="dim mono" style="font-size:11px">res/data/items.toml</span>
+      <button class="btn primary" id="btnSaveItem">Save to items.toml</button>
+    </div>
+  `;
+  const updatePrev = () => {
+    const n = document.getElementById('f_name').value || 'Unnamed Item';
+    const g = document.getElementById('f_group').value || 'Item';
+    const m = Number(document.getElementById('f_mass').value || 0);
+    const p = Number(document.getElementById('f_price').value || 0);
+    const d = document.getElementById('f_desc').value.trim();
+    document.getElementById('ttPrev').innerHTML = `
+      <div class="tt-name">${esc(n)}</div>
+      <div class="tt-sub">${esc(g)}</div>
+      ${d ? `<div class="tt-desc">${esc(d)}</div>` : ''}
+      <div class="tt-foot"><span>Station Market</span><span>${m} t · ${p > 0 ? p.toLocaleString() + ' cr' : 'Untraded'}</span></div>
+    `;
+  };
+  ['f_name','f_group','f_mass','f_price','f_desc'].forEach(id => document.getElementById(id).addEventListener('input', updatePrev));
+  updatePrev();
+
+  document.getElementById('btnSaveItem').onclick = async () => {
+    try {
+      const payload = {
+        id: it.id,
+        name: document.getElementById('f_name').value.trim(),
+        group: document.getElementById('f_group').value.trim(),
+        mass: Number(document.getElementById('f_mass').value || 0),
+        price: Number(document.getElementById('f_price').value || 0),
+        description: document.getElementById('f_desc').value.trim(),
+      };
+      if (!payload.name || !payload.group) throw new Error('Name and Group are required');
+      const res = await api('/api/item', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      DB = res.data;
+      STATE.selectedId = payload.id;
+      toast(`Saved Item #${payload.id} (${payload.name})`);
+      render();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+/* ======================== MODULES TAB ======================== */
+function renderModules(app) {
+  const slots = ['weapon', 'module', 'auxiliary', 'keystone'];
+  const classes = ['S', 'M', 'L', 'C'];
+  const q = STATE.search.toLowerCase();
+  let rows = DB.modules.filter(m => {
+    if (STATE.filter1 && m.slot !== STATE.filter1) return false;
+    if (STATE.filter2 && (m.class || m.size || 'S') !== STATE.filter2) return false;
+    if (q && !`${m.id} ${m.name} ${m.slot} ${m.description || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  rows.sort((a, b) => {
+    const va = a[STATE.sortKey] ?? '';
+    const vb = b[STATE.sortKey] ?? '';
+    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
+    return String(va).localeCompare(String(vb)) * STATE.sortDir;
+  });
+
+  const sel = DB.modules.find(m => m.id === STATE.selectedId) || null;
+  app.innerHTML = `
+    <div class="list-pane">
+      <div class="toolbar">
+        <input class="search" id="srch" placeholder="Search modules by name, slot, description..." value="${esc(STATE.search)}">
+        <select id="flt1">
+          <option value="">All Slots</option>
+          ${slots.map(s => `<option value="${s}" ${STATE.filter1===s?'selected':''}>${s}</option>`).join('')}
+        </select>
+        <select id="flt2">
+          <option value="">All Classes</option>
+          ${classes.map(c => `<option value="${c}" ${STATE.filter2===c?'selected':''}>${c}</option>`).join('')}
+        </select>
+        <button class="btn primary" id="btnNewMod">+ New Module (#${DB.nextIds.module})</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th onclick="sortBy('id')" style="width:52px">ID</th>
+            <th onclick="sortBy('name')">Name</th>
+            <th onclick="sortBy('slot')" style="width:88px">Slot</th>
+            <th style="width:56px">Class</th>
+            <th>Effects / Weapon</th>
+          </tr></thead>
+          <tbody>
+            ${rows.map(m => {
+              const cls = m.class || m.size || 'S';
+              const eff = m.weapon ? `weapon: ${m.weapon}`
+                : [m.effects?.add ? 'add ' + JSON.stringify(m.effects.add) : '', m.effects?.scale ? 'scale ' + JSON.stringify(m.effects.scale) : ''].filter(Boolean).join(' · ');
+              const sc = m.slot==='keystone'?'gold':m.slot==='auxiliary'?'teal':m.slot==='weapon'?'red':'';
+              return `
+                <tr class="${sel && sel.id===m.id?'selected':''}" onclick="selectRow(${m.id})">
+                  <td class="mono dim">${m.id}</td>
+                  <td><strong>${esc(m.name)}</strong></td>
+                  <td><span class="pill ${sc}">${esc(m.slot)}</span></td>
+                  <td class="mono">${esc(cls)}</td>
+                  <td class="mono dim" style="font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eff)}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="editor-pane" id="modEditor"></div>
+  `;
+  bindToolbar();
+  document.getElementById('btnNewMod').onclick = () => {
+    STATE.selectedId = -1;
+    renderModuleForm({ id: DB.nextIds.module, name: '', item: '', slot: 'module', class: 'M', description: '', effects: { add: {}, scale: {} } }, true);
+  };
+  if (sel) renderModuleForm(sel, false);
+  else if (STATE.selectedId === -1) renderModuleForm({ id: DB.nextIds.module, name: '', item: '', slot: 'module', class: 'M', description: '', effects: { add: {}, scale: {} } }, true);
+  else document.getElementById('modEditor').innerHTML = `<div class="editor-body dim">Select a module to edit or click <strong>+ New Module</strong>.</div>`;
+}
+
+function kvRowsHtml(obj, prefix) {
+  const entries = Object.entries(obj || {});
+  return entries.map(([k, v], i) => `
+    <div class="kv-row" data-kv="${prefix}">
+      <input class="mono k" placeholder="stat key" value="${esc(k)}">
+      <input class="cnt v" type="number" step="any" value="${v}">
+      <button class="btn sm danger" onclick="this.parentElement.remove()">×</button>
+    </div>
+  `).join('');
+}
+
+function addKvRow(containerId, prefix) {
+  const div = document.createElement('div');
+  div.className = 'kv-row';
+  div.dataset.kv = prefix;
+  div.innerHTML = `<input class="mono k" placeholder="stat key"><input class="cnt v" type="number" step="any" value="1.0"><button class="btn sm danger" onclick="this.parentElement.remove()">×</button>`;
+  document.getElementById(containerId).appendChild(div);
+}
+
+function readKv(containerId) {
+  const out = {};
+  document.querySelectorAll(`#${containerId} .kv-row`).forEach(r => {
+    const k = r.querySelector('.k').value.trim();
+    const v = Number(r.querySelector('.v').value);
+    if (k && !Number.isNaN(v)) out[k] = v;
+  });
+  return out;
+}
+
+function renderModuleForm(m, isNew) {
+  const pane = document.getElementById('modEditor');
+  pane.innerHTML = `
+    <div class="editor-head">
+      <h3>${isNew ? 'New Module' : 'Edit Module #' + m.id}</h3>
+      <span class="pill teal mono">id = ${m.id}</span>
+    </div>
+    <div class="editor-body">
+      <div class="field"><label>Name</label><input id="m_name" value="${esc(m.name)}"></div>
+      <div class="field"><label>Linked Item (items.toml)</label><input id="m_item" list="allItemNames" value="${esc(m.item)}"></div>
+      ${isNew ? `<label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--teal)"><input type="checkbox" id="m_mkItem" checked> Also auto-create matching Equipment item in items.toml</label>` : ''}
+      <div class="row3">
+        <div class="field"><label>Slot</label>
+          <select id="m_slot">
+            ${['module','weapon','auxiliary','keystone'].map(s => `<option value="${s}" ${m.slot===s?'selected':''}>${s}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>Hull Class</label>
+          <select id="m_class">
+            <option value="">(default)</option>
+            ${['S','M','L','C'].map(c => `<option value="${c}" ${m.class===c?'selected':''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>Weapon Size</label>
+          <select id="m_size">
+            <option value="">(none)</option>
+            ${['S','M','L','C'].map(c => `<option value="${c}" ${m.size===c?'selected':''}>${c}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>Weapon Enum (if slot = weapon)</label><input id="m_weapon" class="mono" value="${esc(m.weapon || '')}"></div>
+      <div class="field"><label>Description</label><textarea id="m_desc">${esc(m.description || '')}</textarea></div>
+      <div class="field">
+        <label style="display:flex;justify-content:space-between">effects.add <button class="btn sm" onclick="addKvRow('kvAdd','add')">+ Add</button></label>
+        <div class="kv-list" id="kvAdd">${kvRowsHtml(m.effects?.add, 'add')}</div>
+      </div>
+      <div class="field">
+        <label style="display:flex;justify-content:space-between">effects.scale <button class="btn sm" onclick="addKvRow('kvScale','scale')">+ Add</button></label>
+        <div class="kv-list" id="kvScale">${kvRowsHtml(m.effects?.scale, 'scale')}</div>
+      </div>
+      <div class="field"><label>ability (JSON object, optional)</label>
+        <textarea id="m_ability" class="code" placeholder='{"key":"shieldBoost","cooldown":18,"magnitude":0.35}'>${m.ability ? esc(JSON.stringify(m.ability)) : ''}</textarea>
+      </div>
+      <div class="field"><label>tool (JSON object, optional)</label>
+        <textarea id="m_tool" class="code" placeholder='{"kind":"mining","range":1.5}'>${m.tool ? esc(JSON.stringify(m.tool)) : ''}</textarea>
+      </div>
+    </div>
+    <div class="editor-foot">
+      <span class="dim mono" style="font-size:11px">res/data/modules.toml</span>
+      <button class="btn primary" id="btnSaveMod">Save to modules.toml</button>
+    </div>
+  `;
+  document.getElementById('btnSaveMod').onclick = async () => {
+    try {
+      const payload = { ...m };
+      payload.name = document.getElementById('m_name').value.trim();
+      payload.item = document.getElementById('m_item').value.trim() || payload.name;
+      payload.slot = document.getElementById('m_slot').value;
+      const cls = document.getElementById('m_class').value;
+      const sz = document.getElementById('m_size').value;
+      const wep = document.getElementById('m_weapon').value.trim();
+      if (cls) payload.class = cls; else delete payload.class;
+      if (sz) payload.size = sz; else delete payload.size;
+      if (wep) payload.weapon = wep; else delete payload.weapon;
+      payload.description = document.getElementById('m_desc').value.trim();
+      const addObj = readKv('kvAdd');
+      const scaleObj = readKv('kvScale');
+      payload.effects = {};
+      if (Object.keys(addObj).length) payload.effects.add = addObj;
+      if (Object.keys(scaleObj).length) payload.effects.scale = scaleObj;
+      const abRaw = document.getElementById('m_ability').value.trim();
+      const tlRaw = document.getElementById('m_tool').value.trim();
+      if (abRaw) payload.ability = JSON.parse(abRaw); else delete payload.ability;
+      if (tlRaw) payload.tool = JSON.parse(tlRaw); else delete payload.tool;
+      if (isNew && document.getElementById('m_mkItem')?.checked) payload._createItem = true;
+      if (!payload.name) throw new Error('Module name is required');
+      const res = await api('/api/module', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      DB = res.data;
+      STATE.selectedId = payload.id;
+      toast(`Saved Module #${payload.id} (${payload.name})`);
+      render();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+/* ======================== RECIPES TAB ======================== */
+function renderRecipes(app) {
+  const prices = itemPriceMap();
+  const classes = [...new Set(DB.recipes.map(r => r.class))];
+  const q = STATE.search.toLowerCase();
+  const calc = r => {
+    const inCost = (r.inputs || []).reduce((s, x) => s + (prices[x.item] || 0) * x.count, 0);
+    const outVal = (r.outputs || []).reduce((s, x) => s + (prices[x.item] || 0) * x.count, 0);
+    const margin = inCost > 0 ? ((outVal - inCost) / inCost) * 100 : 0;
+    return { inCost, outVal, margin };
+  };
+  let rows = DB.recipes.filter(r => {
+    if (STATE.filter1 && r.class !== STATE.filter1) return false;
+    if (q) {
+      const hay = `${r.id} ${r.name} ${r.class} ${(r.inputs||[]).map(x=>x.item).join(' ')} ${(r.outputs||[]).map(x=>x.item).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  rows.sort((a, b) => {
+    const va = a[STATE.sortKey] ?? '';
+    const vb = b[STATE.sortKey] ?? '';
+    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
+    return String(va).localeCompare(String(vb)) * STATE.sortDir;
+  });
+
+  const sel = DB.recipes.find(r => r.id === STATE.selectedId) || null;
+  app.innerHTML = `
+    <div class="list-pane">
+      <div class="toolbar">
+        <input class="search" id="srch" placeholder="Search recipes by name, input, or output item..." value="${esc(STATE.search)}">
+        <select id="flt1">
+          <option value="">All Classes (${classes.length})</option>
+          ${classes.map(c => `<option value="${esc(c)}" ${STATE.filter1===c?'selected':''}>${esc(c)}</option>`).join('')}
+        </select>
+        <button class="btn primary" id="btnNewRec">+ New Recipe (#${DB.nextIds.recipe})</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th onclick="sortBy('id')" style="width:52px">ID</th>
+            <th onclick="sortBy('name')">Name</th>
+            <th onclick="sortBy('class')" style="width:110px">Class</th>
+            <th onclick="sortBy('duration')" style="width:62px;text-align:right">Sec</th>
+            <th style="width:96px;text-align:right">In Cost</th>
+            <th style="width:96px;text-align:right">Out Val</th>
+            <th style="width:74px;text-align:right">Margin</th>
+          </tr></thead>
+          <tbody>
+            ${rows.map(r => {
+              const { inCost, outVal, margin } = calc(r);
+              const mc = margin > 5 ? 'green' : margin < -5 ? 'red' : 'gold';
+              return `
+                <tr class="${sel && sel.id===r.id?'selected':''}" onclick="selectRow(${r.id})">
+                  <td class="mono dim">${r.id}</td>
+                  <td><strong>${esc(r.name)}</strong></td>
+                  <td><span class="pill">${esc(r.class)}</span></td>
+                  <td class="num">${r.duration}s</td>
+                  <td class="num dim">${inCost.toLocaleString()}</td>
+                  <td class="num">${outVal.toLocaleString()}</td>
+                  <td class="num"><span class="pill ${mc}">${margin >= 0 ? '+' : ''}${margin.toFixed(0)}%</span></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="editor-pane" id="recEditor"></div>
+  `;
+  bindToolbar();
+  document.getElementById('btnNewRec').onclick = () => {
+    STATE.selectedId = -1;
+    renderRecipeForm({ id: DB.nextIds.recipe, name: '', class: STATE.filter1 || 'Factory', duration: 20, inputs: [], outputs: [] }, true);
+  };
+  if (sel) renderRecipeForm(sel, false);
+  else if (STATE.selectedId === -1) renderRecipeForm({ id: DB.nextIds.recipe, name: '', class: 'Factory', duration: 20, inputs: [], outputs: [] }, true);
+  else document.getElementById('recEditor').innerHTML = `<div class="editor-body dim">Select a recipe to edit or click <strong>+ New Recipe</strong>.</div>`;
+}
+
+function ioRowsHtml(list) {
+  return (list || []).map(x => `
+    <div class="kv-row">
+      <input list="allItemNames" class="k" placeholder="Item name" value="${esc(x.item)}">
+      <input class="cnt v" type="number" min="1" step="1" value="${x.count}">
+      <button class="btn sm danger" onclick="this.parentElement.remove()">×</button>
+    </div>
+  `).join('');
+}
+
+function addIoRow(containerId) {
+  const div = document.createElement('div');
+  div.className = 'kv-row';
+  div.innerHTML = `<input list="allItemNames" class="k" placeholder="Item name"><input class="cnt v" type="number" min="1" step="1" value="1"><button class="btn sm danger" onclick="this.parentElement.remove()">×</button>`;
+  document.getElementById(containerId).appendChild(div);
+}
+
+function readIo(containerId) {
+  const out = [];
+  document.querySelectorAll(`#${containerId} .kv-row`).forEach(r => {
+    const item = r.querySelector('.k').value.trim();
+    const count = Math.max(1, parseInt(r.querySelector('.v').value || '1', 10));
+    if (item) out.push({ item, count });
+  });
+  return out;
+}
+
+function renderRecipeForm(r, isNew) {
+  const classes = [...new Set(DB.recipes.map(x => x.class))];
+  const pane = document.getElementById('recEditor');
+  pane.innerHTML = `
+    <div class="editor-head">
+      <h3>${isNew ? 'New Recipe' : 'Edit Recipe #' + r.id}</h3>
+      <span class="pill teal mono">id = ${r.id}</span>
+    </div>
+    <div class="editor-body">
+      <div class="field"><label>Name</label><input id="r_name" value="${esc(r.name)}"></div>
+      <div class="row2">
+        <div class="field"><label>Class</label>
+          <input id="r_class" list="recClsList" value="${esc(r.class)}">
+          <datalist id="recClsList">${classes.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+        </div>
+        <div class="field"><label>Duration (s)</label><input id="r_dur" type="number" step="any" value="${r.duration ?? 10}"></div>
+      </div>
+      <div class="field">
+        <label style="display:flex;justify-content:space-between">Inputs <button class="btn sm" onclick="addIoRow('recIn')">+ Add Input</button></label>
+        <div class="kv-list" id="recIn">${ioRowsHtml(r.inputs)}</div>
+      </div>
+      <div class="field">
+        <label style="display:flex;justify-content:space-between">Outputs <button class="btn sm" onclick="addIoRow('recOut')">+ Add Output</button></label>
+        <div class="kv-list" id="recOut">${ioRowsHtml(r.outputs)}</div>
+      </div>
+    </div>
+    <div class="editor-foot">
+      <span class="dim mono" style="font-size:11px">res/data/recipes.toml</span>
+      <button class="btn primary" id="btnSaveRec">Save to recipes.toml</button>
+    </div>
+  `;
+  document.getElementById('btnSaveRec').onclick = async () => {
+    try {
+      const payload = {
+        ...r,
+        name: document.getElementById('r_name').value.trim(),
+        class: document.getElementById('r_class').value.trim(),
+        duration: Number(document.getElementById('r_dur').value || 10),
+        inputs: readIo('recIn'),
+        outputs: readIo('recOut'),
+      };
+      if (!payload.name || !payload.class) throw new Error('Name and Class are required');
+      const res = await api('/api/recipe', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      DB = res.data;
+      STATE.selectedId = payload.id;
+      toast(`Saved Recipe #${payload.id} (${payload.name})`);
+      render();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+/* ======================== WEAPONS TAB ======================== */
+function renderWeapons(app) {
+  const classes = DB.weapons.classes || {};
+  app.innerHTML = `<div class="wep-grid">${Object.entries(classes).map(([key, c]) => `
+    <div class="wep-card" data-wkey="${esc(key)}">
+      <h4><span>${esc(c.label || key)}</span><span class="pill teal mono">${esc(key)}</span></h4>
+      <div class="field"><label>Description</label><textarea class="w_desc" style="min-height:48px">${esc(c.description || '')}</textarea></div>
+      <div class="row3">
+        <div class="field"><label>Optimal (GU)</label><input class="w_opt mono" type="number" step="0.1" value="${c.optimal}"></div>
+        <div class="field"><label>Falloff (GU)</label><input class="w_fall mono" type="number" step="0.1" value="${c.falloff}"></div>
+        <div class="field"><label>Tracking</label><input class="w_trk mono" type="number" step="0.05" value="${c.tracking}"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>vs Shield Mult</label><input class="w_shd mono" type="number" step="0.05" value="${c.shield_mult}"></div>
+        <div class="field"><label>vs Armor Mult</label><input class="w_arm mono" type="number" step="0.05" value="${c.armor_mult}"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
+        <div style="display:flex;gap:12px;font-size:11px;color:var(--sub)">
+          <label><input type="checkbox" class="w_guided" ${c.guided?'checked':''}> Guided</label>
+          <label><input type="checkbox" class="w_anti" ${c.anti_swarm?'checked':''}> Anti-Swarm</label>
+        </div>
+        <button class="btn primary sm" onclick="saveWeaponClass('${esc(key)}', this)">Save</button>
+      </div>
+    </div>
+  `).join('')}</div>`;
+}
+
+async function saveWeaponClass(key, btn) {
+  const card = btn.closest('.wep-card');
+  const orig = DB.weapons.classes[key] || {};
+  const fields = {
+    ...orig,
+    description: card.querySelector('.w_desc').value.trim(),
+    optimal: Number(card.querySelector('.w_opt').value),
+    falloff: Number(card.querySelector('.w_fall').value),
+    tracking: Number(card.querySelector('.w_trk').value),
+    shield_mult: Number(card.querySelector('.w_shd').value),
+    armor_mult: Number(card.querySelector('.w_arm').value),
+    guided: card.querySelector('.w_guided').checked,
+    anti_swarm: card.querySelector('.w_anti').checked,
+  };
+  try {
+    const res = await api('/api/weapon-class', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, fields }),
+    });
+    DB = res.data;
+    toast(`Saved [classes.${key}] to weapons.toml`);
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ======================== RAW TOML TAB ======================== */
+async function loadRawFile(fname) {
+  try {
+    const res = await api('/api/raw/' + encodeURIComponent(fname));
+    STATE.rawFile = res.file;
+    STATE.rawContent = res.content;
+    STATE.rawDirty = false;
+  } catch (e) { toast(e.message, true); }
+}
+
+function renderRaw(app) {
+  app.innerHTML = `
+    <div class="raw-wrap">
+      <div class="toolbar">
+        <select id="rawSel">
+          ${DB.files.map(f => `<option value="${esc(f)}" ${STATE.rawFile===f?'selected':''}>res/data/${esc(f)}</option>`).join('')}
+        </select>
+        <span id="rawStatus" class="mono dim">${STATE.rawDirty ? '● Unsaved changes' : 'Saved'}</span>
+        <div class="spacer"></div>
+        <button class="btn primary" id="btnSaveRaw">Validate & Save TOML</button>
+      </div>
+      <textarea class="raw-text" id="rawText" spellcheck="false">${esc(STATE.rawContent)}</textarea>
+    </div>
+  `;
+  document.getElementById('rawSel').onchange = async e => {
+    await loadRawFile(e.target.value);
+    render();
+  };
+  const ta = document.getElementById('rawText');
+  ta.oninput = () => {
+    STATE.rawContent = ta.value;
+    STATE.rawDirty = true;
+    document.getElementById('rawStatus').textContent = '● Unsaved changes';
+    document.getElementById('rawStatus').style.color = 'var(--gold)';
+  };
+  document.getElementById('btnSaveRaw').onclick = async () => {
+    try {
+      const res = await api('/api/raw/' + encodeURIComponent(STATE.rawFile), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: ta.value }),
+      });
+      DB = res.data;
+      STATE.rawDirty = false;
+      document.getElementById('rawStatus').textContent = '✓ Validated & Saved';
+      document.getElementById('rawStatus').style.color = 'var(--green)';
+      toast(`Saved res/data/${STATE.rawFile}`);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+}
+
+function bindToolbar() {
+  const s = document.getElementById('srch');
+  if (s) s.oninput = e => { STATE.search = e.target.value; render(); document.getElementById('srch')?.focus(); const el = document.getElementById('srch'); if (el) el.selectionStart = el.selectionEnd = el.value.length; };
+  const f1 = document.getElementById('flt1');
+  if (f1) f1.onchange = e => { STATE.filter1 = e.target.value; render(); };
+  const f2 = document.getElementById('flt2');
+  if (f2) f2.onchange = e => { STATE.filter2 = e.target.value; render(); };
+}
+
+function selectRow(id) {
+  STATE.selectedId = id;
+  render();
+}
+
+reloadAll();
+</script>
+</body>
+</html>

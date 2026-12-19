@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+"""
+Meridian TOML Data Editor — zero-dependency local web editor for res/data/*.toml.
+
+Usage:
+    python3 tools/data-editor.py [--port 8787] [--no-open]
+
+Features:
+  - Comment-preserving surgical edits for items.toml, modules.toml, recipes.toml, weapons.toml
+  - Auto-assigns next free permanent IDs and updates footer counters
+  - Raw TOML tab with tomllib syntax validation for all 11 res/data/*.toml files
+  - One-click validation via `luajit tools/data-check.lua` and `luajit tools/weapon-duel-sim.lua`
+"""
+
+from __future__ import annotations
+
+import argparse
+import http.server
+import json
+import os
+import re
+import socketserver
+import subprocess
+import sys
+import tomllib
+import urllib.parse
+import webbrowser
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = REPO_ROOT / "res" / "data"
+UI_DIR = Path(__file__).resolve().parent / "data_editor"
+
+
+# ---------------------------------------------------------------------------
+# TOML formatting helpers (idiomatic Meridian style)
+# ---------------------------------------------------------------------------
+
+def toml_str(val: str) -> str:
+    escaped = (
+        val.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
+    return f'"{escaped}"'
+
+
+def toml_val(val: Any) -> str:
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, int):
+        return str(val)
+    if isinstance(val, float):
+        if val == int(val):
+            return f"{val:.1f}"
+        return f"{val:g}"
+    if isinstance(val, str):
+        return toml_str(val)
+    if isinstance(val, list):
+        return "[" + ", ".join(toml_val(x) for x in val) + "]"
+    if isinstance(val, dict):
+        parts = [f"{k} = {toml_val(v)}" for k, v in val.items()]
+        return "{ " + ", ".join(parts) + " }"
+    return toml_str(str(val))
+
+
+def format_item_block(d: dict[str, Any]) -> str:
+    lines = [
+        "[[item]]",
+        f"id = {int(d['id'])}",
+        f"name = {toml_str(str(d['name']))}",
+        f"group = {toml_str(str(d['group']))}",
+        f"mass = {toml_val(d.get('mass', 0))}",
+    ]
+    price = d.get("price")
+    if price is not None and price != "" and float(price) > 0:
+        p = int(price) if float(price) == int(float(price)) else float(price)
+        lines.append(f"price = {p}")
+    desc = (d.get("description") or "").strip()
+    if desc:
+        lines.append(f"description = {toml_str(desc)}")
+    return "\n".join(lines) + "\n"
+
+
+def format_module_block(d: dict[str, Any]) -> str:
+    lines = [
+        "[[module]]",
+        f"id = {int(d['id'])}",
+        f"name = {toml_str(str(d['name']))}",
+        f"item = {toml_str(str(d['item']))}",
+        f"slot = {toml_str(str(d['slot']))}",
+    ]
+    ordered_opt = [
+        "class", "size", "weapon", "line", "rank", "pattern",
+        "prize", "blackMarket", "description",
+    ]
+    for k in ordered_opt:
+        v = d.get(k)
+        if v is None or v == "" or v is False:
+            continue
+        lines.append(f"{k} = {toml_val(v)}")
+
+    effects = d.get("effects") or {}
+    if isinstance(effects, dict):
+        add = effects.get("add")
+        if isinstance(add, dict) and add:
+            lines.append(f"effects.add = {toml_val(add)}")
+        scale = effects.get("scale")
+        if isinstance(scale, dict) and scale:
+            lines.append(f"effects.scale = {toml_val(scale)}")
+
+    tool = d.get("tool")
+    if isinstance(tool, dict) and tool:
+        lines.append(f"tool = {toml_val(tool)}")
+
+    ability = d.get("ability")
+    if isinstance(ability, dict) and ability:
+        lines.append(f"ability = {toml_val(ability)}")
+
+    # Preserve any extra unknown keys cleanly
+    known = set(ordered_opt) | {"id", "name", "item", "slot", "effects", "tool", "ability"}
+    for k, v in d.items():
+        if k not in known and v is not None and v != "":
+            lines.append(f"{k} = {toml_val(v)}")
+
+    return "\n".join(lines) + "\n"
+
+
+def format_recipe_block(d: dict[str, Any]) -> str:
+    lines = [
+        "[[recipe]]",
+        f"id = {int(d['id'])}",
+        f"name = {toml_str(str(d['name']))}",
+        f"class = {toml_str(str(d['class']))}",
+        f"duration = {toml_val(d.get('duration', 10))}",
+    ]
+    for opt in ("stationClass", "profession", "rank", "unlockedByDefault"):
+        v = d.get(opt)
+        if v is not None and v != "":
+            lines.append(f"{opt} = {toml_val(v)}")
+
+    inputs = d.get("inputs") or []
+    if not inputs:
+        lines.append("inputs = []")
+    else:
+        lines.append("inputs = [")
+        for inp in inputs:
+            lines.append(f"    {{ item = {toml_str(str(inp['item']))}, count = {int(inp['count'])} }},")
+        lines.append("]")
+
+    outputs = d.get("outputs") or []
+    if not outputs:
+        lines.append("outputs = []")
+    else:
+        lines.append("outputs = [")
+        for out in outputs:
+            lines.append(f"    {{ item = {toml_str(str(out['item']))}, count = {int(out['count'])} }},")
+        lines.append("]")
+
+    known = {"id", "name", "class", "duration", "inputs", "outputs",
+             "stationClass", "profession", "rank", "unlockedByDefault"}
+    for k, v in d.items():
+        if k not in known and v is not None and v != "":
+            lines.append(f"{k} = {toml_val(v)}")
+
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Comment-preserving surgical block updater
+# ---------------------------------------------------------------------------
+
+def next_free_id(entries: list[dict[str, Any]], raw_text: str, kind: str) -> int:
+    max_id = max((int(e.get("id", 0)) for e in entries), default=0)
+    m = re.search(rf"#\s*The next free {kind} id:\s*(\d+)", raw_text)
+    footer_id = int(m.group(1)) if m else 1
+    return max(max_id + 1, footer_id)
+
+
+def update_footer_id(text: str, kind: str, new_next_id: int) -> str:
+    pattern = re.compile(rf"(#\s*The next free {kind} id:\s*)(\d+)")
+    if pattern.search(text):
+        return pattern.sub(rf"\g<1>{new_next_id}", text)
+    return text.rstrip() + f"\n\n# The next free {kind} id: {new_next_id}\n"
+
+
+def surgical_upsert_array_table(
+    path: Path,
+    header_tag: str,
+    kind: str,
+    entry_id: int,
+    new_block: str,
+) -> None:
+    """Replace the [[header_tag]] block matching `id = entry_id`, or append before footer."""
+    text = path.read_text(encoding="utf-8")
+    # Match each [[header_tag]] block up to the next [[header_tag]], section banner `# ---`,
+    # or `# The next free ...` footer, or EOF.
+    block_re = re.compile(
+        rf"(^\[\[{re.escape(header_tag)}\]\]\n.*?)(?=^\[\[{re.escape(header_tag)}\]\]|^# ---|^# The next free|\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
+    id_re = re.compile(rf"^id\s*=\s*{entry_id}\b", re.MULTILINE)
+
+    replaced = False
+    for m in block_re.finditer(text):
+        chunk = m.group(1)
+        if id_re.search(chunk):
+            # Preserve trailing blank lines that separated this block from the next
+            trailing_nl = "\n" if chunk.endswith("\n\n") else ""
+            updated = text[: m.start(1)] + new_block + trailing_nl + text[m.end(1) :]
+            replaced = True
+            break
+
+    if not replaced:
+        footer_re = re.compile(rf"\n*#\s*The next free {kind} id:\s*\d+\s*\Z")
+        fm = footer_re.search(text)
+        if fm:
+            body = text[: fm.start()].rstrip()
+            updated = body + "\n\n" + new_block + f"\n# The next free {kind} id: {entry_id + 1}\n"
+        else:
+            updated = text.rstrip() + "\n\n" + new_block
+    else:
+        # Ensure footer stays >= entry_id + 1
+        cur_data = tomllib.loads(updated)
+        arr = cur_data.get(header_tag, [])
+        n_id = next_free_id(arr, updated, kind)
+        updated = update_footer_id(updated, kind, n_id)
+
+    # Validate before writing
+    tomllib.loads(updated)
+    path.write_text(updated, encoding="utf-8")
+
+
+def surgical_update_weapon_class(path: Path, class_key: str, fields: dict[str, Any]) -> None:
+    text = path.read_text(encoding="utf-8")
+    sec_re = re.compile(
+        rf"(^\[classes\.{re.escape(class_key)}\]\n.*?)(?=^\[|\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
+    m = sec_re.search(text)
+    if not m:
+        raise ValueError(f"Weapon class [classes.{class_key}] not found")
+
+    lines = [f"[classes.{class_key}]"]
+    order = [
+        "label", "description", "optimal", "falloff", "tracking",
+        "shield_mult", "armor_mult", "guided", "anti_swarm",
+    ]
+    for k in order:
+        if k in fields and fields[k] is not None:
+            lines.append(f"{k:<11} = {toml_val(fields[k])}")
+    for k, v in fields.items():
+        if k not in order and v is not None:
+            lines.append(f"{k:<11} = {toml_val(v)}")
+
+    new_sec = "\n".join(lines) + "\n\n"
+    updated = text[: m.start(1)] + new_sec + text[m.end(1) :]
+    tomllib.loads(updated)
+    path.write_text(updated, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Data loader & validator
+# ---------------------------------------------------------------------------
+
+def load_all_data() -> dict[str, Any]:
+    files = sorted(p.name for p in DATA_DIR.glob("*.toml"))
+    items_raw = (DATA_DIR / "items.toml").read_text(encoding="utf-8")
+    modules_raw = (DATA_DIR / "modules.toml").read_text(encoding="utf-8")
+    recipes_raw = (DATA_DIR / "recipes.toml").read_text(encoding="utf-8")
+    weapons_raw = (DATA_DIR / "weapons.toml").read_text(encoding="utf-8")
+
+    items_doc = tomllib.loads(items_raw)
+    modules_doc = tomllib.loads(modules_raw)
+    recipes_doc = tomllib.loads(recipes_raw)
+    weapons_doc = tomllib.loads(weapons_raw)
+
+    items = items_doc.get("item", [])
+    modules = modules_doc.get("module", [])
+    recipes = recipes_doc.get("recipe", [])
+
+    return {
+        "files": files,
+        "items": items,
+        "modules": modules,
+        "recipes": recipes,
+        "weapons": weapons_doc,
+        "nextIds": {
+            "item": next_free_id(items, items_raw, "item"),
+            "module": next_free_id(modules, modules_raw, "module"),
+            "recipe": next_free_id(recipes, recipes_raw, "recipe"),
+        },
+    }
+
+
+def run_tool(kind: str) -> dict[str, Any]:
+    cmd_map = {
+        "data-check": ["luajit", "tools/data-check.lua"],
+        "duel-sim": ["luajit", "tools/weapon-duel-sim.lua", "--trials", "8"],
+        "economy": ["luajit", "tools/economy-sim.lua", "--recipes"],
+    }
+    cmd = cmd_map.get(kind)
+    if not cmd:
+        return {"ok": False, "code": 1, "output": f"Unknown tool: {kind}"}
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        out = (proc.stdout or "") + (("\n" + proc.stderr) if proc.stderr else "")
+        return {"ok": proc.returncode == 0, "code": proc.returncode, "output": out.strip()}
+    except FileNotFoundError:
+        return {"ok": False, "code": 127, "output": "luajit not found on PATH"}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "code": 124, "output": "Command timed out after 60s"}
+
+
+# ---------------------------------------------------------------------------
+# HTTP server
+# ---------------------------------------------------------------------------
+
+class DataEditorHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:
+        # Quiet request logging unless verbose
+        return
+
+    def _send_json(self, payload: Any, status: int = 200) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_html(self, path: Path) -> None:
+        body = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        return json.loads(raw.decode("utf-8"))
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        try:
+            if path in ("/", "/index.html"):
+                self._send_html(UI_DIR / "index.html")
+                return
+            if path == "/api/data":
+                self._send_json(load_all_data())
+                return
+            if path.startswith("/api/raw/"):
+                fname = os.path.basename(path[len("/api/raw/") :])
+                target = DATA_DIR / fname
+                if not fname.endswith(".toml") or not target.is_file():
+                    self._send_json({"error": "File not found"}, 404)
+                    return
+                self._send_json({"file": fname, "content": target.read_text(encoding="utf-8")})
+                return
+            self._send_json({"error": "Not found"}, 404)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 500)
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        try:
+            body = self._read_json()
+
+            if path == "/api/item":
+                entry_id = int(body["id"])
+                block = format_item_block(body)
+                surgical_upsert_array_table(DATA_DIR / "items.toml", "item", "item", entry_id, block)
+                self._send_json({"ok": True, "data": load_all_data()})
+                return
+
+            if path == "/api/module":
+                entry_id = int(body["id"])
+                # Optionally auto-create a matching Equipment item if requested
+                if body.pop("_createItem", False):
+                    items_path = DATA_DIR / "items.toml"
+                    items_raw = items_path.read_text(encoding="utf-8")
+                    items_arr = tomllib.loads(items_raw).get("item", [])
+                    existing = {it.get("name") for it in items_arr}
+                    if body["item"] not in existing:
+                        new_item_id = next_free_id(items_arr, items_raw, "item")
+                        item_block = format_item_block({
+                            "id": new_item_id,
+                            "name": body["item"],
+                            "group": "Equipment",
+                            "mass": body.pop("_itemMass", 15),
+                            "price": body.pop("_itemPrice", 5000),
+                        })
+                        surgical_upsert_array_table(items_path, "item", "item", new_item_id, item_block)
+                body.pop("_itemMass", None)
+                body.pop("_itemPrice", None)
+                block = format_module_block(body)
+                surgical_upsert_array_table(DATA_DIR / "modules.toml", "module", "module", entry_id, block)
+                self._send_json({"ok": True, "data": load_all_data()})
+                return
+
+            if path == "/api/recipe":
+                entry_id = int(body["id"])
+                block = format_recipe_block(body)
+                surgical_upsert_array_table(DATA_DIR / "recipes.toml", "recipe", "recipe", entry_id, block)
+                self._send_json({"ok": True, "data": load_all_data()})
+                return
+
+            if path == "/api/weapon-class":
+                key = str(body["key"])
+                fields = body["fields"]
+                surgical_update_weapon_class(DATA_DIR / "weapons.toml", key, fields)
+                self._send_json({"ok": True, "data": load_all_data()})
+                return
+
+            if path.startswith("/api/raw/"):
+                fname = os.path.basename(path[len("/api/raw/") :])
+                target = DATA_DIR / fname
+                if not fname.endswith(".toml") or not target.is_file():
+                    self._send_json({"error": "File not found"}, 404)
+                    return
+                content = str(body.get("content", ""))
+                # Validate TOML syntax before touching disk
+                tomllib.loads(content)
+                target.write_text(content, encoding="utf-8")
+                self._send_json({"ok": True, "data": load_all_data()})
+                return
+
+            if path == "/api/validate":
+                kind = str(body.get("kind", "data-check"))
+                self._send_json(run_tool(kind))
+                return
+
+            self._send_json({"error": "Unknown endpoint"}, 404)
+        except tomllib.TOMLDecodeError as exc:
+            self._send_json({"error": f"TOML syntax error: {exc}"}, 400)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 400)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Meridian local TOML data editor")
+    parser.add_argument("--port", type=int, default=8787, help="Port to bind (default: 8787)")
+    parser.add_argument("--no-open", action="store_true", help="Do not auto-open browser")
+    args = parser.parse_args()
+
+    socketserver.TCPServer.allow_reuse_address = True
+    url = f"http://127.0.0.1:{args.port}"
+    with socketserver.TCPServer(("127.0.0.1", args.port), DataEditorHandler) as httpd:
+        print(f"Meridian TOML Data Editor running at {url}  (Ctrl+C to stop)")
+        if not args.no_open:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            print("\nStopped.")
+
+
+if __name__ == "__main__":
+    main()
