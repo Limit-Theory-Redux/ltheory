@@ -126,7 +126,8 @@ the budget allows it.
   (`HitchRecorder`) names what made a single frame long: each frame over that many milliseconds and
   over twice the median is logged with the systems that took the most, the sections they mark, what
   they allocated, the event loop's time outside them, the wait for the render thread and the render
-  thread's own times in the frames after it.
+  thread's own times in the frames after it. The [benchmark tour](benchmark-tour.md) (`Perf/Tour`)
+  runs the game through its heaviest places and reports each part's frames, hitches and memory.
 
 ## Where the time goes
 
