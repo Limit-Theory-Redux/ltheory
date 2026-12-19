@@ -285,6 +285,72 @@ function StationTabs.fitting(_station, W, H)
         Gui:endContainer()
         Gui:endContainer()
         StationFrame.endPanel()
+
+        -- Saved Fittings strip (per-hull named presets)
+        local TextEntry = require("UI.HmGui.Components.TextEntry")
+        local presets = PlayerFleet:presetsFor(flying.hullId)
+        st.presetName = st.presetName or ""
+        StationFrame.panel(midW, #presets > 0 and 86 or 48, { pad = 16, padY = 8, spacing = 6 })
+        Gui:beginHorizontalContainer()
+        Gui:setFixedWidth(px(midW - 32))
+        Gui:setSpacing(px(8))
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        txt("SAVED FITS", F.BODY_SEMI, 11, C.DIM)
+        Gui:beginStackContainer()
+        Gui:setFixedSize(px(170), px(30))
+        Gui:setBackgroundColor(C.TILE)
+        Gui:setBorderWidth(px(1))
+        Gui:setBorderColor(C.RULE)
+        Gui:setPadding(px(8), 0)
+        Gui:setChildrenAlignment(AlignHorizontal.Stretch, AlignVertical.Center)
+        TextEntry.text("fitPresetName", st.presetName, {
+            width = px(154),
+            size = px(13),
+            color = C.TEXT,
+            selection = C.SELECT,
+        }, function(val) st.presetName = val end):render()
+        if st.presetName == "" then
+            txt("Name fit...", F.BODY, 12, C.DIM)
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        end
+        Gui:endContainer()
+        if button("SAVE FIT", { height = 30, size = 11, pad = 10, kind = "primary" }) then
+            local ok, why = PlayerFleet:savePreset(ship, st.presetName)
+            if ok then
+                notify(string.format("Saved '%s' for %s", st.presetName, flying.name), true)
+                st.presetName = ""
+            else
+                notify("Cannot save: " .. (why or "no"), false)
+            end
+        end
+        Gui:endContainer()
+        if #presets > 0 then
+            Gui:beginHorizontalContainer()
+            Gui:setFixedWidth(px(midW - 32))
+            Gui:setSpacing(px(6))
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            for idx = 1, math.min(#presets, 6) do
+                local p = presets[idx]
+                if button(clip(p.name, 16), { height = 28, size = 11, pad = 10 }) then
+                    local ok, fitted, missing = PlayerFleet:loadPreset(ship, hangar, p)
+                    if ok then
+                        refresh()
+                        if #missing > 0 then
+                            notify(string.format("Loaded '%s' (%d fitted, missing: %s)",
+                                p.name, fitted, table.concat(missing, ", ")), false)
+                        else
+                            notify(string.format("Loaded '%s' (%d parts fitted)", p.name, fitted), true)
+                        end
+                    end
+                end
+                if button("×", { height = 28, width = 24, size = 11 }) then
+                    PlayerFleet:deletePreset(flying.hullId, p.name)
+                    notify("Deleted preset '" .. p.name .. "'", true)
+                end
+            end
+            Gui:endContainer()
+        end
+        StationFrame.endPanel()
     end
 
     -- Groups: mounts by size, then modules, then dedicated Auxiliary (A) & Keystone (K)

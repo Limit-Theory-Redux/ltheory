@@ -62,6 +62,7 @@ local PlayerFleet = {
 ---@return PlayerShip|nil
 function PlayerFleet:reset(hullName)
     self.ships = {}
+    self.presets = {}
     self.nextId = 1
     self.activeId = nil
     local hull = (hullName and Hulls:getByName(hullName)) or Hulls:getByName("Harpy")
@@ -495,6 +496,136 @@ end
 function PlayerFleet.classLine(ship)
     local hull = PlayerFleet.hullOf(ship)
     return string.format("Class %s", hull and hull.class or "?")
+end
+
+------------------------------------------------------------------------------
+-- Named per-hull fitting presets
+------------------------------------------------------------------------------
+
+---@class FittingPreset
+---@field name string
+---@field hullId integer
+---@field weapons table<string, integer>
+---@field modules table<integer, integer>
+---@field auxiliaries table<integer, integer>
+---@field keystones table<integer, integer>
+
+--- Named fitting presets grouped by hullId.
+---@type table<integer, FittingPreset[]>
+PlayerFleet.presets = {}
+
+---@param hullId integer|nil
+---@return FittingPreset[]
+function PlayerFleet:presetsFor(hullId)
+    if not hullId then return {} end
+    return self.presets[hullId] or {}
+end
+
+--- Save the active ship's current fit as a named preset for its hull.
+---@param entity Entity|nil
+---@param name string
+---@return boolean ok, string|nil reason
+function PlayerFleet:savePreset(entity, name)
+    local trimmed = tostring(name or ""):match("^%s*(.-)%s*$") or ""
+    if trimmed == "" then return false, "enter a fitting name first" end
+    local ship = self:active()
+    if not ship then return false, "no active ship" end
+    if entity and entity:isValid() then self:record(entity) end
+
+    local function copyMap(t)
+        local out = {}
+        for k, v in pairs(t or {}) do out[k] = v end
+        return out
+    end
+    ---@type FittingPreset
+    local preset = {
+        name = trimmed,
+        hullId = ship.hullId,
+        weapons = copyMap(ship.weapons),
+        modules = copyMap(ship.modules),
+        auxiliaries = copyMap(ship.auxiliaries),
+        keystones = copyMap(ship.keystones),
+    }
+    local list = self.presets[ship.hullId]
+    if not list then
+        list = {}
+        self.presets[ship.hullId] = list
+    end
+    local lower = trimmed:lower()
+    for i, existing in ipairs(list) do
+        if existing.name:lower() == lower then
+            list[i] = preset
+            return true
+        end
+    end
+    list[#list + 1] = preset
+    return true
+end
+
+--- Remove a named preset for a hull.
+---@param hullId integer
+---@param name string
+---@return boolean
+function PlayerFleet:deletePreset(hullId, name)
+    local list = self.presets[hullId]
+    if not list then return false end
+    local lower = tostring(name or ""):lower()
+    for i, p in ipairs(list) do
+        if p.name:lower() == lower then
+            table.remove(list, i)
+            return true
+        end
+    end
+    return false
+end
+
+--- Load a saved preset onto the active ship using parts from `hangar`.
+--- Strips current fittings back into `hangar` first, then fits every part
+--- available in storage and returns a list of any missing items.
+---@param entity Entity|nil
+---@param hangar StockComponent|nil
+---@param preset FittingPreset
+---@return boolean ok, integer fittedCount, string[] missingNames
+function PlayerFleet:loadPreset(entity, hangar, preset)
+    if not entity or not entity:isValid() or not hangar or not preset then
+        return false, 0, {}
+    end
+    ShipFittingSystem:strip(entity, hangar)
+
+    local fitted = 0
+    local missing = {} ---@type string[]
+
+    for mountId, id in pairs(preset.weapons or {}) do
+        local def = Fittings:get(id)
+        if def then
+            local ok = ShipFittingSystem:fitWeapon(entity, hangar, mountId, def)
+            if ok then fitted = fitted + 1 else missing[#missing + 1] = def.displayName end
+        end
+    end
+    for slot, id in pairs(preset.modules or {}) do
+        local def = Fittings:get(id)
+        if def then
+            local ok = ShipFittingSystem:fitModule(entity, hangar, math.floor(tonumber(slot) or slot), def)
+            if ok then fitted = fitted + 1 else missing[#missing + 1] = def.displayName end
+        end
+    end
+    for slot, id in pairs(preset.auxiliaries or {}) do
+        local def = Fittings:get(id)
+        if def then
+            local ok = ShipFittingSystem:fitAuxiliary(entity, hangar, math.floor(tonumber(slot) or slot), def)
+            if ok then fitted = fitted + 1 else missing[#missing + 1] = def.displayName end
+        end
+    end
+    for slot, id in pairs(preset.keystones or {}) do
+        local def = Fittings:get(id)
+        if def then
+            local ok = ShipFittingSystem:fitKeystone(entity, hangar, math.floor(tonumber(slot) or slot), def)
+            if ok then fitted = fitted + 1 else missing[#missing + 1] = def.displayName end
+        end
+    end
+
+    self:record(entity)
+    return true, fitted, missing
 end
 
 return PlayerFleet

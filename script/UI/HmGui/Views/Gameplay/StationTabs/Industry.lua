@@ -44,6 +44,9 @@ function StationTabs.industry(station, W, H)
         return
     end
     local st = state.industry
+    local ShoppingList = require("Modules.Economy.Managers.ShoppingList")
+    local shopReq = ShoppingList:requirements(key)
+    local shopCount = ShoppingList:count()
     local outpost = PlayerStations.isOwnedKey(key)
     local hangar = PlayerFactories:hangar(key)
     local allRecipes = PlayerFactories:offered(station, key)
@@ -54,7 +57,7 @@ function StationTabs.industry(station, W, H)
     local leftW = math.floor(W * 0.44)
     local rightW = W - leftW - gap
 
-    -- LEFT PANEL: Manufacturing Blueprints OR Ore Reprocessing
+    -- LEFT PANEL: Manufacturing Blueprints, Ore Reprocessing, Reverse Eng., or Build List
     StationFrame.panel(leftW, H)
     StationFrame.titleBar("INDUSTRY",
         outpost and "your outpost · 0% tax"
@@ -63,6 +66,11 @@ function StationTabs.industry(station, W, H)
             if button("RECIPES", { height = 28, size = 12, pad = 10,
                     kind = st.mode == "manufacture" and "primary" or nil }) then
                 st.mode = "manufacture"
+            end
+            local blLabel = shopCount > 0 and string.format("BUILD LIST (%d)", shopCount) or "BUILD LIST"
+            if button(blLabel, { height = 28, size = 12, pad = 10,
+                    kind = st.mode == "buildlist" and "primary" or nil }) then
+                st.mode = "buildlist"
             end
             local oreLabel = #ores > 0 and string.format("REPROCESS (%d)", #ores) or "REPROCESS"
             if button(oreLabel, { height = 28, size = 12, pad = 10,
@@ -75,7 +83,104 @@ function StationTabs.industry(station, W, H)
             end
         end)
 
-    if st.mode == "research" then
+    if st.mode == "buildlist" then
+        local Recipes = require("Shared.Registries.Recipes")
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+        Gui:setPadding(px(20), px(10))
+        Gui:setSpacing(px(12))
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        txt("Queued recipes & expanded material checklist (highlighted across Market & Industry).", F.BODY, 12, C.SUB)
+        if shopCount > 0 then
+            Gui:beginStackContainer()
+            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+            if button("CLEAR ALL", { height = 26, size = 11, pad = 10 }) then
+                ShoppingList:clear()
+                notify("Cleared build list.", true)
+            end
+            Gui:endContainer()
+        end
+        Gui:endContainer()
+        rule()
+
+        if shopCount == 0 then
+            StationFrame.empty(leftW, "Build list is empty",
+                "Select any recipe in RECIPES and click + BUILD LIST to track materials across Industry and Market.",
+                "info")
+        else
+            -- Queued Recipes
+            Gui:beginVerticalContainer()
+            Gui:setPadding(px(16), px(8))
+            Gui:setSpacing(px(6))
+            txt(string.format("QUEUED RECIPES (%d)", shopCount), F.BODY_SEMI, 11, C.DIM)
+            for _, entry in ipairs(ShoppingList.entries) do
+                local r = Recipes:get(entry.recipeId)
+                if r then
+                    local outItem = r.outputs and r.outputs[1] and r.outputs[1].item
+                    Gui:beginStackContainer()
+                    Gui:setFixedWidth(px(leftW - 32))
+                    Gui:beginHorizontalContainer()
+                    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                    Gui:setSpacing(px(6))
+                    if outItem then
+                        ItemTooltip.link(outItem, { font = F.BODY_SEMI, size = px(13), maxChars = 28 })
+                    else
+                        txt(clip(r.displayName, 28), F.BODY_SEMI, 13, C.TEXT)
+                    end
+                    Gui:endContainer()
+                    Gui:beginHorizontalContainer()
+                    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+                    Gui:setSpacing(px(4))
+                    if button("-", { height = 24, width = 24, size = 12 }) then
+                        ShoppingList:setQty(r.id, entry.qty - 1)
+                    end
+                    cell(34, "×" .. tostring(entry.qty), F.MONO, 12, C.VALUE, AlignHorizontal.Center)
+                    if button("+", { height = 24, width = 24, size = 12 }) then
+                        ShoppingList:setQty(r.id, entry.qty + 1)
+                    end
+                    if button("×", { height = 24, width = 24, size = 11 }) then
+                        ShoppingList:removeRecipe(r.id)
+                    end
+                    Gui:endContainer()
+                    Gui:endContainer()
+                end
+            end
+            Gui:endContainer()
+            rule()
+
+            -- Expanded Material Requirements
+            local needW, statusW = 110, 90
+            local matW = math.max(160, leftW - 28 - 40 - needW - statusW)
+            StationFrame.columns({
+                { matW, "REQUIRED MATERIAL" },
+                { needW, "HAVE / NEED", RIGHT },
+                { statusW, "STATUS", RIGHT },
+            })
+            local rowH = 38
+            local vis = math.max(3, math.floor((H - 220 - shopCount * 30) / (rowH + 1)))
+            local first, last = StationFrame.list("indBuildList", #shopReq.list, vis, rowH + 1)
+            for i = first, last do
+                local m = shopReq.list[i]
+                StationFrame.row(rowH, false)
+                Gui:beginHorizontalContainer()
+                Gui:setFixedWidth(px(matW))
+                Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                Gui:setSpacing(px(6))
+                ItemTooltip.link(m.item, { font = F.BODY_SEMI, size = px(13), maxChars = 26 })
+                if m.isIntermediate then
+                    txt("CRAFT", F.MONO, 10, C.ACCENT)
+                end
+                Gui:endContainer()
+                cell(needW, string.format("%s / %s", grouped(m.have), grouped(m.needed)), F.MONO, 12,
+                    m.missing > 0 and C.WARN or C.GAIN, RIGHT)
+                cell(statusW, m.missing > 0 and ("SHORT " .. grouped(m.missing)) or "READY", F.BODY_SEMI, 11,
+                    m.missing > 0 and C.WARN or C.GAIN, RIGHT)
+                StationFrame.endRow()
+            end
+            StationFrame.endList()
+            StationFrame.more(#shopReq.list, last, 20)
+        end
+    elseif st.mode == "research" then
         local DataResearch = require("Modules.Economy.Managers.DataResearch")
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
@@ -231,9 +336,18 @@ function StationTabs.industry(station, W, H)
                 kind = st.buildableOnly and "on" or nil }) then
             st.buildableOnly = not st.buildableOnly
         end
+        if shopCount > 0 then
+            local blFilterLabel = (st.buildListOnly and "☑ " or "☐ ") .. "BUILD LIST"
+            if button(blFilterLabel, { height = 26, size = 12, pad = 10,
+                    kind = st.buildListOnly and "on" or nil }) then
+                st.buildListOnly = not st.buildListOnly
+            end
+        else
+            st.buildListOnly = false
+        end
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        StationFrame.search("recipes", 170, "Search recipes")
+        StationFrame.search("recipes", 150, "Search recipes")
         Gui:endContainer()
         Gui:endContainer()
         rule()
@@ -247,7 +361,8 @@ function StationTabs.industry(station, W, H)
             local catOk = st.filter == "all"
                 or (st.filter == "owned" and owned)
                 or st.filter == cat
-            if catOk and StationFrame.matches(query, r.displayName) then
+            local blOk = (not st.buildListOnly) or (shopReq.relevantRecipes[r.id] == true)
+            if catOk and blOk and StationFrame.matches(query, r.displayName) then
                 local canRuns = PlayerFactories:runsPossible(key, r, true)
                 if not st.buildableOnly or canRuns >= 1 then
                     -- (the profit, priced off the market, only when sorting on it)
@@ -305,17 +420,24 @@ function StationTabs.industry(station, W, H)
 
                 local _, clicked = StationFrame.row(rowH, selected)
                 local outItem = r.outputs and r.outputs[1]
+                local outNeed = outItem and outItem.item and shopReq.items[outItem.item.id] or nil
+                local queuedQty = ShoppingList:qtyFor(r.id)
                 Gui:beginHorizontalContainer()
                 Gui:setFixedWidth(px(bpW))
                 Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
                 Gui:setSpacing(px(4))
                 if outItem and outItem.item then
-                    ItemTooltip.link(outItem.item, { font = F.BODY_SEMI, size = px(13), maxChars = math.floor(bpW / 8) - 4 })
+                    ItemTooltip.link(outItem.item, { font = F.BODY_SEMI, size = px(13), maxChars = math.floor(bpW / 8) - 6 })
                     if (outItem.count or 1) > 1 then
                         txt("×" .. grouped(outItem.count), F.MONO, 11, C.DIM)
                     end
                 else
                     txt(clip(r.displayName, 26), F.BODY_SEMI, 13, (owned or bpcRuns > 0) and C.TEXT or C.SUB)
+                end
+                if queuedQty > 0 then
+                    txt("★×" .. tostring(queuedQty), F.MONO, 11, C.VALUE)
+                elseif outNeed and outNeed.missing > 0 then
+                    txt("★NEED " .. grouped(outNeed.missing), F.MONO, 10, C.WARN)
                 end
                 Gui:endContainer()
                 cell(profitW, StationFrame.creditsSigned(rowProfit), F.MONO, 12,
@@ -454,12 +576,12 @@ function StationTabs.industry(station, W, H)
 
         rule()
 
-        -- Action bar: Buy License OR Run selector + Buy Missing + Start Job
+        -- Action bar: Buy License OR Run selector + Buy Missing + Start Job + Build List
         if not owned and bpcRuns <= 0 then
             local licCost = PlayerBlueprints.licenseCost(chosen)
             local canBuy = PlayerWallet:has(licCost)
             Gui:beginHorizontalContainer()
-            Gui:setSpacing(px(14))
+            Gui:setSpacing(px(12))
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             if button(string.format("BUY LICENSE  ·  %s", StationFrame.credits(licCost)), {
                     kind = "primary", height = 40, size = 14, pad = 18, enabled = canBuy }) then
@@ -467,6 +589,10 @@ function StationTabs.industry(station, W, H)
                 if ok then S.UIJuice.gain("research", { title = chosenLabel, note = "LICENSE ACQUIRED" }) end
                 notify(ok and ("Licensed: " .. chosenLabel) or ("Cannot license: " .. (why or "no")),
                     ok, ok and "trade_buy" or nil)
+            end
+            if button("+ BUILD LIST", { height = 36, size = 12, pad = 12 }) then
+                ShoppingList:addRecipe(chosen.id, runs)
+                notify(string.format("Added %s ×%d to Build List.", chosenLabel, runs), true)
             end
             txt("Permanent license · levels up as you craft", F.BODY, 13, C.DIM)
             Gui:endContainer()
@@ -500,6 +626,11 @@ function StationTabs.industry(station, W, H)
             end
             if canRuns > 1 and button("MAX (" .. canRuns .. ")", { height = 34, size = 12, pad = 10 }) then
                 st.runs = useCopy and math.min(canRuns, bpcRuns) or canRuns
+            end
+
+            if button("+ BUILD LIST", { height = 34, size = 12, pad = 10 }) then
+                ShoppingList:addRecipe(chosen.id, runs)
+                notify(string.format("Added %s ×%d to Build List.", chosenLabel, runs), true)
             end
 
             if #missingItems > 0 then

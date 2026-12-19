@@ -45,7 +45,7 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 22
+SaveGame.SCHEMA = 23
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
@@ -238,7 +238,7 @@ end
 ---@field player SavedPlayer
 ---@field wallet { balance: number }
 ---@field cargo SavedStock
----@field fleet { ships: table, nextId: integer, activeId: integer|nil }
+---@field fleet { ships: table, presets: table|nil, nextId: integer, activeId: integer|nil }
 ---@field reputation table<string, number>
 ---@field reputationCalm table|nil
 ---@field polities PolitiesSave
@@ -257,6 +257,7 @@ end
 ---@field wanted table
 ---@field priceHistory table
 ---@field blueprints table
+---@field shoppingList table|nil
 ---@field salvageSites table<string, SalvageSitePersisted>
 ---@field resourceZones table
 ---@field asteroids table<string, MiningRockSaved>
@@ -318,6 +319,7 @@ function SaveGame.capture(game)
         cargo = assert(stockOut(PlayerCargo:get())),
         fleet = {
             ships = copy(PlayerFleet.ships, "fleet"),
+            presets = copy(PlayerFleet.presets, "fleetPresets"),
             nextId = PlayerFleet.nextId,
             activeId = PlayerFleet.activeId,
         },
@@ -339,6 +341,7 @@ function SaveGame.capture(game)
         wanted = require("Modules.NPC.Wanted"):snapshot(),
         priceHistory = require("Modules.Economy.Managers.PriceHistory"):snapshot(),
         blueprints = require("Modules.Economy.Managers.PlayerBlueprints"):save(),
+        shoppingList = require("Modules.Economy.Managers.ShoppingList"):snapshot(),
         salvageSites = require("Modules.Exploration.Managers.SalvageSites"):save(),
         salvageBattles = require("Modules.Exploration.Managers.SalvageSites"):saveBattles(),
         resourceZones = require("Modules.Exploration.Managers.ResourceZones"):save(),
@@ -442,6 +445,12 @@ function SaveGame.restoreManagers(game, state)
     PlayerCargo.stock = stockIn(state.cargo)
     PlayerFleet.ships = {}
     for id, ship in pairs(state.fleet.ships) do PlayerFleet.ships[tonumber(id) or id] = copy(ship) end
+    PlayerFleet.presets = {}
+    if type(state.fleet.presets) == "table" then
+        for hullId, list in pairs(state.fleet.presets) do
+            PlayerFleet.presets[tonumber(hullId) or hullId] = copy(list)
+        end
+    end
     PlayerFleet.nextId = state.fleet.nextId
     PlayerFleet.activeId = state.fleet.activeId
     PlayerFactories.stations = {}
@@ -478,6 +487,7 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.Economy.Managers.Logistics"):restore(state.logistics)
     require("Modules.Economy.Managers.MarketNews"):restore(state.marketNews)
     require("Modules.Progression.Academy"):restore(state.academy)
+    require("Modules.Economy.Managers.ShoppingList"):restore(state.shoppingList)
 end
 
 ------------------------------------------------------------------------------

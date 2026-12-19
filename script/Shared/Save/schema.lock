@@ -1,5 +1,5 @@
 {
-  "schema": 22,
+  "schema": 23,
   "functions": {
     "Modules/Constructs/Managers/PlayerFleet.lua:PlayerFleet:restore": "24fe2a438622898f",
     "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "71c750ea25078a19",
@@ -28,6 +28,8 @@
     "Modules/Economy/Managers/Relief.lua:Relief:snapshot": "70332f002348b105",
     "Modules/Economy/Managers/ShipInsurance.lua:ShipInsurance:restore": "f2c448d6e7f1f2e5",
     "Modules/Economy/Managers/ShipInsurance.lua:ShipInsurance:snapshot": "a54902de3e8e6cf8",
+    "Modules/Economy/Managers/ShoppingList.lua:ShoppingList:restore": "ac50a9f980591dda",
+    "Modules/Economy/Managers/ShoppingList.lua:ShoppingList:snapshot": "1ffe4841a690f59c",
     "Modules/Economy/Managers/StationEquity.lua:StationEquity:restore": "66d7ce5b618b8c86",
     "Modules/Economy/Managers/StationEquity.lua:StationEquity:snapshot": "b7dadbe82da04216",
     "Modules/Exploration/Managers/ResourceZones.lua:ResourceZones:restore": "9519e0c8a2739f0d",
@@ -60,7 +62,7 @@
     "Modules/Progression/Academy.lua:Academy:snapshot": "d14322bd7e0e09f3",
     "Modules/Progression/ProfessionTracks.lua:ProfessionTracks:restore": "53e4b551071f6bc0",
     "Modules/Progression/ProfessionTracks.lua:ProfessionTracks:save": "713e36dc8c9cdae5",
-    "Shared/Save/SaveGame.lua:SaveGame.capture": "6aaff02b1f5006dd",
+    "Shared/Save/SaveGame.lua:SaveGame.capture": "b7893bcd88aea6dc",
     "Shared/Save/SaveGame.lua:SaveGame.check": "db5ca13bf89c7641",
     "Shared/Save/SaveGame.lua:SaveGame.describe": "b0fe1fb960f0c1a1",
     "Shared/Save/SaveGame.lua:SaveGame.describeLines": "b936b1842b7b1437",
@@ -76,7 +78,7 @@
     "Shared/Save/SaveGame.lua:SaveGame.path": "b129ced30d87925a",
     "Shared/Save/SaveGame.lua:SaveGame.read": "1d43b419cafa3ba5",
     "Shared/Save/SaveGame.lua:SaveGame.remove": "55c092c3d33217d9",
-    "Shared/Save/SaveGame.lua:SaveGame.restoreManagers": "75e700e23abe35c6",
+    "Shared/Save/SaveGame.lua:SaveGame.restoreManagers": "e5092a5bcc954182",
     "Shared/Save/SaveGame.lua:SaveGame.save": "2c114844897cce31",
     "Shared/Save/SaveGame.lua:SaveGame.summary": "94337f535d9d369b",
     "Shared/Save/SaveGame.lua:SaveGame.unpackSeed": "e4a9891152baba9f",

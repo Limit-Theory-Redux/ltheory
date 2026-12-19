@@ -245,6 +245,11 @@ function StationTabs.market(station, W, H)
     local store = key and PlayerFactories:hangar(key)
     local hold = PlayerCargo:get()
 
+    local ShoppingList = require("Modules.Economy.Managers.ShoppingList")
+    local shopReq = ShoppingList:requirements(key)
+    local hasShopList = not ShoppingList:isEmpty()
+    if not hasShopList then st.shoppingOnly = false end
+
     -- Everything traded here (what the market here doesn't trade isn't listed)
     local rows, seen = {}, {}
     for _, row in ipairs(MarketSystem:listing(station)) do
@@ -258,6 +263,7 @@ function StationTabs.market(station, W, H)
     for _, row in ipairs(rows) do
         row.kind, row.section = sectionOf(row.item)
         row.classLabel, row.isFit = fitClassLabel(row.item)
+        row.shopNeed = shopReq.items[row.item.id]
         local matchesSearch = true
         if query ~= "" then
             local hay = (tostring(row.item.displayName or "")
@@ -265,7 +271,8 @@ function StationTabs.market(station, W, H)
                 .. " " .. tostring(row.classLabel or "")):lower()
             matchesSearch = hay:find(query, 1, true) ~= nil
         end
-        if not st.kinds[row.kind] and matchesSearch then
+        local matchesShop = (not st.shoppingOnly) or (row.shopNeed ~= nil)
+        if not st.kinds[row.kind] and matchesSearch and matchesShop then
             shown[#shown + 1] = row
         end
     end
@@ -284,8 +291,8 @@ function StationTabs.market(station, W, H)
             lastSection = row.section
             lines[#lines + 1] = { header = row.section, count = counts[row.section] }
         end
-        -- Auto-expand sections while actively searching
-        if query ~= "" or not st.collapsed[row.section] then lines[#lines + 1] = row end
+        -- Auto-expand sections while actively searching or filtering by build list
+        if query ~= "" or st.shoppingOnly or not st.collapsed[row.section] then lines[#lines + 1] = row end
     end
     if not st.itemId or not seen[st.itemId] then st.itemId = rows[1] and rows[1].item.id or nil end
 
@@ -325,6 +332,12 @@ function StationTabs.market(station, W, H)
             end
         end
     end
+    if hasShopList then
+        local slLabel = (st.shoppingOnly and "☑ " or "☐ ") .. string.format("BUILD LIST (%d)", shopReq.totalMissingTypes)
+        if button(slLabel, { kind = st.shoppingOnly and "on" or nil, height = 28, size = 12, pad = 10 }) then
+            st.shoppingOnly = not st.shoppingOnly
+        end
+    end
     Gui:endContainer()
     StationFrame.gap(16, 1)
     -- Text search box for filtering commodities, its hint inside it while empty
@@ -356,7 +369,10 @@ function StationTabs.market(station, W, H)
     local topSection = top and (top.header or top.section) or nil
     st.topSection = topSection and (topSection:sub(1, 1):upper() .. topSection:sub(2)) or nil
     if #lines == 0 then
-        if query ~= "" then
+        if st.shoppingOnly then
+            StationFrame.empty(listW, "No Build List items sold here",
+                "Try another station or uncheck BUILD LIST.", "cargo")
+        elseif query ~= "" then
             StationFrame.empty(listW, string.format("Nothing matches '%s'", query),
                 "Try part of the name, or clear the search.", "info")
         elseif next(st.kinds) then
@@ -397,15 +413,24 @@ function StationTabs.market(station, W, H)
             end
         else
             local row = line
+            local need = row.shopNeed
+            local subNote = nil
+            if need then
+                subNote = need.missing > 0
+                    and string.format("★ BUILD LIST: NEED %s MORE (%s/%s)",
+                        grouped(need.missing), grouped(need.have), grouped(need.needed))
+                    or string.format("✓ BUILD LIST READY (%s/%s)", grouped(need.have), grouped(need.needed))
+            end
             local _, click = StationFrame.row(ROW_H, st.itemId == row.item.id)
-            StationFrame.itemTwoLine(nameW, row.item, nil, showClass and 34 or 42)
+            StationFrame.itemTwoLine(nameW, row.item, subNote, showClass and 34 or 42)
             local have = (store and store:count(row.item.id) or 0) + hold:count(row.item.id)
             if showClass then
                 cell(CLASS_W, row.isFit and (row.classLabel or "") or "", F.MONO, 12, C.VALUE, RIGHT)
             end
             cell(COL, row.ask and grouped(row.ask) or "-", F.MONO, 13, C.TEXT, RIGHT)
             cell(COL, row.bid and grouped(row.bid) or "-", F.MONO, 13, C.SUB, RIGHT)
-            cell(COL, have > 0 and grouped(have) or "-", F.MONO, 13, have > 0 and C.VALUE or C.DIM, RIGHT)
+            cell(COL, have > 0 and grouped(have) or "-", F.MONO, 13,
+                need and (need.missing > 0 and C.WARN or C.GAIN) or (have > 0 and C.VALUE or C.DIM), RIGHT)
             cell(COL, grouped(row.item.mass or 0) .. " t", F.MONO, 13, C.DIM, RIGHT)
             StationFrame.endRow()
             if click and st.itemId ~= row.item.id then st.itemId, st.price = row.item.id, nil end

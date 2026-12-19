@@ -457,6 +457,33 @@ function ItemTiers.describe(itemOrId)
         end
     end
 
+    -- Build List / Shopping List requirement callout when hovering a needed item
+    local okSL, ShoppingList = pcall(require, "Modules.Economy.Managers.ShoppingList")
+    if okSL and ShoppingList and not ShoppingList:isEmpty() then
+        local dockedKey = nil
+        local okSt, Shared = pcall(require, "UI.HmGui.Views.Gameplay.StationTabs.Shared")
+        if okSt and Shared and Shared.stationKey then
+            local okK, k = pcall(Shared.stationKey)
+            if okK then dockedKey = k end
+        end
+        local need = ShoppingList:itemNeed(item.id, dockedKey)
+        if need and need.needed > 0 then
+            if need.missing > 0 then
+                stats[#stats + 1] = {
+                    label = "Build List",
+                    value = string.format("Need %d (Have %d · Short %d)", need.needed, need.have, need.missing),
+                    tone = "warn",
+                }
+            else
+                stats[#stats + 1] = {
+                    label = "Build List",
+                    value = string.format("Need %d (Have %d · Ready)", need.needed, need.have),
+                    tone = "good",
+                }
+            end
+        end
+    end
+
     local mass = item.mass or 0
     local massText
     if mass >= 100 then
