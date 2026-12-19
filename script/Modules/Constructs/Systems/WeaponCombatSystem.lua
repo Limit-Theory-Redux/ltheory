@@ -24,11 +24,9 @@
 ---ages its explosions and removes them when they are done, so the game loop
 ---must run it.
 ---Nothing runs while the game is paused (dt = 0).
-local Entity = require("Core.ECS.Entity")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
-local RenderingComponents = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local AIWeaponSystem = require("Modules.Constructs.Systems.AIWeaponSystem")
 local WeaponTrackingSystem = require("Modules.Constructs.Systems.WeaponTrackingSystem")
