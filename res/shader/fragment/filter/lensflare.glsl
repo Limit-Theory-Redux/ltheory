@@ -6,7 +6,8 @@
 //
 // Params: lightPos (UV, y-down), lightColor (linear), intensity (0..~3),
 // screenSize (pixels), xStreak (0-1 diagonal streaks), ghosts (0-1
-// ghost-chain strength), halo (0-1 ring strength).
+// ghost-chain strength), halo (0-1 ring strength), coverBefore and
+// coverRadius (what of the scene hides the light, see lightShowing()).
 
 #group 2
 layout(std140) uniform Params {
@@ -17,7 +18,36 @@ layout(std140) uniform Params {
     float xStreak;
     float ghosts;
     float halo;
+    float coverBefore; // the scene hides the light where it is nearer than this (0: nothing does)
+    float coverRadius; // the light's disc on screen, in screen heights
 };
+
+#group 3
+uniform sampler2D sceneDepth; // the opaque pass's linear depth (zBufferL), 0 where it drew nothing
+
+// The share of the light's disc that nothing in the scene covers: a hull,
+// a rock or a station in front of the star hides its flare as it hides the
+// star, pixel for pixel, however near the camera it is.
+float lightShowing() {
+  if (coverBefore <= 0.0) return 1.0;
+  float aspect = screenSize.x / screenSize.y;
+  // The depth buffer's rows run up the screen, lightPos.y down it
+  vec2 at = vec2(lightPos.x, 1.0 - lightPos.y);
+  float showing = 0.0;
+  for (int i = 0; i < 16; i++) {
+    // A sunflower of taps over the disc
+    float turn = float(i) * 2.39996;
+    float r = sqrt((float(i) + 0.5) / 16.0) * coverRadius;
+    vec2 tap = at + vec2(cos(turn) / aspect, sin(turn)) * r;
+    if (tap.x < 0.0 || tap.x > 1.0 || tap.y < 0.0 || tap.y > 1.0) {
+      showing += 1.0;
+    } else {
+      float depth = textureLod(sceneDepth, tap, 0.0).x;
+      showing += (depth <= 0.0 || depth >= coverBefore) ? 1.0 : 0.0;
+    }
+  }
+  return showing / 16.0;
+}
 
 // One ghost disc: soft-edged circle at position p with radius r.
 float ghostDisc(vec2 uv, vec2 p, float r) {
@@ -116,6 +146,7 @@ void main() {
 
   // Smooth overall falloff
   flare *= smoothstep(1.8, 0.0, distA);
+  flare *= lightShowing();
 
   outColor = vec4(flare, 1.0);
 }

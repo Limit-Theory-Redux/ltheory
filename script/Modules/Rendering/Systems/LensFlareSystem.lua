@@ -1,6 +1,7 @@
 local PhysicsComponents = require("Modules.Physics.Components")
 local CameraManager     = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines         = require("Render.Pipelines")
+local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
 
 -- The flare adds onto the pass it is drawn in.
 ---@type PipelineState
@@ -35,6 +36,9 @@ local LensFlareSystem = { _smoothing = {} }
 ---@field key string|nil which source's brightness to ease from frame to frame
 --- (each needs its own: the sun and an explosion sharing one made the
 --- sun's flare jump between their brightnesses); nil draws it as computed
+---@field radius number|nil the source's own radius. With it, whatever the scene drew in front of the source hides
+--- the flare, pixel for pixel (the scene's depth): the player's own hull, a rock, a station, which the occluders'
+--- spheres miss or get wrong. Without it (an explosion inside the wreck it flashes from) only the occluders hide it.
 
 --- How large `entity` is for hiding a light: its body's bounding radius, else
 --- its transform's scale (planets and moons, whose scale is their radius).
@@ -187,6 +191,8 @@ function LensFlareSystem:drawAt(worldPos, opts)
     end
 
     if intensity < 0.01 then return end
+    local sceneDepth = RenderCoreSystem.buffers and RenderCoreSystem.buffers[Enums.BufferName.zBufferL]
+    if not sceneDepth then return end
 
     -- Draw lens flare: one additive fullscreen quad in the open pass
     local resX, resY = Window:width(), Window:height()
@@ -203,6 +209,12 @@ function LensFlareSystem:drawAt(worldPos, opts)
     p.xStreak = opts.xStreak or Math.Clamp((intensity - 0.2) * 1.6, 0.25, 1.0)
     p.ghosts = opts.ghosts or 1.0
     p.halo = opts.halo or 1.0
+    -- The source's own surface is in the scene's depth too: only what is
+    -- clear of it, toward the camera, covers it
+    local radius = opts.radius
+    p.coverBefore = radius and math.max(dist - radius * 1.5, dist * 0.5) or 0
+    p.coverRadius = radius and math.max(0.45 * radius / (dist * tanHalfFov), 0.004) or 0
+    pass:setInput(0, sceneDepth:mipView(0), Samplers.Point)
     pass:drawFullscreen()
 end
 
@@ -218,6 +230,11 @@ function LensFlareSystem:draw(lightEntity, occluders, maxDist, opts)
     opts = opts or {}
     opts.occluders = occluders
     opts.key = opts.key or tostring(lightEntity)
+    if not opts.radius then
+        local rbCmp = lightEntity:get(PhysicsComponents.RigidBody)
+        local rb = rbCmp and rbCmp:getRigidBody()
+        opts.radius = rb and rb:getBoundingRadius() or lightTransform:getScale() or 0
+    end
     if maxDist then opts.maxDist = maxDist end
     self:drawAt(lightTransform:getPos(), opts)
 end
