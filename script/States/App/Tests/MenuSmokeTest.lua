@@ -93,6 +93,13 @@ end
 local function exists(slot)
     return lfs.attributes(GameSave.path(slot), 'mode') == 'file'
 end
+---The Load Game row of the first planted save (the folder may hold others, which stay).
+local function plantedRow()
+    for i, save in ipairs(LoadgameView:getSaves()) do
+        if save.slot == PLANTED[1] then return i end
+    end
+    error('Load Game does not list the planted save ' .. PLANTED[1])
+end
 
 for _, view in ipairs({ 'Title', 'Main', 'Newgame' }) do
     screen('Main menu > ' .. view, function() UIPageMainMenu:setView(view) end)
@@ -105,15 +112,15 @@ screen('Main menu > Loadgame', function()
 end)
 local deleted
 screen('Main menu > Loadgame > Delete save', function()
-    LoadgameView:askDelete(1)
+    LoadgameView:askDelete(plantedRow())
     deleted = LoadgameView:getDeleting()
-    if not deleted then error('Delete on the first row asks nothing') end
+    if not deleted or deleted.slot ~= PLANTED[1] then error('Delete on a planted save\'s row asks nothing') end
 end)
 screen('Main menu > Loadgame (delete cancelled)', function()
     LoadgameView:cancelDelete()
     if LoadgameView:getDeleting() or not exists(deleted.slot) then error('a cancelled delete deleted the save') end
 end)
-screen('Main menu > Loadgame > Delete save (again)', function() LoadgameView:askDelete(1) end)
+screen('Main menu > Loadgame > Delete save (again)', function() LoadgameView:askDelete(plantedRow()) end)
 screen('Main menu > Loadgame (deleted)', function()
     local before = #LoadgameView:getSaves()
     LoadgameView:confirmDelete()

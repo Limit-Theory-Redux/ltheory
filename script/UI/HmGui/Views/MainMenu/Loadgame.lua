@@ -7,6 +7,7 @@ local LoadgameView = UICore.View {
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
+local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local GameSave = require("States.GameSave")
 local SaveGame = require("Core.Save.SaveGame")
 
@@ -80,8 +81,52 @@ function LoadgameView:confirmDelete()
 end
 
 local MODAL_W = 590
-local ROW_H, ROW_GAP, FIRST_ROW = 52, 8, 120
+-- The rows start under the panel's title band (122 high), and the ten of them end above the status
+-- line.
+local ROW_H, ROW_GAP, FIRST_ROW = 56, 6, 142
+local ROW_X, ROW_PAD = 30, 16
 local DELETE_W, DELETE_GAP = 96, 8
+local ROW_W = MODAL_W - 2 * ROW_X - DELETE_W - DELETE_GAP
+
+---A save's second line in its row: when it was saved and where, or that it can't be read.
+---@param save SaveSlotInfo
+local function detailsOf(save)
+    if save.error then return "Can't be read" end
+    local when = save.created > 0 and os.date("%Y-%m-%d %H:%M", math.floor(save.created / 1000)) or "?"
+    local where = save.info.system and (" in " .. save.info.system) or ""
+    return "Saved " .. when .. where
+end
+
+---The `i`-th save's row: its name over when and where it was saved, left aligned and clipped to the
+---row; a click loads it. An unreadable save's row is greyed and doesn't load.
+---@param i integer
+local function SaveRow(i)
+    local C = MenuStyle.color
+    return Common.widget(function(self, ctx)
+        local save = saves[i]
+        if not save then return end
+        local enabled = not save.error
+        MenuStyle.beginAt(ctx, ROW_X, FIRST_ROW + (i - 1) * (ROW_H + ROW_GAP), ROW_W, ROW_H)
+        Gui:setClipping(true)
+        local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+        Gui:setBackgroundColor(hover and C.buttonHover or C.button)
+        Gui:setBorderColor(C.buttonBorder)
+        Gui:setBorderWidth(1)
+        Gui:beginVerticalContainer()
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setMarginEx(ROW_PAD, 0, ROW_PAD, 0)
+        Gui:text(enabled and save.name or save.slot, MenuStyle.fontOf("regular", 20), enabled and C.text or C.disabled)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:text(detailsOf(save), MenuStyle.fontOf("regular", 15), C.dim)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:endContainer()
+        Gui:endContainer()
+        if hover and MenuStyle.clicked() then
+            MenuStyle.playClick()
+            load(i)
+        end
+    end)
+end
 
 local contents = {
     UIComponent.MenuClose { x = MODAL_W - 48, y = 6, callback = switchToMainScreen },
@@ -106,15 +151,9 @@ local contents = {
 }
 for i = 1, ROWS do
     local y = FIRST_ROW + (i - 1) * (ROW_H + ROW_GAP)
+    contents[#contents + 1] = SaveRow(i)
     contents[#contents + 1] = UIComponent.MenuButton {
-        x = 30, y = y, w = MODAL_W - 60 - DELETE_W - DELETE_GAP, h = ROW_H, size = 20, uppercase = false,
-        title = function() return saves[i] and GameSave.describe(saves[i]) or "" end,
-        visible = function() return saves[i] ~= nil end,
-        enabled = function() return saves[i] ~= nil and not saves[i].error end,
-        callback = function() load(i) end,
-    }
-    contents[#contents + 1] = UIComponent.MenuButton {
-        x = MODAL_W - 30 - DELETE_W, y = y, w = DELETE_W, h = ROW_H, size = 20, title = "Delete",
+        x = MODAL_W - ROW_X - DELETE_W, y = y, w = DELETE_W, h = ROW_H, size = 18, title = "Delete",
         toolTip = "Deletes this save from disk, after you confirm it.",
         visible = function() return saves[i] ~= nil end,
         callback = function() LoadgameView:askDelete(i) end,
