@@ -273,7 +273,7 @@ function StationTabs.industry(station, W, H)
         StationFrame.columns({
             { bpW, "RECIPE", nil, "name" },
             { profitW, "PROFIT", RIGHT, "profit" },
-            { statusW + 20, "PROFICIENCY", RIGHT },
+            { statusW + 20, "LICENSE", RIGHT },
         }, nil, sort)
         local rowH = 48
         local vis = math.max(3, math.floor((H - 180) / (rowH + 1)))
@@ -403,7 +403,7 @@ function StationTabs.industry(station, W, H)
                 or string.format("%s (%d run%s)", mastery.tier, mastery.runs, mastery.runs == 1 and "" or "s")
             badgeColor = mastery.tier == "Master" and C.VALUE or (mastery.tier == "Skilled" and C.GAIN or C.SUB)
         else
-            badgeText, badgeColor = "NOT LEARNED", C.WARN
+            badgeText, badgeColor = "UNLICENSED", C.WARN
         end
         txt(badgeText, F.MONO, 12, badgeColor)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -454,21 +454,21 @@ function StationTabs.industry(station, W, H)
 
         rule()
 
-        -- Action bar: Unlock Schematic OR Run selector + Buy Missing + Start Job
+        -- Action bar: Buy License OR Run selector + Buy Missing + Start Job
         if not owned and bpcRuns <= 0 then
             local licCost = PlayerBlueprints.licenseCost(chosen)
             local canBuy = PlayerWallet:has(licCost)
             Gui:beginHorizontalContainer()
             Gui:setSpacing(px(14))
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            if button(string.format("LEARN RECIPE  ·  %s", StationFrame.credits(licCost)), {
+            if button(string.format("BUY LICENSE  ·  %s", StationFrame.credits(licCost)), {
                     kind = "primary", height = 40, size = 14, pad = 18, enabled = canBuy }) then
                 local ok, why = PlayerBlueprints:buyLicense(chosen)
-                if ok then S.UIJuice.gain("research", { title = chosenLabel, note = "RECIPE LEARNED" }) end
-                notify(ok and ("Learned recipe: " .. chosenLabel) or ("Cannot learn: " .. (why or "no")),
+                if ok then S.UIJuice.gain("research", { title = chosenLabel, note = "LICENSE ACQUIRED" }) end
+                notify(ok and ("Licensed: " .. chosenLabel) or ("Cannot license: " .. (why or "no")),
                     ok, ok and "trade_buy" or nil)
             end
-            txt("Learned for good · builds proficiency as you craft", F.BODY, 13, C.DIM)
+            txt("Permanent license · levels up as you craft", F.BODY, 13, C.DIM)
             Gui:endContainer()
         else
             local free = PlayerFactories:freeLines(key, station)

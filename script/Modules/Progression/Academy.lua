@@ -193,7 +193,7 @@ function Academy:poll()
     local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
     PlayerBlueprints:ensureInit()
     for id in pairs(PlayerBlueprints.owned) do
-        if PlayerBlueprints:mastery(id).tier ~= "Novice" then self:note("skilled") break end
+        if PlayerBlueprints:mastery(id).tier ~= "Core" then self:note("skilled") break end
     end
 end
 

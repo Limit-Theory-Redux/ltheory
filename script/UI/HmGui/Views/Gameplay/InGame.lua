@@ -36,7 +36,7 @@ local NO_LINES = {}
 --- What the HUD shows this frame; filled in by onUpdate, read by the components.
 local hud = {
     driveText = "", driveAlpha = 0, driveProgress = 0, driveCharging = false,
-    autopilotText = "",
+    apActive = false, apKicker = "", apTarget = "", apMeta = "", apCancelKey = "", apCancelVerb = "",
     overlayLines = NO_LINES,
     cameraText = "", cameraAlpha = 0,
 }
@@ -129,7 +129,7 @@ end
 
 --- "PlanetEntity(41)" -> "Planet", "SpaceStationEntity(3)" -> "Space Station".
 local function targetName(name)
-    if name == "Position" then return "Selected Point" end
+    if not name or name == "" or name == "Position" then return "Waypoint" end
     local base = name:match("^(%a-)Entity")
     if not base then return name end
     return (base:gsub("(%l)(%u)", "%1 %2"))
@@ -137,11 +137,11 @@ end
 
 local function etaText(seconds)
     if seconds > 3600 then
-        return string.format("  |  %dh %02dm", math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
+        return string.format(" · %dh %02dm", math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
     elseif seconds > 60 then
-        return string.format("  |  %dm %02ds", math.floor(seconds / 60), math.floor(seconds % 60))
+        return string.format(" · %dm %02ds", math.floor(seconds / 60), math.floor(seconds % 60))
     elseif seconds > 0 then
-        return string.format("  |  %ds", math.floor(seconds))
+        return string.format(" · %ds", math.floor(seconds))
     end
     return ""
 end
@@ -150,20 +150,35 @@ local function updateAutopilot(ship)
     if not AutoPilotSystem:isActive(ship) then
         -- Holding position over a body (the well's own line is a status line)
         local zone = GravityWellSystem.currentZone
-        hud.autopilotText = GravityWellSystem.hold and zone
-            and string.format("Holding over %s  [Backspace]", zone.parentName or "the body") or ""
+        if GravityWellSystem.hold and zone then
+            hud.apActive = true
+            hud.apKicker = "HOLDING POSITION"
+            hud.apTarget = zone.parentName or "Local Body"
+            hud.apMeta = ""
+            hud.apCancelKey = "Backspace"
+            hud.apCancelVerb = "release"
+        else
+            hud.apActive = false
+            hud.apKicker = ""
+            hud.apTarget = ""
+            hud.apMeta = ""
+            hud.apCancelKey = ""
+            hud.apCancelVerb = ""
+        end
         return
     end
     local cmp = ship:get(ConstructComponents.AutoPilot)
+    local dist = UniverseScaleConfig:formatDistance(cmp and cmp.distance or 0)
+    hud.apActive = true
+    hud.apTarget = targetName(AutoPilotSystem:getTargetName(ship))
+    hud.apCancelKey = "T"
+    hud.apCancelVerb = "cancel"
     if cmp and cmp._mode == "orbit" then
-        hud.autopilotText = string.format("Orbit: %s  |  %s",
-            targetName(AutoPilotSystem:getTargetName(ship)),
-            UniverseScaleConfig:formatDistance(cmp.distance or 0))
+        hud.apKicker = "ORBIT ENGAGED"
+        hud.apMeta = " · " .. dist
     else
-        hud.autopilotText = string.format("Autopilot: %s  |  %s%s  [T]",
-            targetName(AutoPilotSystem:getTargetName(ship)),
-            UniverseScaleConfig:formatDistance(cmp and cmp.distance or 0),
-            etaText(cmp and cmp.eta or 0))
+        hud.apKicker = "AUTOPILOT ENGAGED"
+        hud.apMeta = " · " .. dist .. etaText(cmp and cmp.eta or 0)
     end
 end
 
@@ -268,10 +283,19 @@ local function hudScale()
     return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
 end
 
-local AUTOPILOT_COLOR = Color(0.25, 0.82, 0.75, 1.0)
+local AP_BG      = Color(0.04, 0.06, 0.10, 0.74)
+local AP_BORDER  = Color(0.43, 0.82, 0.80, 0.30)
+local AP_KICKER  = Color(0.44, 0.84, 0.82, 1.0)
+local AP_TARGET  = Color(0.94, 0.96, 1.00, 1.0)
+local AP_META    = Color(0.56, 0.64, 0.76, 1.0)
+local AP_KEY_BG  = Color(0.49, 0.83, 0.82, 0.10)
+local AP_KEY_BRD = Color(0.49, 0.83, 0.82, 0.45)
+local AP_KEY_TXT = Color(0.62, 0.91, 0.89, 1.0)
+local AP_SLOT_H  = 72
 
--- Centre, slightly above: autopilot status over the travel drive text. The
--- autopilot line keeps a fixed height, so the drive text never moves.
+-- Centre, slightly above: Option A minimal glass pill autopilot banner over
+-- the travel drive text. The banner slot keeps a fixed height so the drive
+-- text never moves.
 local travelBlock = UIComponent.Container {
     visible = hudVisible,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
@@ -283,17 +307,55 @@ local travelBlock = UIComponent.Container {
     padding = function()
         local s = hudScale()
         local top = require("UI.HmGui.Components.Hud.RadialFlightHud").topY(Window:height(), s)
-        return { 0, math.max(0, top / s - 22 - 22 - 6) }
+        return { 0, math.max(0, top / s - AP_SLOT_H - 22 - 10) }
     end,
     contents = {
-        UIComponent.Text {
-            text = function() return hud.autopilotText end,
-            font = "RobotoMedium",
-            size = 15,
-            height = 22,
-            color = AUTOPILOT_COLOR,
-            outline = true,
-        },
+        UIComponent.RawInput { fn = function()
+            Gui:beginStackContainer()
+            Gui:setFixedHeight(AP_SLOT_H)
+            Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
+            if hud.apActive then
+                Gui:beginVerticalContainer()
+                Gui:setBackgroundColor(AP_BG)
+                Gui:setBorderWidth(1)
+                Gui:setBorderColor(AP_BORDER)
+                Gui:setPadding(18, 7)
+                Gui:setSpacing(3)
+                Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+
+                -- Kicker line
+                Gui:text(hud.apKicker, Cache.Font("RobotoBold", 10), AP_KICKER)
+
+                -- Destination + telemetry line
+                Gui:beginHorizontalContainer()
+                Gui:setSpacing(2)
+                Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+                Gui:text(hud.apTarget, Cache.Font("RobotoMedium", 14), AP_TARGET)
+                if hud.apMeta ~= "" then
+                    Gui:text(hud.apMeta, Cache.Font("FiraMono", 12), AP_META)
+                end
+                Gui:endContainer()
+
+                -- Separate cancel hint line with keycap
+                Gui:beginHorizontalContainer()
+                Gui:setSpacing(4)
+                Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+                Gui:text("Press", Cache.Font("RobotoRegular", 11), AP_META)
+                Gui:beginStackContainer()
+                Gui:setBackgroundColor(AP_KEY_BG)
+                Gui:setBorderWidth(1)
+                Gui:setBorderColor(AP_KEY_BRD)
+                Gui:setPadding(5, 1)
+                Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+                Gui:text(hud.apCancelKey, Cache.Font("FiraMono", 10), AP_KEY_TXT)
+                Gui:endContainer()
+                Gui:text("to " .. hud.apCancelVerb, Cache.Font("RobotoRegular", 11), AP_META)
+                Gui:endContainer()
+
+                Gui:endContainer()
+            end
+            Gui:endContainer()
+        end },
         UIComponent.Text {
             visible = function() return hud.driveText ~= "" end,
             text = function() return hud.driveText end,

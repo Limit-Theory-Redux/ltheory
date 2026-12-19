@@ -5,7 +5,7 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 --- The player's Blueprint Library:
 ---   * Permanent Schematics (BPOs): unlocked once, usable at any station with
 ---     manufacturing capacity. Completing runs builds automatic Mastery
----     (Novice -> Skilled -> Master) for faster builds and lower fees — no
+---     (Core -> Skilled -> Master) for faster builds and lower fees — no
 ---     tedious ME/TE research queues.
 ---   * Overclocked Copies (BPCs): limited-run schematics (e.g. looted from
 ---     bounties or wrecks) that build faster and with a smaller station fee
@@ -117,7 +117,7 @@ function PlayerBlueprints:buyLicense(recipe)
     if not PlayerWallet:has(cost) then
         return false, string.format("need %s", PlayerWallet.format(cost))
     end
-    PlayerWallet:remove(cost, "Recipe: " .. recipe.displayName)
+    PlayerWallet:remove(cost, "License: " .. recipe.displayName)
     self.owned[recipe.id] = { runs = 0 }
     require("Modules.Progression.Academy"):note("unlock")
     return true

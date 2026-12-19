@@ -924,7 +924,7 @@ Config.game = {
             tiers = {
                 { tier = "Master",  runs = 10, minRuns = 2, maxRuns = 60, speed = 1.2, fee = 0.6, bonusChance = 0.1 },
                 { tier = "Skilled", runs = 3,  minRuns = 1, maxRuns = 20, speed = 1.1, fee = 0.8, bonusChance = 0.0 },
-                { tier = "Novice",  runs = 0,  minRuns = 0, maxRuns = 0,  speed = 1.0, fee = 1.0, bonusChance = 0.0 },
+                { tier = "Core",    runs = 0,  minRuns = 0, maxRuns = 0,  speed = 1.0, fee = 1.0, bonusChance = 0.0 },
             },
         },
         -- Overclocked copies (BPCs): this much faster, and the station's cut times
@@ -962,11 +962,11 @@ Config.game = {
                     { id = "reprocess", text = "Reprocess ore into metal", event = "reprocess", goal = 1, credits = 500,
                       hint = "Industry tab: reprocess the ore in your hold or storage." },
                     { id = "factoryRun", text = "Finish a factory run", event = "factoryRun", goal = 1, credits = 500,
-                      hint = "Industry tab: pick a recipe you own and START JOB." },
+                      hint = "Industry tab: pick a licensed recipe and START JOB." },
                     { id = "skilled", text = "Reach Skilled on any recipe", event = "skilled", goal = 1,
                       credits = 500, hint = "Quick recipes need more runs, but each run is short." },
-                    { id = "unlock", text = "Learn a new recipe", event = "unlock", goal = 1, credits = 500,
-                      hint = "Industry tab: choose a recipe you have not learned and learn it." },
+                    { id = "unlock", text = "Buy a new recipe license", event = "unlock", goal = 1, credits = 500,
+                      hint = "Industry tab: choose an unlicensed recipe and buy its license." },
                 },
             },
             {
