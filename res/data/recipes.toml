@@ -379,7 +379,7 @@ outputs = [
 
 [[recipe]]
 id = 26
-name = "CMT-20 Drive Factory"
+name = "Pulse Drive Factory"
 class = "Factory"
 duration = 900
 inputs = [

@@ -145,7 +145,7 @@ effects.scale = { shieldRegen = 1.20, weaponTracking = 1.12, thrust = 0.92 }
 
 [[module]]
 id = 12
-name = "CMT-20 Drive"
+name = "Pulse Drive"
 item = "CMT-20 Drive"
 slot = "module"
 description = "High-output sublight thruster: strong straight-line push at the cost of turn and shield."

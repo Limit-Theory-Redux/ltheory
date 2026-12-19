@@ -36,7 +36,7 @@ id = 1
 name = "Credit"
 group = "Currency"
 mass = 0
-description = "Standard interstellar currency accepted across all station markets, shipyards, and contracts."
+description = "The universal interstellar currency."
 
 # --------------------------------------------------------------------------
 # Data
@@ -46,21 +46,21 @@ description = "Standard interstellar currency accepted across all station market
 id = 2
 name = "Volatile Circuit"
 group = "Data"
-mass = 1
+mass = 0.1
 price = 50
 
 [[item]]
 id = 3
 name = "Encrypted Field Array"
 group = "Data"
-mass = 1
+mass = 0.1
 price = 75
 
 [[item]]
 id = 4
 name = "Quantum Entangler"
 group = "Data"
-mass = 3
+mass = 0.5
 price = 470
 
 # --------------------------------------------------------------------------
@@ -337,9 +337,9 @@ price = 3150
 
 [[item]]
 id = 31
-name = "CMT-20 Drive"
+name = "Pulse Drive"
 group = "Equipment"
-mass = 120
+mass = 20
 price = 7400
 
 [[item]]
