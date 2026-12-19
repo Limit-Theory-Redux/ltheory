@@ -1,6 +1,8 @@
 --[[
 Menu smoke test: boots the real game (LTheoryRedux) and opens every menu
-screen for a few frames: the main menu screens with each Settings tab (and the
+screen for a few frames: the main menu screens (Load Game with two unreadable
+saves it plants, one delete cancelled and one confirmed, checked on disk) with
+each Settings tab (and the
 HUD tab's Switching page with its rule and condition dialogs, its mode
 dialogs, and the HUD editor with an element picked, dragged and sized; its
 Elements page with the example mod (res/mods) and the disclaimer, and
@@ -32,8 +34,8 @@ saves them).
 
 It needs a GPU and a window, so CI does not run it.
 
-With LTHEORY_MENU_SHOTS (a folder) it also saves a screenshot of each Settings tab and game menu
-tab, for checking the layout.
+With LTHEORY_MENU_SHOTS (a folder) it also saves a screenshot of each Settings tab, game menu
+tab and Load Game screen, for checking the layout.
 
 Not covered: the Ship_Creation and System_Map views of the Gameplay page, which
 still use Legacy objects and are not wired into the new game yet.
@@ -48,6 +50,8 @@ local HudLayoutEditor = require('UI.HmGui.Views.MainMenu.HudLayoutEditor')
 local HudMods = require('UI.HmGui.Components.Hud.HudMods')
 local SettingsHudElements = require('UI.HmGui.Views.MainMenu.SettingsHudElements')
 local HudProfile = require('UI.HmGui.Components.Hud.HudProfile')
+local LoadgameView = require('UI.HmGui.Views.MainMenu.Loadgame')
+local GameSave = require('States.GameSave')
 local Scenarios = require('Config.Scenarios')
 local CoreComponents = require('Modules.Core.Components')
 local Economy = require('Modules.Economy.Components')
@@ -75,9 +79,50 @@ local function screen(name, open, frames)
     screens[#screens + 1] = { name = name, open = open, frames = frames or FRAMES_PER_SCREEN }
 end
 
-for _, view in ipairs({ 'Title', 'Main', 'Newgame', 'Loadgame' }) do
+-- Two saves in the test's own saves folder for Load Game to list, neither readable: an unreadable
+-- one can be deleted too. The first listed is deleted below; the second is left.
+local PLANTED = { 'menusmoke-a', 'menusmoke-b' }
+local function plantSaves()
+    lfs.mkdir(GameSave.dir())
+    for i, slot in ipairs(PLANTED) do
+        local f = assert(io.open(GameSave.path(slot), 'wb'))
+        f:write('not a save ' .. i)
+        f:close()
+    end
+end
+local function exists(slot)
+    return lfs.attributes(GameSave.path(slot), 'mode') == 'file'
+end
+
+for _, view in ipairs({ 'Title', 'Main', 'Newgame' }) do
     screen('Main menu > ' .. view, function() UIPageMainMenu:setView(view) end)
 end
+screen('Main menu > Loadgame', function()
+    plantSaves()
+    UIPageMainMenu:setView('Loadgame')
+    local listed = #LoadgameView:getSaves()
+    if listed < #PLANTED then error(string.format('Load Game lists %d saves, not the %d planted', listed, #PLANTED)) end
+end)
+local deleted
+screen('Main menu > Loadgame > Delete save', function()
+    LoadgameView:askDelete(1)
+    deleted = LoadgameView:getDeleting()
+    if not deleted then error('Delete on the first row asks nothing') end
+end)
+screen('Main menu > Loadgame (delete cancelled)', function()
+    LoadgameView:cancelDelete()
+    if LoadgameView:getDeleting() or not exists(deleted.slot) then error('a cancelled delete deleted the save') end
+end)
+screen('Main menu > Loadgame > Delete save (again)', function() LoadgameView:askDelete(1) end)
+screen('Main menu > Loadgame (deleted)', function()
+    local before = #LoadgameView:getSaves()
+    LoadgameView:confirmDelete()
+    if exists(deleted.slot) then error('the deleted save is still on disk: ' .. deleted.slot) end
+    if #LoadgameView:getSaves() ~= before - 1 then error('Load Game still lists the deleted save') end
+    for _, slot in ipairs(PLANTED) do
+        if slot ~= deleted.slot and not exists(slot) then error('a save that was not deleted is gone: ' .. slot) end
+    end
+end)
 
 for tab = 1, SettingsView:getCategoryCount() do
     screen('Main menu > Settings > ' .. SettingsView:getCategoryName(tab), function()
@@ -243,7 +288,8 @@ local function advance()
     end
 
     local shown = screens[current]
-    if SHOTS and shown and (shown.name:find('Settings > ', 1, true) or shown.name:find('Menu > ', 1, true)) then
+    if SHOTS and shown and (shown.name:find('Settings > ', 1, true) or shown.name:find('Menu > ', 1, true)
+            or shown.name:find('Loadgame', 1, true)) then
         Game:captureSave(string.format('%s/%s.png', SHOTS, shown.name:gsub('[^%w]+', '-')))
     end
 
