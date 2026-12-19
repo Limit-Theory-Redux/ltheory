@@ -1375,6 +1375,9 @@ Config.game = {
         noiseShare  = 0.10,
         maxNoise    = 3.5e5,  -- ~3.5M km max signature offset
         refresh     = 5,
+        -- The sensor model runs this often (seconds); a pulse, a new target
+        -- or a contact come or gone runs it at once (SensorSystem)
+        evaluateEvery = 0.25,
         markers     = 6,   -- signals marked in the view, nearest first (the selected one and bounties always)
         -- Loudness under each threshold reads as this word
         strength    = { { 0.25, "Faint" }, { 0.5, "Moderate" }, { 0.8, "Strong" }, { 9, "Loud" } },
@@ -1479,6 +1482,11 @@ Config.game = {
         -- Log every NPC removal and why, and the call stack of anything
         -- else that destroys an NPC ship's entity
         traceNpcLoss   = false,
+        -- The always-on timings of the scripts' scopes (Shared/Tools/
+        -- LuaTimers.lua; shown in the render info overlay, Ctrl+Shift+F3):
+        -- `log` writes the slowest `top` to the log every `logEvery` seconds
+        -- (nil: only in a headless run)
+        luaTimers      = { log = nil, logEvery = 10, top = 15 },
     },
 
     -- The stations' bounty board (Modules/Economy/Managers/BountyBoard.lua):

@@ -102,19 +102,21 @@ function LensFlareSystem:drawAt(worldPos, opts)
     -- Geometric occlusion: smoothly attenuate if an occluder disc grazes or covers
     -- the light's screen position (avoids hard 1-frame pop/flicker at planetary limbs).
     local occlusionVisibility = 1.0
-    local lightDir = rel:normalize()
+    -- In scalars, so the pass over every labelled object makes no vectors;
+    -- only one in line with the light (cos > 0.95) and nearer goes on
+    local ldx, ldy, ldz = rel.x / dist, rel.y / dist, rel.z / dist
+    local cx, cy, cz = camPos.x, camPos.y, camPos.z
     for _, entry in ipairs(opts.occluders or {}) do
         local entTransform = entry.entity:get(PhysicsComponents.Transform)
         if entTransform then
             local entPos = entTransform:getPos()
-            local toCam = entPos:relativeTo(camPos)
-            local entDist = toCam:length()
-
-            -- Only check objects between camera and light
-            if entDist > 10 and entDist < dist then
-                local entDir = toCam:normalize()
-                local dotProduct = lightDir.x * entDir.x + lightDir.y * entDir.y + lightDir.z * entDir.z
-                if dotProduct > 0.95 then
+            local tx, ty, tz = entPos.x - cx, entPos.y - cy, entPos.z - cz
+            local along = tx * ldx + ty * ldy + tz * ldz
+            -- Only objects between camera and light
+            if along > 0 then
+                local entDist = math.sqrt(tx * tx + ty * ty + tz * tz)
+                local dotProduct = along / math.max(entDist, 1e-9)
+                if entDist > 10 and entDist < dist and dotProduct > 0.95 then
                     -- Its body's radius where it has one: the transform's
                     -- scale is a model scale, far larger than a ship (so a
                     -- ship crossing the sun blotted it out in flickers)
@@ -126,6 +128,7 @@ function LensFlareSystem:drawAt(worldPos, opts)
                         local outerR = angularRadius * 1.08
                         if angularSep <= innerR then
                             occlusionVisibility = 0 -- fully behind this object
+                            break
                         elseif angularSep < outerR then
                             local t = (angularSep - innerR) / (outerR - innerR)
                             occlusionVisibility = math.min(occlusionVisibility, t * t * (3.0 - 2.0 * t))

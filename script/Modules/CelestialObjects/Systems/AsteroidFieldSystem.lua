@@ -71,6 +71,35 @@ local function getRenderOrigin(beltEntity)
     return 0, 0, 0
 end
 
+---@class RockIndexEntry
+---@field asteroids table the belt's rock list it was built from
+---@field index RockIndex
+---@field reach number the largest rock's size plus its drift: how much wider than its own reach to ask
+
+-- Each belt's rocks in a grid (RockIndex, Rust): built once per rock list,
+-- at the rocks' resting places relative to the belt's origin
+---@type table<Entity, RockIndexEntry>
+local rockIndexes = setmetatable({}, { __mode = "k" })
+
+--- The grid of a belt's rocks.
+---@param beltEntity Entity
+---@param asteroids table
+---@return RockIndexEntry
+local function rockIndexOf(beltEntity, asteroids)
+    local entry = rockIndexes[beltEntity]
+    if entry and entry.asteroids == asteroids then return entry end
+    local index = entry and entry.index or RockIndex.Create()
+    index:clear(SPAWN_RADIUS)
+    local maxScale = 0
+    for _, a in ipairs(asteroids) do
+        index:add(a.px, a.py, a.pz)
+        if (a.scale or 0) > maxScale then maxScale = a.scale end
+    end
+    entry = { asteroids = asteroids, index = index, reach = maxScale * (1.15 + AsteroidMotion.DRIFT_SHARE) }
+    rockIndexes[beltEntity] = entry
+    return entry
+end
+
 --- A place `r` clear of every rock of the belts (drawn or solid): `pos`
 --- itself when nothing is in the way, else moved out from the rocks it is
 --- in, a few passes over for rocks it is pushed into.
@@ -88,7 +117,12 @@ local function clearOfRocks(beltEntities, x, y, z, r)
             local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
             if beltCmp then
                 local bx, by, bz = getRenderOrigin(beltEntity)
-                for _, a in ipairs(beltCmp:getAsteroidData()) do
+                local asteroids = beltCmp:getAsteroidData()
+                -- Only the rocks that could reach the place (the grid's)
+                local rocks = rockIndexOf(beltEntity, asteroids)
+                local index = rocks.index
+                for f = 0, index:within(x - bx, y - by, z - bz, r + rocks.reach) - 1 do
+                    local a = asteroids[index:getFound(f) + 1]
                     local mx, my, mz = AsteroidMotion.offset(a)
                     local dx, dy, dz = x - (bx + a.px + mx), y - (by + a.py + my), z - (bz + a.pz + mz)
                     local reach = r + (a.scale or 0) * 1.15
@@ -123,21 +157,11 @@ local totalSpawned = 0       -- Global count across all belts/rings
 local candidateIdx = {}
 local candidateDistSq = {}
 
---- Find the `k` nearest in-range, not-yet-spawned
---- candidates, via a bounded insertion sort, so the spawn cap is spent on
---- the rocks actually near the player instead of whichever appear first in
---- data - without collecting or sorting the full in-range set first.
----
---- The consumer loop below never uses more than `k`
---- candidates, but the belt itself can hold ~100k asteroids; collecting
---- every in-range one into a fresh `{idx, distSq}` table and running
---- `table.sort` over all of them (the previous approach) cost ~60ms and
---- ~100k throwaway tables per call on a 100k-asteroid belt, once per
---- second (UPDATE_INTERVAL) - a visible stutter, to pick 5. Keeping only
---- the current best `k` via insertion is O(1) amortized
---- per candidate once the window fills (insertion only fires when a
---- candidate beats the current worst, which gets rare fast), so this is a
---- single allocation-free O(n) scan instead.
+--- Find the `k` nearest in-range, not-yet-spawned candidates of a belt,
+--- nearest first, so the spawn cap is spent on the rocks actually near the
+--- player. The belt's grid (RockIndex) hands over the nearest few; the
+--- real ones and any in the `clear` sphere are passed over.
+---@param beltEntity Entity
 ---@param asteroids table
 ---@param beltPosX number
 ---@param beltPosY number
@@ -146,43 +170,39 @@ local candidateDistSq = {}
 ---@param refY number
 ---@param refZ number
 ---@param spawned table
+---@param spawnedCount integer how many of the belt's rocks are real
 ---@param spawnRadius number
 ---@param clear { x: number, y: number, z: number, r: number }|nil no rock within `r` of this point (beyond the rock's own size)
 ---@param k integer how many to find at most
 ---@return integer n candidateIdx[1..n]/candidateDistSq[1..n] are valid, ascending by distance
-local function collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned,
-                                     spawnRadius, clear, k)
-    local spawnDistSq = spawnRadius * spawnRadius
+local function collectNearCandidates(beltEntity, asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ,
+                                     spawned, spawnedCount, spawnRadius, clear, k)
+    local index = rockIndexOf(beltEntity, asteroids).index
+    -- Enough that `k` are left after the real ones (or, while a place is
+    -- kept clear, any number of them may be passed over: every one in range)
+    local lx, ly, lz = refX - beltPosX, refY - beltPosY, refZ - beltPosZ
+    local found = clear and index:within(lx, ly, lz, spawnRadius)
+        or index:nearest(lx, ly, lz, spawnRadius, k + spawnedCount)
     local n = 0
-
-    for idx, a in ipairs(asteroids) do
+    for f = 0, found - 1 do
+        if n >= k then break end
+        local idx = index:getFound(f) + 1
         if spawned[idx] == nil then
-            local dx = beltPosX + a.px - refX
-            local dy = beltPosY + a.py - refY
-            local dz = beltPosZ + a.pz - refZ
-            local distSq = dx * dx + dy * dy + dz * dz
+            local a = asteroids[idx]
             local blocked = false
-            if clear and distSq < spawnDistSq then
+            if clear then
                 local cx = beltPosX + a.px - clear.x
                 local cy = beltPosY + a.py - clear.y
                 local cz = beltPosZ + a.pz - clear.z
                 local reach = clear.r + (a.scale or 0)
                 blocked = cx * cx + cy * cy + cz * cz < reach * reach
             end
-            if not blocked and distSq < spawnDistSq and (n < k or distSq < candidateDistSq[n]) then
-                -- Insert into the sorted window, dropping the current
-                -- worst (position n) when it's already full.
-                local i = n < k and n + 1 or n
-                while i > 1 and candidateDistSq[i - 1] > distSq do
-                    candidateIdx[i], candidateDistSq[i] = candidateIdx[i - 1], candidateDistSq[i - 1]
-                    i = i - 1
-                end
-                candidateIdx[i], candidateDistSq[i] = idx, distSq
-                if n < k then n = n + 1 end
+            if not blocked then
+                n = n + 1
+                candidateIdx[n], candidateDistSq[n] = idx, index:getFoundDistSq(f)
             end
         end
     end
-
     return n
 end
 
@@ -408,6 +428,7 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
         local spawned = spawnedAsteroids[beltEntity]
 
         -- Despawn distant, update positions for rings
+        local spawnedCount = 0
         for idx, entity in pairs(spawned) do
             local a = asteroids[idx]
             if a then
@@ -430,6 +451,7 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
                     totalSpawned = totalSpawned - 1
                     a.spawned = false
                 else
+                    spawnedCount = spawnedCount + 1
                     -- What is left of the rock, in case miners have been
                     -- working it since it was spawned
                     local quantityCmp = entity:get(EconomyComponents.Quantity)
@@ -444,8 +466,8 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
         -- Its rocks nearest the ship that are not real yet, for the pick
         -- across all belts below
         if spawnRadius > 0 then
-            local n = collectNearCandidates(asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ, spawned,
-                spawnRadius, clear, budget)
+            local n = collectNearCandidates(beltEntity, asteroids, beltPosX, beltPosY, beltPosZ, refX, refY, refZ,
+                spawned, spawnedCount, spawnRadius, clear, budget)
             for c = 1, n do
                 pool[#pool + 1] = { belt = beltEntity, idx = candidateIdx[c], distSq = candidateDistSq[c] }
             end

@@ -16,7 +16,8 @@
 // Draw-block contract shared with the vertex stage
 // (vertex/billboard/explosion_draw.glsl, quad half-extent = size * 2.45):
 // drawUser[0] = (age, seed, life, -), drawUser[1] = (origin.xyz, size),
-// drawUser[2] = (up.xyz, -); origin is camera-relative.
+// drawUser[2] = (up.xyz, steps); origin is camera-relative. steps: how many
+// march steps, by its size on screen (0: MAX_STEPS).
 
 #define age (drawUser[0].x)
 #define seed (drawUser[0].y)
@@ -24,6 +25,7 @@
 #define origin (drawUser[1].xyz)
 #define size (drawUser[1].w)
 #define up (drawUser[2].xyz)
+#define stepCount (drawUser[2].w)
 
 const float animSpeed = 0.55;
 const int   MAX_STEPS = 42;
@@ -308,7 +310,11 @@ void main() {
   float tFar = -b + h;
 
   float span = tFar - tNear;
-  float baseStep = span / float(MAX_STEPS);
+  // Fewer steps for a small one on screen; each step's opacity stands for
+  // the MAX_STEPS steps it replaces, so it looks the same
+  int steps = stepCount > 0.5 ? clamp(int(stepCount + 0.5), 8, MAX_STEPS) : MAX_STEPS;
+  float baseStep = span / float(steps);
+  float stepShare = float(MAX_STEPS) / float(steps);
 
   // Normalized lifetime u in [0, 1]
   float u = life > 0.0 ? clamp(age / life, 0.0, 1.0) : clamp(age / 2.2, 0.0, 1.0);
@@ -338,7 +344,7 @@ void main() {
   float trans = 1.0;
 
   for (int i = 0; i < MAX_STEPS; i++) {
-    if (s >= tFar || trans < 0.04) {
+    if (i >= steps || s >= tFar || trans < 0.04) {
       break;
     }
     vec3 lp = (ro + rd * s - origin) / size;
@@ -373,7 +379,7 @@ void main() {
       col *= 1.05 * fl * flashBoost;
 
       // Moderate per-step optical depth so rays penetrate deep into hot inner cracks
-      float a = clamp(dens * 3.8, 0.0, 0.62);
+      float a = 1.0 - pow(1.0 - clamp(dens * 3.8, 0.0, 0.62), stepShare);
       accum += trans * col * a;
       trans *= 1.0 - a;
       s += baseStep;

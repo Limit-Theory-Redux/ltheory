@@ -1170,14 +1170,19 @@ end
 ---@param dt number
 function NpcSystem:update(dt)
     if dt <= 0 then return end
+    Profiler.Begin('NPC.Mining')
     self.mining:update(dt)
     Moons.update(dt)
     require("Modules.CelestialObjects.Managers.Planets").update(dt)
+    Profiler.End()
     -- What the pilots path round this step (Avoidance)
+    Profiler.Begin('NPC.Index')
     Avoidance.gather(self.flight, self.places and self.places.docks)
     -- Where every ship is, for the searches this step
     self:indexContacts()
+    Profiler.End()
 
+    Profiler.Begin('NPC.Pilots')
     for _, record in ipairs(self.records) do
         if not record.dead then
             -- Shields recharge (DefenseComponent:update had no caller)
@@ -1250,7 +1255,10 @@ function NpcSystem:update(dt)
         end
     end
 
+    Profiler.End()
+
     -- Wrecks go after their explosion; ships that left through a gate go now
+    Profiler.Begin('NPC.Cleanup')
     for i = #self.records, 1, -1 do
         local record = self.records[i]
         if record.dead then
@@ -1281,6 +1289,8 @@ function NpcSystem:update(dt)
             table.remove(self.shaping, i)
         end
     end
+
+    Profiler.End()
 
     -- Reinforcements
     if self.level then

@@ -90,20 +90,18 @@ function onDef_EventBus_t(_t, mt)
 
         local tunnelId = libphx.EventBus_Subscribe(self, event, entityIdPtr)
         -- Each handler is a profiler scope ("Lua.<Subscriber>.<Event>") so
-        -- every Lua system shows up in the profile (F10 / the stats server's
-        -- /profile.json). Off, it costs one lock-free flag read per call.
+        -- every Lua system shows up in the always-on timings
+        -- (Shared.Tools.LuaTimers, the render info overlay) and, while the
+        -- profiler is on, in its trace (F10 / the stats server's
+        -- /profile.json). See ffi_ext/Profiler.lua.
         if Profiler then
             local scope = string.format("Lua.%s.%s",
                 subscriberName(ctxTable, callback), eventScopeName(event))
-            local isEnabled, beginScope, endScope = Profiler.IsEnabled, Profiler.Begin, Profiler.End
+            local beginScope, endScope = Profiler.Begin, Profiler.End
             EventTunnels[tunnelId] = function(...)
-                if isEnabled() then
-                    beginScope(scope)
-                    callback(ctxTable, ...)
-                    endScope()
-                else
-                    callback(ctxTable, ...)
-                end
+                beginScope(scope)
+                callback(ctxTable, ...)
+                endScope()
             end
         else
             EventTunnels[tunnelId] = function(...) callback(ctxTable, ...) end

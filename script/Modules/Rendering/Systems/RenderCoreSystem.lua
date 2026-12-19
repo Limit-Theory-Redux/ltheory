@@ -913,32 +913,66 @@ end
 -- The most point lights drawn in a frame (the nearest)
 local MAX_POINT_LIGHTS = 64
 
+-- `lightRects`' list and its entries, reused frame to frame
+local rectPool, rectOut = {}, {}
+
+--- Puts the `k` nearest (by `near`) of `a[1..n]` first, in no order
+--- (quickselect: a partial pass, not a full sort).
+---@param a table[]
+---@param n integer
+---@param k integer
+local function selectNearest(a, n, k)
+    local lo, hi = 1, n
+    while hi > lo do
+        local pivot = a[math.floor((lo + hi) / 2)].near
+        local i, j = lo, hi
+        while i <= j do
+            while a[i].near < pivot do i = i + 1 end
+            while a[j].near > pivot do j = j - 1 end
+            if i <= j then
+                a[i], a[j] = a[j], a[i]
+                i, j = i + 1, j - 1
+            end
+        end
+        if k <= j then
+            hi = j
+        elseif k >= i then
+            lo = i
+        else
+            return
+        end
+    end
+end
+
 --- The point lights to draw this frame and where: each on screen with the
 --- rectangle its sphere covers in the lighting buffer (`x, y, w, h`; none
 --- when it covers the eye or has no radius: the whole screen), the nearest
 --- MAX_POINT_LIGHTS. A light whose sphere is wholly behind the eye or off
---- the screen is left out.
+--- the screen is left out. The list and its entries are reused the next
+--- frame.
 ---@param lights table[]
 ---@param eye Position
----@return table[] `{ light, renderPos, x, y, w, h, near }`
+---@return table[] `{ light, rx, ry, rz, x, y, w, h, near }`, rx.. camera-relative
 function RenderCoreSystem:lightRects(lights, eye)
     local rot = CameraManager:getViewRot()
     local fwd, right, up = rot:getForward(), rot:getRight(), rot:getUp()
     local W, H = self.ssResX or self.resX, self.ssResY or self.resY
     local tanY = math.tan(math.rad(CameraManager:getFov()) / 2)
     local tanX = tanY * W / H
-    local out = {}
+    local ex, ey, ez = eye.x, eye.y, eye.z
+    local n = 0
     for _, light in ipairs(lights) do
-        local rp = light.pos:relativeTo(eye)
+        local lp = light.pos
+        local rx, ry, rz = lp.x - ex, lp.y - ey, lp.z - ez
         local r = light.radius or 0
-        local z = rp.x * fwd.x + rp.y * fwd.y + rp.z * fwd.z
-        local dist = math.sqrt(rp.x * rp.x + rp.y * rp.y + rp.z * rp.z)
-        local entry = { light = light, renderPos = rp, near = dist - r }
+        local z = rx * fwd.x + ry * fwd.y + rz * fwd.z
+        local dist = math.sqrt(rx * rx + ry * ry + rz * rz)
+        local keep, px, py, pw, ph = false, nil, nil, nil, nil
         if r <= 0 or dist <= r * 1.05 then
-            out[#out + 1] = entry
+            keep = true
         elseif z + r > 0 then
-            local x = rp.x * right.x + rp.y * right.y + rp.z * right.z
-            local y = rp.x * up.x + rp.y * up.y + rp.z * up.z
+            local x = rx * right.x + ry * right.y + rz * right.z
+            local y = rx * up.x + ry * up.y + rz * up.z
             -- The sphere's extent on screen, generous: its centre's
             -- projection, give or take its radius over its nearest depth
             local zn = math.max(z - r, 1e-6)
@@ -954,17 +988,28 @@ function RenderCoreSystem:lightRects(lights, eye)
                 local py0 = math.floor((1 - math.min(sy1, 1)) * 0.5 * H)
                 local py1 = math.ceil((1 - math.max(sy0, -1)) * 0.5 * H)
                 if px1 > px0 and py1 > py0 then
-                    entry.x, entry.y, entry.w, entry.h = px0, py0, px1 - px0, py1 - py0
-                    out[#out + 1] = entry
+                    keep, px, py, pw, ph = true, px0, py0, px1 - px0, py1 - py0
                 end
             end
         end
+        if keep then
+            n = n + 1
+            local entry = rectPool[n]
+            if not entry then
+                entry = {}
+                rectPool[n] = entry
+            end
+            entry.light, entry.rx, entry.ry, entry.rz, entry.near = light, rx, ry, rz, dist - r
+            entry.x, entry.y, entry.w, entry.h = px, py, pw, ph
+            rectOut[n] = entry
+        end
     end
-    if #out > MAX_POINT_LIGHTS then
-        table.sort(out, function(a, b) return a.near < b.near end)
-        for i = #out, MAX_POINT_LIGHTS + 1, -1 do out[i] = nil end
+    if n > MAX_POINT_LIGHTS then
+        selectNearest(rectOut, n, MAX_POINT_LIGHTS)
+        n = MAX_POINT_LIGHTS
     end
-    return out
+    for i = #rectOut, n + 1, -1 do rectOut[i] = nil end
+    return rectOut
 end
 
 -- Deferred lighting pass: global environment + directional + point lights
@@ -1010,9 +1055,9 @@ function RenderCoreSystem:deferredLighting()
         pass:setPipeline(Pipelines.get(pointShader, FullscreenAdditive))
         local PointLight = pointShader:blockType('PointLight')
         for _, entry in ipairs(self:lightRects(pointLights, eye)) do
-            local light, renderPos = entry.light, entry.renderPos
+            local light = entry.light
             local p = pass:alloc(PointLight)
-            p.positionRadius.x, p.positionRadius.y, p.positionRadius.z = renderPos.x, renderPos.y, renderPos.z
+            p.positionRadius.x, p.positionRadius.y, p.positionRadius.z = entry.rx, entry.ry, entry.rz
             p.positionRadius.w = light.radius or 0.0
             p.colorIntensity.x, p.colorIntensity.y, p.colorIntensity.z = light.color.x, light.color.y, light.color.z
             p.colorIntensity.w = light.intensity or 1.0

@@ -13,7 +13,10 @@
     snapshot (already produced every frame) and a cached startup description.
 ]]
 
+local LuaTimers = require("Shared.Tools.LuaTimers")
+
 local HISTORY = 120
+local TIMER_ROWS = 14 -- the slowest script scopes listed
 local NA = 1.8e19 -- Rust side reports u64::MAX (about 1.8446e19) for "backend can't provide it"
 
 ---@class RenderInfoOverlay
@@ -220,6 +223,17 @@ function RenderInfoOverlay:buildLines()
         fmtCount(r:statsTextures()), fmtCount(r:statsMeshes()), fmtBytes(r:statsTextureBytes())))
     add("Lua", 'section')
     add(string.format("Heap      %.1f MB", GC.GetMemory() / 1024))
+    -- The slowest script scopes (LuaTimers: always timed, nested included)
+    local rows, frameMs = LuaTimers.report(TIMER_ROWS)
+    if #rows > 0 then
+        add(string.format("Scopes (ms/frame of %.2f)   mean   worst  calls", frameMs), 'section')
+        for _, row in ipairs(rows) do
+            local scope = row.name
+            if #scope > 30 then scope = "~" .. scope:sub(-29) end
+            add(string.format("%-30s %6.2f %7.2f %6.1f", scope, row.mean, row.worst, row.calls),
+                row.mean >= 2 and 'bad' or (row.mean >= 0.5 and 'warn' or 'text'))
+        end
+    end
 
     self.lines = L
 end

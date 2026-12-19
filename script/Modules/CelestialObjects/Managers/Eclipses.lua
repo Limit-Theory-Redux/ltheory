@@ -31,6 +31,62 @@ end
 -- Reused candidate lists (perDraw runs for every drawn body every frame)
 local candidates = {}
 
+---@class EclipseMoonList
+---@field count integer how many children the planet had when listed
+---@field moons Entity[]
+
+-- Each planet's moons, listed from its children once (and again when its
+-- children come or go), not walked for every draw
+---@type table<Entity, EclipseMoonList>
+local moonLists = setmetatable({}, { __mode = "k" })
+
+--- A planet's moons.
+---@param planet Entity
+---@return Entity[]
+local function moonsOf(planet)
+    local kids = planet:get(CoreComponents.Children)
+    local count = kids and #kids.children or 0
+    local list = moonLists[planet]
+    if list and list.count == count then return list.moons end
+    local moons = {}
+    if kids then
+        for _, child in ipairs(kids.children) do
+            if Moons.isMoon(child) then moons[#moons + 1] = child end
+        end
+    end
+    moonLists[planet] = { count = count, moons = moons }
+    return moons
+end
+
+local function nearerFirst(a, b) return a.d < b.d end
+
+-- The body being drawn, for `consider`
+local drawnEntity, drawnX, drawnY, drawnZ, drawnRadius, starDir
+local found = 0
+
+--- Note `other` as a caster when it stands between the drawn body and the
+--- star and its shadow can reach it.
+---@param other Entity
+local function consider(other)
+    if other == drawnEntity then return end
+    local at, r = sphereOf(other)
+    if not at or r <= 0 then return end
+    local star = starDir
+    local dx, dy, dz = at.x - drawnX, at.y - drawnY, at.z - drawnZ
+    local along = dx * star.x + dy * star.y + dz * star.z
+    if along <= 0 then return end
+    -- Off the line to the star by more than both radii: no shadow
+    local ox, oy, oz = dx - star.x * along, dy - star.y * along, dz - star.z * along
+    if ox * ox + oy * oy + oz * oz > (r + drawnRadius) ^ 2 * 1.2 then return end
+    found = found + 1
+    local c = candidates[found]
+    if not c then
+        c = {}
+        candidates[found] = c
+    end
+    c.entity, c.d, c.x, c.y, c.z, c.r = other, along, at.x, at.y, at.z, r
+end
+
 --- Note a planet's ring, whose shadow falls across the planet (the ring's
 --- band, `inner` to `outer` from the planet's centre, in the ring
 --- entity's xz plane).
@@ -74,46 +130,29 @@ function Eclipses.fill(entity, user, first)
     local star = CameraManager:getStarDir()
     if not star then return end
 
-    local n = 0
-    local function consider(other)
-        if other == entity then return end
-        local at, r = sphereOf(other)
-        if not at or r <= 0 then return end
-        local dx, dy, dz = at.x - here.x, at.y - here.y, at.z - here.z
-        local along = dx * star.x + dy * star.y + dz * star.z
-        if along <= 0 then return end
-        -- Off the line to the star by more than both radii: no shadow
-        local ox, oy, oz = dx - star.x * along, dy - star.y * along, dz - star.z * along
-        if ox * ox + oy * oy + oz * oz > (r + radius) ^ 2 * 1.2 then return end
-        n = n + 1
-        local c = candidates[n] or {}
-        candidates[n] = c
-        c.entity, c.d = other, along
-    end
-
+    drawnEntity, drawnX, drawnY, drawnZ, drawnRadius, starDir = entity, here.x, here.y, here.z, radius, star
+    found = 0
+    ---@type Entity|nil
+    local planet = entity
     if Moons.isMoon(entity) then
-        local planet = Moons.parentOf(entity)
-        if planet then
-            consider(planet)
-            local kids = planet:get(CoreComponents.Children)
-            if kids then for child in kids:iterChildren() do if Moons.isMoon(child) then consider(child) end end end
-        end
-    else
-        local kids = entity:get(CoreComponents.Children)
-        if kids then for child in kids:iterChildren() do if Moons.isMoon(child) then consider(child) end end end
+        planet = Moons.parentOf(entity)
+        if planet then consider(planet) end
     end
+    if planet then
+        for _, moon in ipairs(moonsOf(planet)) do consider(moon) end
+    end
+    drawnEntity, starDir = nil, nil
+    local n = found
     if n == 0 then return end
     for i = #candidates, n + 1, -1 do candidates[i] = nil end
-    table.sort(candidates, function(a, b) return a.d < b.d end)
+    if n > 1 then table.sort(candidates, nearerFirst) end
 
     local eye = CameraManager:getEye()
+    if not eye then return end
     for i = 1, math.min(n, Eclipses.MAX) do
-        local at, r = sphereOf(candidates[i].entity)
-        if at then
-            local rel = at:relativeTo(eye)
-            local slot = user[first + i - 1]
-            slot.x, slot.y, slot.z, slot.w = rel.x, rel.y, rel.z, r
-        end
+        local c = candidates[i]
+        local slot = user[first + i - 1]
+        slot.x, slot.y, slot.z, slot.w = c.x - eye.x, c.y - eye.y, c.z - eye.z, c.r
     end
 end
 

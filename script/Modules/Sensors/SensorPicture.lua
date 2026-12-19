@@ -103,6 +103,13 @@ function SensorPicture.build(sensor, forward, right, up)
     local target
     if targetContact then
         local o = targetContact.object
+        -- Its ranges (a search over distance per tier: some 200 runs of the
+        -- model) only change when the model runs again
+        local cache = state._rangesCache
+        if not (cache and cache.object == o and cache.evaluation == state.evaluations) then
+            cache = { object = o, evaluation = state.evaluations, ranges = SensorModel.ranges(state, o) }
+            state._rangesCache = cache
+        end
         local echo = SensorModel.scanEcho(state, targetContact.reading.passive)
         local read = state.reads[o] or 0
         target = {
@@ -111,7 +118,7 @@ function SensorPicture.build(sensor, forward, right, up)
             read = read,
             progress = state.progress[o] or 0,
             reading = state.scanning and targetContact.reading.tier >= 1 and echo.level > read,
-            ranges = SensorModel.ranges(state, o),
+            ranges = cache.ranges,
         }
     end
 

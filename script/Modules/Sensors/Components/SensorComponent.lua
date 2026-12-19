@@ -14,6 +14,8 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 ---@field views table<SensorSignatureComponent, SensorObject>
 ---@field readings table<SensorObject, SensorResult>
 ---@field pulseRequested boolean
+---@field pendingDt number|nil seconds since the model last ran (SensorSystem)
+---@field evaluatedTarget SensorObject|nil the target when the model last ran
 ---@overload fun(dials: SensorDials): SensorComponent
 local SensorComponent = Subclass("SensorComponent", Component, function(self, dials)
     ---@cast self SensorComponent

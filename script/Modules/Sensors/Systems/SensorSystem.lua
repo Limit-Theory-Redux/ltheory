@@ -7,9 +7,12 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 --- SensorSystem: runs every `Sensor` against every `SensorSignature`.
 ---
 --- Each update, for each sensor: places every signature relative to the
---- sensor's entity (in real metres), fires a requested pulse, evaluates the
---- sensor model and moves its state on (echoes fade, scans read, heat). Ships'
---- heat follows their activity once per update, for all sensors alike.
+--- sensor's entity (in real metres). A few times a second
+--- (`Config.game.sensors.evaluateEvery`), and at once on a pulse, a new
+--- target or a contact come or gone, it fires a requested pulse, evaluates
+--- the sensor model and moves its state on by the time since (echoes fade,
+--- scans read, heat). Ships' heat follows their activity every update, for
+--- all sensors alike.
 ---
 --- A sensor sees each signature through a view of its own (its `pos` and the
 --- signature's `entity`), kept for as long as the signature exists, so pulse
@@ -69,6 +72,14 @@ function SensorSystem:update(dt)
     end
 end
 
+--- How often a sensor evaluates what it hears (seconds); in between, only
+--- where its contacts are moves on. A pulse, a target changed, or a contact
+--- that comes or goes evaluates at once.
+local function evaluateEvery()
+    local cfg = Config.game.sensors
+    return cfg and cfg.evaluateEvery or 0.25
+end
+
 ---@param entity Entity the sensor's
 ---@param sensor SensorComponent
 ---@param signatures { entity: Entity, signature: SensorSignatureComponent, pos: Position }[]
@@ -80,6 +91,7 @@ function SensorSystem:updateSensor(entity, sensor, signatures, dt)
     local toMetres = 1 / UniverseScaleConfig.globalScale
 
     local objects, seen = {}, {}
+    local changed = false
     for _, s in ipairs(signatures) do
         if s.entity.id ~= entity.id then
             local view = sensor:getView(s.signature)
@@ -87,6 +99,7 @@ function SensorSystem:updateSensor(entity, sensor, signatures, dt)
                 view = SensorModel.viewOf(s.signature:getObject(), { x = 0, y = 0, z = 0 })
                 view.entity = s.entity
                 sensor:setView(s.signature, view)
+                changed = true
             end
             view.pos.x = (s.pos.x - origin.x) * toMetres
             view.pos.y = (s.pos.y - origin.y) * toMetres
@@ -100,20 +113,31 @@ function SensorSystem:updateSensor(entity, sensor, signatures, dt)
         if not seen[view] then
             SensorModel.forget(state, view)
             sensor:setView(signature, nil)
+            changed = true
         end
     end
     state.objects = objects
 
-    if sensor:isPulseRequested() then
-        SensorModel.firePulse(state)
-        sensor:clearPulseRequest()
+    -- The model, a few times a second, with the time since it last ran
+    sensor.pendingDt = (sensor.pendingDt or 0) + dt
+    local pulse = sensor:isPulseRequested()
+    local retarget = state.target ~= sensor.evaluatedTarget
+    if pulse or changed or retarget or not sensor:getReadings() or sensor.pendingDt >= evaluateEvery() then
+        if pulse then
+            SensorModel.firePulse(state)
+            sensor:clearPulseRequest()
+        end
+        local readings = SensorModel.evaluate(state)
+        SensorModel.step(state, readings, sensor.pendingDt)
+        sensor:setReadings(readings)
+        sensor.pendingDt = 0
+        sensor.evaluatedTarget = state.target
     end
-    local readings = SensorModel.evaluate(state)
-    SensorModel.step(state, readings, dt)
-    sensor:setReadings(readings)
+    local readings = sensor:getReadings()
 
     for _, view in ipairs(objects) do
-        if readings[view].tier >= 1 then
+        local r = readings and readings[view]
+        if r and r.tier >= 1 then
             view.seenAt = view.seenAt or {}
             view.seenAt.x, view.seenAt.y, view.seenAt.z = view.world.x, view.world.y, view.world.z
         end

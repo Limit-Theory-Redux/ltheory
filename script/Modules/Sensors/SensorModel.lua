@@ -149,7 +149,10 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field pulseAge number seconds since the last pulse
 ---@field pulseHeardBy number ships and stations within earshot of the last pulse
 ---@field memory table<SensorObject, SensorMemory> what the sensor has learned of each object
----@field _envIndex table|nil per-evaluate pre-partitioned planet/asteroid/star index
+---@field _fieldIndex SensorFieldIndex|nil the engine's geometry of the objects (prepareField)
+---@field _fieldReady boolean|nil `_fieldIndex` is of the objects as they are now (inside evaluate and firePulse)
+---@field evaluations integer|nil how many times `evaluate` has run (SensorPicture caches by it)
+---@field _rangesCache { object: SensorObject, evaluation: integer|nil, ranges: SensorRanges }|nil the target's ranges (SensorPicture)
 
 --- What a sensor remembers of an object it has had as a contact: the best
 --- tier it reached (passive or by scan), and how old that is. It keeps what it
@@ -305,88 +308,64 @@ local OPEN = { em = 1, heat = 1, light = 1, by = "", blocked = false, background
 --- block light. Nebulae, debris fields, radiation belts, a rock next to the
 --- target and a planet behind it add background to its cell. Radiation belts
 --- cap everything at T1.
----@param objects SensorObject[]
----@return { planets: table[], asteroids: table[], star: table|nil }
-local function buildEnvIndex(objects)
-    local planets, asteroids, star = {}, {}, nil
-    for i = 1, #objects do
-        local b = objects[i]
-        local k = b.kind
-        if k == "planet" then
-            local p = b.pos
-            local d2 = p.x * p.x + p.y * p.y + p.z * p.z
-            local r = b.radius or 0
-            planets[#planets + 1] = {
-                obj = b, x = p.x, y = p.y, z = p.z,
-                d = math.sqrt(d2), d2 = d2, r = r, r2 = r * r,
-            }
-        elseif k == "asteroid" then
-            local p = b.pos
-            local d2 = p.x * p.x + p.y * p.y + p.z * p.z
-            local r = b.radius or 0
-            asteroids[#asteroids + 1] = {
-                obj = b, x = p.x, y = p.y, z = p.z,
-                d = math.sqrt(d2), d2 = d2, r = r, r2 = r * r,
-            }
-        elseif not star and k == "star" then
-            local p = b.pos
-            local d2 = p.x * p.x + p.y * p.y + p.z * p.z
-            star = { obj = b, x = p.x, y = p.y, z = p.z, d = math.sqrt(d2) }
-        end
-    end
-    return { planets = planets, asteroids = asteroids, star = star }
-end
+---
+--- The geometry (who is in front of or behind whom, rocks nearby) is worked
+--- out for every object at once in the engine (SensorField, Rust), from the
+--- objects' places and sizes: `prepareField` lists them, `surroundings` reads
+--- one object's answers.
+local FIELD_KIND = { planet = 1, asteroid = 2, star = 3 }
+local BY_TEXT = { [1] = "an asteroid blocks EM and heat", [2] = "the star's glare hides heat and light" }
 
 local COS_GLARE = math.cos(M.glare * DEG)
 local ROCK_DIST = M.rockDistance
-local ROCK_DIST2 = ROCK_DIST * ROCK_DIST
+
+---@class SensorFieldIndex
+---@field field SensorField
+---@field index table<SensorObject, integer> 0-based, objects with a place
+
+--- The engine's picture of the state's objects as they are now.
+---@param state SensorState
+---@return SensorFieldIndex
+local function prepareField(state)
+    local idx = state._fieldIndex
+    if not idx then
+        idx = { field = SensorField.Create(), index = {} }
+        state._fieldIndex = idx
+    end
+    local field, index = idx.field, {}
+    field:clear(ROCK_DIST, COS_GLARE, M.glareMinDistance)
+    for _, o in ipairs(state.objects) do
+        local p = o.pos
+        if p then
+            index[o] = field:add(p.x, p.y, p.z, o.radius or 0, FIELD_KIND[o.kind] or 0)
+        end
+    end
+    field:evaluate()
+    idx.index = index
+    state._fieldReady = true
+    return idx
+end
+SensorModel.prepareField = prepareField
 
 ---@param state SensorState
 ---@param o SensorObject
 ---@return SensorSurroundings
 function SensorModel.surroundings(state, o)
     local e = { em = 1, heat = 1, light = 1, by = "", blocked = false, background = 0, backgroundWhy = {}, cap = 4 }
-    local op = o.pos
-    if not op then return e end
-    local ox, oy, oz = op.x, op.y, op.z
-    local d2 = ox * ox + oy * oy + oz * oz
-    local d = math.sqrt(d2)
-    local idx = state._envIndex or buildEnvIndex(state.objects)
-    local planets = idx.planets
-    local asteroids = idx.asteroids
-    local star = idx.star
+    if not o.pos then return e end
+    -- (outside evaluate and firePulse, which prepare it once for all objects)
+    local idx = state._fieldReady and state._fieldIndex or prepareField(state)
+    local i = idx.index[o]
+    -- Not among the state's objects (a probe): only its own surroundings
+    local field = i and idx.field or nil
 
-    -- 1. Planet occlusion (closer than o, ray passes within planet radius)
-    for i = 1, #planets do
-        local b = planets[i]
-        if b.obj ~= o and b.d < d then
-            local dot = ox * b.x + oy * b.y + oz * b.z
-            if dot > 0 and (b.d2 * d2 - dot * dot) <= b.r2 * d2 then
-                return { em = 0, heat = 0, light = 0, by = "behind the planet", blocked = true,
-                    background = 0, backgroundWhy = {}, cap = 0 }
-            end
-        end
+    if field and field:isBlocked(i) then
+        return { em = 0, heat = 0, light = 0, by = "behind the planet", blocked = true,
+            background = 0, backgroundWhy = {}, cap = 0 }
     end
-
-    -- 2. Asteroid occlusion (blocks EM and heat)
-    for i = 1, #asteroids do
-        local b = asteroids[i]
-        if b.obj ~= o and b.d < d then
-            local dot = ox * b.x + oy * b.y + oz * b.z
-            if dot > 0 and (b.d2 * d2 - dot * dot) <= b.r2 * d2 then
-                e.em, e.heat = 0, 0
-                e.by = "an asteroid blocks EM and heat"
-            end
-        end
-    end
-
-    -- 3. Star glare
-    if star and o ~= star.obj and d > M.glareMinDistance and star.d > 0 and d > 0 then
-        local dot = ox * star.x + oy * star.y + oz * star.z
-        if dot > COS_GLARE * d * star.d then
-            e.heat, e.light = 0, 0
-            if e.by == "" then e.by = "the star's glare hides heat and light" end
-        end
+    if field then
+        e.em, e.heat, e.light = field:getEm(i), field:getHeat(i), field:getLight(i)
+        e.by = BY_TEXT[field:getBy(i)] or ""
     end
 
     local bg = M.background
@@ -411,35 +390,15 @@ function SensorModel.surroundings(state, o)
         e.backgroundWhy[#e.backgroundWhy + 1] = string.format("deep in a gravity well %.0f", add)
     end
 
-    -- 4. Rock clutter background (AABB + squared-distance early reject, zero sqrt)
-    if o.kind ~= "asteroid" then
-        for i = 1, #asteroids do
-            local b = asteroids[i]
-            if b.obj ~= o then
-                local dx = ox - b.x
-                if dx > -ROCK_DIST and dx < ROCK_DIST then
-                    local dy = oy - b.y
-                    if dy > -ROCK_DIST and dy < ROCK_DIST then
-                        local dz = oz - b.z
-                        if dx * dx + dy * dy + dz * dz < ROCK_DIST2 then
-                            e.background = e.background + bg.rock
-                            e.backgroundWhy[#e.backgroundWhy + 1] = "next to a rock " .. bg.rock
-                        end
-                    end
-                end
-            end
+    if field then
+        -- Rocks next to it, then planets behind it
+        for _ = 1, field:getRocks(i) do
+            e.background = e.background + bg.rock
+            e.backgroundWhy[#e.backgroundWhy + 1] = "next to a rock " .. bg.rock
         end
-    end
-
-    -- 5. Planet behind target raises background noise
-    for i = 1, #planets do
-        local b = planets[i]
-        if b.obj ~= o and b.d > d then
-            local dot = ox * b.x + oy * b.y + oz * b.z
-            if dot > 0 and (b.d2 * d2 - dot * dot) < b.r2 * d2 then
-                e.background = e.background + bg.planet
-                e.backgroundWhy[#e.backgroundWhy + 1] = "planet behind " .. bg.planet
-            end
+        for _ = 1, field:getPlanetsBehind(i) do
+            e.background = e.background + bg.planet
+            e.backgroundWhy[#e.backgroundWhy + 1] = "planet behind " .. bg.planet
         end
     end
     return e
@@ -615,19 +574,17 @@ local function mergeUnresolved(state, results)
             candidates[#candidates + 1] = o
         end
     end
+    if #candidates < 2 then return end
+    -- Each joins the first group with a signal within the resolution of it
+    -- (SensorField, in the engine)
+    local field = state._fieldIndex.field
+    field:clearCandidates()
+    for _, o in ipairs(candidates) do field:addCandidate(o.pos.x, o.pos.y, o.pos.z) end
     local groups = {}
-    for _, o in ipairs(candidates) do
-        local home
-        for _, group in ipairs(groups) do
-            for _, q in ipairs(group) do
-                if angleBetween(q.pos, o.pos) / DEG <= state.dials.resolution then
-                    home = group
-                    break
-                end
-            end
-            if home then break end
-        end
-        if home then home[#home + 1] = o else groups[#groups + 1] = { o } end
+    for g = 1, field:groupCandidates(state.dials.resolution) do groups[g] = {} end
+    for i, o in ipairs(candidates) do
+        local group = groups[field:getGroup(i - 1) + 1]
+        group[#group + 1] = o
     end
     for _, group in ipairs(groups) do
         if #group >= 2 then
@@ -659,14 +616,15 @@ end
 ---@return table<SensorObject, SensorResult>
 function SensorModel.evaluate(state)
     local results = {}
-    state._envIndex = buildEnvIndex(state.objects)
+    state.evaluations = (state.evaluations or 0) + 1
+    prepareField(state)
     for _, o in ipairs(state.objects) do
         results[o] = SensorModel.passiveTier(state, o, SensorModel.passive(state, o))
     end
-    state._envIndex = nil
     if state.merge then
         mergeUnresolved(state, results)
     end
+    state._fieldReady = nil
     for _, o in ipairs(state.objects) do
         local r, read = results[o], state.reads[o]
         r.sensed = r.tier
@@ -772,6 +730,7 @@ function SensorModel.firePulse(state)
     state.pulseAge = 0
     state.pulseHeardBy = 0
     local heard = SensorModel.heardWithin(state.dials.power)
+    prepareField(state)
     for _, o in ipairs(state.objects) do
         local p = SensorModel.passive(state, o)
         if not p.surroundings.blocked then
@@ -783,6 +742,7 @@ function SensorModel.firePulse(state)
             end
         end
     end
+    state._fieldReady = nil
 end
 
 --- Moves the sensor on by `dt`: pulse echoes fade, own heat builds while

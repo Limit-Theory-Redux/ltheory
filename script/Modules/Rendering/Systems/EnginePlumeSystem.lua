@@ -91,23 +91,59 @@ end
 
 local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
 
---- The next light of this frame's list, reused from the last
+---@class HullPointsEntry
+---@field lamps table|nil the hull's lamps it was listed from
+---@field engines table|nil the hull's engines it was listed from
+---@field points ShipPoints the lamps, then the engines
+
+-- Each hull's lamps and nozzles, listed once (ShipPoints, Rust), placed into
+-- the world each frame in one call
+---@type table<table, HullPointsEntry>
+local hullPoints = setmetatable({}, { __mode = "k" })
+
+--- The hull's lamps and engines, placed for where the ship is now: the
+--- lamps are points 0..#lamps-1, the engines the ones after.
+---@param shipData table ShipData
+---@param lamps table|nil
+---@param engines table|nil
+---@param pos Position the ship's
+---@param rot Quat
+---@param scale number
+---@return ShipPoints
+local function placeHullPoints(shipData, lamps, engines, pos, rot, scale)
+    local entry = hullPoints[shipData]
+    if not entry or entry.lamps ~= lamps or entry.engines ~= engines then
+        local points = entry and entry.points or ShipPoints.Create()
+        points:clear()
+        for _, lamp in ipairs(lamps or {}) do points:add(lamp.x, lamp.y, lamp.z) end
+        for _, e in ipairs(engines or {}) do points:add(e.x, e.y, e.z) end
+        entry = { lamps = lamps, engines = engines, points = points }
+        hullPoints[shipData] = entry
+    end
+    entry.points:place(pos, rot, scale)
+    return entry.points
+end
+
+--- The next light of this frame's list, reused from the last (and its
+--- position with it)
 ---@param self table EnginePlumeSystem
 ---@param n integer
----@param pos Position
+---@param x number
+---@param y number
+---@param z number
 ---@param r number
 ---@param g number
 ---@param b number
 ---@param radius number
 ---@param intensity number
 ---@return table
-local function pushLight(self, n, pos, r, g, b, radius, intensity)
+local function pushLight(self, n, x, y, z, r, g, b, radius, intensity)
     local light = self.lights[n]
     if not light then
-        light = { color = Vec3f(0, 0, 0) }
+        light = { color = Vec3f(0, 0, 0), pos = Position(0, 0, 0) }
         self.lights[n] = light
     end
-    light.pos = pos
+    light.pos.x, light.pos.y, light.pos.z = x, y, z
     light.color.x, light.color.y, light.color.z = r, g, b
     light.radius, light.intensity = radius, intensity
     light.dir, light.cone = nil, nil
@@ -178,25 +214,32 @@ function EnginePlumeSystem:update(dt, ships)
                 local shipRadius = math.max(rb:getBoundingRadius(), 1e-4)
                 local shipData = entity:get(ConstructComponents.ShipData)
                 local lamps = shipData and shipData:getGeneratedLamps()
-                if lamps and #lamps > 0 then
-                    local scale = rbCmp:getScale()
-                    for _, lamp in ipairs(lamps) do
+                local engines = shipData and shipData:getGeneratedEngines()
+                if lamps and #lamps == 0 then lamps = nil end
+                if engines and #engines == 0 then engines = nil end
+                local scale = rbCmp:getScale()
+                -- Every lamp and nozzle into the world at once (the hull's own
+                -- space, as the turrets go: RigidBodyComponent:toWorldScaled)
+                local points = (lamps or engines) and placeHullPoints(shipData, lamps, engines, pos, rot, scale)
+                if lamps and points then
+                    for li, lamp in ipairs(lamps) do
                         nLights = nLights + 1
-                        local lit = rbCmp:toWorldScaled(Vec3f(lamp.x, lamp.y, lamp.z))
-                        pushLight(self, nLights, lit, lamp.r, lamp.g, lamp.b,
+                        local k = li - 1
+                        pushLight(self, nLights, points:getX(k), points:getY(k), points:getZ(k),
+                            lamp.r, lamp.g, lamp.b,
                             math.max(LCFG.lamp.radius * shipRadius, lamp.size * scale * 2.5),
                             LCFG.lamp.intensity * shipRadius)
                     end
                 end
                 if LCFG.headlamp.enabled then
                     nLights = nLights + 1
-                    local at = Position(pos.x + fwd.x * shipRadius * 0.95,
+                    local light = pushLight(self, nLights,
+                        pos.x + fwd.x * shipRadius * 0.95,
                         pos.y + fwd.y * shipRadius * 0.95,
-                        pos.z + fwd.z * shipRadius * 0.95)
-                    local light = pushLight(self, nLights, at, 1.0, 0.96, 0.88,
+                        pos.z + fwd.z * shipRadius * 0.95, 1.0, 0.96, 0.88,
                         LCFG.headlamp.radius * shipRadius, LCFG.headlamp.intensity * shipRadius)
-                    light.dir = light.dir0 or Vec3f(0, 0, 0)
-                    light.dir0 = light.dir
+                    light.dir0 = light.dir0 or Vec3f(0, 0, 0)
+                    light.dir = light.dir0
                     light.dir.x, light.dir.y, light.dir.z = fwd.x, fwd.y, fwd.z
                     light.cone = LCFG.headlamp.cone
                 end
@@ -239,17 +282,14 @@ function EnginePlumeSystem:update(dt, ships)
                         p.seed = (i * 7.31 + (tonumber(entity.id) or 0) % 97) % 31
                     end
 
-                    local engines = shipData and shipData:getGeneratedEngines()
-                    if engines and #engines > 0 then
-                        -- The hull's own space to the world, as the turrets go
-                        -- (RigidBodyComponent:toWorldScaled)
-                        local scale = rbCmp:getScale()
+                    if engines and points then
+                        local first = lamps and #lamps or 0
                         for i, e in ipairs(engines) do
-                            local w = rbCmp:toWorldScaled(Vec3f(e.x, e.y, e.z))
+                            local k = first + i - 1
                             local nozzle = e.radius * scale
                             -- The jet's length goes with the nozzle's size, in the
                             -- same proportion to the hull as the estimate's
-                            add(i, w.x, w.y, w.z,
+                            add(i, points:getX(k), points:getY(k), points:getZ(k),
                                 nozzle * CFG.nozzleHead * headShare,
                                 nozzle * widthShare * 1.8,
                                 nozzle * CFG.nozzleLength * lengthShare)
@@ -277,8 +317,8 @@ function EnginePlumeSystem:update(dt, ships)
                         nLights = nLights + 1
                         local back = radius * 0.25
                         pushLight(self, nLights,
-                            Position(pos.x - fwd.x * (radius + back), pos.y - fwd.y * (radius + back),
-                                pos.z - fwd.z * (radius + back)),
+                            pos.x - fwd.x * (radius + back), pos.y - fwd.y * (radius + back),
+                            pos.z - fwd.z * (radius + back),
                             last.r, last.g, last.b,
                             LCFG.engine.radius * radius,
                             LCFG.engine.intensity * radius * (travel and 1.5 or th))

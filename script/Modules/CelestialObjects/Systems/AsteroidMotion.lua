@@ -10,11 +10,13 @@ local AsteroidMotion = {
     --- Seconds of motion so far: advanced with the simulation, so a paused
     --- game holds its rocks still.
     clock = 0,
+    --- How far a rock drifts each way from its resting place, of its size
+    DRIFT_SHARE = 0.04,
 }
 
 local TWO_PI = math.pi * 2
 local SPIN_MIN, SPIN_MAX = 0.015, 0.09 -- rad/s: a turn in about 1 to 7 minutes
-local DRIFT_SHARE = 0.04               -- the drift's reach, of the rock's size
+local DRIFT_SHARE = AsteroidMotion.DRIFT_SHARE
 
 ---@class AsteroidMotionParams
 ---@field rot Quat the rock's resting orientation

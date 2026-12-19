@@ -14,6 +14,8 @@ local Primitive = require("Shared.Gen.Primitive")
 ---No textures/assets; density is fbm noise inside an expanding sphere.
 local explosionMesh
 local explosionShader
+-- The fireball's march steps (explosion_volume_draw's MAX_STEPS is the most)
+local MIN_STEPS, MAX_STEPS = 14, 42
 local DrawBlock
 
 local function ensureAssets()
@@ -75,6 +77,13 @@ local function render(entity, blendMode)
     user[4], user[5], user[6] = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z -- origin (camera-relative)
     user[7] = config.size
     user[8], user[9], user[10] = camUp.x, camUp.y, camUp.z -- up
+    -- March steps by how much of the screen it covers: a far one is a few
+    -- pixels and needs few; one filling the view (or around the eye) all
+    local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
+    local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+    local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
+    local cover = config.size * 2.25 / math.max(dist * tanHalf, 1e-9)
+    user[11] = Math.Clamp(math.ceil(MIN_STEPS + cover * (MAX_STEPS - MIN_STEPS)), MIN_STEPS, MAX_STEPS)
     pass:drawMesh(explosionMesh)
 end
 

@@ -3,6 +3,18 @@ local MaterialType = require("Shared.Types.MaterialType")
 
 local CelestialComponents = require("Modules.CelestialObjects.Components")
 
+-- Loaded at the first draw that needs them (they need the scene's modules),
+-- once, not looked up in `require` for every draw
+local EclipsesModule, CoreComponentsModule
+local function eclipses()
+    EclipsesModule = EclipsesModule or require("Modules.CelestialObjects.Managers.Eclipses")
+    return EclipsesModule
+end
+local function coreComponents()
+    CoreComponentsModule = CoreComponentsModule or require("Modules.Core.Components")
+    return CoreComponentsModule
+end
+
 -- Every material is a `MaterialType`: the shader, the fixed-function state
 -- (the blend mode picks the scene bucket; cull and depth default to those of
 -- the scene pass of the bucket), the `MaterialParams` defaults, default
@@ -90,7 +102,7 @@ MaterialType {
     perDraw  = function(entity, user)
         ---@cast entity Entity
         user[0].x = entity:get(CelestialComponents.Simulation.CloudMotion):getTime()
-        local Eclipses = require("Modules.CelestialObjects.Managers.Eclipses")
+        local Eclipses = eclipses()
         Eclipses.fill(entity, user, 1)
         Eclipses.fillRing(entity, user, 4)
     end,
@@ -153,7 +165,7 @@ MaterialType {
     -- drawUser[1..3]: its planet and sibling moons that can shadow it (Eclipses)
     perDraw  = function(entity, user)
         ---@cast entity Entity
-        require("Modules.CelestialObjects.Managers.Eclipses").fill(entity, user, 1)
+        eclipses().fill(entity, user, 1)
     end,
 }
 
@@ -169,7 +181,7 @@ MaterialType {
     -- drawUser[0].x: time, [0].y: starTemp, [1].xyz: starTint
     perDraw  = function(entity, user)
         ---@cast entity Entity
-        local CoreComponents = require("Modules.Core.Components")
+        local CoreComponents = coreComponents()
         user[0].x = Engine:getTime()
 
         local lumCmp = entity:get(CelestialComponents.Luminosity)

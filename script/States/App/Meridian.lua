@@ -913,8 +913,10 @@ function Meridian:onRender(data)
 
         self:immediateUI(function()
             -- The flares go under the HUD and the pause menu
+            Profiler.Begin('UI.Flares')
             LensFlareSystem:draw(self.starEntity, self.labeledEntities)
             ExplosionEffectSystem:drawFlares()
+            Profiler.End()
             -- The world's labels and the navigation lines go under the UI:
             -- every panel, window and menu covers them. (Hidden while the
             -- pause menu or the Controls screen is open all the same.)
@@ -923,6 +925,7 @@ function Meridian:onRender(data)
             -- HUD Indicator Names setting.
             local showLabels = showHud and GameState.ui.showIndicatorNames
             -- (cleared even with no labels: the markers drawn later keep off them)
+            Profiler.Begin('UI.Labels')
             WorldLabelRenderSystem:beginFrame()
             TargetBrackets.update(self)
             if showLabels then
@@ -935,15 +938,20 @@ function Meridian:onRender(data)
             end
             -- (the nearest rocks are marked with the other things to work:
             -- UI/InteractMarkers)
+            Profiler.End()
 
+            Profiler.Begin('UI.Navigation')
             self:drawNavigation(data:deltaTime())
+            Profiler.End()
             -- The galaxy map covers the UI, except a question asked from it
             -- (claiming a system), which sits over it
             local mapUnder = self.mapMode == 2 and self:confirmationShowing()
             if mapUnder then
                 GalaxyMap:draw(self.galaxyMapState, 0, 0, Window:width(), Window:height())
             end
+            Profiler.Begin('UI.Gui')
             Gui:draw()
+            Profiler.End()
             self:drawStatusLines()
             -- The jump's fade, over everything
             self:drawJumpFade()
@@ -1335,13 +1343,16 @@ function Meridian:onStateSim(data)
     self:updateCloak(dt)
     self:updateArrivalGrace(dt)
     self:syncActionBar()
+    Profiler.Begin('Sim.Player.Sensors')
     self:updateSensors(dt)
     MeridianSensors:update(self, dt)
     -- Scans, pulses and the autopilot to a signal; pirate trails; bounty sightings
     require("Modules.Sensors.SignalTracker"):update(self, dt)
     require("Modules.Sensors.PirateIntel"):update(self, dt)
     self:updateBountyLeads(dt)
+    Profiler.End()
     -- The realms and clans fight over their borders
+    Profiler.Begin('Sim.Player.Factions')
     if self.galaxy then
         Polities:update(dt, self.seed or 1)
         require("Modules.NPC.PlayerFaction"):update(self, dt)
@@ -1354,12 +1365,14 @@ function Meridian:onStateSim(data)
         local PlayerFaction = require("Modules.NPC.PlayerFaction")
         Reputation:update(dt, function(faction) return PlayerFaction:heldGrudge(faction) end)
     end
+    Profiler.End()
     -- the Academy's polled task (a blueprint at Skilled)
     self.academyPoll = (self.academyPoll or 0) - dt
     if self.academyPoll <= 0 then
         self.academyPoll = 1
         require("Modules.Progression.Academy"):poll()
     end
+    Profiler.Begin('Sim.Player.Work')
     self:updateMining(dt)
     self:updateSalvage(dt)
     self:updateResourceHarvesting(dt)
@@ -1368,7 +1381,9 @@ function Meridian:onStateSim(data)
     self:updateWanted(dt)
     -- Hot goods age on read inside StockComponent
     self:updateScans(dt)
+    Profiler.End()
     -- Contracts run out; targets elsewhere may move on
+    Profiler.Begin('Sim.Player.Boards')
     for _, m in ipairs(BountyBoard:update(self, dt)) do
         if m.quiet then self:logMessage(m.text, m.color) else self:notify(m.text, m.color) end
     end
@@ -1380,8 +1395,11 @@ function Meridian:onStateSim(data)
     -- A ship the refit screen asked for: the rebuild happens here, not inside
     -- the screen's own draw
     self:processShipChange()
+    Profiler.End()
     -- The overview: its list, the cursor it holds, and what it set going
+    Profiler.Begin('Sim.Player.Overview')
     self:updateOverview(dt)
+    Profiler.End()
     self.simTime = (self.simTime or 0) + dt
     self:checkGpuLost()
     -- News: market events start and end; one here re-prices the stations
@@ -1395,10 +1413,14 @@ function Meridian:onStateSim(data)
         end
     end
     -- The other systems' economies, in the background, a little each frame
+    Profiler.Begin('Sim.Player.GalaxyEconomy')
     GalaxyEconomy:update(dt, self.simTime, self.currentSystemId or 1, self.galaxy,
         Config.game.galaxyEconomy.frameBudget)
+    Profiler.End()
     -- Dynamic procedural soundtrack reacts to combat, warp, docking and system mood
+    Profiler.Begin('Sim.Player.Music')
     MusicDirector:update(self, dt)
+    Profiler.End()
     -- Ship AI voice observer for shields, hull, capacitor, warp, autopilot, hostiles
     self:updateShipVoice(dt)
     -- The player's shields recharge (DefenseComponent:update had no caller)
