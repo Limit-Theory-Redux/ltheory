@@ -146,7 +146,7 @@ local PAD_RADIUS = {
     [Enums.Weapon.MountSizeClass.S] = 0.06,
     [Enums.Weapon.MountSizeClass.M] = 0.075,
     [Enums.Weapon.MountSizeClass.L] = 0.095,
-    [Enums.Weapon.MountSizeClass.XL] = 0.115,
+    [Enums.Weapon.MountSizeClass.C] = 0.115,
 }
 
 --- The hull's triangles, flattened: nine numbers each.

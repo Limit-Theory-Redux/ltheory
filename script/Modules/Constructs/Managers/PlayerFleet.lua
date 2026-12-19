@@ -351,7 +351,7 @@ function PlayerFleet:restore(entity, turrets, spare)
     -- A starting gun: in the smallest free mount that takes it
     if ship.pendingWeapons then
         local ordered = ShipFittingSystem:mounts(entity)
-        local order = { s = 1, m = 2, l = 3, xl = 4 }
+        local order = { s = 1, m = 2, l = 3, c = 4 }
         table.sort(ordered, function(a, b)
             local sa, sb = order[a.sizeClass] or 9, order[b.sizeClass] or 9
             if sa ~= sb then return sa < sb end
@@ -416,7 +416,7 @@ function PlayerFleet:moduleSlots()
     return hull and hull.moduleSlots or 0
 end
 
-local MOUNT_SIZES = { "S", "M", "L", "XL" }
+local MOUNT_SIZES = { "S", "M", "L", "C" }
 
 --- A ship's fit, fitted (slots) by mount size and modules, from the record
 --- (so a parked ship can be described without an entity):

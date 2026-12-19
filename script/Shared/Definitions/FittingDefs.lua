@@ -27,7 +27,7 @@ local Weapon = Enums.Weapon
 local Size = Weapon.MountSizeClass
 
 local FIELDS = { "id", "name", "item", "slot", "description", "weapon", "size", "class", "effects", "ability", "tool",
-    "prize", "blackMarket", "line", "rank", "pattern" }
+    "prize", "blackMarket", "line", "rank", "pattern", "keystone" }
 -- A module's size class (EVE's S/M/L/capital): it fits a hull of that class
 -- or bigger (Shared/Definitions/HullDefs.lua); a C module only a capital
 local CLASSES = { S = true, M = true, L = true, C = true }
@@ -110,9 +110,8 @@ for _, entry in ipairs(file.module) do
     -- Won, sold by a fence, awarded or researched: kept off the markets and the haulers
     if def.prize or def.line or def.pattern then item.prize = true end
     if slot == Slot.Weapon then
-        local mountSizes = { S = Size.S, M = Size.M, L = Size.L, C = Size.XL, XL = Size.XL }
-        def.sizeClass = mountSizes[f:oneOf("size", mountSizes)]
-        if entry.effects or entry.ability then f:fail("a weapon takes no `effects` or `ability`") end
+        def.sizeClass = Size[f:oneOf("size", Size)]
+        if entry.effects or entry.ability or entry.keystone then f:fail("a weapon takes no `effects`, `ability`, or `keystone`") end
         if entry.tool ~= nil then
             -- A tool on a mount (the mining laser), not a gun
             if entry.weapon ~= nil then f:fail("a mount fitting is a `weapon` or a `tool`, not both") end
@@ -134,6 +133,10 @@ for _, entry in ipairs(file.module) do
     else
         if entry.weapon or entry.size or entry.tool then f:fail("only a mount fitting has `weapon`, `tool` and `size`") end
         def.moduleClass = f:optOneOf("class", CLASSES) or "S"
+        if entry.keystone ~= nil then
+            if type(entry.keystone) ~= "boolean" then f:fail("`keystone` is true or false") end
+            def.keystone = entry.keystone
+        end
         local effects = f:optTbl("effects")
         if effects then
             for k in pairs(effects) do

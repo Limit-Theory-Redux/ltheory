@@ -53,7 +53,7 @@ function Meridian:debugArmShip()
     local ship = PlayerFleet:active()
     if not ship or not self.playerShip then return end
     PlayerFleet:record(self.playerShip)
-    local order = { s = 1, m = 2, l = 3, xl = 4 }
+    local order = { s = 1, m = 2, l = 3, c = 4 }
     local weapons = {}
     for _, def in ipairs(Fittings:getAll()) do
         if def:isWeapon() and not def:isTool() then weapons[#weapons + 1] = def end

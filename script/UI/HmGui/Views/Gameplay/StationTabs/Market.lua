@@ -60,7 +60,6 @@ local function fitClassLabel(item)
     local fit = ItemTiers.fittingOf(item)
     if not fit then return "", false end
     local raw = fit.slot == "weapon" and (fit.sizeClass or "S") or (fit.moduleClass or "S")
-    if raw:upper() == "XL" then raw = "C" end
     return ItemTiers.classLabel(raw), true
 end
 

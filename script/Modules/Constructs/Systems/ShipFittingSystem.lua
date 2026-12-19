@@ -28,7 +28,7 @@ local Stat = FittingDefinition.Stat
 
 --- How big a mount is, in order, so a weapon can be put in anything at least
 --- as large.
-local SIZE_ORDER = { s = 1, m = 2, l = 3, xl = 4 }
+local SIZE_ORDER = { s = 1, m = 2, l = 3, c = 4 }
 
 --- Hull and module size classes, smallest first.
 local CLASS_ORDER = { S = 1, M = 2, L = 3, C = 4 }

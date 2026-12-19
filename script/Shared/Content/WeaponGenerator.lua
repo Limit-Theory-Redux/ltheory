@@ -206,7 +206,7 @@ function WeaponGenerator:generate(args)
     elseif args.family == Enums.Weapon.Family.Laser and args.variant == Enums.Weapon.Variant.LongCharge then
         assert(effect.kind == Enums.Weapon.Effect.Beam,
             "long-charge generation requires a beam base weapon")
-        weapon.mountSizeClass = args.mountSizeClass or Enums.Weapon.MountSizeClass.XL
+        weapon.mountSizeClass = args.mountSizeClass or Enums.Weapon.MountSizeClass.C
         weapon.combatRole = args.combatRole or Enums.Weapon.CombatRole.CapitalHeavy
         weapon.capacitorCost = args.capacitorCost or math.max(baseWeapon.capacitorCost or 0, 3.5)
         weapon.cooldown = args.cooldown or math.max(baseWeapon.cooldown or 0, 2.8)
@@ -218,7 +218,7 @@ function WeaponGenerator:generate(args)
         -- LASER PROFILE presentation when one is attached, so scale that too;
         -- effect.visual only governs non-profile beams.
         local widthScale = args.beamWidthScale
-            or (weapon.mountSizeClass == Enums.Weapon.MountSizeClass.XL and 4.0
+            or (weapon.mountSizeClass == Enums.Weapon.MountSizeClass.C and 4.0
                 or weapon.mountSizeClass == Enums.Weapon.MountSizeClass.L and 2.5
                 or 1.0)
         if widthScale ~= 1.0 then

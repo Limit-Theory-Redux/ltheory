@@ -144,7 +144,7 @@ local CALIBRE = {
     [Enums.Weapon.MountSizeClass.S] = 0.15,
     [Enums.Weapon.MountSizeClass.M] = 0.4,
     [Enums.Weapon.MountSizeClass.L] = 0.7,
-    [Enums.Weapon.MountSizeClass.XL] = 0.95,
+    [Enums.Weapon.MountSizeClass.C] = 0.95,
 }
 
 --- The sound family a weapon fires with: what its shot is, not its name.

@@ -80,7 +80,7 @@ Enums.Weapon = {
         S = "s",
         M = "m",
         L = "l",
-        XL = "xl",
+        C = "c",
     },
     CapacitorGroup = {
         Laser = 1,

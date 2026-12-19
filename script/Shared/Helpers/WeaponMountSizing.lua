@@ -1,5 +1,5 @@
 ---Mount and weapon size-class rules.
----Normalizes aliases (small -> s, ...), orders the classes (s < m < l < xl)
+---Normalizes aliases (small -> s, ...), orders the classes (s < m < l < c)
 ---and decides whether a weapon's size class physically fits a mount.
 ---@class WeaponMountSizing
 local WeaponMountSizing = {}
@@ -8,16 +8,14 @@ local ORDER = {
     s = 1,
     m = 2,
     l = 3,
-    xl = 4,
+    c = 4,
 }
 
 local ALIASES = {
     small = "s",
     medium = "m",
     large = "l",
-    capital = "xl",
-    ["extra-large"] = "xl",
-    ["extra_large"] = "xl",
+    capital = "c",
 }
 
 local function normalize(value)

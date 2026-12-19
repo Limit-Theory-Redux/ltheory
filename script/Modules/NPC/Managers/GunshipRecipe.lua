@@ -26,7 +26,7 @@ local LASER_BY_FACTION = {
 local function hasHeavySockets(hull)
     for _, socket in ipairs(hull and hull.sockets or {}) do
         local size = socket.mountSizeClass
-        if size == MountSizeClass.L or size == MountSizeClass.XL
+        if size == MountSizeClass.L or size == MountSizeClass.C
             or socket.mountRole == MountRole.Heavy or socket.mountRole == MountRole.CapitalHeavy then
             return true
         end
@@ -54,7 +54,7 @@ local function addHeavyArmament(recipe)
                 family = Weapon.Family.Laser,
                 variant = Weapon.Variant.LongCharge,
                 baseWeaponId = Weapon.Type.XLLongChargeLaser,
-                mountSizeClass = MountSizeClass.XL,
+                mountSizeClass = MountSizeClass.C,
                 fireMode = Weapon.FireMode.Volley,
                 laserProfileId = Weapon.LaserProfile.Violet,
                 duration = 1.10,
@@ -68,7 +68,7 @@ local function addHeavyArmament(recipe)
         id = "plasma_heavy",
         groupId = Weapon.CapacitorGroup.Plasma,
         supportedSizeClasses = { MountSizeClass.S, MountSizeClass.M,
-                                 MountSizeClass.L, MountSizeClass.XL },
+                                 MountSizeClass.L, MountSizeClass.C },
         maxCharge = 24.0,
         chargeRate = 6.0,
     }
@@ -252,7 +252,7 @@ function GunshipRecipe.build(seed, faction, stats, hull)
                     groupId = Weapon.CapacitorGroup.Laser,
                     -- A bay weapon draws from the same bank on these hulls
                     supportedSizeClasses = { MountSizeClass.S, MountSizeClass.M,
-                                             MountSizeClass.L, MountSizeClass.XL },
+                                             MountSizeClass.L, MountSizeClass.C },
                     maxCharge = capMax,
                     chargeRate = capRate,
                 },
@@ -285,7 +285,7 @@ function GunshipRecipe.build(seed, faction, stats, hull)
                 -- Heavy sockets: the XL long-charge laser on an XL socket,
                 -- plasma on the rest; a capital socket the same
                 {
-                    when = { mountSizeClass = MountSizeClass.XL },
+                    when = { mountSizeClass = MountSizeClass.C },
                     entry = { generatedKey = ProceduralKey.LongChargeXL },
                 },
                 {

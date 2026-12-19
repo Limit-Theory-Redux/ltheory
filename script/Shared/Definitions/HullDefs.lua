@@ -159,7 +159,7 @@ Hulls:add({
     sockets = {
         {
             pairId = Pair.ForeHeavy, zone = Zone.Fore, surfaceBand = Band.Top,
-            mountSizeClass = Size.XL, mountRole = Role.Heavy, z = 0.95, xFactor = 0.42,
+            mountSizeClass = Size.C, mountRole = Role.Heavy, z = 0.95, xFactor = 0.42,
         },
         {
             pairId = Pair.MidHeavy, zone = Zone.Mid, surfaceBand = Band.Top,
@@ -384,7 +384,7 @@ Hulls:add({
     sockets = {
         {
             pairId = Pair.ForeHeavy, zone = Zone.Fore, surfaceBand = Band.Top,
-            mountSizeClass = Size.XL, mountRole = Role.Heavy, z = 0.96, xFactor = 0.34,
+            mountSizeClass = Size.C, mountRole = Role.Heavy, z = 0.96, xFactor = 0.34,
         },
         {
             pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,
@@ -411,7 +411,7 @@ Hulls:add({
     sockets = {
         {
             pairId = Pair.ForeHeavy, zone = Zone.Fore, surfaceBand = Band.Top,
-            mountSizeClass = Size.XL, mountRole = Role.Heavy, z = 0.97, xFactor = 0.30,
+            mountSizeClass = Size.C, mountRole = Role.Heavy, z = 0.97, xFactor = 0.30,
         },
         {
             pairId = Pair.MidPd, zone = Zone.Mid, surfaceBand = Band.Top,

@@ -202,7 +202,7 @@ WeaponDefinition {
     capacitorCost = 3.5,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
     turretScale = 0.00125,
-    mountSizeClass = Enums.Weapon.MountSizeClass.XL,
+    mountSizeClass = Enums.Weapon.MountSizeClass.C,
     combatRole = Enums.Weapon.CombatRole.CapitalHeavy,
     effect = assert(BeamRegistry:get(Enums.Weapon.Beam.Laser)),
     laserProfileId = Enums.Weapon.LaserProfile.Red,

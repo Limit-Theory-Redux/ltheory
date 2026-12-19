@@ -38,6 +38,7 @@
 ---@field line string|nil faction gear: its line (Config.game.factionGear.lines)
 ---@field rank integer|nil faction gear: the rank that awards it, 1..4
 ---@field pattern string|nil a Mk II pattern: the fitting it is reverse-engineered from
+---@field keystone boolean|nil true for Large/Capital Keystone (K) capstone modules
 ---@overload fun(args: table): FittingDefinition
 local FittingDefinition = Class("FittingDefinition")
 
@@ -102,6 +103,8 @@ function FittingDefinition.new(args)
     self.rank = args.rank
     -- A Mk II pattern: reverse-engineered at the player's hub (SovereignResearch)
     self.pattern = args.pattern
+    -- Large/Capital Keystone (K) capstone module
+    self.keystone = args.keystone == true
     return self
 end
 

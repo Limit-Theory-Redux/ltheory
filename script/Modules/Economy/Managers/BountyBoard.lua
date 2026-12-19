@@ -715,7 +715,7 @@ function BountyBoard.requisitionPrice(f)
     if f.tool then return p.tool end
     if f.slot ~= "weapon" then return p.module end
     local size = tostring(f.sizeClass or "m"):lower()
-    if size == "xl" then return p.weaponXL end
+    if size == "c" then return p.weaponXL end
     if size == "l" then return p.weaponL end
     return p.weaponM
 end

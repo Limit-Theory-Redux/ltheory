@@ -155,7 +155,7 @@ function ItemTiers.tierOf(itemOrId)
     if fit then
         if fit.blackMarket or fit.pattern then return 5 end
         if fit.line then return fit.rank and fit.rank >= 3 and 5 or 4 end
-        if fit.prize or fit.moduleClass == "C" or fit.sizeClass == "xl" then return 4 end
+        if fit.prize or fit.moduleClass == "C" or fit.sizeClass == "c" then return 4 end
         if fit.moduleClass == "L" or fit.sizeClass == "l" then return 3 end
         local fn = string.lower(tostring(fit.displayName or fit.name or ""))
         if fn:find("mk ii") or fn:find("mk 2") then return 4 end
@@ -211,12 +211,11 @@ local CLASS_LABELS = {
     MEDIUM = "Mid",
     L = "Large",
     LARGE = "Large",
-    XL = "Capital",
     C = "Capital",
     CAPITAL = "Capital",
 }
 
---- Convert raw size/module class codes ("S", "M", "L", "XL", "C") into
+--- Convert raw size/module class codes ("S", "M", "L", "C") into
 --- clean display labels ("Small", "Mid", "Large", "Capital").
 ---@param raw string|nil
 ---@return string

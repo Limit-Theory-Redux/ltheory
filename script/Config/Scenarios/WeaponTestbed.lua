@@ -184,7 +184,7 @@ local CAPITAL = {
                             pairId = Weapon.MountPairId.AftOuter,
                             zone = MountZone.Aft,
                             surfaceBand = MountSurfaceBand.Top,
-                            mountSizeClass = MountSizeClass.XL,
+                            mountSizeClass = MountSizeClass.C,
                             mountRole = MountRole.CapitalHeavy,
                             z = -1.05,
                             xFactor = 0.62,
@@ -291,7 +291,7 @@ local CAPITAL = {
                 family = Weapon.Family.Laser,
                 variant = Weapon.Variant.LongCharge,
                 baseWeaponId = Weapon.Type.XLLongChargeLaser,
-                mountSizeClass = MountSizeClass.XL,
+                mountSizeClass = MountSizeClass.C,
                 fireMode = Weapon.FireMode.Volley,
                 -- Violet profile: the XL pair carries the fourth laser color.
                 laserProfileId = Weapon.LaserProfile.Violet,
@@ -344,7 +344,7 @@ local CAPITAL = {
             {
                 id = "laser_xl",
                 groupId = Weapon.CapacitorGroup.Laser,
-                supportedSizeClasses = { MountSizeClass.XL },
+                supportedSizeClasses = { MountSizeClass.C },
                 maxCharge = 10.0,
                 chargeRate = 2.5,
             },
