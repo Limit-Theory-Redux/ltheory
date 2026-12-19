@@ -57,7 +57,9 @@ local FLOW_RATE = 2
 function CivMarketProcess:ensure(model)
     local m = model.market
     local n = #model.systems
-    if m and m.systems == n then return m end
+    -- A market made before it kept a figure (one from an older save, or an older history) is filled in
+    -- below like a new one, keeping what it has.
+    if m and m.systems == n and m.flow and m.traded then return m end
     m = m or {}
     m.goods, m.systems = G, n
     m.stock, m.price, m.made, m.used = m.stock or {}, m.price or {}, m.made or {}, m.used or {}
