@@ -1083,7 +1083,7 @@ function Meridian:updateResourceHarvesting(dt)
                 local ok, took = ResourceZones:scoopCycle(self, zone, def.tool.units or 2)
                 job.gained = (job.gained or 0) + (took or 0)
                 if not ok or zone.remaining < 1 then
-                    self:stopScoop(zone.remaining < 1 and "Gas cloud depleted." or nil)
+                    self:stopScoop(nil)
                 end
             end
         end
@@ -1109,7 +1109,7 @@ function Meridian:updateResourceHarvesting(dt)
                 local ok, took = ResourceZones:collectCycle(self, zone, def.tool.units or 2, intensity)
                 job.gained = (job.gained or 0) + (took or 0)
                 if not ok or zone.remaining < 1 then
-                    self:stopCollector(zone.remaining < 1 and "Radiation anomaly subsided." or nil)
+                    self:stopCollector(nil)
                 end
             end
         end

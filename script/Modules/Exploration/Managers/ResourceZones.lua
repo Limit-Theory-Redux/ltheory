@@ -612,8 +612,6 @@ function ResourceZones:scoopCycle(game, zone, units)
     zone.targetRadius = (zone.baseRadius or zone.radius) * scaleMult
     if newStage > prevStage and newStage < 4 then
         zone.harvestPulse = 1.0
-        local pctLeft = (4 - newStage) * 25
-        game:notify(string.format("%s contracting — ~%d%% gas pocket remaining", zone.name, pctLeft), zone.color)
     else
         zone.harvestPulse = math.max(zone.harvestPulse or 0, 0.42)
     end
