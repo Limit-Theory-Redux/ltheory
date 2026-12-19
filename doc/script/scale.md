@@ -122,7 +122,11 @@ the budget allows it.
   the pixels by the same dither, so each pixel comes from one of the two.
 - **Measuring**: `LTHEORY_PROFILE_SUBSCRIBERS` (Lua time per system and section, `SubscriberProfile`),
   `LTHEORY_GPU_LOG` (GPU time per pass, `GpuTimingLog`) and `LTHEORY_FRAME_LOG` (frame-time
-  percentiles and hitches, `FrameTimeLog`), all in seconds between reports.
+  percentiles and hitches, `FrameTimeLog`), all in seconds between reports. `LTHEORY_HITCH_LOG=25`
+  (`HitchRecorder`) names what made a single frame long: each frame over that many milliseconds and
+  over twice the median is logged with the systems that took the most, the sections they mark, what
+  they allocated, the event loop's time outside them, the wait for the render thread and the render
+  thread's own times in the frames after it.
 
 ## Where the time goes
 
@@ -292,7 +296,7 @@ rather than the developer's, it says so.
   runs a step on demand ([Lua 5.1 manual](https://www.lua.org/manual/5.1/manual.html#2.10)), so
   collection can be given a slice of each frame instead of arriving as a hitch.
 - Ours: `FrameScheduler`'s budget for main-thread work; reused tables in per-frame code; the frame
-  log's hitch count as the check.
+  log's hitch count as the check, and the hitch log to name each hitch's cause.
 
 ## The plan
 

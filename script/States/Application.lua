@@ -4,6 +4,7 @@ local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
+local HitchRecorder = require("Shared.Tools.HitchRecorder")
 local GpuTimingLog = require("Shared.Tools.GpuTimingLog")
 local FrameTimeLog = require("Shared.Tools.FrameTimeLog")
 local FrameScheduler = require("Shared.Tools.FrameScheduler")
@@ -112,6 +113,7 @@ function Application:eventLoop()
         self.eventsRegistered = true
     end
 
+    HitchRecorder:frameStart()
     EventBus:startEventIteration()
     SubscriberProfile:frame()
     GpuTimingLog:frame()
@@ -172,6 +174,7 @@ function Application:eventLoop()
     end
     -- Work spread over frames, within its budget, after the frame's own.
     FrameScheduler:run()
+    HitchRecorder:frameEnd()
 end
 
 ---Calls an event's Lua handler, timed when the subscriber profile is on.
@@ -395,7 +398,9 @@ function Application:onPostRender(data)
             end
         end
 
+        local stepStart = Engine:getTime()
         local done = GC.StepFor(budgetMs, GC_CHUNK_KB)
+        SubscriberProfile:mark("gc step", stepStart)
         if done then
             self.cleaning = false
             self.gcBehindWarned = false

@@ -20,10 +20,9 @@ local OnboardRefining = require("Modules.Economy.Managers.OnboardRefining")
 local OnboardRecipes = require("Shared.Economy.OnboardRecipes")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
--- The sections' clock: read only while subscribers are profiled.
-local PROFILING = SubscriberProfile.enabled
+-- The sections' clock: read only while subscribers are profiled (which can start after this loads).
 local function clock()
-    return PROFILING and Engine:getTime() or 0
+    return SubscriberProfile.enabled and Engine:getTime() or 0
 end
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local DockingComponents = require("Modules.Docking.Components")
