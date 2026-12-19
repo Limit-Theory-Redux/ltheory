@@ -2601,4 +2601,20 @@ outputs = [
     { item = "Waste", count = 55 },
 ]
 
-# The next free recipe id: 169
+[[recipe]]
+id = 169
+name = "Aegis Bastion Factory"
+class = "Factory"
+duration = 600
+inputs = [
+    { item = "Energy Cell", count = 6 },
+    { item = "Carbon-Titanium Alloy", count = 3 },
+    { item = "Glassiron", count = 2 },
+    { item = "Quantum Entangler", count = 1 },
+]
+outputs = [
+    { item = "Aegis Bastion", count = 1 },
+    { item = "Waste", count = 55 },
+]
+
+# The next free recipe id: 170

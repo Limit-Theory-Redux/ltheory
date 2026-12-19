@@ -84,7 +84,8 @@ local function thrustScale(shipEntity)
             tether = flightCtrl.gravTetherScale
         end
     end
-    return (flightCtrl.fitThrustScale or 1) * (flightCtrl.abilityThrustScale or 1) * tether
+    local brace = flightCtrl.damageBarrierMult and 0.85 or 1
+    return (flightCtrl.fitThrustScale or 1) * (flightCtrl.abilityThrustScale or 1) * tether * brace
 end
 
 -- LTR_DEBUG_INPUT=1 logs what the mouse is actually telling the game, once a

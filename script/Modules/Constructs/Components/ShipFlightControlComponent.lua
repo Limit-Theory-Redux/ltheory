@@ -10,6 +10,7 @@ local Component = require("Core.ECS.Component")
 ---@field fireControlTrack number|nil
 ---@field fireControlRange number|nil
 ---@field weaponOverclockDmg number|nil
+---@field damageBarrierMult number|nil
 ---@field fitThrustScale number|nil
 ---@field fitTurnScale number|nil
 ---@field thrustInput number|nil

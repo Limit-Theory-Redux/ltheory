@@ -106,11 +106,11 @@ end
 --- `targetEntity` based on the shortest fitted weapon's effective range
 --- (62% of max range so all mounted guns stay comfortably on target), clamped
 --- safely clear of the target's hull.
----@param _shipEntity Entity
+---@param shipEntity Entity
 ---@param targetEntity Entity|nil
 ---@param battery table|nil WeaponBattery
 ---@return number
-function AutoPilotSystem:optimalOrbitRange(_shipEntity, targetEntity, battery)
+function AutoPilotSystem:optimalOrbitRange(shipEntity, targetEntity, battery)
     local targetRadius = 0
     if targetEntity and targetEntity:isValid() then
         local tRbCmp = targetEntity:get(PhysicsComponents.RigidBody)
@@ -123,23 +123,47 @@ function AutoPilotSystem:optimalOrbitRange(_shipEntity, targetEntity, battery)
     end
     local minClearance = math.max(0.65, targetRadius * 2.5 + 0.35)
 
+    local WeaponClassData = require("Shared.Data.WeaponClassData")
+    local loadout = shipEntity and shipEntity:isValid() and shipEntity:get(ConstructComponents.Loadout)
+    local rangeScale = loadout and loadout:getStat("weaponRange", 1.0) or 1.0
+
+    local sumOpt, optCount = 0, 0
+    if loadout then
+        for id in pairs(loadout.weapons or {}) do
+            local def = loadout:getWeapon(id)
+            if def and not def.tool and def.weaponId then
+                local prof = WeaponClassData.forWeaponId(def.weaponId)
+                if prof and prof.optimal then
+                    sumOpt = sumOpt + prof.optimal * rangeScale
+                    optCount = optCount + 1
+                end
+            end
+        end
+    end
+    if optCount > 0 then
+        return math.max(minClearance, (sumOpt / optCount) * 0.85)
+    end
+
     local minWeaponRange = math.huge
     if battery and battery.turrets then
         local WeaponSystem = getWeaponSystem()
         for _, mount in ipairs(battery.turrets) do
             if mount.component then
                 local ok, spec = pcall(WeaponSystem.resolveWeapon, WeaponSystem, mount.component)
-                if ok and spec and spec.range and spec.range > 0 then
-                    minWeaponRange = math.min(minWeaponRange, spec.range)
+                if ok and spec then
+                    local prof = WeaponClassData.forWeapon(spec)
+                    local r = prof and prof.optimal and (prof.optimal * rangeScale)
+                        or (spec.range and spec.range > 0 and spec.range or nil)
+                    if r then minWeaponRange = math.min(minWeaponRange, r) end
                 end
             end
         end
     end
 
     if minWeaponRange < math.huge then
-        return math.max(minClearance, minWeaponRange * 0.62)
+        return math.max(minClearance, minWeaponRange * 0.85)
     end
-    return math.max(minClearance, 1.8)
+    return math.max(minClearance, 3.5)
 end
 
 --- Engage autopilot to orbit a target entity at `orbitRange` (defaults to a

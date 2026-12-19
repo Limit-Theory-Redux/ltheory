@@ -1436,4 +1436,13 @@ slot = "module"
 description = "Surges weapon capacitors for +35% weapon damage for 7s — ideal for punishing exposed hulls."
 ability = { key = "weaponOverclock", cooldown = 26, duration = 7, magnitude = 0.35 }
 
-# The next free module id: 141
+[[module]]
+id = 141
+name = "Aegis Bastion"
+item = "Aegis Bastion"
+slot = "module"
+description = "Hardens hull and shield harmonics to cut all incoming damage by 60% for 5s (slightly slows thrust while braced) — built to weather telegraphed heavy salvos."
+effects.scale = { turn = 0.96 }
+ability = { key = "damageBarrier", cooldown = 28, duration = 5, magnitude = 0.60 }
+
+# The next free module id: 142

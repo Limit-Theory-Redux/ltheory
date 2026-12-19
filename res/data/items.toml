@@ -1887,4 +1887,11 @@ group = "Equipment"
 mass = 35
 price = 18500
 
-# The next free item id: 252
+[[item]]
+id = 252
+name = "Aegis Bastion"
+group = "Equipment"
+mass = 40
+price = 19500
+
+# The next free item id: 253

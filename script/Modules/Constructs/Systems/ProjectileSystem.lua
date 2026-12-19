@@ -267,8 +267,10 @@ local function strikeContact(self, field, eventIndex, record, entity)
         local srcShip = component.sourceShip
         local srcLoadout = srcShip and srcShip.get and srcShip:get(constructComps.Loadout)
         local srcFlight = srcShip and srcShip.get and srcShip:get(constructComps.ShipFlightControl)
+        local tgtFlight = entity and entity.get and entity:get(constructComps.ShipFlightControl)
         local dmgScale = (srcLoadout and srcLoadout:getStat("weaponDamage", 1.0) or 1.0)
             * (srcFlight and srcFlight.weaponOverclockDmg or 1.0)
+            * (tgtFlight and tgtFlight.damageBarrierMult or 1.0)
         local totalDamage = component:getDamage() * (component._rpgMult or 1.0) * dmgScale
         local hullDamage = totalDamage
         local absorbed = 0

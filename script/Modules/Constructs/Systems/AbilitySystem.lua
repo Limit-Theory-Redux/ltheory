@@ -166,6 +166,22 @@ HANDLERS.weaponOverclock = function(ship, fitting, game)
     return true
 end
 
+--- Aegis Bastion: projects a temporary damage-reduction barrier that cuts all
+--- incoming shield and hull damage (ideal for bracing against telegraphed heavy salvos).
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game table
+---@return boolean, string|nil
+HANDLERS.damageBarrier = function(ship, fitting, game)
+    local flight = ship:get(ConstructComponents.ShipFlightControl)
+    if not flight then return false, "no ship flight control" end
+    local reduction = math.min(0.80, math.max(0.10, fitting.ability.magnitude or 0.60))
+    flight.damageBarrierMult = 1.0 - reduction
+    game:logMessage(string.format("Aegis Bastion braced: -%d%% incoming damage for %gs",
+        math.floor(reduction * 100 + 0.5), fitting.ability.duration or 5), { 0.45, 0.90, 1.0 })
+    return true
+end
+
 ------------------------------------------------------------------------------
 -- Driving them
 ------------------------------------------------------------------------------
@@ -224,6 +240,8 @@ function AbilitySystem:expire(ship, abilityKey)
                 flight.fireControlRange = nil
             elseif abilityKey == "weaponOverclock" then
                 flight.weaponOverclockDmg = nil
+            elseif abilityKey == "damageBarrier" then
+                flight.damageBarrierMult = nil
             end
         end
     end
