@@ -881,8 +881,14 @@ function MeshBuilder.trimMaterial(texSet, tintColor)
 end
 
 --- Darker drive and equipment metal, without painted markings.
-function MeshBuilder.shipTrim(texSet, materialType)
-    return MeshBuilder.metalMaterial({ 0, 0, 0, 0 }, nil, texSet or "03", 0.54, materialType)
+---@param texSet string|nil
+---@param materialType MaterialType|nil
+---@param dims table|nil the hull's { length, beam }, for a hull's own fittings: heat stains toward its stern
+---@return MaterialInstance
+function MeshBuilder.shipTrim(texSet, materialType, dims)
+    -- A finish family of -1 marks the first two as the hull's half-beam and half-length (metal.glsl)
+    local attrib = dims and { dims.beam * 0.5, dims.length * 0.5, -1, 0 } or nil
+    return MeshBuilder.metalMaterial({ 0, 0, 0, 0 }, attrib, texSet or "03", 0.74, materialType)
 end
 
 --- Create an unlit emissive accent material (`Materials.DebugColor`).

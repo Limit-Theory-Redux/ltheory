@@ -3,6 +3,7 @@
 #include deferred
 #include gamma
 #include math
+#include ship_brdf
 
 
 in vec3 worldOrigin;
@@ -11,6 +12,13 @@ in vec3 worldDir;
 #group 3
 uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
+uniform sampler2D texAlbedo;
+
+// Ship hulls (ship_brdf): the nebula's light on paint, its reflection in the
+// gloss, and the fill that stands in for everything else out there.
+const float kShipSky = 1.0;
+const float kShipMirror = 2.2;
+const vec3 kShipFill = vec3(0.108, 0.132, 0.182);
 
 float roughnessToLOD (float r) {
   return 8.0 * (pow(2.0, r) - 1.0);
@@ -32,7 +40,7 @@ void main () {
     light += linear(textureLod(irMap, N, 8.0).xyz);
   }
 
-  else if (mat == Material_Metal || mat == Material_Ship) {
+  else if (mat == Material_Metal) {
     float NdotV = clamp(dot(N, -V), 0.001, 1.0);
     float r = clamp(rough, 0.18, 0.98);
     float fresnel = pow(max(1.0 - NdotV, 1e-4), 4.0) * (1.0 - r * 0.60);
@@ -42,12 +50,29 @@ void main () {
     // bare-alloy scuffs and grazing armor bevels catch controlled env sheen.
     float specWeight = clamp((1.0 - r) * 0.52 + fresnel * 0.38, 0.05, 0.66);
     light += mix(envDiff * 0.72, envSpec * 0.88, specWeight);
-    if (mat == Material_Ship) {
-      // An environment map can contain the star itself.
-      light /= 1.0 + max(light.r, max(light.g, light.b));
-      // Soft sky fill keeps the unlit side legible against black space.
-      light += vec3(0.145, 0.185, 0.255) * (0.65 + 0.42 * N.y + 1.85 * fresnel);
-    }
+  }
+
+  else if (isShip(mat)) {
+    vec4 surface = texture(texAlbedo, uv);
+    vec3 albedo = shipAlbedo(surface.rgb);
+    float metal = shipMetalness(mat);
+    float NdotV = clamp(dot(N, -V), 0.001, 1.0);
+    float r = clamp(rough, 0.16, 0.95);
+    // The nebula, bounded: an environment map can contain the star itself.
+    vec3 sky = linear(textureLod(irMap, N, 8.0).xyz);
+    vec3 mirror = linear(textureLod(irMap, R, roughnessToLOD(r)).xyz);
+    sky /= 1.0 + max(sky.r, max(sky.g, sky.b));
+    mirror /= 1.0 + 0.5 * max(mirror.r, max(mirror.g, mirror.b));
+    // A cool fill keeps the unlit side legible against black space (a
+    // stern seen with the star ahead is all unlit side): weaker from below,
+    // so the hull keeps a dark belly, stronger toward the silhouette, so a
+    // shape in shadow still reads as one.
+    float graze = pow(1.0 - NdotV, 3.0);
+    vec3 fill = kShipFill * (0.62 + 0.38 * N.y + 0.9 * graze);
+    vec3 fillMirror = kShipFill * (0.62 + 0.38 * R.y);
+    vec3 matte = (sky * kShipSky + fill) * shipMatte(metal);
+    vec3 gloss = (mirror * kShipMirror + fillMirror) * shipEnvReflectance(shipF0(albedo, metal), r, NdotV);
+    light += surface.a * (matte + gloss / albedo);
   }
 
   else if (mat == Material_NoShade) {

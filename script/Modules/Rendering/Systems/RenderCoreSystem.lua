@@ -1067,7 +1067,9 @@ function RenderCoreSystem:deferredLighting()
     local pass = Renderer:beginPass(self:colorPassDesc('Lighting', buffer2, 0, true))
     local globalShader = Cache.Shader('fullscreen_ray', 'light/global')
     pass:setPipeline(Pipelines.get(globalShader, FullscreenState))
-    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp) -- texNormalMat, texDepth
+    -- texNormalMat, texDepth, texAlbedo (ship hulls: include/ship_brdf.glsl)
+    pass:setInputs(normalMat, Samplers.LinearClamp, depth, Samplers.LinearClamp,
+        buffer0:mipView(0), Samplers.LinearClamp)
     pass:drawFullscreen()
 
     -- 2. Directional lights (star - no distance falloff, like the sun)

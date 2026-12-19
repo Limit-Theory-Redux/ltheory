@@ -2,6 +2,7 @@
 #include deferred
 #include math
 #include pbr
+#include ship_brdf
 
 in vec3 worldOrigin;
 in vec3 worldDir;
@@ -15,6 +16,7 @@ layout(std140) uniform Params {
 #group 3
 uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
+uniform sampler2D texAlbedo;
 
 void main () {
   vec4 normalMat = texture(texNormalMat, uv);
@@ -33,7 +35,7 @@ void main () {
     light += lightColor * NdotL;
   }
 
-  else if (mat == Material_Metal || mat == Material_Ship) {
+  else if (mat == Material_Metal) {
     vec3 V = normalize(eye - p);
     vec3 H = normalize(L + V);
     float NdotL = max(0.0, dot(N, L));
@@ -59,11 +61,22 @@ void main () {
     // beside it, a thin bright outline that shows its shape against space
     float rim = pow(max(1.0 - NdotV, 0.0), 4.0) * smoothstep(-0.2, 0.6, dot(L, -V)) * smoothstep(-0.25, 0.15, dot(N, L));
     light += lightColor * rim * mix(0.55, 0.25, r);
-    if (mat == Material_Ship) {
-      // Roll off intense starlight without shifting the star's hue.
-      float peak = max(lightColor.r, max(lightColor.g, lightColor.b));
-      light /= 1.0 + 0.86 * peak;
-    }
+  }
+
+  else if (isShip(mat)) {
+    vec4 surface = texture(texAlbedo, uv);
+    vec3 albedo = shipAlbedo(surface.rgb);
+    float metal = shipMetalness(mat);
+    vec3 V = normalize(eye - p);
+    vec3 sun = lightColor * kShipSun;
+    light += sun * shipLight(albedo, metal, rough, N, V, L);
+
+    // Rim: the star grazing the silhouette from behind or beside the hull.
+    // A highlight, so dark paint dims it only so far.
+    float NdotV = max(0.001, dot(N, V));
+    float rim = pow(max(1.0 - NdotV, 0.0), 4.0) * smoothstep(-0.2, 0.6, dot(L, -V)) * smoothstep(-0.25, 0.15, dot(N, L));
+    light += sun * rim * mix(0.16, 0.05, rough) / max(albedo, vec3(0.30));
+    light *= surface.a;
   }
 
   outColor = vec4(light, 1.0);

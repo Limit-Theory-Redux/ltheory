@@ -154,15 +154,17 @@ end
 -- Drive sections run from the mounting flange around the lip and back
 -- down the inside wall. Each pair is { axial position, radius } in nozzle
 -- radii. The luminous throat sits behind the rim rather than on its face.
+-- Every nozzle is round, like the jet it shapes (`width` and `height` would
+-- stretch one, in nozzle radii).
 local drives = {
     vector = {
         shape = { { -1.65, 1.06 }, { -1.25, 1.14 }, { -0.31, 0.89 }, { 0, 0.94 },
             { 0, 0.83 }, { -0.31, 0.69 }, { -0.48, 0.67 } },
-        width = 1.28, height = 0.75, petals = 8, vanes = 4, hub = 0.30, plume = "fusion", length = 0.78,
+        petals = 8, vanes = 4, hub = 0.30, plume = "fusion", length = 0.78,
     },
     blade = {
         shape = { { -1.60, 0.85 }, { -0.54, 1.13 }, { 0, 1 }, { 0, 0.88 }, { -0.35, 0.78 } },
-        width = 1.56, height = 0.51, plume = "ion", length = 0.91,
+        plume = "ion", length = 0.91,
     },
     turbine = {
         shape = { { -1.96, 1.02 }, { -1.71, 1.17 }, { -0.62, 1.17 }, { -0.49, 1.04 },
@@ -334,10 +336,11 @@ function Frame:drive(x, y, lip, radius, style)
         depth = tip - 0.12
     else
         if style == "blade" then
-            -- Parallel guide fins divide the flattened ion aperture.
+            -- Parallel guide fins divide the ion aperture. They stop short
+            -- of the round liner.
             for _, sign in ipairs({ -1, 1 }) do
                 self.trim:addBox({ cx + sign * rx * 0.29, cy, cz - r * 0.46 },
-                    { rx * 0.028, ry * 0.85, r * 0.41 }, { mirror = paired, ao = 0.94 })
+                    { rx * 0.028, ry * 0.70, r * 0.41 }, { mirror = paired, ao = 0.94 })
             end
         else
             -- Regenerative cooling grooves along the bell interior.
@@ -1003,7 +1006,7 @@ function ShipModels.materialsFor(archetype, faction, customMaterial, wearSeed, d
         or MeshBuilder.metalMaterial(pal.paint, pattern, hullTex, 1.0)
     local materials = require("Shared.Registries.Materials")
     local glowMat = MeshBuilder.emissiveMaterial(pal.glow[1], pal.glow[2], pal.glow[3], GLOW_INTENSITY, materials.DriveGlow)
-    local trimMat = MeshBuilder.shipTrim(trimTex, materials.DriveMetal)
+    local trimMat = MeshBuilder.shipTrim(trimTex, materials.DriveMetal, dims)
     return hullMat, glowMat, pal, trimMat
 end
 

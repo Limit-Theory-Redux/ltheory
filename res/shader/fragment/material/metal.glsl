@@ -11,8 +11,6 @@
 
 #define scale (drawScale.x)
 
-// For ship armor, paintAttrib stores half-beam, half-length, finish family and wear phase.
-
 #group 1
 layout(std140) uniform MaterialParams {
   vec4 paintAttrib;
@@ -24,6 +22,53 @@ uniform sampler2D texNormal;
 uniform sampler2D texSpec;
 
 #define ENABLE_PAINT 1
+
+// -- Ship hulls ---------------------------------------------------------------
+// Everything below is laid out on the hull itself (its loft coordinates and
+// its dimensions), not tiled over it, and every pattern fades out before it
+// gets finer than the pixels that show it.
+
+float shipHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float shipHash(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+
+float shipNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(shipHash(i), shipHash(i + vec3(1.0, 0.0, 0.0)), f.x),
+                 mix(shipHash(i + vec3(0.0, 1.0, 0.0)), shipHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(shipHash(i + vec3(0.0, 0.0, 1.0)), shipHash(i + vec3(1.0, 0.0, 1.0)), f.x),
+                 mix(shipHash(i + vec3(0.0, 1.0, 1.0)), shipHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+
+// Noise of `freq` cells a mesh unit (along the finest of `stretch`'s axes), easing to
+// its mean as the cells shrink toward a pixel (`px` mesh units): grain that
+// would otherwise shimmer and read as pixels at a distance.
+float bandNoise(vec3 p, vec3 stretch, float freq, float px) {
+  float keep = 1.0 - smoothstep(0.16, 0.48, freq * px);
+  if (keep <= 0.0) return 0.5;
+  return mix(0.5, shipNoise(p * stretch * freq), keep);
+}
+
+// How far the fragment is from where d is zero, in pixels, for a d that
+// changes steadily across the surface.
+float pixelsFrom(float d) {
+  return abs(d) / max(length(vec2(dFdx(d), dFdy(d))), 1e-7);
+}
+
+// A line `width` pixels to each side of d = 0. One thinner than a pixel
+// fades instead of breaking up.
+float pixelLine(float d, float width) {
+  return clamp(width + 0.5 - pixelsFrom(d), 0.0, min(1.0, 2.0 * width));
+}
 
 // Loft coordinates come from MeshBuilder. The transverse coordinate follows
 // the chines through changes of section. Distances along the keel use the
@@ -39,16 +84,45 @@ float accessCover(vec2 p, vec2 halfSize, float clip) {
   return max(max(q.x, q.y), (q.x + q.y + clip) * 0.7071);
 }
 
+// Plating in running bond: rows of plates of uneven length, each row offset
+// from the next. `q` is in plates along x and rows along y.
+// Returns x: the distance to the plate's nearer end, in plates, y: its hash,
+// z: the position along it, 0 at its fore end to 1 aft.
+vec3 shipPlates(vec2 q, float seed) {
+  float row = floor(q.y);
+  float x = q.x + shipHash(vec2(row, seed)) * 13.0;
+  float i = floor(x);
+  float fore = i + (shipHash(vec2(i, row + seed)) - 0.5) * 0.58;
+  float aft = i + 1.0 + (shipHash(vec2(i + 1.0, row + seed)) - 0.5) * 0.58;
+  if (x < fore) {
+    aft = fore;
+    i -= 1.0;
+    fore = i + (shipHash(vec2(i, row + seed)) - 0.5) * 0.58;
+  } else if (x > aft) {
+    fore = aft;
+    i += 1.0;
+    aft = i + 1.0 + (shipHash(vec2(i + 1.0, row + seed)) - 0.5) * 0.58;
+  }
+  return vec3(min(x - fore, aft - x), shipHash(vec2(i + 0.37, row * 1.7 + seed)), (x - fore) / (aft - fore));
+}
+
+// For ship armor, paintAttrib holds half-beam, half-length, finish family and
+// 1 + wear phase; for the hull's fittings half-beam, half-length and -1.
 void shipMetal(vec3 vn, vec3 w, vec3 uvw, vec3 texel, float specSample) {
   bool armor = paintAttrib.w >= 1.0;
+  bool sized = armor || paintAttrib.z < 0.0; // paintAttrib.xy are the hull's
   int family = armor ? int(paintAttrib.z) : 0;
+  float seed = fract(paintAttrib.w) * 61.0 + paintAttrib.z * 7.0;
   bool wing = uv.y < -2.5;
   bool profile = uv.y < -0.5;
+  bool fitting = uv.y >= 2.0; // the drive's machined parts, with finish codes
   float across = uv.y + (wing ? 4.0 : 2.0);
   float edge = min(across, 1.0 - across);
   float x = abs(vertPos.x) / max(paintAttrib.x, 0.01);
   float z = vertPos.z / max(paintAttrib.y, 0.01);
   float run = wing ? x : z;
+  // A pixel, in mesh units
+  float px = max(length(dFdx(vertPos)), length(dFdy(vertPos)));
 
   // Stagger the breaks at the nose cap, weapon bed, intake and engine
   // bulkhead. A dogleg lets the seam clear the inspection panel.
@@ -69,24 +143,79 @@ void shipMetal(vec3 vn, vec3 w, vec3 uvw, vec3 texel, float specSample) {
   float recess = profile ? max(seam, fastener) : 0.0;
   float cavity = profile && abs(vn.x) > 0.35 ? 1.0 - smoothstep(-0.008, 0.003, channel) : 0.0;
 
+  // The plates between the joints. On the lofts they follow the chines, a
+  // couple of strakes to a facet; on the other parts they lie in the face.
+  // Port mirrors starboard: the plating was designed, unlike the wear on it.
+  vec2 q;
+  float rows = 0.0;
+  if (profile) {
+    rows = wing ? 3.0 : 2.0;
+    q = vec2(run * (wing ? 5.0 : clamp(3.4 * paintAttrib.y, 6.0, 15.0)), across * rows);
+  } else {
+    vec3 an = abs(vn);
+    vec3 side = vec3(abs(vertPos.x), vertPos.yz);
+    vec2 face = an.y >= an.x && an.y >= an.z ? side.zx : (an.x >= an.z ? side.zy : side.xy);
+    q = face * vec2(2.3, 4.3);
+  }
+  float facet = seed + dot(floor(vec3(abs(vn.x), vn.yz) * 2.0 + 0.5), vec3(1.0, 5.0, 17.0));
+  vec3 plate = shipPlates(q, facet);
+  // The strake's edge: not the facet's own, where the lip already runs
+  float strake = rows > 0.0 ? q.y - clamp(floor(q.y + 0.5), 1.0, rows - 1.0) : fract(q.y + 0.5) - 0.5;
+  float fine = fitting ? 0.0 : 1.0;
+  float butt = fine * max(pixelLine(plate.x, 0.0030 / px), pixelLine(strake, 0.0030 / px));
+  // How near the plate's edge, 1 on it, where handling wears the coat first
+  float worn = fine * (1.0 - smoothstep(0.002, 0.020, min(pixelsFrom(plate.x), pixelsFrom(strake)) * px));
+  if (profile) worn = max(worn, 1.0 - smoothstep(0.004, 0.030, pixelsFrom(edge) * px));
+  float tone = plate.y;
+  float kind = fract(plate.y * 91.7 + 0.31);
+  float sheen = fract(plate.y * 37.3 + 0.77);
+  // One plate in sixteen is a louvred service panel, one in fourteen was
+  // replaced and never painted to match. On the armor, a strake in four
+  // carries the hull's darker second coat from stem to stern.
+  float inset = smoothstep(0.10, 0.14, plate.x) * smoothstep(0.16, 0.22, abs(strake));
+  float service = fine * step(0.94, kind) * inset;
+  float primer = fine * step(kind, 0.07);
+  float second = armor && profile ? step(0.74, shipHash(vec2(floor(q.y) + 3.0, facet))) : 0.0;
+  float slatAt = plate.z * (7.0 + floor(sheen * 8.0));
+  float slatPx = max(fwidth(slatAt), 1e-5);
+  float slat = clamp((abs(fract(slatAt) - 0.5) - 0.25) / slatPx + 0.5, 0.0, 1.0);
+  slat = mix(0.5, slat, 1.0 - smoothstep(0.25, 0.60, slatPx)) * service;
+
   // Broad oxide stains span neighboring plates. Fine abrasions trail
   // aft, with paint loss concentrated on lips and near the hot section.
-  vec3 p = vertPos + vec3(0.0, 2.71, paintAttrib.w * 7.0);
-  float oxide = smoothNoise(p * 2.3);
-  float streak = smoothNoise(p * vec3(36.0, 36.0, 4.0));
-  float grit = smoothNoise(p * 52.0);
+  vec3 p = vertPos + vec3(0.0, 2.71, seed);
+  float cloud = 0.62 * shipNoise(p * 0.85) + 0.38 * shipNoise(p * 2.3 + 11.0);
+  float mottle = bandNoise(p + 3.7, vec3(1.0), 7.5, px);
+  float streak = bandNoise(p, vec3(1.0, 1.0, 0.11), 34.0, px);
+  float trail = bandNoise(p + 9.1, vec3(1.0, 1.0, 0.045), 21.0, px);
+  float grit = bandNoise(p, vec3(1.0), 46.0, px);
+  float dust = bandNoise(p + 5.3, vec3(1.0), 120.0, px);
   float alloy = dot(texel, vec3(0.30, 0.58, 0.12));
-  float brushed = clamp((alloy - 0.17) * 0.67 + (specSample - 0.45) * 0.21, -0.19, 0.22);
-  float grime = smoothstep(0.29, 0.84, 0.36 * oxide + 0.39 * streak + 0.25 * grit);
-  float heat = smoothstep(0.47, 0.94, z + 0.19 * (streak - 0.5));
+  float brushed = clamp((alloy - 0.17) * 0.52 + (specSample - 0.45) * 0.16, -0.15, 0.17);
+  float grime = smoothstep(0.30, 0.82, 0.40 * cloud + 0.34 * streak + 0.26 * mottle);
+  // Dirt washed out of a butt joint, trailing aft across the plate behind it
+  float leak = profile && !wing ? pow(1.0 - plate.z, 3.0) * smoothstep(0.42, 0.74, trail) : 0.0;
+  float heat = sized ? smoothstep(0.47, 0.94, z + 0.19 * (streak - 0.5)) : 0.0;
+  // Raiders and working hulls are scuffed, the stealth coat is kept whole
+  float care = family == 4 ? 1.0 : (family == 3 ? 0.85 : (family == 7 ? 0.25 : (armor ? 0.55 : 0.70)));
+  // The coat rubs through along a plate's edges, in a line the grain
+  // breaks up, and flecks off here and there in between.
+  float rubbed = worn * smoothstep(0.38, 0.72, 0.55 * grit + 0.45 * dust) * (0.35 + 0.65 * care);
+  float fleck = smoothstep(0.78, 0.85, 0.60 * dust + 0.40 * grit) * care;
+  float chip = fine * clamp(0.75 * rubbed + fleck, 0.0, 1.0);
   float wear = smoothstep(0.55, 0.81, 0.53 * grit + 0.32 * streak + 0.15 * specSample);
+
   vec3 iron = vec3(0.18, 0.20, 0.22);
-  vec3 plate = vec3(0.46, 0.48, 0.49);
+  vec3 plating = vec3(0.46, 0.48, 0.49);
   vec3 bronze = vec3(0.64, 0.36, 0.15);
+  vec3 bare = vec3(0.46, 0.47, 0.49);
   vec3 paint = linear(paintColor.rgb);
-  vec3 c = vec3(0.255, 0.27, 0.29);
+  vec3 c = vec3(0.34, 0.36, 0.385);
   float accent = 0.0;
   float pin = 0.0;
+  // Enamel over alloy on the armor; the fittings are bare, darker alloy
+  float metal = armor ? 0.24 : 0.82;
+  float rough = armor ? 0.50 : 0.40;
   if (armor) {
     // Bare alloys, fired ceramic, dark carbon and worn enamel. Paint
     // follows the hardware of each family, with exposed metal between.
@@ -95,64 +224,114 @@ void shipMetal(vec3 vn, vec3 w, vec3 uvw, vec3 texel, float specSample) {
       accent = shipLine(blade, 0.062) * smoothstep(-0.54, -0.20, z);
       pin = shipLine(blade - 0.107, 0.009) * smoothstep(-0.18, 0.01, z);
       if (wing) accent = smoothstep(0.86, 1.27, x) * smoothstep(0.06, 0.13, edge);
-      c = mix(plate, vec3(0.67, 0.63, 0.54), 0.52);
+      c = mix(plating, vec3(0.67, 0.63, 0.54), 0.52);
     } else if (family == 2) {
-      c = mix(iron, plate, 0.56);
+      c = mix(iron, plating, 0.56);
       float prow = x - 0.31 - z * 0.25;
       pin = shipLine(prow, 0.014) * (1.0 - smoothstep(-0.31, 0.15, z));
       accent = smoothstep(0.42, 0.46, z - 0.21 * x) * smoothstep(0.48, 0.65, x);
+      metal = 0.42;
     } else if (family == 3) {
       c = vec3(0.52, 0.45, 0.33);
       accent = max(1.0 - smoothstep(-0.71, -0.66, z), smoothstep(0.84, 0.90, x));
       pin = shipLine(z + 0.60, 0.014);
       if (x > 0.44 && z < -0.70) c = iron;
+      metal = 0.16;
+      rough = 0.60;
     } else if (family == 4) {
       c = mix(iron, vec3(0.46, 0.27, 0.18), 0.38);
       float claw = z + x * 0.81 - 0.43;
       accent = max(shipLine(claw, 0.064), shipLine(claw - 0.156, 0.019));
+      metal = 0.36;
+      rough = 0.57;
     } else if (family == 5) {
-      c = mix(plate, vec3(0.39, 0.55, 0.53), 0.24);
+      c = mix(plating, vec3(0.39, 0.55, 0.53), 0.24);
       pin = max(shipLine(z + 0.33, 0.014), shipLine(z - 0.56, 0.011));
       accent = wing ? smoothstep(0.17, 0.24, edge) : smoothstep(0.68, 0.80, x);
+      rough = 0.44;
     } else if (family == 6) {
-      c = mix(iron, plate, 0.61);
+      c = mix(iron, plating, 0.61);
       float runway = abs(x - 0.58);
       pin = shipLine(runway - 0.20, 0.012);
       accent = shipLine(runway - 0.255, 0.03) * smoothstep(-0.9, -0.55, z);
+      metal = 0.42;
     } else if (family == 7) {
       c = vec3(0.145, 0.16, 0.19);
       accent = shipLine(z - 0.79 * x + 0.18, 0.016) * smoothstep(0.67, 0.86, x);
+      metal = 0.55;
+      rough = 0.36;
     } else {
       c = vec3(0.30, 0.355, 0.40);
       pin = shipLine(x - 0.26, 0.018);
       accent = shipLine(x - 0.51, 0.048) * (1.0 - smoothstep(-0.40, 0.06, z));
+      metal = 0.46;
+      rough = 0.42;
     }
     if (profile) {
       float sill = smoothstep(0.72, 0.97, abs(vn.x)) * (1.0 - smoothstep(0.23, 0.26, across));
       c = mix(c, iron * 0.58, sill);
       c *= 1.0 - 0.23 * (1.0 - smoothstep(-0.01, 0.0, hatch));
     }
-    c = mix(c, 0.58 * paint + vec3(0.055), accent * (0.82 - 0.57 * wear));
-    c = mix(c, bronze, pin * (0.92 - 0.62 * wear));
   } else {
     c = mix(c, paint, 0.22 * paintColor.w);
   }
-  c *= (0.98 + brushed + 0.17 * (grit - 0.5)) * (1.0 - 0.32 * grime);
+
+  // No two plates left the mill, or were painted, quite alike
+  c *= 1.0 + 0.26 * (tone - 0.5) + 0.12 * (cloud - 0.5);
+  c = mix(c, c * vec3(1.035, 1.0, 0.955), smoothstep(0.55, 0.95, sheen) * 0.8);
+  c = mix(c, c * vec3(0.955, 1.0, 1.045), smoothstep(0.45, 0.05, sheen) * 0.8);
+  c = mix(c, c * vec3(0.60, 0.62, 0.66), second);
+  c = mix(c, mix(c, vec3(0.50, 0.47, 0.42), 0.55) * 1.10, primer);
+  c = mix(c, c * 0.66, service);
+  if (armor) {
+    c = mix(c, 0.58 * paint + vec3(0.055), accent * (0.82 - 0.57 * wear));
+    c = mix(c, bronze, pin * (0.92 - 0.62 * wear));
+    metal = mix(mix(metal, 0.10, accent * (1.0 - wear)), 0.75, pin);
+    rough = mix(mix(rough, 0.36, accent * (1.0 - wear)), 0.40, pin);
+  }
+
+  // The coat's own grain, then what the years put on it and took off
+  c *= (0.985 + brushed + 0.13 * (grit - 0.5) + 0.07 * (dust - 0.5)) * (1.0 - 0.30 * grime);
+  c = mix(c, c * vec3(0.52, 0.47, 0.42), 0.62 * leak);
   c *= mix(vec3(1.0), vec3(0.60, 0.49, 0.40), heat * (0.63 + 0.36 * streak));
   float deposit = profile ? 1.0 - smoothstep(0.0, 0.048, min(joint, abs(hatch))) : 0.0;
   c *= 1.0 - 0.31 * deposit * (0.42 + streak);
+  c = mix(c, bare * (0.85 + 0.30 * dust), chip);
+  c *= 1.0 - 0.36 * slat;
   c *= 1.0 - 0.74 * max(cavity, recess);
+  c *= 1.0 - 0.55 * butt;
   if (profile) c += (lip * 0.25 + rim * 0.20) * (0.45 + wear) * (1.0 - recess);
 
-  vec2 nx = texture(texNormal, uvw.zy).xy * 2.0 - 1.0;
-  vec2 ny = texture(texNormal, uvw.xz).xy * 2.0 - 1.0;
-  vec2 nz = texture(texNormal, uvw.xy).xy * 2.0 - 1.0;
+  rough += 0.17 * (sheen - 0.5) + 0.20 * grime + 0.16 * leak + 0.10 * (grit - 0.5)
+      - 0.16 * specSample - 0.09 * wear + 0.14 * service + 0.10 * primer + 0.16 * heat;
+  rough = mix(rough, 0.36, chip);
+  metal = mix(metal, 0.90, chip);
+  metal *= 1.0 - 0.45 * grime - 0.35 * leak;
+
+  // Relief at two scales, with a second, turned sample that hides the
+  // texture's repeat where a noise picks it.
+  vec3 fineUV = uvw * 2.7 + seed;
+  vec3 turnUV = uvw.zxy * 0.93 + 4.1;
+  vec2 nx = texture(texNormal, fineUV.zy).xy * 2.0 - 1.0;
+  vec2 ny = texture(texNormal, fineUV.xz).xy * 2.0 - 1.0;
+  vec2 nz = texture(texNormal, fineUV.xy).xy * 2.0 - 1.0;
+  vec2 mx = texture(texNormal, turnUV.zy).xy * 2.0 - 1.0;
+  vec2 my = texture(texNormal, turnUV.xz).xy * 2.0 - 1.0;
+  vec2 mz = texture(texNormal, turnUV.xy).xy * 2.0 - 1.0;
+  float turn = 0.25 + 0.5 * cloud;
+  nx = mix(nx, mx, turn);
+  ny = mix(ny, my, turn);
+  nz = mix(nz, mz, turn);
   vec3 detail = w.x * vec3(0.0, nx.yx) + w.y * vec3(ny.x, 0.0, ny.y) + w.z * vec3(nz, 0.0);
-  float rough = 0.48 + grime * 0.22 - specSample * 0.19 - wear * 0.10;
-  vec3 n = normalize(vn + detail * 0.68 + vec3(streak - 0.5, grit - 0.5, 0.0) * 0.084);
+  // Each plate sits a hair off true, so a run of them breaks up a highlight
+  vec3 cant = vec3(kind, sheen, tone) - 0.5;
+  cant -= vn * dot(cant, vn);
+  vec3 n = normalize(vn + detail * (fitting ? 0.26 : 0.40 * (1.0 - 0.6 * chip)) + fine * cant * 0.045
+      + vec3(streak - 0.5, grit - 0.5, dust - 0.5) * 0.070);
   // Object-space surface gradient of the panel relief. Use the same
   // filtered masks as the color so narrow seams fade with distance.
-  float depth = 0.0035 * recess + 0.006 * cavity - (profile ? 0.0016 * lip : 0.0);
+  float depth = 0.0035 * recess + 0.006 * cavity + 0.0022 * butt + 0.0016 * slat - 0.0009 * chip
+      - (profile ? 0.0016 * lip : 0.0);
   vec3 dx = dFdx(vertPos.xyz), dy = dFdy(vertPos.xyz);
   vec3 tx = cross(dy, vn), ty = cross(vn, dx);
   float area = dot(dx, tx);
@@ -161,7 +340,7 @@ void shipMetal(vec3 vn, vec3 w, vec3 uvw, vec3 texel, float specSample) {
   // Nozzle finishes from Frame:drive. The outer surfaces range from
   // blued steel to machined edges (2..3). Inside the bell (4..5) the
   // liner picks up heat discoloration, then carbon toward the throat.
-  if (uv.y >= 2.0) {
+  if (fitting) {
     float polished = clamp(uv.y - 2.0, 0.0, 1.0);
     vec3 steel = mix(vec3(0.26, 0.25, 0.25), vec3(1.24, 1.29, 1.33), polished);
     if (uv.y >= 4.0) {
@@ -171,15 +350,22 @@ void shipMetal(vec3 vn, vec3 w, vec3 uvw, vec3 texel, float specSample) {
       steel *= 1.0 - smoothstep(0.32, 1.18, axial) * 0.79;
       polished = 0.68 - 0.57 * axial;
     }
-    c = steel * (0.95 + brushed + 0.22 * streak - 0.35 * grime);
-    rough = 0.61 - 0.34 * polished + 0.085 * grit;
+    // Blasted and brushed, not mirrors: a whole petal facing the star
+    // would otherwise turn into a white card.
+    c = min(steel * (0.95 + brushed + 0.22 * streak - 0.35 * grime), vec3(0.62));
+    rough = 0.70 - 0.22 * polished + 0.085 * grit + 0.12 * (streak - 0.5);
+    metal = 0.95;
   }
-  setAlbedo(c * shipReflectance * uv.x);
-  setAlpha(1.0);
+  // Grooves hold no light, whatever lines them
+  float hollow = max(max(cavity, recess), max(0.8 * butt, 0.6 * slat));
+  metal *= 1.0 - 0.8 * hollow;
+  setAlbedo(max(c * shipReflectance, vec3(0.0)));
+  // Occlusion, read by the lighting passes (include/ship_brdf.glsl)
+  setAlpha(uv.x * (1.0 - 0.45 * hollow));
   setDepth();
   setNormal(normalize((mWorldIT * vec4(n, 0.0)).xyz));
-  setRoughness(clamp(rough + recess * 0.20, 0.24, 0.83));
-  setMaterial(Material_Ship);
+  setRoughness(clamp(rough + hollow * 0.25, 0.20, 0.90));
+  setMaterial(Material_Ship + 0.1 * clamp(metal, 0.0, 1.0));
 }
 
 #define ENABLE_BUMPMAP 1

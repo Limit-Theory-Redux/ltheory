@@ -3,6 +3,7 @@
 #include math
 #include pbr
 #include light_block
+#include ship_brdf
 
 in vec3 worldOrigin;
 in vec3 worldDir;
@@ -10,6 +11,7 @@ in vec3 worldDir;
 #group 3
 uniform sampler2D texNormalMat;
 uniform sampler2D texDepth;
+uniform sampler2D texAlbedo;
 
 const float kMinDistance = 0.0001;
 const float kPointLightMult = 16.0;
@@ -45,7 +47,7 @@ void main () {
   }
 
   vec3 light = vec3(0.0);
-  if (mat == Material_Metal || mat == Material_Ship) {
+  if (mat == Material_Metal) {
     float r = clamp(rough, 0.22, 0.96);
     float specWeight = mix(0.68, 0.14, r);
     light += lightColor * Lmag * cookTorrance(L * Lmag, p, N, max(r * r, 0.05), specWeight)
@@ -59,10 +61,14 @@ void main () {
   }
 
   light *= kPointLightMult;
-  if (mat == Material_Ship) {
+  if (isShip(mat)) {
     // Overlapping engine, muzzle and impact lights can sit almost on a
-    // plate. Keep their hue and bound the contribution from each one.
-    light /= 1.0 + 8.0 * max(light.r, max(light.g, light.b));
+    // plate. Keep their hue and bound what each one sheds on the hull.
+    vec3 shed = lightColor * (Lmag * radiusAttenuation * radiusAttenuation * kPointLightMult);
+    shed /= 1.0 + 8.0 * max(shed.r, max(shed.g, shed.b));
+    vec4 surface = texture(texAlbedo, uv);
+    light = shed * surface.a
+      * shipLight(shipAlbedo(surface.rgb), shipMetalness(mat), rough, N, normalize(eye - p), L * Lmag);
   }
 
   outColor = vec4(light, 1.0);
