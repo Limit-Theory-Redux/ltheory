@@ -30,7 +30,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "res" / "data"
-UI_DIR = Path(__file__).resolve().parent / "data_editor"
+UI_DIR = Path(__file__).resolve().parent / "data-editor"
 
 
 # ---------------------------------------------------------------------------
