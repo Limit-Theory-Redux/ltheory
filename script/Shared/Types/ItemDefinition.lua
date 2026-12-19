@@ -16,8 +16,9 @@
 ---@field displayName string
 ---@field mass number
 ---@field startEquilibriumPrice number|nil
+---@field description string|nil
 ---@field prize boolean|nil
----@overload fun(args: {id: integer, name: string, mass: number, startEquilibriumPrice: number|nil, displayName: string|nil}): ItemDefinition
+---@overload fun(args: {id: integer, name: string, mass: number, startEquilibriumPrice: number|nil, displayName: string|nil, description: string|nil}): ItemDefinition
 local ItemDefinition = Class("ItemDefinition")
 
 function ItemDefinition.new(args)
@@ -33,6 +34,7 @@ function ItemDefinition.new(args)
     self.displayName = args.displayName or args.name
     self.mass = args.mass
     self.startEquilibriumPrice = args.startEquilibriumPrice or nil
+    self.description = args.description or nil
     return self
 end
 

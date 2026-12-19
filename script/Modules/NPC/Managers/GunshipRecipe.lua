@@ -98,6 +98,7 @@ local HULL_ARCHETYPE_BY_ID = {
 ---@field maxHealth number
 ---@field maxShield? number
 ---@field shieldRegen? number
+---@field armor? number
 ---@field sizeClass? string
 ---@field archetype? string a model archetype that overrides the hull's and the faction's
 ---@field role? string the NPC role (`pirateScout`, `pirate`, ...)
@@ -188,7 +189,7 @@ function GunshipRecipe.build(seed, faction, stats, hull)
                 defense = {
                     maxHealth = stats.maxHealth,
                     maxShield = stats.maxShield or 0,
-                    armor = 0,
+                    armor = stats.armor or 0,
                     shieldRegen = stats.shieldRegen or 0,
                 },
             },

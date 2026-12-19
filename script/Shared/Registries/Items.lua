@@ -46,7 +46,7 @@ function Items:new(name, itemGroup)
         -- the punctuation, and is what the UI and the logs show.
         def.name = keyOf(def.name)
         def.group = itemGroup.name
-        self[name][def.name] = def -- for string/hash api e.g. Items.Virtual.Credit
+        self[name][def.name] = def -- for string/hash api e.g. Items.Currency.Credit
         self[def.id] = def         -- for comp (more memory usage vs string comparison computation)
         self.byName[def.name] = def
         self.itemCount = self.itemCount + 1

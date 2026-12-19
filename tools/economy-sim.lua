@@ -533,7 +533,7 @@ if args.reprice then
     -- Waste is priced as scrap, not derived: it is an output nobody wants and
     -- an input to the recycler, so deriving it would chase its own tail.
     local fixedGroups = { ["Waste"] = true, ["Raw Materials"] = true, ["Gases"] = true,
-                          ["Consumables"] = true, ["Virtual"] = true }
+                          ["Consumables"] = true, ["Currency"] = true }
     local price = {}
     for id = 1, 1000 do
         local def = Items:getDefinition(id)

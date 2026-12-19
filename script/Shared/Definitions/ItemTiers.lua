@@ -273,7 +273,7 @@ function ItemTiers.describe(itemOrId)
     local stats = {}
     local badge = ""
     local abilityText = nil
-    local desc = nil
+    local desc = item.description
     local origin = "Station Market"
     -- The line under the name: the item's group, or a hull's role
     local group = tostring(item.group or "Item")

@@ -196,7 +196,7 @@ WeaponDefinition {
     category = Enums.Weapon.Category.Turret,
     range = range(110000), -- 110 km
     damage = 0,
-    damagePerSecond = 265,
+    damagePerSecond = 480,
     cooldown = 2.4,
     interShotGap = 0,
     capacitorCost = 4.2,

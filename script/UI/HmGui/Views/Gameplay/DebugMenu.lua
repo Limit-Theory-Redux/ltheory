@@ -112,7 +112,7 @@ local function groups()
     if groupsCache then return groupsCache end
     local byGroup, order = {}, {}
     for _, def in pairs(Items.byName) do
-        if def.group and def.group ~= "Virtual" then
+        if def.group and def.group ~= "Currency" then
             if not byGroup[def.group] then
                 byGroup[def.group] = {}
                 order[#order + 1] = def.group

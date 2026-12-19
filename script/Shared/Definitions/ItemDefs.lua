@@ -12,7 +12,7 @@ local Fields = require("Shared.Data.Fields")
 -- never change or be reused. The registry refuses a missing or duplicate id,
 -- and so does this, with the line it is on.
 
-local FIELDS = { "id", "name", "group", "mass", "price" }
+local FIELDS = { "id", "name", "group", "mass", "price", "description" }
 
 local file = Toml.load("items.toml")
 if type(file.item) ~= "table" or #file.item == 0 then
@@ -41,6 +41,7 @@ for _, entry in ipairs(file.item) do
         name = assert(name),
         mass = f:num("mass", 0),
         startEquilibriumPrice = f:optNum("price", 0),
+        description = f:optStr("description"),
     }
 end
 
@@ -51,7 +52,7 @@ end
 -- Annotations, for the editor: the groups and items as code reaches them.
 -- Kept by hand beside res/data/items.toml; the game does not read them.
 ---@class Items
----@field Virtual ItemsVirtual
+---@field Currency ItemsCurrency
 ---@field Data ItemsData
 ---@field RawMaterials ItemsRawMaterials
 ---@field RefinedMaterials ItemsRefinedMaterials
@@ -62,7 +63,7 @@ end
 ---@field Waste ItemsWaste
 ---@field Freight ItemsFreight
 
----@class ItemsVirtual
+---@class ItemsCurrency
 ---@field Credit ItemDefinition
 
 ---@class ItemsData

@@ -433,6 +433,7 @@ function PlayerFleet:stats()
         maxHealth = hull.stats.maxHealth,
         maxShield = hull.stats.maxShield,
         shieldRegen = hull.stats.shieldRegen,
+        armor = hull.stats.armor or 0,
     }
 end
 

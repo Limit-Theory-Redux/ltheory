@@ -71,8 +71,8 @@ local SRC_TRACK_BONUS = { S = 1.30, M = 1.05, L = 0.78, C = 0.55 }
 -- Typical combat cruise/orbit speeds in GU/s (1 GU = 10 km; so 0.85 = 8.5 km/s scaled)
 -- Yields realistic angular velocities 0.05..0.28 rad/s at combat ranges
 local HULL_COMBAT_SPEED = { S = 0.85, M = 0.60, L = 0.40, C = 0.24 }
--- Base hull armor by class (mirrors ShipFittingSystem / Hull combat survivability)
-local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 8.0, C = 14.0 }
+-- Base hull armor by class (mirrors HullDefs.lua combat survivability)
+local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 24.0 }
 -- Representative combat hulls per class
 local CLASS_HULL_NAME = { S = "Harpy", M = "Manticore", L = "Hydra", C = "Leviathan" }
 
@@ -505,7 +505,7 @@ if not onlyHull then
     end
 
     local function simFleetBattle(hullA, specA, countA, modsA, hullB, specB, countB, modsB, startDistGU)
-        local dt, maxTime = 0.05, 240.0
+        local dt, maxTime = 0.05, 600.0
         local teamA, teamB = {}, {}
         for i = 1, countA do teamA[i] = makeFleetShip(hullA, specA, modsA) end
         for i = 1, countB do teamB[i] = makeFleetShip(hullB, specB, modsB) end
@@ -600,9 +600,9 @@ if not onlyHull then
     local levHull = getHullByClass("C")
     local levFit = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } }
     local keystones = {
-        { name = "AegisCitadel",  mods = { armor = 8, maxShield = 1.45, shieldRegen = 1.25, thrust = 0.88 } },
-        { name = "SiegeBastion",  mods = { weaponRange = 1.35, weaponDamage = 1.30, weaponTracking = 0.65, thrust = 0.80 } },
-        { name = "BroadsideOvr",  mods = { weaponTracking = 1.35, weaponDamage = 1.25, weaponRange = 0.75, maxShield = 0.85 } },
+        { name = "AegisCitadel",  mods = { armor = 8, maxShield = 1.45, shieldRegen = 1.30, thrust = 0.88 } },
+        { name = "SiegeBastion",  mods = { weaponRange = 1.35, weaponDamage = 1.30, weaponTracking = 0.88, thrust = 0.80 } },
+        { name = "BroadsideOvr",  mods = { weaponTracking = 1.25, weaponDamage = 1.15, weaponRange = 0.70, maxShield = 0.75 } },
     }
     for _, kA in ipairs(keystones) do
         local parts, sum, cnt = {}, 0, 0
@@ -644,31 +644,31 @@ if not onlyHull then
             label = "S Harpies (2×Plasma + 2×Bolt) vs 1× L Hydra (2×Rail + 2×Beam)",
             hA = harpyHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Bolt", count = 2 } },
             hB = hydraHull, specB = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
-            ns = { 2, 3, 4, 5, 6 },
+            ns = { 4, 6, 8, 10, 12 },
         },
         {
             label = "M Manticores (2×Rail + 2×Beam) vs 1× L Hydra (2×Rail + 2×Beam)",
             hA = manticoreHull, specA = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 } },
             hB = hydraHull,     specB = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 } },
-            ns = { 1, 2, 3, 4 },
+            ns = { 1, 2, 3, 4, 5 },
         },
         {
             label = "S Harpies (2×Plasma + 2×Bolt) vs 1× C Leviathan (2×Sunspr + 2×Rail)",
             hA = harpyHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Bolt", count = 2 } },
             hB = levHull,   specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } },
-            ns = { 4, 6, 8, 10, 12 },
+            ns = { 10, 14, 16, 18, 20 },
         },
         {
             label = "M Manticores (2×Rail + 2×Beam) vs 1× C Leviathan (2×Sunspr + 2×Rail)",
             hA = manticoreHull, specA = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
             hB = levHull,       specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } },
-            ns = { 2, 3, 4, 5, 6 },
+            ns = { 4, 6, 8, 10, 12 },
         },
         {
             label = "L Hydras (2×Rail + 2×Beam) vs 1× C Leviathan (2×Sunspr + 2×Rail)",
             hA = hydraHull, specA = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
             hB = levHull,   specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } },
-            ns = { 1, 2, 3, 4 },
+            ns = { 1, 2, 3, 4, 5 },
         },
     }
     for _, r in ipairs(ratios) do

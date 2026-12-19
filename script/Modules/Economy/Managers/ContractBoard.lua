@@ -179,7 +179,7 @@ local function stationNeeds(station)
     for _, recipe in ipairs(production and production:getRecipes() or {}) do
         for _, input in ipairs(recipe.inputs or {}) do
             local item = input.item
-            if item and not seen[item.id] and item.group ~= "Waste" and item.group ~= "Virtual"
+            if item and not seen[item.id] and item.group ~= "Waste" and item.group ~= "Currency"
                 and item.group ~= "Raw Materials" then
                 seen[item.id] = true
                 out[#out + 1] = item

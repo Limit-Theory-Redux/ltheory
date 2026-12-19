@@ -21,20 +21,22 @@
 #   mass            tonnes per unit: what it costs in a hold or a hangar
 #   price           the base price the markets start from and drift around
 #                   (credits). Leave it out for an item nobody trades.
+#   description     optional flavor or usage text shown on the item's tooltip.
 #
 # Balancing: `luajit tools/economy-sim.lua --recipes` lists every recipe's
 # margin at these prices; `luajit tools/data-check.lua` checks the files
 # against each other.
 
 # --------------------------------------------------------------------------
-# Virtual
+# Currency
 # --------------------------------------------------------------------------
 
 [[item]]
 id = 1
 name = "Credit"
-group = "Virtual"
+group = "Currency"
 mass = 0
+description = "Standard interstellar currency accepted across all station markets, shipyards, and contracts."
 
 # --------------------------------------------------------------------------
 # Data

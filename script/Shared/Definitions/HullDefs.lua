@@ -132,7 +132,7 @@ Hulls:add({
     item = Items.Constructs.HydraHull,
     moduleSlots = 7,
     scale = 0.034,
-    stats = { maxHealth = 4200, maxShield = 1100, shieldRegen = 22 },
+    stats = { maxHealth = 22000, maxShield = 8500, shieldRegen = 65, armor = 18 },
     capacitor = { maxCharge = 105.0, chargeRate = 52.0 },
     sockets = {
         {
@@ -154,7 +154,7 @@ Hulls:add({
     item = Items.Constructs.LeviathanHull,
     moduleSlots = 8,
     scale = 0.05,
-    stats = { maxHealth = 9500, maxShield = 2600, shieldRegen = 40 },
+    stats = { maxHealth = 62000, maxShield = 30000, shieldRegen = 170, armor = 25 },
     capacitor = { maxCharge = 170.0, chargeRate = 80.0 },
     sockets = {
         {
@@ -206,7 +206,7 @@ Hulls:add({
     cargoCapacity = 6400,
     bonuses = { warpSpool = 1.25 },
     scale = 0.032,
-    stats = { maxHealth = 2600, maxShield = 520, shieldRegen = 12 },
+    stats = { maxHealth = 7200, maxShield = 2200, shieldRegen = 28, armor = 8 },
     capacitor = { maxCharge = 60.0, chargeRate = 34.0 },
     sockets = {
         {
@@ -259,7 +259,7 @@ Hulls:add({
     cargoCapacity = 4200,
     bonuses = { scanRange = 1.25 },
     scale = 0.046,
-    stats = { maxHealth = 7800, maxShield = 3100, shieldRegen = 48 },
+    stats = { maxHealth = 32000, maxShield = 20000, shieldRegen = 150, armor = 18 },
     capacitor = { maxCharge = 160.0, chargeRate = 76.0 },
     sockets = {
         {
@@ -388,7 +388,7 @@ Hulls:add({
     bonuses = { miningRate = 1.15 },
     lanceFrame = true,
     scale = 0.036,
-    stats = { maxHealth = 3400, maxShield = 900, shieldRegen = 14 },
+    stats = { maxHealth = 9000, maxShield = 3200, shieldRegen = 34, armor = 10 },
     capacitor = { maxCharge = 90.0, chargeRate = 40.0 },
     sockets = {
         {
@@ -417,7 +417,7 @@ Hulls:add({
     lanceFrame = true,
     planetFrame = true,
     scale = 0.046,
-    stats = { maxHealth = 6200, maxShield = 1800, shieldRegen = 22 },
+    stats = { maxHealth = 26000, maxShield = 11000, shieldRegen = 85, armor = 16 },
     capacitor = { maxCharge = 140.0, chargeRate = 60.0 },
     sockets = {
         {
