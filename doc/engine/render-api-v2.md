@@ -1657,7 +1657,8 @@ halfway to the first capture frame and fails a scene whose log reports a missing
 
 ### GPU timing per pass (parallel-recording.md, G1)
 
-Every render pass is timed on the GPU, keyed by its `RenderPassDesc` label, plus the frame total.
+Every render pass is timed on the GPU, keyed by its `RenderPassDesc` label, plus the frame total. The scene
+passes are labelled by their `Enums.RenderingPasses` name: `Scene.Opaque`, `Scene.Additive`, `Scene.Alpha`, `Scene.UI`.
 
 - **wgpu** (`command_executor_wgpu/gpu_timing.rs`): `Features::TIMESTAMP_QUERY` is requested when the adapter has it
   (`TIMESTAMP_QUERY_INSIDE_ENCODERS` is not needed: `timestamp_writes` on the pass), one query set per slot, resolved
