@@ -222,6 +222,9 @@ end
 ---aims at it with the same filter settings: a contact's motion is its own, so it is filtered once a
 ---frame for all of them (over the time since its last step: the batteries take turns), not once
 ---per battery.
+---@param contactBody RigidBody
+---@param contactKey string
+---@param config table
 ---@return table track
 function WeaponTrackingSystem:contactTrack(contactBody, contactKey, config)
     local shared = self.shared
@@ -330,8 +333,16 @@ function WeaponTrackingSystem:solveIntercept(
     }
 end
 
----@param cache table|nil the mount's own table, where the pick of the target's triangles is kept
-function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPosition, targetBody, seed, time, surfaceOverride, cache)
+---@param state table
+---@param sourcePosition Position
+---@param targetPosition Position
+---@param targetBody RigidBody
+---@param seed GameSeed
+---@param time number
+---@param surfaceOverride TargetSurface|nil
+---@param _cache table|nil
+---@return Position worldPoint, Vec3f|nil localPoint, table|nil sample
+function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPosition, targetBody, seed, time, surfaceOverride, _cache)
     local surface = surfaceOverride or state.targetSurface
     if not surface then
         -- No known surface: aim at body center.
@@ -361,7 +372,7 @@ function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPositi
     else
         options.viewDirection = nil
     end
-    local sample = WeaponSystem:sampleTargetPoint(surface, seed, time, options, cache)
+    local sample = WeaponSystem:sampleTargetPoint(surface, seed, time, options)
     -- Into the world: scaled, turned with the target, from its centre.
     local p = sample.position
     local s = targetBody.getScale and targetBody:getScale() or 1

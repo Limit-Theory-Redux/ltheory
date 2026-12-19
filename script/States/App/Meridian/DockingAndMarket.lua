@@ -135,9 +135,21 @@ function Meridian:interaction()
             label = "Hold to enter the anomaly", sub = string.format("To %s  ·  %s space", anom.destName, anom.destHostilityName),
             subColor = { 0.68, 0.50, 1.00 } }
     end
-    local dock, refused = self:dockInRange()
+    local dock, refused, viaBerth = self:dockInRange()
     if dock then
-        return { kind = "dock", key = "F", dock = dock, position = dock.position, label = "Dock at " .. dock.label }
+        local CapitalBerths = require("Modules.Exploration.Managers.CapitalBerths")
+        local berth = viaBerth and CapitalBerths.berthForDock(dock) or nil
+        local label = berth and ("Dock at Capital Berth — " .. dock.label) or ("Dock at " .. dock.label)
+        local sub = berth and "Exterior capital berth · transfer drones standing by" or nil
+        return {
+            kind = "dock",
+            key = "F",
+            dock = dock,
+            position = berth and berth.position or dock.position,
+            label = label,
+            sub = sub,
+            subColor = berth and { 0.32, 0.90, 0.84 } or nil,
+        }
     elseif refused then
         return { kind = "refused", key = "F", dock = refused, position = refused.position,
             label = "Dock at " .. refused.label, sub = self:dockRefusal(refused) or "Docking refused",
@@ -169,26 +181,34 @@ end
 
 --- The station the player can dock at now: the nearest one in range whose
 --- owner isn't hostile to the player. Second result: the nearest in range
---- that refuses (to say why).
----@return StationDock|nil dock, StationDock|nil refused
+--- that refuses (to say why). Third result: true if capturing via exterior Capital Berth.
+---@return StationDock|nil dock, StationDock|nil refused, boolean viaBerth
 function Meridian:dockInRange()
     local places = self.npcs and self.npcs.places
-    if not places or not places.docks or not self.playerShip then return nil end
+    if not places or not places.docks or not self.playerShip then return nil, nil, false end
     local pos = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody():getPos()
-    local best, refused, bestDist = nil, nil, math.huge
+    local CapitalBerths = require("Modules.Exploration.Managers.CapitalBerths")
+    local isCap = CapitalBerths.isCapitalHull()
+    local best, refused, bestDist, bestViaBerth = nil, nil, math.huge, false
     for _, dock in ipairs(places.docks) do
         if dock.entity:isValid() then
             local d = pos:distance(dock.position)
-            if d <= dock.radius * Config.game.docking.rangeFactor and d < bestDist then
+            local inMain = d <= dock.radius * Config.game.docking.rangeFactor
+            local berth = CapitalBerths.berthForDock(dock)
+            local dBerth = berth and pos:distance(berth.position) or math.huge
+            local inBerth = berth ~= nil and dBerth <= berth.captureRadius
+            local effDist = math.min(d, dBerth)
+            if (inMain or inBerth) and effDist < bestDist then
                 if self:dockRefusal(dock) then
                     refused = dock
                 else
-                    best, bestDist = dock, d
+                    best, bestDist = dock, effDist
+                    bestViaBerth = inBerth or (isCap and berth ~= nil)
                 end
             end
         end
     end
-    return best, refused
+    return best, refused, bestViaBerth
 end
 
 --- Whether a station turns the player away, and why: its owner is hostile,

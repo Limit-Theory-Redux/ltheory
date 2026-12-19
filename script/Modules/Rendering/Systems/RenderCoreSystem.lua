@@ -1474,9 +1474,10 @@ function RenderCoreSystem:colorLut(file)
         local ok, src = pcall(Tex2D.Load, "./res/lut/" .. key .. ".png")
         local size = ok and src and src:getSize() or nil
         if size and size.x >= 2 and size.y == size.x * size.x then
-            local tex = Tex3D.Create(size.x, size.x, size.x, TexFormat.RGBA8)
+            local n = math.floor(size.x)
+            local tex = Tex3D.Create(n, n, n, TexFormat.RGBA8)
             tex:setDataBytes(src:getDataBytes(PixelFormat.RGBA, DataFormat.U8), PixelFormat.RGBA, DataFormat.U8)
-            entry = { tex = tex, size = size.x }
+            entry = { tex = tex, size = n }
         else
             Log.Warn("Colour LUT res/lut/%s.png didn't load as a size x size^2 strip: none", key)
         end

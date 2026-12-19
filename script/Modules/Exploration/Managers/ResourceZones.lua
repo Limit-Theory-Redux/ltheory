@@ -229,7 +229,7 @@ local function pickZonePosition(game, rng, existing, isRadiation)
         local candidates = {}
         local cos60, sin60 = 0.5, 0.8660254
         for _, planet in ipairs(game.planets) do
-            local t = planet and planet:isValid() and planet:get(Physics.Transform)
+            local t = planet and planet:isValid() and planet:get(PhysicsComponents.Transform)
             local p = t and t:getPos()
             if p then
                 local r2 = p.x * p.x + p.z * p.z

@@ -169,6 +169,7 @@ function Meridian:populateSystem()
     -- Salvage sites, resource zones & unstable anomalies in this system
     SalvageSites:enterSystem(self)
     ResourceZones:enterSystem(self)
+    require("Modules.Exploration.Managers.CapitalBerths"):enterSystem(self)
     require("Modules.Exploration.Managers.UnstableAnomalies"):enterSystem(self)
     -- The belts' dense asteroid fields, as places to fly to
     require("Modules.Exploration.Managers.AsteroidFields"):enterSystem(self)
@@ -471,6 +472,7 @@ function Meridian:destroyScene(keepShip)
     LootSystem:clear()
     SalvageSites:clear(self)
     ResourceZones:clear(self)
+    require("Modules.Exploration.Managers.CapitalBerths"):clear()
     require("Modules.Exploration.Managers.UnstableAnomalies"):clear(self)
     -- What the sensors made of this system's signals goes with it
     require("Modules.Sensors.SignalTracker"):reset()

@@ -442,6 +442,17 @@ function Think.chooseJob(npc, ctx)
         return PlayerWorker(npc, ctx)
     end
 
+    -- Direct tactical orders from the Fleet Order Wheel (hold / focus attack)
+    if npc.holdPosition then
+        return Actions.Wait(2.0)
+    end
+    if npc.combatTarget then
+        if npc.combatTarget:isValid() then
+            return Actions.Attack(npc.combatTarget)
+        end
+        npc.combatTarget = nil
+    end
+
     -- The player's combat ships: what their order says (Meridian
     -- sets `assignment.nodes` to the home base's surroundings or patrol round)
     if npc.assignment then

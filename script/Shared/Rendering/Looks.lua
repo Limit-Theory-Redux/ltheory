@@ -44,17 +44,19 @@ local function eachLookField(look, fn)
 end
 
 local function readDefaults()
-    defaults = {}
+    local list = {}
     local seen = {}
     for _, look in pairs(Config.render.looks.presets) do
         eachLookField(look, function(config, key)
             seen[config] = seen[config] or {}
             if not seen[config][key] then
                 seen[config][key] = true
-                defaults[#defaults + 1] = { config, key, config[key] }
+                list[#list + 1] = { config, key, config[key] }
             end
         end)
     end
+    defaults = list
+    return list
 end
 
 --- Apply a named look (Enums.Looks value) onto Config.render.postFx.
@@ -67,8 +69,8 @@ function Looks.apply(name)
         end
         name = cfg.default
     end
-    if not defaults then readDefaults() end
-    for _, d in ipairs(defaults) do
+    local defs = defaults or readDefaults()
+    for _, d in ipairs(defs) do
         d[1][d[2]] = d[3]
     end
     eachLookField(cfg.presets[name], function(config, key, value)

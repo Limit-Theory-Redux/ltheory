@@ -408,6 +408,7 @@ end
 ---@field emissions SensorEmissions
 ---@field surroundings SensorSurroundings
 ---@field distance number metres (at least 1)
+---@field radius number the object's, metres
 ---@field cell number metres across one resolution cell at that distance
 ---@field cells number how many cells the object fills
 ---@field near number (10 km / distance)^2
@@ -456,6 +457,7 @@ function SensorModel.passive(state, o, dials, open)
         emissions = g,
         surroundings = e,
         distance = d,
+        radius = o.radius,
         cell = cell,
         cells = cells,
         near = near,
@@ -479,7 +481,9 @@ end
 
 --- The aimed scan: a beam with the sensor's own angular width. All of it lands
 --- while the target fills the beam, so the echo falls with distance squared;
---- before that, with distance to the fourth. A scan is radar, so whatever
+--- before that, with distance to the fourth. A bigger target echoes more, by
+--- (size / 20 m)^2 as a pulse's does: while it fills the beam, a scan reads it
+--- from as much farther away as it is bigger. A scan is radar, so whatever
 --- blocks EM blocks it too.
 ---@param state SensorState
 ---@param p SensorPassive the target's passive reading
@@ -488,8 +492,9 @@ end
 function SensorModel.scanEcho(state, p, dials)
     dials = dials or state.dials
     local fit = math.min(1, p.cells) ^ 2
-    local echo = M.scanFactor * dials.power * p.emissions.reflects * dials.sensitivity * fit
-        * (M.reference / p.distance) ^ 2 * p.surroundings.em
+    local sizeGain = ((p.radius or M.sizeReference) / M.sizeReference) ^ 2
+    local echo = M.scanFactor * dials.power * p.emissions.reflects * sizeGain
+        * dials.sensitivity * fit * (M.reference / p.distance) ^ 2 * p.surroundings.em
     local snr = echo / p.noise
     local level = 0
     if snr >= M.scanT4Snr then level = 4 elseif snr >= M.scanT3Snr then level = 3 end
