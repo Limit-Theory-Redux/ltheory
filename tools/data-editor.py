@@ -496,6 +496,55 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "data": load_all_data()})
                 return
 
+            if path == "/api/save-all":
+                saved = 0
+                for item_obj in body.get("items") or []:
+                    entry_id = int(item_obj["id"])
+                    block = format_item_block(item_obj)
+                    surgical_upsert_array_table(DATA_DIR / "items.toml", "item", "item", entry_id, block)
+                    saved += 1
+                for mod_obj in body.get("modules") or []:
+                    mod_copy = dict(mod_obj)
+                    entry_id = int(mod_copy["id"])
+                    if mod_copy.pop("_createItem", False):
+                        items_path = DATA_DIR / "items.toml"
+                        items_raw = items_path.read_text(encoding="utf-8")
+                        items_arr = tomllib.loads(items_raw).get("item", [])
+                        existing = {it.get("name") for it in items_arr}
+                        if mod_copy["item"] not in existing:
+                            new_item_id = next_free_id(items_arr, items_raw, "item")
+                            item_block = format_item_block({
+                                "id": new_item_id,
+                                "name": mod_copy["item"],
+                                "group": "Equipment",
+                                "mass": mod_copy.pop("_itemMass", 15),
+                                "price": mod_copy.pop("_itemPrice", 5000),
+                            })
+                            surgical_upsert_array_table(items_path, "item", "item", new_item_id, item_block)
+                    mod_copy.pop("_itemMass", None)
+                    mod_copy.pop("_itemPrice", None)
+                    block = format_module_block(mod_copy)
+                    surgical_upsert_array_table(DATA_DIR / "modules.toml", "module", "module", entry_id, block)
+                    saved += 1
+                for rec_obj in body.get("recipes") or []:
+                    entry_id = int(rec_obj["id"])
+                    block = format_recipe_block(rec_obj)
+                    surgical_upsert_array_table(DATA_DIR / "recipes.toml", "recipe", "recipe", entry_id, block)
+                    saved += 1
+                for wep_obj in body.get("weapons") or []:
+                    surgical_update_weapon_class(DATA_DIR / "weapons.toml", str(wep_obj["key"]), wep_obj["fields"])
+                    saved += 1
+                for fname, content in (body.get("raw") or {}).items():
+                    safe_name = os.path.basename(str(fname))
+                    target = DATA_DIR / safe_name
+                    if not safe_name.endswith(".toml") or not target.is_file():
+                        raise ValueError(f"Invalid file: {safe_name}")
+                    tomllib.loads(str(content))
+                    target.write_text(str(content), encoding="utf-8")
+                    saved += 1
+                self._send_json({"ok": True, "saved": saved, "data": load_all_data()})
+                return
+
             if path == "/api/validate":
                 kind = str(body.get("kind", "data-check"))
                 self._send_json(run_tool(kind))
