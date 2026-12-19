@@ -82,15 +82,6 @@ float vnoise3(vec3 p) {
 
 const mat3 kOctTurn = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
 
-float fbm3(vec3 p) {
-    float v = 0.56 * vnoise3(p);
-    p = kOctTurn * p * 2.04 + vec3(13.7, 7.1, 19.3);
-    v += 0.29 * vnoise3(p);
-    p = kOctTurn * p * 2.07 + vec3(-9.2, 15.4, -6.8);
-    v += 0.15 * vnoise3(p);
-    return v;
-}
-
 // Jimenez Interleaved Gradient Noise: blue-noise-like screen jitter to hide steps
 float ign(vec2 pix) {
     return fract(52.9829189 * fract(dot(pix, vec2(0.06711056, 0.00583715))));
@@ -109,11 +100,6 @@ vec2 intersectSphere(vec3 ro, vec3 rd, float rad) {
     if (h <= 0.0) return vec2(1e20, -1e20);
     h = sqrt(h);
     return vec2(-b - h, -b + h);
-}
-
-vec3 rotateY(vec3 v, float a) {
-    float c = cos(a), s = sin(a);
-    return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z);
 }
 
 // Organic 4-lobe nebula envelope inside unit sphere |p| <= 1
@@ -138,28 +124,38 @@ float cloudEnvelope(vec3 p, vec3 l1, vec3 l2, vec3 l3) {
 }
 
 // Evaluate volumetric gas density + filament ridge intensity at local point p
-vec2 sampleCloud(vec3 p, float t, vec3 l1, vec3 l2, vec3 l3) {
+// (4 vnoise3 calls instead of 7: 2-tap swirl warp + 2-octave fBm reusing octave 2 for ridge)
+vec2 sampleCloud(vec3 p, float cosA, float sinA, vec3 drift, vec3 l1, vec3 l2, vec3 l3) {
     float env = cloudEnvelope(p, l1, l2, l3);
     if (env <= 0.002) return vec2(0.0);
 
-    // Gentle internal swirl & turbulent advection
-    vec3 q = rotateY(p, t * 0.028) * 2.35;
-    vec3 drift = vec3(t * 0.032, -t * 0.018, t * 0.024);
-    vec3 warp = vec3(
-        vnoise3(q * 0.85 + drift),
-        vnoise3(q * 0.85 - drift.yzx + vec3(7.3, 2.9, 11.1)),
-        vnoise3(q * 0.85 + drift.zxy + vec3(-5.1, 9.7, 3.4))
-    ) - 0.5;
+    vec3 pr = vec3(cosA * p.x + sinA * p.z, p.y, -sinA * p.x + cosA * p.z);
+    vec3 q = pr * 2.35;
+    vec3 qw = q * 0.85;
+    float w1 = vnoise3(qw + drift);
+    float w2 = vnoise3(qw - drift.yzx + vec3(7.3, 2.9, 11.1));
+    vec3 warp = vec3(w1, w2, 1.0 - 0.5 * (w1 + w2)) - 0.5;
 
-    float billows = fbm3(q + warp * 1.45);
-    float ridgeN = vnoise3(q * 2.35 - warp * 1.15 + vec3(4.2, -3.1, 8.6));
-    float filament = pow(1.0 - abs(2.0 * ridgeN - 1.0), 2.4);
+    vec3 p1 = q + warp * 1.45;
+    float o1 = vnoise3(p1);
+    float o2 = vnoise3(kOctTurn * p1 * 2.04 + vec3(13.7, 7.1, 19.3));
+    float billows = 0.65 * o1 + 0.35 * o2;
+    float filament = pow(1.0 - abs(2.0 * o2 - 1.0), 2.3);
 
     // Carve wispy cavities while keeping lush billowing folds
     float sculpted = smoothstep(0.24, 0.80, billows * 0.86 + filament * 0.24);
     float dens = env * sculpted;
     float ridgeMask = env * filament * smoothstep(0.30, 0.78, billows);
     return vec2(dens, ridgeMask);
+}
+
+// Fast 1-tap broad self-shadow density toward the star (7x cheaper than full sampleCloud)
+float sampleCloudShadow(vec3 p, float cosA, float sinA, vec3 drift, vec3 l1, vec3 l2, vec3 l3) {
+    float env = cloudEnvelope(p, l1, l2, l3);
+    if (env <= 0.002) return 0.0;
+    vec3 pr = vec3(cosA * p.x + sinA * p.z, p.y, -sinA * p.x + cosA * p.z);
+    float n = vnoise3(pr * 2.2 + drift);
+    return env * smoothstep(0.22, 0.82, n);
 }
 
 void main() {
@@ -189,14 +185,20 @@ void main() {
     vec3 l2 = normalize(vec3(cloudRand(2, 0) - 0.5, (cloudRand(2, 1) - 0.5) * 0.55, cloudRand(2, 2) - 0.5)) * (0.28 + cloudRand(2, 3) * 0.16);
     vec3 l3 = normalize(vec3(cloudRand(3, 0) - 0.5, (cloudRand(3, 1) - 0.5) * 0.55, cloudRand(3, 2) - 0.5)) * (0.26 + cloudRand(3, 3) * 0.16);
 
+    // Hoist swirl trig & advection drift once per pixel
+    float swirlA = time * 0.028;
+    float cosA = cos(swirlA);
+    float sinA = sin(swirlA);
+    vec3 drift = vec3(time * 0.032, -time * 0.018, time * 0.024);
+
     float span = tEnd - tStart;
     float camDist = length(ro);
     float inside = 1.0 - smoothstep(0.75, 1.25, camDist);
 
-    // Adaptive step budget (smooth both from outside and while flying inside)
-    int steps = int(clamp(span * 14.0, 12.0, 24.0) + 0.5);
+    // Adaptive step budget (8..14 steps with IGN jitter keeps volume smooth at ~4.5x lower GPU cost)
+    int steps = int(clamp(span * 9.0, 8.0, 14.0) + 0.5);
     float dt = span / float(steps);
-    float jitter = 0.5 + (ign(gl_FragCoord.xy) - 0.5) * 0.25;
+    float jitter = 0.5 + (ign(gl_FragCoord.xy) - 0.5) * 0.35;
 
     // Scattering phase toward system star
     float cosTheta = dot(rd, sunDir);
@@ -212,16 +214,18 @@ void main() {
     float baseDensity = max(density, 0.5) * (0.55 + 0.65 * fill);
     // Slightly airier extinction when flying right inside so ship & HUD stay crisp
     float insideThin = mix(1.0, 0.62, inside);
+    float extScale = baseDensity * insideThin * dt * 2.65;
+    vec3 coreTint = mix(colPrimary, colAccent, 0.65);
 
     vec3 accum = vec3(0.0);
     float trans = 1.0;
 
-    for (int i = 0; i < 24; ++i) {
-        if (i >= steps || trans < 0.02) break;
+    for (int i = 0; i < 14; ++i) {
+        if (i >= steps || trans < 0.04) break;
         float tSample = tStart + (float(i) + jitter) * dt;
         vec3 p = ro + rd * tSample;
 
-        vec2 sc = sampleCloud(p, time, l1, l2, l3);
+        vec2 sc = sampleCloud(p, cosA, sinA, drift, l1, l2, l3);
         float d = sc.x;
         if (d <= 0.002) continue;
 
@@ -230,9 +234,9 @@ void main() {
         // Soft near-camera comfort fade so mist wraps smoothly around the canopy
         float nearComfort = smoothstep(0.015, 0.16, tSample);
 
-        // 1-tap directional self-shadowing toward star + radial core depth
-        vec2 sunSample = sampleCloud(p + sunDir * 0.24, time, l1, l2, l3);
-        float lightTrans = exp(-sunSample.x * 2.4 * baseDensity);
+        // Fast 1-tap directional self-shadowing toward star + radial core depth
+        float sunDens = sampleCloudShadow(p + sunDir * 0.24, cosA, sinA, drift, l1, l2, l3);
+        float lightTrans = exp(-sunDens * 2.4 * baseDensity);
         float coreProximity = smoothstep(0.85, 0.05, length(p));
 
         // Two-tone volumetric shading: deep shadowed folds -> primary body -> sunlit/ionized accent filaments
@@ -243,11 +247,11 @@ void main() {
         // Starlight scattering + forward silver-lining + soft ionized core emission
         vec3 sampleColor = litCol * (0.48 + 0.92 * lightTrans * phase)
                          + colAccent * silverLining * lightTrans * (0.35 + 0.55 * ridge)
-                         + mix(colPrimary, colAccent, 0.65) * coreProximity * (0.28 + 0.75 * harvestPulse) * (0.4 + 0.6 * ridge);
+                         + coreTint * coreProximity * (0.28 + 0.75 * harvestPulse) * (0.4 + 0.6 * ridge);
 
         // Subtle 3D twinkling ionized gas motes when flying close / inside
         if (inside > 0.05 && tSample < 0.95) {
-            vec3 cellP = rotateY(p, time * 0.028) * 14.0;
+            vec3 cellP = vec3(cosA * p.x + sinA * p.z, p.y, -sinA * p.x + cosA * p.z) * 14.0;
             ivec3 cell = ivec3(floor(cellP));
             float sparkleRoll = hash31(cell + ivec3(17, 43, 29));
             if (sparkleRoll > 0.955) {
@@ -258,7 +262,7 @@ void main() {
             }
         }
 
-        float sigmaStep = d * baseDensity * insideThin * nearComfort * dt * 2.65;
+        float sigmaStep = d * nearComfort * extScale;
         float stepAlpha = 1.0 - exp(-sigmaStep);
 
         accum += trans * sampleColor * stepAlpha;
