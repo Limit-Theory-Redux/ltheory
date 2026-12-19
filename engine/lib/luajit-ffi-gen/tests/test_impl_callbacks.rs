@@ -171,34 +171,34 @@ fn test_primitives() {
 
     #[allow(static_mut_refs)]
     unsafe {
-        CallbackTest_InsertPrimitive(&mut t, add_1);
-        CallbackTest_InsertPrimitive(&mut t, add_2);
+        CallbackTest_InsertPrimitive(&raw mut t, add_1);
+        CallbackTest_InsertPrimitive(&raw mut t, add_2);
 
-        CallbackTest_NthPrimitive(&t, 0, get_value);
+        CallbackTest_NthPrimitive(&raw const t, 0, get_value);
         assert_eq!(VALUE, 1.0);
-        CallbackTest_NthPrimitive(&t, 1, get_value);
+        CallbackTest_NthPrimitive(&raw const t, 1, get_value);
         assert_eq!(VALUE, 2.0);
 
-        CallbackTest_NthPrimitiveRef(&t, 0, get_value_ref);
+        CallbackTest_NthPrimitiveRef(&raw const t, 0, get_value_ref);
         assert_eq!(VALUE, 1.0);
 
-        CallbackTest_NthPrimitiveMut(&mut t, 0, mutate_value);
-        CallbackTest_NthPrimitive(&t, 0, get_value);
+        CallbackTest_NthPrimitiveMut(&raw mut t, 0, mutate_value);
+        CallbackTest_NthPrimitive(&raw const t, 0, get_value);
         assert_eq!(VALUE, 4.0);
 
-        CallbackTest_NthPrimitiveValOpt(&t, 1, get_value_opt);
+        CallbackTest_NthPrimitiveValOpt(&raw const t, 1, get_value_opt);
         assert_eq!(VALUE, 2.0);
-        CallbackTest_NthPrimitiveValOpt(&t, 5, get_value_opt);
+        CallbackTest_NthPrimitiveValOpt(&raw const t, 5, get_value_opt);
         assert_eq!(VALUE, -1.0);
 
-        CallbackTest_NthPrimitiveMutOpt(&mut t, 1, mutate_value_if_present);
-        CallbackTest_NthPrimitiveRefOpt(&t, 1, get_value_opt);
+        CallbackTest_NthPrimitiveMutOpt(&raw mut t, 1, mutate_value_if_present);
+        CallbackTest_NthPrimitiveRefOpt(&raw const t, 1, get_value_opt);
         assert_eq!(VALUE, 4.0);
-        CallbackTest_NthPrimitiveRefOpt(&t, 5, get_value_opt);
+        CallbackTest_NthPrimitiveRefOpt(&raw const t, 5, get_value_opt);
         assert_eq!(VALUE, -1.0);
 
         // We're just expecting this to not crash.
-        CallbackTest_NthPrimitiveMutOpt(&mut t, 5, mutate_value_if_present);
+        CallbackTest_NthPrimitiveMutOpt(&raw mut t, 5, mutate_value_if_present);
     }
 }
 
@@ -260,34 +260,34 @@ fn test_managed() {
 
     #[allow(static_mut_refs)]
     unsafe {
-        CallbackTest_InsertManaged(&mut t, add_1);
-        CallbackTest_InsertManaged(&mut t, add_2);
+        CallbackTest_InsertManaged(&raw mut t, add_1);
+        CallbackTest_InsertManaged(&raw mut t, add_2);
 
-        CallbackTest_NthManaged(&t, 0, get_value);
+        CallbackTest_NthManaged(&raw const t, 0, get_value);
         assert_eq!(VALUE, ManagedData::new(1));
-        CallbackTest_NthManaged(&t, 1, get_value);
+        CallbackTest_NthManaged(&raw const t, 1, get_value);
         assert_eq!(VALUE, ManagedData::new(2));
 
-        CallbackTest_NthManagedRef(&t, 0, get_value_ref);
+        CallbackTest_NthManagedRef(&raw const t, 0, get_value_ref);
         assert_eq!(VALUE, ManagedData::new(1));
 
-        CallbackTest_NthManagedMut(&mut t, 0, mutate_value);
-        CallbackTest_NthManaged(&t, 0, get_value);
+        CallbackTest_NthManagedMut(&raw mut t, 0, mutate_value);
+        CallbackTest_NthManaged(&raw const t, 0, get_value);
         assert_eq!(VALUE, ManagedData::new(4));
 
-        CallbackTest_NthManagedValOpt(&t, 1, get_value_opt);
+        CallbackTest_NthManagedValOpt(&raw const t, 1, get_value_opt);
         assert_eq!(VALUE, ManagedData::new(2));
-        CallbackTest_NthManagedValOpt(&t, 5, get_value_opt);
+        CallbackTest_NthManagedValOpt(&raw const t, 5, get_value_opt);
         assert_eq!(VALUE, ManagedData::new(1024));
 
-        CallbackTest_NthManagedMutOpt(&mut t, 1, mutate_value_if_present);
-        CallbackTest_NthManagedRefOpt(&t, 1, get_value_ref_opt);
+        CallbackTest_NthManagedMutOpt(&raw mut t, 1, mutate_value_if_present);
+        CallbackTest_NthManagedRefOpt(&raw const t, 1, get_value_ref_opt);
         assert_eq!(VALUE, ManagedData::new(4));
-        CallbackTest_NthManagedRefOpt(&t, 5, get_value_ref_opt);
+        CallbackTest_NthManagedRefOpt(&raw const t, 5, get_value_ref_opt);
         assert_eq!(VALUE, ManagedData::new(1024));
 
         // We're just expecting this to not crash.
-        CallbackTest_NthManagedMutOpt(&mut t, 5, mutate_value_if_present);
+        CallbackTest_NthManagedMutOpt(&raw mut t, 5, mutate_value_if_present);
     }
 }
 
@@ -315,10 +315,10 @@ fn test_primitive_arrays() {
     unsafe {
         t.val_primitives = vec![1.0, 2.0, 3.0];
 
-        CallbackTest_ReadPrimitiveArray(&t, get_values);
+        CallbackTest_ReadPrimitiveArray(&raw const t, get_values);
         assert_eq!(t.val_primitives, OUT);
 
-        CallbackTest_LockPrimitiveArray(&mut t, double_values);
+        CallbackTest_LockPrimitiveArray(&raw mut t, double_values);
         assert_eq!(t.val_primitives, vec![2.0, 4.0, 6.0]);
     }
 }
@@ -351,10 +351,10 @@ fn test_managed_arrays() {
             ManagedData::new(3),
         ];
 
-        CallbackTest_ReadManagedArray(&t, get_values);
+        CallbackTest_ReadManagedArray(&raw const t, get_values);
         assert_eq!(t.val_managed, OUT);
 
-        CallbackTest_LockManagedArray(&mut t, double_values);
+        CallbackTest_LockManagedArray(&raw mut t, double_values);
         assert_eq!(
             t.val_managed,
             vec![
@@ -411,10 +411,10 @@ fn test_edge_cases() {
         t.val_primitives = vec![0.0, 2.0];
         t.val_managed = vec![ManagedData::new(5)];
 
-        CallbackTest_GetMultipleAndReplace(&mut t, 0, combine_and_replace);
+        CallbackTest_GetMultipleAndReplace(&raw mut t, 0, combine_and_replace);
         assert_eq!(t.val_primitives[0], 5.0);
 
-        CallbackTest_GetMultipleAndReplace(&mut t, 1, combine_and_replace);
+        CallbackTest_GetMultipleAndReplace(&raw mut t, 1, combine_and_replace);
         assert_eq!(t.val_primitives[1], 12.0);
 
         let result = CallbackTest_Passthrough(4, square_value);

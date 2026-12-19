@@ -162,9 +162,9 @@ fn test_functions() {
     PlainTest::func3();
 
     unsafe {
-        PlainTest_Func1(&t);
-        PlainTest_Func2(&mut t2);
-        PlainTest_PrivateFunc1(&t);
+        PlainTest_Func1(&raw const t);
+        PlainTest_Func2(&raw mut t2);
+        PlainTest_PrivateFunc1(&raw const t);
         PlainTest_FUNC3();
     }
 }
@@ -174,20 +174,20 @@ fn test_primitives() {
     let mut t = PlainTest::default();
 
     unsafe {
-        PlainTest_SetU32(&mut t, 33);
-        assert_eq!(PlainTest_GetU32(&t), 33);
+        PlainTest_SetU32(&raw mut t, 33);
+        assert_eq!(PlainTest_GetU32(&raw const t), 33);
 
-        PlainTest_SetU32(&mut t, 44);
-        assert_eq!(*PlainTest_GetU32Ref(&t), 44);
+        PlainTest_SetU32(&raw mut t, 44);
+        assert_eq!(*PlainTest_GetU32Ref(&raw const t), 44);
 
         {
-            let inner_ref = PlainTest_GetU32Mut(&mut t);
+            let inner_ref = PlainTest_GetU32Mut(&raw mut t);
             *inner_ref = 55;
         }
-        assert_eq!(PlainTest_GetU32(&t), 55);
+        assert_eq!(PlainTest_GetU32(&raw const t), 55);
 
-        PlainTest_SetF32Ref(&mut t, &33.0);
-        assert_eq!(PlainTest_GetF32(&t), 33.0);
+        PlainTest_SetF32Ref(&raw mut t, &33.0);
+        assert_eq!(PlainTest_GetF32(&raw const t), 33.0);
     }
 }
 
@@ -196,23 +196,23 @@ fn test_managed() {
     let mut t = PlainTest::default();
 
     unsafe {
-        PlainTest_SetManaged(&mut t, Some(Box::new(ManagedData::new(5))));
+        PlainTest_SetManaged(&raw mut t, Some(Box::new(ManagedData::new(5))));
         assert_eq!(t.val_managed.val, 5);
 
         let mut data = ManagedData::new(9);
-        PlainTest_SetManagedMut(&mut t, &mut data);
-        assert_eq!(PlainTest_GetManaged(&t).val, 9);
+        PlainTest_SetManagedMut(&raw mut t, &raw mut data);
+        assert_eq!(PlainTest_GetManaged(&raw const t).val, 9);
 
         let data = ManagedData::new(7);
-        PlainTest_SetManagedRef(&mut t, &data);
-        assert_eq!(PlainTest_GetManagedRef(&t).val, 7);
+        PlainTest_SetManagedRef(&raw mut t, &raw const data);
+        assert_eq!(PlainTest_GetManagedRef(&raw const t).val, 7);
 
-        PlainTest_SetManaged(&mut t, Some(Box::new(ManagedData::new(11))));
+        PlainTest_SetManaged(&raw mut t, Some(Box::new(ManagedData::new(11))));
         let mut result = ManagedData::default();
-        PlainTest_GetManagedViaOutParam(&t, &mut result);
+        PlainTest_GetManagedViaOutParam(&raw const t, &raw mut result);
         assert_eq!(result.val, 11);
 
-        let inner_ref = PlainTest_GetManagedMut(&mut t);
+        let inner_ref = PlainTest_GetManagedMut(&raw mut t);
         inner_ref.val = 13;
         assert_eq!(t.val_managed.val, 13);
     }
@@ -223,23 +223,23 @@ fn test_copyable() {
     let mut t = PlainTest::default();
 
     unsafe {
-        PlainTest_SetCopyable(&mut t, CopyableData::new(5));
+        PlainTest_SetCopyable(&raw mut t, CopyableData::new(5));
         assert_eq!(t.val_copyable.val, 5);
 
         let mut data = CopyableData::new(9);
-        PlainTest_SetCopyableMut(&mut t, &mut data);
-        assert_eq!(PlainTest_GetCopyable(&t).val, 9);
+        PlainTest_SetCopyableMut(&raw mut t, &raw mut data);
+        assert_eq!(PlainTest_GetCopyable(&raw const t).val, 9);
 
         let data = CopyableData::new(7);
-        PlainTest_SetCopyableRef(&mut t, &data);
-        assert_eq!(PlainTest_GetCopyableRef(&t).val, 7);
+        PlainTest_SetCopyableRef(&raw mut t, &raw const data);
+        assert_eq!(PlainTest_GetCopyableRef(&raw const t).val, 7);
 
-        PlainTest_SetCopyable(&mut t, CopyableData::new(11));
+        PlainTest_SetCopyable(&raw mut t, CopyableData::new(11));
         let mut result = CopyableData::default();
-        PlainTest_GetCopyableViaOutParam(&t, &mut result);
+        PlainTest_GetCopyableViaOutParam(&raw const t, &raw mut result);
         assert_eq!(result.val, 11);
 
-        let inner_ref = PlainTest_GetCopyableMut(&mut t);
+        let inner_ref = PlainTest_GetCopyableMut(&raw mut t);
         inner_ref.val = 13;
         assert_eq!(t.val_copyable.val, 13);
     }
@@ -258,26 +258,26 @@ fn test_strings() {
     let str_data3 = CString::new("test").unwrap();
 
     unsafe {
-        let data = PlainTest_GetStr(&t);
+        let data = PlainTest_GetStr(&raw const t);
         assert_eq!(t.val_str, data.as_str());
         assert_eq!("", data.as_str());
 
-        PlainTest_SetStr(&mut t, str_data1.as_ptr());
+        PlainTest_SetStr(&raw mut t, str_data1.as_ptr());
         assert_eq!(t.val_str, str_data1.to_str().unwrap());
 
-        let data = PlainTest_GetStr(&t);
+        let data = PlainTest_GetStr(&raw const t);
         assert_eq!(t.val_str, data.as_str());
 
-        PlainTest_SetString(&mut t, str_data2.as_ptr());
+        PlainTest_SetString(&raw mut t, str_data2.as_ptr());
         assert_eq!(t.val_str, str_data2.to_str().unwrap());
 
-        let data = PlainTest_GetString(&t);
+        let data = PlainTest_GetString(&raw const t);
         assert_eq!(t.val_str, data.as_str());
 
-        PlainTest_SetStringRef(&mut t, str_data3.as_ptr());
+        PlainTest_SetStringRef(&raw mut t, str_data3.as_ptr());
         assert_eq!(t.val_str, str_data3.to_str().unwrap());
 
-        let data = PlainTest_GetStringRef(&t);
+        let data = PlainTest_GetStringRef(&raw const t);
         assert_eq!(t.val_str, data.as_str());
     }
 }
@@ -308,7 +308,7 @@ fn test_nil_reference_argument_panics() {
     let mut t = PlainTest::default();
 
     unsafe {
-        PlainTest_SetManagedRef(&mut t, std::ptr::null());
+        PlainTest_SetManagedRef(&raw mut t, std::ptr::null());
     }
 }
 
@@ -318,7 +318,7 @@ fn test_nil_mutable_reference_argument_panics() {
     let mut t = PlainTest::default();
 
     unsafe {
-        PlainTest_SetManagedMut(&mut t, std::ptr::null_mut());
+        PlainTest_SetManagedMut(&raw mut t, std::ptr::null_mut());
     }
 }
 
@@ -328,7 +328,7 @@ fn test_nil_managed_value_panics() {
     let mut t = PlainTest::default();
 
     unsafe {
-        PlainTest_SetManaged(&mut t, None);
+        PlainTest_SetManaged(&raw mut t, None);
     }
 }
 
@@ -338,7 +338,7 @@ fn test_nil_out_parameter_panics() {
     let t = PlainTest::default();
 
     unsafe {
-        PlainTest_GetManagedViaOutParam(&t, std::ptr::null_mut());
+        PlainTest_GetManagedViaOutParam(&raw const t, std::ptr::null_mut());
     }
 }
 
