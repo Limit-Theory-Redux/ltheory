@@ -15,6 +15,9 @@ function Wait:onStart(_npc, _ctx)
     self.left = self.duration
 end
 
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param dt number
 function Wait:onUpdate(npc, _ctx, dt)
     npc.pilot:clearGoal()
     self.left = self.left - dt

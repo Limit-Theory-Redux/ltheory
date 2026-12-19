@@ -27,6 +27,9 @@ function Marauding:onStart(_npc, _ctx)
 end
 
 --- Watching for prey the whole time, also while roaming and lurking
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function Marauding:onUpdatePassive(npc, ctx, dt)
     self.scan = (self.scan or 0) - dt
     if self.scan > 0 or ctx:isFighting(npc) then return end
@@ -37,6 +40,9 @@ function Marauding:onUpdatePassive(npc, ctx, dt)
     end
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function Marauding:onUpdate(npc, ctx, _dt)
     if self.searches >= MAX_SEARCHES then
         self:finish(npc)

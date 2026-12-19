@@ -29,6 +29,9 @@ function Attack:onStart(_npc, _ctx)
     self.outOfReach = 0
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function Attack:onUpdate(npc, ctx, dt)
     local targetPos = ctx:positionOf(self.target)
     if not targetPos or not ctx:isAlive(self.target) or not ctx:canSee(npc, self.target) then
@@ -37,6 +40,10 @@ function Attack:onUpdate(npc, ctx, dt)
     end
 
     local myPos = ctx:positionOf(npc.entity)
+    if not myPos then
+        self:finish(npc) -- (its own ship is gone)
+        return
+    end
     local dist = ctx:distance(npc, targetPos)
 
     if self.leash then

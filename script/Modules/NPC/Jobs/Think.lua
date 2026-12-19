@@ -21,6 +21,10 @@ local Actions = require("Modules.NPC.Actions")
 local Think = {}
 
 --- A random reordering of a list (a copy).
+---@generic T
+---@param rng RNG
+---@param list T[]
+---@return T[]
 local function shuffled(rng, list)
     local copy = {}
     for i, v in ipairs(list) do copy[i] = v end
@@ -33,6 +37,8 @@ end
 
 --- A patrol's round: a point off each station (outside it: its centre can't
 --- be reached, and a ship sent there circles it at full speed) and each gate.
+---@param places SystemPlaces
+---@return NpcPoint[]
 local function patrolNodes(places)
     local nodes = {}
     local docks = places.docks or {}
@@ -60,6 +66,10 @@ end
 
 --- Pick a real profitable (or Attrition-urgent) cargo run between two stations
 --- in the current system. Returns `{ srcStop, dstStop, label }` or nil.
+---@param _npc NpcRecord
+---@param ctx NpcSystem
+---@param docks StationDock[]
+---@return TransportStop[]|nil stops, string|nil label
 local function pickTradeRoute(_npc, ctx, docks)
     if #docks < 2 then return nil end
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
@@ -178,6 +188,10 @@ end
 --- manifest, dashes to the most starved lawful station to deliver them,
 --- loads discounted frontier raw materials (or surplus) for the return leg,
 --- and streaks back out through a Jump Gate.
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param docks StationDock[]
+---@return NpcAction|nil
 local function blockadeRunJob(npc, ctx, docks)
     local places, rng = ctx.places, ctx.rng
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
@@ -273,7 +287,7 @@ end
 
 --- An export run (Freight): load a station's surplus, out through a gate
 --- with it. Nil when no station has one, or the system has no gate.
----@param ctx table NpcSystem
+---@param ctx NpcSystem
 ---@param docks StationDock[] the stations it may dock at
 ---@return NpcAction|nil
 local function exportJob(ctx, docks)
@@ -298,8 +312,8 @@ end
 --- (`pickTradeRoute`, now and then on out through a gate) -- the export
 --- first when `exportFirst`, else when there is no run inside. Nil when
 --- there is neither.
----@param npc table
----@param ctx table NpcSystem
+---@param npc NpcRecord
+---@param ctx NpcSystem
 ---@param docks StationDock[] the stations it may dock at
 ---@param exportFirst boolean
 ---@return NpcAction|nil
@@ -320,8 +334,8 @@ end
 --- gate first: it may well go on to mine elsewhere), or leaves for a system
 --- that wants its ore (its place is filled by whoever the system needs,
 --- NpcSystem:replenishOne). Pirate miners wait: the hideout is their market.
----@param npc table
----@param ctx table NpcSystem
+---@param npc NpcRecord
+---@param ctx NpcSystem
 ---@return NpcAction
 local function minerHaulJob(npc, ctx)
     if not Factions.isPirate(npc.faction) then
@@ -338,6 +352,9 @@ local function minerHaulJob(npc, ctx)
 end
 
 --- A hauler's run: two stops of its kind, and maybe out through a gate.
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@return NpcAction|nil
 local function transportJob(npc, ctx)
     local places, rng, stats = ctx.places, ctx.rng, npc.pilot.stats
     local pool = {}
@@ -396,8 +413,8 @@ end
 
 --- A place among the rocks of one of the system's belts or rings (a real
 --- rock's position), or nil.
----@param places table
----@param rng table
+---@param places SystemPlaces
+---@param rng RNG
 ---@return { x: number, y: number, z: number }|nil
 function Think.lurkSpot(places, rng)
     local CelestialComponents = require("Modules.CelestialObjects.Components")
@@ -431,8 +448,8 @@ function Think.lurkSpot(places, rng)
     return nil
 end
 
----@param npc table NpcSystem's record
----@param ctx table NpcSystem
+---@param npc NpcRecord NpcSystem's record
+---@param ctx NpcSystem
 ---@return table|nil job an NPC action, nil to stay idle
 function Think.chooseJob(npc, ctx)
     local places, rng = ctx.places, ctx.rng

@@ -14,6 +14,9 @@ end)
 
 function Repeat:getName() return self.name end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function Repeat:onUpdate(npc, ctx, _dt)
     local actions = self.make(npc, ctx)
     if not actions or #actions == 0 then

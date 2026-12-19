@@ -7,6 +7,9 @@ local Undock = Subclass("NpcUndock", Action)
 
 function Undock:getName() return "Undocking" end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function Undock:onUpdate(npc, ctx, _dt)
     ctx:undock(npc)
     self:finish(npc)

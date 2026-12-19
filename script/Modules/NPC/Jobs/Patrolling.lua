@@ -20,6 +20,9 @@ function Patrolling:onStart(_npc, _ctx)
 end
 
 --- Watching for hostiles the whole time, also while flying between nodes
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function Patrolling:onUpdatePassive(npc, ctx, dt)
     self.scan = (self.scan or 0) - dt
     if self.scan > 0 or ctx:isFighting(npc) then return end
@@ -30,6 +33,9 @@ function Patrolling:onUpdatePassive(npc, ctx, dt)
     end
 end
 
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function Patrolling:onUpdate(npc, _ctx, _dt)
     local node = self.nodes[self.next]
     if not node then

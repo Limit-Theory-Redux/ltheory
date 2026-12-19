@@ -13,6 +13,9 @@ end)
 
 function DockAt:getName() return "Docking" end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function DockAt:onUpdate(npc, ctx, _dt)
     if not ctx:canDock(npc, self.dock) then
         self:finish(npc)

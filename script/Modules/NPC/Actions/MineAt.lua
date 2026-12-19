@@ -14,11 +14,16 @@ end)
 
 function MineAt:getName() return "Mining " .. self.rock.item end
 
+---@param _npc NpcRecord
+---@param ctx NpcSystem
 function MineAt:onStart(_npc, ctx)
     self.timer = 0
     self.time = ctx.rng:getUniformRange(0, 30)
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function MineAt:onUpdate(npc, ctx, dt)
     local cargo = npc.cargo
     if cargo.count >= cargo.capacity or self.rock.yield < 1 then

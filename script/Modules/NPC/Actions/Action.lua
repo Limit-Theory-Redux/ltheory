@@ -27,6 +27,7 @@ function Action:onUpdatePassive(_npc, _ctx, _dt) end
 function Action:onStop(_npc) end
 
 --- Done: take this action off the pilot's stack.
+---@param npc NpcRecord
 function Action:finish(npc)
     if npc.pilot:currentAction() == self then
         npc.pilot:popAction(npc)

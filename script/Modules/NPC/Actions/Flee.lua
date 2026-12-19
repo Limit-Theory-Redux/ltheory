@@ -21,6 +21,9 @@ function Flee:onStart(_npc, _ctx)
     self.left = self.duration
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function Flee:onUpdate(npc, ctx, dt)
     self.left = self.left - dt
     local threatPos = ctx:positionOf(self.threat)
@@ -30,6 +33,10 @@ function Flee:onUpdate(npc, ctx, dt)
         return
     end
     local myPos = ctx:positionOf(npc.entity)
+    if not myPos then
+        self:finish(npc)
+        return
+    end
     local dx, dy, dz = myPos.x - threatPos.x, myPos.y - threatPos.y, myPos.z - threatPos.z
     local len = math.sqrt(dx * dx + dy * dy + dz * dz)
     if len < 1e-6 then dx, dy, dz, len = 1, 0, 0, 1 end

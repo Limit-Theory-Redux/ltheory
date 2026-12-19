@@ -26,6 +26,9 @@ local SCAN_INTERVAL = 0.5
 ---@field dock StationDock
 local BuyListings = Subclass("NpcBuyListings", Action, function(self, dock) self.dock = dock end)
 function BuyListings:getName() return "Trading" end
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function BuyListings:onUpdate(npc, _ctx, _dt)
     local dock = self.dock
     if dock and dock.entity:isValid() and npc.pilot.docked == dock then
@@ -61,6 +64,9 @@ local LoadCargo = Subclass("NpcLoadCargo", Action, function(self, dock, order)
     self.order = order
 end)
 function LoadCargo:getName() return "Loading cargo" end
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function LoadCargo:onUpdate(npc, _ctx, _dt)
     local dock, order = self.dock, self.order
     if dock and order and dock.entity and dock.entity:isValid() and npc.pilot.docked == dock then
@@ -107,6 +113,9 @@ local DeliverCargo = Subclass("NpcDeliverCargo", Action, function(self, dock, or
     self.order = order
 end)
 function DeliverCargo:getName() return "Unloading cargo" end
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function DeliverCargo:onUpdate(npc, _ctx, _dt)
     local dock, order = self.dock, self.order
     if dock and order and dock.entity and dock.entity:isValid() and npc.pilot.docked == dock and npc.manifest then
@@ -147,6 +156,9 @@ end
 ---@field dock StationDock the hideout
 local UnloadParts = Subclass("NpcUnloadParts", Action, function(self, dock) self.dock = dock end)
 function UnloadParts:getName() return "Unloading" end
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function UnloadParts:onUpdate(npc, _ctx, _dt)
     local dock = self.dock
     if dock and dock.entity:isValid() and npc.pilot.docked == dock and npc.manifest then
@@ -166,6 +178,9 @@ function Transport:onStart(_npc, _ctx)
 end
 
 --- Watching for threats the whole time, also on the way and while trading
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function Transport:onUpdatePassive(npc, ctx, dt)
     self.scan = (self.scan or 0) - dt
     if self.scan > 0 or ctx:isFleeing(npc) or npc.pilot.docked
@@ -182,6 +197,9 @@ function Transport:onUpdatePassive(npc, ctx, dt)
     end
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function Transport:onUpdate(npc, ctx, _dt)
     local stop = self.stops[self.next]
     if stop then

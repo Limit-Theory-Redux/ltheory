@@ -19,12 +19,17 @@ end)
 
 function Orbit:getName() return self.name end
 
+---@param _npc NpcRecord
+---@param ctx NpcSystem
 function Orbit:onStart(_npc, ctx)
     self.time = ctx.rng:getUniformRange(0, self.period)
     self.plane = ctx.rng:getInt(1, 2)
     self.left = self.duration
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function Orbit:onUpdate(npc, ctx, dt)
     local center = ctx:positionOf(self.target)
     if not center then

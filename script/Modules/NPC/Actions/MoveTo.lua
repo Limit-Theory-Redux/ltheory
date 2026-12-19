@@ -15,6 +15,9 @@ end)
 
 function MoveTo:getName() return self.name end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function MoveTo:onUpdate(npc, ctx, _dt)
     local pos = ctx:positionOf(self.target)
     if not pos then

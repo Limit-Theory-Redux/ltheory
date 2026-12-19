@@ -40,6 +40,81 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field pointsOfInterest Position[]
 ---@field belts Entity[]|nil
 
+--- An escorted convoy's run (MissionsAndLaw starts it, Actions/Convoy flies it).
+---@class NpcConvoyRun
+---@field contract table the escort contract offer
+---@field total number the route's length
+---@field marks number[] where along it (0..1) the ambush waves come
+---@field nextMark integer
+---@field totalWaves integer
+---@field hold boolean waiting for the escort
+---@field speed number cruise speed
+---@field ambushers table[]
+---@field ambushed boolean|nil a wave is attacking it now
+---@field remaining number|nil how far it has left to go
+---@field arrived boolean|nil reached its warp point
+---@field abandoned boolean|nil
+
+--- A gate hauler's errand: where it takes the imports it carries.
+---@class NpcImportRun
+---@field dock StationDock|nil
+---@field orders table
+
+--- What a ship's hold carries: one kind of item at a time.
+---@class NpcCargo
+---@field count integer units aboard
+---@field capacity integer
+---@field itemId integer|nil
+---@field item string|nil the item's display name, for the HUD and the logs
+---@field buyPrice number|nil what a player worker paid a unit
+
+--- NpcSystem's record of one of its ships (`npc` in the actions and jobs).
+---@class NpcRecord
+---@field faction string its realm or clan (Factions)
+---@field role string its role in Config.game.npc.roles
+---@field toughness number hull plus shield as spawned
+---@field handle table its ConstructHandle
+---@field entity Entity
+---@field body RigidBody
+---@field pilot PilotComponent
+---@field battery WeaponBattery|nil a gunship's weapons
+---@field cargo NpcCargo
+---@field manifest ItemStack[]|nil what it carries (its wreck drops some)
+---@field plunder ItemStack[]|nil what a pirate took from haulers
+---@field label string
+---@field plainLabel string|nil its label before it became a convoy
+---@field labelEntry table its entry in `game.labeledEntities`
+---@field dead number|nil seconds its wreck has left
+---@field removed boolean|nil
+---@field removing boolean|nil
+---@field fleeAt number|nil a bounty target's hull share at which it runs
+---@field fleeing boolean|nil
+---@field escaped boolean|nil it ran through a gate
+---@field leftVia JumpGatePlacement|nil the gate it left through
+---@field bountyTier integer|nil
+---@field convoy NpcConvoyRun|nil
+---@field importRun NpcImportRun|nil
+---@field combatTarget Entity|nil
+---@field charge NpcRecord|nil the ship it guards
+---@field isGuard boolean|nil
+---@field lurkSpot { x: number, y: number, z: number }|nil
+---@field holdPosition boolean|nil a player's wingman told to hold
+---@field killedByPlayer boolean|nil
+---@field blamedAt number|nil
+---@field stormKey string|nil the dock a pirate lord's raid storms
+---@field grudge boolean|nil
+---@field _lastDistress number|nil
+---@field guards NpcRecord[]|nil the ships guarding it
+---@field slot NpcPoint|nil a guard's place beside its charge, in the charge's frame
+---@field siegeSystemId integer|nil the system a player faction's siege is for
+---@field killer NpcRecord|nil the NPC that shot it down
+---@field unit PlayerUnit|nil the player's own ship this flies as
+---@field assignment { nodes: fun(): table[] }|nil a player combat unit's patrol
+---@field lunarMoon Entity|nil the moon a lunar extraction ship works
+---@field scannedAt number|nil when it last scanned the player
+---@field markContract table|nil the contract it is the mark of
+---@field hailed boolean|nil the player hailed it
+
 --- The star system's NPC ships: it builds them, gives them jobs (Think),
 --- runs their action stacks, flies them, and removes the dead and the ones
 --- that left. One per game (`game.npcs`), like the weapon combat system;
@@ -56,7 +131,7 @@ local Demand = require("Modules.Economy.Managers.Demand")
 --- system's places, the ships around, an RNG.
 ---@class NpcSystem
 ---@field game Meridian
----@field records table[]
+---@field records NpcRecord[]
 ---@field places SystemPlaces
 ---@field rng RNG
 ---@field player table|nil
@@ -64,9 +139,9 @@ local Demand = require("Modules.Economy.Managers.Demand")
 ---@field playerDetection number
 ---@field spawnCount integer
 ---@field mining table
----@field byEntity table<Entity, table>
+---@field byEntity table<Entity, NpcRecord>
 ---@field populating boolean|nil filling a new system (the loading screen is up)
----@field shaping table[] ships whose collision shape is still being worked out (ShipGenerator)
+---@field shaping NpcRecord[] ships whose collision shape is still being worked out (ShipGenerator)
 ---@field flight NpcFlight moves the ships and paths them round planets and stations
 ---@field contactIndex ContactIndex|nil where the contacts are (indexContacts)
 ---@field contactList table[]|nil the contacts indexed this step
@@ -147,7 +222,7 @@ function NpcSystem:isAlive(entity)
     return not (health and health:isDestroyed())
 end
 
----@param npc table
+---@param npc NpcRecord
 ---@param pos table {x, y, z}
 ---@return number
 function NpcSystem:distance(npc, pos)
@@ -237,7 +312,7 @@ end
 --- order of preference: a ship of an earlier faction wins over a nearer one
 --- of a later), or nil. When `opts.preferCargo` is true, loaded haulers and
 --- high-value cargo ships score as much closer/more attractive prey.
----@param npc table
+---@param npc NpcRecord
 ---@param range number
 ---@param factions string[]
 ---@param opts table|nil { preferCargo?: boolean }
@@ -280,7 +355,7 @@ end
 
 --- The nearest hostile ship within `range` (preferring the factions in
 --- `prefer`, in order), or nil.
----@param npc table
+---@param npc NpcRecord
 ---@param range number
 ---@param prefer string[]|nil
 ---@param opts table|nil { preferCargo?: boolean }
@@ -301,7 +376,7 @@ end
 --- Broadcast a distress call when a lawful ship is threatened by a hostile,
 --- alerting up to 2 nearby non-fighting Security (or unattached Mercenary)
 --- ships to intercept the attacker.
----@param victim table NPC record under threat
+---@param victim NpcRecord NPC record under threat
 ---@param attacker Entity hostile ship entity
 function NpcSystem:broadcastDistress(victim, attacker)
     if not victim or not attacker or not self:isAlive(attacker) then return end
@@ -342,7 +417,7 @@ function NpcSystem:isFighting(npc) return stackHas(npc, "isAttack") end
 function NpcSystem:isFleeing(npc) return stackHas(npc, "isFlee") end
 
 --- Whether a guard's charge is still there to guard (alive, in the system).
----@param charge table|nil a record
+---@param charge NpcRecord|nil a record
 ---@return boolean
 function NpcSystem:isGuarding(charge)
     return charge ~= nil and not charge.dead and not charge.removed and not charge.pilot.leaving
@@ -350,7 +425,7 @@ end
 
 --- Whether a ship may dock at a station (Legacy Dockable: not banned): the
 --- station is there and its owner isn't hostile to the ship's faction.
----@param npc table record
+---@param npc { faction: string } a ship's record, or only its faction
 ---@param dock StationDock
 ---@return boolean
 function NpcSystem:canDock(npc, dock)
@@ -381,7 +456,7 @@ end
 --- `Config.game.mining.surplusAt` targets of it, or a player's outpost
 --- bidding for it. Empty when every station is full: the miners haul
 --- instead (Think).
----@param npc table
+---@param npc { faction: string } a ship's record, or only its faction
 ---@return table<integer, boolean>
 function NpcSystem:oreWanted(npc)
     local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
@@ -427,7 +502,7 @@ end
 --- Compute local ore demand weights (`itemId -> weight` in `1.0..2.8`) across
 --- dockable stations so NPC miners prioritize ores local refineries are short on.
 --- Pirate miners query hideout demand; lawful miners query lawful stations.
----@param npc table|nil
+---@param npc NpcRecord|nil
 ---@return table<integer, number>
 function NpcSystem:oreDemand(npc)
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
@@ -457,7 +532,7 @@ end
 --- The best station a miner may sell a hold of `itemId` at: balances travel
 --- distance against price paid / refinery demand (player outposts still qualify
 --- whenever the owner bids for at least `units` at or above the miner floor).
----@param npc table
+---@param npc NpcRecord
 ---@param itemId integer|nil
 ---@param units integer
 ---@return StationDock|nil
@@ -489,7 +564,7 @@ end
 
 --- Put an NPC's label on the maps and the overview, or take it off.
 ---@param self NpcSystem
----@param record table the NPC's record
+---@param record NpcRecord the NPC's record
 ---@param shown boolean
 local function showLabel(self, record, shown)
     local labels = self.game.labeledEntities
@@ -555,7 +630,7 @@ end
 --- Whether a pilot can still see a ship it is after: the player's ship
 --- vanishes when it docks, and when cloaked is seen only close by (half
 --- again its cloaked detection range, so a chase isn't dropped at once).
----@param npc table
+---@param npc NpcRecord
 ---@param entity Entity
 ---@return boolean
 function NpcSystem:canSee(npc, entity)
@@ -573,7 +648,7 @@ end
 
 --- The NPC record of a ship, or nil (not an NPC, or gone).
 ---@param entity Entity
----@return table|nil
+---@return NpcRecord|nil
 function NpcSystem:recordOf(entity)
     return self.byEntity[entity]
 end
@@ -601,8 +676,8 @@ local function guardSlot(index)
 end
 
 --- A guard starts guarding a ship.
----@param guard table record
----@param charge table record
+---@param guard NpcRecord record
+---@param charge NpcRecord record
 function NpcSystem:assignGuard(guard, charge)
     charge.guards = charge.guards or {}
     table.insert(charge.guards, guard)
@@ -613,8 +688,8 @@ end
 
 --- The nearest hauler of the guard's faction that has room for another
 --- guard (its role's escort count), or nil.
----@param guard table record
----@return table|nil
+---@param guard NpcRecord record
+---@return NpcRecord|nil
 function NpcSystem:findUnguarded(guard)
     local best, bestDist = nil, math.huge
     for _, record in ipairs(self.records) do
@@ -714,7 +789,7 @@ end
 ---@param seed GameSeed
 ---@param overrides table|nil stats on top of the role's (a bounty target's:
 ---  tougher, bigger), and `label`
----@return table|nil record
+---@return NpcRecord|nil record
 function NpcSystem:spawn(role, position, seed, overrides)
     -- Never in the star's radiation, then clear of bodies and docks
     position = self:clearSpawnPosition(StarHazard.keepOut(self.game, position))
@@ -794,6 +869,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
         -- What a hauler carries (Config.game.manifests): what its wreck drops
         -- (a trader's is the freight it is given: Freight, bringImports)
         record.manifest = require("Modules.Economy.Managers.Manifests").roll(role, self.rng)
+        ---@cast record NpcRecord
         return record
     end)
     if not ok then
@@ -821,7 +897,7 @@ end
 
 --- A bounty target below its flee share of hull: off to the nearest gate,
 --- guns still firing back (its escorts stay and fight).
----@param record table
+---@param record NpcRecord
 function NpcSystem:checkFlee(record)
     local health = record.entity:isValid() and record.entity:get(CoreComponents.Health)
     if not health or health:getMaxHealth() <= 0 then return end
@@ -842,7 +918,7 @@ function NpcSystem:checkFlee(record)
 end
 
 --- Remove an NPC ship now (its battery goes with it on the next weapons step).
----@param record table
+---@param record NpcRecord
 ---@param why string|nil for the log (testing: debug.traceNpcLoss)
 function NpcSystem:remove(record, why)
     record.removed = true
@@ -899,7 +975,7 @@ end
 --- pirate lying in wait among the rocks of a field is hard to hear.
 --- (Meridian:mapNpcs turns it into how far off the signature shows,
 --- how far off the ship is identified, and how closely it is placed.)
----@param record table
+---@param record NpcRecord
 ---@return number loudness, boolean hiding
 function NpcSystem:loudness(record)
     local stats = record.pilot.stats
@@ -915,8 +991,9 @@ function NpcSystem:loudness(record)
         loud = loud + 0.1
     end
     local hiding = false
-    if record.lurkSpot and record.body and (activity == "Lurking" or activity == "Marauding") then
-        local p, l = record.body:getPos(), record.lurkSpot
+    local l = record.lurkSpot
+    if l and record.body and (activity == "Lurking" or activity == "Marauding") then
+        local p = record.body:getPos()
         local dx, dy, dz = p.x - l.x, p.y - l.y, p.z - l.z
         if dx * dx + dy * dy + dz * dz < 9 then
             hiding = true
@@ -1014,7 +1091,7 @@ end
 --- A ship of a role and, if the role has escorts, its guards beside it.
 ---@param role string
 ---@param spot table {x, y, z}
----@return table|nil record
+---@return NpcRecord|nil record
 function NpcSystem:spawnWithEscorts(role, spot)
     local record = self:spawn(role, spot, self.rng:get64())
     local escorts = record and record.pilot.stats.escorts
@@ -1119,7 +1196,7 @@ end
 
 --- A trader jumping in through a gate brings what the system's stations
 --- are short of and cannot make (Freight): its hold, and its first run.
----@param record table
+---@param record NpcRecord
 ---@param gate JumpGatePlacement
 function NpcSystem:bringImports(record, gate)
     if record.pilot.stats.stops ~= "stations" then return end
@@ -1149,7 +1226,7 @@ end
 --- speed, brake to stop at the goal, round what is in the way, turn toward
 --- the way it is going.
 ---@param flight NpcFlight
----@param record table
+---@param record NpcRecord
 ---@param dt number
 local function steer(flight, record, dt)
     local pilot = record.pilot

@@ -8,7 +8,7 @@ local Actions = require("Modules.NPC.Actions")
 --- this does it. Ends when the charge is gone; a charge leaving the system
 --- takes its guards along (NpcSystem).
 ---@class NpcEscort: NpcAction
----@field charge table NpcSystem record of the guarded ship
+---@field charge NpcRecord NpcSystem record of the guarded ship
 ---@field slot NpcPoint in the charge's frame
 local Escort = Subclass("NpcEscort", Action, function(self, charge, slot)
     self.charge = charge -- NpcSystem record of the guarded ship
@@ -21,6 +21,9 @@ local LEAD_TIME = 1.0 -- aim for where the charge will be in a second
 function Escort:getName() return "Escorting" end
 
 --- Watching for hostiles near the charge (and near itself)
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function Escort:onUpdatePassive(npc, ctx, dt)
     self.scan = (self.scan or 0) - dt
     if self.scan > 0 or ctx:isFighting(npc) or not ctx:isGuarding(self.charge) then return end
@@ -35,6 +38,9 @@ function Escort:onUpdatePassive(npc, ctx, dt)
     end
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function Escort:onUpdate(npc, ctx, _dt)
     if not ctx:isGuarding(self.charge) then
         self:finish(npc)

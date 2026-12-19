@@ -37,10 +37,14 @@ local HARVEST_POOL_BY_TIER = {
     [4] = { "Salvaged Electronics", "Proton Condensate", "Xenon Gas", "Fullerene Vapor", "Higgs Condensate" },
 }
 
+---@param ctx NpcSystem
+---@return number
 local function nowOf(ctx)
     return (ctx and ctx.game and ctx.game.simTime) or 0
 end
 
+---@param ctx NpcSystem
+---@return number
 local function systemHostility(ctx)
     if ctx and ctx.game and ctx.game.currentHostility then
         local _, idx = ctx.game:currentHostility()
@@ -49,6 +53,9 @@ local function systemHostility(ctx)
     return 1
 end
 
+---@param ctx NpcSystem
+---@param homeKey string|nil
+---@return StationDock|nil
 local function findHomeDock(ctx, homeKey)
     if not homeKey or not ctx or not ctx.places then return nil end
     for _, dock in ipairs(ctx.places.docks or {}) do
@@ -59,6 +66,8 @@ local function findHomeDock(ctx, homeKey)
     return nil
 end
 
+---@param npc NpcRecord
+---@return NpcCargo
 local function ensureCargo(npc)
     if not npc.cargo then
         local stats = npc.pilot and npc.pilot.stats
@@ -68,6 +77,10 @@ local function ensureCargo(npc)
     return npc.cargo
 end
 
+---@param station Entity|nil
+---@param itemId integer
+---@param isOutpost PlayerStation|false|nil the dock's outpost: priced as an import
+---@return integer
 local function itemUnitPrice(station, itemId, isOutpost)
     if station and station:isValid() and not isOutpost then
         local p = StationTradeSystem:basePrice(station, itemId)
@@ -77,6 +90,9 @@ local function itemUnitPrice(station, itemId, isOutpost)
     return math.max(1, math.floor((def and def.startEquilibriumPrice) or 20))
 end
 
+---@param hostility number
+---@param seed number
+---@return ItemDefinition|nil
 local function pickTierHarvest(hostility, seed)
     local h = math.max(0, math.min(4, math.floor(hostility or 1)))
     local names = HARVEST_POOL_BY_TIER[h] or HARVEST_POOL_BY_TIER[1]
@@ -99,6 +115,9 @@ local DeliverCargo = Subclass("PlayerDeliverCargo", Action, function(self, label
     self.label = label or "Unloading cargo"
 end)
 function DeliverCargo:getName() return self.label end
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function DeliverCargo:onUpdate(npc, ctx, _dt)
     local unit = npc.unit
     local cargo = ensureCargo(npc)
@@ -180,6 +199,9 @@ local BuySupply = Subclass("PlayerBuySupply", Action, function(self, dock, itemI
     self.itemName = itemName
 end)
 function BuySupply:getName() return "Buying supplies" end
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function BuySupply:onUpdate(npc, _ctx, _dt)
     local unit = npc.unit
     local dock = self.dock
@@ -188,7 +210,7 @@ function BuySupply:onUpdate(npc, _ctx, _dt)
         local stockCmp = dock.entity:get(EconomyComponents.Stock)
         if stockCmp then
             local avail = stockCmp:count(self.itemId)
-            local price = itemUnitPrice(dock.entity, self.itemId, false)
+            local price = itemUnitPrice(dock.entity, self.itemId, nil)
             local affordable = math.floor(PlayerWallet:get() / math.max(1, price))
             local take = math.min(self.qty, avail, affordable)
             if take > 0 then
@@ -218,6 +240,9 @@ end
 ---@class PlayerDepositSupply: NpcAction
 local DepositSupply = Subclass("PlayerDepositSupply", Action)
 function DepositSupply:getName() return "Stocking storage" end
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function DepositSupply:onUpdate(npc, ctx, _dt)
     local unit = npc.unit
     local cargo = ensureCargo(npc)
@@ -260,6 +285,9 @@ local TradeLoad = Subclass("PlayerTradeLoad", Action, function(self, dock, itemI
     self.itemName = itemName
 end)
 function TradeLoad:getName() return "Loading trade cargo" end
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function TradeLoad:onUpdate(npc, _ctx, _dt)
     local dock = self.dock
     local cargo = ensureCargo(npc)
@@ -290,6 +318,9 @@ local TradeDeliver = Subclass("PlayerTradeDeliver", Action, function(self, dock)
     self.dock = dock
 end)
 function TradeDeliver:getName() return "Selling trade cargo" end
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function TradeDeliver:onUpdate(npc, ctx, _dt)
     local unit = npc.unit
     local dock = self.dock
@@ -325,6 +356,9 @@ local CrewShift = Subclass("PlayerCrewShift", Action, function(self, seconds)
     self.left = seconds
 end)
 function CrewShift:getName() return "Working station shift" end
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function CrewShift:onUpdate(npc, ctx, dt)
     if not npc.pilot.docked then
         self:finish(npc)
@@ -345,6 +379,39 @@ end
 -- Route / Target Pickers
 ------------------------------------------------------------------------------
 
+--- Buying a leased line's input at the cheapest station, for home.
+---@class PlayerSupplyRun
+---@field srcDock StationDock
+---@field homeDock StationDock
+---@field itemId integer
+---@field itemName string
+---@field qty integer
+
+--- A trade between two of the system's stations.
+---@class PlayerProfitRun
+---@field srcDock StationDock
+---@field dstDock StationDock
+---@field itemId integer
+---@field itemName string
+---@field srcPrice number
+---@field dstPrice number
+---@field srcUnits integer
+---@field score number
+---@field qty integer|nil set once picked
+
+--- Where a harvester works a cycle.
+---@class PlayerHarvestTarget
+---@field position NpcPoint
+---@field radius number
+---@field item ItemDefinition|nil
+---@field units integer|nil set once picked
+---@field label string
+
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param unit PlayerUnit
+---@param homeDock StationDock|nil
+---@return PlayerSupplyRun|nil
 local function pickSupplyRun(npc, ctx, unit, homeDock)
     if not homeDock then return nil end
     local leases = PlayerFactories:leases(unit.homeKey)
@@ -372,7 +439,7 @@ local function pickSupplyRun(npc, ctx, unit, homeDock)
                             local stockCmp = dock.entity:get(EconomyComponents.Stock)
                             local avail = stockCmp and stockCmp:count(id) or 0
                             if avail >= 1 then
-                                local p = itemUnitPrice(dock.entity, id, false)
+                                local p = itemUnitPrice(dock.entity, id, nil)
                                 if p < bestPrice then
                                     bestDock, bestPrice, bestAvail = dock, p, avail
                                 end
@@ -399,6 +466,10 @@ local function pickSupplyRun(npc, ctx, unit, homeDock)
     return nil
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _unit PlayerUnit
+---@return PlayerProfitRun|nil
 local function pickProfitRun(npc, ctx, _unit)
     local docks = {}
     for _, dock in ipairs(ctx.places.docks or {}) do
@@ -408,6 +479,7 @@ local function pickProfitRun(npc, ctx, _unit)
     end
     if #docks < 2 then return nil end
 
+    ---@type PlayerProfitRun[]
     local candidates = {}
     for _, srcDock in ipairs(docks) do
         local src = srcDock.entity
@@ -449,6 +521,10 @@ local function pickProfitRun(npc, ctx, _unit)
     return pick
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param unit PlayerUnit
+---@return PlayerHarvestTarget|nil
 local function pickHarvestTarget(npc, ctx, unit)
     local h = systemHostility(ctx)
     local kc = PlayerForces.configOf(unit.kind)
@@ -456,6 +532,7 @@ local function pickHarvestTarget(npc, ctx, unit)
     local seed = unit.id * 47 + (unit.cycles or 0) + 1
 
     -- 1. Live ResourceZones (gas clouds / radiation vents) or SalvageSites
+    ---@type PlayerHarvestTarget[]
     local targets = {}
     local zonesMod = package.loaded["Modules.Exploration.Managers.ResourceZones"]
     if zonesMod and zonesMod.zones then
@@ -690,6 +767,9 @@ return function(_npc, _ctx)
     end, "Crew duty")
 
     -- Watch for pirates and flee when undocked
+    ---@param worker NpcRecord
+    ---@param system NpcSystem
+    ---@param dt number
     function job:onUpdatePassive(worker, system, dt)
         self.scan = (self.scan or 0) - dt
         if self.scan > 0 or system:isFleeing(worker) or worker.pilot.docked then return end

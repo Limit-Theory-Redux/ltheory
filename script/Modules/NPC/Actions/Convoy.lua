@@ -25,6 +25,9 @@ end
 
 local function length(x, y, z) return math.sqrt(x * x + y * y + z * z) end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param dt number
 function Convoy:onUpdate(npc, ctx, dt)
     local c = npc.convoy
     self.convoy = c

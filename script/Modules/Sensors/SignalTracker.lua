@@ -260,7 +260,7 @@ end
 -- What can be scanned: a signal, or something already named
 
 ---@param game Meridian
----@param record table an NPC's record
+---@param record NpcRecord
 ---@return number
 local function shipIdentifyRange(game, record)
     local loud = game.npcs and record.pilot and game.npcs:loudness(record) or 0.5

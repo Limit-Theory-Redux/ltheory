@@ -21,6 +21,7 @@ local Component = require("Core.ECS.Component")
 ---@field flown number seconds flown since it last docked (its upkeep, Demand)
 ---@field job table|nil
 ---@field leaving boolean
+---@field docked StationDock|nil where it is docked (NpcSystem:dock)
 ---@overload fun(faction: string, stats: table): PilotComponent
 local PilotComponent = Subclass("PilotComponent", Component, function(self, faction, stats)
     ---@cast self PilotComponent
@@ -53,13 +54,13 @@ function PilotComponent:pushAction(action)
 end
 
 --- Remove the top action (it calls onStop).
----@param npc table the NpcSystem record (entity, body, pilot...)
+---@param npc NpcRecord the NpcSystem record (entity, body, pilot...)
 function PilotComponent:popAction(npc)
     local action = table.remove(self.actions)
     if action and action.onStop then action:onStop(npc) end
 end
 
----@param npc table
+---@param npc NpcRecord
 function PilotComponent:clearActions(npc)
     while #self.actions > 0 do self:popAction(npc) end
 end

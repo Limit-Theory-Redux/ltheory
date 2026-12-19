@@ -21,6 +21,9 @@ function Pillage:getName() return "Hauling plunder" end
 ---@field dock StationDock the hideout
 local UnloadPlunder = Subclass("NpcUnloadPlunder", Action, function(self, dock) self.dock = dock end)
 function UnloadPlunder:getName() return "Unloading plunder" end
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function UnloadPlunder:onUpdate(npc, _ctx, _dt)
     local dock = self.dock
     if dock and dock.entity:isValid() and npc.pilot.docked == dock and npc.plunder then
@@ -34,6 +37,9 @@ function UnloadPlunder:onUpdate(npc, _ctx, _dt)
     self:finish(npc)
 end
 
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param _dt number
 function Pillage:onUpdate(npc, ctx, _dt)
     if not self.pushed then
         self.pushed = true

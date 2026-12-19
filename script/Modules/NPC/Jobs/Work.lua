@@ -14,6 +14,9 @@ end)
 
 function Shift:getName() return "On shift" end
 
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param dt number
 function Shift:onUpdate(npc, _ctx, dt)
     -- Only a docked worker is working; one that never made it in gives up
     if not npc.pilot.docked then
@@ -57,6 +60,9 @@ return function(_npc, _ctx)
     end, "Working a shift")
 
     -- Watching for trouble on the way, like the other unarmed ships
+    ---@param worker NpcRecord
+    ---@param system NpcSystem
+    ---@param dt number
     function job:onUpdatePassive(worker, system, dt)
         self.scan = (self.scan or 0) - dt
         if self.scan > 0 or system:isFleeing(worker) or worker.pilot.docked then return end

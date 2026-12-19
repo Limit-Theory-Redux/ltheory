@@ -13,6 +13,9 @@ local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
 ---@class NpcSellCargo: NpcAction
 local SellCargo = Subclass("NpcSellCargo", Action)
 function SellCargo:getName() return "Selling" end
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function SellCargo:onUpdate(npc, _ctx, _dt)
     local units = npc.cargo.count or 0
     local left = 0
@@ -20,7 +23,7 @@ function SellCargo:onUpdate(npc, _ctx, _dt)
         local dock = npc.pilot.docked
         local station = dock and dock.entity
         local delivered = 0
-        if station and station:isValid() and npc.cargo.itemId then
+        if dock and station and station:isValid() and npc.cargo.itemId then
             if dock.outpost then
                 -- The player's outpost: into the owner's bids, no further;
                 -- what they don't take stays aboard for the next stop
@@ -92,6 +95,9 @@ return function(_npc, _ctx)
     end, "Mining")
 
     -- Watching for threats while it works, like Transport
+    ---@param miner NpcRecord
+    ---@param system NpcSystem
+    ---@param dt number
     function job:onUpdatePassive(miner, system, dt)
         self.scan = (self.scan or 0) - dt
         if self.scan > 0 or system:isFleeing(miner) or miner.pilot.docked
