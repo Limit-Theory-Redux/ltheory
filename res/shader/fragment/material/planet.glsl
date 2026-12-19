@@ -111,9 +111,8 @@ void main() {
     vec3 V = normalize(pos - eye);
     float NL = dot(N, L);
     float light = mix(exp(-max(0.0, pow(max(0.0, 1.0 - NL), 4.0))), 1.0, 0.01);
-    // In a moon's shadow, or its ring's
-    float eclipsed = eclipse(pos, L, drawUser[1], drawUser[2], drawUser[3])
-                   * ringShadow(pos, L, origin, drawUser[4], drawUser[5].x);
+    // In a moon's shadow
+    float eclipsed = eclipse(pos, L, drawUser[1], drawUser[2], drawUser[3]);
     light *= eclipsed;
     // How lit it looks: in the shadow it is night (city lights show)
     float litNL = mix(min(NL, -0.2), NL, eclipsed);
