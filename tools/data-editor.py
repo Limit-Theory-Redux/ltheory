@@ -1,9 +1,13 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
 """
-Meridian TOML Data Editor — zero-dependency local web editor for res/data/*.toml.
+Meridian TOML Data Editor — local web editor for res/data/*.toml.
 
 Usage:
-    python3 tools/data-editor.py [--port 8787] [--no-open]
+    uv run tools/data-editor.py [--port 8787] [--no-open]
 
 Features:
   - Comment-preserving surgical edits for items.toml, modules.toml, recipes.toml, weapons.toml
@@ -22,11 +26,21 @@ import re
 import socketserver
 import subprocess
 import sys
-import tomllib
 import urllib.parse
 import webbrowser
 from pathlib import Path
 from typing import Any
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    try:
+        import tomli as tomllib  # type: ignore[no-redef]
+    except ModuleNotFoundError:
+        sys.exit(
+            "Error: Python 3.11+ (tomllib) is required. Run with:\n"
+            "  uv run tools/data-editor.py"
+        )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "res" / "data"
