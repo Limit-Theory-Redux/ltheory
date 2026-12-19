@@ -34,7 +34,7 @@ end)
 
 function MarketplaceSystem:registerVars()
     self.profiler = QuickProfiler("MarketplaceSystem", false, false)
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("MarketplaceSystem")
     self.time = 0
     ---@type fun(buyer: Entity, seller: Entity, itemType: integer, quantity: integer, price: integer)[] Called after each settled trade (`onSettle`)
     self.settleListeners = {}

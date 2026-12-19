@@ -641,10 +641,10 @@ function LimitTheoryRedux:startGame(seed, scenario, options)
     -- Bodies stay at their generated positions unless the scenario has
     -- orbits (see onSim)
     self.staticStarSystem = not self.scenario.orbits
-    -- Random universe each game: a nil seed means "surprise me", never a
-    -- fixed default (the same universe on every New Game would be stale).
+    -- A nil seed is a new random universe. The seed fixes the world and its systems' choices (`SimRandom`).
     self.seed = seed or rng:get64()
     self.rng = RNG.Create(self.seed)
+    require("Shared.Helpers.SimRandom").seedFrom(self.seed)
     -- The Draw HUD setting; V still toggles the HUD during the game.
     self.hudHidden = not GameState.ui.drawHud
     self.world = Physics.Create()

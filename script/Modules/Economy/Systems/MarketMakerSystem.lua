@@ -36,7 +36,7 @@ end)
 
 function MarketMakerSystem:registerVars()
     self.profiler = QuickProfiler("MarketMakerSystem", false, false)
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("MarketMakerSystem")
     -- A bid's price over the reference: at an empty stock, and at the target.
     self.bidEmptyFactor = 1.5
     self.bidFullFactor = 0.8

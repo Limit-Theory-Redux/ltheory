@@ -35,7 +35,7 @@ end)
 
 function MiningSystem:registerVars()
     self.profiler = QuickProfiler("MiningSystem", false, false)
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("MiningSystem")
     -- Units of ore a second while the laser is on the rock.
     self.rate = 0.6
     -- The laser fires in pulses: `pulseOnS` on, `pulseOffS` off, each on a point of its own near the

@@ -81,7 +81,7 @@ function EconomyAgentSystem:registerVars()
     self.followEscortS = 600
     -- How long a battle group's ship guards its station before it looks at its post again.
     self.groupGuardS = 300
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("EconomyAgentSystem")
     -- Seconds docked before a trade is done, and before an agent without a job looks again.
     self.serviceS = 6
     self.idleRetryS = 8

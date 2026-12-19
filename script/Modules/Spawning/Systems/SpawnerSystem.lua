@@ -90,7 +90,7 @@ end)
 
 function SpawnerSystem:registerVars()
     self.profiler = QuickProfiler("SpawnerSystem", false, false)
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("SpawnerSystem")
     -- The drone bay a faction's station carries (`DroneBayComponent` spec); nil for none.
     self.stationDrones = { kind = "Strike", capacity = 3, rangeM = 25000 }
     -- A station's hull strength: a frigate's is 10000 and a fighter's 600, so the stray shots of the
