@@ -654,13 +654,13 @@ function SignalTracker:identify(game, t)
     if t.kind == "ship" then
         game:lockTarget(t.entity, subject.label, subject.faction)
     elseif t.kind == "anomaly" then
-        require("Modules.Exploration.Managers.UnstableAnomalies"):discover(subject, game, false)
+        require("Modules.Exploration.Managers.UnstableAnomalies"):discover(subject --[[@as UnstableAnomaly]], game, false)
         t.label = "Unstable wormhole to " .. subject.destName
     elseif t.kind == "salvage" then
         require("Modules.Exploration.Managers.SalvageSites"):discoverSite(subject --[[@as SalvageSite]], game, false)
         t.label = subject.name
     elseif t.kind == "zone" then
-        require("Modules.Exploration.Managers.ResourceZones"):discoverZone(subject, game, false)
+        require("Modules.Exploration.Managers.ResourceZones"):discoverZone(subject --[[@as ResourceZone]], game, false)
         t.label = subject.name
     end
     require("Modules.Progression.ProfessionTracks"):addXp("explorer", 5, game)

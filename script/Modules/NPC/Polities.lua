@@ -279,6 +279,8 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
     local seeds = {}
     local n = #galaxy.systems
 
+    ---@param rule { min: integer, max: integer, perSystems: number }
+    ---@return integer
     local function count(rule)
         return math.max(rule.min, math.min(rule.max, math.floor(n / rule.perSystems + 0.5)))
     end

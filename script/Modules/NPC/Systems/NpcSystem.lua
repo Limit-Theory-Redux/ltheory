@@ -293,6 +293,8 @@ function NpcSystem:contactsWithin(pos, radius)
 end
 
 --- Estimate cargo value aboard a contact (for cargo-aware pirate targeting).
+---@param contact NpcRecord|{ faction: string, entity: Entity, detection?: number, dead?: boolean, manifest?: ItemStack[], cargo?: NpcCargo, plunder?: ItemStack[] }
+---@return number
 local function contactCargoValue(contact)
     local Manifests = package.loaded["Modules.Economy.Managers.Manifests"]
         or require("Modules.Economy.Managers.Manifests")
@@ -435,6 +437,9 @@ function NpcSystem:broadcastDistress(victim, attacker)
     end
 end
 
+---@param npc NpcRecord
+---@param field string
+---@return boolean
 local function stackHas(npc, field)
     for _, action in ipairs(npc.pilot.actions) do
         if action[field] then return true end
@@ -463,6 +468,8 @@ end
 
 --- Where ships dock and undock: above the station by its radius (Legacy
 --- DockAt put the dock 1.25 radii along the station's up).
+---@param dock StationDock
+---@return { x: number, y: number, z: number }
 function NpcSystem:dockingPoint(dock)
     local p = dock.position
     return { x = p.x, y = p.y + dock.radius * 1.25 + 0.05, z = p.z }
@@ -606,6 +613,8 @@ end
 
 --- A ship docks (Legacy Dockable:addDocked): inside the station, hidden,
 --- out of reach of weapons, its own weapons quiet.
+---@param npc NpcRecord
+---@param dock StationDock
 function NpcSystem:dock(npc, dock)
     npc.pilot.docked = dock
     NpcWarp.stop(npc)
@@ -631,6 +640,7 @@ function NpcSystem:dock(npc, dock)
     showLabel(self, npc, false)
 end
 
+---@param npc NpcRecord
 local function leaveWorkforce(npc)
     local dock = npc.pilot and npc.pilot.docked
     if dock and (npc.role == "worker" or npc.role == "hiredWorker") and dock.entity and dock.entity:isValid() then
@@ -640,6 +650,7 @@ local function leaveWorkforce(npc)
 end
 
 --- A docked ship comes out at the docking point (Legacy Undock).
+---@param npc NpcRecord
 function NpcSystem:undock(npc)
     local dock = npc.pilot.docked
     if not dock then return end
@@ -1050,12 +1061,18 @@ end
 -- Populating a system
 
 --- A spot near `pos`, spread by up to `spread`.
+---@param pos NpcPoint
+---@param spread number
+---@return { x: number, y: number, z: number }
 function NpcSystem:near(pos, spread)
     local dir = self.rng:getDir3()
     local r = spread * (0.4 + 0.6 * self.rng:getUniform())
     return { x = pos.x + dir.x * r, y = pos.y + dir.y * r * 0.3, z = pos.z + dir.z * r }
 end
 
+---@param game Meridian|nil
+---@param spot { x: number, y: number, z: number }|nil
+---@return { x: number, y: number, z: number }|nil
 local function pushClearOfStar(game, spot)
     if not spot or not game or not game.starEntity or not game.starEntity:isValid() then
         return spot
