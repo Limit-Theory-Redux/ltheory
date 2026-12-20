@@ -49,10 +49,15 @@ import untyped_params  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = "script"
-# Hand-written engine Lua: it runs in the game (ffi_ext) or types what the
-# scripts call (meta_manual), so it is checked like the scripts. The generated
-# stubs (meta) and vendored libraries are not.
-ENGINE_LUA_DIRS = ("engine/lib/phx/script/ffi_ext", "engine/lib/phx/script/meta_manual")
+META_LUA_DIR = "engine/lib/phx/script/meta"
+# Engine Lua checked by LuaLS: hand-written wrappers/stubs (ffi_ext,
+# meta_manual) plus auto-generated FFI type stubs (meta). Vendored libraries
+# (e.g. lfs_ffi.lua) are not checked.
+ENGINE_LUA_DIRS = (
+    "engine/lib/phx/script/ffi_ext",
+    "engine/lib/phx/script/meta_manual",
+    META_LUA_DIR,
+)
 CHECKED_DIRS = (SCRIPT_DIR, *ENGINE_LUA_DIRS)
 LUALS_VERSION = "3.19.2"
 LUALS_RELEASE_URL = (
@@ -480,7 +485,12 @@ def run_luacheck(target_files: list[str] | None) -> list[Diagnostic]:
     if not luacheck_bin:
         raise CheckError("luacheck executable not found on PATH (or pass --skip-luacheck)")
 
-    targets = target_files if target_files is not None else [SCRIPT_DIR]
+    if target_files is not None:
+        targets = [f for f in target_files if not f.startswith(f"{META_LUA_DIR}/")]
+        if not targets:
+            return []
+    else:
+        targets = [SCRIPT_DIR]
     cmd = [
         luacheck_bin,
         "--config",

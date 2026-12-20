@@ -33,14 +33,14 @@ UI = {}
 
 UIRouter = require('UI.HmGui.UICore.UIRouter')
 
----@type fun()
-AppInit = function() end
----@type fun()
-AppEventLoop = function() end
+--- Application initialization hook populated by script/Main.lua.
+function AppInit() end
+--- Application main event loop hook populated by script/Main.lua.
+function AppEventLoop() end
 ---@type table<string, any>
 EventTunnels = {}
----@type fun()
-AppClose = function() end
+--- Application shutdown hook populated by script/Main.lua.
+function AppClose() end
 Meridian = require('States.App.Meridian')
 
 Gui = Engine:hmGui()
@@ -117,8 +117,10 @@ rawtype = type
 ---@param ... unknown
 function printf(...) end
 
+--- Print a debug stack trace.
 function trace() end
 
+--- Print the calling function's debug trace.
 function traceFn() end
 
 ---@param path string
@@ -274,7 +276,6 @@ Wrapper = require('Core.CFFI.Wrapper')
 
 Backdrop = require('Render.Backdrop')
 Cache = require('Render.Cache')
-LegacyMaterial = require('Render.LegacyMaterial')
 Pipelines = require('Render.Pipelines')
 PolyMesh = require('Render.PolyMesh')
 Preload = require('Render.Preload')

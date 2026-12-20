@@ -40,7 +40,7 @@ CollisionGroup = {}
 ---@class CollisionMask
 CollisionMask = {}
 
----@class Error
+---@class ErrorModule
 ---@field public None integer
 ---@field public Null integer
 ---@field public Invalid integer
@@ -91,16 +91,3 @@ Memory = {}
 ---@field public getCapacity fun(self: MemPool): integer
 ---@field public getSize fun(self: MemPool): integer
 MemPool = {}
-
----@class PointClassification
----@field public InFront integer
----@field public Behind integer
----@field public Coplanar integer
-PointClassification = {}
-
----@class PolygonClassification
----@field public InFront integer
----@field public Behind integer
----@field public Coplanar integer
----@field public Straddling integer
-PolygonClassification = {}

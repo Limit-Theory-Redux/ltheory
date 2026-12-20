@@ -346,7 +346,7 @@ impl Drop for Material {
 impl Material {
     /// A material drawing with `shader`. `blend` picks the scene bucket and
     /// the blending of the pipeline; the other arguments complete its state.
-    #[bind(name = "Create")]
+    #[bind(name = "Create", meta = false)]
     pub fn create(
         r: &mut Renderer,
         shader: &Shader,
@@ -363,7 +363,7 @@ impl Material {
     /// `changed=<0|1> copied=<names> added=<names> dropped=<names> textures_dropped=<names>`;
     /// the added members are also `getRefreshAdded(0 .. getRefreshAddedCount())`.
     /// Recast `params()` afterwards (the parameter copy moved), then `commit()`.
-    #[bind(name = "RefreshShader")]
+    #[bind(name = "RefreshShader", meta = false)]
     pub fn refresh_shader_report(&mut self, r: &mut Renderer) -> String {
         self.refresh_shader(r).to_string()
     }
@@ -421,6 +421,7 @@ impl Material {
 
     /// Send the parameters to the GPU (one `WriteBuffer`) and recreate the
     /// bind group if a texture changed. Not allowed while a pass is open.
+    #[bind(meta = false)]
     pub fn commit(&mut self, r: &mut Renderer) {
         self.commit_intern(r, false);
     }

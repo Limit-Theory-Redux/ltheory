@@ -174,6 +174,7 @@ pub struct ShaderWatcher;
 impl ShaderWatcher {
     /// Initializes the shader watcher. Call this once at startup to enable
     /// shader hot-reloading.
+    #[bind(meta = false)]
     pub fn init(r: &mut Renderer) -> bool {
         if r.data.shader_watcher.is_some() {
             warn!("ShaderWatcher already initialized");
@@ -198,6 +199,7 @@ impl ShaderWatcher {
     }
 
     /// Shuts down the shader watcher.
+    #[bind(meta = false)]
     pub fn shutdown(r: &mut Renderer) {
         if r.data.shader_watcher.take().is_some() {
             info!("ShaderWatcher shutdown");
@@ -205,6 +207,7 @@ impl ShaderWatcher {
     }
 
     /// Checks whether the shader watcher is active.
+    #[bind(meta = false)]
     pub fn is_active(r: &Renderer) -> bool {
         r.data.shader_watcher.is_some()
     }
@@ -214,6 +217,7 @@ impl ShaderWatcher {
     /// * `shader_key` - The shader cache key (format: "vs_name:fs_name")
     /// * `vs_path` - Resolved path to the vertex shader file
     /// * `fs_path` - Resolved path to the fragment shader file
+    #[bind(meta = false)]
     pub fn register(r: &mut Renderer, shader_key: &str, vs_path: &str, fs_path: &str) {
         if let Some(watcher) = r.data.shader_watcher.as_mut() {
             let vs = PathBuf::from(vs_path);
@@ -225,6 +229,7 @@ impl ShaderWatcher {
 
     /// Polls for changed shaders and returns the count.
     /// Use `GetChanged` to get the actual shader keys.
+    #[bind(meta = false)]
     pub fn poll(r: &mut Renderer) -> i32 {
         if let Some(watcher) = r.data.shader_watcher.as_mut() {
             let changed = watcher.poll_changes();
@@ -236,6 +241,7 @@ impl ShaderWatcher {
     }
 
     /// Gets a changed shader key by index (0-based). Call `Poll` first.
+    #[bind(meta = false)]
     pub fn get_changed(r: &Renderer, index: i32) -> Option<String> {
         r.data
             .shader_watcher
@@ -244,6 +250,7 @@ impl ShaderWatcher {
     }
 
     /// Clears the list of changed shaders after processing.
+    #[bind(meta = false)]
     pub fn clear_changed(r: &mut Renderer) {
         if let Some(watcher) = r.data.shader_watcher.as_mut() {
             watcher.changed_shaders.clear();

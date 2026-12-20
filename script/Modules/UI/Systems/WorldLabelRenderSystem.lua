@@ -40,6 +40,22 @@ local CelestialNames      = require("Modules.CelestialObjects.Managers.Celestial
 ---@field shownScale number|nil
 ---@field shownDistText string|nil
 ---@field shownWidth number|nil
+---@field _overviewCategory string|false|nil cached overviewCategory (false = none)
+
+---@class WorldLabelCandidate
+---@field entry WorldLabel|nil
+---@field px number
+---@field py number
+---@field dist number
+---@field priority number
+---@field width number
+---@field badge integer|nil
+---@field icon string|nil
+---@field ship boolean
+---@field alpha number
+---@field hovered boolean
+---@field named boolean
+---@field covered boolean
 
 local WorldLabelRenderSystem = {}
 
@@ -68,6 +84,12 @@ local PRIORITY = {
 ---@type table[]|nil
 local frameOccupied = nil
 
+---@type WorldLabelCandidate[]
+local candidates = {}
+---@type WorldLabelCandidate[]
+local candidatePool = {}
+local prevCandidateCount = 0
+
 ---@type TimeStamp|nil when the last sensor pulse went out
 local pulseAt = nil
 
@@ -80,7 +102,13 @@ end
 --- more `draw()` calls so lower-priority passes (e.g. asteroids) respect
 --- screen rects already claimed by higher-priority labels.
 function WorldLabelRenderSystem:beginFrame()
-    frameOccupied = {}
+    if not frameOccupied then
+        frameOccupied = {}
+    else
+        for i = #frameOccupied, 1, -1 do
+            frameOccupied[i] = nil
+        end
+    end
 end
 
 --- The screen rects the labels took this frame ({ x0, y0, x1, y1 }), for
@@ -109,17 +137,41 @@ local function entryPriority(entry)
     return PRIORITY.celestial
 end
 
+--- Higher priority first, then nearer first within a tier.
+---@param a WorldLabelCandidate
+---@param b WorldLabelCandidate
+---@return boolean
+local function compareCandidates(a, b)
+    if a.priority ~= b.priority then return a.priority > b.priority end
+    return a.dist < b.dist
+end
+
 --- The overview's category an entry is listed under, or nil for one it does
 --- not list (a scenario's own labels): always marked.
 ---@param entry WorldLabel
 ---@return string|nil
 local function overviewCategory(entry)
-    if entry.npcRecord then return "ship" end
-    if entry.category == "station" or entry.category == "gate" then return entry.category end
-    if entry.isMoon then return "celestial" end
-    local name = entry.entity and tostring(entry.entity) or ""
-    if name:find("PlanetEntity", 1, true) or name:find("StarEntity", 1, true) then return "celestial" end
-    return nil
+    local cached = entry._overviewCategory
+    if cached ~= nil then
+        if cached == false then return nil end
+        return cached
+    end
+    ---@type string|nil
+    local cat = nil
+    if entry.npcRecord then
+        cat = "ship"
+    elseif entry.category == "station" or entry.category == "gate" then
+        cat = entry.category
+    elseif entry.isMoon then
+        cat = "celestial"
+    else
+        local name = entry.entity and tostring(entry.entity) or ""
+        if name:find("PlanetEntity", 1, true) or name:find("StarEntity", 1, true) then
+            cat = "celestial"
+        end
+    end
+    entry._overviewCategory = cat or false
+    return cat
 end
 
 ---@param occupied number[][]
@@ -168,7 +220,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
     local cx, cy, cz = camPos.x, camPos.y, camPos.z
 
     local occupied = frameOccupied or {}
-    local candidates = {}
+    local count = 0
 
     for _, entry in ipairs(labeledEntities) do
         -- A ship beyond sensor range carries no label (Meridian:updateSensors)
@@ -224,27 +276,60 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
                 if size > ICON_UNTIL * s then kind = nil end
             end
 
-            candidates[#candidates + 1] = {
-                entry = entry,
-                px = px,
-                py = py,
-                dist = dist,
-                priority = entryPriority(entry),
-                width = entry.shownWidth + (badge and BADGE_R * 2 * s + BADGE_GAP * s or 0),
-                badge = badge,
-                icon = kind,
-                ship = ship,
-            }
+            local priority = entryPriority(entry)
+            local width = entry.shownWidth + (badge and BADGE_R * 2 * s + BADGE_GAP * s or 0)
+            count = count + 1
+            local c = candidatePool[count]
+            if not c then
+                ---@type WorldLabelCandidate
+                c = {
+                    entry = entry,
+                    px = px,
+                    py = py,
+                    dist = dist,
+                    priority = priority,
+                    width = width,
+                    badge = badge,
+                    icon = kind,
+                    ship = ship,
+                    alpha = 1,
+                    hovered = false,
+                    named = false,
+                    covered = false,
+                }
+                candidatePool[count] = c
+            else
+                c.entry = entry
+                c.px = px
+                c.py = py
+                c.dist = dist
+                c.priority = priority
+                c.width = width
+                c.badge = badge
+                c.icon = kind
+                c.ship = ship
+                c.covered = false
+            end
+            candidates[count] = c
         end
 
         ::next_label::
     end
 
+    for i = count + 1, prevCandidateCount do
+        candidates[i] = nil
+        local stale = candidatePool[i]
+        if stale then
+            stale.entry = nil
+            stale.badge = nil
+        end
+    end
+    prevCandidateCount = count
+
     -- Higher priority first, then nearer first within a tier
-    table.sort(candidates, function(a, b)
-        if a.priority ~= b.priority then return a.priority > b.priority end
-        return a.dist < b.dist
-    end)
+    if count > 1 then
+        table.sort(candidates, compareCandidates)
+    end
 
     -- A pulse sweeping out: what it has not reached yet is not shown, what
     -- it just reached fades in; for a while after, the names it revealed show
@@ -292,7 +377,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
             else
                 if not c.ship then places[#places + 1] = box end
                 occupied[#occupied + 1] = box
-                local col = c.entry.color
+                local col = c.entry and c.entry.color or nil
                 local tint = c.ship and col or ((c.icon == "moon") and WorldMarker.soften(col) or nil)
                 WorldMarker.icon(c.icon, c.px, c.py, s, tint, 0.98 * c.alpha)
             end
@@ -304,6 +389,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
         local item = candidates[i]
         if item.covered or not item.named or item.alpha <= 0 then goto next_text end
         local entry = item.entry
+        if not entry then goto next_text end
         local textW = item.width
         local clearance = WorldMarker.clearance(s, item.icon)
 

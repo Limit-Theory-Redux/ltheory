@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@enum DataFormat
+---@class DataFormat: integer
 DataFormat = {
     I8 = 0,
     U8 = 1,

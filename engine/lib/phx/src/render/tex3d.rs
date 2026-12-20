@@ -103,11 +103,13 @@ impl Tex3D {
         )
     }
 
+    #[bind(meta = false)]
     pub fn gen_mipmap(&mut self, r: &mut Renderer) {
         let this = self.shared.as_ref();
         r.generate_mips(this.handle.id());
     }
 
+    #[bind(meta = false)]
     pub fn get_data_bytes(&mut self, r: &mut Renderer, pf: PixelFormat, df: DataFormat) -> Bytes {
         Bytes::from_vec(self.get_data(r, pf, df))
     }
@@ -132,6 +134,7 @@ impl Tex3D {
         IVec3::from_array(size.map(|s| s as i32))
     }
 
+    #[bind(meta = false)]
     pub fn set_data_bytes(
         &mut self,
         r: &mut Renderer,
