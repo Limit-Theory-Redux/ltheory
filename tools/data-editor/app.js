@@ -205,8 +205,18 @@ function itemPriceMap() {
   return m;
 }
 
+const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
 async function api(url, opts = {}) {
-  const res = await fetch(url, opts);
+  const method = (opts.method || 'GET').toUpperCase();
+  const headers = new Headers(opts.headers || {});
+  if (method === 'POST') {
+    headers.set('X-CSRF-Token', CSRF_TOKEN);
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+  }
+  const res = await fetch(url, { ...opts, headers });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
