@@ -124,9 +124,20 @@ operation's log.
   comes to after tax, and the best bid in the system with its station (`PlayerIntel:market`).
   **Order on Commodities** opens the item on the exchange for an order at a limit price. The game
   keeps no goods at stations, so the layouts' station warehouse isn't there.
-- **Fleets**: the player's ships (`PlayerFleet:ships`): what each does, what it has earned and
-  carries, and its standing orders as toggles (any work, trade, mine, security, escort; mine only for
-  a ship with a laser, escort only for an armed one).
+- **Fleets**: the player's ships (`PlayerFleet:ships`), in a list and a panel for the selected ship.
+  The list: four tiles (the ships as their hull size icons in their standing orders' colour, what they
+  earned split by ship, what they are doing now by work and on the player's direct orders, the lowest
+  hull); a row a ship with its hull size icon, name, kind and orders, what it is doing as a glyph in
+  its work's colour (cyan on a direct order, amber when its orders need equipment it lacks) over two
+  short lines, hull and hold as bars, its fleet groups, and what it earned with a sparkline of its
+  last jobs; and the fleet groups at the foot as the HUD's group strip shows them, a cell a digit with
+  a dot a ship and what they do; a click on a cell lists only that group. The panel: the ship's crew
+  as figures, what it is doing (Resume while on a direct order), its standing orders as five glyph
+  buttons (any work, trade, mine, security, escort), its fleet groups as ten digits, what its last
+  eight jobs earned as bars, and its hull, hold and project. An order the ship lacks the equipment
+  for, read from what it carries (Mine a mining laser, Security and Escort weapons), asks first in a
+  popup that says what it needs: Order anyway gives it (its captain waits for work it can do), and an
+  unarmed ship can't escort.
 - **Contracts**: the contracts the player's ship may take (`PlayerContracts:open`), best paying first,
   with who posted each and how it pays the player. Above them, **Hire an escort** for the ship the
   player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
@@ -136,8 +147,20 @@ operation's log.
   do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
   Build ship project.
 
-- **Ship overview**, read only (`PlayerShipInfo:summary`): the ship's hull, flight profile, mass, top
-  speed, travel drive, engines, hull, shield and hold.
+- **Ship overview**, read only (`PlayerShipInfo:summary`), in three columns, as the game menu's Ship
+  tab shows the ship. **The ship**: the Loadout screen's hologram from above with a pin on each weapon
+  mount and engine, and the HUD's side view small in its corner (`LoadoutStage.plan`); its condition
+  as segmented bars (hull, shield or none fitted, each capacitor bank with its charge and rate, dim
+  when no weapon draws on it, and the afterburner's fuel); and four tiles: top speed, mass, travel
+  drive, and power (what the fitted modules draw at full work against the reactors' output, a block a
+  module in its group's colour, amber when they draw more). **The hold**: how full it is by mass, a
+  bar split by good in its item group's colour, and a row a good with its share of the hold and this
+  station's bid, green when it is the best bid the player knows (`PlayerIntel:market`), amber with the
+  better bid and where; the foot adds up what the hold sells for here and at the best bids known, and
+  opens Commodities and Cargo hold. **The loadout**: the slots by section as the Loadout screen lists
+  them (`Loadout.rows`): each weapon with the weapon group that fires it and a line for the groups,
+  each module with its maker, health and size, the capacitor with its banks, the travel drive and the
+  hold; Refit opens Loadout. A loadout row and its pin light together.
 - **Loadout** (`Loadout`, `LoadoutStage`, `LoadoutCard`): the ship's name, kind and size with its
   shields, hull and armor; the ship from above as the HUD's hologram on a faint grid, with a pin on
   each weapon mount and engine; and over its left side every slot by section, hardpoints (the mounts,

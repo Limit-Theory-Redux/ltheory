@@ -217,7 +217,10 @@ refineries, ore works and power plants.
   offer's `Project`), besides selling what it carries and parking; its standing orders, an escort's
   too, wait until the project ends. An independent's armed ship (the player's fighters too) takes
   the security contracts open to it as a faction's does.
-- **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo. Docked, the
+- **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo; its hull
+  (`Enums.ShipHulls`) and hull health, its hold by mass and what it holds most of, what its last
+  jobs earned (`EconomyAgentComponent.payouts`), its captain's state, job and direct order, and what
+  it carries for its orders (a mining laser, weapons). Docked, the
   HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
   button that cycles them.
 - **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
@@ -446,8 +449,11 @@ damaged data is dropped or reported.
 ## The ship and the system
 
 `PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens: hull, flight numbers, defense, engines, hold, and its mounts (the hull's sockets, with the
-weapon its battery puts on each). `PlayerIntel` is what the player knows of the system, which so far
+screens: hull, flight numbers, defense, engines, the afterburner's fuel against its tank, hold, its
+mounts (the hull's sockets, with the weapon its battery puts on each and the weapon group that fires
+it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read without changing the ship, so a ship
+never flown shows the default groups), its capacitor's banks (each marked used when a weapon draws on
+it) and the power its fitted modules supply and draw. `PlayerIntel` is what the player knows of the system, which so far
 is every market: `market()` (each item's prices at every market, best bid and ask), `stations()` (by
 distance from the player's ship, with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous
 first).
