@@ -134,6 +134,7 @@ local defaults = {
         hudMissions        = Config.ui.general.hudMissions,
         tutorials          = Config.ui.general.tutorials,
         devTools           = Config.ui.general.devTools,
+        perfPanel          = Config.ui.general.perfPanel,
     },
 }
 
@@ -299,7 +300,7 @@ local groups = {
         { "input", "aimAssist" }, { "input", "aimAssistCone" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" }, { "ui", "devTools" },
-        { "ui", "hudMissions" }, { "ui", "tutorials" },
+        { "ui", "hudMissions" }, { "ui", "tutorials" }, { "ui", "perfPanel" },
     },
     hud = {
         { "ui", "hudPopupTime" }, { "ui", "hudPreset" },
