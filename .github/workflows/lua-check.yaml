@@ -18,6 +18,7 @@ on:
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
             - "tools/ci/resource_check.py"
+            - "tools/ci/run_lua_tests.py"
             - "tools/ci/test_save_file.lua"
             - "tools/code-check.lua"
             - "tools/**/*.lua"
@@ -42,6 +43,7 @@ on:
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
             - "tools/ci/resource_check.py"
+            - "tools/ci/run_lua_tests.py"
             - "tools/ci/test_save_file.lua"
             - "tools/code-check.lua"
             - "tools/**/*.lua"
@@ -118,8 +120,8 @@ jobs:
                       cp "${downloaded[@]}" ~/.cache/luajit-debs/
                   fi
 
-            - name: SaveFile bounds and decompression tests
-              run: luajit tools/ci/test_save_file.lua
+            - name: Headless LuaJIT test suites
+              run: python3 tools/ci/run_lua_tests.py
 
             - name: Lua code-check (type/entity invariants)
               run: luajit tools/code-check.lua

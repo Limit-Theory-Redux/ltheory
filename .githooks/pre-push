@@ -54,7 +54,7 @@ fi
 
 # Lua checks: scripts, the engine's Lua (types the scripts use), resources, or
 # the checker's own config/code changed.
-if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|res/.*|tools/ci/(test_)?lua_check\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.(py|json)|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?resource_check\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
+if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|res/.*|tools/ci/(test_)?lua_check\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.(py|json)|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?resource_check\.py|tools/ci/(test_)?run_lua_tests\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
     echo "==> [pre-push] Checking the save layout against SaveGame.SCHEMA..."
     "$PY_BIN" tools/ci/save_schema.py
 
@@ -68,10 +68,10 @@ if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.
         echo "==> [pre-push] Running Lua code-check (type/entity invariants)..."
         luajit tools/code-check.lua
 
-        echo "==> [pre-push] Running SaveFile bounds and decompression tests..."
-        luajit tools/ci/test_save_file.lua
+        echo "==> [pre-push] Running headless LuaJIT test suites..."
+        "$PY_BIN" tools/ci/run_lua_tests.py
     else
-        echo "    (luajit not installed; skipping code-check.lua and test_save_file.lua locally - CI still runs them)"
+        echo "    (luajit not installed; skipping code-check.lua and run_lua_tests.py locally - CI still runs them)"
     fi
 
     echo "==> [pre-push] Running full-repo Lua static & type analysis (luacheck + lua-language-server)..."
