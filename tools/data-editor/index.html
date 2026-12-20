@@ -78,7 +78,20 @@
     background: #080e18; color: var(--text); border: 1px solid var(--border);
     border-radius: 4px; padding: 7px 10px; font-family: var(--sans); font-size: 13px;
   }
-  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--teal); }
+  input:focus, select:focus, textarea:focus { border-color: var(--teal); }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible,
+  .tab:focus-visible,
+  .btn:focus-visible,
+  .doc-nav-item:focus-visible,
+  th[tabindex]:focus-visible,
+  .sort-btn:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--bg);
+  }
   .search { flex: 1; min-width: 180px; }
 
   .table-wrap { flex: 1; overflow: auto; }

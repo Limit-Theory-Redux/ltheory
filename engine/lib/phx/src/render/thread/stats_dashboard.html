@@ -122,7 +122,19 @@
     background: #0d1117; color: var(--bright); border: 1px solid var(--border);
     border-radius: 4px; padding: 4px 8px; font: inherit; font-size: 11px; min-width: 190px;
   }
-  input[type="text"]:focus { outline: none; border-color: var(--blue); }
+  input[type="text"]:focus { border-color: var(--blue); }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible,
+  .tab:focus-visible,
+  .crumb:focus-visible,
+  th.sortable:focus-visible,
+  .th-sort:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--bg);
+  }
   .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
   .crumb { cursor: pointer; color: var(--blue); }
   .crumb:hover { text-decoration: underline; }
@@ -150,6 +162,12 @@
   th { color: var(--muted); font-weight: 600; user-select: none; }
   th.sortable { cursor: pointer; }
   th.sortable:hover { color: var(--bright); }
+  .th-sort {
+    background: none; border: none; border-radius: 2px; padding: 0; margin: 0;
+    color: inherit; font: inherit; cursor: pointer; letter-spacing: inherit;
+    width: 100%; text-align: inherit; display: block;
+  }
+  .th-sort:hover { background: none; color: var(--bright); }
   tbody tr:hover { background: rgba(88,166,255,.07); }
   tbody tr.clickable { cursor: pointer; }
   td.bad-cell { color: var(--bad); font-weight: 700; }
@@ -330,15 +348,15 @@
   <table id="t-scopes">
     <thead>
       <tr>
-        <th class="sortable" onclick="sortScopes('name')">scope</th>
-        <th class="sortable" onclick="sortScopes('parent')">parent</th>
-        <th class="sortable" onclick="sortScopes('mean_ms')">self ms/f</th>
-        <th class="sortable" onclick="sortScopes('incl_ms')">incl ms/f</th>
-        <th class="sortable" onclick="sortScopes('scope_pct')">self %</th>
-        <th class="sortable" onclick="sortScopes('calls_per_frame')">calls/f</th>
-        <th class="sortable" onclick="sortScopes('min_ms')">min ms</th>
-        <th class="sortable" onclick="sortScopes('max_ms')">max ms</th>
-        <th class="sortable" onclick="sortScopes('total_ms')">total ms</th>
+        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('name')">scope</button></th>
+        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('parent')">parent</button></th>
+        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('mean_ms')">self ms/f</button></th>
+        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('incl_ms')">incl ms/f</button></th>
+        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('scope_pct')">self %</button></th>
+        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('calls_per_frame')">calls/f</button></th>
+        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('min_ms')">min ms</button></th>
+        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('max_ms')">max ms</button></th>
+        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('total_ms')">total ms</button></th>
       </tr>
     </thead>
     <tbody><tr><td colspan="9" style="color:var(--muted)">Profiler off — click Start Profiler above to record main-thread scopes</td></tr></tbody>
