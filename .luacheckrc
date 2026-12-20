@@ -44,9 +44,7 @@ files["script/Config/Aliases.lua"] = {
 files["script/Core/Util/Clone.lua"] = { globals = { "ShallowClone", "DeepClone" } }
 files["script/Core/Util/Iterator.lua"] = { globals = { "Iterator", "IteratorIndexed" } }
 files["script/Core/Util/TableLengthMetamethod.lua"] = { globals = { "SetLengthMetamethod" } }
-files["script/Core/Util/ToKey.lua"] = { globals = { "ptrToKey", "guidToKey" } }
 files["script/Core/CFFI/Ref.lua"] = { globals = { "IncRef", "Deref", "DecRef" } }
-files["script/Core/Events/EventListener.lua"] = { globals = { "OnEvent", "SendEvent" } }
 files["script/Core/Structures/Class.lua"] = {
     globals = { "Class", "Subclass", "classOf", "isInstance", "isPlainTable" },
 }
@@ -349,10 +347,6 @@ read_globals = {
     "IncRef",
     "DecRef",
     "Deref",
-    "OnEvent",
-    "SendEvent",
-    "ptrToKey",
-    "guidToKey",
     "_tostring",
 
     -- math.* functions copied into _G by Init.lua
@@ -365,13 +359,10 @@ read_globals = {
     "Clone", "Converter", "Distribution", "ErrorHandler",
     "GlobalRestrict", "InitFiles", "Inspect", "Iterator", "Jit",
     "Namespace", "PayloadConverter", "RequireAll", "TableLengthMetamethod",
-    "ToKey", "WorkerFunction",
+    "WorkerFunction",
 
     -- Core.Structures (inlined into _G)
-    "Class", "Subclass", "List", "Map", "MapList", "Settings",
-
-    -- Core.Events (inlined into _G)
-    "EventListener", "EventManager", "OldEvent",
+    "Class", "Subclass", "List", "Map", "Settings",
 
     -- Core.CFFI (inlined into _G)
     "CArray", "CMultiArray", "CMultiPointer", "CPointer", "CReference",
