@@ -6,7 +6,7 @@ Sound = {}
 
 ---@param path string
 ---@param isLooping boolean
----@return Sound
+---@return Sound?
 function Sound.Load(path, isLooping) end
 
 ---@return number

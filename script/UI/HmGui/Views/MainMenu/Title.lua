@@ -82,11 +82,7 @@ function TitleView:onViewOpen(isPageOpen)
     if isPageOpen then
         GameState:SetState(Enums.GameStates.Splashscreen)
 
-        if GameState.audio.soundEnabled then
-            MusicPlayer:setVolume(GameState.audio.musicVolume)
-        else
-            MusicPlayer:setVolume(0)
-        end
+        MusicPlayer:setGlobalVolume()
         if Meridian then
             require("Shared.Audio.MusicDirector"):stop(Meridian)
         end
