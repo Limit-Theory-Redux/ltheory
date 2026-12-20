@@ -221,26 +221,82 @@ local function inventory(_)
     local fraction = capacity > 0 and used / capacity or 0
     local lit = math.floor(fraction * 24 + 0.5)
     if used > 0 and lit == 0 then lit = 1 end
+    local volCol = fraction > 0.9 and C.hostile or (fraction > 0.7 and C.gold or C.teal)
     local cellW = (INNER - 23 * 2) / 24
     Gui:beginHorizontalContainer()
     Gui:setSpacing(2)
     for i = 1, 24 do
         Gui:beginStackContainer()
         Gui:setFixedSize(cellW, 6)
-        Gui:setBackgroundColor(i <= lit and (fraction > 0.9 and C.hostile or C.teal) or C.track)
+        Gui:setBackgroundColor(i <= lit and volCol or C.track)
         Gui:endContainer()
     end
     Gui:endContainer()
 
+    -- Concept A: Dual-bar Cargo Weight telemetry with full-word impact chips
     local hull = PlayerFleet.hullOf(PlayerFleet:active())
     local w = PlayerCargo:weightPenalty(hull and hull.class or "M")
     if w.mass > 0 then
         local fPen = math.floor((1 - w.flightMult) * 100 + 0.5)
         local tPen = math.floor((1 - w.turnMult) * 100 + 0.5)
         local wPen = math.floor((1 - w.warpSpeedMult) * 100 + 0.5)
-        local wCol = fPen >= 20 and C.gold or C.sub
-        Gui:text(string.format("Weight: %s t  ·  -%d%% Flight  -%d%% Turn  -%d%% Warp",
-            thousands(math.floor(w.mass + 0.5)), fPen, tPen, wPen), E.mono(11), wCol)
+        local tag, wCol = "LIGHT", C.teal
+        if fPen >= 26 then
+            tag, wCol = "VERY HEAVY", C.hostile
+        elseif fPen >= 14 then
+            tag, wCol = "HEAVY", C.gold
+        end
+
+        E.hairline(INNER)
+        Gui:beginVerticalContainer()
+        Gui:setSpacing(5)
+        Gui:beginStackContainer()
+        Gui:setFixedWidth(INNER)
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        E.label("Cargo weight")
+        Gui:endContainer()
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        Gui:setSpacing(6)
+        Gui:text(thousands(math.floor(w.mass + 0.5)) .. " t", E.mono(12), C.text)
+        Gui:text(tag, E.mono(11), wCol)
+        Gui:endContainer()
+        Gui:endContainer()
+
+        -- Slim weight gauge bar (full at ~2.5x hull reference dry mass)
+        local massFrac = math.max(0.03, math.min(1, w.ratio / 2.5))
+        Gui:beginStackContainer()
+        Gui:setFixedSize(INNER, 4)
+        Gui:setBackgroundColor(C.track)
+        Gui:beginStackContainer()
+        Gui:setFixedSize(math.max(2, math.floor(INNER * massFrac + 0.5)), 4)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setBackgroundColor(wCol)
+        Gui:endContainer()
+        Gui:endContainer()
+
+        -- Three equal-width full-word impact chips: Flight / Turn / Warp
+        local chipW = math.floor((INNER - 12) / 3)
+        local chips = {
+            fPen > 0 and string.format("Flight -%d%%", fPen) or "Flight 100%",
+            tPen > 0 and string.format("Turn -%d%%", tPen) or "Turn 100%",
+            wPen > 0 and string.format("Warp -%d%%", wPen) or "Warp 100%",
+        }
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(6)
+        for _, label in ipairs(chips) do
+            Gui:beginStackContainer()
+            Gui:setFixedSize(chipW, 20)
+            Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.035))
+            Gui:setBorderWidth(1)
+            Gui:setBorderColor(Color(wCol.r, wCol.g, wCol.b, 0.35))
+            Gui:text(label, E.mono(11), wCol)
+            Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+            Gui:endContainer()
+        end
+        Gui:endContainer()
+        Gui:endContainer()
     end
     Gui:endContainer()
 
@@ -251,7 +307,7 @@ local function inventory(_)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     invSortHeader("ITEM", "name", nameW, AlignHorizontal.Left)
     invSortHeader("UNITS", "units", 64, AlignHorizontal.Right)
-    invSortHeader("MASS", "mass", 64, AlignHorizontal.Right)
+    invSortHeader("VOLUME", "mass", 64, AlignHorizontal.Right)
     invSortHeader("WORTH", "worth", 64, AlignHorizontal.Right)
     Gui:endContainer()
     if #rows == 0 then
@@ -275,9 +331,10 @@ local function inventory(_)
         local name = r.item.displayName
         if #name > 26 then name = name:sub(1, 24) .. ".." end
         local tierCol = ItemTiers.colorOf(r.item) or C.text
+        local rowVol = math.floor((r.item.volume or r.item.mass or 0) * r.units + 0.5)
         E.cell(name, nameW, E.font(13), tierCol)
         E.cell(thousands(r.units), 64, E.mono(12), C.sub, AlignHorizontal.Right)
-        E.cell(thousands(r.item.mass * r.units) .. " t", 64, E.mono(12), C.sub, AlignHorizontal.Right)
+        E.cell(thousands(rowVol) .. " m³", 64, E.mono(12), C.sub, AlignHorizontal.Right)
         E.cell(thousands((r.item.startEquilibriumPrice or 0) * r.units), 64, E.mono(12), C.sub,
             AlignHorizontal.Right)
         Gui:endContainer()
