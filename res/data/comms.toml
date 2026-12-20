@@ -1,0 +1,246 @@
+# Procedural comms, encounter chatter, bounty dossiers, and salvage incident logs
+# (loaded by script/Shared/Data/CommsData.lua via Shared.Data.Toml).
+#
+# Supported template tokens:
+#   {callsign}   - ship label, bounty callsign, or station name
+#   {faction}    - speaker or local faction display name
+#   {clan}       - active pirate clan name in the system
+#   {realm}      - active lawful realm name in the system
+#   {system}     - star system name
+#   {area}       - local area or nearest landmark
+#   {archetype}  - salvage site archetype label
+#   {responder}  - responding security or mercenary ship label
+#   {victim}     - distressed ship label
+#   {gate}       - destination system name of a jump gate
+#   {hostility}  - current system security/hostility tier label
+#   {escapes}    - nemesis escape count
+#   {wins}       - nemesis victory count
+
+[hail]
+station_friendly = [
+    "{callsign} Control: Welcome back, pilot. {faction} docking bays are open and {system} traffic is clear.",
+    "{callsign} Control: Good to see a trusted hull on approach. {faction} advisories list {system} as {hostility}.",
+    "{callsign} Traffic: Priority lane cleared for you, captain. Watch the outer lanes for {clan} scouts.",
+    "{callsign} Control: {faction} customs wave you straight through. Markets in {system} are active.",
+]
+
+station_neutral = [
+    "{callsign} Control: {faction} flight advisory for {system} ({hostility}): keep weapons cold near the docking ring.",
+    "{callsign} Traffic: Transponder logged. Dock within approach range or clear the lane for inbound haulers.",
+    "{callsign} Control: Standard {faction} port rules apply. Contraband scans are active across {system}.",
+    "{callsign} Advisory: Patrols report intermittent {clan} activity near the outer beacons of {system}.",
+]
+
+station_hostile = [
+    "{callsign} Control: Your transponder is flagged hostile by {faction}. Alter course or station defenses will fire.",
+    "{callsign} Defense: Docking privileges revoked across {faction} space. Clear {callsign} perimeter immediately.",
+    "{callsign} Control: Unfriendly hull detected. {faction} guns are tracking your vector.",
+]
+
+station_hideout = [
+    "{callsign} Dockmaster: Keep your transponder low, captain. {clan} buys hot cargo and asks no questions.",
+    "{callsign} Watch: {clan} dock is open if you have credits or a contract to run in {system}.",
+    "{callsign} Comms: Word travels fast in {system}. Don't bring {realm} patrols to our doorstep.",
+]
+
+security_friendly = [
+    "{callsign}: All quiet on this sweep, captain. {faction} appreciates the extra guns in {system}.",
+    "{callsign}: Sector status is {hostility}. Stay sharp near {area} — {clan} raiders have been probing the lanes.",
+    "{callsign}: Good hunting out there. {faction} command has bounties posted at local stations.",
+]
+
+security_neutral = [
+    "{callsign}: {faction} patrol on routine sweep of {system}. Keep your manifest clean and move along.",
+    "{callsign}: Transponder verified. Current {system} advisory is {hostility}; report any {clan} sightings.",
+    "{callsign}: Holding station near {area}. Keep weapon locks off lawful vessels.",
+]
+
+security_hostile = [
+    "{callsign}: {faction} has standing orders to engage your hull on sight. Break off now.",
+    "{callsign}: Hostile transponder confirmed. {faction} patrol moving to intercept.",
+]
+
+security_wanted = [
+    "{callsign}: Wanted vessel detected! Cut engines and prepare for {faction} enforcement.",
+    "{callsign}: Your warrant is live in {system}. {faction} units are converging on your position.",
+]
+
+trader_friendly = [
+    "{callsign}: Safe flying, friend! {faction} haulers are moving steady freight through {system} today.",
+    "{callsign}: Good to see a friendly escort on the {system} lane. {clan} vultures have been circling {area}.",
+    "{callsign}: Margins are solid in {system} if you can beat the other freighters to port.",
+]
+
+trader_neutral = [
+    "{callsign}: {faction} freighter on scheduled run near {area}. Keep your distance and we'll stay out of your wake.",
+    "{callsign}: Just hauling cargo across {system}. No time to chat — schedules are tight.",
+    "{callsign}: Passing through {system} ({hostility}). Hoping the {realm} patrols earn their pay today.",
+]
+
+trader_hostile = [
+    "{callsign}: Stay back! We've logged your transponder with {faction} dispatch.",
+    "{callsign}: Don't come any closer — our distress beacon is already armed.",
+]
+
+pirate_hostile = [
+    "{callsign}: Wrong channel, drifter. {clan} owns the dark side of {system}.",
+    "{callsign}: Keep talking while I get a firing solution. {clan} doesn't negotiate.",
+    "{callsign}: Nice hull. It'll look better stripped for scrap near {area}.",
+]
+
+pirate_neutral = [
+    "{callsign}: {clan} has no quarrel with you today. Don't get between us and the haulers.",
+    "{callsign}: You've got nerve hailing a {clan} ship in {system}. Keep your guns stowed.",
+]
+
+pirate_friendly = [
+    "{callsign}: Good flying, corsair. {clan} sees plenty of fat convoys moving through {system}.",
+    "{callsign}: Always room for another blade under {clan} colors. Watch for {realm} patrols near {area}.",
+]
+
+bounty = [
+    "{callsign}: So you're the hunter taking {realm} blood money. Come earn your voucher!",
+    "{callsign}: You tracked me all the way to {area}? {clan} will pick your wreck clean.",
+    "{callsign}: Save the speech, bounty hunter. Only one of us is leaving {system} intact.",
+]
+
+bounty_nemesis = [
+    "{callsign}: Back for another round? I've slipped your net before and I'll do it again.",
+    "{callsign}: Thought I recognized that drive signature. {clan} has a bet on how fast you burn.",
+    "{callsign}: You never learn, hunter. Let's settle our score right here in {system}.",
+]
+
+mercenary = [
+    "{callsign}: Contract escort on duty for {faction}. Keep clear of our charge and we have no business.",
+    "{callsign}: Paid to watch the {system} lanes, not chat on open comms.",
+]
+
+generic = [
+    "{callsign}: Copy your hail. Transiting {system} near {area}.",
+    "{callsign}: Channel acknowledged. Safe flight through {system}.",
+]
+
+[distress]
+victim_trader = [
+    "{victim}: Mayday! {faction} freighter under pirate attack near {area}! Requesting immediate escort!",
+    "{victim}: Distress call on all bands! Raiders hitting our hull in {system} — any {realm} patrol respond!",
+    "{victim}: Mayday, mayday! Our shields are buckling near {area}! Need security assistance now!",
+]
+
+victim_miner = [
+    "{victim}: Mayday! Mining vessel pinned down by hostiles near {area}!",
+    "{victim}: Distress beacon active! We're unarmed riggers taking fire in {system} — send help!",
+]
+
+victim_generic = [
+    "{victim}: Distress! Under hostile fire near {area} in {system} — requesting immediate aid!",
+    "{victim}: Mayday on guard frequency! Taking heavy fire near {area}!",
+]
+
+responder_security = [
+    "{responder}: Copy distress from {victim}. {faction} interceptors burning to assist.",
+    "{responder}: Hold on, {victim} — {faction} patrol inbound at flank speed.",
+    "{responder}: Distress acknowledged. {responder} vectoring to relieve {victim}.",
+]
+
+responder_mercenary = [
+    "{responder}: Signal copied, {victim}. Contract escort diverting to engage your attackers.",
+    "{responder}: Hang tight, {victim} — {responder} moving in to clear the hostiles.",
+]
+
+[bounty]
+crimes = [
+    "Wanted for raiding {realm} freight convoys along the {system} lanes under {clan} colors.",
+    "Suspected of ambushing unarmed miners near {area} and fencing stolen ore for {clan}.",
+    "Indicted for repeated extortion, transponder spoofing, and attacks on {realm} customs cutters.",
+    "Known {clan} enforcer linked to multiple cargo-hauler hijackings across {system}.",
+    "Wanted for destroying a {realm} survey beacon and looting relief transports in {system}.",
+    "Accused of running contraband arms for {clan} and firing on patrol escorts near {area}.",
+]
+
+taunts_engage = [
+    "{callsign}: Look who finally showed up. Let's see if you're worth the bounty!",
+    "{callsign}: Locking weapons! {clan} sends its regards, hunter!",
+    "{callsign}: You shouldn't have followed me out to {area}. Open fire!",
+]
+
+taunts_flee = [
+    "{callsign}: Hull's redlining — burning for the {gate} gate! You won't collect today!",
+    "{callsign}: Enough of this! Breaking off for {gate} — catch me if you can!",
+    "{callsign}: Escorts, cover my burn to the {gate} gate!",
+]
+
+nemesis_engage = [
+    "{callsign}: Still chasing me after {escapes} slip-ups? This ends in {system}!",
+    "{callsign}: I remembered your hull signature, hunter. Time to add another notch for {clan}!",
+    "{callsign}: You again! {clan} promised a bonus if I bring back your flight recorder!",
+]
+
+nemesis_flee = [
+    "{callsign}: Not today, hunter! I'm hitting the {gate} gate — we'll meet again!",
+    "{callsign}: Too hot! Slipping out through {gate} — remember my name!",
+    "{callsign}: You had your shot! Burning for {gate} before my reactor blows!",
+]
+
+nemesis_dossier = [
+    "Intercepted taunt: \"Tell the board to raise the price — I'm not done with this hunter.\"",
+    "Last transmission logged by {realm} listening post: \"Still alive, still flying {clan} colors.\"",
+    "Flight recorder excerpt: \"That pilot's persistent, I'll give them that. Next time I'll bring heavier guns.\"",
+    "Bounty office note: Target mocks {realm} patrols on open frequencies after every narrow escape.",
+]
+
+[salvage.discover]
+wreck = [
+    "Sensor replay: Fresh scorch scoring along the keel suggests a {clan} ambush on a {realm} lane runner in {system}.",
+    "Beacon fragment: Automated distress ping cut off mid-burst; hull plating matches a light freighter lost near {area}.",
+    "Debris telemetry: Reactor scrammed cleanly before breakup — crew likely evacuated toward {system} inner lanes.",
+]
+
+derelict = [
+    "Transponder ghost: {archetype} drifted off its {system} flight plan weeks ago with life-support cycled down.",
+    "Black-box ping: Navigation logs show an unscheduled burn away from {clan} raiders before power failed.",
+    "Survey note: External hull intact despite {realm} salvage advisories; internal bulkheads remain depressurized.",
+]
+
+abandoned_station = [
+    "Archival broadcast: Former {realm} relay platform vacated during a {system} border flare-up; docking clamps frozen.",
+    "Telemetry trace: {archetype} still cycles low-power beacon relays amid scarred superstructure from {clan} raids.",
+    "Operations log: Station ledger halted mid-quarter after supply convoys stopped clearing the {system} gate.",
+]
+
+capital_graveyard = [
+    "Battlefield trace: {archetype} marks a decisive clash between {realm} line ships and {clan} heavy raiders in {system}.",
+    "Tactical echo: Melted armor ribs and shattered turret rings drift in a cold ring from an old {system} engagement.",
+    "Navigational hazard: Massive reactor casings from a lost {realm} task force still emit faint Cherenkov chatter.",
+]
+
+generic = [
+    "Site telemetry: Unclaimed {archetype} drifting in {system} with residual transponder chatter.",
+    "Survey log: Structural debris from an unlogged {system} incident; salvageable cores detected.",
+]
+
+[salvage.cache]
+wreck = [
+    "Black-box excerpt: \"Cargo jettisoned at {area} — {clan} interceptors closing fast. Marking cache for {realm} recovery.\"",
+    "Manifest fragment: Sealed courier lockbox routed through {system}; final entry abruptly terminates on hull breach.",
+]
+
+derelict = [
+    "Flight recorder: \"Main bus dead, reserves at four percent. Sealing the vault before we board the pods in {system}.\"",
+    "Encrypted log: Crew stashed high-value components in the auxiliary locker prior to abandoning the {archetype}.",
+]
+
+abandoned_station = [
+    "Quartermaster log: \"Evacuation order confirmed by {realm} command. Remaining parts locked in emergency cache.\"",
+    "Station archive: Final security override sealed this locker before {clan} scavengers breached the outer ring.",
+]
+
+capital_graveyard = [
+    "CIC black-box: \"All hands abandon ship! Flagship command core sealed — transmit coordinates to {realm} fleet.\"",
+    "Fleet ordnance log: Armored munitions locker survived the {system} engagement intact; beacon battery nearly spent.",
+]
+
+generic = [
+    "Cache telemetry: Recovered partial manifest from the {archetype} lockbox in {system}.",
+    "Black-box fragment: Sealed salvage container decrypted; origin traces back to {system} traffic.",
+]

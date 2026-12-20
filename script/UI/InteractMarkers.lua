@@ -308,6 +308,8 @@ function InteractMarkers.draw(game, w, h)
     -- the selected or a bounty's kept over the rest
     do
         local kept, merged = {}, {}
+        ---@param item { px: number, py: number }
+        ---@return boolean
         local function keep(item)
             for _, k in ipairs(kept) do
                 if math.abs(k.px - item.px) < iconR and math.abs(k.py - item.py) < iconR then return false end

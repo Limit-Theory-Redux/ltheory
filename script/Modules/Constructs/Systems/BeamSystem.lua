@@ -272,12 +272,17 @@ function BeamSystem:update(state, dt)
         component.targetPoint = targetPoint
         beam.targetPoint = targetPoint
 
+        local sourceShip = component.sourceShip
+            or (state and state.ship)
+            or (component.getSourceShip and component:getSourceShip())
+            or component:getSource()
+
         -- EVE-style RPG hit roll once per beam burst: range + angular velocity +
         -- target size determine hit & quality multiplier. Rolled hits only fail
         -- if physically blocked by another solid body (planet/station).
         if target and component._rpgResolved == nil then
             local profile = WeaponClassData.forWeaponId(beam.weaponId) or WeaponClassData.class("laser")
-            local hit, mult = TurretHitModel.roll(component:getSource(), target, nil, 1.05, profile)
+            local hit, mult = TurretHitModel.roll(sourceShip, target, nil, 1.05, profile)
             component._rpgResolved = true
             component._rpgHit = hit
             component._rpgMult = mult
@@ -308,7 +313,6 @@ function BeamSystem:update(state, dt)
             -- Defense shields absorb beam damage first; armor mitigates hull damage.
             local profile = WeaponClassData.forWeaponId(beam.weaponId) or WeaponClassData.class("laser")
             local defense = target and target:get(ConstructComponents.Defense) or nil
-            local sourceShip = component:getSource()
             local srcLoadout = sourceShip and sourceShip.get and sourceShip:get(ConstructComponents.Loadout)
             local srcFlight = sourceShip and sourceShip.get and sourceShip:get(ConstructComponents.ShipFlightControl)
             local tgtFlight = target and target.get and target:get(ConstructComponents.ShipFlightControl)

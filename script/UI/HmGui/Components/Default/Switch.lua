@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentSwitchFactory
 ---@overload fun(args: UIComponentSwitchConstructor): UIComponentSwitch
-local Switch = setmetatable({}, meta)
+local Switch = setmetatable({}, ComponentFactory.meta)
 Switch.__index = Switch
 
 ---@class UIComponentSwitch: UIComponent

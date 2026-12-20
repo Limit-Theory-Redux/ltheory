@@ -45,8 +45,13 @@ Log = {
 }
 Math = { Round = function(x) return math.floor(x + 0.5) end }
 function SetLengthMetamethod(_) end
+function Color(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+function Vec3f(x, y, z) return { x = x, y = y, z = z } end
+function Vec2f(x, y) return { x = x, y = y } end
 Enums = {}
 dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
+Config = { gen = {}, game = {} }
+require("Config.General.GameConfig")
 require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
 
 local args = { ... }
@@ -75,6 +80,12 @@ local PolityDoctrines = require("Modules.NPC.PolityDoctrines")
 local okDoctrines, doctrines = pcall(PolityDoctrines.all)
 if not okDoctrines then
     io.stderr:write(tostring(doctrines) .. "\n")
+    os.exit(1)
+end
+local CommsData = require("Shared.Data.CommsData")
+local okComms, commsErr = pcall(CommsData.load)
+if not okComms then
+    io.stderr:write(tostring(commsErr) .. "\n")
     os.exit(1)
 end
 local Items, Productions, Fittings, Hulls = reg.Items, reg.Productions, reg.Fittings, reg.Hulls
@@ -198,6 +209,25 @@ end
 for _, h in ipairs(Hulls:getAll()) do
     if not made[h.itemId] then
         problem("hull %s: no recipe makes %s", h.displayName, Items:getDefinition(h.itemId).displayName)
+    end
+end
+-- Every recipe must earn positive net credits at equilibrium prices after
+-- the station's cut (factory.rentShare, factory.rentMinFee).
+local factoryCfg = Config.game.factory
+local defaultPrice = Config.game.trade.defaultPrice
+for _, r in ipairs(Productions:getAll()) do
+    local inValue, outValue = 0, 0
+    for _, e in ipairs(r.inputs) do
+        inValue = inValue + (e.item.startEquilibriumPrice or defaultPrice) * e.count
+    end
+    for _, e in ipairs(r.outputs) do
+        outValue = outValue + (e.item.startEquilibriumPrice or defaultPrice) * e.count
+    end
+    local fee = math.max(factoryCfg.rentMinFee, math.ceil(outValue * factoryCfg.rentShare))
+    local net = outValue - inValue - fee
+    if net <= 0 then
+        problem("recipe %d (%s): non-positive equilibrium margin (%d out - %d in - %d fee = %d)",
+            r.id, r.displayName, outValue, inValue, fee, net)
     end
 end
 local warnings = {}

@@ -86,6 +86,8 @@ return NameComponent
 
 As you can see a component is very simple in logic. It only provides the necessary data operation methods, usually getters and setters.
 
+An entity holds at most one component of each type. Re-adding a component of a type the entity already has replaces the previous instance across all lookups (`entity:get`, `Registry:get`, `Registry:view`, and `Registry:each`).
+
 ### Systems
 
 Systems contain the logic that processes entities with specific components. They query entities with a particular set of components, perform operations on their data, and update the system’s state as necessary.

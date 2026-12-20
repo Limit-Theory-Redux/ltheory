@@ -132,6 +132,9 @@
                          times `markup` (default 1.4), resolved up the chain
                          from the mined goods. Prints the lines to paste into
                          res/data/items.toml, and stops.
+      --floor            with --reprice, only raise underpriced items (floor at
+                         each item's current price instead of lowering already
+                         profitable items)
       --rebalance [markup]
                          suggest input counts for every recipe so that a run
                          pays: inputs worth the outputs divided by `markup`
@@ -258,6 +261,7 @@ local args = {
     damage = 120,
     recipes = false,
     reprice = false,
+    floor = false,
     rebalance = false,
     markup = 1.4,
     csv = nil,
@@ -410,6 +414,7 @@ do
                 args.markup = tonumber(following)
                 i = i + 1
             end
+        elseif a == "--floor" then args.floor = true
         elseif a == "--csv" then args.csv = nextArg()
         elseif a == "--watch" then args.watch = nextArg()
         elseif a == "--quiet" then quiet = true
@@ -485,9 +490,14 @@ if args.reprice then
     local fixedGroups = { ["Waste"] = true, ["Ore"] = true, ["Raw Materials"] = true, ["Gases"] = true,
                           ["Consumable"] = true, ["Currency"] = true }
     local price = {}
+    local basePrice = {}
     for id = 1, 1000 do
         local def = Items:getDefinition(id)
-        if def then price[id] = def.startEquilibriumPrice or Config.game.trade.defaultPrice end
+        if def then
+            local p = def.startEquilibriumPrice or Config.game.trade.defaultPrice
+            price[id] = p
+            basePrice[id] = p
+        end
     end
 
     --- The recipe that makes an item, if any (the first one found).
@@ -519,12 +529,17 @@ if args.reprice then
             end
             if count > 0 then
                 local target = (inputCost * markup - others) / count
-                price[id] = math.max(1, math.ceil(target))
+                if args.floor then
+                    price[id] = math.max(basePrice[id] or 1, math.ceil(target))
+                else
+                    price[id] = math.max(1, math.ceil(target))
+                end
             end
         end
     end
 
-    out("Suggested equilibrium prices at a markup of %.2f: what a made thing has", markup)
+    out("Suggested equilibrium prices at a markup of %.2f%s: what a made thing has",
+        markup, args.floor and " (floor-only)" or "")
     out("to be worth for a line that makes it to pay for its inputs, its")
     out("by-products and the station's cut. Paste into res/data/items.toml.")
     out("")

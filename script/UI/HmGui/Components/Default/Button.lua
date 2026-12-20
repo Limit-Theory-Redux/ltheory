@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentButtonFactory
 ---@overload fun(args: UIComponentButtonConstructor): UIComponentButton
-local Button = setmetatable({}, meta)
+local Button = setmetatable({}, ComponentFactory.meta)
 Button.__index = Button
 
 ---@class UIComponentButton: UIComponent

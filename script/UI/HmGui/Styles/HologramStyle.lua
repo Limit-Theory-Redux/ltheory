@@ -68,6 +68,15 @@ local function defineLooks(scale)
     end
 end
 
+---@param c UIRgbColor
+---@param alpha number
+---@param width number
+---@param x number
+---@param y number
+---@param r number
+---@param start number
+---@param sweep number
+---@param look string
 local function arc(c, alpha, width, x, y, r, start, sweep, look)
     Gui:arc(Color(c[1], c[2], c[3], alpha), width, start, sweep)
     Gui:setFixedSize(2 * r, 2 * r)

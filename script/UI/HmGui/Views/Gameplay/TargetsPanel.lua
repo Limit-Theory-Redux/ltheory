@@ -59,7 +59,18 @@ local function distanceText(game, entry)
     return UniverseScaleConfig:formatDistance(math.max(0, math.sqrt(dx * dx + dy * dy + dz * dz) - radius))
 end
 
+---@class TargetsPanelEntry
+---@field entity Entity
+---@field kind string
+---@field name? string
+---@field faction? string
+---@field attack? boolean
+---@field rock? { rock?: { yield: number } }
+
 --- Its shield and hull, two thin bars side by side; ore for a rock.
+---@param game Meridian
+---@param entry TargetsPanelEntry
+---@param dim boolean
 local function drawStatus(game, entry, dim)
     if entry.kind == "rock" then
         local rock = entry.rock and entry.rock.rock
@@ -96,6 +107,9 @@ end
 --- One target: its name and distance, its bars. The active one is bright;
 --- one being attacked has an orange name. Returns what was clicked:
 --- "card", "x", "menu" or nil.
+---@param game Meridian
+---@param entry TargetsPanelEntry
+---@return "card"|"x"|"menu"|nil, boolean
 local function drawCard(game, entry)
     local active = game:isActiveTarget(entry)
     local attacking = entry.kind == "ship" and (entry.attack or (active and game.attacking))
@@ -226,6 +240,7 @@ function TargetsPanel.render()
     Gui:setSpacing(16)
     for _, entry in ipairs(list) do
         if entry.entity:isValid() then
+            ---@cast entry TargetsPanelEntry
             local clicked, hover = drawCard(game, entry)
             if hover then over = true end
             if clicked then action, actionEntry = clicked, entry end
