@@ -357,10 +357,10 @@ document.querySelectorAll('[data-tool]').forEach(btn => {
 function sortBy(key) {
   if (STATE.sortKey === key) STATE.sortDir *= -1;
   else { STATE.sortKey = key; STATE.sortDir = 1; }
-  render();
+  render(false, { focusSortKey: key });
 }
 
-function render(resetScroll = false) {
+function render(resetScroll = false, opts = {}) {
   updateDraftBadges();
   const prevWrap = !resetScroll ? document.querySelector('.table-wrap') : null;
   const savedTop = prevWrap ? prevWrap.scrollTop : 0;
@@ -378,6 +378,108 @@ function render(resetScroll = false) {
     nextWrap.scrollTop = savedTop;
     nextWrap.scrollLeft = savedLeft;
   }
+  if (opts && opts.focusSortKey) {
+    const sortBtn = app.querySelector(`.sort-btn[data-sort-key="${cssEscape(opts.focusSortKey)}"]`);
+    if (sortBtn) sortBtn.focus();
+  }
+}
+
+const FIELD_LABEL = {
+  items: {
+    name: 'Name',
+    group: 'Group',
+    volume: 'Volume',
+    mass: 'Mass',
+    price: 'Price',
+    description: 'Description',
+  },
+  modules: {
+    name: 'Name',
+    slot: 'Slot',
+    class: 'Class',
+  },
+  recipes: {
+    name: 'Name',
+    class: 'Category',
+    duration: 'Duration',
+  },
+  hulls: {
+    name: 'Name',
+    class: 'Class',
+    role: 'Role',
+    hp: 'Hull HP',
+    shd: 'Shield',
+    cargoCapacity: 'Cargo',
+    moduleSlots: 'Slots',
+  },
+};
+
+function recordKindLabel(bucket) {
+  if (bucket === 'items') return 'Item';
+  if (bucket === 'modules') return 'Module';
+  if (bucket === 'recipes') return 'Recipe';
+  if (bucket === 'hulls') return 'Ship';
+  return 'Record';
+}
+
+function recordDisplayLabel(bucket, rec) {
+  const kind = recordKindLabel(bucket);
+  const name = (rec && rec.name) ? String(rec.name).trim() : '';
+  return name ? `${kind} ${rec.id} (${name})` : `${kind} ${rec.id}`;
+}
+
+function cellEditLabel(bucket, rec, field) {
+  const col = (FIELD_LABEL[bucket] && FIELD_LABEL[bucket][field]) || field;
+  return `Edit ${col} for ${recordDisplayLabel(bucket, rec)}`;
+}
+
+function renderSortTh(key, label, opts = {}) {
+  const ariaSort = STATE.sortKey === key ? (STATE.sortDir === 1 ? 'ascending' : 'descending') : 'none';
+  const thCls = opts.cls ? `sortable ${opts.cls}` : 'sortable';
+  const styleAttr = opts.style ? ` style="${esc(opts.style)}"` : '';
+  return `<th scope="col" class="${thCls}" aria-sort="${ariaSort}"${styleAttr}><button type="button" class="sort-btn" data-sort-key="${esc(key)}">${esc(label)}</button></th>`;
+}
+
+function renderRowSelectButtonHtml(bucket, rec, dirty, isSelected) {
+  const label = `Select ${recordDisplayLabel(bucket, rec)}`;
+  const dot = dirty ? '<span class="dirty-dot" aria-hidden="true">●</span>' : '';
+  return `<button type="button" class="row-select-btn" data-row-id="${esc(rec.id)}" aria-pressed="${isSelected ? 'true' : 'false'}" aria-label="${esc(label)}">${dot}${esc(rec.id)}</button>`;
+}
+
+function renderRowIdCell(bucket, rec, dirty, isSelected) {
+  return `<td class="row-id-cell mono dim">${renderRowSelectButtonHtml(bucket, rec, dirty, isSelected)}</td>`;
+}
+
+function renderEditableCell(bucket, rec, field, opts = {}) {
+  const tdCls = opts.cls ? `${opts.cls} editable` : 'editable';
+  const titleAttr = opts.title ? ` title="${esc(opts.title)}"` : '';
+  return `<td class="${tdCls}" data-bucket="${esc(bucket)}" data-id="${esc(rec.id)}" data-edit="${esc(field)}"${titleAttr}>${formatCellHtml(bucket, rec, field, opts)}</td>`;
+}
+
+function updateRowIdCell(tr, bucket, rec, dirty) {
+  if (!tr || !tr.children[0]) return;
+  const td = tr.children[0];
+  const btn = td.querySelector('button.row-select-btn');
+  const dot = dirty ? '<span class="dirty-dot" aria-hidden="true">●</span>' : '';
+  const label = `Select ${recordDisplayLabel(bucket, rec)}`;
+  if (btn) {
+    btn.innerHTML = `${dot}${esc(rec.id)}`;
+    btn.setAttribute('aria-label', label);
+  } else {
+    td.innerHTML = renderRowSelectButtonHtml(bucket, rec, dirty, tr.classList.contains('selected'));
+  }
+}
+
+function updateEditableCell(td, bucket, rec, field, opts = {}) {
+  if (!td || td.classList.contains('editing')) return;
+  const btn = td.querySelector('button.cell-btn');
+  if (btn) {
+    btn.innerHTML = opts.valueHtml !== undefined ? opts.valueHtml : formatCellValueHtml(bucket, rec, field);
+    btn.setAttribute('aria-label', cellEditLabel(bucket, rec, field));
+  } else {
+    td.innerHTML = formatCellHtml(bucket, rec, field, opts);
+  }
+  if (opts.title !== undefined) td.title = opts.title;
 }
 
 /* ======================== ITEMS TAB ======================== */
@@ -410,31 +512,32 @@ function renderItems(app) {
         </select>
         <button class="btn primary" id="btnNewItem">+ New Item (#${esc(nextId)})</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Items table">
         <table>
           <thead><tr>
-            <th data-sort="id" style="width:58px">ID</th>
-            <th data-sort="name" style="width:28%">Name</th>
-            <th data-sort="group" style="width:136px">Group</th>
-            <th data-sort="volume" style="width:72px;text-align:right">Vol m³</th>
-            <th data-sort="mass" style="width:68px;text-align:right">Mass t</th>
-            <th data-sort="price" style="width:88px;text-align:right">Price</th>
-            <th>Description</th>
+            ${renderSortTh('id', 'ID', { style: 'width:58px' })}
+            ${renderSortTh('name', 'Name', { style: 'width:28%' })}
+            ${renderSortTh('group', 'Group', { style: 'width:136px' })}
+            ${renderSortTh('volume', 'Vol m³', { style: 'width:72px;text-align:right' })}
+            ${renderSortTh('mass', 'Mass t', { style: 'width:68px;text-align:right' })}
+            ${renderSortTh('price', 'Price', { style: 'width:88px;text-align:right' })}
+            <th scope="col">Description</th>
           </tr></thead>
           <tbody>
             ${rows.map(it => {
               const dirty = Boolean(DRAFT.items[it.id]);
+              const isSel = Boolean(sel && sel.id === it.id);
               const linkedMod = modByItem.get(it.name);
               const effDesc = it.description || (linkedMod && linkedMod.description) || '';
               return `
-                <tr data-id="${esc(it.id)}" class="${sel && sel.id===it.id?'selected':''} ${dirty?'dirty':''}">
-                  <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${esc(it.id)}</td>
-                  <td class="editable" data-bucket="items" data-id="${esc(it.id)}" data-edit="name"><strong>${esc(it.name || '(unnamed)')}</strong></td>
-                  <td class="editable" data-bucket="items" data-id="${esc(it.id)}" data-edit="group"><span class="pill">${esc(it.group)}</span></td>
-                  <td class="num editable" data-bucket="items" data-id="${esc(it.id)}" data-edit="volume">${esc(it.volume ?? it.mass ?? 0)}</td>
-                  <td class="num dim editable" data-bucket="items" data-id="${esc(it.id)}" data-edit="mass">${esc(it.mass ?? 0)}</td>
-                  <td class="num editable" data-bucket="items" data-id="${esc(it.id)}" data-edit="price">${fmtLocaleNum(it.price, '<span class="dim">—</span>')}</td>
-                  <td class="dim editable" data-bucket="items" data-id="${esc(it.id)}" data-edit="description" title="${esc(effDesc)}">${esc(effDesc)}</td>
+                <tr data-id="${esc(it.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
+                  ${renderRowIdCell('items', it, dirty, isSel)}
+                  ${renderEditableCell('items', it, 'name')}
+                  ${renderEditableCell('items', it, 'group')}
+                  ${renderEditableCell('items', it, 'volume', { cls: 'num' })}
+                  ${renderEditableCell('items', it, 'mass', { cls: 'num dim' })}
+                  ${renderEditableCell('items', it, 'price', { cls: 'num' })}
+                  ${renderEditableCell('items', it, 'description', { cls: 'dim', title: effDesc, valueHtml: esc(effDesc) })}
                 </tr>
               `;
             }).join('')}
@@ -539,13 +642,13 @@ function renderItemForm(it) {
     const tr = document.querySelector('tr.selected');
     if (tr) {
       tr.classList.add('dirty');
-      tr.children[0].innerHTML = `<span class="dirty-dot">●</span>${esc(updated.id)}`;
-      tr.children[1].innerHTML = `<strong>${esc(updated.name || '(unnamed)')}</strong>`;
-      tr.children[2].innerHTML = `<span class="pill">${esc(updated.group)}</span>`;
-      tr.children[3].textContent = updated.volume;
-      tr.children[4].textContent = updated.mass;
-      tr.children[5].innerHTML = fmtLocaleNum(updated.price, '<span class="dim">—</span>');
-      tr.children[6].textContent = updated.description || '';
+      updateRowIdCell(tr, 'items', updated, true);
+      updateEditableCell(tr.children[1], 'items', updated, 'name');
+      updateEditableCell(tr.children[2], 'items', updated, 'group');
+      updateEditableCell(tr.children[3], 'items', updated, 'volume');
+      updateEditableCell(tr.children[4], 'items', updated, 'mass');
+      updateEditableCell(tr.children[5], 'items', updated, 'price');
+      updateEditableCell(tr.children[6], 'items', updated, 'description', { valueHtml: esc(updated.description || ''), title: updated.description || '' });
     }
   };
   const updatePrev = (u) => {
@@ -609,28 +712,27 @@ function renderModules(app) {
         </select>
         <button class="btn primary" id="btnNewMod">+ New Module (#${esc(nextId)})</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Equipment modules table">
         <table>
           <thead><tr>
-            <th data-sort="id" style="width:56px">ID</th>
-            <th data-sort="name" style="width:32%">Name</th>
-            <th data-sort="slot" style="width:94px">Slot</th>
-            <th style="width:58px">Class</th>
-            <th>Effects / Weapon</th>
+            ${renderSortTh('id', 'ID', { style: 'width:56px' })}
+            ${renderSortTh('name', 'Name', { style: 'width:32%' })}
+            ${renderSortTh('slot', 'Slot', { style: 'width:94px' })}
+            <th scope="col" style="width:58px">Class</th>
+            <th scope="col">Effects / Weapon</th>
           </tr></thead>
           <tbody>
             ${rows.map(m => {
               const dirty = Boolean(DRAFT.modules[m.id]);
-              const cls = m.class || m.size || 'S';
+              const isSel = Boolean(sel && sel.id === m.id);
               const eff = m.weapon ? `weapon: ${m.weapon}`
                 : [m.effects?.add ? 'add ' + JSON.stringify(m.effects.add) : '', m.effects?.scale ? 'scale ' + JSON.stringify(m.effects.scale) : ''].filter(Boolean).join(' · ');
-              const sc = m.slot==='keystone'?'gold':m.slot==='auxiliary'?'teal':m.slot==='weapon'?'red':'';
               return `
-                <tr data-id="${esc(m.id)}" class="${sel && sel.id===m.id?'selected':''} ${dirty?'dirty':''}">
-                  <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${esc(m.id)}</td>
-                  <td class="editable" data-bucket="modules" data-id="${esc(m.id)}" data-edit="name"><strong>${esc(m.name || '(unnamed)')}</strong></td>
-                  <td class="editable" data-bucket="modules" data-id="${esc(m.id)}" data-edit="slot"><span class="pill ${sc}">${esc(m.slot)}</span></td>
-                  <td class="mono editable" data-bucket="modules" data-id="${esc(m.id)}" data-edit="class">${esc(cls)}</td>
+                <tr data-id="${esc(m.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
+                  ${renderRowIdCell('modules', m, dirty, isSel)}
+                  ${renderEditableCell('modules', m, 'name')}
+                  ${renderEditableCell('modules', m, 'slot')}
+                  ${renderEditableCell('modules', m, 'class', { cls: 'mono' })}
                   <td class="mono dim" style="font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eff)}</td>
                 </tr>
               `;
@@ -725,9 +827,10 @@ function syncActiveModule() {
   const tr = document.querySelector('tr.selected');
   if (tr) {
     tr.classList.add('dirty');
-    tr.children[0].innerHTML = `<span class="dirty-dot">●</span>${esc(payload.id)}`;
-    tr.children[1].innerHTML = `<strong>${esc(payload.name || '(unnamed)')}</strong>`;
-    tr.children[3].textContent = payload.class || payload.size || 'S';
+    updateRowIdCell(tr, 'modules', payload, true);
+    updateEditableCell(tr.children[1], 'modules', payload, 'name');
+    updateEditableCell(tr.children[2], 'modules', payload, 'slot');
+    updateEditableCell(tr.children[3], 'modules', payload, 'class');
   }
 }
 
@@ -854,28 +957,29 @@ function renderRecipes(app) {
         </select>
         <button class="btn primary" id="btnNewRec">+ New Recipe (#${esc(nextId)})</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Recipes table">
         <table>
           <thead><tr>
-            <th data-sort="id" style="width:54px">ID</th>
-            <th data-sort="name">Name</th>
-            <th data-sort="class" style="width:124px">Category</th>
-            <th data-sort="duration" style="width:64px;text-align:right">Sec</th>
-            <th style="width:92px;text-align:right">In Cost</th>
-            <th style="width:92px;text-align:right">Out Val</th>
-            <th style="width:76px;text-align:right">Margin</th>
+            ${renderSortTh('id', 'ID', { style: 'width:54px' })}
+            ${renderSortTh('name', 'Name')}
+            ${renderSortTh('class', 'Category', { style: 'width:124px' })}
+            ${renderSortTh('duration', 'Sec', { style: 'width:64px;text-align:right' })}
+            <th scope="col" style="width:92px;text-align:right">In Cost</th>
+            <th scope="col" style="width:92px;text-align:right">Out Val</th>
+            <th scope="col" style="width:76px;text-align:right">Margin</th>
           </tr></thead>
           <tbody>
             ${rows.map(r => {
               const dirty = Boolean(DRAFT.recipes[r.id]);
+              const isSel = Boolean(sel && sel.id === r.id);
               const { inCost, outVal, margin } = calc(r);
               const mc = margin > 5 ? 'green' : margin < -5 ? 'red' : 'gold';
               return `
-                <tr data-id="${esc(r.id)}" class="${sel && sel.id===r.id?'selected':''} ${dirty?'dirty':''}">
-                  <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${esc(r.id)}</td>
-                  <td class="editable" data-bucket="recipes" data-id="${esc(r.id)}" data-edit="name"><strong>${esc(r.name || '(unnamed)')}</strong></td>
-                  <td class="editable" data-bucket="recipes" data-id="${esc(r.id)}" data-edit="class"><span class="pill">${esc(recipeClassLabel(r.class))}</span></td>
-                  <td class="num editable" data-bucket="recipes" data-id="${esc(r.id)}" data-edit="duration">${esc(r.duration ?? 0)}s</td>
+                <tr data-id="${esc(r.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
+                  ${renderRowIdCell('recipes', r, dirty, isSel)}
+                  ${renderEditableCell('recipes', r, 'name')}
+                  ${renderEditableCell('recipes', r, 'class')}
+                  ${renderEditableCell('recipes', r, 'duration', { cls: 'num' })}
                   <td class="num dim">${inCost.toLocaleString()}</td>
                   <td class="num">${outVal.toLocaleString()}</td>
                   <td class="num"><span class="pill ${mc}">${margin >= 0 ? '+' : ''}${margin.toFixed(0)}%</span></td>
@@ -953,10 +1057,10 @@ function syncActiveRecipe() {
   const tr = document.querySelector('tr.selected');
   if (tr) {
     tr.classList.add('dirty');
-    tr.children[0].innerHTML = `<span class="dirty-dot">●</span>${esc(payload.id)}`;
-    tr.children[1].innerHTML = `<strong>${esc(payload.name || '(unnamed)')}</strong>`;
-    tr.children[2].innerHTML = `<span class="pill">${esc(recipeClassLabel(payload.class))}</span>`;
-    tr.children[3].textContent = payload.duration + 's';
+    updateRowIdCell(tr, 'recipes', payload, true);
+    updateEditableCell(tr.children[1], 'recipes', payload, 'name');
+    updateEditableCell(tr.children[2], 'recipes', payload, 'class');
+    updateEditableCell(tr.children[3], 'recipes', payload, 'duration');
   }
 }
 
@@ -1037,30 +1141,31 @@ function renderHulls(app) {
         </select>
         <button class="btn primary" id="btnNewHull">+ New Ship</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Ships table">
         <table>
           <thead><tr>
-            <th data-sort="id">ID</th>
-            <th data-sort="name">Name</th>
-            <th data-sort="class">Class</th>
-            <th data-sort="role">Role</th>
-            <th data-sort="hp" class="num">Hull HP</th>
-            <th data-sort="shd" class="num">Shield</th>
-            <th data-sort="cargoCapacity" class="num">Cargo</th>
-            <th data-sort="moduleSlots" class="num">Slots</th>
+            ${renderSortTh('id', 'ID')}
+            ${renderSortTh('name', 'Name')}
+            ${renderSortTh('class', 'Class')}
+            ${renderSortTh('role', 'Role')}
+            ${renderSortTh('hp', 'Hull HP', { cls: 'num' })}
+            ${renderSortTh('shd', 'Shield', { cls: 'num' })}
+            ${renderSortTh('cargoCapacity', 'Cargo', { cls: 'num' })}
+            ${renderSortTh('moduleSlots', 'Slots', { cls: 'num' })}
           </tr></thead>
           <tbody>
             ${rows.map(h => {
               const dirty = Boolean(DRAFT.hulls[h.id]);
-              return `<tr data-id="${esc(h.id)}" class="${sel && sel.id===h.id?'selected':''} ${dirty?'dirty':''}">
-                <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${esc(h.id)}</td>
-                <td class="editable" data-bucket="hulls" data-id="${esc(h.id)}" data-edit="name">${formatCellHtml('hulls', h, 'name')}</td>
-                <td class="mono editable" data-bucket="hulls" data-id="${esc(h.id)}" data-edit="class">${formatCellHtml('hulls', h, 'class')}</td>
-                <td class="dim editable" data-bucket="hulls" data-id="${esc(h.id)}" data-edit="role">${formatCellHtml('hulls', h, 'role')}</td>
-                <td class="num mono editable" data-bucket="hulls" data-id="${esc(h.id)}" data-edit="hp">${formatCellHtml('hulls', h, 'hp')}</td>
-                <td class="num mono editable" data-bucket="hulls" data-id="${esc(h.id)}" data-edit="shd">${formatCellHtml('hulls', h, 'shd')}</td>
-                <td class="num mono editable" data-bucket="hulls" data-id="${esc(h.id)}" data-edit="cargoCapacity">${formatCellHtml('hulls', h, 'cargoCapacity')}</td>
-                <td class="num mono editable" data-bucket="hulls" data-id="${esc(h.id)}" data-edit="moduleSlots">${formatCellHtml('hulls', h, 'moduleSlots')}</td>
+              const isSel = Boolean(sel && sel.id === h.id);
+              return `<tr data-id="${esc(h.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
+                ${renderRowIdCell('hulls', h, dirty, isSel)}
+                ${renderEditableCell('hulls', h, 'name')}
+                ${renderEditableCell('hulls', h, 'class', { cls: 'mono' })}
+                ${renderEditableCell('hulls', h, 'role', { cls: 'dim' })}
+                ${renderEditableCell('hulls', h, 'hp', { cls: 'num mono' })}
+                ${renderEditableCell('hulls', h, 'shd', { cls: 'num mono' })}
+                ${renderEditableCell('hulls', h, 'cargoCapacity', { cls: 'num mono' })}
+                ${renderEditableCell('hulls', h, 'moduleSlots', { cls: 'num mono' })}
               </tr>`;
             }).join('')}
           </tbody>
@@ -1171,13 +1276,14 @@ function syncActiveHull() {
   const tr = document.querySelector('tr.selected');
   if (tr) {
     tr.classList.add('dirty');
-    tr.children[0].innerHTML = `<span class="dirty-dot">●</span>${esc(payload.id)}`;
-    tr.children[1].innerHTML = `<strong>${esc(payload.name || '(unnamed)')}</strong>`;
-    tr.children[2].innerHTML = `<span class="pill">${esc(payload.class)}</span>`;
-    tr.children[3].textContent = payload.role || '';
-    tr.children[4].textContent = Number(payload.stats.maxHealth || 0).toLocaleString();
-    tr.children[5].textContent = Number(payload.stats.maxShield || 0).toLocaleString();
-    tr.children[6].textContent = payload.cargoCapacity ? Number(payload.cargoCapacity).toLocaleString() : '2,400';
+    updateRowIdCell(tr, 'hulls', payload, true);
+    updateEditableCell(tr.children[1], 'hulls', payload, 'name');
+    updateEditableCell(tr.children[2], 'hulls', payload, 'class');
+    updateEditableCell(tr.children[3], 'hulls', payload, 'role');
+    updateEditableCell(tr.children[4], 'hulls', payload, 'hp');
+    updateEditableCell(tr.children[5], 'hulls', payload, 'shd');
+    updateEditableCell(tr.children[6], 'hulls', payload, 'cargoCapacity');
+    updateEditableCell(tr.children[7], 'hulls', payload, 'moduleSlots');
   }
 }
 
@@ -1825,9 +1931,17 @@ function bindToolbar() {
 function selectRow(id) {
   if (STATE.selectedId === id) return;
   STATE.selectedId = id;
-  document.querySelectorAll('tbody tr.selected').forEach(tr => tr.classList.remove('selected'));
+  document.querySelectorAll('tbody tr.selected').forEach(tr => {
+    tr.classList.remove('selected');
+    tr.removeAttribute('aria-current');
+    tr.querySelector('button.row-select-btn')?.setAttribute('aria-pressed', 'false');
+  });
   const tr = document.querySelector(`tbody tr[data-id="${cssEscape(id)}"]`);
-  if (tr) tr.classList.add('selected');
+  if (tr) {
+    tr.classList.add('selected');
+    tr.setAttribute('aria-current', 'true');
+    tr.querySelector('button.row-select-btn')?.setAttribute('aria-pressed', 'true');
+  }
   if (STATE.tab === 'items') {
     const it = mergedItems().find(x => x.id === id);
     if (it) renderItemForm(it);
@@ -1848,14 +1962,17 @@ function getRecord(bucket, id) {
   return list.find(x => x.id === id) || null;
 }
 
-function formatCellHtml(bucket, rec, field) {
+function formatCellValueHtml(bucket, rec, field) {
   if (bucket === 'items') {
     if (field === 'name') return `<strong>${esc(rec.name || '(unnamed)')}</strong>`;
     if (field === 'group') return `<span class="pill">${esc(rec.group)}</span>`;
     if (field === 'volume') return esc(rec.volume ?? rec.mass ?? 0);
     if (field === 'mass') return esc(rec.mass ?? 0);
     if (field === 'price') return fmtLocaleNum(rec.price, '<span class="dim">—</span>');
-    if (field === 'description') return esc(rec.description || '');
+    if (field === 'description') {
+      const linkedMod = rec.description ? null : mergedModules().find(m => m.item === rec.name);
+      return esc(rec.description || (linkedMod && linkedMod.description) || '');
+    }
   } else if (bucket === 'modules') {
     if (field === 'name') return `<strong>${esc(rec.name || '(unnamed)')}</strong>`;
     if (field === 'slot') {
@@ -1879,9 +1996,15 @@ function formatCellHtml(bucket, rec, field) {
   return esc(rec[field] ?? '');
 }
 
+function formatCellHtml(bucket, rec, field, opts = {}) {
+  const inner = opts.valueHtml !== undefined ? opts.valueHtml : formatCellValueHtml(bucket, rec, field);
+  const label = cellEditLabel(bucket, rec, field);
+  return `<button type="button" class="cell-btn" aria-label="${esc(label)}">${inner}</button>`;
+}
+
 function cellClick(ev, td, bucket, id, field) {
   ev.stopPropagation();
-  if (td.classList.contains('editing')) return;
+  if (!td || td.classList.contains('editing')) return;
   selectRow(id);
   openInlineCell(td, bucket, id, field);
 }
@@ -1940,6 +2063,7 @@ function openInlineCell(td, bucket, id, field) {
     if (bucket === 'items' && field === 'group') input.setAttribute('list', 'grpList');
     input.value = origVal;
   }
+  input.setAttribute('aria-label', cellEditLabel(bucket, rec, field));
 
   const fieldLabels = {
     name: 'Name',
@@ -1985,7 +2109,7 @@ function openInlineCell(td, bucket, id, field) {
     updateDraftBadges();
     if (tr) {
       tr.classList.add('dirty');
-      tr.children[0].innerHTML = `<span class="dirty-dot">●</span>${esc(id)}`;
+      updateRowIdCell(tr, bucket, cur, true);
     }
     // Keep side editor synced live if this row is selected
     if (STATE.selectedId === id) {
@@ -1997,17 +2121,19 @@ function openInlineCell(td, bucket, id, field) {
     return cur;
   };
 
-  const commit = (cancel = false) => {
+  const commit = (cancel = false, restoreFocus = false) => {
     if (done) return;
     done = true;
     td.classList.remove('editing');
     if (cancel) {
       td.innerHTML = formatCellHtml(bucket, getRecord(bucket, id) || rec, field);
+      if (restoreFocus) td.querySelector('button.cell-btn')?.focus();
       return;
     }
     const changed = String(input.value) !== String(origVal);
     const updated = changed ? applyVal(input.value) : (getRecord(bucket, id) || rec);
     td.innerHTML = formatCellHtml(bucket, updated, field);
+    if (restoreFocus) td.querySelector('button.cell-btn')?.focus();
   };
 
   const moveTo = (targetTd) => {
@@ -2022,19 +2148,19 @@ function openInlineCell(td, bucket, id, field) {
   input.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       e.preventDefault();
-      commit(true);
+      commit(true, true);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      commit(false);
       const siblingTr = e.shiftKey ? tr?.previousElementSibling : tr?.nextElementSibling;
       const nextTd = siblingTr?.querySelector(`td.editable[data-edit="${cssEscape(field)}"]`);
+      commit(false, !nextTd);
       if (nextTd) moveTo(nextTd);
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      commit(false);
       const editables = [...document.querySelectorAll('tbody td.editable')];
       const idx = editables.indexOf(td);
       const nextTd = editables[idx + (e.shiftKey ? -1 : 1)];
+      commit(false, !nextTd);
       if (nextTd) moveTo(nextTd);
     }
   });
@@ -2052,9 +2178,9 @@ function bindDelegatedListeners() {
   app._delegatedBound = true;
 
   app.addEventListener('click', e => {
-    const sortTh = e.target.closest('th[data-sort]');
-    if (sortTh) {
-      sortBy(sortTh.dataset.sort);
+    const sortBtn = e.target.closest('button.sort-btn[data-sort-key]');
+    if (sortBtn) {
+      sortBy(sortBtn.dataset.sortKey);
       return;
     }
 
@@ -2103,15 +2229,18 @@ function bindDelegatedListeners() {
       return;
     }
 
-    const editableTd = e.target.closest('td.editable[data-bucket][data-id][data-edit]');
-    if (editableTd) {
-      cellClick(e, editableTd, editableTd.dataset.bucket, parseId(editableTd.dataset.id), editableTd.dataset.edit);
-      return;
+    const cellBtn = e.target.closest('button.cell-btn');
+    if (cellBtn) {
+      const editableTd = cellBtn.closest('td.editable[data-bucket][data-id][data-edit]');
+      if (editableTd) {
+        cellClick(e, editableTd, editableTd.dataset.bucket, parseId(editableTd.dataset.id), editableTd.dataset.edit);
+        return;
+      }
     }
 
-    const tr = e.target.closest('tbody tr[data-id]');
-    if (tr) {
-      selectRow(parseId(tr.dataset.id));
+    const rowSelectBtn = e.target.closest('button.row-select-btn[data-row-id]');
+    if (rowSelectBtn) {
+      selectRow(parseId(rowSelectBtn.dataset.rowId));
     }
   });
 
