@@ -6,6 +6,8 @@ local function countKeys(tbl)
     return count
 end
 
+--- Attach a `__len` metamethod to `tbl` that counts all key-value pairs.
+---@param tbl table<unknown, unknown>
 function SetLengthMetamethod(tbl)
     local mt = getmetatable(tbl) or {}
     mt.__len = function()

@@ -217,10 +217,10 @@ impl FieldData {
 fn pool(workers: usize) -> Option<Arc<rayon::ThreadPool>> {
     static POOL: Mutex<Option<(usize, Arc<rayon::ThreadPool>)>> = Mutex::new(None);
     let mut slot = POOL.lock().ok()?;
-    if let Some((n, p)) = slot.as_ref() {
-        if *n == workers {
-            return Some(p.clone());
-        }
+    if let Some((n, p)) = slot.as_ref()
+        && *n == workers
+    {
+        return Some(p.clone());
     }
     let p = rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
@@ -283,11 +283,15 @@ impl InstanceField {
             "InstanceField: chunk index out of range"
         );
         let pos: Vec<[f64; 3]> = pos[..n * 3]
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|v| [v[0], v[1], v[2]])
             .collect();
         let chunk_centroids: Vec<[f64; 3]> = chunk_centroids[..chunks * 3]
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|v| [v[0], v[1], v[2]])
             .collect();
         let chunk_radius = (0..chunks)

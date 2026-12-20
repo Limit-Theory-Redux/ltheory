@@ -21,6 +21,5 @@
    - [Peaceful sovereignty: influence, relief, equity](sovereignty-influence.md)
    - [The Black Flag: a pirate faction of your own](pirate-faction.md)
    - [Co-op: implementation plan](coop-plan.md)
-1. [Full structure](LTheory%20Full%20Restructure.md)
-   - [Refactor roadmap](refactor-roadmap.md)
+1. [Refactor roadmap](refactor-roadmap.md)
 1. [Control keys](GameControlKeys.txt)

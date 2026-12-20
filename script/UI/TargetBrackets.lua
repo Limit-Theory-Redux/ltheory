@@ -112,7 +112,7 @@ end
 
 --- Best enabled weapon mount telemetry for the active combat target.
 ---@param game Meridian
----@return table|nil
+---@return WeaponMountStatus|nil
 local function bestMountTelemetry(game)
     if not game.weaponMounts then return nil end
     local mounts = game:weaponMounts()
@@ -129,7 +129,7 @@ local function bestMountTelemetry(game)
 end
 
 ---@param tag string
----@return table
+---@return UIRgbColor
 local function tagColor(tag)
     if tag == "LOCK" then return TAG_TEAL end
     if tag == "FALLOFF" or tag == "TRACKING" then return TAG_GOLD end
@@ -219,10 +219,11 @@ function TargetBrackets.draw(game, w, h)
                         end
                     end
 
-                    if active and t.kind ~= "rock" and activeTelemetry then
-                        local tag = activeTelemetry.lockTag
+                    local tag = activeTelemetry and activeTelemetry.lockTag
+                    local hitPct = activeTelemetry and activeTelemetry.hitPct
+                    if active and t.kind ~= "rock" and tag and hitPct then
                         local badgeStr = tag == "OUT" and "OUT"
-                            or string.format("%d%% %s", activeTelemetry.hitPct, tag)
+                            or string.format("%d%% %s", hitPct, tag)
                         local tc = tagColor(tag)
                         local tagSize = math.max(8, math.floor(10 * s + 0.5))
                         local distW = Cache.Font(DIST_FONT, distSize):getSize(distStr).z

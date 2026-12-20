@@ -276,8 +276,6 @@ function ProjectileSystem:launch(battery, record)
         record._rpgResolved = true
         record._rpgHit = hit
         record._rpgMult = mult
-        require("HitProbe").roll(
-            record, hit, TurretHitModel.hitChance(record.sourceShip, record.targetEntity, record.range, 0.90, profile))
     end
 
     local p = record.position
@@ -518,9 +516,6 @@ local function strikeContact(self, field, eventIndex, record, entity)
         if hullDamage > 0 then
             self:applyDamage(record, impactHealth, hullDamage)
         end
-        require("HitProbe").damage(record, totalDamage, hullDamage, absorbed,
-            defense and defense:getCurrentShield(), defense and defense:getShieldRegen(),
-            impactHealth:getCurrentHealth())
         local battery = assert(record.battery, "a shot in flight has its battery")
         if wasAlive and battery.reportDamage then
             battery:reportDamage(entity, totalDamage, hullDamage, impactHealth:isDestroyed(),
@@ -537,11 +532,9 @@ local function strikeContact(self, field, eventIndex, record, entity)
             Log.Info("WeaponSystem projectile destroyed target entity "
                 .. tostring(entity.id))
         end
-        require("HitProbe").done(record, "HIT", entity)
         return true, impactHealth:isDestroyed()
     end
 
-    require("HitProbe").done(record, "HIT", entity)
     return true, false
 end
 
@@ -574,7 +567,6 @@ function ProjectileSystem:step(dt)
                     stopShot(self, record)
                 end
             else
-                require("HitProbe").done(record, "EXPIRED", nil)
                 stopShot(self, record)
             end
         end

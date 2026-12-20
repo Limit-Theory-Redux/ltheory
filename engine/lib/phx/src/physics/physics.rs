@@ -294,7 +294,7 @@ impl Physics {
         false
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn ray_cast(&self, ray: &Ray) -> RayCastResult {
         let from = ray.get_point(ray.t_min).to_na_point();
         let to = ray.get_point(ray.t_max).to_na_point();
@@ -322,16 +322,13 @@ impl Physics {
             length,
             true,
             filter,
-        ) {
-            if let Some(collider) = world.colliders.get(handle) {
-                if let Some(parent_rb) = RigidBody::linked_with_collider_mut(collider) {
-                    result.body = parent_rb;
-                    result.pos =
-                        Position::from_na_point(&ray.point_at(intersection.time_of_impact));
-                    result.norm = Vec3::from_na(&intersection.normal);
-                    result.t = intersection.time_of_impact as f32;
-                }
-            }
+        ) && let Some(collider) = world.colliders.get(handle)
+            && let Some(parent_rb) = RigidBody::linked_with_collider_mut(collider)
+        {
+            result.body = parent_rb;
+            result.pos = Position::from_na_point(&ray.point_at(intersection.time_of_impact));
+            result.norm = Vec3::from_na(&intersection.normal);
+            result.t = intersection.time_of_impact as f32;
         }
         result
     }
@@ -339,7 +336,7 @@ impl Physics {
     /// Results are unsorted and will include child objects.
     ///
     /// The array stored inside ShapeCastResult is valid until the next call to sphere_cast.
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn sphere_cast(&self, sphere: &Sphere) -> ShapeCastResult {
         let result = self.shape_cast(
             &rp::Ball {
@@ -360,7 +357,7 @@ impl Physics {
     /// Results are unsorted and will include child objects.
     ///
     /// The array stored inside ShapeCastResult is valid until the next call to box_cast.
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn box_cast(&self, pos: &Vec3, rot: &Quat, half_extents: &Vec3) -> ShapeCastResult {
         let result = self.shape_cast(
             &rp::Cuboid {
@@ -402,10 +399,12 @@ impl Physics {
 
     pub fn draw_bounding_boxes_world(&self) {}
 
+    #[bind(meta = false)]
     pub fn draw_wireframes(&mut self, r: &mut Renderer, eye: &Position) {
         self.draw_wireframes_in_range(r, eye, f64::MAX);
     }
 
+    #[bind(meta = false)]
     pub fn draw_wireframes_in_range(&mut self, r: &mut Renderer, eye: &Position, max_range: f64) {
         let world = self.world.as_ref();
         self.debug_renderer.render(

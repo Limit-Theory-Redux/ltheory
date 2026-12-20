@@ -40,8 +40,8 @@ def diag(line: int, severity: int, code: str = "need-check-nil") -> dict:
 
 REPORT = json.dumps({
     f"{ROOT_URI}/script/UI/Window.lua": [diag(12, 1), diag(30, 2, "inject-field"), diag(40, 3, "unused-local")],
-    # Engine files are part of the workspace but outside the checked tree.
-    f"{ROOT_URI}/engine/lib/phx/script/meta/Quat.lua": [diag(18, 1, "redundant-parameter")],
+    # Vendored engine files are part of the workspace but outside the checked tree.
+    f"{ROOT_URI}/engine/lib/phx/script/lfs_ffi.lua": [diag(18, 1, "redundant-parameter")],
 })
 
 
@@ -57,6 +57,27 @@ class LuaLSInterpretation(unittest.TestCase):
         ])
         self.assertEqual(diags[0].col, 5)
         self.assertEqual(diags[0].severity, "error")
+
+    def test_reports_generated_meta_diagnostics(self):
+        meta_report = json.dumps({
+            f"{ROOT_URI}/engine/lib/phx/script/meta/Quat.lua": [diag(18, 1, "redundant-parameter")],
+            f"{ROOT_URI}/engine/lib/phx/script/lfs_ffi.lua": [diag(10, 1, "undefined-global")],
+        })
+        diags = self.interpret(report=meta_report)
+        self.assertEqual([(d.file, d.line, d.code) for d in diags], [
+            ("engine/lib/phx/script/meta/Quat.lua", 18, "redundant-parameter"),
+        ])
+        self.assertEqual(
+            self.interpret(report=meta_report, targets={"engine/lib/phx/script/meta/Quat.lua"}),
+            diags,
+        )
+        self.assertEqual(self.interpret(report=meta_report, targets={"script/Main.lua"}), [])
+
+    def test_is_checked_path_includes_generated_meta(self):
+        self.assertTrue(lc.is_checked_path("engine/lib/phx/script/meta/Quat.lua"))
+        self.assertTrue(lc.is_checked_path("engine/lib/phx/script/meta_manual/FfiStructs.lua"))
+        self.assertTrue(lc.is_checked_path("engine/lib/phx/script/ffi_ext/BSP.lua"))
+        self.assertFalse(lc.is_checked_path("engine/lib/phx/script/lfs_ffi.lua"))
 
     def test_checklevel_filters(self):
         self.assertEqual(len(self.interpret(level="Error")), 1)
@@ -518,6 +539,59 @@ class InstallLuaLS(unittest.TestCase):
                             lc.install_luals(dest)
                     self.assertFalse(dest.exists())
                     self.assertFalse((Path(tmpdir) / "escape.txt").exists())
+
+
+class LuarcGlobals(unittest.TestCase):
+    def test_flags_untyped_global_with_line_number(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            meta = root / "meta"
+            meta_manual = root / "meta_manual"
+            meta.mkdir()
+            meta_manual.mkdir()
+            (meta / "Engine.lua").write_text("---@meta\n---@class Engine\nEngine = {}\n", encoding="utf-8")
+            (meta_manual / "Globals.lua").write_text(
+                "---@meta\n---@param x number\nfunction myHelper(x) end\n---@class OnlyClass\n",
+                encoding="utf-8",
+            )
+            luarc = root / ".luarc.json"
+            luarc.write_text(
+                json.dumps(
+                    {
+                        "diagnostics.globals": [
+                            "Engine",
+                            "myHelper",
+                            "UndeclaredGlobal",
+                            "OnlyClass",
+                        ]
+                    },
+                    indent=4,
+                ),
+                encoding="utf-8",
+            )
+            diags = lc.find_untyped_luarc_globals(luarc, [meta, meta_manual])
+            self.assertEqual([(d.code, d.line) for d in diags], [
+                ("untyped-global", 5),
+                ("untyped-global", 6),
+            ])
+            self.assertIn("UndeclaredGlobal", diags[0].message)
+            self.assertIn("meta_manual/", diags[0].message)
+            self.assertIn("OnlyClass", diags[1].message)
+
+    def test_allows_empty_or_fully_typed_globals(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            meta_manual = root / "meta_manual"
+            meta_manual.mkdir()
+            (meta_manual / "Globals.lua").write_text("---@meta\nCache = {}\n", encoding="utf-8")
+            luarc = root / ".luarc.json"
+            luarc.write_text('{"diagnostics.globals": ["Cache"]}\n', encoding="utf-8")
+            self.assertEqual(lc.find_untyped_luarc_globals(luarc, [meta_manual]), [])
+            luarc.write_text('{"diagnostics.globals": []}\n', encoding="utf-8")
+            self.assertEqual(lc.find_untyped_luarc_globals(luarc, [meta_manual]), [])
+
+    def test_repo_luarc_has_no_untyped_globals(self):
+        self.assertEqual(lc.check_luarc_globals(), [])
 
 
 if __name__ == "__main__":

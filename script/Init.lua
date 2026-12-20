@@ -62,8 +62,6 @@ Core.Struct = requireAll('Core.Structures')
 Core.Util = requireAll('Core.Util')
 Core.Util.Namespace.Inline(Core.Util, 'Core.Util')
 Namespace.Inline(Core.Struct, 'Core.Struct')
-Core.Events = requireAll('Core.Events')      --* to be replaced by Rust event bus
-Namespace.Inline(Core.Events, 'Core.Events') --* to be replaced by Rust event bus
 
 ---@type Log
 Log = require('Core.Util.Log')

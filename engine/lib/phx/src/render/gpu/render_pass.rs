@@ -252,6 +252,7 @@ impl RenderPass {
 
 #[luajit_ffi_gen::luajit_ffi]
 impl RenderPass {
+    #[bind(meta = false)]
     pub fn finish(&mut self, r: &mut Renderer) {
         if !self.owner {
             panic!(
@@ -265,6 +266,7 @@ impl RenderPass {
 
     /// Bind a pipeline (shader and fixed-function state) for the draws that
     /// follow.
+    #[bind(meta = false)]
     pub fn set_pipeline(&self, r: &mut Renderer, pipeline: u32) {
         self.check(r, "setPipeline");
         r.pass_record("setPipeline", PassCmd::SetPipeline(PipelineId(pipeline)));
@@ -272,6 +274,7 @@ impl RenderPass {
 
     /// Stage pass input `slot` (0..3, group 3: texture units 12..15). All
     /// staged inputs are bound together before the next draw.
+    #[bind(meta = false)]
     pub fn set_input(&self, r: &mut Renderer, slot: i32, view: &TexView, sampler: u32) {
         self.check(r, "setInput");
         r.pass_require_open("setInput");
@@ -282,6 +285,7 @@ impl RenderPass {
     }
 
     /// Unbind pass input `slot`.
+    #[bind(meta = false)]
     pub fn clear_input(&self, r: &mut Renderer, slot: i32) {
         self.check(r, "clearInput");
         r.pass_require_open("clearInput");
@@ -291,6 +295,7 @@ impl RenderPass {
 
     /// Bind a bind group created with `Renderer:createBindGroup` to its
     /// group's units.
+    #[bind(meta = false)]
     pub fn set_bind_group(&self, r: &mut Renderer, group: i32, bind_group: &BindGroup) {
         self.check(r, "setBindGroup");
         r.pass_record(
@@ -303,6 +308,7 @@ impl RenderPass {
     }
 
     /// Draw `mesh` with the current pipeline.
+    #[bind(meta = false)]
     pub fn draw_mesh(&self, r: &mut Renderer, mesh: &mut Mesh) {
         self.check(r, "drawMesh");
         r.pass_require_open("drawMesh");
@@ -317,6 +323,7 @@ impl RenderPass {
     /// Instanced draw of `mesh`: one instance per `InstanceData` (model matrix,
     /// color, scale, as vertex attributes 4..9; see `instanced.glsl`). The data
     /// is copied into the vertex ring, so the Lua array can be reused at once.
+    #[bind(meta = false)]
     pub fn draw_mesh_instanced(
         &self,
         r: &mut Renderer,
@@ -350,6 +357,7 @@ impl RenderPass {
     /// (location 10) that the vertex shader uses to `texelFetch` the instance
     /// transform from a static data texture (see `wvp_instanced_tex.glsl`).
     /// The indices are copied into the vertex ring (4 bytes per instance).
+    #[bind(meta = false)]
     pub fn draw_instanced_indices(&self, r: &mut Renderer, mesh: &mut Mesh, indices: &[u32]) {
         self.check(r, "drawInstancedIndices");
         r.pass_require_open("drawInstancedIndices");
@@ -377,6 +385,7 @@ impl RenderPass {
 
     /// Draw the built-in unit quad (pipeline vertex layout `Fullscreen`),
     /// scaled to the viewport by the vertex shader.
+    #[bind(meta = false)]
     pub fn draw_fullscreen(&self, r: &mut Renderer) {
         self.check(r, "drawFullscreen");
         r.pass_draw(PassCmd::DrawFullscreen);
@@ -384,6 +393,7 @@ impl RenderPass {
 
     /// Restrict drawing to a sub-rectangle of the target. The UI projection
     /// follows the new size, like the viewport stack of old did.
+    #[bind(meta = false)]
     pub fn set_viewport(&self, r: &mut Renderer, x: i32, y: i32, width: i32, height: i32) {
         self.check(r, "setViewport");
         r.pass_set_viewport([x, y, width, height]);
@@ -392,12 +402,14 @@ impl RenderPass {
     /// Restrict the draws that follow to `[x, y, width, height]`, until
     /// `clearScissor` or the end of the pass. A `ClipRect` pushed inside
     /// clips further: draws get the overlap of both.
+    #[bind(meta = false)]
     pub fn set_scissor(&self, r: &mut Renderer, x: i32, y: i32, width: i32, height: i32) {
         self.check(r, "setScissor");
         r.pass_set_scissor(Some([x, y, width.max(0), height.max(0)]));
     }
 
     /// Drop the pass's own scissor; the `ClipRect` stack still applies.
+    #[bind(meta = false)]
     pub fn clear_scissor(&self, r: &mut Renderer) {
         self.check(r, "clearScissor");
         r.pass_set_scissor(None);
@@ -405,6 +417,7 @@ impl RenderPass {
 
     /// Replace the model-view part of the UI transform (`mWorldViewUI`) for
     /// the draws that follow.
+    #[bind(meta = false)]
     pub fn set_ui_transform(&self, r: &mut Renderer, transform: &Matrix) {
         self.check(r, "setUiTransform");
         r.pass_set_ui_transform(transform.to_cols_array());
@@ -560,11 +573,11 @@ impl Renderer {
         self.imm_flush();
         // The batcher binds its own pipelines in between: the caller's comes
         // back before their draw.
-        if let Some(user) = self.data.pass.user_pipeline {
-            if self.data.pass.bound_pipeline != Some(user) {
-                self.data.pass.bound_pipeline = Some(user);
-                self.data.encoder.push(PassCmd::SetPipeline(user));
-            }
+        if let Some(user) = self.data.pass.user_pipeline
+            && self.data.pass.bound_pipeline != Some(user)
+        {
+            self.data.pass.bound_pipeline = Some(user);
+            self.data.encoder.push(PassCmd::SetPipeline(user));
         }
         let want = self.imm_scissor();
         self.pass_apply_scissor(want);

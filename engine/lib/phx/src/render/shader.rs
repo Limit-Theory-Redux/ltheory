@@ -223,7 +223,7 @@ impl Shader {
 
 #[luajit_ffi_gen::luajit_ffi]
 impl Shader {
-    #[bind(name = "Create")]
+    #[bind(name = "Create", meta = false)]
     pub fn new(r: &mut Renderer, vs: &str, fs: &str) -> Shader {
         Self::from_preprocessed(
             r,
@@ -235,6 +235,7 @@ impl Shader {
         )
     }
 
+    #[bind(meta = false)]
     pub fn load(r: &mut Renderer, vs_name: &str, fs_name: &str) -> Shader {
         Self::from_preprocessed(
             r,
@@ -248,6 +249,7 @@ impl Shader {
 
     /// Reload shader from disk. Returns true on success.
     /// On compile/link failure, keeps the old shader and returns false.
+    #[bind(meta = false)]
     pub fn reload(&mut self, r: &mut Renderer) -> bool {
         let s = self.shared.as_ref();
         let (Some(vs_name), Some(fs_name)) = (s.vs_name.clone(), s.fs_name.clone()) else {
@@ -431,10 +433,10 @@ fn check_fixed_blocks(shader_name: &str, blocks: &[BlockLayout]) {
             if let Err(e) = ViewBlock::check_layout(block) {
                 panic!("Shader '{shader_name}': {e}");
             }
-        } else if block.name == DrawBlock::NAME {
-            if let Err(e) = DrawBlock::check_layout(block) {
-                panic!("Shader '{shader_name}': {e}");
-            }
+        } else if block.name == DrawBlock::NAME
+            && let Err(e) = DrawBlock::check_layout(block)
+        {
+            panic!("Shader '{shader_name}': {e}");
         }
     }
 }

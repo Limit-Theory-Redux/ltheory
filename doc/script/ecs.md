@@ -16,7 +16,7 @@ ECS is a design pattern that separates data (components) from behavior (systems)
 
 This separation ensures that data is not tied to behavior, enabling high modularity and reusability.
 
-In LTR all entities & components are stored in the Registry. This allows us to use one single access point to all relevant objects in the game. E.g. this also helps when you only want to access components of a specific type. You gain performance by not requesting all entities with all their components at once but rather accessing the components you want directly from the storage.
+In Meridian all entities & components are stored in the Registry. This allows us to use one single access point to all relevant objects in the game. E.g. this also helps when you only want to access components of a specific type. You gain performance by not requesting all entities with all their components at once but rather accessing the components you want directly from the storage.
 
 ### Modules
 
@@ -26,7 +26,7 @@ See [modules documentation](modules.md).
 
 An entity is a unique identifier that acts as a container for components. It does not have any data or behavior on its own. Think of entities as empty shells that become meaningful when associated with components.
 
-In LTR entity definition files operate a little bit (but not quite) like blueprints which you might know from other game engines.
+In Meridian entity definition files operate a little bit (but not quite) like blueprints which you might know from other game engines.
 
 Entity definitions are created as functions that return an Entity instance with the appropriate components.
 

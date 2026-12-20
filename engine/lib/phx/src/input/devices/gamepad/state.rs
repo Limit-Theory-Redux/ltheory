@@ -101,25 +101,25 @@ impl GamepadState {
                     }
                 }
                 EventType::ButtonChanged(gilrs_button, raw_value, _) => {
-                    if let Some(button) = convert_button(gilrs_button) {
-                        if let Some(state) = self.device_state.get_mut(&gamepad_id) {
-                            state.button_state.update(button as _, raw_value != 0.0);
-                            state.button_analog_state.update(button as _, raw_value);
+                    if let Some(button) = convert_button(gilrs_button)
+                        && let Some(state) = self.device_state.get_mut(&gamepad_id)
+                    {
+                        state.button_state.update(button as _, raw_value != 0.0);
+                        state.button_analog_state.update(button as _, raw_value);
 
-                            if state.control_state.update() {
-                                res = Some(gamepad_id);
-                            }
+                        if state.control_state.update() {
+                            res = Some(gamepad_id);
                         }
                     }
                 }
                 EventType::AxisChanged(gilrs_axis, raw_value, _) => {
-                    if let Some(axis) = convert_axis(gilrs_axis) {
-                        if let Some(state) = self.device_state.get_mut(&gamepad_id) {
-                            state.axis_state.update(axis as _, raw_value);
+                    if let Some(axis) = convert_axis(gilrs_axis)
+                        && let Some(state) = self.device_state.get_mut(&gamepad_id)
+                    {
+                        state.axis_state.update(axis as _, raw_value);
 
-                            if state.control_state.update() {
-                                res = Some(gamepad_id);
-                            }
+                        if state.control_state.update() {
+                            res = Some(gamepad_id);
                         }
                     }
                 }

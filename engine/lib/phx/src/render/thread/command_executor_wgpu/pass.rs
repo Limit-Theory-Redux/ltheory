@@ -413,16 +413,16 @@ impl WgpuCommandExecutor {
 
     pub(super) fn cmd_end_render_pass(&mut self) {
         // Dropping the pass ends it; the encoder stays open for the frame.
-        if let Some(pass) = self.pass.take() {
-            if let Some((color, depth)) = pass.dump.clone() {
-                let label = pass.label.to_string();
-                drop(pass);
-                if let Some((texture, mip)) = color {
-                    self.diag_record_dump(&label, &texture, mip);
-                }
-                if let Some(texture) = depth {
-                    self.diag_record_dump(&format!("{label}_depth"), &texture, 0);
-                }
+        if let Some(pass) = self.pass.take()
+            && let Some((color, depth)) = pass.dump.clone()
+        {
+            let label = pass.label.to_string();
+            drop(pass);
+            if let Some((texture, mip)) = color {
+                self.diag_record_dump(&label, &texture, mip);
+            }
+            if let Some(texture) = depth {
+                self.diag_record_dump(&format!("{label}_depth"), &texture, 0);
             }
         }
         if self.diag.pass_submit {
