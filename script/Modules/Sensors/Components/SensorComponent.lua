@@ -16,6 +16,7 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 ---@field pulseRequested boolean
 ---@field pendingDt number|nil seconds since the model last ran (SensorSystem)
 ---@field evaluatedTarget SensorObject|nil the target when the model last ran
+---@field _seen table<SensorObject, boolean>|nil scratch map reused per update (SensorSystem)
 ---@overload fun(dials: SensorDials): SensorComponent
 local SensorComponent = Subclass("SensorComponent", Component, function(self, dials)
     ---@cast self SensorComponent

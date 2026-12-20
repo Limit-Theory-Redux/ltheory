@@ -1,5 +1,17 @@
 local Generator = require('Shared.Generation.Generator')
 
+---@class NebulaEmitParams : ffi.cdata*
+---@field color Vec3f
+---@field rot Vec4f
+
+---@class NebulaAbsorbParams : ffi.cdata*
+---@field density number
+---@field seed number
+---@field rot Vec4f
+
+---@class NebulaCapParams : ffi.cdata*
+---@field maxBrightness number
+
 ---@param rng RNG
 ---@param res integer
 ---@param _starDir Vec3f|Vec3d
@@ -18,7 +30,7 @@ local function generateNebulaLightTransport(rng, res, _starDir)
 
     for _ = 1, 8 do
         for _ = 1, rng:getInt(4, 8) do -- Emission
-            local p = EmitParams()
+            local p = EmitParams() --[[@as NebulaEmitParams]]
             local rot = rng:getQuat()
             rng:getDir3() -- preserve RNG sequence
             local T = rng:getUniform()
@@ -36,7 +48,7 @@ local function generateNebulaLightTransport(rng, res, _starDir)
         end
 
         for _ = 1, rng:getInt(2, 4) do -- Extinction
-            local p = AbsorbParams()
+            local p = AbsorbParams() --[[@as NebulaAbsorbParams]]
             local rot = rng:getQuat()
             p.density = 1.0 + rng:getExp()
             p.seed = rng:getUniform()
@@ -53,7 +65,7 @@ local function generateNebulaLightTransport(rng, res, _starDir)
 
     -- Cap the clouds' brightness (Config.gen.nebulaMaxBrightness)
     local cap = Cache.Shader('fullscreen_ndc', 'gen/nebula_cap')
-    local capParams = cap:blockType('Params')()
+    local capParams = cap:blockType('Params')() --[[@as NebulaCapParams]]
     capParams.maxBrightness = Config.gen.nebulaMaxBrightness
     TexGen.CubeInto(buffDst, {
         label  = 'Nebula.Cap',

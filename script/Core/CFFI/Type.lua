@@ -164,8 +164,9 @@ end
 -- instantiated directly)
 function TypeT:new()
     -- Block size is chosen such that each block is one page of memory
-    local blockSize = max(1, floor(0x1000 / self:getSize()))
-    self.pool = MemPool.Create(self:getSize(), blockSize)
+    local size = assert(self:getSize(), 'unknown CFFI size for ' .. tostring(self.name))
+    local blockSize = max(1, floor(0x1000 / size))
+    self.pool = MemPool.Create(size, blockSize)
     self.new = function()
         local instance = ffi.cast(self.ptrName, MemPool.Alloc(self.pool))
         for i = 1, #self.onConstruct do self.onConstruct[i](instance) end
