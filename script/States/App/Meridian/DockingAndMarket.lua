@@ -26,6 +26,7 @@ return function(MeridianClass, D)
     local MarketIntel = D.MarketIntel
     local Factions = D.Factions
     local FactionRanks = require("Modules.NPC.FactionRanks")
+    local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
 
 --- Docked at a realm's or clan's dock: the faction gear it owes the player,
 --- into the hangar here. One notice for all of it, unless `quiet` (the
@@ -254,6 +255,7 @@ function Meridian:dockPlayer(dock, instant)
         return
     end
     if self.dockFade or self.docked then return end
+    CameraImpulse.reset()
     if Sfx and Sfx.cue then Sfx.cue("dock_engage") end
     self:startDockFade("dock", dock.label or "Station", function()
         self:completeDockPlayer(dock)
@@ -263,6 +265,7 @@ end
 ---@param dock StationDock
 function Meridian:completeDockPlayer(dock)
     if not self.flow:to(Phase.Docked, dock.label) then return end
+    CameraImpulse.reset()
     -- The travel drive cannot stay engaged (nor the ship passing through
     -- things) inside a station
     require("Modules.Constructs.Systems.TravelDriveSystem"):reset(self.playerShip)

@@ -10,6 +10,7 @@ return function(MeridianClass, D)
     local Repro = require('Shared.Tools.Repro')
     local GameRules = require('Shared.GameRules')
     local ShipFlightSystem = require('Modules.Constructs.Systems.ShipFlightSystem')
+    local CameraImpulse = require('Modules.Cameras.Managers.CameraImpulse')
     local Sfx = D.Sfx
     local ShipVoice = D.ShipVoice
     local UIViewInGame = D.UIViewInGame
@@ -483,6 +484,7 @@ function Meridian:startJump(gate, drive)
     fsm:to(JumpPhase.Departing, gate.destination and gate.destination.name)
     if Sfx and Sfx.cue then Sfx.cue("jump_transit") end
     ShipVoice.play("jump_initiating")
+    CameraImpulse.emit("jumpDepart")
     local from = assert(self.currentSystemId, "a jump starts from a system")
     local to = gate.destination.id
     Log.Info("Jump: %s -> %s", self.galaxy.systems[from].name, gate.destination.name)
@@ -636,6 +638,7 @@ function Meridian:finishJump()
     else
         if Sfx and Sfx.cue then Sfx.cue("jump_arrive") end
         ShipVoice.play("jump_complete")
+        CameraImpulse.emit("jumpArrive")
         self:announceSystemSecurity()
         self:autosave()
         self:continueCourse()

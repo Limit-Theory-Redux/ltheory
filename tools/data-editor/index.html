@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="csrf-token" content="__DATA_EDITOR_CSRF_TOKEN__">
 <title>Meridian · TOML Data Editor</title>
 <style>
   :root {
@@ -32,7 +33,8 @@
     display: flex; align-items: center; gap: 10px; padding: 10px 16px;
     background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0;
   }
-  .brand { font-weight: 700; letter-spacing: 0.08em; color: var(--teal); font-size: 14px; }
+  header .brand { margin: 0; font-weight: 700; letter-spacing: 0.08em; color: var(--teal); font-size: 14px; line-height: inherit; }
+  .tabs-nav { display: flex; flex-wrap: wrap; }
   .tabs { display: flex; gap: 6px; }
   .tab {
     background: transparent; color: var(--sub); border: 1px solid transparent;
@@ -63,6 +65,7 @@
 
   /* Main split */
   main { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+  .app-tabpanel { flex: 1; display: flex; min-height: 0; overflow: hidden; width: 100%; }
   .list-pane {
     flex: 1; display: flex; flex-direction: column; min-width: 0;
     border-right: 1px solid var(--border);
@@ -75,7 +78,20 @@
     background: #080e18; color: var(--text); border: 1px solid var(--border);
     border-radius: 4px; padding: 7px 10px; font-family: var(--sans); font-size: 13px;
   }
-  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--teal); }
+  input:focus, select:focus, textarea:focus { border-color: var(--teal); }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible,
+  .tab:focus-visible,
+  .btn:focus-visible,
+  .doc-nav-item:focus-visible,
+  th[tabindex]:focus-visible,
+  .sort-btn:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--bg);
+  }
   .search { flex: 1; min-width: 180px; }
 
   .table-wrap { flex: 1; overflow: auto; }
@@ -198,10 +214,12 @@
   }
 
   /* Weapons grid */
+  .wep-section { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   .wep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; padding: 14px; overflow: auto; flex: 1; }
   .wep-card { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 12px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .wep-card.dirty { border-color: var(--gold); }
-  .wep-legend { float: left; width: 100%; padding: 0; margin: 0; color: var(--teal); font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+  .wep-legend { float: left; width: 100%; padding: 0; margin: 0; }
+  .wep-legend h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--teal); display: flex; justify-content: space-between; align-items: center; width: 100%; }
 
   /* Raw editor */
   .raw-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -256,7 +274,7 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     border-bottom: 1px solid var(--border); padding-bottom: 8px;
   }
-  .doc-card-head h4 { margin: 0; font-size: 13.5px; color: var(--teal); font-family: var(--mono); }
+  .doc-card-head h2, .doc-card-head h3, .doc-card-head h4, .doc-card-head h5, .doc-card-head h6 { margin: 0; font-size: 13.5px; color: var(--teal); font-family: var(--mono); }
   .doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .doc-rows { display: flex; flex-direction: column; gap: 8px; }
   .doc-row {
@@ -289,27 +307,34 @@
   }
   #toast.show { opacity: 1; }
   #toast.err { border-color: var(--red); color: var(--red); }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
 </style>
 </head>
 <body>
 
 <header style="flex-wrap:wrap;row-gap:6px">
-  <span class="brand">MERIDIAN // DATA EDITOR</span>
-  <div class="tabs" style="flex-wrap:wrap">
-    <button class="tab active" data-tab="items">Items <span id="cnt-items" class="dim"></span></button>
-    <button class="tab" data-tab="modules">Equipment <span id="cnt-modules" class="dim"></span></button>
-    <button class="tab" data-tab="recipes">Recipes <span id="cnt-recipes" class="dim"></span></button>
-    <button class="tab" data-tab="hulls">Ships <span id="cnt-hulls" class="dim"></span></button>
-    <button class="tab" data-tab="weapons">Weapons <span id="cnt-weapons" class="dim"></span></button>
-    <button class="tab" data-tab="doc:loot.toml">Loot <span id="cnt-doc-loot" class="dim"></span></button>
-    <button class="tab" data-tab="doc:ores.toml">Ores <span id="cnt-doc-ores" class="dim"></span></button>
-    <button class="tab" data-tab="doc:zones.toml">Zones <span id="cnt-doc-zones" class="dim"></span></button>
-    <button class="tab" data-tab="doc:salvage.toml">Salvage <span id="cnt-doc-salvage" class="dim"></span></button>
-    <button class="tab" data-tab="doc:missions.toml">Missions <span id="cnt-doc-missions" class="dim"></span></button>
-    <button class="tab" data-tab="doc:npcs.toml">NPCs <span id="cnt-doc-npcs" class="dim"></span></button>
-    <button class="tab" data-tab="doc:professions.toml">Professions <span id="cnt-doc-professions" class="dim"></span></button>
-    <button class="tab" data-tab="raw">Raw TOML <span id="cnt-raw" class="dim"></span></button>
-  </div>
+  <h1 class="brand">MERIDIAN // DATA EDITOR</h1>
+  <nav class="tabs-nav" aria-label="Editor views">
+    <div class="tabs" role="tablist" aria-label="Editor views" style="flex-wrap:wrap">
+      <button type="button" class="tab active" id="tab-items" role="tab" aria-selected="true" aria-controls="app" data-tab="items">Items <span id="cnt-items" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-modules" role="tab" aria-selected="false" aria-controls="app" data-tab="modules">Equipment <span id="cnt-modules" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-recipes" role="tab" aria-selected="false" aria-controls="app" data-tab="recipes">Recipes <span id="cnt-recipes" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-hulls" role="tab" aria-selected="false" aria-controls="app" data-tab="hulls">Ships <span id="cnt-hulls" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-weapons" role="tab" aria-selected="false" aria-controls="app" data-tab="weapons">Weapons <span id="cnt-weapons" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-loot" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:loot.toml">Loot <span id="cnt-doc-loot" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-ores" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:ores.toml">Ores <span id="cnt-doc-ores" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-zones" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:zones.toml">Zones <span id="cnt-doc-zones" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-salvage" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:salvage.toml">Salvage <span id="cnt-doc-salvage" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-missions" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:missions.toml">Missions <span id="cnt-doc-missions" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-npcs" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:npcs.toml">NPCs <span id="cnt-doc-npcs" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-professions" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:professions.toml">Professions <span id="cnt-doc-professions" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-raw" role="tab" aria-selected="false" aria-controls="app" data-tab="raw">Raw TOML <span id="cnt-raw" class="dim"></span></button>
+    </div>
+  </nav>
   <div class="spacer"></div>
   <button class="btn" id="btnSaveAll" disabled>Save All (0)</button>
   <button class="btn danger" id="btnDiscardAll" style="display:none">Discard</button>
@@ -319,19 +344,23 @@
   <button class="btn" id="btnReload">Reload</button>
 </header>
 
-<main id="app"></main>
+<main>
+  <div id="app" class="app-tabpanel" role="tabpanel" aria-labelledby="tab-items"></div>
+</main>
 
-<div class="term-drawer" id="termDrawer">
+<aside class="term-drawer" id="termDrawer" aria-labelledby="termTitle">
   <div class="term-resizer" id="termResizer" title="Drag to resize"></div>
   <div class="term-head">
     <span id="termTitle" class="mono">Output</span>
     <button class="btn sm" id="btnCloseTerm">Close</button>
   </div>
   <pre class="term-out" id="termOut"></pre>
-</div>
+</aside>
 
 <datalist id="allItemNames"></datalist>
 <div id="toast"></div>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="sr-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
 <script src="/app.js" defer></script>
 </body>

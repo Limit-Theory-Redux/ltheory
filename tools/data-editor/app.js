@@ -68,12 +68,50 @@ function nextAllocId(kind) {
   return mx + 1;
 }
 
+const announce = (() => {
+  const lastByKey = new Map();
+  const queues = { polite: [], assertive: [] };
+  const busy = { polite: false, assertive: false };
+  function flush(kind) {
+    const q = queues[kind];
+    if (!q.length) { busy[kind] = false; return; }
+    busy[kind] = true;
+    const text = q.shift();
+    const node = document.getElementById(kind === 'assertive' ? 'sr-alert' : 'sr-status');
+    if (node) {
+      if (node.textContent === text) {
+        node.textContent = '';
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => { node.textContent = text; });
+        } else {
+          setTimeout(() => { node.textContent = text; }, 0);
+        }
+      } else {
+        node.textContent = text;
+      }
+    }
+    setTimeout(() => flush(kind), 60);
+  }
+  return function announce(msg, { assertive = false, key = null } = {}) {
+    const text = String(msg ?? '').trim();
+    if (!text) return;
+    if (key !== null) {
+      if (lastByKey.get(key) === text) return;
+      lastByKey.set(key, text);
+    }
+    const kind = assertive ? 'assertive' : 'polite';
+    queues[kind].push(text);
+    if (!busy[kind]) flush(kind);
+  };
+})();
+
 function toast(msg, isErr = false) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.className = isErr ? 'show err' : 'show';
   clearTimeout(el._t);
   el._t = setTimeout(() => { el.className = ''; }, 2800);
+  announce(msg, { assertive: Boolean(isErr) });
 }
 
 function esc(s) {
@@ -167,8 +205,18 @@ function itemPriceMap() {
   return m;
 }
 
+const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
 async function api(url, opts = {}) {
-  const res = await fetch(url, opts);
+  const method = (opts.method || 'GET').toUpperCase();
+  const headers = new Headers(opts.headers || {});
+  if (method === 'POST') {
+    headers.set('X-CSRF-Token', CSRF_TOKEN);
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+  }
+  const res = await fetch(url, { ...opts, headers });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
@@ -285,13 +333,16 @@ async function runTool(kind) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind }),
     });
-    title.textContent = `${kind} — ${res.ok ? 'PASSED (exit 0)' : 'FAILED (exit ' + res.code + ')'}`;
+    const summary = `${kind} — ${res.ok ? 'PASSED (exit 0)' : 'FAILED (exit ' + res.code + ')'}`;
+    title.textContent = summary;
     title.style.color = res.ok ? 'var(--green)' : 'var(--red)';
     out.textContent = res.output || '(no output)';
+    announce(summary, { assertive: !res.ok });
   } catch (e) {
     title.textContent = `${kind} — ERROR`;
     title.style.color = 'var(--red)';
     out.textContent = e.message;
+    announce(`${kind} error: ${e.message}`, { assertive: true });
   }
 }
 
@@ -329,18 +380,38 @@ async function runTool(kind) {
   });
 })();
 
-document.querySelectorAll('.tab').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    STATE.tab = btn.dataset.tab;
-    STATE.filter1 = '';
-    STATE.filter2 = '';
-    STATE.sortKey = 'id';
-    STATE.sortDir = 1;
-    STATE.selectedId = null;
-    if (STATE.tab === 'raw') await loadRawFile(STATE.rawFile);
-    render(true);
+const tabButtons = [...document.querySelectorAll('.tab')];
+async function activateTab(btn) {
+  tabButtons.forEach(b => {
+    b.classList.remove('active');
+    b.setAttribute('aria-selected', 'false');
+  });
+  btn.classList.add('active');
+  btn.setAttribute('aria-selected', 'true');
+  const app = document.getElementById('app');
+  if (app && btn.id) app.setAttribute('aria-labelledby', btn.id);
+  STATE.tab = btn.dataset.tab;
+  STATE.filter1 = '';
+  STATE.filter2 = '';
+  STATE.sortKey = 'id';
+  STATE.sortDir = 1;
+  STATE.selectedId = null;
+  if (STATE.tab === 'raw') await loadRawFile(STATE.rawFile);
+  render(true);
+}
+tabButtons.forEach((btn, idx) => {
+  btn.addEventListener('click', () => activateTab(btn));
+  btn.addEventListener('keydown', e => {
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = tabButtons.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      tabButtons[nextIdx].focus();
+      activateTab(tabButtons[nextIdx]);
+    }
   });
 });
 
@@ -374,14 +445,24 @@ function render(resetScroll = false, opts = {}) {
   else if (STATE.tab.startsWith('doc:')) renderStructuredDoc(app, STATE.tab.slice(4));
   else if (STATE.tab === 'raw') renderRaw(app);
   const nextWrap = document.querySelector('.table-wrap');
-  if (nextWrap && !resetScroll) {
-    nextWrap.scrollTop = savedTop;
-    nextWrap.scrollLeft = savedLeft;
+  if (nextWrap) {
+    nextWrap.scrollTop = resetScroll ? 0 : savedTop;
+    nextWrap.scrollLeft = resetScroll ? 0 : savedLeft;
   }
   if (opts && opts.focusSortKey) {
     const sortBtn = app.querySelector(`.sort-btn[data-sort-key="${cssEscape(opts.focusSortKey)}"]`);
-    if (sortBtn) sortBtn.focus();
+    if (sortBtn && document.activeElement !== sortBtn) sortBtn.focus();
   }
+}
+
+function syncSortHeaders(app) {
+  app.querySelectorAll('th.sortable .sort-btn[data-sort-key]').forEach(btn => {
+    const th = btn.closest('th');
+    if (!th) return;
+    const key = btn.dataset.sortKey;
+    const ariaSort = STATE.sortKey === key ? (STATE.sortDir === 1 ? 'ascending' : 'descending') : 'none';
+    if (th.getAttribute('aria-sort') !== ariaSort) th.setAttribute('aria-sort', ariaSort);
+  });
 }
 
 const FIELD_LABEL = {
@@ -483,27 +564,11 @@ function updateEditableCell(td, bucket, rec, field, opts = {}) {
 }
 
 /* ======================== ITEMS TAB ======================== */
-function renderItems(app) {
-  const all = mergedItems();
-  const groups = [...new Set(all.map(i => i.group))];
-  const q = STATE.search.toLowerCase();
-  let rows = all.filter(it => {
-    if (STATE.filter1 && it.group !== STATE.filter1) return false;
-    if (q && !`${it.id} ${it.name} ${it.group} ${it.description || ''}`.toLowerCase().includes(q)) return false;
-    return true;
-  });
-  rows.sort((a, b) => {
-    const va = a[STATE.sortKey] ?? '';
-    const vb = b[STATE.sortKey] ?? '';
-    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
-    return String(va).localeCompare(String(vb)) * STATE.sortDir;
-  });
-
-  const modByItem = new Map(mergedModules().map(m => [m.item, m]));
-  const sel = all.find(i => i.id === STATE.selectedId) || null;
-  const nextId = nextAllocId('item');
+function mountItemsShell(app, groups, groupsKey, nextId, tbodyHtml) {
+  app.dataset.tab = 'items';
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Items</h2>
       <div class="toolbar">
         <input class="search" id="srch" aria-label="Search items" placeholder="Search items by id, name, description..." value="${esc(STATE.search)}">
         <select id="flt1" aria-label="Filter items by group">
@@ -523,30 +588,14 @@ function renderItems(app) {
             ${renderSortTh('price', 'Price', { style: 'width:88px;text-align:right' })}
             <th scope="col">Description</th>
           </tr></thead>
-          <tbody>
-            ${rows.map(it => {
-              const dirty = Boolean(DRAFT.items[it.id]);
-              const isSel = Boolean(sel && sel.id === it.id);
-              const linkedMod = modByItem.get(it.name);
-              const effDesc = it.description || (linkedMod && linkedMod.description) || '';
-              return `
-                <tr data-id="${esc(it.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
-                  ${renderRowIdCell('items', it, dirty, isSel)}
-                  ${renderEditableCell('items', it, 'name')}
-                  ${renderEditableCell('items', it, 'group')}
-                  ${renderEditableCell('items', it, 'volume', { cls: 'num' })}
-                  ${renderEditableCell('items', it, 'mass', { cls: 'num dim' })}
-                  ${renderEditableCell('items', it, 'price', { cls: 'num' })}
-                  ${renderEditableCell('items', it, 'description', { cls: 'dim', title: effDesc, valueHtml: esc(effDesc) })}
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
+          <tbody id="itemsBody">${tbodyHtml}</tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="itemEditor"></div>
+    </section>
+    <aside class="editor-pane" id="itemEditor" aria-label="Item editor"></aside>
   `;
+  const flt1 = document.getElementById('flt1');
+  if (flt1) flt1.dataset.optionsKey = groupsKey;
   bindToolbar();
   document.getElementById('btnNewItem').onclick = () => {
     const id = nextAllocId('item');
@@ -555,6 +604,69 @@ function renderItems(app) {
     render();
     document.getElementById('f_name')?.focus();
   };
+}
+
+function renderItems(app) {
+  const all = mergedItems();
+  const groups = [...new Set(all.map(i => i.group))];
+  const groupsKey = JSON.stringify(groups);
+  const q = STATE.search.toLowerCase();
+  let rows = all.filter(it => {
+    if (STATE.filter1 && it.group !== STATE.filter1) return false;
+    if (q && !`${it.id} ${it.name} ${it.group} ${it.description || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  rows.sort((a, b) => {
+    const va = a[STATE.sortKey] ?? '';
+    const vb = b[STATE.sortKey] ?? '';
+    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
+    return String(va).localeCompare(String(vb)) * STATE.sortDir;
+  });
+
+  const modByItem = new Map(mergedModules().map(m => [m.item, m]));
+  const sel = all.find(i => i.id === STATE.selectedId) || null;
+  const nextId = nextAllocId('item');
+  const tbodyHtml = rows.map(it => {
+    const dirty = Boolean(DRAFT.items[it.id]);
+    const isSel = Boolean(sel && sel.id === it.id);
+    const linkedMod = modByItem.get(it.name);
+    const effDesc = it.description || (linkedMod && linkedMod.description) || '';
+    return `
+      <tr data-id="${esc(it.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
+        ${renderRowIdCell('items', it, dirty, isSel)}
+        ${renderEditableCell('items', it, 'name')}
+        ${renderEditableCell('items', it, 'group')}
+        ${renderEditableCell('items', it, 'volume', { cls: 'num' })}
+        ${renderEditableCell('items', it, 'mass', { cls: 'num dim' })}
+        ${renderEditableCell('items', it, 'price', { cls: 'num' })}
+        ${renderEditableCell('items', it, 'description', { cls: 'dim', title: effDesc, valueHtml: esc(effDesc) })}
+      </tr>
+    `;
+  }).join('');
+
+  if (app.dataset.tab !== 'items') {
+    mountItemsShell(app, groups, groupsKey, nextId, tbodyHtml);
+  } else {
+    const srch = document.getElementById('srch');
+    if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+
+    const flt1 = document.getElementById('flt1');
+    if (flt1) {
+      if (flt1.dataset.optionsKey !== groupsKey) {
+        flt1.innerHTML = `<option value="">All Groups (${groups.length})</option>`
+          + groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+        flt1.dataset.optionsKey = groupsKey;
+      }
+      if (flt1.value !== STATE.filter1) flt1.value = STATE.filter1;
+    }
+
+    const btnNew = document.getElementById('btnNewItem');
+    if (btnNew) btnNew.textContent = `+ New Item (#${nextId})`;
+
+    syncSortHeaders(app);
+    const tbody = document.getElementById('itemsBody');
+    if (tbody) tbody.innerHTML = tbodyHtml;
+  }
   if (sel) renderItemForm(sel);
   else document.getElementById('itemEditor').innerHTML = `<div class="editor-body dim">Select an item to edit or click <strong>+ New Item</strong>.<br><br>Edits are cached automatically as you move between items. Press <strong>Save All</strong> (or <span class="mono">Ctrl+S</span>) when ready.</div>`;
 }
@@ -678,28 +790,13 @@ function renderItemForm(it) {
 }
 
 /* ======================== MODULES TAB ======================== */
-function renderModules(app) {
-  const all = mergedModules();
+function mountModulesShell(app, nextId, tbodyHtml) {
   const slots = ['weapon', 'module', 'auxiliary', 'keystone'];
   const classes = ['S', 'M', 'L', 'C'];
-  const q = STATE.search.toLowerCase();
-  let rows = all.filter(m => {
-    if (STATE.filter1 && m.slot !== STATE.filter1) return false;
-    if (STATE.filter2 && (m.class || m.size || 'S') !== STATE.filter2) return false;
-    if (q && !`${m.id} ${m.name} ${m.slot} ${m.description || ''}`.toLowerCase().includes(q)) return false;
-    return true;
-  });
-  rows.sort((a, b) => {
-    const va = a[STATE.sortKey] ?? '';
-    const vb = b[STATE.sortKey] ?? '';
-    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
-    return String(va).localeCompare(String(vb)) * STATE.sortDir;
-  });
-
-  const sel = all.find(m => m.id === STATE.selectedId) || null;
-  const nextId = nextAllocId('module');
+  app.dataset.tab = 'modules';
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Equipment Modules</h2>
       <div class="toolbar">
         <input class="search" id="srch" aria-label="Search modules" placeholder="Search modules by name, slot, description..." value="${esc(STATE.search)}">
         <select id="flt1" aria-label="Filter modules by slot">
@@ -721,27 +818,11 @@ function renderModules(app) {
             <th scope="col" style="width:58px">Class</th>
             <th scope="col">Effects / Weapon</th>
           </tr></thead>
-          <tbody>
-            ${rows.map(m => {
-              const dirty = Boolean(DRAFT.modules[m.id]);
-              const isSel = Boolean(sel && sel.id === m.id);
-              const eff = m.weapon ? `weapon: ${m.weapon}`
-                : [m.effects?.add ? 'add ' + JSON.stringify(m.effects.add) : '', m.effects?.scale ? 'scale ' + JSON.stringify(m.effects.scale) : ''].filter(Boolean).join(' · ');
-              return `
-                <tr data-id="${esc(m.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
-                  ${renderRowIdCell('modules', m, dirty, isSel)}
-                  ${renderEditableCell('modules', m, 'name')}
-                  ${renderEditableCell('modules', m, 'slot')}
-                  ${renderEditableCell('modules', m, 'class', { cls: 'mono' })}
-                  <td class="mono dim" style="font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eff)}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
+          <tbody id="modulesBody">${tbodyHtml}</tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="modEditor"></div>
+    </section>
+    <aside class="editor-pane" id="modEditor" aria-label="Module editor"></aside>
   `;
   bindToolbar();
   document.getElementById('btnNewMod').onclick = () => {
@@ -751,6 +832,60 @@ function renderModules(app) {
     render();
     document.getElementById('m_name')?.focus();
   };
+}
+
+function renderModules(app) {
+  const all = mergedModules();
+  const q = STATE.search.toLowerCase();
+  let rows = all.filter(m => {
+    if (STATE.filter1 && m.slot !== STATE.filter1) return false;
+    if (STATE.filter2 && (m.class || m.size || 'S') !== STATE.filter2) return false;
+    if (q && !`${m.id} ${m.name} ${m.slot} ${m.description || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  rows.sort((a, b) => {
+    const va = a[STATE.sortKey] ?? '';
+    const vb = b[STATE.sortKey] ?? '';
+    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
+    return String(va).localeCompare(String(vb)) * STATE.sortDir;
+  });
+
+  const sel = all.find(m => m.id === STATE.selectedId) || null;
+  const nextId = nextAllocId('module');
+  const tbodyHtml = rows.map(m => {
+    const dirty = Boolean(DRAFT.modules[m.id]);
+    const isSel = Boolean(sel && sel.id === m.id);
+    const eff = m.weapon ? `weapon: ${m.weapon}`
+      : [m.effects?.add ? 'add ' + JSON.stringify(m.effects.add) : '', m.effects?.scale ? 'scale ' + JSON.stringify(m.effects.scale) : ''].filter(Boolean).join(' · ');
+    return `
+      <tr data-id="${esc(m.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
+        ${renderRowIdCell('modules', m, dirty, isSel)}
+        ${renderEditableCell('modules', m, 'name')}
+        ${renderEditableCell('modules', m, 'slot')}
+        ${renderEditableCell('modules', m, 'class', { cls: 'mono' })}
+        <td class="mono dim" style="font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eff)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  if (app.dataset.tab !== 'modules') {
+    mountModulesShell(app, nextId, tbodyHtml);
+  } else {
+    const srch = document.getElementById('srch');
+    if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+    const flt1 = document.getElementById('flt1');
+    if (flt1 && flt1.value !== STATE.filter1) flt1.value = STATE.filter1;
+    const flt2 = document.getElementById('flt2');
+    if (flt2 && flt2.value !== STATE.filter2) flt2.value = STATE.filter2;
+
+    const btnNew = document.getElementById('btnNewMod');
+    if (btnNew) btnNew.textContent = `+ New Module (#${nextId})`;
+
+    syncSortHeaders(app);
+    const tbody = document.getElementById('modulesBody');
+    if (tbody) tbody.innerHTML = tbodyHtml;
+  }
+
   if (sel) renderModuleForm(sel);
   else document.getElementById('modEditor').innerHTML = `<div class="editor-body dim">Select a module to edit or click <strong>+ New Module</strong>.</div>`;
 }
@@ -919,10 +1054,53 @@ const RECIPE_CLASS_LABEL = {
 };
 function recipeClassLabel(c) { return RECIPE_CLASS_LABEL[c] || c; }
 
+function mountRecipesShell(app, classes, classesKey, nextId, tbodyHtml) {
+  app.dataset.tab = 'recipes';
+  app.innerHTML = `
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Recipes</h2>
+      <div class="toolbar">
+        <input class="search" id="srch" aria-label="Search recipes" placeholder="Search recipes by name, input, or output item..." value="${esc(STATE.search)}">
+        <select id="flt1" aria-label="Filter recipes by category">
+          <option value="">All Categories (${classes.length})</option>
+          ${classes.map(c => `<option value="${esc(c)}" ${STATE.filter1===c?'selected':''}>${esc(recipeClassLabel(c))}</option>`).join('')}
+        </select>
+        <button class="btn primary" id="btnNewRec">+ New Recipe (#${esc(nextId)})</button>
+      </div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Recipes table">
+        <table>
+          <thead><tr>
+            ${renderSortTh('id', 'ID', { style: 'width:54px' })}
+            ${renderSortTh('name', 'Name')}
+            ${renderSortTh('class', 'Category', { style: 'width:124px' })}
+            ${renderSortTh('duration', 'Sec', { style: 'width:64px;text-align:right' })}
+            <th scope="col" style="width:92px;text-align:right">In Cost</th>
+            <th scope="col" style="width:92px;text-align:right">Out Val</th>
+            <th scope="col" style="width:76px;text-align:right">Margin</th>
+          </tr></thead>
+          <tbody id="recipesBody">${tbodyHtml}</tbody>
+        </table>
+      </div>
+    </section>
+    <aside class="editor-pane" id="recEditor" aria-label="Recipe editor"></aside>
+  `;
+  const flt1 = document.getElementById('flt1');
+  if (flt1) flt1.dataset.optionsKey = classesKey;
+  bindToolbar();
+  document.getElementById('btnNewRec').onclick = () => {
+    const id = nextAllocId('recipe');
+    DRAFT.recipes[id] = { id, name: '', class: STATE.filter1 || 'Factory', duration: 20, inputs: [], outputs: [] };
+    STATE.selectedId = id;
+    render();
+    document.getElementById('r_name')?.focus();
+  };
+}
+
 function renderRecipes(app) {
   const all = mergedRecipes();
   const prices = itemPriceMap();
   const classes = [...new Set(all.map(r => r.class))];
+  const classesKey = JSON.stringify(classes);
   const q = STATE.search.toLowerCase();
   const calc = r => {
     const inCost = (r.inputs || []).reduce((s, x) => s + (prices[x.item] || 0) * Number(x.count || 0), 0);
@@ -947,59 +1125,47 @@ function renderRecipes(app) {
 
   const sel = all.find(r => r.id === STATE.selectedId) || null;
   const nextId = nextAllocId('recipe');
-  app.innerHTML = `
-    <div class="list-pane">
-      <div class="toolbar">
-        <input class="search" id="srch" aria-label="Search recipes" placeholder="Search recipes by name, input, or output item..." value="${esc(STATE.search)}">
-        <select id="flt1" aria-label="Filter recipes by category">
-          <option value="">All Categories (${classes.length})</option>
-          ${classes.map(c => `<option value="${esc(c)}" ${STATE.filter1===c?'selected':''}>${esc(recipeClassLabel(c))}</option>`).join('')}
-        </select>
-        <button class="btn primary" id="btnNewRec">+ New Recipe (#${esc(nextId)})</button>
-      </div>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Recipes table">
-        <table>
-          <thead><tr>
-            ${renderSortTh('id', 'ID', { style: 'width:54px' })}
-            ${renderSortTh('name', 'Name')}
-            ${renderSortTh('class', 'Category', { style: 'width:124px' })}
-            ${renderSortTh('duration', 'Sec', { style: 'width:64px;text-align:right' })}
-            <th scope="col" style="width:92px;text-align:right">In Cost</th>
-            <th scope="col" style="width:92px;text-align:right">Out Val</th>
-            <th scope="col" style="width:76px;text-align:right">Margin</th>
-          </tr></thead>
-          <tbody>
-            ${rows.map(r => {
-              const dirty = Boolean(DRAFT.recipes[r.id]);
-              const isSel = Boolean(sel && sel.id === r.id);
-              const { inCost, outVal, margin } = calc(r);
-              const mc = margin > 5 ? 'green' : margin < -5 ? 'red' : 'gold';
-              return `
-                <tr data-id="${esc(r.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
-                  ${renderRowIdCell('recipes', r, dirty, isSel)}
-                  ${renderEditableCell('recipes', r, 'name')}
-                  ${renderEditableCell('recipes', r, 'class')}
-                  ${renderEditableCell('recipes', r, 'duration', { cls: 'num' })}
-                  <td class="num dim">${inCost.toLocaleString()}</td>
-                  <td class="num">${outVal.toLocaleString()}</td>
-                  <td class="num"><span class="pill ${mc}">${margin >= 0 ? '+' : ''}${margin.toFixed(0)}%</span></td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-    <div class="editor-pane" id="recEditor"></div>
-  `;
-  bindToolbar();
-  document.getElementById('btnNewRec').onclick = () => {
-    const id = nextAllocId('recipe');
-    DRAFT.recipes[id] = { id, name: '', class: STATE.filter1 || 'Factory', duration: 20, inputs: [], outputs: [] };
-    STATE.selectedId = id;
-    render();
-    document.getElementById('r_name')?.focus();
-  };
+  const tbodyHtml = rows.map(r => {
+    const dirty = Boolean(DRAFT.recipes[r.id]);
+    const isSel = Boolean(sel && sel.id === r.id);
+    const { inCost, outVal, margin } = calc(r);
+    const mc = margin > 5 ? 'green' : margin < -5 ? 'red' : 'gold';
+    return `
+      <tr data-id="${esc(r.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
+        ${renderRowIdCell('recipes', r, dirty, isSel)}
+        ${renderEditableCell('recipes', r, 'name')}
+        ${renderEditableCell('recipes', r, 'class')}
+        ${renderEditableCell('recipes', r, 'duration', { cls: 'num' })}
+        <td class="num dim">${inCost.toLocaleString()}</td>
+        <td class="num">${outVal.toLocaleString()}</td>
+        <td class="num"><span class="pill ${mc}">${margin >= 0 ? '+' : ''}${margin.toFixed(0)}%</span></td>
+      </tr>
+    `;
+  }).join('');
+
+  if (app.dataset.tab !== 'recipes') {
+    mountRecipesShell(app, classes, classesKey, nextId, tbodyHtml);
+  } else {
+    const srch = document.getElementById('srch');
+    if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+
+    const flt1 = document.getElementById('flt1');
+    if (flt1) {
+      if (flt1.dataset.optionsKey !== classesKey) {
+        flt1.innerHTML = `<option value="">All Categories (${classes.length})</option>`
+          + classes.map(c => `<option value="${esc(c)}">${esc(recipeClassLabel(c))}</option>`).join('');
+        flt1.dataset.optionsKey = classesKey;
+      }
+      if (flt1.value !== STATE.filter1) flt1.value = STATE.filter1;
+    }
+
+    const btnNew = document.getElementById('btnNewRec');
+    if (btnNew) btnNew.textContent = `+ New Recipe (#${nextId})`;
+
+    syncSortHeaders(app);
+    const tbody = document.getElementById('recipesBody');
+    if (tbody) tbody.innerHTML = tbodyHtml;
+  }
   if (sel) renderRecipeForm(sel);
   else document.getElementById('recEditor').innerHTML = `<div class="editor-body dim">Select a recipe to edit or click <strong>+ New Recipe</strong>.</div>`;
 }
@@ -1115,24 +1281,12 @@ function renderRecipeForm(r) {
 /* ======================== SHIPS (HULLS) TAB ======================== */
 let activeHullBase = null;
 
-function renderHulls(app) {
-  const all = mergedHulls();
+function mountHullsShell(app, tbodyHtml) {
   const classes = ['S', 'M', 'L', 'C'];
-  const q = STATE.search.toLowerCase();
-  const rows = all.filter(h => {
-    if (STATE.filter1 && h.class !== STATE.filter1) return false;
-    if (!q) return true;
-    return `${h.id} ${h.name} ${h.role || ''} ${h.item || ''} ${h.description || ''}`.toLowerCase().includes(q);
-  });
-  rows.sort((a, b) => {
-    const getv = (o, k) => k === 'hp' ? (o.stats?.maxHealth || 0) : k === 'shd' ? (o.stats?.maxShield || 0) : (o[k] ?? '');
-    const va = getv(a, STATE.sortKey), vb = getv(b, STATE.sortKey);
-    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
-    return String(va).localeCompare(String(vb)) * STATE.sortDir;
-  });
-  const sel = all.find(h => h.id === STATE.selectedId) || null;
+  app.dataset.tab = 'hulls';
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Ships</h2>
       <div class="toolbar">
         <input class="search" id="srch" aria-label="Search ships" placeholder="Search ships by name, role, item, description..." value="${esc(STATE.search)}">
         <select id="flt1" aria-label="Filter ships by class">
@@ -1153,28 +1307,11 @@ function renderHulls(app) {
             ${renderSortTh('cargoCapacity', 'Cargo', { cls: 'num' })}
             ${renderSortTh('moduleSlots', 'Slots', { cls: 'num' })}
           </tr></thead>
-          <tbody>
-            ${rows.map(h => {
-              const dirty = Boolean(DRAFT.hulls[h.id]);
-              const isSel = Boolean(sel && sel.id === h.id);
-              return `<tr data-id="${esc(h.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
-                ${renderRowIdCell('hulls', h, dirty, isSel)}
-                ${renderEditableCell('hulls', h, 'name')}
-                ${renderEditableCell('hulls', h, 'class', { cls: 'mono' })}
-                ${renderEditableCell('hulls', h, 'role', { cls: 'dim' })}
-                ${renderEditableCell('hulls', h, 'hp', { cls: 'num mono' })}
-                ${renderEditableCell('hulls', h, 'shd', { cls: 'num mono' })}
-                ${renderEditableCell('hulls', h, 'cargoCapacity', { cls: 'num mono' })}
-                ${renderEditableCell('hulls', h, 'moduleSlots', { cls: 'num mono' })}
-              </tr>`;
-            }).join('')}
-          </tbody>
+          <tbody id="hullsBody">${tbodyHtml}</tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="hullEditor">
-      ${sel ? '' : '<div class="empty">Select a ship hull to edit its attributes, or click <strong>+ New Ship</strong>.</div>'}
-    </div>
+    </section>
+    <aside class="editor-pane" id="hullEditor" aria-label="Ship editor"></aside>
   `;
   bindToolbar();
   document.getElementById('btnNewHull').onclick = () => {
@@ -1191,7 +1328,53 @@ function renderHulls(app) {
     render();
     document.getElementById('h_name')?.focus();
   };
+}
+
+function renderHulls(app) {
+  const all = mergedHulls();
+  const q = STATE.search.toLowerCase();
+  const rows = all.filter(h => {
+    if (STATE.filter1 && h.class !== STATE.filter1) return false;
+    if (!q) return true;
+    return `${h.id} ${h.name} ${h.role || ''} ${h.item || ''} ${h.description || ''}`.toLowerCase().includes(q);
+  });
+  rows.sort((a, b) => {
+    const getv = (o, k) => k === 'hp' ? (o.stats?.maxHealth || 0) : k === 'shd' ? (o.stats?.maxShield || 0) : (o[k] ?? '');
+    const va = getv(a, STATE.sortKey), vb = getv(b, STATE.sortKey);
+    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
+    return String(va).localeCompare(String(vb)) * STATE.sortDir;
+  });
+  const sel = all.find(h => h.id === STATE.selectedId) || null;
+  const tbodyHtml = rows.map(h => {
+    const dirty = Boolean(DRAFT.hulls[h.id]);
+    const isSel = Boolean(sel && sel.id === h.id);
+    return `<tr data-id="${esc(h.id)}" class="${isSel?'selected':''} ${dirty?'dirty':''}"${isSel?' aria-current="true"':''}>
+      ${renderRowIdCell('hulls', h, dirty, isSel)}
+      ${renderEditableCell('hulls', h, 'name')}
+      ${renderEditableCell('hulls', h, 'class', { cls: 'mono' })}
+      ${renderEditableCell('hulls', h, 'role', { cls: 'dim' })}
+      ${renderEditableCell('hulls', h, 'hp', { cls: 'num mono' })}
+      ${renderEditableCell('hulls', h, 'shd', { cls: 'num mono' })}
+      ${renderEditableCell('hulls', h, 'cargoCapacity', { cls: 'num mono' })}
+      ${renderEditableCell('hulls', h, 'moduleSlots', { cls: 'num mono' })}
+    </tr>`;
+  }).join('');
+
+  if (app.dataset.tab !== 'hulls') {
+    mountHullsShell(app, tbodyHtml);
+  } else {
+    const srch = document.getElementById('srch');
+    if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+    const flt1 = document.getElementById('flt1');
+    if (flt1 && flt1.value !== STATE.filter1) flt1.value = STATE.filter1;
+
+    syncSortHeaders(app);
+    const tbody = document.getElementById('hullsBody');
+    if (tbody) tbody.innerHTML = tbodyHtml;
+  }
+
   if (sel) renderHullForm(sel);
+  else document.getElementById('hullEditor').innerHTML = '<div class="empty">Select a ship hull to edit its attributes, or click <strong>+ New Ship</strong>.</div>';
 }
 
 function socketRowsHtml(sockets) {
@@ -1573,7 +1756,10 @@ function collectDocSections(doc) {
   return sections;
 }
 
-function renderValueEditor(fname, path, key, val) {
+function renderValueEditor(fname, path, key, val, headingLevel = 3) {
+  const hTag = 'h' + Math.min(6, Math.max(2, headingLevel));
+  const childH = Math.min(6, headingLevel + 1);
+  const grandChildH = Math.min(6, headingLevel + 2);
   const pJson = esc(JSON.stringify(path));
   const fAttr = esc(fname);
   const meta = getFieldMeta(fname, key);
@@ -1647,7 +1833,7 @@ function renderValueEditor(fname, path, key, val) {
     if (val.every(x => typeof x === 'string')) {
       const useItems = path[0] === 'rarity' || key === 'items' || key === 'modules' || key === 'rare_modules';
       return `<div class="doc-card" style="grid-column:1/-1">
-        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${esc(JSON.stringify(''))}">+ Add</button></div>
+        <div class="doc-card-head"><${hTag}>${esc(label)} (${val.length})</${hTag}><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${esc(JSON.stringify(''))}">+ Add</button></div>
         ${hintHtml}
         <div class="doc-rows">${val.map((s, idx) => `
           <div class="doc-row">
@@ -1664,7 +1850,7 @@ function renderValueEditor(fname, path, key, val) {
       const sumBar = weightSumBarHtml(val, 'weight') || weightSumBarHtml(val, 'chance');
       if (isCompact) {
         return `<div class="doc-card" style="grid-column:1/-1">
-          <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Row</button></div>
+          <div class="doc-card-head"><${hTag}>${esc(label)} (${val.length})</${hTag}><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Row</button></div>
           <div class="doc-rows">${val.map((row, idx) => `
             <div class="doc-row">
               ${Object.entries(row).map(([rk, rv]) => {
@@ -1681,14 +1867,14 @@ function renderValueEditor(fname, path, key, val) {
         </div>`;
       }
       return `<div class="doc-card" style="grid-column:1/-1">
-        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Entry</button></div>
+        <div class="doc-card-head"><${hTag}>${esc(label)} (${val.length})</${hTag}><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Entry</button></div>
         ${val.map((row, idx) => `
           <div class="doc-card" style="background:var(--bg)">
             <div class="doc-card-head">
-              <h4>#${idx + 1} ${esc(row.name || row.title || row.id || '')}</h4>
+              <h${childH}>#${idx + 1} ${esc(row.name || row.title || row.id || '')}</h${childH}>
               <button type="button" class="btn sm danger" data-doc-action="remove-at" data-fname="${fAttr}" data-path="${pJson}" data-idx="${esc(idx)}">Remove</button>
             </div>
-            <div class="doc-grid">${Object.entries(row).map(([rk, rv]) => renderValueEditor(fname, [...path, idx, rk], rk, rv)).join('')}</div>
+            <div class="doc-grid">${Object.entries(row).map(([rk, rv]) => renderValueEditor(fname, [...path, idx, rk], rk, rv, grandChildH)).join('')}</div>
           </div>
         `).join('')}
         ${sumBar}
@@ -1709,13 +1895,29 @@ function renderValueEditor(fname, path, key, val) {
       ? `<div class="sum-bar"><span>Weight Sum: <strong>${numEntries.reduce((a, b) => a + b, 0).toFixed(2)}</strong></span><span class="pill teal">relative weights</span></div>`
       : '';
     return `<div class="doc-card" style="grid-column:1/-1">
-      <div class="doc-card-head"><h4>${esc(label)}</h4></div>
+      <div class="doc-card-head"><${hTag}>${esc(label)}</${hTag}></div>
       ${hintHtml}
-      <div class="doc-grid">${Object.entries(val).map(([ck, cv]) => renderValueEditor(fname, [...path, ck], ck, cv)).join('')}</div>
+      <div class="doc-grid">${Object.entries(val).map(([ck, cv]) => renderValueEditor(fname, [...path, ck], ck, cv, childH)).join('')}</div>
       ${weightObjSum}
     </div>`;
   }
   return '';
+}
+
+function mountStructuredDocShell(app, fname, navHtml, paneHtml) {
+  app.dataset.tab = 'doc:' + fname;
+  app.innerHTML = `
+    <div class="doc-layout">
+      <aside class="doc-nav" aria-label="${esc(fname)} sections">
+        <div class="toolbar" style="padding:8px">
+          <input class="search" id="srch" aria-label="Filter ${esc(fname)} sections" placeholder="Filter ${esc(fname)}..." value="${esc(STATE.search)}" style="min-width:0">
+        </div>
+        <div class="doc-nav-list" id="docNavList">${navHtml}</div>
+      </aside>
+      <section class="doc-pane" id="docPane" aria-labelledby="view-heading">${paneHtml}</section>
+    </div>
+  `;
+  bindToolbar();
 }
 
 function renderStructuredDoc(app, fname) {
@@ -1734,36 +1936,35 @@ function renderStructuredDoc(app, fname) {
   const active = sections.find(s => s.id === activeId) || null;
   const activeVal = active ? getByPath(doc, active.path) : null;
 
-  app.innerHTML = `
-    <div class="doc-layout">
-      <div class="doc-nav">
-        <div class="toolbar" style="padding:8px">
-          <input class="search" id="srch" aria-label="Filter ${esc(fname)} sections" placeholder="Filter ${esc(fname)}..." value="${esc(STATE.search)}" style="min-width:0">
-        </div>
-        <div class="doc-nav-list">
-          ${sections.map(s => `<button class="doc-nav-item ${s.id===activeId?'active':''}" data-doc-action="select-section" data-fname="${esc(fname)}" data-section="${esc(s.id)}">
-            <span>${esc(s.label)}</span>
-          </button>`).join('')}
-        </div>
-      </div>
-      <div class="doc-pane">
-        <div class="doc-card-head" style="border-bottom:1px solid var(--border);padding-bottom:8px">
-          <h4 style="font-size:14px">${dirty ? '● ' : ''}res/data/${esc(fname)}${active ? ' · [' + esc(active.label) + ']' : ''}</h4>
-          <div style="display:flex;gap:6px;align-items:center">
-            <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'Saved'}</span>
-            ${dirty ? `<button class="btn sm danger" data-action="revert" data-bucket="docs" data-key="${esc(fname)}">Revert File</button>` : ''}
-            <button class="btn sm primary" data-action="save-all">Save All</button>
-          </div>
-        </div>
-        ${active ? (
-          activeVal && typeof activeVal === 'object' && !Array.isArray(activeVal)
-            ? `<div class="doc-grid">${Object.entries(activeVal).map(([k, v]) => renderValueEditor(fname, [...active.path, k], k, v)).join('')}</div>`
-            : `<div class="doc-grid">${renderValueEditor(fname, active.path, active.label, activeVal)}</div>`
-        ) : '<div class="empty">No matching sections.</div>'}
+  const navHtml = sections.map(s => `<button class="doc-nav-item ${s.id===activeId?'active':''}" data-doc-action="select-section" data-fname="${esc(fname)}" data-section="${esc(s.id)}">
+    <span>${esc(s.label)}</span>
+  </button>`).join('');
+  const paneHtml = `
+    <div class="doc-card-head" style="border-bottom:1px solid var(--border);padding-bottom:8px">
+      <h2 id="view-heading" style="font-size:14px">${dirty ? '● ' : ''}res/data/${esc(fname)}${active ? ' · [' + esc(active.label) + ']' : ''}</h2>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'Saved'}</span>
+        ${dirty ? `<button class="btn sm danger" data-action="revert" data-bucket="docs" data-key="${esc(fname)}">Revert File</button>` : ''}
+        <button class="btn sm primary" data-action="save-all">Save All</button>
       </div>
     </div>
+    ${active ? (
+      activeVal && typeof activeVal === 'object' && !Array.isArray(activeVal)
+        ? `<div class="doc-grid">${Object.entries(activeVal).map(([k, v]) => renderValueEditor(fname, [...active.path, k], k, v, 3)).join('')}</div>`
+        : `<div class="doc-grid">${renderValueEditor(fname, active.path, active.label, activeVal, 3)}</div>`
+    ) : '<div class="empty">No matching sections.</div>'}
   `;
-  bindToolbar();
+
+  if (app.dataset.tab !== 'doc:' + fname) {
+    mountStructuredDocShell(app, fname, navHtml, paneHtml);
+  } else {
+    const srch = document.getElementById('srch');
+    if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+    const navList = document.getElementById('docNavList');
+    if (navList) navList.innerHTML = navHtml;
+    const pane = document.getElementById('docPane');
+    if (pane) pane.innerHTML = paneHtml;
+  }
 }
 
 /* ======================== WEAPONS TAB ======================== */
@@ -1779,14 +1980,15 @@ function weaponBalanceHtml(shd, arm) {
 }
 
 function renderWeapons(app) {
+  app.dataset.tab = 'weapons';
   const classes = DB.weapons.classes || {};
-  app.innerHTML = `<div class="wep-grid">${Object.entries(classes).map(([key, base]) => {
+  app.innerHTML = `<section class="wep-section" aria-labelledby="view-heading"><h2 id="view-heading" class="sr-only">Weapons</h2><div class="wep-grid">${Object.entries(classes).map(([key, base]) => {
     const c = DRAFT.weapons[key] || base;
     const dirty = Boolean(DRAFT.weapons[key]);
     const wk = sanitizeDomId(key);
     return `
     <fieldset class="wep-card ${dirty?'dirty':''}" data-wkey="${esc(key)}">
-      <legend class="wep-legend"><span>${dirty?'● ':''}${esc(c.label || key)}</span><span class="pill ${dirty?'gold':'teal'} mono">${esc(key)}</span></legend>
+      <legend class="wep-legend"><h3><span>${dirty?'● ':''}${esc(c.label || key)}</span><span class="pill ${dirty?'gold':'teal'} mono">${esc(key)}</span></h3></legend>
       ${fieldTextarea({
         id: `wep_${wk}_desc`,
         label: 'Description',
@@ -1851,7 +2053,7 @@ function renderWeapons(app) {
         </div>
       </div>
     </fieldset>
-  `;}).join('')}</div>`;
+  `;}).join('')}</div></section>`;
 }
 
 function syncWeaponCard(key, el) {
@@ -1886,42 +2088,97 @@ async function loadRawFile(fname) {
   } catch (e) { toast(e.message, true); }
 }
 
+function updateRawStatus() {
+  const fname = STATE.rawFile;
+  const dirty = DRAFT.raw[fname] !== undefined;
+  const statusEl = document.getElementById('rawStatus');
+  if (statusEl) {
+    statusEl.textContent = dirty ? '● Cached (unsaved)' : 'Saved';
+    statusEl.style.color = dirty ? 'var(--gold)' : 'var(--sub)';
+  }
+  const revertBtn = document.getElementById('btnRawRevert');
+  if (revertBtn) {
+    revertBtn.style.display = dirty ? '' : 'none';
+    revertBtn.dataset.key = fname;
+  }
+  const sel = document.getElementById('rawSel');
+  if (sel && sel.options) {
+    for (const opt of sel.options) {
+      const label = `${DRAFT.raw[opt.value] !== undefined ? '● ' : ''}res/data/${opt.value}`;
+      if (opt.textContent !== label) opt.textContent = label;
+    }
+  }
+}
+
+function mountRawShell(app, fname, dirty, content, filesKey) {
+  app.dataset.tab = 'raw';
+  app.innerHTML = `
+    <section class="raw-wrap" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Raw TOML Editor</h2>
+      <div class="toolbar">
+        <select id="rawSel" aria-label="Select TOML data file">
+          ${(DB.files || []).map(f => `<option value="${esc(f)}" ${fname===f?'selected':''}>${DRAFT.raw[f]!==undefined?'● ':''}res/data/${esc(f)}</option>`).join('')}
+        </select>
+        <span id="rawStatus" class="mono" style="color:${dirty?'var(--gold)':'var(--sub)'}">${dirty ? '● Cached (unsaved)' : 'Saved'}</span>
+        <div class="spacer"></div>
+        <button class="btn sm danger" id="btnRawRevert" data-action="revert" data-bucket="raw" data-key="${esc(fname)}" style="${dirty?'':'display:none'}">Revert File</button>
+        <button class="btn primary" data-action="save-all">Validate & Save All</button>
+      </div>
+      <textarea class="raw-text" id="rawText" aria-label="Raw TOML contents of res/data/${esc(fname)}" spellcheck="false">${esc(content)}</textarea>
+    </section>
+  `;
+  const sel = document.getElementById('rawSel');
+  if (sel) {
+    sel.dataset.filesKey = filesKey;
+    sel.onchange = async e => {
+      await loadRawFile(e.target.value);
+      render();
+    };
+  }
+  const ta = document.getElementById('rawText');
+  if (ta) {
+    ta.oninput = () => {
+      const curFile = STATE.rawFile;
+      if (ta.value === STATE.rawDisk[curFile]) delete DRAFT.raw[curFile];
+      else DRAFT.raw[curFile] = ta.value;
+      updateRawStatus();
+      updateDraftBadges();
+    };
+  }
+}
+
 function renderRaw(app) {
   const fname = STATE.rawFile;
   const dirty = DRAFT.raw[fname] !== undefined;
   const content = dirty ? DRAFT.raw[fname] : (STATE.rawDisk[fname] ?? '');
-  app.innerHTML = `
-    <div class="raw-wrap">
-      <div class="toolbar">
-        <select id="rawSel" aria-label="Select TOML data file">
-          ${DB.files.map(f => `<option value="${esc(f)}" ${fname===f?'selected':''}>${DRAFT.raw[f]!==undefined?'● ':''}res/data/${esc(f)}</option>`).join('')}
-        </select>
-        <span id="rawStatus" class="mono" style="color:${dirty?'var(--gold)':'var(--sub)'}">${dirty ? '● Cached (unsaved)' : 'Saved'}</span>
-        <div class="spacer"></div>
-        ${dirty ? `<button class="btn sm danger" data-action="revert" data-bucket="raw" data-key="${esc(fname)}">Revert File</button>` : ''}
-        <button class="btn primary" data-action="save-all">Validate & Save All</button>
-      </div>
-      <textarea class="raw-text" id="rawText" aria-label="Raw TOML contents of res/data/${esc(fname)}" spellcheck="false">${esc(content)}</textarea>
-    </div>
-  `;
-  document.getElementById('rawSel').onchange = async e => {
-    await loadRawFile(e.target.value);
-    render();
-  };
+  const filesKey = JSON.stringify(DB.files || []);
+
+  if (app.dataset.tab !== 'raw') {
+    mountRawShell(app, fname, dirty, content, filesKey);
+    return;
+  }
+
+  const sel = document.getElementById('rawSel');
+  if (sel) {
+    if (sel.dataset.filesKey !== filesKey) {
+      sel.innerHTML = (DB.files || []).map(f => `<option value="${esc(f)}">${DRAFT.raw[f]!==undefined?'● ':''}res/data/${esc(f)}</option>`).join('');
+      sel.dataset.filesKey = filesKey;
+    }
+    if (sel.value !== fname) sel.value = fname;
+  }
+
+  updateRawStatus();
+
   const ta = document.getElementById('rawText');
-  ta.oninput = () => {
-    if (ta.value === STATE.rawDisk[fname]) delete DRAFT.raw[fname];
-    else DRAFT.raw[fname] = ta.value;
-    const isD = DRAFT.raw[fname] !== undefined;
-    document.getElementById('rawStatus').textContent = isD ? '● Cached (unsaved)' : 'Saved';
-    document.getElementById('rawStatus').style.color = isD ? 'var(--gold)' : 'var(--sub)';
-    updateDraftBadges();
-  };
+  if (ta) {
+    if (ta.value !== content) ta.value = content;
+    ta.setAttribute('aria-label', `Raw TOML contents of res/data/${fname}`);
+  }
 }
 
 function bindToolbar() {
   const s = document.getElementById('srch');
-  if (s) s.oninput = e => { STATE.search = e.target.value; render(); document.getElementById('srch')?.focus(); const el = document.getElementById('srch'); if (el) el.selectionStart = el.selectionEnd = el.value.length; };
+  if (s) s.oninput = e => { STATE.search = e.target.value; render(); };
   const f1 = document.getElementById('flt1');
   if (f1) f1.onchange = e => { STATE.filter1 = e.target.value; render(); };
   const f2 = document.getElementById('flt2');

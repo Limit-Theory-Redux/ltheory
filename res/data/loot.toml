@@ -47,6 +47,68 @@ drops = [
     { item = "Volatile Circuit", chance = 0.14, min = 1, max = 2 },
 ]
 
+[role.pirateRaider]
+drops = [
+    { item = "Hull Scrap", chance = 0.9, min = 6, max = 14 },
+    { item = "Salvaged Electronics", chance = 0.65, min = 2, max = 7 },
+    { item = "Energy Cell", chance = 0.55, min = 4, max = 10 },
+    { item = "Ember Repeater", chance = 0.07 },
+    { item = "Hornet Launcher", chance = 0.04 },
+    { item = "Aegis Cell", chance = 0.05 },
+    { item = "Volatile Circuit", chance = 0.26, min = 1, max = 3 },
+    { item = "Encrypted Field Array", chance = 0.15, min = 1, max = 2 },
+]
+
+[role.pirateDestroyer]
+drops = [
+    { item = "Hull Scrap", chance = 0.95, min = 10, max = 22 },
+    { item = "Salvaged Electronics", chance = 0.75, min = 4, max = 10 },
+    { item = "Energy Cell", chance = 0.6, min = 6, max = 16 },
+    { item = "Hornet Launcher", chance = 0.06 },
+    { item = "Aegis Cell", chance = 0.06 },
+    { item = "Drakescale Plating", chance = 0.05 },
+    { item = "Radioactive Isotopes", chance = 0.12, min = 1, max = 3 },
+    { item = "Volatile Circuit", chance = 0.32, min = 2, max = 4 },
+    { item = "Encrypted Field Array", chance = 0.22, min = 1, max = 3 },
+]
+
+[role.pirateCruiser]
+drops = [
+    { item = "Hull Scrap", chance = 0.95, min = 16, max = 34 },
+    { item = "Salvaged Electronics", chance = 0.8, min = 6, max = 14 },
+    { item = "Energy Cell", chance = 0.65, min = 10, max = 24 },
+    { item = "Drakescale Plating", chance = 0.08 },
+    { item = "Aegis Cell", chance = 0.08 },
+    { item = "Wyrmfire Burner", chance = 0.05 },
+    { item = "Radioactive Isotopes", chance = 0.18, min = 2, max = 4 },
+    { item = "Volatile Circuit", chance = 0.4, min = 2, max = 5 },
+    { item = "Encrypted Field Array", chance = 0.3, min = 2, max = 4 },
+]
+
+[role.pirateBattleship]
+drops = [
+    { item = "Hull Scrap", chance = 1.0, min = 28, max = 52 },
+    { item = "Salvaged Electronics", chance = 0.9, min = 10, max = 22 },
+    { item = "Energy Cell", chance = 0.75, min = 16, max = 36 },
+    { item = "Drakescale Plating", chance = 0.14 },
+    { item = "Ward Surge", chance = 0.08 },
+    { item = "Radioactive Isotopes", chance = 0.3, min = 2, max = 6 },
+    { item = "Volatile Circuit", chance = 0.55, min = 3, max = 7 },
+    { item = "Encrypted Field Array", chance = 0.45, min = 3, max = 6 },
+]
+
+[role.pirateDreadnought]
+drops = [
+    { item = "Hull Scrap", chance = 1.0, min = 48, max = 90 },
+    { item = "Salvaged Electronics", chance = 1.0, min = 18, max = 36 },
+    { item = "Energy Cell", chance = 0.85, min = 24, max = 56 },
+    { item = "Drakescale Plating", chance = 0.22 },
+    { item = "Ward Surge", chance = 0.14 },
+    { item = "Radioactive Isotopes", chance = 0.45, min = 4, max = 10 },
+    { item = "Volatile Circuit", chance = 0.7, min = 5, max = 10 },
+    { item = "Encrypted Field Array", chance = 0.65, min = 4, max = 8 },
+]
+
 [role.pirateMerchant]
 drops = [
     { item = "Hull Scrap", chance = 0.9, min = 8, max = 18 },

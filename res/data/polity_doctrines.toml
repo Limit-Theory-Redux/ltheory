@@ -1,0 +1,360 @@
+# Polity Lore Archetypes
+# (loaded by script/Modules/NPC/PolityDoctrines.lua).
+#
+# Deterministic doctrine identities assigned to procedural realms, pirate clans,
+# and the merchants' guild from a dedicated RNG stream offset from the galaxy
+# seed. Placeholders in `origin` and `news` templates:
+#   {name} / {polity}  full polity name
+#   {short}            short polity name
+#   {capital}          capital or seat system name
+#   {trooper}          polity navy/raider ship title
+#   {system}           contested or captured system name
+#   {rival}            opposing polity full name
+
+# ------------------------------------------------------------------------------
+# Realms (lawful polities)
+# ------------------------------------------------------------------------------
+
+[[realms]]
+id = "fortress_republic"
+title = "Fortress Republic"
+mottoes = [
+    "Walls hold where oaths fail.",
+    "Every jump gate is a rampart.",
+    "No border yields without iron.",
+]
+ethos = "Fortifies jump chokepoints and measures civic virtue by frontier defense."
+origin = "Founded on the armored orbital rings of {capital}, {name} governs through its {trooper} garrisons."
+news.capture = [
+    "{polity} {trooper}s fortified {system}, driving {rival} beyond the gate.",
+    "Bastion grids went online across {system} as {polity} expelled {rival}.",
+]
+news.loss = [
+    "{polity} withdrew its {trooper} garrisons from {system} under pressure from {rival}.",
+    "Outer ramparts in {system} fell silent as {polity} ceded the lane to {rival}.",
+]
+news.raid = [
+    "{polity} {trooper} squadrons launched a punitive sweep into {system}.",
+    "Armored {short} pickets probed {system}'s perimeter defenses.",
+]
+
+[[realms]]
+id = "starward_synod"
+title = "Starward Synod"
+mottoes = [
+    "Order written in starlight.",
+    "One chart, one law, one sky.",
+    "Discipline outlasts the void.",
+]
+ethos = "Binds distant colonies under astronavigation charters and strict fleet courts."
+origin = "From the beacon spires of {capital}, {name} dispatches {trooper} flotillas to keep the lanes lawful."
+news.capture = [
+    "{polity} restored charter law in {system}, clearing {rival} from the lanes.",
+    "{polity} {trooper}s relit the law beacons of {system} after routing {rival}.",
+]
+news.loss = [
+    "{polity}'s charter relays in {system} went dark before {rival}'s advance.",
+    "The {short} court suspended jurisdiction over {system} as {rival} moved in.",
+]
+news.raid = [
+    "{polity} {trooper} cutters conducted a compliance sweep through {system}.",
+    "Sanction patrols from {polity} interdicted traffic across {system}.",
+]
+
+[[realms]]
+id = "iron_compact"
+title = "Iron Compact"
+mottoes = [
+    "Forged in ore, kept in steel.",
+    "Foundries feed the fleet.",
+    "Contract and hull alike hold fast.",
+]
+ethos = "Treats heavy industry and shipyard output as the backbone of sovereignty."
+origin = "Built around the slag-lit drydocks of {capital}, {name} backs every treaty with {trooper} hulls."
+news.capture = [
+    "{polity} secured the ore lanes of {system}, forcing {rival} out of the sector.",
+    "Heavy {short} {trooper} taskforces reclaimed {system} from {rival}.",
+]
+news.loss = [
+    "{polity} evacuated its foundry tenders from {system} ahead of {rival}.",
+    "Drydock charters in {system} lapsed as {rival} pushed {polity} back.",
+]
+news.raid = [
+    "{polity} {trooper} gunboats hammered {system}'s orbital depots.",
+    "A {short} strike wing raided {system}'s supply lanes.",
+]
+
+[[realms]]
+id = "astral_conclave"
+title = "Astral Conclave"
+mottoes = [
+    "Knowledge charts the dark.",
+    "Measure twice, jump once.",
+    "Signal clarity above all.",
+]
+ethos = "Values deep-space telemetry, sensor discipline, and measured diplomacy."
+origin = "Headquartered in the observatory arrays of {capital}, {name} guides its {trooper} wings by long-range intel."
+news.capture = [
+    "{polity} locked down telemetry over {system}, outmaneuvering {rival}.",
+    "{polity} {trooper}s closed the sensor net on {system} and drove {rival} out.",
+]
+news.loss = [
+    "{polity}'s relay buoys in {system} were jammed as {rival} seized control.",
+    "Observers for {polity} pulled back from {system} under {rival} pressure.",
+]
+news.raid = [
+    "{polity} {trooper} interceptors executed a precision strike in {system}.",
+    "Recon wings from {polity} disrupted patrols across {system}.",
+]
+
+[[realms]]
+id = "charter_league"
+title = "Charter League"
+mottoes = [
+    "Safe lanes enrich every dock.",
+    "Trade thrives where piracy dies.",
+    "A fair tariff buys a quiet sky.",
+]
+ethos = "Protects commercial corridors with convoy escorts and merchant-funded navies."
+origin = "Anchored at the busy transit hubs of {capital}, {name} fields {trooper} escorts to keep shipping solvent."
+news.capture = [
+    "{polity} reopened {system}'s trade lanes, driving {rival} from the docks.",
+    "Convoy-backed {short} {trooper}s swept {rival} out of {system}.",
+]
+news.loss = [
+    "{polity} suspended convoy insurance in {system} as {rival} took the lanes.",
+    "Transit authorities for {polity} vacated {system} before {rival}.",
+]
+news.raid = [
+    "{polity} {trooper} escorts mounted an anti-raider sweep in {system}.",
+    "Armed {short} pickets struck {system}'s staging anchorages.",
+]
+
+[[realms]]
+id = "vanguard_crown"
+title = "Vanguard Crown"
+mottoes = [
+    "First into the breach.",
+    "Honor is earned on the rim.",
+    "The frontier bends to resolve.",
+]
+ethos = "Celebrates bold frontier commanders and rapid counter-offensives."
+origin = "Crowned at the war memorials of {capital}, {name} sends {trooper} squadrons wherever the rim burns."
+news.capture = [
+    "{polity} {trooper}s broke {rival}'s line in {system} and raised their banner.",
+    "A swift {short} offensive drove {rival} out of {system}.",
+]
+news.loss = [
+    "{polity}'s vanguard withdrew from {system} after fierce clashes with {rival}.",
+    "Forward banners of {polity} fell in {system} to {rival}.",
+]
+news.raid = [
+    "{polity} {trooper} lances charged deep into {system}.",
+    "Vanguard squadrons from {polity} struck {system}'s outposts.",
+]
+
+# ------------------------------------------------------------------------------
+# Pirate Clans (outlaw polities)
+# ------------------------------------------------------------------------------
+
+[[clans]]
+id = "void_corsairs"
+title = "Void Corsairs"
+mottoes = [
+    "No flag owns the dark.",
+    "Fast burn, full hold.",
+    "What drifts unguarded is ours.",
+]
+ethos = "Hunts fat freighters along unlit jump corridors and vanishes before patrols arrive."
+origin = "Running out of hidden anchorages near {capital}, {name} treats every trade lane as open water."
+news.capture = [
+    "{polity} raised the black banner over {system}, forcing {rival} off the lanes.",
+    "{system} fell to {polity} corsairs after {rival}'s patrols broke.",
+]
+news.loss = [
+    "{polity} slipped out of {system} ahead of {rival}'s sweep.",
+    "Corsairs of {polity} abandoned {system} to {rival} for richer lanes.",
+]
+news.raid = [
+    "{polity} corsairs ambushed convoys across {system}.",
+    "Fast {short} raiders hit {system}'s shipping lanes.",
+]
+
+[[clans]]
+id = "cinder_reavers"
+title = "Cinder Reavers"
+mottoes = [
+    "Leave only cold slag.",
+    "Take the hull or burn it.",
+    "Fear opens every airlock.",
+]
+ethos = "Strikes border outposts with overwhelming aggression to break local resolve."
+origin = "Born in the scorched wrecks around {capital}, {name} rules its fringes through shock and fire."
+news.capture = [
+    "{polity} tore through {system}'s defenses, seizing it from {rival}.",
+    "Smoke hung over {system}'s relays as {polity} drove {rival} out.",
+]
+news.loss = [
+    "{polity} burned its caches and pulled out of {system} before {rival}.",
+    "Reavers of {polity} were forced from {system} by {rival}.",
+]
+news.raid = [
+    "{polity} reavers tore into {system}'s outer stations.",
+    "Raiders of {polity} scorched {system}'s patrol beacons.",
+]
+
+[[clans]]
+id = "dusk_smugglers"
+title = "Dusk Smugglers"
+mottoes = [
+    "Quiet manifests, heavy coffers.",
+    "Every tariff has a back door.",
+    "Unseen is unpaid.",
+]
+ethos = "Controls black-market pipelines, bribed docks, and covert jump routes."
+origin = "Operating from shadowed depots around {capital}, {name} turns every blockade into profit."
+news.capture = [
+    "{polity} bought and muscled {system} away from {rival}.",
+    "Dockside syndicates flipped {system} to {polity}, ousting {rival}.",
+]
+news.loss = [
+    "{polity} shuttered its safehouses in {system} as {rival} moved in.",
+    "Smuggling rings of {polity} went to ground in {system} under {rival} pressure.",
+]
+news.raid = [
+    "{polity} crews hijacked customs tenders across {system}.",
+    "Covert {short} gunrunners struck {system}'s patrol grids.",
+]
+
+[[clans]]
+id = "scrap_barons"
+title = "Scrap Barons"
+mottoes = [
+    "Every wreck pays twice.",
+    "Strip the hull, sell the bones.",
+    "Nothing dies in the belt.",
+]
+ethos = "Claims graveyards and debris fields, fielding patched-together gunships."
+origin = "Forged in the breaker yards of {capital}, {name} builds its warbands from salvaged navies."
+news.capture = [
+    "{polity} claimed {system} as salvage turf, stripping {rival}'s hold.",
+    "Gunship packs of {polity} overran {system} and drove out {rival}.",
+]
+news.loss = [
+    "{polity} towed its hulks out of {system} ahead of {rival}.",
+    "Breaker crews of {polity} yielded {system} to {rival}.",
+]
+news.raid = [
+    "{polity} salvage raiders tore into {system}'s perimeter.",
+    "Patched {short} gunships swarmed {system}'s depots.",
+]
+
+[[clans]]
+id = "red_privateers"
+title = "Red Privateers"
+mottoes = [
+    "Letters of marque written in fire.",
+    "Gold buys silence, steel buys gold.",
+    "No crown without a toll.",
+]
+ethos = "Collects ruthless transit tolls and fights with near-naval discipline."
+origin = "Mustered from mutinous wings near {capital}, {name} levies its own bloody customs on the rim."
+news.capture = [
+    "{polity} imposed privateer tolls on {system}, expelling {rival}.",
+    "{system} surrendered its lanes to {polity} after {rival} pulled back.",
+]
+news.loss = [
+    "{polity} lifted its blockade of {system} as {rival} reclaimed the gates.",
+    "Privateers of {polity} retreated from {system} before {rival}.",
+]
+news.raid = [
+    "{polity} privateers shook down traffic throughout {system}.",
+    "Disciplined {short} wings struck {system}'s guard posts.",
+]
+
+[[clans]]
+id = "ghost_cartel"
+title = "Ghost Cartel"
+mottoes = [
+    "Dead transponders tell no lies.",
+    "Strike from the sensor shadow.",
+    "Gone before the distress ping.",
+]
+ethos = "Relies on spoofed IFF codes, ambush beacons, and silent drift."
+origin = "Whispered to harbor inside dark belts near {capital}, {name} leaves few witnesses behind."
+news.capture = [
+    "{polity} hijacked {system}'s relays in the dark, pushing {rival} out.",
+    "{system} slipped into {polity} hands as {rival}'s patrols lost contact.",
+]
+news.loss = [
+    "{polity} vanished from {system}'s sensors as {rival} swept the sector.",
+    "Ghost cells of {polity} went dark and ceded {system} to {rival}.",
+]
+news.raid = [
+    "{polity} ambush wings struck out of sensor shadow in {system}.",
+    "Unmarked {short} raiders hit {system}'s relay lanes.",
+]
+
+# ------------------------------------------------------------------------------
+# Merchants' Guilds (neutral trade networks)
+# ------------------------------------------------------------------------------
+
+[[guilds]]
+id = "freeport_exchange"
+title = "Freeport Exchange"
+mottoes = [
+    "Every dock is open to credit.",
+    "Balances settle faster than fleets.",
+    "Neutrality is the highest margin.",
+]
+ethos = "Maintains neutral clearinghouses and open freight contracts across every border."
+origin = "Chartered along {capital}, {name} keeps cargo moving regardless of which banner flies overhead."
+news.capture = [
+    "{polity} factors reopened neutral exchange desks in {system} following {rival}'s departure.",
+]
+news.loss = [
+    "{polity} rerouted insured freight around {system} amid clashes with {rival}.",
+]
+news.raid = [
+    "{polity} underwriters raised war-risk premiums across {system}.",
+]
+
+[[guilds]]
+id = "charter_syndicate"
+title = "Charter Syndicate"
+mottoes = [
+    "Coin outlives every empire.",
+    "Sign the ledger, sail the lane.",
+    "Supply wins wars before ships arrive.",
+]
+ethos = "Finances station markets, mineral futures, and bulk haulers on both sides of the rim."
+origin = "Directed by ledger houses across {capital}, {name} prices every hull, ore, and ceasefire."
+news.capture = [
+    "{polity} syndics issued new transit ledgers for {system} after {rival} withdrew.",
+]
+news.loss = [
+    "{polity} froze commodity futures in {system} as {rival} contested the lanes.",
+]
+news.raid = [
+    "{polity} brokers posted hazard surcharges for ships bound to {system}.",
+]
+
+[[guilds]]
+id = "starlane_clearing"
+title = "Starlane Clearing"
+mottoes = [
+    "Keep the jump buoys lit.",
+    "Delayed cargo is lost cargo.",
+    "Every route has its price.",
+]
+ethos = "Operates bonded courier lines, jump-lane insurers, and salvage appraisers galaxy-wide."
+origin = "Growing out of transit stations along {capital}, {name} connects core hubs to lawless fringes."
+news.capture = [
+    "{polity} couriers resumed scheduled runs through {system} after {rival} cleared out.",
+]
+news.loss = [
+    "{polity} suspended bonded deliveries in {system} during {rival}'s push.",
+]
+news.raid = [
+    "{polity} dispatchers issued a lane-disruption advisory for {system}.",
+]

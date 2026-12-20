@@ -232,10 +232,101 @@ sizeClass = "small"
 maxHealth = 150
 maxShield = 25
 shieldRegen = 2
+armor = 0
 maxSpeed = 0.48
 accel = 0.2
 turnRate = 1
 detectRange = 3.5
+
+[npc.roles.pirateRaider]
+faction = "pirate"
+label = "Pirate raider"
+gunship = true
+hull = 2
+archetype = "pirate"
+scale = 0.026
+sizeClass = "medium"
+maxHealth = 650
+maxShield = 150
+shieldRegen = 6
+armor = 2
+maxSpeed = 0.45
+accel = 0.2
+turnRate = 1.05
+detectRange = 6.5
+offenseTier = 2
+
+[npc.roles.pirateDestroyer]
+faction = "pirate"
+label = "Pirate destroyer"
+gunship = true
+hull = 3
+archetype = "compact"
+scale = 0.028
+sizeClass = "medium"
+maxHealth = 1400
+maxShield = 360
+shieldRegen = 11
+armor = 5
+maxSpeed = 0.4
+accel = 0.16
+turnRate = 0.9
+detectRange = 7
+offenseTier = 3
+
+[npc.roles.pirateCruiser]
+faction = "pirate"
+label = "Pirate cruiser"
+gunship = true
+hull = 4
+archetype = "medium"
+scale = 0.032
+sizeClass = "medium"
+maxHealth = 3800
+maxShield = 1200
+shieldRegen = 22
+armor = 10
+maxSpeed = 0.34
+accel = 0.13
+turnRate = 0.72
+detectRange = 7.5
+offenseTier = 4
+
+[npc.roles.pirateBattleship]
+faction = "pirate"
+label = "Pirate battleship"
+gunship = true
+hull = 5
+archetype = "large"
+scale = 0.042
+sizeClass = "large"
+maxHealth = 14000
+maxShield = 5500
+shieldRegen = 50
+armor = 16
+maxSpeed = 0.28
+accel = 0.1
+turnRate = 0.55
+detectRange = 8.5
+offenseTier = 5
+
+[npc.roles.pirateDreadnought]
+faction = "pirate"
+label = "Pirate dreadnought"
+gunship = true
+hull = 6
+archetype = "capital"
+scale = 0.056
+sizeClass = "capital"
+maxHealth = 42000
+maxShield = 20000
+shieldRegen = 120
+armor = 22
+maxSpeed = 0.22
+accel = 0.07
+turnRate = 0.4
+detectRange = 10
+offenseTier = 6
 
 [npc.roles.pirateMerchant]
 faction = "pirate"

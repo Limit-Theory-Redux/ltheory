@@ -25,6 +25,8 @@ local BeamRegistry = require("Shared.Registries.BeamRegistry")
 ---@overload fun(args: BeamDefinitionConstructor): BeamDefinition
 local BeamDefinition = Class("BeamDefinition")
 
+---@param args BeamDefinitionConstructor
+---@return BeamDefinition|nil
 function BeamDefinition.new(args)
     if not args.id or args.id <= 0 then
         Log.Warn("No valid ID set for BeamDefinition")

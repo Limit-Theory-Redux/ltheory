@@ -124,6 +124,17 @@ function ProfessionTracks:multiplier(trackId)
     return 1.0 + math.max(0, rank - 1) * (track.perk_step or 0)
 end
 
+--- Passive fee discount multiplier (1.0 at Rank 1, scaling down with each rank, clamped at 0.0).
+---@param trackId string
+---@return number
+function ProfessionTracks:discountMultiplier(trackId)
+    local c = loadCfg()
+    local track = c.byId[trackId]
+    if not track then return 1.0 end
+    local rank = self:status(trackId)
+    return math.max(0.0, 1.0 - math.max(0, rank - 1) * (track.perk_step or 0))
+end
+
 --- All tracks with current rank, title, XP, next XP, and perk string (for UI).
 ---@return ProfessionStatus[]
 function ProfessionTracks:all()
