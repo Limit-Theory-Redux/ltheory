@@ -7,6 +7,7 @@ local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
+local HullClasses = require("Shared.Economy.HullClasses")
 
 -- Design: doc/script/player.md
 
@@ -32,11 +33,11 @@ local function spawner()
     return require("Modules.Spawning.Systems.SpawnerSystem")
 end
 
----The hull item a ship of `kind` is built from: a solo hull for every kind sold today.
+---The hull item a ship of `kind` is built from: its hull class's (`HullClasses`).
 ---@param kind string
 ---@return table item
 function PlayerShipyard.hullItemOf(kind)
-    return Items.Constructs["ShipHull,Solo"]
+    return Items.Constructs["ShipHull," .. HullClasses:classOf(kind)]
 end
 
 ---Hulls of `item` on hand at a station: held, and listed on its own sell orders.

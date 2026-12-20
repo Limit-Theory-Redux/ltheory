@@ -629,14 +629,14 @@ function SpawnerSystem:spawnOreField(spec)
 end
 
 ---The hull config of a ship of `kind` built for `spec.owner` (and placed at `spec.position`): its hull
----size, flight profile, size class and loadout, in its builder's style (the owner's faction's,
----`HullStyleDefs`). Its scale goes with its seed (`scaleOf`).
+---size (its hull class's, `HullClasses:sizeOf`), flight profile, size class and loadout, in its builder's
+---style (the owner's faction's, `HullStyleDefs`). Its scale goes with its seed (`scaleOf`).
 ---@param kind ShipKindDefinition
 ---@param spec { owner: Entity|nil, position: Position|nil }
 ---@return table config
 function SpawnerSystem.hullConfigOf(kind, spec)
     local config = {
-        hull = kind.hull or Enums.ShipHulls.Solo,
+        hull = HullClasses:sizeOf(kind.name),
         position = spec.position,
         isKinematic = false,
         flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
@@ -648,10 +648,9 @@ function SpawnerSystem.hullConfigOf(kind, spec)
     return config
 end
 
----The hull of a ship of a kind, in its owner's faction's style (`HullStyleDefs`): its kind's hull size
----(Solo by default), with the turrets of its
----armament (`ArmamentRecipeDefs`) for an armed kind when the scene has weapons and the build works
----(else it flies unarmed and its AI takes no fighting jobs).
+---The hull of a ship of a kind, in its owner's faction's style (`HullStyleDefs`): its hull class's size,
+---with the turrets of its armament (`ArmamentRecipeDefs`) for an armed kind when the scene has weapons
+---and the build works (else it flies unarmed and its AI takes no fighting jobs).
 ---@param kind ShipKindDefinition
 ---@param spec table
 ---@param name string

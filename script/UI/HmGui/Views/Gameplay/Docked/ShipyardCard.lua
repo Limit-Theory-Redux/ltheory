@@ -9,6 +9,7 @@ local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
 local LoadoutStage = require("UI.HmGui.Views.Gameplay.Docked.LoadoutStage")
 local FleetsLook = require("UI.HmGui.Views.Gameplay.Docked.FleetsLook")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local HullClasses = require("Shared.Economy.HullClasses")
 local PlayerShipyard = require("Modules.Player.Managers.PlayerShipyard")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
@@ -64,12 +65,12 @@ local function title(offer, kind)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(14)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    FleetsLook.hullIcon(kind.hull, 34, C.Ink)
+    local hull = HullClasses:sizeOf(kind.name)
+    FleetsLook.hullIcon(hull, 34, C.Ink)
     Gui:beginVerticalContainer()
     Gui:setSpacing(3)
     Style.text(kind.name, 22, C.Ink, F.Semibold)
-    local note = string.format("%s hull \u{00b7} %s profile", HULL_NAMES[kind.hull or Enums.ShipHulls.Solo] or "?",
-        kind.flightProfile or "Solo")
+    local note = string.format("%s hull \u{00b7} %s profile", HULL_NAMES[hull] or "?", kind.flightProfile or "Solo")
     if design then note = note .. string.format(" \u{00b7} design %d of %d", design.index, design.of) end
     Style.text(note, 12, C.Ink3, F.Regular)
     Gui:endContainer()
@@ -143,7 +144,7 @@ end
 
 ---A part's icon in its group's colour.
 local function partIcon(part, kind)
-    if part.type == "hull" then return FleetsLook.hullIcon(kind.hull, 14, C.Ink2) end
+    if part.type == "hull" then return FleetsLook.hullIcon(HullClasses:sizeOf(kind.name), 14, C.Ink2) end
     local group, icon = LoadoutLook.ofType(part.type)
     if part.type == "weapon" then group, icon = "weapon", LoadoutLook.Icon.weapon end
     if part.type == "mining-laser" then group, icon = "utility", LoadoutLook.Icon.miningLaser end

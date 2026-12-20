@@ -50,7 +50,7 @@ local Fleets              = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
 local Shipyard            = require('UI.HmGui.Views.Gameplay.Docked.Shipyard')
 local FleetsLook          = require('UI.HmGui.Views.Gameplay.Docked.FleetsLook')
 local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
-local ShipKinds           = require('Shared.Definitions.ShipKindDefs')
+local HullClasses         = require('Shared.Economy.HullClasses')
 local SensorHudStyle      = require('UI.HmGui.Components.Hud.Sensor.SensorHudStyle')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -197,7 +197,7 @@ end
 function DockedScreensTest:checkFleets()
     local hauler, fighter = PlayerFleet:ships()[1], PlayerFleet:ships()[2]
     if not (hauler and fighter) then return end
-    self:check(hauler.hull == ShipKinds.Hauler.hull and fighter.armed and not hauler.armed and not hauler.mines,
+    self:check(hauler.hull == HullClasses:sizeOf("Hauler") and fighter.armed and not hauler.armed and not hauler.mines,
         "the fleet reads each ship's hull and what it carries")
     local onMine = setmetatable({ orders = "mine", command = nil }, { __index = hauler })
     self:check(not FleetsLook.can(hauler, FleetsLook.order("mine")) and FleetsLook.doing(onMine).icon

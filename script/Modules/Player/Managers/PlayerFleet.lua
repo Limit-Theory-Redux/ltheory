@@ -6,7 +6,7 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local ConstructComponents = require("Modules.Constructs.Components")
 local PlayerComponents = require("Modules.Player.Components")
-local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local HullClasses = require("Shared.Economy.HullClasses")
 
 -- Design: doc/script/player.md
 
@@ -92,8 +92,7 @@ end
 local function addDetail(row, agent)
     local ship = row.ship
     local defense = ship:get(ConstructComponents.Defense)
-    local kind = ShipKinds[row.kind]
-    row.hull = kind and kind.hull or Enums.ShipHulls.Solo
+    row.hull = HullClasses:sizeOf(row.kind)
     row.health = defense and defense:getCurrentHealth() or nil
     row.maxHealth = defense and defense:getMaxHealth() or nil
     row.cargoMass, row.cargoCapacity, row.cargoWhat = holdOf(ship:get(Economy.Inventory))
