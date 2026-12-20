@@ -34,25 +34,25 @@ outputs = [
 id = 2
 name = "Nuclear Reactor"
 class = "Powerplant"
-duration = 20
+duration = 28
 inputs = [
-    { item = "Radioactive Isotopes", count = 6 },
+    { item = "Radioactive Isotopes", count = 1 },
 ]
 outputs = [
-    { item = "Energy Cell", count = 240 },
-    { item = "Radioactive Residue", count = 8 },
+    { item = "Energy Cell", count = 40 },
+    { item = "Radioactive Residue", count = 2 },
 ]
 
 [[recipe]]
 id = 3
 name = "Fusion Reactor"
 class = "Powerplant"
-duration = 40
+duration = 18
 inputs = [
-    { item = "Water", count = 572 },
+    { item = "Water", count = 15 },
 ]
 outputs = [
-    { item = "Energy Cell", count = 1000 },
+    { item = "Energy Cell", count = 25 },
     { item = "Radioactive Residue", count = 1 },
 ]
 

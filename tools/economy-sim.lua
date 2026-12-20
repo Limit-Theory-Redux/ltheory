@@ -619,9 +619,7 @@ if args.recipes then
     end
     table.sort(rows, function(a, b) return a.perHour > b.perHour end)
     for _, row in ipairs(rows) do
-        local Class = require("Shared.Types.ProductionDefinition").Class
-        local rentable = (row.recipe.class == Class.Factory or row.recipe.class == Class.Drydock)
-            and #row.recipe.inputs > 0
+        local rentable = PlayerFactories.isRentable(row.recipe)
         local licence, payback = "", ""
         if rentable then
             local cost = PlayerBlueprints.licenseCost(row.recipe)
@@ -891,11 +889,15 @@ if args.selftest then
     local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
     local Productions = require("Shared.Registries.Productions")
     local Class = require("Shared.Types.ProductionDefinition").Class
-    local turretLine, anchorKit, cavernBore
+    local turretLine, anchorKit, cavernBore, nuclearReactor, fusionReactor, solarArray, wasteRecycler
     for _, r in ipairs(Productions:getAll()) do
         if r.displayName == "Ember Repeater" then turretLine = r end
         if r.displayName == "Hideout Anchor Kit Assembly" then anchorKit = r end
         if r.displayName == "Cavern Bore" then cavernBore = r end
+        if r.displayName == "Nuclear Reactor" then nuclearReactor = r end
+        if r.displayName == "Fusion Reactor" then fusionReactor = r end
+        if r.displayName == "Solar Energy Array" then solarArray = r end
+        if r.displayName == "Waste Recycler" then wasteRecycler = r end
     end
     check(turretLine ~= nil, "Ember Repeater recipe exists")
     if turretLine then
@@ -904,6 +906,13 @@ if args.selftest then
         check(math.abs(cost / net - Config.game.factory.licence.paybackRuns.Factory) < 0.6,
             string.format("the Ember Repeater licence (%d) pays back in %.1f runs", cost, cost / net))
     end
+    local licenceCfg = Config.game.factory.licence
+    local allTiersHavePowerplant = licenceCfg.paybackTiers ~= nil and #licenceCfg.paybackTiers > 0
+    for _, tier in ipairs(licenceCfg.paybackTiers or {}) do
+        if not tier.Powerplant then allTiersHavePowerplant = false end
+    end
+    check(licenceCfg.paybackRuns.Powerplant ~= nil and allTiersHavePowerplant,
+        "GameConfig factory.licence defines explicit Powerplant paybackRuns and paybackTiers")
 
     -- Recipe balance bounds: markup and credit-per-hour ceilings
     local RECIPE_BALANCE_LIMITS = { maxMarkup = 2.0, maxCrPerHour = 400000 }
@@ -923,8 +932,7 @@ if args.selftest then
             local outValue = entriesValue(recipe.outputs)
             local fee = math.max(cfg.rentMinFee, math.ceil(outValue * cfg.rentShare))
             local net = outValue - inValue - fee
-            local rentable = (recipe.class == Class.Factory or recipe.class == Class.Drydock)
-                and #(recipe.inputs or {}) > 0
+            local rentable = PlayerFactories.isRentable(recipe)
             if net > 0 then
                 if inValue > 0 then
                     local markup = outValue / inValue
@@ -952,7 +960,28 @@ if args.selftest then
                 RECIPE_BALANCE_LIMITS.maxMarkup, RECIPE_BALANCE_LIMITS.maxCrPerHour)
             or ("recipe balance violations: " .. table.concat(balanceViolations, "; ")))
 
-    -- High-tier schematic licence payback takes at least 15 real minutes
+    -- Every recipe returned by PlayerFactories:offered() is covered by PlayerFactories.isRentable()
+    local offeredRecipes = PlayerFactories:offered(station, "s1")
+    local offeredIds = {}
+    local uncoveredOffered = {}
+    for _, rec in ipairs(offeredRecipes) do
+        offeredIds[rec.id] = true
+        if not PlayerFactories.isRentable(rec) then
+            uncoveredOffered[#uncoveredOffered + 1] = rec.displayName
+        end
+    end
+    check(#offeredRecipes > 0 and #uncoveredOffered == 0,
+        string.format("auditRecipeBalance covers all %d recipes returned by PlayerFactories:offered()", #offeredRecipes))
+    check(nuclearReactor ~= nil and offeredIds[nuclearReactor.id] == true,
+        "Nuclear Reactor is offered for NPC station rental")
+    check(fusionReactor ~= nil and offeredIds[fusionReactor.id] == true,
+        "Fusion Reactor is offered for NPC station rental")
+    check(solarArray ~= nil and not offeredIds[solarArray.id] and not PlayerFactories.isRentable(solarArray),
+        "Solar Energy Array is excluded from NPC station rental")
+    check(wasteRecycler ~= nil and not offeredIds[wasteRecycler.id] and not PlayerFactories.isRentable(wasteRecycler),
+        "Waste Recycler is excluded from NPC station rental")
+
+    -- High-tier and Powerplant schematic licence payback takes at least 15 real minutes
     local function paybackRealMinutes(recipe)
         local cost = PlayerBlueprints.licenseCost(recipe)
         local net = PlayerBlueprints.runMargin(recipe)
@@ -960,7 +989,12 @@ if args.selftest then
         local runRealMin = (recipe.duration / Config.game.production.timeScale) / 60
         return (cost / net) * runRealMin
     end
-    for _, named in ipairs({ { "Hideout Anchor Kit Assembly", anchorKit }, { "Cavern Bore", cavernBore } }) do
+    for _, named in ipairs({
+        { "Hideout Anchor Kit Assembly", anchorKit },
+        { "Cavern Bore", cavernBore },
+        { "Nuclear Reactor", nuclearReactor },
+        { "Fusion Reactor", fusionReactor },
+    }) do
         local label, rec = named[1], named[2]
         check(rec ~= nil, label .. " recipe exists")
         if rec then
@@ -991,6 +1025,17 @@ if args.selftest then
     local synthCphHits = auditRecipeBalance({ synthCph }, RECIPE_BALANCE_LIMITS)
     check(#synthCphHits == 1 and synthCphHits[1]:find("cr/h", 1, true) ~= nil,
         "balance audit catches synthetic cr/h outlier")
+
+    local synthPowerCph = {
+        displayName = "Synthetic Powerplant Cr/h Outlier",
+        class = Class.Powerplant,
+        duration = 10,
+        inputs = { { item = { startEquilibriumPrice = 1000, group = "Consumable" }, count = 10 } },
+        outputs = { { item = { startEquilibriumPrice = 16000 }, count = 1 } },
+    }
+    local synthPowerCphHits = auditRecipeBalance({ synthPowerCph }, RECIPE_BALANCE_LIMITS)
+    check(#synthPowerCphHits == 1 and synthPowerCphHits[1]:find("cr/h", 1, true) ~= nil,
+        "balance audit catches synthetic Powerplant cr/h outlier")
 
     local q = Repairs:quote(nil, 100)
     check(q.cost == math.ceil(100 * Config.game.economy.hullRepairCost * Config.game.economy.noPlatingMarkup), "no station: dear rate")
