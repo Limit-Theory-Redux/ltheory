@@ -127,6 +127,7 @@ local SoundManager = require('Shared.Audio.SoundManager')
 local MusicPlayer = require('Shared.Audio.MusicPlayer')
 local MusicDirector = require('Shared.Audio.MusicDirector')
 local Sfx = require('Shared.Audio.Sfx')
+local FeedbackCue = require('Shared.Audio.FeedbackCue')
 local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
 local ShipVoice = require('Shared.Audio.ShipVoice')
 local InitFiles = require('Core.Util.InitFiles')
@@ -802,6 +803,7 @@ end
 --- A bounty target down: its voucher, to cash at a station.
 ---@param contract BountyContract
 function Meridian:announceVoucher(contract)
+    FeedbackCue.emit("bounty_voucher")
     ShipVoice.play("bounty_eliminated")
     self:logMessage(string.format("%s '%s' destroyed. Return to any lawful station to redeem your reward.",
         contract.tierName or "Bounty", contract.callsign), { 1.0, 0.85, 0.35 })

@@ -17,6 +17,7 @@ EXPECTED_REPO_SUITES = [
     "tools/save-worker-test.lua",
     "tools/test-beam-source-ship.lua",
     "tools/test-camera-impulse.lua",
+    "tools/test-feedback-cue.lua",
     "tools/test-fleet-economy-and-capitals.lua",
     "tools/test-order-book-expiry.lua",
     "tools/test-registry-iter.lua",

@@ -8,6 +8,7 @@ return function(MeridianClass, D)
     ---@class Meridian
     local Meridian = MeridianClass
     local ShipVoice = D.ShipVoice
+    local FeedbackCue = D.FeedbackCue
     local CoreComponents = D.CoreComponents
     local PhysicsComponents = D.PhysicsComponents
     local ConstructComponents = D.ConstructComponents
@@ -248,9 +249,11 @@ function Meridian:updateEscorts(_dt)
                 k.over = true
                 ContractBoard:finish(k, false)
                 Reputation:modify(Factions.Trader or "trader", -Config.game.contracts.standing)
+                FeedbackCue.emit("escort_failed")
                 self:alert("CONTRACT FAILED", string.format("'%s' was destroyed. The escort contract failed.", k.convoy), { 1.0, 0.4, 0.3 })
             elseif ended == "arrived" then
                 ContractBoard:complete(k)
+                FeedbackCue.emit("escort_complete")
                 self:alert("ESCORT COMPLETE", string.format("'%s' reached safe warp space. Hand the contract in at %s for %s.",
                     k.convoy, k.issuerLabel or "the station", PlayerWallet.format(k.reward)), { 0.45, 0.95, 0.6 })
             else
@@ -275,6 +278,7 @@ function Meridian:updateEscorts(_dt)
                     c.ambushed = false
                     local cleared = c.nextMark - 1
                     local totalW = c.totalWaves or #c.marks
+                    FeedbackCue.emit("escort_wave_cleared")
                     self:notify(string.format("Wave %d/%d cleared! '%s' resuming course.", cleared, totalW, k.convoy),
                         { 0.45, 0.95, 0.6 })
                 end
@@ -327,6 +331,7 @@ function Meridian:updateEscorts(_dt)
                             c.ambushers[#c.ambushers + 1] = pirate
                         end
                     end
+                    FeedbackCue.emit("escort_ambush")
                     self:notify(waveLabel, { 1.0, 0.45, 0.3 })
                 end
             end

@@ -75,6 +75,7 @@ Polities.GUILD = "guild"
 --- The player's key in a system's shares (their polity's id once founded).
 Polities.PLAYER = "player_polity"
 local GUILD, PLAYER_POLITY_ID = Polities.GUILD, Polities.PLAYER
+local SHELTER_PLAYER_GUILD = { [PLAYER_POLITY_ID] = true, [GUILD] = true }
 
 ---@class Polity
 ---@field id string "p1", "p2", ...: the key the player's standing is kept under
@@ -84,6 +85,7 @@ local GUILD, PLAYER_POLITY_ID = Polities.GUILD, Polities.PLAYER
 ---@field trooper string|nil a realm's word for its navy's ships
 ---@field color number[]
 ---@field capital integer|nil a realm's capital system (never taken)
+---@field seat integer|nil a pirate clan's seat system (defensive floor like a capital)
 ---@field line string|nil its gear line (Config.game.factionGear.lines; Modules/NPC/FactionRanks.lua)
 ---@field lore PolityLore|nil seed-derived doctrine archetype, motto, ethos, origin and voiced news
 ---@field isPlayer boolean|nil true for the player's own founded faction
@@ -157,7 +159,7 @@ function Polities:buildAdjacency(galaxy)
 end
 
 ---@param kind string
----@param fields {name: string, short: string, color: number[], trooper: string|nil, capital: integer|nil, id?: string, isPlayer?: boolean}
+---@param fields {name: string, short: string, color: number[], trooper: string|nil, capital: integer|nil, seat?: integer|nil, id?: string, isPlayer?: boolean}
 ---@return Polity
 function Polities:add(kind, fields)
     ---@type Polity
@@ -169,6 +171,7 @@ function Polities:add(kind, fields)
         trooper = fields.trooper,
         color = fields.color,
         capital = fields.capital,
+        seat = fields.seat,
         isPlayer = fields.isPlayer,
     }
     self.list[#self.list + 1] = polity
@@ -360,7 +363,7 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
         end
         if not best then break end
         local name, short, color = FactionNames.clan(rng, used, i)
-        clans[i] = self:add(PIRATE, { name = name, short = short, color = color })
+        clans[i] = self:add(PIRATE, { name = name, short = short, color = color, seat = best })
         seats[i] = self:jumpsFrom(best)
         seeds[best] = { owner = clans[i].id, control = c.control.clan[2] }
     end
@@ -564,6 +567,19 @@ function Polities:originOf(factionId)
     return lore and lore.origin or nil
 end
 
+--- Bounded doctrine modifiers for a polity, faction id, or the merchants' guild.
+---@param polityOrId Polity|string|nil
+---@return PolityModifiers
+function Polities:modifiersOf(polityOrId)
+    local lore
+    if type(polityOrId) == "table" then
+        lore = polityOrId.lore
+    elseif type(polityOrId) == "string" then
+        lore = self:loreOf(polityOrId)
+    end
+    return (lore and lore.modifiers) or PolityDoctrines.defaultModifiers()
+end
+
 ---@param systemId integer
 ---@return Polity|nil
 function Polities:ownerOf(systemId)
@@ -652,35 +668,50 @@ end
 
 --- Give `amount` of share to `id` in a system, taken from every other
 --- holder in proportion to what each holds (a negative amount gives it back
---- the same way). A `shelter`ed holder is left out of it. Returns what
---- actually moved.
+--- the same way). A `shelter`ed holder (single key or `{ [key] = true }` set)
+--- is left out of it. Returns what actually moved.
 ---@param systemId integer
 ---@param id string
 ---@param amount number
----@param shelter string|nil
+---@param shelter string|table<string, boolean>|nil
 ---@return number
 function Polities:influence(systemId, id, amount, shelter)
     local h = self.hold[systemId]
     if not h or amount == 0 then return 0 end
     local mine = h.shares[id] or 0
-    local others = 1 - mine - (shelter and shelter ~= id and h.shares[shelter] or 0)
+    local shelteredSet = type(shelter) == "table" and shelter or nil
+    local shelteredSum = 0
+    if shelteredSet then
+        for k, s in pairs(h.shares) do
+            if k ~= id and shelteredSet[k] then shelteredSum = shelteredSum + s end
+        end
+    elseif shelter and shelter ~= id then
+        shelteredSum = h.shares[shelter] or 0
+    end
+    local others = 1 - mine - shelteredSum
     if amount > 0 then
         amount = math.min(amount, others)
         if amount <= 0 or others <= 0 then return 0 end
         local keep = 1 - amount / others
         for k, s in pairs(h.shares) do
-            if k ~= id and k ~= shelter then h.shares[k] = s * keep end
+            if k ~= id and k ~= shelter and not (shelteredSet and shelteredSet[k]) then
+                h.shares[k] = s * keep
+            end
         end
     else
         amount = math.max(amount, -mine)
         if amount >= 0 then return 0 end
         if others <= 1e-9 then
+            local guildSheltered = shelter == GUILD or (shelteredSet ~= nil and shelteredSet[GUILD] == true)
+            if guildSheltered then return 0 end
             -- Nobody else to give it to: the guild (the locals) take it
             h.shares[GUILD] = (h.shares[GUILD] or 0) - amount
         else
             local grow = 1 - amount / others
             for k, s in pairs(h.shares) do
-                if k ~= id and k ~= shelter then h.shares[k] = s * grow end
+                if k ~= id and k ~= shelter and not (shelteredSet and shelteredSet[k]) then
+                    h.shares[k] = s * grow
+                end
             end
         end
     end
@@ -705,7 +736,8 @@ function Polities:move(systemId, from, to, amount)
 end
 
 --- How hard a system is to sway: 1 on the fringe, less toward a realm's
---- capital (Config.game.influence.resist).
+--- capital (Config.game.influence.resist). Frontier systems bordering a clan
+--- are easier to sway than core capital neighbors.
 ---@param systemId integer
 ---@return number
 function Polities:resist(systemId)
@@ -720,7 +752,16 @@ function Polities:resist(systemId)
         self.capitalDist[owner.id] = dist
     end
     local jumps = dist[systemId] or r.fringe
-    return math.max(r.min, 1 - r.perJump * math.max(0, r.fringe - jumps))
+    local base = math.max(r.min, 1 - r.perJump * math.max(0, r.fringe - jumps))
+    if jumps >= 2 then
+        for _, nb in ipairs(self.adjacent[systemId] or {}) do
+            local nbOwner = self:ownerOf(nb)
+            if nbOwner and nbOwner.kind == PIRATE then
+                return math.max(base, r.clan)
+            end
+        end
+    end
+    return base
 end
 
 --- The player's doings: `amount` of share to the player in a system (times
@@ -874,11 +915,12 @@ function Polities:transfer(systemId, to)
     local h = self.hold[systemId]
     local from = self.byId[h.owner]
     local have = h.shares[to.id] or 0
-    if have < cfg().flipTo then self:influence(systemId, to.id, cfg().flipTo - have) end
+    if have < cfg().flipTo then self:influence(systemId, to.id, cfg().flipTo - have, SHELTER_PLAYER_GUILD) end
     h.owner, h.since, h.leader, h.lead = to.id, self.rounds, nil, nil
     self.cache = {}
     local name = self.galaxy and self.galaxy.systems[systemId].name or ("system " .. systemId)
-    local dispatch = PolityDoctrines.dispatch(to.lore, "capture", systemId + self.rounds, {
+    local idx = systemId + self.rounds
+    local captureLine = PolityDoctrines.dispatch(to.lore, "capture", idx, {
         polity = to.name,
         name = to.name,
         short = to.short,
@@ -886,13 +928,38 @@ function Polities:transfer(systemId, to)
         system = name,
         rival = from and from.name or "the previous garrison",
     })
-    if dispatch then
-        self:say(dispatch, to.color, systemId)
-    elseif to.kind == PIRATE then
-        self:say(string.format("%s has fallen to %s (it was held by %s).", name, to.name, from.name), to.color, systemId)
-    else
-        self:say(string.format("%s has driven %s out of %s.", to.name, from.name, name), to.color, systemId)
+    if not captureLine then
+        if to.kind == PIRATE then
+            captureLine = string.format("%s has fallen to %s (it was held by %s).",
+                name, to.name, from and from.name or "the previous garrison")
+        else
+            captureLine = string.format("%s has driven %s out of %s.",
+                to.name, from and from.name or "the previous garrison", name)
+        end
     end
+    local lossLine = from and from.lore and PolityDoctrines.dispatch(from.lore, "loss", idx, {
+        polity = from.name,
+        name = from.name,
+        short = from.short,
+        trooper = from.trooper or (from.kind == PIRATE and "Raider" or "Patrol"),
+        system = name,
+        rival = to.name,
+    }) or nil
+    local headline = lossLine and (captureLine .. " " .. lossLine) or captureLine
+    if from and from.kind == SECURITY and to.kind == PIRATE and self.guild and self.guild.lore then
+        local guildLoss = PolityDoctrines.dispatch(self.guild.lore, "loss", idx, {
+            polity = self.guild.name,
+            name = self.guild.name,
+            short = self.guild.short,
+            trooper = "Factor",
+            system = name,
+            rival = to.name,
+        })
+        if guildLoss then
+            headline = headline .. " " .. guildLoss
+        end
+    end
+    self:say(headline, to.color, systemId)
 end
 
 --- The strongest neighbour of `kind` round a system, and the pressure of
@@ -959,7 +1026,8 @@ function Polities:playerLeads(systemId)
     return true, h.playerLead or 0
 end
 
---- How firmly a realm can hold a system: less the farther from its capital.
+--- How firmly a realm can hold a system: less the farther from its capital,
+--- shifted by its doctrine's `targetDelta`.
 ---@param owner Polity
 ---@param systemId integer
 ---@return number
@@ -971,7 +1039,23 @@ function Polities:realmTarget(owner, systemId)
         dist = owner.capital and self:jumpsFrom(owner.capital) or {}
         self.capitalDist[owner.id] = dist
     end
-    return math.max(c.realmTarget.min, 1 - c.realmTarget.perJump * (dist[systemId] or 4))
+    local base = math.max(c.realmTarget.min, 1 - c.realmTarget.perJump * (dist[systemId] or 4))
+    local mod = self:modifiersOf(owner)
+    return math.max(0.35, math.min(0.98, base + mod.targetDelta))
+end
+
+--- Diminishing pressure factor on recently captured systems so newly flipped
+--- borders consolidate instead of immediately ping-ponging back.
+---@param h SystemHold
+---@param grace integer
+---@return number
+function Polities:consolidationFactor(h, grace)
+    if not h.since or grace <= 0 then return 1 end
+    local window = grace * 1.5
+    local age = self.rounds - h.since
+    if age < 0 then return 0.15 end
+    if age >= window then return 1 end
+    return 0.15 + 0.85 * (age / window)
 end
 
 --- One round of the border war, every system but the one being played:
@@ -985,6 +1069,8 @@ end
 function Polities:tick(rng)
     local c = cfg()
     local ic = Config.game.influence
+    local gMod = self:modifiersOf(GUILD)
+    local guildTarget = clamp01(ic.guildTarget + gMod.targetDelta)
     self.rounds = self.rounds + 1
     local ids = {}
     for id in pairs(self.hold) do ids[#ids + 1] = id end
@@ -996,6 +1082,8 @@ function Polities:tick(rng)
         if id ~= self.currentId then
             played[id] = true
             local share = h.shares[owner.id] or 0
+            local ownerMod = self:modifiersOf(owner)
+            local pressScale = self:consolidationFactor(h, c.grace)
             if owner.isPlayer then
                 -- The player's hold pulls toward nothing: it is what they do.
                 -- A realm's is raided by the clans next door, a clan's (the
@@ -1003,25 +1091,42 @@ function Polities:tick(rng)
                 local enemy = owner.kind == PIRATE and SECURITY or PIRATE
                 local raider, raids = self:pressureOn(id, enemy)
                 if raider then
+                    local raiderMod = self:modifiersOf(raider)
+                    local rate = enemy == PIRATE and (c.raid * raiderMod.raidMult) or (c.patrol * raiderMod.patrolMult)
                     -- (less under a Bastion Doctrine, and where a scanner array watches)
-                    self:move(id, owner.id, raider.id, (enemy == PIRATE and c.raid or c.patrol) * raids
+                    self:move(id, owner.id, raider.id, rate * raids * pressScale
                         * require("Modules.NPC.SovereignResearch"):borderLoss(id))
                 end
             elseif owner.kind == SECURITY then
-                self:influence(id, owner.id, c.regen * (self:realmTarget(owner, id) - share), PLAYER_POLITY_ID)
+                local regenDelta = c.regen * ownerMod.regenMult * (self:realmTarget(owner, id) - share)
+                self:influence(id, owner.id, regenDelta, SHELTER_PLAYER_GUILD)
                 local raider, raids = self:pressureOn(id, PIRATE)
-                if raider then self:move(id, owner.id, raider.id, c.raid * raids) end
+                if raider then
+                    local raiderMod = self:modifiersOf(raider)
+                    local capDist = owner.capital and self.capitalDist[owner.id]
+                    local coreShield = (capDist and capDist[id] == 1) and 0.65 or 1.0
+                    self:move(id, owner.id, raider.id,
+                        c.raid * raids * raiderMod.raidMult * ownerMod.raidMult * pressScale * coreShield)
+                end
                 local _, friends = self:pressureOn(id, SECURITY)
-                self:influence(id, owner.id, c.support * friends, PLAYER_POLITY_ID)
+                self:influence(id, owner.id, c.support * ownerMod.supportMult * friends, SHELTER_PLAYER_GUILD)
             else
-                self:influence(id, owner.id, c.regen * (c.clanTarget - share), PLAYER_POLITY_ID)
+                local clanTarget = math.max(0.45, math.min(0.95, c.clanTarget + ownerMod.targetDelta))
+                local regenDelta = c.regen * ownerMod.regenMult * (clanTarget - share)
+                self:influence(id, owner.id, regenDelta, SHELTER_PLAYER_GUILD)
                 local patrol, patrols = self:pressureOn(id, SECURITY)
-                if patrol then self:move(id, owner.id, patrol.id, c.patrol * patrols) end
+                if patrol then
+                    local patrolMod = self:modifiersOf(patrol)
+                    self:move(id, owner.id, patrol.id,
+                        c.patrol * patrols * patrolMod.patrolMult * ownerMod.patrolMult * pressScale)
+                end
             end
-            self:influence(id, owner.id, (rng:getUniform() * 2 - 1) * c.noise, PLAYER_POLITY_ID)
-            -- The guild's share drifts toward its own level
+            self:influence(id, owner.id, (rng:getUniform() * 2 - 1) * c.noise, SHELTER_PLAYER_GUILD)
+            -- The guild's share drifts toward its doctrine-adjusted target
             local g = h.shares[GUILD] or 0
-            self:influence(id, GUILD, ic.guildRegen * (ic.guildTarget - g), PLAYER_POLITY_ID)
+            local guildRate = ic.guildRegen * gMod.regenMult * gMod.guildProtection
+                * (0.5 + 0.5 * ownerMod.guildProtection)
+            self:influence(id, GUILD, guildRate * (guildTarget - g), PLAYER_POLITY_ID)
         end
         -- The player's share fades where they did nothing this round
         local mine = h.shares[PLAYER_POLITY_ID] or 0
@@ -1045,7 +1150,9 @@ function Polities:tick(rng)
     -- Campaigns: a strike on one system across the border
     for _, polity in ipairs(self.list) do
         local strike = polity.kind == PIRATE and c.raids or c.purges
-        if not polity.isPlayer and rng:getUniform() < strike.chance then
+        local pMod = self:modifiersOf(polity)
+        local chance = clamp01(strike.chance * pMod.strikeChanceMult)
+        if not polity.isPlayer and rng:getUniform() < chance then
             local targets = {}
             for _, id in ipairs(ids) do
                 local h = self.hold[id]
@@ -1055,7 +1162,8 @@ function Polities:tick(rng)
                         local nOwner = self.byId[nh.owner]
                         local settled = not nh.since or self.rounds - nh.since >= c.grace
                         local rival = (nOwner.kind ~= polity.kind) or nOwner.isPlayer
-                        if nb ~= self.currentId and settled and rival and nOwner.capital ~= nb then
+                        local protected = nOwner.capital == nb or nOwner.seat == nb
+                        if nb ~= self.currentId and settled and rival and not protected then
                             targets[#targets + 1] = { id = nb, from = h.shares[h.owner] or 0 }
                         end
                     end
@@ -1065,13 +1173,19 @@ function Polities:tick(rng)
                 -- Mostly the weakest across the border (a campaign follows
                 -- through), now and then anywhere along it
                 local t = targets[rng:getInt(1, #targets)]
-                if rng:getUniform() < strike.focus then
+                local focus = clamp01(strike.focus * pMod.strikeFocusMult)
+                if rng:getUniform() < focus then
                     for _, other in ipairs(targets) do
                         if self:controlOf(other.id) < self:controlOf(t.id) then t = other end
                     end
                 end
                 local targetOwner = self.byId[self.hold[t.id].owner]
-                local hit = (strike.hit[1] + rng:getUniform() * (strike.hit[2] - strike.hit[1])) * (0.5 + 0.5 * t.from)
+                local targetCapDist = targetOwner.kind == SECURITY and targetOwner.capital
+                    and self.capitalDist[targetOwner.id]
+                local targetCoreShield = (targetCapDist and targetCapDist[t.id] == 1) and 0.65 or 1.0
+                local hit = (strike.hit[1] + rng:getUniform() * (strike.hit[2] - strike.hit[1]))
+                    * (0.5 + 0.5 * t.from) * pMod.strikeHitMult
+                    * self:consolidationFactor(self.hold[t.id], c.grace) * targetCoreShield
                 local Research = require("Modules.NPC.SovereignResearch")
                 local watched = targetOwner.isPlayer and Research:hasArray(t.id)
                 if targetOwner.isPlayer then hit = hit * Research:borderLoss(t.id) end
@@ -1112,12 +1226,12 @@ function Polities:tick(rng)
         end
     end
 
-    -- A capital keeps its floor
+    -- A realm capital or pirate clan seat keeps its defensive floor
     for _, polity in ipairs(self.list) do
-        local cap = polity.capital
-        local h = cap and self.hold[cap]
-        if cap and h and h.owner == polity.id and (h.shares[polity.id] or 0) < c.capitalFloor then
-            self:influence(cap, polity.id, c.capitalFloor - (h.shares[polity.id] or 0))
+        local stronghold = polity.capital or polity.seat
+        local h = stronghold and self.hold[stronghold]
+        if stronghold and h and h.owner == polity.id and (h.shares[polity.id] or 0) < c.capitalFloor then
+            self:influence(stronghold, polity.id, c.capitalFloor - (h.shares[polity.id] or 0), SHELTER_PLAYER_GUILD)
         end
     end
     for _, id in ipairs(ids) do

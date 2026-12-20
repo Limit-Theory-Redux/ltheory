@@ -85,6 +85,7 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field battery WeaponBattery|nil a gunship's weapons
 ---@field cargo NpcCargo
 ---@field manifest ItemStack[]|nil what it carries (its wreck drops some)
+---@field plunderSubsidy number|nil hideout plunder credits committed to this merchant's load
 ---@field plunder ItemStack[]|nil what a pirate took from haulers
 ---@field label string
 ---@field plainLabel string|nil its label before it became a convoy

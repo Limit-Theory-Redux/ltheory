@@ -10,6 +10,11 @@
 #   {trooper}          polity navy/raider ship title
 #   {system}           contested or captured system name
 #   {rival}            opposing polity full name
+#
+# Optional bounded tables (validated and clamped in PolityDoctrines.lua):
+#   voiceTag           short comms voice archetype tag
+#   modifiers          border-war multipliers (0.75..1.30) & targetDelta (-0.08..+0.08)
+#   contractWeights    station/hideout contract kind weight multipliers (0.50..2.00)
 
 # ------------------------------------------------------------------------------
 # Realms (lawful polities)
@@ -18,6 +23,9 @@
 [[realms]]
 id = "fortress_republic"
 title = "Fortress Republic"
+voiceTag = "garrison"
+modifiers = { regenMult = 1.25, raidMult = 0.80, patrolMult = 1.00, supportMult = 1.25, strikeChanceMult = 0.82, strikeHitMult = 0.90, strikeFocusMult = 1.05, targetDelta = 0.07, guildProtection = 1.05 }
+contractWeights = { escort = 1.45, procure = 1.25, mining = 1.15, courier = 0.85, salvage = 0.90 }
 mottoes = [
     "Walls hold where oaths fail.",
     "Every jump gate is a rampart.",
@@ -41,6 +49,9 @@ news.raid = [
 [[realms]]
 id = "starward_synod"
 title = "Starward Synod"
+voiceTag = "charter"
+modifiers = { regenMult = 1.10, raidMult = 0.92, patrolMult = 1.18, supportMult = 1.10, strikeChanceMult = 1.05, strikeHitMult = 1.05, strikeFocusMult = 1.15, targetDelta = 0.03, guildProtection = 1.10 }
+contractWeights = { courier = 1.30, escort = 1.25, procure = 1.05, salvage = 0.95, mining = 0.90 }
 mottoes = [
     "Order written in starlight.",
     "One chart, one law, one sky.",
@@ -64,6 +75,9 @@ news.raid = [
 [[realms]]
 id = "iron_compact"
 title = "Iron Compact"
+voiceTag = "foundry"
+modifiers = { regenMult = 1.15, raidMult = 0.90, patrolMult = 1.10, supportMult = 1.05, strikeChanceMult = 0.95, strikeHitMult = 1.18, strikeFocusMult = 1.00, targetDelta = 0.04, guildProtection = 1.00 }
+contractWeights = { mining = 1.60, procure = 1.40, salvage = 1.20, courier = 0.85, escort = 0.95 }
 mottoes = [
     "Forged in ore, kept in steel.",
     "Foundries feed the fleet.",
@@ -87,6 +101,9 @@ news.raid = [
 [[realms]]
 id = "astral_conclave"
 title = "Astral Conclave"
+voiceTag = "telemetry"
+modifiers = { regenMult = 0.90, raidMult = 1.08, patrolMult = 0.95, supportMult = 0.95, strikeChanceMult = 0.92, strikeHitMult = 1.10, strikeFocusMult = 1.28, targetDelta = -0.04, guildProtection = 1.15 }
+contractWeights = { salvage = 1.55, courier = 1.35, procure = 1.00, mining = 0.90, escort = 0.85 }
 mottoes = [
     "Knowledge charts the dark.",
     "Measure twice, jump once.",
@@ -110,6 +127,9 @@ news.raid = [
 [[realms]]
 id = "charter_league"
 title = "Charter League"
+voiceTag = "convoy"
+modifiers = { regenMult = 0.92, raidMult = 1.12, patrolMult = 0.90, supportMult = 1.00, strikeChanceMult = 0.85, strikeHitMult = 0.90, strikeFocusMult = 0.95, targetDelta = -0.05, guildProtection = 1.25 }
+contractWeights = { courier = 1.55, escort = 1.50, procure = 1.20, mining = 0.85, salvage = 0.80 }
 mottoes = [
     "Safe lanes enrich every dock.",
     "Trade thrives where piracy dies.",
@@ -133,6 +153,9 @@ news.raid = [
 [[realms]]
 id = "vanguard_crown"
 title = "Vanguard Crown"
+voiceTag = "vanguard"
+modifiers = { regenMult = 0.98, raidMult = 1.05, patrolMult = 1.22, supportMult = 0.92, strikeChanceMult = 1.28, strikeHitMult = 1.25, strikeFocusMult = 1.20, targetDelta = 0.02, guildProtection = 0.90 }
+contractWeights = { escort = 1.35, salvage = 1.30, procure = 1.10, courier = 0.90, mining = 0.85 }
 mottoes = [
     "First into the breach.",
     "Honor is earned on the rim.",
@@ -160,6 +183,9 @@ news.raid = [
 [[clans]]
 id = "void_corsairs"
 title = "Void Corsairs"
+voiceTag = "corsair"
+modifiers = { regenMult = 1.00, raidMult = 1.18, patrolMult = 0.95, supportMult = 1.00, strikeChanceMult = 1.15, strikeHitMult = 1.05, strikeFocusMult = 0.95, targetDelta = 0.02, guildProtection = 0.95 }
+contractWeights = { raid = 1.45, smuggle = 1.15, hit = 1.00, procure = 0.85 }
 mottoes = [
     "No flag owns the dark.",
     "Fast burn, full hold.",
@@ -183,6 +209,9 @@ news.raid = [
 [[clans]]
 id = "cinder_reavers"
 title = "Cinder Reavers"
+voiceTag = "reaver"
+modifiers = { regenMult = 1.08, raidMult = 1.28, patrolMult = 1.10, supportMult = 1.00, strikeChanceMult = 1.28, strikeHitMult = 1.25, strikeFocusMult = 1.20, targetDelta = 0.05, guildProtection = 0.80 }
+contractWeights = { raid = 1.55, hit = 1.45, procure = 0.95, smuggle = 0.65 }
 mottoes = [
     "Leave only cold slag.",
     "Take the hull or burn it.",
@@ -206,6 +235,9 @@ news.raid = [
 [[clans]]
 id = "dusk_smugglers"
 title = "Dusk Smugglers"
+voiceTag = "smuggler"
+modifiers = { regenMult = 0.90, raidMult = 0.80, patrolMult = 0.95, supportMult = 1.00, strikeChanceMult = 0.80, strikeHitMult = 0.85, strikeFocusMult = 0.90, targetDelta = -0.05, guildProtection = 1.25 }
+contractWeights = { smuggle = 1.70, procure = 1.25, raid = 0.70, hit = 0.75 }
 mottoes = [
     "Quiet manifests, heavy coffers.",
     "Every tariff has a back door.",
@@ -229,6 +261,9 @@ news.raid = [
 [[clans]]
 id = "scrap_barons"
 title = "Scrap Barons"
+voiceTag = "salvager"
+modifiers = { regenMult = 1.20, raidMult = 0.95, patrolMult = 0.88, supportMult = 1.00, strikeChanceMult = 0.95, strikeHitMult = 1.05, strikeFocusMult = 1.00, targetDelta = 0.04, guildProtection = 0.95 }
+contractWeights = { procure = 1.60, raid = 1.10, smuggle = 0.95, hit = 0.85 }
 mottoes = [
     "Every wreck pays twice.",
     "Strip the hull, sell the bones.",
@@ -252,6 +287,9 @@ news.raid = [
 [[clans]]
 id = "red_privateers"
 title = "Red Privateers"
+voiceTag = "privateer"
+modifiers = { regenMult = 1.12, raidMult = 1.12, patrolMult = 0.85, supportMult = 1.00, strikeChanceMult = 1.10, strikeHitMult = 1.15, strikeFocusMult = 1.22, targetDelta = 0.05, guildProtection = 1.05 }
+contractWeights = { hit = 1.45, raid = 1.30, procure = 1.00, smuggle = 0.85 }
 mottoes = [
     "Letters of marque written in fire.",
     "Gold buys silence, steel buys gold.",
@@ -275,6 +313,9 @@ news.raid = [
 [[clans]]
 id = "ghost_cartel"
 title = "Ghost Cartel"
+voiceTag = "ghost"
+modifiers = { regenMult = 0.92, raidMult = 0.92, patrolMult = 0.80, supportMult = 1.00, strikeChanceMult = 1.00, strikeHitMult = 1.08, strikeFocusMult = 1.28, targetDelta = -0.03, guildProtection = 1.05 }
+contractWeights = { smuggle = 1.50, hit = 1.35, raid = 0.85, procure = 0.85 }
 mottoes = [
     "Dead transponders tell no lies.",
     "Strike from the sensor shadow.",
@@ -302,6 +343,9 @@ news.raid = [
 [[guilds]]
 id = "freeport_exchange"
 title = "Freeport Exchange"
+voiceTag = "exchange"
+modifiers = { regenMult = 1.15, targetDelta = 0.01, guildProtection = 1.20 }
+contractWeights = { courier = 1.25, procure = 1.15, escort = 1.10, mining = 1.00, salvage = 0.95 }
 mottoes = [
     "Every dock is open to credit.",
     "Balances settle faster than fleets.",
@@ -322,6 +366,9 @@ news.raid = [
 [[guilds]]
 id = "charter_syndicate"
 title = "Charter Syndicate"
+voiceTag = "syndicate"
+modifiers = { regenMult = 1.05, targetDelta = 0.00, guildProtection = 1.10 }
+contractWeights = { procure = 1.25, mining = 1.20, courier = 1.10, escort = 1.00, salvage = 0.95 }
 mottoes = [
     "Coin outlives every empire.",
     "Sign the ledger, sail the lane.",
@@ -342,6 +389,9 @@ news.raid = [
 [[guilds]]
 id = "starlane_clearing"
 title = "Starlane Clearing"
+voiceTag = "clearing"
+modifiers = { regenMult = 1.10, targetDelta = -0.005, guildProtection = 1.15 }
+contractWeights = { courier = 1.30, salvage = 1.20, escort = 1.15, procure = 0.95, mining = 0.90 }
 mottoes = [
     "Keep the jump buoys lit.",
     "Delayed cargo is lost cargo.",
