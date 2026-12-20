@@ -105,7 +105,7 @@ function ProfessionTracks:addXp(trackId, amount, game)
     self.xp[trackId] = (self.xp[trackId] or 0) + amount
     local newRank, newTitle = self:status(trackId)
     if newRank > prevRank and game and game.notify then
-        if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.75) end
+        if Sfx and Sfx.cue then Sfx.cue("profession_rank_up") end
         local bonusPct = math.floor((newRank - 1) * (track.perk_step or 0) * 100 + 0.5)
         local perkDesc = string.format(track.perk_label or "+%d%% bonus", bonusPct)
         game:alert("RANK UP", string.format("%s rank %d: %s (%s)",
@@ -122,6 +122,17 @@ function ProfessionTracks:multiplier(trackId)
     if not track then return 1.0 end
     local rank = self:status(trackId)
     return 1.0 + math.max(0, rank - 1) * (track.perk_step or 0)
+end
+
+--- Passive fee discount multiplier (1.0 at Rank 1, scaling down with each rank, clamped at 0.0).
+---@param trackId string
+---@return number
+function ProfessionTracks:discountMultiplier(trackId)
+    local c = loadCfg()
+    local track = c.byId[trackId]
+    if not track then return 1.0 end
+    local rank = self:status(trackId)
+    return math.max(0.0, 1.0 - math.max(0, rank - 1) * (track.perk_step or 0))
 end
 
 --- All tracks with current rank, title, XP, next XP, and perk string (for UI).

@@ -451,8 +451,21 @@ function render(resetScroll = false, opts = {}) {
   }
   if (opts && opts.focusSortKey) {
     const sortBtn = app.querySelector(`.sort-btn[data-sort-key="${cssEscape(opts.focusSortKey)}"]`);
-    if (sortBtn) sortBtn.focus();
+    if (sortBtn && document.activeElement !== sortBtn) sortBtn.focus();
   }
+}
+
+function syncSortHeaders(app) {
+  if (!app || typeof app.querySelectorAll !== 'function') return;
+  app.querySelectorAll('th.sortable .sort-btn[data-sort-key]').forEach(btn => {
+    const th = typeof btn.closest === 'function' ? btn.closest('th') : null;
+    if (!th || typeof th.setAttribute !== 'function') return;
+    const key = btn.dataset.sortKey;
+    const ariaSort = STATE.sortKey === key ? (STATE.sortDir === 1 ? 'ascending' : 'descending') : 'none';
+    if (typeof th.getAttribute !== 'function' || th.getAttribute('aria-sort') !== ariaSort) {
+      th.setAttribute('aria-sort', ariaSort);
+    }
+  });
 }
 
 const FIELD_LABEL = {
@@ -509,17 +522,6 @@ function renderSortTh(key, label, opts = {}) {
   const thCls = opts.cls ? `sortable ${opts.cls}` : 'sortable';
   const styleAttr = opts.style ? ` style="${esc(opts.style)}"` : '';
   return `<th scope="col" class="${thCls}" aria-sort="${ariaSort}"${styleAttr}><button type="button" class="sort-btn" data-sort-key="${esc(key)}">${esc(label)}</button></th>`;
-}
-
-function syncSortHeaders(app) {
-  if (!app || typeof app.querySelectorAll !== 'function') return;
-  app.querySelectorAll('thead button.sort-btn[data-sort-key]').forEach(btn => {
-    const th = typeof btn.closest === 'function' ? btn.closest('th') : null;
-    if (!th || typeof th.setAttribute !== 'function') return;
-    const key = btn.dataset.sortKey;
-    const ariaSort = STATE.sortKey === key ? (STATE.sortDir === 1 ? 'ascending' : 'descending') : 'none';
-    th.setAttribute('aria-sort', ariaSort);
-  });
 }
 
 function renderRowSelectButtonHtml(bucket, rec, dirty, isSelected) {
@@ -665,7 +667,6 @@ function renderItems(app) {
     if (btnNew) btnNew.textContent = `+ New Item (#${nextId})`;
 
     syncSortHeaders(app);
-
     const tbody = document.getElementById('itemsBody');
     if (tbody) tbody.innerHTML = tbodyHtml;
   }
@@ -884,7 +885,6 @@ function renderModules(app) {
     if (btnNew) btnNew.textContent = `+ New Module (#${nextId})`;
 
     syncSortHeaders(app);
-
     const tbody = document.getElementById('modulesBody');
     if (tbody) tbody.innerHTML = tbodyHtml;
   }
@@ -1166,7 +1166,6 @@ function renderRecipes(app) {
     if (btnNew) btnNew.textContent = `+ New Recipe (#${nextId})`;
 
     syncSortHeaders(app);
-
     const tbody = document.getElementById('recipesBody');
     if (tbody) tbody.innerHTML = tbodyHtml;
   }
@@ -1373,7 +1372,6 @@ function renderHulls(app) {
     if (flt1 && flt1.value !== STATE.filter1) flt1.value = STATE.filter1;
 
     syncSortHeaders(app);
-
     const tbody = document.getElementById('hullsBody');
     if (tbody) tbody.innerHTML = tbodyHtml;
   }

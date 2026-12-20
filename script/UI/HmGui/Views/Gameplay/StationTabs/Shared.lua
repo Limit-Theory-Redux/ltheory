@@ -228,6 +228,11 @@ function Shared.placeOrder(station, side, itemId, units, price)
 end
 
 --- Move goods between two stores; says what happened
+---@param item ItemDefinition
+---@param from StockComponent
+---@param to StockComponent
+---@param units integer
+---@param what string
 function Shared.move(item, from, to, units, what)
     if units < 1 then return end
     -- Stolen goods go first and stay hot where they go
@@ -241,6 +246,9 @@ end
 
 --- Move everything in one store to another (the hold into the hangar); says
 --- what happened
+---@param from StockComponent
+---@param to StockComponent
+---@param what string
 function Shared.moveAll(from, to, what)
     local now = Shared.game().simTime or 0
     local moved, left = 0, 0
@@ -282,6 +290,8 @@ function Shared.marketFill(station, side, itemId, units)
 end
 
 --- Who an order is from, in a word
+---@param order MarketOrder
+---@return string
 function Shared.ownerName(order)
     if order.owner == "player" then return "you" end
     if order.owner == "station" then return "this station" end

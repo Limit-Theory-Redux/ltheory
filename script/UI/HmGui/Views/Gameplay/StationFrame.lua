@@ -32,6 +32,9 @@ local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 
 local StationFrame = {}
 
+---@param h string
+---@param a? number
+---@return Color
 local function hex(h, a)
     local r = tonumber(h:sub(2, 3), 16) / 255
     local g = tonumber(h:sub(4, 5), 16) / 255
@@ -134,6 +137,9 @@ function StationFrame.creditsSigned(n)
 end
 
 --- Cut a name to fit
+---@param s string|nil
+---@param n integer
+---@return string
 function StationFrame.clip(s, n)
     s = tostring(s or "")
     if #s <= n then return s end
@@ -455,9 +461,9 @@ local holdPopup = nil
 --- instead of shifting adjacent controls). Returns whether it was clicked
 --- (or held through).
 --- A label in capitals is shown in sentence case (`sentence`).
----@return boolean
 ---@param label string
----@param opts table|nil { kind, width, height, size, pad, enabled, hold, popupHold }
+---@param opts? UIStationButtonOpts
+---@return boolean
 function StationFrame.button(label, opts)
     opts = opts or {}
     local enabled = opts.enabled ~= false
@@ -789,6 +795,9 @@ end
 
 --- Begin a panel of a fixed design size (nil: as its content); end it with
 --- `endPanel`. opts: accent (an amber border), pad, spacing, fill (bg).
+---@param width? number
+---@param height? number
+---@param opts? UIStationPanelOpts
 function StationFrame.panel(width, height, opts)
     opts = opts or {}
     Gui:beginVerticalContainer()
@@ -808,6 +817,10 @@ end
 
 --- A panel's title bar: a heading, a note beside it, and room on the right
 --- (`right`, a function drawing into it).
+---@param title string
+---@param note? string
+---@param right? fun()
+---@param size? number
 function StationFrame.titleBar(title, note, right, size)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
@@ -837,6 +850,9 @@ end
 --- A table's column heads. cols: { { width, label, align, sortKey } }
 --- When `sortState` ({ key, asc }) is passed, columns with a 4th `sortKey`
 --- element are clickable and display ▲ / ▼ when active.
+---@param cols UIStationColumnDef[]
+---@param padX? number
+---@param sortState? UISortState
 function StationFrame.columns(cols, padX, sortState)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
@@ -845,7 +861,7 @@ function StationFrame.columns(cols, padX, sortState)
     Gui:setSpacing(px(16))
     for _, c in ipairs(cols) do
         local sortKey = sortState and c[4]
-        if sortKey then
+        if sortState and sortKey then
             local active = sortState.key == sortKey
             local label = tostring(c[2]):upper() .. (active and (sortState.asc and " ▲" or " ▼") or "")
             local align = c[3] or AlignHorizontal.Left
@@ -883,7 +899,7 @@ end
 -- list for the session, so a list keeps its order between visits.
 ------------------------------------------------------------------------------
 
----@class StationSort
+---@class StationSort: UISortState
 ---@field key string the column sorted on
 ---@field asc boolean
 
@@ -1438,6 +1454,9 @@ end
 
 --- opts: station, selected (item id picked in the hold), onPick(itemId),
 --- rows (how many hold rows fit)
+---@param width number
+---@param height number
+---@param opts? UIStationActiveShipOpts
 function StationFrame.activeShip(width, height, opts)
     opts = opts or {}
     local game = Meridian
@@ -1527,10 +1546,16 @@ function StationFrame.activeShip(width, height, opts)
         local quote = opts.station and MarketSystem:quote(opts.station, row.item.id)
         value = value + (quote and (quote.bid or quote.last) or 0) * row.units
     end
+    ---@param row UIStockRow
+    ---@return string
     local function name(row) return string.lower(row.item.displayName or "") end
     StationFrame.sortRows(rows, holdSort, {
         name = name,
+        ---@param row UIStockRow
+        ---@return integer
         units = function(row) return row.units or 0 end,
+        ---@param row UIStockRow
+        ---@return number
         mass = function(row) return (row.item.mass or 0) * row.units end,
     }, name)
     local visible = math.max(1, opts.rows or 6)
@@ -1570,6 +1595,7 @@ local function vrule(h)
     Gui:endContainer()
 end
 
+---@param args UIStationHeaderArgs
 local function header(args)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
@@ -1647,6 +1673,7 @@ local function header(args)
     Gui:endContainer()
 end
 
+---@param args UIStationTabStripArgs
 local function tabStrip(args)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)

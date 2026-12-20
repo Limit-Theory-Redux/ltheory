@@ -14,6 +14,8 @@ local ProjectileRegistry = require("Shared.Registries.ProjectileRegistry")
 ---@overload fun(args: ProjectileDefinitionConstructor): ProjectileDefinition
 local ProjectileDefinition = Class("ProjectileDefinition")
 
+---@param args ProjectileDefinitionConstructor
+---@return ProjectileDefinition|nil
 function ProjectileDefinition.new(args)
     if not args.id or args.id <= 0 then
         Log.Warn("No valid ID set for ProjectileDefinition")

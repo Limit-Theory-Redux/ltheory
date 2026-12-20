@@ -30,6 +30,7 @@ local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local RenderingComponents = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
 local AIWeaponSystem = require("Modules.Constructs.Systems.AIWeaponSystem")
 local WeaponTrackingSystem = require("Modules.Constructs.Systems.WeaponTrackingSystem")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
@@ -442,6 +443,7 @@ function WeaponCombatSystem:explodeDestroyedTargets()
             end
 
             Sfx.playExplosion(pos, record.sizeClass)
+            CameraImpulse.emit("explosion", nil, pos, record.sizeClass)
         end
     end
 end

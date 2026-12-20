@@ -842,6 +842,7 @@ local function factions(_station, W, H)
 
     StationFrame.panel(mainW, H)
     local line = FactionRanks.lineOf(faction)
+    local lore = Factions.lore(faction)
     StationFrame.titleBar(Factions.name(faction),
         line and (line:sub(1, 1):upper() .. line:sub(2) .. " gear") or nil,
         modeSwitcher)
@@ -850,6 +851,27 @@ local function factions(_station, W, H)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setPadding(px(20), px(14))
     Gui:setSpacing(px(12))
+    if lore then
+        Gui:beginVerticalContainer()
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+        Gui:setSpacing(px(6))
+        Gui:beginHorizontalContainer()
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(px(10))
+        Gui:beginStackContainer()
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(C.EDGE)
+        Gui:setBackgroundColor(Color(1, 1, 1, 0.04))
+        Gui:setPaddingEx(px(8), px(3), px(8), px(3))
+        txt(lore.title:upper(), F.BODY_SEMI, 11, factionColor(faction))
+        Gui:endContainer()
+        txt('"' .. lore.motto .. '"', F.BODY_SEMI, 13, C.TEXT)
+        Gui:endContainer()
+        StationFrame.para(mainW - 40, lore.ethos .. " " .. lore.origin, 13, C.SUB)
+        Gui:endContainer()
+        rule(C.ROW_RULE)
+    end
     if #gear == 0 then
         txt("Nothing to offer.", F.BODY, 15, C.DIM)
         Gui:endContainer()
@@ -903,20 +925,44 @@ local function factions(_station, W, H)
         if not polity.isPlayer then
             local r = FactionRanks:rankOf(polity.id)
             local _, share = progress(polity.id)
+            local pLore = Factions.lore(polity.id)
             Gui:beginVerticalContainer()
             Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
             Gui:setSpacing(px(4))
+            Gui:beginHorizontalContainer()
+            Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Center)
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:setSpacing(px(8))
             txt(polity.name, F.BODY_SEMI, 15, factionColor(polity.id))
+            if pLore then
+                txt("·  " .. pLore.title, F.BODY, 12, C.DIM)
+            end
+            Gui:endContainer()
+            if pLore then
+                StationFrame.para(sideW - 40, pLore.ethos, 12, C.DIM)
+            end
             rankLine(sideW - 40, polity.id, r, 13, C.SUB)
             StationFrame.bar(sideW - 40, 6, share, factionColor(polity.id))
             standingLine(polity.id)
             Gui:endContainer()
         end
     end
+    local gLore = Factions.lore(Factions.Trader)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setSpacing(px(4))
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Center)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setSpacing(px(8))
     txt(Factions.name(Factions.Trader), F.BODY_SEMI, 15, factionColor(Factions.Trader))
+    if gLore then
+        txt("·  " .. gLore.title, F.BODY, 12, C.DIM)
+    end
+    Gui:endContainer()
+    if gLore then
+        StationFrame.para(sideW - 40, gLore.ethos, 12, C.DIM)
+    end
     standingLine(Factions.Trader)
     Gui:endContainer()
     Gui:endContainer()

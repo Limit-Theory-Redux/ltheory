@@ -1,11 +1,15 @@
 local Items = require("Shared.Registries.Items")
 
----@class ItemGroup
+---@class ItemGroupConstructor
 ---@field name string
 ---@field items ItemDefinition[]
----@overload fun(args: {name: string, items: ItemDefinition[]}): ItemGroup
+
+---@class ItemGroup: ItemGroupConstructor
+---@overload fun(args: ItemGroupConstructor): ItemGroup
 local ItemGroup = Class("ItemGroup")
 
+---@param args ItemGroupConstructor
+---@return ItemGroup|nil
 function ItemGroup.new(args)
     if not args.name then
         Log.Warn("No name set for ItemGroup")

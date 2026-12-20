@@ -24,12 +24,18 @@ local alphaStack = List()
 local tmp = Color(0, 0, 0, 0)
 
 --- `color` with its alpha scaled by the pushed alpha (and replaced by `a`, if given).
+---@param color Color
+---@param a? number
+---@return Color
 local function tint(color, a)
     tmp.r, tmp.g, tmp.b = color.r, color.g, color.b
     tmp.a = (a or color.a) * (alphaStack:last() or 1)
     return tmp
 end
 
+---@param p Vec2f
+---@param n Vec2f
+---@param color Color
 function DrawEx.Arrow(p, n, color)
     local t = Vec2f(-n.y / 2, n.x / 2) -- divide by 2 to make directional arrow more clearly pointed
     DrawEx.TriV(p + n, p - n + t, p - n - t, color)
@@ -201,6 +207,10 @@ function DrawEx.Tri(x1, y1, x2, y2, x3, y3, color)
     Imm.TriGlow(x1, y1, x2, y2, x3, y3, tint(color), padTri)
 end
 
+---@param p1 Vec2f
+---@param p2 Vec2f
+---@param p3 Vec2f
+---@param color Color
 function DrawEx.TriV(p1, p2, p3, color)
     DrawEx.Tri(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, color)
 end

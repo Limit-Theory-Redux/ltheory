@@ -199,6 +199,7 @@ local Phase = GameFlow.Phase
 local MapFrame = require('UI.MapFrame')
 local UniverseScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local ExplosionEffectSystem = require('Modules.Constructs.Systems.ExplosionEffectSystem')
+local CameraImpulse = require('Modules.Cameras.Managers.CameraImpulse')
 
 -- Skybox. This state also draws from the light-transport nebula, which the
 -- Legacy namespace load used to register.
@@ -446,6 +447,7 @@ end
 function Meridian:openPauseMenu()
     self.pauseMenuOpen = true
     GameState:Pause()
+    CameraImpulse.reset()
     -- Free the cursor (visible, no grab): gameplay runs FPS-style Locked,
     -- which pins the cursor and makes the Paused view unclickable.
     CursorManager:free()
@@ -502,7 +504,12 @@ end
 --- P freezes the sim without opening the pause menu.
 function Meridian:togglePause()
     if self.pauseMenuOpen then return end
-    if GameState.paused then GameState:Unpause() else GameState:Pause() end
+    if GameState.paused then
+        GameState:Unpause()
+    else
+        GameState:Pause()
+        CameraImpulse.reset()
+    end
 end
 
 function Meridian:toggleHUD()
@@ -700,6 +707,8 @@ function Meridian:onCombatHit(event)
         Sfx.play(isHull and "hull_hit" or "shield_hit", incoming and 0.85 or 0.50, 0.08)
         if incoming then
             Sfx.play("player_hit", isHull and 1.0 or 0.75, 0.12)
+            CameraImpulse.emit(isHull and "hullHit" or "shieldHit",
+                isHull and (event.hullDamage or 0) or (event.damage or 0))
             if event.attacker ~= self.playerShip then
                 ShipVoice.play("under_attack")
             end
@@ -1284,7 +1293,8 @@ function Meridian:onInput(data)
     end
 
     if GeneralActions.Hail:isPressed() and self:isTravelGame() and not self.docked then
-        self:hailTarget()
+        local demandCargo = Input:isDown(Button.KeyboardShiftLeft) or Input:isDown(Button.KeyboardShiftRight)
+        self:hailTarget(demandCargo)
     end
 
     if GeneralActions.Cloak:isPressed() and self:isTravelGame() then

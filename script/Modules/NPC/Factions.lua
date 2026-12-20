@@ -145,6 +145,43 @@ function Factions.color(faction)
     return c[1], c[2], c[3]
 end
 
+--- Seed-derived lore record for a polity or the merchants' guild, or nil
+--- before a galaxy is generated.
+---@param faction string|nil
+---@return PolityLore|nil
+function Factions.lore(faction)
+    if not faction or faction == "" then return nil end
+    return Factions.polities():loreOf(faction)
+end
+
+---@param faction string|nil
+---@return string|nil
+function Factions.archetype(faction)
+    local lore = Factions.lore(faction)
+    return lore and lore.title or nil
+end
+
+---@param faction string|nil
+---@return string|nil
+function Factions.motto(faction)
+    local lore = Factions.lore(faction)
+    return lore and lore.motto or nil
+end
+
+---@param faction string|nil
+---@return string|nil
+function Factions.ethos(faction)
+    local lore = Factions.lore(faction)
+    return lore and lore.ethos or nil
+end
+
+---@param faction string|nil
+---@return string|nil
+function Factions.origin(faction)
+    local lore = Factions.lore(faction)
+    return lore and lore.origin or nil
+end
+
 --- A ship's label: its role's (`roleLabel`), under its realm or clan, e.g.
 --- "Thalvane Warden", "Sable Fang scout".
 ---@param faction string

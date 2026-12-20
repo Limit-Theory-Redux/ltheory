@@ -54,6 +54,7 @@ GameState.render = {
     speedTravelDrive    = Config.render.speedFeel.settings.travelDrive,
     speedDust           = Config.render.speedFeel.settings.dust,
     speedIntensity      = Config.render.speedFeel.settings.intensity,
+    shakeIntensity      = Config.render.speedFeel.settings.shakeIntensity,
     renderDistances     = {
         Ship = 10000,
         Station = 100000

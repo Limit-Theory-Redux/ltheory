@@ -545,7 +545,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         effect = weapon.effect,
         visual = presentation,
         damagePerSecond = WeaponRegistry:getDamagePerSecond(weapon),
-        duration = weapon.effect.duration or weapon.cooldown,
+        duration = weapon.beamDuration or weapon.effect.duration or weapon.cooldown,
         targetPoint = beamTargetPoint,
         targetPointLocal = solution.targetPointLocal,
         aimAngles = solution.aimAngles,
@@ -553,10 +553,12 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         swayTime = solution.swayTime,
         swayBasis = solution.swayBasis,
     })
+    local beamCmp = assert(entity:get(ConstructComponents.Beam) --[[@as BeamComponent|nil]],
+        "a beam entity has a Beam component")
+    beamCmp.sourceShip = self.ship
     table.insert(self.beams, {
         entity = entity,
-        component = assert(entity:get(ConstructComponents.Beam) --[[@as BeamComponent|nil]],
-            "a beam entity has a Beam component"),
+        component = beamCmp,
         sourceBody = mount.body,
         targetPoint = beamTargetPoint,
         mountId = mount.mountId,

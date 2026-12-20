@@ -93,6 +93,12 @@ local function checkRow(labelRight, y, label, toolTip, get, set)
 end
 
 ---A dropdown with its label right-aligned to the left of it.
+---@param labelRight number
+---@param y number
+---@param width number
+---@param label string
+---@param dropdownArgs table
+---@return MenuWidget[]
 local function dropdownRow(labelRight, y, width, label, dropdownArgs)
     dropdownArgs.x = labelRight + 18
     dropdownArgs.y = y
@@ -199,6 +205,7 @@ local hudTab = flatten {
     },
     UIComponent.MenuRaw {
         x = HUD_COLUMNS.element, y = 140, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
+        ---@param ctx MenuContext
         fn = function(ctx)
             Gui:rect()
             Gui:setFixedSize(HUD_COLUMNS.right - HUD_COLUMNS.element, MenuStyle.line(1, ctx.s))
@@ -339,7 +346,7 @@ local graphicsTab = flatten {
     speedRow(290, "Field of View", "speedFov",
         "The view widens as you speed up, with a short push when boost\nstarts and when warp speed engages."),
     speedRow(344, "Camera Shake", "speedShake",
-        "A rumble while boosting, charging warp speed and at warp speed,\nand a jolt when boost starts and when warp speed engages or drops."),
+        "Camera shake from flight rumble, travel drive kicks, incoming hits,\nnearby explosions, debris impacts, and system jumps."),
     speedRow(398, "Motion Blur", "speedBlur",
         "Blur streaking out from your ship when boosting and at warp speed."),
     speedRow(452, "Chromatic Aberration", "speedAberration",
@@ -352,10 +359,19 @@ local graphicsTab = flatten {
         "Specks of dust streaking past, so you can see how fast you fly.\nAt warp speed the drive pushes them aside."),
     UIComponent.MenuSlider {
         x = 700, y = 676, label = "Speed Effects Strength",
-        toolTip = "Scales all the speed effects above together.\n100% is the default.",
+        toolTip = "Scales the visual speed effects above together (independent of camera shake).\n100% is the default.",
         min = 0, max = 2, increment = 0.05, format = percent,
         get = function() return GameState.render.speedIntensity end,
         set = function(v) GameState.render.speedIntensity = v end
+    },
+    UIComponent.MenuSlider {
+        x = 700, y = 782, label = "Camera Shake Intensity",
+        toolTip = "Scales all camera shake (flight, combat, explosions, debris, and jumps).\n0% disables shake without affecting other speed effects. 100% is the default.",
+        min = 0, max = 2, increment = 0.05, format = percent,
+        get = function()
+            return GameState.render.shakeIntensity ~= nil and GameState.render.shakeIntensity or 1.0
+        end,
+        set = function(v) GameState.render.shakeIntensity = v end
     },
     resetButton("graphics"),
 }
@@ -426,6 +442,7 @@ local function keybindingTableHeight()
 end
 
 ---All rows, placed in a container as tall as the table.
+---@param ctx MenuContext
 local function keybindingRows(ctx)
     local C = MenuStyle.color
     local font = MenuStyle.fontOf("regular", 18)
@@ -485,6 +502,7 @@ local keybindingTab = {
     UIComponent.MenuLabel { x = 819, y = 80, w = 372, size = 34, align = "center", text = "GAMEPAD", color = MenuStyle.color.text },
     UIComponent.MenuRaw {
         x = 101, y = 150, w = KEY_TABLE_W, h = KEY_TABLE_H,
+        ---@param ctx MenuContext
         fn = function(ctx)
             keyScale = ctx.s
             keybindingScroll:render()
