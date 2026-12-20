@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentCheckboxFactory
 ---@overload fun(args: UIComponentCheckboxConstructor): UIComponentCheckbox
-local Checkbox = setmetatable({}, meta)
+local Checkbox = setmetatable({}, ComponentFactory.meta)
 Checkbox.__index = Checkbox
 
 ---@class UIComponentCheckbox: UIComponent

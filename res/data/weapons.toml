@@ -40,16 +40,44 @@ armor_mult  = 1.45
 guided      = false
 anti_swarm  = false
 
-[classes.missile]
-label       = "MISSILE"
-description = "Guided standoff ordnance. Ignores orbit speed, steady armor punch; lower burst DPS than close turrets."
-optimal_m   = 82000
-falloff_m   = 30000
+[classes.laser_bolt]
+label       = "BOLT"
+description = "Light-skirmisher rapid laser. Nimble tracking and crisp shield punch at skirmish range; out-ranges point defense."
+optimal_m   = 46000
+falloff_m   = 22000
+tracking    = 2.05
+shield_mult = 1.35
+armor_mult  = 0.95
+guided      = false
+anti_swarm  = false
+
+[classes.rocket]
+label       = "ROCKET"
+description = "Medium guided skirmish ordnance. Pressures medium hulls reliably, loses accuracy against fast small orbiters."
+optimal_m   = 74000
+falloff_m   = 26000
 tracking    = 1.00
-shield_mult = 0.80
+shield_mult = 0.85
 armor_mult  = 1.15
 guided      = true
 anti_swarm  = false
+sig_min     = 0.62
+sig_max     = 1.15
+guided_vel_ref = 1.25
+
+[classes.torpedo]
+label       = "TORPEDO"
+description = "Heavy anti-capital guided ordnance. Scales up against large and capital hulls; poor application against agile escorts."
+optimal_m   = 50000
+falloff_m   = 30000
+tracking    = 1.00
+shield_mult = 0.68
+armor_mult  = 1.30
+guided      = true
+anti_swarm  = false
+sig_min     = 0.42
+sig_max     = 1.80
+guided_vel_ref = 0.56
 
 [classes.flak]
 label       = "FLAK"
@@ -78,16 +106,16 @@ anti_swarm  = false
 Laser               = "laser"
 LaserGreen          = "laser"
 LaserBlue           = "laser"
-LaserBolt           = "laser"
-LaserBoltMk2        = "laser"
+LaserBolt           = "laser_bolt"
+LaserBoltMk2        = "laser_bolt"
 XLLongChargeLaser   = "capital_beam"
 XLLongChargeLaserMk2 = "capital_beam"
 Plasma              = "pulse_rifle"
 PlasmaMk2           = "pulse_rifle"
 Railgun             = "railgun"
 RailgunMk2          = "railgun"
-MissileRocket       = "missile"
-MissileTorpedo      = "missile"
+MissileRocket       = "rocket"
+MissileTorpedo      = "torpedo"
 FlakCannon          = "flak"
 FlakCannonMk2       = "flak"
 BulwarkBeam         = "laser"

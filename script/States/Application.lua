@@ -4,6 +4,7 @@ local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local CursorManager = require('Input.CursorManager')
+local ErrorHandler = require('Core.Util.ErrorHandler')
 
 ---@class Application
 ---@field resX integer
@@ -539,13 +540,15 @@ function Application:immediateUI(renderFn)
     Window:beginDraw()
     ClipRect.PushDisabled()
 
-    do
-        renderFn()
-    end
+    local ok, err = xpcall(renderFn, ErrorHandler)
 
     -- Close again
     ClipRect.Pop()
     Window:endDraw()
+
+    if not ok then
+        error(err, 0)
+    end
 end
 
 return Application
