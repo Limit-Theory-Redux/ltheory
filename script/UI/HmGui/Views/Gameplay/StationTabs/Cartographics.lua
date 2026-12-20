@@ -221,7 +221,7 @@ function StationTabs.cartographics(_station, W, H)
         local entry = combined[i]
         if entry.active then
             local k = entry.contract
-            local can, why = ContractBoard:canDeliver(g, dock, k)
+            local can = ContractBoard:canDeliver(g, dock, k)
             Gui:beginHorizontalContainer()
             Gui:setFixedSize(px(leftW - 32), px(rowH))
             Gui:setBackgroundColor(C.TILE)
@@ -338,7 +338,7 @@ function StationTabs.cartographics(_station, W, H)
                 #ContractBoard.contracts, maxC), 13, C.WARN)
         end
         if button("ACCEPT EXPEDITION", { kind = "primary", width = detailW - 48, height = 50, size = 16,
-                enabled = not atCap and dock ~= nil }) then
+                enabled = not atCap and dock ~= nil }) and dock then
             local ok, why = ContractBoard:acceptSurvey(g, dock, o)
             if ok then
                 S.Sfx.play("ui_confirm", 0.75)

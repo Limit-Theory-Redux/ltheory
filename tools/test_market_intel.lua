@@ -364,6 +364,7 @@ local function testNearbyCachingAndInvalidation()
     MouseControl = { ScrollY = 1 }
     Color = function(r, g, b, a) return { r, g, b, a } end
     Cache = { Font = function() return {} end }
+    package.loaded["Render.Cache"] = Cache
     Input = { mouse = function() return { value = function() return 0 end } end }
     Gui = setmetatable({}, {
         __index = function(_, k)
