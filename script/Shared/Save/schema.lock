@@ -78,7 +78,7 @@
     "Shared/Save/SaveGame.lua:SaveGame.path": "b129ced30d87925a",
     "Shared/Save/SaveGame.lua:SaveGame.read": "1d43b419cafa3ba5",
     "Shared/Save/SaveGame.lua:SaveGame.remove": "55c092c3d33217d9",
-    "Shared/Save/SaveGame.lua:SaveGame.restoreManagers": "e5092a5bcc954182",
+    "Shared/Save/SaveGame.lua:SaveGame.restoreManagers": "7b7eae0c8b3cfc2e",
     "Shared/Save/SaveGame.lua:SaveGame.save": "2c114844897cce31",
     "Shared/Save/SaveGame.lua:SaveGame.summary": "94337f535d9d369b",
     "Shared/Save/SaveGame.lua:SaveGame.unpackSeed": "e4a9891152baba9f",
