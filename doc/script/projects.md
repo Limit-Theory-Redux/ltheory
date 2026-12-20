@@ -126,7 +126,8 @@ Watches conditions and runs consequences, so nothing polls by hand:
    The order pays the hull plus the modules and guns of the owner's design the ship is built on, at
    the yard's market as the player does at the Shipyard (`ShipPrices`), priced once when the design
    is drawn; the budget counts a rough figure for them (`estimate`), and the order tops the escrow up
-   from the owner when the design's cost more.
+   from the owner when the design's cost more. A save keeps an order's start (`orderSince`), its
+   design and its parts' price.
 3. Stations open **Supply** projects for inputs they run short of (instead of freight fees,
    `MarketMakerSystem`), and factions keep a standing **Fleet** project at what their defense budget
    pays for (instead of the spawner buying defense fighters), ordering one Build ship at a time. Done:
