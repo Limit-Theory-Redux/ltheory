@@ -17,6 +17,8 @@ local NameComponent     = require("Modules.Core.Components.NameComponent")
 ---@field _baseRenderMeshes table|nil
 ---@field turretHandles table|nil
 ---@field turrets table|nil
+---@field turretHardpoints StationTurretHardpoint[]|nil
+---@field weaponBattery WeaponBattery|nil
 ---@field marketRefreshedAt number|nil
 ---@overload fun(self: Entity, id: EntityId): Entity class internal
 ---@overload fun(id: EntityId): Entity class external

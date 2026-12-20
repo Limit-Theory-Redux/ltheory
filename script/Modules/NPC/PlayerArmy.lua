@@ -33,6 +33,42 @@ local PlayerArmy = {
     raidCooldowns = {},
 }
 
+---@class PlayerArmyConfig
+---@field garrisonInterval number
+---@field patrolInterval number
+---@field raidInterval number
+---@field invadeInterval number
+---@field garrisonFortifyBase number
+---@field garrisonFortifyMaxBonus number
+---@field garrisonFortifyDivisor number
+---@field patrolMinHostility integer
+---@field patrolBaseRate number
+---@field patrolHostilityStep number
+---@field patrolUpkeepCap number
+---@field patrolHourlyCap number
+---@field patrolAttritionPerHost number
+---@field raidBaseRate number
+---@field raidCooldown number
+---@field raidDrainBase number
+---@field raidDrainPerRatio number
+---@field raidDrainMax number
+---@field raidAttritionFactor number
+---@field raidAttritionMax number
+---@field invadeBasePower number
+---@field invadeControlWeight number
+---@field invadeHostilityWeight number
+---@field invadeCoreBonus number
+---@field invadeMinRatio number
+---@field invadeDrainBase number
+---@field invadeDrainPerRatio number
+---@field invadeDrainMax number
+---@field invadeCaptureThreshold number
+---@field invadeAttritionFactor number
+---@field invadeAttritionMax number
+---@field invadeRepulsedAttrition number
+---@field invadeRetreatHealthPct number
+
+---@type PlayerArmyConfig
 local DEFAULT_ARMY_CFG = {
     garrisonInterval        = 42.0,
     patrolInterval          = 42.0,
@@ -69,6 +105,7 @@ local DEFAULT_ARMY_CFG = {
     invadeRetreatHealthPct  = 28,
 }
 
+---@return PlayerArmyConfig
 local function armyCfg()
     local cfg = Config and Config.game and Config.game.playerArmy
     return cfg or DEFAULT_ARMY_CFG
@@ -483,7 +520,7 @@ end
 --- Extra garrison power for a realm's core systems (within 1 jump of capital).
 ---@param sysId integer
 ---@param owner Polity|nil
----@param cfg table
+---@param cfg PlayerArmyConfig
 ---@return number
 local function systemCoreBonus(sysId, owner, cfg)
     if not owner or not owner.capital then return 0 end

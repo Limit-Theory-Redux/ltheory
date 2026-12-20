@@ -912,7 +912,7 @@ function Meridian:attachStationWeaponBattery(station, stationLabel, hostilityIdx
     local rbCmp = station:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
     local hardpoints = station.turretHardpoints
-    if not body or not hardpoints or #hardpoints == 0 then return nil end
+    if not rbCmp or not body or not hardpoints or #hardpoints == 0 then return nil end
 
     local owner = Polities:ownerOf(self.currentSystemId)
     local team
@@ -999,7 +999,7 @@ function Meridian:attachStationWeaponBattery(station, stationLabel, hostilityIdx
                 entity = turretEnt,
                 component = turretCmp --[[@as TurretComponent]],
                 body = turretBody,
-                localPosition = bodyLocalPos,
+                localPosition = Vec3f(bodyLocalPos.x, bodyLocalPos.y, bodyLocalPos.z),
                 bodyLocalPosition = bodyLocalPos,
                 localRotation = identityRot,
                 surfaceNormal = hp.surfaceNormal,
@@ -1050,6 +1050,7 @@ function Meridian:attachStationWeaponBattery(station, stationLabel, hostilityIdx
         defaultWeapon = weapon,
     }
 
+    ---@cast construction ArmedShipConstruction
     local battery = self.weaponCombat:addBattery(WeaponBattery(construction, {
         name = (stationLabel or "Station") .. " battery",
         aiActive = true,
