@@ -36,13 +36,13 @@ function onDef_RigidBody_t(_t, mt)
     end
 
     function mt.__index.getPos(self, out)
-        local out = out or Position()
+        out = out or Position()
         libphx.RigidBody_GetPos(self, out)
         return out
     end
 
     function mt.__index.getPosLocal(self, out)
-        local out = out or Position()
+        out = out or Position()
         libphx.RigidBody_GetPosLocal(self, out)
         return out
     end
@@ -60,25 +60,25 @@ function onDef_RigidBody_t(_t, mt)
     --end
 
     function mt.__index.getRot(self, out)
-        local out = out or Quat()
+        out = out or Quat()
         libphx.RigidBody_GetRot(self, out)
         return out
     end
 
     function mt.__index.getRotLocal(self, out)
-        local out = out or Quat()
+        out = out or Quat()
         libphx.RigidBody_GetRotLocal(self, out)
         return out
     end
 
     function mt.__index.getVelocity(self, out)
-        local out = out or Vec3f()
+        out = out or Vec3f()
         libphx.RigidBody_GetVelocity(self, out)
         return out
     end
 
     function mt.__index.getVelocityA(self, out)
-        local out = out or Vec3f()
+        out = out or Vec3f()
         libphx.RigidBody_GetVelocityA(self, out)
         return out
     end

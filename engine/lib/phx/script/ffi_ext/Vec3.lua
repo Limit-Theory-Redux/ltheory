@@ -199,17 +199,17 @@ local function defineVec3_t(t, mt)
         return (v.x * v.x + v.y * v.y + v.z * v.z)
     end
 
-    function mt.__index.ilerp(a, b, t)
-        a.x = a.x + (b.x - a.x) * t
-        a.y = a.y + (b.y - a.y) * t
-        a.z = a.z + (b.z - a.z) * t
+    function mt.__index.ilerp(a, b, factor)
+        a.x = a.x + (b.x - a.x) * factor
+        a.y = a.y + (b.y - a.y) * factor
+        a.z = a.z + (b.z - a.z) * factor
     end
 
-    function mt.__index.lerp(a, b, t)
+    function mt.__index.lerp(a, b, factor)
         return (Vec3(
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t))
+            a.x + (b.x - a.x) * factor,
+            a.y + (b.y - a.y) * factor,
+            a.z + (b.z - a.z) * factor))
     end
 
     function mt.__index.lerpv(a, b, tv)

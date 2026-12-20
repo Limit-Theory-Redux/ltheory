@@ -140,19 +140,19 @@ local function defineVec4_t(t, mt)
         return v.x * v.x + v.y * v.y + v.z * v.z + v.w * v.w
     end
 
-    function mt.__index.ilerp(a, b, t)
-        a.x = a.x + (b.x - a.x) * t
-        a.y = a.y + (b.y - a.y) * t
-        a.z = a.z + (b.z - a.z) * t
-        a.w = a.w + (b.w - a.w) * t
+    function mt.__index.ilerp(a, b, factor)
+        a.x = a.x + (b.x - a.x) * factor
+        a.y = a.y + (b.y - a.y) * factor
+        a.z = a.z + (b.z - a.z) * factor
+        a.w = a.w + (b.w - a.w) * factor
     end
 
-    function mt.__index.lerp(a, b, t)
+    function mt.__index.lerp(a, b, factor)
         return (Vec4(
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t,
-            a.w + (b.w - a.w) * t))
+            a.x + (b.x - a.x) * factor,
+            a.y + (b.y - a.y) * factor,
+            a.z + (b.z - a.z) * factor,
+            a.w + (b.w - a.w) * factor))
     end
 
     function mt.__index.normalize(v)
