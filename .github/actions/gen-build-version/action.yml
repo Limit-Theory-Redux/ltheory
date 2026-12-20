@@ -1,0 +1,42 @@
+name: Generate Build Version
+description: Extract Cargo.toml version and short git SHA, then compute build version outputs.
+
+inputs:
+  mode:
+    description: "Build version mode ('ci' or 'release')"
+    required: true
+
+outputs:
+  build:
+    description: "Computed build version string"
+    value: ${{ steps.build_name.outputs.build }}
+  kind:
+    description: "Release build kind ('tagged' or 'nightly', set in release mode)"
+    value: ${{ steps.build_name.outputs.kind }}
+  tag:
+    description: "Release tag name (set in release mode)"
+    value: ${{ steps.build_name.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - name: Name this build
+      id: build_name
+      shell: bash
+      env:
+        BUILD_MODE: ${{ inputs.mode }}
+      run: |
+        set -euo pipefail
+        case "$BUILD_MODE" in
+          ci|release) ;;
+          *)
+            echo "error: unsupported mode '${BUILD_MODE}' (expected 'ci' or 'release')" >&2
+            exit 1
+            ;;
+        esac
+        VERSION=$(awk -F '"' '/^version =/ { print $2 }' Cargo.toml)
+        echo "The package version is $VERSION"
+        CALCULATED_SHA=$(git rev-parse --short "$GITHUB_SHA")
+        echo "The short commit SHA is $CALCULATED_SHA"
+        NEXT_VERSION="$VERSION" SHA_SHORT="$CALCULATED_SHA" \
+          python3 tools/ci/build_version.py "$BUILD_MODE" --github-output "$GITHUB_OUTPUT"
