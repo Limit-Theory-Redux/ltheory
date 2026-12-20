@@ -28,6 +28,8 @@ local MeridianSensors = {
     ---@type UIComponentSensorHud|nil
     hud = nil,
     lastPicture = nil,
+    ---@type SensorPictureData|nil
+    _picture = nil,
     syncTimer = 0,
     baseDials = nil,
     lastShipId = nil,
@@ -480,7 +482,8 @@ function MeridianSensors:update(game, dt)
     local rb = rbCmp and rbCmp:getRigidBody()
     local rot = rb and rb:getRot()
     if rot then
-        local picture = SensorPicture.build(sensor, rot:getForward(), rot:getRight(), rot:getUp())
+        local picture = SensorPicture.build(sensor, rot:getForward(), rot:getRight(), rot:getUp(), self._picture)
+        self._picture = picture
         self.lastPicture = picture
         self.hud:update(picture, dt)
     else
@@ -495,6 +498,7 @@ function MeridianSensors:reset()
         self.hud:setFocused(false)
     end
     self.lastPicture = nil
+    self._picture = nil
     self.managedByScenario = false
     self.syncTimer = 0
     self.baseDials = nil
