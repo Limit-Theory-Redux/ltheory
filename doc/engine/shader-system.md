@@ -228,7 +228,7 @@ because `Shader::reload()` already keeps the old program in place on the Rust si
 ## Debugging
 
 ```bash
-RUST_LOG=debug ./bin/ltr RenderingTest
+RUST_LOG=debug ./bin/meridian RenderingTest
 ```
 
 Representative log lines:

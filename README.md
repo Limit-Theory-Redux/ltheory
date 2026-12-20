@@ -22,9 +22,9 @@ Open work, gameplay and engine, is listed in [TODO.md](TODO.md).
 
 Meridian generally contains content under two different licenses based on origin:
 
-### Original Meridian Content
+### Original Limit Theory Content
 
-All content derived from Josh Parnell's original Meridian project (including code, assets, models, textures, sounds, documentation, etc.) remains under [The Unlicense](./UNLICENSE-ORIGINAL.txt), effectively placing it in the public domain. This means this portion of the project can be used for any purpose without restriction.
+All content derived from Josh Parnell's original Limit Theory project (including code, assets, models, textures, sounds, documentation, etc.) remains under [The Unlicense](./UNLICENSE-ORIGINAL.txt), effectively placing it in the public domain. This means this portion of the project can be used for any purpose without restriction.
 
 ### New Contributions
 All new content and substantial modifications created specifically for Meridian are generally dual-licensed under:
@@ -42,7 +42,7 @@ While we generally use an origin-based approach to licensing (original content u
 
 ### Contributing
 By contributing to this project, you agree that your contributions follow this same licensing structure:
-- Modifications to original Meridian content remain under The Unlicense
+- Modifications to original Limit Theory content remain under The Unlicense
 - New content and substantial modifications are generally dual-licensed under Apache 2.0/MIT
 - Exceptions may be made for specific types of content (e.g., music, artwork) with appropriate license headers or license files
 
