@@ -22,6 +22,7 @@ local Hulls = require("Shared.Registries.Hulls")
 local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
 local Sfx = require("Shared.Audio.Sfx")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 
 local C, _ = StationFrame.C, StationFrame.F
@@ -49,6 +50,7 @@ local Shared = {
     Hulls = Hulls,
     StationFrame = StationFrame,
     Sfx = Sfx,
+    FeedbackCue = FeedbackCue,
     UIJuice = UIJuice,
 }
 

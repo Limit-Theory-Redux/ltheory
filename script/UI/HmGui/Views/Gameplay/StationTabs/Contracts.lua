@@ -195,7 +195,7 @@ function StationTabs.contracts(_station, W, H)
                     if can then
                         local ok, err = ContractBoard:deliver(g, dock, k)
                         if ok then
-                            S.Sfx.play("trade_sell", 0.75)
+                            S.FeedbackCue.emit("contract_complete")
                             S.UIJuice.gain("contract", { amount = k.reward or 0, unit = "cr",
                                 label = ContractBoard.KIND_NAMES[k.kind] or "Contract", note = "CONTRACT PAID" })
                         else

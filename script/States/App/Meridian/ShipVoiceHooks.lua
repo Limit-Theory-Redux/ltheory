@@ -12,6 +12,7 @@ return function(MeridianClass, D)
     ---@class Meridian
     local Meridian = MeridianClass
     local ShipVoice = D.ShipVoice
+    local FeedbackCue = D.FeedbackCue
     local CoreComponentsAll = D.CoreComponentsAll
     local PhysicsComponents = D.PhysicsComponents
     local ConstructComponents = D.ConstructComponents
@@ -123,6 +124,7 @@ return function(MeridianClass, D)
         if maxShield > 0 then
             if curShield <= 0.01 and st.curShield > 0.01 then
                 st.shieldDepleted = true
+                FeedbackCue.emit("shield_break")
                 ShipVoice.play("shield_depleted")
             elseif shieldFrac <= 0.25 and st.shieldFrac > 0.25 and curShield > 0.01 then
                 ShipVoice.play("shield_low")
@@ -136,6 +138,7 @@ return function(MeridianClass, D)
 
         -- 2. Hull: compromised -> critical (hull_failure fires directly in enterDeath)
         if hullFrac <= 0.25 and st.hullFrac > 0.25 and curHull > 0 then
+            FeedbackCue.emit("hull_critical")
             ShipVoice.play("hull_critical")
         elseif hullFrac <= 0.85 and st.hullFrac > 0.85 and hullFrac > 0.25 then
             ShipVoice.play("hull_damaged")
@@ -157,16 +160,15 @@ return function(MeridianClass, D)
         -- business, so only the sound effects play (no voice)
         local quietDrive = apActive or st.apActive
         if driveState ~= st.driveState then
-            local Sfx = require("Shared.Audio.Sfx")
             if driveState == "charging" then
-                Sfx.play("warp_charge", 0.72, 0.5)
+                FeedbackCue.emit("warp_charge")
                 if not quietDrive then ShipVoice.play("warp_drive_charging") end
             elseif driveState == "active" then
-                Sfx.play("warp_engage", 0.88, 0.5)
+                FeedbackCue.emit("warp_engage")
                 if not quietDrive then ShipVoice.play("warp_drive_active") end
-            elseif st.driveState == "active" and (driveState == "decelerating" or driveState == "idle")
-                and not quietDrive then
-                ShipVoice.play("warp_drive_disengaged")
+            elseif st.driveState == "active" and (driveState == "decelerating" or driveState == "idle") then
+                FeedbackCue.emit("warp_disengage")
+                if not quietDrive then ShipVoice.play("warp_drive_disengaged") end
             end
             st.driveState = driveState
         end
