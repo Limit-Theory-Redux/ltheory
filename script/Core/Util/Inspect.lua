@@ -93,6 +93,8 @@ local function escape(str)
         "%c", shortControlCharEscapes))
 end
 
+---@param str unknown
+---@return boolean
 local function isIdentifier(str)
     return type(str) == "string" and not not str:match("^[_%a][_%a%d]*$")
 end
@@ -148,6 +150,8 @@ local function getKeys(t)
     return keys, keysLen, seqLen
 end
 
+---@param x unknown
+---@param cycles table
 local function countCycles(x, cycles)
     if type(x) == "table" then
         if cycles[x] then
@@ -163,6 +167,10 @@ local function countCycles(x, cycles)
     end
 end
 
+---@param path table
+---@param a unknown
+---@param b? unknown
+---@return table
 local function makePath(path, a, b)
     local newPath = {}
     local len = #path
@@ -175,6 +183,11 @@ local function makePath(path, a, b)
 end
 
 
+---@param process fun(item: unknown, path: table): unknown
+---@param item unknown
+---@param path table
+---@param visited table
+---@return unknown
 local function processRecursive(process,
                                 item,
                                 path,
@@ -203,6 +216,8 @@ local function processRecursive(process,
     return processed
 end
 
+---@param buf table
+---@param str string
 local function puts(buf, str)
     buf.n = buf.n + 1
     buf[buf.n] = str
@@ -223,6 +238,7 @@ local Inspector = {}
 
 local Inspector_mt = { __index = Inspector }
 
+---@param inspector table
 local function tabify(inspector)
     puts(inspector.buf, inspector.newline .. rep(inspector.indent, inspector.level))
 end
@@ -304,6 +320,9 @@ function Inspector:putValue(v)
     end
 end
 
+---@param root unknown
+---@param options table?
+---@return string
 function inspect.inspect(root, options)
     options = options or {}
 

@@ -23,6 +23,9 @@ function CType.Struct(name)
     return self
 end
 
+---@param name string
+---@param parent table
+---@return table
 function CType.Subclass(name, parent)
     local self = CStruct(name)
     self.parent = parent

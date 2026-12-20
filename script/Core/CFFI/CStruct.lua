@@ -1,5 +1,9 @@
 local Type = require('Core.CFFI.Type')
 
+---@param self table
+---@param T table
+---@param name string
+---@return table
 local function add(self, T, name)
     if self.fieldTable[name] then
         Log.Error('Type <%s> already has field with name <%s>', self.name, name)

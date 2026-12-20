@@ -90,6 +90,8 @@ function RenderInfoOverlay:tick()
     end
 end
 
+---@param s string
+---@return table<string, string>
 local function parseInfo(s)
     local t = {}
     for k, v in s:gmatch("([%w_]+)=([^\n]*)") do t[k] = v end

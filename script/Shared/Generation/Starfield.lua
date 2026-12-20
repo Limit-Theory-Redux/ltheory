@@ -1,3 +1,6 @@
+---@param rng RNG
+---@param count number
+---@return Mesh
 local function generateStarfield(rng, count)
     local self = Mesh.Create()
     local brightness = 0.015

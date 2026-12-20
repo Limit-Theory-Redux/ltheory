@@ -243,6 +243,8 @@ local function formatCredits(n)
     return PlayerWallet.format(n)
 end
 
+---@param hull table
+---@return string
 local function hullMountSummary(hull)
     local sizes = {}
     for _, socket in ipairs(hull.sockets or {}) do

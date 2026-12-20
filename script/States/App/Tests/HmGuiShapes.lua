@@ -25,6 +25,8 @@ local TAPE = 320 -- widget size: the line's outer radius is 160
 local FADE = { centre = 270, visible = 15, gone = 40 }
 
 local function tapePieces()
+    ---@param args UIComponentWedgeConstructor
+    ---@return unknown
     local function wedge(args)
         args.fade = FADE
         args.align = center
