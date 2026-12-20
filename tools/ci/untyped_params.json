@@ -42,7 +42,7 @@
     "engine/lib/phx/script/ffi_ext/Tex3D.lua": 5,
     "engine/lib/phx/script/ffi_ext/TexCube.lua": 5,
     "engine/lib/phx/script/ffi_ext/TexGen.lua": 4,
-    "engine/lib/phx/script/ffi_ext/Vec2.lua": 75,
+    "engine/lib/phx/script/ffi_ext/Vec2.lua": 74,
     "engine/lib/phx/script/ffi_ext/Vec3.lua": 107,
     "engine/lib/phx/script/ffi_ext/Vec4.lua": 64,
     "engine/lib/phx/script/ffi_ext/Window.lua": 1,
