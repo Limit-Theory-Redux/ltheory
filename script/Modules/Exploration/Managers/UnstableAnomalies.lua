@@ -238,7 +238,7 @@ function UnstableAnomalies:discover(anom, game, silent)
     require("Modules.Progression.Academy"):note("anomaly")
     self:syncPersisted(anom)
     if not silent and game then
-        if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.65) end
+        if Sfx and Sfx.cue then Sfx.cue("discovery_anomaly") end
         ShipVoice.play("anomaly_detected")
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 25, game)
         game:notify(string.format("An unstable anomaly: it leads to %s (%s space), until it collapses.",

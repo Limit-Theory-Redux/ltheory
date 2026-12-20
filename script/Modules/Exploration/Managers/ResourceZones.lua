@@ -756,7 +756,7 @@ function ResourceZones:discoverZone(zone, game, silent)
     self:ensureAnchor(zone)
     self:syncPersisted(zone)
     if not silent and game then
-        if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.55) end
+        if Sfx and Sfx.cue then Sfx.cue("discovery_zone") end
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 12, game)
         local kindLabel = zone.kind == "gas" and "Gas field" or "Radiation anomaly"
         game:notify(string.format("%s discovered: %s (%s)", kindLabel, zone.name, zone.primaryItem), zone.color)
