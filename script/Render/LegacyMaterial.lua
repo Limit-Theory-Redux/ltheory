@@ -17,12 +17,6 @@ local Material = Class("Material")
 
 local allMaterials = {}
 
-OnEvent('Engine.Reload', function()
-    for i = 1, #allMaterials do
-        allMaterials[i]:reload()
-    end
-end)
-
 ---@param tex Tex2D
 local function setTextureState(tex)
     tex:genMipmap()
