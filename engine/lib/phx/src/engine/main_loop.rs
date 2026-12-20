@@ -118,9 +118,10 @@ impl ApplicationHandler for MainLoop {
                         .update_mouse(device_id, |state| state.update_scroll_line(x, y));
                 }
                 event::MouseScrollDelta::PixelDelta(p) => {
-                    engine.input.update_mouse(device_id, |state| {
-                        state.update_scroll_pixel(p.x as f32, p.y as f32)
-                    });
+                    let p = p.to_logical::<f32>(engine.window.resolution.scale_factor());
+                    engine
+                        .input
+                        .update_mouse(device_id, |state| state.update_scroll_pixel(p.x, p.y));
                 }
             },
             WindowEvent::PinchGesture {
@@ -171,6 +172,7 @@ impl ApplicationHandler for MainLoop {
                     .set_physical_resolution(size.width, size.height);
 
                 engine.cache.window.resolution = engine.window.resolution.clone();
+                engine.renderer.try_resize(size.width, size.height);
             }
             WindowEvent::Focused(focused) => {
                 engine.window.focused = focused;
@@ -178,13 +180,11 @@ impl ApplicationHandler for MainLoop {
                 // it comes back, the cursor can be anywhere, and that is a
                 // jump, not the mouse having been moved there
                 engine.input.mouse_state_mut().set_focused(focused);
-                // The OS lets go of a grabbed cursor when the window loses
-                // focus (on Windows the clip goes): take it again, or the
-                // cursor wanders onto other windows and monitors in flight
-                if focused && engine.window.cursor.grab_mode != CursorGrabMode::None {
-                    if let Some(winit_window) = &engine.winit_window {
-                        attempt_grab(winit_window.window(), engine.window.cursor.grab_mode);
-                    }
+                // The OS lets go of a grabbed cursor and can reset cursor
+                // visibility when the window loses focus: reapply both on the
+                // next frame so the cursor stays centered, grabbed, and hidden.
+                if focused {
+                    engine.reapply_cursor();
                 }
             }
             WindowEvent::DroppedFile(file) => {

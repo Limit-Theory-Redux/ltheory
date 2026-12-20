@@ -260,7 +260,7 @@ end
 --- clears the margin. Re-planned every frame, the ship curves round the body
 --- and makes for the target once the line is clear. The target itself (and a
 --- body the target sits right against) does not count: that is where it goes.
----@param ap table the AutoPilot component (keeps the side chosen)
+---@param ap AutoPilotComponent the AutoPilot component (keeps the side chosen)
 ---@param shipPos Position
 ---@param target Position
 ---@param targetEntity Entity|nil
@@ -442,6 +442,8 @@ function AutoPilotSystem:clearAhead(ap, rb, targetEntity, vx, vy, vz, dt)
     local hit = RaycastHelper:castSegment(world, pos,
         Position(pos.x + cx * look, pos.y + cy * look, pos.z + cz * look), {
             ignoreBody = rb,
+            ---@param body RigidBody
+            ---@return boolean
             shouldIgnore = function(body)
                 return body == targetRb or body:getParentBody() == rb
             end,
@@ -592,11 +594,14 @@ function AutoPilotSystem.estimateTime(t)
     return time + s / math.max(v, base)
 end
 
+---@param dt number
+---@param shipEntity Entity|nil
 function AutoPilotSystem:update(dt, shipEntity)
     if not shipEntity then return end
 
     local ap = shipEntity:get(ConstructComponents.AutoPilot)
     if not ap or not ap:isActive() then return end
+    ---@cast ap AutoPilotComponent
 
     local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
     if not rbCmp then self:disengage(shipEntity); return end

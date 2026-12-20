@@ -5,6 +5,7 @@
 -- Types --
 local ProjectileDefinition = require("Shared.Types.ProjectileDefinition")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local Units = require("Shared.Units")
 
 -- Speeds are authored in real m/s and compressed to engine game units once,
 -- here (gameunit = meter scaled by globalScale downstream).
@@ -54,12 +55,12 @@ ProjectileDefinition {
         kind = Enums.Weapon.Visual.Pulse,
         bodyColor = Color(0.3, 0.8, 2.0, 1.0),
         lightColor = Color(0.3, 0.9, 3.0, 1.0),
-        lightRadius = 0.0,
+        lightRadius = Units.km(2),
         lightIntensity = 0.20,
         dissipationDuration = 0.35,
         firingLight = {
             color = Color(0.02, 0.18, 1.0, 1.0),
-            radius = 0.0,
+            radius = Units.km(1.2),
             intensity = 0.06,
             muzzleOffset = 0.12,
             duration = 0.12,
@@ -87,12 +88,12 @@ ProjectileDefinition {
         kind = Enums.Weapon.Visual.Pulse,
         bodyColor = Color(1.75, 0.16, 0.035, 1.0),
         lightColor = Color(2.0, 0.24, 0.05, 1.0),
-        lightRadius = 0.0,
+        lightRadius = Units.km(2),
         lightIntensity = 0.16,
         dissipationDuration = 0.22,
         firingLight = {
             color = Color(1.0, 0.08, 0.015, 1.0),
-            radius = 0.0,
+            radius = Units.km(1.2),
             intensity = 0.05,
             muzzleOffset = 0.10,
             duration = 0.09,
@@ -118,12 +119,12 @@ ProjectileDefinition {
         kind = Enums.Weapon.Visual.Pulse,
         bodyColor = Color(2.4, 1.6, 0.5, 1.0),
         lightColor = Color(3.0, 2.0, 0.7, 1.0),
-        lightRadius = 0.0,
+        lightRadius = Units.km(2),
         lightIntensity = 0.14,
         dissipationDuration = 0.18,
         firingLight = {
             color = Color(1.0, 0.7, 0.25, 1.0),
-            radius = 0.0,
+            radius = Units.km(1.2),
             intensity = 0.05,
             muzzleOffset = 0.08,
             duration = 0.07,
@@ -151,12 +152,12 @@ ProjectileDefinition {
         kind = Enums.Weapon.Visual.Pulse,
         bodyColor = Color(1.6, 1.9, 2.4, 1.0),
         lightColor = Color(1.9, 2.2, 2.8, 1.0),
-        lightRadius = 0.0,
+        lightRadius = Units.km(2),
         lightIntensity = 0.18,
         dissipationDuration = 0.15,
         firingLight = {
             color = Color(0.8, 0.9, 1.0, 1.0),
-            radius = 0.0,
+            radius = Units.km(1.2),
             intensity = 0.06,
             muzzleOffset = 0.10,
             duration = 0.08,

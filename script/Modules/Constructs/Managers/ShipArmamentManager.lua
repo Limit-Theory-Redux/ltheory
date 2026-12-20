@@ -83,6 +83,8 @@ function ShipArmamentManager:planLoadout(mounts, args)
     return result
 end
 
+---@param resolved LoadoutEntry
+---@return { weaponId: integer|nil, weaponRef: ProceduralContentRef|nil }
 local function identityForResolved(resolved)
     return {
         weaponId = resolved.weaponId,

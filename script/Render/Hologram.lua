@@ -176,6 +176,9 @@ local function analyse(meshes, edgeAngle)
 end
 
 --- The model of `meshes` for an edge angle, worked out once.
+---@param meshes Mesh[]
+---@param edgeAngle number
+---@return table|nil
 local function modelOf(meshes, edgeAngle)
     local first = meshes[1]
     if not first then return nil end
@@ -213,6 +216,9 @@ local IDENTITY = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
 
 --- The matrices of a view of `model`: the clip-space transform (16 numbers,
 --- column-major) and the camera in the meshes' frame.
+---@param model table
+---@param view HologramView
+---@return number[], number, number, number
 local function viewOf(model, view)
     local c, reach = model.centre, model.reach
     local R = view.rotation or IDENTITY
@@ -338,6 +344,11 @@ end
 
 local paramsType, postParamsType
 
+---@param v table|ffi.cdata*
+---@param x number
+---@param y number
+---@param z number
+---@param w number
 local function setVec4(v, x, y, z, w)
     v.x, v.y, v.z, v.w = x, y, z, w
 end

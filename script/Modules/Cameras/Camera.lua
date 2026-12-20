@@ -69,6 +69,8 @@ end
 -- NOTE : 'window' means the OpenGL window
 -- NOTE : 'screen' means the camera widget, which may be offset and resized within the window
 
+---@param wnd Vec2f
+---@return Vec2f
 function Camera:windowToScreen(wnd)
     local ss = Vec2f()
     ss.x = wnd.x - self.x
@@ -76,6 +78,8 @@ function Camera:windowToScreen(wnd)
     return ss
 end
 
+---@param ss Vec2f
+---@return Vec3f
 function Camera:screenToNDC(ss)
     local ndc = Vec3f()
     ndc.x = 2.0 * ss.x / self.sx - 1.0
@@ -86,6 +90,8 @@ end
 
 -- BUG : ndc.z = 1 gives NaNs when zNear == 0.1 and zFar == 1e7. Expect 0.1
 -- BUG : ndc.z = 1 gives 9,586,980 when zNear == 10 and zFar == 1e7. Expect 10,000,000
+---@param ndc Vec3f
+---@return Vec3f
 function Camera:ndcToView(ndc)
     local vs4 = self.mProjInv:mulVec(Vec4f(ndc.x, ndc.y, ndc.z, 1.0))
     local vs  = vs4:divs(vs4.w):toVec3f()
@@ -97,17 +103,23 @@ function Camera:viewToWorld(vs)
     return ws
 end
 
+---@param ws Position
+---@return Vec3f
 function Camera:worldToView(ws)
     local vs = self.mView:mulPoint(ws:relativeTo(self.pos))
     return vs
 end
 
+---@param vs Vec3f
+---@return Vec3f, number
 function Camera:viewToNDC(vs)
     local ndc4 = self.mProj:mulVec(Vec4f(vs.x, vs.y, vs.z, 1.0))
     local ndc  = ndc4:divs(ndc4.w):toVec3f()
     return ndc, Math.Sign(ndc4.w)
 end
 
+---@param ndc Vec3f
+---@return Vec2f
 function Camera:ndcToScreen(ndc)
     local ss = Vec2f()
     ss.x = self.sx * (ndc.x + 1.0) / 2.0
@@ -115,6 +127,8 @@ function Camera:ndcToScreen(ndc)
     return ss
 end
 
+---@param ss Vec2f
+---@return Vec2f
 function Camera:screenToWindow(ss)
     local wnd = Vec2f()
     wnd.x = ss.x + self.x
@@ -127,7 +141,13 @@ end
 -- Helper Transformations ------------------------------------------------------
 -- NOTE : These are all for *positions* not *directions*
 
+---@class LegacyScreenRectEntity
+---@field getBoundingBoxLocal fun(self: LegacyScreenRectEntity): Box3f
+---@field toWorld fun(self: LegacyScreenRectEntity, p: Vec3f): Position
+
 -- OPTIMIZE : Creating a table is maybe not so great
+---@param entity LegacyScreenRectEntity
+---@return number, number, number, number
 function Camera:entityToScreenRect(entity)
     local box = entity:getBoundingBoxLocal()
     local points = {
@@ -155,6 +175,9 @@ function Camera:entityToScreenRect(entity)
     return xMin, yMin, xMax - xMin, yMax - yMin
 end
 
+---@param ndc Vec3f
+---@param length number
+---@return Ray
 function Camera:ndcToRay(ndc, length)
     ndc.z = 0.9
     local vs = self:ndcToView(ndc)

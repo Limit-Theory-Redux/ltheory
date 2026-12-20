@@ -110,10 +110,14 @@ function InitFiles:readUserInits()
     local section     -- the GameState table of the current [section]; nil if unknown
     local sectionName -- its name as written, for warnings
 
+    ---@param name string
+    ---@return string
     local function firstToLower(name)
         return (name:gsub("^%u", string.lower))
     end
 
+    ---@param name string
+    ---@return string
     local function firstToUpper(name)
         return (name:gsub("^%l", string.upper))
     end
@@ -234,6 +238,9 @@ function InitFiles:writeUserInits()
 
     ---An option's name as user.ini writes it (lower case), or its number if it has
     ---none (the file is already open for writing: an error here would leave it empty).
+    ---@param names string[]|nil
+    ---@param index integer
+    ---@return string
     local function optionName(names, index)
         local name = names and names[index]
         if name then
@@ -261,6 +268,9 @@ function InitFiles:writeUserInits()
         end
     end
 
+    ---@param t table
+    ---@param f? fun(a: unknown, b: unknown): boolean
+    ---@return fun(): unknown, unknown
     local function pairsByKeys(t, f)
         local a = {}
         for n in pairs(t) do table.insert(a, n) end

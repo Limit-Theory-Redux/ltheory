@@ -68,6 +68,8 @@ function List:clone()
 end
 
 -- Return a random element using rng as a random source
+---@param rng RNG
+---@return unknown
 function List:choose(rng)
     return self[rng:getInt(1, #self)]
 end
@@ -175,6 +177,8 @@ function List:getPrev(cur)
 end
 
 -- Shallow copies all elements of other into this list
+---@param other table
+---@return table
 function List:iMerge(other)
     for i = 1, #other do self[#self + 1] = other[i] end
     return self
@@ -186,6 +190,8 @@ function List:insert(i, elem)
 end
 
 -- Return elements that appear in both this list and other
+---@param other table
+---@return table
 function List:intersection(other)
     local results = List()
     for i = 1, #self do
@@ -263,6 +269,8 @@ function List:maxGiven(lessFn)
 end
 
 -- Return a new table containing the values of this table and the provided one
+---@param other table
+---@return table
 function List:merge(other)
     local clone = List()
     for i = 1, #self do clone[#clone + 1] = self[i] end
@@ -369,6 +377,8 @@ function List:removeFast(elem)
 end
 
 -- Remove the first occurrence of all elems from the list
+---@param elems table
+---@return table
 function List:removeSet(elems)
     for i = 1, #elems do
         self:remove(elems[i])
@@ -378,6 +388,8 @@ end
 
 -- Remove the last occurrence of all elems from the list, putting the last
 -- element of the list in its slot
+---@param elems table
+---@return table
 function List:removeSetFast(elems)
     for i = #elems, 1, -1 do
         self:removeFast(elems[i])
@@ -423,6 +435,8 @@ function List:reverse()
 end
 
 -- Shuffle the order of elements using rng as a random source
+---@param rng RNG
+---@return table
 function List:shuffle(rng)
     for i = 1, #self - 1 do
         local j = rng:getInt(i, #self)
@@ -459,6 +473,8 @@ function List:transform(transformFn)
 end
 
 -- Return elements that appear in either this list or other (without duplication)
+---@param other table
+---@return table
 function List:union(other)
     local results = self:clone()
     for i = 1, #other do

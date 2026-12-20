@@ -6,6 +6,8 @@ function Boxes.Box(p, s, r, b)
 end
 
 -- RandomBox(rng)
+---@param rng RNG
+---@return table
 function Boxes.RandomBox(rng)
     local p = Vec3d(rng:getExp(), rng:getExp(), rng:getExp())
     local s = Vec3d(rng:getExp(), rng:getExp(), rng:getExp())
@@ -18,6 +20,11 @@ function Boxes.RandomBox(rng)
 end
 
 -- BoxesToMesh(list of boxes, bevel, resolution, mirror)
+---@param boxes table
+---@param bevel number
+---@param res integer
+---@param mirror boolean?
+---@return Mesh
 function Boxes.BoxesToMesh(boxes, bevel, res, mirror)
     if mirror == nil then mirror = true end
     local boxMesh = BoxMesh.Create()

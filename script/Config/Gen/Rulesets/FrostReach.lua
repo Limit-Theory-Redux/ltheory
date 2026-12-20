@@ -22,6 +22,10 @@ Ruleset.planets.aspects.orbitRadius = { type = Enums.Gen.Rule.Range, min = 1.2, 
 Ruleset.planets.aspects.type = {
     type = Enums.Gen.Rule.Custom,
     default = T.Icy,
+    ---@param rng RNG
+    ---@param _rule table
+    ---@param context table
+    ---@return string
     fn = function(rng, _rule, context)
         if context:get("planetIndex") == 1 then return T.Rocky end
         return PlanetTables.pick(rng, { [T.Icy] = 0.4, [T.IceGiant] = 0.35, [T.Barren] = 0.15, [T.GasGiant] = 0.1 }) or T.Icy

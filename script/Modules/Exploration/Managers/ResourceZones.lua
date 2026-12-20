@@ -24,11 +24,66 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 ---     sharply closer to the core. The outer band is harmless (anyone can
 ---     harvest there); only the hot core drains shields (and scorches hull if
 ---     shields fail), for the better yield.
+---@class ResourceZonePersisted
+---@field discovered boolean
+---@field remaining number
+---@field spentAt number|nil
+---@field gen integer
+
+---@class ResourceZone
+---@field id integer
+---@field key string
+---@field systemId integer
+---@field seed GameSeed
+---@field kind "gas"|"radiation"
+---@field name string
+---@field typeName string
+---@field baseSeed GameSeed
+---@field gen integer
+---@field spentAt number|nil
+---@field primaryItem string
+---@field secondaryItem string|nil
+---@field color number[]
+---@field accent number[]|nil
+---@field position { x: number, y: number, z: number }
+---@field baseRadius number
+---@field radius number
+---@field currentRadius number
+---@field targetRadius number
+---@field gasStage integer
+---@field harvestPulse number
+---@field coreRadius number
+---@field capacity number
+---@field remaining number
+---@field discovered boolean
+---@field loudness number
+---@field anchorEntity Entity|nil
+---@field anchorBody RigidBody|nil
+---@field visualEntity Entity|nil
+---@field visualBody RigidBody|nil
+---@field lightIntensity number|nil
+---@field fade number|nil
+
+---@class ResourceZoneMapEntry
+---@field entity Entity
+---@field position { x: number, y: number, z: number }
+---@field label string
+---@field color number[]
+---@field resourceZone boolean
+---@field zoneKind "gas"|"radiation"
+---@field discovered boolean|nil
+---@field signature boolean|nil
+---@field loudness number|nil
+---@field offset { x: number, y: number, z: number }|nil
+---@field uncertainty number|nil
+---@field trackKey string|nil
+---@field zone ResourceZone
+
 ---@class ResourceZones
 local ResourceZones = {
-    ---@type table[] zones in the current star system
+    ---@type ResourceZone[] zones in the current star system
     zones = {},
-    ---@type table<string, table> persisted state keyed by "sysId:zoneId"
+    ---@type table<string, ResourceZonePersisted> persisted state keyed by "sysId:zoneId"
     persisted = {},
     ---@type integer|nil
     currentSystemId = nil,
@@ -45,6 +100,7 @@ local ResourceZones = {
 local quadMesh, quadShader, QuadDrawBlock
 local beamMesh, beamShader, BeamDrawBlock
 local gasSphereMesh
+---@type table<Entity, ResourceZone>
 local gasZonesByEntity = setmetatable({}, { __mode = "k" })
 
 --- Seconds a zone takes to fade away once it's harvested dry.
@@ -52,7 +108,7 @@ local FADE_TIME = 2.8
 
 --- Harvested dry: nothing left a cycle can take. Gone from the HUD, the
 --- overview and the map; its cloud or jets fade out (`zone.fade`, 1 to 0).
----@param zone table
+---@param zone ResourceZone
 ---@return boolean
 local function spent(zone)
     return zone.remaining < 1
@@ -123,6 +179,8 @@ local function zoneKey(systemId, zoneId)
     return string.format("%d:%d", systemId or 1, zoneId or 1)
 end
 
+---@param name string|nil
+---@return ItemDefinition|nil
 local function itemByName(name)
     if not name then return nil end
     local def = Items:getByName(name)
@@ -130,6 +188,9 @@ local function itemByName(name)
     return Items.byName and Items.byName[name:gsub("[^%w]", "")]
 end
 
+---@param a Position|{ x: number, y: number, z: number }
+---@param b Position|{ x: number, y: number, z: number }
+---@return number
 local function distance3(a, b)
     local dx = a.x - b.x
     local dy = a.y - b.y
@@ -150,6 +211,16 @@ local function ensureShaders()
     end
 end
 
+---@param pass RenderPass
+---@param eye Position
+---@param wx number
+---@param wy number
+---@param wz number
+---@param r number
+---@param g number
+---@param b number
+---@param alpha number
+---@param size number
 local function drawBillboard(pass, eye, wx, wy, wz, r, g, b, alpha, size)
     local m = Matrix.Translation(wx - eye.x, wy - eye.y, wz - eye.z)
     local d = pass:alloc(QuadDrawBlock)
@@ -160,6 +231,21 @@ local function drawBillboard(pass, eye, wx, wy, wz, r, g, b, alpha, size)
     pass:drawMesh(quadMesh)
 end
 
+---@param pass RenderPass
+---@param eye Position
+---@param ox number
+---@param oy number
+---@param oz number
+---@param dx number
+---@param dy number
+---@param dz number
+---@param length number
+---@param width number
+---@param r number
+---@param g number
+---@param b number
+---@param alpha number
+---@param seed number
 local function drawJet(pass, eye, ox, oy, oz, dx, dy, dz, length, width, r, g, b, alpha, seed)
     local startRel = Vec3f(ox - eye.x, oy - eye.y, oz - eye.z)
     local dir = Vec3f(dx, dy, dz):normalize()
@@ -185,8 +271,10 @@ end
 ---   * Tilted equatorial accretion disk with differential Keplerian plasma arcs
 ---   * Magnetic dipole flux loops arching from pole to pole
 ---   * Collimated two-layer relativistic jets (core + sheath) with outward-streaming plasma knots
+---@param zone ResourceZone
+---@return fun(_entity: Entity, blendMode: integer)
 local function makeRadiationRenderer(zone)
-    local phase = tonumber(zone.seed % 65536)
+    local phase = tonumber(zone.seed % 65536) or 0
     -- Deterministic tilted spin axis for this pulsar/anomaly
     local tiltA = 0.35 + ((zone.seed % 100) / 100) * 0.45
     local tiltAz = ((zone.seed % 360) / 360) * math.pi * 2
@@ -416,6 +504,11 @@ local function isClear(pos, avoid, existing)
     return true
 end
 
+---@param game Meridian
+---@param rng RNG
+---@param existing ResourceZone[]
+---@param isRadiation boolean
+---@return { x: number, y: number, z: number }
 local function pickZonePosition(game, rng, existing, isRadiation)
     local avoid = { { pos = { x = 0, y = 0, z = 0 }, radius = 3.5e6 } }
     local docks = game.npcs and game.npcs.places and game.npcs.places.docks or {}
@@ -510,6 +603,7 @@ function ResourceZones:clear()
     end
 end
 
+---@param zone ResourceZone
 function ResourceZones:syncPersisted(zone)
     if zone.remaining < 1 and not zone.spentAt then zone.spentAt = now() end
     self.persisted[zone.key] = {
@@ -531,14 +625,14 @@ end
 
 --- Where a zone's `gen`-th cloud lies: the first is the system's own draw
 --- (`pos`); each one after re-forms somewhere new.
----@param game table
+---@param game Meridian
 ---@param baseSeed GameSeed
----@param zone table|nil the zone itself, left out of the clearance check
+---@param zone ResourceZone|nil the zone itself, left out of the clearance check
 ---@param id integer
 ---@param gen integer
----@param kind string
----@param pos table the first cloud's place
----@return table
+---@param kind "gas"|"radiation"
+---@param pos { x: number, y: number, z: number } the first cloud's place
+---@return { x: number, y: number, z: number }
 function ResourceZones:placeFor(game, baseSeed, zone, id, gen, kind, pos)
     if gen <= 0 then return pos end
     local others = {}
@@ -559,7 +653,7 @@ end
 
 --- A spent zone re-forms: a fresh cloud of the same kind somewhere else in
 --- the system, full and uncharted.
----@param zone table
+---@param zone ResourceZone
 ---@param game Meridian
 function ResourceZones:reform(zone, game)
     self:despawnVisuals(zone)
@@ -581,6 +675,7 @@ function ResourceZones:reform(zone, game)
     self:syncPersisted(zone)
 end
 
+---@param zone ResourceZone
 function ResourceZones:ensureAnchor(zone)
     if not (zone.anchorEntity and zone.anchorEntity:isValid()) then
         local entity = PhysicalEntity(
@@ -604,6 +699,7 @@ function ResourceZones:ensureAnchor(zone)
     end
 end
 
+---@param zone ResourceZone
 function ResourceZones:spawnVisuals(zone)
     if zone.visualEntity and zone.visualEntity:isValid() then return end
     -- Harvested dry (and done fading): nothing to see
@@ -675,8 +771,8 @@ end
 
 --- A zone just harvested dry: it starts to fade (`update`), and its label
 --- goes now.
----@param zone table
----@param game table|nil
+---@param zone ResourceZone
+---@param game Meridian|nil
 function ResourceZones:beginFade(zone, game)
     if zone.fade then return end
     zone.fade = 1
@@ -741,6 +837,7 @@ function ResourceZones:updateFades(dt)
     end
 end
 
+---@param zone ResourceZone
 function ResourceZones:despawnVisuals(zone)
     if zone.visualEntity and zone.visualEntity:isValid() then
         gasZonesByEntity[zone.visualEntity] = nil
@@ -750,6 +847,9 @@ function ResourceZones:despawnVisuals(zone)
     zone.visualBody = nil
 end
 
+---@param zone ResourceZone|nil
+---@param game Meridian|nil
+---@param silent boolean|nil
 function ResourceZones:discoverZone(zone, game, silent)
     if not zone or zone.discovered then return end
     zone.discovered = true
@@ -764,7 +864,7 @@ function ResourceZones:discoverZone(zone, game, silent)
 end
 
 --- Populate deterministic Gas Fields and Pulsar/Radiation Anomalies for this system.
----@param game table
+---@param game Meridian
 function ResourceZones:enterSystem(game)
     self:clear()
     if not game or not game:isTravelGame() then return end
@@ -780,6 +880,11 @@ function ResourceZones:enterSystem(game)
     local rng = RNG.Create(baseSeed)
 
     local nextId = 1
+    ---@param kind "gas"|"radiation"
+    ---@param typeDef ZoneType
+    ---@param radius number
+    ---@param coreRadius number
+    ---@param capacity number
     local function addZone(kind, typeDef, radius, coreRadius, capacity)
         local id = nextId
         nextId = nextId + 1
@@ -802,6 +907,7 @@ function ResourceZones:enterSystem(game)
         end
         local liveRadius = kind == "gas" and (radius * scaleMult) or radius
 
+        ---@type ResourceZone
         local zone = {
             id = id,
             key = key,
@@ -837,9 +943,11 @@ function ResourceZones:enterSystem(game)
         self.zones[#self.zones + 1] = zone
     end
 
-    local _, hostility = 0, 0
-    if game.currentHostility then _, hostility = game:currentHostility() end
-    hostility = math.floor(tonumber(hostility) or 0)
+    local hostility = 0
+    if game.currentHostility then
+        local _, h = game:currentHostility()
+        hostility = math.floor(tonumber(h) or 0)
+    end
 
     -- What is here comes from the system's survey (known from anywhere);
     -- where each lies, from this system's own draw
@@ -885,7 +993,7 @@ end
 
 --- Execute one Nebula Siphon harvest cycle.
 ---@param game Meridian
----@param zone table the gas cloud
+---@param zone ResourceZone the gas cloud
 ---@param units integer|nil units a cycle
 ---@return boolean ok, integer|nil take units of the cloud's gas taken
 function ResourceZones:scoopCycle(game, zone, units)
@@ -940,7 +1048,7 @@ end
 
 --- Execute one Sunwell Collector harvest cycle.
 ---@param game Meridian
----@param zone table the radiation zone
+---@param zone ResourceZone the radiation zone
 ---@param units integer|nil units a cycle, before intensity
 ---@param intensity number|nil how deep in the zone (1 = the edge)
 ---@return boolean ok, integer|nil take units taken
@@ -983,6 +1091,8 @@ function ResourceZones:collectCycle(game, zone, units, intensity)
 end
 
 --- Per-frame update: discovery, visual streaming, and cosmic radiation hazard.
+---@param game Meridian|nil
+---@param dt number
 function ResourceZones:update(game, dt)
     if not game or not game:isTravelGame() or #self.zones == 0 then return end
     self.clock = self.clock + (dt or 0)
@@ -1083,6 +1193,8 @@ function ResourceZones:mapAreas()
 end
 
 --- Sensor signatures & discovered zone entries for SystemMap and HUD markers.
+---@param game Meridian|nil
+---@return ResourceZoneMapEntry[]
 function ResourceZones:mapEntries(game)
     local out = {}
     if not game or #self.zones == 0 then return out end

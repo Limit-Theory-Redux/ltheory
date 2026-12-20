@@ -389,7 +389,7 @@ function Meridian:removeSceneEntity(entity)
 end
 
 --- Destroy a construct `addSceneConstruct` added, now.
----@param handle table
+---@param handle ConstructHandle
 function Meridian:removeSceneConstruct(handle)
     for i, h in ipairs(self.sceneConstructs) do
         if h == handle then
@@ -1098,6 +1098,10 @@ function Meridian:softenCollisions()
 
     local cfg = Config.game.shipFlight
     --- `before` plus the change, the change no longer than `limit`.
+    ---@param before Vec3f
+    ---@param after Vec3f
+    ---@param limit number
+    ---@return Vec3f|nil
     local function held(before, after, limit)
         local dx, dy, dz = after.x - before.x, after.y - before.y, after.z - before.z
         local len = math.sqrt(dx * dx + dy * dy + dz * dz)

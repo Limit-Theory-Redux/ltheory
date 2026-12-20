@@ -10,6 +10,10 @@ function ShallowClone(obj)
     return copy
 end
 
+---@generic T
+---@param obj T
+---@param seen table?
+---@return T
 function DeepClone(obj, seen)
     if rawtype(obj) ~= "table" then
         return obj

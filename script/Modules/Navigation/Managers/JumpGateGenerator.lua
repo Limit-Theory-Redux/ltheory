@@ -77,6 +77,11 @@ local function collectPointsOfInterest(planets, belts, star, cfg)
 end
 
 --- Pick `count` distinct entries of `list` at random (partial Fisher-Yates).
+---@generic T
+---@param rng RNG
+---@param list T[]
+---@param count integer
+---@return T[]
 local function pickDistinct(rng, list, count)
     local pool = {}
     for i, item in ipairs(list) do pool[i] = item end

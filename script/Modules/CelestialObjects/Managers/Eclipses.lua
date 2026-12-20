@@ -58,6 +58,9 @@ local function moonsOf(planet)
     return moons
 end
 
+---@param a { d: number }
+---@param b { d: number }
+---@return boolean
 local function nearerFirst(a, b) return a.d < b.d end
 
 -- The body being drawn, for `consider`

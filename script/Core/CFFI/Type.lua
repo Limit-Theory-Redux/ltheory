@@ -58,6 +58,8 @@ function TypeT:ensureMeta()
 
         self.metatable.__pairs = function(table)
             local i = 0
+            ---@param data table
+            ---@return string?, unknown?
             local function iterator(data)
                 i = i + 1
                 local fields = data:getType().fields
@@ -70,6 +72,9 @@ function TypeT:ensureMeta()
         end
 
         self.metatable.__ipairs = function(table)
+            ---@param data table
+            ---@param i integer
+            ---@return integer?, unknown?
             local function iterator(data, i)
                 i = i + 1
                 local fields = data:getType().fields

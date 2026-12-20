@@ -1,3 +1,8 @@
+---@param rng RNG
+---@param iterations integer
+---@param variation number
+---@param rough number
+---@return Tex1D
 local function GenerateColorLUT(rng, iterations, variation, rough)
     local self = Tex1D.Create(256, TexFormat.RGBA8)
 

@@ -29,10 +29,14 @@ local MODE_TRANSITIONS = {
 ---@field _localOffsetZ number|nil
 ---@field _parentEntity Entity|nil
 ---@field _prevTargetPos Position|nil
----@field _detourBody Entity|nil
+---@field _detourBody string|nil
 ---@field _detourAxis table|nil
 ---@field _detourBestDist number|nil
 ---@field _detourStall number|nil
+---@field detourPos Position|nil
+---@field detourAround string|nil
+---@field _stuckPrevDist number|nil
+---@field _stuckTime number|nil
 ---@field interceptPos Position|nil
 ---@field distance number
 ---@field eta number

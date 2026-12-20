@@ -23,6 +23,7 @@ OnEvent('Engine.Reload', function()
     end
 end)
 
+---@param tex Tex2D
 local function setTextureState(tex)
     tex:genMipmap()
 end
@@ -89,6 +90,9 @@ function Material:reload()
     self.iScale    = shader:hasVariable('scale') and shader:getVariable('scale')
 end
 
+---@param body RigidBody
+---@param entity Entity
+---@param eye Position
 function Material:updateState(body, entity, eye)
     -- Per-mesh instance uniforms are batched into ONE render command
     -- (Shader:ISetInstanceUniforms): mWorld + mWorldIT + scale. The old

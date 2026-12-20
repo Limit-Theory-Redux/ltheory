@@ -105,8 +105,11 @@ local function check(ok, fmt, ...)
 end
 
 --- The player's readings now, by label: { tier, why, count }.
+---@param game Meridian
+---@return table<string, { tier: integer, why: string, count: integer, object: table }>
 local function readingsByLabel(game)
     local sensor = game.playerShip:get(SensorComponents.Sensor)
+    ---@cast sensor SensorComponent
     local byLabel = {}
     for _, o in ipairs(sensor:getObjects()) do
         local r = sensor:getReadings()[o]
@@ -115,14 +118,20 @@ local function readingsByLabel(game)
     return byLabel
 end
 
+---@param game Meridian
+---@param label string
+---@return table|nil
 local function viewOf(game, label)
     local sensor = game.playerShip:get(SensorComponents.Sensor)
+    ---@cast sensor SensorComponent
     for _, o in ipairs(sensor:getObjects()) do
         if o.label == label then return o end
     end
 end
 
 --- Whether each listener hears the player's ship now, by label.
+---@param game Meridian
+---@return table<string, boolean>
 local function heardBy(game)
     local result = {}
     for _, object in ipairs(game.scenarioData.objects) do
@@ -139,6 +148,9 @@ local function heardBy(game)
     return result
 end
 
+---@param game Meridian
+---@param setup table
+---@param hull string
 local function checkMerged(game, setup, hull)
     local expected = MERGED[setup.id] and MERGED[setup.id][hull]
     if not expected then return end
@@ -156,6 +168,9 @@ local function checkMerged(game, setup, hull)
     end
 end
 
+---@param game Meridian
+---@param setup table
+---@param hull string
 local function checkExpectations(game, setup, hull)
     checkMerged(game, setup, hull)
     local expected = EXPECT[setup.id] and EXPECT[setup.id][hull]
@@ -189,6 +204,8 @@ local function step(wait, fn) steps[#steps + 1] = { wait = wait, fn = fn } end
 
 local scanHeld = false
 
+---@param game Meridian
+---@param hull string
 local function setHull(game, hull)
     game.scenarioData.hull = hull
     game.playerShip:get(SensorComponents.Sensor):setDials(SensorModel.hulls[hull])
@@ -260,6 +277,8 @@ local current, waited = 1, 0
 function Game:afterInit()
     -- The scenario sets the scan from the X key every frame; hold it here
     local scenarioInput = self.scenario.onInput
+    ---@param game Meridian
+    ---@param dt number
     self.scenario.onInput = function(game, dt)
         if scenarioInput then scenarioInput(game, dt) end
         local sensor = game.playerShip:get(SensorComponents.Sensor)

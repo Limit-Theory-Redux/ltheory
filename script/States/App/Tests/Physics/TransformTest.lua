@@ -26,9 +26,17 @@ function TransformTest:onInit()
     print("[TransformTest] ready – will wait a full frame for every check")
 end
 
+---@param p Position|Vec3f|Vec3d|nil
+---@return Position|nil
 local function copyPos(p) return p and Position(p.x, p.y, p.z) or nil end
+---@param q Quat|nil
+---@return Quat|nil
 local function copyQuat(q) return q and Quat(q.x, q.y, q.z, q.w) or nil end
 
+---@param a Position|Vec3f|Vec3d|nil
+---@param b Position|Vec3f|Vec3d|nil
+---@param eps number?
+---@return boolean
 local function posEq(a, b, eps)
     eps = eps or 0.001
     if not a or not b then
@@ -39,6 +47,10 @@ local function posEq(a, b, eps)
         and math.abs(a.z - b.z) < eps
 end
 
+---@param a Quat|nil
+---@param b Quat|nil
+---@param eps number?
+---@return boolean
 local function quatEq(a, b, eps)
     eps = eps or 0.001
     if not a or not b then
@@ -58,7 +70,11 @@ local function quatEq(a, b, eps)
     end
 end
 
+---@param p Position|Vec3f|Vec3d|nil
+---@return string
 local function posStr(p) return p and string.format("(%.3f, %.3f, %.3f)", p.x, p.y, p.z) or "nil" end
+---@param q Quat|nil
+---@return string
 local function quatStr(q) return q and string.format("(%.3f, %.3f, %.3f, %.3f)", q.x, q.y, q.z, q.w) or "nil" end
 
 function TransformTest:onStatePreSim()
@@ -167,15 +183,15 @@ function TransformTest:onStatePostSim()
     local ok = true
 
     local function check(name, tVal, rbVal, expVal, isQuat)
-        local tOk    = expVal == nil or (isQuat and quatEq(tVal, expVal) or posEq(tVal, expVal))
-        local rbOk   = expVal == nil or (isQuat and quatEq(rbVal, expVal) or posEq(rbVal, expVal))
-        local sync   = (isQuat and quatEq(tVal, rbVal) or posEq(tVal, rbVal))
+        local tOk    = expVal == nil or (isQuat and quatEq(tVal --[[@as Quat]], expVal --[[@as Quat?]]) or posEq(tVal --[[@as Position]], expVal --[[@as Position?]]))
+        local rbOk   = expVal == nil or (isQuat and quatEq(rbVal --[[@as Quat]], expVal --[[@as Quat?]]) or posEq(rbVal --[[@as Position]], expVal --[[@as Position?]]))
+        local sync   = (isQuat and quatEq(tVal --[[@as Quat]], rbVal --[[@as Quat]]) or posEq(tVal --[[@as Position]], rbVal --[[@as Position]]))
 
         local status = (tOk and rbOk and sync) and "PASS" or "FAIL"
         ok           = ok and (status == "PASS")
 
-        local tStr   = isQuat and quatStr(tVal) or posStr(tVal)
-        local rbStr  = isQuat and quatStr(rbVal) or posStr(rbVal)
+        local tStr   = isQuat and quatStr(tVal --[[@as Quat]]) or posStr(tVal --[[@as Position]])
+        local rbStr  = isQuat and quatStr(rbVal --[[@as Quat]]) or posStr(rbVal --[[@as Position]])
         print(string.format("  %s to %s  T:%s  RB:%s  sync:%s",
             name, status, tStr, rbStr, sync and "YES" or "NO"))
     end
