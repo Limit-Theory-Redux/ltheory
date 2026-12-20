@@ -1,10 +1,20 @@
 name: CI
 
-# On pushes to main, CI runs only the fast linter checks; full platform builds
-# run on release tags (v*) via release.yaml. Trigger CI manually
-# (Actions > CI > Run workflow) to run the full build & test matrix on any
-# branch without publishing a release.
+# On pull requests (touching Rust/Cargo/CI files) and pushes to main, CI runs
+# only the fast linter checks; full platform builds run on release tags (v*)
+# via release.yaml. Trigger CI manually (Actions > CI > Run workflow) to run
+# the full build & test matrix on any branch without publishing a release.
 on:
+  pull_request:
+    paths:
+      - "engine/**/*.rs"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "engine/**/Cargo.toml"
+      - "rust-toolchain.toml"
+      - "rustfmt.toml"
+      - ".cargo/**"
+      - ".github/workflows/ci.yaml"
   push:
     branches:
       - main
