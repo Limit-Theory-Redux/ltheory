@@ -129,6 +129,7 @@ local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
 local ShipVoice = require('Shared.Audio.ShipVoice')
 local InitFiles = require('Core.Util.InitFiles')
 local UserSettings = require('Shared.UserSettings')
+local SaveGame = require('Shared.Save.SaveGame')
 local Repro = require('Shared.Tools.Repro')
 local GameRules = require('Shared.GameRules')
 
@@ -510,8 +511,11 @@ end
 
 --- Tear down the gameplay scene and return to the main menu.
 function Meridian:returnToMainMenu()
-    -- The pilot as it is (a death was saved as it was settled)
-    if not self.playerDead then self:autosave() end
+    SaveGame.flushAsync()
+    -- The pilot as it is (a death was saved as it was settled); synchronous on shutdown
+    if not self.playerDead and not self.loading and self.saveSlot then
+        self:saveGame(self.saveSlot, true, false)
+    end
     if self.playerDead then
         self.hudHidden = self.playerDead.hudWasHidden or false
         self.playerDead = nil
@@ -988,6 +992,10 @@ end
 
 ---@param data EventData
 function Meridian:onInput(data)
+    local saveProblem = SaveGame.pollAsync()
+    if saveProblem and self.playerShip then
+        self:notify("Could not save: " .. tostring(saveProblem), { 1.0, 0.4, 0.3 })
+    end
     ShipVoice.update(data and data:deltaTime() or 0)
     -- LTR_PROBE: a test or diagnosis script's look at the game, every frame,
     -- builds, jumps and fades included (the ship can be missing then)
@@ -1576,8 +1584,11 @@ end
 
 --* any operations we want to do before exiting the game
 function Meridian:exit()
-    -- A pilot in flight or docked is saved on the way out
-    if self.playerShip and not self.playerDead then self:autosave() end
+    SaveGame.flushAsync()
+    -- A pilot in flight or docked is saved synchronously on the way out
+    if self.playerShip and not self.playerDead and not self.loading and self.saveSlot then
+        self:saveGame(self.saveSlot, true, false)
+    end
     -- Update Session vars ; temporary until we have a save state
     GameState.player.startupCamera = GameState.player.currentCamera
     -- Write player-specific game variables to preserve them across gameplay sessions

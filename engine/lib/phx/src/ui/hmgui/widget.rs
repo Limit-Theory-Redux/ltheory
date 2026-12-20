@@ -3,7 +3,8 @@ use std::borrow::BorrowMut;
 use glam::Vec2;
 
 use super::{
-    Alignment, FocusType, HmGui, HmGuiContainer, HmGuiImage, HmGuiShape, HmGuiText, IDENT, TEXT_CTX,
+    Alignment, FocusType, HmGui, HmGuiContainer, HmGuiImage, HmGuiShape, HmGuiText, IDENT,
+    TEXT_CTX, TextData,
 };
 use crate::input::Input;
 use crate::render::{Color, Renderer, UIFadeSide, UIRenderer};
@@ -399,8 +400,16 @@ impl HmGuiWidget {
                 data.pos = self.pos;
             }
             WidgetItem::TextView(image) => {
-                let mut clipboard = hmgui.clipboard_get_text();
                 let scale_factor = hmgui.scale_factor() as f32 * self.scale;
+                let is_editable = hmgui
+                    .data_mut(self.hash)
+                    .text_view
+                    .as_ref()
+                    .expect("Text view data was not set")
+                    .is_editable();
+                let paste_text = (focused && is_editable && TextData::is_paste_shortcut(input))
+                    .then(|| hmgui.clipboard_get_text());
+
                 let data = hmgui.data_mut(self.hash);
                 let text_view = data.text_view.as_mut().expect("Text view data was not set");
 
@@ -409,21 +418,21 @@ impl HmGuiWidget {
                 // Check if this can be solved.
                 let mut text_ctx = TEXT_CTX.lock().expect("Cannot use text context");
 
-                *image = text_view
-                    .update(
-                        r,
-                        text_ctx.borrow_mut(),
-                        self.inner_size.x,
-                        scale_factor,
-                        self.inner_pos,
-                        input,
-                        focused,
-                        &mut clipboard,
-                    )
+                let (tex_ref, copied_text) = text_view.update(
+                    r,
+                    text_ctx.borrow_mut(),
+                    self.inner_size.x,
+                    scale_factor,
+                    self.inner_pos,
+                    input,
+                    focused,
+                    paste_text.as_deref(),
+                );
+                *image = tex_ref
                     .map(|tex_ref| HmGuiImage::new(tex_ref.clone(), HmGuiImageLayout::TopLeft));
 
-                if !clipboard.is_empty() {
-                    hmgui.clipboard_set_text(clipboard);
+                if let Some(text) = copied_text {
+                    hmgui.clipboard_set_text(text);
                 }
             }
             WidgetItem::Text(text) => {
@@ -598,6 +607,8 @@ mod tests {
     use glam::Vec2;
 
     use super::*;
+    use crate::input::KeyboardButton;
+    use crate::ui::hmgui::{TextAlignment, TextData, TextStyle};
 
     /// How many background panels `widget` draws.
     fn backgrounds(widget: &HmGuiWidget) -> usize {
@@ -620,5 +631,209 @@ mod tests {
         // A clear inside still has its shadow
         widget.set_opacity(0.0);
         assert_eq!(backgrounds(&widget), 1);
+    }
+
+    fn make_text_data(text: &str) -> TextData {
+        TextData::new(
+            text,
+            &TextStyle::default(),
+            &Color::WHITE,
+            &Color::WHITE,
+            TextAlignment::Start,
+            false,
+        )
+    }
+
+    fn key_chord(modifier: KeyboardButton, key: KeyboardButton) -> Input {
+        let mut input = Input::default();
+        input.keyboard_state_mut().update(modifier, true);
+        input.keyboard_state_mut().update(key, true);
+        input
+    }
+
+    fn layout_single_text_view(
+        gui: &mut HmGui,
+        r: &mut Renderer,
+        td: &mut TextData,
+        editable: bool,
+        focused: bool,
+        input: &Input,
+    ) {
+        gui.begin_gui(400.0, 200.0);
+        gui.text_view(td, editable);
+        gui.set_focus(focused);
+        gui.end_gui(r, input);
+        if editable {
+            let root = gui.root();
+            let hash = root.as_ref().get_container_item().children[0].as_ref().hash;
+            let text_view = gui
+                .data_mut(hash)
+                .text_view
+                .as_mut()
+                .expect("Text view data was not set");
+            text_view.update_source(td);
+        }
+    }
+
+    #[test]
+    fn unfocused_read_only_and_idle_focused_textviews_skip_clipboard_ipc() {
+        let mut r = Renderer::without_gpu();
+        let mut gui = HmGui::new(&mut r, 1.0);
+        gui.set_test_clipboard("preserved-clipboard");
+
+        let paste = key_chord(KeyboardButton::ControlLeft, KeyboardButton::V);
+        let copy = key_chord(KeyboardButton::ControlLeft, KeyboardButton::C);
+        let cut = key_chord(KeyboardButton::ControlLeft, KeyboardButton::X);
+
+        // Unfocused editable widget: no reads or writes even on edit shortcuts
+        let mut td = make_text_data("hello");
+        td.set_selection(0, 5);
+        for input in [&Input::default(), &paste, &copy, &cut] {
+            layout_single_text_view(&mut gui, &mut r, &mut td, true, false, input);
+        }
+        assert_eq!(gui.clipboard_read_count(), 0);
+        assert_eq!(gui.clipboard_write_count(), 0);
+        assert_eq!(gui.test_clipboard(), Some("preserved-clipboard"));
+        assert_eq!(td.text(), "hello");
+
+        // Focused read-only widget: no reads or writes even on edit shortcuts
+        let mut ro_td = make_text_data("readonly");
+        ro_td.set_selection(0, 8);
+        for input in [&Input::default(), &paste, &copy, &cut] {
+            layout_single_text_view(&mut gui, &mut r, &mut ro_td, false, true, input);
+        }
+        assert_eq!(gui.clipboard_read_count(), 0);
+        assert_eq!(gui.clipboard_write_count(), 0);
+        assert_eq!(gui.test_clipboard(), Some("preserved-clipboard"));
+
+        // Idle focused editable widget: no reads or writes
+        layout_single_text_view(&mut gui, &mut r, &mut td, true, true, &Input::default());
+        assert_eq!(gui.clipboard_read_count(), 0);
+        assert_eq!(gui.clipboard_write_count(), 0);
+    }
+
+    #[test]
+    fn focused_editable_textview_pastes_on_ctrl_v_and_shift_insert() {
+        let mut r = Renderer::without_gpu();
+        let mut gui = HmGui::new(&mut r, 1.0);
+        gui.set_test_clipboard("World");
+
+        let mut td = make_text_data("Hello ");
+        td.set_cursor_pos(6);
+        let ctrl_v = key_chord(KeyboardButton::ControlLeft, KeyboardButton::V);
+        layout_single_text_view(&mut gui, &mut r, &mut td, true, true, &ctrl_v);
+
+        assert_eq!(gui.clipboard_read_count(), 1);
+        assert_eq!(gui.clipboard_write_count(), 0);
+        assert_eq!(td.text(), "Hello World");
+
+        gui.reset_clipboard_counts();
+        gui.set_test_clipboard("!");
+        let shift_ins = key_chord(KeyboardButton::ShiftLeft, KeyboardButton::Insert);
+        layout_single_text_view(&mut gui, &mut r, &mut td, true, true, &shift_ins);
+
+        assert_eq!(gui.clipboard_read_count(), 1);
+        assert_eq!(gui.clipboard_write_count(), 0);
+        assert_eq!(td.text(), "Hello World!");
+    }
+
+    #[test]
+    fn focused_editable_textview_copies_and_cuts_only_with_selection() {
+        let mut r = Renderer::without_gpu();
+        let copy = key_chord(KeyboardButton::ControlLeft, KeyboardButton::C);
+        let cut = key_chord(KeyboardButton::ControlLeft, KeyboardButton::X);
+
+        // Cursor without selection: no clipboard reads or writes
+        let mut gui = HmGui::new(&mut r, 1.0);
+        gui.set_test_clipboard("initial");
+        let mut td = make_text_data("abcdef");
+        td.set_cursor_pos(3);
+        layout_single_text_view(&mut gui, &mut r, &mut td, true, true, &copy);
+        layout_single_text_view(&mut gui, &mut r, &mut td, true, true, &cut);
+        assert_eq!(gui.clipboard_read_count(), 0);
+        assert_eq!(gui.clipboard_write_count(), 0);
+        assert_eq!(gui.test_clipboard(), Some("initial"));
+
+        // Ctrl+C with selection: 0 reads, 1 write, text unchanged
+        let mut gui = HmGui::new(&mut r, 1.0);
+        gui.set_test_clipboard("initial");
+        let mut td = make_text_data("abcdef");
+        td.set_selection(1, 4);
+        layout_single_text_view(&mut gui, &mut r, &mut td, true, true, &copy);
+        assert_eq!(gui.clipboard_read_count(), 0);
+        assert_eq!(gui.clipboard_write_count(), 1);
+        assert_eq!(gui.test_clipboard(), Some("bcd"));
+        assert_eq!(td.text(), "abcdef");
+
+        // Ctrl+X with selection: 0 reads, 1 write, selection removed
+        let mut gui = HmGui::new(&mut r, 1.0);
+        gui.set_test_clipboard("initial");
+        let mut td = make_text_data("abcdef");
+        td.set_selection(2, 5);
+        layout_single_text_view(&mut gui, &mut r, &mut td, true, true, &cut);
+        assert_eq!(gui.clipboard_read_count(), 0);
+        assert_eq!(gui.clipboard_write_count(), 1);
+        assert_eq!(gui.test_clipboard(), Some("cde"));
+        assert_eq!(td.text(), "abf");
+    }
+
+    #[test]
+    fn multiple_visible_unfocused_textviews_perform_zero_clipboard_ipc() {
+        let mut r = Renderer::without_gpu();
+        let mut gui = HmGui::new(&mut r, 1.0);
+        gui.set_test_clipboard("existing-os-clipboard");
+
+        let input = Input::default();
+        let mut td1 = make_text_data("Iron Ore");
+        let mut td2 = make_text_data("100");
+        let mut td3 = make_text_data("2500");
+
+        for _ in 0..10 {
+            gui.begin_gui(800.0, 600.0);
+            gui.begin_vertical_container();
+            gui.text_view(&mut td1, true);
+            gui.text_view(&mut td2, true);
+            gui.text_view(&mut td3, true);
+            gui.end_container();
+            gui.end_gui(&mut r, &input);
+        }
+
+        assert_eq!(gui.clipboard_read_count(), 0);
+        assert_eq!(gui.clipboard_write_count(), 0);
+        assert_eq!(gui.test_clipboard(), Some("existing-os-clipboard"));
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_three_visible_textviews_1000_frames() {
+        let mut r = Renderer::without_gpu();
+        let mut gui = HmGui::new(&mut r, 1.0);
+        // Seed OS clipboard if available so unfocused write-back is exercised on real X11
+        gui.clipboard_set_text("existing-os-clipboard".into());
+        gui.reset_clipboard_counts();
+
+        let input = Input::default();
+        let mut td1 = make_text_data("Iron Ore");
+        let mut td2 = make_text_data("100");
+        let mut td3 = make_text_data("2500");
+
+        let start = std::time::Instant::now();
+        for _ in 0..1000 {
+            gui.begin_gui(800.0, 600.0);
+            gui.begin_vertical_container();
+            gui.text_view(&mut td1, true);
+            gui.text_view(&mut td2, true);
+            gui.text_view(&mut td3, true);
+            gui.end_container();
+            gui.end_gui(&mut r, &input);
+        }
+        let elapsed = start.elapsed();
+
+        println!(
+            "BENCHMARK: frames=1000 textviews=3 reads={} writes={} elapsed_ms={:.3}",
+            gui.clipboard_read_count(),
+            gui.clipboard_write_count(),
+            elapsed.as_secs_f64() * 1000.0,
+        );
     }
 }

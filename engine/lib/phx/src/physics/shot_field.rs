@@ -16,11 +16,17 @@
 //! radius, if that is wider than the target.
 
 use glam::{DVec3, Vec3};
+use rustc_hash::FxHashMap;
 
 use crate::math::Position;
 use crate::physics::RigidBody;
 
 const EPSILON: f64 = 1e-6;
+/// Maximum number of grid cells a single contact's swept AABB may cover before it is routed to
+/// `large_contacts` instead of being inserted into every overlapping cell.
+const MAX_CONTACT_CELLS: f64 = 64.0;
+/// Safe upper bound on cell coordinate magnitude before converting `f64` to `i64`.
+const MAX_CELL_COORD: f64 = 1e15;
 
 /// Event kinds (`getEventKind`).
 pub const SHOT_HIT: u32 = 1;
@@ -71,12 +77,136 @@ pub struct ShotField {
     guide: Vec<Guide>,
     free: Vec<u32>,
     contacts: Vec<Contact>,
+    contact_by_id: FxHashMap<u64, usize>,
+    has_duplicate_ids: bool,
+    grid: FxHashMap<(i64, i64, i64), Vec<u32>>,
+    large_contacts: Vec<u32>,
+    seen_stamp: Vec<u32>,
+    stamp: u32,
+    cell_size: f64,
+    inv_cell_size: f64,
+    extent_scratch: Vec<f64>,
     events: Vec<Event>,
+    #[cfg(test)]
+    last_sweep_checks: usize,
+}
+
+struct CellBounds {
+    min: (i64, i64, i64),
+    max: (i64, i64, i64),
+    count: f64,
+}
+
+struct SweepQuery {
+    from: DVec3,
+    step: DVec3,
+    dt: f64,
+    source: u64,
+    source_ship: u64,
+    target: u64,
+    proximity: f64,
 }
 
 impl ShotField {
     fn contact_index(&self, id: u64) -> Option<usize> {
-        self.contacts.iter().position(|c| c.id == id)
+        self.contact_by_id.get(&id).copied()
+    }
+
+    fn choose_cell_size(&mut self, dt: f64) {
+        self.extent_scratch.clear();
+        for c in &self.contacts {
+            if !c.alive || c.radius <= 0.0 || c.radius.is_nan() {
+                continue;
+            }
+            let ext = (c.vel * dt).abs().max_element() + 2.0 * c.radius;
+            if ext.is_finite() && ext > 0.0 {
+                self.extent_scratch.push(ext);
+            }
+        }
+        let contact_scale = percentile_75(&mut self.extent_scratch);
+
+        self.extent_scratch.clear();
+        for s in 0..self.live.len() {
+            if !self.live[s] {
+                continue;
+            }
+            let ext = (self.vel[s] * dt).abs().max_element();
+            if ext.is_finite() && ext > 0.0 {
+                self.extent_scratch.push(ext);
+            }
+        }
+        let shot_scale = percentile_75(&mut self.extent_scratch);
+
+        let raw = contact_scale.max(shot_scale).max(EPSILON) * 1.5;
+        let cell_size = if raw.is_finite() && raw > 0.0 {
+            2.0_f64.powi(raw.log2().ceil() as i32).max(EPSILON)
+        } else {
+            1.0
+        };
+        self.cell_size = cell_size;
+        self.inv_cell_size = 1.0 / cell_size;
+    }
+
+    fn rebuild_grid(&mut self, dt: f64) {
+        self.large_contacts.clear();
+        // Retain previously used cell allocations and drop empty cells from prior steps.
+        self.grid.retain(|_, cell| {
+            let used = !cell.is_empty();
+            cell.clear();
+            used
+        });
+        if self.seen_stamp.len() < self.contacts.len() {
+            self.seen_stamp.resize(self.contacts.len(), 0);
+        }
+        if self.contacts.is_empty() {
+            return;
+        }
+        self.choose_cell_size(dt);
+        let inv_cell = self.inv_cell_size;
+        for (i, c) in self.contacts.iter().enumerate() {
+            if !c.alive || c.radius <= 0.0 || c.radius.is_nan() {
+                continue;
+            }
+            let prev_pos = c.pos - c.vel * dt;
+            let pad = (c.radius * 1e-9).max(EPSILON);
+            let expand = DVec3::splat(c.radius + pad);
+            let min_p = c.pos.min(prev_pos) - expand;
+            let max_p = c.pos.max(prev_pos) + expand;
+            let Some(bounds) = cell_bounds(min_p, max_p, inv_cell) else {
+                self.large_contacts.push(i as u32);
+                continue;
+            };
+            if bounds.count > MAX_CONTACT_CELLS {
+                self.large_contacts.push(i as u32);
+                continue;
+            }
+            let idx = i as u32;
+            for gx in bounds.min.0..=bounds.max.0 {
+                for gy in bounds.min.1..=bounds.max.1 {
+                    for gz in bounds.min.2..=bounds.max.2 {
+                        self.grid.entry((gx, gy, gz)).or_default().push(idx);
+                    }
+                }
+            }
+        }
+    }
+
+    fn next_stamp(&mut self) -> u32 {
+        self.stamp = self.stamp.wrapping_add(1);
+        if self.stamp == 0 {
+            self.seen_stamp.fill(0);
+            self.stamp = 1;
+        }
+        self.stamp
+    }
+
+    fn sweep_all(&self, query: &SweepQuery) -> Option<(usize, DVec3)> {
+        let mut best: Option<(usize, DVec3)> = None;
+        let mut best_t = f64::INFINITY;
+        for (i, c) in self.contacts.iter().enumerate() {
+            test_contact(c, query, i, &mut best_t, &mut best);
+        }
+        best
     }
 
     /// Steers a guided shot at `slot` toward its target's lead point, from `from`.
@@ -109,44 +239,194 @@ impl ShotField {
 
     /// The closest contact the step `from`..`to` of the shot at `s` reaches: its index, `t` along
     /// the step and where on the step it is reached.
-    fn sweep(&self, s: usize, from: DVec3, to: DVec3, dt: f64) -> Option<(usize, DVec3)> {
-        let step = to - from;
+    fn sweep(&mut self, s: usize, from: DVec3, to: DVec3, dt: f64) -> Option<(usize, DVec3)> {
+        if self.contacts.is_empty() {
+            return None;
+        }
+        let query = SweepQuery {
+            from,
+            step: to - from,
+            dt,
+            source: self.source[s],
+            source_ship: self.source_ship[s],
+            target: self.target[s],
+            proximity: self.proximity[s],
+        };
+        let min_p = from.min(to);
+        let max_p = from.max(to);
+        let Some(bounds) = cell_bounds(min_p, max_p, self.inv_cell_size) else {
+            #[cfg(test)]
+            {
+                self.last_sweep_checks += self.contacts.len();
+            }
+            return self.sweep_all(&query);
+        };
+        if bounds.count > self.contacts.len() as f64 {
+            #[cfg(test)]
+            {
+                self.last_sweep_checks += self.contacts.len();
+            }
+            return self.sweep_all(&query);
+        }
+
+        let stamp = self.next_stamp();
         let mut best: Option<(usize, DVec3)> = None;
         let mut best_t = f64::INFINITY;
-        for (i, c) in self.contacts.iter().enumerate() {
-            if !c.alive || c.id == self.source[s] || c.id == self.source_ship[s] {
+        #[cfg(test)]
+        let mut checks = 0usize;
+
+        for &ci in &self.large_contacts {
+            let i = ci as usize;
+            if self.seen_stamp[i] == stamp {
                 continue;
             }
-            let mut radius = c.radius;
-            if self.target[s] == c.id && self.proximity[s] > radius {
-                radius = self.proximity[s];
-            }
-            if radius <= 0.0 {
-                continue;
-            }
-            // The step relative to the contact: from start + its motion this step, to the end.
-            let m = c.vel * dt;
-            let r0 = from + m;
-            let rd = step - m;
-            let len2 = rd.length_squared();
-            let rel = c.pos - r0;
-            let t = if len2 > 0.0 {
-                (rel.dot(rd) / len2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            if (rd * t - rel).length_squared() > radius * radius {
-                continue;
-            }
-            if let Some(t) = segment_sphere(r0, rd, c.pos, radius)
-                && t < best_t
+            self.seen_stamp[i] = stamp;
+            #[cfg(test)]
             {
-                best_t = t;
-                best = Some((i, r0 + rd * t));
+                checks += 1;
             }
+            test_contact(&self.contacts[i], &query, i, &mut best_t, &mut best);
+        }
+
+        // Test the shot's target directly when its proximity radius exceeds that contact's own
+        // radius so proximity hits are never culled by the contact-radius grid AABB.
+        if query.target != 0 && query.proximity > 0.0 {
+            if !self.has_duplicate_ids {
+                if let Some(&i) = self.contact_by_id.get(&query.target)
+                    && query.proximity > self.contacts[i].radius
+                    && self.seen_stamp[i] != stamp
+                {
+                    self.seen_stamp[i] = stamp;
+                    #[cfg(test)]
+                    {
+                        checks += 1;
+                    }
+                    test_contact(&self.contacts[i], &query, i, &mut best_t, &mut best);
+                }
+            } else {
+                for (i, c) in self.contacts.iter().enumerate() {
+                    if c.id == query.target
+                        && query.proximity > c.radius
+                        && self.seen_stamp[i] != stamp
+                    {
+                        self.seen_stamp[i] = stamp;
+                        #[cfg(test)]
+                        {
+                            checks += 1;
+                        }
+                        test_contact(c, &query, i, &mut best_t, &mut best);
+                    }
+                }
+            }
+        }
+
+        for gx in bounds.min.0..=bounds.max.0 {
+            for gy in bounds.min.1..=bounds.max.1 {
+                for gz in bounds.min.2..=bounds.max.2 {
+                    if let Some(cell) = self.grid.get(&(gx, gy, gz)) {
+                        for &ci in cell {
+                            let i = ci as usize;
+                            if self.seen_stamp[i] == stamp {
+                                continue;
+                            }
+                            self.seen_stamp[i] = stamp;
+                            #[cfg(test)]
+                            {
+                                checks += 1;
+                            }
+                            test_contact(&self.contacts[i], &query, i, &mut best_t, &mut best);
+                        }
+                    }
+                }
+            }
+        }
+
+        #[cfg(test)]
+        {
+            self.last_sweep_checks += checks;
         }
         best
     }
+}
+
+#[inline]
+fn test_contact(
+    c: &Contact,
+    q: &SweepQuery,
+    i: usize,
+    best_t: &mut f64,
+    best: &mut Option<(usize, DVec3)>,
+) {
+    if !c.alive || c.id == q.source || c.id == q.source_ship {
+        return;
+    }
+    let mut radius = c.radius;
+    if q.target == c.id && q.proximity > radius {
+        radius = q.proximity;
+    }
+    if radius <= 0.0 {
+        return;
+    }
+    // The step relative to the contact: from start + its motion this step, to the end.
+    let m = c.vel * q.dt;
+    let r0 = q.from + m;
+    let rd = q.step - m;
+    let len2 = rd.length_squared();
+    let rel = c.pos - r0;
+    let t = if len2 > 0.0 {
+        (rel.dot(rd) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if (rd * t - rel).length_squared() > radius * radius {
+        return;
+    }
+    if let Some(t) = segment_sphere(r0, rd, c.pos, radius)
+        && (t < *best_t || (t == *best_t && best.is_none_or(|(bi, _)| i < bi)))
+    {
+        *best_t = t;
+        *best = Some((i, r0 + rd * t));
+    }
+}
+
+#[inline]
+fn cell_bounds(min_p: DVec3, max_p: DVec3, inv_cell: f64) -> Option<CellBounds> {
+    if !min_p.is_finite() || !max_p.is_finite() {
+        return None;
+    }
+    let min_x = (min_p.x * inv_cell).floor();
+    let min_y = (min_p.y * inv_cell).floor();
+    let min_z = (min_p.z * inv_cell).floor();
+    let max_x = (max_p.x * inv_cell).floor();
+    let max_y = (max_p.y * inv_cell).floor();
+    let max_z = (max_p.z * inv_cell).floor();
+    if min_x.abs() > MAX_CELL_COORD
+        || min_y.abs() > MAX_CELL_COORD
+        || min_z.abs() > MAX_CELL_COORD
+        || max_x.abs() > MAX_CELL_COORD
+        || max_y.abs() > MAX_CELL_COORD
+        || max_z.abs() > MAX_CELL_COORD
+    {
+        return None;
+    }
+    let count = (max_x - min_x + 1.0) * (max_y - min_y + 1.0) * (max_z - min_z + 1.0);
+    if !count.is_finite() {
+        return None;
+    }
+    Some(CellBounds {
+        min: (min_x as i64, min_y as i64, min_z as i64),
+        max: (max_x as i64, max_y as i64, max_z as i64),
+        count,
+    })
+}
+
+fn percentile_75(values: &mut [f64]) -> f64 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    let idx = ((values.len() * 3) / 4).min(values.len() - 1);
+    let (_, nth, _) = values.select_nth_unstable_by(idx, f64::total_cmp);
+    *nth
 }
 
 /// The first `t` in 0..1 at which `start + d * t` is on the sphere (0 if it starts inside).
@@ -291,6 +571,8 @@ impl ShotField {
     #[bind(name = "ClearContacts")]
     pub fn clear_contacts(&mut self) {
         self.contacts.clear();
+        self.contact_by_id.clear();
+        self.has_duplicate_ids = false;
     }
 
     /// A contact shots can hit this step: its id, where it is, its velocity, its radius and whether
@@ -309,6 +591,7 @@ impl ShotField {
         radius: f64,
         alive: bool,
     ) {
+        let idx = self.contacts.len();
         self.contacts.push(Contact {
             id,
             pos: DVec3::new(x, y, z),
@@ -316,15 +599,23 @@ impl ShotField {
             radius,
             alive,
         });
+        if *self.contact_by_id.entry(id).or_insert(idx) != idx {
+            self.has_duplicate_ids = true;
+        }
     }
 
     /// Steps every shot `dt` seconds (see the module docs). Returns the number of events.
     #[bind(name = "Step")]
     pub fn step(&mut self, dt: f64) -> u32 {
         self.events.clear();
+        #[cfg(test)]
+        {
+            self.last_sweep_checks = 0;
+        }
         if dt <= 0.0 {
             return 0;
         }
+        self.rebuild_grid(dt);
         for s in 0..self.live.len() {
             if !self.live[s] {
                 continue;
@@ -508,5 +799,255 @@ mod tests {
         f.add(0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 5.0, 1, 2, 7, 5.0);
         assert_eq!(f.step(0.2), 1);
         assert_eq!(f.get_event_contact(0), 7);
+    }
+
+    /// Reference brute-force sweep used to verify exact parity against the spatial grid.
+    fn brute_force_sweep(
+        f: &ShotField,
+        s: usize,
+        from: DVec3,
+        to: DVec3,
+        dt: f64,
+    ) -> Option<(usize, DVec3)> {
+        let step = to - from;
+        let mut best: Option<(usize, DVec3)> = None;
+        let mut best_t = f64::INFINITY;
+        for (i, c) in f.contacts.iter().enumerate() {
+            if !c.alive || c.id == f.source[s] || c.id == f.source_ship[s] {
+                continue;
+            }
+            let mut radius = c.radius;
+            if f.target[s] == c.id && f.proximity[s] > radius {
+                radius = f.proximity[s];
+            }
+            if radius <= 0.0 {
+                continue;
+            }
+            let m = c.vel * dt;
+            let r0 = from + m;
+            let rd = step - m;
+            let len2 = rd.length_squared();
+            let rel = c.pos - r0;
+            let t = if len2 > 0.0 {
+                (rel.dot(rd) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            if (rd * t - rel).length_squared() > radius * radius {
+                continue;
+            }
+            if let Some(t) = segment_sphere(r0, rd, c.pos, radius)
+                && t < best_t
+            {
+                best_t = t;
+                best = Some((i, r0 + rd * t));
+            }
+        }
+        best
+    }
+
+    fn assert_step_matches_brute_force(f: &mut ShotField, dt: f64) {
+        let live_snapshot: Vec<usize> = (0..f.live.len()).filter(|&s| f.live[s]).collect();
+        let initial_pos: Vec<DVec3> = f.pos.clone();
+        let initial_vel: Vec<DVec3> = f.vel.clone();
+        let initial_life: Vec<f64> = f.life.clone();
+        let initial_target: Vec<u64> = f.target.clone();
+        let initial_guide: Vec<Guide> = f.guide.clone();
+
+        // Compute expected events using brute-force contact lookup and sweep.
+        let mut expected = Vec::new();
+        for &s in &live_snapshot {
+            let from = initial_pos[s];
+            let mut vel = initial_vel[s];
+            let mut target = initial_target[s];
+            let g = initial_guide[s];
+            if g.on && g.fuel != 0.0 && target != 0 {
+                if let Some(ci) = f.contacts.iter().position(|c| c.id == target) {
+                    let c = f.contacts[ci];
+                    let desired = (c.pos + c.vel * g.lead - from).normalize_or(DVec3::NEG_Z);
+                    let speed = vel.length();
+                    let current = vel.normalize_or(DVec3::NEG_Z);
+                    let dir = rotate_toward(current, desired, g.turn_rate * dt);
+                    let max_speed = if g.max_speed > 0.0 {
+                        g.max_speed
+                    } else {
+                        speed + g.accel * dt.max(0.1)
+                    };
+                    vel = dir * max_speed.min(speed + g.accel * dt);
+                } else {
+                    target = 0;
+                }
+            }
+            let to = from + vel * dt;
+            let life = initial_life[s] - dt;
+            let saved_target = f.target[s];
+            f.target[s] = target;
+            let hit = brute_force_sweep(f, s, from, to, dt);
+            f.target[s] = saved_target;
+
+            if let Some((ci, at)) = hit {
+                expected.push((s as u32, SHOT_HIT, f.contacts[ci].id, at));
+            } else if life <= 0.0 {
+                expected.push((s as u32, SHOT_EXPIRED, 0, to));
+            }
+        }
+
+        let n = f.step(dt) as usize;
+        assert_eq!(n, expected.len(), "event count mismatch");
+        for (idx, (exp_slot, exp_kind, exp_contact, exp_at)) in expected.into_iter().enumerate() {
+            let i = idx as u32;
+            assert_eq!(
+                f.get_event_slot(i),
+                exp_slot,
+                "slot mismatch at event {idx}"
+            );
+            assert_eq!(
+                f.get_event_kind(i),
+                exp_kind,
+                "kind mismatch at event {idx}"
+            );
+            assert_eq!(
+                f.get_event_contact(i),
+                exp_contact,
+                "contact mismatch at event {idx}"
+            );
+            let actual_at = f.get_event_at(i).v;
+            assert!(
+                (actual_at - exp_at).length() < 1e-9,
+                "hit position mismatch at event {idx}: actual={actual_at:?} expected={exp_at:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn parity_crossing_large_proximity_and_duplicate_ids() {
+        let mut f = ShotField::new();
+        // Normal crossing contact.
+        f.add_contact(10, 50.0, 0.0, 5.0, 0.0, 0.0, 50.0, 1.5, true);
+        // Large contact that exceeds MAX_CONTACT_CELLS and goes into large_contacts.
+        f.add_contact(20, 400.0, 400.0, 400.0, 0.0, 0.0, 0.0, 250.0, true);
+        // Small target hit only via large proximity radius (far outside its own radius).
+        f.add_contact(30, 100.0, 40.0, 0.0, 0.0, 0.0, 0.0, 0.5, true);
+        // Zero-radius target hit only via proximity radius.
+        f.add_contact(31, -100.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, true);
+        // Duplicate contact IDs: first at y=200 (for steer), second closer to another shot.
+        f.add_contact(40, 0.0, 200.0, 0.0, 0.0, 0.0, 0.0, 1.0, true);
+        f.add_contact(40, 0.0, -200.0, 0.0, 0.0, 0.0, 0.0, 1.0, true);
+        // Two overlapping contacts at the exact same location to verify index tie-breaking.
+        f.add_contact(50, -50.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0, true);
+        f.add_contact(51, -50.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0, true);
+        // Background contacts to set a small cell size.
+        for i in 0..40 {
+            f.add_contact(
+                100 + i,
+                1000.0 + (i as f64) * 30.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                true,
+            );
+        }
+
+        // Shot 0: hits crossing contact 10.
+        f.add(40.0, 0.0, 5.0, 100.0, 0.0, 0.0, 5.0, 1, 2, 0, 0.0);
+        // Shot 1: hits large contact 20.
+        f.add(100.0, 400.0, 400.0, 600.0, 0.0, 0.0, 5.0, 1, 2, 0, 0.0);
+        // Shot 2: hits target 30 only via wide proximity (45.0 > 0.5).
+        f.add(90.0, 0.0, 0.0, 100.0, 0.0, 0.0, 5.0, 1, 2, 30, 45.0);
+        // Shot 3: hits zero-radius target 31 via proximity.
+        f.add(-110.0, 0.0, 0.0, 100.0, 0.0, 0.0, 5.0, 1, 2, 31, 15.0);
+        // Shot 4: guided toward duplicate ID 40 (must steer toward first entry at y=+200).
+        let guided = f.add(0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 5.0, 1, 2, 40, 0.0);
+        f.set_guidance(guided, std::f64::consts::FRAC_PI_4, 0.0, 0.0, 0.0, -1.0);
+        // Shot 5: starts inside both 50 and 51 (t=0.0 tie; must pick contact 50).
+        f.add(-50.0, 0.0, 0.0, 10.0, 0.0, 0.0, 5.0, 1, 2, 0, 0.0);
+
+        assert_step_matches_brute_force(&mut f, 0.1);
+        // Verify guided shot steered toward +Y (first duplicate ID 40 entry).
+        assert!(f.get_velocity(guided).y > 0.0);
+        // Verify large_contacts actually handled the oversized contact.
+        assert!(!f.large_contacts.is_empty());
+    }
+
+    #[test]
+    fn parity_randomized_scene_matches_brute_force() {
+        let mut seed = 0x1234_5678_9ABC_DEF0u64;
+        let mut next_f64 = || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((seed >> 11) as f64) * (1.0 / ((1u64 << 53) as f64))
+        };
+
+        let mut f = ShotField::new();
+        for i in 0..80 {
+            let id = if i % 19 == 0 && i > 0 {
+                1
+            } else {
+                i as u64 + 1
+            };
+            let x = (next_f64() - 0.5) * 400.0;
+            let y = (next_f64() - 0.5) * 400.0;
+            let z = (next_f64() - 0.5) * 400.0;
+            let vx = (next_f64() - 0.5) * 120.0;
+            let vy = (next_f64() - 0.5) * 120.0;
+            let vz = (next_f64() - 0.5) * 120.0;
+            let radius = if i % 25 == 0 { 90.0 } else { next_f64() * 12.0 };
+            let alive = i % 11 != 0;
+            f.add_contact(id, x, y, z, vx, vy, vz, radius, alive);
+        }
+
+        for i in 0..120 {
+            let x = (next_f64() - 0.5) * 400.0;
+            let y = (next_f64() - 0.5) * 400.0;
+            let z = (next_f64() - 0.5) * 400.0;
+            let vx = (next_f64() - 0.5) * 600.0;
+            let vy = (next_f64() - 0.5) * 600.0;
+            let vz = (next_f64() - 0.5) * 600.0;
+            let target = if i % 3 == 0 { (i % 80) as u64 + 1 } else { 0 };
+            let proximity = if target != 0 { next_f64() * 25.0 } else { 0.0 };
+            let slot = f.add(x, y, z, vx, vy, vz, 0.5, 999, 998, target, proximity);
+            if i % 4 == 0 && target != 0 {
+                f.set_guidance(slot, 1.2, 20.0, 500.0, 0.2, 10.0);
+            }
+        }
+
+        for _ in 0..5 {
+            assert_step_matches_brute_force(&mut f, 0.05);
+        }
+    }
+
+    #[test]
+    fn spatial_grid_avoids_all_pairs_scaling() {
+        let mut f = ShotField::new();
+        let num_contacts = 500usize;
+        let num_shots = 200usize;
+
+        for i in 0..num_contacts {
+            let x = ((i % 10) as f64) * 200.0;
+            let y = (((i / 10) % 10) as f64) * 200.0;
+            let z = ((i / 100) as f64) * 200.0;
+            f.add_contact(i as u64 + 1, x, y, z, 0.0, 0.0, 0.0, 5.0, true);
+        }
+        for i in 0..num_shots {
+            let x = ((i % 10) as f64) * 200.0 + 10.0;
+            let y = (((i / 10) % 10) as f64) * 200.0 + 10.0;
+            let z = ((i / 100) as f64) * 200.0 + 10.0;
+            f.add(x, y, z, 200.0, 0.0, 0.0, 5.0, 10_000, 10_001, 0, 0.0);
+        }
+
+        f.step(1.0 / 60.0);
+        let all_pairs = num_contacts * num_shots;
+        // With spatial broadphase, each shot checks only its local cells (far below S * C).
+        assert!(
+            f.last_sweep_checks < all_pairs / 20,
+            "expected spatial culling to check < {} pairs, got {} (all-pairs = {})",
+            all_pairs / 20,
+            f.last_sweep_checks,
+            all_pairs
+        );
     }
 }

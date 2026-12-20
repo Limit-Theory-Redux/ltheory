@@ -107,21 +107,33 @@ function Meridian:spawnBountyTarget(offer)
             end
         end
     end
-    local big = (t.scale or 1) >= 1.3
+    local sizeClass = t.sizeClass or base.sizeClass
+    if not t.sizeClass and sizeClass ~= "capital" and (t.scale or 1) >= 1.3 then
+        sizeClass = "large"
+    end
+    local armor = t.armor ~= nil and t.armor or base.armor
+    local offenseTier = t.offenseTier or base.offenseTier
     local record = self.npcs:spawn(t.role, spawnSpot, self.bountyRng:get64(), {
         maxHealth = (base.maxHealth or 300) * (t.health or 1),
         maxShield = (base.maxShield or 0) * (t.shield or 1),
         shieldRegen = (base.shieldRegen or 0) * (t.shield or 1),
+        armor = armor,
+        offenseTier = offenseTier,
         scale = (base.scale or 0.025) * (t.scale or 1),
-        sizeClass = big and "large" or base.sizeClass,
+        sizeClass = sizeClass,
     })
     if not record then return nil end
     record.label = string.format("%s '%s'", t.name, offer.callsign)
     record.labelEntry.label = record.label
     record.bountyTier = offer.tier
     if (t.flee or 0) > 0 then record.fleeAt = t.flee end
-    for _ = 1, t.escorts or 0 do
-        local guard = self.npcs:spawn("pirate", self.npcs:near(spawnSpot, 0.6), self.bountyRng:get64())
+    local escortRoles = t.escortRoles
+    for i = 1, t.escorts or 0 do
+        local escortRole = (escortRoles and escortRoles[i])
+            or (escortRoles and escortRoles[#escortRoles])
+            or t.escortRole
+            or "pirate"
+        local guard = self.npcs:spawn(escortRole, self.npcs:near(spawnSpot, 0.6), self.bountyRng:get64())
         if guard then self.npcs:assignGuard(guard, record) end
     end
     return record
@@ -343,9 +355,10 @@ function Meridian:updateRevenge(dt)
     record.pilot:clearActions(record)
     record.pilot:pushAction(Actions.Attack(self.playerShip))
     local t = BountyBoard.tier(tier)
+    local shipClass = BountyBoard.shipClass(tier)
     self:alert("PURSUIT", nemesis
-        and string.format("Your nemesis '%s' (%s) is here for you.", callsign, t.name)
-        or string.format("The pirates have sent '%s' (%s) after you.", callsign, t.name),
+        and string.format("Your nemesis '%s' (%s · %s) is here for you.", callsign, t.name, shipClass)
+        or string.format("The pirates have sent '%s' (%s · %s) after you.", callsign, t.name, shipClass),
         { 1.0, 0.4, 0.3 })
     ShipVoice.play("nemesis_inbound")
 end
@@ -784,8 +797,8 @@ function Meridian:updateSensors(dt)
         self:notify(string.format("The bounty on '%s' is off: it is gone.", gone), { 0.75, 0.75, 0.75 })
     end
     for _, n in ipairs(escaped) do
-        self:alert("NEMESIS", string.format("'%s' got away, and it will remember you: a %s nemesis now.", n.callsign,
-            BountyBoard.tier(n.tier).name), { 1.0, 0.55, 0.3 })
+        self:alert("NEMESIS", string.format("'%s' got away, and it will remember you: a %s (%s) nemesis now.", n.callsign,
+            BountyBoard.tier(n.tier).name, BountyBoard.shipClass(n.tier)), { 1.0, 0.55, 0.3 })
     end
 end
 end

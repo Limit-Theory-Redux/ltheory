@@ -281,6 +281,11 @@ impl TextData {
         Some(Vec2::new(width, height))
     }
 
+    pub fn is_paste_shortcut(input: &Input) -> bool {
+        (input.is_keyboard_ctrl_down() && input.is_pressed(Button::KeyboardV))
+            || (input.is_keyboard_shift_down() && input.is_pressed(Button::KeyboardInsert))
+    }
+
     /// Generate Tex2D texture with layouted text based on text parameters.
     // TODO: keeping a texture for a large texts will be memory consuming.
     // Generate per-line textures and keep only visible ones with some buffered pre- and post-lines.
@@ -294,11 +299,13 @@ impl TextData {
         input: &Input,
         editable: bool,
         focused: bool,
-        clipboard: &mut String,
-    ) -> Option<Tex2D> {
-        if editable && focused {
-            self.process_text_edit(input, clipboard);
-        }
+        paste_text: Option<&str>,
+    ) -> (Option<Tex2D>, Option<String>) {
+        let copied_text = if editable && focused {
+            self.process_text_edit(input, paste_text)
+        } else {
+            None
+        };
 
         if focused && !self.text.is_empty() {
             widget_pos.x += self.padding;
@@ -339,7 +346,7 @@ impl TextData {
         }
 
         if !std::mem::take(&mut self.texture_stale) {
-            return None; // the texture shows the current layout
+            return (None, copied_text); // the texture shows the current layout
         }
 
         // Create buffer to render into
@@ -365,7 +372,7 @@ impl TextData {
         // Create texture
         let mut tex = Tex2D::new(r, width as i32, height as i32, TexFormat::RGBA8);
         tex.set_data(r, &buffer, PixelFormat::RGBA, DataFormat::Float);
-        Some(tex)
+        (Some(tex), copied_text)
     }
 
     fn update_text_layout(&mut self, text_ctx: &mut TextContext) -> bool {
@@ -411,8 +418,9 @@ impl TextData {
         }
     }
 
-    fn process_text_edit(&mut self, input: &Input, clipboard: &mut String) {
+    fn process_text_edit(&mut self, input: &Input, paste_text: Option<&str>) -> Option<String> {
         let mut text_changed = false;
+        let mut copied_text = None;
 
         // remove backspace, del and new line characters from the text input
         // TODO: remove all non-printable characters
@@ -431,15 +439,13 @@ impl TextData {
             "".into()
         };
 
-        let insert_from_clipboard = input.is_keyboard_ctrl_down()
-            && input.is_pressed(Button::KeyboardV)
-            || input.is_keyboard_shift_down() && input.is_pressed(Button::KeyboardInsert);
+        let insert_from_clipboard = Self::is_paste_shortcut(input);
 
         if typed_text.is_empty() && insert_from_clipboard {
-            typed_text = clipboard.replace(chars_to_remove, "");
+            if let Some(paste_text) = paste_text {
+                typed_text = paste_text.replace(chars_to_remove, "");
+            }
         }
-
-        *clipboard = "".into();
 
         // information about change: Some((pos, removed, added))
         // pos - position in a text where change happened
@@ -536,8 +542,8 @@ impl TextData {
                             (range.end, range.start)
                         };
 
-                        if cut_to_clipboard || copy_to_clipboard {
-                            *clipboard = self.text[start..end].into();
+                        if (cut_to_clipboard || copy_to_clipboard) && start < end {
+                            copied_text = Some(self.text[start..end].into());
                         }
 
                         if !copy_to_clipboard {
@@ -562,6 +568,8 @@ impl TextData {
             self.text_changed = true;
             self.invalidate_layout();
         }
+
+        copied_text
     }
 
     /// Fill the background of the selected characters with the selection
@@ -665,6 +673,7 @@ impl TextData {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::KeyboardButton;
 
     fn data(text: &str) -> TextData {
         TextData::new(
@@ -675,6 +684,15 @@ mod tests {
             TextAlignment::Start,
             false,
         )
+    }
+
+    fn key_chord(modifier: Option<KeyboardButton>, key: KeyboardButton) -> Input {
+        let mut input = Input::default();
+        if let Some(m) = modifier {
+            input.keyboard_state_mut().update(m, true);
+        }
+        input.keyboard_state_mut().update(key, true);
+        input
     }
 
     #[test]
@@ -701,5 +719,179 @@ mod tests {
         view.update(&data("123"));
         assert_eq!(view.selection(), &TextSelection::Cursor(3));
         assert_eq!(view.text(), "123");
+    }
+
+    #[test]
+    fn paste_shortcut_matches_ctrl_v_and_shift_insert_only() {
+        assert!(!TextData::is_paste_shortcut(&Input::default()));
+        assert!(TextData::is_paste_shortcut(&key_chord(
+            Some(KeyboardButton::ControlLeft),
+            KeyboardButton::V,
+        )));
+        assert!(TextData::is_paste_shortcut(&key_chord(
+            Some(KeyboardButton::ShiftLeft),
+            KeyboardButton::Insert,
+        )));
+        assert!(!TextData::is_paste_shortcut(&key_chord(
+            Some(KeyboardButton::ControlLeft),
+            KeyboardButton::C,
+        )));
+        assert!(!TextData::is_paste_shortcut(&key_chord(
+            None,
+            KeyboardButton::V,
+        )));
+    }
+
+    #[test]
+    fn unfocused_and_read_only_render_skip_edits_and_clipboard() {
+        let mut r = Renderer::without_gpu();
+        let mut text_ctx = TextContext::with_font_dirs(std::iter::empty());
+        let paste_input = key_chord(Some(KeyboardButton::ControlLeft), KeyboardButton::V);
+        let copy_input = key_chord(Some(KeyboardButton::ControlLeft), KeyboardButton::C);
+
+        // Unfocused editable
+        let mut view = data("hello");
+        view.set_selection(0, 5);
+        let (_, copied) = view.render(
+            &mut r,
+            &mut text_ctx,
+            200.0,
+            1.0,
+            Vec2::ZERO,
+            &paste_input,
+            true,
+            false,
+            Some("world"),
+        );
+        assert_eq!(copied, None);
+        assert_eq!(view.text(), "hello");
+
+        let (_, copied) = view.render(
+            &mut r,
+            &mut text_ctx,
+            200.0,
+            1.0,
+            Vec2::ZERO,
+            &copy_input,
+            true,
+            false,
+            None,
+        );
+        assert_eq!(copied, None);
+
+        // Focused read-only
+        let mut ro_view = data("hello");
+        ro_view.set_selection(0, 5);
+        let (_, copied) = ro_view.render(
+            &mut r,
+            &mut text_ctx,
+            200.0,
+            1.0,
+            Vec2::ZERO,
+            &paste_input,
+            false,
+            true,
+            Some("world"),
+        );
+        assert_eq!(copied, None);
+        assert_eq!(ro_view.text(), "hello");
+
+        let (_, copied) = ro_view.render(
+            &mut r,
+            &mut text_ctx,
+            200.0,
+            1.0,
+            Vec2::ZERO,
+            &copy_input,
+            false,
+            true,
+            None,
+        );
+        assert_eq!(copied, None);
+    }
+
+    #[test]
+    fn idle_focused_edit_returns_none() {
+        let mut view = data("hello");
+        view.set_selection(0, 5);
+        let copied = view.process_text_edit(&Input::default(), Some("ignored"));
+        assert_eq!(copied, None);
+        assert_eq!(view.text(), "hello");
+    }
+
+    #[test]
+    fn ctrl_v_and_shift_insert_paste_text_and_respect_typed_precedence() {
+        let mut view = data("ab");
+        view.set_cursor_pos(1);
+        let ctrl_v = key_chord(Some(KeyboardButton::ControlLeft), KeyboardButton::V);
+        let copied = view.process_text_edit(&ctrl_v, Some("XY\n"));
+        assert_eq!(copied, None);
+        assert_eq!(view.text(), "aXYb");
+
+        let mut view2 = data("ab");
+        view2.set_cursor_pos(2);
+        let shift_ins = key_chord(Some(KeyboardButton::ShiftLeft), KeyboardButton::Insert);
+        let copied = view2.process_text_edit(&shift_ins, Some("ZZ"));
+        assert_eq!(copied, None);
+        assert_eq!(view2.text(), "abZZ");
+
+        // Non-empty typed text takes precedence over Shift+Insert clipboard text
+        let mut view3 = data("ab");
+        view3.set_cursor_pos(2);
+        let mut shift_ins_with_text =
+            key_chord(Some(KeyboardButton::ShiftLeft), KeyboardButton::Insert);
+        shift_ins_with_text.keyboard_state_mut().add_text("!");
+        let copied = view3.process_text_edit(&shift_ins_with_text, Some("CLIP"));
+        assert_eq!(copied, None);
+        assert_eq!(view3.text(), "ab!");
+    }
+
+    #[test]
+    fn ctrl_c_and_ctrl_x_return_selection_only_when_selected() {
+        let copy = key_chord(Some(KeyboardButton::ControlLeft), KeyboardButton::C);
+        let cut = key_chord(Some(KeyboardButton::ControlLeft), KeyboardButton::X);
+
+        // Cursor without selection: returns None and leaves text intact
+        let mut view = data("hello");
+        view.set_cursor_pos(2);
+        assert_eq!(view.process_text_edit(&copy, None), None);
+        assert_eq!(view.process_text_edit(&cut, None), None);
+        assert_eq!(view.text(), "hello");
+
+        // Ctrl+C with selection returns Some(selected) without mutating text,
+        // including through render() when texture_stale is false.
+        let mut r = Renderer::without_gpu();
+        let mut text_ctx = TextContext::with_font_dirs(std::iter::empty());
+        view.set_selection(1, 4);
+        let _ = view.render(
+            &mut r,
+            &mut text_ctx,
+            200.0,
+            1.0,
+            Vec2::ZERO,
+            &Input::default(),
+            true,
+            true,
+            None,
+        );
+        let (tex, copied) = view.render(
+            &mut r,
+            &mut text_ctx,
+            200.0,
+            1.0,
+            Vec2::ZERO,
+            &copy,
+            true,
+            true,
+            None,
+        );
+        assert!(tex.is_none());
+        assert_eq!(copied.as_deref(), Some("ell"));
+        assert_eq!(view.text(), "hello");
+
+        // Ctrl+X with selection returns Some(selected) and removes the range
+        let cut_out = view.process_text_edit(&cut, None);
+        assert_eq!(cut_out.as_deref(), Some("ell"));
+        assert_eq!(view.text(), "ho");
     }
 }

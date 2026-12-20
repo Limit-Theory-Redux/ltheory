@@ -36,6 +36,8 @@ local SaveFile = {}
 SaveFile.MAGIC = "LTRSAVE\0"
 SaveFile.FORMAT_VERSION = 1
 SaveFile.HEADER_SIZE = 32
+SaveFile.MAX_META_LENGTH = 1024 * 1024      -- 1 MiB
+SaveFile.MAX_RAW_LENGTH = 64 * 1024 * 1024  -- 64 MiB
 local FLAG_COMPRESSED = 1
 
 ------------------------------------------------------------------------------
@@ -106,11 +108,18 @@ end
 
 --- A Lua string through an engine Bytes operation, back to a Lua string.
 ---@param data string
----@param operation string "compress" or "decompress"
----@return string
-local function throughBytes(data, operation)
+---@param operation string "compress", "decompress", or "decompressBounded"
+---@param maxBytes integer|nil
+---@return string|nil
+local function throughBytes(data, operation, maxBytes)
     local source = Bytes.FromData(ffi.cast("const uint8_t*", data), #data)
-    local result = source[operation](source)
+    local result
+    if maxBytes ~= nil then
+        result = source[operation](source, maxBytes)
+    else
+        result = source[operation](source)
+    end
+    if not result then return nil end
     local size = result:getSize()
     if size == 0 then return "" end
     local buffer = ffi.new("uint8_t[?]", size)
@@ -122,12 +131,20 @@ end
 --- How the payload is packed: zlib through the engine when it is there. A
 --- tool or a test without the engine can set these (or leave the payload
 --- stored as it is: the flags say which).
+---@param data string
+---@return string|nil
 SaveFile.compress = function(data)
     if not Bytes or not Bytes.FromData then return nil end
     return throughBytes(data, "compress")
 end
-SaveFile.decompress = function(data)
+---@param data string
+---@param maxBytes integer|nil
+---@return string|nil
+SaveFile.decompress = function(data, maxBytes)
     if not Bytes or not Bytes.FromData then return nil end
+    if maxBytes ~= nil then
+        return throughBytes(data, "decompressBounded", maxBytes)
+    end
     return throughBytes(data, "decompress")
 end
 
@@ -135,13 +152,11 @@ end
 -- The file
 ------------------------------------------------------------------------------
 
---- A save as bytes.
----@param meta table what the save list shows
----@param state table the game
+--- Assemble a save's bytes from already-encoded metadata and state.
+---@param metaBytes string
+---@param raw string
 ---@return string
-function SaveFile.pack(meta, state)
-    local metaBytes = SaveCodec.encode(meta or {})
-    local raw = SaveCodec.encode(state)
+function SaveFile.packEncoded(metaBytes, raw)
     local payload, flags = raw, 0
     local packed = SaveFile.compress(raw)
     if packed and #packed < #raw then
@@ -159,6 +174,14 @@ function SaveFile.pack(meta, state)
         metaBytes,
         payload,
     })
+end
+
+--- A save as bytes.
+---@param meta table what the save list shows
+---@param state table the game
+---@return string
+function SaveFile.pack(meta, state)
+    return SaveFile.packEncoded(SaveCodec.encode(meta or {}), SaveCodec.encode(state))
 end
 
 --- Read the header and check it against the bytes there are.
@@ -180,6 +203,14 @@ local function header(bytes)
     if h.version > SaveFile.FORMAT_VERSION then
         return nil, string.format("saved by a newer version (format %d; this reads up to %d)",
             h.version, SaveFile.FORMAT_VERSION)
+    end
+    if h.metaLength > SaveFile.MAX_META_LENGTH then
+        return nil, string.format("damaged: metadata length %d exceeds limit %d",
+            h.metaLength, SaveFile.MAX_META_LENGTH)
+    end
+    if h.rawLength > SaveFile.MAX_RAW_LENGTH then
+        return nil, string.format("damaged: uncompressed length %d exceeds limit %d",
+            h.rawLength, SaveFile.MAX_RAW_LENGTH)
     end
     local expected = SaveFile.HEADER_SIZE + h.metaLength + h.payloadLength
     if expected ~= #bytes then
@@ -217,7 +248,7 @@ function SaveFile.unpack(bytes)
     if SaveFile.crc32(payload) ~= h.payloadCrc then return nil, "damaged (the game's checksum)" end
     local raw = payload
     if bit.band(h.flags, FLAG_COMPRESSED) ~= 0 then
-        local ok, unpacked = pcall(SaveFile.decompress, payload)
+        local ok, unpacked = pcall(SaveFile.decompress, payload, h.rawLength)
         if not ok or not unpacked then return nil, "could not be decompressed" end
         raw = unpacked
     end
@@ -251,29 +282,33 @@ function SaveFile.exists(path)
     return file ~= nil
 end
 
---- Write a save, replacing any there was only once the new one is complete.
+--- Write already-packed save bytes atomically via `.tmp` and `.bak`.
 ---@param path string
----@param meta table
----@param state table
+---@param bytes string
 ---@return boolean ok
 ---@return string|nil problem
-function SaveFile.write(path, meta, state)
-    local okPack, bytes = pcall(SaveFile.pack, meta, state)
-    if not okPack then return false, tostring(bytes) end
-
+function SaveFile.writeBytes(path, bytes)
     local temp = path .. ".tmp"
     local file, openProblem = io.open(temp, "wb")
     if not file then return false, "cannot write " .. temp .. ": " .. tostring(openProblem) end
     local okWrite, writeProblem = file:write(bytes)
-    file:close()
     if not okWrite then
+        file:close()
         os.remove(temp)
         return false, "writing failed: " .. tostring(writeProblem)
     end
-    -- Read it back before it replaces anything: a full disk can write short
-    if readAll(temp) ~= bytes then
+    local okFlush, flushProblem = file:flush()
+    if not okFlush then
+        file:close()
         os.remove(temp)
-        return false, "the written file did not read back the same"
+        return false, "flushing failed: " .. tostring(flushProblem)
+    end
+    -- Verify the full byte count reached disk before replacing the live save
+    local writtenSize = file:seek("end")
+    file:close()
+    if writtenSize ~= #bytes then
+        os.remove(temp)
+        return false, string.format("short write: %s of %d bytes", tostring(writtenSize), #bytes)
     end
 
     -- The old save steps aside (Windows will not rename onto an existing
@@ -295,6 +330,30 @@ function SaveFile.write(path, meta, state)
         return false, "cannot put the new save in place: " .. tostring(renameProblem)
     end
     return true
+end
+
+--- Compress, checksum, and atomically write already-encoded save bytes.
+---@param path string
+---@param metaBytes string
+---@param raw string
+---@return boolean ok
+---@return string|nil problem
+function SaveFile.writeEncoded(path, metaBytes, raw)
+    local okPack, bytes = pcall(SaveFile.packEncoded, metaBytes, raw)
+    if not okPack then return false, tostring(bytes) end
+    return SaveFile.writeBytes(path, bytes)
+end
+
+--- Write a save, replacing any there was only once the new one is complete.
+---@param path string
+---@param meta table
+---@param state table
+---@return boolean ok
+---@return string|nil problem
+function SaveFile.write(path, meta, state)
+    local okPack, bytes = pcall(SaveFile.pack, meta, state)
+    if not okPack then return false, tostring(bytes) end
+    return SaveFile.writeBytes(path, bytes)
 end
 
 --- Where a save may be, best first: the file; else (a write was cut off

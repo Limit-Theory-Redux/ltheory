@@ -1050,4 +1050,229 @@ mod tests {
         let texels = read(&mut ex, 2, &desc);
         assert_eq!(&texels[..4], &[255, 255, 255, 255]);
     }
+
+    fn create_textured_shader(ex: &mut WgpuCommandExecutor, id: u64, fs: &str) {
+        use crate::render::GLSLCode;
+        let vs = "#version 330\nin vec3 vertex_position;\n\
+            void main() { gl_Position = vec4(2.0 * vertex_position.xy - 1.0, 0.0, 1.0); }\n";
+        let pre = |code: &str| GLSLCode::preprocess_with(code, None, &mut |_| String::new());
+        let (vs, fs) = (pre(vs), pre(fs));
+        let (layout, errors) = ShaderLayout::merge(&[&vs.layout, &fs.layout]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let (tx, rx) = crossbeam::channel::unbounded();
+        ex.execute(RenderCommand::CreateShader {
+            id: ResourceId(id),
+            vertex_src: vs.code,
+            fragment_src: fs.code,
+            layout: Arc::new(layout),
+            reply_tx: tx,
+        });
+        rx.recv().unwrap().expect("shader compiles");
+    }
+
+    /// Bind group cache hits reuse the cached bind group without touching
+    /// `self.views`, and missing samplers or missing textures consistently fall
+    /// back to the same default-texture cache entry.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn resolve_group_cache_keys_and_hits() {
+        use crate::render::{SamplerId, Samplers};
+        let Some(mut ex) = headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        create_textured_shader(
+            &mut ex,
+            1,
+            "#version 330\n#group 1\nuniform sampler2D tex0;\n\
+             layout(location = 0) out vec4 outColor;\n\
+             void main() { outColor = texture(tex0, vec2(0.5)); }\n",
+        );
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(2),
+            desc: Box::new(TexDesc::d2(4, 4, TexFormat::RGBA8)),
+            data: None,
+        });
+        ex.execute(RenderCommand::CreateSampler {
+            id: SamplerId(1),
+            desc: Samplers::LinearClamp.desc(),
+        });
+
+        let layout = match ex.resources.get(&ResourceId(1)) {
+            Some(WgpuResource::Shader(s)) => s.groups[1].clone(),
+            _ => panic!("shader missing"),
+        };
+
+        // 1. Valid texture + valid sampler: first resolve misses, second hits.
+        let mut gs = bind::GroupState::new();
+        gs.set_texture(
+            0,
+            Some((
+                TexView::full(ResourceId(2), ViewDim::D2, [4, 4]),
+                SamplerId(1),
+            )),
+        );
+        let first = ex.resolve_group(1, &gs, &layout);
+        assert_eq!(ex.bg_cache.len(), 1);
+        assert_eq!(ex.views.len(), 1);
+
+        let second = ex.resolve_group(1, &gs, &layout);
+        assert_eq!(second.serial, first.serial);
+        assert_eq!(ex.bg_cache.len(), 1);
+        assert_eq!(ex.views.len(), 1);
+
+        // 2. Unbound texture falls back to default texture.
+        let default_gs = bind::GroupState::new();
+        let default_bound = ex.resolve_group(1, &default_gs, &layout);
+        assert_ne!(default_bound.serial, first.serial);
+        assert_eq!(ex.bg_cache.len(), 2);
+
+        // 3. Valid texture with missing sampler falls back to the exact same default entry.
+        let mut missing_sampler_gs = bind::GroupState::new();
+        missing_sampler_gs.set_texture(
+            0,
+            Some((
+                TexView::full(ResourceId(2), ViewDim::D2, [4, 4]),
+                SamplerId(999),
+            )),
+        );
+        let missing_sampler_bound = ex.resolve_group(1, &missing_sampler_gs, &layout);
+        assert_eq!(missing_sampler_bound.serial, default_bound.serial);
+        assert_eq!(ex.bg_cache.len(), 2);
+
+        // 4. Destroyed/missing texture with valid sampler also hits the default entry.
+        let mut missing_tex_gs = bind::GroupState::new();
+        missing_tex_gs.set_texture(
+            0,
+            Some((
+                TexView::full(ResourceId(999), ViewDim::D2, [4, 4]),
+                SamplerId(1),
+            )),
+        );
+        let missing_tex_bound = ex.resolve_group(1, &missing_tex_gs, &layout);
+        assert_eq!(missing_tex_bound.serial, default_bound.serial);
+        assert_eq!(ex.bg_cache.len(), 2);
+    }
+
+    /// `PassRt::group_layouts` is populated on first draw, reused without
+    /// re-cloning on same-pipeline draws, invalidated on pipeline switches and
+    /// shader hot-reloads, and cleared when `open_rpass` reopens a pass.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn pass_group_layouts_cache_and_invalidation() {
+        let Some(mut ex) = headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        create_textured_shader(
+            &mut ex,
+            1,
+            "#version 330\n#group 1\nuniform sampler2D tex0;\n\
+             layout(location = 0) out vec4 outColor;\n\
+             void main() { outColor = texture(tex0, vec2(0.5)); }\n",
+        );
+        create_textured_shader(
+            &mut ex,
+            2,
+            "#version 330\n#group 1\nuniform sampler2D tex0;\nuniform sampler2D tex1;\n\
+             layout(location = 0) out vec4 outColor;\n\
+             void main() { outColor = texture(tex0, vec2(0.5)) + texture(tex1, vec2(0.5)); }\n",
+        );
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(10),
+            desc: Box::new(TexDesc::d2(4, 4, TexFormat::RGBA8)),
+            data: None,
+        });
+        for (pid, sid) in [(0u32, 1u64), (1, 2)] {
+            let mut pipeline = PipelineDesc::new(ResourceId(sid));
+            pipeline.vertex = VertexLayout::Fullscreen;
+            ex.execute(RenderCommand::CreatePipeline {
+                id: PipelineId(pid),
+                desc: Box::new(pipeline),
+            });
+        }
+
+        let target = TexView::new(ResourceId(10), ViewDim::D2, 0, [4, 4]);
+        ex.execute(RenderCommand::BeginRenderPass(Box::new(
+            RenderPassDesc::with_color("layout-cache", target, LoadOp::Clear, [0.0; 4]),
+        )));
+        assert!(ex.pass.as_ref().unwrap().group_layouts.is_none());
+
+        // First draw populates group_layouts from shader 1; second same-pipeline draw reuses it.
+        ex.execute(RenderCommand::PassCommands(Box::new(PassCommands {
+            slot: 0,
+            uniforms: Vec::new(),
+            vertices: Vec::new(),
+            cmds: vec![
+                PassCmd::SetPipeline(PipelineId(0)),
+                PassCmd::DrawFullscreen,
+                PassCmd::DrawFullscreen,
+            ],
+        })));
+        assert_eq!(ex.frame_counters.pipeline_binds, 1);
+        assert_eq!(ex.frame_counters.pipeline_redundant, 1);
+        let shader1_g1 = match ex.resources.get(&ResourceId(1)) {
+            Some(WgpuResource::Shader(s)) => s.groups[1].clone(),
+            _ => panic!("shader 1 missing"),
+        };
+        let cached_g1 = ex.pass.as_ref().unwrap().group_layouts.as_ref().unwrap()[1].clone();
+        assert!(Arc::ptr_eq(&cached_g1, &shader1_g1));
+
+        // Switching to pipeline 1 updates group_layouts to shader 2's layout.
+        ex.execute(RenderCommand::PassCommands(Box::new(PassCommands {
+            slot: 0,
+            uniforms: Vec::new(),
+            vertices: Vec::new(),
+            cmds: vec![PassCmd::SetPipeline(PipelineId(1)), PassCmd::DrawFullscreen],
+        })));
+        let shader2_g1 = match ex.resources.get(&ResourceId(2)) {
+            Some(WgpuResource::Shader(s)) => s.groups[1].clone(),
+            _ => panic!("shader 2 missing"),
+        };
+        let cached_g1 = ex.pass.as_ref().unwrap().group_layouts.as_ref().unwrap()[1].clone();
+        assert!(Arc::ptr_eq(&cached_g1, &shader2_g1));
+        assert!(!Arc::ptr_eq(&cached_g1, &shader1_g1));
+
+        // Reopening the render pass clears group_layouts and variant.
+        let mut pass = ex.pass.take().unwrap();
+        pass.rpass = None;
+        ex.open_rpass(&mut pass);
+        assert!(pass.variant.is_none());
+        assert!(pass.group_layouts.is_none());
+        ex.pass = Some(pass);
+
+        // Next draw after reopen repopulates group_layouts cleanly.
+        ex.execute(RenderCommand::PassCommands(Box::new(PassCommands {
+            slot: 0,
+            uniforms: Vec::new(),
+            vertices: Vec::new(),
+            cmds: vec![PassCmd::DrawFullscreen],
+        })));
+        let cached_g1 = ex.pass.as_ref().unwrap().group_layouts.as_ref().unwrap()[1].clone();
+        assert!(Arc::ptr_eq(&cached_g1, &shader2_g1));
+
+        // Hot-reloading shader 2 with a different layout invalidates group_layouts via shader_generation.
+        create_textured_shader(
+            &mut ex,
+            2,
+            "#version 330\n#group 1\nuniform sampler2D tex0;\n\
+             layout(location = 0) out vec4 outColor;\n\
+             void main() { outColor = texture(tex0, vec2(0.5)); }\n",
+        );
+        ex.execute(RenderCommand::PassCommands(Box::new(PassCommands {
+            slot: 0,
+            uniforms: Vec::new(),
+            vertices: Vec::new(),
+            cmds: vec![PassCmd::DrawFullscreen],
+        })));
+        let reloaded_g1 = match ex.resources.get(&ResourceId(2)) {
+            Some(WgpuResource::Shader(s)) => s.groups[1].clone(),
+            _ => panic!("reloaded shader 2 missing"),
+        };
+        let cached_g1 = ex.pass.as_ref().unwrap().group_layouts.as_ref().unwrap()[1].clone();
+        assert!(Arc::ptr_eq(&cached_g1, &reloaded_g1));
+        assert!(Arc::ptr_eq(&cached_g1, &shader1_g1));
+
+        ex.execute(RenderCommand::EndRenderPass);
+    }
 }
