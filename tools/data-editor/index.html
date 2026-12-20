@@ -369,7 +369,13 @@ async function saveAllDrafts() {
     refreshItemDatalist();
     updateDraftBadges();
     if (STATE.tab === 'raw') await loadRawFile(STATE.rawFile);
-    toast(`Saved ${res.saved} change(s) to res/data/*.toml`);
+    const cas = res.cascades || [];
+    if (cas.length > 0) {
+      const totalRefs = cas.reduce((s, c) => s + Object.values(c.files || {}).reduce((a, b) => a + b, 0), 0);
+      toast(`Saved ${res.saved} change(s) · Cascaded ${cas.length} rename(s) across ${totalRefs} reference(s)`);
+    } else {
+      toast(`Saved ${res.saved} change(s) to res/data/*.toml`);
+    }
     render();
   } catch (e) {
     toast(e.message, true);
@@ -589,6 +595,10 @@ function renderItemForm(it) {
         <label>Live Tooltip Preview</label>
         <div class="tt-card" id="ttPrev"></div>
       </div>
+      <div class="field">
+        <label>Foreign-Key References <span style="color:var(--teal)">(auto-cascaded on rename)</span></label>
+        <div class="dim mono" style="font-size:11px;line-height:1.5" id="fkRefs"></div>
+      </div>
     </div>
     <div class="editor-foot">
       <span class="dim mono" style="font-size:11px">Auto-cached · Ctrl+S to save</span>
@@ -638,6 +648,14 @@ function renderItemForm(it) {
   };
   ['f_name','f_group','f_volume','f_mass','f_price','f_desc'].forEach(id => document.getElementById(id).addEventListener('input', syncItem));
   updatePrev(it);
+  const baseName = (DB.items.find(x => x.id === it.id) || it).name;
+  const inRecs = mergedRecipes().filter(r => (r.inputs || []).some(x => x.item === baseName));
+  const outRecs = mergedRecipes().filter(r => (r.outputs || []).some(x => x.item === baseName));
+  const mods = mergedModules().filter(m => m.item === baseName);
+  const fkEl = document.getElementById('fkRefs');
+  if (fkEl) {
+    fkEl.innerHTML = `Inputs: <strong>${inRecs.length}</strong> recipe(s) · Outputs: <strong>${outRecs.length}</strong> recipe(s) · Modules: <strong>${mods.length}</strong>`;
+  }
 }
 
 /* ======================== MODULES TAB ======================== */
