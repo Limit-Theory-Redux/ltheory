@@ -745,10 +745,12 @@ impl Bsp {
         }
     }
 
+    #[bind(meta = false)]
     pub fn draw_node(&mut self, r: &mut Renderer, node_ref: BspNodeRef, color: &Color) {
         self.draw_node_with(r, ImmDebugState::default(), node_ref, color);
     }
 
+    #[bind(meta = false)]
     pub fn draw_node_split(&mut self, r: &mut Renderer, node_ref: BspNodeRef) {
         // Assert(nodeRef.index);
 
@@ -794,6 +796,7 @@ impl Bsp {
         }
     }
 
+    #[bind(meta = false)]
     pub fn draw_line_segment(
         &mut self,
         r: &mut Renderer,
@@ -831,6 +834,7 @@ impl Bsp {
         };
     }
 
+    #[bind(meta = false)]
     pub fn draw_sphere(&mut self, r: &mut Renderer, sphere: &Sphere) {
         let mut p_hit = Vec3::ZERO;
         let solid = ImmDebugState {

@@ -22,7 +22,7 @@ This file is the single source of truth for repository conventions, planning doc
 
 ### Rust Formatting and Lints
 - Engine code uses **nightly** `rustfmt` (`cargo +nightly fmt` or `./format.sh`). Stable `cargo fmt` orders imports differently and will fail CI.
-- Workspace lints are defined in `[workspace.lints]` in the root `Cargo.toml` and inherited via `[lints] workspace = true` (mirrored in `ltr/Cargo.toml`—update both together).
+- Workspace lints are defined in `[workspace.lints]` in the root `Cargo.toml` and inherited via `[lints] workspace = true` (mirrored in `engine/bin/meridian/Cargo.toml`—update both together).
 - Silence individual lints with `#[allow(clippy::name)]` and an explanatory comment.
 
 ### Planning Document Ownership
@@ -50,6 +50,7 @@ luajit tools/code-check.lua
 python3 tools/ci/lua_check.py --mode all --checklevel Warning
 luacheck script --config .luacheckrc --no-color --codes
 python3 tools/ci/config_check.py
+python3 tools/ci/resource_check.py
 python3 tools/ci/save_schema.py
 python3 tools/ci/workflow_pin_check.py
 ```
@@ -71,8 +72,8 @@ luajit tools/weapon-duel-sim.lua --hull M --trials 5
 luajit tools/economy-sim.lua --hours 2 --prospector --trader --quiet
 ```
 
-### Python and JavaScript Tool Checks (`.github/workflows/tools-check.yaml`)
-Run Python unit tests under `tools/ci/`:
+### Python and JavaScript Tool Checks (`.github/workflows/tools-check.yaml`, `.githooks/pre-push`)
+Run Python unit tests under `tools/`:
 ```bash
 python3 tools/ci/test_lua_check.py
 python3 tools/ci/test_config_check.py
@@ -80,6 +81,7 @@ python3 tools/ci/test_workflow_pin_check.py
 python3 tools/ci/test_build_version.py
 python3 tools/ci/test_resource_check.py
 python3 tools/ci/test_run_lua_tests.py
+python3 tools/test_data_editor.py
 ```
 Check Python and JavaScript syntax across `tools/`:
 ```bash

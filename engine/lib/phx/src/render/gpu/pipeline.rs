@@ -213,6 +213,7 @@ pub struct Pipeline;
 #[luajit_ffi_gen::luajit_ffi]
 impl Pipeline {
     /// The `PipelineId` for `desc`, creating the pipeline on first use.
+    #[bind(meta = false)]
     pub fn get(r: &mut Renderer, desc: &PipelineDesc) -> u32 {
         r.get_pipeline(desc).0
     }

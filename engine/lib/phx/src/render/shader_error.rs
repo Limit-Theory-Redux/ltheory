@@ -69,21 +69,25 @@ pub struct ShaderError;
 #[luajit_ffi_gen::luajit_ffi]
 impl ShaderError {
     /// Returns the number of shader errors in the queue.
+    #[bind(meta = false)]
     pub fn get_count(r: &Renderer) -> i32 {
         r.data.shader_errors.errors.len() as i32
     }
 
     /// Returns whether there are new (unacknowledged) errors.
+    #[bind(meta = false)]
     pub fn has_new_errors(r: &Renderer) -> bool {
         r.data.shader_errors.has_new_errors
     }
 
     /// Acknowledges all current errors (clears the "new" flag).
+    #[bind(meta = false)]
     pub fn acknowledge_errors(r: &mut Renderer) {
         r.data.shader_errors.has_new_errors = false;
     }
 
     /// Gets the shader key for the error at index (0-based).
+    #[bind(meta = false)]
     pub fn get_shader_key(r: &Renderer, index: i32) -> Option<String> {
         r.data
             .shader_errors
@@ -93,6 +97,7 @@ impl ShaderError {
     }
 
     /// Gets the error type for the error at index ("compile" or "link").
+    #[bind(meta = false)]
     pub fn get_error_type(r: &Renderer, index: i32) -> Option<String> {
         r.data
             .shader_errors
@@ -102,6 +107,7 @@ impl ShaderError {
     }
 
     /// Gets the error message for the error at index.
+    #[bind(meta = false)]
     pub fn get_message(r: &Renderer, index: i32) -> Option<String> {
         r.data
             .shader_errors
@@ -111,6 +117,7 @@ impl ShaderError {
     }
 
     /// Gets the timestamp for the error at index.
+    #[bind(meta = false)]
     pub fn get_timestamp(r: &Renderer, index: i32) -> u64 {
         r.data
             .shader_errors
@@ -121,12 +128,14 @@ impl ShaderError {
     }
 
     /// Clears all errors from the queue.
+    #[bind(meta = false)]
     pub fn clear(r: &mut Renderer) {
         r.data.shader_errors.errors.clear();
         r.data.shader_errors.has_new_errors = false;
     }
 
     /// Clears a specific error by index.
+    #[bind(meta = false)]
     pub fn clear_at(r: &mut Renderer, index: i32) {
         let errors = &mut r.data.shader_errors.errors;
         if (index as usize) < errors.len() {
@@ -135,6 +144,7 @@ impl ShaderError {
     }
 
     /// Clears all errors for a specific shader key.
+    #[bind(meta = false)]
     pub fn clear_for_shader(r: &mut Renderer, shader_key: &str) {
         let queue = &mut r.data.shader_errors;
         queue.errors.retain(|e| e.shader_key != shader_key);
@@ -144,11 +154,13 @@ impl ShaderError {
     }
 
     /// Called each frame to update internal state.
+    #[bind(meta = false)]
     pub fn update(r: &mut Renderer) {
         r.data.shader_errors.frame_counter += 1;
     }
 
     /// Gets the most recent error message (for quick display).
+    #[bind(meta = false)]
     pub fn get_latest_message(r: &Renderer) -> Option<String> {
         r.data
             .shader_errors
@@ -158,6 +170,7 @@ impl ShaderError {
     }
 
     /// Gets the most recent shader key that had an error.
+    #[bind(meta = false)]
     pub fn get_latest_shader_key(r: &Renderer) -> Option<String> {
         r.data
             .shader_errors

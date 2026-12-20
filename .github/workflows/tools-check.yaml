@@ -8,6 +8,7 @@ on:
       - "tools/**"
       - ".github/workflows/*.yaml"
       - ".github/workflows/*.yml"
+      - ".github/actions/**"
   push:
     branches:
       - main
@@ -15,6 +16,7 @@ on:
       - "tools/**"
       - ".github/workflows/*.yaml"
       - ".github/workflows/*.yml"
+      - ".github/actions/**"
   workflow_dispatch:
 
 concurrency:

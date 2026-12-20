@@ -9,7 +9,7 @@ The old `RenderBatch` (a cull + sort service for `RenderCoreSystem`), its draw-e
 
 ## SceneList
 
-`render/gpu/scene_list.rs`, Lua face `script/ffi_ext/SceneList.lua`. `RenderCoreSystem` owns one:
+`render/gpu/scene_list.rs`, Lua face `engine/lib/phx/script/ffi_ext/SceneList.lua`. `RenderCoreSystem` owns one:
 
 ```lua
 local scene = SceneList.Create()

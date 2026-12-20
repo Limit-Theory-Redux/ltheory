@@ -158,7 +158,7 @@ impl Rng {
         f64::cos(angle) * f64::sqrt(-2.0 * f64::ln(radius))
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_axis2(&mut self) -> Vec2 {
         let axis = self.get_int(0, 3);
         match axis {
@@ -170,7 +170,7 @@ impl Rng {
         }
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_axis3(&mut self) -> Vec3 {
         let axis = self.get_int(0, 5);
         match axis {
@@ -184,13 +184,13 @@ impl Rng {
         }
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_dir2(&mut self) -> Vec2 {
         let angle = self.get_angle();
         Vec2::new(f64::cos(angle) as f32, f64::sin(angle) as f32)
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_dir3(&mut self) -> Vec3 {
         loop {
             let x = 2.0 * self.get_uniform() - 1.0;
@@ -204,7 +204,7 @@ impl Rng {
         }
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_disc(&mut self) -> Vec2 {
         loop {
             let x = 2.0 * self.get_uniform() - 1.0;
@@ -219,7 +219,7 @@ impl Rng {
         if self.get_uniform() > 0.5 { 1.0 } else { -1.0 }
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_sphere(&mut self) -> Vec3 {
         loop {
             let x = 2.0 * self.get_uniform() - 1.0;
@@ -231,7 +231,7 @@ impl Rng {
         }
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_vec2(&mut self, lower: f64, upper: f64) -> Vec2 {
         Vec2::new(
             self.get_uniform_range(lower, upper) as f32,
@@ -239,7 +239,7 @@ impl Rng {
         )
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_vec3(&mut self, lower: f64, upper: f64) -> Vec3 {
         Vec3::new(
             self.get_uniform_range(lower, upper) as f32,
@@ -248,7 +248,7 @@ impl Rng {
         )
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_vec4(&mut self, lower: f64, upper: f64) -> Vec4 {
         Vec4::new(
             self.get_uniform_range(lower, upper) as f32,
@@ -258,7 +258,7 @@ impl Rng {
         )
     }
 
-    #[bind(out_param = true)]
+    #[bind(out_param = true, meta = false)]
     pub fn get_quat(&mut self) -> Quat {
         let p0 = self.get_disc();
         let p1 = self.get_disc();

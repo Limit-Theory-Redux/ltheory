@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@enum Metric
+---@class Metric: integer
 Metric = {
     None = 0,
     DrawCalls = 1,
