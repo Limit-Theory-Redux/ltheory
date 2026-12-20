@@ -78,6 +78,17 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
     end
 
     local scale = (rangeScale and rangeScale > 0) and rangeScale or 1.0
+    local hasMainWeapon = false
+    for _, weapon in ipairs(weapons) do
+        if weapon then
+            local profile = WeaponClassData.forWeapon(weapon)
+            if not (profile and profile.antiSwarm) then
+                hasMainWeapon = true
+                break
+            end
+        end
+    end
+
     local sumWeight = 0
     local sumPref = 0
     local sumOpt = 0
@@ -86,29 +97,31 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
     for _, weapon in ipairs(weapons) do
         if weapon then
             local profile = WeaponClassData.forWeapon(weapon)
-            local rawOptimal = (profile and profile.optimal) or ((weapon.range or 4.0) * 0.75)
-            local optimalGU = rawOptimal * scale
-            local falloffGU = ((profile and profile.falloff) or math.max(0.5, rawOptimal * 0.40)) * scale
-            local maxRangeGU = (weapon.range and weapon.range > 0)
-                and (weapon.range * scale)
-                or (optimalGU + falloffGU * 1.5)
-            local mountPref = math.max(
-                MIN_ORBIT_RANGE_GU,
-                math.min(optimalGU * OPTIMAL_ORBIT_FRACTION, maxRangeGU * MAX_RANGE_ORBIT_FRACTION)
-            )
+            if not (hasMainWeapon and profile and profile.antiSwarm) then
+                local rawOptimal = (profile and profile.optimal) or ((weapon.range or 4.0) * 0.75)
+                local optimalGU = rawOptimal * scale
+                local falloffGU = ((profile and profile.falloff) or math.max(0.5, rawOptimal * 0.40)) * scale
+                local maxRangeGU = (weapon.range and weapon.range > 0)
+                    and (weapon.range * scale)
+                    or (optimalGU + falloffGU * 1.5)
+                local mountPref = math.max(
+                    MIN_ORBIT_RANGE_GU,
+                    math.min(optimalGU * OPTIMAL_ORBIT_FRACTION, maxRangeGU * MAX_RANGE_ORBIT_FRACTION)
+                )
 
-            local weight = LoadoutRangePolicy.weaponRawDps(weapon)
-            if weight <= 0 then weight = 1.0 end
+                local weight = LoadoutRangePolicy.weaponRawDps(weapon)
+                if weight <= 0 then weight = 1.0 end
 
-            sumWeight = sumWeight + weight
-            sumPref = sumPref + mountPref * weight
-            sumOpt = sumOpt + optimalGU * weight
-            local bandLimitGU = math.min(
-                maxRangeGU * MAX_RANGE_ORBIT_FRACTION,
-                optimalGU + falloffGU * FALLOFF_BAND_LIMIT
-            )
-            if bandLimitGU < minMountRange then
-                minMountRange = bandLimitGU
+                sumWeight = sumWeight + weight
+                sumPref = sumPref + mountPref * weight
+                sumOpt = sumOpt + optimalGU * weight
+                local bandLimitGU = math.min(
+                    maxRangeGU * MAX_RANGE_ORBIT_FRACTION,
+                    optimalGU + falloffGU * FALLOFF_BAND_LIMIT
+                )
+                if bandLimitGU < minMountRange then
+                    minMountRange = bandLimitGU
+                end
             end
         end
     end

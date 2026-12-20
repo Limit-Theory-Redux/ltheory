@@ -68,15 +68,15 @@ guided_vel_ref = 1.25
 [classes.torpedo]
 label       = "TORPEDO"
 description = "Heavy anti-capital guided ordnance. Scales up against large and capital hulls; poor application against agile escorts."
-optimal_m   = 36000
-falloff_m   = 13000
+optimal_m   = 48000
+falloff_m   = 26000
 tracking    = 1.00
 shield_mult = 0.80
 armor_mult  = 1.10
 guided      = true
 anti_swarm  = false
 sig_min     = 0.42
-sig_max     = 1.38
+sig_max     = 1.60
 guided_vel_ref = 0.58
 
 [classes.flak]

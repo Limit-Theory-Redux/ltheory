@@ -196,9 +196,9 @@ WeaponDefinition {
     category = Enums.Weapon.Category.Turret,
     range = range(110000), -- 110 km
     damage = 0,
-    damagePerSecond = 225,
+    damagePerSecond = 910,
     beamDuration = 1.1,
-    cooldown = 4.1,
+    cooldown = 3.2,
     interShotGap = 0,
     capacitorCost = 4.2,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
@@ -289,8 +289,8 @@ WeaponDefinition(missileDefinition(
     "L Torpedo Launcher",
     Enums.Weapon.MountSizeClass.L,
     2.8,
-    116,
-    3.45))
+    510,
+    3.4))
 
 WeaponDefinition {
     id = Enums.Weapon.Type.FlakCannon,
@@ -345,8 +345,8 @@ WeaponDefinition {
     category = Enums.Weapon.Category.Turret,
     -- Anti-armor sniper: heavy hypervelocity slug at long range, slow to track close orbiters.
     range = range(135000), -- 135 km
-    damage = 84,
-    cooldown = 1.75,
+    damage = 405,
+    cooldown = 1.65,
     interShotGap = 0.10,
     capacitorCost = 2.4,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
