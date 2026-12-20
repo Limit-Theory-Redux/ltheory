@@ -46,11 +46,19 @@ function StolenGoods.mark(stock, itemId, units, now)
 end
 
 --- How many units of an item in `stock` are hot now.
+---@param stock StockComponent|nil
+---@param itemId integer
+---@param now number
+---@return integer
 function StolenGoods.hot(stock, itemId, now)
     return stock and stock:hotCount(itemId, now) or 0
 end
 
 --- When the last hot units of an item in `stock` cool (nil: none hot).
+---@param stock StockComponent|nil
+---@param itemId integer
+---@param now number
+---@return number|nil
 function StolenGoods.coolsAt(stock, itemId, now)
     return stock and stock:hotUntil(itemId, now) or nil
 end

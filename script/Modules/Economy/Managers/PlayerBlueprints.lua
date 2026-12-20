@@ -16,6 +16,8 @@ local PlayerBlueprints = {
     copies = {}, -- recipeId -> integer (remaining BPC runs)
 }
 
+---@param recipe ProductionDefinition
+---@return number
 local function recipeOutputValue(recipe)
     local value = 0
     for _, entry in ipairs(recipe.outputs or {}) do
@@ -72,6 +74,8 @@ function PlayerBlueprints:canBuild(recipeId)
     return self:owns(recipeId) or self:copyRuns(recipeId) > 0
 end
 
+---@param recipe ProductionDefinition
+---@return number
 local function recipeInputValue(recipe)
     local value = 0
     for _, entry in ipairs(recipe.inputs or {}) do
@@ -238,6 +242,7 @@ function PlayerBlueprints:save()
     return { owned = ownedOut, copies = copiesOut }
 end
 
+---@param data { owned: table<string, { runs: integer }>, copies: table<string, integer> }
 function PlayerBlueprints:restore(data)
     self:reset()
     self.owned = {}
