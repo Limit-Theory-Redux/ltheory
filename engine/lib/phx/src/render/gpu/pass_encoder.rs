@@ -117,6 +117,12 @@ pub struct PassEncoder {
     /// Staged group-3 inputs; sent as one `SetInputs` before the next draw.
     pub(crate) inputs: PassInputs,
     pub(crate) inputs_dirty: bool,
+    #[cfg(test)]
+    pub(crate) total_set_scissor: usize,
+    #[cfg(test)]
+    pub(crate) total_draw_imm: usize,
+    #[cfg(test)]
+    pub(crate) recorded_scissors: Vec<Option<[i32; 4]>>,
 }
 
 impl PassEncoder {
@@ -125,6 +131,12 @@ impl PassEncoder {
             cmds: Vec::with_capacity(PASS_FLUSH_LIMIT + 8),
             inputs: Default::default(),
             inputs_dirty: false,
+            #[cfg(test)]
+            total_set_scissor: 0,
+            #[cfg(test)]
+            total_draw_imm: 0,
+            #[cfg(test)]
+            recorded_scissors: Vec::new(),
         }
     }
 
@@ -137,7 +149,23 @@ impl PassEncoder {
     }
 
     pub fn push(&mut self, cmd: PassCmd) {
+        #[cfg(test)]
+        match cmd {
+            PassCmd::SetScissor(rect) => {
+                self.total_set_scissor += 1;
+                self.recorded_scissors.push(rect);
+            }
+            PassCmd::DrawImm { .. } => self.total_draw_imm += 1,
+            _ => {}
+        }
         self.cmds.push(cmd);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reset_test_counters(&mut self) {
+        self.total_set_scissor = 0;
+        self.total_draw_imm = 0;
+        self.recorded_scissors.clear();
     }
 
     pub fn take(&mut self) -> Vec<PassCmd> {
