@@ -37,15 +37,18 @@ local HullIconDefs = {
 }
 
 ---A cluster's step and its diamonds' height for an icon `size` tall: the diamonds edge to edge with
----`gap` steps between neighbours, but no less than `minGap` (in the units of `size`).
+---`gap` steps between neighbours, but no less than `minGap`, and no smaller than `minDiamond` (both in
+---the units of `size`). On the smallest icons `minDiamond` wins over `minGap`, which would eat the
+---diamonds.
 ---@param size number
 ---@param minGap number|nil
+---@param minDiamond number|nil
 ---@return number step
 ---@return number diamond
-function HullIconDefs.measure(size, minGap)
+function HullIconDefs.measure(size, minGap, minDiamond)
     local step = HullIconDefs.step * size
     local gap = math.max(minGap or 0, HullIconDefs.gap * step)
-    return step, 2 * step - math.sqrt(2) * gap
+    return step, math.max(minDiamond or 0, 2 * step - math.sqrt(2) * gap)
 end
 
 ---The icon of a hull (`Enums.ShipHulls`); the smallest for none.
