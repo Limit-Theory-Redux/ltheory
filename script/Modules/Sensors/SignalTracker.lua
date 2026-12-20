@@ -113,6 +113,9 @@ local function distance(a, b)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+---@param a Entity|nil
+---@param b Entity|nil
+---@return boolean
 local function same(a, b)
     return a ~= nil and b ~= nil and a.id == b.id
 end
