@@ -123,9 +123,10 @@ Watches conditions and runs consequences, so nothing polls by hand:
    the captains `takers` allows) and **Build ship** (order at a shipyard out of the escrow, through the
    spawner's shipyard hook; when no hull is to be had within `orderWaitS`, a Supply sub-project for
    each part a hull takes at the shipyard, ended once a hull is on hand and the hull bought). Done.
-   The order pays the hull plus the modules and guns of the owner's design the ship is built on, as
-   the player does at the Shipyard (`ShipPrices`); the budget counts a rough figure for them
-   (`estimate`), and the order tops the escrow up from the owner when the design's cost more.
+   The order pays the hull plus the modules and guns of the owner's design the ship is built on, at
+   the yard's market as the player does at the Shipyard (`ShipPrices`), priced once when the design
+   is drawn; the budget counts a rough figure for them (`estimate`), and the order tops the escrow up
+   from the owner when the design's cost more.
 3. Stations open **Supply** projects for inputs they run short of (instead of freight fees,
    `MarketMakerSystem`), and factions keep a standing **Fleet** project at what their defense budget
    pays for (instead of the spawner buying defense fighters), ordering one Build ship at a time. Done:

@@ -14,14 +14,14 @@ local HullClasses = require("Shared.Economy.HullClasses")
 ---The player's shipyard: the ships a station sells the player, ready to fly, and their sale. Each kind
 ---(`Kinds`) is offered on the design the player's next ship of it is built on (they take the kind's
 ---designs in turn, `designOf`): its hull with the kind's default loadout and the design's guns. Its
----price is the hull's asking price at the yard, while it has one in stock, plus its parts'
----(`ShipPrices`, which prices a project's ships the same); a station of a system without a shipyard
----sells the hull for the spawner's `shipCost`, from afar. A sale takes a hull from the yard's stock and
----the price from the player's account to the yard's, and spawns a ship of the design beside the
----station, crewed by the player's employees.
+---price is the hull's asking price at the yard, while it has one in stock, plus its parts' at the
+---station's market (`ShipPrices`, which prices a project's ships the same); a station of a system
+---without a shipyard sells the hull for the spawner's `shipCost`, from afar. A sale takes a hull from
+---the yard's stock and the price from the player's account to the yard's, and spawns a ship of the
+---design beside the station, crewed by the player's employees.
 ---
----The hull a kind is built from (`hullItemOf`) and what a part costs (`ShipPrices.partPrice`) are one
----function each, so either can change on its own.
+---The hull a kind is built from (`hullItemOf`, its hull class's) and what a part costs
+---(`ShipPrices.partPrice`) are one function each, so either can change on its own.
 ---@class PlayerShipyard
 local PlayerShipyard = {}
 
@@ -148,7 +148,7 @@ function PlayerShipyard.offerOf(station, kind, now)
     }
     local slots = offer.design and offer.design.slots
     if not slots then return offer end
-    offer.parts = ShipPrices.partsOf(ShipKinds[kind], slots, offer.design.guns or {})
+    offer.parts = ShipPrices.partsOf(ShipKinds[kind], slots, offer.design.guns or {}, station)
     offer.modules = ShipPrices.total(offer.parts)
     offer.price = offer.hull.price + offer.modules
     return offer

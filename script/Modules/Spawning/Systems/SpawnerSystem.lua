@@ -313,7 +313,7 @@ function SpawnerSystem:offerShipyard()
         end,
         estimate = function(role)
             local yard = anyYard()
-            local parts = ShipKinds[role or ""] and ShipPrices.estimate(ShipKinds[role]) or 0
+            local parts = ShipKinds[role or ""] and ShipPrices.estimate(ShipKinds[role], yard) or 0
             local hull = yard and EconomySystems.Marketplace:getSuggestedAskPrice(yard, HullClasses:itemOf(role))
             if hull then return hull + parts end
             return spawner.shipCost * HullClasses:weightOf(role) + parts
@@ -336,10 +336,12 @@ function SpawnerSystem:offerShipyard()
             end
             local paid
             local role = data.target.role
-            -- Its price, the hull's and its parts', the escrow topped up from the owner when it falls
-            -- short: false when it still does.
-            local function afford(hullPrice)
-                if not data.design then data.design, data.partsPrice = ShipPrices.designFor(leader, ShipKinds[role]) end
+            -- Its price, the hull's and its parts' (at `market`, priced when the design is first drawn), the
+            -- escrow topped up from the owner when it falls short: false when it still does.
+            local function afford(hullPrice, market)
+                if not data.design then
+                    data.design, data.partsPrice = ShipPrices.designFor(leader, ShipKinds[role], market)
+                end
                 local price = hullPrice + data.partsPrice
                 if data.escrow < price then ProjectManager:fund(project, price - data.escrow) end
                 return data.escrow >= price and price
@@ -350,7 +352,7 @@ function SpawnerSystem:offerShipyard()
                 -- An owner with no faction home (the player) gets its ship beside the shipyard.
                 home = home or yard
                 local hullId = HullClasses:itemOf(role)
-                local price = afford(EconomySystems.Marketplace:getSuggestedAskPrice(yard, hullId))
+                local price = afford(EconomySystems.Marketplace:getSuggestedAskPrice(yard, hullId), yard)
                 if not price then return false end
                 paid = ProjectManager:pay(project, yard, price, "ships")
                 InventoryManager:remove(inventory, hullId, 1)
