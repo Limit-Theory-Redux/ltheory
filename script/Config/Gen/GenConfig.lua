@@ -341,7 +341,7 @@ Config.gen = {
         colorB             = 2.0,
     },
     compBayCannonStats               = {
-        name               = "Thunderhead Cannon",
+        name               = "Thundershock Cannon",
         healthCurr         = 100,
         healthMax          = 100,
         autoTarget         = false,

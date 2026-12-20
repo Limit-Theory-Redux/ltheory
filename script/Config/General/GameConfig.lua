@@ -699,7 +699,7 @@ Config.game = {
             { id = "fire", weight = 3, groups = { "Refined Materials" }, count = { 1, 2 },
               factor = { 1.6, 2.4 }, duration = { 900, 1800 },
               title = "Refinery fire in %s", text = "Output halted: %s prices climbing" },
-            { id = "boom", weight = 3, groups = { "Raw Materials" }, count = { 1, 2 },
+            { id = "boom", weight = 3, groups = { "Ore", "Raw Materials" }, count = { 1, 2 },
               factor = { 0.45, 0.7 }, duration = { 900, 2100 },
               title = "Mining boom in %s", text = "Rich strikes flood the market: %s prices falling" },
             { id = "famine", weight = 2, groups = { "Consumables" }, count = { 1, 2 },
@@ -707,7 +707,7 @@ Config.game = {
               title = "Supply crisis in %s", text = "Stores running low: %s wanted at any price" },
             -- Only in the systems the player is not in: in the live one the
             -- real losses drive the demand for parts (`attrition`)
-            { id = "raids", weight = 2, groups = { "Equipment" }, count = { 2, 3 }, offscreenOnly = true,
+            { id = "raids", weight = 2, groups = { "Module", "Weapon" }, count = { 2, 3 }, offscreenOnly = true,
               factor = { 1.4, 1.9 }, duration = { 900, 1800 },
               title = "Pirate raids around %s", text = "Security re-arming: %s in demand" },
             { id = "gasGlut", weight = 1, groups = { "Gases" }, count = { 1, 2 },
@@ -1767,7 +1767,7 @@ Config.game = {
         survival = { 0.2, 0.3 },
         roles = {
             blockadeRunner = { value = { 9000, 18000 }, kinds = { 2, 3 },
-                               groups = { "Equipment", "Refined Materials", "Consumables" } },
+                               groups = { "Module", "Weapon", "Refined Materials", "Consumables" } },
             pirateMerchant = { value = { 6000, 10000 }, pirateParts = true },
         },
     },

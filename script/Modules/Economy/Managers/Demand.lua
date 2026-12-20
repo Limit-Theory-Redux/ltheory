@@ -246,7 +246,7 @@ function Demand:resupply(station, hours, rng)
         local stock = station:get(Economy.Stock)
         local fittings = {}
         for _, row in ipairs(StationTradeSystem:listing(station)) do
-            if row.item.group == "Equipment" and row.units >= 1 and priceOf(row.item.id) <= up.wearMaxPrice then
+            if (row.item.group == "Module" or row.item.group == "Weapon") and row.units >= 1 and priceOf(row.item.id) <= up.wearMaxPrice then
                 fittings[#fittings + 1] = row.item.id
             end
         end

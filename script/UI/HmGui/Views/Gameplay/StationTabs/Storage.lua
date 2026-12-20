@@ -26,8 +26,8 @@ local STORAGE_FILTERS = {
 }
 local function storageKind(item)
     local g = item.group or ""
-    if g == "Raw Materials" or g == "Refined Materials" or g == "Gases" then return "ore" end
-    if g == "Equipment" or g == "Constructs" then return "equip" end
+    if g == "Ore" or g == "Raw Materials" or g == "Refined Materials" or g == "Gases" then return "ore" end
+    if g == "Module" or g == "Weapon" or g == "Ship Hull" or g == "Constructs" then return "equip" end
     if g == "Consumables" or g == "Data" then return "cons" end
     return "other"
 end

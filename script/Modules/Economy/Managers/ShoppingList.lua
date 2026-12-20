@@ -127,7 +127,7 @@ local function producerFor(itemId)
         producerByItem = {}
         for _, r in ipairs(Productions:getAll()) do
             local out = r.outputs and r.outputs[1]
-            if out and out.item and out.item.name ~= "Waste" and not producerByItem[out.item.id] then
+            if out and out.item and out.item.name ~= "IndustrialWaste" and not producerByItem[out.item.id] then
                 producerByItem[out.item.id] = r
             end
         end

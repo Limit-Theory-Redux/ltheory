@@ -237,7 +237,7 @@ function Logistics.automatable(recipe)
     if #recipe.inputs == 0 or #recipe.outputs == 0 then return false end
     if recipe.class == ProductionDefinition.Class.Drydock then return false end
     for _, entry in ipairs(recipe.outputs) do
-        if entry.item.group == "Equipment" then return false end
+        if entry.item.group == "Module" or entry.item.group == "Weapon" then return false end
     end
     return true
 end
@@ -1430,7 +1430,7 @@ end
 ---@param item ItemDefinition
 ---@return boolean
 function Logistics.isFinal(item)
-    if item.group == "Equipment" then return true end
+    if item.group == "Module" or item.group == "Weapon" then return true end
     for _, recipe in ipairs(Productions:getAll()) do
         if recipe.class == ProductionDefinition.Class.Drydock and makes(recipe, item.id) > 0 then return true end
     end

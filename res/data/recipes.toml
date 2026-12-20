@@ -40,7 +40,7 @@ inputs = [
 ]
 outputs = [
     { item = "Energy Cell", count = 240 },
-    { item = "Radioactive Waste", count = 8 },
+    { item = "Radioactive Residue", count = 8 },
 ]
 
 [[recipe]]
@@ -53,7 +53,7 @@ inputs = [
 ]
 outputs = [
     { item = "Energy Cell", count = 1000 },
-    { item = "Radioactive Waste", count = 1 },
+    { item = "Radioactive Residue", count = 1 },
 ]
 
 [[recipe]]
@@ -62,7 +62,7 @@ name = "Waste Recycler"
 class = "Powerplant"
 duration = 4
 inputs = [
-    { item = "Waste", count = 14 },
+    { item = "Industrial Waste", count = 14 },
 ]
 outputs = [
     { item = "Energy Cell", count = 5 },
@@ -92,7 +92,7 @@ inputs = [
 ]
 outputs = [
     { item = "Silicon", count = 1 },
-    { item = "Waste", count = 6 },
+    { item = "Industrial Waste", count = 6 },
 ]
 
 [[recipe]]
@@ -106,7 +106,7 @@ inputs = [
 ]
 outputs = [
     { item = "Carbon", count = 1 },
-    { item = "Waste", count = 3 },
+    { item = "Industrial Waste", count = 3 },
 ]
 
 [[recipe]]
@@ -120,7 +120,7 @@ inputs = [
 ]
 outputs = [
     { item = "Beryllium", count = 1 },
-    { item = "Waste", count = 7 },
+    { item = "Industrial Waste", count = 7 },
 ]
 
 [[recipe]]
@@ -134,7 +134,7 @@ inputs = [
 ]
 outputs = [
     { item = "Aluminium", count = 1 },
-    { item = "Waste", count = 5 },
+    { item = "Industrial Waste", count = 5 },
 ]
 
 [[recipe]]
@@ -148,7 +148,7 @@ inputs = [
 ]
 outputs = [
     { item = "Iron", count = 1 },
-    { item = "Waste", count = 4 },
+    { item = "Industrial Waste", count = 4 },
 ]
 
 [[recipe]]
@@ -162,8 +162,8 @@ inputs = [
 ]
 outputs = [
     { item = "Copper", count = 2 },
-    { item = "Anodised Sludge", count = 1 },
-    { item = "Waste", count = 7 },
+    { item = "Anodised Slag", count = 1 },
+    { item = "Industrial Waste", count = 7 },
 ]
 
 [[recipe]]
@@ -177,8 +177,8 @@ inputs = [
 ]
 outputs = [
     { item = "Thorium", count = 1 },
-    { item = "Radioactive Waste", count = 2 },
-    { item = "Waste", count = 5 },
+    { item = "Radioactive Residue", count = 2 },
+    { item = "Industrial Waste", count = 5 },
 ]
 
 [[recipe]]
@@ -192,7 +192,7 @@ inputs = [
 ]
 outputs = [
     { item = "Hydrocarbons", count = 1 },
-    { item = "Waste", count = 15 },
+    { item = "Industrial Waste", count = 15 },
 ]
 
 [[recipe]]
@@ -221,7 +221,7 @@ inputs = [
 ]
 outputs = [
     { item = "Steel", count = 1 },
-    { item = "Waste", count = 4 },
+    { item = "Industrial Waste", count = 4 },
 ]
 
 [[recipe]]
@@ -231,11 +231,11 @@ class = "Factory"
 duration = 18
 inputs = [
     { item = "Energy Cell", count = 4 },
-    { item = "Anodised Sludge", count = 3 },
+    { item = "Anodised Slag", count = 3 },
 ]
 outputs = [
     { item = "Silver", count = 1 },
-    { item = "Waste", count = 6 },
+    { item = "Industrial Waste", count = 6 },
 ]
 
 [[recipe]]
@@ -245,11 +245,11 @@ class = "Factory"
 duration = 21
 inputs = [
     { item = "Energy Cell", count = 5 },
-    { item = "Anodised Sludge", count = 4 },
+    { item = "Anodised Slag", count = 4 },
 ]
 outputs = [
     { item = "Gold", count = 1 },
-    { item = "Waste", count = 7 },
+    { item = "Industrial Waste", count = 7 },
 ]
 
 [[recipe]]
@@ -259,11 +259,11 @@ class = "Factory"
 duration = 25
 inputs = [
     { item = "Energy Cell", count = 7 },
-    { item = "Anodised Sludge", count = 5 },
+    { item = "Anodised Slag", count = 5 },
 ]
 outputs = [
     { item = "Platinum", count = 1 },
-    { item = "Waste", count = 9 },
+    { item = "Industrial Waste", count = 9 },
 ]
 
 [[recipe]]
@@ -277,8 +277,8 @@ inputs = [
 ]
 outputs = [
     { item = "Radioactive Isotopes", count = 1 },
-    { item = "Radioactive Waste", count = 7 },
-    { item = "Waste", count = 3 },
+    { item = "Radioactive Residue", count = 7 },
+    { item = "Industrial Waste", count = 3 },
 ]
 
 [[recipe]]
@@ -292,7 +292,7 @@ inputs = [
 ]
 outputs = [
     { item = "Polymer Composite", count = 1 },
-    { item = "Waste", count = 8 },
+    { item = "Industrial Waste", count = 8 },
 ]
 
 [[recipe]]
@@ -308,7 +308,7 @@ inputs = [
 ]
 outputs = [
     { item = "Quantum Entangler", count = 1 },
-    { item = "Waste", count = 2 },
+    { item = "Industrial Waste", count = 2 },
 ]
 
 [[recipe]]
@@ -323,7 +323,7 @@ inputs = [
 ]
 outputs = [
     { item = "Micronite", count = 1 },
-    { item = "Waste", count = 3 },
+    { item = "Industrial Waste", count = 3 },
 ]
 
 [[recipe]]
@@ -339,7 +339,7 @@ inputs = [
 ]
 outputs = [
     { item = "Glassiron", count = 1 },
-    { item = "Waste", count = 3 },
+    { item = "Industrial Waste", count = 3 },
 ]
 
 [[recipe]]
@@ -356,7 +356,7 @@ inputs = [
 ]
 outputs = [
     { item = "Oracle's Eye", count = 1 },
-    { item = "Waste", count = 55 },
+    { item = "Industrial Waste", count = 55 },
 ]
 
 [[recipe]]
@@ -374,7 +374,7 @@ inputs = [
 ]
 outputs = [
     { item = "Cogitator Core", count = 1 },
-    { item = "Waste", count = 70 },
+    { item = "Industrial Waste", count = 70 },
 ]
 
 [[recipe]]
@@ -392,7 +392,7 @@ inputs = [
 ]
 outputs = [
     { item = "Pulse Drive", count = 1 },
-    { item = "Waste", count = 55 },
+    { item = "Industrial Waste", count = 55 },
 ]
 
 [[recipe]]
@@ -409,7 +409,7 @@ inputs = [
 ]
 outputs = [
     { item = "Ember Repeater", count = 1 },
-    { item = "Waste", count = 40 },
+    { item = "Industrial Waste", count = 40 },
 ]
 
 [[recipe]]
@@ -427,7 +427,7 @@ inputs = [
 ]
 outputs = [
     { item = "Imp Hull", count = 1 },
-    { item = "Waste", count = 725 },
+    { item = "Industrial Waste", count = 725 },
 ]
 
 [[recipe]]
@@ -447,7 +447,7 @@ inputs = [
 ]
 outputs = [
     { item = "Starbase Fabricator", count = 1 },
-    { item = "Waste", count = 9750 },
+    { item = "Industrial Waste", count = 9750 },
 ]
 
 [[recipe]]
@@ -463,7 +463,7 @@ inputs = [
 ]
 outputs = [
     { item = "Aegis Cell", count = 1 },
-    { item = "Waste", count = 45 },
+    { item = "Industrial Waste", count = 45 },
 ]
 
 [[recipe]]
@@ -478,7 +478,7 @@ inputs = [
 ]
 outputs = [
     { item = "Drakescale Plating", count = 1 },
-    { item = "Waste", count = 60 },
+    { item = "Industrial Waste", count = 60 },
 ]
 
 [[recipe]]
@@ -493,7 +493,7 @@ inputs = [
 ]
 outputs = [
     { item = "Vault Pod", count = 1 },
-    { item = "Waste", count = 50 },
+    { item = "Industrial Waste", count = 50 },
 ]
 
 [[recipe]]
@@ -511,7 +511,7 @@ inputs = [
 ]
 outputs = [
     { item = "Wingbeat Thruster", count = 1 },
-    { item = "Waste", count = 45 },
+    { item = "Industrial Waste", count = 45 },
 ]
 
 [[recipe]]
@@ -528,7 +528,7 @@ inputs = [
 ]
 outputs = [
     { item = "Ward Surge", count = 1 },
-    { item = "Waste", count = 50 },
+    { item = "Industrial Waste", count = 50 },
 ]
 
 [[recipe]]
@@ -545,7 +545,7 @@ inputs = [
 ]
 outputs = [
     { item = "Wyrmfire Burner", count = 1 },
-    { item = "Waste", count = 60 },
+    { item = "Industrial Waste", count = 60 },
 ]
 
 [[recipe]]
@@ -562,7 +562,7 @@ inputs = [
 ]
 outputs = [
     { item = "Shield Projector", count = 1 },
-    { item = "Waste", count = 55 },
+    { item = "Industrial Waste", count = 55 },
 ]
 
 [[recipe]]
@@ -579,7 +579,7 @@ inputs = [
 ]
 outputs = [
     { item = "Mining Laser Mk I", count = 1 },
-    { item = "Waste", count = 45 },
+    { item = "Industrial Waste", count = 45 },
 ]
 
 [[recipe]]
@@ -595,7 +595,7 @@ inputs = [
 ]
 outputs = [
     { item = "Lodestar Scanner", count = 1 },
-    { item = "Waste", count = 40 },
+    { item = "Industrial Waste", count = 40 },
 ]
 
 [[recipe]]
@@ -613,7 +613,7 @@ inputs = [
 ]
 outputs = [
     { item = "Starbolt Turret", count = 1 },
-    { item = "Waste", count = 45 },
+    { item = "Industrial Waste", count = 45 },
 ]
 
 [[recipe]]
@@ -632,12 +632,12 @@ inputs = [
 ]
 outputs = [
     { item = "Hornet Launcher", count = 1 },
-    { item = "Waste", count = 60 },
+    { item = "Industrial Waste", count = 60 },
 ]
 
 [[recipe]]
 id = 41
-name = "Thunderhead Cannon Weapon Works"
+name = "Thundershock Cannon"
 class = "Factory"
 duration = 1800
 inputs = [
@@ -649,8 +649,8 @@ inputs = [
     { item = "Quantum Entangler", count = 2 },
 ]
 outputs = [
-    { item = "Thunderhead Cannon", count = 1 },
-    { item = "Waste", count = 220 },
+    { item = "Thundershock Cannon", count = 1 },
+    { item = "Industrial Waste", count = 220 },
 ]
 
 [[recipe]]
@@ -669,7 +669,7 @@ inputs = [
 ]
 outputs = [
     { item = "Sunspear Array", count = 1 },
-    { item = "Waste", count = 260 },
+    { item = "Industrial Waste", count = 260 },
 ]
 
 [[recipe]]
@@ -686,7 +686,7 @@ inputs = [
 ]
 outputs = [
     { item = "Harpy Hull", count = 1 },
-    { item = "Waste", count = 980 },
+    { item = "Industrial Waste", count = 980 },
 ]
 
 [[recipe]]
@@ -705,7 +705,7 @@ inputs = [
 ]
 outputs = [
     { item = "Griffin Hull", count = 1 },
-    { item = "Waste", count = 2200 },
+    { item = "Industrial Waste", count = 2200 },
 ]
 
 [[recipe]]
@@ -724,7 +724,7 @@ inputs = [
 ]
 outputs = [
     { item = "Manticore Hull", count = 1 },
-    { item = "Waste", count = 3200 },
+    { item = "Industrial Waste", count = 3200 },
 ]
 
 [[recipe]]
@@ -741,7 +741,7 @@ inputs = [
 ]
 outputs = [
     { item = "Tradewind Datalink", count = 1 },
-    { item = "Waste", count = 40 },
+    { item = "Industrial Waste", count = 40 },
 ]
 
 [[recipe]]
@@ -758,7 +758,7 @@ inputs = [
 ]
 outputs = [
     { item = "Riftwing Impeller", count = 1 },
-    { item = "Waste", count = 120 },
+    { item = "Industrial Waste", count = 120 },
 ]
 
 [[recipe]]
@@ -777,7 +777,7 @@ inputs = [
 ]
 outputs = [
     { item = "Refinery Outpost Kit", count = 1 },
-    { item = "Waste", count = 1800 },
+    { item = "Industrial Waste", count = 1800 },
 ]
 
 [[recipe]]
@@ -797,7 +797,7 @@ inputs = [
 ]
 outputs = [
     { item = "Manufacturing Outpost Kit", count = 1 },
-    { item = "Waste", count = 2600 },
+    { item = "Industrial Waste", count = 2600 },
 ]
 
 
@@ -812,7 +812,7 @@ inputs = [
 ]
 outputs = [
     { item = "Iridium", count = 3 },
-    { item = "Anodised Sludge", count = 4 },
+    { item = "Anodised Slag", count = 4 },
 ]
 
 [[recipe]]
@@ -830,7 +830,7 @@ inputs = [
 ]
 outputs = [
     { item = "Familiar Core", count = 1 },
-    { item = "Waste", count = 6 },
+    { item = "Industrial Waste", count = 6 },
 ]
 
 [[recipe]]
@@ -849,7 +849,7 @@ inputs = [
 ]
 outputs = [
     { item = "Assault Drone", count = 1 },
-    { item = "Waste", count = 30 },
+    { item = "Industrial Waste", count = 30 },
 ]
 
 
@@ -867,7 +867,7 @@ outputs = [
     { item = "Iron", count = 5 },
     { item = "Aluminium", count = 3 },
     { item = "Copper", count = 1 },
-    { item = "Waste", count = 4 },
+    { item = "Industrial Waste", count = 4 },
 ]
 
 [[recipe]]
@@ -883,7 +883,7 @@ outputs = [
     { item = "Copper", count = 4 },
     { item = "Silicon", count = 3 },
     { item = "Gold", count = 1 },
-    { item = "Waste", count = 2 },
+    { item = "Industrial Waste", count = 2 },
 ]
 
 
@@ -901,7 +901,7 @@ inputs = [
 ]
 outputs = [
     { item = "Farseer Array", count = 1 },
-    { item = "Waste", count = 3 },
+    { item = "Industrial Waste", count = 3 },
 ]
 
 [[recipe]]
@@ -917,7 +917,7 @@ inputs = [
 ]
 outputs = [
     { item = "Huntsman Triangulator", count = 1 },
-    { item = "Waste", count = 2 },
+    { item = "Industrial Waste", count = 2 },
 ]
 
 [[recipe]]
@@ -937,7 +937,7 @@ inputs = [
 ]
 outputs = [
     { item = "Hydra Hull", count = 1 },
-    { item = "Waste", count = 6400 },
+    { item = "Industrial Waste", count = 6400 },
 ]
 
 [[recipe]]
@@ -957,7 +957,7 @@ inputs = [
 ]
 outputs = [
     { item = "Leviathan Hull", count = 1 },
-    { item = "Waste", count = 14000 },
+    { item = "Industrial Waste", count = 14000 },
 ]
 
 [[recipe]]
@@ -975,7 +975,7 @@ inputs = [
 ]
 outputs = [
     { item = "Starfold Drive", count = 1 },
-    { item = "Radioactive Waste", count = 20 },
+    { item = "Radioactive Residue", count = 20 },
 ]
 
 [[recipe]]
@@ -992,7 +992,7 @@ inputs = [
 ]
 outputs = [
     { item = "Tractor Beam Mk I", count = 1 },
-    { item = "Waste", count = 45 },
+    { item = "Industrial Waste", count = 45 },
 ]
 
 [[recipe]]
@@ -1009,7 +1009,7 @@ inputs = [
 ]
 outputs = [
     { item = "Nebula Siphon", count = 1 },
-    { item = "Waste", count = 45 },
+    { item = "Industrial Waste", count = 45 },
 ]
 
 [[recipe]]
@@ -1026,7 +1026,7 @@ inputs = [
 ]
 outputs = [
     { item = "Sunwell Collector", count = 1 },
-    { item = "Waste", count = 55 },
+    { item = "Industrial Waste", count = 55 },
 ]
 
 [[recipe]]
@@ -1040,7 +1040,7 @@ inputs = [
 ]
 outputs = [
     { item = "Energy Cell", count = 6 },
-    { item = "Waste", count = 12 },
+    { item = "Industrial Waste", count = 12 },
 ]
 
 [[recipe]]
@@ -1054,7 +1054,7 @@ inputs = [
 ]
 outputs = [
     { item = "Radioactive Isotopes", count = 6 },
-    { item = "Radioactive Waste", count = 4 },
+    { item = "Radioactive Residue", count = 4 },
 ]
 
 [[recipe]]
@@ -1068,7 +1068,7 @@ inputs = [
 ]
 outputs = [
     { item = "Steel", count = 4 },
-    { item = "Waste", count = 18 },
+    { item = "Industrial Waste", count = 18 },
 ]
 
 [[recipe]]
@@ -1082,7 +1082,7 @@ inputs = [
 ]
 outputs = [
     { item = "Glassiron", count = 6 },
-    { item = "Waste", count = 24 },
+    { item = "Industrial Waste", count = 24 },
 ]
 
 [[recipe]]
@@ -1096,7 +1096,7 @@ inputs = [
 ]
 outputs = [
     { item = "Energy Cell", count = 8 },
-    { item = "Waste", count = 10 },
+    { item = "Industrial Waste", count = 10 },
 ]
 
 [[recipe]]
@@ -1111,7 +1111,7 @@ inputs = [
 ]
 outputs = [
     { item = "Aegis Cell", count = 1 },
-    { item = "Waste", count = 30 },
+    { item = "Industrial Waste", count = 30 },
 ]
 
 [[recipe]]
@@ -1125,7 +1125,7 @@ inputs = [
 ]
 outputs = [
     { item = "Radioactive Isotopes", count = 10 },
-    { item = "Radioactive Waste", count = 6 },
+    { item = "Radioactive Residue", count = 6 },
 ]
 
 [[recipe]]
@@ -1141,7 +1141,7 @@ inputs = [
 ]
 outputs = [
     { item = "Wasp Swarm Pod", count = 1 },
-    { item = "Waste", count = 60 },
+    { item = "Industrial Waste", count = 60 },
 ]
 
 [[recipe]]
@@ -1158,7 +1158,7 @@ inputs = [
 ]
 outputs = [
     { item = "Kraken Torpedo Bay", count = 1 },
-    { item = "Waste", count = 140 },
+    { item = "Industrial Waste", count = 140 },
 ]
 
 [[recipe]]
@@ -1173,7 +1173,7 @@ inputs = [
 ]
 outputs = [
     { item = "Biomass", count = 3 },
-    { item = "Waste", count = 12 },
+    { item = "Industrial Waste", count = 12 },
 ]
 
 [[recipe]]
@@ -1187,7 +1187,7 @@ inputs = [
 ]
 outputs = [
     { item = "Proton Condensate", count = 1 },
-    { item = "Waste", count = 10 },
+    { item = "Industrial Waste", count = 10 },
 ]
 
 # --------------------------------------------------------------------------
@@ -1205,7 +1205,7 @@ inputs = [
 ]
 outputs = [
     { item = "Lithium", count = 3 },
-    { item = "Waste", count = 4 },
+    { item = "Industrial Waste", count = 4 },
 ]
 
 [[recipe]]
@@ -1220,23 +1220,23 @@ inputs = [
 ]
 outputs = [
     { item = "Boron", count = 3 },
-    { item = "Waste", count = 4 },
+    { item = "Industrial Waste", count = 4 },
 ]
 
 [[recipe]]
 id = 76
-name = "Radioactive Waste Reprocessing"
+name = "Radioactive Residue Reprocessing"
 class = "Refinery"
 duration = 35
 inputs = [
-    { item = "Radioactive Waste", count = 10 },
-    { item = "Anodised Sludge", count = 4 },
+    { item = "Radioactive Residue", count = 10 },
+    { item = "Anodised Slag", count = 4 },
     { item = "Energy Cell", count = 4 },
 ]
 outputs = [
     { item = "Thorium", count = 1 },
     { item = "Iron", count = 2 },
-    { item = "Waste", count = 6 },
+    { item = "Industrial Waste", count = 6 },
 ]
 
 # --------------------------------------------------------------------------
@@ -1657,7 +1657,7 @@ inputs = [
 ]
 outputs = [
     { item = "Scarab Hull", count = 1 },
-    { item = "Waste", count = 1100 },
+    { item = "Industrial Waste", count = 1100 },
 ]
 
 [[recipe]]
@@ -1677,7 +1677,7 @@ inputs = [
 ]
 outputs = [
     { item = "Behemoth Hull", count = 1 },
-    { item = "Waste", count = 2400 },
+    { item = "Industrial Waste", count = 2400 },
 ]
 
 [[recipe]]
@@ -1695,7 +1695,7 @@ inputs = [
 ]
 outputs = [
     { item = "Sphinx Hull", count = 1 },
-    { item = "Waste", count = 950 },
+    { item = "Industrial Waste", count = 950 },
 ]
 
 [[recipe]]
@@ -1716,7 +1716,7 @@ inputs = [
 ]
 outputs = [
     { item = "Titan Hull", count = 1 },
-    { item = "Waste", count = 3900 },
+    { item = "Industrial Waste", count = 3900 },
 ]
 
 [[recipe]]
@@ -1735,7 +1735,7 @@ inputs = [
 ]
 outputs = [
     { item = "Phoenix Hull", count = 1 },
-    { item = "Waste", count = 1250 },
+    { item = "Industrial Waste", count = 1250 },
 ]
 
 [[recipe]]
@@ -1753,7 +1753,7 @@ inputs = [
 ]
 outputs = [
     { item = "Wraith Hull", count = 1 },
-    { item = "Waste", count = 880 },
+    { item = "Industrial Waste", count = 880 },
 ]
 
 [[recipe]]
@@ -1772,7 +1772,7 @@ inputs = [
 ]
 outputs = [
     { item = "Basilisk Hull", count = 1 },
-    { item = "Waste", count = 1850 },
+    { item = "Industrial Waste", count = 1850 },
 ]
 
 [[recipe]]
@@ -1791,7 +1791,7 @@ inputs = [
 ]
 outputs = [
     { item = "Minotaur Hull", count = 1 },
-    { item = "Waste", count = 2100 },
+    { item = "Industrial Waste", count = 2100 },
 ]
 
 # --------------------------------------------------------------------------
@@ -1811,7 +1811,7 @@ inputs = [
 ]
 outputs = [
     { item = "Carbon-Titanium Alloy", count = 1 },
-    { item = "Waste", count = 6 },
+    { item = "Industrial Waste", count = 6 },
 ]
 
 [[recipe]]
@@ -1828,7 +1828,7 @@ inputs = [
 ]
 outputs = [
     { item = "Fullerene Nanoweave", count = 1 },
-    { item = "Waste", count = 4 },
+    { item = "Industrial Waste", count = 4 },
 ]
 
 [[recipe]]
@@ -1845,7 +1845,7 @@ inputs = [
 ]
 outputs = [
     { item = "Quantum Core Lattice", count = 1 },
-    { item = "Waste", count = 6 },
+    { item = "Industrial Waste", count = 6 },
 ]
 
 [[recipe]]
@@ -1895,7 +1895,7 @@ inputs = [
 ]
 outputs = [
     { item = "Structural Hull Frame", count = 1 },
-    { item = "Waste", count = 12 },
+    { item = "Industrial Waste", count = 12 },
 ]
 
 [[recipe]]
@@ -1912,7 +1912,7 @@ inputs = [
 ]
 outputs = [
     { item = "Sublight Thruster Assembly", count = 1 },
-    { item = "Waste", count = 8 },
+    { item = "Industrial Waste", count = 8 },
 ]
 
 [[recipe]]
@@ -1929,7 +1929,7 @@ inputs = [
 ]
 outputs = [
     { item = "Fusion Reactor Core", count = 1 },
-    { item = "Waste", count = 10 },
+    { item = "Industrial Waste", count = 10 },
 ]
 
 [[recipe]]
@@ -1946,7 +1946,7 @@ inputs = [
 ]
 outputs = [
     { item = "Avionics & Sensor Suite", count = 1 },
-    { item = "Waste", count = 6 },
+    { item = "Industrial Waste", count = 6 },
 ]
 
 [[recipe]]
@@ -1962,7 +1962,7 @@ inputs = [
 ]
 outputs = [
     { item = "Armored Keel Section", count = 1 },
-    { item = "Waste", count = 16 },
+    { item = "Industrial Waste", count = 16 },
 ]
 
 [[recipe]]
@@ -1978,7 +1978,7 @@ inputs = [
 ]
 outputs = [
     { item = "Shield Emitter Matrix", count = 1 },
-    { item = "Waste", count = 8 },
+    { item = "Industrial Waste", count = 8 },
 ]
 
 [[recipe]]
@@ -1994,7 +1994,7 @@ inputs = [
 ]
 outputs = [
     { item = "Modular Cargo Bay", count = 1 },
-    { item = "Waste", count = 10 },
+    { item = "Industrial Waste", count = 10 },
 ]
 
 [[recipe]]
@@ -2010,7 +2010,7 @@ inputs = [
 ]
 outputs = [
     { item = "Capital Drive Core", count = 1 },
-    { item = "Radioactive Waste", count = 4 },
+    { item = "Radioactive Residue", count = 4 },
 ]
 
 # --------------------------------------------------------------------------
@@ -2288,7 +2288,7 @@ inputs = [
 ]
 outputs = [
     { item = "Fullerene Nanoweave", count = 2 },
-    { item = "Waste", count = 3 },
+    { item = "Industrial Waste", count = 3 },
 ]
 
 [[recipe]]
@@ -2302,7 +2302,7 @@ inputs = [
 ]
 outputs = [
     { item = "Carbon-Titanium Alloy", count = 2 },
-    { item = "Waste", count = 4 },
+    { item = "Industrial Waste", count = 4 },
 ]
 
 [[recipe]]
@@ -2316,7 +2316,7 @@ inputs = [
 ]
 outputs = [
     { item = "Quantum Core Lattice", count = 1 },
-    { item = "Waste", count = 4 },
+    { item = "Industrial Waste", count = 4 },
 ]
 
 [[recipe]]
@@ -2333,7 +2333,7 @@ inputs = [
 ]
 outputs = [
     { item = "Lunar Lance", count = 1 },
-    { item = "Waste", count = 60 },
+    { item = "Industrial Waste", count = 60 },
 ]
 
 [[recipe]]
@@ -2353,7 +2353,7 @@ inputs = [
 ]
 outputs = [
     { item = "Bakunawa Hull", count = 1 },
-    { item = "Waste", count = 3000 },
+    { item = "Industrial Waste", count = 3000 },
 ]
 
 [[recipe]]
@@ -2368,7 +2368,7 @@ inputs = [
 ]
 outputs = [
     { item = "Radioactive Isotopes", count = 2 },
-    { item = "Waste", count = 2 },
+    { item = "Industrial Waste", count = 2 },
 ]
 
 [[recipe]]
@@ -2383,7 +2383,7 @@ inputs = [
 ]
 outputs = [
     { item = "Superconductor Coil", count = 3 },
-    { item = "Waste", count = 2 },
+    { item = "Industrial Waste", count = 2 },
 ]
 
 [[recipe]]
@@ -2397,8 +2397,8 @@ inputs = [
 ]
 outputs = [
     { item = "Thorium", count = 2 },
-    { item = "Radioactive Waste", count = 1 },
-    { item = "Waste", count = 2 },
+    { item = "Radioactive Residue", count = 1 },
+    { item = "Industrial Waste", count = 2 },
 ]
 
 [[recipe]]
@@ -2413,7 +2413,7 @@ inputs = [
 outputs = [
     { item = "Iridium", count = 1 },
     { item = "Gold", count = 2 },
-    { item = "Anodised Sludge", count = 1 },
+    { item = "Anodised Slag", count = 1 },
 ]
 
 [[recipe]]
@@ -2433,7 +2433,7 @@ inputs = [
 ]
 outputs = [
     { item = "Planetary Lance", count = 1 },
-    { item = "Waste", count = 90 },
+    { item = "Industrial Waste", count = 90 },
 ]
 
 [[recipe]]
@@ -2457,7 +2457,7 @@ inputs = [
 ]
 outputs = [
     { item = "Jormungandr Hull", count = 1 },
-    { item = "Waste", count = 4000 },
+    { item = "Industrial Waste", count = 4000 },
 ]
 
 [[recipe]]
@@ -2472,7 +2472,7 @@ inputs = [
 outputs = [
     { item = "Optics Matrix", count = 4 },
     { item = "Carbon", count = 3 },
-    { item = "Waste", count = 1 },
+    { item = "Industrial Waste", count = 1 },
 ]
 
 [[recipe]]
@@ -2487,7 +2487,7 @@ inputs = [
 ]
 outputs = [
     { item = "Exotic Stabilizer", count = 2 },
-    { item = "Waste", count = 1 },
+    { item = "Industrial Waste", count = 1 },
 ]
 
 [[recipe]]
@@ -2518,7 +2518,7 @@ inputs = [
 ]
 outputs = [
     { item = "Cavern Bore", count = 1 },
-    { item = "Waste", count = 14 },
+    { item = "Industrial Waste", count = 14 },
 ]
 
 [[recipe]]
@@ -2534,7 +2534,7 @@ inputs = [
 ]
 outputs = [
     { item = "Hideout Anchor Kit", count = 1 },
-    { item = "Waste", count = 35 },
+    { item = "Industrial Waste", count = 35 },
 ]
 
 [[recipe]]
@@ -2550,7 +2550,7 @@ inputs = [
 ]
 outputs = [
     { item = "Maelstrom Anchor", count = 1 },
-    { item = "Waste", count = 45 },
+    { item = "Industrial Waste", count = 45 },
 ]
 
 [[recipe]]
@@ -2566,7 +2566,7 @@ inputs = [
 ]
 outputs = [
     { item = "Mirage Shroud", count = 1 },
-    { item = "Waste", count = 40 },
+    { item = "Industrial Waste", count = 40 },
 ]
 
 [[recipe]]
@@ -2582,7 +2582,7 @@ inputs = [
 ]
 outputs = [
     { item = "Aether Sightline", count = 1 },
-    { item = "Waste", count = 45 },
+    { item = "Industrial Waste", count = 45 },
 ]
 
 [[recipe]]
@@ -2598,7 +2598,7 @@ inputs = [
 ]
 outputs = [
     { item = "Fury Conduit", count = 1 },
-    { item = "Waste", count = 55 },
+    { item = "Industrial Waste", count = 55 },
 ]
 
 [[recipe]]
@@ -2614,7 +2614,7 @@ inputs = [
 ]
 outputs = [
     { item = "Aegis Bastion", count = 1 },
-    { item = "Waste", count = 55 },
+    { item = "Industrial Waste", count = 55 },
 ]
 
 [[recipe]]
@@ -2630,7 +2630,7 @@ inputs = [
 ]
 outputs = [
     { item = "Aegis Citadel Core", count = 1 },
-    { item = "Waste", count = 180 },
+    { item = "Industrial Waste", count = 180 },
 ]
 
 [[recipe]]
@@ -2646,7 +2646,7 @@ inputs = [
 ]
 outputs = [
     { item = "Siege Gyro-Stabilizer", count = 1 },
-    { item = "Waste", count = 120 },
+    { item = "Industrial Waste", count = 120 },
 ]
 
 [[recipe]]
@@ -2662,7 +2662,7 @@ inputs = [
 ]
 outputs = [
     { item = "Deep-Core Mining Rig", count = 1 },
-    { item = "Waste", count = 60 },
+    { item = "Industrial Waste", count = 60 },
 ]
 
 [[recipe]]
@@ -2678,7 +2678,7 @@ inputs = [
 ]
 outputs = [
     { item = "Vortex Siphon Booster", count = 1 },
-    { item = "Waste", count = 40 },
+    { item = "Industrial Waste", count = 40 },
 ]
 
 [[recipe]]
@@ -2694,7 +2694,7 @@ inputs = [
 ]
 outputs = [
     { item = "Salvage Disassembler Rig", count = 1 },
-    { item = "Waste", count = 42 },
+    { item = "Industrial Waste", count = 42 },
 ]
 
 [[recipe]]
@@ -2710,7 +2710,7 @@ inputs = [
 ]
 outputs = [
     { item = "Graviton Tether Array", count = 1 },
-    { item = "Waste", count = 95 },
+    { item = "Industrial Waste", count = 95 },
 ]
 
 [[recipe]]
@@ -2726,7 +2726,7 @@ inputs = [
 ]
 outputs = [
     { item = "Repair Transfer Drone Bay", count = 1 },
-    { item = "Waste", count = 105 },
+    { item = "Industrial Waste", count = 105 },
 ]
 
 [[recipe]]
@@ -2742,7 +2742,7 @@ inputs = [
 ]
 outputs = [
     { item = "Sensor Relay Beacon", count = 1 },
-    { item = "Waste", count = 65 },
+    { item = "Industrial Waste", count = 65 },
 ]
 
 [[recipe]]
@@ -2758,7 +2758,7 @@ inputs = [
 ]
 outputs = [
     { item = "Interdiction Pulse Generator", count = 1 },
-    { item = "Waste", count = 75 },
+    { item = "Industrial Waste", count = 75 },
 ]
 
 [[recipe]]
@@ -2774,7 +2774,7 @@ inputs = [
 ]
 outputs = [
     { item = "Cloaking Field Array", count = 1 },
-    { item = "Waste", count = 60 },
+    { item = "Industrial Waste", count = 60 },
 ]
 
 [[recipe]]
@@ -2790,7 +2790,7 @@ inputs = [
 ]
 outputs = [
     { item = "Siege Bastion Matrix", count = 1 },
-    { item = "Waste", count = 200 },
+    { item = "Industrial Waste", count = 200 },
 ]
 
 [[recipe]]
@@ -2806,12 +2806,12 @@ inputs = [
 ]
 outputs = [
     { item = "Broadside Overdrive Core", count = 1 },
-    { item = "Waste", count = 190 },
+    { item = "Industrial Waste", count = 190 },
 ]
 
 [[recipe]]
 id = 182
-name = "Sovereign Command Spire"
+name = "Sovereign Command Core"
 class = "Factory"
 duration = 1440
 inputs = [
@@ -2821,8 +2821,8 @@ inputs = [
     { item = "Quantum Core Lattice", count = 3 },
 ]
 outputs = [
-    { item = "Sovereign Command Spire", count = 1 },
-    { item = "Waste", count = 220 },
+    { item = "Sovereign Command Core", count = 1 },
+    { item = "Industrial Waste", count = 220 },
 ]
 
 [[recipe]]
@@ -2838,7 +2838,7 @@ inputs = [
 ]
 outputs = [
     { item = "Deep-Space Fold Core", count = 1 },
-    { item = "Waste", count = 210 },
+    { item = "Industrial Waste", count = 210 },
 ]
 
 [[recipe]]
@@ -2854,7 +2854,7 @@ inputs = [
 ]
 outputs = [
     { item = "Orbital Foundry Core", count = 1 },
-    { item = "Waste", count = 215 },
+    { item = "Industrial Waste", count = 215 },
 ]
 
 # The next free recipe id: 185

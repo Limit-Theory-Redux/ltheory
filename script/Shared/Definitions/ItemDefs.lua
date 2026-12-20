@@ -56,11 +56,14 @@ end
 ---@class Items
 ---@field Currency ItemsCurrency
 ---@field Data ItemsData
+---@field Ore ItemsOre
 ---@field RawMaterials ItemsRawMaterials
 ---@field RefinedMaterials ItemsRefinedMaterials
 ---@field Gases ItemsGases
 ---@field Consumables ItemsConsumables
----@field Equipment ItemsEquipment
+---@field Module ItemsModule
+---@field Weapon ItemsWeapon
+---@field ShipHull ItemsShipHull
 ---@field Constructs ItemsConstructs
 ---@field Waste ItemsWaste
 ---@field Freight ItemsFreight
@@ -73,7 +76,7 @@ end
 ---@field EncryptedFieldArray ItemDefinition
 ---@field QuantumEntangler ItemDefinition
 
----@class ItemsRawMaterials
+---@class ItemsOre
 ---@field Iridite ItemDefinition
 ---@field Desoxene ItemDefinition
 ---@field Siderite ItemDefinition
@@ -82,6 +85,13 @@ end
 ---@field Beronite ItemDefinition
 ---@field Moralite ItemDefinition
 ---@field Chondrite ItemDefinition
+
+---@class ItemsRawMaterials
+---@field ProtonCondensate ItemDefinition
+---@field NeutronFlux ItemDefinition
+---@field XenonGas ItemDefinition
+---@field FullereneVapor ItemDefinition
+---@field HiggsCondensate ItemDefinition
 
 ---@class ItemsRefinedMaterials
 ---@field Iridium ItemDefinition
@@ -115,19 +125,12 @@ end
 ---@field Water ItemDefinition
 ---@field EnergyCell ItemDefinition
 
----@class ItemsEquipment
+---@class ItemsModule
 ---@field FamiliarCore ItemDefinition
 ---@field CogitatorCore ItemDefinition
 ---@field OraclesEye ItemDefinition
----@field CMT20Drive ItemDefinition
+---@field PulseDrive ItemDefinition
 ---@field RiftwingImpeller ItemDefinition
----@field EmberRepeater ItemDefinition
----@field StarboltTurret ItemDefinition
----@field HornetLauncher ItemDefinition
----@field EmberBattery ItemDefinition
----@field SunspearArray ItemDefinition
----@field ThunderheadCannon ItemDefinition
----@field HornetBattery ItemDefinition
 ---@field WardSurge ItemDefinition
 ---@field DrakescalePlating ItemDefinition
 ---@field AegisCell ItemDefinition
@@ -135,12 +138,20 @@ end
 ---@field WyrmfireBurner ItemDefinition
 ---@field WingbeatThruster ItemDefinition
 ---@field ShieldProjector ItemDefinition
----@field MiningLaserMkI ItemDefinition
 ---@field LodestarScanner ItemDefinition
 ---@field TradewindDatalink ItemDefinition
 
----@class ItemsConstructs
----@field AssaultDrone ItemDefinition
+---@class ItemsWeapon
+---@field EmberRepeater ItemDefinition
+---@field StarboltTurret ItemDefinition
+---@field HornetLauncher ItemDefinition
+---@field EmberBattery ItemDefinition
+---@field SunspearArray ItemDefinition
+---@field ThundershockCannon ItemDefinition
+---@field HornetBattery ItemDefinition
+---@field MiningLaserMkI ItemDefinition
+
+---@class ItemsShipHull
 ---@field ImpHull ItemDefinition
 ---@field HarpyHull ItemDefinition
 ---@field GriffinHull ItemDefinition
@@ -158,13 +169,17 @@ end
 ---@field BakunawaHull ItemDefinition
 ---@field JormungandrHull ItemDefinition
 ---@field StarbaseFabricator ItemDefinition
+
+---@class ItemsConstructs
+---@field AssaultDrone ItemDefinition
 ---@field RefineryOutpostKit ItemDefinition
 ---@field ManufacturingOutpostKit ItemDefinition
+---@field HideoutAnchorKit ItemDefinition
 
 ---@class ItemsWaste
----@field Waste ItemDefinition
----@field RadioactiveWaste ItemDefinition
----@field AnodisedSludge ItemDefinition
+---@field IndustrialWaste ItemDefinition
+---@field RadioactiveResidue ItemDefinition
+---@field AnodisedSlag ItemDefinition
 
 ---@class ItemsFreight
 ---@field SealedCargo ItemDefinition

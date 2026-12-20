@@ -874,7 +874,7 @@ local function upkeep(ledgers, ships, hours)
         local pick, most = nil, 0
         for id, held in pairs(ledger.stock) do
             local def = held > most and Items:getDefinition(id)
-            if def and def.group == "Equipment" and priceOf(id) <= up.wearMaxPrice then pick, most = id, held end
+            if def and (def.group == "Module" or def.group == "Weapon") and priceOf(id) <= up.wearMaxPrice then pick, most = id, held end
         end
         if pick then
             local got = take(ledger, pick, worn)

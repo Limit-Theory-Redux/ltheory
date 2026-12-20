@@ -331,7 +331,7 @@ HANDLERS.onboardRefine = function(_ship, fitting, game)
                 runs = math.min(runs, 10)
                 if hold:remove(inp.item.id, runs * inp.count) >= runs * inp.count then
                     for _, out in ipairs(recipe.outputs) do
-                        if out.item.name ~= "Waste" then
+                        if out.item.name ~= "IndustrialWaste" then
                             local qty = math.floor(runs * out.count * yieldMult)
                             if qty > 0 then
                                 hold:add(out.item.id, qty)

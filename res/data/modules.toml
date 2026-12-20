@@ -77,12 +77,12 @@ size = "S"
 
 [[module]]
 id = 4
-name = "Thunderhead Cannon"
-item = "Thunderhead Cannon"
+name = "Thundershock Cannon"
+item = "Thundershock Cannon"
 slot = "weapon"
-description = "An assault railgun. One heavy slug at a time, a long way."
-weapon = "Railgun"
 size = "L"
+weapon = "Railgun"
+description = "An assault railgun. One heavy slug at a time, a long way."
 
 [[module]]
 id = 5
@@ -285,8 +285,8 @@ size = "M"
 
 [[module]]
 id = 26
-name = "Thunderhead Cannon Mk II"
-item = "Thunderhead Cannon Mk II"
+name = "Thundershock Cannon Mk II"
+item = "Thundershock Cannon Mk II"
 prize = true
 slot = "weapon"
 description = "A tuned assault railgun: a heavier slug, a shorter wait, a longer reach."
@@ -1571,13 +1571,13 @@ effects.scale = { weaponTracking = 1.25, weaponDamage = 1.15, weaponRange = 0.70
 
 [[module]]
 id = 154
-name = "Sovereign Command Spire"
-item = "Sovereign Command Spire"
+name = "Sovereign Command Core"
+item = "Sovereign Command Core"
 slot = "keystone"
 class = "C"
 description = "Carrier Keystone: projects a fleet command aura (+20% fleet effectiveness) with boosted sensors and shield regen, at -20% self firepower."
-effects.add = { fleetAura = 0.20 }
-effects.scale = { scanRange = 1.35, shieldRegen = 1.15, weaponDamage = 0.80 }
+effects.add = { fleetAura = 0.2 }
+effects.scale = { scanRange = 1.35, shieldRegen = 1.15, weaponDamage = 0.8 }
 
 [[module]]
 id = 155

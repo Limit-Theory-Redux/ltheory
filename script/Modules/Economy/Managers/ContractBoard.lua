@@ -180,7 +180,7 @@ local function stationNeeds(station)
         for _, input in ipairs(recipe.inputs or {}) do
             local item = input.item
             if item and not seen[item.id] and item.group ~= "Waste" and item.group ~= "Currency"
-                and item.group ~= "Raw Materials" then
+                and item.group ~= "Ore" and item.group ~= "Raw Materials" then
                 seen[item.id] = true
                 out[#out + 1] = item
             end
@@ -232,7 +232,7 @@ local function oreChoices(game)
     for _, id in ipairs(game.systemOreIds and game:systemOreIds() or {}) do here[id] = true end
     local all = {}
     for _, def in pairs(Items.byName or {}) do
-        if def.group == "Raw Materials" and def.startEquilibriumPrice then all[#all + 1] = def end
+        if (def.group == "Ore" or def.group == "Raw Materials") and def.startEquilibriumPrice then all[#all + 1] = def end
     end
     table.sort(all, function(a, b) return a.id < b.id end)
     return all, here

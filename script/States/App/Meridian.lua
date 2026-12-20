@@ -1432,7 +1432,7 @@ function Meridian:onStateSim(data)
     self.npcs:update(dt)
     self:updateOutpostDefenses(dt)
     self:updatePlayerForces(dt)
-    -- Sovereign Command Spire (K · C): project fleetAura (+damage, +tracking, +shield regen)
+    -- Sovereign Command Core (K · C): project fleetAura (+damage, +tracking, +shield regen)
     -- onto all player-owned escorts/mercenaries/drones within 60 km (6.0 GU).
     if self.playerShip and self.playerShip:isValid() and not self.docked and self.npcs then
         local loadout = self.playerShip:get(ConstructComponents.Loadout)

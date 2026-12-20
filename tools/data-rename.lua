@@ -99,12 +99,18 @@ for _, spec in ipairs({ { "items.toml", "item" }, { "modules.toml", "module" } }
         io.stderr:write(string.format("data-rename: cannot read %s at %s\n", path, since))
         os.exit(2)
     end
+    local afterText = readFile(root .. "/" .. path)
     local before = namesById(old, kind)
-    local after = namesById(readFile(root .. "/" .. path), kind)
-    -- A name renamed away and given to another entry of the same file is
-    -- still that entry's: not a rename to carry through
+    local after = namesById(afterText, kind)
+    -- A name renamed away and given to another entry of the same file (or
+    -- still used as an item group, e.g. item "Waste" -> "Industrial Waste"
+    -- while group = "Waste" stays) cannot be blindly word-replaced;
+    -- data-check.lua still catches any stale item reference.
     local still = {}
     for _, name in pairs(after) do still[name] = true end
+    if file == "items.toml" and afterText then
+        for grp in afterText:gmatch('\n%s*group%s*=%s*"(.-)"') do still[grp] = true end
+    end
     local ids = {}
     for id in pairs(before) do ids[#ids + 1] = id end
     table.sort(ids)
@@ -165,11 +171,27 @@ local function scan(text, buckets, hyphen)
         local matched
         if rules and isBoundary(i > 1 and text:sub(i - 1, i - 1) or nil, hyphen) then
             for _, r in ipairs(rules) do
-                local was = r[1]
+                local was, now = r[1], r[2]
                 if text:sub(i, i + #was - 1) == was
                     and isBoundary(i + #was <= n and text:sub(i + #was, i + #was) or nil, hyphen) then
-                    matched = r
-                    break
+                    -- Skip if this match is already part of the new name (e.g. "Foo" inside "Super Foo")
+                    local alreadyNew = false
+                    local s = now:find(was, 1, true)
+                    while s do
+                        local start = i - (s - 1)
+                        local finish = start + #now - 1
+                        if start >= 1 and finish <= n and text:sub(start, finish) == now
+                            and isBoundary(start > 1 and text:sub(start - 1, start - 1) or nil, hyphen)
+                            and isBoundary(finish < n and text:sub(finish + 1, finish + 1) or nil, hyphen) then
+                            alreadyNew = true
+                            break
+                        end
+                        s = now:find(was, s + 1, true)
+                    end
+                    if not alreadyNew then
+                        matched = r
+                        break
+                    end
                 end
             end
         end
