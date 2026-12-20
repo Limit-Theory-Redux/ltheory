@@ -1705,7 +1705,7 @@ Config.game = {
     },
 
     -- Logistics staff at the player's own stations
-    -- (Modules/Economy/Managers/Logistics.lua, docs/logistics-automation.md)
+    -- (Modules/Economy/Managers/Logistics.lua, doc/logistics-automation.md)
     logistics = {
         -- A Foreman runs this many of a station's free lines, for a signing
         -- fee and a wage per game hour
