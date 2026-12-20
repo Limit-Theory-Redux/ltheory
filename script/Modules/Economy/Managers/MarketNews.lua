@@ -42,15 +42,19 @@ end
 ---@return {item: MarketNewsItem, jumps: integer|nil}[]
 function MarketNews:near(galaxy, fromId, range)
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
-    local out, jumpsTo = {}, {}
+    ---@type {item: MarketNewsItem, jumps: integer|nil}[]
+    local out = {}
+    ---@type table<integer, integer|false>
+    local jumpsTo = {}
     for i = #self.items, 1, -1 do
         local it = self.items[i]
         local j = nil
-        if it.systemId then
-            if jumpsTo[it.systemId] == nil then
-                jumpsTo[it.systemId] = BountyBoard.jumpsBetween(galaxy, fromId, it.systemId) or false
+        local sysId = it.systemId
+        if sysId then
+            if jumpsTo[sysId] == nil then
+                jumpsTo[sysId] = BountyBoard.jumpsBetween(galaxy, fromId, sysId) or false
             end
-            j = jumpsTo[it.systemId] or nil
+            j = jumpsTo[sysId] or nil
         end
         if not it.systemId or (j and j <= range) then out[#out + 1] = { item = it, jumps = j } end
     end
@@ -59,6 +63,7 @@ end
 
 ---@return MarketNewsSave
 function MarketNews:snapshot()
+    ---@type MarketNewsItem[]
     local out = {}
     for _, it in ipairs(self.items) do
         out[#out + 1] = { at = it.at, systemId = it.systemId, text = it.text, color = it.color }

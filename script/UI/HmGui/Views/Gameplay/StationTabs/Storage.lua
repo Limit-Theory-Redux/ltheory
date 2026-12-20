@@ -34,6 +34,9 @@ local function storageKind(item)
     return "other"
 end
 
+---@param station Entity
+---@param W number
+---@param H number
 function StationTabs.storage(station, W, H)
     local st = state.storage
     local key = stationKey()
@@ -53,11 +56,13 @@ function StationTabs.storage(station, W, H)
     local listH = H
 
     -- The goods (hulls are in the berths beside them: the Hangar tab)
+    ---@type UIStockRow[]
     local all = {}
     for _, row in ipairs(store:list()) do
         if not store:isBerthed(row.item.id) then all[#all + 1] = row end
     end
     local query = StationFrame.query("storage")
+    ---@type UIStockRow[]
     local rows = {}
     for _, row in ipairs(all) do
         if (st.filter == "all" or storageKind(row.item) == st.filter)
@@ -65,7 +70,9 @@ function StationTabs.storage(station, W, H)
             rows[#rows + 1] = row
         end
     end
+    ---@type number
     local totalValue = 0
+    ---@type table<integer, number|nil>
     local priceById = {}
     for _, row in ipairs(all) do
         local q = station and MarketSystem:quote(station, row.item.id)
@@ -122,6 +129,7 @@ function StationTabs.storage(station, W, H)
             #all == 0 and "Move goods from your hold with the arrows, or buy on the Market: they wait here for you."
                 or "Pick another kind above, or clear the search.", "cargo")
     end
+    ---@type UIStockRow|nil
     local menuFor = nil
     for i = first, last do
         local row = rows[i]

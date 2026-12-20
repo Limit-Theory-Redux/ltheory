@@ -66,12 +66,15 @@ function ToolTip.new(_, args)
         end
 
         local font = Cache.Font(self.state.font(), self.state.size())
+        ---@type { [1]: number, [2]: number }
         local padding = self.state.padding()
+        ---@type number
         local borderWidth = self.state.borderWidth()
         local align = self.state.align()
 
         -- A text widget draws a single line, so every "\n" starts a text widget
         -- of its own. Each is measured like the text widget measures itself.
+        ---@type string[]
         local lines = {}
         local textWidth, textHeight = 0, 0
         for line in (tostring(self.state.text()) .. "\n"):gmatch("(.-)\n") do

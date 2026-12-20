@@ -72,6 +72,7 @@ local LOOKS = {
 }
 local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = true }
 
+---@type table<string, string>
 local lookNames = {}
 local definedScale = nil
 
@@ -87,12 +88,21 @@ local clock      = 0.0
 local warpPhase  = 0.0
 local lastTime   = nil
 
+---@param x number
+---@param lo number
+---@param hi number
+---@return number
 local function clamp(x, lo, hi)
     if x < lo then return lo end
     if x > hi then return hi end
     return x
 end
 
+---@param cur number
+---@param target number
+---@param rate number
+---@param dt number
+---@return number
 local function damp(cur, target, rate, dt)
     if dt <= 0 then return target end
     local k = 1 - math.exp(-rate * dt)
@@ -110,10 +120,12 @@ local function hudScale()
     return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
 end
 
+---@param s number
 local function defineLooks(s)
     if definedScale == s then return end
     definedScale = s
     for key, values in pairs(LOOKS) do
+        ---@type table<string, number>
         local scaled = {}
         for param, val in pairs(values) do
             scaled[param] = SCALED_LOOK_PARAMS[param] and val * s or val
@@ -123,6 +135,16 @@ local function defineLooks(s)
     end
 end
 
+---@param cx number
+---@param cy number
+---@param r number
+---@param startDeg number
+---@param sweepDeg number
+---@param width number
+---@param rgb UIRgbColor
+---@param alpha number
+---@param look string|nil
+---@param s number
 local function drawArc(cx, cy, r, startDeg, sweepDeg, width, rgb, alpha, look, s)
     if sweepDeg <= 0.15 then return end
     Gui:arc(col(rgb, alpha), width * s, startDeg, sweepDeg)
@@ -131,6 +153,15 @@ local function drawArc(cx, cy, r, startDeg, sweepDeg, width, rgb, alpha, look, s
     Gui:setStrokeLook(lookNames[look or "arc"])
 end
 
+---@param x0 number
+---@param y0 number
+---@param x1 number
+---@param y1 number
+---@param width number
+---@param rgb UIRgbColor
+---@param alpha number
+---@param look string|nil
+---@param s number
 local function drawLine(x0, y0, x1, y1, width, rgb, alpha, look, s)
     local pad = (width + 4) * s
     local left = math.min(x0, x1) - pad
@@ -144,6 +175,15 @@ local function drawLine(x0, y0, x1, y1, width, rgb, alpha, look, s)
     Gui:setStrokeLook(lookNames[look or "tick"])
 end
 
+---@param cx number
+---@param cy number
+---@param rIn number
+---@param rOut number
+---@param deg number
+---@param width number
+---@param rgb UIRgbColor
+---@param alpha number
+---@param s number
 local function drawTick(cx, cy, rIn, rOut, deg, width, rgb, alpha, s)
     -- 0 deg = up (12 o'clock), clockwise positive (matches Gui:arc)
     local a = deg * DEG
@@ -151,6 +191,14 @@ local function drawTick(cx, cy, rIn, rOut, deg, width, rgb, alpha, s)
     drawLine(cx + sa * rIn * s, cy + ca * rIn * s, cx + sa * rOut * s, cy + ca * rOut * s, width, rgb, alpha, "tick", s)
 end
 
+---@param cx number
+---@param cy number
+---@param rPx number
+---@param width number
+---@param rgb UIRgbColor
+---@param alpha number
+---@param look string|nil
+---@param s number
 local function drawRing(cx, cy, rPx, width, rgb, alpha, look, s)
     if rPx < 2 then return end
     Gui:arc(col(rgb, alpha), width * s, 0, 360)
@@ -159,6 +207,15 @@ local function drawRing(cx, cy, rPx, width, rgb, alpha, look, s)
     Gui:setStrokeLook(lookNames[look or "reticle"])
 end
 
+---@param str string
+---@param x number
+---@param y number
+---@param size number
+---@param fontName string
+---@param rgb UIRgbColor
+---@param alpha number
+---@param align string
+---@param s number
 local function drawText(str, x, y, size, fontName, rgb, alpha, align, s)
     local px = math.max(9, math.floor(size * s + 0.5))
     local boxW, boxH = 180 * s, size * 1.6 * s
@@ -228,6 +285,7 @@ function RadialFlightHud.render()
     local maxV = Config.game.shipFlight.maxSpeedGame or 1
     local boostV = maxV * 3
     local topV = math.max(maxV * GravityWellSystem:getMaxDriveSpeed(), boostV * 1.001)
+    ---@type number
     local spFrac
     if speed <= maxV then
         spFrac = 0.60 * (speed / math.max(1e-6, maxV))

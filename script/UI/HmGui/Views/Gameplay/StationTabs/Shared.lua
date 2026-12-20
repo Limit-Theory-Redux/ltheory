@@ -57,12 +57,20 @@ Shared.state = {
     storage = {
         where = nil, itemId = nil, qty = nil, filter = "all",
     },
-    market = { itemId = nil, side = "buy", qty = 1, price = nil, filter = "all", view = "book" },
+    market = {
+        itemId = nil, side = "buy", qty = 1, price = nil, filter = "all", view = "book",
+        ---@type table<string, boolean>
+        collapsed = {},
+    },
     fitting = { slot = nil, filter = "slot" },
     bounty = { index = 1 },
     contracts = { index = 1 },
     industry = { mode = "manufacture", filter = "all", recipeId = nil, runs = 1 },
-    crew = { scope = "here" },
+    crew = {
+        scope = "here",
+        ---@type integer|nil
+        selectedUnitId = nil,
+    },
 }
 
 function Shared.game() return Meridian end
@@ -268,20 +276,32 @@ end
 
 --- What filling `units` at the market would cost (buying) or bring
 --- (selling): walks the book's best orders. Returns credits, units filled.
+---@param station Entity
+---@param side "buy"|"sell"|string
+---@param itemId integer
+---@param units integer
+---@return number credits, integer filled
 function Shared.marketFill(station, side, itemId, units)
     local book = MarketSystem:book(station)
     local orders = book:orders(side == "buy" and "sell" or "buy", itemId)
+    ---@type MarketOrder[]
     local sorted = {}
     for _, o in ipairs(orders) do sorted[#sorted + 1] = o end
     table.sort(sorted, function(a, b)
         if side == "buy" then return a.price < b.price end
         return a.price > b.price
     end)
-    local credits, filled = 0, 0
+    ---@type number
+    local credits = 0
+    ---@type integer
+    local filled = 0
     for _, o in ipairs(sorted) do
         if filled >= units then break end
         if o.owner ~= "player" then
-            local take = math.min(units - filled, o.units)
+            ---@type integer
+            local rem = units - filled
+            ---@type integer
+            local take = rem < o.units and rem or o.units
             credits = credits + take * o.price
             filled = filled + take
         end
@@ -315,6 +335,7 @@ end
 ---@param withActive boolean|nil
 ---@return StationShipCard[]
 function Shared.shipCards(key, withActive)
+    ---@type StationShipCard[]
     local cards = {}
     if not key then return cards end
     local flying = withActive and PlayerFleet:active() or nil

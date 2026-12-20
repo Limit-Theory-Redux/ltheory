@@ -9,7 +9,7 @@ local GenUtil = {}
 ---@param normal Vec3f
 ---@param facing Vec3f
 ---@param maxTries integer
----@return Vec3f|nil
+---@return Position|nil
 function GenUtil.FindMountPoint(mesh, bsp, rng, normal, facing, maxTries)
     local radius = mesh:getRadius()
     local center = mesh:getCenter()
@@ -20,11 +20,13 @@ function GenUtil.FindMountPoint(mesh, bsp, rng, normal, facing, maxTries)
         local ortho = rng:getDisc():scale(radius)
         local p1 = center + normal:scale(radius) + e2:scale(ortho.x) + e3:scale(ortho.y)
         local p2 = p1 - normal:scale(2.0 * radius)
+        ---@type Ray
         local ray = Ray(p1.x, p1.y, p1.z, p2.x - p1.x, p2.y - p1.y, p2.z - p1.z, 0, 1)
         if bsp:intersectRay(ray, t --[[@as number]]) then
             local p3 = ray:getPoint(t[0])
             local p4 = p3 + facing:scale(0.01)
             local p5 = p4 + facing:scale(radius)
+            ---@type Ray
             local ray2 = Ray(p4.x, p4.y, p4.z, p5.x - p4.x, p5.y - p4.y, p5.z - p4.z, 0, 1)
             if not bsp:intersectRay(ray2, t --[[@as number]]) then
                 return p3

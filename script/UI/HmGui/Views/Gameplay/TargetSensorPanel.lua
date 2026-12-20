@@ -64,8 +64,11 @@ local ACTIVITY_LABELS = {
 local WIDTH = 320
 local INNER = WIDTH - 2
 
+---@type table<string, Tex2D>
 local iconCache = {}
 
+---@param name string
+---@return Tex2D|nil
 local function iconTexture(name)
     local tex = iconCache[name]
     if not tex then
@@ -180,6 +183,7 @@ local Holo = {
     },
     turnRate = 2.0,
     flash = 0.30,
+    ---@type table<any, Mesh[]>
     meshLists = setmetatable({}, { __mode = "k" }),
     state = nil,
 }
@@ -192,8 +196,10 @@ local function meshesOf(o)
     local rend = entity:get(RenderComp)
     local list = rend and rend:getMeshes()
     if not list or #list == 0 then return nil end
+    ---@type Mesh[]|nil
     local meshes = Holo.meshLists[list]
     if not meshes then
+        ---@type Mesh[]
         meshes = {}
         for i, entry in ipairs(list) do meshes[i] = entry.mesh end
         Holo.meshLists[list] = meshes
@@ -212,6 +218,7 @@ local function attitudeOf(o, frame)
     local q = rb:getRot()
     local theirs = { q:getRight(), q:getUp(), q:getForward() }
     local ours = { frame.right, frame.up, frame.forward }
+    ---@type UIRotationMatrix3x3
     local m = {}
     for i = 1, 3 do
         for j = 1, 3 do
@@ -229,6 +236,7 @@ end
 local function partway(m, t)
     if not m or t <= 0.001 then return nil end
     if t >= 0.999 then return m end
+    ---@type number, number, number, number
     local w, x, y, z
     local trace = m[1] + m[5] + m[9]
     if trace > 0 then
@@ -374,6 +382,7 @@ local function drawScanState(game, t)
         Gui:text(clip(status, 44), font("Roboto", 11), SCAN_COL)
     end
     local wait = SignalTracker:pulseWait(game.simTime or 0)
+    ---@type string
     local hint
     if stage == "ANALYSED" then
         hint = "Fully analysed"
@@ -516,6 +525,7 @@ function TargetSensorPanel.render()
     local accent = shown <= 1 and UNKNOWN or (STANDING_COLORS[o.standing] or GREY)
     if ghost then accent = DIM end
 
+    ---@type string
     local title
     if read >= 3 and o.name then
         title = o.name

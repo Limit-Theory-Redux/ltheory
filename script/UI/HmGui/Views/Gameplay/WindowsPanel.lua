@@ -161,6 +161,7 @@ end
 local function inventory(_)
     local used, capacity = PlayerCargo:getLoad()
     local rawRows = PlayerCargo:list()
+    ---@type { item: ItemDefinition, units: integer }[]
     local rows = {}
     local worth = 0
     for i, r in ipairs(rawRows) do
@@ -169,6 +170,13 @@ local function inventory(_)
     end
 
     table.sort(rows, function(a, b)
+        if invSortKey ~= "units" and invSortKey ~= "mass" and invSortKey ~= "worth" then
+            local sa = string.lower(a.item.displayName or "")
+            local sb = string.lower(b.item.displayName or "")
+            if sa == sb then return false end
+            if invSortAsc then return sa < sb else return sa > sb end
+        end
+        ---@type number, number
         local va, vb
         if invSortKey == "units" then
             va = a.units or 0
@@ -176,12 +184,9 @@ local function inventory(_)
         elseif invSortKey == "mass" then
             va = (a.item.mass or 0) * a.units
             vb = (b.item.mass or 0) * b.units
-        elseif invSortKey == "worth" then
+        else
             va = (a.item.startEquilibriumPrice or 0) * a.units
             vb = (b.item.startEquilibriumPrice or 0) * b.units
-        else
-            va = string.lower(a.item.displayName or "")
-            vb = string.lower(b.item.displayName or "")
         end
         if va == vb then
             return string.lower(a.item.displayName or "") < string.lower(b.item.displayName or "")
@@ -313,6 +318,7 @@ local function inventory(_)
     if #rows == 0 then
         empty("The hold is empty", 120)
     end
+    ---@type { item: ItemDefinition, units: integer }|nil
     local menuFor = nil
     Gui:beginVerticalContainer()
     Gui:setSpacing(2)
@@ -328,8 +334,9 @@ local function inventory(_)
                 menuFor = r
             end
         end
+        ---@type string
         local name = r.item.displayName
-        if #name > 26 then name = name:sub(1, 24) .. ".." end
+        if #name > 26 then name = string.sub(name, 1, 24) .. ".." end
         local tierCol = ItemTiers.colorOf(r.item) or C.text
         local rowVol = math.floor((r.item.volume or r.item.mass or 0) * r.units + 0.5)
         E.cell(name, nameW, E.font(13), tierCol)
@@ -401,8 +408,10 @@ local function shipTab(game)
     E.hairline(INNER)
 
     -- The fit: each mount and module slot, filled or empty
+    ---@type { label: string, name: string|nil, weapon?: boolean }[]
     local slots = {}
     if loadout then
+        ---@type string[]
         local mounts = {}
         for id in pairs(loadout.weapons or {}) do mounts[#mounts + 1] = id end
         table.sort(mounts)
@@ -427,8 +436,9 @@ local function shipTab(game)
             local s = slots[j]
             card(cardW, s.name and (s.weapon and C.tealSoft or C.edge) or C.hairSoft, function()
                 E.label(s.label, s.name and s.weapon and C.teal or C.dim)
+                ---@type string
                 local name = s.name or "Empty"
-                if #name > 22 then name = name:sub(1, 20) .. ".." end
+                if #name > 22 then name = string.sub(name, 1, 20) .. ".." end
                 Gui:text(name, E.font(14, s.name and "medium" or "regular"), s.name and C.text or C.dim)
             end)
         end
@@ -451,6 +461,7 @@ local WHAT_IT_MEANS = {
 ---@return {key: string, note: string}[]
 local function standingRows()
     local Polities = Factions.polities()
+    ---@type { key: string, note: string }[]
     local rows = {}
     if #Polities.list == 0 then
         for _, faction in ipairs({ Factions.Security, Factions.Trader, Factions.Pirate }) do

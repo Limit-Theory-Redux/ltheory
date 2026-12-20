@@ -29,7 +29,8 @@ function SettingRow.new(_, args)
 
     ---@return number
     local function measureLabel()
-        return Cache.Font(labelFont, labelSize):getSize2(args.label).x
+        local sz = type(labelSize) == "function" and labelSize() or labelSize
+        return Cache.Font(labelFont, sz --[[@as number]]):getSize2(args.label).x
     end
 
     -- set by `UILayout.SettingList` once the row is in one

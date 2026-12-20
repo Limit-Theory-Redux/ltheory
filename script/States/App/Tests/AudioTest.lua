@@ -1,7 +1,23 @@
 -- DOES NOT WORK USES DEPRICATED WAY OF GETTING KEY
 local Bindings = require('States.ApplicationBindings')
 
+---@class AudioTestEmitter
+---@field file string
+---@field image string
+---@field x number
+---@field y number
+---@field tex Tex2D?
+---@field sound Sound?
+
+---@class AudioTestParticle
+---@field life number
+---@field x number
+---@field y number
+
 ---@class AudioTestState : Application
+---@field emitters AudioTestEmitter[]
+---@field music table<integer, Sound>
+---@field particles AudioTestParticle[]
 local AudioTest = require('States.Application')
 local SoundManager = require('Shared.Audio.SoundManager')
 

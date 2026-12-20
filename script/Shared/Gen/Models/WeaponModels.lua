@@ -15,6 +15,7 @@ local WeaponModels = {}
 
 -- Cache built MeshWithMaterial[] sets by visual signature so identical turrets
 -- share vertex buffers and material instances across the whole star system.
+---@type table<string, { meshes: MeshWithMaterial[], bodyMesh: Mesh }>
 local modelCache = {}
 
 ---@param v number|nil

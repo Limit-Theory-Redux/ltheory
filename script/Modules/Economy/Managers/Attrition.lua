@@ -51,13 +51,18 @@ local Items = require("Shared.Registries.Items")
 ---@field bought? number
 
 ---@class Attrition
+---@field orders AttritionOrder[]
+---@field nextId integer
+---@field wantedAt table<StationEntity, table<integer, integer>>
+---@field funds table<StationEntity, number>
+---@field stats AttritionStats|nil
 local Attrition = {
     ---@type AttritionOrder[] the open orders, oldest first
     orders = {},
     nextId = 1,
-    ---@type table<Entity, table<integer, integer>> station -> itemId -> units still wanted
+    ---@type table<StationEntity, table<integer, integer>> station -> itemId -> units still wanted
     wantedAt = {},
-    ---@type table<Entity, number> station -> credits put by for parts (a hideout's fenced plunder)
+    ---@type table<StationEntity, number> station -> credits put by for parts (a hideout's fenced plunder)
     funds = {},
     ---@type AttritionStats|nil
     stats = nil,
@@ -83,6 +88,7 @@ function Attrition.bill(role)
     local c = cfg()
     local losses = c and c.losses and c.losses[role]
     if not losses then return nil end
+    ---@type { item: ItemDefinition, count: integer }[]
     local out = {}
     for _, entry in ipairs(losses) do
         local def = Items:getByName(entry[1])
@@ -145,7 +151,10 @@ function Attrition:lose(role, stations, label)
     if not Attrition.rebuilds(role) then return nil end
     local bill = Attrition.bill(role)
     if not bill then return nil end
-    local best, fewest
+    ---@type Entity|nil
+    local best
+    ---@type integer|nil
+    local fewest
     for _, station in ipairs(stations or {}) do
         if station:isValid() then
             local n = 0
@@ -258,6 +267,7 @@ end
 ---@param station StationEntity
 ---@return AttritionOrder[]
 function Attrition:ordersAt(station)
+    ---@type AttritionOrder[]
     local out = {}
     for _, order in ipairs(self.orders) do
         if order.station == station then out[#out + 1] = order end
@@ -278,7 +288,7 @@ end
 ---@param shippedIn boolean|nil
 ---@return AttritionOrder
 local function close(self, index, shippedIn)
-    local order = table.remove(self.orders, index)
+    local order = table.remove(self.orders, index) --[[@as AttritionOrder]]
     for itemId, units in pairs(order.needs) do
         removeWanted(self, order.station, itemId, units)
     end
@@ -302,6 +312,7 @@ end
 ---@param dt number real seconds
 ---@return AttritionOrder[] finished
 function Attrition:update(dt)
+    ---@type AttritionOrder[]
     local finished = {}
     if dt <= 0 or #self.orders == 0 then return finished end
     local Economy = require("Modules.Economy.Components")
@@ -349,6 +360,7 @@ end
 ---@param order AttritionOrder
 ---@return string
 function Attrition.describe(order)
+    ---@type string[]
     local parts = {}
     for _, def in ipairs(order.items) do
         local left = order.needs[def.id]

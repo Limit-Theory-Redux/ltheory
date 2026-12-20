@@ -108,10 +108,15 @@ local function shipTab(game)
 end
 
 --- The item groups, in item order, and each group's items.
+---@type { order: string[], byGroup: table<string, ItemDefinition[]> }|nil
 local groupsCache = nil
+---@return { order: string[], byGroup: table<string, ItemDefinition[]> }
 local function groups()
     if groupsCache then return groupsCache end
-    local byGroup, order = {}, {}
+    ---@type table<string, ItemDefinition[]>
+    local byGroup = {}
+    ---@type string[]
+    local order = {}
     for _, def in pairs(Items.byName) do
         if def.group and def.group ~= "Currency" then
             if not byGroup[def.group] then
@@ -143,6 +148,7 @@ local function itemsTab(game)
             end
         end)
     end
+    ---@type ItemDefinition[]
     local list = g.byGroup[DebugMenu.group] or {}
     local pages = math.max(1, math.ceil(#list / PAGE))
     DebugMenu.page = math.max(1, math.min(DebugMenu.page, pages))
@@ -176,8 +182,11 @@ local function worldTab(game)
         end
     end)
     label("SPAWN BESIDE YOU", WIDTH - 20, DIM, 11)
+    ---@type string[]
     local roles = {}
-    for role in pairs(Config.game.npc.roles or {}) do roles[#roles + 1] = role end
+    ---@type table<string, any>
+    local roleMap = Config.game.npc.roles or {}
+    for role in pairs(roleMap) do roles[#roles + 1] = role end
     table.sort(roles)
     for i = 1, #roles, 4 do
         row(function()

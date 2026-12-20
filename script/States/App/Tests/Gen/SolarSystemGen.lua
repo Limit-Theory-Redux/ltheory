@@ -17,6 +17,8 @@ local Rulesets            = require("Config.Gen.Rulesets")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- Helper function to extract entity class from tostring(entity)
+---@param entity Entity
+---@return string
 local function getEntityClass(entity)
     local str = tostring(entity)                         -- e.g., "UniverseEntity(U123)"
     return str:match("^(%w+)Entity%(.+%)$") or "Unknown" -- Extracts "Universe" from "UniverseEntity(U123)"
@@ -38,6 +40,7 @@ function SolarSystemGenTest:onInit()
         if not success then
             Log.Error("Failed to create universe with %s: %s", test.name, tostring(universe))
         elseif universe then
+            ---@cast universe Entity
             Log.Info("Universe Hierarchy for %s:", test.name)
             self:processEntityHierarchy(universe, "", true)
         else
@@ -83,6 +86,7 @@ function SolarSystemGenTest:processEntityHierarchy(entity, prefix, isLast)
         -- Orbit radius
         if orbitCmp then
             local orbitRadius = orbitCmp:getOrbitRadius()
+            ---@type number
             local realMeters = UniverseScaleConfig:toRealMeters(orbitRadius)
             Log.Info("%sOrbit Radius (scaled): %.2f m", propPrefix, orbitRadius)
             Log.Info("%sOrbit Radius (real, km): %.2f", propPrefix, realMeters / 1000)
@@ -90,7 +94,10 @@ function SolarSystemGenTest:processEntityHierarchy(entity, prefix, isLast)
         end
 
         -- Planet radius
-        local radiusUnit, realRadius
+        ---@type string
+        local radiusUnit
+        ---@type number
+        local realRadius
         if subtype == "GasGiant" then
             realRadius = scale / UniverseScaleConfig:jupiterRadiiToGameUnits(1, "planet")
             radiusUnit = "Jupiter radii"
@@ -125,7 +132,9 @@ function SolarSystemGenTest:processEntityHierarchy(entity, prefix, isLast)
         -- Moon radius
         if transformCmp then
             local moonRadius = transformCmp:getScale()
+            ---@type number
             local realMeters = UniverseScaleConfig:toRealMeters(moonRadius)
+            ---@type number
             local realRadius = UniverseScaleConfig:metersToEarthRadii(realMeters)
             Log.Info("%sMoon Radius: %.8f (scaled)", propPrefix, moonRadius)
             Log.Info("%sMoon Radius: %.8f (real, Earth radii)", propPrefix, realRadius)

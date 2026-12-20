@@ -234,6 +234,7 @@ function ModuleModels.buildForLoadout(loadout, dimensions)
 
     local hull = MeshBuilder.new()
     local trim = MeshBuilder.new()
+    ---@type table<string, { builder: MeshBuilder, rgb: number[] }>
     local glowByKey = {}
     local anyModule = false
     local hasMk2 = false
@@ -247,6 +248,7 @@ function ModuleModels.buildForLoadout(loadout, dimensions)
             if isMk2 then hasMk2 = true end
             local bay = SLOT_BAYS[((slot - 1) % #SLOT_BAYS) + 1]
             -- Jump drives and sensors prefer centerline dorsal mounting
+            ---@type number, number, number, boolean
             local px, py, pz, mirror
             if kind == "jumpDrive" then
                 px, py, pz, mirror = 0, H * 0.56, L * 0.20, false
@@ -278,6 +280,7 @@ function ModuleModels.buildForLoadout(loadout, dimensions)
         { mesh = trim, material = MeshBuilder.shipTrim() },
     }
     -- Deterministic order over accent color buckets
+    ---@type string[]
     local keys = {}
     for k in pairs(glowByKey) do keys[#keys + 1] = k end
     table.sort(keys)

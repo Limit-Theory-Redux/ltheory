@@ -145,6 +145,7 @@ end
 --- Every module fitted, slot order.
 ---@return FittedModule[]
 function LoadoutComponent:listModules()
+    ---@type FittedModule[]
     local rows = {}
     for slot = 1, self.moduleSlots do
         local def = self:getModule(slot)
@@ -156,6 +157,7 @@ end
 --- Every Auxiliary (A) module fitted, slot order.
 ---@return FittedModule[]
 function LoadoutComponent:listAuxiliaries()
+    ---@type FittedModule[]
     local rows = {}
     for slot = 1, self.auxiliarySlots do
         local def = self:getAuxiliary(slot)
@@ -167,6 +169,7 @@ end
 --- Every Keystone (K) core fitted, slot order.
 ---@return FittedModule[]
 function LoadoutComponent:listKeystones()
+    ---@type FittedModule[]
     local rows = {}
     for slot = 1, self.keystoneSlots do
         local def = self:getKeystone(slot)
@@ -179,6 +182,7 @@ end
 --- what would go back to the hangar if the ship were stripped.
 ---@return FittingDefinition[]
 function LoadoutComponent:listAll()
+    ---@type FittingDefinition[]
     local all = {}
     for _, id in pairs(self.weapons) do
         local def = Fittings:get(id)
@@ -193,6 +197,7 @@ end
 --- The modules, auxiliaries, and keystones that do something on command.
 ---@return FittedModule[]
 function LoadoutComponent:listAbilities()
+    ---@type FittedModule[]
     local rows = {}
     for _, row in ipairs(self:listModules()) do
         if row.fitting:isActive() then rows[#rows + 1] = row end

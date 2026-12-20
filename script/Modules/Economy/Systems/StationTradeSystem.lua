@@ -59,6 +59,7 @@ end
 ---@param station StationEntity
 ---@return table<integer, boolean>
 local function tradedItems(station)
+    ---@type table<integer, boolean>
     local traded = {}
     local productionCmp = station:get(Economy.Production)
     for _, recipe in ipairs(productionCmp and productionCmp:getRecipes() or {}) do
@@ -127,6 +128,7 @@ local function book(station)
     if cmp.tradeBook then return cmp.tradeBook end
     local cfg = Config.game.trade
     local traded = tradedItems(station)
+    ---@type table<integer, number>
     local target = {}
     for id in pairs(traded) do
         local def = Items:getDefinition(id)
@@ -181,6 +183,7 @@ end
 function StationTradeSystem:listing(station)
     local stockCmp = station:get(Economy.Stock)
     if not stockCmp then return {} end
+    ---@type { item: ItemDefinition, units: integer, value: number }[]
     local rows = {}
     for id in pairs(book(station).traded) do
         local def = self:trades(station, id) and Items:getDefinition(id)

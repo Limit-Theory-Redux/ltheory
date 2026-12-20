@@ -8,7 +8,13 @@ local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 --- Operates on the TravelDriveComponent attached to ship entities.
 ---
 --- States: Idle -> Charging -> Active -> Decelerating -> Idle
+---@class TravelDriveBody
+---@field entity Entity
+---@field kind string
+
 ---@class TravelDriveSystem
+---@field bodies TravelDriveBody[]
+---@field interdictBanner { who: string, pulledOut: boolean, untilTime: number }|nil
 local TravelDriveSystem = {
     --- The large bodies the drive will not fly into: { entity, kind }.
     bodies = {},
@@ -53,7 +59,8 @@ local function bodyPlace(entity)
     local radius = transform:getScale() or 0
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
-    if body then radius = math.max(radius, body:getBoundingRadius() or 0) end
+    local bRadius = body and body:getBoundingRadius() or 0
+    if bRadius > radius then radius = bRadius end
     return transform:getPos(), radius
 end
 
@@ -99,6 +106,7 @@ function TravelDriveSystem:bodyAhead(rb, reach, margin)
 end
 
 local interdictSaid = -math.huge
+---@type { who: string, pulledOut: boolean, untilTime: number }|nil
 TravelDriveSystem.interdictBanner = nil
 
 --- Tell the player the drive was interdicted (at most every few seconds) and

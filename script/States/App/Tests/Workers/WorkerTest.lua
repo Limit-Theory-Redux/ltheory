@@ -57,6 +57,7 @@ function WorkerTest:onInit()
         "Expected '" .. table.tostring(expectedPayload, true) .. "' but was '" .. table.tostring(payload, true) .. "'")
 
     -- Array round trips (bulk path), including a large one
+    ---@type number[]
     local big = {}
     for i = 1, 100000 do big[i] = i * 0.5 end
     local arrays = {

@@ -27,7 +27,7 @@ local HULL_BAD = E.color.hostile
 
 local WIDTH = 300
 
----@param str unknown
+---@param str string|number|nil
 ---@param max integer
 ---@return string
 local function clip(str, max)
@@ -258,11 +258,14 @@ function StatusPanel.render()
     local Polities = require("Modules.NPC.Polities")
     local shares = Polities:sharesOf(game.currentSystemId or 1)
     if #shares > 0 then
-        local barW, used = 220, 0
+        local barW = 220
+        ---@type number
+        local used = 0
         Gui:beginHorizontalContainer()
         Gui:setFixedSize(barW, 3)
         Gui:setSpacing(0)
         for i, sh in ipairs(shares) do
+            ---@type number
             local sw = i == #shares and (barW - used) or math.floor(barW * sh.share + 0.5)
             if sw > 0 then
                 local _, col = Polities:holderName(sh.id)

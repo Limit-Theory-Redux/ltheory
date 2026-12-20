@@ -304,6 +304,7 @@ local function pickArchetype(rng, hostility)
     for _, key in ipairs(c.archetypeOrder) do
         local a = archetypes[key]
         if a and h >= (a.minHostility or 0) and h <= (a.maxHostility or 99) then
+            ---@type number
             local w = a.weight
             if key == "abandoned_station" then w = w * (1 + h * 0.4) end
             if key == "derelict" then w = w * (1 + h * 0.2) end
@@ -351,6 +352,7 @@ end
 ---@param existing SalvageSite[]
 ---@return {x: number, y: number, z: number}
 local function pickSitePosition(game, rng, existing)
+    ---@type { pos: { x: number, y: number, z: number }, radius: number }[]
     local avoid = {}
     local docks = game.npcs and game.npcs.places and game.npcs.places.docks or {}
     for _, d in ipairs(docks) do
@@ -1001,12 +1003,17 @@ function SalvageSites:spawnShipWreck(game, pos, record, rng)
     local function rand01()
         return rng and rng:getUniform() or math.random()
     end
+    ---@param lo integer
+    ---@param hi integer
+    ---@return integer
     local function randInt(lo, hi)
         return rng and rng:getInt(lo, hi) or math.random(lo, hi)
     end
 
     local scale = 0.036
+    ---@type integer
     local charges = randInt(2, 3)
+    ---@type integer
     local tier = 2
     if sizeClass == "small" then
         scale = 0.028
@@ -1022,8 +1029,10 @@ function SalvageSites:spawnShipWreck(game, pos, record, rng)
         tier = 3
     end
     if record and record.bountyTier then
-        tier = math.max(tier, math.min(3, record.bountyTier + 1))
-        charges = math.max(charges, 2 + math.min(2, record.bountyTier))
+        local minTier = math.min(3, record.bountyTier + 1)
+        if minTier > tier then tier = minTier end
+        local minCharges = 2 + math.min(2, record.bountyTier)
+        if minCharges > charges then charges = minCharges end
     end
 
     local shipLabel = (record and (record.label or record.role)) or "Ship"

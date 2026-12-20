@@ -103,7 +103,7 @@ end
 ---@param horizontal boolean
 ---@param index integer
 ---@param count integer
----@param child UIComponent|UILayout
+---@param child UIComponent|UILayout|nil
 local function cellSize(cells, horizontal, index, count, child)
     local cell = cells and (cells.kind and cells or cells[index])
 
@@ -209,11 +209,15 @@ function Grid.new(_, args)
             Gui:text(tostring(index), Cache.Font("Exo2", 14), self.state.showGridColor())
         end
 
+        ---@type UIComponent|UILayout|nil
+        local resolved
         if type(child) == "function" then
-            child = child() -- dynamic components
+            resolved = child() -- dynamic components
+        else
+            resolved = child
         end
 
-        if child then
+        if resolved then
             local cellAlign = self.state.cellAlign and self.state.cellAlign()
 
             if cellAlign then
@@ -221,16 +225,16 @@ function Grid.new(_, args)
                 -- that set their own alignment
                 Gui:beginContainer(GuiLayoutType.Horizontal)
                 Gui:setAlignment(cellAlign[1], cellAlign[2])
-                child:render()
+                resolved:render()
                 Gui:endContainer()
             else
-                child:render()
+                resolved:render()
             end
         end
 
         Gui:endContainer()
 
-        setCellSize(horizontal, cellSize(cells, horizontal, index, count, child))
+        setCellSize(horizontal, cellSize(cells, horizontal, index, count, resolved))
     end
 
     newGridLayout.render = function(self)
@@ -266,6 +270,7 @@ function Grid.new(_, args)
         end
 
         local cells = self.state.cells and self.state.cells()
+        ---@type (UIComponent|(fun(): UIComponent))[]
         local contents = self.state.contents()
 
         for index, child in ipairs(contents) do

@@ -18,6 +18,8 @@ local FIT_FILTERS = {
     { id = "slot", label = "COMPATIBLE" }, -- what the selected slot takes
     { id = "all", label = "ALL" },
 }
+---@alias FittableStockRow { fitting: FittingDefinition, units: integer }
+
 ---@class FittingSlotRow
 ---@field kind "mount"|"module"|"auxiliary"|"keystone"
 ---@field id string
@@ -28,9 +30,12 @@ local FIT_FILTERS = {
 
 ---@class FittingSlotGroup
 ---@field key string
----@field title string
+---@field label string
+---@field color Color
 ---@field order integer
 ---@field slots FittingSlotRow[]
+---@field continued? boolean
+---@field total? FittingSlotRow[]
 
 ---@param def FittingDefinition
 ---@return "module"|"tool"|"weapon"
@@ -61,7 +66,7 @@ local function weaponFigures(fitting, stats)
     if not weapon then return 0, 0 end
     local dps = WeaponRegistry:getDamagePerSecond(weapon)
     if dps <= 0 and (weapon.cooldown or 0) > 0 then dps = (weapon.damage or 0) / weapon.cooldown end
-    local km = ScaleConfig:toRealMeters(weapon.range or 0, "starSystem") / 1000
+    local km = (ScaleConfig:toRealMeters(weapon.range or 0, "starSystem") --[[@as number]]) / 1000
     return dps * (stats.weaponDamage or 1), km * (stats.weaponRange or 1)
 end
 
@@ -86,6 +91,9 @@ local function attributeRows(fitting, width)
     Gui:endContainer()
 end
 
+---@param _station StationEntity
+---@param W number
+---@param H number
 function StationTabs.fitting(_station, W, H)
     local st = state.fitting
     local g = game()
@@ -108,6 +116,7 @@ function StationTabs.fitting(_station, W, H)
     end
 
     -- The slots: mounts by size, then modules, dedicated Auxiliary (A), and Capital Keystone (K)
+    ---@type FittingSlotRow[]
     local slots = {}
     for _, mount in ipairs(ShipFittingSystem:mounts(ship)) do
         slots[#slots + 1] = { kind = "mount", id = "mount:" .. mount.mountId, mountId = mount.mountId,
@@ -122,6 +131,7 @@ function StationTabs.fitting(_station, W, H)
     for slot = 1, loadout:getKeystoneSlots() do
         slots[#slots + 1] = { kind = "keystone", id = "key:" .. slot, slot = slot, fitted = loadout:getKeystone(slot) }
     end
+    ---@type FittingSlotRow|nil
     local selected = nil
     for _, s in ipairs(slots) do if s.id == st.slot then selected = s end end
     if not selected then selected = slots[1]; st.slot = selected and selected.id end
@@ -138,7 +148,10 @@ function StationTabs.fitting(_station, W, H)
     ---@param def FittingDefinition
     ---@param s FittingSlotRow
     local function fitInto(def, s)
-        local ok, reason
+        ---@type boolean
+        local ok
+        ---@type string|nil
+        local reason
         if s.kind == "mount" then
             ok, reason = ShipFittingSystem:fitWeapon(ship, hangar, s.mountId, def)
             if ok and not def:isTool() then require("Modules.Progression.Academy"):note("fitGun") end
@@ -154,6 +167,7 @@ function StationTabs.fitting(_station, W, H)
     end
     ---@param s FittingSlotRow
     local function unfit(s)
+        ---@type boolean
         local ok
         if s.kind == "mount" then ok = ShipFittingSystem:unfitWeapon(ship, hangar, s.mountId)
         elseif s.kind == "auxiliary" then ok = ShipFittingSystem:unfitAuxiliary(ship, hangar, s.slot)
@@ -169,9 +183,11 @@ function StationTabs.fitting(_station, W, H)
     local midW = W - leftW - rightW - 48
 
     -- Modules in the hangar
+    ---@type FittableStockRow[]
     local avail = {}
     local query = StationFrame.query("fitAvail")
     for _, row in ipairs(ShipFittingSystem:fittableFrom(ship, hangar)) do
+        ---@type boolean
         local keep
         if st.filter == "slot" then
             keep = selected ~= nil and fits(row.fitting, selected)
@@ -208,6 +224,7 @@ function StationTabs.fitting(_station, W, H)
         local good = selected and fits(row.fitting, selected)
         local _, click = StationFrame.row(StationFrame.CARD, false, 16, 12)
         StationFrame.itemBadge(row.fitting, 32)
+        ---@type string
         local classBadge
         if row.fitting:isKeystone() then
             classBadge = "K · C Keystone"
@@ -378,9 +395,19 @@ function StationTabs.fitting(_station, W, H)
     end
 
     -- Groups: mounts by size, then modules, then dedicated Auxiliary (A) & Keystone (K)
-    local groups, byKey = {}, {}
+    ---@type FittingSlotGroup[]
+    local groups = {}
+    ---@type table<string, FittingSlotGroup>
+    local byKey = {}
     for _, s in ipairs(slots) do
-        local gk, label, color, order
+        ---@type string
+        local gk
+        ---@type string
+        local label
+        ---@type Color
+        local color
+        ---@type integer
+        local order
         if s.kind == "mount" then
             gk = "mount:" .. tostring(s.size)
             label = string.format("%s MOUNTS", sizeLetter(s.size))
@@ -420,7 +447,10 @@ function StationTabs.fitting(_station, W, H)
     -- too long for the room under the ship (a capital's many module slots)
     -- is split in two, its halves side by side, until the slots fit.
     local room = H - 96 - 16 - (flying and 64 or 0)
-    local columns, heights
+    ---@type FittingSlotGroup[][]
+    local columns = { {}, {} }
+    ---@type number[]
+    local heights = { 0, 0 }
     ---@param grp FittingSlotGroup
     ---@return number
     local function heightOf(grp) return 50 + #grp.slots * 60 end
@@ -435,16 +465,21 @@ function StationTabs.fitting(_station, W, H)
     balance()
     for _ = 1, 4 do
         if math.max(heights[1], heights[2]) <= room then break end
-        local longest, at = nil, nil
+        ---@type FittingSlotGroup|nil
+        local longest = nil
+        ---@type integer|nil
+        local at = nil
         for i, grp in ipairs(groups) do
             if #grp.slots >= 4 and (not longest or #grp.slots > #longest.slots) then longest, at = grp, i end
         end
         if not longest or not at then break end
         local half = math.ceil(#longest.slots / 2)
+        ---@type FittingSlotGroup
         local rest = { key = longest.key .. "+", label = longest.label, color = longest.color,
             order = longest.order, slots = {}, continued = true, total = longest.total or longest.slots }
         for i = half + 1, #longest.slots do rest.slots[#rest.slots + 1] = longest.slots[i] end
         longest.total = longest.total or longest.slots
+        ---@type FittingSlotRow[]
         local kept = {}
         for i = 1, half do kept[i] = longest.slots[i] end
         longest.slots = kept
@@ -454,6 +489,7 @@ function StationTabs.fitting(_station, W, H)
         columns = { {}, {} }
         heights = { 0, 0 }
         for _, grp in ipairs(groups) do
+            ---@type integer
             local c
             if grp.continued then c = 2 elseif grp.total then c = 1 else c = heights[1] <= heights[2] and 1 or 2 end
             table.insert(columns[c], grp)
@@ -554,7 +590,9 @@ function StationTabs.fitting(_station, W, H)
     local stats = loadout.stats or {}
     local cargoDelta = stats.cargoMass or 0
     local cargoText = string.format("%s%s t", cargoDelta < 0 and "-" or "+", grouped(math.abs(cargoDelta)))
-    local guns, totalDps = {}, 0
+    ---@type { name: string, dps: number, km: number }[]
+    local guns = {}
+    local totalDps = 0
     for _, s in ipairs(slots) do
         local f = s.fitted
         if s.kind == "mount" and f and not f:isTool() then
@@ -634,6 +672,7 @@ function StationTabs.fitting(_station, W, H)
     StationFrame.panel(rightW, nil, { pad = 20, padY = 18, spacing = 10, accent = true })
     if selected then
         local f = selected.fitted
+        ---@type string
         local kindLabel
         if selected.kind == "mount" then
             kindLabel = ShipFittingSystem.formatMountName(selected.mountId):upper()
@@ -646,6 +685,7 @@ function StationTabs.fitting(_station, W, H)
         end
         txt(string.format("SELECTED SLOT  ·  %s", kindLabel), F.BODY_SEMI, 12, C.ACCENT)
         txt(f and clip(f.displayName, 28) or "Empty slot", F.HEAD, 22, f and StationFrame.itemColor(f) or C.TEXT)
+        ---@type string
         local slotSub
         if f then
             if f.slot == "weapon" then

@@ -206,9 +206,11 @@ local function sharesBar(width, height, systemId)
     Gui:beginHorizontalContainer()
     Gui:setFixedSize(px(width), px(height))
     Gui:setSpacing(0)
+    ---@type number
     local used = 0
     local list = Polities:sharesOf(systemId)
     for i, s in ipairs(list) do
+        ---@type number
         local w = i == #list and (width - used) or math.floor(width * s.share + 0.5)
         if w > 0 then
             local _, col = Polities:holderName(s.id)
@@ -234,11 +236,13 @@ end
 ---@return string
 local function ledgerText(systemId)
     local l = Polities.ledger[systemId]
+    ---@type { why: string, v: number }[]
     local list = {}
     for why, v in pairs(l or {}) do
         if v >= 0.001 then list[#list + 1] = { why = why, v = v } end
     end
     table.sort(list, function(a, b) return a.v > b.v end)
+    ---@type string[]
     local parts = {}
     for i, e in ipairs(list) do
         if i > 3 then break end
@@ -255,6 +259,7 @@ end
 local function influenceList(width, height, here)
     local g = game()
     local galaxy = g.galaxy
+    ---@type { id: integer, mine: number }[]
     local list = {}
     for id in pairs(Polities.hold) do
         local mine = Polities:shareOf(id, Polities.PLAYER)
@@ -353,7 +358,7 @@ local function renderEmpire(W, H)
         end
         StationFrame.gap(14, 1)
         -- The path's own ladder: infamy for the Black Flag, renown for a charter
-        local ladder = require(pirate and "Modules.NPC.Infamy" or "Modules.NPC.Renown")
+        local ladder = (pirate and require("Modules.NPC.Infamy") or require("Modules.NPC.Renown")) --[[@as { points: number, rank: fun(self: any): ({ name: string, at: number }, { name: string, at: number }|nil) }]]
         local rank, nextRank = ladder:rank()
         StationFrame.label(pirate and "Infamy" or "Renown")
         txt(rank.name, F.BODY_SEMI, 14, pirate and C.WARN or C.ACCENT)
@@ -456,6 +461,7 @@ local function renderEmpire(W, H)
 
     -- Empire figures: a grid of tiles, three to a row, in line
     local pirateFaction = PlayerFaction:isPirate()
+    ---@type { [1]: string, [2]: string, [3]?: Color|nil }[]
     local figures = {
         { "Systems held", tostring(#owned), fCol },
         { pirateFaction and "Tribute" or "Tariff income", StationFrame.credits(PlayerFaction:totalTariffPerHour()) .. " / h",
@@ -506,6 +512,7 @@ local function renderEmpire(W, H)
             local cost = SovereignResearch.arrayCost()
             local key = stationKey()
             local hangar = key and PlayerFactories:hangar(key) or nil
+            ---@type string[]
             local parts = {}
             for _, e in ipairs(cost.items) do parts[#parts + 1] = string.format("%d %s", e[2], e[1]) end
             if button(string.format("POST SCANNER ARRAY  (%s)", StationFrame.credits(cost.credits)),
@@ -645,6 +652,7 @@ local function renderArmy(W, H)
         local locName = galaxy and galaxy.systems[fleet.systemId] and galaxy.systems[fleet.systemId].name
             or ("System " .. tostring(fleet.systemId))
         local inTransit = fleet.route ~= nil and #fleet.route > 0
+        ---@type string
         local statusTxt
         if inTransit and fleet.route then
             local destId = fleet.targetSystemId or fleet.route[#fleet.route]
@@ -779,6 +787,7 @@ local function renderArmy(W, H)
     StationFrame.label("Commission hulls from storage (low upkeep)", C.VALUE)
     Gui:endContainer()
 
+    ---@type { hull: HullDefinition, qty: integer }[]
     local storedHulls = {}
     if hangar then
         for _, hull in ipairs(Hulls:getAll()) do

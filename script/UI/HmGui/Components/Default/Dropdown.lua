@@ -86,6 +86,7 @@ function Dropdown.new(_, args)
                 Gui:beginStackContainer()
                 Gui:setPadding(5, 5)
 
+                ---@type string
                 local text = self.state.selections()[selectedIndex]
                 Gui:text(text, Cache.Font(self.state.font().name, self.state.font().size), self.state.color().text)
 
@@ -105,9 +106,12 @@ function Dropdown.new(_, args)
         end
 
         -- Set the dropdown text that is displayed when no selection has yet been made
+        ---@type string
         local selectedText = "--Select--"
         if self.state.listSelector().selectedIndex then
-            selectedText = self.state.selections()[self.state.listSelector().selectedIndex]
+            ---@type string
+            local sel = self.state.selections()[self.state.listSelector().selectedIndex]
+            selectedText = sel
         end
 
         -- main dropdown area
@@ -166,7 +170,9 @@ function Dropdown.new(_, args)
         -- dropdown list layer
         if self.isDroppedDown then
             -- TODO: do this at the initialization step
-            self.state.dropdownComponent().state.contents = function() return { self.state.listSelector() } end
+            ---@type UIComponentScrollArea
+            local dc = self.state.dropdownComponent()
+            dc.state.contents = function() return { self.state.listSelector() } end
 
             Gui:beginLayerBelow()
 

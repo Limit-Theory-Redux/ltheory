@@ -81,6 +81,7 @@ local function hudScale()
     return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
 end
 
+---@type TimeStamp|nil
 local clock
 ---@return number seconds
 local function now()
@@ -94,6 +95,7 @@ local lastClick = { entity = nil, time = -1 }
 local scroll = 0
 --- The knob being dragged: where the cursor and the list were when it was
 --- grabbed, or nil.
+---@type { y: number, scroll: number }|nil
 local drag = nil
 --- A filter button pressed: { category, x, y (screen pixels), moved }. It
 --- becomes a drag once the cursor has moved DRAG_START pixels; let go
@@ -101,6 +103,7 @@ local drag = nil
 local chipDrag = nil
 
 local same = SystemOverview.same
+---@type fun()
 local drawBrief -- below
 
 ---@param value string
@@ -144,6 +147,7 @@ end
 --- A text in a column of fixed width, aligned in it. The width is on a
 --- container around the text, as the Button does it: the column holds its
 --- width whatever the text's length.
+---@type fun(marker: string, entry: OverviewEntry, maxChars: integer, width: number, color: Color, size: number)
 local nameCell
 local function cell(value, width, color, size, align)
     Gui:beginStackContainer()
@@ -195,6 +199,7 @@ end
 ---@return ContextMenuAction[]
 local function actionsFor(entry)
     local game = Meridian
+    ---@type ContextMenuAction[]
     local items = {}
     -- (the scan's own key: the same scan without the menu)
     local scanKey = ControlsHelp.keyOf(GeneralActions.SensorScan)
@@ -782,6 +787,7 @@ function OverviewPanel.render()
     scroll = math.max(0, math.min(scroll, math.max(0, total - rows)))
 
     -- Where the list is, and what it leaves out
+    ---@type string
     local footer
     if total > rows then
         footer = string.format("%d-%d of %d  ·  wheel or drag to scroll", scroll + 1, math.min(total, scroll + rows), total)

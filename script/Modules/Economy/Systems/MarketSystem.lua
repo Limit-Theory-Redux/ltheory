@@ -212,6 +212,7 @@ end
 ---@return MarketQuote[] rows
 function MarketSystem:listing(station)
     local book = self:book(station)
+    ---@type MarketQuote[]
     local rows = {}
     for _, itemId in ipairs(book:items()) do
         local def = Items:getDefinition(itemId)
@@ -444,20 +445,24 @@ function MarketSystem:submit(station, key, side, itemId, units, price, owner, re
             or (side == "sell" and resting.price >= price)
         if not crosses then break end
 
+        ---@type integer
         local available = resting.units
         if resting.owner == "station" then
             -- A station sells only what it has and buys only up to what it
             -- wants to hold; an order it can no longer honour comes off
-            available = math.min(available, stationCapacity(station, resting))
+            local cap = math.floor(stationCapacity(station, resting))
+            if cap < available then available = cap end
             if available <= 0 then
                 book:remove(resting)
                 goto continue
             end
         end
-        local fill = math.min(incoming.units, available)
+        ---@type integer
+        local fill = incoming.units < available and incoming.units or available
         -- Into the player's hangar: no more than it holds
         if (side == "buy" and owner == "player") or (resting.owner == "player" and resting.side == "buy") then
-            fill = math.min(fill, roomFor())
+            local room = math.floor(roomFor())
+            if room < fill then fill = room end
             if fill <= 0 then
                 if owner == "player" then result.reason = "no room in storage" end
                 break
@@ -468,7 +473,7 @@ function MarketSystem:submit(station, key, side, itemId, units, price, owner, re
         -- which is never worse than the limit they named
         if side == "buy" and owner == "player" then
             local affordable = math.floor(PlayerWallet:get() / resting.price)
-            fill = math.min(fill, affordable)
+            if affordable < fill then fill = affordable end
             if fill <= 0 then
                 result.reason = "Not enough credits"
                 break
@@ -485,7 +490,9 @@ function MarketSystem:submit(station, key, side, itemId, units, price, owner, re
         result.filled = result.filled + fill
         result.credits = result.credits + resting.price * fill
         incoming.units = incoming.units - fill
-        resting.units = resting.units - fill
+        ---@type integer
+        local restLeft = resting.units - fill
+        resting.units = restLeft
         if resting.units <= 0 then
             book:remove(resting)
             MarketSystem.transition(resting, S.Filled)
@@ -692,6 +699,7 @@ end
 function MarketSystem:playerListings(station)
     local book = station and station:isValid() and station:get(Economy.OrderBook)
     if not book then return {} end
+    ---@type { itemId: integer, units: integer, price: integer, name: string }[]
     local out = {}
     for _, order in ipairs(book:allOrders("sell")) do
         if order.owner == "player" and order.units > 0 and order.price > 0 then
@@ -736,6 +744,7 @@ function MarketSystem:npcBuy(station, key, budget)
     local left = budget or cfg.traderBudget
     local book = station and station:isValid() and station:get(Economy.OrderBook)
     if not book then return 0, 0 end
+    ---@type MarketOrder[]
     local listings = {}
     for _, order in ipairs(book:allOrders("sell")) do
         if order.owner == "player" then listings[#listings + 1] = order end
@@ -825,7 +834,9 @@ function MarketSystem:tradeParked(now, dt, oresOf)
         local owned = PlayerStations.isOwnedKey(key)
         local acc = self.offscreenTrade[key] or { ore = 0, visits = 0 }
         self.offscreenTrade[key] = acc
-        local ores, budget = {}, 0
+        ---@type table<integer, boolean>
+        local ores = {}
+        local budget = 0
         if owned then
             for _, id in ipairs(oresOf(key)) do ores[id] = true end
             acc.ore = acc.ore + off.minerUnitsPerHour * dt / 3600
@@ -912,6 +923,7 @@ end
 ---@return MarketOrder[]
 function MarketSystem:playerOrders(station)
     local book = self:book(station)
+    ---@type MarketOrder[]
     local mine = {}
     for _, side in ipairs({ "buy", "sell" }) do
         for _, order in ipairs(book:allOrders(side)) do
@@ -935,6 +947,7 @@ end
 ---@return integer[]
 local function steps(units, depth)
     local n = math.max(1, math.min(depth, units))
+    ---@type integer[]
     local out = {}
     for i = 1, n do
         out[i] = math.floor(units / n) + ((i <= units % n) and 1 or 0)

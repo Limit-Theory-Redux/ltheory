@@ -99,7 +99,11 @@ local MERGED = {
     merging = { fighter = { [5] = 1 }, frigate = {}, capital = {} },
 }
 
+---@type string[]
 local failures = {}
+---@param ok any
+---@param fmt string
+---@param ... any
 local function check(ok, fmt, ...)
     if not ok then failures[#failures + 1] = string.format(fmt, ...) end
 end
@@ -110,6 +114,7 @@ end
 local function readingsByLabel(game)
     local sensor = game.playerShip:get(SensorComponents.Sensor)
     ---@cast sensor SensorComponent
+    ---@type table<string, { tier: integer, why: string, count: integer, object: SensorObject }>
     local byLabel = {}
     for _, o in ipairs(sensor:getObjects()) do
         local r = sensor:getReadings()[o]
@@ -133,8 +138,10 @@ end
 ---@param game Meridian
 ---@return table<string, boolean>
 local function heardBy(game)
+    ---@type table<string, boolean>
     local result = {}
-    for _, object in ipairs(game.scenarioData.objects) do
+    local objects = game.scenarioData.objects --[[@as { entity: Entity, spec: { label: string } }[] ]]
+    for _, object in ipairs(objects) do
         local listener = object.entity:get(SensorComponents.Sensor)
         if listener then
             local heard = false
@@ -154,6 +161,7 @@ end
 local function checkMerged(game, setup, hull)
     local expected = MERGED[setup.id] and MERGED[setup.id][hull]
     if not expected then return end
+    ---@type table<integer, integer>
     local found = {}
     for _, r in pairs(readingsByLabel(game)) do
         if r.tier >= 1 and r.count > 1 then found[r.count] = (found[r.count] or 0) + 1 end
@@ -178,7 +186,10 @@ local function checkExpectations(game, setup, hull)
     local readings = readingsByLabel(game)
     for label, want in pairs(expected) do
         -- `2` is a tier; "2!why" a tier and the reason for it
-        local wantTier, wantWhy
+        ---@type number|nil
+        local wantTier
+        ---@type string|nil
+        local wantWhy
         if type(want) == "string" then
             local tier, why = want:match("^(%d)!(.+)$")
             assert(tier, "expectation '" .. want .. "' is not 'tier!why'")
@@ -199,7 +210,10 @@ end
 
 -- The steps, run one per frame once their wait is over. A step returns
 -- false to run again next frame.
+---@type { wait: integer, fn: fun(game: Meridian): boolean? }[]
 local steps = {}
+---@param wait integer
+---@param fn fun(game: Meridian): boolean?
 local function step(wait, fn) steps[#steps + 1] = { wait = wait, fn = fn } end
 
 local scanHeld = false
@@ -229,14 +243,16 @@ for index, setup in ipairs(Setups) do
             local r = readingsByLabel(game)["Wreck"]
             check(r and r.tier >= 1, "%s: after a pulse the wreck is T%s (%s)", setup.name, r and r.tier, r and r.why)
             local sensor = game.playerShip:get(SensorComponents.Sensor)
+            ---@cast sensor SensorComponent
             sensor:setTarget(viewOf(game, "Freighter"))
             scanHeld = true
             game.scenarioData.scanFrames = 0
         end)
         step(0, function(game) -- scanning the freighter until it reads its identity
             local sensor = game.playerShip:get(SensorComponents.Sensor)
-            local data = game.scenarioData
-            data.scanFrames = data.scanFrames + 1
+            ---@cast sensor SensorComponent
+            local data = game.scenarioData --[[@as table<string, any>]]
+            data.scanFrames = (data.scanFrames or 0) + 1
             local read = sensor:getState().reads[viewOf(game, "Freighter")] or 0
             if read >= 3 or data.scanFrames > SCAN_FRAME_LIMIT then
                 check(read >= 3, "%s: scanning the freighter read T%d in %d frames", setup.name, read, data.scanFrames)

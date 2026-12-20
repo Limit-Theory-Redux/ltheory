@@ -55,11 +55,11 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@field minor Color
 ---@field tag SpeedTapeTagStyle
 ---@field looks table<string, table<string, number>>
----@field [string] unknown
+---@field [string] any
 
 ---@class UIComponentSpeedTape: UIComponent
 ---@field state UIComponentState
----@field style table<string, unknown>|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
+---@field style table<string, any>|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
 ---@field update fun(self: UIComponentSpeedTape, input: SpeedTapeInput, dt: number|nil) takes this frame's values; dt nil = no blending
 ---@field render fun(self: UIComponentSpeedTape) renders the tape
 
@@ -67,7 +67,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@field visible? boolean|(fun(): boolean)
 ---@field centre? (fun(): number, number) the reticle's screen position; default the window's centre
 ---@field scale? number|(fun(): number) sizes relative to 1080p; default window height / 1080
----@field style? table<string, unknown> this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
+---@field style? table<string, any> this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
 
 -- Geometry, in pixels at 1080p.
 local RADIUS = 408           -- the arc around the reticle (0.38 x the screen height)
@@ -149,15 +149,18 @@ local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = tru
 --- a plain table a section).
 ---@generic T
 ---@param base T
----@param own table<string, unknown>|SpeedTapeStyle|nil
+---@param own table<string, any>|SpeedTapeStyle|nil
 ---@return T
 local function merged(base, own)
     if own == nil or not isPlainTable(own) then return base end
+    ---@type table<string, any>
+    local baseMap = base
+    ---@type table<string, any>
     local result = {}
-    for key, value in pairs(base) do result[key] = value end
+    for key, value in pairs(baseMap) do result[key] = value end
     for key, value in pairs(own) do
-        if isPlainTable(value) and isPlainTable(base[key]) then
-            result[key] = merged(base[key], value)
+        if isPlainTable(value) and isPlainTable(baseMap[key]) then
+            result[key] = merged(baseMap[key], value)
         else
             result[key] = value
         end
@@ -243,7 +246,10 @@ local function new(_, args)
 
     tapeCount = tapeCount + 1
     local lookPrefix = string.format("speedTape%d.", tapeCount)
-    local lookNames, definedLooks = {}, {} -- per look: its name, the values it was last defined with
+    ---@type table<string, string>
+    local lookNames = {}
+    ---@type table<string, table<string, number>>
+    local definedLooks = {} -- per look: its name, the values it was last defined with
 
     --- The style now: the shared one with this tape's own values on top. A
     --- replaced shared style only needs the values that differ, too.
@@ -257,8 +263,11 @@ local function new(_, args)
 
     --- (Re)defines this tape's looks from the style at this scale, each only
     --- when its values changed (a style change, or a new window size).
+    ---@param looks table<string, table<string, number>>
+    ---@param scale number
     local function defineLooks(looks, scale)
         for key, values in pairs(looks) do
+            ---@type table<string, number>
             local scaled = {}
             for param, value in pairs(values) do
                 scaled[param] = SCALED_LOOK_PARAMS[param] and value * scale or value
@@ -273,7 +282,10 @@ local function new(_, args)
 
     ---@type SpeedTapeInput|nil
     local input
-    local color, glow, logTravelTop -- blended
+    ---@type UIRgbColor|nil
+    local color
+    ---@type number|nil, number|nil
+    local glow, logTravelTop -- blended
 
     ---@param newInput SpeedTapeInput
     ---@param dt number|nil
@@ -319,10 +331,11 @@ local function new(_, args)
     end
 
     function tape:render()
-        if not input or not self.state.visible() then
+        if not input or not color or not self.state.visible() then
             return
         end
 
+        ---@type number
         local scale = self.state.scale()
         local style = currentStyle()
         defineLooks(style.looks, scale)
@@ -342,6 +355,12 @@ local function new(_, args)
 
         --- An arc on the tape's circle, from `from` to `to` (pixels along);
         --- `inset` pixels inside it if given.
+        ---@param col Color
+        ---@param width number
+        ---@param from number
+        ---@param to number
+        ---@param look string
+        ---@param inset? number
         local function arc(col, width, from, to, look, inset)
             local radius = r - (inset or 0) * scale
             local start = angleAt(from)

@@ -77,6 +77,7 @@ function Meridian:spawnJumpGates()
     -- the interact prompt on the gate)
     local levels = Config.game.hostility.levels
     for _, gate in ipairs(self.jumpGates) do
+        ---@type { name: string, color: number[] }
         local level = levels[gate.destination.hostility] or levels[1]
         table.insert(self.labeledEntities, {
             entity = gate.entity,
@@ -508,6 +509,7 @@ function Meridian:startJump(gate, drive)
     -- (`updateJumpDepart`), so there is no cut to black.
     local destination = self.galaxy.systems[to]
     local levels = Config.game.hostility.levels
+    ---@type { name: string, color: number[], description?: string }
     local level = destination and levels[destination.hostility] or levels[1]
     local fade = Config.game.jumpGates.departFade
     LoadingScreen.show({
@@ -553,6 +555,7 @@ function Meridian:leaveSystem(depart)
         end
     end
     -- Its belts' ores, for its miners, and when it next expands
+    ---@type integer[]
     local oreIds = {}
     for id in pairs(self.npcs and self.npcs.mining and self.npcs.mining:ores() or {}) do oreIds[#oreIds + 1] = id end
     table.sort(oreIds)
@@ -680,6 +683,7 @@ function Meridian:updateArrivalGrace(dt)
     local moved = false
     if ship and ship:isValid() then
         -- Top speed as the HUD's speed tape has it (SpeedFeelSystem:readShip)
+        ---@type { ProfileOf: fun(ship: Entity): { maxSpeed: number } }|nil
         local profile = ConstructComponents.FlightProfile
         local top = profile and profile.ProfileOf(ship).maxSpeed or Config.game.shipFlight.maxSpeedGame
         moved = ShipFlightSystem:getSpeed(ship) > cfg.graceSpeed * top
@@ -707,7 +711,10 @@ end
 function Meridian:placeShipAtArrival(fromId)
     local cfg = Config.game.jumpGates
     local gate = JumpGateSystem:gateTo(self.gateWatch, fromId)
-    local position, facing
+    ---@type Position
+    local position
+    ---@type Vec3f
+    local facing
     if gate then
         local a, d = gate.axis, gate.radius * cfg.arrivalDistance
         position = Position(gate.position.x - a.x * d, gate.position.y - a.y * d, gate.position.z - a.z * d)
@@ -788,6 +795,7 @@ function Meridian:enterDeath()
     -- The wreck keeps all of it: the cargo and every fitting
     local deathPos = self:shipPosition()
     if deathPos then
+        ---@type { id: integer, units: integer, name: string }[]
         local drops = {}
         for _, entry in ipairs(PlayerCargo:list()) do
             local units = math.floor(entry.units or 0)
@@ -797,6 +805,7 @@ function Meridian:enterDeath()
         end
         if lostShip then
             local Fittings = require("Shared.Registries.Fittings")
+            ---@type integer[]
             local fitted = {}
             for _, id in pairs(lostShip.weapons or {}) do fitted[#fitted + 1] = id end
             for _, id in pairs(lostShip.modules or {}) do fitted[#fitted + 1] = id end

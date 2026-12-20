@@ -94,6 +94,7 @@ function Meridian:spawnBountyTarget(offer)
     local spawnSpot = offer.spot
     if not self.npcs or not spawnSpot then return nil end
     local t = BountyBoard.tier(offer.tier)
+    ---@type table<string, any>|nil
     local base = Config.game.npc.roles[t.role]
     if not base then return nil end
     self.bountyRng = self.bountyRng or RNG.Create((self.seed or 1) + 131)
@@ -113,6 +114,7 @@ function Meridian:spawnBountyTarget(offer)
             end
         end
     end
+    ---@type string
     local sizeClass = t.sizeClass or base.sizeClass
     if not t.sizeClass and sizeClass ~= "capital" and (t.scale or 1) >= 1.3 then
         sizeClass = "large"
@@ -133,6 +135,7 @@ function Meridian:spawnBountyTarget(offer)
     record.labelEntry.label = record.label
     record.bountyTier = offer.tier
     if (t.flee or 0) > 0 then record.fleeAt = t.flee end
+    ---@type string[]|nil
     local escortRoles = t.escortRoles
     for i = 1, t.escorts or 0 do
         local escortRole = (escortRoles and escortRoles[i])
@@ -177,6 +180,7 @@ function Meridian:spawnConvoy(offer, dock)
     if not self.npcs or not self.npcs.places then return nil end
     local places, t = self.npcs.places, offer.escortTo
     if not t then return nil end
+    ---@type { position: { x: number, y: number, z: number }|Position, dock?: StationDock, gate?: table<string, any> }|nil
     local to
     if t.kind == "station" then
         for _, d in ipairs(places.docks or {}) do
@@ -188,7 +192,9 @@ function Meridian:spawnConvoy(offer, dock)
         end
     end
     if not to then return nil end
+    ---@type { maxDistance?: number, traderHealth: number, cruiseSpeed?: number }
     local ec = Config.game.contracts.escort
+    ---@type { maxHealth: number, maxShield?: number, maxSpeed: number }
     local base = Config.game.npc.roles.trader
     self.convoyRng = self.convoyRng or RNG.Create((self.seed or 1) + 173)
     local start = self.npcs:dockingPoint(dock)
@@ -233,11 +239,13 @@ end
 --- completion once the convoy reaches its safe warp point.
 ---@param _dt number
 function Meridian:updateEscorts(_dt)
+    ---@type table<string, any>
     local ec = Config.game.contracts.escort
     for _, k in ipairs(ContractBoard.contracts) do
         local record = k.record
         local c = record and record.convoy
         if record and c and not k.over then
+            ---@type string|nil
             local ended
             if record.dead or record.removed and not c.arrived then
                 ended = "lost"
@@ -299,7 +307,9 @@ function Meridian:updateEscorts(_dt)
                     c.nextMark = c.nextMark + 1
                     c.ambushed = true
                     local q = record.body:getPos()
+                    ---@type { role: string, opts?: { maxHealth?: number, maxShield?: number } }[]
                     local waveSpecs
+                    ---@type string
                     local waveLabel
                     if waveIdx == 1 then
                         waveSpecs = { { role = "pirateScout" }, { role = "pirateScout" } }
@@ -308,7 +318,7 @@ function Meridian:updateEscorts(_dt)
                         waveSpecs = { { role = "pirate" }, { role = "pirate" }, { role = "pirateScout" } }
                         waveLabel = string.format("Wave %d/%d: pirate raiders ambushing '%s'.", waveIdx, totalW, k.convoy)
                     else
-                        local pBase = Config.game.npc.roles.pirate
+                        local pBase = Config.game.npc.roles.pirate --[[@as { maxHealth?: number, maxShield?: number }]]
                         waveSpecs = {
                             { role = "pirate", opts = {
                                 maxHealth = (pBase.maxHealth or 300) * 1.4,
@@ -341,6 +351,7 @@ end
 --- earns a voucher like a contract's.
 ---@param dt number
 function Meridian:updateRevenge(dt)
+    ---@type { distance: number, interval: number, [string]: any }|nil
     local cfg = Config.game.bounties.revenge
     local level = require("Modules.NPC.Renown"):level()
     local from = Config.game.fame.huntedFrom
@@ -411,6 +422,7 @@ function Meridian:updateWanted(dt)
     local dir = self.lawRng:getDir3()
     local spot = { x = here.x + dir.x * 4.5, y = here.y + dir.y * 1.2, z = here.z + dir.z * 4.5 }
     local count = stars - cfg.huntersAt + 2
+    ---@type table<string, any>
     local base = Config.game.npc.roles.security
     for _ = 1, count do
         local hunter = self.npcs:spawn("security", self.npcs:near(spot, 1.0), self.lawRng:get64(), {
@@ -483,7 +495,9 @@ function Meridian:updateScans(dt)
             .. " out of sight.") or "Scan clean.", { 0.6, 0.9, 1.0 })
         return
     end
-    local taken, contraband = {}, false
+    ---@type { id: integer, units: number }[]
+    local taken = {}
+    local contraband = false
     for _, f in ipairs(found) do
         -- Only the illegal units: the hot ones (contraband is all illegal)
         local units = f.contraband and hold:remove(f.itemId, f.units) or hold:removeHotFirst(f.itemId, f.units, now)
@@ -578,8 +592,10 @@ function Meridian:spawnMark(offer)
     local places = self.npcs and self.npcs.places
     if not places then return nil end
     self.lawRng = self.lawRng or RNG.Create((self.seed or 1) + 191)
+    ---@type Position|table<string, number>|nil
     local spot
     if offer.kind == "raid" then
+        ---@type StationDock[]
         local lawful = {}
         for _, d in ipairs(places.docks or {}) do
             if not d.hideout and not d.outpost then lawful[#lawful + 1] = d end
@@ -593,6 +609,7 @@ function Meridian:spawnMark(offer)
         spot = self.npcs:near(g.position, (g.radius or 1) * 3 + 2)
     end
     local role = offer.kind == "raid" and "trader" or "security"
+    ---@type { maxHealth?: number, maxShield?: number }
     local base = Config.game.npc.roles[role]
     local record = self.npcs:spawn(role, spot, self.lawRng:get64(), offer.kind == "hit" and {
         maxHealth = (base.maxHealth or 500) * 1.5, maxShield = (base.maxShield or 0) * 1.5,
@@ -839,11 +856,13 @@ function Meridian:demandCargo()
     end
     if comply then
         require("Modules.NPC.Influence").plunder()
+        ---@type table<integer, boolean>
         local leave = {}
         for _, name in ipairs(cfg.leave) do
             local def = Items:getByName(name)
             if def then leave[def.id] = true end
         end
+        ---@type table<integer, integer>
         local byId = {}
         for _ = 1, cfg.rolls do
             local ok, rolled = pcall(LootData.roll, record.role, self.lawRng)
@@ -851,6 +870,7 @@ function Meridian:demandCargo()
                 if not leave[e.id] then byId[e.id] = (byId[e.id] or 0) + e.units end
             end
         end
+        ---@type { id: integer, units: integer }[]
         local contents = {}
         for id, units in pairs(byId) do
             units = math.max(1, math.floor(units * cfg.share))
@@ -870,6 +890,7 @@ function Meridian:demandCargo()
         return
     end
     -- It won't: its escorts (or its own guns) answer, else it runs
+    ---@type NpcRecord[]
     local fighters = {}
     for _, guard in ipairs(record.guards or {}) do
         if not guard.dead and not guard.removed and guard.battery then fighters[#fighters + 1] = guard end
@@ -924,9 +945,10 @@ function Meridian:updateSensors(dt)
     self.sensorTimer = 0.25
     -- What the sensors make of every ship: identified ones keep their label
     -- in space; signatures lose it (and a lock on one is dropped)
+    ---@type table<integer|uint64, boolean>
     local identified = {}
     for _, entry in ipairs(self:mapNpcs()) do
-        if not entry.signature then identified[entry.entity.id] = true end
+        if not entry.signature and entry.entity then identified[entry.entity.id] = true end
     end
     for _, npc in ipairs(self.npcs:mapEntries()) do
         local entry = npc.record and npc.record.labelEntry

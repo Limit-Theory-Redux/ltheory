@@ -42,6 +42,7 @@ local ARCHETYPES = { tradeHub = "Trade hub", refinery = "Refinery", shipyard = "
 ---@param systemId integer|nil
 ---@return string
 local function distance(systemId)
+    ---@type Meridian|nil
     local g = rawget(_G, "Meridian")
     if not (g and g.galaxy and systemId) then return "?" end
     if systemId == g.currentSystemId then return "You are here" end
@@ -52,6 +53,7 @@ end
 ---@param systemId integer
 ---@return string
 local function systemName(systemId)
+    ---@type Meridian|nil
     local g = rawget(_G, "Meridian")
     local s = g and g.galaxy and g.galaxy.systems[systemId]
     return s and s.name or "?"
@@ -69,6 +71,7 @@ end
 ---@return EntityCard|nil
 function EntityTooltip.describe(ref)
     local Polities = require("Modules.NPC.Polities")
+    ---@type Meridian|nil
     local g = rawget(_G, "Meridian")
     if ref.kind == "system" then
         local id = math.floor(tonumber(ref.id) or 0)
@@ -82,6 +85,7 @@ function EntityTooltip.describe(ref)
         }
         local mine = Polities:shareOf(id, Polities.PLAYER)
         if mine >= 0.005 then rows[#rows + 1] = { "Your share", string.format("%d%%", math.floor(mine * 100 + 0.5)), GOOD_COL } end
+        ---@type MarketEvents|nil
         local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"]
         local event = MarketEvents and MarketEvents:affecting(id)[1]
         local note = event and (event.title .. ". " .. event.text .. ".") or nil
@@ -98,6 +102,7 @@ function EntityTooltip.describe(ref)
         local p = Polities.byId[id]
         if not p then return nil end
         local held = Polities:heldBy(p.id)
+        ---@type {[1]: string, [2]: string, [3]: Color|nil}[]
         local rows = {}
         if p.isPlayer then
             rows[#rows + 1] = { "Standing", "Your own faction", GOOD_COL }
@@ -127,6 +132,7 @@ function EntityTooltip.describe(ref)
         }
         if owner and not hideout then rows[#rows + 1] = { "Held by", owner.name, rgb(owner.color) } end
         if ledger and ledger.archetype then rows[#rows + 1] = { "Kind", ARCHETYPES[ledger.archetype] or "Station" } end
+        ---@type StationEquity|nil
         local StationEquity = package.loaded["Modules.Economy.Managers.StationEquity"]
         local shares = ref.key and StationEquity and StationEquity:sharesIn(ref.key) or 0
         if shares > 0 then rows[#rows + 1] = { "Your shares", string.format("%.1f of 100", shares), GOOD_COL } end
@@ -141,8 +147,12 @@ end
 ---@return string[]
 local function wrap(text, width)
     local font = Cache.Font(ROW_FONT, ROW_SIZE)
-    local lines, line = {}, ""
+    ---@type string[]
+    local lines = {}
+    ---@type string
+    local line = ""
     for word in text:gmatch("%S+") do
+        ---@type string
         local try = #line > 0 and (line .. " " .. word) or word
         if #line > 0 and font:getSize(try).z > width then
             lines[#lines + 1] = line

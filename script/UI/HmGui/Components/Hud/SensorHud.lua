@@ -180,6 +180,7 @@ local NO_OUTLINE = Color(0, 0, 0, 0)
 -- loaded from there, any other from map-icon/.
 local ICON_FILL, GLOW_FILL = 120 / 128, 32 / 64
 local SHIP_BY_CLASS = { "ship-small", "ship-medium", "ship-large" } -- a wreck by its class: I, II, III
+---@type table<string, Tex2D>
 local iconTextures = {}
 
 --- An icon's texture, loaded once. `Tex2D.Load` gives a single level, so the
@@ -202,8 +203,14 @@ end
 
 local hudCount = 0 -- each HUD defines its looks under its own names
 
+---@param x number
+---@param lo number
+---@param hi number
+---@return number
 local function clamp(x, lo, hi) return math.min(hi, math.max(lo, x)) end
 
+---@param a number
+---@return number
 local function wrapDegrees(a) return (a + 540) % 360 - 180 end
 
 ---@param c UIRgbColor
@@ -212,11 +219,17 @@ local function wrapDegrees(a) return (a + 540) % 360 - 180 end
 local function color(c, alpha) return Color(c[1], c[2], c[3], math.max(0, alpha or 1)) end
 
 --- Where a distance sits on the radar, 0 (centre) to 1 (rim).
+---@param d number
+---@return number
 local function radarRadius(d)
     local lo, hi = math.log10(RADAR_MIN), math.log10(RADAR_MAX)
     return clamp((math.log10(math.max(1, d)) - lo) / (hi - lo), 0, 1)
 end
 
+---@param a number
+---@param b number
+---@param t number
+---@return number
 local function lerp(a, b, t) return a + (b - a) * t end
 
 -- The radar's place, radius and tilt this frame: compact, focused or on its
@@ -226,6 +239,8 @@ local radar = { x = RADAR.compact.x, y = RADAR.compact.y, r = RADAR.compact.r, t
 --- Puts the radar `focus` of the way (0 to 1, eased in and out) from compact
 --- to focused. Returns the eased focus, how much bigger the marks round its
 --- contacts are, and how much smaller your ship and heat are in radar radii.
+---@param focus number
+---@return number eased, number grow, number shrink
 local function focusRadar(focus)
     local t = focus * focus * (3 - 2 * focus)
     for _, key in ipairs({ "x", "y", "r", "tilt" }) do
@@ -237,6 +252,10 @@ end
 --- A point in the radar's space (x right, y ahead, h up from the disc, in
 --- radar radii) in screen pixels at 1080p, through the disc's tilt and
 --- perspective.
+---@param x number
+---@param y number
+---@param h? number
+---@return number px, number py
 local function onRadar(x, y, h)
     h = h or 0
     local ct, st = math.cos(radar.tilt), math.sin(radar.tilt)
@@ -304,11 +323,13 @@ local SILHOUETTES = {
         lines = { { -0.35, -0.2, 0.35, -0.2 }, { -0.4, 0.3, 0.4, 0.3 } },
     },
 }
-SILHOUETTES.station.outline = {} -- a hexagon, its spokes corner to corner
+---@type UIPoint2D[]
+local stationOutline = {}
 for i = 0, 5 do
     local a = (i * 60 + 30) * DEG
-    SILHOUETTES.station.outline[i + 1] = { 0.9 * math.cos(a), 0.9 * math.sin(a) }
+    stationOutline[i + 1] = { 0.9 * math.cos(a), 0.9 * math.sin(a) }
 end
+SILHOUETTES.station.outline = stationOutline -- a hexagon, its spokes corner to corner
 
 --- What a full-scan line is about, as an icon; the words before its colon
 --- are left out then.
@@ -337,7 +358,7 @@ local TargetHologram = {
     },
     turnRate = 2, -- how quickly it turns to how it lies (and back), per second
     flash = 0.3,  -- a hit's flash, seconds
-    meshLists = setmetatable({}, { __mode = "k" }),
+    meshLists = setmetatable({}, { __mode = "k" }) --[[@as table<MeshWithMaterial[], Mesh[]>]],
 }
 
 --- The meshes of a sensor object's entity; nil when it has none (an object
@@ -352,6 +373,7 @@ function TargetHologram.meshesOf(o)
     if not list or #list == 0 then return nil end
     local meshes = TargetHologram.meshLists[list]
     if not meshes then
+        ---@type Mesh[]
         meshes = {}
         for i, entry in ipairs(list) do meshes[i] = entry.mesh end
         TargetHologram.meshLists[list] = meshes
@@ -373,6 +395,7 @@ function TargetHologram.attitudeOf(o, frame)
     local q = rb:getRot()
     local theirs = { q:getRight(), q:getUp(), q:getForward() }
     local ours = { frame.right, frame.up, frame.forward }
+    ---@type number[]
     local m = {}
     for i = 1, 3 do
         for j = 1, 3 do
@@ -393,6 +416,7 @@ end
 function TargetHologram.partway(m, t)
     if not m or t <= 0.001 then return nil end
     if t >= 0.999 then return m end
+    ---@type number, number, number, number
     local w, x, y, z
     local trace = m[1] + m[5] + m[9]
     if trace > 0 then
@@ -497,12 +521,17 @@ local function new(_, args)
 
     hudCount = hudCount + 1
     local lookPrefix = string.format("sensorHud%d.", hudCount)
-    local lookNames, definedScale = {}, nil
+    ---@type table<string, string>
+    local lookNames = {}
+    ---@type number|nil
+    local definedScale = nil
 
+    ---@param scale number
     local function defineLooks(scale)
         if definedScale == scale then return end
         definedScale = scale
         for key, values in pairs(UIComponent.SensorHud.style.looks) do
+            ---@type table<string, number>
             local scaled = {}
             for param, value in pairs(values) do
                 scaled[param] = SCALED_LOOK_PARAMS[param] and value * scale or value
@@ -542,6 +571,7 @@ local function new(_, args)
         if not picture or not self.state.visible() then return end
 
         local style = UIComponent.SensorHud.style
+        ---@type number
         local s = self.state.scale()
         defineLooks(s)
         local W, H = Window:width(), Window:height()
@@ -552,14 +582,18 @@ local function new(_, args)
 
         -- 1080p places to window pixels: the radar from the bottom centre,
         -- the target panel from the bottom right, the view from the top left.
-        local ax, ay -- this anchor's offsets
+        local ax, ay = 0, 0 -- this anchor's offsets
         local function anchorBottomCentre()
             local oy = focus.offsetY + (focus.focusedOffsetY - focus.offsetY) * fe
             ax, ay = W / 2 - 960 * s, H - 1080 * s + oy * s
         end
         local function anchorBottomRight() ax, ay = W - 1920 * s, H - 1080 * s end
         local function anchorWindow() ax, ay = 0, 0 end
+        ---@param x number
+        ---@return number
         local function X(x) return ax + x * s end
+        ---@param y number
+        ---@return number
         local function Y(y) return ay + y * s end
 
         -- Shapes, at 1080p places.
@@ -612,6 +646,15 @@ local function new(_, args)
         --- 0 ahead, growing clockwise): radiusAt(angle) in radar radii. Each
         --- stroke is bent by the turn of the curve's direction between its
         --- ends, so a few dozen strokes follow the curve smoothly.
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param width number
+        ---@param radiusAt fun(a: number): number
+        ---@param segments integer
+        ---@param look? string
+        ---@param from? number
+        ---@param to? number
+        ---@param dash? UIDashPattern
         local function radarCurve(c, alpha, width, radiusAt, segments, look, from, to, dash)
             from, to = from or 0, to or (2 * math.pi)
             local function at(a)
@@ -635,6 +678,14 @@ local function new(_, args)
             end
         end
 
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param x0 number
+        ---@param y0 number
+        ---@param x1 number
+        ---@param y1 number
+        ---@param x2 number
+        ---@param y2 number
         local function triangle(c, alpha, x0, y0, x1, y1, x2, y2)
             local left, top = X(math.min(x0, x1, x2)), Y(math.min(y0, y1, y2))
             local w = math.max(1, (math.max(x0, x1, x2) - math.min(x0, x1, x2)) * s)
@@ -648,6 +699,12 @@ local function new(_, args)
 
         --- A wedge of the radar's disc, from angle `from` to `to` (radians,
         --- 0 ahead, clockwise), out to radius r: a fan of triangles.
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param r number
+        ---@param from number
+        ---@param to number
+        ---@param steps integer
         local function radarFan(c, alpha, r, from, to, steps)
             local cx, cy = onRadar(0, 0)
             local px, py = onRadar(r * math.sin(from), r * math.cos(from))
@@ -728,11 +785,25 @@ local function new(_, args)
         end
 
         --- A text's width at 1080p.
+        ---@param str string
+        ---@param size number
+        ---@return number
         local function textWidth(str, size) return font(size):getSize2(str).x / s end
 
         --- A closed outline of glyph-radii points round x, y at `size`, filled
         --- (a fan from its centre) when `fill` > 0.
+        ---@param points UIPoint2D[]
+        ---@param x number
+        ---@param y number
+        ---@param size number
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param width number
+        ---@param fill? number
+        ---@param look? string
+        ---@param dash? UIDashPattern
         local function shape(points, x, y, size, c, alpha, width, fill, look, dash)
+            ---@type UIPoint2D[]
             local pts = {}
             for _, p in ipairs(points) do pts[#pts + 1] = { x + p[1] * size, y + p[2] * size } end
             if fill and fill > 0 then
@@ -851,6 +922,11 @@ local function new(_, args)
             if tier >= 4 then round("circle", style.core, 1, x, y + 0.5, 1.6, true) end
         end
 
+        ---@param x number
+        ---@param y number
+        ---@param r number
+        ---@param n integer
+        ---@param alpha number
         local function staticDots(x, y, r, n, alpha)
             for i = 1, n do
                 local k = math.sin(i * 91.7 + math.floor(clock * 12) * 13.1) * 43758.5453
@@ -888,9 +964,17 @@ local function new(_, args)
                 --- projection, or (behind you) the side it is on; straight
                 --- down when it's dead behind. The point `inset` inside the
                 --- window's edge in that direction, and the direction.
+                ---@param px number|nil
+                ---@param py number|nil
+                ---@param depth number
+                ---@param side number
+                ---@param lift number
+                ---@param inset number
+                ---@return number ex, number ey, number ux, number uy
                 local function edgePoint(px, py, depth, side, lift, inset)
+                    ---@type number, number
                     local ux, uy
-                    if depth > 0 then ux, uy = px - cx, py - cy else ux, uy = side, -lift end
+                    if depth > 0 and px and py then ux, uy = px - cx, py - cy else ux, uy = side, -lift end
                     local len = math.sqrt(ux * ux + uy * uy)
                     if len < 1e-9 then ux, uy, len = 0, 1, 1 end
                     ux, uy = ux / len, uy / len
@@ -901,6 +985,10 @@ local function new(_, args)
 
                 --- The edge's glow toward x, y on it: a lit line along the
                 --- edge, brightest at x, y, with a halo into the screen.
+                ---@param x number
+                ---@param y number
+                ---@param c UIRgbColor
+                ---@param strength number
                 local function edgeGlow(x, y, c, strength)
                     local vertical = math.abs(x - cx) > cx - 2
                     local steps = 9
@@ -918,6 +1006,7 @@ local function new(_, args)
                     end
                 end
 
+                ---@type { c: SensorContact, o: SensorObject, shown: integer, col: UIRgbColor, alpha: number, isTarget: boolean, px: number|nil, py: number|nil, depth: number, side: number, lift: number }[]
                 local offScreen = {} -- drawn after the glows, over them
                 -- A station, and a ship the world's labels name, already carry
                 -- their icon from them (UI/WorldMarker)
@@ -930,11 +1019,18 @@ local function new(_, args)
                     -- sensed (a lost one only as the target's ghost); planets and stars only as the target
                     local sensed = c.world and (r.tier >= 1 or c.ghost or threat) and (isTarget or not c.ghost)
                     if sensed and (isTarget or (o.kind ~= "planet" and o.kind ~= "star")) then
-                        local dx, dy, dz = c.world.x - camPos.x, c.world.y - camPos.y, c.world.z - camPos.z
+                        local dx = (c.world.x --[[@as number]]) - (camPos.x --[[@as number]])
+                        local dy = (c.world.y --[[@as number]]) - (camPos.y --[[@as number]])
+                        local dz = (c.world.z --[[@as number]]) - (camPos.z --[[@as number]])
                         local depth = dx * fwd.x + dy * fwd.y + dz * fwd.z
                         local side = dx * rgt.x + dy * rgt.y + dz * rgt.z
                         local lift = dx * upv.x + dy * upv.y + dz * upv.z
-                        local px, py, size
+                        ---@type number|nil
+                        local px
+                        ---@type number|nil
+                        local py
+                        ---@type number|nil
+                        local size
                         if depth > 0 then
                             px = cx + side / (depth * tanHalf) * cy -- the same scale both ways: square pixels
                             py = cy - lift / (depth * tanHalf) * cy
@@ -948,7 +1044,7 @@ local function new(_, args)
                         local small = onScreen and size < MARKER_MAX_SIZE and o.kind ~= "planet" and o.kind ~= "star"
                         -- A locked target on screen: its reticle marks it (UI/TargetBrackets)
                         local reticled = onScreen and o.entity ~= nil and TargetBrackets.covers(o.entity)
-                        if onScreen and isTarget and not reticled then
+                        if onScreen and px and py and isTarget and not reticled then
                             -- brackets, its icon inside while it's small on screen, its
                             -- distance under them and its name over them once it's identified
                             local half, arm = math.max(BRACKET.half, size + 8), BRACKET.arm
@@ -971,7 +1067,7 @@ local function new(_, args)
                             if shown >= 3 and o.name then
                                 text(o.name, px - half, py - half - 11, 12, style.pale, 0.95 * alpha, "left")
                             end
-                            text(SensorText.distance(c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
+                            text(SensorText.distance(c.distance or 0), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
                         elseif small and not reticled and not ((o.kind == "station" or o.labelled) and placeLabels) then
                             -- (a station's, and a named ship's, icon comes from the world's labels)
                             if shown <= 1 then
@@ -1090,6 +1186,7 @@ local function new(_, args)
 
             do -- where signals come from: a bulge per heard object, as wide as the sensor is coarse
                 local width = 2 + 12 * math.sqrt(picture.dials.resolution)
+                ---@type UIPoint2D[]
                 local bumps = {}
                 for _, c in ipairs(picture.objects) do
                     local p = c.reading.passive
@@ -1098,6 +1195,8 @@ local function new(_, args)
                     end
                 end
                 local ring, bulge = 1 + (SIGNAL_RING - 1) * shrink, SIGNAL_BULGE * shrink
+                ---@param a number
+                ---@return number
                 local function radiusAt(a)
                     local deg, m = a / DEG, 0
                     for _, b in ipairs(bumps) do
@@ -1185,7 +1284,9 @@ local function new(_, args)
                 local c = focus.on and style.white or style.hud
                 round("circle", style.hud, focus.on and 0.25 or 0.08, bx, by, br)
                 arc(c, focus.on and 0.95 or 0.6, 1.3, bx, by, br, 0, 360, "neon")
-                local flat, disc = 2.6 + 2 * fe, {}
+                local flat = 2.6 + 2 * fe
+                ---@type UIPoint2D[]
+                local disc = {}
                 for i = 0, 16 do
                     local a = i / 16 * 2 * math.pi
                     disc[#disc + 1] = { bx + 6 * math.cos(a), by + 2 + flat * math.sin(a) }
@@ -1315,6 +1416,8 @@ local function new(_, args)
                     arc(style.white, 0.95, 2.2, x, y, R + 7, 0, target.progress * 360, "neon")
                 end
                 local MR, m = R + ECHO_METER.gap, ECHO_METER
+                ---@param snr number
+                ---@return number
                 local function at(snr) return m.from + m.sweep - m.sweep * clamp(math.log10(math.max(1, snr)) / 6, 0, 1) end
                 arc(style.white, 0.14, 4, x, y, MR, m.from, m.sweep)
                 local fillFrom = at(target.echo.snr)

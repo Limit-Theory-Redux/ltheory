@@ -847,7 +847,7 @@ function AsteroidFieldSystem:updatePositions(dt)
 end
 
 --- Get all currently spawned asteroid entities (for map, labels, etc.)
----@return table Array of { entity, label, pos, scale, field, asteroid }
+---@return { entity: Entity, label: string, pos: Position, scale: number, field: Entity, asteroid: table<string, any> }[]
 function AsteroidFieldSystem:getSpawnedEntities()
     local result = {}
     for beltEntity, spawned in pairs(spawnedAsteroids) do

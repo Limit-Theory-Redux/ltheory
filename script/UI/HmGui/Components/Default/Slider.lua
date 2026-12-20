@@ -16,6 +16,7 @@ Slider.__index = Slider
 ---@field sound SFXObject|nil
 ---@field color UIComponentSliderColors
 ---@field callback function
+---@field lastValue? number
 ---@field render fun(self: UIComponentSlider) renders the button
 
 ---@class UIComponentSliderConstructor
@@ -138,28 +139,34 @@ function Slider.new(_, args)
             if self.state.height then Gui:setFixedHeight(self.state.height()) end
         end
 
+        ---@type number
         local minValue = self.state.minValue() or 0
+        ---@type number
         local maxValue = self.state.maxValue() or 100
+        ---@type number
         local outerValue = self.state.currentValue()
 
         -- create internal representation
         local internalValue = (outerValue - minValue) / (maxValue - minValue) * 100
         local sliderValuePercent = internalValue
+        ---@type number
         local increment = self.state.increment()
 
         if sliderHeld then
+            ---@type number
+            local padX = self.state.padding()[1]
             -- calculate relative mouse position
             local relativeMousePositionX = Input:mouse():position().x -
-                (containerPos.x + self.state.padding()[1])
+                (containerPos.x + padX)
 
             -- clamp the relative position to be within the container bounds
             if relativeMousePositionX < 0 then
                 relativeMousePositionX = 0
-            elseif relativeMousePositionX > (containerSize.x - 2 * self.state.padding()[1]) then
-                relativeMousePositionX = (containerSize.x - 2 * self.state.padding()[1])
+            elseif relativeMousePositionX > (containerSize.x - 2 * padX) then
+                relativeMousePositionX = (containerSize.x - 2 * padX)
             end
 
-            internalValue = (relativeMousePositionX / (containerSize.x - 2 * self.state.padding()[1])) * 100
+            internalValue = (relativeMousePositionX / (containerSize.x - 2 * padX)) * 100
 
             if increment > 0 then
                 -- scale increment to match the internal range (0-100)
@@ -172,12 +179,12 @@ function Slider.new(_, args)
 
             local newOuterValue = internalValue / 100 * (maxValue - minValue) + minValue
 
-            if not self.state.lastValue then
-                self.state.lastValue = outerValue
+            if not self.lastValue then
+                self.lastValue = outerValue
             end
 
-            if newOuterValue ~= self.state.lastValue then
-                self.state.lastValue = self.state.currentValue()
+            if newOuterValue ~= self.lastValue then
+                self.lastValue = self.state.currentValue()
                 self.state.currentValue = function() return newOuterValue end
 
                 if self.state.sound then
@@ -212,6 +219,7 @@ function Slider.new(_, args)
         Gui:endContainer()
 
         -- slider value text
+        ---@type string
         local sliderValueText
 
         if not self.state.showValueAsPercentage() then
@@ -243,7 +251,7 @@ function Slider.new(_, args)
         Gui:endContainer()
 
         -- callback
-        if self.state.lastValue and self.state.currentValue() ~= self.state.lastValue then
+        if self.lastValue and self.state.currentValue() ~= self.lastValue then
             self.state.callback(self.state.currentValue())
         end
     end

@@ -264,7 +264,9 @@ function EdgeStyle.rowButton(label, width, primary, enabled, height)
     return hover and Input:mouse():isPressed(MouseControl.Left) or false
 end
 
-local wrapped, wrappedCount = {}, 0
+---@type table<string, string[]>
+local wrapped = {}
+local wrappedCount = 0
 
 --- Text wrapped to `width`, measured line by line, so the page knows its
 --- real height (a scrolling page needs that; engine-wrapped text reports
@@ -278,8 +280,10 @@ function EdgeStyle.para(text, font, color, width)
     local lines = wrapped[key]
     if not lines then
         lines = {}
+        ---@type string
         local line = ""
         for word in text:gmatch("%S+") do
+            ---@type string
             local try = #line > 0 and (line .. " " .. word) or word
             if #line > 0 and font:getSize(try).z > width then
                 lines[#lines + 1] = line

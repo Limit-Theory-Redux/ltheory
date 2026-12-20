@@ -21,6 +21,7 @@ function Controls:onViewOpen(_isPageOpen)
     -- The keys of the scenario being played, as a group of their own
     local scenario = Meridian.scenario
     if scenario and scenario.controls then
+        ---@type { action: string, keys: string, gamepad: string }[]
         local rows = {}
         for _, row in ipairs(scenario.controls) do
             rows[#rows + 1] = { action = row.action, keys = row.keys, gamepad = "" }
@@ -68,7 +69,11 @@ end
 local function splitColumns(groups)
     local total = 0
     for _, group in ipairs(groups) do total = total + #group.rows + 2 end -- + header and rule
-    local left, right, used = {}, {}, 0
+    ---@type ControlsHelpGroup[]
+    local left = {}
+    ---@type ControlsHelpGroup[]
+    local right = {}
+    local used = 0
     for _, group in ipairs(groups) do
         if used < total / 2 then
             left[#left + 1] = group
@@ -104,6 +109,7 @@ local function column(groups, s)
     }
 
     for _, group in ipairs(groups) do
+        ---@type UILayoutGrid[]
         local rows = {}
         for _, row in ipairs(group.rows) do
             rows[#rows + 1] = Grid {

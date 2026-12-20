@@ -22,7 +22,9 @@ end
 local headerOrder = { "BASED ON THE IDEAS & WORKS OF", "MAINTAINERS", "CONTRIBUTORS" }
 
 local function creditLines()
+    ---@type string[]
     local headers = {}
+    ---@type table<string, boolean>
     local listed = {}
     for _, header in ipairs(headerOrder) do
         if type(Config.credits[header]) == "table" then
@@ -30,6 +32,7 @@ local function creditLines()
             listed[header] = true
         end
     end
+    ---@type string[]
     local others = {}
     for header, people in pairs(Config.credits) do
         if type(people) == "table" and not listed[header] then others[#others + 1] = header end
@@ -37,11 +40,15 @@ local function creditLines()
     table.sort(others)
     for _, header in ipairs(others) do headers[#headers + 1] = header end
 
+    ---@type { kind: string, text: string }[]
     local lines = {}
     for _, header in ipairs(headers) do
         lines[#lines + 1] = { kind = "heading", text = MenuStyle.sentenceCase(header) }
+        ---@type string|nil
         local lastRole
-        for _, person in ipairs(Config.credits[header]) do
+        ---@type { name: string, teams?: string }[]
+        local people = Config.credits[header]
+        for _, person in ipairs(people) do
             if person.teams and person.teams ~= lastRole then
                 lines[#lines + 1] = { kind = "role", text = person.teams }
                 lastRole = person.teams

@@ -101,7 +101,9 @@ function RadioGroup.new(_, args)
         Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
 
         -- draw radio buttons
-        for i, name in ipairs(self.state.selections()) do
+        ---@type string[]
+        local selections = self.state.selections()
+        for i, name in ipairs(selections) do
             Gui:beginHorizontalContainer()
             Gui:setOpacity(1.0)
 

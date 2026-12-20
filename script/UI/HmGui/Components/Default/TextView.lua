@@ -205,6 +205,7 @@ end
 local function buildTextData(args)
     local text = args.text or "undefined text"
 
+    ---@type { startPos: integer, endPos: integer, style: TextStyle }[]
     local sections = {}
 
     if type(text) == "table" then
@@ -212,13 +213,15 @@ local function buildTextData(args)
         for _, section in ipairs(text) do
             if type(section) == "table" then
                 if type(section[1]) == "string" and section[2] then
+                    ---@type string
+                    local part = section[1]
                     table.insert(sections, {
                         startPos = #section_text,
-                        endPos = #section_text + #section[1],
+                        endPos = #section_text + #part,
                         style = buildStyle(section[2], false)
                     })
 
-                    section_text = section_text .. section[1]
+                    section_text = section_text .. part
                 else
                     Log.Error(
                         "Expected section description as table with 'string' text and 'table' style fields but was " ..

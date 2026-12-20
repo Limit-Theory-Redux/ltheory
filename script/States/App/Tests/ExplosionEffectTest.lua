@@ -1,6 +1,7 @@
 local Application      = require('States.Application')
 
 ---@class ExplosionEffectTest: Application
+---@field explosionSystem ExplosionEffectSystem
 local ExplosionEffectTest = Subclass("ExplosionEffectTest", Application)
 
 local Registry         = require("Core.ECS.Registry")
@@ -50,7 +51,9 @@ function ExplosionEffectTest:onInit()
     self.loopVerdictSent = false
     self.teardownVerdictSent = false
 
-    self.explosionSystem = ExplosionEffectSystem()
+    ---@type ExplosionEffectSystem
+    local sys = ExplosionEffectSystem()
+    self.explosionSystem = sys
 end
 
 ---@param data EventData

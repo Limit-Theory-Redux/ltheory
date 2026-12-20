@@ -46,6 +46,9 @@ function StationTabs.cashVouchers(g)
         { 1.0, 0.85, 0.35 })
 end
 
+---@param _station StationEntity
+---@param W number
+---@param H number
 function StationTabs.bounties(_station, W, H)
     local st = state.bounty
     local g = game()
@@ -54,6 +57,7 @@ function StationTabs.bounties(_station, W, H)
     -- What the search keeps, in the columns' order (a copy: the board's own
     -- list keeps its order)
     local query = StationFrame.query("bounties")
+    ---@type BountyContract[]
     local offers = {}
     for _, o in ipairs(posted) do
         if StationFrame.matches(query, o.callsign, o.tierName, o.area, o.kind, o.clanName) then offers[#offers + 1] = o end
@@ -75,7 +79,7 @@ function StationTabs.bounties(_station, W, H)
         reward = function(o) return o.reward or 0 end,
     }, target)
     local contracts = BountyBoard.contracts
-    local maxC = Config.game.bounties.maxContracts
+    local maxC = (Config.game.bounties.maxContracts or 3) --[[@as integer]]
     local detailW = 460
     local leftW = W - detailW - 24
     st.index = math.max(1, math.min(st.index or 1, math.max(1, #offers)))
@@ -181,6 +185,7 @@ function StationTabs.bounties(_station, W, H)
         Gui:beginVerticalContainer()
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         txt(string.format("%s '%s'", c.tierName or "?", clip(c.callsign, 20)), F.HEAD_SEMI, 15, tc)
+        ---@type string
         local where
         if c.revenge then
             where = "Hunting you"
@@ -305,7 +310,7 @@ function StationTabs.bounties(_station, W, H)
     end
     pair("LURKING", o.area or "-")
     local cfgB = Config.game.bounties
-    local limit = cfgB.time.base + cfgB.time.perTier * o.tier
+    local limit = (cfgB.time.base --[[@as number]]) + (cfgB.time.perTier --[[@as number]]) * o.tier
     pair("TIME", string.format("%d min to find it; it stays within %d jumps of here", math.floor(limit / 60), cfgB.range))
     local shipDesc = armor > 0
         and string.format("%s (%s, Armor %d)", shipClass, sizeLabel, math.floor(armor))

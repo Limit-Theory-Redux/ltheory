@@ -169,6 +169,7 @@ local function newShape(args, draw)
         if look then
             Gui:setStrokeLook(look)
         end
+        ---@type table<string, number>|nil
         local lookParams = self.state.lookParams and self.state.lookParams()
         if lookParams then
             for param, value in pairs(lookParams) do
@@ -196,8 +197,8 @@ local function newShape(args, draw)
     return shape
 end
 
----@param draw function draws the shape
----@return fun(args: table<string, unknown>): UIComponentShape|nil
+---@param draw fun(state: UIComponentState, color: Color, glow: boolean) draws the shape
+---@return fun(args: table<string, any>): UIComponentShape|nil
 local function component(draw)
     return function(args) return newShape(args, draw) end
 end
@@ -229,13 +230,17 @@ end)
 
 ---@type fun(args: UIComponentTriangleConstructor): UIComponentShape|nil
 UIComponent.Triangle = component(function(state, color, glow)
+    ---@type number[]
     local p = state.points()
     Gui:triangle(color, p[1], p[2], p[3], p[4], p[5], p[6], glow)
 end)
 
 ---@type fun(args: UIComponentLineConstructor): UIComponentShape|nil
 UIComponent.Line = component(function(state, color, glow)
-    local from, to = state.from(), state.to()
+    ---@type { [1]: number, [2]: number }
+    local from = state.from()
+    ---@type { [1]: number, [2]: number }
+    local to = state.to()
     Gui:line(color, from[1], from[2], to[1], to[2], glow)
 end)
 
@@ -246,12 +251,16 @@ end)
 
 ---@type fun(args: UIComponentStrokeBetweenConstructor): UIComponentShape|nil
 UIComponent.StrokeBetween = component(function(state, color)
-    local from, to = state.from(), state.to()
+    ---@type { [1]: number, [2]: number }
+    local from = state.from()
+    ---@type { [1]: number, [2]: number }
+    local to = state.to()
     Gui:strokeBetween(color, from[1], from[2], to[1], to[2], state.bend(), state.thickness())
 end)
 
 ---@type fun(args: UIComponentStrokeBentConstructor): UIComponentShape|nil
 UIComponent.StrokeBent = component(function(state, color)
+    ---@type { [1]: number, [2]: number }
     local at = state.at()
     Gui:strokeBent(color, at[1], at[2], state.direction(), state.length(), state.bend(), state.thickness())
 end)

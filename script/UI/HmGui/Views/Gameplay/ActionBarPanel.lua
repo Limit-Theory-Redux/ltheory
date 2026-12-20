@@ -53,7 +53,7 @@ end
 ---@field [string] unknown
 
 ---@param index integer
----@param info ActionBarSlotInfo|nil
+---@param info ActionSlotState|ActionBarSlotInfo|nil
 ---@param highlight boolean being dragged over
 ---@return boolean
 local function drawSlot(index, info, highlight)
@@ -106,6 +106,7 @@ function ActionBarPanel.render()
         return
     end
     local most = require("Modules.Constructs.Managers.ActionBar").slots()
+    ---@type table<integer, ActionSlotState>
     local slots = {}
     -- As many slots as there are abilities: up to the last one filled (the
     -- keys stay theirs), one more while dragging so it can move there; none

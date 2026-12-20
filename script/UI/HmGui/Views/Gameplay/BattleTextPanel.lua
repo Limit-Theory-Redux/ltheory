@@ -36,7 +36,10 @@ local function amount(n)
 end
 
 ---@class BattleLogEntry
+---@field key? string
+---@field born? number
 ---@field kill? boolean
+---@field killed? boolean
 ---@field outgoing? boolean
 ---@field who string
 ---@field hits integer
@@ -52,6 +55,7 @@ local function line(e)
         if e.outgoing then return string.format("%s destroyed", e.who), KILL end
         return string.format("Destroyed by %s", e.who), DEATH
     end
+    ---@type string[]
     local extra = {}
     if e.hits > 1 then extra[#extra + 1] = string.format("%d hits", e.hits) end
     local shields = e.damage - e.hull

@@ -68,6 +68,7 @@ end
 ---@param key string
 ---@return table<integer, integer>
 local function making(key)
+    ---@type table<integer, integer>
     local out = {}
     for _, lease in ipairs(PlayerFactories:leases(key)) do
         local recipe = lease.auto and Productions:getDefinition(lease.id)
@@ -107,6 +108,7 @@ end
 local function stockPanel(width, height, key)
     local rows = Logistics:buffers(key)
     local record = Logistics.stations[key]
+    ---@type table<integer, string>
     local stalls = {}
     for _, s in ipairs(record and record.stalls or {}) do stalls[s.itemId] = s.text end
     local runs = making(key)
@@ -175,7 +177,10 @@ local function ordersPanel(width, height, key)
             StationFrame.row(ROW, false)
             StationFrame.itemTwoLine(itemW, item, order.kind == "kit"
                 and string.format("Kit for %d", order.count) or string.format("Keep %d in stock", order.count), 30)
-            local word, color
+            ---@type string
+            local word
+            ---@type Color
+            local color
             local ready = false
             if order.kind == "kit" then
                 local short, missing

@@ -38,12 +38,26 @@ local indexSig = nil
 --- Bumped when the index is rebuilt: cached parses older than it are redone
 RichText.version = 0
 
+---@class RichTextLineCache
+---@field version integer
+---@field tokens RichToken[]|nil
+
+---@class RichTextLayoutCache
+---@field version integer
+---@field width number
+---@field font Font
+---@field text string
+---@field lines RichToken[][]
+
+---@class RichTextHolder
+---@field _rich RichTextLayoutCache|nil
+
 --- What the index is built from, in a few numbers: any change, a rebuild.
 ---@return string
 local function signature()
-    local g = rawget(_G, "Meridian")
-    local Polities = package.loaded["Modules.NPC.Polities"]
-    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"]
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
+    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"] --[[@as GalaxyEconomy|nil]]
     local docks = g and g.npcs and g.npcs.places and g.npcs.places.docks
     local player = Polities and Polities.byId and Polities.byId[Polities.PLAYER]
     return table.concat({
@@ -68,12 +82,13 @@ local function add(list, name, kind, id, key, systemId)
 end
 
 local function rebuild()
+    ---@type {name: string, ref: RichRef}[]
     local list = {}
-    local g = rawget(_G, "Meridian")
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
     if g and g.galaxy then
         for _, s in ipairs(g.galaxy.systems) do add(list, s.name, "system", s.id) end
     end
-    local Polities = package.loaded["Modules.NPC.Polities"]
+    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
     if Polities then
         for _, p in ipairs(Polities.list) do
             add(list, p.name, "faction", p.id)
@@ -85,7 +100,7 @@ local function rebuild()
         local guild = Polities.guild
         if guild then add(list, guild.name, "faction", Polities.GUILD) end
     end
-    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"]
+    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"] --[[@as GalaxyEconomy|nil]]
     if GalaxyEconomy then
         for key, ledger in pairs(GalaxyEconomy.stations) do
             add(list, ledger.label, "station", nil, key, ledger.systemId)
@@ -93,15 +108,18 @@ local function rebuild()
     end
     local docks = g and g.npcs and g.npcs.places and g.npcs.places.docks
     for _, dock in ipairs(docks or {}) do
-        add(list, dock.label, "station", nil, dock.key, g.currentSystemId)
+        add(list, dock.label, "station", nil, dock.key, g and g.currentSystemId or nil)
     end
-    local Items = package.loaded["Shared.Registries.Items"]
+    local Items = package.loaded["Shared.Registries.Items"] --[[@as { byName?: table<string, ItemDefinition> }|nil]]
     for _, def in pairs(Items and Items.byName or {}) do
         if def.displayName and #def.displayName >= 4 then add(list, def.displayName, "item", def.id) end
     end
 
     -- By first word; in a bucket the longest first, then the stronger kind
-    local by, seen = {}, {}
+    ---@type table<string, {name: string, ref: RichRef}[]>
+    local by = {}
+    ---@type table<string, {name: string, ref: RichRef}>
+    local seen = {}
     for _, e in ipairs(list) do
         if not seen[e.name] or PRIORITY[e.ref.kind] > PRIORITY[seen[e.name].ref.kind] then
             seen[e.name] = e
@@ -147,9 +165,11 @@ end
 function RichText.parse(text)
     RichText.refresh()
     local s = tostring(text or "")
+    ---@type RichToken[]
     local tokens = {}
     local pos, len = 1, #s
     local space = false
+    ---@type { text: string, space: boolean }|nil
     local word = nil -- the plain word being built
     local function flush()
         if word then
@@ -223,11 +243,13 @@ function RichText.colorOf(ref, base)
         Polities = Polities or require("Modules.NPC.Polities")
         local _, c = Polities:holderName(tostring(ref.id))
         -- A dark faction colour is lifted toward white to read on the panels
-        local r, g, b = c[1], c[2], c[3]
+        local r = (c[1] or 0) + 0
+        local g = (c[2] or 0) + 0
+        local b = (c[3] or 0) + 0
         local lum = 0.3 * r + 0.59 * g + 0.11 * b
         if lum < 0.45 then
             local k = (0.45 - lum) / 0.45 * 0.6
-            r, g, b = r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k
+            return Color(r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k, 1)
         end
         return Color(r, g, b, 1)
     end
@@ -270,7 +292,8 @@ end
 ---@param ref RichRef
 ---@return ContextMenuAction[]
 function RichText.actions(ref)
-    local g = rawget(_G, "Meridian")
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    ---@type ContextMenuAction[]
     local out = {}
     if not g or not g.galaxy then return out end
     local here = g.currentSystemId
@@ -282,6 +305,7 @@ function RichText.actions(ref)
     end
     ---@param systemId integer
     local function course(systemId)
+        if not here then return end
         local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
         local route = GalaxyGenerator:route(g.galaxy, here, systemId)
         if route and #route > 0 then
@@ -295,6 +319,7 @@ function RichText.actions(ref)
         action(id == here and "You are here" or "Set course", function() course(id) end, id ~= here)
     elseif ref.kind == "station" then
         local docks = g.npcs and g.npcs.places and g.npcs.places.docks or {}
+        ---@type StationDock|nil
         local dock = nil
         for _, d in ipairs(docks) do
             if d.key == ref.key then dock = d break end
@@ -321,7 +346,9 @@ function RichText.openMenu(ref)
 end
 
 -- One-line texts by text and font: their tokens, and whether any is a name
-local lineCache, lineCount = {}, 0
+---@type table<string, RichTextLineCache>
+local lineCache = {}
+local lineCount = 0
 
 --- Text on one line, names in it coloured, hoverable and right-clickable;
 --- plain text (no names) is drawn as plain text.
@@ -367,10 +394,16 @@ end
 ---@return RichToken[][]
 function RichText.wrap(tokens, font, width)
     local spaceW = font:getSize("a a").z - font:getSize("aa").z
-    local lines, line, used = {}, {}, 0
+    ---@type RichToken[][]
+    local lines = {}
+    ---@type RichToken[]
+    local line = {}
+    local used = 0
     -- Glue: a token and the unspaced ones after it ("Rodole" + ".") move as one
+    ---@type integer
     local i = 1
     while i <= #tokens do
+        ---@type integer
         local j = i
         local w = font:getSize(tokens[i].text).z
         while tokens[j + 1] and not tokens[j + 1].space do
@@ -403,6 +436,7 @@ function RichText.renderLine(line, font, color)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(0)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    ---@type string|nil
     local run = nil
     local function flushRun()
         if run then
@@ -435,10 +469,8 @@ function RichText.renderLine(line, font, color)
     Gui:endContainer()
 end
 
----@alias RichTextHolder table<string, unknown>
-
 --- Wrapped, cached on a table you keep (a log entry): the lines of `text`.
----@param holder RichTextHolder where the layout is cached
+---@param holder RichTextHolder|table<string, any> where the layout is cached
 ---@param text string
 ---@param font Font
 ---@param width number
@@ -455,7 +487,9 @@ function RichText.layout(holder, text, font, width)
 end
 
 -- Layouts of paragraphs drawn without a holder, by text and size
-local sharedByText, sharedCount = {}, 0
+---@type table<string, RichTextHolder>
+local sharedByText = {}
+local sharedCount = 0
 
 --- A paragraph of rich text, wrapped to `width` pixels.
 ---@param text string

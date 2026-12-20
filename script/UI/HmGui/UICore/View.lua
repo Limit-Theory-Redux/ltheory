@@ -32,8 +32,10 @@ function View.renderContents(contents)
     for _, entry in ipairs(contents) do
         local component = entry
         if type(entry) == "function" then
+            ---@cast entry fun(): UIComponent|UILayout
             component = entry() -- dynamic components
         end
+        ---@cast component UIComponent|UILayout
         local state = component.state
         if not (state and state.visible and not state.visible()) then
             component:render()

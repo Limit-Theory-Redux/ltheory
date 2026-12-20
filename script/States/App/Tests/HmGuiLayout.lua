@@ -125,6 +125,8 @@ function Test:sample(caption, component, bandHeight)
     Gui:endContainer()
 end
 
+---@param title string
+---@param samples { [1]: string, [2]: UIComponent, [3]: number? }[]
 function Test:section(title, samples)
     Gui:beginVerticalContainer()
     Gui:setSpacing(10)

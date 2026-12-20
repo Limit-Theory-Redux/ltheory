@@ -119,8 +119,11 @@ function ProgressBar.new(_, args)
             if self.state.height then Gui:setFixedHeight(self.state.height()) end
         end
 
+        ---@type number
         local minValue = self.state.minValue() or 0
+        ---@type number
         local maxValue = self.state.maxValue() or 100
+        ---@type number
         local outerValue = self.state.currentValue()
 
         -- create internal representation

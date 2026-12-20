@@ -28,13 +28,21 @@ function Common.makeToolTip(text)
 end
 
 ---Render children that are given as a list, or as a function returning one.
+---@param children (MenuWidget|(fun(): MenuWidget|nil))[]|function|nil
+---@param ctx MenuContext
 function Common.renderChildren(children, ctx)
-    for _, child in ipairs(Common.value(children) or {}) do
+    ---@type (MenuWidget|(fun(): MenuWidget|nil))[]
+    local list = Common.value(children) or {}
+    for _, child in ipairs(list) do
+        ---@type MenuWidget|nil
+        local resolved
         if type(child) == "function" then
-            child = child()
+            resolved = child()
+        else
+            resolved = child
         end
-        if child then
-            child:render(ctx)
+        if resolved then
+            resolved:render(ctx)
         end
     end
 end

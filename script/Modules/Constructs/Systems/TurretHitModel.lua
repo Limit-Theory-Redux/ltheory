@@ -123,6 +123,7 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
         local sigMax = profile.sigMax or 1.18
         local sigScale = math.min(sigMax, math.max(sigMin, hullProfile))
         local pct = math.floor(chance * 100 + 0.5)
+        ---@type string
         local tag
         if band == "OUT" then
             tag = "OUT"
@@ -160,6 +161,7 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
         bonusScale = 1.45
     end
     local pct = math.floor(chance * 100 + 0.5)
+    ---@type string
     local tag
     if band == "OUT" then
         tag = "OUT"

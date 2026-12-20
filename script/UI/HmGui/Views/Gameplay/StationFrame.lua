@@ -150,7 +150,7 @@ local ItemTiers = require("Shared.Definitions.ItemTiers")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 
 --- An item's colour by its tier (color-blind-safe 5-tier palette)
----@param item ItemDefinition|integer|nil ItemDefinition or item id
+---@param item ItemRef|nil ItemDefinition, FittingDefinition, or item id
 ---@return Color
 function StationFrame.itemColor(item)
     return ItemTiers.colorOf(item)
@@ -160,6 +160,7 @@ end
 ---@param name string
 ---@return string
 function StationFrame.itemCode(name)
+    ---@type string[]
     local words = {}
     for w in tostring(name):gmatch("[%a%d]+") do words[#words + 1] = w end
     if #words >= 2 then return (words[1]:sub(1, 1) .. words[2]:sub(1, 1)):upper() end
@@ -315,13 +316,29 @@ end
 ---@field repeatAt number
 local nav = { cursor = {}, delta = 0, page = 0, enter = false, tab = 0, cycle = 0, shown = false,
     mouseMoved = false, repeatAt = 0 }
+---@class StationOpenList
+---@field id string
+---@field total integer
+---@field visible integer
+---@field first integer
+---@field maxFirst integer
+---@field height number
+---@field keyed boolean
+---@field cursor integer
+---@field row integer
+
 -- Scrolling lists: each list's first row shown
+---@type table<string, integer>
 local scrolls = {}
 -- The lists begun and not yet ended (innermost last), for `endList` (and
 -- for `row`, which counts its rows)
+---@type StationOpenList[]
 local openLists = {}
 -- The lists drawn this frame and last, in order
-local listsNow, listsLast = {}, {}
+---@type string[]
+local listsNow = {}
+---@type string[]
+local listsLast = {}
 
 --- Read the keys, once a frame, before the tab draws.
 local function readNav()
@@ -481,6 +498,7 @@ function StationFrame.button(label, opts)
     local hover = enabled and Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
     -- Pressed: it lights up, and pulses brighter as it is clicked
     local glow = enabled and Motion.press("sf.button|" .. label, hover and not opts.hold) or 0
+    ---@type Color
     local color
     if opts.kind == "primary" then
         Gui:setBackgroundColor(enabled
@@ -534,6 +552,7 @@ function StationFrame.button(label, opts)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()
     end
+    ---@type boolean
     local wasClicked
     if opts.hold then
         wasClicked = fired
@@ -936,15 +955,40 @@ end
 function StationFrame.sortRows(rows, sort, by, tie)
     local get = by[sort.key]
     if not get then return rows end
-    table.sort(rows, function(a, b)
-        local va, vb = get(a), get(b)
-        if va == vb then
-            if tie then return tie(a) < tie(b) end
-            return false
+    ---@type { idx: integer, val: number|string, tie: string }[]
+    local keyed = {}
+    for i = 1, #rows do
+        local r = rows[i]
+        keyed[i] = { idx = i, val = get(r), tie = tie and tie(r) or "" }
+    end
+    table.sort(keyed, function(a, b)
+        if a.val == b.val then
+            if tie then return a.tie < b.tie end
+            return a.idx < b.idx
         end
-        if sort.asc then return va < vb end
-        return va > vb
+        if sort.asc then return a.val < b.val end
+        return a.val > b.val
     end)
+    ---@type boolean[]
+    local done = {}
+    for i = 1, #keyed do
+        if not done[i] then
+            ---@type integer
+            local cur = i
+            local tmp = rows[cur]
+            while true do
+                done[cur] = true
+                ---@type integer
+                local nxt = keyed[cur].idx
+                if nxt == i then
+                    rows[cur] = tmp
+                    break
+                end
+                rows[cur] = rows[nxt]
+                cur = nxt
+            end
+        end
+    end
     return rows
 end
 
@@ -1133,12 +1177,18 @@ local BAR_W, BAR_HIT = 4, 16 -- the scroll bar's width, and how wide a strip tak
 --- Begin a list `visible` rows high (of `rowHeight`); returns the first and
 --- last index to draw. End it with `endList`. With more rows than fit, a
 --- scroll bar shows on its right edge.
+---@param id string
+---@param total integer
+---@param visible integer
+---@param rowHeight number
+---@return integer first, integer last
 function StationFrame.list(id, total, visible, rowHeight)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     local height = px(visible * rowHeight)
     Gui:setFixedHeight(height)
     local over = Gui:isMouseOver(FocusType.Scroll)
+    ---@type integer
     local first = scrolls[id] or 1
     local maxFirst = math.max(1, total - visible + 1)
     if over then
@@ -1150,11 +1200,12 @@ function StationFrame.list(id, total, visible, rowHeight)
     listsNow[#listsNow + 1] = id
     if not nav.list or (over and nav.mouseMoved) then nav.list = id end
     local keyed = nav.list == id
+    ---@type integer
     local cursor = nav.cursor[id] or first
     if keyed and total > 0 then
         local before = cursor
         cursor = cursor + nav.delta + nav.page * visible
-        cursor = math.max(1, math.min(total, cursor))
+        if cursor < 1 then cursor = 1 elseif cursor > total then cursor = total end
         if cursor ~= before then Sfx.play("ui_hover", 0.5, 0.03) end
         -- keep it in view
         if nav.shown and (nav.delta ~= 0 or nav.page ~= 0) then
@@ -1162,9 +1213,10 @@ function StationFrame.list(id, total, visible, rowHeight)
             if cursor > first + visible - 1 then first = cursor - visible + 1 end
         end
     end
-    cursor = math.max(1, math.min(math.max(1, total), cursor))
+    local maxCursor = total > 1 and total or 1
+    if cursor < 1 then cursor = 1 elseif cursor > maxCursor then cursor = maxCursor end
     nav.cursor[id] = cursor
-    first = math.max(1, math.min(first, maxFirst))
+    if first < 1 then first = 1 elseif first > maxFirst then first = maxFirst end
     if maxFirst > 1 then
         local pos, size = Gui:containerPos(), Gui:containerSize()
         local hit = px(BAR_HIT) * Gui:containerScale()
@@ -1177,7 +1229,9 @@ function StationFrame.list(id, total, visible, rowHeight)
         height = height, keyed = keyed, cursor = cursor, row = first - 1 }
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
-    return first, math.min(total, first + visible - 1)
+    local last = first + visible - 1
+    if last > total then last = total end
+    return first, last
 end
 --- End a list begun with `list`, with its scroll bar if it has more rows than fit.
 function StationFrame.endList()
@@ -1216,7 +1270,9 @@ end
 
 --- Lines of text wrapped to fit a width in pixels at a font, measured, and
 --- remembered (the same text at the same width wraps the same every frame)
-local wrapped, wrappedCount = {}, 0
+---@type table<string, string[]>
+local wrapped = {}
+local wrappedCount = 0
 ---@param value string
 ---@param font string
 ---@param sizePx integer
@@ -1227,8 +1283,12 @@ local function wrapLines(value, font, sizePx, widthPx)
     local hit = wrapped[key]
     if hit then return hit end
     local f = Cache.Font(font, sizePx)
-    local lines, line = {}, ""
+    ---@type string[]
+    local lines = {}
+    ---@type string
+    local line = ""
     for word in value:gmatch("%S+") do
+        ---@type string
         local try = #line > 0 and (line .. " " .. word) or word
         if #line > 0 and f:getSize(try).z > widthPx then
             lines[#lines + 1] = line
@@ -1351,6 +1411,7 @@ function StationFrame.split(width, n, gap)
     -- A button's border sits outside its fixed width: a pixel each side
     local edge = 2 / u
     local each = math.floor((width - gap * (n - 1)) / n - edge)
+    ---@type number[]
     local out = {}
     for i = 1, n do out[i] = each end
     out[n] = width - gap * (n - 1) - (each + edge) * (n - 1) - edge
@@ -1543,6 +1604,7 @@ function StationFrame.activeShip(width, height, opts)
     }, nil, holdSort)
 
     local rawRows = PlayerCargo:list()
+    ---@type UIStockRow[]
     local rows = {}
     local value = 0
     for i, row in ipairs(rawRows) do

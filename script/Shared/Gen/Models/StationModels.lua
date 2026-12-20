@@ -494,6 +494,7 @@ function StationModels.generate(seed, config)
     local trim = MeshBuilder.new()
     local glow = MeshBuilder.new()
     local beacon = MeshBuilder.new()
+    ---@type { hull?: MeshBuilder, trim?: MeshBuilder, glow?: MeshBuilder, beacon?: MeshBuilder, pivot: number[], axis: string, sign: number, phase: number, rate: number }[]
     local rawParts = {}
     BUILDERS[archetype](hull, glow, beacon, trim, rng, rawParts)
 
@@ -512,8 +513,10 @@ function StationModels.generate(seed, config)
         { mesh = beacon,   material = beaconMat },
     })
 
+    ---@type { meshes: MeshWithMaterial[], pivot: number[], axis: string, sign: number, phase: number, rate: number }[]
     local parts = {}
     for _, rp in ipairs(rawParts) do
+        ---@type { mesh: Mesh|MeshBuilder, material: MaterialInstance }[]
         local partEntries = {}
         if rp.hull then partEntries[#partEntries + 1] = { mesh = rp.hull, material = hullMat } end
         if rp.trim then partEntries[#partEntries + 1] = { mesh = rp.trim, material = trimMat } end

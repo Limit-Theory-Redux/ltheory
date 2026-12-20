@@ -94,10 +94,15 @@ local function new(_, args)
     function panel:render()
         if not view or not self.state.visible() then return end
 
+        ---@type number
         local s = self.state.scale()
         local H = Window:height()
         local ox, oy = PANEL.x * s, H - 1080 * s + PANEL.y * s -- the panel's corner, kept to the bottom left
+        ---@param x number
+        ---@return number
         local function X(x) return ox + x * s end
+        ---@param y number
+        ---@return number
         local function Y(y) return oy + y * s end
 
         -- Shapes, at places within the panel (1080p pixels)
@@ -123,6 +128,13 @@ local function new(_, args)
         end
 
         --- A mark across a bar at `at` (0 to 1), dotted for a "heard" line.
+        ---@param c UIRgbColor
+        ---@param x number
+        ---@param y number
+        ---@param at number
+        ---@param half number
+        ---@param dotted? boolean
+        ---@return number
         local function mark(c, x, y, at, half, dotted)
             local mx = x + at * COL.barW
             if dotted then
@@ -134,6 +146,14 @@ local function new(_, args)
         end
 
         --- Text with its middle on row y; align "left", "right" or "center".
+        ---@param str string
+        ---@param x number
+        ---@param y number
+        ---@param size number
+        ---@param c UIRgbColor
+        ---@param alpha? number
+        ---@param align? string
+        ---@param bold? boolean
         local function text(str, x, y, size, c, alpha, align, bold)
             local font = Cache.Font(bold and FONT_BOLD or FONT, math.max(8, math.floor(size * s + 0.5)))
             local w, h = 440 * s, size * 1.6 * s
@@ -267,11 +287,13 @@ local function new(_, args)
                 frame(STYLE.amber, 0.7, COL.label - 6, y - 9, PANEL.w - 2 * COL.label + 12, 18)
             end
             text(spec.name, COL.label, y, 12, selected and STYLE.amberPale or STYLE.grey)
+            ---@type number|boolean
             local value = dials[spec.key]
             if spec.toggle then
                 rect(value and STYLE.cyan or STYLE.dim, value and 0.8 or 0.6, COL.bar, y - 6, 26, 12)
                 circle(STYLE.back, 1, COL.bar + (value and 19 or 7), y, 4)
             else
+                ---@cast value number
                 rect(selected and STYLE.amber or STYLE.hud, selected and 0.25 or 0.15, COL.bar, y - DIAL_H / 2, COL.dialW, DIAL_H)
                 for _, key in ipairs(SensorModel.hullOrder) do
                     local tx = COL.bar + SensorTuning.position(spec, SensorModel.hulls[key][spec.key]) * COL.dialW

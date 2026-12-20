@@ -11,7 +11,7 @@ local CoreComponents = require("Modules.Core.Components")
 ---@field registry Registry
 ---@field physicsWorld Physics|nil
 ---@field entities Entity[]
----@field entityIds table<integer, boolean>
+---@field entityIds table<EntityId, boolean>
 ---@field rigidBodies { body: RigidBody, world: Physics|nil }[]
 ---@field rigidBodyIds table<RigidBody, boolean>
 ---@field root Entity|nil

@@ -120,7 +120,8 @@ function Meridian:addTarget(entry)
     local list = self:targetList()
     local existing = self:findTarget(entry.entity)
     if existing then
-        for k, v in pairs(entry) do existing[k] = v end
+        local dst = existing --[[@as table<string, any>]]
+        for k, v in pairs(entry --[[@as table<string, any>]]) do dst[k] = v end
         return existing
     end
     local max = self:maxTargets()
@@ -253,6 +254,7 @@ function Meridian:targetNearestHostile()
     local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
     local here = rbCmp and rbCmp:getRigidBody() and rbCmp:getRigidBody():getPos()
     if not here then return end
+    ---@type { npc: table<string, any>, d: number }[]
     local hostiles = {}
     -- Only what the sensors have identified (a signature is not a target yet)
     for _, npc in ipairs(self:mapNpcs()) do
@@ -366,6 +368,7 @@ end
 ---@param changes StandingChange[]
 ---@return string[]
 function Meridian:wouldTurnHostile(changes)
+    ---@type string[]
     local out = {}
     for _, c in ipairs(changes) do
         if c.faction and not Reputation:isHostile(c.faction) then
@@ -390,6 +393,7 @@ function Meridian:confirmStandingCost(action, changes, run)
         return
     end
     local FactionRanks = require("Modules.NPC.FactionRanks")
+    ---@type string[]
     local names = {}
     for i, f in ipairs(turning) do names[i] = Factions.name(f) end
     local lines = {
@@ -463,7 +467,9 @@ function Meridian:updateTargeting()
         -- ones, and the others the player chose to attack (once any question
         -- of turning their faction hostile is answered). The active target
         -- comes first, so with more mounts than targets it gets the spare.
-        local engaged, extra = {}, battery.attackEntities
+        ---@type Entity[]
+        local engaged = {}
+        local extra = battery.attackEntities
         for i = #extra, 1, -1 do extra[i] = nil end
         if self.target and (firing or self:isHostileFaction(self.targetFaction)) then
             engaged[1] = self.target

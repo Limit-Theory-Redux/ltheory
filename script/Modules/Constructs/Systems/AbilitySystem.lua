@@ -17,10 +17,12 @@ local CoreComponents = require("Modules.Core.Components")
 --- Mining is not here: it is held down rather than triggered, so the state's
 --- own mining loop reads the fitted laser directly.
 ---@class AbilitySystem
+---@field state table<string, { timer: number, active: number }>
 local AbilitySystem = {}
 
 --- ability key -> { timer = seconds left of cooldown, active = seconds left of effect }
 ---@private
+---@type table<string, { timer: number, active: number }>
 AbilitySystem.state = {}
 
 --- A new game, or a new ship: nothing is cooling down.
@@ -369,10 +371,11 @@ HANDLERS.onboardRefine = function(_ship, fitting, game)
         if recipe.class == "Refinery" and recipe.inputs and #recipe.inputs == 1 and recipe.outputs then
             local inp = recipe.inputs[1]
             local have = hold:count(inp.item.id)
+            ---@type integer
             local runs = math.floor(have / math.max(1, inp.count))
             if runs > 0 then
                 -- Cap per pulse so mobile refining feels physical and deliberate
-                runs = math.min(runs, 10)
+                if runs > 10 then runs = 10 end
                 if hold:remove(inp.item.id, runs * inp.count) >= runs * inp.count then
                     for _, out in ipairs(recipe.outputs) do
                         if not Items.isWaste(out.item) then
@@ -384,7 +387,7 @@ HANDLERS.onboardRefine = function(_ship, fitting, game)
                             end
                         end
                     end
-                    refinedBatches = refinedBatches + runs
+                    refinedBatches = refinedBatches + (runs --[[@as integer]])
                 end
             end
         end
@@ -469,17 +472,19 @@ end
 ---@param ship Entity
 ---@return { fitting: FittingDefinition, slot: integer, key: string, cooldown: number, remaining: number, active: number, ready: boolean }[]
 function AbilitySystem:status(ship)
+    ---@type { fitting: FittingDefinition, slot: integer, key: string, cooldown: number, remaining: number, active: number, ready: boolean }[]
     local rows = {}
     local loadout = ship and ship:isValid() and ship:get(ConstructComponents.Loadout)
     if not loadout then return rows end
     for _, row in ipairs(loadout:listAbilities()) do
-        local key = row.fitting.ability.key
+        local ability = row.fitting.ability
+        local key = ability and ability.key or ""
         local entry = self.state[key] or { timer = 0, active = 0 }
         rows[#rows + 1] = {
             fitting = row.fitting,
             slot = row.slot,
             key = key,
-            cooldown = row.fitting.ability.cooldown or 0,
+            cooldown = ability and ability.cooldown or 0,
             remaining = entry.timer,
             active = entry.active,
             ready = entry.timer <= 0,

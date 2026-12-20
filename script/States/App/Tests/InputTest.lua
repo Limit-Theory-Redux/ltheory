@@ -1,5 +1,17 @@
 local Application      = require('States.Application')
 
+---@class InputHistoryEntry
+---@field name string
+---@field time number
+
+---@class InputTest: Application
+---@field lastPressedMouseButtons InputHistoryEntry[]
+---@field lastPressedKbKeys InputHistoryEntry[]
+---@field lastPressedGpButtons InputHistoryEntry[]
+---@field keyboardButtonNames table<integer, string>
+---@field _mouseStrParts string[]
+---@field _kbStrParts string[]
+---@field _gpStrParts string[]
 local InputTest        = Subclass("InputTest", Application)
 
 local CameraManager    = require("Modules.Cameras.Managers.CameraManager")
@@ -33,6 +45,14 @@ local function drawSectionTitle(title, x, y, font, fontSize, r, g, b, a, blendMo
     drawFunc(fontName, "[ " .. title .. " ]", size, x, y, 400, size + 4, cr, cg, cb, ca, 0.0, 0.5)
 end
 
+---@param label string
+---@param value number
+---@param x number
+---@param y number
+---@param width number
+---@param height number
+---@param font string?
+---@param fontSize number?
 local function drawAxisBar(label, value, x, y, width, height, font, fontSize)
     local fontName = font or 'Unageo-Medium'
     local size = fontSize or 11
@@ -58,6 +78,14 @@ local function drawAxisBar(label, value, x, y, width, height, font, fontSize)
     DrawEx.TextAdditive(fontName, valueStr, size - 1, barX + barWidth + 10, y, 60, height, 0.7, 0.7, 0.7, 1.0, 0.0, 0.5)
 end
 
+---@param label string
+---@param value number
+---@param x number
+---@param y number
+---@param width number
+---@param height number
+---@param font string?
+---@param fontSize number?
 local function drawProgressBar(label, value, x, y, width, height, font, fontSize)
     local fontName = font or 'Unageo-Medium'
     local size = fontSize or 11
@@ -80,6 +108,14 @@ local function drawProgressBar(label, value, x, y, width, height, font, fontSize
     DrawEx.TextAdditive(fontName, valueStr, size - 1, barX + barWidth + 10, y, 60, height, 0.7, 0.7, 0.7, 1.0, 0.0, 0.5)
 end
 
+---@param label string
+---@param xValue number
+---@param yValue number
+---@param x number
+---@param y number
+---@param size number
+---@param font string?
+---@param fontSize number?
 local function drawStickVisualizer(label, xValue, yValue, x, y, size, font, fontSize)
     local fontName = font or 'Unageo-Medium'
     local textSize = fontSize or 11
@@ -101,6 +137,19 @@ local function drawStickVisualizer(label, xValue, yValue, x, y, size, font, font
         Color(0.2 + math.abs(xValue) * 0.6, 0.8 - math.abs(yValue) * 0.4, 0.2, 1.0))
 end
 
+---@param lineDefs (string|{ label: string, getValue: fun(): any })[]
+---@param startX number?
+---@param startY number?
+---@param lineHeight number?
+---@param font string?
+---@param fontSize number?
+---@param r number?
+---@param g number?
+---@param b number?
+---@param a number?
+---@param alignX number?
+---@param alignY number?
+---@param blendMode string?
 local function drawDebugLines(lineDefs, startX, startY, lineHeight, font, fontSize, r, g, b, a, alignX, alignY, blendMode)
     local x = startX or 40
     local y = startY or 40
@@ -113,6 +162,7 @@ local function drawDebugLines(lineDefs, startX, startY, lineHeight, font, fontSi
     local drawFunc = mode == "alpha" and DrawEx.TextAlpha or DrawEx.TextAdditive
 
     for _, item in ipairs(lineDefs) do
+        ---@type string|nil
         local line
         if type(item) == "table" and type(item.label) == "string" and type(item.getValue) == "function" then
             line = string.format("%s: %s", item.label, tostring(item.getValue()))
@@ -126,16 +176,24 @@ local function drawDebugLines(lineDefs, startX, startY, lineHeight, font, fontSi
     end
 end
 
+---@return table<integer, string>
 local function buildButtonNameLookup()
+    ---@type table<integer, string>
     local lookup = {}
     for name, value in pairs(Button) do
         if type(value) == "number" then
-            lookup[value] = name
+            lookup[value --[[@as integer]]] = name --[[@as string]]
         end
     end
     return lookup
 end
 
+---@param count integer
+---@param accumulatedTime number
+---@param deltaTime number
+---@param smoothFPS number
+---@param timeScale number?
+---@return integer, number, number
 local function computeTimeAndFrameCounts(count, accumulatedTime, deltaTime, smoothFPS, timeScale)
     count = count + 1
     accumulatedTime = accumulatedTime + deltaTime
@@ -151,6 +209,7 @@ end
 
 function InputTest:drawInputState()
     local x = 40
+    ---@type number
     local y = 120
     local lineHeight = 22
     local sectionGap = 30
@@ -236,23 +295,23 @@ function InputTest:drawInputState()
         local rStickX = Input:getValue(Button.GamepadRightStickX)
         local rStickY = Input:getValue(Button.GamepadRightStickY)
 
-        y = y + lineHeight
-        drawStickVisualizer("L Stick", lStickX, lStickY, x, y - 10, 100, 'Unageo-Medium', 11)
-        drawStickVisualizer("R Stick", rStickX, rStickY, x + 120, y - 10, 100, 'Unageo-Medium', 11)
-        y = y + 110
+        local gy = y + lineHeight
+        drawStickVisualizer("L Stick", lStickX, lStickY, x, gy - 10, 100, 'Unageo-Medium', 11)
+        drawStickVisualizer("R Stick", rStickX, rStickY, x + 120, gy - 10, 100, 'Unageo-Medium', 11)
+        gy = gy + 110
 
-        drawLabelValue("Buttons Held", self.heldGpButtonsStr, x, y)
-        y = y + lineHeight
+        drawLabelValue("Buttons Held", self.heldGpButtonsStr, x, gy)
+        gy = gy + lineHeight
 
         local recentGpX = x + 110
-        DrawEx.TextAdditive('Unageo-Medium', "Recent:", 12, x, y, 100, lineHeight, 0.9, 0.9, 0.9, 1.0, 0.0, 0.5)
+        DrawEx.TextAdditive('Unageo-Medium', "Recent:", 12, x, gy, 100, lineHeight, 0.9, 0.9, 0.9, 1.0, 0.0, 0.5)
         if #self.lastPressedGpButtons == 0 then
-            DrawEx.TextAdditive('Unageo-Medium', "(press any)", 10, recentGpX, y, 200, lineHeight, 0.5, 0.5, 0.5, 0.7, 0.0, 0.5)
+            DrawEx.TextAdditive('Unageo-Medium', "(press any)", 10, recentGpX, gy, 200, lineHeight, 0.5, 0.5, 0.5, 0.7, 0.0, 0.5)
         else
             for _, entry in ipairs(self.lastPressedGpButtons) do
                 local age = self.time - entry.time
                 local alpha = math.max(0.2, 1.0 - (age / self.keyHistoryDuration))
-                DrawEx.TextAdditive('Unageo-Medium', entry.name, 10, recentGpX, y, 80, lineHeight, 0.7, 0.9, 0.7, alpha, 0.0, 0.5)
+                DrawEx.TextAdditive('Unageo-Medium', entry.name, 10, recentGpX, gy, 80, lineHeight, 0.7, 0.9, 0.7, alpha, 0.0, 0.5)
                 recentGpX = recentGpX + 25 + #entry.name * 4
             end
         end
@@ -339,10 +398,11 @@ function InputTest:drawGamepadCursor()
     DrawEx.Circle(self.gamepadCursorX, self.gamepadCursorY, halfSize - 33, color)
 end
 
+---@param dt number
 function InputTest:updateBindings(dt)
     if self.runProfiler then self.profiler:start() end
-    for _, binding in pairs(ShipActions) do binding:update(dt) end
-    for _, binding in pairs(GamepadCursorActions) do binding:update(dt) end
+    for _, binding in pairs(ShipActions --[[@as table<string, ActionBinding>]]) do binding:update(dt) end
+    for _, binding in pairs(GamepadCursorActions --[[@as table<string, ActionBinding>]]) do binding:update(dt) end
     if self.runProfiler then self.profiler:stop() end
 end
 
@@ -375,9 +435,16 @@ function InputTest:updateInputState()
     self.inputCursorCancel    = GamepadCursorActions.Cancel:get()
 end
 
+---@param dt number
 function InputTest:updateShipPhysics(dt)
     local boostMult = 1.0 + self.inputShipBoost * 1.5
     
+    ---@param current number
+    ---@param input number
+    ---@param accel number
+    ---@param decay number
+    ---@param maxVal number
+    ---@return number
     local function updateAxisSmooth(current, input, accel, decay, maxVal)
         if math.abs(input) > 0.001 then
             local target = math.max(-maxVal, math.min(maxVal, input * maxVal))
@@ -391,6 +458,11 @@ function InputTest:updateShipPhysics(dt)
         end
     end
 
+    ---@param current number
+    ---@param input number
+    ---@param smoothing number
+    ---@param maxVal number
+    ---@return number
     local function updateAxisDirect(current, input, smoothing, maxVal)
         local target = math.max(-maxVal, math.min(maxVal, input))
         local diff = target - current
@@ -409,6 +481,7 @@ function InputTest:updateShipPhysics(dt)
     self.shipPitch = updateAxisDirect(self.shipPitch, self.inputShipPitch, self.rotationAccel, self.maxRotation)
 end
 
+---@param dt number
 function InputTest:updateGamepadCursor(dt)
     local speed = 400 * dt
     self.gamepadCursorX = self.gamepadCursorX + self.inputCursorMoveX * speed

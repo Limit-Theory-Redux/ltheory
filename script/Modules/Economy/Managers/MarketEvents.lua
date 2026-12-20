@@ -10,7 +10,25 @@ local Sfx = require("Shared.Audio.Sfx")
 ---
 --- An event eases in and out (`ramp` of its time each way), and is posted as
 --- news to a player within `newsRange` jumps.
+---@class MarketEventKindConfig
+---@field id string
+---@field groups string[]
+---@field factor number[]
+---@field duration number[]
+---@field title string
+---@field text string
+---@field weight number
+---@field count integer[]
+---@field offscreenOnly boolean|nil
+
 ---@class MarketEvents
+---@field events MarketEvent[]
+---@field nextId integer
+---@field timer number|nil
+---@field lastAt number|nil
+---@field now number|nil
+---@field liveSystem integer|nil
+---@field liveChanged boolean|nil
 local MarketEvents = {
     events = {},
     nextId = 1,
@@ -18,6 +36,7 @@ local MarketEvents = {
     liveSystem = nil, -- the system whose stations are live (set by the game)
 }
 
+---@return table<string, any>
 local function cfg() return Config.game.marketEvents end
 
 local rng = nil
@@ -143,6 +162,7 @@ end
 ---@param systemId integer
 ---@param itemId integer|nil nil: any item
 function MarketEvents:affecting(systemId, itemId)
+    ---@type MarketEvent[]
     local out = {}
     for _, e in ipairs(self.events) do
         if e.systemId == systemId and (not itemId or e.items[itemId]) then out[#out + 1] = e end
@@ -151,8 +171,13 @@ function MarketEvents:affecting(systemId, itemId)
 end
 
 --- The goods of some groups with a price, by id.
+---@param groups string[]
+---@return ItemDefinition[]
 local function goodsOf(groups)
-    local want, out = {}, {}
+    ---@type table<string, boolean>
+    local want = {}
+    ---@type ItemDefinition[]
+    local out = {}
     for _, g in ipairs(groups) do want[g] = true end
     for _, def in pairs(Items.byName or {}) do
         if want[def.group] and def.startEquilibriumPrice and not def.prize then out[#out + 1] = def end
@@ -170,8 +195,12 @@ local function formatNames(names)
     return names[1] or "goods"
 end
 
+---@param kindId string
+---@return MarketEventKindConfig|nil
 local function findKind(kindId)
-    for _, k in ipairs(cfg().kinds or {}) do
+    ---@type MarketEventKindConfig[]
+    local allKinds = cfg().kinds or {}
+    for _, k in ipairs(allKinds) do
         if k.id == kindId then return k end
     end
     return nil
@@ -197,12 +226,15 @@ function MarketEvents:triggerFromWorld(game, now)
 
     -- 1. Ship losses -> Pirate Raids event on actual wanted rebuild parts
     --    (Lawless spawns very few lawful ships, so even 1 open loss triggers raids)
-    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"]
+    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
     local minRaidOrders = (hostility >= 4) and 1 or 2
     if Attrition and Attrition.orders and #Attrition.orders >= minRaidOrders then
         local kind = findKind("raids")
         if kind then
-            local items, names = {}, {}
+            ---@type table<integer, boolean>
+            local items = {}
+            ---@type string[]
+            local names = {}
             for _, order in ipairs(Attrition.orders) do
                 for _, def in ipairs(order.items or {}) do
                     if not items[def.id] and #names < 3 then
@@ -236,10 +268,13 @@ function MarketEvents:triggerFromWorld(game, now)
 
     -- 2. Full station silos -> Mining/Industrial Boom on genuinely overstocked goods
     --    (skip during active wartime Attrition losses or in Lawless space)
-    local StationTradeSystem = package.loaded["Modules.Economy.Systems.StationTradeSystem"]
+    local StationTradeSystem = package.loaded["Modules.Economy.Systems.StationTradeSystem"] --[[@as StationTradeSystem|nil]]
     local hasAttrition = Attrition and Attrition.orders and #Attrition.orders >= 1
     if StationTradeSystem and game.stations and not hasAttrition and hostility < 4 then
-        local surplusItems, surplusNames = {}, {}
+        ---@type table<integer, boolean>
+        local surplusItems = {}
+        ---@type string[]
+        local surplusNames = {}
         for _, st in ipairs(game.stations) do
             if st and st:isValid() then
                 for _, row in ipairs(StationTradeSystem:listing(st)) do
@@ -286,16 +321,21 @@ function MarketEvents:start(game, now)
     local systems = BountyBoard.within(game.galaxy, game.currentSystemId, c.range)
     if #systems == 0 then return nil end
     -- Not twice at once in the same system
+    ---@type table<integer, boolean>
     local busy = {}
     for _, e in ipairs(self.events) do busy[e.systemId] = true end
+    ---@type integer[]
     local free = {}
     for _, id in ipairs(systems) do if not busy[id] then free[#free + 1] = id end end
     if #free == 0 then return nil end
     local systemId = free[r:getInt(1, #free)]
 
     -- Some kinds are only for the systems the player is not in
+    ---@type MarketEventKindConfig[]
     local kinds = {}
-    for _, k in ipairs(c.kinds) do
+    ---@type MarketEventKindConfig[]
+    local allKinds = c.kinds or {}
+    for _, k in ipairs(allKinds) do
         if not (k.offscreenOnly and systemId == game.currentSystemId) then kinds[#kinds + 1] = k end
     end
     if #kinds == 0 then return nil end
@@ -308,8 +348,12 @@ function MarketEvents:start(game, now)
     end
     local goods = goodsOf(kind.groups)
     if #goods == 0 then return nil end
-    local items, names = {}, {}
+    ---@type table<integer, boolean>
+    local items = {}
+    ---@type string[]
+    local names = {}
     for _ = 1, math.min(#goods, r:getInt(kind.count[1], kind.count[2])) do
+        ---@type ItemDefinition
         local def
         repeat def = goods[r:getInt(1, #goods)] until not items[def.id]
         items[def.id] = true
@@ -336,6 +380,7 @@ end
 function MarketEvents:update(game, now)
     self.now = now
     self.liveSystem = game.currentSystemId
+    ---@type { text: string, color: number[], systemId: integer }[]
     local out = {}
     local c = cfg()
     if not c or not game.galaxy then return out end
@@ -385,8 +430,10 @@ end
 -- Saving
 
 function MarketEvents:snapshot()
+    ---@type { id: integer, kind: string, systemId: integer, items: integer[], factor: number, startsAt: number, endsAt: number, title: string, text: string }[]
     local out = {}
     for _, e in ipairs(self.events) do
+        ---@type integer[]
         local items = {}
         for id in pairs(e.items) do items[#items + 1] = id end
         out[#out + 1] = { id = e.id, kind = e.kind, systemId = e.systemId, items = items, factor = e.factor,
@@ -401,10 +448,15 @@ function MarketEvents:restore(state)
     self.nextId = state.nextId
     self.timer = tonumber(state.timer)
     self.now = tonumber(state.now)
-    self.liveSystem = tonumber(state.liveSystem)
+    local liveSys = tonumber(state.liveSystem)
+    self.liveSystem = liveSys and math.floor(liveSys) or nil
     for _, e in ipairs(state.events) do
+        ---@type table<integer, boolean>
         local items = {}
-        for _, id in ipairs(e.items) do items[tonumber(id)] = true end
+        for _, id in ipairs(e.items) do
+            local num = tonumber(id)
+            if num then items[math.floor(num)] = true end
+        end
         self.events[#self.events + 1] = { id = e.id, kind = e.kind, systemId = e.systemId,
             items = items, factor = e.factor, startsAt = e.startsAt,
             endsAt = e.endsAt, title = e.title, text = e.text }

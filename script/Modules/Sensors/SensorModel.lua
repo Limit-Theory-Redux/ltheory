@@ -649,9 +649,11 @@ end
 ---@return number metres
 function SensorModel.maxRange(test)
     if not test(1) then return 0 end
+    ---@type number, number
     local lo, hi = 0, 9
     if test(10 ^ hi) then return math.huge end
     for _ = 1, 36 do
+        ---@type number
         local mid = 0.5 * (lo + hi)
         if test(10 ^ mid) then lo = mid else hi = mid end
     end

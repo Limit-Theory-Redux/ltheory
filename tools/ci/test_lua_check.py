@@ -393,6 +393,103 @@ class LooseTables(unittest.TestCase):
         self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
 
 
+class NoUnknown(unittest.TestCase):
+    @staticmethod
+    def _diag(file: str, line: int, code: str = "no-unknown", message: str = "Cannot infer type of variable.") -> lc.Diagnostic:
+        return lc.Diagnostic("lua-language-server", file, line, 5, "error", code, message)
+
+    def test_partitions_no_unknown_from_other_luals_diagnostics(self):
+        diags = [
+            self._diag("script/A.lua", 10, "need-check-nil", "Need check nil."),
+            self._diag("script/A.lua", 12, "no-unknown"),
+            self._diag("script/B.lua", 20, "no-unknown"),
+            self._diag("script/B.lua", 25, "undefined-field", "Undefined field."),
+        ]
+        other, by_file = lc.no_unknown.partition_diagnostics(diags)
+        self.assertEqual([(d.file, d.line, d.code) for d in other], [
+            ("script/A.lua", 10, "need-check-nil"),
+            ("script/B.lua", 25, "undefined-field"),
+        ])
+        self.assertEqual(lc.no_unknown.count_by_file(by_file), {
+            "script/A.lua": 1,
+            "script/B.lua": 1,
+        })
+
+    def test_ratchet_failures_stale_baselines_and_unlisted_files(self):
+        r = lc.no_unknown.ratchet(
+            {"same.lua": 3, "over.lua": 4, "under.lua": 1, "new.lua": 1},
+            {"same.lua": 3, "over.lua": 2, "under.lua": 2, "cleared.lua": 1},
+        )
+        self.assertEqual(r.over, {"over.lua": (4, 2), "new.lua": (1, 0)})
+        self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
+        r_scoped = lc.no_unknown.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
+        self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
+
+    def test_check_no_unknown_emits_over_and_stale_diagnostics(self):
+        by_file = {
+            "script/Over.lua": [self._diag("script/Over.lua", 7), self._diag("script/Over.lua", 9)],
+            "script/New.lua": [self._diag("script/New.lua", 3)],
+            "script/Under.lua": [self._diag("script/Under.lua", 4)],
+            "script/Same.lua": [self._diag("script/Same.lua", 2)],
+        }
+        baseline = {
+            "script/Over.lua": 1,
+            "script/Under.lua": 3,
+            "script/Same.lua": 1,
+            "script/Cleared.lua": 2,
+        }
+        diags = lc.check_no_unknown(by_file, None, baseline=baseline)
+        self.assertEqual([(d.file, d.line, d.code) for d in diags], [
+            ("script/New.lua", 3, "no-unknown"),
+            ("script/Over.lua", 7, "no-unknown"),
+            ("script/Over.lua", 9, "no-unknown"),
+            ("script/Cleared.lua", 1, "no-unknown-baseline"),
+            ("script/Under.lua", 1, "no-unknown-baseline"),
+        ])
+        self.assertIn("may have 0 such, it has 1", diags[0].message)
+        self.assertIn("--update-no-unknown-baseline", diags[3].message)
+
+    def test_update_no_unknown_baseline_allows_decrease_and_blocks_increase(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "no_unknown.json"
+            # Initial write when file does not exist yet
+            rc = lc.update_no_unknown_baseline(
+                {"script/A.lua": [self._diag("script/A.lua", 1), self._diag("script/A.lua", 2)]},
+                baseline_path=path,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(lc.no_unknown.load_baseline(path), {"script/A.lua": 2})
+
+            # Refuses to raise an existing file or add an unlisted file
+            rc_over = lc.update_no_unknown_baseline(
+                {
+                    "script/A.lua": [self._diag("script/A.lua", 1), self._diag("script/A.lua", 2)],
+                    "script/New.lua": [self._diag("script/New.lua", 5)],
+                },
+                baseline_path=path,
+            )
+            self.assertEqual(rc_over, 1)
+            self.assertEqual(lc.no_unknown.load_baseline(path), {"script/A.lua": 2})
+
+            # Lowers baseline when count drops
+            rc_lower = lc.update_no_unknown_baseline(
+                {"script/A.lua": [self._diag("script/A.lua", 1)]},
+                baseline_path=path,
+            )
+            self.assertEqual(rc_lower, 0)
+            self.assertEqual(lc.no_unknown.load_baseline(path), {"script/A.lua": 1})
+
+            # Reaches empty baseline and still refuses to raise from 0
+            rc_zero = lc.update_no_unknown_baseline({}, baseline_path=path)
+            self.assertEqual(rc_zero, 0)
+            self.assertEqual(lc.no_unknown.load_baseline(path), {})
+            rc_regress = lc.update_no_unknown_baseline(
+                {"script/A.lua": [self._diag("script/A.lua", 1)]},
+                baseline_path=path,
+            )
+            self.assertEqual(rc_regress, 1)
+
+
 class InstallLuaLS(unittest.TestCase):
     @staticmethod
     def _make_tar_gz(entries: dict[str, bytes]) -> bytes:

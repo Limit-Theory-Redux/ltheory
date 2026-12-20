@@ -31,6 +31,7 @@ local WeaponResolver = require("Shared.Content.WeaponResolver")
 ---@field sideMatch boolean|nil
 ---@field weaponId integer|nil
 ---@field weaponRef ProceduralContentRef|nil
+---@field minimumTurretScale number|nil
 
 ---@class ShipArmamentManager
 ---@field mountDiscovery HullMountDiscovery
@@ -135,6 +136,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
         bodyComponent:getRadius() * (placement.clearanceMultiplier or 0.04),
         bodyComponent:getRadius() * (placement.minimumClearanceFraction or 0.02))
     local hullScale = math.max(bodyComponent:getScale(), 0.0001)
+    ---@type DiscoveredHullMount[]
     local installedMounts = {}
     local beamMountCount = 0
     local projectileMountCount = 0
@@ -184,12 +186,15 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
     local controlMode = controlArgs.mode
         or (defaultWeapon.firePolicy and defaultWeapon.firePolicy.defaultMode)
     assert(controlMode, "armament default weapon has no fire mode")
+    ---@type string[]
     local mountIds = {}
+    ---@type table<string, boolean>
     local installedById = {}
     for _, mount in ipairs(installedMounts) do
         table.insert(mountIds, mount.mountId)
         installedById[mount.mountId] = true
     end
+    ---@type string[]
     local sequence = controlArgs.sequence or mountIds
     for index, mountId in ipairs(sequence) do
         assert(installedById[mountId],
@@ -204,15 +209,18 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
         control:setActive(controlArgs.active == true)
     end
 
+    ---@type WeaponCapacitorComponent|nil
     local capacitor
     if args.capacitors ~= false then
         capacitor = shipHandle.root:add(ConstructComponents.WeaponCapacitor(args.capacitors or {}))
     end
+    ---@type WeaponTrackingComponent|nil
     local weaponTrackingComponent
     if args.trackingComponent ~= false then
         weaponTrackingComponent = shipHandle.root:add(ConstructComponents.WeaponTracking(
             args.trackingComponent or {}))
     end
+    ---@type TargetingComponent|nil
     local targeting
     if args.targeting ~= false then
         local targetingArgs = args.targeting or {}
@@ -225,7 +233,9 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
     end
 
     local generatedTurrets = self.turretGenerator:create(shipHandle.root, installedMounts)
+    ---@type WeaponMount[]
     local turrets = {}
+    ---@type table<string, WeaponMount>
     local turretsById = {}
     for index, generatedTurret in ipairs(generatedTurrets) do
         local mount = installedMounts[index]
@@ -246,8 +256,8 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
             component = turretComponent --[[@as TurretComponent]],
             body = turretBody,
             minimumTurretScale = mount.minimumTurretScale,
-            localPosition = generatedTurret.localPosition,
-            bodyLocalPosition = generatedTurret.bodyLocalPosition,
+            localPosition = generatedTurret.localPosition --[[@as Vec3f]],
+            bodyLocalPosition = generatedTurret.bodyLocalPosition --[[@as Position|nil]],
             localRotation = generatedTurret.localRotation
                 or turretComponent:getLocalRotation(),
             surfaceNormal = generatedTurret.surfaceNormal,

@@ -26,8 +26,14 @@ end
 
 --- The goods of some groups a hauler may carry: priced, not a bounty prize,
 --- and no dearer than `ceiling` a unit.
+---@param groups string[]
+---@param ceiling number
+---@return ItemDefinition[]
 local function goodsOf(groups, ceiling)
-    local want, out = {}, {}
+    ---@type table<string, boolean>
+    local want = {}
+    ---@type ItemDefinition[]
+    local out = {}
     for _, g in ipairs(groups) do want[g] = true end
     for _, def in pairs(Items.byName or {}) do
         local price = def.startEquilibriumPrice
@@ -40,9 +46,12 @@ local function goodsOf(groups, ceiling)
 end
 
 --- The pirates' parts, in the proportions of their rebuild bills.
+---@return table<integer, integer>, number
 local function pirateParts()
     local losses = Config.game.attrition and Config.game.attrition.losses or {}
-    local mix, value = {}, 0
+    ---@type table<integer, integer>
+    local mix = {}
+    local value = 0
     for _, role in ipairs({ "pirate", "pirateScout", "pirateMerchant", "pirateMiner" }) do
         for _, entry in ipairs(losses[role] or {}) do
             local def = Items:getByName(entry[1])
@@ -65,11 +74,13 @@ function Manifests.roll(role, rng)
     local spec = c and c.roles and c.roles[role]
     if not spec then return nil end
     local budget = spec.value[1] + (spec.value[2] - spec.value[1]) * rng:getUniform()
+    ---@type ItemStack[]
     local out = {}
     if spec.pirateParts then
         local mix, value = pirateParts()
         if value <= 0 then return nil end
         local scale = budget / value
+        ---@type integer[]
         local ids = {}
         for id in pairs(mix) do ids[#ids + 1] = id end
         table.sort(ids)
@@ -81,8 +92,10 @@ function Manifests.roll(role, rng)
     local goods = goodsOf(spec.groups, budget)
     if #goods == 0 then return nil end
     local kinds = math.min(#goods, rng:getInt(spec.kinds[1], spec.kinds[2]))
+    ---@type table<integer, boolean>
     local chosen = {}
     for _ = 1, kinds do
+        ---@type ItemDefinition
         local def
         repeat def = goods[rng:getInt(1, #goods)] until not chosen[def.id]
         chosen[def.id] = true
@@ -97,7 +110,10 @@ end
 ---@param record NpcRecord an NPC's record
 ---@return ItemStack[]
 function Manifests.carried(record)
+    ---@type table<integer, integer>
     local byId = {}
+    ---@param id integer|nil
+    ---@param units integer|nil
     local function add(id, units)
         if id and units and units > 0 then byId[id] = (byId[id] or 0) + units end
     end

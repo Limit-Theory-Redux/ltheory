@@ -14,6 +14,9 @@ local function Dropdown(args)
 
     ---The open list, on a layer of its own below the field; as wide as the
     ---field, or wider when a choice's name needs it.
+    ---@param w number
+    ---@param selections string[]
+    ---@param index integer|nil
     local function renderList(w, selections, index)
         local listFont = MenuStyle.fontOf("light", 24)
         Gui:beginLayerBelow()
@@ -24,6 +27,7 @@ local function Dropdown(args)
         Gui:setBackgroundColor(C.panel)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(C.fieldBorder)
+        ---@type integer|nil
         local picked
         for i, name in ipairs(selections) do
             Gui:beginStackContainer()
@@ -58,7 +62,9 @@ local function Dropdown(args)
 
     return widget(function(_, ctx)
         local enabled = not args.enabled or args.enabled()
+        ---@type string[]
         local selections = value(args.selections) or {}
+        ---@type integer|nil
         local index = args.getIndex()
         local w = args.w
 

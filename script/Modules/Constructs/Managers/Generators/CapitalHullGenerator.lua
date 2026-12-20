@@ -140,13 +140,19 @@ local function bounded(value, minimum, maximum, fallback)
     return math.max(minimum, math.min(maximum, value))
 end
 
+---@generic T
+---@param source T
+---@return T
 local function copyTable(source)
+    ---@type table<any, any>
     local result = {}
-    for key, value in pairs(source or {}) do
-        if isPlainTable(value) then
-            result[key] = copyTable(value)
-        else
-            result[key] = value
+    if type(source) == "table" then
+        for key, value in pairs(source --[[@as table<any, any>]]) do
+            if isPlainTable(value) then
+                result[key] = copyTable(value)
+            else
+                result[key] = value
+            end
         end
     end
     return result
@@ -184,16 +190,22 @@ local PAD_RADIUS = {
 ---@param mesh Mesh
 ---@return number[]
 local function hullTriangles(mesh)
-    local xs, ys, zs = {}, {}, {}
+    ---@type table<integer, number>
+    local xs = {}
+    ---@type table<integer, number>
+    local ys = {}
+    ---@type table<integer, number>
+    local zs = {}
     for i = 0, mesh:getVertexCount() - 1 do
         local v = mesh:getVertex(i)
         xs[i], ys[i], zs[i] = v.px, v.py, v.pz
     end
+    ---@type number[]
     local tris = {}
     MeshIndexData.read(mesh, function(idx, count)
         local n = 0
         for i = 0, tonumber(count) - 1 do
-            local k = idx[i]
+            local k = tonumber(idx[i]) --[[@as integer]]
             tris[n + 1], tris[n + 2], tris[n + 3] = xs[k], ys[k], zs[k]
             n = n + 3
         end
@@ -209,6 +221,7 @@ end
 ---@param fromAbove boolean
 ---@return number|nil
 local function surfaceAt(tris, x, z, fromAbove)
+    ---@type number|nil
     local best
     for i = 1, #tris, 9 do
         local ax, ay, az = tris[i], tris[i + 1], tris[i + 2]
@@ -245,7 +258,10 @@ local function seat(tris, x, z, r, fromAbove)
     local ax = math.abs(x)
     for _ = 1, 14 do
         local px = sign * ax
-        local near, far
+        ---@type number|nil
+        local near
+        ---@type number|nil
+        local far
         local ok = true
         for _, o in ipairs({ { 0, 0 }, { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } }) do
             local y = surfaceAt(tris, px + o[1], z + o[2], fromAbove)
@@ -253,7 +269,7 @@ local function seat(tris, x, z, r, fromAbove)
                 ok = false
                 break
             end
-            if near == nil then
+            if near == nil or far == nil then
                 near, far = y, y
             elseif fromAbove then
                 near, far = math.max(near, y), math.min(far, y)
@@ -307,7 +323,12 @@ local function addStructuralSockets(hull, dimensions, mountDecks)
             or dimensions.beam * (PAD_RADIUS[descriptor.mountSizeClass] or 0.075)
 
         -- Where the pad goes, the same both sides
-        local centerX, near, far
+        ---@type number|nil
+        local centerX
+        ---@type number|nil
+        local near
+        ---@type number|nil
+        local far
         if not isSide then
             centerX, near, far = seat(tris, halfBeam * xFactor, z, r, not below)
         end
@@ -332,6 +353,7 @@ local function addStructuralSockets(hull, dimensions, mountDecks)
             local sideSign = side == MountSide.Port and -1 or 1
             local x = sideSign * centerX
             local normal = normalForSurface(surfaceBand, sideSign)
+            ---@type Position
             local position
             if isSide then
                 local halfX, halfY, halfZ = r, r * 1.2, r
@@ -391,8 +413,10 @@ function CapitalHullGenerator:generate(seed, recipe)
     assert(seed ~= nil, "capital hull generation requires a seed")
     recipe = recipe or {}
     local archetype = recipe.archetype or "capital"
+    ---@type { length: number, beam: number, height: number }
     local defaults = ShipModels.defaultDimensions(archetype)
     local dimensionsRecipe = recipe.dimensions or {}
+    ---@type CapitalHullDimensions
     local dimensions = {
         length = bounded(dimensionsRecipe.length, 2.0, 40.0, defaults.length),
         beam = bounded(dimensionsRecipe.beam, 1.0, 20.0, defaults.beam),
@@ -408,11 +432,12 @@ function CapitalHullGenerator:generate(seed, recipe)
     local glow = MeshBuilder.new()
     local trim = MeshBuilder.new()
     glow:trackParts()
-    local engines = ShipModels.emitArchetype(archetype, hull, glow, dimensions, frameRng, trim)
+    local engines = ShipModels.emitArchetype(archetype, hull, glow, dimensions --[[@as ShipDims]], frameRng, trim)
     local sockets = addStructuralSockets(hull, dimensions, mountDecks)
 
     if mountDecks.jitter then
         -- Sample once per bilateral pair so mirrored socket capabilities remain equal.
+        ---@type table<string, number>
         local jitterByPair = {}
         for _, socket in ipairs(sockets) do
             local pairId = socket.pairId or socket.socketId

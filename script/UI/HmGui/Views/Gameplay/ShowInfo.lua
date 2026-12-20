@@ -105,6 +105,7 @@ end
 ---@param h number
 local function sparkline(samples, w, h)
     local lo, hi = math.huge, -math.huge
+    ---@type [integer, number][]
     local pts = {}
     for i, v in ipairs(samples) do
         if v then
@@ -138,6 +139,7 @@ end
 ---@return (number|false)[]|nil samples, string|nil station name
 local function priceSeries(itemId)
     local PriceHistory = require("Modules.Economy.Managers.PriceHistory")
+    ---@type Meridian|nil
     local g = rawget(_G, "Meridian")
     if g and g.docked and g.docked.key then
         local s = PriceHistory:get(g.docked.key, itemId)
@@ -158,6 +160,7 @@ end
 ---@param list { item: ItemDefinition, count: integer }[]
 ---@return string
 local function goods(list)
+    ---@type string[]
     local parts = {}
     for _, io in ipairs(list) do
         parts[#parts + 1] = string.format("%d %s", io.count, io.item.displayName)
@@ -168,7 +171,10 @@ end
 ---@param item ItemDefinition
 local function recipes(item)
     local Productions = require("Shared.Registries.Productions")
-    local made, used = {}, {}
+    ---@type ProductionDefinition[]
+    local made = {}
+    ---@type ProductionDefinition[]
+    local used = {}
     for _, def in ipairs(Productions:getAll()) do
         for _, o in ipairs(def.outputs) do
             if o.item.id == item.id then made[#made + 1] = def break end
@@ -238,6 +244,7 @@ end
 
 ---@param ref RichRef
 local function shipBody(ref)
+    ---@type Meridian|nil
     local g = rawget(_G, "Meridian")
     local entity = ref.entity
     local record = entity and g and g.npcs and g.npcs:recordOf(entity) or nil
@@ -254,7 +261,7 @@ local function shipBody(ref)
             Reputation:isHostile(record.faction) and C.hostile or (Reputation:isFriendly(record.faction) and C.friendly or nil))
     end
     if record.role then row("Role", tostring(record.role):sub(1, 1):upper() .. tostring(record.role):sub(2)) end
-    local here = g:shipPosition()
+    local here = g and g:shipPosition()
     if here and entity and entity:isValid() then
         local PhysicsComponents = require("Modules.Physics.Components")
         local tf = entity:get(PhysicsComponents.Transform)

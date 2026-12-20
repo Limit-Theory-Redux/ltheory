@@ -148,14 +148,35 @@ local TIER_COLORS = {
     { 0.88, 0.25, 0.95 },
 }
 
+---@class BountyTierConfig
+---@field name string
+---@field role string|nil
+---@field escorts integer|nil
+---@field escortRoles string[]|nil
+---@field escortRole string|nil
+---@field credits integer
+---@field standing number
+---@field commendations integer
+---@field prize number|nil
+---@field weaponShare number|nil
+---@field sizeClass string|nil
+---@field armor number|nil
+---@field offenseTier number|nil
+---@field flee number|nil
+---@field scale number|nil
+---@field health number|nil
+---@field shield number|nil
+
+---@return table<string, any>
 local function cfg()
     return Config.game.bounties
 end
 
 --- A tier's settings by index (1 Petty .. 7 Dreadnought)
 ---@param index integer
----@return table<string, unknown>
+---@return BountyTierConfig
 function BountyBoard.tier(index)
+    ---@type BountyTierConfig[]
     local tiers = cfg().tiers
     return tiers[math.max(1, math.min(#tiers, index or 1))]
 end
@@ -165,7 +186,8 @@ end
 ---@return string
 function BountyBoard.shipClass(index)
     local t = BountyBoard.tier(index)
-    local role = t and t.role and Config.game.npc.roles[t.role]
+    local rolesMap = Config.game.npc.roles --[[@as table<string, { label?: string }>]]
+    local role = t and t.role and rolesMap[t.role]
     if role and role.label then return role.label end
     return t and t.role == "pirateScout" and "Pirate scout" or "Pirate"
 end
@@ -178,10 +200,14 @@ function BountyBoard.escortSummary(index)
     local count = t and t.escorts or 0
     if count <= 0 then return "none" end
     local roles = t.escortRoles
-    local counts, order = {}, {}
+    local rolesMap = Config.game.npc.roles --[[@as table<string, { label?: string }>]]
+    ---@type table<string, integer>
+    local counts = {}
+    ---@type string[]
+    local order = {}
     for i = 1, count do
         local rName = (roles and roles[i]) or (roles and roles[#roles]) or t.escortRole or "pirate"
-        local role = Config.game.npc.roles[rName]
+        local role = rolesMap[rName]
         local label = role and role.label or rName
         if not counts[label] then
             counts[label] = 0
@@ -189,6 +215,7 @@ function BountyBoard.escortSummary(index)
         end
         counts[label] = counts[label] + 1
     end
+    ---@type string[]
     local parts = {}
     for _, label in ipairs(order) do
         parts[#parts + 1] = string.format("%d %s", counts[label], label)
@@ -266,6 +293,7 @@ function BountyBoard.jumpsBetween(galaxy, a, b)
     local seen, frontier, hops = { [a] = true }, { a }, 0
     while #frontier > 0 do
         hops = hops + 1
+        ---@type integer[]
         local nextFrontier = {}
         for _, id in ipairs(frontier) do
             local system = galaxy.systems[id]
@@ -289,6 +317,7 @@ end
 ---@param galaxy Galaxy|nil
 ---@param id integer the system
 function BountyBoard.neighbours(galaxy, id)
+    ---@type integer[]
     local out = {}
     if not galaxy then return out end
     local system = galaxy.systems[id]
@@ -305,6 +334,7 @@ end
 ---@param id integer the system
 ---@param range integer jumps
 function BountyBoard.within(galaxy, id, range)
+    ---@type integer[]
     local out = {}
     if not galaxy then return { id } end
     for other in pairs(galaxy.systems) do
@@ -382,6 +412,7 @@ function BountyBoard:prune(game)
     -- The rest: here, or a system within reach of here, of the tiers that
     -- system posts
     local nearby = BountyBoard.within(game.galaxy, here, c.postRange or 0)
+    ---@type integer[]
     local away = {}
     for _, id in ipairs(nearby) do if id ~= here then away[#away + 1] = id end end
     local tries = 0
@@ -455,7 +486,10 @@ end
 function BountyBoard:post(game, tierIndex, callsign, nemesis, where)
     local here = assert(game.currentSystemId, "bounties are posted in a system")
     where = where or here
-    local spot, area
+    ---@type { x: number, y: number, z: number }|nil
+    local spot
+    ---@type string|nil
+    local area
     if where == here then
         spot = game.npcs:startingSpot("pirate")
         if not spot then return nil end
@@ -569,6 +603,7 @@ end
 ---@param dt number
 ---@return BountyMessage[]
 function BountyBoard:update(game, dt)
+    ---@type BountyMessage[]
     local out = {}
     local now = game.simTime or 0
     local c = cfg()
@@ -592,6 +627,7 @@ function BountyBoard:update(game, dt)
                     if k.wanderTimer <= 0 then
                         k.wanderTimer = c.wander.interval
                         if random():getUniform() < c.wander.chance then
+                            ---@type integer[]
                             local options = {}
                             for _, n in ipairs(BountyBoard.neighbours(game.galaxy, k.systemId)) do
                                 local j = BountyBoard.jumpsBetween(game.galaxy, k.homeId or n, n)
@@ -736,6 +772,7 @@ end
 ---@return FittingDefinition[] fittings
 function BountyBoard.prizePool()
     local Fittings = require("Shared.Registries.Fittings")
+    ---@type FittingDefinition[]
     local pool = {}
     for _, f in ipairs(Fittings:getAll()) do
         if f.prize then pool[#pool + 1] = f end
@@ -751,7 +788,10 @@ end
 function BountyBoard.rollPrizes(tierIndex, roll)
     roll = roll or random()
     local t = BountyBoard.tier(tierIndex)
-    local weapons, modules = {}, {}
+    ---@type FittingDefinition[]
+    local weapons = {}
+    ---@type FittingDefinition[]
+    local modules = {}
     for _, f in ipairs(BountyBoard.prizePool()) do
         if f.slot == "weapon" and not f.tool then weapons[#weapons + 1] = f else modules[#modules + 1] = f end
     end
@@ -818,6 +858,7 @@ end
 --- The highest-tier nemesis, or nil.
 ---@return BountyNemesis|nil
 function BountyBoard:topNemesis()
+    ---@type BountyNemesis|nil
     local best
     for _, n in pairs(self.nemeses) do
         if not best or n.tier > best.tier then best = n end
@@ -833,7 +874,12 @@ end
 ---@return BountyNemesis[] escaped nemeses
 ---@return BountyContract[] followed contracts
 function BountyBoard:voidGone(game)
-    local void, escaped, followed = {}, {}, {}
+    ---@type string[]
+    local void = {}
+    ---@type BountyNemesis[]
+    local escaped = {}
+    ---@type BountyContract[]
+    local followed = {}
     local c = cfg()
     local CoreComponents = require("Modules.Core.Components")
     for i = #self.contracts, 1, -1 do
@@ -873,10 +919,12 @@ end
 
 ---@return BountyBoardSave
 function BountyBoard:snapshot()
+    ---@type BountyNemesis[]
     local nemeses = {}
     for name, n in pairs(self.nemeses) do
         nemeses[#nemeses + 1] = { callsign = name, tier = n.tier, escapes = n.escapes, wins = n.wins }
     end
+    ---@type BountyContractSave[]
     local contracts = {}
     for _, k in ipairs(self.contracts) do
         if not k.revenge then
@@ -889,6 +937,7 @@ function BountyBoard:snapshot()
             }
         end
     end
+    ---@type BountyVoucher[]
     local vouchers = {}
     for _, v in ipairs(self.vouchers) do
         vouchers[#vouchers + 1] = { callsign = v.callsign, tier = v.tier, credits = v.credits,

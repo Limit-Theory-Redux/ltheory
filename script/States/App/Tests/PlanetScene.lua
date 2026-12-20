@@ -9,7 +9,22 @@ local Application         = require('States.Application')
 
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local Skybox = require("Shared.Generation.Skybox")
+---@class PlanetSceneMoon
+---@field entity Entity
+---@field radius number
+---@field speed number
+---@field phase number
+---@field inclination number
+
 ---@class PlanetScene: Application
+---@field planet Entity|nil
+---@field ring Entity|nil
+---@field ringInnerRadius number|nil
+---@field ringOuterRadius number|nil
+---@field ringTiltRad number|nil
+---@field moons PlanetSceneMoon[]|nil
+---@field planetPos Vec3f
+---@field seed number
 local PlanetScene          = Subclass("PlanetScene", Application)
 
 local Registry            = require("Core.ECS.Registry")
@@ -113,13 +128,15 @@ function PlanetScene:onInit()
         targetEntity = nil
     }
 
-    self:createPlanet(self.seed)
+    self:createPlanet(self.seed --[[@as integer]])
 
     EventBus:subscribe(Event.PreRender, self, self.onStatePreRender)
     EventBus:subscribe(Event.Input, self, self.onStateInput)
     EventBus:subscribe(Event.Sim, self, self.onStateSim)
 end
 
+---@param t number
+---@return number
 function PlanetScene:easeInOutCubic(t)
     if t < 0.5 then
         return 4 * t * t * t
@@ -129,6 +146,7 @@ function PlanetScene:easeInOutCubic(t)
     end
 end
 
+---@param seed integer
 function PlanetScene:createPlanet(seed)
     if self.planet then
         -- Remove old rigid bodies from physics world before destroying entities
@@ -236,6 +254,7 @@ function PlanetScene:createPlanet(seed)
     self:updateOrbitCamera(0)
 end
 
+---@param seed integer
 function PlanetScene:createPlanetRing(seed)
     local ringRNG = RNG.Create(seed)
     local planetRadius = self.planet:get(PhysicsComponents.RigidBody):getRadius()
@@ -284,6 +303,8 @@ function PlanetScene:createPlanetRing(seed)
     Registry:attachEntity(self.planet, self.ring)
 end
 
+---@param seed integer
+---@param numMoons integer?
 function PlanetScene:createMoons(seed, numMoons)
     if not self.planet then return end
 
@@ -848,7 +869,7 @@ function PlanetScene:onStateInput(_data)
     -- Generate new planet
     if Input:isPressed(Button.KeyboardB) then
         self.seed = self.rng:get31()
-        self:createPlanet(self.seed)
+        self:createPlanet(self.seed --[[@as integer]])
     end
 
     -- Mouse click for focusing

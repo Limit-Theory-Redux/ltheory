@@ -20,6 +20,14 @@ local wrap     = Math.Wrap
 ---@field face integer
 ---@field index integer
 
+---@class GenShapeFaceRefList: List
+---@field [integer] GenShapeTopologyFaceRef
+---@field add fun(self: GenShapeFaceRefList, elem: GenShapeTopologyFaceRef): GenShapeFaceRefList
+
+---@class GenShapeIntList: List
+---@field [integer] integer
+---@field add fun(self: GenShapeIntList, elem: integer): GenShapeIntList
+
 ---@class GenShapeTopology
 ---@field v2v table<integer, integer[]>
 ---@field v2f table<integer, GenShapeTopologyFaceRef[]>
@@ -67,6 +75,7 @@ function Shape:addList(others)
         -- Copy polygons
         for j = 1, #other.polys do
             local poly = other.polys[j]
+            ---@type integer[]
             local copy = {}
             for k = 1, #poly do
                 copy[#copy + 1] = poly[k] + indexOffset
@@ -279,6 +288,7 @@ end
 ---@param n Vec3d
 ---@return integer
 function Shape:getPolyWithNormal(n)
+    ---@type integer|nil
     local polyi
     local closestDiff = 1e10
     for i = 1, #self.polys do
@@ -304,6 +314,7 @@ end
 ---@param margin number
 ---@return integer[]
 function Shape:getPolysWithNormal(n, margin)
+    ---@type integer[]
     local polys = {}
     for i = 1, #self.polys do
         local poly = self.polys[i]
@@ -336,6 +347,7 @@ end
 function Shape:getRandomPolyWithNormalList(nl, rng, margin)
     margin = margin or 0.001
 
+    ---@type integer[]
     local polys = {}
     for i = 1, #nl do
         local newPolys = self:getPolysWithNormal(nl[i], margin)
@@ -372,6 +384,7 @@ function Shape:clone()
     end
 
     for i = 1, #self.polys do
+        ---@type integer[]
         local poly = {}
         for j = 1, #self.polys[i] do
             poly[j] = self.polys[i][j]
@@ -414,7 +427,9 @@ end
 -- GetTopology ()
 ---@return GenShapeTopology|nil
 function Shape:getTopology()
+    ---@type table<integer, GenShapeFaceRefList>
     local v2f = Map(List) -- Vertex -> Connected faces
+    ---@type table<integer, GenShapeIntList>
     local v2v = Map(List) -- Vertex -> Connected vertices
 
     -- Add faces to vertex -> face list
@@ -484,6 +499,7 @@ end
 function Shape:invertPoly(pi)
     local poly = self.polys[pi]
     local first = poly[1]
+    ---@type integer[]
     local newPoly = {}
     for j = 0, #poly do
         newPoly[j + 1] = poly[#poly - j]
@@ -528,6 +544,7 @@ function Shape:extrudePoly(pi, length, scale, dir, preserveOriginal)
         return self
     end
 
+    ---@type integer[]
     local newPoly = {}
     local c = self:getFaceCentroid(poly)
 
@@ -606,6 +623,7 @@ function Shape:triangulateTriEven(pi, edgeMap, vc)
         return -- skip operation
     end
 
+    ---@type integer[]
     local verts = {}
     for j1 = 1, #poly do
         local j2 = j1 % #poly + 1
@@ -622,7 +640,7 @@ function Shape:triangulateTriEven(pi, edgeMap, vc)
     self:addTri(verts[1], poly[2], verts[2])
     self:addTri(verts[2], poly[3], verts[3])
     self:addTri(verts[3], poly[1], verts[1])
-    List.clear(poly)
+    for i = #poly, 1, -1 do poly[i] = nil end
     poly[1] = verts[1]
     poly[2] = verts[2]
     poly[3] = verts[3]
@@ -681,6 +699,7 @@ function Shape:tessellateQuad(pi, edgeMap, vc)
     end
 
     -- new vertex in center of quad
+    ---@type integer[]
     local verts = {}
     verts[1] = self:getVertexCount()
     local c = self:getFaceCentroid(quad)
@@ -705,7 +724,7 @@ function Shape:tessellateQuad(pi, edgeMap, vc)
     self:addQuad(verts[1], verts[3], quad[3], verts[4])
     self:addQuad(verts[5], verts[1], verts[4], quad[4])
     local q1 = quad[1]
-    List.clear(quad)
+    for i = #quad, 1, -1 do quad[i] = nil end
     quad[1] = q1
     quad[2] = verts[2]
     quad[3] = verts[1]
@@ -782,7 +801,9 @@ function Shape:checkRayIntersectTri(rayOrigin, rayDir, tri, _oldT)
     t = t / dot
     local p = rayOrigin + Vec3d(rayDir.x * t, rayDir.y * t, rayDir.z * t)
 
+    ---@type number, number, number
     local u0, u1, u2
+    ---@type number, number, number
     local v0, v1, v2
     if abs(n.x) > abs(n.y) then
         if abs(n.x) > abs(n.z) then

@@ -156,7 +156,7 @@ function GalaxyEconomy:record(key, systemId, label, station, now)
     self.epoch = self.epoch + 1
     local Economy = require("Modules.Economy.Components")
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
-    local Demand = package.loaded["Modules.Economy.Managers.Demand"]
+    local Demand = package.loaded["Modules.Economy.Managers.Demand"] --[[@as Demand|nil]]
     local stockCmp = station:get(Economy.Stock)
     if not key or not stockCmp then return end
     ---@type GalaxyLedger
@@ -212,7 +212,7 @@ end
 --- components and the economy's fields, for the economy's systems to stock
 --- and run. It is in no registry, so it has no id.
 ---@class VirtualStation
----@field comps table<unknown, unknown> component type -> component
+---@field comps table<any, any> component type -> component
 ---@field stationArchetype string|nil
 ---@field isTradeHub boolean|nil
 ---@field lunarMineral integer|nil the moon mineral a lunar operation supplies it with (a capital's trade hub: LunarOps)
@@ -256,6 +256,7 @@ end
 function GalaxyEconomy:seedGalaxy(galaxy, currentSystemId, now)
     self.epoch = self.epoch + 1
     if not galaxy or not galaxy.systems then return end
+    ---@type table<integer, boolean>
     local kept = {}
     for _, ledger in pairs(self.stations) do kept[ledger.systemId] = true end
     local Economy = require("Modules.Economy.Components")
@@ -267,14 +268,21 @@ function GalaxyEconomy:seedGalaxy(galaxy, currentSystemId, now)
         if system.id ~= currentSystemId and not kept[system.id] then
             local rng = RNG.Create(math.floor((tonumber(system.seed) or system.id) + 7177))
             -- The local ore: a few of the known ores, by their weights
-            local oreIds, picked = {}, {}
+            ---@type integer[]
+            local oreIds = {}
+            ---@type table<integer, boolean>
+            local picked = {}
+            ---@type number
             local total = 0
-            for _, ore in ipairs(ores) do total = total + ore.weight end
+            for _, ore in ipairs(ores) do total = total + (ore.weight or 0) end
             for _ = 1, rng:getInt(2, 4) do
-                local roll, acc = rng:getUniform() * total, 0
+                ---@type number
+                local rollVal = rng:getUniform() * total
+                ---@type number
+                local acc = 0
                 for _, ore in ipairs(ores) do
-                    acc = acc + ore.weight
-                    if roll <= acc then
+                    acc = acc + (ore.weight or 0)
+                    if rollVal <= acc then
                         if not picked[ore.id] then picked[ore.id] = true; oreIds[#oreIds + 1] = ore.id end
                         break
                     end
@@ -329,7 +337,7 @@ function GalaxyEconomy:dropSystem(systemId)
     if sys then
         sys.at = nil
         -- Its next expansion is the live system's to start now (Demand)
-        local Demand = package.loaded["Modules.Economy.Managers.Demand"]
+        local Demand = package.loaded["Modules.Economy.Managers.Demand"] --[[@as Demand|nil]]
         if Demand and sys.nextProject then Demand.nextProject = sys.nextProject end
     end
 end
@@ -365,7 +373,7 @@ function GalaxyEconomy:restore(key, station, now)
             if whole > 0 then stockCmp.units[itemId] = whole end
         end
     end
-    local Demand = package.loaded["Modules.Economy.Managers.Demand"]
+    local Demand = package.loaded["Modules.Economy.Managers.Demand"] --[[@as Demand|nil]]
     if Demand then Demand:takeOver(station, ledger.people, ledger.project) end
     require("Modules.Economy.Systems.StationTradeSystem"):invalidate(station)
     -- The station is live again: the ledger goes until it leaves
@@ -407,7 +415,7 @@ local function ledgerPrice(ledger, itemId)
     local StationTradeSystem = package.loaded["Modules.Economy.Systems.StationTradeSystem"]
         or require("Modules.Economy.Systems.StationTradeSystem")
     base = base * StationTradeSystem.frontierPriceFactor(ledger.hostility, ledger.isHideout, def)
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"]
+    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
     local factor = (MarketEvents and MarketEvents.factor)
         and MarketEvents:factor(ledger.systemId, itemId) or 1
     local target = targetOf(ledger, itemId)
@@ -519,6 +527,7 @@ end
 ---@param ledger GalaxyLedger
 ---@return ScoredLedgerLine[]
 local function lineOrder(ledger)
+    ---@type ScoredLedgerLine[]
     local order = {}
     for _, line in ipairs(ledger.recipes) do order[#order + 1] = scoreLine(ledger, line) end
     return sortLines(order)
@@ -626,6 +635,7 @@ end
 ---@param ledgers GalaxyLedger[]
 ---@return table<integer, boolean>
 local function madeIn(ledgers)
+    ---@type table<integer, boolean>
     local made = {}
     for _, ledger in ipairs(ledgers) do
         for _, line in ipairs(ledger.recipes) do
@@ -656,7 +666,10 @@ end
 ---@return integer[]
 local function oresOf(sys, ledgers)
     if sys.oreIds then return sys.oreIds end
-    local ids, seen = {}, {}
+    ---@type integer[]
+    local ids = {}
+    ---@type table<integer, boolean>
+    local seen = {}
     for _, ore in ipairs(OreData.fallback()) do
         for _, ledger in ipairs(ledgers) do
             if not seen[ore.id] and (ledger.stock[ore.id] or 0) > 0 then
@@ -682,9 +695,13 @@ local function mine(sys, ledgers, miners, dt)
     if miners <= 0 then return 0 end
     local mining = Config.game.mining
     local cargo = Config.game.npc.roles.miner and Config.game.npc.roles.miner.cargo or 12
+    ---@type { id: integer, ledger: GalaxyLedger }[]
     local wanted = {}
     for _, id in ipairs(oresOf(sys, ledgers)) do
-        local best, bestFill
+        ---@type GalaxyLedger|nil
+        local best
+        ---@type number|nil
+        local bestFill
         for _, ledger in ipairs(ledgers) do
             local target = targetOf(ledger, id)
             if target and uses(ledger, id) then
@@ -720,6 +737,7 @@ local function fill(lines, budget)
         if a.worth ~= b.worth then return a.worth > b.worth end
         return a.id < b.id
     end)
+    ---@type CargoOrder[]
     local orders = {}
     for _, line in ipairs(lines) do
         if budget <= 0 or #orders >= Config.game.freight.maxLines then break end
@@ -750,7 +768,9 @@ local function importRun(ledgers, neighbours, made)
     local f = Config.game.freight
     local best, bestLines, bestEmpty = nil, nil, 0
     for _, ledger in ipairs(ledgers) do
-        local lines, empty = {}, 0
+        ---@type { id: integer, units: integer, worth: number, need?: number }[]
+        local lines = {}
+        local empty = 0
         for id in pairs(ledger.target) do
             if not made[id] then
                 local target = targetOf(ledger, id) or 0
@@ -794,7 +814,9 @@ local function exportRun(ledgers, neighbours)
     local f = Config.game.freight
     local best, bestLines, bestWorth = nil, nil, 0
     for _, ledger in ipairs(ledgers) do
-        local lines, worth = {}, 0
+        ---@type { id: integer, units: integer, worth: number, need?: number }[]
+        local lines = {}
+        local worth = 0
         for id in pairs(ledger.target) do
             local def = Items:getDefinition(id)
             if def and def.group ~= "Waste" then
@@ -837,6 +859,7 @@ end
 ---@return boolean
 local function inSystemRun(ledgers)
     if #ledgers < 2 then return false end
+    ---@type { src: GalaxyLedger, dst: GalaxyLedger, id: integer, margin: number, value: number, units: number }|nil
     local best
     for _, src in ipairs(ledgers) do
         for id, held in pairs(src.stock) do
@@ -931,7 +954,10 @@ local function build(sys, ledgers, dt)
     end
     sys.nextProject = (sys.nextProject or con.every[1] * 3600) - dt
     if sys.nextProject > 0 then return end
-    local best, bestFill
+    ---@type GalaxyLedger|nil
+    local best
+    ---@type number|nil
+    local bestFill
     for _, ledger in ipairs(ledgers) do
         local people = peopleOf(ledger)
         local fillRate = people.room > 0 and people.population / people.room or 1
@@ -943,6 +969,7 @@ local function build(sys, ledgers, dt)
     sys.nextProject = (con.every[1] + (con.every[2] - con.every[1]) * r) * 3600
     if not best then return end
     local plan = con.projects[math.min(#con.projects, 1 + math.floor(r * #con.projects))]
+    ---@type table<integer, number>
     local needs = {}
     for _, entry in ipairs(plan.bill) do
         local id = idOf(entry[1])
@@ -974,10 +1001,11 @@ end
 ---@param dt number
 ---@return GalaxyHaulPlan|nil
 local function haulPlan(sys, ledgers, dt)
-    local levels = Config.game.hostility.levels
+    local levels = Config.game.hostility.levels --[[@as table<integer, { npcs?: table<string, integer> }>]]
     local home = Config.game.hostility.homeLevel or 1
     local level = levels[ledgers[1] and ledgers[1].hostility or home] or levels[home]
     local npcs = level and level.npcs or {}
+    ---@type GalaxyLedger[]
     local own = {}
     for _, ledger in ipairs(ledgers) do
         if lawful(ledger) then own[#own + 1] = ledger end
@@ -1041,11 +1069,13 @@ end
 ---@param currentSystemId integer
 ---@return table<integer, GalaxyLedger[]>
 function GalaxyEconomy:bySystem(currentSystemId)
+    ---@type string[]
     local keys = {}
     for key, ledger in pairs(self.stations) do
         if ledger.systemId ~= currentSystemId then keys[#keys + 1] = key end
     end
     table.sort(keys)
+    ---@type table<integer, GalaxyLedger[]>
     local out = {}
     for _, key in ipairs(keys) do
         local ledger = self.stations[key]
@@ -1083,6 +1113,7 @@ end
 ---@param galaxy Galaxy|nil
 ---@return table<integer, integer[]>
 local function neighboursOf(galaxy)
+    ---@type table<integer, integer[]>
     local out = {}
     for _, link in pairs(galaxy and galaxy.links or {}) do
         out[link.a] = out[link.a] or {}
@@ -1121,6 +1152,7 @@ local function stepSystem(self, id, systems, links, keys)
     for _, ledger in ipairs(own) do
         local dt = catchUp(ledger, self.now)
         if dt > 0 then
+            ---@type ScoredLedgerLine[]
             local order = {}
             for _, line in ipairs(ledger.recipes) do
                 pause()
@@ -1143,6 +1175,7 @@ local function stepSystem(self, id, systems, links, keys)
     local span = math.min(now - (sys.at or now), cfg().maxCatchUp)
     sys.at = now
     if span > 0 then
+        ---@type GalaxyLedger[]
         local neighbours = {}
         for _, other in ipairs(links[id] or {}) do
             for _, ledger in ipairs(systems[other] or {}) do
@@ -1161,6 +1194,7 @@ local function stepSystem(self, id, systems, links, keys)
     end
     local MarketIntel = require("Modules.Economy.Managers.MarketIntel")
     for _, ledger in ipairs(own) do
+        ---@type table<integer, MarketIntelQuote>
         local quotes = {}
         local n = 0
         for itemId in pairs(ledger.target) do
@@ -1205,8 +1239,10 @@ function GalaxyEconomy:update(dt, now, currentSystemId, galaxy, frameMs)
         self.timer = cfg().interval
         local systems = self:bySystem(currentSystemId)
         local links = neighboursOf(galaxy)
+        ---@type table<GalaxyLedger, string>
         local keys = {}
         for key, ledger in pairs(self.stations) do keys[ledger] = key end
+        ---@type integer[]
         local ids = {}
         for id in pairs(systems) do ids[#ids + 1] = id end
         table.sort(ids)

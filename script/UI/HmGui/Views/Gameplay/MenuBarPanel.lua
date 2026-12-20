@@ -55,6 +55,7 @@ function MenuBarPanel.render()
     if not game then return end
 
     local anyHover = false
+    ---@type (fun())|nil
     local action = nil
 
     Gui:beginStackContainer()
@@ -68,6 +69,7 @@ function MenuBarPanel.render()
     Gui:setSpacing(16)
 
     local tab = game.drawerTab
+    ---@type { key: string, label: string, active: boolean, fn: fun() }[]
     local items = {}
     for _, t in ipairs(require("UI.HmGui.Views.Gameplay.WindowsPanel").TABS) do
         items[#items + 1] = { key = ControlsHelp.keyOf(t.binding) or "", label = t.label, active = tab == t.id,

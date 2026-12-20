@@ -77,6 +77,10 @@ function DataResearch.available(stationKey, itemId)
 end
 
 --- Consume `count` units from hangar first, then ship hold.
+---@param stationKey string|nil
+---@param itemId integer
+---@param count integer
+---@return boolean
 local function consume(stationKey, itemId, count)
     local need = count
     local hangar = stationKey and PlayerFactories:hangar(stationKey)
@@ -89,7 +93,10 @@ local function consume(stationKey, itemId, count)
 end
 
 --- List all decode programs with current available counts.
+---@param stationKey string|nil
+---@return { program: table<string, any>, def: ItemDefinition, have: integer }[]
 function DataResearch.list(stationKey)
+    ---@type { program: table<string, any>, def: ItemDefinition, have: integer }[]
     local out = {}
     for _, p in ipairs(DataResearch.PROGRAMS) do
         local def = itemDef(p.item)
@@ -119,6 +126,7 @@ function DataResearch.decode(game, stationKey, program)
     require("Modules.Progression.Academy"):note("decode")
 
     local rng = RNG.FromTime()
+    ---@type string[]
     local rewards = {}
 
     -- 1. Limited runs of a blueprint

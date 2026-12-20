@@ -56,7 +56,12 @@ local STRIKE_MIN, STRIKE_MAX = 2.4, 4.2 -- seconds on one spot
 local GAP = 0.10                     -- seconds the beam is off between spots
 local FLARE = 0.14                   -- seconds a strike takes to come up
 
-local beamMesh, beamShader, DrawBlock
+---@type Mesh|nil
+local beamMesh
+---@type Shader|nil
+local beamShader
+---@type ShaderBlockType|nil
+local DrawBlock
 
 local rng = RNG.Create(7331)
 
@@ -157,7 +162,11 @@ local function draw(s, blendMode)
     local matrix = Matrix.LookUp(startRelative, -direction, Math.OrthoVector(direction))
 
     local pass = Renderer:currentPass()
+    ---@cast beamShader Shader
+    ---@cast DrawBlock ShaderBlockType
+    ---@cast beamMesh Mesh
     pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
+    ---@type DrawBlockData
     local d = pass:alloc(DrawBlock)
     ffi.copy(d.mWorld, matrix, 64)
     local user = d.drawUser

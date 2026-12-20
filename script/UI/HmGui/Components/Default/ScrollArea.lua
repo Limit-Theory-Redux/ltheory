@@ -62,6 +62,10 @@ ScrollArea.__index = ScrollArea
 ---@class UIComponentScrollAreaColors
 ---@field background Color|nil
 
+---@param a number
+---@param b number
+---@param t number
+---@return number
 local function lerp(a, b, t) return a * (1 - t) + b * t end
 
 ---returns a scroll area object
@@ -143,15 +147,17 @@ function ScrollArea.new(_, args)
         Gui:beginContainer(self.state.layoutType())
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
 
-        if #self.state.contents() > 1 then
-            for _, component in ipairs(self.state.contents()) do
+        ---@type (UIComponent|fun(): UIComponent)[]
+        local contents = self.state.contents()
+        if #contents > 1 then
+            for _, component in ipairs(contents) do
                 if type(component) == "function" then
                     component = component() -- dynamic components
                 end
                 component:render()
             end
-        elseif #self.state.contents() == 1 then
-            local component = self.state.contents()[1]
+        elseif #contents == 1 then
+            local component = contents[1]
 
             if not component then
                 return
@@ -200,11 +206,14 @@ function ScrollArea.new(_, args)
                 elseif self.scrollbarActivationTime then
                     local elapsedTime = self.scrollbarActivationTime:getDifference(Meridian.lastUpdate) * 1000
 
-                    if elapsedTime <= self.state.scrollbarVisibilityStableTimeMs() then
+                    ---@type number
+                    local stableMs = self.state.scrollbarVisibilityStableTimeMs()
+                    ---@type number
+                    local fadeMs = self.state.scrollbarVisibilityFadeTimeMs()
+                    if elapsedTime <= stableMs then
                         fadeScale = 1
-                    elseif elapsedTime <= self.state.scrollbarVisibilityStableTimeMs() + self.state.scrollbarVisibilityFadeTimeMs() then
-                        fadeScale = 1 - (elapsedTime - self.state.scrollbarVisibilityStableTimeMs())
-                            / self.state.scrollbarVisibilityFadeTimeMs()
+                    elseif elapsedTime <= stableMs + fadeMs then
+                        fadeScale = 1 - (elapsedTime - stableMs) / fadeMs
                     else
                         fadeScale = 0
                     end

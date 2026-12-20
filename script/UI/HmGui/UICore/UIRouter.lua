@@ -4,7 +4,7 @@ local Darken = require("UI.HmGui.UICore.Darken")
 local Motion = require("UI.HmGui.Components.Motion")
 
 function UIRouter:__init()
-    ---@type table<UIPage>
+    ---@type table<string, UIPage>
     self.pages = {}
     ---@type UIPage|nil
     self.currentPage = nil

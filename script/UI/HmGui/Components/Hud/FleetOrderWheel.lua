@@ -60,6 +60,7 @@ end
 local function combatUnitsInSystem(game)
     local sysId = game.currentSystemId or 1
     local units = PlayerForces:inSystem(sysId)
+    ---@type { unit: PlayerUnit, record: NpcRecord|nil }[]
     local out = {}
     for _, u in ipairs(units) do
         if PlayerForces.isCombat(u.kind) then
@@ -177,6 +178,12 @@ local function executeOrder(game, orderId)
     end
 end
 
+---@param cx number
+---@param cy number
+---@param text string
+---@param font string
+---@param size number
+---@param color Color
 local function drawTextCentered(cx, cy, text, font, size, color)
     local estW = #text * size * 0.62 + 12
     local estH = size + 6

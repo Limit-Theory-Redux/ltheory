@@ -149,11 +149,18 @@ end
 -- Text measuring, in the card's own (unscaled) pixels: the card is laid out
 -- at scale 1 and scaled as a whole, so widths measured with the font at its
 -- nominal size are the widths it draws at.
+---@param fontName string
+---@param size integer
+---@param text string|nil
+---@return number
 local function textWidth(fontName, size, text)
     if text == nil or text == "" then return 0 end
     return Cache.Font(fontName, size):getSize2(text).x
 end
 
+---@param fontName string
+---@param size integer
+---@return number
 local function lineHeight(fontName, size)
     return Cache.Font(fontName, size):getLineHeight()
 end
@@ -169,6 +176,7 @@ local function fitText(text, fontName, size, maxW)
     if textWidth(fontName, size, text) <= maxW then return text end
     -- Where each character ends, so a cut never splits a UTF-8 sequence
     -- (the text goes to the engine, which wants valid UTF-8)
+    ---@type integer[]
     local ends = {}
     for at in text:gmatch("[%z\1-\127\194-\244][\128-\191]*()") do ends[#ends + 1] = at - 1 end
     local lo, hi = 0, #ends
@@ -183,9 +191,19 @@ end
 --- `text` broken into lines no wider than `maxW` (at spaces; a word wider
 --- than a line is cut), at most `maxLines` of them, the last one ending in
 --- an ellipsis when there was more.
+---@param text string|nil
+---@param fontName string
+---@param size integer
+---@param maxW number
+---@param maxLines integer|nil
+---@return string[]
 local function wrapText(text, fontName, size, maxW, maxLines)
-    local lines, line = {}, ""
+    ---@type string[]
+    local lines = {}
+    ---@type string
+    local line = ""
     for word in tostring(text or ""):gmatch("%S+") do
+        ---@type string
         local candidate = line == "" and word or (line .. " " .. word)
         if textWidth(fontName, size, candidate) <= maxW then
             line = candidate
@@ -196,6 +214,7 @@ local function wrapText(text, fontName, size, maxW, maxLines)
     end
     if line ~= "" then lines[#lines + 1] = line end
     if maxLines and #lines > maxLines then
+        ---@type string[]
         local kept = {}
         for i = 1, maxLines do kept[i] = lines[i] end
         -- The next line's first word didn't fit after this one, so this
@@ -301,13 +320,19 @@ local function layout(data, style)
     local small, value11, value10 = lineHeight(SMALL_FONT, SMALL_SIZE), lineHeight(VALUE_FONT, 11), lineHeight(VALUE_FONT, 10)
     local rows = math.max(lineHeight(NAME_FONT, NAME_SIZE), lineHeight(PILL_FONT, PILL_SIZE) + 2)
         + 3 + math.max(small, value10)
+    ---@type number
     local h = 8 + math.max(ICON, rows) + 8       -- header
     h = h + 1                                    -- divider
-    local body, items = 0, 0
+    ---@type number
+    local body = 0
+    ---@type integer
+    local items = 0
     for _, row in ipairs(L.stats) do
         body = body + (row.below and (small + value11) or math.max(small, value11))
         items = items + 1
     end
+    ---@cast body number
+    ---@cast items integer
     if L.ability then
         body = body + 10 + #L.ability * lineHeight(ABIL_FONT, 11)
         items = items + 1
@@ -318,6 +343,7 @@ local function layout(data, style)
     end
     body = body + 1 + (L.footerStacked and 2 * value10 or value10)
     items = items + 2
+    ---@cast h number
     h = h + 8 + body + math.max(0, items - 1) * 5 + 8 + 2 -- body padding, spacing, border
     L.height = h
     return L

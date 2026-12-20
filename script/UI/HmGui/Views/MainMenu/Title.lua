@@ -14,13 +14,20 @@ local logoReachedMaxOpacity = false
 local logoScale = 0
 local logoStartScale = 0.5
 local logoTargetScale = 1.0
+---@type TimeStamp|nil
 local timeOpened = nil
+---@type TimeStamp|nil
 local timeLogoReachedMaxOpacity = nil
 local animationInMs = 2000
 local animationTextInMs = 2000
 local animationInverse = false
 local skipTitle = GameState.skipTitleScreen
 
+---@param t number
+---@param b number
+---@param c number
+---@param d number
+---@return number
 local function inOutCubic(t, b, c, d)
     t = t / d * 2
     if t < 1 then

@@ -12,6 +12,7 @@ local ShipCapitalHull = {}
 ---@param _hull integer|nil
 ---@return GenShape
 function ShipCapitalHull.Hull(rng, _hull)
+    ---@type GenShape
     local shape
 
     -- settings

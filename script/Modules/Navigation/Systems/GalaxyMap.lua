@@ -459,18 +459,22 @@ local function shownRoute(state)
     return state.course
 end
 
+---@type { nx: number, ny: number, a: number, sz: number }[]|nil
 local BG_STARS = nil
+---@return { nx: number, ny: number, a: number, sz: number }[]
 local function ensureBgStars()
     if BG_STARS then return BG_STARS end
     BG_STARS = {}
+    ---@type integer
     local v = 13371
     for i = 1, 95 do
-        v = (v * 1103515245 + 12345) % 2147483648
-        local nx = (v % 10000) / 10000
-        v = (v * 1103515245 + 12345) % 2147483648
-        local ny = (v % 10000) / 10000
-        v = (v * 1103515245 + 12345) % 2147483648
-        local a = 0.08 + ((v % 22) / 100)
+        local v1 = (v * 1103515245 + 12345) % 2147483648
+        local nx = (v1 % 10000) / 10000
+        local v2 = (v1 * 1103515245 + 12345) % 2147483648
+        local ny = (v2 % 10000) / 10000
+        local v3 = (v2 * 1103515245 + 12345) % 2147483648
+        local a = 0.08 + ((v3 % 22) / 100)
+        v = v3
         BG_STARS[i] = { nx = nx, ny = ny, a = a, sz = (i % 5 == 0) and 2.0 or 1.2 }
     end
     return BG_STARS
@@ -518,6 +522,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
 
     -- Which systems and links are on the shown route
     local route = shownRoute(state)
+    ---@type table<integer, boolean>, table<integer, boolean>
     local onRoute, routeLinks = {}, {}
     if route then
         local from = state.currentId
@@ -604,6 +609,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     -- Active search / filter matching
     local query = TextEntry.query(SEARCH_ID)
     local filterActive = (query ~= "") or ((state.filter or "all") ~= "all")
+    ---@type table<integer, boolean>
     local matchedById = {}
     local matchCount = 0
     if filterActive then
@@ -617,6 +623,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
 
     -- Systems; geometric markers: diamond for capitals, square for visited, hollow ring for uncharted
     local labels = MapLabels.begin()
+    ---@type number|nil, number|nil
     local hereX, hereY
     for _, system in ipairs(galaxy.systems) do
         local px, py = toScreen(state, system, cx, cy)
@@ -739,7 +746,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
 
     -- Where you are: the same cross as the system map, over everything
-    if hereX then
+    if hereX and hereY then
         MapLabels.playerMarker(labels, hereX, hereY, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
     end
     MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
@@ -784,6 +791,7 @@ end
 function GalaxyMap:drawFleetTelemetry(state, x, y, sx)
     state.fleetRects = nil
     local PlayerArmy = require("Modules.NPC.PlayerArmy")
+    ---@type ArmyFleet[]
     local active = {}
     for _, f in ipairs(PlayerArmy.fleets) do
         if #f.ships > 0 then active[#active + 1] = f end
@@ -797,6 +805,7 @@ function GalaxyMap:drawFleetTelemetry(state, x, y, sx)
     local pillW, pillH, gap = 236, 28, 10
     local totalW = shown * pillW + (shown - 1) * gap
     local startX = x + (sx - totalW) / 2
+    ---@type GalaxyMapFleetPill[]
     local rects = {}
 
     for i = 1, shown do
@@ -821,8 +830,8 @@ function GalaxyMap:drawFleetTelemetry(state, x, y, sx)
             local secs = math.max(1, math.floor((#f.route - (f.legProgress or 0)) * PlayerArmy.JUMP_TIME + 0.5))
             eta = string.format(" (%ds)", secs)
         end
-        local lbl = string.format("%s · %s %s%s", f.name, f.order:upper(), sName, eta)
-        if #lbl > 34 then lbl = lbl:sub(1, 33) .. "…" end
+        local rawLbl = string.format("%s · %s %s%s", f.name, f.order:upper(), sName, eta)
+        local lbl = #rawLbl > 34 and (rawLbl:sub(1, 33) .. "…") or rawLbl
         text('FiraMono', lbl, 10, r.x + 8, r.y, r.w - 16, r.h, isSel and TEXT or ac, 0.5)
         rects[#rects + 1] = r
     end
@@ -834,6 +843,7 @@ end
 ---@param y number
 ---@param state GalaxyMapState|nil
 function GalaxyMap:drawLegend(x, y, state)
+    ---@type Polity[]
     local powers = {}
     for _, p in ipairs(Polities.list) do
         if Polities:heldBy(p.id) > 0 then powers[#powers + 1] = p end
@@ -863,6 +873,7 @@ function GalaxyMap:drawLegend(x, y, state)
             text('FiraMono', tostring(Polities:heldBy(p.id)), 12, ix + 15, ty, panelW - 44, 20, TEXT, 1)
             ty = ty + 22
         end
+        ---@cast ty number
         ty = ty + 10
         DrawEx.SimpleRect(ix, ty - 5, panelW - 28, 1, Color(1, 1, 1, 0.08))
     end
@@ -1007,6 +1018,7 @@ function GalaxyMap:drawInfo(state, right, y)
         + ((route and id ~= state.currentId) and 48 or 0) + 32 + (claimable(id) and 40 or 0)
     local maxH = math.max(360, Window:height() - y - 24)
     local x, w = MapFrame.sidePanel(right, y - 24, math.min(maxH, estH))
+    ---@type number
     local ty = y
 
     local kicker = previewing and "SYSTEM" or (state.selectedId and "SELECTED" or "COURSE")
@@ -1029,6 +1041,7 @@ function GalaxyMap:drawInfo(state, right, y)
     end
     -- The contest: a bar of the shares, and the top three
     do
+        ---@type number, number
         local bx, used = x, 0
         local list = Polities:sharesOf(id)
         for i, sh in ipairs(list) do
@@ -1037,6 +1050,7 @@ function GalaxyMap:drawInfo(state, right, y)
             if sw > 0 then DrawEx.SimpleRect(bx, ty + 2, sw, 5, Color(c[1], c[2], c[3], sh.id == Polities.PLAYER and 1 or 0.7)) end
             bx, used = bx + sw, used + sw
         end
+        ---@cast ty number
         ty = ty + 12
         text('Roboto', Polities:sharesLine(id, 3), 11, x, ty, w, 18, SUB)
         ty = ty + 20
@@ -1050,6 +1064,7 @@ function GalaxyMap:drawInfo(state, right, y)
         ty = ty + 20
     end
 
+    ---@cast ty number
     ty = ty + 4
     DrawEx.SimpleRect(x, ty, w, 1, Color(1, 1, 1, 0.08))
     ty = ty + 10
@@ -1091,6 +1106,7 @@ function GalaxyMap:drawInfo(state, right, y)
     if driveText then note(driveText, driveColor) end
 
     -- Stations section
+    ---@cast ty number
     ty = ty + 6
     DrawEx.SimpleRect(x, ty, w, 1, Color(1, 1, 1, 0.08))
     ty = ty + 10
@@ -1115,6 +1131,7 @@ function GalaxyMap:drawInfo(state, right, y)
     end
 
     -- Logged Resources section
+    ---@cast ty number
     ty = ty + 6
     DrawEx.SimpleRect(x, ty, w, 1, Color(1, 1, 1, 0.08))
     ty = ty + 10
@@ -1143,6 +1160,7 @@ function GalaxyMap:drawInfo(state, right, y)
     state.claimBtnRect = nil
     if claimable(id) then
         local PlayerFaction = require("Modules.NPC.PlayerFaction")
+        ---@cast ty number
         ty = ty + 10
         local mp = Input:mouse():position()
         local btn = { x = x, y = ty, w = w, h = 28, id = id }

@@ -42,7 +42,10 @@ end
 
 --- Flatten `messageLog` into display lines: each message's names picked
 --- out (RichText) and wrapped to the panel, its time on its first line.
+---@param log { at: number, text: string, color?: UIRgbColor|Color, count?: integer }[]
+---@return { stamp: string, line: any, color: Color, count: integer }[]
 local function buildLines(log)
+    ---@type { stamp: string, line: any, color: Color, count: integer }[]
     local out = {}
     local font = Cache.Font(FONT_NAME, FONT_SIZE)
     for _, entry in ipairs(log) do

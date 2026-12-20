@@ -299,7 +299,8 @@ function AsteroidBaseModels.generate(seed, archetype, config)
 
     local pal = PALETTES[archetype]
     local rockMat = Materials.Asteroid:instance()
-    rockMat:params().tintSeed = (cave.seed % 100.0) / 100.0
+    local rockParams = rockMat:params() --[[@as { tintSeed: number }]]
+    rockParams.tintSeed = (cave.seed % 100.0) / 100.0
     rockMat:commit()
 
     local hullMesh = hull:getMesh()
@@ -317,8 +318,10 @@ function AsteroidBaseModels.generate(seed, archetype, config)
         { mesh = beacon,   material = beaconMat },
     })
 
+    ---@type { meshes: MeshWithMaterial[], pivot: number[], axis: Vec3f, sign: number, phase: number, rate: number }[]
     local parts = {}
     for _, rp in ipairs(rawParts) do
+        ---@type { mesh: Mesh|MeshBuilder, material: MaterialInstance }[]
         local partEntries = {}
         if rp.hull then partEntries[#partEntries + 1] = { mesh = rp.hull, material = hullMat } end
         if rp.trim then partEntries[#partEntries + 1] = { mesh = rp.trim, material = trimMat } end

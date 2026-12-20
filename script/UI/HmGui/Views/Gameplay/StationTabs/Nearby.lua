@@ -240,6 +240,9 @@ local function newsFeed(width, height, feed, now)
     Gui:endContainer()
 end
 
+---@param _station StationEntity
+---@param W number
+---@param H number
 function StationTabs.nearby(_station, W, H)
     local g = game()
     local galaxy = g.galaxy
@@ -252,6 +255,7 @@ function StationTabs.nearby(_station, W, H)
     -- The markets on record, searched and in the columns' order
     local nearbyRows = getCachedNearby(galaxy, systemId, now, range)
     local query = StationFrame.query("markets")
+    ---@type MarketIntelNearbyRecord[]
     local known = {}
     for i = 1, #nearbyRows do
         local rec = nearbyRows[i]
@@ -262,9 +266,12 @@ function StationTabs.nearby(_station, W, H)
         station = sortKeyStation,
         dist = sortKeyDist,
         goods = sortKeyGoods,
+        ---@param rec MarketIntelNearbyRecord
+        ---@return number
         updated = function(rec) return recordAge(rec, now) end,
     }, sortKeyStation)
     local spreads = getCachedSpreads(galaxy, systemId, now, range, nearbyRows, spreadMode, wallet, cargoCap)
+    ---@type { e: MarketEvent, j: integer }[]
     local news = {}
     if galaxy then
         for _, e in ipairs(MarketEvents.events) do

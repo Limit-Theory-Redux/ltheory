@@ -247,6 +247,7 @@ end
 ---@param polityId string
 ---@return integer[]
 function Polities:systemsHeldBy(polityId)
+    ---@type integer[]
     local out = {}
     for id, h in pairs(self.hold) do
         if h.owner == polityId then out[#out + 1] = id end
@@ -664,14 +665,14 @@ function Polities:influence(systemId, id, amount, shelter)
     local mine = h.shares[id] or 0
     local others = 1 - mine - (shelter and shelter ~= id and h.shares[shelter] or 0)
     if amount > 0 then
-        amount = math.min(amount, others)
+        if others < amount then amount = others end
         if amount <= 0 or others <= 0 then return 0 end
         local keep = 1 - amount / others
         for k, s in pairs(h.shares) do
             if k ~= id and k ~= shelter then h.shares[k] = s * keep end
         end
     else
-        amount = math.max(amount, -mine)
+        if -mine > amount then amount = -mine end
         if amount >= 0 then return 0 end
         if others <= 1e-9 then
             -- Nobody else to give it to: the guild (the locals) take it
@@ -696,7 +697,8 @@ end
 function Polities:move(systemId, from, to, amount)
     local h = self.hold[systemId]
     if not h or from == to or amount <= 0 then return 0 end
-    amount = math.min(amount, h.shares[from] or 0)
+    local fromShare = h.shares[from] or 0
+    if fromShare < amount then amount = fromShare end
     if amount <= 0 then return 0 end
     h.shares[from] = h.shares[from] - amount
     h.shares[to] = (h.shares[to] or 0) + amount

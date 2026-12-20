@@ -141,6 +141,7 @@ end
 ---@param paired boolean|nil
 ---@param wing boolean|nil
 function Frame:profile(mesh, rows, paired, wing)
+    ---@type { z: number, x: number, y: number, yOff: number, xOff: number, topW: number, botW: number }[]
     local stations = {}
     for i, row in ipairs(rows) do
         stations[i] = {
@@ -261,6 +262,10 @@ local function nozzlePetals(mesh, cx, cy, cz, rx, ry, r, outer, count, reach)
         local slot = math.floor(direction * 96 / (2 * math.pi) + 0.5) % 96
         local phi = slot * 2 * math.pi / 96
         local base, tip = 8 + slot, 8 + slot + arm
+        ---@param side number
+        ---@param inner? boolean
+        ---@param endPoint? boolean
+        ---@return number[]
         local function corner(side, inner, endPoint)
             local a = angle + side * step * (endPoint and 0.391 or 0.478)
             local distance = endPoint and arm or 0
@@ -332,6 +337,7 @@ function Frame:drive(x, y, lip, radius, style)
     local shape = design.shape
     local root = -math.max(2.7, 0.34 * self.l / r)
     strip(self.trim, root, 0.91, shape[1][1], shape[1][2], 0.62, 2, 2.32)
+    ---@type number, number
     local mouth, rim
     for i = 2, #shape do
         local a, b = shape[i - 1], shape[i]
@@ -1134,13 +1140,14 @@ local MAX_LAMPS = 4
 --- biggest first, at most MAX_LAMPS. In the engines' space (`z = -zMesh`,
 --- as `toWorldScaled` takes it), each `{ x, y, z, size, r, g, b }`.
 ---@param glow MeshBuilder tracking since before the geometry was emitted
----@param engines table[] the emitted engines
+---@param engines { x: number, y: number, z: number, radius: number }[] the emitted engines
 ---@param archetype string
 ---@param faction string|nil
----@return table[]
+---@return { x: number, y: number, z: number, size: number, r: number, g: number, b: number }[]
 function ShipModels.lampsOf(glow, engines, archetype, faction)
     local pal = paletteFor(archetype, faction)
     local parts = glow:takeParts()
+    ---@type { x: number, y: number, z: number, size: number, r: number, g: number, b: number }[]
     local lamps = {}
     for _, part in ipairs(parts) do
         local nozzle = false

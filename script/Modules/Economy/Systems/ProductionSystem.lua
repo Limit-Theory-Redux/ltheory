@@ -66,6 +66,7 @@ end
 ---@return ProductionDefinition[]
 local function affordableRecipes(class, budgetMult)
     local limit = (Config.game.production.maxLineInputValue or 18000) * (budgetMult or 1.0)
+    ---@type ProductionDefinition[]
     local list = {}
     for _, recipe in ipairs(Productions:ofClass(class)) do
         if inputValue(recipe) <= limit and not needsMoonMineral(recipe) then list[#list + 1] = recipe end
@@ -141,34 +142,44 @@ function ProductionSystem:assign(station, rng, allowDrydock, oreIds, archetype)
     local budgetMult = profile.budgetMult or ((archetype == "shipyard") and 2.5 or 1.0)
     local Class = ProductionDefinition.Class
 
-    local recipes, seen = {}, {}
+    ---@type { recipe: ProductionDefinition, opts: { flex?: boolean }|nil }[]
+    local recipes = {}
+    ---@type table<integer, boolean>
+    local seen = {}
     ---@param recipe ProductionDefinition|nil
     ---@param opts { flex?: boolean }|nil
     ---@return boolean
     local function addUnique(recipe, opts)
         if recipe and not seen[recipe.id] then
             seen[recipe.id] = true
-            recipes[#recipes + 1] = { recipe = recipe, opts = opts }
+            recipes[#recipes + 1] = { recipe = recipe, opts = opts --[[@as { flex?: boolean }|nil]] }
             return true
         end
         return false
     end
 
+    ---@type table<string, ProductionDefinition[]>
     local classCache = {}
+    ---@param class string
+    ---@return ProductionDefinition[]
     local function listOf(class)
         if not classCache[class] then
             classCache[class] = affordableRecipes(class, budgetMult)
         end
         return classCache[class]
     end
+    ---@param class string
+    ---@return ProductionDefinition|nil
     local function pick(class)
         return pickUnique(listOf(class), seen, rng)
     end
 
     -- A refinery that runs on what the local belts hold, so the miners'
     -- ore has somewhere to go and the station is not living on imports
+    ---@type ProductionDefinition[]
     local localRefineries = {}
     if oreIds and #oreIds > 0 then
+        ---@type table<integer, boolean>
         local isLocal = {}
         for _, id in ipairs(oreIds) do isLocal[id] = true end
         for _, recipe in ipairs(listOf(Class.Refinery)) do
@@ -339,7 +350,7 @@ end
 ---@param recipe ProductionDefinition
 ---@return number
 local function eventSpeedMult(recipe)
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"]
+    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
     if not MarketEvents or not MarketEvents.liveSpeedMult then return 1.0 end
     return MarketEvents:liveSpeedMult(recipe)
 end
@@ -353,7 +364,7 @@ end
 ---@return { margin: number, profitRatio: number, shouldRun: boolean, score: number, attritionWanted: number, minFillRatio: number }
 local function evaluateRecipe(station, stock, recipe, downstreamNeeds)
     local cfg = Config.game.production
-    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"]
+    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
 
     local inCost = 0
     for _, entry in ipairs(recipe.inputs) do
@@ -449,6 +460,7 @@ local function maybeRetoolFlex(station, productionCmp, stock, line, downstreamNe
         and hasInputs(stock, curRecipe)
         and curEval ~= nil and curEval.shouldRun
 
+    ---@type table<integer, boolean>
     local used = {}
     for _, other in ipairs(productionCmp:getLines()) do
         if other ~= line then used[other.id] = true end
@@ -514,6 +526,7 @@ local function updateStation(station, scaledDt, realDt)
     local lines = productionCmp:getLines()
 
     -- Phase 1: Advance already-running lines (they keep first claim on crew)
+    ---@type table<ProductionLine, boolean>
     local finishedThisTick = {}
     for _, line in ipairs(lines) do
         if line.running then
@@ -533,6 +546,7 @@ local function updateStation(station, scaledDt, realDt)
     end
 
     -- Phase 2: Collect internal supply-chain input needs & update Flex Bays
+    ---@type table<integer, boolean>
     local downstreamNeeds = {}
     for _, line in ipairs(lines) do
         if not line.running then
@@ -553,6 +567,7 @@ local function updateStation(station, scaledDt, realDt)
     end
 
     -- Phase 3: Score & prioritize idle lines for remaining Workforce & inputs
+    ---@type { line: ProductionLine, recipe: ProductionDefinition, score: number }[]
     local candidates = {}
     for _, line in ipairs(lines) do
         if not line.running and not finishedThisTick[line] then
@@ -618,6 +633,7 @@ end
 function ProductionSystem:status(station)
     local productionCmp = station:get(Economy.Production)
     if not productionCmp then return {} end
+    ---@type { recipe: ProductionDefinition, running: boolean, progress: number, crewed: boolean, full: boolean, unprofitable: boolean, flex: boolean, margin: number|nil }[]
     local rows = {}
     for _, line in ipairs(productionCmp:getLines()) do
         local recipe = Productions:getDefinition(line.id)

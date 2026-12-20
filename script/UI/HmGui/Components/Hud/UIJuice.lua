@@ -199,7 +199,9 @@ end
 ---@param maxW number
 ---@return string[]
 local function wrapLines(font, text, maxW)
-    local lines, line = {}, ""
+    ---@type string[]
+    local lines = {}
+    local line = ""
     for word in text:gmatch("%S+") do
         local try = line == "" and word or (line .. " " .. word)
         if line ~= "" and font:getSize(try).z > maxW then
@@ -316,6 +318,7 @@ function UIJuice.renderGains(dt, s, winW, winH)
         local leave = g.life < 0 and math.min(1, -g.life / GAIN_FADE) or 0
         local alpha = math.min(1, g.t / 0.16) * (1 - leave)
         if alpha > 0.01 then
+            ---@type string
             local figure
             if g.amount then
                 local shown = g.from + (g.amount - g.from) * easeOutCubic(g.countT / COUNT_TIME)
@@ -323,12 +326,13 @@ function UIJuice.renderGains(dt, s, winW, winH)
             else
                 figure = g.title or g.label
             end
+            ---@type string
             local label = (g.amount or g.title) and g.label or ""
             -- One width for every card, so they line up as a column
             local w = math.floor(CARD_W * s + 0.5)
             local room = w - stripe - 2 * pad - figureFont:getSize(figure).z - 10 * s
             if label ~= "" and labelFont:getSize(label).z > room then
-                while #label > 1 and labelFont:getSize(label .. "…").z > room do label = label:sub(1, -2) end
+                while #label > 1 and labelFont:getSize(label .. "…").z > room do label = string.sub(label, 1, -2) end
                 label = label .. "…"
             end
             local x = math.floor(winW - right - w + (1 - enter) * 48 * s + leave * 24 * s + 0.5)

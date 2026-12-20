@@ -209,7 +209,8 @@
         "await-in-sync": "Any",
         "not-yieldable": "Any",
         "incomplete-signature-doc": "Any",
-        "missing-local-export-doc": "Any"
+        "missing-local-export-doc": "Any",
+        "no-unknown": "Any"
     },
     "diagnostics.disable": [],
     "diagnostics.severity": {
@@ -241,6 +242,7 @@
         "await-in-sync": "Error",
         "not-yieldable": "Error",
         "incomplete-signature-doc": "Error",
-        "missing-local-export-doc": "Error"
+        "missing-local-export-doc": "Error",
+        "no-unknown": "Error"
     }
 }

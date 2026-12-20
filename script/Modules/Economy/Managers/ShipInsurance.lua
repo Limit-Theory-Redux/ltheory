@@ -21,7 +21,7 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 --- cover is used up by the claim.
 ---@class ShipInsurance
 local ShipInsurance = {
-    ---@type table<integer, { tier: string, hullId: integer|nil, cost: number }>
+    ---@type table<integer, ShipInsurancePolicy>
     policies = {},
 }
 
@@ -102,6 +102,7 @@ end
 
 ---@return ShipInsuranceSave
 function ShipInsurance:snapshot()
+    ---@type ShipInsuranceSave
     local out = {}
     for shipId, p in pairs(self.policies) do
         out[tostring(shipId)] = { tier = p.tier, hullId = p.hullId, cost = p.cost }
@@ -116,7 +117,10 @@ function ShipInsurance:restore(data)
     for k, p in pairs(data) do
         local id = tonumber(k)
         if id and type(p) == "table" and self.TIERS[p.tier] then
-            self.policies[id] = { tier = p.tier, hullId = tonumber(p.hullId), cost = tonumber(p.cost) or 0 }
+            ---@type table<integer, ShipInsurancePolicy>
+            local policies = self.policies
+            local hullId = tonumber(p.hullId)
+            policies[math.floor(id)] = { tier = p.tier, hullId = hullId and math.floor(hullId) or nil, cost = tonumber(p.cost) or 0 }
         end
     end
 end

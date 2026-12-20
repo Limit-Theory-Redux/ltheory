@@ -253,7 +253,10 @@ end
 function InGame:onInput() end
 
 -- Views get no frame time from the UI router, so the HUD keeps its own clock.
-local clock, lastTime
+---@type TimeStamp|nil
+local clock
+---@type number|nil
+local lastTime
 
 function InGame:onUpdate()
     clock = clock or TimeStamp.Now()
@@ -425,6 +428,7 @@ local travelBlock = UIComponent.Container {
 local OVERLAY_COLOR = Color(0.85, 0.90, 1.00, 0.9)
 local MAX_OVERLAY_LINES = 12 -- the Physics Test shows up to 10
 
+---@type UIComponentText[]
 local overlayTexts = {}
 for i = 1, MAX_OVERLAY_LINES do
     overlayTexts[i] = UIComponent.Text {

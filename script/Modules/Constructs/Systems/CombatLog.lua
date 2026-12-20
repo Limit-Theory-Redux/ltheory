@@ -22,6 +22,9 @@
 ---@field weapon string|nil
 
 ---@class CombatLog
+---@field hitListeners (fun(event: CombatLogEvent))[]
+---@field killListeners (fun(event: CombatLogEvent))[]
+---@field lastAttacker table<Entity, Entity|nil>
 local CombatLog = {
     hitListeners = {},
     killListeners = {},

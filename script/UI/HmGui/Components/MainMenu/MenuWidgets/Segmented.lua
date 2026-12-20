@@ -14,6 +14,7 @@ local function Segmented(args)
     return widget(function(_self, ctx)
         local n = #args.choices
         local cell = args.w / n
+        ---@type integer|nil
         local chosen = args.getIndex()
         MenuStyle.beginAt(ctx, args.x, args.y, args.w, h)
         Gui:setBackgroundColor(C.field)

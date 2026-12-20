@@ -312,16 +312,24 @@ end
 ---@param mesh Mesh
 ---@return HullMeshGeometry
 local function readGeometry(mesh)
-    local vx, vy, vz = {}, {}, {}
+    ---@type table<integer, number>
+    local vx = {}
+    ---@type table<integer, number>
+    local vy = {}
+    ---@type table<integer, number>
+    local vz = {}
     for index = 0, mesh:getVertexCount() - 1 do
         local vertex = mesh:getVertex(index)
         vx[index], vy[index], vz[index] = vertex.px, vertex.py, vertex.pz
     end
+    ---@type HullMeshGeometry
     local g = { n = 0, vx = vx, vy = vy, vz = vz, a = {}, b = {}, c = {}, nx = {}, ny = {}, nz = {}, len = {} }
     local indexCount = mesh:getIndexCount()
     MeshIndexData.read(mesh, function(indices)
         for index = 0, indexCount - 3, 3 do
-            local i0, i1, i2 = tonumber(indices[index]), tonumber(indices[index + 1]), tonumber(indices[index + 2])
+            local i0 = tonumber(indices[index]) --[[@as integer]]
+            local i1 = tonumber(indices[index + 1]) --[[@as integer]]
+            local i2 = tonumber(indices[index + 2]) --[[@as integer]]
             local x0, x1, x2 = vx[i0], vx[i1], vx[i2]
             if x0 and x1 and x2 then
                 local e1x, e1y, e1z = x1 - x0, vy[i1] - vy[i0], vz[i1] - vz[i0]
@@ -391,6 +399,7 @@ end
 ---@return HullSurfaceCandidate[]
 local function collectSurfaceCandidates(g, desiredNormal, minNormalDot)
     local desiredLength = lengthOf(desiredNormal)
+    ---@type HullSurfaceCandidate[]
     local candidates = {}
     for t = 1, g.n do
         if triangleFacing(g, t, desiredNormal, desiredLength) >= minNormalDot then
@@ -413,6 +422,7 @@ local function findStructuralSocket(structuralSockets, spec, strict)
         requestedSocketId = spec.pairId .. "_" .. tostring(spec.side)
     end
     for _, socket in ipairs(structuralSockets) do
+        ---@type boolean
         local sameIdentity
         if strict then
             sameIdentity = requestedSocketId ~= nil
@@ -432,10 +442,13 @@ local function findStructuralSocket(structuralSockets, spec, strict)
     return nil
 end
 
+---@param structuralSockets HullStructuralSocket[]|nil
 local function validateStructuralSocketRecords(structuralSockets)
     assert(type(structuralSockets) == "table",
         "strict structural discovery requires structural socket records")
+    ---@type table<string, boolean>
     local socketIds = {}
+    ---@type table<string, boolean>
     local pairSides = {}
     for index, socket in ipairs(structuralSockets) do
         assert(type(socket) == "table",
@@ -458,7 +471,11 @@ local function validateStructuralSocketRecords(structuralSockets)
     end
 end
 
+---@param mountSpecs HullMountSpec[]
+---@param requireStructuralSockets boolean
+---@return table<integer, integer>
 local function validatePairSpecifications(mountSpecs, requireStructuralSockets)
+    ---@type table<string, { index: integer, spec: HullMountSpec }[]>
     local membersByPair = {}
     for index, spec in ipairs(mountSpecs) do
         if requireStructuralSockets then
@@ -470,19 +487,21 @@ local function validatePairSpecifications(mountSpecs, requireStructuralSockets)
                 "strict structural hull mount " .. tostring(spec.mountId)
                     .. " requires a port or starboard side")
         end
-        if spec.pairId then
+        local pairId = spec.pairId
+        if pairId then
             assert(spec.side == MountSide.Port or spec.side == MountSide.Starboard,
-                "paired hull mount " .. tostring(spec.pairId)
+                "paired hull mount " .. tostring(pairId)
                     .. " requires a port or starboard side")
-            local members = membersByPair[spec.pairId]
+            local members = membersByPair[pairId]
             if not members then
                 members = {}
-                membersByPair[spec.pairId] = members
+                membersByPair[pairId] = members
             end
             table.insert(members, { index = index, spec = spec })
         end
     end
 
+    ---@type table<integer, integer>
     local pairIndexByIndex = {}
     for pairId, members in pairs(membersByPair) do
         assert(#members == 2,
@@ -617,9 +636,12 @@ local function socketCandidateOf(g, socket, desiredNormal, minNormalDot, toleran
     return nil
 end
 
+---@param structuralSockets HullStructuralSocket[]|nil
+---@return HullMountSpec[]
 local function deriveMountSpecs(structuralSockets)
     assert(type(structuralSockets) == "table" and #structuralSockets > 0,
         "mount discovery requires structural sockets when no mount specs are supplied")
+    ---@type HullMountSpec[]
     local mountSpecs = {}
     for index, socket in ipairs(structuralSockets) do
         assert(type(socket.socketId) == "string" and #socket.socketId > 0,
@@ -674,7 +696,9 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
     local enforceZoneSide = options.enforceZoneSide ~= false
     local requireStructuralSockets = options.requireStructuralSockets == true
     local rng = RNG.Create(seed)
+    ---@type table<integer, DiscoveredHullMount>
     local mounts = {}
+    ---@type HullMeshGeometry|nil
     local geometryRead
     local function geometry()
         geometryRead = geometryRead or readGeometry(mesh)
@@ -685,6 +709,8 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
     end
     local pairIndexByIndex = validatePairSpecifications(mountSpecs, requireStructuralSockets)
 
+    ---@param position Vec3f
+    ---@return boolean
     local function isSeparated(position)
         for _, previous in pairs(mounts) do
             if previous and distanceSquared(position, previous.localPosition) < minSpacingSquared then
@@ -762,6 +788,7 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
         return found, foundZoneMatch, foundSideMatch
     end
 
+    ---@type table<integer, boolean>
     local processed = {}
     for index, spec in ipairs(mountSpecs) do
         if not processed[index] then
@@ -782,7 +809,10 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
                     and starboardSpec.side == MountSide.Starboard,
                     "paired hull mounts must contain one port and one starboard side")
 
-                local portCandidates, starboardCandidates
+                ---@type HullSurfaceCandidate[]
+                local portCandidates
+                ---@type HullSurfaceCandidate[]
+                local starboardCandidates
                 local portSocket = findStructuralSocket(
                     options.structuralSockets,
                     portSpec,
@@ -1010,6 +1040,7 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
                     options.structuralSockets,
                     spec,
                     requireStructuralSockets)
+                ---@type HullSurfaceCandidate[]|nil
                 local candidates
                 if not structuralSocket then
                     candidates = collectSurfaceCandidates(
@@ -1024,8 +1055,11 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
                         "strict structural hull mount " .. tostring(spec.mountId)
                             .. " requires its declared structural socket")
                 end
+                ---@type HullSurfaceCandidate|nil
                 local found
+                ---@type boolean
                 local foundZoneMatch
+                ---@type boolean
                 local foundSideMatch
                 if structuralSocket then
                     assertStructuralSocketContract(
@@ -1055,6 +1089,7 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
                         spec.zone)
                     foundSideMatch = onSide(found.position, center, transverseRadius, spec.side)
                 else
+                    ---@cast candidates HullSurfaceCandidate[]
                     found, foundZoneMatch, foundSideMatch = findUnpairedCandidate(spec, candidates)
                 end
 
@@ -1078,6 +1113,7 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
         end
     end
 
+    ---@type DiscoveredHullMount[]
     local orderedMounts = {}
     for index = 1, #mountSpecs do
         assert(mounts[index], "hull discovery did not produce mount " .. tostring(index))

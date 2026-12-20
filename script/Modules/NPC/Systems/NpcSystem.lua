@@ -296,7 +296,8 @@ function NpcSystem:indexContacts()
     for i, contact in ipairs(list) do
         local pos = self:positionOf(contact.entity)
         if pos then index:add(i, pos.x, pos.y, pos.z) end
-        most = math.max(most, contact.detection or 1)
+        local det = contact.detection or 1
+        if det > most then most = det end
     end
     self.contactList, self.mostDetection = list, most
     return index, list
@@ -799,14 +800,15 @@ function NpcSystem:clearSpawnPosition(position)
             local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
             local minClear = bRadius * 1.40 + 2.0
             if dist < minClear then
+                ---@type number, number, number
                 local nx, ny, nz
                 if dist > 1e-6 then
                     nx, ny, nz = dx / dist, dy / dist, dz / dist
                 else
                     local dir = self.rng:getDir3()
-                    nx, ny, nz = dir.x, dir.y * 0.25, dir.z
-                    local len = math.sqrt(nx * nx + ny * ny + nz * nz)
-                    if len > 1e-6 then nx, ny, nz = nx / len, ny / len, nz / len else nx, ny, nz = 1, 0, 0 end
+                    local rx, ry, rz = dir.x, dir.y * 0.25, dir.z
+                    local len = math.sqrt(rx * rx + ry * ry + rz * rz)
+                    if len > 1e-6 then nx, ny, nz = rx / len, ry / len, rz / len else nx, ny, nz = 1, 0, 0 end
                 end
                 local safe = bRadius * 1.55 + 2.5
                 px, py, pz = bPos.x + nx * safe, bPos.y + ny * safe, bPos.z + nz * safe
@@ -821,6 +823,7 @@ function NpcSystem:clearSpawnPosition(position)
             local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
             local minClear = dr * 1.8 + 0.6
             if dist < minClear then
+                ---@type number, number, number
                 local nx, ny, nz
                 if dist > 1e-6 then
                     nx, ny, nz = dx / dist, dy / dist, dz / dist

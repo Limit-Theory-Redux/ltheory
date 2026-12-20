@@ -110,7 +110,7 @@ function GravityWellSystem:_walkForZones(entity, _parentEntity, _parentName)
         if zoneType == "planet" and outermostMoonOrbit > 0 then
             local moonBasedRadius = outermostMoonOrbit * 1.5
             if zoneRadius then
-                zoneRadius = math.max(zoneRadius, moonBasedRadius)
+                if moonBasedRadius > zoneRadius then zoneRadius = moonBasedRadius end
             else
                 zoneRadius = moonBasedRadius
             end
@@ -263,14 +263,17 @@ end
 ---@return number|nil x, number|nil y, number|nil z
 function GravityWellSystem:pullAt(pos)
     local cfg = Config.game.gravityWells
+    ---@type number, number, number
     local fx, fy, fz = 0, 0, 0
     for _, zone in ipairs(self.zones) do
         local c, r = bodyOf(zone)
+        ---@type number|nil
         local surface = cfg.pull[zone.zoneType]
         if c and r > 0 and surface then
             local dx, dy, dz = c.x - pos.x, c.y - pos.y, c.z - pos.z
             local d = math.sqrt(dx * dx + dy * dy + dz * dz)
             if d < zone.radius and d > 1e-9 then
+                ---@type number
                 local share = surface * (r / math.max(d, r)) ^ 2
                 -- Fading out just above the surface: the ship settles there
                 local height = d / r - 1

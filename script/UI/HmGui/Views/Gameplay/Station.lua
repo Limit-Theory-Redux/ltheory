@@ -64,19 +64,25 @@ end
 --- The name of the tab of the region's goings-on (StationTabs/Nearby)
 local NEARBY_LABEL = "Sector"
 
+---@alias StationTabDef { id: string, label: string, divider?: boolean }
+
 --- The tabs, in the strip's order, in groups (a divider before each
 --- group's first): trade, the ship, work, making and keeping things, the
 --- powers that be, then the Academy.
+---@return StationTabDef[]
 local function tabList()
     local dock = Meridian.docked
     local npc = not PlayerStations.isOwnedKey(stationKey())
     local hideout = dock and dock.hideout
+    ---@type StationTabDef[][]
     local groups = {}
+    ---@param tabs StationTabDef[]
     local function group(tabs)
         if #tabs > 0 then groups[#groups + 1] = tabs end
     end
 
     -- Trade: the market, a hideout's fence, the region's goings-on
+    ---@type StationTabDef[]
     local trade = { { id = "market", label = "Market" } }
     if dock and (hideout or require("Modules.NPC.PirateLord"):ownsFence(dock)) then
         trade[#trade + 1] = { id = "fence", label = "Fence" }
@@ -87,6 +93,7 @@ local function tabList()
     group({ { id = "hangar", label = "Hangar" }, { id = "refit", label = "Fitting" }, { id = "crew", label = "Crew" } })
 
     -- Work: the boards at NPC stations (a hideout has jobs, no bounties)
+    ---@type StationTabDef[]
     local work = {}
     if npc then
         work[#work + 1] = { id = "contracts", label = hideout and "Jobs" or "Contracts" }
@@ -95,6 +102,7 @@ local function tabList()
     group(work)
 
     -- Making and keeping things
+    ---@type StationTabDef[]
     local industry = { { id = "storage", label = "Storage" }, { id = "factory", label = "Industry" } }
     local key = stationKey()
     if key and not npc and PlayerStations:lines(key) > 0 then
@@ -106,6 +114,7 @@ local function tabList()
     group(industry)
 
     -- The realms and clans: their gear and rank, and appeals for relief
+    ---@type StationTabDef[]
     local powers = {}
     if npc and dock and not dock.outpost then powers[#powers + 1] = { id = "factions", label = "Factions" } end
     if npc and not hideout then powers[#powers + 1] = { id = "relief", label = "Relief" } end
@@ -119,6 +128,7 @@ local function tabList()
         group({ { id = "academy", label = "Academy" } })
     end
 
+    ---@type StationTabDef[]
     local list = {}
     for g, tabs in ipairs(groups) do
         for i, tab in ipairs(tabs) do
@@ -181,6 +191,7 @@ local function screen()
     local missing, repairCost = game:hullRepairQuote()
 
     -- Where: the system, whose it is
+    ---@type { label: string, value: string, color?: Color }[]
     local facts = {}
     local system = game.galaxy and game.galaxy.systems and game.galaxy.systems[game.currentSystemId]
     if system and system.name then facts[#facts + 1] = { label = "System", value = system.name } end

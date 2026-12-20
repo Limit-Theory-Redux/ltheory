@@ -33,6 +33,9 @@ local function recipeCategory(recipe)
     return "parts"
 end
 
+---@param entries { item: ItemDefinition, count: integer }[]|nil
+---@param station Entity|nil
+---@return integer
 local function recipeValue(entries, station)
     local total = 0
     for _, e in ipairs(entries or {}) do
@@ -43,6 +46,9 @@ local function recipeValue(entries, station)
     return math.floor(total + 0.5)
 end
 
+---@param station Entity
+---@param W number
+---@param H number
 function StationTabs.industry(station, W, H)
     local g = game()
     local key = stationKey()
@@ -361,6 +367,7 @@ function StationTabs.industry(station, W, H)
 
         local query = StationFrame.query("recipes")
         local sort = StationFrame.sorter("recipes", "name")
+        ---@type IndustryRecipeRow[]
         local filtered = {}
         for _, r in ipairs(allRecipes) do
             local owned = outpost or PlayerBlueprints:canBuild(r.id)
@@ -416,7 +423,10 @@ function StationTabs.industry(station, W, H)
                 local bpcRuns = PlayerBlueprints:copyRuns(r.id)
                 local useCopyRow = (not owned and bpcRuns > 0)
                 local selected = st.recipeId == r.id
-                local licLabel, licColor
+                ---@type string
+                local licLabel
+                ---@type Color
+                local licColor
                 if outpost then
                     licLabel, licColor = "Outpost", C.VALUE
                 elseif useCopyRow then
@@ -526,7 +536,10 @@ function StationTabs.industry(station, W, H)
             txt(chosenLabel:upper(), F.HEAD, 20, C.TEXT)
         end
         Gui:endContainer()
-        local badgeText, badgeColor
+        ---@type string
+        local badgeText
+        ---@type Color
+        local badgeColor
         if outpost then
             badgeText, badgeColor = "OUTPOST LINE", C.VALUE
         elseif useCopy then
@@ -563,10 +576,12 @@ function StationTabs.industry(station, W, H)
         -- Material checklist (hangar + docked ship hold)
         local hold = PlayerCargo:get()
         local runs = math.max(1, st.runs or 1)
+        ---@type { item: ItemDefinition, short: integer }[]
         local missingItems = {}
         local totalMissingCost = 0
         txt(string.format("MATERIALS FOR %d RUN%s", runs, runs == 1 and "" or "S"), F.BODY_SEMI, 12, C.DIM)
         for _, inp in ipairs(chosen.inputs) do
+            ---@type integer
             local need = inp.count * runs
             local have = hangar:count(inp.item.id) + (hold and hold:count(inp.item.id) or 0)
             local short = math.max(0, need - have)
@@ -693,6 +708,7 @@ function StationTabs.industry(station, W, H)
         local jNameW = rightW - 40 - 32 - barW - stopW
         for i = jFirst, jLast do
             local lease = leases[i]
+            ---@type string
             local statusStr
             if lease.running then
                 statusStr = string.format("Building · %d%%", math.floor(lease.progress * 100))

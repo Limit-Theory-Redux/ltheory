@@ -87,6 +87,7 @@ end
 ---@param parts { item: ItemDefinition, units: integer }[]
 ---@return string
 function ItemSalvage.describe(parts)
+    ---@type string[]
     local bits = {}
     for _, p in ipairs(parts) do
         bits[#bits + 1] = string.format("%d %s", p.units, p.item.displayName)

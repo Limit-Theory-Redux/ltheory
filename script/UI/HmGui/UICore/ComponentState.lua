@@ -32,9 +32,11 @@ function ComponentState:new(args)
         args.visible = true
     end
 
-    ---@class UIComponentState
+    ---@type table<string, fun(...): any>
     local newState = {}
-    for index, arg in pairs(args) do
+    ---@type table<string, any>
+    local argMap = args
+    for index, arg in pairs(argMap) do
         newState[index] = function(...)
             if type(arg) == "function" then
                 return arg(...)
@@ -44,7 +46,7 @@ function ComponentState:new(args)
         end
     end
 
-    return newState
+    return newState --[[@as UIComponentState]]
 end
 
 -- Add to global UIComponent table

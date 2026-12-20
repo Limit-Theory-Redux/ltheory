@@ -95,7 +95,9 @@ end
 -- Acquire target candidates from the ECS registry: every live entity with
 -- a Targetable component (and a rigid body) is a potential contact. This
 -- keeps weapon targeting generic - no scenario table required.
+---@return AITargetRecord[]
 function AIWeaponSystem:getCandidatesFromRegistry()
+    ---@type AITargetRecord[]
     local candidates = {}
     for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
         local record = targetRecord(entity)
@@ -116,7 +118,9 @@ end
 ---@return (WeaponContact|AITargetRecord)[]
 function AIWeaponSystem:getCandidates(state)
     -- 1. Per-mount assignments: collect distinct contacts already engaged.
+    ---@type table<EntityId, boolean>
     local assigned = {}
+    ---@type WeaponContact[]
     local candidates = {}
     for _, body in pairs(state.mountTargetByMount or {}) do
         local candidate = state.contactRecords and state.contactRecords[body]

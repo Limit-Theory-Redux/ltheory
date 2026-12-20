@@ -96,7 +96,7 @@ function onDef_Color(t, _mt)
         r = Math.Clamp(r / 255, 0, 1) ^ gamma
         g = Math.Clamp(g / 255, 0, 1) ^ gamma
         b = Math.Clamp(b / 255, 0, 1) ^ gamma
-        local l = sqrt(r * r, g * g, b * b)
+        local l = sqrt(r * r + g * g + b * b)
         return (Color(r / l, g / l, b / l))
     end
 
