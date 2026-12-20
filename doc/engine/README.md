@@ -4,7 +4,8 @@
 2. [HmGui](../../engine/lib/phx/src/ui/hmgui/README.md)
 3. [LuaJIT FFI](../../engine/lib/luajit-ffi-gen/README.md)
 4. [Engine Workers](../../engine/lib/phx/src/engine/task_queue/README.md)
-5. [Crashes, logs, reproducing a run, headless](crashes-and-repro.md)
+5. [Lua Workers (TaskQueue)](lua-workers.md)
+6. [Crashes, logs, reproducing a run, headless](crashes-and-repro.md)
 
 ## Rendering
 

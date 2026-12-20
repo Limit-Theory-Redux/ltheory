@@ -90,6 +90,14 @@ In order: each step builds on the one before. The design for 1-4 is in `ai/ideas
          (it runs the economy headless). Income swings more than tenfold between systems
          depending on whether the local refineries want the local ore; mining and hauling pay
          about 1,600 and 900 credits an hour in a median system.
+   - [ ] **License Mastery (Material & Time Efficiency)** *(earmarked for a future pass)*: allow
+         players to improve unlocked blueprint licenses through repeated crafting runs or
+         dedicated station research, raising two independent mastery tracks per license —
+         Material Efficiency (ME 0–10, reducing input material quantities up to ~15–20%, minimum 1
+         unit per input, excluding rare capstone reagents like `Xeno Relics` if desired) and Time
+         Efficiency (TE 0–10, reducing manufacturing/refining job duration up to ~25–30%) — to
+         give industrialists long-term vertical progression on core hulls, intermediates, and
+         consumables without bloating the recipe catalog with duplicate tiers.
 7. **NPCs and combat** (started: `script/Modules/NPC/`). Security, trader and pirate ships
    by each system's hostility, flying jobs ported from Legacy (Patrolling, Marauding,
    Transport, Think; actions MoveTo, Wait, Attack, Flee, LeaveSystem); the player flies an
