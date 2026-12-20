@@ -36,6 +36,8 @@ local SaveFile = {}
 SaveFile.MAGIC = "LTRSAVE\0"
 SaveFile.FORMAT_VERSION = 1
 SaveFile.HEADER_SIZE = 32
+SaveFile.MAX_META_LENGTH = 1024 * 1024      -- 1 MiB
+SaveFile.MAX_RAW_LENGTH = 64 * 1024 * 1024  -- 64 MiB
 local FLAG_COMPRESSED = 1
 
 ------------------------------------------------------------------------------
@@ -106,11 +108,18 @@ end
 
 --- A Lua string through an engine Bytes operation, back to a Lua string.
 ---@param data string
----@param operation string "compress" or "decompress"
----@return string
-local function throughBytes(data, operation)
+---@param operation string "compress", "decompress", or "decompressBounded"
+---@param maxBytes integer|nil
+---@return string|nil
+local function throughBytes(data, operation, maxBytes)
     local source = Bytes.FromData(ffi.cast("const uint8_t*", data), #data)
-    local result = source[operation](source)
+    local result
+    if maxBytes ~= nil then
+        result = source[operation](source, maxBytes)
+    else
+        result = source[operation](source)
+    end
+    if not result then return nil end
     local size = result:getSize()
     if size == 0 then return "" end
     local buffer = ffi.new("uint8_t[?]", size)
@@ -122,12 +131,20 @@ end
 --- How the payload is packed: zlib through the engine when it is there. A
 --- tool or a test without the engine can set these (or leave the payload
 --- stored as it is: the flags say which).
+---@param data string
+---@return string|nil
 SaveFile.compress = function(data)
     if not Bytes or not Bytes.FromData then return nil end
     return throughBytes(data, "compress")
 end
-SaveFile.decompress = function(data)
+---@param data string
+---@param maxBytes integer|nil
+---@return string|nil
+SaveFile.decompress = function(data, maxBytes)
     if not Bytes or not Bytes.FromData then return nil end
+    if maxBytes ~= nil then
+        return throughBytes(data, "decompressBounded", maxBytes)
+    end
     return throughBytes(data, "decompress")
 end
 
@@ -187,6 +204,14 @@ local function header(bytes)
         return nil, string.format("saved by a newer version (format %d; this reads up to %d)",
             h.version, SaveFile.FORMAT_VERSION)
     end
+    if h.metaLength > SaveFile.MAX_META_LENGTH then
+        return nil, string.format("damaged: metadata length %d exceeds limit %d",
+            h.metaLength, SaveFile.MAX_META_LENGTH)
+    end
+    if h.rawLength > SaveFile.MAX_RAW_LENGTH then
+        return nil, string.format("damaged: uncompressed length %d exceeds limit %d",
+            h.rawLength, SaveFile.MAX_RAW_LENGTH)
+    end
     local expected = SaveFile.HEADER_SIZE + h.metaLength + h.payloadLength
     if expected ~= #bytes then
         return nil, string.format("damaged: %d bytes where the header says %d", #bytes, expected)
@@ -223,7 +248,7 @@ function SaveFile.unpack(bytes)
     if SaveFile.crc32(payload) ~= h.payloadCrc then return nil, "damaged (the game's checksum)" end
     local raw = payload
     if bit.band(h.flags, FLAG_COMPRESSED) ~= 0 then
-        local ok, unpacked = pcall(SaveFile.decompress, payload)
+        local ok, unpacked = pcall(SaveFile.decompress, payload, h.rawLength)
         if not ok or not unpacked then return nil, "could not be decompressed" end
         raw = unpacked
     end
