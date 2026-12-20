@@ -19,37 +19,8 @@ local repoRoot = (function()
     return dir or "."
 end)()
 
-package.path = table.concat({
-    repoRoot .. "/script/?.lua",
-    repoRoot .. "/script/?/__init__.lua",
-    package.path,
-}, ";")
-
--- Minimal engine shims (same pattern as tools/data-check.lua)
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-Log = {
-    Warn = function() end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = {
-    Round = function(x) return math.floor(x + 0.5) end,
-    Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
-}
-function SetLengthMetamethod(_) end
-rawtype = type
-local _nextGuid = 0
-Guid = { Create = function() _nextGuid = _nextGuid + 1; return _nextGuid end }
-function Color(r, g, b, a) return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 } end
-function Vec3f(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-
-Enums = {}
-dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
-Enums.Target = {
-    SizeClass = { Small = "small", Medium = "medium", Large = "large", Capital = "capital" },
-}
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 -- Load real game data
 local WeaponClassData = require("Shared.Data.WeaponClassData")

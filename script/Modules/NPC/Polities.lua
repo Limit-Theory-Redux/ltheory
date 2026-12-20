@@ -1073,8 +1073,11 @@ function Polities:tick(rng)
                 local watched = targetOwner.isPlayer and Research:hasArray(t.id)
                 if targetOwner.isPlayer then hit = hit * Research:borderLoss(t.id) end
                 hit = self:move(t.id, targetOwner.id, polity.id, hit)
-                -- The fighting may leave wreckage there to find
-                require("Modules.Exploration.Managers.SalvageSites"):recordBattle(t.id, rng)
+                -- The fighting may leave wreckage there to find (when SalvageSites is loaded)
+                local salvageSites = package.loaded["Modules.Exploration.Managers.SalvageSites"]
+                if salvageSites and salvageSites.recordBattle then
+                    salvageSites:recordBattle(t.id, rng)
+                end
                 local sysName = self.galaxy and self.galaxy.systems[t.id].name or tostring(t.id)
                 local raidLine = PolityDoctrines.dispatch(polity.lore, "raid", t.id + self.rounds, {
                     polity = polity.name,

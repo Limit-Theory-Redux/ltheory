@@ -1,5 +1,6 @@
 local Items = require("Shared.Registries.Items")
 local Economy = require("Modules.Economy.Components")
+local MarketEvents = require("Modules.Economy.Managers.MarketEvents")
 
 --- A station's own side of the economy: what it holds, what it thinks things
 --- are worth and what it is short of. What comes in from other systems and
@@ -314,7 +315,7 @@ function StationTradeSystem:basePrice(station, itemId, held)
     end
     base = base * StationTradeSystem.regionalPriceFactor(rulesetName, def)
     -- A market event in this system (a refinery fire, a mining boom)
-    base = base * require("Modules.Economy.Managers.MarketEvents"):liveFactor(itemId)
+    base = base * MarketEvents:liveFactor(itemId)
     local b = book(station)
     local target = b.target[itemId]
     if not target or target <= 0 then return base end

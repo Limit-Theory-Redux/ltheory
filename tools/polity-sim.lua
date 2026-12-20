@@ -30,55 +30,9 @@ local repoRoot = (function()
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]polity%-sim%.lua$")
     return dir or "."
 end)()
-package.path = table.concat({ repoRoot .. "/script/?.lua", repoRoot .. "/script/?/__init__.lua", package.path }, ";")
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
 
-Log = {
-    Warn = function(fmt, ...) io.stderr:write("WARN  " .. string.format(fmt, ...) .. "\n") end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = { Round = function(x) return math.floor(x + 0.5) end }
-function SetLengthMetamethod(_) end
-function Color(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-function Vec3f(x, y, z) return { x = x, y = y, z = z } end
-function Vec3d(x, y, z) return { x = x, y = y, z = z } end
-Position = { New = function(x, y, z) return { x = x, y = y, z = z } end }
-Enums = setmetatable({}, { __index = function(t, k)
-    local v = setmetatable({}, { __index = function() return 1 end })
-    t[k] = v
-    return v
-end })
-
---- A deterministic RNG with the engine's interface.
----@param seed integer
-local function RNGCreate(seed)
-    local state = (seed or 1) * 2654435761 % 0x7FFFFFFF
-    if state == 0 then state = 1 end
-    local rng = {}
-    local function nextValue()
-        state = (state * 48271) % 0x7FFFFFFF
-        return state
-    end
-    function rng:getUniform() return nextValue() / 0x7FFFFFFF end
-    function rng:getUniformRange(lo, hi) return lo + (hi - lo) * self:getUniform() end
-    function rng:getInt(lo, hi) return lo + math.floor(self:getUniform() * (hi - lo + 1 - 1e-12)) end
-    function rng:getGaussian() return (self:getUniform() + self:getUniform() + self:getUniform() - 1.5) * 2 end
-    function rng:getDir3()
-        local x, y, z = self:getGaussian(), self:getGaussian(), self:getGaussian()
-        local l = math.sqrt(x * x + y * y + z * z)
-        return { x = x / l, y = y / l, z = z / l }
-    end
-    function rng:get31() return nextValue() end
-    function rng:get64() return nextValue() end
-    return rng
-end
-RNG = { Create = RNGCreate, FromTime = function() return RNGCreate(os.time()) end }
-
-Config = { gen = {}, game = {} }
-require("Config.General.GameConfig")
+local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true })
 
 -- Names and placement: plain stand-ins (only the link graph matters here)
 local nameCount = 0
@@ -173,7 +127,7 @@ for seed = 1, args.galaxies do
             Polities:gain(target, g.contract * args.contracts * perRound, "contracts")
             Polities:gain(target, g.tradePer10k * (args.trade / 10000) * perRound, "trade")
         end
-        Polities:tick(RNGCreate(seed * 1000 + Polities.rounds))
+        Polities:tick(RNG.Create(seed * 1000 + Polities.rounds))
         local r, c, g = 0, 0, 0
         local n = 0
         for _, h in pairs(Polities.hold) do

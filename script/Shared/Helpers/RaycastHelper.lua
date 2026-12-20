@@ -5,7 +5,8 @@
 ---checks.
 local ffi = require("ffi")
 
-local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
+local okNullBody, nullBody = pcall(ffi.cast, "RigidBody*", nil)
+local NULL_RIGID_BODY = okNullBody and nullBody or nil
 local ROOT_EPSILON = 0.000001
 local DEFAULT_ADVANCE_EPSILON = 0.001
 local DEFAULT_MAX_IGNORED_HITS = 8

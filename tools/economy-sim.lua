@@ -161,15 +161,8 @@ local repoRoot = (function()
     return dir or "."
 end)()
 
-package.path = table.concat({
-    repoRoot .. "/script/?.lua",
-    repoRoot .. "/script/?/__init__.lua",
-    package.path,
-}, ";")
-
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
--- The game's data files (res/data/*.toml), wherever this is run from
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true })
 
 local quiet = false
 --- The report: always printed (`--quiet` only drops the per-hour table).
@@ -177,55 +170,12 @@ local function out(fmt, ...)
     print(select('#', ...) > 0 and string.format(fmt, ...) or fmt)
 end
 
--- Globals the game's files expect. Only what the economy touches is real.
-Log = {
-    Warn = function(fmt, ...) io.stderr:write("WARN  " .. string.format(fmt, ...) .. "\n") end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = { Round = function(x) return math.floor(x + 0.5) end }
-function SetLengthMetamethod(_) end
-function Color(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-function Vec3f(x, y, z) return { x = x, y = y, z = z } end
-function Vec2f(x, y) return { x = x, y = y } end
-Enums = setmetatable({}, {
-    __index = function(t, k)
-        local v = setmetatable({}, { __index = function() return 1 end })
-        t[k] = v
-        return v
-    end
-})
-
---- A deterministic RNG with the engine's interface (xorshift64*).
----@param seed integer
-local function RNGCreate(seed)
-    local state = (seed or 1) * 2654435761 % 0x7FFFFFFF
-    if state == 0 then state = 1 end
-    local rng = {}
-    local function nextValue()
-        -- 31-bit Lehmer: plenty for tuning, and the same on every machine
-        state = (state * 48271) % 0x7FFFFFFF
-        return state
-    end
-    function rng:getUniform() return nextValue() / 0x7FFFFFFF end
-    function rng:getUniformRange(lo, hi) return lo + (hi - lo) * self:getUniform() end
-    function rng:getInt(lo, hi) return lo + math.floor(self:getUniform() * (hi - lo + 1 - 1e-12)) end
-    function rng:get31() return nextValue() end
-    function rng:get64() return nextValue() end
-    return rng
-end
-RNG = { Create = RNGCreate, FromTime = function() return RNGCreate(os.time()) end }
-
 -- The ECS, down to what a component needs: the economy components only ever
 -- set a name and keep their own fields.
 local ComponentStub = Class("Component", function() end)
 function ComponentStub:setComponentName(name) self.componentName = name end
 function ComponentStub:getComponentName() return self.componentName end
 package.loaded["Core.ECS.Component"] = ComponentStub
-
-Config = { gen = {}, game = {} }
-require("Config.General.GameConfig")
 
 -- The real registries and systems
 require("Shared.Definitions.ItemDefs")
@@ -688,8 +638,9 @@ if args.selftest then
     local stock = station:get(StockComponent)
     local Items = require("Shared.Registries.Items")
     local steel = Items:getByName("Steel")
-    local plating = Items:getByName("Drakescale Plating")
+    local plating = Repairs.platingItem()
     local turret = Items:getByName("Ember Repeater")
+    check(plating ~= nil, "Repairs.platingItem() resolves an item")
 
     -- Empty the shelves of the security bill so the order has to wait
     for _, e in ipairs(Attrition.bill("security")) do stock:remove(e.item.id, 1e9) end
@@ -753,17 +704,26 @@ if args.selftest then
     check(#done == 1 and done[1].shippedIn, "an unsupplied order is shipped in at the deadline")
 
     -- Repairs use plating, and get dear without it
-    stock:remove(plating.id, 1e9)
-    stock:add(plating.id, 2)
-    stock.platingCredit = 0
-    local q = Repairs:quote(station, 600)
-    check(q.platedPoints == 600 and q.plates == 2 and q.dearPoints == 0, "600 points from 2 plates")
-    Repairs:apply(station, 600)
-    check(stock:count(plating.id) == 0 and stock.platingCredit == 400, "plates used, 400 points of credit kept")
-    q = Repairs:quote(station, 1000)
-    check(q.platedPoints == 400 and q.dearPoints == 600, "credit covers 400, the rest dear")
-    check(q.cost == math.ceil(400 * q.perPoint + 600 * q.dearPerPoint), "cost adds up")
-    check(Repairs:affordable(station, 1000, 100) < 1000, "100 credits do not pay for 1000 points")
+    if plating then
+        local perPlate = Config.game.economy.hullPerPlating
+        local firstRepair = math.floor(perPlate * 1.2)
+        local leftover = 2 * perPlate - firstRepair
+        local secondRepair = 2 * perPlate
+        stock:remove(plating.id, 1e9)
+        stock:add(plating.id, 2)
+        stock.platingCredit = 0
+        local q = Repairs:quote(station, firstRepair)
+        check(q.platedPoints == firstRepair and q.plates == 2 and q.dearPoints == 0,
+            string.format("%d points from 2 plates", firstRepair))
+        Repairs:apply(station, firstRepair)
+        check(stock:count(plating.id) == 0 and stock.platingCredit == leftover,
+            string.format("plates used, %d points of credit kept", leftover))
+        q = Repairs:quote(station, secondRepair)
+        check(q.platedPoints == leftover and q.dearPoints == secondRepair - leftover,
+            string.format("credit covers %d, the rest dear", leftover))
+        check(q.cost == math.ceil(leftover * q.perPoint + (secondRepair - leftover) * q.dearPerPoint), "cost adds up")
+        check(Repairs:affordable(station, 1000, 100) < 1000, "100 credits do not pay for 1000 points")
+    end
     -- A hideout: pirates rebuilt there, its parts from the pirate merchants
     local den = FakeEntity("Den")
     den:add(StockComponent())
@@ -875,14 +835,17 @@ if args.selftest then
     local Productions = require("Shared.Registries.Productions")
     local turretLine
     for _, r in ipairs(Productions:getAll()) do
-        if r.displayName == "Ember Repeater Weapon Factory" then turretLine = r end
+        if r.displayName == "Ember Repeater" then turretLine = r end
     end
-    local cost = PlayerBlueprints.licenseCost(turretLine)
-    local net = PlayerBlueprints.runMargin(turretLine)
-    check(math.abs(cost / net - Config.game.factory.licence.paybackRuns.Factory) < 0.6,
-        string.format("the Ember Repeater licence (%d) pays back in %.1f runs", cost, cost / net))
+    check(turretLine ~= nil, "Ember Repeater recipe exists")
+    if turretLine then
+        local cost = PlayerBlueprints.licenseCost(turretLine)
+        local net = PlayerBlueprints.runMargin(turretLine)
+        check(math.abs(cost / net - Config.game.factory.licence.paybackRuns.Factory) < 0.6,
+            string.format("the Ember Repeater licence (%d) pays back in %.1f runs", cost, cost / net))
+    end
 
-    q = Repairs:quote(nil, 100)
+    local q = Repairs:quote(nil, 100)
     check(q.cost == math.ceil(100 * Config.game.economy.hullRepairCost * Config.game.economy.noPlatingMarkup), "no station: dear rate")
 
     out(failed == 0 and "selftest: all passed" or string.format("selftest: %d FAILED", failed))
@@ -1022,7 +985,7 @@ local function systemOres()
     return ores
 end
 
-local rng = RNGCreate(args.seed)
+local rng = RNG.Create(args.seed)
 local allOres = systemOres()
 
 --- A system's ores: all of them when it is the only one; otherwise three
@@ -1544,8 +1507,11 @@ end
 local function snapshot()
     local counts = {}
     for _, station in ipairs(stations) do
-        for _, row in ipairs(station:get(StockComponent):list()) do
-            counts[row.item.id] = (counts[row.item.id] or 0) + row.units
+        local stock = station:get(StockComponent)
+        if stock and stock.units then
+            for id, units in pairs(stock.units) do
+                counts[id] = (counts[id] or 0) + units
+            end
         end
     end
     return counts
