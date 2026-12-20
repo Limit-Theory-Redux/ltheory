@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentRadioGroupFactory
 ---@overload fun(args: UIComponentRadioGroupConstructor): UIComponentRadioGroup
-local RadioGroup = setmetatable({}, meta)
+local RadioGroup = setmetatable({}, ComponentFactory.meta)
 RadioGroup.__index = RadioGroup
 
 ---@class UIComponentRadioGroup: UIComponent

@@ -385,6 +385,7 @@ function WeaponCombatSystem:postUpdate(dt)
         BeamSystem:update(battery, dt)
         battery:pruneLightEffects()
     end
+    ProjectileSystem:publishLights()
     self:explodeDestroyedTargets()
     for index = #self.explosions, 1, -1 do
         if not self.explosions[index]:isValid() then
@@ -476,6 +477,7 @@ function WeaponCombatSystem:clear()
         Registry:destroyEntity(self.renderEntity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
     end
     self.renderEntity = nil
+    ProjectileSystem:clear()
     WeaponTrackingSystem:clear()
 end
 

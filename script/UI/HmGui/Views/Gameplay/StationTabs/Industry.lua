@@ -18,6 +18,13 @@ local StationTabs = {}
 -- Industry: Direct Ore Reprocessing, Blueprint Library (with Mastery & BPCs),
 -- live material checklist with one-click "Buy Missing", and Active Jobs.
 
+---@class IndustryRecipeRow
+---@field recipe ProductionDefinition
+---@field canRuns integer
+---@field profit number
+
+---@param recipe ProductionDefinition
+---@return "ships"|"gear"|"parts"
 local function recipeCategory(recipe)
     if recipe.class == ProductionDefinition.Class.Drydock then return "ships" end
     local out = recipe.outputs and recipe.outputs[1] and recipe.outputs[1].item
@@ -376,10 +383,16 @@ function StationTabs.industry(station, W, H)
                 end
             end
         end
+        ---@param e IndustryRecipeRow
+        ---@return string
         local function recipeName(e) return (e.recipe.displayName or ""):lower() end
         StationFrame.sortRows(filtered, sort, {
             name = recipeName,
+            ---@param e IndustryRecipeRow
+            ---@return number
             profit = function(e) return e.profit end,
+            ---@param e IndustryRecipeRow
+            ---@return integer
             runs = function(e) return e.canRuns end,
         }, recipeName)
 

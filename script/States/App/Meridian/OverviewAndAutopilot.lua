@@ -293,21 +293,30 @@ function Meridian:optimalCombatRange()
         and self.playerShip:get(ConstructComponents.Loadout)
     if not loadout then return 3.5 end
     local WeaponClassData = require("Shared.Data.WeaponClassData")
+    local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
     local rangeScale = loadout:getStat("weaponRange", 1.0)
-    local sum, count = 0, 0
+    local minOpt = math.huge
+    local minMaxRange = math.huge
     for id in pairs(loadout.weapons or {}) do
         local def = loadout:getWeapon(id)
         if def and not def.tool and def.weaponId then
             local prof = WeaponClassData.forWeaponId(def.weaponId)
             if prof and prof.optimal then
-                sum = sum + prof.optimal * rangeScale
-                count = count + 1
+                minOpt = math.min(minOpt, prof.optimal * rangeScale)
+            end
+            local spec = WeaponRegistry:get(def.weaponId)
+            if spec and spec.range and spec.range > 0 then
+                minMaxRange = math.min(minMaxRange, spec.range * rangeScale)
             end
         end
     end
-    if count == 0 then return 3.5 end
-    -- Orbit slightly inside optimal (~85%) so natural orbit drift stays in full damage band
-    return math.max(1.2, (sum / count) * 0.85)
+    if minOpt == math.huge then return 3.5 end
+    -- Orbit slightly inside shortest optimal (~85%) so every fitted gun stays in range
+    local pref = minOpt * 0.85
+    if minMaxRange < math.huge then
+        pref = math.min(pref, minMaxRange * 0.90)
+    end
+    return math.max(1.2, pref)
 end
 
 --- Autopilot to the player's home station and dock there (routing across jump

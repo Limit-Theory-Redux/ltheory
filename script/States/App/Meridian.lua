@@ -433,6 +433,8 @@ function Meridian:cleanupMenuBackground()
         self.skybox = nil
     end
 
+    CameraManager:destroyCamera("MenuCamera")
+
     self.universe = nil
     self.planets = {}
     self.labeledEntities = {}
@@ -553,6 +555,12 @@ function Meridian:endGame()
     end
 
     self:destroyScene()
+    if self.player then
+        self.player:destroy()
+        self.player = nil
+    end
+    self.constructManager = nil
+    self.world = nil
     self.weaponCombat = nil
     RenderCoreSystem:setDebugPhysics(nil)
     -- The menu makes a skybox of its own

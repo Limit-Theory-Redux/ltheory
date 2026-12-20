@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentDropdownFactory
 ---@overload fun(args: UIComponentDropdownConstructor): UIComponentDropdown
-local Dropdown = setmetatable({}, meta)
+local Dropdown = setmetatable({}, ComponentFactory.meta)
 Dropdown.__index = Dropdown
 
 ---@class UIComponentDropdown: UIComponent

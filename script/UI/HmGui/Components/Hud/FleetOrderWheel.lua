@@ -44,8 +44,10 @@ local function col(rgb, a)
     return Color.from(rgb, math.max(0, math.min(1, a or 1)))
 end
 
+---@param game Meridian|nil
+---@return boolean
 local function canOpen(game)
-    if not game or game.docked or game.paused or game.drawerTab then return false end
+    if not game or game.docked or game.drawerTab then return false end
     if GameState.paused then return false end
     local cam = CameraManager:getActiveCameraName()
     if cam == "rts" or cam == "photo" then return false end

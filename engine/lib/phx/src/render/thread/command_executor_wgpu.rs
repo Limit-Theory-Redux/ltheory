@@ -148,6 +148,10 @@ pub struct WgpuCommandExecutor {
     features: wgpu::Features,
     surface: Option<wgpu::Surface<'static>>,
     surface_config: Option<wgpu::SurfaceConfiguration>,
+    /// Whether `surface.configure` has been called at least once; deferred
+    /// until the first present so exiting during `onInit` never destroys an
+    /// unpresented swapchain.
+    surface_configured: bool,
     /// The present modes the surface supports (`PresentMode::to_wgpu`).
     present_modes: Vec<wgpu::PresentMode>,
     surface_size: (u32, u32),
@@ -262,6 +266,7 @@ impl WgpuCommandExecutor {
             features,
             surface: None,
             surface_config: None,
+            surface_configured: false,
             present_modes: Vec::new(),
             surface_size: (1, 1),
             resources: FxHashMap::default(),

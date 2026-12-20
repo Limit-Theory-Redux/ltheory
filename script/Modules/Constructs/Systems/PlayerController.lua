@@ -173,6 +173,18 @@ local modeToCamera = {
     [Enums.CameraMode.RTS]         = "PlayerRTS",
 }
 
+--- Disable controllers and destroy all player camera entities
+function PlayerController:destroy()
+    for _, controller in pairs(self.controllers) do
+        controller:disable()
+    end
+    for _, name in pairs(modeToCamera) do
+        CameraManager:destroyCamera(name)
+    end
+    self.controllers = {}
+    self.cameraEntities = {}
+end
+
 --- Switch to a camera mode
 ---@param mode integer Enums.CameraMode value
 function PlayerController:setMode(mode)

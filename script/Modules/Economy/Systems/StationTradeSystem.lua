@@ -1,5 +1,7 @@
 local Items = require("Shared.Registries.Items")
 local Economy = require("Modules.Economy.Components")
+local MarketEvents = require("Modules.Economy.Managers.MarketEvents")
+local StolenGoods = require("Modules.Economy.Managers.StolenGoods")
 
 --- A station's own side of the economy: what it holds, what it thinks things
 --- are worth and what it is short of. What comes in from other systems and
@@ -166,7 +168,7 @@ end
 ---@param itemId integer
 ---@return boolean
 function StationTradeSystem:trades(station, itemId)
-    if not station.isHideout and require("Modules.Economy.Managers.StolenGoods").isIllicit(itemId) then
+    if not station.isHideout and StolenGoods.isIllicit(itemId) then
         return false -- (no lawful station deals in smugglers' goods)
     end
     return book(station).traded[itemId] == true
@@ -194,6 +196,30 @@ function StationTradeSystem:listing(station)
     return rows
 end
 
+local FINISHED_GROUPS = {
+    ["Module"] = true,
+    ["Weapon"] = true,
+    ["Ship Hull"] = true,
+    ["Constructs"] = true,
+    ["Consumable"] = true,
+    ["Refined Materials"] = true,
+    ["Data"] = true,
+}
+
+local RAW_GROUPS = {
+    ["Ore"] = true,
+    ["Raw Materials"] = true,
+    ["Gases"] = true,
+}
+
+local HIDEOUT_BUY_GROUPS = {
+    ["Module"] = true,
+    ["Weapon"] = true,
+    ["Ship Hull"] = true,
+    ["Constructs"] = true,
+    ["Consumable"] = true,
+}
+
 --- Frontier risk & black-market price multiplier for an item based on system
 --- hostility (0..4) and whether the station is a pirate hideout. Shared by
 --- live markets (`basePrice`) and offscreen ledgers (`GalaxyEconomy`).
@@ -207,16 +233,15 @@ function StationTradeSystem.frontierPriceFactor(hostility, isHideout, def)
     local h = hostility ~= nil and hostility or 1
     local g = def.group
     local mult = 1.0
-    if g == "Module" or g == "Weapon" or g == "Ship Hull" or g == "Constructs" or g == "Consumable"
-        or g == "Refined Materials" or g == "Data" then
+    if FINISHED_GROUPS[g] then
         mult = mult * ((hCfg.finishedMult and hCfg.finishedMult[h]) or 1.0)
-    elseif g == "Ore" or g == "Raw Materials" or g == "Gases" then
+    elseif RAW_GROUPS[g] then
         mult = mult * ((hCfg.rawMult and hCfg.rawMult[h]) or 1.0)
     end
     if isHideout then
-        if g == "Module" or g == "Weapon" or g == "Ship Hull" or g == "Constructs" or g == "Consumable" then
+        if HIDEOUT_BUY_GROUPS[g] then
             mult = mult * (hCfg.hideoutBuyMult or 1.20)
-        elseif g == "Ore" or g == "Raw Materials" or g == "Gases" then
+        elseif RAW_GROUPS[g] then
             mult = mult * (hCfg.hideoutRawMult or 0.85)
         end
     end
@@ -314,7 +339,7 @@ function StationTradeSystem:basePrice(station, itemId, held)
     end
     base = base * StationTradeSystem.regionalPriceFactor(rulesetName, def)
     -- A market event in this system (a refinery fire, a mining boom)
-    base = base * require("Modules.Economy.Managers.MarketEvents"):liveFactor(itemId)
+    base = base * MarketEvents:liveFactor(itemId)
     local b = book(station)
     local target = b.target[itemId]
     if not target or target <= 0 then return base end

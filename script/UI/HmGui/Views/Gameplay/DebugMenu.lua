@@ -72,6 +72,7 @@ end
 
 ------------------------------------------------------------------------------
 
+---@param game Meridian
 local function shipTab(game)
     local ship = PlayerFleet:active()
     local hull = PlayerFleet.hullOf(ship)
@@ -126,6 +127,7 @@ local function groups()
     return groupsCache
 end
 
+---@param game Meridian
 local function itemsTab(game)
     local g = groups()
     DebugMenu.group = DebugMenu.group or g.order[1]
@@ -165,6 +167,7 @@ local function itemsTab(game)
     end)
 end
 
+---@param game Meridian
 local function worldTab(game)
     local reveal = Config.game.debug and Config.game.debug.revealShips
     row(function()

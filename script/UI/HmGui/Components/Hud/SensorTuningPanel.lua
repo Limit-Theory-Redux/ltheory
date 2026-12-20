@@ -66,6 +66,9 @@ local STYLE = {
 
 local CHANNELS = { { "EM", "EM" }, { "heat", "HEAT" }, { "light", "LIGHT" } }
 
+---@param c UIRgbColor
+---@param alpha? number
+---@return Color
 local function color(c, alpha) return Color(c[1], c[2], c[3], alpha or 1) end
 
 ---@param _ UIComponentSensorTuningPanelFactory

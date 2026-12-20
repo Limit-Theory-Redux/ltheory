@@ -60,6 +60,9 @@ local function distanceText(game, entry)
 end
 
 --- Its shield and hull, two thin bars side by side; ore for a rock.
+---@param game Meridian
+---@param entry TargetListEntry
+---@param dim boolean
 local function drawStatus(game, entry, dim)
     if entry.kind == "rock" then
         local rock = entry.rock and entry.rock.rock
@@ -96,6 +99,9 @@ end
 --- One target: its name and distance, its bars. The active one is bright;
 --- one being attacked has an orange name. Returns what was clicked:
 --- "card", "x", "menu" or nil.
+---@param game Meridian
+---@param entry TargetListEntry
+---@return "card"|"x"|"menu"|nil, boolean
 local function drawCard(game, entry)
     local active = game:isActiveTarget(entry)
     local attacking = entry.kind == "ship" and (entry.attack or (active and game.attacking))

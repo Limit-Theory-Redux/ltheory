@@ -32,7 +32,7 @@ function Loader.defineType()
             void       ShotField_GetEventAt      (ShotField const*, uint32 i, Position* out);
             void       ShotField_GetEventFrom    (ShotField const*, uint32 i, Position* out);
             void       ShotField_GetEventTo      (ShotField const*, uint32 i, Position* out);
-            void       ShotField_PlaceBody       (ShotField const*, uint32 slot, RigidBody* body);
+            void       ShotField_GetPos          (ShotField const*, uint32 slot, Position* out);
             void       ShotField_SetPos          (ShotField*, uint32 slot, double x, double y, double z);
             void       ShotField_GetVelocity     (ShotField const*, uint32 slot, Vec3f* out);
             double     ShotField_GetFlown        (ShotField const*, uint32 slot);
@@ -69,7 +69,7 @@ function Loader.defineType()
                 getEventAt      = libphx.ShotField_GetEventAt,
                 getEventFrom    = libphx.ShotField_GetEventFrom,
                 getEventTo      = libphx.ShotField_GetEventTo,
-                placeBody       = libphx.ShotField_PlaceBody,
+                getPos          = libphx.ShotField_GetPos,
                 setPos          = libphx.ShotField_SetPos,
                 getVelocity     = libphx.ShotField_GetVelocity,
                 getFlown        = libphx.ShotField_GetFlown,

@@ -124,24 +124,33 @@ function AutoPilotSystem:optimalOrbitRange(shipEntity, targetEntity, battery)
     local minClearance = math.max(0.65, targetRadius * 2.5 + 0.35)
 
     local WeaponClassData = require("Shared.Data.WeaponClassData")
+    local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
     local loadout = shipEntity and shipEntity:isValid() and shipEntity:get(ConstructComponents.Loadout)
     local rangeScale = loadout and loadout:getStat("weaponRange", 1.0) or 1.0
 
-    local sumOpt, optCount = 0, 0
+    local minOpt = math.huge
+    local minMaxRange = math.huge
     if loadout then
         for id in pairs(loadout.weapons or {}) do
             local def = loadout:getWeapon(id)
             if def and not def.tool and def.weaponId then
                 local prof = WeaponClassData.forWeaponId(def.weaponId)
                 if prof and prof.optimal then
-                    sumOpt = sumOpt + prof.optimal * rangeScale
-                    optCount = optCount + 1
+                    minOpt = math.min(minOpt, prof.optimal * rangeScale)
+                end
+                local spec = WeaponRegistry:get(def.weaponId)
+                if spec and spec.range and spec.range > 0 then
+                    minMaxRange = math.min(minMaxRange, spec.range * rangeScale)
                 end
             end
         end
     end
-    if optCount > 0 then
-        return math.max(minClearance, (sumOpt / optCount) * 0.85)
+    if minOpt < math.huge then
+        local pref = minOpt * 0.85
+        if minMaxRange < math.huge then
+            pref = math.min(pref, minMaxRange * 0.90)
+        end
+        return math.max(minClearance, pref)
     end
 
     local minWeaponRange = math.huge

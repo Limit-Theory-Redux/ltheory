@@ -99,6 +99,9 @@ local function damp(cur, target, rate, dt)
     return cur + (target - cur) * k
 end
 
+---@param rgb UIRgbColor
+---@param a? number
+---@return Color
 local function col(rgb, a)
     return Color(rgb[1], rgb[2], rgb[3], clamp(a or 1, 0, 1))
 end

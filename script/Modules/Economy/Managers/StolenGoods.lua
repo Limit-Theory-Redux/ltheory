@@ -23,6 +23,8 @@ function StolenGoods.isContraband(itemId)
     return def ~= nil and def.group == cfg().contrabandGroup
 end
 
+local Fittings = nil
+
 --- Whether an item is illicit: contraband, or smugglers' gear (a fitting
 --- sold on the black market, or one that hides cargo from a scan). No
 --- lawful station deals in it; pirate hideouts do.
@@ -30,7 +32,8 @@ end
 ---@return boolean
 function StolenGoods.isIllicit(itemId)
     if StolenGoods.isContraband(itemId) then return true end
-    local fit = require("Shared.Registries.Fittings"):forItem(itemId)
+    if not Fittings then Fittings = require("Shared.Registries.Fittings") end
+    local fit = Fittings:forItem(itemId)
     if not fit then return false end
     local add = fit.effects and fit.effects.add
     return fit.blackMarket == true or (add ~= nil and (add.hiddenCargo or 0) > 0)

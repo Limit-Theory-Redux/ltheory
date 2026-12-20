@@ -1,14 +1,10 @@
 local CursorManager = require("Input.CursorManager")
 
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentTextViewFactory
 ---@overload fun(args: UIComponentTextViewConstructor): UIComponentTextView
-local TextView = setmetatable({}, meta)
+local TextView = setmetatable({}, ComponentFactory.meta)
 
 --- When a text box last drew itself with the keyboard (Motion.now): a box
 --- clicked into keeps the engine's focus after it is gone from the screen
@@ -204,6 +200,8 @@ local function buildStyle(style, default)
     return textStyle
 end
 
+---@param args UIComponentTextViewConstructor
+---@return TextData
 local function buildTextData(args)
     local text = args.text or "undefined text"
 

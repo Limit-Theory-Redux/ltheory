@@ -99,11 +99,17 @@
 ---@field bend number|nil degrees it turns in all, positive = clockwise; 360 closes it. Default 0 (straight)
 ---@field thickness number stroke width in pixels
 
+---@alias UIComponentAnyShapeConstructor UIComponentShapeConstructor|UIComponentRoundShapeConstructor|UIComponentBandConstructor|UIComponentWedgeConstructor|UIComponentTriangleConstructor|UIComponentLineConstructor|UIComponentArcConstructor|UIComponentStrokeBetweenConstructor|UIComponentStrokeBentConstructor
+
+---@param args UIComponentAnyShapeConstructor|nil
+---@param draw fun(state: UIComponentState, color: Color, glow: boolean)
+---@return UIComponentShape|nil
 local function newShape(args, draw)
     if not args then
         return
     end
 
+    ---@class UIComponentShape
     local shape = {}
     shape.state = UICore.ComponentState {
         visible = args.visible,

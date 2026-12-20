@@ -185,6 +185,8 @@ local iconTextures = {}
 --- An icon's texture, loaded once. `Tex2D.Load` gives a single level, so the
 --- icon is copied into a texture with a mip chain: drawn far smaller than
 --- its texture, it stays smooth instead of shimmering.
+---@param name string
+---@return Tex2D
 local function iconTexture(name)
     local tex = iconTextures[name]
     if not tex then
@@ -204,6 +206,9 @@ local function clamp(x, lo, hi) return math.min(hi, math.max(lo, x)) end
 
 local function wrapDegrees(a) return (a + 540) % 360 - 180 end
 
+---@param c UIRgbColor
+---@param alpha? number
+---@return Color
 local function color(c, alpha) return Color(c[1], c[2], c[3], math.max(0, alpha or 1)) end
 
 --- Where a distance sits on the radar, 0 (centre) to 1 (rim).
@@ -241,6 +246,9 @@ local function onRadar(x, y, h)
 end
 
 --- A contact's colour: unknown (yellow) until it's classed, then its standing.
+---@param o SensorObject
+---@param tier integer
+---@return UIRgbColor
 local function contactColor(o, tier)
     if tier <= 1 then return STYLE.unknown end
     if o.kind == "wreck" then return STYLE.standing.wreck end
@@ -249,6 +257,8 @@ local function contactColor(o, tier)
 end
 
 --- A contact's map icon.
+---@param o SensorObject
+---@return string
 local function iconName(o)
     if o.kind == "station" or o.kind == "asteroid" or o.kind == "star" then return o.kind end
     if o.kind == "planet" then return "planet-rocky" end
@@ -258,6 +268,8 @@ local function iconName(o)
 end
 
 --- A contact's icon size on the focused radar.
+---@param o SensorObject
+---@return number
 local function radarIconSize(o)
     local size = RADAR_ICON[o.kind]
     if type(size) == "number" then return size end
@@ -300,6 +312,8 @@ end
 
 --- What a full-scan line is about, as an icon; the words before its colon
 --- are left out then.
+---@param line string
+---@return string|nil
 local function contentIcon(line)
     local key = line:match("^([^:]*):")
     if not key then return nil end
@@ -328,6 +342,8 @@ local TargetHologram = {
 
 --- The meshes of a sensor object's entity; nil when it has none (an object
 --- only gets a mesh once it's close enough to see, or it's gone).
+---@param o SensorObject
+---@return Mesh[]|nil
 function TargetHologram.meshesOf(o)
     local entity = o.entity
     if not entity or not entity:isValid() then return nil end
@@ -346,8 +362,12 @@ end
 --- How an object lies relative to the ship whose axes `frame` holds: a 3x3
 --- rotation, row-major, from its axes (right, up, back) to the ship's; nil
 --- without a rigid body.
+---@param o SensorObject
+---@param frame UISensorFrame|nil
+---@return UIRotationMatrix3x3|nil
 function TargetHologram.attitudeOf(o, frame)
-    local rbCmp = frame and o.entity:get(PhysicsComponents.RigidBody)
+    if not frame then return nil end
+    local rbCmp = o.entity:get(PhysicsComponents.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
     if not rb then return nil end
     local q = rb:getRot()
@@ -367,6 +387,9 @@ end
 
 --- The rotation `m` (3x3, row-major) only `t` of the way from none (through
 --- quaternions: lerped from none and normalized); nil for none.
+---@param m UIRotationMatrix3x3|nil
+---@param t number
+---@return UIRotationMatrix3x3|nil
 function TargetHologram.partway(m, t)
     if not m or t <= 0.001 then return nil end
     if t >= 0.999 then return m end
@@ -403,7 +426,7 @@ end
 --- stand-in.
 ---@param hud UIComponentSensorHud the SensorHud
 ---@param o SensorObject
----@param frame { forward: SensorVec, right: SensorVec, up: SensorVec }|nil your ship's axes (`picture.frame`)
+---@param frame UISensorFrame|nil your ship's axes (`picture.frame`)
 ---@param look { ghost: boolean, stale: boolean, read: integer, clock: number }
 ---@param cx number
 ---@param cy number
@@ -543,6 +566,16 @@ local function new(_, args)
         --- A stroke from one place to another, bent `bend` degrees on the
         --- way (positive = clockwise). Its box holds the stroke with room to
         --- spare: the bulge of the bend (the arc's sagitta) and its width.
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param width number
+        ---@param x0 number
+        ---@param y0 number
+        ---@param x1 number
+        ---@param y1 number
+        ---@param look? string
+        ---@param bend? number
+        ---@param dash? UIDashPattern
         local function line(c, alpha, width, x0, y0, x1, y1, look, bend, dash)
             local pad = width
             local half = math.abs(bend or 0) * DEG / 2
@@ -562,6 +595,12 @@ local function new(_, args)
             if dash then Gui:setStrokeDash(dash[1] * s, dash[2] * s, (dash[3] or 0) * s) else Gui:setStrokeRoundCaps(true) end
         end
 
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param width number
+        ---@param points UIPoint2D[]
+        ---@param look? string
+        ---@param dash? UIDashPattern
         local function polyline(c, alpha, width, points, look, dash)
             for i = 1, #points - 1 do
                 local a, b = points[i], points[i + 1]
@@ -644,6 +683,16 @@ local function new(_, args)
 
         --- An arc of radius r round x, y, from `start` degrees (0 = up,
         --- clockwise) over `sweep` degrees.
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param width number
+        ---@param x number
+        ---@param y number
+        ---@param r number
+        ---@param start number
+        ---@param sweep number
+        ---@param look? string
+        ---@param dash? UIDashPattern
         local function arc(c, alpha, width, x, y, r, start, sweep, look, dash)
             Gui:arc(color(c, alpha), width * s, start, sweep)
             Gui:setFixedSize(2 * r * s, 2 * r * s)
@@ -756,6 +805,12 @@ local function new(_, args)
         --- `mode`: nil while it's as known as it ever was; "stale" when it
         --- knew more of it before (fainter); "ghost" when it's out of contact
         --- (a dashed ring).
+        ---@param o SensorObject
+        ---@param x number
+        ---@param y number
+        ---@param tier integer
+        ---@param mode? "stale"|"ghost"
+        ---@param alpha number
         local function radarDot(o, x, y, tier, mode, alpha)
             local c = contactColor(o, tier)
             if mode == "ghost" then
@@ -782,6 +837,8 @@ local function new(_, args)
 
         --- How strongly a lost contact's ghost still shows: a ship's fades as
         --- it could have moved on; anything else stays where it was.
+        ---@param c SensorContact
+        ---@return number
         local function ghostAlpha(c)
             if c.object.kind ~= "ship" then return 0.6 end
             return math.max(0.25, 0.75 - 0.5 * c.lost / GHOST_FADE)

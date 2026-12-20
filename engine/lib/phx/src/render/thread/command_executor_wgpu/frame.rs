@@ -185,7 +185,7 @@ impl WgpuCommandExecutor {
         });
     }
 
-    fn reconfigure_surface(&mut self) {
+    fn configure_surface(&mut self) {
         let (Some(surface), Some(config)) = (self.surface.as_ref(), self.surface_config.as_mut())
         else {
             return;
@@ -193,6 +193,26 @@ impl WgpuCommandExecutor {
         config.width = self.surface_size.0;
         config.height = self.surface_size.1;
         surface.configure(&self.device, config);
+        self.surface_configured = true;
+        tracing::info!(
+            "wgpu surface configured: {}x{} format {:?} present {:?}",
+            config.width,
+            config.height,
+            config.format,
+            config.present_mode
+        );
+    }
+
+    fn reconfigure_surface(&mut self) {
+        let (Some(surface), Some(config)) = (self.surface.as_ref(), self.surface_config.as_mut())
+        else {
+            return;
+        };
+        config.width = self.surface_size.0;
+        config.height = self.surface_size.1;
+        if self.surface_configured {
+            surface.configure(&self.device, config);
+        }
     }
 
     pub(super) fn cmd_resize(&mut self, width: u32, height: u32) {
@@ -323,6 +343,9 @@ impl WgpuCommandExecutor {
         self.ensure_backbuffer();
 
         let present_started = Instant::now();
+        if self.surface.is_some() && !self.surface_configured {
+            self.configure_surface();
+        }
         let mut need_reconfigure = false;
         let frame = self
             .surface

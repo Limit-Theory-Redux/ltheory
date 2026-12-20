@@ -93,13 +93,25 @@ local function checkRow(labelRight, y, label, toolTip, get, set)
 end
 
 ---A dropdown with its label right-aligned to the left of it.
+---@param labelRight number
+---@param y number
+---@param width number
+---@param label string
+---@param dropdownArgs { x?: number, y?: number, w?: number, selections: string[]|function, getIndex: function, setIndex: function, enabled?: function|nil, toolTip?: string|function|nil }
+---@return MenuWidget[]
 local function dropdownRow(labelRight, y, width, label, dropdownArgs)
-    dropdownArgs.x = labelRight + 18
-    dropdownArgs.y = y
-    dropdownArgs.w = width
     return {
         UIComponent.MenuLabel { x = labelRight, y = y, h = 40, align = "right", text = label },
-        UIComponent.MenuDropdown(dropdownArgs),
+        UIComponent.MenuDropdown {
+            x = labelRight + 18,
+            y = y,
+            w = width,
+            selections = dropdownArgs.selections,
+            getIndex = dropdownArgs.getIndex,
+            setIndex = dropdownArgs.setIndex,
+            enabled = dropdownArgs.enabled,
+            toolTip = dropdownArgs.toolTip,
+        },
     }
 end
 
@@ -199,6 +211,7 @@ local hudTab = flatten {
     },
     UIComponent.MenuRaw {
         x = HUD_COLUMNS.element, y = 140, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
+        ---@param ctx MenuContext
         fn = function(ctx)
             Gui:rect()
             Gui:setFixedSize(HUD_COLUMNS.right - HUD_COLUMNS.element, MenuStyle.line(1, ctx.s))
@@ -435,6 +448,7 @@ local function keybindingTableHeight()
 end
 
 ---All rows, placed in a container as tall as the table.
+---@param ctx MenuContext
 local function keybindingRows(ctx)
     local C = MenuStyle.color
     local font = MenuStyle.fontOf("regular", 18)
@@ -494,6 +508,7 @@ local keybindingTab = {
     UIComponent.MenuLabel { x = 819, y = 80, w = 372, size = 34, align = "center", text = "GAMEPAD", color = MenuStyle.color.text },
     UIComponent.MenuRaw {
         x = 101, y = 150, w = KEY_TABLE_W, h = KEY_TABLE_H,
+        ---@param ctx MenuContext
         fn = function(ctx)
             keyScale = ctx.s
             keybindingScroll:render()

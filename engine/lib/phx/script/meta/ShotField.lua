@@ -93,10 +93,10 @@ function ShotField:getEventFrom(i, result) end
 ---@param result Position [out]
 function ShotField:getEventTo(i, result) end
 
--- Moves `body` to where the shot at `slot` is.
+-- Where the shot at `slot` is.
 ---@param slot integer
----@param body RigidBody
-function ShotField:placeBody(slot, body) end
+---@param result Position [out]
+function ShotField:getPos(slot, result) end
 
 -- Moves the shot at `slot` to `x, y, z` (where it struck).
 ---@param slot integer
