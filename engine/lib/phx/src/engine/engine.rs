@@ -420,6 +420,16 @@ impl Engine {
             if !winit_window.window().has_focus() {
                 winit_window.window().focus_window();
             }
+            if self.window.cursor.grab_mode != CursorGrabMode::None {
+                let inner_size = winit_window.window().inner_size();
+                let center = PhysicalPosition::new(
+                    inner_size.width as f64 / 2.0,
+                    inner_size.height as f64 / 2.0,
+                );
+                if let Err(err) = winit_window.window().set_cursor_position(center) {
+                    warn!("Could not center cursor before grab: {err}");
+                }
+            }
             attempt_grab(winit_window.window(), self.window.cursor.grab_mode);
         }
 
@@ -571,6 +581,13 @@ impl Engine {
         // === Update cache at the end ===
         self.cache.window = self.window.clone();
         self.winit_window = Some(winit_window);
+    }
+
+    /// Force the next `changed_window` pass to re-apply the cursor's grab mode
+    /// and visibility after regaining focus.
+    pub(crate) fn reapply_cursor(&mut self) {
+        self.cache.window.cursor.grab_mode = CursorGrabMode::None;
+        self.cache.window.cursor.visible = !self.window.cursor.visible;
     }
 }
 

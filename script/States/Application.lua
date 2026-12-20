@@ -362,7 +362,7 @@ function Application:captureTick()
         end
     end
     -- Wall-clock timing over the second half of the run (first half is warmup)
-    local half = math.floor(self.captureFrame / 2)
+    local half = math.max(1, math.floor(self.captureFrame / 2))
     if self.frameCount == half then
         self.captureStart = TimeStamp.Now()
         self.captureAcc = { lastFrame = -1, recv = {}, present = {}, busy = {}, commands = {}, draws = {}, mainWait = {}, gpu = {}, gpuFrame = -1 }
@@ -400,7 +400,7 @@ function Application:captureTick()
 
     -- RenderCoreSystem's smoothed FPS is derived from the fixed capture dt, so
     -- report real wall-clock frame time measured here instead.
-    local frames = self.frameCount - math.floor(self.captureFrame / 2)
+    local frames = self.frameCount - half
     local ft = frames > 0 and self.captureStart:getElapsed() * 1000 / frames or 0
     local fps = ft > 0 and 1000 / ft or 0
     -- Producer/consumer balance: share of the frame the render thread spent

@@ -1275,4 +1275,44 @@ mod tests {
 
         ex.execute(RenderCommand::EndRenderPass);
     }
+
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn out_of_bounds_readback_returns_empty() {
+        use crate::render::ReadSource;
+        let Some(mut ex) = headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        let desc = TexDesc::d2(4, 4, TexFormat::RGBA8);
+        let pixels = vec![255u8; 4 * 4 * 4];
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(1),
+            desc: Box::new(desc),
+            data: Some(pixels),
+        });
+
+        // Exceeding width or origin + size must be rejected cleanly.
+        let too_wide = ex.cmd_read_texture_sync(
+            ReadSource::Texture(ResourceId(1)),
+            &TexRegion::rect(0, 0, 8, 4),
+            TexFormat::RGBA8,
+        );
+        assert!(too_wide.is_empty());
+
+        let shifted_oob = ex.cmd_read_texture_sync(
+            ReadSource::Texture(ResourceId(1)),
+            &TexRegion::rect(2, 2, 3, 3),
+            TexFormat::RGBA8,
+        );
+        assert!(shifted_oob.is_empty());
+
+        // An in-bounds readback on the same texture still succeeds.
+        let valid = ex.cmd_read_texture_sync(
+            ReadSource::Texture(ResourceId(1)),
+            &TexRegion::rect(0, 0, 4, 4),
+            TexFormat::RGBA8,
+        );
+        assert_eq!(valid.len(), 4 * 4 * 4);
+    }
 }

@@ -158,6 +158,25 @@ impl WgpuCommandExecutor {
         if w == 0 || h == 0 || depth == 0 {
             return None;
         }
+        let [ox, oy, oz] = region.origin;
+        let tex_size = texture.size();
+        let mip_w = (tex_size.width >> region.level).max(1);
+        let mip_h = (tex_size.height >> region.level).max(1);
+        let mip_d = if texture.dimension() == wgpu::TextureDimension::D3 {
+            (tex_size.depth_or_array_layers >> region.level).max(1)
+        } else {
+            tex_size.depth_or_array_layers
+        };
+        let in_bounds = ox.checked_add(w).is_some_and(|x| x <= mip_w)
+            && oy.checked_add(h).is_some_and(|y| y <= mip_h)
+            && oz.checked_add(depth).is_some_and(|z| z <= mip_d);
+        if !in_bounds {
+            warn!(
+                "wgpu: read of {region:?} exceeds mip {} extents ({mip_w}x{mip_h}x{mip_d})",
+                region.level
+            );
+            return None;
+        }
 
         let texel_bytes = format_bpp(texture.format());
         let row_bytes = w * texel_bytes;
