@@ -262,13 +262,15 @@ As Gemberkoekje's mock, drawn immediately in the docked screens' style (`Mission
 
 - **The tracker**, top right in flight, a box in the holo blue: the tracked mission's source and
   title, its step (with a violet diamond, the mark's) and the distance to its mark, a bar for a step
-  done bit by bit, how many steps are still hidden, and the key to the Missions panel. Settings > Interface > Mission Tracker turns it and the flight marker off.
+  done bit by bit, how many steps are still hidden, and the key to the Missions panel. Settings >
+  Interface > Mission Tracker turns it and the flight marker off.
 - **The mark** (violet), in space and on the map: a diamond with the thing's name and distance, a
   flag on the screen's edge pointing at a mark off the screen, a dashed ring round an area to
   search. The map shows every active mission's mark, the tracked one brightest.
 - **Cards**, top centre: a new mission, a step done and an end in the holo blue, like the ship's
-  hologram and the HUD's other boxes; the end in gold when complete (another outcome names itself). One at a time, held while the player is in a fight; shown over
-  the docked screens and the map too.
+  hologram and the HUD's other boxes; the end in gold when complete (another outcome names
+  itself). One at a time, held while the player is in a fight; shown over the docked screens and
+  the map too.
 - **The Missions panel** (`MapMissions`), on the map at its left: Y opens the map with it (and
   closes it), or its button. Each active mission with its step, TRACK and DROP (SKIP for a
   tutorial), then the missions that ended, newest first, with their outcome.
