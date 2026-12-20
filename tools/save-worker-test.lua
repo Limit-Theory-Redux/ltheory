@@ -1,0 +1,621 @@
+#!/usr/bin/env luajit
+-- Standalone regression tests and before/after benchmark for SaveCodec, SaveFile,
+-- SaveWorker, and SaveGame async worker offloading.
+-- Run from repo root: luajit tools/save-worker-test.lua
+
+package.path = "./script/?.lua;" .. package.path
+
+local ffi = require("ffi")
+local SaveCodec = require("Shared.Save.SaveCodec")
+local SaveFile = require("Shared.Save.SaveFile")
+
+------------------------------------------------------------------------------
+-- Reference (pre-optimization) SaveCodec.encode for byte-identity verification
+------------------------------------------------------------------------------
+local refEncode
+do
+    local TAG_NIL, TAG_FALSE, TAG_TRUE = 0, 1, 2
+    local TAG_UINT, TAG_NINT, TAG_F64 = 3, 4, 5
+    local TAG_STR, TAG_STRREF, TAG_TABLE = 6, 7, 8
+    local MAX_EXACT = 2 ^ 53
+    local doubleBox = ffi.new("double[1]")
+    local byteView = ffi.cast("uint8_t*", doubleBox)
+
+    local function writeVarint(out, n)
+        repeat
+            local byte = n % 128
+            n = math.floor((n - byte) / 128)
+            if n > 0 then byte = byte + 128 end
+            out[#out + 1] = string.char(byte)
+        until n == 0
+    end
+
+    local function keyLess(a, b)
+        local ta, tb = type(a), type(b)
+        if ta ~= tb then return ta < tb end
+        if ta == "boolean" then return (not a) and b end
+        return a < b
+    end
+
+    local function writeValue(out, value, strings, seen, path)
+        local kind = type(value)
+        if value == nil then
+            out[#out + 1] = string.char(TAG_NIL)
+        elseif kind == "boolean" then
+            out[#out + 1] = string.char(value and TAG_TRUE or TAG_FALSE)
+        elseif kind == "number" then
+            if value == math.floor(value) and value > -MAX_EXACT and value < MAX_EXACT
+                and not (value == 0 and 1 / value < 0) then
+                if value >= 0 then
+                    out[#out + 1] = string.char(TAG_UINT)
+                    writeVarint(out, math.floor(value))
+                else
+                    out[#out + 1] = string.char(TAG_NINT)
+                    writeVarint(out, math.floor(-value))
+                end
+            else
+                doubleBox[0] = value
+                out[#out + 1] = string.char(TAG_F64) .. ffi.string(byteView, 8)
+            end
+        elseif kind == "string" then
+            local index = strings.index[value]
+            if index then
+                out[#out + 1] = string.char(TAG_STRREF)
+                writeVarint(out, index)
+            else
+                strings.count = strings.count + 1
+                strings.index[value] = strings.count
+                out[#out + 1] = string.char(TAG_STR)
+                writeVarint(out, #value)
+                out[#out + 1] = value
+            end
+        elseif kind == "table" then
+            local mt = getmetatable(value)
+            local cls = type(mt) == "table" and rawget(mt, "__type") or nil
+            if cls then
+                error(string.format("SaveCodec: %s is a %s object, which cannot be saved", path, tostring(cls)), 0)
+            end
+            if seen[value] then
+                error(string.format("SaveCodec: %s contains itself", path), 0)
+            end
+            seen[value] = true
+            local n = 0
+            while value[n + 1] ~= nil do n = n + 1 end
+            out[#out + 1] = string.char(TAG_TABLE)
+            writeVarint(out, n)
+            for i = 1, n do
+                writeValue(out, value[i], strings, seen, path .. "[" .. i .. "]")
+            end
+            local keys = {}
+            for key in pairs(value) do
+                local isArray = type(key) == "number" and key >= 1 and key <= n and key == math.floor(key)
+                if not isArray then
+                    local keyKind = type(key)
+                    if keyKind ~= "string" and keyKind ~= "number" and keyKind ~= "boolean" then
+                        error(string.format("SaveCodec: %s has a key of type %s", path, keyKind), 0)
+                    end
+                    keys[#keys + 1] = key
+                end
+            end
+            table.sort(keys, keyLess)
+            writeVarint(out, #keys)
+            for _, key in ipairs(keys) do
+                writeValue(out, key, strings, seen, path)
+                writeValue(out, value[key], strings, seen, path .. "." .. tostring(key))
+            end
+            seen[value] = nil
+        else
+            error(string.format("SaveCodec: %s is a %s, which cannot be saved", path, kind), 0)
+        end
+    end
+
+    refEncode = function(value)
+        local out = {}
+        writeValue(out, value, { index = {}, count = 0 }, {}, "save")
+        return table.concat(out)
+    end
+end
+
+------------------------------------------------------------------------------
+-- Populate a realistic 16-system campaign save
+------------------------------------------------------------------------------
+local function buildCampaignSave(iter)
+    iter = iter or 1
+    local intel = {}
+    local priceHistory = {}
+    local galaxyEconomy = { systems = {}, routes = {}, tick = 48200 + iter }
+    local asteroids = {}
+    local salvageSites = {}
+    local systemSurvey = { visited = {}, bodies = {} }
+    local factories = {}
+    local orders = {}
+
+    for s = 1, 16 do
+        local sysName = "System-" .. s
+        systemSurvey.visited[s] = { firstSeen = s * 1000, scans = 12 }
+        galaxyEconomy.systems[s] = { prosperity = 0.65 + (s % 5) * 0.05, demand = {}, supply = {} }
+        for item = 1, 40 do
+            galaxyEconomy.systems[s].demand[item] = (s * 17 + item * 31) % 500
+            galaxyEconomy.systems[s].supply[item] = (s * 23 + item * 19) % 500
+        end
+        for st = 1, 4 do
+            local key = string.format("sys%d_st%d", s, st)
+            local prices = {}
+            local hist = {}
+            for item = 1, 35 do
+                prices[item] = { buy = 100 + item * 12 + st * 5, sell = 95 + item * 12 + st * 5, stock = 200 + item * 7 }
+                hist[item] = { 100 + item, 102 + item, 99 + item, 105 + item, 101 + item, 104 + item, 103 + item, 106 + item }
+            end
+            intel[key] = { seenAt = 48000 - s * 100, prices = prices, name = sysName .. " Station " .. st }
+            priceHistory[key] = hist
+            if st == 1 then
+                factories[key] = {
+                    hangar = { units = { [1] = 120, [2] = 85, [5] = 40 }, capacity = 1000 },
+                    leases = { { recipe = "steel_plate", progress = 0.42, active = true } },
+                    lastTick = 48200,
+                }
+                orders[key] = {
+                    { item = 3, qty = 50, price = 145, side = "buy", escrow = 7250 },
+                    { item = 7, qty = 25, price = 210, side = "sell", escrow = 0 },
+                }
+            end
+        end
+        for r = 1, 25 do
+            asteroids[string.format("s%d_rock%d", s, r)] = { remaining = 450 - r * 5, depletedAt = 0, ore = "iron" }
+        end
+        for sv = 1, 3 do
+            salvageSites[string.format("s%d_salv%d", s, sv)] = { cleared = (sv == 1), lootLeft = 4 - sv, x = sv * 120.5, y = -30.25, z = s * 40.0 }
+        end
+    end
+
+    local meta = {
+        slot = "slot1",
+        name = "Cmdr Vance #" .. iter,
+        savedAt = 1766230000 + iter,
+        playTime = 54321 + iter * 5,
+        system = "System-7",
+        docked = "System-7 Station 1",
+        credits = 1245800 + iter * 1000,
+        ship = "Valiant Frigate",
+        gameVersion = "0.7.1",
+        schema = 23,
+    }
+    local state = {
+        schema = 23,
+        game = {
+            scenario = "standard",
+            seed = { hi = 123456, lo = 789012 },
+            system = 7,
+            time = 54321.5 + iter,
+            pilotName = "Cmdr Vance #" .. iter,
+            hostilityAccepted = {},
+            revealedHideouts = {},
+            binaryTag = "bin\0zero\0\0iter" .. iter,
+        },
+        player = { docked = "sys7_st1", position = { x = 12.5, y = -3.25, z = 88.125 }, forward = { x = 0, y = 0, z = 1 } },
+        wallet = { balance = 1245800 + iter * 1000 },
+        cargo = { units = { [1] = 40, [4] = 12, [9] = 5 }, capacity = 120 },
+        fleet = { ships = { [1] = { id = 1, hull = "frigate", name = "Valiant Frigate", hullHp = 100, shieldHp = 100 } }, nextId = 2, activeId = 1 },
+        reputation = { federation = 0.65, guild = 0.42, syndicate = -0.3 },
+        polities = { owners = { 1, 1, 2, 2, 1, 3, 2, 1, 3, 2, 1, 1, 2, 3, 3, 1 } },
+        factories = factories,
+        orders = orders,
+        intel = intel,
+        galaxyEconomy = galaxyEconomy,
+        stations = {},
+        structures = {},
+        forces = {},
+        bounties = {},
+        factionRanks = { federation = 3, guild = 2 },
+        contracts = {},
+        marketEvents = {},
+        wanted = {},
+        priceHistory = priceHistory,
+        blueprints = { unlocked = { "steel_plate", "hull_alloy", "pulse_laser" } },
+        salvageSites = salvageSites,
+        salvageBattles = { seq = 1, list = {} },
+        resourceZones = {},
+        asteroids = asteroids,
+        unstableAnomalies = {},
+        professions = { trading = 420, mining = 180, combat = 310 },
+        systemSurvey = systemSurvey,
+    }
+    return meta, state
+end
+
+------------------------------------------------------------------------------
+-- Hook real system zlib via FFI to match engine Bytes:compress/decompress
+------------------------------------------------------------------------------
+local okZ, zlib = pcall(ffi.load, "z")
+if okZ then
+    ffi.cdef[[
+        unsigned long compressBound(unsigned long sourceLen);
+        int compress2(uint8_t *dest, unsigned long *destLen, const uint8_t *source, unsigned long sourceLen, int level);
+        int uncompress(uint8_t *dest, unsigned long *destLen, const uint8_t *source, unsigned long sourceLen);
+    ]]
+    SaveFile.compress = function(data)
+        local srcLen = #data
+        local bound = tonumber(zlib.compressBound(srcLen))
+        local dest = ffi.new("uint8_t[?]", bound)
+        local destLen = ffi.new("unsigned long[1]", bound)
+        local rc = zlib.compress2(dest, destLen, ffi.cast("const uint8_t*", data), srcLen, 6)
+        assert(rc == 0, "zlib compress2 failed: " .. tostring(rc))
+        return ffi.string(dest, tonumber(destLen[0]))
+    end
+    SaveFile.decompress = function(data)
+        local cap = math.max(#data * 8, 65536)
+        while true do
+            local dest = ffi.new("uint8_t[?]", cap)
+            local destLen = ffi.new("unsigned long[1]", cap)
+            local rc = zlib.uncompress(dest, destLen, ffi.cast("const uint8_t*", data), #data)
+            if rc == 0 then
+                return ffi.string(dest, tonumber(destLen[0]))
+            elseif rc == -5 then -- Z_BUF_ERROR
+                cap = cap * 2
+            else
+                error("zlib uncompress failed: " .. tostring(rc))
+            end
+        end
+    end
+end
+
+------------------------------------------------------------------------------
+-- Test 1: Byte-identical SaveCodec.encode output
+------------------------------------------------------------------------------
+do
+    local meta, state = buildCampaignSave(1)
+    local cases = {
+        nil,
+        true,
+        false,
+        0,
+        -0.0,
+        1,
+        -1,
+        127,
+        128,
+        16384,
+        (2 ^ 53) - 1,
+        -((2 ^ 53) - 1),
+        2 ^ 53,
+        3.141592653589793,
+        math.huge,
+        -math.huge,
+        "",
+        "\0",
+        "hello\0world\0\0!",
+        {},
+        { 1, 2, 3, 4, 5 },
+        { single = 42 },
+        { [true] = "yes" },
+        { 10, 20, singleHash = "only" },
+        { [true] = 1, [false] = 2, [10] = "ten", [2.5] = "half", z = 1, a = 2, m = { 1, { inner = "a\0b" } } },
+        meta,
+        state,
+    }
+    for idx, val in ipairs(cases) do
+        local expected = refEncode(val)
+        local actual = SaveCodec.encode(val)
+        assert(actual == expected, string.format("Test 1 failed: byte mismatch on case %d (len %d vs %d)",
+            idx, #actual, #expected))
+    end
+    print("PASS Test 1: SaveCodec.encode is byte-identical across all cases including 16-system campaign save")
+end
+
+------------------------------------------------------------------------------
+-- Test 2: Exact unchanged error messages for cycles, objects, and invalid types
+------------------------------------------------------------------------------
+do
+    local function assertSameError(label, value)
+        local okRef, errRef = pcall(refEncode, value)
+        local okNew, errNew = pcall(SaveCodec.encode, value)
+        assert(not okRef and not okNew, label .. ": expected both to error")
+        assert(errNew == errRef, string.format("%s: error mismatch\n  expected: %s\n  actual:   %s",
+            label, tostring(errRef), tostring(errNew)))
+    end
+
+    local directCycle = {}
+    directCycle.self = directCycle
+    assertSameError("direct cycle", directCycle)
+
+    local nestedCycle = { items = { { name = "x" } } }
+    nestedCycle.items[1].back = nestedCycle
+    assertSameError("nested array+hash cycle", nestedCycle)
+
+    local classObj = setmetatable({ x = 1 }, { __type = "Entity" })
+    assertSameError("class object", { player = { ship = classObj } })
+
+    assertSameError("function value in array", { list = { 1, function() end } })
+    assertSameError("function value in single-key table", { only = function() end })
+    assertSameError("invalid key type", { bad = { [{}] = 1 } })
+    assertSameError("invalid key type in nested array", { arr = { { [function() end] = "v" } } })
+
+    print("PASS Test 2: SaveCodec error messages are identical for cycles, objects, and invalid types/keys")
+end
+
+------------------------------------------------------------------------------
+-- Test 3 & 4: Binary zero-byte survival through SaveWorker + concurrent autosaves
+------------------------------------------------------------------------------
+do
+    -- Set up minimal globals required to load SaveWorker.lua and SaveGame.lua standalone
+    _G.ffi = ffi
+    _G.Log = {
+        Info = function() end,
+        Warn = function() end,
+        Error = function(fmt, ...)
+            io.stderr:write("LOG ERROR: " .. string.format(fmt, ...) .. "\n")
+        end,
+    }
+    _G.Config = { paths = { files = "/tmp/ltr_save_worker_test/" }, gameVersion = "0.7.1" }
+    os.execute("mkdir -p /tmp/ltr_save_worker_test/saves")
+
+    -- Capture SaveWorker's processSave function via stubbed Init & WorkerFunction
+    local capturedProcessSave = nil
+    package.loaded["Init"] = true
+    package.loaded["Core.Util.WorkerFunction"] = {
+        Create = function(fn)
+            capturedProcessSave = fn
+            return fn
+        end,
+    }
+    dofile("script/Shared/Save/SaveWorker.lua")
+    assert(type(capturedProcessSave) == "function", "SaveWorker.lua did not register Run via WorkerFunction.Create")
+
+    -- Faithful mock of Payload / PayloadTable / TaskQueue:
+    -- Payload.FromString truncates at first NUL byte (like C cstr), whereas
+    -- Payload.FromU8Array copies exact bytes and decodes to 1-based byte array
+    -- just like PayloadConverter:payloadToValue!
+    _G.Payload = {
+        FromString = function(s)
+            local nul = s:find("\0", 1, true)
+            local truncated = nul and s:sub(1, nul - 1) or s
+            return { kind = "string", value = truncated }
+        end,
+        FromU8Array = function(ptr, len)
+            -- Real engine Payload.FromU8Array copies raw bytes in Rust (memcpy into Vec<u8>)
+            local copied = len > 0 and ffi.string(ptr, len) or ""
+            return { kind = "u8array", raw = copied }
+        end,
+        FromTable = function(tbl)
+            return { kind = "table", value = tbl.fields }
+        end,
+    }
+    _G.PayloadTable = {
+        Create = function()
+            local t = { fields = {} }
+            function t:add(name, payload)
+                self.fields[name] = payload
+            end
+            return t
+        end,
+    }
+
+    local mockQueue = {}
+    local mockResults = {}
+    local nextTaskId = 1
+    local workerStarted = false
+    local workerStopped = false
+
+    local function decodeMockPayload(p)
+        if p.kind == "string" then return p.value end
+        if p.kind == "u8array" then
+            -- Mirrors PayloadConverter:payloadToValue on the worker thread
+            local s = p.raw
+            local bytes = {}
+            for i = 1, #s do bytes[i] = s:byte(i) end
+            return bytes
+        end
+        if p.kind == "table" then
+            local out = {}
+            for k, v in pairs(p.value) do out[k] = decodeMockPayload(v) end
+            return out
+        end
+        return p.value
+    end
+
+    local function runOneMockTask()
+        local item = table.remove(mockQueue, 1)
+        if not item then return false end
+        local decoded = decodeMockPayload(item.payload)
+        local ok, res = pcall(capturedProcessSave, decoded)
+        if ok then
+            mockResults[#mockResults + 1] = { id = item.id, result = res, err = nil }
+        else
+            mockResults[#mockResults + 1] = { id = item.id, result = tostring(res), err = tostring(res) }
+        end
+        return true
+    end
+
+    _G.TaskQueue = {
+        startWorker = function(_self, name, scriptPath, instances)
+            assert(name == "SaveWorker")
+            assert(scriptPath == "script/Shared/Save/SaveWorker.lua")
+            assert(instances == 1, "SaveWorker must be single-threaded (instances == 1)")
+            workerStarted = true
+            workerStopped = false
+            return 77
+        end,
+        stopWorker = function(_self, id)
+            assert(id == 77)
+            workerStopped = true
+            return true
+        end,
+        sendTask = function(_self, id, payload)
+            assert(id == 77)
+            local taskId = nextTaskId
+            nextTaskId = nextTaskId + 1
+            mockQueue[#mockQueue + 1] = { id = taskId, payload = payload }
+            return taskId
+        end,
+        nextTaskResult = function(_self, id)
+            assert(id == 77)
+            local r = table.remove(mockResults, 1)
+            if not r then return nil end
+            return r.id, r.result, r.err
+        end,
+        waitTaskResult = function(_self, id, _timeoutMs)
+            assert(id == 77)
+            if #mockResults == 0 then
+                runOneMockTask()
+            end
+            local r = table.remove(mockResults, 1)
+            if not r then return nil end
+            return r.id, r.result, r.err
+        end,
+    }
+
+    -- Stub game manager modules required at top of SaveGame.lua
+    for _, mod in ipairs({
+        "Modules.NPC.Reputation",
+        "Modules.Economy.Managers.PlayerWallet",
+        "Modules.Economy.Managers.PlayerCargo",
+        "Modules.Economy.Managers.PlayerFactories",
+        "Modules.Economy.Managers.MarketIntel",
+        "Modules.Economy.Managers.GalaxyEconomy",
+        "Modules.Economy.Systems.MarketSystem",
+        "Modules.Constructs.Managers.PlayerFleet",
+        "Modules.Economy.Components.StockComponent",
+        "Modules.Economy.Managers.PlayerStations",
+        "Modules.Economy.Managers.PlayerForces",
+    }) do
+        package.loaded[mod] = {}
+    end
+
+    local SaveGame = require("Shared.Save.SaveGame")
+    local currentIter = 0
+    SaveGame.capture = function()
+        local _, st = buildCampaignSave(currentIter)
+        return st
+    end
+    SaveGame.summary = function()
+        local m = buildCampaignSave(currentIter)
+        return m
+    end
+
+    local slot = "slot1"
+    local path = SaveGame.path(slot)
+    os.remove(path); os.remove(path .. ".bak"); os.remove(path .. ".tmp")
+
+    -- Test 3 + 4: Enqueue 12 rapid back-to-back async autosaves (all queued before flushing)
+    local total = 12
+    for i = 1, total do
+        currentIter = i
+        local ok, problem = SaveGame.saveAsync({}, slot)
+        assert(ok, "saveAsync failed: " .. tostring(problem))
+    end
+    assert(workerStarted, "SaveWorker should have started")
+    assert(#mockQueue == total, "Expected all " .. total .. " tasks queued in FIFO order")
+
+    local flushed, flushErr = SaveGame.flushAsync(5000)
+    assert(flushed and flushErr == nil, "flushAsync failed: " .. tostring(flushErr))
+    assert(#mockQueue == 0 and #mockResults == 0, "Expected queue drained after flushAsync")
+
+    local meta, state, fromBackup = SaveGame.read(slot)
+    assert(meta ~= nil and type(state) == "table", "SaveGame.read failed after flushAsync: " .. tostring(state))
+    assert(not fromBackup, "Expected primary save, not backup")
+    assert(meta.name == "Cmdr Vance #" .. total, "Expected latest meta name, got " .. tostring(meta.name))
+    assert(state.wallet.balance == 1245800 + total * 1000, "Expected latest wallet balance")
+    assert(state.game.binaryTag == "bin\0zero\0\0iter" .. total,
+        "Embedded NUL bytes did not survive SaveWorker U8Array transfer")
+
+    -- Backup should hold save #(total - 1)
+    local bakMeta, bakState = SaveFile.read(path .. ".bak")
+    assert(bakMeta and bakMeta.name == "Cmdr Vance #" .. (total - 1), "Expected .bak to hold previous save")
+    assert(type(bakState) == "table" and bakState.game.binaryTag == "bin\0zero\0\0iter" .. (total - 1),
+        "Embedded NUL bytes corrupted in .bak")
+
+    print("PASS Test 3: Binary zero bytes survive SaveWorker Payload.FromU8Array round-trip")
+    print("PASS Test 4: 12 rapid back-to-back async autosaves flush in FIFO order and load latest cleanly")
+
+    -- Test 5: Fallback when TaskQueue is unavailable
+    SaveGame.stopWorker()
+    assert(workerStopped, "SaveGame.stopWorker should stop the worker")
+    local savedTQ = _G.TaskQueue
+    _G.TaskQueue = nil
+    currentIter = 99
+    local okSync, errSync = SaveGame.saveAsync({}, slot)
+    assert(okSync, "Sync fallback failed: " .. tostring(errSync))
+    local syncMeta, syncState = SaveGame.read(slot)
+    assert(syncMeta and syncMeta.name == "Cmdr Vance #99" and syncState.wallet.balance == 1245800 + 99000,
+        "Sync fallback did not write latest save")
+    _G.TaskQueue = savedTQ
+    print("PASS Test 5: Synchronous SaveFile.writeEncoded fallback works when TaskQueue is unavailable")
+
+    --------------------------------------------------------------------------
+    -- Benchmark: Main-thread autosave latency (BEFORE vs AFTER) on 16-system save
+    --------------------------------------------------------------------------
+    local benchMeta, benchState = buildCampaignSave(1)
+    local benchPath = "/tmp/ltr_save_worker_test/bench.ltrsave"
+    os.remove(benchPath); os.remove(benchPath .. ".bak"); os.remove(benchPath .. ".tmp")
+
+    local function readAll(p)
+        local f = io.open(p, "rb")
+        if not f then return nil end
+        local b = f:read("*a")
+        f:close()
+        return b
+    end
+
+    -- Baseline (old synchronous path: refEncode + compress + crc32 + write + readAll + rename)
+    local function baselineSyncWrite(p, m, s)
+        local mb = refEncode(m)
+        local raw = refEncode(s)
+        local bytes = SaveFile.packEncoded(mb, raw)
+        local temp = p .. ".tmp"
+        local f = assert(io.open(temp, "wb"))
+        assert(f:write(bytes))
+        f:close()
+        assert(readAll(temp) == bytes)
+        local bak = p .. ".bak"
+        if SaveFile.exists(p) then
+            os.remove(bak)
+            assert(os.rename(p, bak))
+        end
+        assert(os.rename(temp, p))
+    end
+
+    -- New main-thread async dispatch path (optimized SaveCodec.encode + Payload.FromU8Array + sendTask)
+    local function afterAsyncDispatch(p, m, s)
+        local mb = SaveCodec.encode(m)
+        local raw = SaveCodec.encode(s)
+        local tbl = PayloadTable.Create()
+        tbl:add("path", Payload.FromString(p))
+        tbl:add("metaBytes", Payload.FromU8Array(ffi.cast("const uint8_t*", mb), #mb))
+        tbl:add("raw", Payload.FromU8Array(ffi.cast("const uint8_t*", raw), #raw))
+        return Payload.FromTable(tbl)
+    end
+
+    -- Warm up JIT
+    for _ = 1, 5 do
+        baselineSyncWrite(benchPath, benchMeta, benchState)
+        afterAsyncDispatch(benchPath, benchMeta, benchState)
+    end
+
+    local N = 30
+    local beforeSamples, afterSamples = {}, {}
+    for i = 1, N do
+        local t0 = os.clock()
+        baselineSyncWrite(benchPath, benchMeta, benchState)
+        beforeSamples[i] = (os.clock() - t0) * 1000
+    end
+    for i = 1, N do
+        local t0 = os.clock()
+        afterAsyncDispatch(benchPath, benchMeta, benchState)
+        afterSamples[i] = (os.clock() - t0) * 1000
+    end
+    table.sort(beforeSamples)
+    table.sort(afterSamples)
+
+    local beforeP50 = beforeSamples[math.ceil(N * 0.50)]
+    local beforeP95 = beforeSamples[math.ceil(N * 0.95)]
+    local afterP50 = afterSamples[math.ceil(N * 0.50)]
+    local afterP95 = afterSamples[math.ceil(N * 0.95)]
+    print(string.format("BENCHMARK (16-system campaign save, N=%d, zlib=%s):", N, tostring(okZ)))
+    print(string.format("  BEFORE (sync main thread):  p50 = %.3f ms, p95 = %.3f ms", beforeP50, beforeP95))
+    print(string.format("  AFTER  (async main thread): p50 = %.3f ms, p95 = %.3f ms (%.2fx faster p50)",
+        afterP50, afterP95, beforeP50 / math.max(afterP50, 0.001)))
+    assert(afterP50 < beforeP50, "Expected async main-thread p50 latency to be lower than sync baseline")
+
+    -- Clean up temp files
+    os.execute("rm -rf /tmp/ltr_save_worker_test")
+end

@@ -998,11 +998,10 @@ function MarketSystem:update(stations, keys, _dt, now)
             local key = keys and keys[station] or nil
 
             -- Lapsed orders
-            for _, side in ipairs({ "buy", "sell" }) do
-                for _, order in ipairs(book:allOrders(side)) do
-                    if order.expiresAt and now >= order.expiresAt then
-                        self:cancel(station, key, order, true)
-                    end
+            local expired = book:collectExpired(now)
+            if expired then
+                for _, order in ipairs(expired) do
+                    self:cancel(station, key, order, true)
                 end
             end
 

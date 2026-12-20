@@ -26,6 +26,7 @@ function Loader.defineType()
             bool   Bytes_IsEmpty            (Bytes const*);
             Bytes* Bytes_Compress           (Bytes const*);
             Bytes* Bytes_Decompress         (Bytes const*);
+            Bytes* Bytes_DecompressBounded  (Bytes const*, uint32 maxBytes);
             void   Bytes_Save               (Bytes const*, cstr path);
             uint32 Bytes_GetCursor          (Bytes const*);
             void   Bytes_Rewind             (Bytes*);
@@ -84,43 +85,47 @@ function Loader.defineType()
         local t  = ffi.typeof('Bytes')
         local mt = {
             __index = {
-                getSize    = libphx.Bytes_GetSize,
-                isEmpty    = libphx.Bytes_IsEmpty,
-                compress   = function(self)
+                getSize           = libphx.Bytes_GetSize,
+                isEmpty           = libphx.Bytes_IsEmpty,
+                compress          = function(self)
                     local _instance = libphx.Bytes_Compress(self)
                     return Core.ManagedObject(_instance, libphx.Bytes_Free)
                 end,
-                decompress = function(self)
+                decompress        = function(self)
                     local _instance = libphx.Bytes_Decompress(self)
                     return Core.ManagedObject(_instance, libphx.Bytes_Free)
                 end,
-                save       = libphx.Bytes_Save,
-                getCursor  = libphx.Bytes_GetCursor,
-                rewind     = libphx.Bytes_Rewind,
-                setCursor  = libphx.Bytes_SetCursor,
-                read       = libphx.Bytes_Read,
-                readU8     = libphx.Bytes_ReadU8,
-                readU16    = libphx.Bytes_ReadU16,
-                readU32    = libphx.Bytes_ReadU32,
-                readU64    = libphx.Bytes_ReadU64,
-                readI8     = libphx.Bytes_ReadI8,
-                readI16    = libphx.Bytes_ReadI16,
-                readI32    = libphx.Bytes_ReadI32,
-                readI64    = libphx.Bytes_ReadI64,
-                readF32    = libphx.Bytes_ReadF32,
-                readF64    = libphx.Bytes_ReadF64,
-                write      = libphx.Bytes_Write,
-                writeStr   = libphx.Bytes_WriteStr,
-                writeU8    = libphx.Bytes_WriteU8,
-                writeU16   = libphx.Bytes_WriteU16,
-                writeU32   = libphx.Bytes_WriteU32,
-                writeU64   = libphx.Bytes_WriteU64,
-                writeI8    = libphx.Bytes_WriteI8,
-                writeI16   = libphx.Bytes_WriteI16,
-                writeI32   = libphx.Bytes_WriteI32,
-                writeI64   = libphx.Bytes_WriteI64,
-                writeF32   = libphx.Bytes_WriteF32,
-                writeF64   = libphx.Bytes_WriteF64,
+                decompressBounded = function(self, maxBytes)
+                    local _instance = libphx.Bytes_DecompressBounded(self, maxBytes)
+                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                end,
+                save              = libphx.Bytes_Save,
+                getCursor         = libphx.Bytes_GetCursor,
+                rewind            = libphx.Bytes_Rewind,
+                setCursor         = libphx.Bytes_SetCursor,
+                read              = libphx.Bytes_Read,
+                readU8            = libphx.Bytes_ReadU8,
+                readU16           = libphx.Bytes_ReadU16,
+                readU32           = libphx.Bytes_ReadU32,
+                readU64           = libphx.Bytes_ReadU64,
+                readI8            = libphx.Bytes_ReadI8,
+                readI16           = libphx.Bytes_ReadI16,
+                readI32           = libphx.Bytes_ReadI32,
+                readI64           = libphx.Bytes_ReadI64,
+                readF32           = libphx.Bytes_ReadF32,
+                readF64           = libphx.Bytes_ReadF64,
+                write             = libphx.Bytes_Write,
+                writeStr          = libphx.Bytes_WriteStr,
+                writeU8           = libphx.Bytes_WriteU8,
+                writeU16          = libphx.Bytes_WriteU16,
+                writeU32          = libphx.Bytes_WriteU32,
+                writeU64          = libphx.Bytes_WriteU64,
+                writeI8           = libphx.Bytes_WriteI8,
+                writeI16          = libphx.Bytes_WriteI16,
+                writeI32          = libphx.Bytes_WriteI32,
+                writeI64          = libphx.Bytes_WriteI64,
+                writeF32          = libphx.Bytes_WriteF32,
+                writeF64          = libphx.Bytes_WriteF64,
             },
         }
 

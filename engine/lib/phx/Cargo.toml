@@ -95,3 +95,7 @@ criterion = "0.8"
 [[bench]]
 name = "worker"
 harness = false
+
+[[bench]]
+name = "shot_field"
+harness = false
