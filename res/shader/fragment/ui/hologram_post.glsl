@@ -5,7 +5,10 @@
    A hit adds a burst: bands slip sideways, the colours split and some bands
    drop out. The light is tone-mapped (bright spots go toward white) and comes
    out over transparency: the colour at full strength, its brightness as
-   alpha, so drawn alpha-blended it adds to what is behind it. */
+   alpha, so drawn alpha-blended it adds to what is behind it. The first pass
+   is read with uv.y turned over: read as it is, the texture would show
+   upside down where it is drawn (`Gui:image`); turned over, it shows the way
+   its view and `Hologram:project` have it (a ship nose up). */
 
 #group 2
 layout(std140) uniform Params {
@@ -42,9 +45,10 @@ void main() {
   float shift = step(r, d * 0.32) * (h21(vec2(band, tick + 11.0)) - 0.5) * (0.015 + 0.09 * d);
   float drop = 1.0 - step(r, d * 0.11) * 0.85;
   float ca = d * 0.007;
-  vec3 c = vec3(glowAt(uv + vec2(shift + ca, 0.0)).r,
-                glowAt(uv + vec2(shift, 0.0)).g,
-                glowAt(uv + vec2(shift - ca, 0.0)).b);
+  vec2 at = vec2(uv.x, 1.0 - uv.y);
+  vec3 c = vec3(glowAt(at + vec2(shift + ca, 0.0)).r,
+                glowAt(at + vec2(shift, 0.0)).g,
+                glowAt(at + vec2(shift - ca, 0.0)).b);
   float period = 3.0 * px;
   float scan = 1.0 - smoothstep(1.6, 3.2, period) * 0.38 * (0.5 + 0.5 * cos(6.2831853 * gl_FragCoord.y / period));
   float flicker = 1.0 - d * 0.5 * step(0.94 - d * 0.35, h21(vec2(tick, 5.0)));

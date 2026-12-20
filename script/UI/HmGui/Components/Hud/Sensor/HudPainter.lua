@@ -10,13 +10,19 @@
 --   p.line(color, alpha, width, x0, y0, x1, y1)
 
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
+local HullIconDefs = require("Shared.Definitions.HullIconDefs")
 
 local DEG, paint, iconTexture = Style.DEG, Style.color, Style.iconTexture
-local HullShape, hullIcon, iconName = Style.HullShape, Style.hullIcon, Style.iconName
+local hullIcon, iconName = Style.hullIcon, Style.iconName
 local ICON_FILL, GLOW_FILL, FONT, FONT_MIN = Style.ICON_FILL, Style.GLOW_FILL, Style.FONT, Style.FONT_MIN
 local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = true }
 local NO_OUTLINE = Color(0, 0, 0, 0)
 local SHAPE_GAIN = 1.6 -- how much brighter than its colour HmGui's circle and triangle shaders draw a shape
+-- Where a hull size icon's diamonds sit (`HullIconDefs`), and the least gap between them in window pixels,
+-- so small icons don't blur into one
+local CLUSTERS, CLUSTER_GAP_MIN = HullIconDefs.clusters, 2
+-- The least diamond, in window pixels: on the smallest icons it wins over the gap's floor, which would eat it
+local DIAMOND_MIN = 2
 
 local painterCount = 0 -- each painter defines its looks under its own names
 
@@ -45,8 +51,13 @@ function HudPainter.new()
     local s, ax, ay, fade = 1, 0, 0, 1
     local function X(x) return ax + x * s end
     local function Y(y) return ay + y * s end
-    --- Colour `c` (an RGB list) at `alpha`, times the frame's alpha.
-    local function color(c, alpha) return paint(c, (alpha or 1) * fade) end
+    --- Colour `c` (an RGB list) at `alpha`, times the frame's alpha; with a `gain`, each channel is that
+    --- many times brighter, up to 1.
+    local function color(c, alpha, gain)
+        if not gain then return paint(c, (alpha or 1) * fade) end
+        return Color(math.min(1, gain * c[1]), math.min(1, gain * c[2]), math.min(1, gain * c[3]),
+            math.max(0, (alpha or 1) * fade))
+    end
 
     -- Shapes, at 1080p places.
     --- A stroke from one place to another, bent `bend` degrees on the
@@ -93,9 +104,10 @@ function HudPainter.new()
         Gui:setPosition(left, top)
     end
 
-    local function rect(c, alpha, x, y, w, h)
+    --- A rectangle from x, y (its top left), `w` by `h`; `gain` brightens its colour (see `color`).
+    local function rect(c, alpha, x, y, w, h, gain)
         Gui:rect()
-        Gui:setBackgroundColor(color(c, alpha))
+        Gui:setBackgroundColor(color(c, alpha, gain))
         Gui:setFixedSize(math.max(1, w * s), math.max(1, h * s))
         Gui:setPosition(X(x), Y(y))
     end
@@ -176,58 +188,41 @@ function HudPainter.new()
         image(iconTexture(name), size / ICON_FILL, alpha)
     end
 
-    --- A straight stroke with flat ends from x0, y0 to x1, y1, `width` wide: a turned rectangle.
-    local function bar(c, alpha, width, x0, y0, x1, y1)
+    --- A straight stroke with flat ends from x0, y0 to x1, y1, `width` wide, in Color `col` (from
+    --- `color`): a turned rectangle.
+    local function bar(col, width, x0, y0, x1, y1)
         local left, top = X(math.min(x0, x1) - width), Y(math.min(y0, y1) - width)
         local w = (math.abs(x1 - x0) + 2 * width) * s
         local h = (math.abs(y1 - y0) + 2 * width) * s
-        Gui:strokeBetween(color(c, alpha), (X(x0) - left) / w, (Y(y0) - top) / h, (X(x1) - left) / w,
+        Gui:strokeBetween(col, (X(x0) - left) / w, (Y(y0) - top) / h, (X(x1) - left) / w,
             (Y(y1) - top) / h, 0, width * s)
         Gui:setFixedSize(w, h)
         Gui:setPosition(left, top)
     end
 
-    --- `c` as bright as HmGui's circle and triangle shaders draw it (SHAPE_GAIN), for what a plain
-    --- rect or stroke draws beside them.
-    local function lit(c)
-        return { math.min(1, SHAPE_GAIN * c[1]), math.min(1, SHAPE_GAIN * c[2]), math.min(1, SHAPE_GAIN * c[3]) }
+    --- A diamond `d` tall and as wide, centred on x, y: a square on its corner, one stroke from the
+    --- middle of its top left side to the middle of its bottom right one (two triangles would leave a
+    --- seam), drawn SHAPE_GAIN brighter to match the circle and triangle shaders.
+    local function diamond(x, y, d, c, alpha)
+        bar(color(c, alpha, SHAPE_GAIN), d / math.sqrt(2), x - d / 4, y - d / 4, x + d / 4, y + d / 4)
     end
 
-    --- A hull class icon's shape (a `HullShape`), `h` tall centred on x, y.
-    local function hullShape(form, x, y, h, c, alpha)
-        if form == HullShape.Circle then
-            round("circle", c, alpha, x, y, 0.46 * h)
-        elseif form == HullShape.Triangle then
-            triangle(c, alpha, x, y - h / 2, x + 0.58 * h, y + h / 2, x - 0.58 * h, y + h / 2)
-        else
-            -- a square on its corner, as wide as it is tall: one stroke from the middle of its top left
-            -- side to the middle of its bottom right one (two triangles would leave a seam)
-            bar(lit(c), alpha, h / math.sqrt(2), x - h / 4, y - h / 4, x + h / 4, y + h / 4)
+    --- A hull size icon ({ count, group }, from `SensorHudStyle.hullIcon`): `count` diamonds packed
+    --- in a cluster about `size` tall at six, centred on x, y so it sits where the contact is.
+    local function hull(icon, x, y, size, c, alpha)
+        local step, d = HullIconDefs.measure(size, CLUSTER_GAP_MIN / s, DIAMOND_MIN / s)
+        for _, p in ipairs(CLUSTERS[icon.count] or CLUSTERS[1]) do
+            diamond(x + p[1] * step, y + p[2] * step, d, c, alpha)
         end
     end
 
-    --- A hull class icon ({ shape, pips }, from `SensorHudStyle.hullIcon`): its shape `h` tall centred
-    --- on x, y, so it sits where the contact is, and its pips hanging under it; `glow` (0 to 1) a faint
-    --- rim round a circle (a triangle's shader has a glow of its own).
-    local function hull(icon, x, y, h, c, alpha, glow)
-        if glow and glow > 0 and icon.shape == HullShape.Circle then
-            round("circle", c, 0.22 * glow * alpha, x, y, 0.6 * h)
-        end
-        hullShape(icon.shape, x, y, h, c, alpha)
-        local pips = icon.pips
-        if pips <= 0 then return end
-        local gap, ph = math.max(1, 0.2 * h), math.max(1, 0.3 * h)
-        local pw = math.min(0.42 * h, (1.3 * h - (pips - 1) * gap) / pips)
-        local left, top = x - (pips * pw + (pips - 1) * gap) / 2, y + h / 2 + math.max(1.5, 0.24 * h)
-        for i = 0, pips - 1 do rect(lit(c), alpha, left + i * (pw + gap), top, pw, ph) end
-    end
-
-    --- A contact's icon centred on x, y, its longer side `size`: a ship's or wreck's hull icon (its
-    --- shape as tall as a map icon's shape of that size), else its map icon.
-    local function contactIcon(o, x, y, size, c, alpha, glow)
-        local icon = hullIcon(o)
+    --- A contact's icon centred on x, y, its longer side `size`: a ship's or wreck's hull size icon,
+    --- else its map icon (with its soft glow, `glow` 0 to 1). `icon` is the contact's `hullIcon` when
+    --- the caller has it already; without it, it is looked up here.
+    local function contactIcon(o, x, y, size, c, alpha, glow, icon)
+        icon = icon or hullIcon(o)
         if icon then
-            hull(icon, x, y, size / 1.2, c, alpha, glow)
+            hull(icon, x, y, size, c, alpha)
         else
             mapIcon(iconName(o), x, y, size, c, alpha, glow)
         end

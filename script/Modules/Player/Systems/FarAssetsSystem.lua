@@ -22,6 +22,8 @@ end
 
 ---@param e EventData
 function FarAssetsSystem:onPreSim(e)
+    -- Ships that reached the gate on a jump order go on as records in transit.
+    if #FarAssets.departing > 0 then FarAssets:departQueued() end
     if not next(FarAssets.bySystem) and #FarAssets.travelling == 0 then return end
     self.untilSettle = self.untilSettle - e:deltaTime()
     if self.untilSettle > 0 then return end

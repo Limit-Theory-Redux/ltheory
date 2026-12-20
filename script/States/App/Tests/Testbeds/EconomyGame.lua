@@ -15,6 +15,7 @@
 --   LTHEORY_ECONOMY_SHIPS     more ships to spawn at the start, dealt round the factions' stations (for
 --                             measuring the simulation at a scale, with LTHEORY_PROFILE_SUBSCRIBERS)
 --   LTHEORY_ECONOMY_WRECKS    hauler wrecks to leave by the stations at the start, for salvagers
+--   LTHEORY_ECONOMY_INDUSTRY  how many of the extra ships are industry ships (the first ones)
 -- Design: doc/script/spawning.md
 
 local Registry        = require('Core.ECS.Registry')
@@ -37,6 +38,7 @@ local TIME_SCALE = tonumber(os.getenv('LTHEORY_ECONOMY_TIMESCALE')) or 4
 local VISIT_FRAMES = tonumber(os.getenv('LTHEORY_ECONOMY_VISIT')) or 300
 local FOCUS = os.getenv('LTHEORY_ECONOMY_FOCUS')
 local EXTRA_SHIPS = tonumber(os.getenv('LTHEORY_ECONOMY_SHIPS')) or 0
+local INDUSTRY_SHIPS = tonumber(os.getenv('LTHEORY_ECONOMY_INDUSTRY')) or 0
 -- Wrecks to leave by the stations at the start, for salvagers to work (LTHEORY_ECONOMY_WRECKS).
 local WRECKS = tonumber(os.getenv('LTHEORY_ECONOMY_WRECKS')) or 0
 -- The kinds of the extra ships, in turn: half haulers, three tenths miners, a fifth fighters.
@@ -144,7 +146,8 @@ function EconomyGame:spawnExtraShips()
             -- Round the station, and stacked in height, so that no two start inside each other.
             local at = SpawnerSystem:besideStation(station, 40 + i)
             at = Position(at.x, at.y + ((i % 30) - 15) * 0.04, at.z)
-            SpawnerSystem:spawnAgent({ kind = EXTRA_KINDS[(i - 1) % #EXTRA_KINDS + 1], owner = faction.leader, position = at })
+            local kind = i <= INDUSTRY_SHIPS and "IndustryShip" or EXTRA_KINDS[(i - 1) % #EXTRA_KINDS + 1]
+            SpawnerSystem:spawnAgent({ kind = kind, owner = faction.leader, position = at })
         end
     end
     Log.Info("EconomyGame: %d more ships spawned, %d agents in all", EXTRA_SHIPS, #SpawnerSystem:getAgents())

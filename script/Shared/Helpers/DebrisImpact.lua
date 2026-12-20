@@ -43,7 +43,8 @@ function DebrisImpact.strike(ship, damage, pos, spark)
         health:setCurrentHealth(health:getCurrentHealth() - rest)
         require("Shared.Helpers.DamageEvents"):report(health:getEntityId(), nil, rest)
     end
-    -- The transient light expires on its own (PointLightSystem).
+    -- The transient light expires on its own (PointLightSystem). The hit's ship and damage size the
+    -- burst and keep a hit on the ship the camera follows to a glint, as a weapon's hit is.
     sparkSerial = sparkSerial + 1
     require("Modules.Constructs.Entities.ImpactEffectEntity")(sparkSerial, {
         position = pos,
@@ -52,6 +53,8 @@ function DebrisImpact.strike(ship, damage, pos, spark)
         radius = spark.radius,
         duration = spark.duration,
         kind = absorbed > 0 and "shield" or "kinetic",
+        damage = damage,
+        targetId = ship.id,
     })
     return absorbed
 end

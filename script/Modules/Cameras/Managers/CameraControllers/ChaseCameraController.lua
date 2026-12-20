@@ -13,10 +13,12 @@ local ChaseCameraController = Subclass("ChaseCameraController", CameraController
     config = config or {}
 
     self.target    = nil
-    self.posRel    = config.posRel or Vec3f(0, 2.5, -10)     -- Position behind/above ship (local space)
-    self.lookAtRel = config.lookAtRel or Vec3f(0, 0, 1000)   -- Look-at point ahead of ship (local space)
+    -- Position behind the ship (local space; its height comes from `shipBelow`, not from y).
+    self.posRel    = config.posRel or Vec3f(0, 0, -10)
     -- Where the ship sits on the screen: this share of half the screen's height below its middle,
-    -- as a chase view frames it, so more of what lies ahead shows above it.
+    -- as a chase view frames it, so more of what lies ahead shows above it. The camera looks along
+    -- the ship's heading and sits that much above it, so the heading is the screen's middle, where
+    -- the steering's rest point and the reticle are.
     self.shipBelow = config.shipBelow or 0.2
     self.radius    = config.radius or 1.0                     -- Zoom multiplier
     self.radiusT   = self.radius
@@ -42,6 +44,10 @@ local ChaseCameraController = Subclass("ChaseCameraController", CameraController
     self.rotSmooth = Quat.Identity()
     self.initialized = false
 end)
+
+local function finite(x)
+    return x == x and x ~= math.huge and x ~= -math.huge
+end
 
 --- The trail's share of the rest distance at `speed`: 0 at rest, `maxLag` at `topSpeed` and above,
 --- logarithmic in between so that speeds decades apart stay distinguishable.
@@ -131,38 +137,36 @@ function ChaseCameraController:onPreRender(dt)
     local scale = 0.25 * self.radius * shipRadius * (1 + trail)
     local pr = self.posRel
 
-    -- Transform posRel from ship-local to world space (matches legacy toWorld)
-    local offsetT = Vec3f(
-        (shipRt.x * pr.x + shipUp.x * pr.y + shipFwd.x * pr.z) * scale,
-        (shipRt.y * pr.x + shipUp.y * pr.y + shipFwd.y * pr.z) * scale,
-        (shipRt.z * pr.x + shipUp.z * pr.y + shipFwd.z * pr.z) * scale
-    )
-    self.posT = Position(shipPos.x + offsetT.x, shipPos.y + offsetT.y, shipPos.z + offsetT.z)
-
-    -- Look-at point in world space (far ahead of ship)
-    local la = self.lookAtRel
-    local lookWorld = Vec3f(
-        shipPos.x + (shipRt.x * la.x + shipUp.x * la.y + shipFwd.x * la.z),
-        shipPos.y + (shipRt.y * la.x + shipUp.y * la.y + shipFwd.y * la.z),
-        shipPos.z + (shipRt.z * la.x + shipUp.z * la.y + shipFwd.z * la.z)
-    )
-
-    -- Compute target rotation: look from the camera at a point above the ship, so the ship sits
-    -- `shipBelow` of half the screen's height below its middle, whatever the field of view. The
-    -- Panini projection draws the middle of the view larger by its crop: the point is that much
-    -- lower in the frame drawn.
+    -- The camera looks along the ship's heading, from behind it and above it by as much as puts
+    -- the ship `shipBelow` of half the screen's height below its middle, whatever the field of
+    -- view. The Panini projection draws the middle of the view larger by its crop: the camera sits
+    -- that much higher.
     local CameraManager = require("Modules.Cameras.Managers.CameraManager")
     local tanHalf = math.tan(math.rad(CameraManager:getFov()) * 0.5)
     local panini = CameraManager:getPanini()
-    local lift = offsetT:length() * self.shipBelow * tanHalf * (panini and panini.scale or 1)
-    local lookDir = Vec3f(-offsetT.x + shipUp.x * lift, -offsetT.y + shipUp.y * lift, -offsetT.z + shipUp.z * lift)
-    local len = lookDir:length()
-    if len < 1e-6 then
-        lookDir = shipFwd
-    else
-        lookDir = lookDir:normalize()
+    local back = math.max(-pr.z, 0)
+    local up = back * self.shipBelow * tanHalf * (panini and panini.scale or 1)
+    local offsetT = Vec3f(
+        (shipRt.x * pr.x + shipUp.x * up + shipFwd.x * pr.z) * scale,
+        (shipRt.y * pr.x + shipUp.y * up + shipFwd.y * pr.z) * scale,
+        (shipRt.z * pr.x + shipUp.z * up + shipFwd.z * pr.z) * scale
+    )
+    -- A ship whose state isn't a number (NaN or infinite rotation, speed or size) would give a
+    -- camera that isn't one either: the camera keeps its last view, and says once what wasn't.
+    if not (finite(offsetT.x) and finite(offsetT.y) and finite(offsetT.z) and finite(shipFwd.x)
+            and finite(shipFwd.y) and finite(shipFwd.z) and finite(shipUp.x) and finite(shipUp.y)
+            and finite(shipUp.z)) then
+        if not self.warnedNaN then
+            self.warnedNaN = true
+            Log.Warn("ChaseCameraController: %s's state isn't a number (forward %s, up %s, speed %s, radius %s, "
+                .. "trail %s, zoom %s, fov %s); the camera keeps its last view", tostring(self.target),
+                tostring(shipFwd), tostring(shipUp), tostring(rb:getSpeed()), tostring(shipRadius), tostring(trail),
+                tostring(self.radius), tostring(CameraManager:getFov()))
+        end
+        return
     end
-    self.rotT = Quat.FromLook(lookDir, shipUp)
+    self.posT = Position(shipPos.x + offsetT.x, shipPos.y + offsetT.y, shipPos.z + offsetT.z)
+    self.rotT = Quat.FromLook(shipFwd, shipUp)
 
     -- Lerp smoothing at `followRate`. The offset from the ship is smoothed, not the world position:
     -- a smoothed world position trails a moving ship by speed / rate.

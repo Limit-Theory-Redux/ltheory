@@ -94,6 +94,9 @@ Watches conditions and runs consequences, so nothing polls by hand:
   to the owner, mark the project done or failed, wake its parent, start its `next`.
 - Events the world already sends (a ship destroyed, docked, a sale) can turn conditions at once
   (`DamageEvents`, docking phases, the ledger), so a "destroy" bounty pays the moment its target dies.
+- Every credit move of a project names it (`AccountNote.project`: the escrow put in, paid out or
+  given back), and `ProjectManager:onPaid(listener)` hears each payment out of a project's escrow
+  (to a contractor, or spent on ships), which the player's project reports book.
 
 ### Who makes projects
 
@@ -159,8 +162,9 @@ group's ships fly one wing of their own, the largest hull leading
 are free and think again. One project, a few counts each step, and no planning per ship keep it
 cheap at any number of ships.
 
-Larger hulls take more of the shipyard: a ship kind takes `hullCost` hulls (a battleship 8, a frigate
-3, the rest 1), priced and bought together. A kind's defense `upkeep` is in fighters' (a battleship
+Larger hulls take more of the shipyard: a ship kind is built from a hull of its class (`hullClass`: a
+frigate a medium hull, a battleship a very large one, the light kinds a solo hull), each made by its own
+drydock and priced at the shipyard's ask. A kind's defense `upkeep` is in fighters' (a battleship
 10, a frigate 4). A faction keeps a battle group (`SpawnerSystem:keepBattleGroup`, the kind in
 `battleGroup`) at its best earning station while its defense budget pays the group's upkeep (22
 fighters' for the line group); the rest of the budget keeps fighters beside it, and it gives the

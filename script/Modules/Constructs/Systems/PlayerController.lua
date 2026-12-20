@@ -18,6 +18,7 @@ local GeneralActions              = require("Input.ActionBindings.GeneralActions
 local ShipActions                 = require("Input.ActionBindings.ShipActions")
 local SteeringResponse            = require("Input.SteeringResponse")
 local UserSettings                = require("Shared.UserSettings")
+local PlayerWeaponGroups          = require("Modules.Player.Managers.PlayerWeaponGroups")
 
 -- Fire input above this stops the travel drive.
 local FIRE_THRESHOLD           = 0.5
@@ -85,8 +86,7 @@ function PlayerController:_createCameras(config)
     local camChase = CameraEntity()
     CameraManager:registerCamera("PlayerChase", camChase)
     self.controllers[Enums.CameraMode.Chase] = ChaseCameraController(camChase, {
-        posRel    = cc.posRel or Vec3f(0, 2.5, -10),
-        lookAtRel = cc.lookAtRel or Vec3f(0, 0, 1000),
+        posRel    = cc.posRel or Vec3f(0, 0, -10),
         radius    = chaseCfg.defaultRadius or 1.0,
         minRadius = chaseCfg.minRadius or 0.5,
         maxRadius = chaseCfg.maxRadius or 8.0,
@@ -312,16 +312,26 @@ function PlayerController:setDriveThrottle(throttle)
     self.throttleChangedAt = Engine:getTime()
 end
 
+--- Who has the wheel: the travel drive's throttle while the drive runs (`driving`); else, while the
+--- player steers, the weapon groups (`PlayerWeaponGroups:turn`) when the ship has more than one; else
+--- (the cursor freed) the chase camera's zoom.
+---@param driving boolean
+function PlayerController:takeWheel(driving)
+    local picks = not driving and not self.cursorFree and not self.inputBlocked and PlayerWeaponGroups:count() > 1
+    self.controllers[Enums.CameraMode.Chase].wheelTaken = driving or picks
+    if picks then PlayerWeaponGroups:turn(ShipActions.WeaponGroup:get(), Engine:getTime()) end
+end
+
 --- The travel drive's throttle: while the drive runs, the throttle binding (the wheel, or keys held)
---- moves it, and the wheel is taken from the chase camera's zoom meanwhile. The ship's input carries
---- it every frame, so the drive takes it at once and keeps it after the player lets go.
+--- moves it (`takeWheel`). The ship's input carries it every frame, so the drive takes it at once and
+--- keeps it after the player lets go.
 ---@param input ControlInputComponent
 ---@param dt number
 function PlayerController:throttleDrive(input, dt)
     local drive = self.ship:get(ConstructComponents.TravelDrive)
     local state = drive and drive:getState()
     local running = (state == "active" or state == "charging") and not self.inputBlocked
-    self.controllers[Enums.CameraMode.Chase].wheelTaken = running
+    self:takeWheel(running)
     if running then
         local binding = ShipActions.DriveSpeed
         local def = binding.deviceBindings
@@ -365,8 +375,9 @@ local function mouseAim(dt, flightCtrl)
     local k = cfg.aimDecay
     local decay = math.exp(-k * dt)
     local spread = k * dt > 1e-9 and (1 - decay) / (k * dt) or 1
-    local yaw = Math.Clamp(flightCtrl:getTargetYaw() * decay + delta.x / Window:width() * sensitivity * spread, -1, 1)
-    local pitch = Math.Clamp(flightCtrl:getTargetPitch() * decay - delta.y / Window:height() * sensitivity * spread, -1, 1)
+    local gain = sensitivity * spread
+    local yaw = Math.Clamp(flightCtrl:getTargetYaw() * decay + delta.x / Window:width() * gain, -1, 1)
+    local pitch = Math.Clamp(flightCtrl:getTargetPitch() * decay - delta.y / Window:height() * gain, -1, 1)
     flightCtrl:setTargetYaw(yaw)
     flightCtrl:setTargetPitch(pitch)
     return yaw, pitch

@@ -46,8 +46,8 @@ local FOCUS = {
     keycap = { w = 18, h = 16 },   -- the key's cap under the button
     rimLabelLowest = 1070,         -- the rim's distance label's lowest baseline, clear of the screen's bottom
 }
--- Focused, a contact's icon on the radar (longer side, 1080p pixels); a ship's by its hull's shape
--- (circle, triangle, diamond)
+-- Focused, a contact's icon on the radar (longer side, 1080p pixels); a ship's by its hull's size group
+-- (small, medium, large)
 local RADAR_ICON = { ship = { 16, 19, 23 }, station = 21, asteroid = 12, planet = 24, star = 20 }
 local RADAR_MIN, RADAR_MAX = 50, 1e5 -- metres at the radar's centre and at its rim
 local SIGNAL_RING = 1.1              -- the signal ring's radius, in radar radii
@@ -59,7 +59,7 @@ local PULSE_SHOUT_TIME = 4           -- seconds the pulse's footprint stays up
 local ECHO_FADE_TIME = 5             -- a blob seen by its pulse echo alone fades over its last seconds
 -- Strokes per closed curve on the radar; each is bent to follow the curve
 local SEGMENTS = { rim = 24, tier = 20, signal = 60, heat = 16, disc = 24 }
-local SHIP_DOT = { 2.3, 3, 3.8 } -- a ship's dot on the radar by its hull's shape (circle, triangle, diamond), radius
+local SHIP_DOT = { 2.3, 3, 3.8 } -- a ship's dot on the radar by its hull's size group (small, medium, large), radius
 local RADAR_BLOB, MERGED_RADAR_BLOB = 8, 11
 
 --- Where a distance sits on the radar, 0 (centre) to 1 (rim).
@@ -94,11 +94,12 @@ local function onRadar(x, y, h)
     return radar.x + radar.r * x * p, radar.y - radar.r * Y * p
 end
 
---- A contact's icon size on the focused radar.
-local function radarIconSize(o)
+--- A contact's icon size on the focused radar: ships and wrecks by their hull's size group (`icon`,
+--- from `hullIcon`), a kind without a size of its own as the smallest ship.
+local function radarIconSize(o, icon)
     local size = RADAR_ICON[o.kind]
     if type(size) == "number" then return size end
-    return RADAR_ICON.ship[hullIcon(o).shape] -- ships and wrecks by their hull's shape
+    return RADAR_ICON.ship[icon and icon.group] or RADAR_ICON.ship[1]
 end
 
 --- A curve on the radar's plane, from angle `from` to `to` (radians, 0 ahead,
@@ -146,17 +147,17 @@ local function radarFan(P, c, alpha, r, from, to, steps)
     end
 end
 
+--- A lost contact (a ghost) on the radar: a dashed ring in its colour `c`.
+local function radarGhost(ctx, c, x, y, alpha)
+    ctx.painter.arc(c, 0.9 * alpha, 1.2, x, y, 3.5 * ctx.grow, 0, 360, "line", { 2, 2 })
+end
+
 --- A contact on the radar: a dot (a ship's as big as its class, a station a
---- ring round a dot, a planet a ring), in its colour. `mode`: nil while it's
---- as known as it ever was; "stale" when it knew more of it before
---- (fainter); "ghost" when it's out of contact (a dashed ring).
-local function radarDot(ctx, o, x, y, tier, mode, alpha)
-    local round, c = ctx.painter.round, contactColor(o, tier)
-    if mode == "ghost" then
-        ctx.painter.arc(c, 0.9 * alpha, 1.2, x, y, 3.5 * ctx.grow, 0, 360, "line", { 2, 2 })
-        return
-    end
-    local a = (mode == "stale" and 0.55 or 0.95) * alpha
+--- ring round a dot, a planet a ring), in its colour `c` at alpha `a`. `icon`:
+--- its hull icon (`hullIcon`), which sizes a ship's dot; any other kind
+--- without one gets the smallest ship's.
+local function radarDot(ctx, o, x, y, c, a, icon)
+    local round = ctx.painter.round
     if o.kind == "planet" then
         round("ring", c, a, x, y, 4.5)
     elseif o.kind == "station" then
@@ -167,7 +168,8 @@ local function radarDot(ctx, o, x, y, tier, mode, alpha)
     elseif o.kind == "asteroid" then
         round("circle", c, a, x, y, 1.8)
     else
-        round("circle", c, (o.kind == "wreck" and 0.6 or 1) * a, x, y, SHIP_DOT[hullIcon(o).shape])
+        local r = SHIP_DOT[icon and icon.group] or SHIP_DOT[1]
+        round("circle", c, (o.kind == "wreck" and 0.6 or 1) * a, x, y, r)
     end
 end
 
@@ -283,17 +285,19 @@ local function drawBlob(ctx, c, x, y)
         (r.count > 1 and MERGED_RADAR_BLOB or RADAR_BLOB) * ctx.grow)
 end
 
---- A classed contact: a dot, or focused its map icon; one fades into the
---- other on the way.
-local function drawDotOrIcon(ctx, c, x, y, shown)
+--- A classed contact in its colour `col`: a dot, or focused its map icon;
+--- one fades into the other on the way. Fainter while it's `stale` (it knew
+--- more of it before).
+local function drawDotOrIcon(ctx, c, x, y, col)
     local o = c.object
-    local mode = c.stale and "stale" or nil
+    local icon = hullIcon(o)
+    local stale = c.stale
     local dot, iconAlpha = 1 - ctx.fe, ctx.fe
-    if dot > 0 then radarDot(ctx, o, x, y, shown, mode, dot) end
+    if dot > 0 then radarDot(ctx, o, x, y, col, (stale and 0.55 or 0.95) * dot, icon) end
     if iconAlpha > 0 then
         local wreck = o.kind == "wreck" and 0.6 or 1
-        ctx.painter.contactIcon(o, x, y, radarIconSize(o), contactColor(o, shown),
-            (mode and 0.55 or 0.95) * wreck * iconAlpha, (mode and 0.2 or 0.5) * iconAlpha)
+        ctx.painter.contactIcon(o, x, y, radarIconSize(o, icon), col,
+            (stale and 0.55 or 0.95) * wreck * iconAlpha, (stale and 0.2 or 0.5) * iconAlpha, icon)
     end
 end
 
@@ -331,11 +335,11 @@ local function drawContact(ctx, c)
     P.round("circle", col, 0.45 * alpha, fx, fy, 1.4)
 
     if c.ghost then
-        radarDot(ctx, c.object, x, y, shown, "ghost", alpha)
+        radarGhost(ctx, col, x, y, alpha)
     elseif shown <= 1 then
         drawBlob(ctx, c, x, y)
     else
-        drawDotOrIcon(ctx, c, x, y, shown)
+        drawDotOrIcon(ctx, c, x, y, col)
     end
     drawContactRings(ctx, c, x, y, alpha)
 end

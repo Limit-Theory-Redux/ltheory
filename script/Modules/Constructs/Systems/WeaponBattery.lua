@@ -192,7 +192,8 @@ end
 ---held, and it thinks every frame (`everyFrame`). `aim` is read every frame; its fields:
 ---`origin`, `dir` (the aim ray), `depth` (how far along it the guns converge without a target),
 ---`target` ({ entity, body, id } or nil), `track` (the target's motion track), `leads`, `strength`,
----`cone` and `lock` ({ locked }: missiles home only on a locked target).
+---`cone`, `lock` ({ locked }: missiles home only on a locked target) and `firing` (the mounts that
+---fire, by name; nil: every mount).
 ---@param aim table|nil
 function WeaponBattery:setManualAim(aim)
     self.manualAim = aim

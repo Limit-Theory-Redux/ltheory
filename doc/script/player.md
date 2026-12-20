@@ -30,6 +30,8 @@ key and the station's name.
 - **Docked**: the ship is held in its port; the cursor is freed and the ship's keys rest, and the
   [docked station screens](docked-screens.md) replace the flight HUD.
 - **Undock** (J, or F again): the ship glides out, and once it is clear the player flies it again.
+  A course plotted while docked (`setCourse`, the Global market's Plot course) is flown instead: the
+  autopilot takes the ship there once it is clear of the port.
 
 ## Flying
 
@@ -78,9 +80,9 @@ key and the station's name.
 ## Aiming
 
 The player's guns are turrets on gimbals (`PlayerArmament`); `PlayerAim` aims them each frame,
-right after the controller has moved the cursor, and the player's battery fires whenever the
-trigger is held, at a target or at nothing (`WeaponBattery:setManualAim`, which makes it think
-every frame).
+right after the controller has moved the cursor, and the player's battery fires the picked weapon
+group (see [Weapon groups](#weapon-groups)) whenever the trigger is held, at a target or at nothing
+(`WeaponBattery:setManualAim`, which makes it think every frame).
 
 - **The aim ray** runs from the camera's eye through the flight's cursor (chase and first person),
   else along the nose. The guns converge on its point at the target's depth; with no target, on
@@ -91,7 +93,7 @@ every frame).
 - **Targets**: Tab or the middle mouse button picks the contact nearest the reticle (again: the next
   one near it), Backspace drops it. Without a picked target the assist takes the hostile contact
   whose lead lies nearest the aim ray within its cone.
-- **The lead**: for each kind of weapon on the ship, where its shot meets the target, on the target's
+- **The lead**: for each kind of weapon in the picked group, where its shot meets the target, on the target's
   motion track (`WeaponTrackingSystem:solveIntercept`, the AI's intercept solver). A projectile's
   lead depends on its speed; a beam's is the target itself; a missile's is its launch intercept.
 - **Aim Assist** (Settings > Interface): its strength (0 off .. 1 full) and its cone. Within the
@@ -112,6 +114,29 @@ The numbers are `Config.game.playerAim`. `Tests/Player/AimAssistTest` checks the
 intercept, that shots at a crossing ship miss with the assist off and hit on its lead or with the
 assist full, free fire, assisted and free beams, the missile lock and the mining laser's gimbal
 (`LTHEORY_AIM_SHOTS=<dir>` saves a screenshot of each phase).
+
+### Weapon groups
+
+The ship's weapons fire in groups (`PlayerWeaponGroups`), kept on the ship (`Player.WeaponGroups`)
+and saved with it, the pick too. They follow what the ship carries: by default one group for the
+direct-fire weapons (guns and beams), one for the missiles, and last the mining laser's, so a ship
+with only guns has two. Each frame they are brought in step with the ship's mounts, by the mounts'
+names: a new mount joins the first group of its kind, a mount gone leaves its group, and a group left
+without mounts goes (the mining laser's stays).
+
+- **Picking**: while the player steers, the mouse wheel picks the group (`ShipActions.WeaponGroup`):
+  a notch down the next, up the one before, round the ends, one a turn at most every `turnGapS`
+  (0.12 s), so a touchpad's burst of notches picks once. While the travel drive runs the wheel is its
+  throttle, and with the cursor freed (the right button) it zooms the chase camera
+  ([flight](flight.md#writers)). The digits stay the fleet's groups.
+- **Firing**: the trigger fires the picked group alone: only its mounts get ready
+  (`aim.firing`, read by `WeaponTrackingSystem:updateManual`), only its weapons lead and lock, and
+  the gun pip is where its guns converge. With the mining laser's group picked the trigger holds the
+  laser on and lets it go with the trigger; the mine key still turns it on and off.
+- **The HUD**: the Weapon groups element, left of the radar, numbers the groups in circles, rings the
+  picked one (lit and pulsing while it fires) with its weapons' icons under it, and lights the wheel
+  beside them for a moment after a pick (`Hud/Aim/WeaponGroupsRow.lua`; the `weapons` feed, see
+  [HUD feeds](hud-feeds.md)).
 
 ## Trading
 
@@ -145,8 +170,9 @@ contract's cargo earns its fee the same way (`payRecover`); for an order, on wha
 ## Mining
 
 The ship's mining laser is fired by hand (`PlayerMining`, `MiningSystem:beginManual`): the mine key
-(R) turns it on and off. While it is on it fires along the ship's nose, and the player flies and aims
-the ship. It takes ore from the mineable rock it meets within its reach (an ore field's, or a belt's
+(R) turns it on and off, and with its weapon group picked the trigger holds it on
+([Weapon groups](#weapon-groups)). While it is on it fires along the ship's nose, and the player flies
+and aims the ship. It takes ore from the mineable rock it meets within its reach (an ore field's, or a belt's
 or ring's: [Mining belts and rings](asteroids.md#mining-belts-and-rings)), the most where it hits one
 of the deposit's veins, so aiming at a vein pays. Its capacitor empties as it fires and refills before
 it fires again. A full hold turns it off.
@@ -191,7 +217,10 @@ refineries, ore works and power plants.
   offer's `Project`), besides selling what it carries and parking; its standing orders, an escort's
   too, wait until the project ends. An independent's armed ship (the player's fighters too) takes
   the security contracts open to it as a faction's does.
-- **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo. Docked, the
+- **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo; its hull
+  (`Enums.ShipHulls`) and hull health, its hold by mass and what it holds most of, what its last
+  jobs earned (`EconomyAgentComponent.payouts`), its captain's state, job and direct order, and what
+  it carries for its orders (a mining laser, weapons). Docked, the
   HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
   button that cycles them.
 - **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
@@ -223,8 +252,17 @@ refineries, ore works and power plants.
   of work (`EconomyAgentSystem:step` hands the ship to `AgentCommands` first, in the `Commanded`
   state), so the job planner never sees it, and an assignment to a project waits until it is lifted.
   A docked ship undocks first. The order stands through a save; when the player leaves the system
-  every order is lifted and the ships fly their standing orders (fleet jumps come later). The map's
+  every order but Follow is lifted and the ships fly their standing orders (see fleet jumps). The map's
   right-click menu gives the orders to the picked ships or the one selected.
+- **Fleet jumps** (`FarAssets:carry`, `landCarried`, `gateToward`, `depart`): ships following the
+  player within `FarAssets.carryM` (30 km) go through the player's jump with them: they are written
+  as records as the old system goes, and come out of the far gate behind the player in a wedge, at
+  its speed, still following. **Jump to** (the map's menu, a row for each linked system; the order
+  "jump" with a system) sends ships without the player: each flies to the gate toward the next system
+  on the route (else that edge of the system) and there goes on as a record in transit (`jumpS`, 180 s
+  a jump), queued for `FarAssetsSystem` so no ship goes inside the economy's step. It is live again
+  when it arrives where the player is, or one of that system's records elsewhere, on its standing
+  orders. In transit it is saved with the far fleet.
 - **Order wheel** (`FleetGroupKeys`, `FleetOrderWheel`, `orderSlots`): in flight, holding a group's
   digit (`FleetGroupKeys.HOLD_S`) opens a wheel of the orders round the reticle for that group, as the
   HUD mode wheel does; the mouse points, and letting go of the digit gives the order to that group only
@@ -369,15 +407,53 @@ The list is rebuilt at most twice a second, so the HUD and the map can ask for i
 ## Finances
 
 `AccountManager:keepBook` keeps an owner's book: what its moves add up to by category, never taken
-as the ledger is. `PlayerFinancesSystem` keeps the player's from the start, and every minute samples
-their balance and what came in and went out since the sample before (the latest four hours):
-`categories()` and `history()`, which the Finances screen draws.
+as the ledger is, and its latest 60 moves (`movesOf`): when, the category, the amount, and what the
+move was for when its caller says (an `AccountNote`: a trade's item and quantity, the other party; a
+transfer names each side's party itself). Moves of one moment that are the same (the trades one order
+settles at once) are one.
+
+`PlayerFinancesSystem` keeps the player's book from the start. Every minute it samples their
+balance, their net worth and what each category moved since the sample before (the latest four
+hours), and every hour their net worth (the latest 30 days). `worth()` is credits, the hold at the
+best bids the player knows of, and what the open orders hold (a bid's credits, an ask's goods valued
+as the hold's), the samples' and the Finances screen's alike; `worthLine(span)` the net worth over a
+span, `period(back)` what each category moved in the last hour (`periodS`) or the hour before,
+`moves()` the latest moves and `categories()` the book. It is saved (`player.finances`, a move's
+item by name), so a load keeps the book, its moves and the samples; the session's start (the credits
+tile's change) starts again. `Save/PlayerFinancesSaveTest` checks the round trip.
+
+### Project reports
+
+`PlayerReportsSystem` keeps a report of each of the player's undertakings, for the Finances screen's
+Project reports ([docked station screens](docked-screens.md#cargo-hold-fleets-contracts-and-shipyard)):
+one per operation, across all its runs and steps; one per project made outside an operation; and one
+per contract the player took or was paid by. A report keeps the money of each game day (24 hours of
+economy time, `dayOf`) by category for the last 8 days (`keepDays`), and a log of its latest 200
+entries (`keepEntries`): money moves, funds put in or taken back, its ships attacked (one entry per
+attacker every 5 minutes at most, `attackS`, adding up the damage) or lost, and notes (a run started,
+a project done or failed, a contract taken or ended). Past 40 reports (`keepReports`) the oldest that
+nothing runs for goes.
+
+What a report books is what was spent, not what was set aside: the moves its ships make (it watches
+the player's account, `AccountManager:watch`; a move names the ship that made it, and a ship counts
+for the run it is assigned to) and what its projects pay contractors or spend on ships out of escrow
+(`ProjectManager:onPaid`). Money put into escrow or given back is in the log as funds but not in the
+result. A move that names its project goes to that project's report. `totals(report, day)` reads a
+day's income, expenses and result; `fundsOf` what it holds (a project's escrow; an operation's pool
+and the escrow of its running step); `addFunds` puts more in from the player's free credits;
+`underThreat` whether a ship of it was attacked or lost within a day. Reports are saved
+(`player.reports`); operations aren't yet, so after a load an operation's report keeps its days and
+log but has no funds or run any more. `Save/PlayerReportsSaveTest` checks the round trip and that
+damaged data is dropped or reported.
 
 ## The ship and the system
 
 `PlayerShipInfo:summary()` reads the ship the player flies for the Ship overview and Loadout
-screens: hull, flight numbers, defense, engines, hold, and its mounts (the hull's sockets, with the
-weapon its battery puts on each). `PlayerIntel` is what the player knows of the system, which so far
+screens: hull, flight numbers, defense, engines, the afterburner's fuel against its tank, hold, its
+mounts (the hull's sockets, with the weapon its battery puts on each and the weapon group that fires
+it), its weapon groups (`PlayerWeaponGroups.groupsOf`, read without changing the ship, so a ship
+never flown shows the default groups), its capacitor's banks (each marked used when a weapon draws on
+it) and the power its fitted modules supply and draw. `PlayerIntel` is what the player knows of the system, which so far
 is every market: `market()` (each item's prices at every market, best bid and ask), `stations()` (by
 distance from the player's ship, with threat) and `hotspots()` (`ThreatSystem`'s, the most dangerous
 first).
@@ -453,7 +529,10 @@ works docked.
 `Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
 laser takes ore while the player keeps the controls, more on a vein than off one, that an empty
 capacitor stops it until it refills, that it follows the laser onto another rock, and that a full hold
-turns it off. `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
+turns it off. `Tests/Player/WeaponGroupsTest` checks the groups made from the fit and shown in the
+HUD's feed, that the wheel picks round the ends and once a turn, that the trigger fires the picked
+group's mounts alone and holds the mining laser with its group picked, and that the groups and the pick
+last through a save and a load (`LTHEORY_WEAPON_GROUPS_SHOTS=<dir>`: the HUD row). `Testbeds/PlayerDocking` runs the main game with its economy, puts the ship by the first station,
 docks there, buys and sells, undocks, and checks each step. `Tests/Player/BusyPortsTest` fills that
 station's ports and checks that the player goes before ships still flying in, waits for a port while
 every one holds a docked ship, docks once one frees, and that the undock key calls the wait off. `Testbeds/PlayerFleet` docks at the
@@ -474,3 +553,8 @@ and that a sold or lost ship leaves its groups. `Tests/Player/FleetCommandInputT
 of a digit only picks, that holding it opens the wheel for that group, that the order the mouse
 points at goes to that group only and is answered, that the strip shows both groups, and that letting
 go in the middle or holding an empty group orders nothing (`LTHEORY_FLEET_SHOTS`: the wheel and strip).
+`Tests/Player/FleetJumpTest` has two fighters and a hauler follow the player through a jump and checks
+that they come out beside the player still following and take their slots, then orders them back to
+the system the player came from and checks that they go on as records in transit at the gate, that a
+save and a load mid-transit keep them, and that they are live there on their standing orders once the
+player is back and their time is up.
