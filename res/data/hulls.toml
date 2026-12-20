@@ -19,9 +19,10 @@ role = "Light Interceptor"
 description = "A single-seat frame: quick, cheap, and thin everywhere."
 item = "Imp Hull"
 moduleSlots = 3
+cargoCapacity = 1200
 scale = 0.011
 stats = { maxHealth = 420, maxShield = 80, shieldRegen = 4 }
-capacitor = { maxCharge = 22.0, chargeRate = 16.0 }
+capacitor = { maxCharge = 22, chargeRate = 16 }
 sockets = [
     { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = 0.55, xFactor = 0.42 },
 ]
@@ -34,9 +35,10 @@ role = "Escort Gunship"
 description = "The gunship: a pair of guns, a pair of point defence, and room to carry something."
 item = "Harpy Hull"
 moduleSlots = 4
+cargoCapacity = 1800
 scale = 0.014
 stats = { maxHealth = 700, maxShield = 160, shieldRegen = 6 }
-capacitor = { maxCharge = 30.0, chargeRate = 20.0 }
+capacitor = { maxCharge = 30, chargeRate = 20 }
 sockets = [
     { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = 0.75, xFactor = 0.5 },
     { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.45, xFactor = 0.55 },
@@ -47,12 +49,12 @@ id = 3
 name = "Griffin"
 class = "M"
 role = "Tactical Destroyer"
-description = "Heavier, slower, and the first hull that takes a bay weapon."
+description = "The Destroyer: a versatile weapons platform and formidable defensive capabilities."
 item = "Griffin Hull"
 moduleSlots = 5
 scale = 0.019
 stats = { maxHealth = 1200, maxShield = 300, shieldRegen = 9 }
-capacitor = { maxCharge = 48.0, chargeRate = 28.0 }
+capacitor = { maxCharge = 48, chargeRate = 28 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = 0.8, xFactor = 0.45 },
     { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.55, xFactor = 0.6 },
@@ -79,12 +81,12 @@ id = 5
 name = "Hydra"
 class = "L"
 role = "Line Battleship"
-description = "A battleship: heavy bays fore and aft, and armour to stand in a fight."
+description = "A formidable attack platform: heavy bays fore and aft, and armour to stand in a fight."
 item = "Hydra Hull"
 moduleSlots = 7
 scale = 0.034
 stats = { maxHealth = 22000, maxShield = 8500, shieldRegen = 65, armor = 18 }
-capacitor = { maxCharge = 105.0, chargeRate = 52.0 }
+capacitor = { maxCharge = 105, chargeRate = 52 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = 0.95, xFactor = 0.45 },
     { pairId = "MidHeavy", zone = "Mid", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = -0.5, xFactor = 0.55 },
@@ -95,12 +97,12 @@ id = 6
 name = "Leviathan"
 class = "C"
 role = "Capital Dreadnought"
-description = "A capital ship: a spinal-mount bay, a station's worth of shields, room for a jump drive."
+description = "A capital ship true to its name:  capacity for a beam weapon bay, a shield rivalling a station, and a jump drive for ambushing across the galaxy."
 item = "Leviathan Hull"
 moduleSlots = 8
 scale = 0.05
 stats = { maxHealth = 62000, maxShield = 30000, shieldRegen = 170, armor = 25 }
-capacitor = { maxCharge = 170.0, chargeRate = 80.0 }
+capacitor = { maxCharge = 170, chargeRate = 80 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "C", mountRole = "Heavy", z = 0.95, xFactor = 0.42 },
     { pairId = "MidHeavy", zone = "Mid", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = -0.6, xFactor = 0.55 },
@@ -262,7 +264,7 @@ id = 15
 name = "Bakunawa"
 class = "L"
 role = "Moon Extractor"
-description = "A stationary moon-mining platform: an anchoring frame around one spinal Lunar Lance and a deep ore hold. Slow, costly and the only hull that can cut a moon."
+description = "A stationary moon-mining platform: an anchoring frame around one spinal Lunar Lance and a deep ore hold. Slow, expensive, but the only hull that can cut a moon."
 item = "Bakunawa Hull"
 moduleSlots = 5
 auxiliarySlots = 2
@@ -271,7 +273,7 @@ bonuses = { miningRate = 1.15 }
 lanceFrame = true
 scale = 0.036
 stats = { maxHealth = 9000, maxShield = 3200, shieldRegen = 34, armor = 10 }
-capacitor = { maxCharge = 90.0, chargeRate = 40.0 }
+capacitor = { maxCharge = 90, chargeRate = 40 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "C", mountRole = "Heavy", z = 0.96, xFactor = 0.34 },
     { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.4, xFactor = 0.62 },
@@ -282,7 +284,7 @@ id = 16
 name = "Jormungandr"
 class = "C"
 role = "Planet Extractor"
-description = "A world-serpent of a platform, the Bakunawa's far bigger kin: twin anchoring rings, a reactor spine and a hold like a freighter's, built around one Planetary Lance. The only hull that can cut a planet."
+description = "The planet destroyer: twin anchoring rings, a reactor spine and a hold like a freighter's, built around capacity for the Planetary Lance. A world-serpent of a platform"
 item = "Jormungandr Hull"
 moduleSlots = 6
 auxiliarySlots = 3
@@ -293,7 +295,7 @@ lanceFrame = true
 planetFrame = true
 scale = 0.046
 stats = { maxHealth = 26000, maxShield = 11000, shieldRegen = 85, armor = 16 }
-capacitor = { maxCharge = 140.0, chargeRate = 60.0 }
+capacitor = { maxCharge = 140, chargeRate = 60 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "C", mountRole = "Heavy", z = 0.97, xFactor = 0.3 },
     { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.3, xFactor = 0.62 },
