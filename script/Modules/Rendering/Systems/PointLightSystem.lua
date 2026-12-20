@@ -9,6 +9,7 @@ local Rendering = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 local Pipelines = require("Render.Pipelines")
+local Units = require("Shared.Units")
 
 local pointLightMarkerMesh
 local pointLightMarkerShader
@@ -47,8 +48,14 @@ local function copyPosition(position)
 end
 
 ---@class PointLightSystem
+---@field UNBOUNDED_REACH gameunit
 ---@overload fun(): PointLightSystem
 local PointLightSystem = Class("PointLightSystem", function() end)
+
+-- Zero-radius lights disable distance attenuation in point.glsl (radiusAttenuation = 1.0).
+-- Clamp non-positive radii to a finite 2 km fallback so stray zero-radius lights stay local.
+local UNBOUNDED_REACH = Units.km(2)
+PointLightSystem.UNBOUNDED_REACH = UNBOUNDED_REACH
 
 ---@param lights table[]
 ---@param entity Entity
@@ -62,7 +69,10 @@ local function appendLight(lights, entity, component, position, source, sourceIn
         return
     end
 
-    local radius = math.max(0, (source and source.radius) or component:getRadius())
+    local radius = math.max(0, (source and source.radius) or component:getRadius() or 0)
+    if radius <= 0 then
+        radius = UNBOUNDED_REACH
+    end
     local intensity = math.max(0, (source and source.intensity) or component:getIntensity())
     local color = copyColor((source and source.color) or component:getColor())
     if not color or intensity <= 0 then
