@@ -4,7 +4,8 @@
 -- and labelled with its kind and its largest size in metres. There are three bands, each at its own scale
 -- with a scale bar and known lengths beside it: the stations (at the midpoint of their `radiusM`), an
 -- asteroid base and the largest ships; the big ships and capital hulls; and the small ships, zoomed in.
--- Every design's sizes go to the log as well.
+-- Every design's sizes go to the log as well, and each station kind's build time (its hull generated and
+-- its occlusion baked: the first of a design, so nothing is cached).
 --
 -- LTHEORY_SCALE_SHOT=<png> saves the chart and quits; LTHEORY_SCALE_STYLE=<style> builds every design in
 -- that hull style (the independents' by default).
@@ -84,9 +85,11 @@ function ScaleChartTestbed:onInit()
         return Position(slot * metres(20000), 0, 0)
     end
     local function add(design, build)
+        local start = TimeStamp.Now()
         local ok, handle = pcall(build)
         if ok and handle then
             design.handle = handle
+            design.buildS = start:getElapsed()
             self.designs[#self.designs + 1] = design
         else
             Log.Warn("ScaleChart: no %s: %s", design.label, tostring(handle))
@@ -203,11 +206,11 @@ function ScaleChartTestbed:readDesigns()
     end
     -- How solid each design is: its side view's area, the share of its length x height box that fills, and
     -- the side of a square of that area.
-    Log.Info("ScaleChart: %-24s %12s %8s %10s", "design", "side area", "filled", "solid side")
+    Log.Info("ScaleChart: %-24s %12s %8s %10s %9s", "design", "side area", "filled", "solid side", "build")
     for _, d in ipairs(self.designs) do
         if d.sideArea then
-            Log.Info("ScaleChart: %-24s %10.0f m2 %7.0f%% %8.0f m", d.label, d.sideArea,
-                100 * d.sideArea / math.max(d.length * d.height, 1e-6), math.sqrt(d.sideArea))
+            Log.Info("ScaleChart: %-24s %10.0f m2 %7.0f%% %8.0f m %7.0f ms", d.label, d.sideArea,
+                100 * d.sideArea / math.max(d.length * d.height, 1e-6), math.sqrt(d.sideArea), d.buildS * 1000)
         end
     end
 end

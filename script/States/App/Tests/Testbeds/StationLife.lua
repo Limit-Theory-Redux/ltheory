@@ -10,6 +10,7 @@
 --   LTHEORY_STATION_VIEW=axis   (default) down the station's axis: the rings turn face-on
 --   LTHEORY_STATION_VIEW=side   across the axis
 --   LTHEORY_STATION_VIEW=far    down the axis from far away (a few dozen radii)
+--   LTHEORY_STATION_VIEW=port   out along its first pier's docking port: the hangar's mouth
 --   LTHEORY_STATION_DIST=<k>    the camera's distance, in the station's radii
 --   LTHEORY_STATION_SEED=<n>    the system's seed (another station)
 --
@@ -135,6 +136,12 @@ scenario.update = function(game, dt)
             local rot = bodyOf(data.station):getRot()
             local axis = rot:mulV(Vec3f(0, 0, 1))
             local dir = VIEW == 'side' and rot:mulV(Vec3f(1, 0, 0)) or Vec3f(-axis.x, -axis.y, -axis.z)
+            local dock = data.station:get(DockingComponents.DockingPorts)
+            local port = dock and (dock:getPort(3) or dock:getPort(1))
+            if VIEW == 'port' and port then
+                local o = port.offsetRadii
+                dir = rot:mulV(Vec3f(o.right, o.up, -o.forward)):normalize()
+            end
             view(game, data.station, dir, VIEW == 'far' and 40 or 2.2)
         end
         data.placed = true

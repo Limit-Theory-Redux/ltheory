@@ -1,7 +1,8 @@
 -- The station generator's output stays what it was (`StationHull`, built from `StationKit`): every form
 -- x every station kind x three seeds is built and hashed (the mesh's vertex positions, normals and
 -- indices, the moving parts' meshes, and the sockets, ports, exhausts and parts' records) to a digest
--- that is compared with the golden table below; and each kit piece builds alone with a footprint.
+-- that is compared with the golden table below; and each kit piece builds alone with a footprint. A
+-- change to how stations look takes new digests (the dump below).
 --
 --   LTHEORY_STATION_KIT_DUMP=<path>   write the digests as a Lua table to <path> (and the full
 --                                     precision values to <path>.full) instead of comparing them
@@ -10,6 +11,7 @@ local HullBuilder = require('Shared.Generation.Hulls.HullBuilder')
 local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGenerators')
 local StationKit = require('Shared.Generation.Hulls.StationKit')
 local MeshDigest = require('Shared.Tools.MeshDigest')
+local HullStyleDefs = require('Shared.Definitions.HullStyleDefs')
 
 ---@class StationKitTest: Application
 local StationKitTest = Subclass('StationKitTest', Application)
@@ -168,7 +170,9 @@ function StationKitTest:check(ok, fmt, ...)
 end
 
 local function build(form, kind, seed)
-    return HullGenerators:generate("station", seed, { form = form, kind = kind, parts = PARTS })
+    local params = { form = form, kind = kind, parts = PARTS }
+    for k, v in pairs(HullStyleDefs.stationEconomyParams(kind)) do params[k] = v end
+    return HullGenerators:generate("station", seed, params)
 end
 
 ---Builds every station and compares it with its golden digest (or dumps them).
@@ -257,6 +261,17 @@ function StationKitTest:checkPieces()
         end)
         piece("deck detail", function(ctx) return StationKit:deckDetail(ctx, decks[1], 1) end)
         piece("pod", function(ctx) return StationKit:pod(ctx, { 1, 0, 0 }, 4, 0.4) end)
+        piece("pier to a hangar", function(ctx) return StationKit:pier(ctx, 1, 0.7, 0, 9, { w = 1.4, h = 0.9, d = 2 }) end,
+            function(builder) return #builder.ports == 1 and builder.ports[1].hw == 0.7 end)
+        piece("hangar", function(ctx) return StationKit:hangar(ctx, 0.7, 0, 6, 8, 1.4, 0.9) end)
+        for _, look in ipairs({ "habitat", "works", "tanks", "power" }) do
+            piece("bulk of " .. look, function(ctx)
+                local pieces, footprint = StationKit:bulk(ctx, { { -6, -2, 0.8, 7 }, { 2, 6, 0.8, 7 } }, 0.3, 5,
+                    { look, look, look, look, look }, function(a) return math.abs(a - 0.3) < 0.1 end)
+                return #pieces > 0 and footprint or nil
+            end)
+        end
+        piece("build frame", function(ctx) return StationKit:buildFrame(ctx, 1, -6, 6, 4, 1.5, 0.8) end)
         piece("reactor", function(ctx) return StationKit:reactor(ctx, -1, -13, girth) end)
         piece("tanks", function(ctx) return StationKit:tanks(ctx, girth) end)
         piece("smelter", function(ctx) return StationKit:smelter(ctx, girth, girth) end)

@@ -76,7 +76,8 @@ layout(std140) uniform MaterialParams {
   vec4 engine;       // rgb glow, w intensity
   vec4 features;     // x bridge window bands (0 off), y canopy glass (0 off), z weathering, w scratches (0..1)
   vec4 pattern;      // x plating: 0 plates, 1 hexagons; y share of plate seams left out (joined plates);
-                     // z detail scale: plates, windows and decks drawn that many times larger (0 or 1: true size);
+                     // z detail scale: plates and metal drawn that many times larger (0 or 1: true size), and
+                     //   a ship's windows and decks (a station's keep their true size);
                      // w window layout: 0 a ship's (decks across its sides), 1 a station's (decks stacked
                      // along its axis, z, panes round every side)
   vec4 livery;       // x pattern: 0 none, 1 countershading, 2 splinter, 3 dazzle, 4 mottle; y its size (m);
@@ -502,38 +503,55 @@ void main() {
   }
 
   // Windows: rows of small panes along the main body's sides, lit in runs (a deck's stretch lit, the
-  // next dark); the unlit ones are dark glass.
+  // next dark); the unlit ones are dark glass. A station's are at their true size, however large its
+  // plates are drawn (`pattern.z`): they show its scale. Its sections are busier or quieter (more or fewer
+  // runs lit), and where its panes are smaller than a pixel, blocks of them are lit or dark instead, as
+  // many lit as their panes would be on average and coarser the farther it is: lights that hold still,
+  // not a shimmer.
   bool lit = false;
   if (windows.w > 0.5 && !burnt && breach < 0.5 && abs(tag - TAG_BODY) < 0.5 && (station ? abs(Nm.z) < 0.5 : abs(Nm.x) > 0.6)) {
-    float cellSize = windows.x * metre;
+    float paneMetre = station ? 1.0 / max(scale * 1.0e4, 1e-3) : metre;
+    float cellSize = windows.x * paneMetre;
     vec2 wc;
     float onDeck;
     if (station) {
       // Decks 3.5 m apart along the axis, every one windowed; panes round each side (by arc length).
       float arc = atan(vertPos.y, vertPos.x) * length(vertPos.xy);
-      wc = vec2(arc / cellSize, vertPos.z / (3.5 * metre));
+      wc = vec2(arc / cellSize, vertPos.z / (3.5 * paneMetre));
       onDeck = 1.0;
     } else {
       // Decks 3.5 m apart, centred on the hull's middle; `windows.z` of them have windows.
-      wc = vec2(vertPos.z / cellSize, vertPos.y / (3.5 * metre) + 0.5 * mod(windows.z, 2.0));
+      wc = vec2(vertPos.z / cellSize, vertPos.y / (3.5 * paneMetre) + 0.5 * mod(windows.z, 2.0));
     }
-    vec2 wcell = floor(wc);
-    vec2 wf = fract(wc);
-    // Runs of 6 panes; some runs are blank (bulkheads, machinery).
-    float run = floor(wcell.x / 6.0);
-    float runSeed = noise(vec2(run, wcell.y) + panel.w * 1.7 + (station ? 0.0 : sign(vertPos.x)));
-    if (!station) onDeck = step(abs(wcell.y + 0.5 * (1.0 - mod(windows.z, 2.0))), 0.5 * windows.z - 0.25);
-    // `windows.w` 2: round pores (a grown hull's glowing vents) instead of panes.
-    float pane = windows.w > 1.5
-      ? step(length((wf - 0.5) * vec2(1.0, 1.6)), 0.22)
-      : step(0.25, wf.x) * step(wf.x, 0.75) * step(station ? 0.34 : 0.42, wf.y) * step(wf.y, station ? 0.66 : 0.58);
-    pane *= onDeck * step(0.3, runSeed);
-    if (pane * (1.0 - seam) > 0.5) {
-      // A station is seen from afar: more of its runs are lit, its strips taller and brighter (below).
-      // A hull left to wear has fewer of its runs lit (decks shut, lights out).
-      lit = fract(runSeed * 7.13) < (station ? max(windows.y, 0.6) : windows.y * (1.0 - 0.6 * worn));
-      diff = vec3(0.01, 0.015, 0.02);
-      gloss = 0.05;
+    // A station's share of runs lit, by section (48 panes by 24 decks): some busier than others.
+    float share = station
+      ? clamp(max(windows.y, 0.6) * (0.3 + 1.2 * noise(floor(wc / vec2(48.0, 24.0)) + panel.w * 3.1)), 0.0, 1.0)
+      : windows.y * (1.0 - 0.6 * worn);
+    vec2 perPixel = station ? fwidth(wc) : vec2(0.0);
+    if (max(perPixel.x, perPixel.y) > 0.7) {
+      // Blocks of 2^k panes round and 2^j decks along, each as coarse as a pixel needs that way; each lit as
+      // likely as a pane is (a sixth of its cell is glass, 7 runs in 10 are windowed, `share` of those lit).
+      vec2 k = clamp(ceil(log2(max(perPixel, vec2(1e-4)))), vec2(0.0), vec2(8.0));
+      vec2 block = floor(wc / exp2(k));
+      lit = seam < 0.5 && noise(block * 1.37 + k * vec2(17.3, 11.9) + panel.w * 5.1) < 0.16 * 0.7 * share;
+    } else {
+      vec2 wcell = floor(wc);
+      vec2 wf = fract(wc);
+      // Runs of 6 panes; some runs are blank (bulkheads, machinery).
+      float run = floor(wcell.x / 6.0);
+      float runSeed = noise(vec2(run, wcell.y) + panel.w * 1.7 + (station ? 0.0 : sign(vertPos.x)));
+      if (!station) onDeck = step(abs(wcell.y + 0.5 * (1.0 - mod(windows.z, 2.0))), 0.5 * windows.z - 0.25);
+      // `windows.w` 2: round pores (a grown hull's glowing vents) instead of panes.
+      float pane = windows.w > 1.5
+        ? step(length((wf - 0.5) * vec2(1.0, 1.6)), 0.22)
+        : step(0.25, wf.x) * step(wf.x, 0.75) * step(station ? 0.34 : 0.42, wf.y) * step(wf.y, station ? 0.66 : 0.58);
+      pane *= onDeck * step(0.3, runSeed);
+      if (pane * (1.0 - seam) > 0.5) {
+        // A hull left to wear has fewer of its runs lit (decks shut, lights out).
+        lit = fract(runSeed * 7.13) < share;
+        diff = vec3(0.01, 0.015, 0.02);
+        gloss = 0.05;
+      }
     }
   }
 

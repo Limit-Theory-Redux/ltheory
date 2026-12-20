@@ -407,9 +407,25 @@ function HullStyleDefs.forFactionType(factionType)
     return HullStyles[factionType and byFactionType[factionType] or independent] or HullStyles.Legacy
 end
 
--- How many times larger than on ships a station draws its plates, windows and decks: at a station's
--- size, details of true size are lost below a pixel.
+-- How many times larger than on ships a station draws its plates and its metal: at a station's size, plates
+-- of true size would be a mosaic below a pixel. Its windows and decks keep their true size (the hull
+-- shader's `pattern.z`): they show its scale.
 local STATION_DETAIL_SCALE = 5
+
+---What a station generator takes from a station kind (a `StationEconomyDefs` key): the radii it is spawned
+---at (`SpawnerSystem:stationRadiusM`; its hangars are sized in metres) and the modules it runs, {type,
+---size} (`ProductionModuleDefs` keys; its bulk houses them). Empty for a kind that is none.
+---@param kindName string
+---@return table {radiusM, modules}
+function HullStyleDefs.stationEconomyParams(kindName)
+    local economy = require("Shared.Definitions.StationEconomyDefs")[kindName]
+    if not economy then return {} end
+    local typeOf = {}
+    for key, def in pairs(require("Shared.Definitions.ProductionModuleDefs")) do typeOf[def] = key end
+    local modules = {}
+    for i, m in ipairs(economy.modules or {}) do modules[i] = { type = typeOf[m.module], size = m.size } end
+    return { radiusM = economy.radiusM, modules = modules }
+end
 
 ---The generation of a station kind (a `StationEconomyDefs` key) in a style, or nil for the old station
 ---generator: the style's station generator with the kind, its material and the feature rules (the
@@ -426,6 +442,7 @@ function HullStyleDefs.stationGenerationOf(style, kindName)
         local params = {}
         for k, v in pairs(stations.params or {}) do params[k] = v end
         params.kind = kindName
+        for k, v in pairs(HullStyleDefs.stationEconomyParams(kindName)) do params[k] = v end
         local ruleset = HullStyleDefs.ruleset
         local features = {}
         for _, rules in ipairs({ ruleset.features, ruleset.styles and ruleset.styles[style.name], ruleset.stations }) do
