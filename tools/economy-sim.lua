@@ -132,6 +132,9 @@
                          times `markup` (default 1.4), resolved up the chain
                          from the mined goods. Prints the lines to paste into
                          res/data/items.toml, and stops.
+      --floor            with --reprice, only raise underpriced items (floor at
+                         each item's current price instead of lowering already
+                         profitable items)
       --rebalance [markup]
                          suggest input counts for every recipe so that a run
                          pays: inputs worth the outputs divided by `markup`
@@ -196,6 +199,7 @@ Enums = setmetatable({}, {
         return v
     end
 })
+dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
 
 --- A deterministic RNG with the engine's interface (xorshift64*).
 ---@param seed integer
@@ -308,6 +312,7 @@ local args = {
     damage = 120,
     recipes = false,
     reprice = false,
+    floor = false,
     rebalance = false,
     markup = 1.4,
     csv = nil,
@@ -460,6 +465,7 @@ do
                 args.markup = tonumber(following)
                 i = i + 1
             end
+        elseif a == "--floor" then args.floor = true
         elseif a == "--csv" then args.csv = nextArg()
         elseif a == "--watch" then args.watch = nextArg()
         elseif a == "--quiet" then quiet = true
@@ -535,9 +541,14 @@ if args.reprice then
     local fixedGroups = { ["Waste"] = true, ["Ore"] = true, ["Raw Materials"] = true, ["Gases"] = true,
                           ["Consumable"] = true, ["Currency"] = true }
     local price = {}
+    local basePrice = {}
     for id = 1, 1000 do
         local def = Items:getDefinition(id)
-        if def then price[id] = def.startEquilibriumPrice or Config.game.trade.defaultPrice end
+        if def then
+            local p = def.startEquilibriumPrice or Config.game.trade.defaultPrice
+            price[id] = p
+            basePrice[id] = p
+        end
     end
 
     --- The recipe that makes an item, if any (the first one found).
@@ -569,12 +580,17 @@ if args.reprice then
             end
             if count > 0 then
                 local target = (inputCost * markup - others) / count
-                price[id] = math.max(1, math.ceil(target))
+                if args.floor then
+                    price[id] = math.max(basePrice[id] or 1, math.ceil(target))
+                else
+                    price[id] = math.max(1, math.ceil(target))
+                end
             end
         end
     end
 
-    out("Suggested equilibrium prices at a markup of %.2f: what a made thing has", markup)
+    out("Suggested equilibrium prices at a markup of %.2f%s: what a made thing has",
+        markup, args.floor and " (floor-only)" or "")
     out("to be worth for a line that makes it to pay for its inputs, its")
     out("by-products and the station's cut. Paste into res/data/items.toml.")
     out("")
@@ -688,7 +704,7 @@ if args.selftest then
     local stock = station:get(StockComponent)
     local Items = require("Shared.Registries.Items")
     local steel = Items:getByName("Steel")
-    local plating = Items:getByName("Drakescale Plating")
+    local plating = Repairs.platingItem()
     local turret = Items:getByName("Ember Repeater")
 
     -- Empty the shelves of the security bill so the order has to wait
@@ -753,16 +769,23 @@ if args.selftest then
     check(#done == 1 and done[1].shippedIn, "an unsupplied order is shipped in at the deadline")
 
     -- Repairs use plating, and get dear without it
+    local perPlate = Config.game.economy.hullPerPlating
+    local firstRepair = math.floor(perPlate * 1.2)
+    local expectedCredit = perPlate * 2 - firstRepair
     stock:remove(plating.id, 1e9)
     stock:add(plating.id, 2)
     stock.platingCredit = 0
-    local q = Repairs:quote(station, 600)
-    check(q.platedPoints == 600 and q.plates == 2 and q.dearPoints == 0, "600 points from 2 plates")
-    Repairs:apply(station, 600)
-    check(stock:count(plating.id) == 0 and stock.platingCredit == 400, "plates used, 400 points of credit kept")
-    q = Repairs:quote(station, 1000)
-    check(q.platedPoints == 400 and q.dearPoints == 600, "credit covers 400, the rest dear")
-    check(q.cost == math.ceil(400 * q.perPoint + 600 * q.dearPerPoint), "cost adds up")
+    local q = Repairs:quote(station, firstRepair)
+    check(q.platedPoints == firstRepair and q.plates == 2 and q.dearPoints == 0,
+        string.format("%d points from 2 plates", firstRepair))
+    Repairs:apply(station, firstRepair)
+    check(stock:count(plating.id) == 0 and stock.platingCredit == expectedCredit,
+        string.format("plates used, %d points of credit kept", expectedCredit))
+    local secondRepair = expectedCredit + 600
+    q = Repairs:quote(station, secondRepair)
+    check(q.platedPoints == expectedCredit and q.dearPoints == 600,
+        string.format("credit covers %d, the rest dear", expectedCredit))
+    check(q.cost == math.ceil(expectedCredit * q.perPoint + 600 * q.dearPerPoint), "cost adds up")
     check(Repairs:affordable(station, 1000, 100) < 1000, "100 credits do not pay for 1000 points")
     -- A hideout: pirates rebuilt there, its parts from the pirate merchants
     local den = FakeEntity("Den")
@@ -875,7 +898,7 @@ if args.selftest then
     local Productions = require("Shared.Registries.Productions")
     local turretLine
     for _, r in ipairs(Productions:getAll()) do
-        if r.displayName == "Ember Repeater Weapon Factory" then turretLine = r end
+        if r.displayName == "Ember Repeater" then turretLine = r end
     end
     local cost = PlayerBlueprints.licenseCost(turretLine)
     local net = PlayerBlueprints.runMargin(turretLine)
