@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentSpacerFactory
 ---@overload fun(args: UIComponentSpacerConstructor): UIComponentSpacer
-local Spacer = setmetatable({}, meta)
+local Spacer = setmetatable({}, ComponentFactory.meta)
 Spacer.__index = Spacer
 
 ---@class UIComponentSpacer: UIComponent

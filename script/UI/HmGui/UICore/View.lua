@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIViewFactory
 ---@overload fun(args: UIViewConstructor): UIView
-local View = setmetatable({}, meta)
+local View = setmetatable({}, ComponentFactory.meta)
 View.__index = View
 
 ---@class UIView

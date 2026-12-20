@@ -11,6 +11,7 @@ local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
 local LootSystem = require("Modules.Economy.Systems.LootSystem")
 local Sfx = require("Shared.Audio.Sfx")
 local ShipVoice = require("Shared.Audio.ShipVoice")
+local Comms = require("Modules.NPC.Comms")
 local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 
 --- Salvage Sites: hidden points of interest (ship wrecks, derelict vessels,
@@ -705,11 +706,12 @@ function SalvageSites:discoverSite(site, game, silent)
     self:ensureAnchor(site)
     self:syncPersisted(site)
     if not silent and game then
-        if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.55) end
+        if Sfx and Sfx.cue then Sfx.cue("discovery_salvage") end
         ShipVoice.play("salvage_detected")
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 15, game)
         game:notify(string.format("Salvage site discovered: %s (%s)", site.name, site.archetypeLabel),
             { 0.25, 0.92, 0.85 })
+        Comms.emitSalvageLog(game, site, "discover")
     end
 end
 
@@ -1208,6 +1210,7 @@ function SalvageSites:openCache(cache, game)
     local drops, bpc = self:rollLoot(site, rng, 1, true)
     if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.65) end
     self:grantDrops(game, cache.pos, drops, bpc, "Cargo Cache unlocked")
+    Comms.emitSalvageLog(game, site, "cache", cache.seed)
     require("Modules.Progression.ProfessionTracks"):addXp("salvager", 18, game)
     self:vanish(cache.entity, cache.body, false, 0.015)
     cache.entity, cache.body = nil, nil

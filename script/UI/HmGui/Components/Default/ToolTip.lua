@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentToolTipFactory
 ---@overload fun(args: UIComponentToolTipConstructor): UIComponentToolTip
-local ToolTip = setmetatable({}, meta)
+local ToolTip = setmetatable({}, ComponentFactory.meta)
 ToolTip.__index = ToolTip
 
 -- Where the tool tip opens: this far right of and below the cursor.

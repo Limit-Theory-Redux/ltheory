@@ -100,7 +100,12 @@ calls `Renderer::start(bundle)` once. Frame end is driven by
 
 The surface lives on the render thread, so anything that reconfigures it
 goes through a `RenderCommand`: window resizes (`Resize`) and runtime vsync
-changes (`Window:setPresentMode` → `SetPresentMode`). `NoVsync` is
+changes (`Window:setPresentMode` → `SetPresentMode`). Swapchain creation
+(`surface.configure`) is deferred until the first present (`SwapBuffers`),
+so exiting during `onInit` never destroys an unpresented swapchain (which
+crashes Windows NVIDIA Vulkan drivers with `0x87D`); any `Resize` or
+`SetPresentMode` received before the first present only updates the stored
+`SurfaceConfiguration`. `NoVsync` is
 Mailbox where the surface supports it (uncapped and never torn), else
 Immediate, else Fifo (`PresentMode::to_wgpu`). Immediate first tore a
 focused borderless-fullscreen window on Windows, which the desktop stops

@@ -1293,7 +1293,8 @@ function Meridian:onInput(data)
     end
 
     if GeneralActions.Hail:isPressed() and self:isTravelGame() and not self.docked then
-        self:hailTarget()
+        local demandCargo = Input:isDown(Button.KeyboardShiftLeft) or Input:isDown(Button.KeyboardShiftRight)
+        self:hailTarget(demandCargo)
     end
 
     if GeneralActions.Cloak:isPressed() and self:isTravelGame() then

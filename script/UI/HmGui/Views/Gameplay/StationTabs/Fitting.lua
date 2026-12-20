@@ -18,6 +18,22 @@ local FIT_FILTERS = {
     { id = "slot", label = "COMPATIBLE" }, -- what the selected slot takes
     { id = "all", label = "ALL" },
 }
+---@class FittingSlotRow
+---@field kind "mount"|"module"|"auxiliary"|"keystone"
+---@field id string
+---@field mountId? string
+---@field size? string
+---@field slot? integer
+---@field fitted? FittingDefinition
+
+---@class FittingSlotGroup
+---@field key string
+---@field title string
+---@field order integer
+---@field slots FittingSlotRow[]
+
+---@param def FittingDefinition
+---@return "module"|"tool"|"weapon"
 local function fitKind(def)
     if def.slot ~= "weapon" then return "module" end
     return def.tool and "tool" or "weapon"
@@ -50,6 +66,8 @@ local function weaponFigures(fitting, stats)
 end
 
 --- A fitting's attributes as label / value rows `width` wide (design px).
+---@param fitting FittingDefinition
+---@param width number
 local function attributeRows(fitting, width)
     local attrs = fitting:attributes()
     if #attrs == 0 then return end
@@ -108,12 +126,17 @@ function StationTabs.fitting(_station, W, H)
     for _, s in ipairs(slots) do if s.id == st.slot then selected = s end end
     if not selected then selected = slots[1]; st.slot = selected and selected.id end
 
+    ---@param def FittingDefinition
+    ---@param s FittingSlotRow
+    ---@return boolean
     local function fits(def, s)
         if s.kind == "mount" then return def.slot == "weapon" and ShipFittingSystem:weaponFits(def, s.size) end
         if s.kind == "auxiliary" then return def:isAuxiliary() and ShipFittingSystem:auxiliaryFits(def, loadout.hullClass) end
         if s.kind == "keystone" then return def:isKeystone() and ShipFittingSystem:keystoneFits(def, loadout.hullClass) end
         return def.slot == "module" and ShipFittingSystem:moduleFits(def, loadout.hullClass)
     end
+    ---@param def FittingDefinition
+    ---@param s FittingSlotRow
     local function fitInto(def, s)
         local ok, reason
         if s.kind == "mount" then
@@ -129,6 +152,7 @@ function StationTabs.fitting(_station, W, H)
         notify(ok and string.format("%s fitted", def.displayName) or ("Cannot fit: " .. (reason or "no")), ok)
         if ok then refresh() end
     end
+    ---@param s FittingSlotRow
     local function unfit(s)
         local ok
         if s.kind == "mount" then ok = ShipFittingSystem:unfitWeapon(ship, hangar, s.mountId)
@@ -397,6 +421,8 @@ function StationTabs.fitting(_station, W, H)
     -- is split in two, its halves side by side, until the slots fit.
     local room = H - 96 - 16 - (flying and 64 or 0)
     local columns, heights
+    ---@param grp FittingSlotGroup
+    ---@return number
     local function heightOf(grp) return 50 + #grp.slots * 60 end
     local function balance()
         columns, heights = { {}, {} }, { 0, 0 }

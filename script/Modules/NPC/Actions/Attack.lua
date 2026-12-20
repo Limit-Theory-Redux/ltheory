@@ -69,6 +69,9 @@ function Attack:onStart(npc, ctx)
     self.volleyCd = self.isHeavy and ctx.rng:getUniformRange(10, 16) or 999
     self.volleyCharge = 0
     self.volleyActive = 0
+    if ctx.game and ctx.game.playerShip and self.target == ctx.game.playerShip and ctx.game.onBountyEngaged then
+        ctx.game:onBountyEngaged(npc)
+    end
 end
 
 ---@param npc NpcRecord

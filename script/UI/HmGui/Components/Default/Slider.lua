@@ -1,14 +1,10 @@
 local Sfx = require("Shared.Audio.Sfx")
 
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentSliderFactory
 ---@overload fun(args: UIComponentSliderConstructor): UIComponentSlider
-local Slider = setmetatable({}, meta)
+local Slider = setmetatable({}, ComponentFactory.meta)
 Slider.__index = Slider
 
 ---@class UIComponentSlider: UIComponent

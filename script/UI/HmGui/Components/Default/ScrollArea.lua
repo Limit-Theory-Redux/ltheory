@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentScrollAreaFactory
 ---@overload fun(args: UIComponentScrollAreaConstructor): UIComponentScrollArea
-local ScrollArea = setmetatable({}, meta)
+local ScrollArea = setmetatable({}, ComponentFactory.meta)
 ScrollArea.__index = ScrollArea
 
 ---@class UIComponentScrollArea: UIComponent
