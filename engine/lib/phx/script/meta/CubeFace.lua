@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@enum CubeFace
+---@class CubeFace: integer
 CubeFace = {
     PX = 0,
     NX = 1,

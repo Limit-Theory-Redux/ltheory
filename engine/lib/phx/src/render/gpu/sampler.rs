@@ -198,6 +198,7 @@ pub struct Sampler;
 #[luajit_ffi_gen::luajit_ffi]
 impl Sampler {
     /// The `SamplerId` for `desc`, creating the sampler on first use.
+    #[bind(meta = false)]
     pub fn get(r: &mut Renderer, desc: &SamplerDesc) -> u32 {
         r.get_sampler(desc).0 as u32
     }

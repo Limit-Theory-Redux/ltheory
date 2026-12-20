@@ -14,24 +14,6 @@ function Quat.Create(x, y, z, w) end
 ---@return Quat
 function Quat.Identity() end
 
----@param result Vec3f [out]
-function Quat:getAxisX(result) end
-
----@param result Vec3f [out]
-function Quat:getAxisY(result) end
-
----@param result Vec3f [out]
-function Quat:getAxisZ(result) end
-
----@param result Vec3f [out]
-function Quat:getForward(result) end
-
----@param result Vec3f [out]
-function Quat:getRight(result) end
-
----@param result Vec3f [out]
-function Quat:getUp(result) end
-
 ---@return Quat
 function Quat:canonicalize() end
 
@@ -69,10 +51,6 @@ function Quat:mul(p) end
 
 ---@param p Quat
 function Quat:iMul(p) end
-
----@param v Vec3f
----@param result Vec3f [out]
-function Quat:mulV(v, result) end
 
 ---@return Quat
 function Quat:normalize() end

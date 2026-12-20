@@ -8,6 +8,8 @@ package.path = './engine/lib/phx/script/?.lua'
 require('Init')
 local ErrorHandler = require('Core.Util.ErrorHandler')
 
+--- Bind the native Engine pointer and cache its subsystem handles as globals.
+---@param engine ffi.cdata*
 function SetEngine(engine)
     -- ffi.cast knows only the C type: say which Lua class it is
     Engine = ffi.cast('Engine*', engine) --[[@as Engine]]
@@ -20,6 +22,7 @@ function SetEngine(engine)
     Renderer = Engine:renderer()
 end
 
+--- Initialize configuration, data registries, UI namespaces, JIT options, and app lifecycle hooks.
 function InitSystem()
     Core.Call(function()
         -- Default state: Meridian. The engine passes "" (not nil) when no
@@ -152,21 +155,26 @@ function InitSystem()
             end
         end
 
-        AppInit = function()
+        --- Run the active application state's initialization hook.
+        function AppInit()
             Core.Call(appState.appInit, appState)
         end
 
-        AppEventLoop = function()
+        --- Run the active application state's main event loop.
+        function AppEventLoop()
             Core.Call(appState.eventLoop, appState)
         end
 
-        AppClose = function()
+        --- Run the active application state's exit hook and disable global restrictions.
+        function AppClose()
             Core.Call(appState.doExit, appState)
             GlobalRestrict.Off()
         end
     end)
 end
 
+--- Forward an engine error to the global Lua error handler.
+---@param err any
 function HandleEngineError(err)
     ErrorHandler(err)
 end

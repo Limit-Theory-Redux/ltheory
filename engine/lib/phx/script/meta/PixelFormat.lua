@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@enum PixelFormat
+---@class PixelFormat: integer
 PixelFormat = {
     DepthComponent = 0,
     Red = 1,

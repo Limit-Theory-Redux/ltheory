@@ -31,7 +31,7 @@ impl Sdf {
         }
     }
 
-    #[bind(name = "FromTex3D")]
+    #[bind(name = "FromTex3D", meta = false)]
     pub fn from_tex3d(r: &mut Renderer, tex: &mut Tex3D) -> Self {
         Self {
             size: tex.get_size(),

@@ -1,4 +1,4 @@
-"""Shared process handling for the validation scripts: which `ltr` to run,
+"""Shared process handling for the validation scripts: which `meridian` to run,
 its environment, and stopping it.
 
 The renderer has one backend, wgpu. Scripts still take a backend name
@@ -34,7 +34,7 @@ def prepare_env(env, backend):
     return env
 
 
-# Start `ltr` in its own process group, so a timed-out run can be stopped
+# Start `meridian` in its own process group, so a timed-out run can be stopped
 # together with anything it spawned.
 POPEN_GROUP = (
     {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
