@@ -16,6 +16,8 @@ local Component = require("Core.ECS.Component")
 ---@field asks table<integer, table[]>
 ---@field lastTrade table<integer, table>
 ---@field volume table<integer, integer>
+---@field expiring MarketOrder[]
+---@field nextExpiry number
 ---@overload fun(self: OrderBookComponent): OrderBookComponent subclass internal
 ---@overload fun(): OrderBookComponent subclass external
 local OrderBookComponent = Subclass("OrderBookComponent", Component, function(self)
@@ -27,8 +29,25 @@ local OrderBookComponent = Subclass("OrderBookComponent", Component, function(se
     self.lastTrade = {}
     --- itemId -> units traded here, all told
     self.volume = {}
+    --- orders with an `expiresAt` timestamp, for O(1) lapse checks when none are due
+    self.expiring = {}
+    --- earliest `expiresAt` across `self.expiring`, or `math.huge` when none
+    self.nextExpiry = math.huge
     self.nextId = 1
 end)
+
+---@param self OrderBookComponent
+local function recomputeNextExpiry(self)
+    local earliest = math.huge
+    local expiring = self.expiring
+    for i = 1, #expiring do
+        local exp = expiring[i].expiresAt
+        if exp and exp < earliest then
+            earliest = exp
+        end
+    end
+    self.nextExpiry = earliest
+end
 
 ---@class MarketOrder
 ---@field id? integer
@@ -90,6 +109,14 @@ function OrderBookComponent:insert(order)
         end
     end
     table.insert(orders, index, order)
+    local expiresAt = order.expiresAt
+    if expiresAt then
+        local expiring = self.expiring
+        expiring[#expiring + 1] = order
+        if expiresAt < self.nextExpiry then
+            self.nextExpiry = expiresAt
+        end
+    end
     return order
 end
 
@@ -104,6 +131,16 @@ function OrderBookComponent:remove(order)
         if candidate == order then
             table.remove(orders, index)
             if #orders == 0 then book[order.itemId] = nil end
+            if order.expiresAt then
+                local expiring = self.expiring
+                for i = #expiring, 1, -1 do
+                    if expiring[i] == order then
+                        table.remove(expiring, i)
+                        break
+                    end
+                end
+                recomputeNextExpiry(self)
+            end
             return true
         end
     end
@@ -115,18 +152,48 @@ end
 ---@return MarketOrder[] removed
 function OrderBookComponent:removeOwner(owner)
     local removed = {}
+    local removedExpiring = false
     for _, side in ipairs({ "buy", "sell" }) do
         local book = side == "buy" and self.bids or self.asks
         for itemId, orders in pairs(book) do
             for index = #orders, 1, -1 do
                 if orders[index].owner == owner then
-                    removed[#removed + 1] = table.remove(orders, index)
+                    local order = table.remove(orders, index)
+                    if order.expiresAt then removedExpiring = true end
+                    removed[#removed + 1] = order
                 end
             end
             if #orders == 0 then book[itemId] = nil end
         end
     end
+    if removedExpiring then
+        local expiring = self.expiring
+        for i = #expiring, 1, -1 do
+            if expiring[i].owner == owner then
+                table.remove(expiring, i)
+            end
+        end
+        recomputeNextExpiry(self)
+    end
     return removed
+end
+
+--- Orders that have lapsed by `now`, or nil when none have.
+--- Runs in O(1) with zero allocations when no order has reached `expiresAt`.
+---@param now number
+---@return MarketOrder[]|nil
+function OrderBookComponent:collectExpired(now)
+    local expiring = self.expiring
+    if #expiring == 0 or now < self.nextExpiry then return nil end
+    local lapsed = nil
+    for i = 1, #expiring do
+        local order = expiring[i]
+        if order.expiresAt and now >= order.expiresAt then
+            if not lapsed then lapsed = {} end
+            lapsed[#lapsed + 1] = order
+        end
+    end
+    return lapsed
 end
 
 --- The best order of a side, or nil.

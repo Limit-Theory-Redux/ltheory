@@ -77,6 +77,23 @@ fn dim_code(dim: TexDim) -> u64 {
     }
 }
 
+fn append_texture_key(
+    key: &mut Vec<u64>,
+    dim: TexDim,
+    filterable: bool,
+    resolved: Option<([u64; 6], SamplerId)>,
+) {
+    if let Some((view_key, sampler_id)) = resolved {
+        key.extend(view_key);
+        key.push(sampler_id.0 as u64);
+    } else {
+        key.extend([5, dim_code(dim)]);
+    }
+    if !filterable {
+        key.push(6);
+    }
+}
+
 /// What the commands of the open pass have bound to one group so far.
 #[derive(Default)]
 pub(super) struct GroupState {
@@ -362,46 +379,19 @@ impl WgpuCommandExecutor {
     /// The cache key is worked out first, from ids and sizes, in a key buffer
     /// kept between calls; the wgpu buffers, views and samplers are gathered
     /// only on a miss. Most calls are hits (a material bound again), so they
-    /// cost the key and one lookup, with nothing allocated or cloned but the
-    /// texture views `sampling_view` hands back.
+    /// cost only the key and one lookup, with zero heap allocations and no
+    /// texture view clones.
     pub(super) fn resolve_group(
         &mut self,
         g: u8,
         gs: &GroupState,
         layout: &Arc<GroupLayout>,
     ) -> BoundBg {
-        /// What one binding of the layout takes, before anything is cloned.
-        enum Plan {
-            Ring {
-                slot: u8,
-                chunk: u16,
-                size: u64,
-            },
-            Static {
-                buffer: BufferId,
-                offset: u64,
-                size: u64,
-            },
-            Zero {
-                size: u64,
-            },
-            Tex {
-                view: wgpu::TextureView,
-                sampler: SamplerId,
-            },
-            DefaultTex {
-                dim: TexDim,
-            },
-        }
-
         let mut key = std::mem::take(&mut self.bg_key_scratch);
         key.clear();
         key.push(layout.id as u64);
-        let mut blocks: Vec<(u32, Plan)> = Vec::with_capacity(layout.blocks.len());
-        let mut textures: Vec<(u8, bool, Plan)> = Vec::with_capacity(layout.textures.len());
 
         for block in &layout.blocks {
-            let binding = wgpu_block_binding(block.index);
             if block.dynamic {
                 if let Some((slot, chunk)) = gs.ring.filter(|(slot, chunk)| {
                     self.ring_uniform[*slot as usize]
@@ -409,64 +399,29 @@ impl WgpuCommandExecutor {
                         .is_some()
                 }) {
                     key.extend([1, slot as u64, chunk as u64, block.size as u64]);
-                    blocks.push((
-                        binding,
-                        Plan::Ring {
-                            slot,
-                            chunk,
-                            size: block.size as u64,
-                        },
-                    ));
                     continue;
                 }
             } else if let Some((buffer_id, offset, size)) = gs.statics[block.index as usize] {
                 if self.buffers.contains_key(&buffer_id) {
                     let size = (size.max(block.size)) as u64;
                     key.extend([2, buffer_id.0 as u64, offset as u64, size]);
-                    blocks.push((
-                        binding,
-                        Plan::Static {
-                            buffer: buffer_id,
-                            offset: offset as u64,
-                            size,
-                        },
-                    ));
                     continue;
                 }
             }
             // Nothing was bound: a block of zeros, so the result is
             // deterministic.
             key.extend([3, block.size as u64]);
-            blocks.push((
-                binding,
-                Plan::Zero {
-                    size: block.size as u64,
-                },
-            ));
         }
 
         for tex in &layout.textures {
-            let mut plan = None;
-            if let Some((tv, sampler_id)) = gs.textures[tex.index as usize] {
-                if let Some((v, view_key)) = self.sampling_view(&tv, tex.dim) {
-                    key.extend(view_key);
-                    key.push(sampler_id.0 as u64);
-                    if self.samplers.contains_key(&sampler_id) {
-                        plan = Some(Plan::Tex {
-                            view: v,
-                            sampler: sampler_id,
-                        });
-                    }
+            let resolved = gs.textures[tex.index as usize].and_then(|(tv, sampler_id)| {
+                if !self.samplers.contains_key(&sampler_id) {
+                    return None;
                 }
-            }
-            let plan = plan.unwrap_or_else(|| {
-                key.extend([5, dim_code(tex.dim)]);
-                Plan::DefaultTex { dim: tex.dim }
+                let (_, view_key) = self.sampling_view_key(&tv, tex.dim)?;
+                Some((view_key, sampler_id))
             });
-            if !tex.filterable {
-                key.push(6);
-            }
-            textures.push((tex.index, tex.filterable, plan));
+            append_texture_key(&mut key, tex.dim, tex.filterable, resolved);
         }
 
         let frame = self.frame_index;
@@ -481,58 +436,76 @@ impl WgpuCommandExecutor {
             return bound;
         }
 
-        // A miss: now the wgpu objects themselves
+        // A miss: now gather the wgpu objects themselves.
         self.defaults();
-        let defaults = self.defaults.as_ref().expect("defaults");
         enum Res {
             Buffer(wgpu::Buffer, u64, u64),
             View(wgpu::TextureView),
             Sampler(wgpu::Sampler),
         }
-        let mut resources: Vec<(u32, Res)> = Vec::with_capacity(blocks.len() + textures.len() * 2);
-        for (binding, plan) in blocks {
-            let res = match plan {
-                Plan::Ring { slot, chunk, size } => Res::Buffer(
-                    self.ring_uniform[slot as usize][chunk as usize].clone(),
-                    0,
-                    size,
-                ),
-                Plan::Static {
-                    buffer,
-                    offset,
-                    size,
-                } => Res::Buffer(self.buffers[&buffer].clone(), offset, size),
-                _ => {
-                    let size = match plan {
-                        Plan::Zero { size } => size,
-                        _ => unreachable!("blocks are buffers"),
-                    };
-                    Res::Buffer(defaults.zero.clone(), 0, size)
+        let mut resources: Vec<(u32, Res)> =
+            Vec::with_capacity(layout.blocks.len() + layout.textures.len() * 2);
+        for block in &layout.blocks {
+            let binding = wgpu_block_binding(block.index);
+            let res = if block.dynamic {
+                if let Some((slot, chunk)) = gs.ring.filter(|(slot, chunk)| {
+                    self.ring_uniform[*slot as usize]
+                        .get(*chunk as usize)
+                        .is_some()
+                }) {
+                    Res::Buffer(
+                        self.ring_uniform[slot as usize][chunk as usize].clone(),
+                        0,
+                        block.size as u64,
+                    )
+                } else {
+                    let defaults = self.defaults.as_ref().expect("defaults");
+                    Res::Buffer(defaults.zero.clone(), 0, block.size as u64)
                 }
+            } else if let Some((buffer_id, offset, size)) = gs.statics[block.index as usize] {
+                if let Some(buffer) = self.buffers.get(&buffer_id) {
+                    let size = (size.max(block.size)) as u64;
+                    Res::Buffer(buffer.clone(), offset as u64, size)
+                } else {
+                    let defaults = self.defaults.as_ref().expect("defaults");
+                    Res::Buffer(defaults.zero.clone(), 0, block.size as u64)
+                }
+            } else {
+                let defaults = self.defaults.as_ref().expect("defaults");
+                Res::Buffer(defaults.zero.clone(), 0, block.size as u64)
             };
             resources.push((binding, res));
         }
-        for (index, filterable, plan) in textures {
-            let (view, sampler) = match plan {
-                Plan::Tex { view, sampler } => (view, self.samplers[&sampler].clone()),
-                Plan::DefaultTex { dim } => (
-                    match dim {
+        for tex in &layout.textures {
+            let mut resolved = None;
+            if let Some((tv, sampler_id)) = gs.textures[tex.index as usize] {
+                if self.samplers.contains_key(&sampler_id) {
+                    if let Some((view_key, _)) = self.sampling_view_key(&tv, tex.dim) {
+                        if let Some(view) = self.resolve_sampling_view(view_key) {
+                            resolved = Some((view, self.samplers[&sampler_id].clone()));
+                        }
+                    }
+                }
+            }
+            let (view, sampler) = resolved.unwrap_or_else(|| {
+                let defaults = self.defaults.as_ref().expect("defaults");
+                (
+                    match tex.dim {
                         TexDim::D1 => defaults.d1.clone(),
                         TexDim::D2 => defaults.d2.clone(),
                         TexDim::D3 => defaults.d3.clone(),
                         TexDim::Cube => defaults.cube.clone(),
                     },
                     defaults.sampler.clone(),
-                ),
-                _ => unreachable!("textures are views"),
-            };
-            let sampler = if filterable {
+                )
+            });
+            let sampler = if tex.filterable {
                 sampler
             } else {
-                defaults.point.clone()
+                self.defaults.as_ref().expect("defaults").point.clone()
             };
-            resources.push((wgpu_texture_binding(index), Res::View(view)));
-            resources.push((wgpu_sampler_binding(index), Res::Sampler(sampler)));
+            resources.push((wgpu_texture_binding(tex.index), Res::View(view)));
+            resources.push((wgpu_sampler_binding(tex.index), Res::Sampler(sampler)));
         }
 
         let entries: Vec<wgpu::BindGroupEntry> = resources
@@ -583,5 +556,48 @@ impl WgpuCommandExecutor {
     pub(super) fn sweep_bind_groups(&mut self) {
         let frame = self.frame_index;
         self.bg_cache.retain(|_, c| c.last_used + 4 >= frame);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::thread::command_executor_wgpu::pass::{
+        compute_sampling_view_key, view_key_words,
+    };
+
+    #[test]
+    fn texture_key_matches_default_when_unbound_or_missing_sampler() {
+        let tv = TexView::full(ResourceId(42), ViewDim::D2, [16, 16]);
+        let view_key = compute_sampling_view_key(&tv, TexDim::D2, 4, 1, TexDim::D2).unwrap();
+        let words = view_key_words(&view_key);
+
+        let mut valid_key = Vec::new();
+        append_texture_key(
+            &mut valid_key,
+            TexDim::D2,
+            true,
+            Some((words, SamplerId(7))),
+        );
+        assert_eq!(valid_key, [4, 42, 1, 1, 4, 0, 7]);
+
+        // Unbound texture and missing-sampler fallback both encode [5, dim_code].
+        let mut unbound_key = Vec::new();
+        append_texture_key(&mut unbound_key, TexDim::D2, true, None);
+        assert_eq!(unbound_key, [5, dim_code(TexDim::D2)]);
+
+        // Non-filterable slots append tag 6 regardless of whether a texture matched.
+        let mut fetch_valid = Vec::new();
+        append_texture_key(
+            &mut fetch_valid,
+            TexDim::D2,
+            false,
+            Some((words, SamplerId(7))),
+        );
+        assert_eq!(fetch_valid, [4, 42, 1, 1, 4, 0, 7, 6]);
+
+        let mut fetch_default = Vec::new();
+        append_texture_key(&mut fetch_default, TexDim::Cube, false, None);
+        assert_eq!(fetch_default, [5, dim_code(TexDim::Cube), 6]);
     }
 }

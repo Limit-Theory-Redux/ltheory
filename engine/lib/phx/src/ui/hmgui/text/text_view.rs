@@ -70,9 +70,9 @@ impl TextView {
         widget_pos: Vec2,
         input: &Input,
         focused: bool,
-        clipboard: &mut String,
-    ) -> Option<&Tex2D> {
-        let tex = self.data.render(
+        paste_text: Option<&str>,
+    ) -> (Option<&Tex2D>, Option<String>) {
+        let (tex, copied_text) = self.data.render(
             r,
             text_ctx,
             width,
@@ -81,13 +81,13 @@ impl TextView {
             input,
             self.editable,
             focused,
-            clipboard,
+            paste_text,
         );
 
         if tex.is_some() {
             self.tex = tex;
         }
 
-        self.tex.as_ref()
+        (self.tex.as_ref(), copied_text)
     }
 }

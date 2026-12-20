@@ -712,7 +712,7 @@ process.stdout.write(JSON.stringify(out));
         # Verify weapon class key with single & double quotes round-trips via data-wkey / data-key without double-escaping
         wep_parsed = _audit_html(res["weaponsHtml"])
         wep_cards = [
-            attrs for tag, attrs in wep_parsed.tags if tag == "div" and attrs.get("data-wkey")
+            attrs for tag, attrs in wep_parsed.tags if tag == "fieldset" and attrs.get("data-wkey")
         ]
         self.assertTrue(
             any(a["data-wkey"] == evil_key for a in wep_cards),

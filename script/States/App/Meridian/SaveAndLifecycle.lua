@@ -45,15 +45,21 @@ return function(MeridianClass, D)
 --- Save the game into a slot.
 ---@param slot string
 ---@param quiet boolean|nil no message on success (the autosave)
+---@param async boolean|nil offload compression and disk I/O to SaveWorker
 ---@return boolean ok
 ---@return string|nil problem
-function Meridian:saveGame(slot, quiet)
+function Meridian:saveGame(slot, quiet, async)
     if not self.playerShip or not self.playerShip:isValid() then return false, "no game to save" end
     -- (A death is saved as it is settled: Meridian:settleDeath)
     if not self.flow:is(Phase.InSystem, Phase.Docked) and not self.playerDead then
         return false, "not now (" .. self.flow.phase .. ")"
     end
-    local ok, problem = SaveGame.save(self, slot)
+    local ok, problem
+    if async then
+        ok, problem = SaveGame.saveAsync(self, slot)
+    else
+        ok, problem = SaveGame.save(self, slot)
+    end
     if ok then
         if not quiet then
             self:notify(string.format("Saved: %s", self.pilotName or slot), { 0.6, 0.9, 1.0 })
@@ -71,6 +77,7 @@ end
 ---@return boolean ok
 ---@return string|nil problem
 function Meridian:loadGame(slot)
+    SaveGame.flushAsync()
     -- Who asked (a menu button, a key, the death screen): in the log, so a
     -- load nobody meant can be traced to its caller
     Log.Info("Load of %s asked for (phase %s)%s", tostring(slot), self.flow and self.flow.phase or "?",
@@ -231,7 +238,7 @@ end
 --- loaded (that docking is the load's own).
 function Meridian:autosave()
     if self.loading or not self.saveSlot then return end
-    self:saveGame(self.saveSlot, true)
+    self:saveGame(self.saveSlot, true, true)
 end
 
 --- The GPU device lost (a driver reset, a hang, out of memory): nothing
@@ -242,7 +249,10 @@ function Meridian:checkGpuLost()
     self.gpuLostHandled = true
     local why = Core.FFI.Engine.GpuProblem()
     Log.Error("The graphics device was lost (%s). Saving the character; restart the game.", why)
-    if self.playerShip and not self.playerDead then self:autosave() end
+    SaveGame.flushAsync()
+    if self.playerShip and not self.playerDead and not self.loading and self.saveSlot then
+        self:saveGame(self.saveSlot, true, false)
+    end
     self:notify("Graphics device lost: the game was saved. Please restart.", { 1.0, 0.45, 0.35 })
 end
 

@@ -311,12 +311,17 @@ end
 function GalaxyEconomy:dropSystem(systemId)
     self.epoch = self.epoch + 1
     local MarketIntel = require("Modules.Economy.Managers.MarketIntel")
+    local intelChanged = false
     for key, ledger in pairs(self.stations) do
         if ledger.systemId == systemId then
             self.stations[key] = nil
-            if ledger.provisional then MarketIntel.stations[key] = nil end
+            if ledger.provisional then
+                MarketIntel.stations[key] = nil
+                intelChanged = true
+            end
         end
     end
+    if intelChanged then MarketIntel:markDirty() end
     local sys = self.systems[systemId]
     if sys then
         sys.at = nil
@@ -1163,6 +1168,7 @@ local function stepSystem(self, id, systems, links, keys)
             quotes = quotes,
         }
     end
+    if #own > 0 then MarketIntel:markDirty() end
 end
 
 --- Each frame: every `interval` seconds a pass starts that moves every

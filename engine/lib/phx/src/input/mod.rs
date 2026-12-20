@@ -54,6 +54,11 @@ impl Input {
         &mut self.mouse_state
     }
 
+    #[cfg(test)]
+    pub(crate) fn keyboard_state_mut(&mut self) -> &mut KeyboardState {
+        &mut self.keyboard_state
+    }
+
     pub fn reset(&mut self) {
         self.user_changes.clear();
 
