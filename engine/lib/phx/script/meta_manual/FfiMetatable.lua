@@ -26,10 +26,10 @@
 -- Additional ffi_ext declarations not present in auto-generated meta/
 
 ---@class Directory
----@field public Filter fun(path: string, filterFn: (fun(root: string, filename: string, fullpath: string): boolean), recurse?: boolean): table
+---@field public Filter fun(path: string, filterFn: (fun(root: string, filename: string, fullpath: string): boolean), recurse?: boolean): List
 ---@field public ForEach fun(path: string, fn: fun(root: string, filename: string, fullpath: string), recurse?: boolean)
 ---@field public Foreach fun(path: string, fn: fun(root: string, filename: string, fullpath: string), recurse?: boolean)
----@field public List fun(path: string): table
+---@field public List fun(path: string): List
 ---@field public close fun(self: Directory)
 
 ---@class File

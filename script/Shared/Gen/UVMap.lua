@@ -6,11 +6,28 @@
          tris is NYI, hence each tri is packed as a full rectangle.
 ----------------------------------------------------------------------------]]
 
+---@class UVTri
+---@field sx number
+---@field sy number
+---@field oy number
+---@field i1 integer
+---@field i2 integer
+---@field i3 integer
+---@field area number
+---@field x? number
+---@field y? number
+
+---@param a UVTri
+---@param b UVTri
+---@return boolean
 local function sortHeight(a, b)
     return a.sy > b.sy
 end
 
 
+---@param mesh Mesh
+---@param res number|nil
+---@return Mesh
 local function createUVMap(mesh, res)
     Profiler.Begin('Gen.UVMap')
     res = res or 4096
@@ -180,6 +197,9 @@ local function createUVMap(mesh, res)
         end
     end)
 
+    ---@class LegacyFreeableMesh : Mesh
+    ---@field free fun(self: LegacyFreeableMesh)
+    ---@cast mesh LegacyFreeableMesh
     mesh:free()
     Profiler.End()
     return self

@@ -17,9 +17,26 @@ local PALETTES = {
     hideout  = { paint = { 0.84, 0.24, 0.16, 0.62 }, glow = { 1.00, 0.32, 0.16 }, beacon = { 1.00, 0.55, 0.18 }, hullTex = "03",      trimTex = "01" },
 }
 
+---@class StationRawPart
+---@field hull? MeshBuilder
+---@field trim? MeshBuilder
+---@field glow? MeshBuilder
+---@field beacon? MeshBuilder
+---@field pivot Vec3f
+---@field axis Vec3f
+---@field sign number
+---@field rate number
+---@field phase number
+
 -------------------------------------------------------------------------------
 -- 1. TRADE HUB (dual habitat wheel rings + central octagonal docking spire)
 -------------------------------------------------------------------------------
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param beacon MeshBuilder
+---@param trim MeshBuilder
+---@param rng RNG|nil
+---@param parts StationRawPart[]
 local function buildTradeHub(hull, glow, beacon, trim, rng, parts)
     -- Central armored docking spire (Y axis vertical)
     hull:addPrism({ 0, 0, 0 }, 11.5, { radiusA = 1.9, radiusB = 2.1, sides = 8, axis = "y", ao = 0.88 })
@@ -120,6 +137,11 @@ end
 -------------------------------------------------------------------------------
 -- 2. INDUSTRIAL REFINERY (ore silos, fuel drums, glowing furnace core, gantry)
 -------------------------------------------------------------------------------
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param beacon MeshBuilder
+---@param trim MeshBuilder
+---@param _rng RNG|nil
 local function buildRefinery(hull, glow, beacon, trim, _rng)
     -- Heavy central industrial reactor spine
     hull:addBeveledBox({ 0, 0, 0 }, { 2.2, 6.2, 2.2 }, 0.45, { ao = 0.86 })
@@ -181,6 +203,11 @@ end
 -------------------------------------------------------------------------------
 -- 3. ORBITAL SHIPYARD / DRYDOCK (massive U-shaped construction gantry cradle)
 -------------------------------------------------------------------------------
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param beacon MeshBuilder
+---@param trim MeshBuilder
+---@param _rng RNG|nil
 local function buildShipyard(hull, glow, beacon, trim, _rng)
     -- Massive lower keel platform & modular parts hangars
     hull:addBeveledBox({ 0, -3.2, 0 }, { 4.4, 1.1, 8.6 }, 0.35, { ao = 0.84 })
@@ -230,6 +257,12 @@ end
 -------------------------------------------------------------------------------
 -- 4. MODULAR FRONTIER / PLAYER OUTPOST (octagonal hub + 4 solar wings + dish)
 -------------------------------------------------------------------------------
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param beacon MeshBuilder
+---@param trim MeshBuilder
+---@param rng RNG|nil
+---@param parts StationRawPart[]
 local function buildOutpost(hull, glow, beacon, trim, rng, parts)
     -- Central octagonal operations hub
     hull:addPrism({ 0, 0, 0 }, 3.8, { radiusA = 3.2, radiusB = 3.2, sides = 8, axis = "y", ao = 0.92 })
@@ -276,9 +309,25 @@ end
 -------------------------------------------------------------------------------
 -- 5. PIRATE HIDEOUT (massive spiky outlaw dread-fortress, jagged crown & tusks)
 -------------------------------------------------------------------------------
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param beacon MeshBuilder
+---@param trim MeshBuilder
+---@param _rng RNG|nil
 local function buildHideout(hull, glow, beacon, trim, _rng)
     -- Helper: chiseled 4-sided armored blade-spike from base point `p1` toward
     -- unit direction `(dx, dy, dz)` of length `len` and base half-widths `wx, wy`.
+    ---@param builder MeshBuilder
+    ---@param bx number
+    ---@param by number
+    ---@param bz number
+    ---@param dx number
+    ---@param dy number
+    ---@param dz number
+    ---@param len number
+    ---@param wx number
+    ---@param wy number
+    ---@param ao number|nil
     local function addBladeSpike(builder, bx, by, bz, dx, dy, dz, len, wx, wy, ao)
         local dl = math.sqrt(dx * dx + dy * dy + dz * dz)
         if dl <= 1e-6 then return end

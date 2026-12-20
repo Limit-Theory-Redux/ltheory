@@ -5,6 +5,9 @@ local Scaffolding = {}
 
 -- BasicScaffoldingBlock (int resolution [optional],
 -- float bar width [optional])
+---@param res integer|nil
+---@param bar number|nil
+---@return GenShape
 function Scaffolding.BasicScaffoldingBlock(res, bar)
     res = res or 0
     bar = bar or 0.05

@@ -7,14 +7,19 @@ require('Shared.Gen.ShapeLib.Warp')
 
 local ShipDetail = {}
 
+---@param _rng RNG|nil
+---@return GenShape
 function ShipDetail.Box(_rng)
     return BasicShapes.Box(0):scale(0.2, 0.6, 0.2)
 end
 
+---@param _rng RNG|nil
 function ShipDetail.Fin(_rng)
 
 end
 
+---@param rng RNG
+---@return GenShape
 function ShipDetail.Plate(rng)
     local shape = BasicShapes.Box(0)
     shape:scale(1, 0.2, 1)
@@ -30,6 +35,10 @@ function ShipDetail.Plate(rng)
     return shape
 end
 
+---@param shape GenShape
+---@param _rng RNG|nil
+---@param symmetrical boolean|nil
+---@return GenShape
 function ShipDetail.AddDetail(shape, _rng, symmetrical)
     if symmetrical == nil then symmetrical = true end
     shape:center()

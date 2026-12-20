@@ -1,11 +1,24 @@
 local Boxes = {}
 
+---@class GenBox
+---@field p Vec3d
+---@field s Vec3d
+---@field r Vec3d
+---@field b Vec3d|nil
+
 -- Box(position, scale, rotation, bevel)
+---@param p Vec3d
+---@param s Vec3d
+---@param r Vec3d|nil
+---@param b Vec3d|nil
+---@return GenBox
 function Boxes.Box(p, s, r, b)
     return { p = p, s = s, r = r or Vec3d(0, 0, 0), b = b }
 end
 
 -- RandomBox(rng)
+---@param rng RNG
+---@return GenBox
 function Boxes.RandomBox(rng)
     local p = Vec3d(rng:getExp(), rng:getExp(), rng:getExp())
     local s = Vec3d(rng:getExp(), rng:getExp(), rng:getExp())
@@ -18,6 +31,11 @@ function Boxes.RandomBox(rng)
 end
 
 -- BoxesToMesh(list of boxes, bevel, resolution, mirror)
+---@param boxes GenBox[]
+---@param bevel number
+---@param res integer
+---@param mirror boolean|nil
+---@return Mesh
 function Boxes.BoxesToMesh(boxes, bevel, res, mirror)
     if mirror == nil then mirror = true end
     local boxMesh = BoxMesh.Create()
@@ -46,6 +64,11 @@ end
 -- Polar(radius function, stacks, slices, capped)
 -- Different from Shapes.Prism() bc of construction method;
 -- may be better for texturing, not as good for warping.
+---@param radiusFn fun(y: number): number
+---@param stacks integer
+---@param slices integer
+---@param capped boolean|nil
+---@return Mesh
 function Boxes.Polar(radiusFn, stacks, slices, capped)
     local self = Mesh.Create()
     local fvi = self:getVertexCount() -- first vertex index

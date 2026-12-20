@@ -8,6 +8,9 @@ Settings.addFloat('genship.global.curveY', 'Curve Y', 0.0, -3.0, 3.0)
 
 local ShipWarps = {}
 
+---@param rng RNG
+---@param shape GenShape
+---@return GenShape
 function ShipWarps.CurveWarps(rng, shape)
     -- center (makes curves better)
     shape:center()

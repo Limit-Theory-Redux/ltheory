@@ -1,9 +1,13 @@
 local Parametric = {}
 
+---@return GenParametricFn
 function Parametric.Circle()
     return Parametric.Ellipse(1, 1)
 end
 
+---@param sx number|nil
+---@param sy number|nil
+---@return GenParametricFn
 function Parametric.Ellipse(sx, sy)
     sx, sy = sx or 1, sy or 2
     return function(t)
@@ -11,6 +15,8 @@ function Parametric.Ellipse(sx, sy)
     end
 end
 
+---@param sx number|nil
+---@return GenParametricFn
 function Parametric.Shroom(sx)
     sx = sx or 3
     return function(t)
@@ -25,6 +31,8 @@ end
 -- 4-prong default
 -- divides each result by a to guaruntee that
 -- the resulting shape has a max radius of (about) a
+---@param a number|nil
+---@return GenParametricFn
 function Parametric.Hypocycloid(a)
     a = a or 5
     a = a - 1
@@ -36,6 +44,9 @@ function Parametric.Hypocycloid(a)
     end
 end
 
+---@param sx number|nil
+---@param sy number|nil
+---@return GenParametricFn
 function Parametric.Parabola(sx, sy)
     sx, sy = sx or 1, sy or 1
     return function(t)
@@ -43,6 +54,9 @@ function Parametric.Parabola(sx, sy)
     end
 end
 
+---@param sx number|nil
+---@param sy number|nil
+---@return GenParametricFn
 function Parametric.Rectangle(sx, sy)
     sx, sy = sx or 1, sy or 1
     return function(t)
@@ -53,6 +67,8 @@ function Parametric.Rectangle(sx, sy)
     end
 end
 
+---@param rng RNG
+---@return GenParametricFn|nil
 function Parametric.Random(rng)
     local curveType = rng:getInt(1, 6)
     local sx = rng:getUniformRange(0.5, 2.0)
@@ -66,6 +82,8 @@ function Parametric.Random(rng)
 end
 
 -- only returns functions with radial symmetry
+---@param rng RNG
+---@return GenParametricFn|nil
 function Parametric.RandomRadial(rng)
     local curveType = rng:getInt(1, 3)
     local sx = rng:getUniformRange(0.5, 2.0)

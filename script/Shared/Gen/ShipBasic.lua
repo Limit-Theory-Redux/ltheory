@@ -9,6 +9,9 @@ require('Shared.Gen.ShapeLib.Warp')
 
 local ShipBasic  = {}
 
+---@param rng RNG
+---@param hull number
+---@return Mesh
 function ShipBasic.EngineSingle(rng, hull)
     local res = rng:choose({ 5, 6, 8, 10, 20 })
     local engine = BasicShapes.Prism(2, res)
@@ -48,6 +51,8 @@ function ShipBasic.EngineSingle(rng, hull)
     return engine:finalize()
 end
 
+---@param rng RNG
+---@return Mesh
 function ShipBasic.TurretSingle(rng)
     local res = rng:choose({ 3, 4, 6, 8, 10, 20 })
     local r = rng:getUniformRange(0.1, 0.3)
@@ -83,6 +88,9 @@ function ShipBasic.TurretSingle(rng)
     return turret:finalize()
 end
 
+---@param rng RNG
+---@param hull integer
+---@return Mesh
 function ShipBasic.Tube(rng, hull)
     local shape = Shape()
 

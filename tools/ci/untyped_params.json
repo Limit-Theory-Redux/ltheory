@@ -1,33 +1,4 @@
 {
   "_comment": "Functions that index an untyped parameter, per file, from before the rule (tools/ci/untyped_params.py). Counts only go down: fix one, then run python3 tools/ci/lua_check.py --update-untyped-baseline",
-  "files": {
-    "script/Shared/Gen/Boxes.lua": 2,
-    "script/Shared/Gen/GenUtil.lua": 5,
-    "script/Shared/Gen/MathUtil.lua": 4,
-    "script/Shared/Gen/MeshUtil.lua": 2,
-    "script/Shared/Gen/Models/MeshBuilder.lua": 43,
-    "script/Shared/Gen/Models/ModuleModels.lua": 3,
-    "script/Shared/Gen/Models/PropModels.lua": 10,
-    "script/Shared/Gen/Models/ShipModels.lua": 18,
-    "script/Shared/Gen/Models/StationModels.lua": 25,
-    "script/Shared/Gen/Models/WeaponModels.lua": 39,
-    "script/Shared/Gen/ShapeLib/BasicShapes.lua": 1,
-    "script/Shared/Gen/ShapeLib/Cluster.lua": 17,
-    "script/Shared/Gen/ShapeLib/Joint.lua": 2,
-    "script/Shared/Gen/ShapeLib/JointField.lua": 3,
-    "script/Shared/Gen/ShapeLib/Module.lua": 2,
-    "script/Shared/Gen/ShapeLib/Parametric.lua": 2,
-    "script/Shared/Gen/ShapeLib/RandomShapes.lua": 3,
-    "script/Shared/Gen/ShapeLib/Shape.lua": 22,
-    "script/Shared/Gen/ShapeLib/Warp.lua": 4,
-    "script/Shared/Gen/ShipBasic.lua": 2,
-    "script/Shared/Gen/ShipCapital.lua": 2,
-    "script/Shared/Gen/ShipFighter.lua": 17,
-    "script/Shared/Gen/ShipLib/ShipCapitalCockpit.lua": 1,
-    "script/Shared/Gen/ShipLib/ShipCapitalHull.lua": 1,
-    "script/Shared/Gen/ShipLib/ShipDetail.lua": 2,
-    "script/Shared/Gen/ShipLib/ShipWarps.lua": 2,
-    "script/Shared/Gen/StationOld.lua": 1,
-    "script/Shared/Gen/UVMap.lua": 3
-  }
+  "files": {}
 }

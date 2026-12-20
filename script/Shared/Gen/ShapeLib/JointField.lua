@@ -7,10 +7,13 @@ require('Shared.Gen.ShapeLib.Warp')
 -- They can live separately from a Shape/Mesh,
 -- so they're useful for creating clusters of Shapes
 -- without using a Shape's Joints as the basis.
+---@class JointField
+---@field joints Joint[]
 local JointField = {}
 JointField.__index = JointField
 
 -- JointField (Joint joints[])
+---@return JointField
 function JointField.Create()
     return setmetatable({
         joints = {}
@@ -23,6 +26,13 @@ end
 -- function* fnu, [up function]
 -- function* fns, [scale function]
 -- int n)         [number to generate]
+---@param fnp fun(t: number): Vec3d
+---@param fnd fun(t: number): Vec3d
+---@param fnu fun(t: number): Vec3d
+---@param fns fun(t: number): Vec3d
+---@param n number
+---@param step number
+---@return JointField
 function JointField:generateFromFunction(fnp, fnd, fnu, fns, n, step)
     local ind = #self.joints + 1
     for i = 1, n do
@@ -46,11 +56,15 @@ function JointField:generateFromFunction(fnp, fnd, fnu, fns, n, step)
 end
 
 -- Valid ()
+---@return boolean
 function JointField:valid()
     return #self.joints > 0
 end
 
 -- GenerateFromShape(Shape shape, function* scaleFn [optional])
+---@param shape GenShape
+---@param scaleFn (fun(x: number, y: number, z: number): Vec3d)|nil
+---@return JointField
 function JointField:generateFromShape(shape, scaleFn)
     for i = 1, #shape.polys do
         local joint = Joint()
@@ -64,6 +78,9 @@ function JointField:generateFromShape(shape, scaleFn)
     return self
 end
 
+---@param shape GenShape
+---@param joint Joint
+---@return GenShape|nil
 function JointField:createShape(shape, joint)
     assert(#shape.polys > 0)
     if #shape.polys < 1 then return end

@@ -9,6 +9,8 @@ require('Shared.Gen.ShapeLib.Warp')
 
 local Module     = {}
 
+---@param style GenStyle
+---@return GenShape
 function Module.ConstructionYard(style)
     local rng = style.rng
 
@@ -47,6 +49,8 @@ function Module.ConstructionYard(style)
     return shape
 end
 
+---@param style GenStyle
+---@return GenShape
 function Module.Core(style)
     local shape = Shape()
 

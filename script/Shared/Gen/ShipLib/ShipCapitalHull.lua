@@ -8,6 +8,9 @@ require('Shared.Gen.ShapeLib.Warp')
 
 local ShipCapitalHull = {}
 
+---@param rng RNG
+---@param _hull integer|nil
+---@return GenShape
 function ShipCapitalHull.Hull(rng, _hull)
     local shape
 
@@ -40,6 +43,7 @@ function ShipCapitalHull.Hull(rng, _hull)
             shape:rotate(0, 0, math.pi / 2.0)
         end
     end
+    ---@cast shape GenShape
 
     local segments = rng:getInt(1, 3)
     for _ = 0, segments do

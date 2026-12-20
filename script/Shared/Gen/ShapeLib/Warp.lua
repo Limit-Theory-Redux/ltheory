@@ -1,3 +1,4 @@
+---@class GenShape
 local Shape = require('Shared.Gen.ShapeLib.Shape')
 local wrap  = Math.Wrap
 
@@ -14,6 +15,8 @@ local wrap  = Math.Wrap
 -- Warp (function* fn)
 -- It is assumed that the warp function takes a vertex
 -- and operates on it in-place.
+---@param fn fun(v: Vec3d)
+---@return GenShape
 function Shape:warp(fn)
     -- bad input protection
     if fn == nil then
@@ -28,6 +31,10 @@ function Shape:warp(fn)
 end
 
 -- Scale (float sx, float sy [optional], float sz [optional])
+---@param sx number
+---@param sy number|nil
+---@param sz number|nil
+---@return GenShape
 function Shape:scale(sx, sy, sz)
     -- default values
     sy = sy or sx
@@ -47,6 +54,10 @@ function Shape:scale(sx, sy, sz)
 end
 
 -- Center (float x [optional], float y [optional], float z [optional])
+---@param x number|nil
+---@param y number|nil
+---@param z number|nil
+---@return GenShape
 function Shape:center(x, y, z)
     x, y, z = x or 0, y or 0, z or 0
     local c = self:getCenter()
@@ -54,6 +65,10 @@ function Shape:center(x, y, z)
 end
 
 -- Translate (float dx, float dy, float dz)
+---@param dx number|nil
+---@param dy number|nil
+---@param dz number|nil
+---@return GenShape
 function Shape:translate(dx, dy, dz)
     dx, dy, dz = dx or 0, dy or 0, dz or 0
     if dx == 0 and dy == 0 and dz == 0 then return self end
@@ -68,6 +83,10 @@ function Shape:translate(dx, dy, dz)
 end
 
 -- Mirrors the shape across the specified axes
+---@param x boolean|nil
+---@param y boolean|nil
+---@param z boolean|nil
+---@return GenShape
 function Shape:mirror(x, y, z)
     -- invert pos of all verts
     for i = 1, #self.verts do
@@ -91,6 +110,10 @@ end
 
 -- Rotate (float dx, float dy, float dz)
 -- dx, dy, dz are taken as yaw, pitch, roll in radians
+---@param dx number|nil
+---@param dy number|nil
+---@param dz number|nil
+---@return GenShape
 function Shape:rotate(dx, dy, dz)
     dx, dy, dz = dx or 0, dy or 0, dz or 0
     if dx == 0 and dy == 0 and dz == 0 then return self end
@@ -104,6 +127,8 @@ function Shape:rotate(dx, dy, dz)
 end
 
 -- AxialPush (RNG rng)
+---@param rng RNG
+---@return GenShape
 function Shape:axialPush(rng)
     assert(rng)
     local a = 0.2 * rng:getExp()
@@ -122,6 +147,8 @@ end
 -- thereby projecting the piece onto the unit sphere.
 -- Optional p parameter allows specifying a p-norm
 -- other than the standard p=2 norm.
+---@param p number|nil
+---@return GenShape
 function Shape:sphereize(p)
     p = p or 2
     self:warp(function(v)
@@ -132,6 +159,8 @@ function Shape:sphereize(p)
 end
 
 -- ExpStretch (RNG rng)
+---@param rng RNG
+---@return GenShape
 function Shape:expStretch(rng)
     assert(rng)
     local a = 1.0 + rng:getExp()
@@ -145,6 +174,8 @@ function Shape:expStretch(rng)
 end
 
 -- Bevel (float t [0.0-1.0] [optional])
+---@param t number|nil
+---@return GenShape
 function Shape:bevel(t)
     t = t or 0.2
     if t < 0.0 or t > 1.0 then
@@ -214,6 +245,9 @@ end
 
 -- Extrude (float length, float scale)
 -- Even extrusion of all polys
+---@param length number|nil
+---@param scale Vec3d|nil
+---@return GenShape
 function Shape:extrude(length, scale)
     -- default vals
     length = length or 0.5
@@ -233,6 +267,8 @@ function Shape:extrude(length, scale)
 end
 
 -- Stellate (float length)
+---@param length number|nil
+---@return GenShape
 function Shape:stellate(length)
     length = length or 1
 
@@ -246,6 +282,8 @@ end
 
 -- Tessellate (int n)
 -- Adds verticies to add detail to any mesh
+---@param n integer|nil
+---@return GenShape
 function Shape:tessellate(n)
     if n == 0 then return self end
 
@@ -281,6 +319,13 @@ end
 -- Greeble (RNG rng, int n, float low, float high)
 -- Tessellates shape n times
 -- then extrudes all polys with random length between low, high
+---@param rng RNG
+---@param n integer|nil
+---@param low number|nil
+---@param high number|nil
+---@param greebleChance number|nil
+---@param scaleChance number|nil
+---@return GenShape
 function Shape:greeble(rng, n, low, high, greebleChance, scaleChance)
     n = n or rng:getInt(1, 4)
     low = low or 0.05

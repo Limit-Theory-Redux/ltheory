@@ -6,14 +6,23 @@ local MathUtil = {}
             3) Just use LookUp directly? ]]
 -- CreateBasis(Vec3d dir, Vec3d pos)
 -- return: Matrix
+---@param dir Vec3d|Vec3f
+---@param pos Vec3d|Vec3f
+---@param up Vec3d|Vec3f|nil
+---@return Matrix
 function MathUtil.CreateBasis(dir, pos, up)
     dir = Vec3f(dir.x, dir.y, dir.z)
     pos = Vec3f(pos.x, pos.y, pos.z)
+    ---@cast up Vec3d
     up = Vec3f(up.x, up.y, up.z)
     return Matrix.LookUp(pos, dir, up)
 end
 
 -- GenerateNumsThatAddToSum(int n, float desiredSum, RNG rng)
+---@param n number
+---@param desiredSum number
+---@param rng RNG
+---@return number[]
 function MathUtil.GenerateNumsThatAddToSum(n, desiredSum, rng)
     local v = {}
     local u = {}

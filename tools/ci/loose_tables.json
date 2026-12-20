@@ -55,7 +55,7 @@
     "script/Shared/Definitions/ItemTiers.lua": 1,
     "script/Shared/Gen/Models/AsteroidBaseModels.lua": 1,
     "script/Shared/Gen/Models/MeshBuilder.lua": 1,
-    "script/Shared/Gen/Models/ShipModels.lua": 4,
+    "script/Shared/Gen/Models/ShipModels.lua": 3,
     "script/Shared/Gen/Models/StationModels.lua": 1,
     "script/Shared/Gen/Models/WeaponModels.lua": 2,
     "script/Shared/Helpers/AsteroidOre.lua": 5,

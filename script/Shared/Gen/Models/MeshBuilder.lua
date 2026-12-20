@@ -12,6 +12,136 @@
 ---   +Z = aft (stern / engines)
 ---   +Y = up (dorsal)
 ---   +X = right (starboard)
+---@class MeshBuilderBoxOpts
+---@field foreScaleX? number
+---@field foreScaleY? number
+---@field foreScale? number
+---@field aftScaleX? number
+---@field aftScaleY? number
+---@field aftScale? number
+---@field yaw? number
+---@field pitch? number
+---@field roll? number
+---@field ao? number
+---@field mirror? boolean
+
+---@class MeshBuilderBevelOpts
+---@field foreScale? number
+---@field aftScale? number
+---@field yaw? number
+---@field pitch? number
+---@field roll? number
+---@field ao? number
+---@field mirror? boolean
+
+---@class MeshBuilderWedgeOpts
+---@field tipScale? number
+---@field yaw? number
+---@field pitch? number
+---@field roll? number
+---@field ao? number
+---@field mirror? boolean
+
+---@class MeshBuilderPrismOpts
+---@field radius? number
+---@field radiusA? number
+---@field radiusB? number
+---@field rxA? number
+---@field ryA? number
+---@field rxB? number
+---@field ryB? number
+---@field sides? number
+---@field axis? "x"|"y"|"z"
+---@field ao? number
+---@field capA? boolean
+---@field capB? boolean
+---@field phase? number
+---@field yaw? number
+---@field pitch? number
+---@field roll? number
+---@field mirror? boolean
+
+---@class MeshBuilderLoftStation
+---@field z number
+---@field x? number
+---@field y? number
+---@field beam? number
+---@field height? number
+---@field xOff? number
+---@field yOff? number
+---@field topW? number
+---@field botW? number
+---@field chineY? number
+---@field chineBotY? number
+---@field ao? number
+
+---@class MeshBuilderLoftOpts
+---@field ao? number
+---@field closeFore? boolean
+---@field closeAft? boolean
+---@field axis? "x"|"z"
+---@field panelUV? boolean
+---@field mirror? boolean
+
+---@class MeshBuilderWingSpec
+---@field rootX? number
+---@field rootY? number
+---@field rootZ? number
+---@field span? number
+---@field rootChord? number
+---@field tipChord? number
+---@field rootThick? number
+---@field tipThick? number
+---@field sweepZ? number
+---@field dihedralY? number
+---@field side? number
+---@field ao? number
+---@field mirror? boolean
+
+---@class MeshBuilderStrutOpts
+---@field sides? number
+---@field ao? number
+---@field mirror? boolean
+---@field phase? number
+---@field caps? boolean
+
+---@class MeshBuilderTorusOpts
+---@field minorRy? number
+---@field ringSegs? number
+---@field tubeSegs? number
+---@field axis? "y"|"z"
+---@field arcStart? number
+---@field arcEnd? number
+---@field ao? number
+---@field tubePhase? number
+---@field mirror? boolean
+
+---@class MeshBuilderEngineBellOpts
+---@field sides? number
+---@field ao? number
+---@field mirror? boolean
+
+---@class MeshBuilderDishOpts
+---@field sides? number
+---@field axis? "x"|"y"|"z"
+---@field ao? number
+---@field mirror? boolean
+
+---@class MeshBuilderHullRibsOpts
+---@field axis? "x"|"y"|"z"
+---@field ribThick? number
+---@field ao? number
+---@field mirror? boolean
+
+---@class MeshBuilderVentGrilleOpts
+---@field ao? number
+---@field mirror? boolean
+
+---@class MeshBuilderSensorMastOpts
+---@field ao? number
+---@field mirror? boolean
+---@field crossbar? boolean
+
 ---@class MeshBuilder
 ---@field mesh Mesh
 ---@field mirrorX boolean
@@ -27,18 +157,33 @@ local pi = math.pi
 local max = math.max
 local min = math.min
 
+---@param x number
+---@param a number
+---@param b number
+---@return number
 local function clamp(x, a, b)
     if x < a then return a end
     if x > b then return b end
     return x
 end
 
+---@param x number
+---@param y number
+---@param z number
+---@return number, number, number
 local function normalize3(x, y, z)
     local len = sqrt(x * x + y * y + z * z)
     if len <= 1e-7 then return 0, 1, 0 end
     return x / len, y / len, z / len
 end
 
+---@param ax number
+---@param ay number
+---@param az number
+---@param bx number
+---@param by number
+---@param bz number
+---@return number, number, number
 local function cross3(ax, ay, az, bx, by, bz)
     return ay * bz - az * by,
         az * bx - ax * bz,
@@ -46,6 +191,10 @@ local function cross3(ax, ay, az, bx, by, bz)
 end
 
 --- Build a 3x3 rotation matrix (row-major 9 numbers) from yaw (Y), pitch (X), roll (Z).
+---@param yaw number|nil
+---@param pitch number|nil
+---@param roll number|nil
+---@return number[]
 local function rotMatrixYPR(yaw, pitch, roll)
     local cy, sy = cos(yaw or 0), sin(yaw or 0)
     local cp, sp = cos(pitch or 0), sin(pitch or 0)
@@ -58,6 +207,11 @@ local function rotMatrixYPR(yaw, pitch, roll)
     }
 end
 
+---@param m number[]|nil
+---@param x number
+---@param y number
+---@param z number
+---@return number, number, number
 local function applyRot(m, x, y, z)
     if not m then return x, y, z end
     return m[1] * x + m[2] * y + m[3] * z,
@@ -67,6 +221,9 @@ end
 
 --- Directional AO bias: top surfaces catch slightly more ambient light than
 --- undersides, giving immediate 3D form readability on metallic hulls.
+---@param baseAO number|nil
+---@param ny number
+---@return number
 local function faceAO(baseAO, ny)
     local ao = baseAO or 0.85
     local bias = 0.90 + 0.14 * ny
@@ -90,6 +247,10 @@ function MeshBuilder:getMesh()
 end
 
 --- Add a single flat-shaded triangle (CCW winding -> outward normal).
+---@param p0 number[]
+---@param p1 number[]
+---@param p2 number[]
+---@param ao number|nil
 function MeshBuilder:addTri(p0, p1, p2, ao)
     local mesh = self.mesh
     local ex1, ey1, ez1 = p1[1] - p0[1], p1[2] - p0[2], p1[3] - p0[3]
@@ -150,6 +311,11 @@ function MeshBuilder:addQuadSym(p0, p1, p2, p3, ao, mirror, v)
     end
 end
 
+---@param p0 number[]
+---@param p1 number[]
+---@param p2 number[]
+---@param ao number|nil
+---@param mirror boolean|nil
 function MeshBuilder:addTriSym(p0, p1, p2, ao, mirror)
     self:addTri(p0, p1, p2, ao)
     if mirror then
@@ -165,6 +331,9 @@ end
 --- `center` = {x, y, z}, `half` = {hx, hy, hz}.
 --- `opts` = { aftScaleX, aftScaleY, foreScaleX, foreScaleY, yaw, pitch, roll, ao, mirror }
 --- Note: fore is -Z, aft is +Z.
+---@param center number[]
+---@param half number[]
+---@param opts MeshBuilderBoxOpts|nil
 function MeshBuilder:addBox(center, half, opts)
     opts = opts or {}
     local cx, cy, cz = center[1], center[2], center[3]
@@ -209,6 +378,10 @@ function MeshBuilder:addBox(center, half, opts)
 end
 
 --- Add a chamfered / beveled hull block along Z (3-station octagonal-section box).
+---@param center number[]
+---@param half number[]
+---@param bevel number|nil
+---@param opts MeshBuilderBevelOpts|nil
 function MeshBuilder:addBeveledBox(center, half, bevel, opts)
     opts = opts or {}
     local cx, cy, cz = center[1], center[2], center[3]
@@ -281,6 +454,10 @@ end
 --- Add a sloped wedge (great for cockpits, armored prows, intake cowls).
 --- `slope` = "fore" (top slopes down toward -Z), "aft" (top slopes down toward +Z),
 ---           "foreBottom" (bottom slopes up toward -Z), "aftBottom" (bottom slopes up toward +Z).
+---@param center number[]
+---@param half number[]
+---@param slope string|nil
+---@param opts MeshBuilderWedgeOpts|nil
 function MeshBuilder:addWedge(center, half, slope, opts)
     opts = opts or {}
     local cx, cy, cz = center[1], center[2], center[3]
@@ -325,6 +502,9 @@ end
 --- Add a cylinder / polygonal prism / frustum along X, Y, or Z.
 --- `axis` = "z" (default), "y", or "x".
 --- `opts` = { radiusA, radiusB, rxA, ryA, rxB, ryB, sides, axis, ao, capA, capB, yaw, pitch, roll, mirror, phase }
+---@param center number[]
+---@param length number
+---@param opts MeshBuilderPrismOpts|nil
 function MeshBuilder:addPrism(center, length, opts)
     opts = opts or {}
     local cx, cy, cz = center[1], center[2], center[3]
@@ -394,6 +574,8 @@ end
 --- Each station is `{ z, x, y, xOff?, yOff? }` ordered from fore (-Z) to aft (+Z).
 --- Uses an 8-point chined naval/sci-fi cross-section for crisp armored hulls.
 --- axis='x' turns the loft across the beam (local +X points toward the bow).
+---@param stations MeshBuilderLoftStation[]
+---@param opts MeshBuilderLoftOpts|nil
 function MeshBuilder:addChinedLoft(stations, opts)
     opts = opts or {}
     local ao = opts.ao or 0.90
@@ -468,6 +650,7 @@ end
 --- Add a swept sci-fi wing / stabilizer fin (optionally mirrored across X).
 --- `spec` = { rootX, rootY, rootZ, span, rootChord, tipChord, rootThick, tipThick,
 ---            sweepZ, dihedralY, side, ao, mirror }
+---@param spec MeshBuilderWingSpec
 function MeshBuilder:addWing(spec)
     local side = spec.side or 1
     local rx = (spec.rootX or 0.5) * side
@@ -525,6 +708,8 @@ function MeshBuilder:addWing(spec)
 
     emitWing(side, rFT, rFB, rAT, rAB, tFT, tFB, tAT, tAB)
     if mirror then
+        ---@param p number[]
+        ---@return number[]
         local function mx(p) return { -p[1], p[2], p[3] } end
         emitWing(-side,
             mx(rFT), mx(rFB), mx(rAT), mx(rAB),
@@ -533,6 +718,10 @@ function MeshBuilder:addWing(spec)
 end
 
 --- Add a strut / girder beam connecting arbitrary 3D points `p1` and `p2`.
+---@param p1 number[]
+---@param p2 number[]
+---@param radius number|nil
+---@param opts MeshBuilderStrutOpts|nil
 function MeshBuilder:addStrut(p1, p2, radius, opts)
     opts = opts or {}
     local dx, dy, dz = p2[1] - p1[1], p2[2] - p1[2], p2[3] - p1[3]
@@ -577,6 +766,10 @@ end
 
 --- Add a faceted torus or partial arc ring (for stations, jump gates, broken wreck rings).
 --- `axis` = "y" (ring lies in XZ plane, default) or "z" (ring lies in XY plane, like jump gates).
+---@param center number[]
+---@param majorR number
+---@param minorRx number
+---@param opts MeshBuilderTorusOpts|nil
 function MeshBuilder:addTorus(center, majorR, minorRx, opts)
     opts = opts or {}
     local cx, cy, cz = center[1], center[2], center[3]
@@ -634,6 +827,9 @@ function MeshBuilder:addTorus(center, majorR, minorRx, opts)
 
     -- Cap ends when building a partial/broken arc (e.g. shattered station wreck ring!)
     if not fullLoop and numRings >= 2 then
+        ---@param ring number[][]
+        ---@param u number
+        ---@param flip boolean
         local function capRing(ring, u, flip)
             local cu, su = cos(u), sin(u)
             local c
@@ -657,6 +853,11 @@ function MeshBuilder:addTorus(center, majorR, minorRx, opts)
 end
 
 --- Add a flared thruster engine bell pointing aft (+Z) with darkened interior nozzle recess.
+---@param center number[]
+---@param rBase number
+---@param rTip number
+---@param length number
+---@param opts MeshBuilderEngineBellOpts|nil
 function MeshBuilder:addEngineBell(center, rBase, rTip, length, opts)
     opts = opts or {}
     local cx, cy, cz = center[1], center[2], center[3]
@@ -689,6 +890,10 @@ function MeshBuilder:addEngineBell(center, rBase, rTip, length, opts)
 end
 
 --- Add a parabolic radar/sensor dish (pointing along `axis`, default "+y" or "-z").
+---@param center number[]
+---@param radius number
+---@param depth number
+---@param opts MeshBuilderDishOpts|nil
 function MeshBuilder:addDish(center, radius, depth, opts)
     opts = opts or {}
     local cx, cy, cz = center[1], center[2], center[3]
@@ -731,6 +936,10 @@ function MeshBuilder:addDish(center, radius, depth, opts)
 end
 
 --- Add evenly spaced raised armor ribs / structural bulkhead bands along `axis` ("z", "x", or "y").
+---@param center number[]
+---@param half number[]
+---@param count number|nil
+---@param opts MeshBuilderHullRibsOpts|nil
 function MeshBuilder:addHullRibs(center, half, count, opts)
     opts = opts or {}
     local n = max(1, count or 3)
@@ -757,6 +966,10 @@ function MeshBuilder:addHullRibs(center, half, count, opts)
 end
 
 --- Add a recessed radiator / intake vent housing with angled louver slats.
+---@param center number[]
+---@param half number[]
+---@param louvers number|nil
+---@param opts MeshBuilderVentGrilleOpts|nil
 function MeshBuilder:addVentGrille(center, half, louvers, opts)
     opts = opts or {}
     local cx, cy, cz = center[1], center[2], center[3]
@@ -777,6 +990,10 @@ function MeshBuilder:addVentGrille(center, half, louvers, opts)
 end
 
 --- Add a stepped dorsal communications / sensor mast with cross-bar dipole arms.
+---@param basePos number[]
+---@param height number|nil
+---@param radius number|nil
+---@param opts MeshBuilderSensorMastOpts|nil
 function MeshBuilder:addSensorMast(basePos, height, radius, opts)
     opts = opts or {}
     local bx, by, bz = basePos[1], basePos[2], basePos[3]
@@ -810,6 +1027,9 @@ local METAL_TEXTURE_SETS = {
     ["03"]       = { d = "metal/03_d",       n = "metal/03_n", s = "metal/03_s" },
 }
 
+---@param mat MaterialInstance|nil
+---@param texSet string|nil
+---@return boolean
 local function applyMetalTextureSet(mat, texSet)
     local set = texSet and METAL_TEXTURE_SETS[texSet]
     if not set or texSet == "01" then return false end
@@ -943,6 +1163,8 @@ PartTrack.__index = PartTrack
 
 local function emptyBox() return { 1e30, 1e30, 1e30, -1e30, -1e30, -1e30 } end
 
+---@param b number[]
+---@param p number[]
 local function grow(b, p)
     for k = 1, 3 do
         if p[k] < b[k] then b[k] = p[k] end

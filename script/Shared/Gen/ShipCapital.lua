@@ -11,6 +11,8 @@ require('Shared.Gen.ShapeLib.Warp')
 
 local ShipCapital = {}
 
+---@param rng RNG
+---@return Mesh
 function ShipCapital.EngineSingle(rng)
     local res = rng:choose({ 5, 6, 8, 10, 20 })
     local engine = BasicShapes.Prism(2, res)
@@ -37,6 +39,9 @@ function ShipCapital.EngineSingle(rng)
     return engine:finalize()
 end
 
+---@param rng RNG
+---@param hull integer|nil
+---@return Mesh
 function ShipCapital.Sausage(rng, hull)
     local shape = Shape()
 
@@ -91,6 +96,8 @@ function ShipCapital.Sausage(rng, hull)
     return shape:finalize()
 end
 
+---@param _rng RNG
+---@return GenShape
 function ShipCapital.Top(_rng)
     local shape = BasicShapes.Box(0)
 
@@ -117,6 +124,8 @@ function ShipCapital.Top(_rng)
     return shape
 end
 
+---@param rng RNG
+---@return Mesh
 function ShipCapital.Triangle(rng)
     local shape = BasicShapes.Prism(2, 3)
     shape:rotate(-math.pi / 2, 0, 0)
@@ -139,6 +148,8 @@ function ShipCapital.Triangle(rng)
     return shape:finalize()
 end
 
+---@param rng RNG
+---@return Mesh
 function ShipCapital.Burger(rng)
     local shape = Shape()
     shape:add(ShipCapital.Plate(rng))
