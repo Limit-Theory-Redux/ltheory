@@ -432,6 +432,7 @@ end
 ---@param keepShip boolean|nil
 function Meridian:destroyScene(keepShip)
     require('Modules.Rendering.Systems.SpeedFeelSystem'):disable()
+    require('Modules.Cameras.Managers.CameraImpulse').reset(true)
     -- The overview's list and anything it set going belong to this system
     SystemOverview:invalidate()
     -- What the ship was doing goes with the scene: the laser's rock and its

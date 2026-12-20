@@ -13,12 +13,15 @@
 --   travel  0..1  the travel drive's multiplier on a log scale, 1 at the
 --                 open-space cap (Config.game.travelDrive.maxSpeedByZone)
 --   well    0..1  how deep the ship is in a gravity well (GravityWellSystem)
+local Units = require("Shared.Units")
+
 Config.render.speedFeel = {
     -- The Settings' defaults: every cue on, strength 100%
     settings = {
         fov = true, shake = true, radialBlur = true, aberration = true,
         vignette = true, travelDrive = true, dust = true,
         intensity = 1.0,
+        shakeIntensity = 1.0,
     },
     -- Field of view, degrees added to the setting
     fov = {
@@ -44,6 +47,56 @@ Config.render.speedFeel = {
         boostKick    = 0.35, -- rumble added by the boost kick (eased, not a trauma spike)
         travelKick   = 0.7,  -- when the drive engages
         dropKick     = 0.45, -- when it drops out
+    },
+    -- Event-driven camera impulses (CameraImpulse): trauma profiles, cooldowns,
+    -- soft caps, and world-space distance falloff (matching Sfx.playExplosion).
+    impulses = {
+        shieldHit = {
+            baseTrauma   = 0.08,
+            damageTrauma = 0.14,
+            damageRef    = 60,
+            maxSingle    = 0.28,
+            minGap       = 0.08,
+            cap          = 0.55,
+        },
+        hullHit = {
+            baseTrauma   = 0.18,
+            damageTrauma = 0.24,
+            damageRef    = 60,
+            maxSingle    = 0.48,
+            minGap       = 0.10,
+            cap          = 0.78,
+        },
+        explosion = {
+            defaultSizeClass = "medium",
+            falloffExponent  = 1.35,
+            minGap           = 0.09,
+            cap              = 0.85,
+            bySizeClass      = {
+                small   = { trauma = 0.28, refDist = Units.km(147), maxDist = Units.km(825) },
+                medium  = { trauma = 0.44, refDist = Units.km(189), maxDist = Units.km(975) },
+                large   = { trauma = 0.62, refDist = Units.km(231), maxDist = Units.km(1125) },
+                capital = { trauma = 0.85, refDist = Units.km(280), maxDist = Units.km(1300) },
+            },
+        },
+        debrisImpact = {
+            baseTrauma   = 0.14,
+            damageTrauma = 0.28,
+            damageRef    = 40,
+            maxSingle    = 0.46,
+            minGap       = 0.12,
+            cap          = 0.72,
+        },
+        jumpDepart = {
+            trauma = 0.55,
+            minGap = 0.5,
+            cap    = 0.80,
+        },
+        jumpArrive = {
+            trauma = 0.45,
+            minGap = 0.5,
+            cap    = 0.75,
+        },
     },
     -- The radial effects (blur, the travel drive's tunnel, the dust parting
     -- round its ring) fade in as the view turns to look along the ship's
