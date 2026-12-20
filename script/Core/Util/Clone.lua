@@ -1,3 +1,7 @@
+--- Return a shallow copy of a table, preserving its metatable.
+---@generic T
+---@param obj T
+---@return T
 function ShallowClone(obj)
     local copy = {}
     for key, value in pairs(obj) do
