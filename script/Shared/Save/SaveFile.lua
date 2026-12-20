@@ -135,13 +135,11 @@ end
 -- The file
 ------------------------------------------------------------------------------
 
---- A save as bytes.
----@param meta table what the save list shows
----@param state table the game
+--- Assemble a save's bytes from already-encoded metadata and state.
+---@param metaBytes string
+---@param raw string
 ---@return string
-function SaveFile.pack(meta, state)
-    local metaBytes = SaveCodec.encode(meta or {})
-    local raw = SaveCodec.encode(state)
+function SaveFile.packEncoded(metaBytes, raw)
     local payload, flags = raw, 0
     local packed = SaveFile.compress(raw)
     if packed and #packed < #raw then
@@ -159,6 +157,14 @@ function SaveFile.pack(meta, state)
         metaBytes,
         payload,
     })
+end
+
+--- A save as bytes.
+---@param meta table what the save list shows
+---@param state table the game
+---@return string
+function SaveFile.pack(meta, state)
+    return SaveFile.packEncoded(SaveCodec.encode(meta or {}), SaveCodec.encode(state))
 end
 
 --- Read the header and check it against the bytes there are.
@@ -251,29 +257,33 @@ function SaveFile.exists(path)
     return file ~= nil
 end
 
---- Write a save, replacing any there was only once the new one is complete.
+--- Write already-packed save bytes atomically via `.tmp` and `.bak`.
 ---@param path string
----@param meta table
----@param state table
+---@param bytes string
 ---@return boolean ok
 ---@return string|nil problem
-function SaveFile.write(path, meta, state)
-    local okPack, bytes = pcall(SaveFile.pack, meta, state)
-    if not okPack then return false, tostring(bytes) end
-
+function SaveFile.writeBytes(path, bytes)
     local temp = path .. ".tmp"
     local file, openProblem = io.open(temp, "wb")
     if not file then return false, "cannot write " .. temp .. ": " .. tostring(openProblem) end
     local okWrite, writeProblem = file:write(bytes)
-    file:close()
     if not okWrite then
+        file:close()
         os.remove(temp)
         return false, "writing failed: " .. tostring(writeProblem)
     end
-    -- Read it back before it replaces anything: a full disk can write short
-    if readAll(temp) ~= bytes then
+    local okFlush, flushProblem = file:flush()
+    if not okFlush then
+        file:close()
         os.remove(temp)
-        return false, "the written file did not read back the same"
+        return false, "flushing failed: " .. tostring(flushProblem)
+    end
+    -- Verify the full byte count reached disk before replacing the live save
+    local writtenSize = file:seek("end")
+    file:close()
+    if writtenSize ~= #bytes then
+        os.remove(temp)
+        return false, string.format("short write: %s of %d bytes", tostring(writtenSize), #bytes)
     end
 
     -- The old save steps aside (Windows will not rename onto an existing
@@ -295,6 +305,30 @@ function SaveFile.write(path, meta, state)
         return false, "cannot put the new save in place: " .. tostring(renameProblem)
     end
     return true
+end
+
+--- Compress, checksum, and atomically write already-encoded save bytes.
+---@param path string
+---@param metaBytes string
+---@param raw string
+---@return boolean ok
+---@return string|nil problem
+function SaveFile.writeEncoded(path, metaBytes, raw)
+    local okPack, bytes = pcall(SaveFile.packEncoded, metaBytes, raw)
+    if not okPack then return false, tostring(bytes) end
+    return SaveFile.writeBytes(path, bytes)
+end
+
+--- Write a save, replacing any there was only once the new one is complete.
+---@param path string
+---@param meta table
+---@param state table
+---@return boolean ok
+---@return string|nil problem
+function SaveFile.write(path, meta, state)
+    local okPack, bytes = pcall(SaveFile.pack, meta, state)
+    if not okPack then return false, tostring(bytes) end
+    return SaveFile.writeBytes(path, bytes)
 end
 
 --- Where a save may be, best first: the file; else (a write was cut off

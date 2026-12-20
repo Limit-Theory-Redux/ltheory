@@ -1,4 +1,5 @@
 local ffi = require("ffi")
+local SaveCodec = require("Shared.Save.SaveCodec")
 local SaveFile = require("Shared.Save.SaveFile")
 local Reputation = require("Modules.NPC.Reputation")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
@@ -507,12 +508,170 @@ function SaveGame.path(slot)
     return SaveGame.directory() .. slot .. ".ltrsave"
 end
 
+------------------------------------------------------------------------------
+-- Background save worker
+------------------------------------------------------------------------------
+
+local SAVE_WORKER_NAME = "SaveWorker"
+local SAVE_WORKER_SCRIPT = "script/Shared/Save/SaveWorker.lua"
+local SAVE_FLUSH_TIMEOUT_MS = 10000
+
+---@type integer|nil
+local saveWorkerId = nil
+---@type boolean
+local saveWorkerFailed = false
+---@type table<integer, string> taskId -> slot
+local pendingSaveTasks = {}
+---@type integer
+local pendingSaveCount = 0
+
+---@return integer|nil workerId
+local function ensureSaveWorker()
+    if saveWorkerId ~= nil then return saveWorkerId end
+    if saveWorkerFailed then return nil end
+    if not TaskQueue or not TaskQueue.startWorker
+        or not Payload or not Payload.FromU8Array or not Payload.FromString or not Payload.FromTable
+        or not PayloadTable or not PayloadTable.Create then
+        return nil
+    end
+    saveWorkerId = TaskQueue:startWorker(SAVE_WORKER_NAME, SAVE_WORKER_SCRIPT, 1)
+    if saveWorkerId == nil then
+        saveWorkerFailed = true
+        Log.Error("SaveGame: failed to start background save worker; falling back to synchronous writes")
+    end
+    return saveWorkerId
+end
+
+---@param s string
+---@return Payload
+local function stringToU8Payload(s)
+    local len = #s
+    if len == 0 then
+        return Payload.FromU8Array(ffi.new("uint8_t[1]"), 0)
+    end
+    return Payload.FromU8Array(ffi.cast("const uint8_t*", s), len)
+end
+
+---@param taskId integer
+---@param result any
+---@param err string|nil
+---@return string|nil problem
+local function handleWorkerResult(taskId, result, err)
+    local slot = pendingSaveTasks[taskId]
+    if slot ~= nil then
+        pendingSaveTasks[taskId] = nil
+        pendingSaveCount = pendingSaveCount - 1
+    end
+    SaveGame.invalidate()
+    if err ~= nil then
+        local problem = tostring(err)
+        Log.Error("SaveGame: async save to %s failed: %s", tostring(slot or "?"), problem)
+        return problem
+    end
+    if type(result) == "table" and not result.ok then
+        local problem = tostring(result.problem or "unknown save error")
+        Log.Error("SaveGame: async save to %s failed: %s", tostring(slot or "?"), problem)
+        return problem
+    end
+    return nil
+end
+
+--- Poll completed background save tasks without blocking.
+---@return string|nil problem error from the most recently failed save, if any
+function SaveGame.pollAsync()
+    if not saveWorkerId or not TaskQueue or not TaskQueue.nextTaskResult then
+        return nil
+    end
+    local lastProblem = nil
+    while true do
+        local taskId, result, err = TaskQueue:nextTaskResult(saveWorkerId)
+        if taskId == nil then break end
+        local problem = handleWorkerResult(taskId --[[@as integer]], result, err)
+        if problem then lastProblem = problem end
+    end
+    return lastProblem
+end
+
+--- Wait for all queued background save tasks to finish.
+---@param timeoutMs integer|nil per-task wait timeout in milliseconds
+---@return boolean ok
+---@return string|nil problem
+function SaveGame.flushAsync(timeoutMs)
+    local lastProblem = SaveGame.pollAsync()
+    if not saveWorkerId or not TaskQueue or not TaskQueue.waitTaskResult then
+        return lastProblem == nil, lastProblem
+    end
+    local waitMs = timeoutMs or SAVE_FLUSH_TIMEOUT_MS
+    while pendingSaveCount > 0 do
+        local taskId, result, err = TaskQueue:waitTaskResult(saveWorkerId, waitMs)
+        if taskId == nil then
+            lastProblem = "timed out waiting for background save"
+            Log.Error("SaveGame: %s (%d pending)", lastProblem, pendingSaveCount)
+            break
+        end
+        local problem = handleWorkerResult(taskId --[[@as integer]], result, err)
+        if problem then lastProblem = problem end
+    end
+    return lastProblem == nil, lastProblem
+end
+
+--- Stop the background save worker (after flushing pending saves).
+function SaveGame.stopWorker()
+    SaveGame.flushAsync()
+    if saveWorkerId and TaskQueue and TaskQueue.stopWorker then
+        TaskQueue:stopWorker(saveWorkerId)
+    end
+    saveWorkerId = nil
+    saveWorkerFailed = false
+    pendingSaveTasks = {}
+    pendingSaveCount = 0
+end
+
+--- Capture the game state on the main thread and offload compression, CRC32,
+--- and atomic disk writes to the single-threaded SaveWorker. Falls back to
+--- synchronous SaveFile.writeEncoded when TaskQueue is unavailable.
+---@param game Meridian
+---@param slot string
+---@return boolean ok
+---@return string|nil problem
+function SaveGame.saveAsync(game, slot)
+    local okCapture, state = pcall(SaveGame.capture, game)
+    if not okCapture then return false, "could not gather the game: " .. tostring(state) end
+    local meta = SaveGame.summary(game, slot)
+    local path = SaveGame.path(slot)
+    SaveGame.invalidate()
+
+    local okMeta, metaBytes = pcall(SaveCodec.encode, meta or {})
+    if not okMeta then return false, tostring(metaBytes) end
+    local okRaw, raw = pcall(SaveCodec.encode, state)
+    if not okRaw then return false, tostring(raw) end
+
+    local workerId = ensureSaveWorker()
+    if workerId then
+        local tablePayload = PayloadTable.Create()
+        tablePayload:add("path", Payload.FromString(path))
+        tablePayload:add("metaBytes", stringToU8Payload(metaBytes))
+        tablePayload:add("raw", stringToU8Payload(raw))
+        local taskPayload = Payload.FromTable(tablePayload)
+        local taskId = TaskQueue:sendTask(workerId, taskPayload)
+        if taskId ~= nil then
+            pendingSaveTasks[taskId] = slot
+            pendingSaveCount = pendingSaveCount + 1
+            return true
+        end
+        Log.Warn("SaveGame: failed to queue async save for %s; falling back to synchronous write", tostring(slot))
+    end
+
+    return SaveFile.writeEncoded(path, metaBytes, raw)
+end
+
 --- Save the game into a slot.
 ---@param game Meridian
 ---@param slot string
 ---@return boolean ok
 ---@return string|nil problem
 function SaveGame.save(game, slot)
+    SaveGame.flushAsync()
     local okCapture, state = pcall(SaveGame.capture, game)
     if not okCapture then return false, "could not gather the game: " .. tostring(state) end
     SaveGame.invalidate()
@@ -525,6 +684,7 @@ end
 ---@return SaveGameState|string|nil state or the problem
 ---@return boolean|nil fromBackup
 function SaveGame.read(slot)
+    SaveGame.flushAsync()
     local meta, state, fromBackup = SaveFile.read(SaveGame.path(slot))
     if not meta or type(state) ~= "table" then return nil, type(state) == "string" and state or nil end
     local ok, problem = SaveGame.check(state)
@@ -543,6 +703,7 @@ end
 --- Every slot's summary (nil where it is empty), for the screens.
 ---@return table[] { slot, name, meta|nil, compatible: boolean, incompatibleReason: string|nil, problem|nil }
 function SaveGame.list()
+    SaveGame.flushAsync()
     local rows = {}
     for _, slot in ipairs(SaveGame.SLOTS) do
         local meta, problem = SaveFile.readMeta(SaveGame.path(slot))
@@ -595,6 +756,7 @@ end
 --- Delete a character: its save and the save's backup.
 ---@param slot string
 function SaveGame.remove(slot)
+    SaveGame.flushAsync()
     local path = SaveGame.path(slot)
     os.remove(path)
     os.remove(path .. ".bak")
