@@ -104,6 +104,9 @@ end
 function Test:onInput() end
 
 --- A sample row: the caption, then the band (the parent) with the component in it.
+---@param caption string
+---@param component table
+---@param bandHeight number?
 function Test:sample(caption, component, bandHeight)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(16)

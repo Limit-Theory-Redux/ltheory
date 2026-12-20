@@ -17,6 +17,10 @@ local B = Enums.Gen.AsteroidBeltTypes
 Ruleset.asteroidBelts.aspects.type = {
     type = Enums.Gen.Rule.Custom,
     default = B.Metallic,
+    ---@param rng RNG
+    ---@param _rule table
+    ---@param context table
+    ---@return string
     fn = function(rng, _rule, context)
         local orbit = context:get("beltOrbit") or 2.7
         local weights = orbit < 5.0 and { [B.Metallic] = 0.6, [B.Rocky] = 0.4 }

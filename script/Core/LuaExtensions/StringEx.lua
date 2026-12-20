@@ -18,6 +18,8 @@ function string.beginsWith(a, b)
     return string.sub(a, 0, lb) == b
 end
 
+---@param s string
+---@return string
 function string.capitalize(s)
     return s:sub(1, 1):upper() .. s:sub(2)
 end
@@ -34,6 +36,8 @@ function string.endsWith(a, b)
 end
 
 -- NOTE : This is a work-in-progress! Probably needs lots more escapes to be bulletproof.
+---@param str string
+---@return string
 function string.escape(str)
     local result = str
         :gsub('\\', '\\\\')
@@ -44,6 +48,9 @@ function string.escape(str)
     return result
 end
 
+---@param s string
+---@param prefix string
+---@return string
 function string.indent(s, prefix)
     local lines = s:split('\n')
     for i = 1, #lines do
@@ -87,6 +94,9 @@ function string.splitPair(str, delim)
     return string.sub(str, 1, first - 1), string.sub(str, last + 1)
 end
 
+---@param str string
+---@param pre string
+---@return string
 function string.stripPrefix(str, pre)
     local index = 1
     local l1 = str:len()

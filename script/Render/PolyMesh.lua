@@ -9,6 +9,8 @@ function PolyMesh.Create()
     }, PolyMesh)
 end
 
+---@param other table
+---@return table
 function PolyMesh:add(other)
     local base = #self.verts
     for i = 1, #other.verts do
@@ -127,6 +129,9 @@ function PolyMesh:extrudeFn(lengthFn, scaleFn)
     return self
 end
 
+---@param poly integer[]
+---@param length number
+---@param scale number
 function PolyMesh:extrudeFace(poly, length, scale)
     local newPoly = {}
     local c = self:getFaceCentroid(poly)
@@ -197,6 +202,8 @@ function PolyMesh:getDual()
 end
 
 -- Compute poly face center as average of vertex positions
+---@param poly integer[]
+---@return Vec3d
 function PolyMesh:getFaceCenter(poly)
     local c = Vec3d(0, 0, 0)
     for i = 1, #poly do
@@ -207,6 +214,8 @@ function PolyMesh:getFaceCenter(poly)
 end
 
 -- Compute poly face centroid as area-weighted average of face centers
+---@param poly integer[]
+---@return Vec3d
 function PolyMesh:getFaceCentroid(poly)
     local c = Vec3d(0, 0, 0)
     local n = Vec3d(0, 0, 0)
@@ -223,6 +232,8 @@ function PolyMesh:getFaceCentroid(poly)
 end
 
 -- Compute poly face normal as area-weighted average of edge cross-products
+---@param poly integer[]
+---@return Vec3d
 function PolyMesh:getFaceNormal(poly)
     local n = Vec3d(0, 0, 0)
     for i = 1, #poly - 2 do

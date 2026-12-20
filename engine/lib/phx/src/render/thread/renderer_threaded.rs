@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 
 use crossbeam::channel::{Receiver, Sender, TrySendError, bounded, unbounded};
+use glam::IVec2;
 use tracing::{error, info};
 
 #[cfg(feature = "stats-server")]
@@ -61,6 +62,11 @@ pub struct Renderer {
     pub(super) stats_sink: Option<StatsSink>,
     /// Backend description (`key=value` lines), empty for a headless renderer.
     backend_info: String,
+    /// Current backbuffer dimensions `(width, height)`, clamped to at least `(1, 1)`.
+    backbuffer_size: (u32, u32),
+    /// Latest resize dropped by `try_resize` when the command channel was full,
+    /// flushed before the next buffer swap.
+    pending_resize: Option<(u32, u32)>,
     /// Generic renderer data
     pub(crate) data: RendererData,
 }
@@ -89,6 +95,15 @@ impl Renderer {
             .as_ref()
             .map(|b| super::render_thread::wgpu_backend_info(&b.adapter, &b.surface_config))
             .unwrap_or_default();
+        let backbuffer_size = bundle
+            .as_ref()
+            .map(|b| {
+                (
+                    b.surface_config.width.max(1),
+                    b.surface_config.height.max(1),
+                )
+            })
+            .unwrap_or((1, 1));
 
         let thread_handle =
             thread::Builder::new()
@@ -126,6 +141,8 @@ impl Renderer {
             #[cfg(feature = "stats-server")]
             stats_sink: None,
             backend_info,
+            backbuffer_size,
+            pending_resize: None,
             data: RendererData::new(destroy_tx, destroy_rx),
         };
         for (id, desc) in SamplerCache::presets() {
@@ -244,7 +261,7 @@ impl Renderer {
 
         // Submit SwapBuffers + fence to track this frame
         // Note: submit() can also block if command channel is full!
-        self.submit(RenderCommand::SwapBuffers);
+        self.swap_buffers_intern();
         let fence_id = self.next_fence_id.fetch_add(1, Ordering::Relaxed);
         self.submit(RenderCommand::PacingFence { fence_id });
         self.frames_in_flight.fetch_add(1, Ordering::Relaxed);
@@ -570,18 +587,44 @@ impl Renderer {
 
     // === Window Operations ===
 
-    /// Blocking resize - waits for the command to be queued (see `submit`).
-    pub fn resize_intern(&mut self, width: u32, height: u32) {
-        self.submit(RenderCommand::Resize { width, height });
+    /// Current backbuffer dimensions on the render thread, clamped to at least `(1, 1)`.
+    pub fn backbuffer_size(&self) -> IVec2 {
+        IVec2::new(self.backbuffer_size.0 as i32, self.backbuffer_size.1 as i32)
     }
 
-    /// Non-blocking resize - drops the command if the channel is full
-    /// instead of blocking (safe: a later `Resized` event supersedes it).
+    /// Blocking resize - waits for the command to be queued (see `submit`).
+    pub fn resize_intern(&mut self, width: u32, height: u32) {
+        let size = (width.max(1), height.max(1));
+        self.pending_resize = None;
+        self.backbuffer_size = size;
+        self.submit(RenderCommand::Resize {
+            width: size.0,
+            height: size.1,
+        });
+    }
+
+    /// Non-blocking resize - if the channel is full, remembers the latest size
+    /// in `pending_resize` so `swap_buffers_intern` flushes it before presenting.
     pub fn try_resize(&mut self, width: u32, height: u32) -> bool {
-        self.try_submit(RenderCommand::Resize { width, height })
+        let size = (width.max(1), height.max(1));
+        if self.try_submit(RenderCommand::Resize {
+            width: size.0,
+            height: size.1,
+        }) {
+            self.pending_resize = None;
+            self.backbuffer_size = size;
+            true
+        } else {
+            self.pending_resize = Some(size);
+            false
+        }
     }
 
     pub fn swap_buffers_intern(&mut self) {
+        if let Some((width, height)) = self.pending_resize.take() {
+            self.backbuffer_size = (width, height);
+            self.submit(RenderCommand::Resize { width, height });
+        }
         self.submit(RenderCommand::SwapBuffers);
     }
 
@@ -630,5 +673,23 @@ mod tests {
         assert!(!r.is_running());
         assert!(!r.sync_intern());
         assert!(!r.wait_for_gpu());
+    }
+
+    #[test]
+    fn backbuffer_size_clamps_to_at_least_one_and_flushes_pending_resize() {
+        let mut r = Renderer::without_gpu();
+        assert_eq!(r.backbuffer_size(), IVec2::ONE);
+
+        r.resize_intern(0, 0);
+        assert_eq!(r.backbuffer_size(), IVec2::ONE);
+
+        assert!(r.try_resize(1280, 720));
+        assert_eq!(r.backbuffer_size(), IVec2::new(1280, 720));
+
+        // Simulate a dropped try_resize saved in pending_resize, then flushed on swap.
+        r.pending_resize = Some((800, 600));
+        r.swap_buffers_intern();
+        assert_eq!(r.pending_resize, None);
+        assert_eq!(r.backbuffer_size(), IVec2::new(800, 600));
     }
 }
