@@ -322,16 +322,13 @@ impl Physics {
             length,
             true,
             filter,
-        ) {
-            if let Some(collider) = world.colliders.get(handle) {
-                if let Some(parent_rb) = RigidBody::linked_with_collider_mut(collider) {
-                    result.body = parent_rb;
-                    result.pos =
-                        Position::from_na_point(&ray.point_at(intersection.time_of_impact));
-                    result.norm = Vec3::from_na(&intersection.normal);
-                    result.t = intersection.time_of_impact as f32;
-                }
-            }
+        ) && let Some(collider) = world.colliders.get(handle)
+            && let Some(parent_rb) = RigidBody::linked_with_collider_mut(collider)
+        {
+            result.body = parent_rb;
+            result.pos = Position::from_na_point(&ray.point_at(intersection.time_of_impact));
+            result.norm = Vec3::from_na(&intersection.normal);
+            result.t = intersection.time_of_impact as f32;
         }
         result
     }

@@ -4,6 +4,7 @@ local MainView = UICore.View {
     noDarken = true -- the sidebar carries its own background
 }
 
+local Cache = require("Render.Cache")
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 
@@ -51,7 +52,7 @@ MainView:addContent(UIComponent.MenuScreen {
                     x = 32, y = 84, w = 268, h = 68,
                     fn = function()
                         -- The wordmark (Title.lua), the sidebar's width
-                        Gui:image(Cache.Texture("ui/meridian_wordmark", true))
+                        Gui:image(Cache.Texture("ui/meridian_wordmark", true) --[[@as Tex2D]])
                         Gui:setFixedSize(268, math.floor(268 * 674 / 4096))
                     end
                 },

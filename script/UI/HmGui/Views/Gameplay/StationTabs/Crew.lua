@@ -66,6 +66,9 @@ local function nextBaseFor(unit, bases)
     return nil
 end
 
+---@param _station Entity
+---@param W number
+---@param H number
 local function drawCrew(_station, W, H)
     local g = game()
     local key = stationKey()
@@ -115,6 +118,7 @@ local function drawCrew(_station, W, H)
     })
 
     -- Build recruitable rows (Assault Drone at player outposts + all hireable crew)
+    ---@type { isDrone?: boolean, kind?: string, label: string, desc: string, costTop: string, costSub: string, canAct: boolean, icon: string, actionLabel: string, onAct: fun() }[]
     local entries = {}
     if owned then
         local droneDef, hangarStock = g:droneStock()
@@ -202,6 +206,7 @@ local function drawCrew(_station, W, H)
     local allUnits = PlayerForces:all()
     local hereUnits = PlayerForces:homedAt(key)
     -- (a copy, in the columns' order: the forces' own lists keep theirs)
+    ---@type PlayerUnit[]
     local list = {}
     for _, unit in ipairs(st.scope == "all" and allUnits or hereUnits) do list[#list + 1] = unit end
     local rosterSort = StationFrame.sorter("crewRoster", "name")
@@ -211,6 +216,8 @@ local function drawCrew(_station, W, H)
     local sortNow = g.simTime or 0
     StationFrame.sortRows(list, rosterSort, {
         name = unitName,
+        ---@param unit PlayerUnit
+        ---@return number
         net = function(unit) return PlayerForces.unitNetPerHour(unit, sortNow) end,
     }, unitName)
 
@@ -263,6 +270,7 @@ local function drawCrew(_station, W, H)
             local wage = PlayerForces.unitWage(unit)
             local hullPct = math.floor(100 * status.hull / math.max(1, status.maxHull))
             local shdPct = math.floor(100 * status.shield / math.max(1, status.maxShield))
+            ---@type string
             local liveTag
             if status.here then
                 liveTag = status.activity or (status.docked and "Docked" or "Active")
@@ -275,6 +283,7 @@ local function drawCrew(_station, W, H)
                 and string.format("H %d%%  S %d%%  ·  %s", hullPct, shdPct, clip(liveTag, 18))
                 or "In another system"
             local unitNet = math.floor(PlayerForces.unitNetPerHour(unit, simNow) + 0.5)
+            ---@type string, Color
             local statBot, statBotCol
             if PlayerForces.isCombat(unit.kind) then
                 statBot = wage > 0 and (StationFrame.creditsSigned(-wage) .. "/hr") or "No upkeep"
@@ -283,6 +292,7 @@ local function drawCrew(_station, W, H)
                 statBot = string.format("%d shift(s)  ·  %s/hr", unit.cycles or 0, StationFrame.creditsSigned(-wage))
                 statBotCol = C.SUB
             else
+                ---@type string[]
                 local parts = {}
                 if (unit.earned or 0) > 0 then parts[#parts + 1] = StationFrame.creditsSigned(math.floor(unit.earned)) end
                 if (unit.delivered or 0) > 0 then parts[#parts + 1] = tostring(unit.delivered) .. "u" end
@@ -310,6 +320,7 @@ local function drawCrew(_station, W, H)
 
             local controlClicked = false
             -- Role-specific orders: a switch, the current one lit
+            ---@type StationOptionItem[]|nil
             local choices
             if PlayerForces.isCombat(unit.kind) then
                 choices = { { id = O.Guard, label = "Guard" }, { id = O.Patrol, label = "Patrol" },
@@ -426,6 +437,7 @@ local function drawCrew(_station, W, H)
                 -- Show newest entries first
                 local entry = ledger[#ledger - i + 1]
                 local age = math.max(0, math.floor(simNow - (entry.time or 0)))
+                ---@type string
                 local whenStr
                 if age < 60 then
                     whenStr = string.format("%ds ago", age)
@@ -435,6 +447,7 @@ local function drawCrew(_station, W, H)
                     whenStr = string.format("%dh %dm ago", math.floor(age / 3600), math.floor((age % 3600) / 60))
                 end
 
+                ---@type string, Color
                 local amtStr, amtCol
                 if (entry.credits or 0) > 0 then
                     amtStr = StationFrame.creditsSigned(math.floor(entry.credits + 0.5))

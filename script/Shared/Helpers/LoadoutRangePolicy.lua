@@ -1,0 +1,130 @@
+---Shared DPS-weighted preferred combat orbit range policy.
+---Used by both live NPC attack doctrine (`Modules.NPC.Actions.Attack`) and the
+---headless combat simulator (`tools/weapon-duel-sim.lua`) so both compute
+---identical preferred orbit distances for the same fitted loadout.
+local WeaponClassData = require("Shared.Data.WeaponClassData")
+
+---@class LoadoutRangePolicy
+local LoadoutRangePolicy = {}
+
+local MIN_ORBIT_RANGE_GU = 0.8
+local OPTIMAL_ORBIT_FRACTION = 0.80
+local MAX_RANGE_ORBIT_FRACTION = 0.90
+local FALLOFF_BAND_LIMIT = 0.50
+
+---Compute a weapon definition's raw DPS for range-weighting.
+---@param weapon WeaponDefinition|nil
+---@return number
+function LoadoutRangePolicy.weaponRawDps(weapon)
+    if not weapon then return 0 end
+    if (weapon.damage or 0) <= 0 and (weapon.damagePerSecond or 0) > 0 then
+        local cycleTime = math.max(0.05, weapon.cooldown or 0.08)
+        local beamDuration = weapon.beamDuration
+            or (weapon.effect and weapon.effect.duration)
+            or cycleTime
+        return (weapon.damagePerSecond * beamDuration) / cycleTime
+    end
+    local cycleTime = math.max(0.05, weapon.cooldown or 1.0)
+    return (weapon.damage or 0) / cycleTime
+end
+
+---Collect all fitted weapon definitions on a WeaponBattery.
+---Evaluates every turret mount on the battery rather than only the default
+---`battery.weapon`, falling back to `construction.loadout` or `battery.weapon`
+---when turret components are unavailable.
+---@param battery WeaponBattery|nil
+---@return WeaponDefinition[]
+function LoadoutRangePolicy.collectBatteryWeapons(battery)
+    ---@type WeaponDefinition[]
+    local weapons = {}
+    if not battery then return weapons end
+
+    if battery.turrets and #battery.turrets > 0 then
+        local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+        for _, mount in ipairs(battery.turrets) do
+            if mount.component then
+                local ok, spec = pcall(WeaponSystem.resolveWeapon, WeaponSystem, mount.component)
+                if ok and spec then
+                    weapons[#weapons + 1] = spec
+                end
+            end
+        end
+    end
+
+    if #weapons == 0 and battery.construction and battery.construction.loadout then
+        for _, entry in ipairs(battery.construction.loadout) do
+            if entry.weapon then
+                weapons[#weapons + 1] = entry.weapon
+            end
+        end
+    end
+
+    if #weapons == 0 and battery.weapon then
+        weapons[#weapons + 1] = battery.weapon
+    end
+
+    return weapons
+end
+
+---Compute the DPS-weighted preferred combat orbit range (in GU) and weighted
+---optimal range (in GU) across all fitted weapon definitions.
+---Returns `nil, 0` when no weapons are provided so callers can apply hull defaults.
+---@param weapons WeaponDefinition[]|nil
+---@param rangeScale number|nil optional weaponRange stat multiplier (default 1.0)
+---@return number|nil prefRangeGU, number weightedOptGU
+function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
+    if not weapons or #weapons == 0 then
+        return nil, 0
+    end
+
+    local scale = (rangeScale and rangeScale > 0) and rangeScale or 1.0
+    local sumWeight = 0
+    local sumPref = 0
+    local sumOpt = 0
+    local minMountRange = math.huge
+
+    for _, weapon in ipairs(weapons) do
+        if weapon then
+            local profile = WeaponClassData.forWeapon(weapon)
+            local rawOptimal = (profile and profile.optimal) or ((weapon.range or 4.0) * 0.75)
+            local optimalGU = rawOptimal * scale
+            local falloffGU = ((profile and profile.falloff) or math.max(0.5, rawOptimal * 0.40)) * scale
+            local maxRangeGU = (weapon.range and weapon.range > 0)
+                and (weapon.range * scale)
+                or (optimalGU + falloffGU * 1.5)
+            local mountPref = math.max(
+                MIN_ORBIT_RANGE_GU,
+                math.min(optimalGU * OPTIMAL_ORBIT_FRACTION, maxRangeGU * MAX_RANGE_ORBIT_FRACTION)
+            )
+
+            local weight = LoadoutRangePolicy.weaponRawDps(weapon)
+            if weight <= 0 then weight = 1.0 end
+
+            sumWeight = sumWeight + weight
+            sumPref = sumPref + mountPref * weight
+            sumOpt = sumOpt + optimalGU * weight
+            local bandLimitGU = math.min(
+                maxRangeGU * MAX_RANGE_ORBIT_FRACTION,
+                optimalGU + falloffGU * FALLOFF_BAND_LIMIT
+            )
+            if bandLimitGU < minMountRange then
+                minMountRange = bandLimitGU
+            end
+        end
+    end
+
+    if sumWeight <= 0 then
+        return nil, 0
+    end
+
+    local weightedPref = sumPref / sumWeight
+    local weightedOpt = sumOpt / sumWeight
+    if minMountRange < math.huge then
+        weightedPref = math.min(weightedPref, minMountRange)
+    end
+    weightedPref = math.max(MIN_ORBIT_RANGE_GU, weightedPref)
+
+    return weightedPref, weightedOpt
+end
+
+return LoadoutRangePolicy

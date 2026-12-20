@@ -21,6 +21,7 @@ local SalvageSites        = require("Modules.Exploration.Managers.SalvageSites")
 local UnstableAnomalies   = require("Modules.Exploration.Managers.UnstableAnomalies")
 local SignalTracker       = require("Modules.Sensors.SignalTracker")
 local Sfx                 = require("Shared.Audio.Sfx")
+local FeedbackCue         = require("Shared.Audio.FeedbackCue")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 
 local MeridianSensors = {
@@ -374,7 +375,7 @@ function MeridianSensors:handleInput(game, dt)
         if fired then
             if sensor then sensor:requestPulse() end
             WorldLabelRenderSystem.pulse()
-            if Sfx and Sfx.play then Sfx.play("sonar_ping", 0.8) end
+            FeedbackCue.emit("sensor_pulse")
             -- Active pulse briefly breaks stealth emission discipline
             if game.cloak and game.cloak.active then msg = msg .. " Cloak given away for a moment." end
             game:notify(msg, { 1.0, 0.85, 0.40 })

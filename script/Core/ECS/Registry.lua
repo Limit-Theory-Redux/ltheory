@@ -311,7 +311,11 @@ local function ensureDenseStorage(self, componentType)
         storage = { sparse = {}, dense = {}, entityMap = {} }
         self.components[componentType] = storage
         SetLengthMetamethod(storage.sparse)
-        SetLengthMetamethod(storage.dense)
+        -- storage.dense is a contiguous 1-indexed array (mutated only via
+        -- table.insert / swap-remove), so native `#storage.dense` is exact and
+        -- JIT-compilable. Attaching SetLengthMetamethod here makes `#dense`
+        -- run an O(N) pairs() scan under LUA52COMPAT (mlua luajit52 / CI),
+        -- turning iteration into O(N^2) and aborting LuaJIT traces.
         SetLengthMetamethod(storage.entityMap)
     elseif not storage.dense then
         -- Migrate existing sparse → dense

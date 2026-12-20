@@ -160,6 +160,7 @@ end
 ---@param entry TargetListEntry a target list entry (Meridian:targetList)
 ---@return ContextMenuAction[]
 local function actionsFor(game, entry)
+    ---@type ContextMenuAction[]
     local items = {}
     local function add(label, run) items[#items + 1] = { label = label, run = run } end
     local active = game:isActiveTarget(entry)

@@ -16,6 +16,7 @@ local TEAL_WASH = Color(0.25, 0.82, 0.75, 0.14)
 -- The chapter opened out (by id); nil picks the first with work left
 local selected = nil
 -- Cached rich-text layouts, by task id
+---@type table<string, RichTextHolder>
 local holders = {}
 
 --- A claim: the reward, or why not.
@@ -71,7 +72,10 @@ local function chapterRow(ch, width, active)
     end
     if Academy:chapterDone(ch) and not Academy.claimed[ch.id] then waiting = waiting + 1 end
 
-    local status, statusColor
+    ---@type string
+    local status
+    ---@type Color
+    local statusColor
     if Academy.claimed[ch.id] then
         status, statusColor = "Complete", C.friendly
     elseif not open then
@@ -236,6 +240,7 @@ function AcademyView.graduation(game, width, compact)
     end
     local ready = Academy:canGraduate()
     if compact and not ready then
+        ---@type string[]
         local names = {}
         for _, h in ipairs(hulls) do names[#names + 1] = string.format("%s (%s)", h.hull, h.role:lower()) end
         para("Claim every chapter's reward, then pick a new hull: " .. table.concat(names, ", ") .. ".",

@@ -255,6 +255,11 @@ impl ImmBatcher {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn v2(&self) -> &[Imm2DVertex] {
+        &self.v2
+    }
+
     pub fn has_pending(&self) -> bool {
         self.key.is_some()
     }
@@ -334,10 +339,10 @@ impl Renderer {
             .as_ref()
             .expect("shape shader")
             .resource();
-        if let Some((res, id)) = self.data.imm_batch.pipes[i] {
-            if res == resource {
-                return id;
-            }
+        if let Some((res, id)) = self.data.imm_batch.pipes[i]
+            && res == resource
+        {
+            return id;
         }
         let (_, blend, _) = shape.info();
         let mut desc = PipelineDesc::new(resource);
@@ -361,10 +366,10 @@ impl Renderer {
             .as_ref()
             .expect("debug shader")
             .resource();
-        if let Some(&(res, id)) = self.data.imm_batch.debug_pipes.get(&state) {
-            if res == resource {
-                return id;
-            }
+        if let Some(&(res, id)) = self.data.imm_batch.debug_pipes.get(&state)
+            && res == resource
+        {
+            return id;
         }
         let mut desc = PipelineDesc::new(resource);
         desc.vertex = VertexLayout::Imm3D;

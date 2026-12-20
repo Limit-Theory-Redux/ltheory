@@ -100,7 +100,7 @@ if ($runTests) {
     # release's fat LTO would make every test build as slow as a shipping one.
     $testProfile = if ($debug) { 'dev' } else { 'ci-test' }
     # '--' quoted: a bare -- is PowerShell's end-of-parameters marker and is dropped
-    Invoke-Cargo clippy --profile $testProfile '--' -D warnings
+    Invoke-Cargo clippy --profile $testProfile --workspace --all-targets '--' -D warnings
     Invoke-Cargo test --profile $testProfile --no-fail-fast --color auto
 }
 

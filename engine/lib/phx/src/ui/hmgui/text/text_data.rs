@@ -441,10 +441,11 @@ impl TextData {
 
         let insert_from_clipboard = Self::is_paste_shortcut(input);
 
-        if typed_text.is_empty() && insert_from_clipboard {
-            if let Some(paste_text) = paste_text {
-                typed_text = paste_text.replace(chars_to_remove, "");
-            }
+        if typed_text.is_empty()
+            && insert_from_clipboard
+            && let Some(paste_text) = paste_text
+        {
+            typed_text = paste_text.replace(chars_to_remove, "");
         }
 
         // information about change: Some((pos, removed, added))

@@ -30,6 +30,7 @@ local MARKET_KINDS = {
     { id = "equipment", label = "Equipment" },
     { id = "goods", label = "Goods" },
 }
+---@type table<string, integer>
 local KIND_ORDER = {}
 for i, k in ipairs(MARKET_KINDS) do KIND_ORDER[k.id] = i end
 
@@ -98,7 +99,8 @@ local function priceChart(W, H, samples, _at, color)
     local top = hi + span * 0.15
     local slots = cfgH.samples
     local colW = math.max(2, math.floor(chartW / slots))
-    local hovered
+    ---@type integer|nil
+    local hovered = nil
 
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(8))
@@ -243,6 +245,27 @@ local function historyPanel(_station, item, W, H)
     StationFrame.endPanel()
 end
 
+---@class MarketRow
+---@field item ItemDefinition
+---@field bid number|nil
+---@field ask number|nil
+---@field last number|nil
+---@field kind? string
+---@field section? string
+---@field classLabel? string
+---@field isFit? boolean
+---@field shopNeed? { needed: integer, have: integer, missing: integer }|nil
+---@field header? nil
+---@field count? nil
+
+---@class MarketHeaderLine
+---@field header string
+---@field count integer
+---@field section? nil
+
+---@param station Entity
+---@param W number
+---@param H number
 function StationTabs.market(station, W, H)
     local st = state.market
     local key = stationKey()
@@ -255,13 +278,17 @@ function StationTabs.market(station, W, H)
     if not hasShopList then st.shoppingOnly = false end
 
     -- Everything traded here (what the market here doesn't trade isn't listed)
-    local rows, seen = {}, {}
+    ---@type MarketRow[]
+    local rows = {}
+    ---@type table<integer, boolean>
+    local seen = {}
     for _, row in ipairs(MarketSystem:listing(station)) do
         seen[row.item.id] = true
         rows[#rows + 1] = { item = row.item, bid = row.bid, ask = row.ask, last = row.last }
     end
     st.kinds = st.kinds or {}       -- kind id -> true when switched off
     st.collapsed = st.collapsed or {} -- section -> true when folded
+    ---@type MarketRow[]
     local shown = {}
     local query = StationFrame.query("market")
     for _, row in ipairs(rows) do
@@ -287,9 +314,16 @@ function StationTabs.market(station, W, H)
         return (a.item.displayName or "") < (b.item.displayName or "")
     end)
     -- The list's lines: a header for each section (click to fold it), then its goods
-    local lines, counts = {}, {}
-    for _, row in ipairs(shown) do counts[row.section] = (counts[row.section] or 0) + 1 end
-    local lastSection
+    ---@type (MarketRow|MarketHeaderLine)[]
+    local lines = {}
+    ---@type table<string, integer>
+    local counts = {}
+    for _, row in ipairs(shown) do
+        local sec = row.section or ""
+        counts[sec] = (counts[sec] or 0) + 1
+    end
+    ---@type string|nil
+    local lastSection = nil
     for _, row in ipairs(shown) do
         if row.section ~= lastSection then
             lastSection = row.section
@@ -355,6 +389,7 @@ function StationTabs.market(station, W, H)
     local COL = 96
     -- The name column is headed by the section at the top of the list (as it
     -- scrolled last frame): Ores, Modules, Weapons...
+    ---@type UIStationColumnDef[]
     local cols = { { 0, st.topSection or "Commodity" } }
     if showClass then
         cols[#cols + 1] = { CLASS_W, "Class", RIGHT }
@@ -392,8 +427,10 @@ function StationTabs.market(station, W, H)
         local h = line.header and HEAD_H or ROW_H
         if used + h > listH then break end
         used, last = used + h, i
-        if line.header then
-            local folded = st.collapsed[line.header]
+        local header = line.header
+        if header then
+            local collapsed = st.collapsed --[[@as table<string, boolean>]]
+            local folded = collapsed[header]
             local keyed, enter = StationFrame.navSlot()
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
@@ -405,7 +442,7 @@ function StationTabs.market(station, W, H)
                 Gui:setBorderWidth(1)
                 Gui:setBorderColor(C.ACCENT)
             end
-            txt(string.format("%s  %s", folded and "+" or "-", line.header:upper()), F.BODY_SEMI, 10,
+            txt(string.format("%s  %s", folded and "+" or "-", header:upper()), F.BODY_SEMI, 10,
                 hover and C.TEXT or C.DIM)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             txt(tostring(line.count), F.MONO, 11, C.DIM)
@@ -413,7 +450,7 @@ function StationTabs.market(station, W, H)
             Gui:endContainer()
             rule(C.ROW_RULE)
             if enter or (mouseOver and Input:mouse():isPressed(MouseControl.Left)) then
-                st.collapsed[line.header] = not folded or nil
+                collapsed[header] = not folded or nil
             end
         else
             local row = line
@@ -600,6 +637,7 @@ function StationTabs.market(station, W, H)
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(24))
         for _, side in ipairs({ "sell", "buy" }) do
+            ---@type MarketOrder[]
             local orders = {}
             for _, o in ipairs(book:orders(side, item.id) or {}) do orders[#orders + 1] = o end
             table.sort(orders, function(a, b)
@@ -731,6 +769,7 @@ function StationTabs.market(station, W, H)
     -- Stolen or contraband: what a lawful market here makes of it
     local hot = StolenGoods.hot(store, item.id, now) + StolenGoods.hot(hold, item.id, now)
     if StolenGoods.isContraband(item.id) or hot > 0 then
+        ---@type string
         local text
         if StolenGoods.isContraband(item.id) then
             text = "Contraband. No lawful market buys it, and a security scan confiscates it from your hold."

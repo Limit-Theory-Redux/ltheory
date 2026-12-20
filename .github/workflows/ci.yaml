@@ -1,9 +1,10 @@
 name: CI
 
 # On pull requests (touching Rust/Cargo/CI files) and pushes to main, CI runs
-# only the fast linter checks; full platform builds run on release tags (v*)
-# via release.yaml. Trigger CI manually (Actions > CI > Run workflow) to run
-# the full build & test matrix on any branch without publishing a release.
+# formatting, Clippy, and unit tests on Linux; full platform builds run on
+# release tags (v*) via release.yaml. Trigger CI manually (Actions > CI > Run
+# workflow) to run the full build & test matrix on any branch without
+# publishing a release.
 on:
   pull_request:
     paths:
@@ -42,6 +43,7 @@ jobs:
   run-linters:
     name: Run linters
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache nightly rustfmt
@@ -56,11 +58,30 @@ jobs:
       - name: Format check
         run: cargo +nightly fmt --check
 
+  rust-check:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Update packages
+        run: sudo apt-get update
+      - name: Install packages
+        run: sudo apt-get install -y libasound2-dev libudev-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: "ci-linux"
+      - name: Clippy
+        run: cargo clippy --profile ci-test --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --profile ci-test --no-fail-fast
+
   gen-build-version:
     needs: run-linters
     if: github.event_name == 'workflow_dispatch'
     name: Generate Build Version
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       build: ${{ steps.build_name.outputs.build }}
     steps:

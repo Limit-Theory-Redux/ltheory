@@ -81,18 +81,22 @@ impl WgpuPendingRead {
         let mut native = match l.storage {
             Storage::Native => raw,
             Storage::R32FInRgba16F => raw
-                .chunks_exact(8)
+                .as_chunks::<8>()
+                .0
+                .iter()
                 .flat_map(|texel| {
                     f16_to_f32(u16::from_ne_bytes([texel[0], texel[1]])).to_ne_bytes()
                 })
                 .collect(),
             Storage::Rgba32FInRgba16F => raw
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .flat_map(|half| f16_to_f32(u16::from_ne_bytes([half[0], half[1]])).to_ne_bytes())
                 .collect(),
         };
         if l.bgra {
-            for texel in native.chunks_exact_mut(4) {
+            for texel in native.as_chunks_mut::<4>().0 {
                 texel.swap(0, 2);
             }
         }

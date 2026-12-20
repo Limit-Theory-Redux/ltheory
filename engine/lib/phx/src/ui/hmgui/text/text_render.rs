@@ -77,7 +77,7 @@ pub(super) fn render_glyph(
                 if y < 0 {
                     continue;
                 }
-                for (pixel_x, pixel) in row.chunks_exact(4).enumerate() {
+                for (pixel_x, pixel) in row.as_chunks::<4>().0.iter().enumerate() {
                     if pixel[3] > 0 {
                         let x = glyph_x + pixel_x as i32;
                         if x >= 0 && (x as u32) < image_width {

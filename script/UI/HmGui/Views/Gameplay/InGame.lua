@@ -8,6 +8,7 @@ local InGame = UICore.View {
     noDarken = true -- in-game overlay: never dim the game view
 }
 
+local Cache               = require("Render.Cache")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
@@ -253,7 +254,10 @@ end
 function InGame:onInput() end
 
 -- Views get no frame time from the UI router, so the HUD keeps its own clock.
-local clock, lastTime
+---@type TimeStamp|nil
+local clock = nil
+---@type number|nil
+local lastTime = nil
 
 function InGame:onUpdate()
     clock = clock or TimeStamp.Now()
@@ -349,15 +353,15 @@ local travelBlock = UIComponent.Container {
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
                 -- Kicker line
-                Gui:text(hud.apKicker, Cache.Font("RobotoBold", 10), AP_KICKER)
+                Gui:text(hud.apKicker, Cache.Font("RobotoBold", 10) --[[@as Font]], AP_KICKER)
 
                 -- Destination + telemetry line
                 Gui:beginHorizontalContainer()
                 Gui:setSpacing(2)
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-                Gui:text(hud.apTarget, Cache.Font("RobotoMedium", 14), AP_TARGET)
+                Gui:text(hud.apTarget, Cache.Font("RobotoMedium", 14) --[[@as Font]], AP_TARGET)
                 if hud.apMeta ~= "" then
-                    Gui:text(hud.apMeta, Cache.Font("FiraMono", 12), AP_META)
+                    Gui:text(hud.apMeta, Cache.Font("FiraMono", 12) --[[@as Font]], AP_META)
                 end
                 Gui:endContainer()
 
@@ -365,16 +369,16 @@ local travelBlock = UIComponent.Container {
                 Gui:beginHorizontalContainer()
                 Gui:setSpacing(4)
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-                Gui:text("Press", Cache.Font("Roboto", 11), AP_META)
+                Gui:text("Press", Cache.Font("Roboto", 11) --[[@as Font]], AP_META)
                 Gui:beginStackContainer()
                 Gui:setBackgroundColor(AP_KEY_BG)
                 Gui:setBorderWidth(1)
                 Gui:setBorderColor(AP_KEY_BRD)
                 Gui:setPadding(5, 1)
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-                Gui:text(hud.apCancelKey, Cache.Font("FiraMono", 10), AP_KEY_TXT)
+                Gui:text(hud.apCancelKey, Cache.Font("FiraMono", 10) --[[@as Font]], AP_KEY_TXT)
                 Gui:endContainer()
-                Gui:text("to " .. hud.apCancelVerb, Cache.Font("Roboto", 11), AP_META)
+                Gui:text("to " .. hud.apCancelVerb, Cache.Font("Roboto", 11) --[[@as Font]], AP_META)
                 Gui:endContainer()
 
                 Gui:endContainer()
@@ -425,6 +429,7 @@ local travelBlock = UIComponent.Container {
 local OVERLAY_COLOR = Color(0.85, 0.90, 1.00, 0.9)
 local MAX_OVERLAY_LINES = 12 -- the Physics Test shows up to 10
 
+---@type UIComponent[]
 local overlayTexts = {}
 for i = 1, MAX_OVERLAY_LINES do
     overlayTexts[i] = UIComponent.Text {

@@ -12,10 +12,13 @@ on:
             - "script/**/*.lua"
             - "tools/data-check.lua"
             - "tools/data-rename.lua"
+            - "tools/bench-market-update.lua"
             - "tools/economy-sim.lua"
+            - "tools/economy-scenarios/**"
             - "tools/polity-sim.lua"
             - "tools/weapon-duel-sim.lua"
             - "tools/lib/headless_env.lua"
+            - "tools/lib/headless-economy.lua"
             - ".github/workflows/data-check.yaml"
             - ".github/actions/setup-luajit/**"
     push:
@@ -26,10 +29,13 @@ on:
             - "script/**/*.lua"
             - "tools/data-check.lua"
             - "tools/data-rename.lua"
+            - "tools/bench-market-update.lua"
             - "tools/economy-sim.lua"
+            - "tools/economy-scenarios/**"
             - "tools/polity-sim.lua"
             - "tools/weapon-duel-sim.lua"
             - "tools/lib/headless_env.lua"
+            - "tools/lib/headless-economy.lua"
             - ".github/workflows/data-check.yaml"
             - ".github/actions/setup-luajit/**"
     workflow_dispatch:
@@ -45,6 +51,7 @@ jobs:
     data-check:
         name: items, modules, recipes and the rest
         runs-on: ubuntu-latest
+        timeout-minutes: 15
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,16 +87,19 @@ jobs:
     simulation-smoke:
         name: headless simulation smoke tests
         runs-on: ubuntu-latest
+        timeout-minutes: 15
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - name: Setup LuaJIT
               uses: ./.github/actions/setup-luajit
-            - name: Economy sim self-test
+            - name: Market update benchmark smoke run
+              run: timeout 30 luajit tools/bench-market-update.lua
+            - name: Economy sim self-test (all career plugins)
               run: timeout 30 luajit tools/economy-sim.lua --selftest
             - name: Polity sim smoke run
               run: timeout 30 luajit tools/polity-sim.lua --hours 12 --galaxies 10
             - name: Weapon duel sim smoke run
               run: timeout 30 luajit tools/weapon-duel-sim.lua --hull M --trials 5
-            - name: Economy sim bounded-time smoke run
-              run: timeout 15 luajit tools/economy-sim.lua --hours 2 --prospector --trader --quiet
+            - name: Economy sim bounded-time smoke run (all careers & progression plugins)
+              run: timeout 20 luajit tools/economy-sim.lua --hours 2 --prospector --trader --salvager --gas-miner --flux-harvester --outpost --equity --tariffs --events --lunar --hull-curve --quiet
