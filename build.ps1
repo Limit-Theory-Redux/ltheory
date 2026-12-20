@@ -119,8 +119,8 @@ if ($bundle) {
     }
 }
 
-Write-Output "Built into .\bin: ltr$binSuffix, ${libPrefix}phx$libSuffix"
+Write-Output "Built into .\bin: meridian$binSuffix, ${libPrefix}phx$libSuffix"
 if ($profileServer) {
     Write-Output "Built with the stats server: it starts with the game on http://127.0.0.1:8777"
-    Write-Output "(another port: .\bin\ltr$binSuffix --stats-server <port>)"
+    Write-Output "(another port: .\bin\meridian$binSuffix --stats-server <port>)"
 }

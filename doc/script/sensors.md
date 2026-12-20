@@ -91,7 +91,7 @@ as such in the overview.
 ## Trying it: the Sensor Testbed
 
 ```sh
-cargo run -p ltr -- Testbeds/Sensor
+cargo run -p meridian -- Testbeds/Sensor
 ```
 
 or pick **Sensor Testbed** under New Game. The player's ship carries a sensor
@@ -297,7 +297,7 @@ values are placeholders.
 reference readings of a fixed scene for every hull and surrounding:
 
 ```sh
-cargo run -p ltr -- SensorModelTest
+cargo run -p meridian -- SensorModelTest
 ```
 
 It exits 0 and logs `SensorModelTest: passed`. After changing a constant on
@@ -308,7 +308,7 @@ checks the readings that make each one's point (and a pulse, a scan and who
 hears you):
 
 ```sh
-cargo run -p ltr -- SensorSetupsTest
+cargo run -p meridian -- SensorSetupsTest
 ```
 
 It exits 0 and logs `SensorSetupsTest: passed`. When a setup or the model
