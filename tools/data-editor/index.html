@@ -94,6 +94,15 @@
   tr:hover td { background: rgba(87,227,199,0.04); cursor: pointer; }
   tr.selected td { background: rgba(87,227,199,0.12); }
   tr.dirty td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
+  td.editable { cursor: text; }
+  td.editable:hover { box-shadow: inset 0 0 0 1px rgba(87,227,199,0.35); }
+  td.editing { padding: 2px 4px !important; background: rgba(8, 14, 24, 0.98) !important; }
+  .cell-input {
+    width: 100%; min-width: 0; padding: 3px 6px; font-size: 12px;
+    background: #060b14; color: var(--text); border: 1px solid var(--teal);
+    border-radius: 3px; font-family: inherit;
+  }
+  .cell-input.num { font-family: var(--mono); text-align: right; }
   .dirty-dot { color: var(--gold); font-size: 10px; margin-right: 4px; }
   .mono { font-family: var(--mono); }
   .num { font-family: var(--mono); text-align: right; }
@@ -431,7 +440,7 @@ document.querySelectorAll('.tab').forEach(btn => {
     STATE.sortDir = 1;
     STATE.selectedId = null;
     if (STATE.tab === 'raw') await loadRawFile(STATE.rawFile);
-    render();
+    render(true);
   });
 });
 
@@ -441,14 +450,22 @@ function sortBy(key) {
   render();
 }
 
-function render() {
+function render(resetScroll = false) {
   updateDraftBadges();
+  const prevWrap = !resetScroll ? document.querySelector('.table-wrap') : null;
+  const savedTop = prevWrap ? prevWrap.scrollTop : 0;
+  const savedLeft = prevWrap ? prevWrap.scrollLeft : 0;
   const app = document.getElementById('app');
   if (STATE.tab === 'items') renderItems(app);
   else if (STATE.tab === 'modules') renderModules(app);
   else if (STATE.tab === 'recipes') renderRecipes(app);
   else if (STATE.tab === 'weapons') renderWeapons(app);
   else if (STATE.tab === 'raw') renderRaw(app);
+  const nextWrap = document.querySelector('.table-wrap');
+  if (nextWrap && !resetScroll) {
+    nextWrap.scrollTop = savedTop;
+    nextWrap.scrollLeft = savedLeft;
+  }
 }
 
 /* ======================== ITEMS TAB ======================== */
@@ -495,14 +512,14 @@ function renderItems(app) {
             ${rows.map(it => {
               const dirty = Boolean(DRAFT.items[it.id]);
               return `
-                <tr class="${sel && sel.id===it.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${it.id})">
+                <tr data-id="${it.id}" class="${sel && sel.id===it.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${it.id})">
                   <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${it.id}</td>
-                  <td><strong>${esc(it.name || '(unnamed)')}</strong></td>
-                  <td><span class="pill">${esc(it.group)}</span></td>
-                  <td class="num">${it.volume ?? it.mass ?? 0}</td>
-                  <td class="num dim">${it.mass ?? 0}</td>
-                  <td class="num">${it.price ? Number(it.price).toLocaleString() : '<span class="dim">—</span>'}</td>
-                  <td class="dim" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.description || '')}</td>
+                  <td class="editable" data-edit="name" onclick="cellClick(event, this, 'items', ${it.id}, 'name')"><strong>${esc(it.name || '(unnamed)')}</strong></td>
+                  <td class="editable" data-edit="group" onclick="cellClick(event, this, 'items', ${it.id}, 'group')"><span class="pill">${esc(it.group)}</span></td>
+                  <td class="num editable" data-edit="volume" onclick="cellClick(event, this, 'items', ${it.id}, 'volume')">${it.volume ?? it.mass ?? 0}</td>
+                  <td class="num dim editable" data-edit="mass" onclick="cellClick(event, this, 'items', ${it.id}, 'mass')">${it.mass ?? 0}</td>
+                  <td class="num editable" data-edit="price" onclick="cellClick(event, this, 'items', ${it.id}, 'price')">${it.price ? Number(it.price).toLocaleString() : '<span class="dim">—</span>'}</td>
+                  <td class="dim editable" data-edit="description" onclick="cellClick(event, this, 'items', ${it.id}, 'description')" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.description || '')}</td>
                 </tr>
               `;
             }).join('')}
@@ -654,11 +671,11 @@ function renderModules(app) {
                 : [m.effects?.add ? 'add ' + JSON.stringify(m.effects.add) : '', m.effects?.scale ? 'scale ' + JSON.stringify(m.effects.scale) : ''].filter(Boolean).join(' · ');
               const sc = m.slot==='keystone'?'gold':m.slot==='auxiliary'?'teal':m.slot==='weapon'?'red':'';
               return `
-                <tr class="${sel && sel.id===m.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${m.id})">
+                <tr data-id="${m.id}" class="${sel && sel.id===m.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${m.id})">
                   <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${m.id}</td>
-                  <td><strong>${esc(m.name || '(unnamed)')}</strong></td>
-                  <td><span class="pill ${sc}">${esc(m.slot)}</span></td>
-                  <td class="mono">${esc(cls)}</td>
+                  <td class="editable" data-edit="name" onclick="cellClick(event, this, 'modules', ${m.id}, 'name')"><strong>${esc(m.name || '(unnamed)')}</strong></td>
+                  <td class="editable" data-edit="slot" onclick="cellClick(event, this, 'modules', ${m.id}, 'slot')"><span class="pill ${sc}">${esc(m.slot)}</span></td>
+                  <td class="mono editable" data-edit="class" onclick="cellClick(event, this, 'modules', ${m.id}, 'class')">${esc(cls)}</td>
                   <td class="mono dim" style="font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eff)}</td>
                 </tr>
               `;
@@ -875,11 +892,11 @@ function renderRecipes(app) {
               const { inCost, outVal, margin } = calc(r);
               const mc = margin > 5 ? 'green' : margin < -5 ? 'red' : 'gold';
               return `
-                <tr class="${sel && sel.id===r.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${r.id})">
+                <tr data-id="${r.id}" class="${sel && sel.id===r.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${r.id})">
                   <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${r.id}</td>
-                  <td><strong>${esc(r.name || '(unnamed)')}</strong></td>
-                  <td><span class="pill">${esc(recipeClassLabel(r.class))}</span></td>
-                  <td class="num">${r.duration}s</td>
+                  <td class="editable" data-edit="name" onclick="cellClick(event, this, 'recipes', ${r.id}, 'name')"><strong>${esc(r.name || '(unnamed)')}</strong></td>
+                  <td class="editable" data-edit="class" onclick="cellClick(event, this, 'recipes', ${r.id}, 'class')"><span class="pill">${esc(recipeClassLabel(r.class))}</span></td>
+                  <td class="num editable" data-edit="duration" onclick="cellClick(event, this, 'recipes', ${r.id}, 'duration')">${r.duration}s</td>
                   <td class="num dim">${inCost.toLocaleString()}</td>
                   <td class="num">${outVal.toLocaleString()}</td>
                   <td class="num"><span class="pill ${mc}">${margin >= 0 ? '+' : ''}${margin.toFixed(0)}%</span></td>
@@ -1099,8 +1116,185 @@ function bindToolbar() {
 }
 
 function selectRow(id) {
+  if (STATE.selectedId === id) return;
   STATE.selectedId = id;
-  render();
+  document.querySelectorAll('tbody tr.selected').forEach(tr => tr.classList.remove('selected'));
+  const tr = document.querySelector(`tbody tr[data-id="${id}"]`);
+  if (tr) tr.classList.add('selected');
+  if (STATE.tab === 'items') {
+    const it = mergedItems().find(x => x.id === id);
+    if (it) renderItemForm(it);
+  } else if (STATE.tab === 'modules') {
+    const m = mergedModules().find(x => x.id === id);
+    if (m) renderModuleForm(m);
+  } else if (STATE.tab === 'recipes') {
+    const r = mergedRecipes().find(x => x.id === id);
+    if (r) renderRecipeForm(r);
+  }
+}
+
+function getRecord(bucket, id) {
+  const list = bucket === 'items' ? mergedItems() : bucket === 'modules' ? mergedModules() : mergedRecipes();
+  return list.find(x => x.id === id) || null;
+}
+
+function formatCellHtml(bucket, rec, field) {
+  if (bucket === 'items') {
+    if (field === 'name') return `<strong>${esc(rec.name || '(unnamed)')}</strong>`;
+    if (field === 'group') return `<span class="pill">${esc(rec.group)}</span>`;
+    if (field === 'volume') return `${rec.volume ?? rec.mass ?? 0}`;
+    if (field === 'mass') return `${rec.mass ?? 0}`;
+    if (field === 'price') return rec.price ? Number(rec.price).toLocaleString() : '<span class="dim">—</span>';
+    if (field === 'description') return esc(rec.description || '');
+  } else if (bucket === 'modules') {
+    if (field === 'name') return `<strong>${esc(rec.name || '(unnamed)')}</strong>`;
+    if (field === 'slot') {
+      const sc = rec.slot==='keystone'?'gold':rec.slot==='auxiliary'?'teal':rec.slot==='weapon'?'red':'';
+      return `<span class="pill ${sc}">${esc(rec.slot)}</span>`;
+    }
+    if (field === 'class') return esc(rec.class || rec.size || 'S');
+  } else if (bucket === 'recipes') {
+    if (field === 'name') return `<strong>${esc(rec.name || '(unnamed)')}</strong>`;
+    if (field === 'class') return `<span class="pill">${esc(recipeClassLabel(rec.class))}</span>`;
+    if (field === 'duration') return `${rec.duration}s`;
+  }
+  return esc(rec[field] ?? '');
+}
+
+function cellClick(ev, td, bucket, id, field) {
+  ev.stopPropagation();
+  if (td.classList.contains('editing')) return;
+  selectRow(id);
+  openInlineCell(td, bucket, id, field);
+}
+
+function openInlineCell(td, bucket, id, field) {
+  const rec = getRecord(bucket, id);
+  if (!rec) return;
+  td.classList.add('editing');
+  const tr = td.closest('tr');
+  tr?.scrollIntoView({ block: 'nearest' });
+
+  const isNum = (bucket === 'items' && (field === 'volume' || field === 'mass' || field === 'price'))
+    || (bucket === 'recipes' && field === 'duration');
+  const origVal = bucket === 'items' && field === 'volume'
+    ? (rec.volume ?? rec.mass ?? 0)
+    : (bucket === 'modules' && field === 'class' ? (rec.class || rec.size || 'S') : (rec[field] ?? ''));
+
+  let input;
+  if (bucket === 'modules' && field === 'slot') {
+    input = document.createElement('select');
+    input.className = 'cell-input';
+    ['module', 'weapon', 'auxiliary', 'keystone'].forEach(opt => {
+      const o = document.createElement('option');
+      o.value = opt; o.textContent = opt;
+      if (origVal === opt) o.selected = true;
+      input.appendChild(o);
+    });
+  } else if (bucket === 'modules' && field === 'class') {
+    input = document.createElement('select');
+    input.className = 'cell-input';
+    ['S', 'M', 'L', 'C'].forEach(opt => {
+      const o = document.createElement('option');
+      o.value = opt; o.textContent = opt;
+      if (origVal === opt) o.selected = true;
+      input.appendChild(o);
+    });
+  } else if (bucket === 'recipes' && field === 'class') {
+    input = document.createElement('select');
+    input.className = 'cell-input';
+    ['Refinery', 'Factory', 'Drydock', 'Powerplant'].forEach(opt => {
+      const o = document.createElement('option');
+      o.value = opt; o.textContent = recipeClassLabel(opt);
+      if (origVal === opt) o.selected = true;
+      input.appendChild(o);
+    });
+  } else {
+    input = document.createElement('input');
+    input.className = 'cell-input' + (isNum ? ' num' : '');
+    input.type = isNum ? 'number' : 'text';
+    if (isNum) input.step = 'any';
+    if (bucket === 'items' && field === 'group') input.setAttribute('list', 'grpList');
+    input.value = origVal;
+  }
+
+  td.innerHTML = '';
+  td.appendChild(input);
+  input.focus();
+  if (input.select) input.select();
+
+  let done = false;
+  const applyVal = (raw) => {
+    const val = isNum ? Number(raw || 0) : raw;
+    const cur = { ...(DRAFT[bucket][id] || rec) };
+    if (bucket === 'modules' && field === 'class') {
+      if (cur.slot === 'weapon') cur.size = val;
+      else cur.class = val;
+    } else {
+      cur[field] = val;
+    }
+    DRAFT[bucket][id] = cur;
+    if (bucket === 'items') refreshItemDatalist();
+    updateDraftBadges();
+    if (tr) {
+      tr.classList.add('dirty');
+      tr.children[0].innerHTML = `<span class="dirty-dot">●</span>${id}`;
+    }
+    // Keep side editor synced live if this row is selected
+    if (STATE.selectedId === id) {
+      if (bucket === 'items') renderItemForm(cur);
+      else if (bucket === 'modules') renderModuleForm(cur);
+      else if (bucket === 'recipes') renderRecipeForm(cur);
+    }
+    return cur;
+  };
+
+  const commit = (cancel = false) => {
+    if (done) return;
+    done = true;
+    td.classList.remove('editing');
+    if (cancel) {
+      td.innerHTML = formatCellHtml(bucket, getRecord(bucket, id) || rec, field);
+      return;
+    }
+    const changed = String(input.value) !== String(origVal);
+    const updated = changed ? applyVal(input.value) : (getRecord(bucket, id) || rec);
+    td.innerHTML = formatCellHtml(bucket, updated, field);
+  };
+
+  const moveTo = (targetTd) => {
+    if (!targetTd) return;
+    const targetTr = targetTd.closest('tr');
+    const targetId = Number(targetTr.dataset.id);
+    const targetField = targetTd.dataset.edit;
+    selectRow(targetId);
+    openInlineCell(targetTd, bucket, targetId, targetField);
+  };
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      commit(true);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      commit(false);
+      const siblingTr = e.shiftKey ? tr?.previousElementSibling : tr?.nextElementSibling;
+      const nextTd = siblingTr?.querySelector(`td.editable[data-edit="${field}"]`);
+      if (nextTd) moveTo(nextTd);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      commit(false);
+      const editables = [...document.querySelectorAll('tbody td.editable')];
+      const idx = editables.indexOf(td);
+      const nextTd = editables[idx + (e.shiftKey ? -1 : 1)];
+      if (nextTd) moveTo(nextTd);
+    }
+  });
+
+  input.addEventListener('blur', () => commit(false));
+  if (input.tagName === 'SELECT') {
+    input.addEventListener('change', () => applyVal(input.value));
+  }
 }
 
 reloadAll();
