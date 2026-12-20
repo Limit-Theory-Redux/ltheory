@@ -1,16 +1,15 @@
 # TODO
 
-Everything still open for Meridian, in one place. Collected on 2026-11-25 from
-`ai/ideas.md`, the design docs under `doc/engine/`, `ai/*.md` and the `TODO`/`FIXME` comments in
-`engine/` and `script/` (except `script/Legacy/`, `script/jit/` and `_outdated` tests). Each item was
-checked against the code; finished items are left out (see [Done since the plans were
-written](#done-since-the-plans-were-written)).
+Everything still open for Meridian, in one place. Collected from the design docs under
+`doc/engine/` and the `TODO`/`FIXME` comments in `engine/` and `script/` (except `script/jit/`
+and `_outdated` tests). Each item was checked against the code; finished items are left out
+(see [Done since the plans were written](#done-since-the-plans-were-written)).
 
 When you finish an item, delete it here. When you find new work, add it here, not in a new plan doc.
 
 ## 1. Gameplay
 
-In order: each step builds on the one before. The design for 1-4 is in `ai/ideas.md` §3.
+In order: each step builds on the one before.
 
 1. **Routes and waypoints.** Autopilot only flies to one target. Add a `NavigationComponent`
    (ordered waypoints, current leg, route state) and a `NavigationSystem` that feeds
@@ -22,18 +21,11 @@ In order: each step builds on the one before. The design for 1-4 is in `ai/ideas
    waypoint.
 3. **Travel between star systems.** The universe generates many systems but only one is ever
    simulated.
-   - Jump gates (`JumpGateEntity` + `JumpLinkComponent`) and a gate graph built at generation
-     (k-nearest links plus a spanning tree, so every system is reachable).
    - Switching the active system: despawn the current system's meshes and bodies, keep the
      entity tree, spawn the next one, behind a transit or loading screen.
    - Route planning across systems (Dijkstra/A* over the gate graph, in Lua).
    - A galaxy map, as a third state of `CycleMapMode`.
-   - [x] The overview (O): everything in the system, filtered by category (asteroids only
-         within `Config.game.overview.asteroidRange`), sorted by any column, scrolled with the
-         wheel, filters and sort remembered in user.ini; right click for Target, Attack, Look at,
-         Approach, Dock or Jump (now, or on arrival) and Show on map; the scroll bar drags and
-         pages; Tab locks the nearest hostile (again: the next). Still to do: naming systems'
-         belts.
+   - [ ] Naming systems' asteroid belts in the overview.
 4. **Obstacle avoidance.** Autopilot flies straight lines and can fly through a planet. Expose
    `Physics::shape_cast`/`shape_overlap` (`engine/lib/phx/src/physics/physics.rs`) to Lua, then
    steer around bodies' bounding spheres. Optional: smooth routes with a 3D Catmull-Rom or
@@ -53,39 +45,9 @@ In order: each step builds on the one before. The design for 1-4 is in `ai/ideas
          order books (they are the other side of the player's orders).
    - [ ] Workers are only hands: never paid, never hired, their cargo irrelevant. Wages and a
          labour market would make a station's crew a real cost.
-   - [x] Equipment and hulls that can be fitted and flown, not just bought (0.2.0: weapons go in
-         mounts, modules in slots, actives on the number keys, every part has a recipe, and a
-         Tradewind Datalink module widens how many jumps of order books can be read). A hull bought
-         is a ship commissioned, and a fit belongs to its ship, so a fleet of ships rigged for
-         different work is the point. Left over: ships the player can
-         rename, and a fleet list away from the station screen (you can only see the ships parked
-         where you are standing).
+   - [ ] Ships the player can rename, and a fleet list away from the station screen (you can only
+         see the ships parked where you are standing).
    - [ ] Biomass has no source, so the hydrocarbon chain runs on imports.
-   - [x] Saving the hold, the wallet, station stock and production progress.
-   - [x] Player outposts (`PlayerStations`): a Refinery or Manufacturing Outpost Kit, or a Small
-         Space Station for a trading post, deployed from the overview's menu on a planet (a slot on
-         its stations' ring) or a belt. Each has storage (the hangar), a market of the owner's
-         orders with no fees, where NPCs not hostile to the player trade (miners sell into the
-         owner's bids, traders buy the listings) and pay the owner their sales tax, and the
-         lines of its specialisation, free. Its defences are an armed platform beside it that
-         engages whatever the player is hostile to and earns the bounties it takes; the platform
-         can be shot down (the station cannot) and is repaired or rebuilt at the outpost.
-   - [x] Forces: combat drones (built from iridium, a rare ore, through a three-recipe chain)
-         and hired mercenaries (fee plus hourly wage) guard an outpost or patrol all of them in
-         a system, from the outpost's Forces tab.
-   - [x] Loot: a destroyed ship leaves a cargo canister (res/data/loot.toml, by role) of
-         salvage, goods and now and then a module; the player's ship draws canisters in and
-         loads them, warning when the hold is full. Hull Scrap and Salvaged Electronics are
-         recycled at a refinery (recipes 53, 54).
-   - [x] Hunting: sensors identify ships within range and show the rest as signatures (maps,
-         overview, HUD edge markers), by how loud they are (size, firing, mining, running hard;
-         pirates hide quiet among the rocks of asteroid fields). Stations post bounty contracts on
-         named pirates, tracked in gold. Farseer Array and Huntsman Triangulator modules
-         (signatureRange, signatureAccuracy) make the player a better hunter.
-   - [x] Game data as TOML (`res/data/`): items, recipes, modules and ore compositions, checked
-         at load with file:line errors; `tools/data-check.lua` cross-checks and exports CSV.
-   - [x] A Sandbox start: Solo hull, a pulse turret, a mining laser, 500 credits, a Peaceful
-         home system with only pirate scouts.
    - [ ] Balance: tune with `luajit tools/economy-sim.lua --seeds 8 --prospector --trader`
          (it runs the economy headless). Income swings more than tenfold between systems
          depending on whether the local refineries want the local ore; mining and hauling pay
@@ -107,10 +69,8 @@ In order: each step builds on the one before. The design for 1-4 is in `ai/ideas
          can reach it takes it; Attack turns them on a ship that is not hostile), but the turrets
          still choose when to fire.
    - [ ] CriminalThink's black-market jobs (needs the economy).
-   - [x] Prospecting scanner (0.2.0): a rock is unnamed until the Lodestar Scanner reads it, which it
-         does at 2.5x the laser's reach; mining a unit out identifies it too. Left over: a belt's
-         composition is still public on the system map, and a surveyed rock has no marker in the
-         world. See [doc/items.md](doc/items.md).
+   - [ ] Prospecting follow-ups: hide unsurveyed belt compositions on the system map, and add a
+         world marker for surveyed rocks (see [doc/items.md](doc/items.md)).
    - [ ] Legacy's dust clouds (the streaking dust is upstream's SpeedFeelSystem, which
          replaced this fork's port of Legacy's flecks; the clouds need their texture pass and
          shader converted).
@@ -119,49 +79,18 @@ In order: each step builds on the one before. The design for 1-4 is in `ai/ideas
          standing hit by hit; the guns hold fire and a dialog asks before the next kill could
          turn the faction hostile.
    - [ ] Credits only come from bounties, trading and mining sales; they go on hull repairs,
-         factory leases, fittings and hulls. Insurance, fuel and ammunition are the obvious sinks
-         still missing.
+         factory leases, fittings, hulls and ship insurance. Fuel and ammunition are the obvious
+         sinks still missing.
    - [ ] Jobs chosen by payout and threat, as Legacy's Think did, once there is an economy.
    - [ ] Respawn or a way back after the player's ship is destroyed (now: GAME OVER).
 8. **Scenario list.** The New Game test-seed list is a stopgap
    (`script/UI/HmGui/Views/MainMenu/Newgame.lua:15`).
 
-## 2. Retiring `script/Legacy/`
+## 2. Performance
 
-132 of the 169 files are gone (the economy, the universe and star-system simulation, the Jobs and
-Actions trees, the NPC elements, the old overlay, command view, menus, cameras and controls, and
-the dead `Ship_Creation` view, `LoadingScreen` page and `_outdated` test states that still reached
-them). 37 files are left, all of them live code:
-
-- [ ] **The procedural generators** are the big one: `Legacy.Systems.Gen.{ShipBasic, ShipCapital,
-      ShipFighter, StationOld, Primitive, Boxes, GenUtil, MeshUtil, MathUtil, UVMap}` with
-      `ShapeLib/` and `ShipLib/`, used by `script/Modules/Constructs/Managers/Generators/` and by
-      `SolarSystemVisualizer`. Port the shape library and the hull generators into
-      `script/Shared/Generation/`.
-- [ ] **`Legacy.Systems.Events`** (`EventManager`, `EventListener`, `OldEvent`) is still loaded by
-      `script/Init.lua` as the `Core.Events` namespace; the Rust `EventBus` replaces it.
-- [ ] **`Legacy.Systems.SFX.SoundManager`** is required by `Meridian`, `Types/SFXObject.lua`,
-      `Types/MusicObject.lua` and the audio test.
-- [ ] **`Legacy.Systems.Files.InitFiles`** (user.ini and the save folders) and
-      `Legacy.Systems.Controls.Control` (the binding base the UI and application bindings use).
-- [ ] **The leftovers**: `GameObjects/{Entity, Material, LegacyEntityComponent}`,
-      `Entities/Effects/Pulse` (the weapon pulse light), `Systems/Camera/Camera`.
-
-- [ ] `PlanetaryRingMotionComponent` and `CloudMotionComponent` subscribe to events themselves;
-      move that logic into a system (`script/Modules/CelestialObjects/Components/Simulation/`).
-- [ ] Move `AutoNav`, `ToggleHUD` and `ToggleSensors` to `ShipBindings.lua`
-      (`script/States/ApplicationBindings.lua:14-17`).
-
-## 3. Performance
-
-- [x] **WeaponSystem Lua hot path** (`doc/engine/lua-workers.md`, step plan A; L1 in
-      `doc/engine/parallel-recording.md`). Aim-point sampling is a Rust `TargetSurface`
-      (triangles, normals and a cumulative-area CDF built once), the tracking config is cached
-      per turret, and the JIT is on again on macOS ARM64. Left: a batched per-battery
-      line-of-sight call, and re-profiling a Lawless combat scene to record the new numbers.
-- [x] **Permanent per-handler profiler scopes** in `EventBus:subscribe`
-      (`Lua.<Subscriber>.<Event>`) plus `Sim.*` scopes per system in `Meridian:onStateSim`,
-      so gameplay Lua shows up by system (`doc/engine/parallel-recording.md` §4.2).
+- [ ] **WeaponSystem Lua hot path follow-up:** add a batched per-battery line-of-sight call, and
+      re-profile a Lawless combat scene to record the new numbers (`doc/engine/lua-workers.md`,
+      step plan A; L1 in `doc/engine/parallel-recording.md`).
 - [ ] **Worker-based ship generation**, only if a spawn measures over ~20 ms
       (`doc/engine/lua-workers.md`, step plan B, steps 1 and 3-6).
 - [ ] **Earlier wgpu submit (P1):** submit after the last scene pass, not only at
@@ -194,7 +123,7 @@ them). 37 files are left, all of them live code:
       `NpcSystem`, and `RenderCoreSystem`; cache `ffi.typeof` in `EventBus.lua` /
       `PayloadConverter.lua`.
 
-## 4. Engine robustness
+## 3. Engine robustness
 
 - [ ] **Harden FFI inputs & buffers.** Validate nullable pointers / enum discriminants in
       `luajit-ffi-gen` instead of taking `&T`/`&mut T`/`Box<T>`/Rust enums directly
@@ -233,7 +162,7 @@ them). 37 files are left, all of them live code:
       LuaJIT FFI callbacks (`Legacy/Systems/Gen/StationOld.lua:57`).
 - [ ] **ECS `DeepClone`:** `DeepClone` aliases native `cdata` (`Registry.lua:209`, `Clone.lua:13`).
 
-## 5. Rendering (wgpu)
+## 4. Rendering (wgpu)
 
 Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S11", and
 `doc/engine/render-api-v2.md`, "What is not covered").
@@ -266,7 +195,7 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
       (`hmgui/gui.rs:23,34,90`); gate `Renderer::swap_buffers` unsafe FFI bypass (`renderer_ffi.rs:280`).
 - [ ] UI font caching (`script/Render/Cache.lua:112`).
 
-## 6. Build, CI and tooling
+## 5. Build, CI and tooling
 
 - [ ] **Confirm on PR #1's CI:** the macOS bundle's ad-hoc signature is valid.
 - [ ] **Fast CI gate:** one Linux job running `cargo check`, clippy and the
@@ -276,8 +205,7 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
 - [ ] **Intel Macs:** CI builds arm64 only. Build `x86_64-apple-darwin` too and combine the two
       with `lipo`, or document that Intel Macs are unsupported.
 - [ ] **Cargo manifest warnings:** unused `ltr` workspace dependency, `ltr`'s unused `phx`
-      dependency (it links `libphx` itself), `luajit-ffi-gen`'s unused `internal` dependency,
-      and `engine/lib/internal` missing `[lints] workspace = true`.
+      dependency (it links `libphx` itself), and `luajit-ffi-gen`'s unused `internal` dependency.
 - [ ] **Duplicate font crates:** `parley` 0.13 and `swash` 0.2 need different `skrifa`,
       `read-fonts` and `font-types` versions. Unify when `swash` accepts `skrifa` 0.49.
 - [ ] **Release CPU target:** decide whether shipped x86_64 builds should target `x86-64-v2`.
@@ -288,7 +216,7 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
 - [ ] **HmGui tests** are disabled on Windows and macOS (`engine/lib/phx/src/ui/hmgui/mod.rs:30`).
 - [ ] **Split large files:** `render/bsp.rs`, `ui/hmgui/gui.rs`, the wgpu executor.
 
-## 7. Lua & Gameplay Correctness
+## 6. Lua & Gameplay Correctness
 
 - [ ] **Multi-system load:** avoid building system 1 before jumping when loading a save in another
       system (`Meridian.lua:689-757`).
@@ -299,12 +227,13 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
       (`InitFiles.lua:359`), and `EventManager:listenFirst` (`EventManager.lua:40`); remove/hide dead
       `Settings.lua` HUD/Cursor dropdowns (`Settings.lua:166`) and throttle `MemoryReporter` logging
       (`MemoryReporter.lua:75`).
+- [ ] `PlanetaryRingMotionComponent` and `CloudMotionComponent` subscribe to events themselves;
+      move that logic into a system (`script/Modules/CelestialObjects/Components/Simulation/`).
+- [ ] Move `AutoNav`, `ToggleHUD` and `ToggleSensors` to `ShipBindings.lua`
+      (`script/States/ApplicationBindings.lua:14-17`).
 
-## 8. Architecture & Modularity
+## 7. Architecture & Modularity
 
-- [ ] **Decompose `Meridian.lua` (6,247 lines):** extract `SceneSession`, `DockingController`,
-      `HudOverlayController`, and `PlayerCombatHooks` and decouple `NpcSystem`/`BountyBoard`/
-      `ContractBoard`/`PlayerStations` from calling `game:*` back onto the monolith.
 - [ ] **Modularize `ContractBoard`:** replace `offer.kind` `if/elseif` chains with a per-kind
       handler table.
 - [ ] **Separate engine subsystems & `internal`/`luajit-ffi-gen` boundaries:** replace `Engine_*`
@@ -323,7 +252,6 @@ For reference, so these don't get re-added:
 - Render API v2 steps S2-S11, the glyph atlas and GPU timing per pass (G1).
 - Belt cull in Rust with rayon (`render/instance_field.rs`, D1).
 - Lua worker plumbing fixes (`doc/engine/lua-workers.md` step plan B, step 2).
-- The black main-game background (`ai/legacy_background_rendering_bug.md`): `Meridian`
-  no longer uses the Legacy `GameView` path.
+- The black main-game background: `Meridian` no longer uses the Legacy `GameView` path.
 - One audio crate: `rodio` removed, `kira` kept (PR #1).
 - CI cancels superseded PR runs; release packages include `doc/` (PR #1).

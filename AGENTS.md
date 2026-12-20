@@ -1,0 +1,85 @@
+# Repository Guide for Coding Agents
+
+This file is the single source of truth for repository conventions, planning document ownership, and local CI, lint, and test commands.
+
+## Repository Conventions
+
+### Distances and Units
+- **One game unit is 10 km**, not a metre (`globalScale = 0.0001` in `script/Config/Gen/UniverseScaleConfig.lua`).
+- Always express distances with `script/Shared/Units.lua` (`Units.km(...)`, `Units.m(...)`, `Units.au(...)`), never as bare numbers. Convert back with `Units.toKm` / `Units.toM`, and format player-facing distances with `UniverseScaleConfig:formatDistance`.
+- `tools/ci/config_check.py` rejects distance-named settings in `GameConfig.lua` (`radius`, `range`, `distance`, `clearance`, `reach`, `standoff`, `spacing`, `offset`) written as bare numbers unless tagged in a comment with `[radii]`, `[ratio]`, `[jumps]`, or `[screen]`. It also fails on unread settings.
+- See `CONTRIBUTING.md` ("Units") for full details.
+
+### LuaJIT 64-bit Integers (`uint64` / `int64`)
+- 64-bit integers returned by the engine (seeds from `rng:get64()`, entity IDs, GUIDs) are boxed LuaJIT `cdata` (`uint64` / `int64`), not Lua numbers.
+- Arithmetic operators (`+`, `-`, `*`, `%`) work on them, but `math.floor`, `math.sin`, and `string.format("%d")` do not—convert with `tonumber(...)` first.
+
+### Save Layout Changes
+- Any change to the serialized save layout must bump `SaveGame.SCHEMA` and update the schema lock file via:
+  ```bash
+  python3 tools/ci/save_schema.py --update
+  ```
+
+### Rust Formatting and Lints
+- Engine code uses **nightly** `rustfmt` (`cargo +nightly fmt` or `./format.sh`). Stable `cargo fmt` orders imports differently and will fail CI.
+- Workspace lints are defined in `[workspace.lints]` in the root `Cargo.toml` and inherited via `[lints] workspace = true` (mirrored in `ltr/Cargo.toml`—update both together).
+- Silence individual lints with `#[allow(clippy::name)]` and an explanatory comment.
+
+### Planning Document Ownership
+- **`TODO.md`**: Tracks open work across gameplay, performance, engine robustness, rendering, tooling, Lua correctness, and architecture. Delete items when completed; add new open work here rather than creating separate plan files.
+- **`doc/refactor-roadmap.md`**: Tracks large-file modularization priorities and completed structural refactors.
+
+## Local CI, Lint, and Test Commands
+
+Enable the repository's pre-push hook once per clone (`git push --no-verify` in emergencies only):
+```bash
+git config core.hooksPath .githooks
+```
+
+### Rust Engine (`.github/workflows/ci.yaml`, `.githooks/pre-push`)
+```bash
+cargo +nightly fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --profile ci-test
+```
+
+### Lua Static Analysis, Config, Save Schema, and Workflow Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)
+```bash
+python3 tools/ci/lua_check.py --mode all --checklevel Warning
+luacheck script --config .luacheckrc --no-color --codes
+python3 tools/ci/config_check.py
+python3 tools/ci/save_schema.py
+python3 tools/ci/workflow_pin_check.py
+```
+
+### Game Data and Headless Simulation Checks (`.github/workflows/data-check.yaml`)
+```bash
+luajit tools/data-check.lua
+luajit tools/data-rename.lua --since <base> --check
+```
+Headless simulation smoke tests:
+```bash
+luajit tools/economy-sim.lua --selftest
+luajit tools/polity-sim.lua --hours 12 --galaxies 10
+luajit tools/weapon-duel-sim.lua --hull M --trials 5
+luajit tools/economy-sim.lua --hours 2 --prospector --trader --quiet
+```
+
+### Python and JavaScript Tool Checks (`.github/workflows/tools-check.yaml`)
+Run Python unit tests under `tools/ci/`:
+```bash
+python3 tools/ci/test_lua_check.py
+python3 tools/ci/test_config_check.py
+python3 tools/ci/test_workflow_pin_check.py
+python3 tools/ci/test_build_version.py
+python3 tools/ci/test_resource_check.py
+```
+Check Python and JavaScript syntax across `tools/`:
+```bash
+python3 -c '
+import pathlib
+for path in sorted(pathlib.Path("tools").rglob("*.py")):
+    compile(path.read_text(encoding="utf-8"), str(path), "exec")
+'
+find tools -type f -name '*.js' -exec node --check {} +
+```
