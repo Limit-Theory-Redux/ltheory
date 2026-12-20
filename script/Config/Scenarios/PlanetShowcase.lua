@@ -12,6 +12,7 @@ return {
     ruleset = Rulesets.PlanetShowcase,
     stations = false,
 
+    ---@param game Meridian
     setup = function(game)
         local planet = game.planets[1]
         if planet then

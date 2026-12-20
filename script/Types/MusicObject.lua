@@ -10,6 +10,8 @@ local SoundManager = require('Shared.Audio.SoundManager')
 local MusicObject = {}
 MusicObject.__index = MusicObject
 
+---@param arg table
+---@return MusicObject|nil
 function MusicObject:create(arg)
     if not arg.name or not arg.path or not arg.volume then
         Log.Warn("Cannot create MusicObject")
@@ -27,6 +29,7 @@ function MusicObject:create(arg)
     object.volume = arg.volume
     object.instance = nil
     setmetatable(object, MusicObject)
+    ---@cast object MusicObject
     return object
 end
 

@@ -1,6 +1,10 @@
 local Generator = require('Shared.Generation.Generator')
 local ColorLUT = require('Shared.Generation.ColorLUT')
 
+---@param rng RNG
+---@param res integer
+---@param starDir Vec3f|Vec3d
+---@return TexCube
 local function generateNebulaIFS(rng, res, starDir)
     Profiler.Begin('Nebula.Generate.IFS')
     local shader = Cache.Shader('fullscreen_ndc', 'gen/nebula')

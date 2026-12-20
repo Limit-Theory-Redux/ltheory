@@ -41,6 +41,8 @@ MaterialType {
     },
     -- drawUser[0]: xyz = mineral albedo tint, w = roughness
     -- drawUser[1]: xyz = non-uniform local shape scale, w = fracture crevice glow
+    ---@param entity Entity
+    ---@param user ffi.cdata*
     perDraw  = function(entity, user)
         ---@cast entity Entity
         local AsteroidVisuals = require("Shared.Helpers.AsteroidVisuals")
@@ -158,6 +160,8 @@ MaterialType {
     -- drawUser[0].x: the time of the cloud motion; [1..3]: the moons that
     -- can shadow it; [4], [5].x: its ring's plane and band, for the ring's
     -- shadow (Eclipses)
+    ---@param entity Entity
+    ---@param user ffi.cdata*
     perDraw  = function(entity, user)
         ---@cast entity Entity
         user[0].x = entity:get(CelestialComponents.Simulation.CloudMotion):getTime()
@@ -204,6 +208,8 @@ MaterialType {
         sceneDepth = { sampler = Samplers.Point },
     },
     -- drawUser[0].x: the time of the ring rotation
+    ---@param entity Entity
+    ---@param user ffi.cdata*
     perDraw  = function(entity, user)
         ---@cast entity Entity
         user[0].x = entity:get(CelestialComponents.Simulation.PlanetaryRingMotion):getTime()
@@ -233,6 +239,8 @@ MaterialType {
         sceneDepth = { sampler = Samplers.Point },
     },
     -- drawUser[0]: x = time, y = fill (0..1), z = fade (0..1), w = harvestPulse (0..1)
+    ---@param entity Entity
+    ---@param user ffi.cdata*
     perDraw  = function(entity, user)
         ---@cast entity Entity
         local ResourceZones = require("Modules.Exploration.Managers.ResourceZones")
@@ -269,6 +277,8 @@ MaterialType {
         sunTex = { tex = Cache.Texture('surface/2k_sun') },
     },
     -- drawUser[0].x: time, [0].y: starTemp, [1].xyz: starTint
+    ---@param entity Entity
+    ---@param user ffi.cdata*
     perDraw  = function(entity, user)
         ---@cast entity Entity
         local CoreComponents = coreComponents()
@@ -312,6 +322,8 @@ MaterialType {
         disc        = 0.0,
         prominences = 0.65,
     },
+    ---@param _entity Entity|nil
+    ---@param user ffi.cdata*
     perDraw  = function(_entity, user)
         user[0].x = Engine:getTime()
     end,

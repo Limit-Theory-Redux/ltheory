@@ -202,6 +202,11 @@ function Meridian:logisticsMarket()
     ---@type LogisticsMarket
     local market = {
         quote = quote,
+        ---@param dock table
+        ---@param itemId integer
+        ---@param units integer
+        ---@param maxPrice integer
+        ---@return integer, number
         buyAt = function(dock, itemId, units, maxPrice)
             if not dock.entity:isValid() then return 0, 0 end
             return MarketSystem:npcBuyItem(dock.entity, dock.key, itemId, units, maxPrice)

@@ -9,6 +9,8 @@ Config.gen = {
 
     nFields                          = 1,
     nFieldsMax                       = 1,
+    ---@param rng RNG
+    ---@return number
     nFieldSize                       = function(rng) return 200 * (rng:getExp() + 1.0) end,
     nAsteroids                       = 150, -- asteroids per asteroid field (smaller = less CPU hit)
     nPlanets                         = 1,
@@ -27,6 +29,8 @@ Config.gen = {
 
     nDustFlecks                      = 256,
     nDustClouds                      = 8,
+    ---@param rng RNG
+    ---@return number
     nStars                           = function(rng) return 30000 * (1.0 + 0.5 * rng:getExp()) end,
     nebulaBrightnessScale            = 4.0,
     -- The brightest a nebula cloud may get (luminance in the nebula's gamma

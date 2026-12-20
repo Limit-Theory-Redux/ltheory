@@ -236,6 +236,7 @@ local function marginFor(heapKB)
     return math.max(GC_MARGIN_KB, heapKB * 0.5)
 end
 
+---@param data EventData
 function Application:onPostRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPostRender')
@@ -406,6 +407,8 @@ function Application:captureTick()
     -- Producer/consumer balance: share of the frame the render thread spent
     -- not executing/presenting (>= 15% idle => Lua/main thread is the bottleneck).
     -- Medians (microseconds -> ms) so one-off hitches don't skew the balance.
+    ---@param t number[]
+    ---@return number
     local function median(t)
         table.sort(t)
         return t[math.floor(#t / 2) + 1] or 0

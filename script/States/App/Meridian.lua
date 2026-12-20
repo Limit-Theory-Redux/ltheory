@@ -790,6 +790,7 @@ function Meridian:onCombatKill(event)
 end
 
 --- A bounty target down: its voucher, to cash at a station.
+---@param contract table
 function Meridian:announceVoucher(contract)
     ShipVoice.play("bounty_eliminated")
     self:logMessage(string.format("%s '%s' destroyed. Return to any lawful station to redeem your reward.",
@@ -861,6 +862,7 @@ function Meridian:repairHull()
         PlayerWallet.format(cost), Repairs.describe(quote)), { 0.6, 0.9, 1.0 })
 end
 
+---@param data EventData
 function Meridian:onRender(data)
     -- The cursor's look: busy while a build or a loading screen runs
     local loading = LoadingScreen.current
