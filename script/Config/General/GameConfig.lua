@@ -1257,12 +1257,12 @@ Config.game = {
         -- 15 to 45 real minutes of production to pay back while starter
         -- schematics stay affordable.
         licence = {
-            paybackRuns    = { Factory = 8, Drydock = 3 },
+            paybackRuns    = { Factory = 8, Drydock = 3, Powerplant = 1100 },
             paybackTiers   = {
-                { minOutputValue = 350000, Factory = 1.5, Drydock = 1.5 },
-                { minOutputValue = 150000, Factory = 2,   Drydock = 2   },
-                { minOutputValue =  40000, Factory = 8,   Drydock = 4   },
-                { minOutputValue =  10000, Factory = 10,  Drydock = 4   },
+                { minOutputValue = 350000, Factory = 1.5, Drydock = 1.5, Powerplant = 10  },
+                { minOutputValue = 150000, Factory = 2,   Drydock = 2,   Powerplant = 20  },
+                { minOutputValue =  40000, Factory = 8,   Drydock = 4,   Powerplant = 60  },
+                { minOutputValue =  10000, Factory = 10,  Drydock = 4,   Powerplant = 150 },
             },
             minMarginShare = 0.08, -- a thin-margin recipe is priced off this share of its output a run
             minimum        = 400,
