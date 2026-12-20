@@ -6,6 +6,9 @@
 #   {faction}    - speaker or local faction display name
 #   {clan}       - active pirate clan name in the system
 #   {realm}      - active lawful realm name in the system
+#   {doctrine}   - speaker polity's doctrine title (from polity_doctrines.toml)
+#   {motto}      - speaker polity's motto
+#   {ethos}      - speaker polity's ethos summary
 #   {system}     - star system name
 #   {area}       - local area or nearest landmark
 #   {archetype}  - salvage site archetype label
@@ -22,6 +25,7 @@ station_friendly = [
     "{callsign} Control: Good to see a trusted hull on approach. {faction} advisories list {system} as {hostility}.",
     "{callsign} Traffic: Priority lane cleared for you, captain. Watch the outer lanes for {clan} scouts.",
     "{callsign} Control: {faction} customs wave you straight through. Markets in {system} are active.",
+    "{callsign} Control: {faction} ({doctrine}) welcomes a trusted hull. \"{motto}\"",
 ]
 
 station_neutral = [
@@ -29,6 +33,7 @@ station_neutral = [
     "{callsign} Traffic: Transponder logged. Dock within approach range or clear the lane for inbound haulers.",
     "{callsign} Control: Standard {faction} port rules apply. Contraband scans are active across {system}.",
     "{callsign} Advisory: Patrols report intermittent {clan} activity near the outer beacons of {system}.",
+    "{callsign} Control: {faction} operates under {doctrine} protocol in {system}. \"{motto}\"",
 ]
 
 station_hostile = [
@@ -41,18 +46,21 @@ station_hideout = [
     "{callsign} Dockmaster: Keep your transponder low, captain. {clan} buys hot cargo and asks no questions.",
     "{callsign} Watch: {clan} dock is open if you have credits or a contract to run in {system}.",
     "{callsign} Comms: Word travels fast in {system}. Don't bring {realm} patrols to our doorstep.",
+    "{callsign} Dockmaster: {clan} runs by {doctrine} rules out here — \"{motto}\"",
 ]
 
 security_friendly = [
     "{callsign}: All quiet on this sweep, captain. {faction} appreciates the extra guns in {system}.",
     "{callsign}: Sector status is {hostility}. Stay sharp near {area} — {clan} raiders have been probing the lanes.",
     "{callsign}: Good hunting out there. {faction} command has bounties posted at local stations.",
+    "{callsign}: {doctrine} patrols hold {system}. \"{motto}\" Good flying, captain.",
 ]
 
 security_neutral = [
     "{callsign}: {faction} patrol on routine sweep of {system}. Keep your manifest clean and move along.",
     "{callsign}: Transponder verified. Current {system} advisory is {hostility}; report any {clan} sightings.",
     "{callsign}: Holding station near {area}. Keep weapon locks off lawful vessels.",
+    "{callsign}: {faction} {doctrine} picket on sweep in {system}. \"{motto}\"",
 ]
 
 security_hostile = [
@@ -69,12 +77,14 @@ trader_friendly = [
     "{callsign}: Safe flying, friend! {faction} haulers are moving steady freight through {system} today.",
     "{callsign}: Good to see a friendly escort on the {system} lane. {clan} vultures have been circling {area}.",
     "{callsign}: Margins are solid in {system} if you can beat the other freighters to port.",
+    "{callsign}: {faction} runs on {doctrine} principles — \"{motto}\" Safe lanes ahead.",
 ]
 
 trader_neutral = [
     "{callsign}: {faction} freighter on scheduled run near {area}. Keep your distance and we'll stay out of your wake.",
     "{callsign}: Just hauling cargo across {system}. No time to chat — schedules are tight.",
     "{callsign}: Passing through {system} ({hostility}). Hoping the {realm} patrols earn their pay today.",
+    "{callsign}: {doctrine} manifest logged for {system}. \"{motto}\"",
 ]
 
 trader_hostile = [
@@ -86,22 +96,26 @@ pirate_hostile = [
     "{callsign}: Wrong channel, drifter. {clan} owns the dark side of {system}.",
     "{callsign}: Keep talking while I get a firing solution. {clan} doesn't negotiate.",
     "{callsign}: Nice hull. It'll look better stripped for scrap near {area}.",
+    "{callsign}: {clan} answers to {doctrine} law out here. \"{motto}\"",
 ]
 
 pirate_neutral = [
     "{callsign}: {clan} has no quarrel with you today. Don't get between us and the haulers.",
     "{callsign}: You've got nerve hailing a {clan} ship in {system}. Keep your guns stowed.",
+    "{callsign}: Remember who flies {doctrine} colors in {system}: \"{motto}\"",
 ]
 
 pirate_friendly = [
     "{callsign}: Good flying, corsair. {clan} sees plenty of fat convoys moving through {system}.",
     "{callsign}: Always room for another blade under {clan} colors. Watch for {realm} patrols near {area}.",
+    "{callsign}: Good to see a friend of {clan}. Under {doctrine} colors: \"{motto}\"",
 ]
 
 bounty = [
     "{callsign}: So you're the hunter taking {realm} blood money. Come earn your voucher!",
     "{callsign}: You tracked me all the way to {area}? {clan} will pick your wreck clean.",
     "{callsign}: Save the speech, bounty hunter. Only one of us is leaving {system} intact.",
+    "{callsign}: {clan} taught me {doctrine} tactics. \"{motto}\" Come try your luck!",
 ]
 
 bounty_nemesis = [
@@ -156,12 +170,14 @@ crimes = [
     "Known {clan} enforcer linked to multiple cargo-hauler hijackings across {system}.",
     "Wanted for destroying a {realm} survey beacon and looting relief transports in {system}.",
     "Accused of running contraband arms for {clan} and firing on patrol escorts near {area}.",
+    "Identified as a {doctrine} operative flying under {clan} banners across {system}.",
 ]
 
 taunts_engage = [
     "{callsign}: Look who finally showed up. Let's see if you're worth the bounty!",
     "{callsign}: Locking weapons! {clan} sends its regards, hunter!",
     "{callsign}: You shouldn't have followed me out to {area}. Open fire!",
+    "{callsign}: {clan} {doctrine} rules this lane! \"{motto}\"",
 ]
 
 taunts_flee = [
