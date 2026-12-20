@@ -118,5 +118,5 @@ fi
 
 if [[ $profile_server == true ]]; then
     echo "Built with the stats server: it starts with the game on http://127.0.0.1:8777"
-    echo "(another port: bin/ltr${binsuffix} --stats-server <port>)"
+    echo "(another port: bin/meridian${binsuffix} --stats-server <port>)"
 fi

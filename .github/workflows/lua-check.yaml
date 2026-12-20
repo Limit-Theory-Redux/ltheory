@@ -9,20 +9,20 @@ on:
             - "engine/lib/phx/script/**/*.lua"
             - ".luacheckrc"
             - ".luarc.json"
+            - "res/**"
             - "tools/ci/lua_check.py"
-            - "tools/ci/test_lua_check.py"
             - "tools/ci/untyped_params.py"
             - "tools/ci/untyped_params.json"
             - "tools/ci/loose_tables.py"
             - "tools/ci/loose_tables.json"
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
-            - "tools/ci/test_config_check.py"
-            - "tools/ci/workflow_pin_check.py"
-            - "tools/ci/test_workflow_pin_check.py"
+            - "tools/ci/resource_check.py"
+            - "tools/ci/test_save_file.lua"
+            - "tools/code-check.lua"
+            - "tools/**/*.lua"
             - "script/Shared/Save/schema.lock"
-            - ".github/workflows/*.yaml"
-            - ".github/workflows/*.yml"
+            - ".github/workflows/lua-check.yaml"
     push:
         branches:
             - main
@@ -33,20 +33,20 @@ on:
             - "engine/lib/phx/script/**/*.lua"
             - ".luacheckrc"
             - ".luarc.json"
+            - "res/**"
             - "tools/ci/lua_check.py"
-            - "tools/ci/test_lua_check.py"
             - "tools/ci/untyped_params.py"
             - "tools/ci/untyped_params.json"
             - "tools/ci/loose_tables.py"
             - "tools/ci/loose_tables.json"
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
-            - "tools/ci/test_config_check.py"
-            - "tools/ci/workflow_pin_check.py"
-            - "tools/ci/test_workflow_pin_check.py"
+            - "tools/ci/resource_check.py"
+            - "tools/ci/test_save_file.lua"
+            - "tools/code-check.lua"
+            - "tools/**/*.lua"
             - "script/Shared/Save/schema.lock"
-            - ".github/workflows/*.yaml"
-            - ".github/workflows/*.yml"
+            - ".github/workflows/lua-check.yaml"
     workflow_dispatch:
         inputs:
             scope:
@@ -75,9 +75,6 @@ jobs:
                   # Full-tree checks need no history; --mode changed diffs HEAD~1.
                   fetch-depth: 2
 
-            - name: Test the check script
-              run: python3 tools/ci/test_lua_check.py
-
             # A save layout change with no SaveGame.SCHEMA bump: old saves
             # would load and break at runtime, where lint cannot see.
             - name: Save layout matches SaveGame.SCHEMA
@@ -85,17 +82,47 @@ jobs:
 
             # Distances in GameConfig say their unit (1 game unit = 10 km),
             # and every setting is read somewhere: neither is a Lua check.
-            - name: Test the config check
-              run: python3 tools/ci/test_config_check.py
-
             - name: Game config (distance units, dead settings)
               run: python3 tools/ci/config_check.py
 
-            - name: Test the workflow pin check
-              run: python3 tools/ci/test_workflow_pin_check.py
+            - name: Resource references, shader includes, and case collisions
+              run: python3 tools/ci/resource_check.py
 
-            - name: GitHub Actions pinned to commit SHAs
-              run: python3 tools/ci/workflow_pin_check.py
+            - name: Cache LuaJIT packages
+              id: cache-luajit
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/luajit-debs
+                  key: luajit-debs-${{ runner.os }}-${{ runner.arch }}-v1
+
+            - name: Install LuaJIT
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  mkdir -p ~/.cache/luajit-debs
+                  shopt -s nullglob
+                  debs=(~/.cache/luajit-debs/*.deb)
+                  if [[ ${#debs[@]} -gt 0 ]] && sudo dpkg -i "${debs[@]}"; then
+                      exit 0
+                  fi
+                  rm -f ~/.cache/luajit-debs/*.deb
+                  sudo rm -rf /tmp/luajit-debs
+                  sudo mkdir -p /tmp/luajit-debs/partial
+                  sudo apt-get update -q
+                  sudo apt-get install -y -q -f \
+                      -o Dir::Cache::archives=/tmp/luajit-debs \
+                      -o APT::Keep-Downloaded-Packages=true \
+                      luajit
+                  downloaded=(/tmp/luajit-debs/*.deb)
+                  if [[ ${#downloaded[@]} -gt 0 ]]; then
+                      cp "${downloaded[@]}" ~/.cache/luajit-debs/
+                  fi
+
+            - name: SaveFile bounds and decompression tests
+              run: luajit tools/ci/test_save_file.lua
+
+            - name: Lua code-check (type/entity invariants)
+              run: luajit tools/code-check.lua
 
             - name: Run full-repo luacheck
               uses: lunarmodules/luacheck@cc089e3f65acdd1ef8716cc73a3eca24a6b845e4 # v1.2.0

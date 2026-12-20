@@ -6,7 +6,7 @@ We discuss all features, fixes etc. to be contributed on Discord.
 
 By contributing to Meridian, you agree to the following licensing structure:
 
-- **Original Meridian Content**: All content derived from Josh Parnell's original Meridian project remains under [The Unlicense](./UNLICENSE-ORIGINAL.txt), effectively placing it in the public domain.
+- **Original Limit Theory Content**: All content derived from Josh Parnell's original Limit Theory project remains under [The Unlicense](./UNLICENSE-ORIGINAL.txt), effectively placing it in the public domain.
 
 - **New Contributions**: New content and substantial modifications you create are dual-licensed under the [Apache License 2.0](./LICENSE-APACHE-2.0) and [MIT License](./LICENSE-MIT). By submitting your contribution, you explicitly grant the project the right to distribute your work under both of these licenses.
 
@@ -43,7 +43,7 @@ Discussions regarding game systems / programming are held in the programming-dis
 
 ## Documentation
 
-It´s highly recommended you document what you are doing in code. For more generalized documentation & design we use a seperately hosted [Wiki.js Instance](https://wiki.ltredux.org). For wiki editoral access contact [@IllustrisJack](https://github.com/IllustrisJack) directly or a maintainer. A backup repository of the wiki exists [here](https://github.com/Limit-Theory-Redux/wiki).
+It's highly recommended you document what you are doing in code. For more generalized documentation & design, see the in-repo documentation starting at [doc/README.md](doc/README.md).
 
 # Getting Started
 
@@ -86,11 +86,11 @@ Once Homebrew is installed, open a **Terminal** window and run the following one
 
 ### Linux
 
-You should install Git, Cargo, Rust, GCC and LLVM using your distro's package manager. OpenGL, GLU and ALSA development libraries are also required.
+You should install Git, Cargo, Rust, GCC and LLVM using your distro's package manager. ALSA and udev development libraries are also required.
 
 For example, if using Ubuntu 22.04, open a terminal and install the following packages:
 
-- `sudo apt install -y git build-essential libgl1-mesa-dev libglu1-mesa-dev libasound2-dev cargo llvm-dev`
+- `sudo apt install -y git build-essential libasound2-dev libudev-dev cargo llvm-dev`
 
 Arch: `sudo pacman -Syu --needed base-devel llvm glibc`
 
@@ -100,13 +100,13 @@ With the above prerequisites installed, let's get the `libphx` engine set up and
 
 ## Check out the Repository
 
-Use `cd` to change directories to the place where you want to download LTR.
+Use `cd` to change directories to the place where you want to download Meridian.
 
-- `cd <path where you want to put the LTR source>` (for example: `~/Desktop` for the desktop)
+- `cd <path where you want to put the Meridian source>` (for example: `~/Desktop` for the desktop)
 
 Now, you can download the repository:
 
-- `git clone https://github.com/Limit-Theory-Redux/ltheory.git`
+- `git clone https://github.com/modulated/limit_theory_redux.git`
 
 ## Set up libphx
 
@@ -114,11 +114,11 @@ Next, we will need to get the engine ready to run Lua applications. There are tw
 
 ### Option 1: Using precompiled binaries
 
-1. Download the latest binary release by going to the `latest` release on GitHub, and downloading the right `dev-binaries` package for your platform: https://github.com/Limit-Theory-Redux/ltheory/releases/tag/latest
+1. Download the latest binary release by going to the `latest` release on GitHub, and downloading the right `dev-binaries` package for your platform: https://github.com/modulated/limit_theory_redux/releases/tag/latest
    - Windows users should download `dev-binaries-windows.zip`, we recommend other users to skip to [Compiling libphx manually](#option-2-compiling-libphx-manually).
-2. Navigate to the directory of the checked-out repository (e.g. `~/Desktop/ltheory` if you cloned to the desktop).
+2. Navigate to the directory of the checked-out repository (e.g. `~/Desktop/limit_theory_redux` if you cloned to the desktop).
 3. Create a new folder named `bin` if it does not exist already.
-4. Extract the contents of the zip file downloaded in step 1 into `bin`. The `bin` directory should now contain a number of libraries and executable files, including `ltr`.
+4. Extract the contents of the zip file downloaded in step 1 into `bin`. The `bin` directory should now contain a number of libraries and executable files, including `meridian`.
 
 Once you've completed these steps, you can skip straight to [Running a Lua App](#running-a-lua-app)
 
@@ -145,17 +145,17 @@ This will build the engine code and place it in the `bin` directory. `build.sh` 
 
 ## Running a Lua App
 
-If the compilation is successful, you now have `bin/ltr` (or `bin/ltr.exe` on Windows), which is the main executable. This program launches a Lua script. The intention is for Meridian (and all mods) to be broken into many Lua scripts, which would then implement the gameplay, using script functions exposed by the underlying engine.
+If the compilation is successful, you now have `bin/meridian` (or `bin/meridian.exe` on Windows), which is the main executable. This program launches a Lua script. The intention is for Meridian (and all mods) to be broken into many Lua scripts, which would then implement the gameplay, using script functions exposed by the underlying engine.
 
 To launch the default script ('Meridian'), you can run the launcher directly from a terminal / command prompt:
 
-- Windows: `./bin/ltr.exe`
-- macOS/Linux: `./bin/ltr`
+- Windows: `./bin/meridian.exe`
+- macOS/Linux: `./bin/meridian`
 
 To launch a specific script, add its name to the end:
 
-- Windows: `./bin/ltr.exe <script name without extension>` (i.e. `./bin/ltr.exe MenuSmokeTest`)
-- macOS/Linux: `./bin/ltr <script name without extension>` (i.e. `./bin/ltr MenuSmokeTest`)
+- Windows: `./bin/meridian.exe <script name without extension>` (i.e. `./bin/meridian.exe MenuSmokeTest`)
+- macOS/Linux: `./bin/meridian <script name without extension>` (i.e. `./bin/meridian MenuSmokeTest`)
 
 All top-level scripts are in the `script/States/App` directory.
 
@@ -163,7 +163,7 @@ All top-level scripts are in the `script/States/App` directory.
 
 New Game offers two: the **Sandbox**, and **Custom** (the sandbox with its common settings picked in the menu: home system, galaxy size, pirate activity, home danger, starting ship and credits). They are the game's only scenarios (`script/Config/Scenarios`; the list and what a scenario can do are in its `__init__.lua`).
 
-To start straight into one, skipping the menu: `LTR_AUTOSTART=1 LTR_SCENARIO=Sandbox ./bin/ltr.exe` (Windows) or `./bin/ltr` (macOS/Linux).
+To start straight into one, skipping the menu: `LTR_AUTOSTART=1 LTR_SCENARIO=Sandbox ./bin/meridian.exe` (Windows) or `./bin/meridian` (macOS/Linux).
 
 ### Testbeds
 
@@ -178,8 +178,8 @@ where `<testbed>` is `weapons`, `explosion`, `sensors`, `planet` or `moon` (no a
 
 After changing the UI or anything the menus use (settings, `GameState`, the renderer), run:
 
-- Windows: `./bin/ltr.exe MenuSmokeTest`
-- macOS/Linux: `./bin/ltr MenuSmokeTest`
+- Windows: `./bin/meridian.exe MenuSmokeTest`
+- macOS/Linux: `./bin/meridian MenuSmokeTest`
 
 It starts the game, opens every menu screen (each Settings tab, the HUD, the pause menu, the Controls screen and the game over screen) for a few frames, starts every scenario from the main menu and regenerates it once (B), and exits with code 0 and `MenuSmokeTest: passed`. A screen that throws a script error stops it with exit code 1; the last `MenuSmokeTest: checking` line in the log names the screen. It uses its own settings folder, so your settings are left alone. It needs a GPU and a window, so CI does not run it.
 
@@ -189,7 +189,7 @@ As we use the `cargo` ecosystem, if you're iterating on engine code, it might be
 
 - `cargo run`
 
-This will essentially run `cargo build && ./target/debug/ltr` in one step. You can pass `--profile release-fast` to `cargo run` for an optimized build that compiles quickly, or `--release` for the full shipping optimizations (much slower to compile). If you'd like to launch with a specific script, you can pass it as an argument to `cargo run`:
+This will essentially run `cargo build && ./target/debug/meridian` in one step. You can pass `--profile release-fast` to `cargo run` for an optimized build that compiles quickly, or `--release` for the full shipping optimizations (much slower to compile). If you'd like to launch with a specific script, you can pass it as an argument to `cargo run`:
 
 - `cargo run -- <script name without extension>`
 
@@ -250,7 +250,7 @@ units across, a big asteroid about 5 units, and 1 AU is about 15 million units.
 
 ## Lints
 
-`./build.sh --run-tests` runs `cargo clippy -- -D warnings`, so a clippy warning fails CI. Beyond clippy's default groups, the workspace enables a set of correctness lints (pointer casts that can change type or alignment, hash-map iteration order, leftover `todo!`/`dbg!`, lock and resource misuse, and more): see `[workspace.lints]` in the root `Cargo.toml`, which also lists the lints left out and why. Every crate inherits them with `[lints] workspace = true`, except `ltr`, which keeps a copy (its `Cargo.toml` explains why): change both together.
+`./build.sh --run-tests` runs `cargo clippy -- -D warnings`, so a clippy warning fails CI. Beyond clippy's default groups, the workspace enables a set of correctness lints (pointer casts that can change type or alignment, hash-map iteration order, leftover `todo!`/`dbg!`, lock and resource misuse, and more): see `[workspace.lints]` in the root `Cargo.toml`, which also lists the lints left out and why. Every crate inherits them with `[lints] workspace = true`, except `meridian`, which keeps a copy (its `Cargo.toml` explains why): change both together.
 
 To silence a lint at one place, use `#[allow(clippy::name)]` with a comment on why it is right there.
 
@@ -260,7 +260,7 @@ Engine code uses `cargo +nightly fmt` to format its code. If you get a linting e
 
 ## Git hooks
 
-`.githooks/pre-push` runs CI's checks before a push leaves your machine: nightly rustfmt always, clippy when Rust changed, and the Lua static and type analysis when Lua changed. Turn it on once per clone:
+`.githooks/pre-push` runs CI's checks scoped to what changed before a push leaves your machine: nightly rustfmt and clippy when Rust files change; Lua static and type analysis alongside `tools/ci/save_schema.py`, `tools/ci/config_check.py`, `tools/ci/resource_check.py`, `tools/code-check.lua`, and `tools/ci/test_save_file.lua` when Lua, resources, or checker files change; `tools/data-check.lua` when game data or Lua scripts change; `tools/ci/workflow_pin_check.py` when workflows change; and `tools/` syntax and Python unit tests when `tools/` changes. Turn it on once per clone:
 
 ```
 git config core.hooksPath .githooks

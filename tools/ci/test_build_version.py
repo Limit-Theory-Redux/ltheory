@@ -213,7 +213,11 @@ def _extract_run_blocks(workflow_text: str) -> list[tuple[int, str]]:
 
 
 def test_workflows_have_no_expression_injection_or_version_sed():
-    for rel_path in (".github/workflows/release.yaml", ".github/workflows/ci.yaml"):
+    for rel_path in (
+        ".github/workflows/_build-platforms.yaml",
+        ".github/workflows/release.yaml",
+        ".github/workflows/ci.yaml",
+    ):
         text = (ROOT / rel_path).read_text(encoding="utf-8")
         run_blocks = _extract_run_blocks(text)
         assert run_blocks, f"Expected run blocks in {rel_path}"
@@ -230,6 +234,68 @@ def test_workflows_have_no_expression_injection_or_version_sed():
         assert re.search(
             r"^permissions:\n  contents: read$", text, flags=re.MULTILINE
         ), f"Workflow-level permissions: contents: read missing in {rel_path}"
+
+
+def test_reusable_build_workflow_structure():
+    reusable = (ROOT / ".github/workflows/_build-platforms.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "workflow_call:" in reusable
+    assert re.search(
+        r"inputs:\n\s+build_version:\n(?:\s+.*\n)*?\s+required: true\n\s+type: string",
+        reusable,
+    ), "Expected required string input build_version in _build-platforms.yaml"
+
+    job_splits = re.split(r"^  (build-(?:windows|macos|linux)):\s*$", reusable, flags=re.MULTILINE)
+    assert len(job_splits) == 7, "Expected build-windows, build-macos, and build-linux jobs"
+    jobs = {job_splits[i]: job_splits[i + 1] for i in range(1, len(job_splits), 2)}
+    assert set(jobs) == {"build-windows", "build-macos", "build-linux"}
+
+    for job_name, body in jobs.items():
+        update_pos = body.find(
+            'tools/ci/build_version.py update-lua "${GITHUB_WORKSPACE}/script/Config/Version.lua"'
+        )
+        build_pos = body.find("./build.sh --run-tests")
+        assert update_pos != -1, f"{job_name} is missing update-lua step"
+        assert build_pos != -1, f"{job_name} is missing ./build.sh step"
+        assert update_pos < build_pos, (
+            f"{job_name} must run update-lua before ./build.sh"
+        )
+        assert "BUILD_VERSION: ${{ inputs.build_version }}" in body, (
+            f"{job_name} must pass inputs.build_version to BUILD_VERSION"
+        )
+        assert "PHX_VERSION: ${{ inputs.build_version }}" in body, (
+            f"{job_name} must pass inputs.build_version to PHX_VERSION"
+        )
+
+    for artifact in (
+        "dev-binaries-windows",
+        "meridian-windows",
+        "dev-binaries-macos",
+        "meridian-macos",
+        "dev-binaries-linux",
+        "meridian-linux",
+    ):
+        assert f"name: {artifact}" in reusable, f"Missing artifact {artifact}"
+
+    for caller_path in (".github/workflows/ci.yaml", ".github/workflows/release.yaml"):
+        caller = (ROOT / caller_path).read_text(encoding="utf-8")
+        for dup_job in ("build-windows:", "build-macos:", "build-linux:"):
+            assert dup_job not in caller, (
+                f"{caller_path} should not duplicate {dup_job}"
+            )
+        assert "uses: ./.github/workflows/_build-platforms.yaml" in caller, (
+            f"{caller_path} must call _build-platforms.yaml"
+        )
+        assert "build_version: ${{ needs.gen-build-version.outputs.build }}" in caller, (
+            f"{caller_path} must pass gen-build-version.outputs.build"
+        )
+
+    release = (ROOT / ".github/workflows/release.yaml").read_text(encoding="utf-8")
+    assert re.search(
+        r"release:\n(?:\s+.*\n)*?\s+needs:\n\s+- gen-build-version\n\s+- build-platforms",
+        release,
+    ), "release job must depend on gen-build-version and build-platforms"
 
 
 if __name__ == "__main__":

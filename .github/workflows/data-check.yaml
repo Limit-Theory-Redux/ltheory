@@ -37,9 +37,35 @@ jobs:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  fetch-depth: 0
+                  fetch-depth: 2
+            - name: Cache LuaJIT packages
+              id: cache-luajit
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/luajit-debs
+                  key: luajit-debs-${{ runner.os }}-${{ runner.arch }}-v1
             - name: Install LuaJIT
-              run: sudo apt-get update -q && sudo apt-get install -y -q luajit
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  mkdir -p ~/.cache/luajit-debs
+                  shopt -s nullglob
+                  debs=(~/.cache/luajit-debs/*.deb)
+                  if [[ ${#debs[@]} -gt 0 ]] && sudo dpkg -i "${debs[@]}"; then
+                      exit 0
+                  fi
+                  rm -f ~/.cache/luajit-debs/*.deb
+                  sudo rm -rf /tmp/luajit-debs
+                  sudo mkdir -p /tmp/luajit-debs/partial
+                  sudo apt-get update -q
+                  sudo apt-get install -y -q -f \
+                      -o Dir::Cache::archives=/tmp/luajit-debs \
+                      -o APT::Keep-Downloaded-Packages=true \
+                      luajit
+                  downloaded=(/tmp/luajit-debs/*.deb)
+                  if [[ ${#downloaded[@]} -gt 0 ]]; then
+                      cp "${downloaded[@]}" ~/.cache/luajit-debs/
+                  fi
             - name: Load and cross-check the data
               shell: bash
               run: |
@@ -54,6 +80,10 @@ jobs:
                   BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
               run: |
                   set -o pipefail
+                  if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ] \
+                      && ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+                      git fetch --no-tags --depth=1 origin "$BASE" || true
+                  fi
                   # The first push of a branch has no "before"
                   if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
                       BASE=HEAD^
@@ -67,8 +97,34 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - name: Cache LuaJIT packages
+              id: cache-luajit
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/luajit-debs
+                  key: luajit-debs-${{ runner.os }}-${{ runner.arch }}-v1
             - name: Install LuaJIT
-              run: sudo apt-get update -q && sudo apt-get install -y -q luajit
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  mkdir -p ~/.cache/luajit-debs
+                  shopt -s nullglob
+                  debs=(~/.cache/luajit-debs/*.deb)
+                  if [[ ${#debs[@]} -gt 0 ]] && sudo dpkg -i "${debs[@]}"; then
+                      exit 0
+                  fi
+                  rm -f ~/.cache/luajit-debs/*.deb
+                  sudo rm -rf /tmp/luajit-debs
+                  sudo mkdir -p /tmp/luajit-debs/partial
+                  sudo apt-get update -q
+                  sudo apt-get install -y -q -f \
+                      -o Dir::Cache::archives=/tmp/luajit-debs \
+                      -o APT::Keep-Downloaded-Packages=true \
+                      luajit
+                  downloaded=(/tmp/luajit-debs/*.deb)
+                  if [[ ${#downloaded[@]} -gt 0 ]]; then
+                      cp "${downloaded[@]}" ~/.cache/luajit-debs/
+                  fi
             - name: Economy sim self-test
               run: timeout 30 luajit tools/economy-sim.lua --selftest
             - name: Polity sim smoke run
