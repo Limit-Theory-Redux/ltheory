@@ -50,6 +50,7 @@ function HologramStyle.hullColor(hull)
 end
 
 -- The ring's looks, in window pixels: defined again when the scale changes.
+---@type number|nil
 local definedScale
 local LOOKS = {
     ["hologram.ringLine"] = { core = 1, coreWidth = 0.6, glow = 0, shade = 1 },
@@ -58,10 +59,12 @@ local LOOKS = {
 }
 local SCALED = { coreWidth = true, glowWidth = true }
 
+---@param scale number
 local function defineLooks(scale)
     if definedScale == scale then return end
     definedScale = scale
     for name, values in pairs(LOOKS) do
+        ---@type table<string, number>
         local scaled = {}
         for param, value in pairs(values) do scaled[param] = SCALED[param] and value * scale or value end
         UICore.Look.define(name, scaled)

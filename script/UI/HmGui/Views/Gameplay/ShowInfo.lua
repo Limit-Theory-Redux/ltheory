@@ -105,6 +105,7 @@ end
 ---@param h number
 local function sparkline(samples, w, h)
     local lo, hi = math.huge, -math.huge
+    ---@type { [1]: integer, [2]: number }[]
     local pts = {}
     for i, v in ipairs(samples) do
         if v then
@@ -138,7 +139,7 @@ end
 ---@return (number|false)[]|nil samples, string|nil station name
 local function priceSeries(itemId)
     local PriceHistory = require("Modules.Economy.Managers.PriceHistory")
-    local g = rawget(_G, "Meridian")
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
     if g and g.docked and g.docked.key then
         local s = PriceHistory:get(g.docked.key, itemId)
         if s then return s, g.docked.label end
@@ -158,6 +159,7 @@ end
 ---@param list { item: ItemDefinition, count: integer }[]
 ---@return string
 local function goods(list)
+    ---@type string[]
     local parts = {}
     for _, io in ipairs(list) do
         parts[#parts + 1] = string.format("%d %s", io.count, io.item.displayName)
@@ -168,7 +170,10 @@ end
 ---@param item ItemDefinition
 local function recipes(item)
     local Productions = require("Shared.Registries.Productions")
-    local made, used = {}, {}
+    ---@type ProductionDefinition[]
+    local made = {}
+    ---@type ProductionDefinition[]
+    local used = {}
     for _, def in ipairs(Productions:getAll()) do
         for _, o in ipairs(def.outputs) do
             if o.item.id == item.id then made[#made + 1] = def break end
@@ -238,10 +243,10 @@ end
 
 ---@param ref RichRef
 local function shipBody(ref)
-    local g = rawget(_G, "Meridian")
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
     local entity = ref.entity
     local record = entity and g and g.npcs and g.npcs:recordOf(entity) or nil
-    if not record then
+    if not g or not record then
         line("Out of sensor range.", 13, C.dim)
         return
     end

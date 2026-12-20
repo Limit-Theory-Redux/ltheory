@@ -124,6 +124,7 @@ local function ring(st, tool, a, done)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:setSpacing(1)
     Gui:text("+" .. tostring(st.gained), E.mono(15, true), fade(C.text, a))
+    ---@type string
     local note
     if done then
         note = "done"

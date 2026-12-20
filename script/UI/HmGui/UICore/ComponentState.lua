@@ -34,7 +34,7 @@ function ComponentState:new(args)
 
     ---@class UIComponentState
     local newState = {}
-    for index, arg in pairs(args) do
+    for index, arg in pairs(args --[[@as table<string, any>]]) do
         newState[index] = function(...)
             if type(arg) == "function" then
                 return arg(...)

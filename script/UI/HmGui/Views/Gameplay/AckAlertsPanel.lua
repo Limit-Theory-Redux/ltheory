@@ -56,6 +56,7 @@ end
 ---@param extra string|nil optional note (e.g. "2 runs of Pulse Laser Mk II" or "Stolen: hot")
 ---@param color number[]|nil { r, g, b }
 function AckAlertsPanel.pushItems(kicker, items, extra, color)
+    ---@type AckAlertItem[]
     local list = {}
     for _, entry in ipairs(items or {}) do
         if (entry.units or 0) > 0 then
@@ -77,6 +78,7 @@ function AckAlertsPanel.pushItems(kicker, items, extra, color)
         local a = alerts[i]
         if a.kind == "loot" then
             for _, entry in ipairs(list) do
+                ---@type AckAlertItem|nil
                 local found = nil
                 for _, have in ipairs(a.items or {}) do
                     if have.id == entry.id then found = have break end
