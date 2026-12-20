@@ -12,11 +12,27 @@
 local Style = require("UI.HmGui.Components.Hud.Sensor.SensorHudStyle")
 
 local DEG, paint, iconTexture = Style.DEG, Style.color, Style.iconTexture
-local HullShape, hullIcon, iconName = Style.HullShape, Style.hullIcon, Style.iconName
+local hullIcon, iconName = Style.hullIcon, Style.iconName
 local ICON_FILL, GLOW_FILL, FONT, FONT_MIN = Style.ICON_FILL, Style.GLOW_FILL, Style.FONT, Style.FONT_MIN
 local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = true }
 local NO_OUTLINE = Color(0, 0, 0, 0)
 local SHAPE_GAIN = 1.6 -- how much brighter than its colour HmGui's circle and triangle shaders draw a shape
+-- Where a hull size icon's diamonds sit, by count, packed edge to edge on a grid turned 45 degrees: one, a
+-- pair, a chevron, a diamond of four, a ring of six (a point at its top and bottom) without its bottom one,
+-- and the whole ring. In steps from the cluster's middle, a step being half a diamond's height.
+local CLUSTERS = {
+    { { 0, 0 } },
+    { { -1, 0 }, { 1, 0 } },
+    { { 0, -0.5 }, { -1, 0.5 }, { 1, 0.5 } },
+    { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } },
+    { { 0, -1.5 }, { -1, -0.5 }, { 1, -0.5 }, { -1, 1.5 }, { 1, 1.5 } },
+    { { 0, -2 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 0, 2 } },
+}
+local CLUSTER_STEP = 1.1 / 6 -- a step, in icon sizes: the ring of six is 1.1 sizes tall
+-- The gap between neighbours, in steps, and the least gap in window pixels, so small icons don't blur into one
+local CLUSTER_GAP, CLUSTER_GAP_MIN = 0.09, 2
+-- The least diamond, in window pixels: on the smallest icons it wins over the gap's floor, which would eat it
+local DIAMOND_MIN = 2
 
 local painterCount = 0 -- each painter defines its looks under its own names
 
@@ -194,43 +210,31 @@ function HudPainter.new()
         Gui:setPosition(left, top)
     end
 
-    --- A hull class icon's shape (a `HullShape`), `h` tall centred on x, y. A diamond is a plain stroke,
-    --- drawn SHAPE_GAIN brighter to match the circle and triangle shaders.
-    local function hullShape(form, x, y, h, c, alpha)
-        if form == HullShape.Circle then
-            round("circle", c, alpha, x, y, 0.46 * h)
-        elseif form == HullShape.Triangle then
-            triangle(c, alpha, x, y - h / 2, x + 0.58 * h, y + h / 2, x - 0.58 * h, y + h / 2)
-        else
-            -- a square on its corner, as wide as it is tall: one stroke from the middle of its top left
-            -- side to the middle of its bottom right one (two triangles would leave a seam)
-            bar(color(c, alpha, SHAPE_GAIN), h / math.sqrt(2), x - h / 4, y - h / 4, x + h / 4, y + h / 4)
+    --- A diamond `d` tall and as wide, centred on x, y: a square on its corner, one stroke from the
+    --- middle of its top left side to the middle of its bottom right one (two triangles would leave a
+    --- seam), drawn SHAPE_GAIN brighter to match the circle and triangle shaders.
+    local function diamond(x, y, d, c, alpha)
+        bar(color(c, alpha, SHAPE_GAIN), d / math.sqrt(2), x - d / 4, y - d / 4, x + d / 4, y + d / 4)
+    end
+
+    --- A hull size icon ({ count, group }, from `SensorHudStyle.hullIcon`): `count` diamonds packed
+    --- in a cluster about `size` tall at six, centred on x, y so it sits where the contact is.
+    local function hull(icon, x, y, size, c, alpha)
+        local step = CLUSTER_STEP * size
+        local gap = math.max(CLUSTER_GAP_MIN / s, CLUSTER_GAP * step)
+        local d = math.max(DIAMOND_MIN / s, 2 * step - math.sqrt(2) * gap)
+        for _, p in ipairs(CLUSTERS[icon.count] or CLUSTERS[1]) do
+            diamond(x + p[1] * step, y + p[2] * step, d, c, alpha)
         end
     end
 
-    --- A hull class icon ({ shape, pips }, from `SensorHudStyle.hullIcon`): its shape `h` tall centred
-    --- on x, y, so it sits where the contact is, and its pips hanging under it (plain rects, as bright as
-    --- the shape); `glow` (0 to 1) a faint rim round a circle (a triangle's shader has a glow of its own).
-    local function hull(icon, x, y, h, c, alpha, glow)
-        if glow and glow > 0 and icon.shape == HullShape.Circle then
-            round("circle", c, 0.22 * glow * alpha, x, y, 0.6 * h)
-        end
-        hullShape(icon.shape, x, y, h, c, alpha)
-        local pips = icon.pips
-        if pips <= 0 then return end
-        local gap, ph = math.max(1, 0.2 * h), math.max(1, 0.3 * h)
-        local pw = math.min(0.42 * h, (1.3 * h - (pips - 1) * gap) / pips)
-        local left, top = x - (pips * pw + (pips - 1) * gap) / 2, y + h / 2 + math.max(1.5, 0.24 * h)
-        for i = 0, pips - 1 do rect(c, alpha, left + i * (pw + gap), top, pw, ph, SHAPE_GAIN) end
-    end
-
-    --- A contact's icon centred on x, y, its longer side `size`: a ship's or wreck's hull icon (its
-    --- shape as tall as a map icon's shape of that size), else its map icon. `icon` is the contact's
-    --- `hullIcon` when the caller has it already; without it, it is looked up here.
+    --- A contact's icon centred on x, y, its longer side `size`: a ship's or wreck's hull size icon,
+    --- else its map icon (with its soft glow, `glow` 0 to 1). `icon` is the contact's `hullIcon` when
+    --- the caller has it already; without it, it is looked up here.
     local function contactIcon(o, x, y, size, c, alpha, glow, icon)
         icon = icon or hullIcon(o)
         if icon then
-            hull(icon, x, y, size / 1.2, c, alpha, glow)
+            hull(icon, x, y, size, c, alpha)
         else
             mapIcon(iconName(o), x, y, size, c, alpha, glow)
         end
