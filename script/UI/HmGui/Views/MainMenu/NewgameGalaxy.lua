@@ -98,11 +98,15 @@ end
 local function drawPreview()
     if not preview.map then return end
     local x, y, w, h = box()
+    local view = VIEWS[preview.view].view
     preview.map:draw(x, y, w, h, {
         backdrop = true, haze = true, glow = true, tintLinks = true,
-        view = VIEWS[preview.view].view, color = COLORS[preview.color].fn,
+        view = view, color = COLORS[preview.color].fn,
         points = "small", yaw = preview.yaw, tilt = preview.tilt,
         tiltFlat = true,
+        -- A view that turns is fitted to the galaxy's bounding sphere, so its size holds as it turns, as
+        -- the loading screen's does; the flat topological layout fits its own bounds.
+        fixedFit = view ~= "topo",
     })
     Imm.Border(1, x, y, w, h, MenuStyle.color.fieldBorder)
 end
@@ -275,5 +279,8 @@ NewgameGalaxyView:addContent(UIComponent.MenuScreen {
         },
     }
 })
+
+-- Shows the preview in the view at `index` of its view list (3D map, side, topological, clusters).
+NewgameGalaxyView.setPreviewView = function(index) preview.view = index end
 
 return NewgameGalaxyView
