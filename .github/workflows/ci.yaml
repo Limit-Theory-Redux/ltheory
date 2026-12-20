@@ -43,6 +43,7 @@ jobs:
   run-linters:
     name: Run linters
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache nightly rustfmt
@@ -79,6 +80,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     name: Generate Build Version
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       build: ${{ steps.build_name.outputs.build }}
     steps:

@@ -51,6 +51,7 @@ python3 tools/ci/config_check.py
 python3 tools/ci/resource_check.py
 python3 tools/ci/save_schema.py
 python3 tools/ci/workflow_pin_check.py
+python3 tools/ci/workflow_hardening_check.py
 luajit tools/code-check.lua
 luajit tools/ci/test_save_file.lua
 ```
@@ -74,6 +75,7 @@ Run Python unit tests under `tools/`:
 python3 tools/ci/test_lua_check.py
 python3 tools/ci/test_config_check.py
 python3 tools/ci/test_workflow_pin_check.py
+python3 tools/ci/test_workflow_hardening_check.py
 python3 tools/ci/test_build_version.py
 python3 tools/ci/test_resource_check.py
 python3 tools/test_data_editor.py
