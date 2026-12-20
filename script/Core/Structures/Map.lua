@@ -2,7 +2,10 @@ local Map = Class("Map", function(self, ctor)
     self.__ctor = ctor
 end)
 
----@param t table
+---@class MapInstance: table<unknown, unknown>
+---@field __ctor fun(): unknown
+
+---@param t MapInstance
 ---@param k unknown
 ---@return unknown
 function Map.__index(t, k)

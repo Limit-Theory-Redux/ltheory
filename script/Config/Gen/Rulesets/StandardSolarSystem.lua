@@ -381,8 +381,8 @@ local Ruleset = {
                 type = Enums.Gen.Rule.Custom,
                 default = Enums.Gen.AsteroidBeltTypes.Rocky,
                 ---@param rng RNG
-                ---@param _rule table
-                ---@param context table
+                ---@param _rule Rule
+                ---@param context GenerationContext
                 ---@return string
                 fn = function(rng, _rule, context)
                     local B = Enums.Gen.AsteroidBeltTypes

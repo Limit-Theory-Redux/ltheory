@@ -11,7 +11,9 @@ local function pos(e)
     local b = c and c:getRigidBody()
     return b and b:getPos(), c and c:getRadius()
 end
----@param comp table
+---@alias HitProbeComp WeaponProjectile|{ sourceShip?: Entity, targetEntity?: Entity, targetBody?: RigidBodyComponent, range?: number, _rpgMult?: number, getDamage?: fun(self: unknown): number }
+
+---@param comp HitProbeComp
 ---@param hit boolean
 ---@param chance number?
 function P.roll(comp, hit, chance)
@@ -20,7 +22,7 @@ function P.roll(comp, hit, chance)
     local d = a and b and math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2) or -1
     Log.Info("PROBE roll hit=%s chance=%.2f dist=%.2f range=%s", tostring(hit), chance or -1, d, tostring(comp.range))
 end
----@param comp table
+---@param comp HitProbeComp
 ---@param what string
 ---@param ent Entity?
 function P.done(comp, what, ent)
@@ -29,7 +31,7 @@ function P.done(comp, what, ent)
     Log.Info("PROBE end %s target=%s hitEnt=%s targetRadius=%s targetBody=%s", what,
         tostring(comp.targetEntity and comp.targetEntity.id), tostring(ent and ent.id), tostring(r), tostring(comp.targetBody))
 end
----@param comp table
+---@param comp HitProbeComp
 ---@param total number
 ---@param hull number
 ---@param absorbed number

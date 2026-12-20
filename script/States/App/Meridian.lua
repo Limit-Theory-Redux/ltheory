@@ -800,7 +800,7 @@ function Meridian:onCombatKill(event)
 end
 
 --- A bounty target down: its voucher, to cash at a station.
----@param contract table
+---@param contract BountyContract
 function Meridian:announceVoucher(contract)
     ShipVoice.play("bounty_eliminated")
     self:logMessage(string.format("%s '%s' destroyed. Return to any lawful station to redeem your reward.",

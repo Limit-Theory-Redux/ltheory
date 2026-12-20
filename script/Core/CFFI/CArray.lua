@@ -1,8 +1,8 @@
 local Type = require('Core.CFFI.Type')
 local cache = {}
 
----@param ElemT table
----@return table
+---@param ElemT CFFIType
+---@return CFFIType
 local function CreateCArray(ElemT)
     local T = Type.Create('_arr_' .. ElemT.name)
     T.niceName = format('Array<%s>', ElemT.niceName)
@@ -97,8 +97,8 @@ local function CreateCArray(ElemT)
     return T
 end
 
----@param ElemT table
----@return table
+---@param ElemT CFFIType
+---@return CFFIType
 local function CArray(ElemT)
     if cache[ElemT.name] then
         return cache[ElemT.name]

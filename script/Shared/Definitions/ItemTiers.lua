@@ -243,7 +243,7 @@ local function formatCredits(n)
     return PlayerWallet.format(n)
 end
 
----@param hull table
+---@param hull { sockets?: { mountSizeClass?: string }[] }
 ---@return string
 local function hullMountSummary(hull)
     local sizes = {}

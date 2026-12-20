@@ -29,7 +29,7 @@ local function current(data)
     return comp --[[@as ExplosionEffectComponent|nil]]
 end
 
----@param data table
+---@param data { explosion?: Entity }
 local function clear(data)
     if data.explosion and data.explosion:isValid() then
         Registry:destroyEntity(data.explosion, Registry.DESTROY_MODE.DESTROY_CHILDREN)

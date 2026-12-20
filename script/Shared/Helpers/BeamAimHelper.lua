@@ -10,8 +10,8 @@ local TWO_PI = math.pi * 2
 
 ---@param sourcePosition Position|Vec3f
 ---@param targetPosition Position|Vec3f
----@param previousBasis table|nil
----@return table|nil
+---@param previousBasis BeamSwayBasis|nil
+---@return BeamSwayBasis|nil
 local function getBasis(sourcePosition, targetPosition, previousBasis)
     local dx = targetPosition.x - sourcePosition.x
     local dy = targetPosition.y - sourcePosition.y

@@ -1,6 +1,10 @@
 local Component = require("Core.ECS.Component")
 
 ---@class BeamSwayBasis
+---@field distance? number
+---@field lookX? number
+---@field lookY? number
+---@field lookZ? number
 ---@field rightX number
 ---@field rightY number
 ---@field rightZ number

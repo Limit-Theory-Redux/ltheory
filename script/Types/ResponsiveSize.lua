@@ -1,5 +1,5 @@
 local meta = {
-    ---@param cls table
+    ---@param cls { new: fun(self: unknown, ...: unknown): ResponsiveSize }
     ---@param ... unknown
     ---@return ResponsiveSize
     __call = function(cls, ...)

@@ -91,7 +91,7 @@ local function sensorOf(game)
 end
 
 ---@param game Meridian
----@return table
+---@return { id: string, name: string, note?: string, hint?: string, objects: SensorTestbedObjectSpec[] }
 local function currentSetup(game)
     return Setups[game.scenarioData.setupIndex or 1]
 end
@@ -322,7 +322,7 @@ end
 ---@param game Meridian
 local function clearSetup(game)
     ---@param entity Entity?
-    ---@param handle table?
+    ---@param handle ConstructHandle?
     local function remove(entity, handle)
         if handle then
             game:removeSceneConstruct(handle)
@@ -415,9 +415,10 @@ local function nextTarget(sensor)
     sensor:setTarget(list[index % #list + 1])
 end
 
----@param list table
----@param current unknown
----@return unknown
+---@generic T
+---@param list T[]
+---@param current T
+---@return T
 local function nextOf(list, current)
     for i, value in ipairs(list) do
         if value == current then return list[i % #list + 1] end

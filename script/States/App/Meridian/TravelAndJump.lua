@@ -128,11 +128,11 @@ function Meridian:assignHostility()
             require("Modules.Economy.Managers.MarketNews"):post(self, systemId, text, color)
         end
     end
-    ---@param rank table
+    ---@param rank LadderRank
     require("Modules.NPC.Infamy").onRank = function(rank)
         self:alert("INFAMY", string.format("Infamy: the hideouts call you %s now.", rank.name), { 1.0, 0.45, 0.35 })
     end
-    ---@param rank table
+    ---@param rank LadderRank
     require("Modules.NPC.Renown").onRank = function(rank)
         self:alert("RENOWN", string.format("Renown: the realms' stations know you as a %s now.", rank.name), { 1.0, 0.85, 0.35 })
     end

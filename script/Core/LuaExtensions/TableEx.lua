@@ -1,4 +1,4 @@
----@param t table
+---@param t table<unknown, unknown>
 function table.clear(t)
     for i = #t, 1, -1 do t[i] = nil end
 end
@@ -17,7 +17,7 @@ end
 
 ---@param tbl unknown
 ---@param recurse boolean?
----@param visited table?
+---@param visited table<unknown, boolean>?
 ---@param depth integer?
 ---@return string
 function table.tostring(tbl, recurse, visited, depth)

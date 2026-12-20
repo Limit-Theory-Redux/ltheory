@@ -94,7 +94,7 @@ function LuaTimers.report(top)
     return rows, timers:getFrameMs(), timers:getFrames()
 end
 
----@param cfg table
+---@param cfg { top?: integer }
 local function logReport(cfg)
     local rows, frameMs, frames = LuaTimers.report(cfg.top or 15)
     Log.Info("[LuaTimers] %d frames, %.2f ms a frame (mean, worst, calls a frame):", frames, frameMs)

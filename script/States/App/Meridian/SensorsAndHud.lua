@@ -202,7 +202,7 @@ function Meridian:logisticsMarket()
     ---@type LogisticsMarket
     local market = {
         quote = quote,
-        ---@param dock table
+        ---@param dock StationDock
         ---@param itemId integer
         ---@param units integer
         ---@param maxPrice integer

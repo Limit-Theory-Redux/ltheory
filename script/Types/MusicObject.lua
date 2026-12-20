@@ -11,7 +11,7 @@ local SoundManager = require('Shared.Audio.SoundManager')
 local MusicObject = {}
 MusicObject.__index = MusicObject
 
----@param arg table
+---@param arg { name?: string, path?: string, volume?: number, isAmbient?: boolean, isLooping?: boolean }
 ---@return MusicObject|nil
 function MusicObject:create(arg)
     if not arg.name or not arg.path or not arg.volume then
