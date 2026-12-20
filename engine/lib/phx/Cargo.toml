@@ -1,6 +1,6 @@
 [package]
 name = "phx"
-rust-version = "1.86"
+rust-version = "1.88"
 
 version.workspace = true
 authors.workspace = true
@@ -52,7 +52,7 @@ kira = { version = "0.12", default-features = false, features = [
     "pcm",
 ] }
 libc = "0.2"
-mlua = { version = "0.10", features = ["luajit52", "vendored", "error-send"] }
+mlua = { version = "0.12", features = ["luajit52", "vendored", "error-send"] }
 notify = "8.2"
 parley = { version = "0.13", default-features = false, features = ["std"] }
 swash = "0.2"
