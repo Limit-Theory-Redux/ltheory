@@ -43,8 +43,10 @@ cargo clippy --profile ci-test --workspace --all-targets -- -D warnings
 cargo test --profile ci-test --no-fail-fast
 ```
 
-### Lua Static Analysis, Config, Save Schema, and Workflow Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)
+### Lua Static Analysis, Tests, Config, Save Schema, and Workflow Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)
 ```bash
+python3 tools/ci/run_lua_tests.py
+luajit tools/code-check.lua
 python3 tools/ci/lua_check.py --mode all --checklevel Warning
 luacheck script --config .luacheckrc --no-color --codes
 python3 tools/ci/config_check.py
@@ -52,8 +54,10 @@ python3 tools/ci/resource_check.py
 python3 tools/ci/save_schema.py
 python3 tools/ci/workflow_pin_check.py
 python3 tools/ci/workflow_hardening_check.py
-luajit tools/code-check.lua
-luajit tools/ci/test_save_file.lua
+```
+To run the optional 30-iteration save-worker latency benchmark locally, pass `--bench`:
+```bash
+luajit tools/save-worker-test.lua --bench
 ```
 
 ### Game Data and Headless Simulation Checks (`.github/workflows/data-check.yaml`)
@@ -78,6 +82,7 @@ python3 tools/ci/test_workflow_pin_check.py
 python3 tools/ci/test_workflow_hardening_check.py
 python3 tools/ci/test_build_version.py
 python3 tools/ci/test_resource_check.py
+python3 tools/ci/test_run_lua_tests.py
 python3 tools/test_data_editor.py
 ```
 Check Python and JavaScript syntax across `tools/`:

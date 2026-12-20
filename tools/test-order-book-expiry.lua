@@ -43,6 +43,7 @@ Enums = setmetatable({}, {
         return v
     end
 })
+dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
 
 local ComponentStub = Class("Component", function() end)
 function ComponentStub:setComponentName(name) self.componentName = name end
