@@ -8,11 +8,17 @@ neither tool installed: python3 tools/ci/test_lua_check.py
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import re
 import sys
+import tarfile
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -317,6 +323,133 @@ class UntypedParams(unittest.TestCase):
         self.assertEqual(r.stale, {"b.lua": (1, 2)})
         r = lc.untyped_params.ratchet({"a.lua": 4}, {"a.lua": 3}, files={"b.lua"})
         self.assertEqual((r.over, r.stale), ({}, {}))
+
+
+class InstallLuaLS(unittest.TestCase):
+    @staticmethod
+    def _make_tar_gz(entries: dict[str, bytes]) -> bytes:
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for name, data in entries.items():
+                info = tarfile.TarInfo(name=name)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+        return buf.getvalue()
+
+    @staticmethod
+    def _make_zip(entries: dict[str, bytes]) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, mode="w") as zf:
+            for name, data in entries.items():
+                zf.writestr(name, data)
+        return buf.getvalue()
+
+    @staticmethod
+    def _mock_urlopen(payload: bytes):
+        class _Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                self.close()
+                return False
+
+        return mock.patch("urllib.request.urlopen", return_value=_Resp(payload))
+
+    def test_pinned_digests_cover_all_platforms(self):
+        expected_platforms = {"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64"}
+        self.assertEqual(set(lc.LUALS_SHA256), expected_platforms)
+        for plat, digest in lc.LUALS_SHA256.items():
+            with self.subTest(platform=plat):
+                self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+    def test_matching_digest_installs_tar_gz(self):
+        archive = self._make_tar_gz({"bin/lua-language-server": b"#!/bin/sh\n"})
+        digest = hashlib.sha256(archive).hexdigest()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dest = Path(tmpdir) / "luals"
+            with (
+                mock.patch.object(lc, "luals_platform", return_value=("linux-x64", "tar.gz", "lua-language-server")),
+                mock.patch.dict(lc.LUALS_SHA256, {"linux-x64": digest}),
+                self._mock_urlopen(archive),
+            ):
+                binary = lc.install_luals(dest)
+            self.assertEqual(binary, dest / "bin" / "lua-language-server")
+            self.assertTrue(binary.is_file())
+            self.assertEqual(binary.read_bytes(), b"#!/bin/sh\n")
+
+    def test_matching_digest_installs_zip(self):
+        archive = self._make_zip({"bin/lua-language-server.exe": b"MZ"})
+        digest = hashlib.sha256(archive).hexdigest()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dest = Path(tmpdir) / "luals"
+            with (
+                mock.patch.object(lc, "luals_platform", return_value=("win32-x64", "zip", "lua-language-server.exe")),
+                mock.patch.dict(lc.LUALS_SHA256, {"win32-x64": digest}),
+                self._mock_urlopen(archive),
+            ):
+                binary = lc.install_luals(dest)
+            self.assertEqual(binary, dest / "bin" / "lua-language-server.exe")
+            self.assertTrue(binary.is_file())
+            self.assertEqual(binary.read_bytes(), b"MZ")
+
+    def test_mismatched_digest_fails_before_extraction(self):
+        archive = self._make_tar_gz({"bin/lua-language-server": b"tampered"})
+        actual = hashlib.sha256(archive).hexdigest()
+        expected = "0" * 64
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dest = Path(tmpdir) / "luals"
+            with (
+                mock.patch.object(lc, "luals_platform", return_value=("linux-x64", "tar.gz", "lua-language-server")),
+                mock.patch.dict(lc.LUALS_SHA256, {"linux-x64": expected}),
+                self._mock_urlopen(archive),
+                mock.patch("tarfile.open") as tar_open,
+            ):
+                with self.assertRaises(lc.CheckError) as ctx:
+                    lc.install_luals(dest)
+                tar_open.assert_not_called()
+            msg = str(ctx.exception)
+            self.assertIn("LUALS_SHA256", msg)
+            self.assertIn(expected, msg)
+            self.assertIn(actual, msg)
+            self.assertFalse(dest.exists())
+            self.assertEqual(list(Path(tmpdir).iterdir()), [])
+
+    def test_unmapped_platform_fails_closed_without_downloading(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dest = Path(tmpdir) / "luals"
+            with (
+                mock.patch.object(lc, "luals_platform", return_value=("freebsd-x64", "tar.gz", "lua-language-server")),
+                mock.patch("urllib.request.urlopen") as urlopen,
+            ):
+                with self.assertRaises(lc.CheckError) as ctx:
+                    lc.install_luals(dest)
+                urlopen.assert_not_called()
+            self.assertIn("LUALS_SHA256", str(ctx.exception))
+            self.assertIn("freebsd-x64", str(ctx.exception))
+            self.assertFalse(dest.exists())
+
+    def test_zip_rejects_traversal_and_absolute_paths(self):
+        for bad_name in ("../escape.txt", "/abs/escape.txt", r"foo\..\..\escape.txt", "C:/escape.txt"):
+            with self.subTest(member=bad_name):
+                archive = self._make_zip({
+                    "bin/lua-language-server.exe": b"MZ",
+                    bad_name: b"evil",
+                })
+                digest = hashlib.sha256(archive).hexdigest()
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    dest = Path(tmpdir) / "luals"
+                    with (
+                        mock.patch.object(
+                            lc, "luals_platform", return_value=("win32-x64", "zip", "lua-language-server.exe")
+                        ),
+                        mock.patch.dict(lc.LUALS_SHA256, {"win32-x64": digest}),
+                        self._mock_urlopen(archive),
+                    ):
+                        with self.assertRaises(lc.CheckError):
+                            lc.install_luals(dest)
+                    self.assertFalse(dest.exists())
+                    self.assertFalse((Path(tmpdir) / "escape.txt").exists())
 
 
 if __name__ == "__main__":
