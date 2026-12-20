@@ -72,31 +72,37 @@ impl ScissorUpdate {
 // `Renderer::pass_apply_scissor`, and `ImmBatcher` whose runs are keyed by it).
 #[luajit_ffi_gen::luajit_ffi]
 impl ClipRect {
+    #[bind(meta = false)]
     pub fn push(r: &mut Renderer, x: f32, y: f32, sx: f32, sy: f32) {
         let vp_size = r.target_size();
         r.data.clip_rect.push(vp_size, x, y, sx, sy);
     }
 
+    #[bind(meta = false)]
     pub fn push_combined(r: &mut Renderer, x: f32, y: f32, sx: f32, sy: f32) {
         let vp_size = r.target_size();
         r.data.clip_rect.push_combined(vp_size, x, y, sx, sy);
     }
 
+    #[bind(meta = false)]
     pub fn push_disabled(r: &mut Renderer) {
         let vp_size = r.target_size();
         r.data.clip_rect.push_disabled(vp_size);
     }
 
+    #[bind(meta = false)]
     pub fn push_transform(r: &mut Renderer, tx: f32, ty: f32, sx: f32, sy: f32) {
         let vp_size = r.target_size();
         r.data.clip_rect.push_transform(vp_size, tx, ty, sx, sy);
     }
 
+    #[bind(meta = false)]
     pub fn pop(r: &mut Renderer) {
         let vp_size = r.target_size();
         r.data.clip_rect.pop(vp_size);
     }
 
+    #[bind(meta = false)]
     pub fn pop_transform(r: &mut Renderer) {
         let vp_size = r.target_size();
         r.data.clip_rect.pop_transform(vp_size);

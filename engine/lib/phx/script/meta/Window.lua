@@ -4,12 +4,6 @@
 ---@class Window
 Window = {}
 
----@param r Renderer
-function Window:beginDraw(r) end
-
----@param r Renderer
-function Window:endDraw(r) end
-
 -- The window title.
 ---@return string
 function Window:title() end
