@@ -345,3 +345,28 @@ long). A station's radius comes from its kind's `radiusM` range (`StationEconomy
 seed (`SpawnerSystem:stationRadiusM`): outposts 400–700 m, factories about 1 km, colonies and power
 plants up to 2.5 km, shipyards, which build capital ships, 2.5–4 km. `Tests/Core/ScaleProbe` logs the
 sizes of a running game.
+
+### Scale chart
+
+`Testbeds/ScaleChart` builds one of each ship kind and station kind as the game spawns them, in one style
+(`LTHEORY_SCALE_STYLE`, the independents' by default): ships at their hull class's radius (a big hull at
+the midpoint of its `radiusM`), stations rescaled to the midpoint of their kind's `radiusM` as
+`SpawnerSystem:spawnStation` does, and one asteroid base. It draws each design as a blueprint, a side view
+over a top view, at true relative scale, labelled with its largest size. There are three bands, each at its
+own scale with a scale bar and known lengths drawn at that scale (the ISS, a Boeing 747, 1 km, a Star
+Destroyer):
+
+- stations, the base, the largest ship and a fighter;
+- big ships and capital hulls, with a frigate;
+- small ships, zoomed in.
+
+It logs each design's length, beam, height, spawn radius and how much of its side view is solid.
+`LTHEORY_SCALE_SHOT=<png>` saves the chart and quits.
+
+The outlines come from `Modules/Constructs/Managers/Blueprint.lua`:
+
+- `geometryOf` reads a construct's meshes, its station parts included, into one geometry in metres;
+- `rasterize` fills a side or top view into cells, giving the spans to draw it with;
+- `area` gives a view's solid area.
+
+A screen that shows a hull's class can draw the same outline.
