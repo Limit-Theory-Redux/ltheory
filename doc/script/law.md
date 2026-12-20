@@ -111,16 +111,23 @@ a level. The levels are data, in `StandingDefs`:
     (`Reputation:refusal`).
   - The HUD line gives the reason, and a card tells it at most every 30 s.
   - A black market (a den's fence) turns no one away.
+- **The player's own stations** (theirs, or a chartered player's faction's) never refuse them and add no
+  standing markup, whatever the player's standing with the liege.
 - **The player's fleet**: the planner's snapshot marks each station that turns the player away
   (`Refuses`) and each ship of theirs (`Flag.Player`). `JobPlanner`'s `closedTo` then keeps their ships
   from planning trades there. The stations are looked up only when the player has ships thinking.
 - **Contracts**: security work (patrol, sweep, escort), and a haul or recovery worth `valuableHaul` in
-  fees, need Friendly standing with the issuer's realm. Until then, `PlayerContracts:open` leaves them
-  out.
+  fees on the units it still wants, need Friendly standing with the issuer's realm
+  (`Reputation:mayServe`).
+  - The units are the contract's own, so the answer is the same for every ship.
+  - It is checked in `ProjectMethods.mayTake` for the player's ships. So the contract is left out of
+    `PlayerContracts:open`, and also pays no fee at a sale or in the order form's estimate.
+  - The planner's snapshot marks such offers `Barred` (hauls, patrols, sweeps), as it marks stations
+    `Refuses`, so the player's fleet doesn't plan them either.
 - **Standing rises with paid work.** Every contract or bounty paid to the player
   (`ProjectManager:pay`, `payContract`) raises it by `gainStep` per `gainPer` credits, at most `gainMax`
-  per payment, and the realm's liege by half as much. Crimes lower it (L1), and so do kills (the live
-  history).
+  per payment, and the realm's liege by half as much. Money that is the player's own (their projects,
+  their faction's) earns none. Crimes lower it (L1), and so do kills (the live history).
 - **The Factions screen** has a "Your standing" column: the level and the number, and the legal status
   (fined, wanted or hunted, with the sum).
 

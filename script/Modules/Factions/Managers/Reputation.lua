@@ -73,22 +73,36 @@ function Reputation:isPlayers(ship)
     return ownership ~= nil and ownership:getOwner() == player.id
 end
 
+---Whether an entity is the player's own (`isPlayers`: the player, their ships, their stations) or their
+---faction's (a chartered player's faction, its stations and ships).
+---@param entity Entity|nil
+---@return boolean
+function Reputation:isPlayersOwn(entity)
+    if not entity then return false end
+    if self:isPlayers(entity) then return true end
+    local mine = require("Modules.Player.Managers.PlayerFaction"):get()
+    if not mine then return false end
+    if entity.id == mine.id then return true end
+    local faction = FactionManager:factionOf(entity)
+    return faction ~= nil and faction.id == mine.id
+end
+
 ---The factor on the market tax for a trader at a station: the standing level's for the player and
----their fleet, 1 for anyone else.
+---their fleet, 1 for anyone else and at the player's own stations.
 ---@param station Entity
 ---@param trader Entity
 ---@return number
 function Reputation:taxFactor(station, trader)
-    if not self:isPlayers(trader) then return 1 end
+    if not self:isPlayers(trader) or self:isPlayersOwn(station) then return 1 end
     return (self:levelAt(station)).tax
 end
 
 ---Why a station turns the player's ships away, or nil: at Hostile standing, or while wanted there.
----A black market (a den's fence) turns no one away.
+---A black market (a den's fence) turns no one away, nor do the player's own stations.
 ---@param station Entity
 ---@return string|nil why
 function Reputation:refusal(station)
-    if not station or station:get(Economy.Fence) then return nil end
+    if not station or station:get(Economy.Fence) or self:isPlayersOwn(station) then return nil end
     local level = self:levelAt(station)
     if not level.dock then return "your standing is " .. level.name end
     local status, row = self:statusAt(station)
@@ -98,10 +112,10 @@ function Reputation:refusal(station)
     return nil
 end
 
----The level a contract calls for: its kind's (security work), or for a haul worth `valuableHaul` in
----fees, `valuableLevel`; nil when it calls for none.
+---The level a contract calls for: its kind's (security work), or for a haul or recovery worth
+---`valuableHaul` in fees on the units it still wants, `valuableLevel`; nil when it calls for none.
 ---@param contract table A project's `contract`
----@param units number|nil The units a haul is for
+---@param units number|nil The units the contract still wants (`contractUnits`)
 ---@return string|nil
 function Reputation:contractLevel(contract, units)
     if not contract then return nil end
@@ -126,11 +140,36 @@ function Reputation:mayOffer(contract, issuer, units)
     return history == nil or StandingDefs.reaches(value, need)
 end
 
+---The units a project's contract still wants, the same for every ship: a recovery's left to bring in,
+---a capped haul's still wanted at its station; 1 for any other (an uncapped haul is judged by its fee).
+---@param data ProjectComponent
+---@return number
+function Reputation:contractUnits(data)
+    local contract, target = data.contract, data.target
+    if not contract then return 1 end
+    if contract.kind == "recover" then return math.max(0, (target.quantity or 0) - (target.recovered or 0)) end
+    if contract.kind == "haul" and target.quantity then
+        return require("Modules.Projects.Managers.ProjectMethods").stillWanted(data)
+    end
+    return 1
+end
+
+---Whether the player's ships may serve a project's contract: be shown it, plan it and be paid for it
+---(`mayOffer`, on the units it still wants).
+---@param data ProjectComponent
+---@return boolean
+function Reputation:mayServe(data)
+    if not data.contract then return true end
+    return self:mayOffer(data.contract, Registry:alive(data.ownerId), self:contractUnits(data))
+end
+
 ---Raises the player's standing with a payer's realm for work paid (a contract, a bounty): by
----`gainStep` a `gainPer` credits, at most `gainMax`, and half that with the realm's liege.
+---`gainStep` a `gainPer` credits, at most `gainMax`, and half that with the realm's liege. The player's
+---own money (their projects, their faction's) earns no standing.
 ---@param payer Entity|nil The project's owner
 ---@param credits number
 function Reputation:credit(payer, credits)
+    if self:isPlayersOwn(payer) then return end
     local _, history = self:realmOf(payer)
     local model = history and liveHistory():model()
     if not model or not model.factions[history] or credits <= 0 then return end

@@ -30,6 +30,8 @@ local Component = require("Core.ECS.Component")
 ---@field earned number Credits earned, all told
 ---@field spent number Credits spent on purchases, all told
 ---@field earnedBy table<string, number> Credits earned per job kind
+---@field payouts number[] What its last jobs earned, the latest last (at most `PAYOUTS`)
+---@field earnedAtTrip number What it had earned, all told, when its last job ended
 ---@field activity string What the agent does now, for display
 ---@overload fun(self: EconomyAgentComponent, kind: string|nil): EconomyAgentComponent subclass internal
 ---@overload fun(kind: string|nil): EconomyAgentComponent subclass external
@@ -46,6 +48,8 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     self.earned = 0
     self.spent = 0
     self.earnedBy = {}
+    self.payouts = {}
+    self.earnedAtTrip = 0
     self.activity = "idle"
     -- Its owner's standing orders (`EconomyAgentComponent.Orders`): which work its captain takes.
     self.orders = "any"
@@ -54,11 +58,13 @@ local EconomyAgentComponent = Subclass("EconomyAgentComponent", Component, funct
     ---@type integer|nil The project its owner assigned it to: while that project is open, its captain
     ---takes the project's contracts only (`JobPlanner`), whatever the standing orders
     self.projectId = nil
-    ---@type string|nil Its owner's direct order (`AgentCommands`), over the standing orders: "hold" or
-    ---"follow"; nil when it has none
+    ---@type string|nil Its owner's direct order (`AgentCommands`), over the standing orders: "hold",
+    ---"follow", "attack", "guard", "dock" or "jump"; nil when it has none
     self.command = nil
-    ---@type integer|nil The ship a "follow" follows
+    ---@type integer|nil What the order is about: the ship it follows or attacks, what it guards, where it docks
     self.commandTargetId = nil
+    ---@type integer|nil The galaxy's system a "jump" goes to
+    self.commandSystem = nil
     ---@type { x: number, y: number, z: number }|nil Where the ship was when ordered: a "hold" keeps to it
     self.commandAt = nil
     ---@type number|nil When it was ordered (economy seconds)
@@ -104,10 +110,23 @@ function EconomyAgentComponent:addEarnings(kind, credits)
     self.earnedBy[kind] = (self.earnedBy[kind] or 0) + credits
 end
 
+---Ends a job: counts the trip, and keeps what it earned since the last one (its sale, a contract's
+---fee, a bounty) among the last `PAYOUTS`.
+function EconomyAgentComponent:finishTrip()
+    self.trips = self.trips + 1
+    local payouts = self.payouts
+    payouts[#payouts + 1] = self.earned - self.earnedAtTrip
+    self.earnedAtTrip = self.earned
+    while #payouts > EconomyAgentComponent.PAYOUTS do table.remove(payouts, 1) end
+end
+
 ---@return integer trips, number earned, number spent
 function EconomyAgentComponent:getStats()
     return self.trips, self.earned, self.spent
 end
+
+-- How many of its last jobs' earnings an agent keeps (`payouts`).
+EconomyAgentComponent.PAYOUTS = 8
 
 ---The standing orders an owner can give its ship's captain, and the planner's code for each (`JobPlanner`
 ---`Agent.Orders`): any work, trade (sales and trade routes), mining (mining, salvage and sales of what it

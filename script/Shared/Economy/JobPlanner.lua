@@ -9,7 +9,7 @@
 --- Design: doc/script/economy.md
 local NavEstimate = require("Shared.Helpers.NavEstimate")
 
-local floor, min, max, sqrt = math.floor, math.min, math.max, math.sqrt
+local floor, ceil, min, max, sqrt = math.floor, math.ceil, math.min, math.max, math.sqrt
 
 local JobPlanner = {}
 
@@ -21,9 +21,11 @@ JobPlanner.Layout = {
     -- project its owner assigned it to (`Project`, 0: none): an assigned ship takes that project's
     -- contracts only (and sells what it carries, or parks), whatever its orders. `Size` is the ship's
     -- radius in metres (0: unknown, a small ship) and `Hold` its hold's whole mass (-1: no limit).
+    -- `Lasers` is how many mining lasers it fires at once (0: none) and `Lines` its on-board refinery's
+    -- lines (0: none).
     Agent = { Id = 0, X = 1, Y = 2, Z = 3, MaxSpeed = 4, Drag = 5, OpenCap = 6, RampDown = 7, DriveMin = 8,
         FreeMass = 9, Balance = 10, Faction = 11, Flags = 12, Caution = 13, Owner = 14, Orders = 15, Project = 16,
-        Size = 17, Hold = 18, Stride = 19 },
+        Size = 17, Hold = 18, Lasers = 19, Lines = 20, Stride = 21 },
     -- A station: where a ship stops near it (stand-off and arrival), its radius, faction, free ports
     -- for small ships, `Open` 1 for a black market (a fence), where captains of any faction trade, its
     -- large berths (`DockingSystem`): the largest ship radius (metres) one takes (`Berths`) and a free
@@ -35,25 +37,29 @@ JobPlanner.Layout = {
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
     -- A Supply project's haul contract on a route adds its fee a unit for the captains it lets take it
     -- (`Takers`: 0 anyone not hostile to its owner's faction, 1 the owner's faction, 2 the owner's own
-    -- ships); `Project` is the contract's project (0: none).
+    -- ships); `Project` is the contract's project (0: none). `Barred` 1: the player's ships may not take
+    -- it, short of the standing it calls for (`Reputation:mayServe`).
     Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, ContractFee = 7,
-        Takers = 8, ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
+        Takers = 8, ContractOwner = 9, ContractFaction = 10, Project = 11, Barred = 12, Stride = 13 },
     -- A Mine method's contract on a mining run pays its fee a unit, as a Trade's does.
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, ContractFee = 7, Takers = 8,
         ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
-    -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction, and
-    -- its project.
+    -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction, its
+    -- project, and `Barred` (as a Trade's).
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Takers = 4, Owner = 5, Faction = 6, Project = 7,
-        Stride = 8 },
+        Barred = 8, Stride = 9 },
     -- Security at a danger hotspot (a place among the rocks), for the ships of the faction that pays.
     Sweep = { Spot = 0, Faction = 1, Payout = 2, Duration = 3, Slots = 4, Defense = 5, Takers = 6, Owner = 7,
-        Project = 8, Stride = 9 },
+        Project = 8, Barred = 9, Stride = 10 },
     -- Scrap in a wreck (a place among the rocks) and a station that bids for it.
     Salvage = { Wreck = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, Stride = 6 },
     -- What an agent carries, and the rocks it has given up on until a time: by the agent's index (1-based).
     Cargo = { Agent = 0, Item = 1, Count = 2, Stride = 3 },
     BadRock = { Agent = 0, Rock = 1, Until = 2, Stride = 3 },
     ItemMass = { Item = 0, Mass = 1, Stride = 2 },
+    -- What an industry ship refines on board: an ore into a material, `Ratio` units of it a unit of
+    -- ore, a unit of ore taking `Seconds` on one line.
+    Refine = { Ore = 0, Output = 1, Ratio = 2, Seconds = 3, Stride = 4 },
     -- A danger hotspot (`ThreatSystem`): where, and how dangerous.
     Danger = { X = 0, Y = 1, Z = 2, Danger = 3, Stride = 4 },
     -- An ion storm (`WeatherSystem`): where, how large, and how bad now (0..1).
@@ -68,7 +74,7 @@ JobPlanner.Layout = {
 
 JobPlanner.Kind = { None = 0, Sale = 1, Trade = 2, Mining = 3, Patrol = 4, Raid = 5, Park = 6, Salvage = 7, Sweep = 8 }
 -- `Player`: a ship of the player's fleet.
-JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16, Player = 32 }
+JobPlanner.Flag = { Laser = 1, Armed = 2, Marauder = 4, Hold = 8, InSpace = 16, Refines = 32, Player = 64 }
 -- The job kinds each standing order lets a captain take (`EconomyAgentComponent.Orders`; 0: any).
 JobPlanner.OrderKinds = {
     [1] = { [1] = true, [2] = true, [6] = true },                  -- trade: sales, trade routes, parking
@@ -185,12 +191,14 @@ function JobPlanner.planAll(s, checkpoint)
     ---Whether an agent may take a route's haul contract (`Trade.Takers`).
     local function mayTake(a, offer)
         if (offer.ContractFee or 0) <= 0 then return false end
+        if offer.Barred == 1 and has(a.Flags, Flag.Player) then return false end
         if offer.Takers == 2 then return a.Owner == offer.ContractOwner end
         if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.ContractFaction end
         return not isHostile(a.Faction, offer.ContractFaction)
     end
     ---Whether an agent may take a security contract (`Patrol`/`Sweep` `Takers`, `Owner`, `Faction`).
     local function mayTakeSecurity(a, offer)
+        if offer.Barred == 1 and has(a.Flags, Flag.Player) then return false end
         if offer.Takers == 2 then return a.Owner == offer.Owner end
         if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.Faction end
         return not isHostile(a.Faction, offer.Faction)
@@ -218,6 +226,8 @@ function JobPlanner.planAll(s, checkpoint)
 
     local masses = {}
     for _, row in ipairs(records(s.itemMasses, L.ItemMass)) do masses[row.Item] = row.Mass end
+    local refines = {}
+    for _, row in ipairs(records(s.refines or {}, L.Refine)) do refines[row.Ore] = row end
     local bids = {}
     for _, bid in ipairs(records(s.bids, L.Bid)) do
         bids[bid.Item] = bids[bid.Item] or {}
@@ -279,7 +289,7 @@ function JobPlanner.planAll(s, checkpoint)
     local cargoOf, badRocksOf = {}, {}
     for _, row in ipairs(records(s.cargo, L.Cargo)) do
         cargoOf[row.Agent] = cargoOf[row.Agent] or {}
-        cargoOf[row.Agent][row.Item] = row.Count
+        cargoOf[row.Agent][row.Item] = (cargoOf[row.Agent][row.Item] or 0) + row.Count
     end
     for _, row in ipairs(records(s.badRocks, L.BadRock)) do
         badRocksOf[row.Agent] = badRocksOf[row.Agent] or {}
@@ -288,6 +298,7 @@ function JobPlanner.planAll(s, checkpoint)
 
     local now, dock, minProfit = p.now or 0, p.dockOverheadS or 0, p.minProfit or 0
     local miningRate, miningRunS = max(p.miningRate or 0.1, 1e-6), p.miningRunS or 180
+    local refineRunS = p.refineRunS or miningRunS
     local maxMiners, raidS, raidValue = p.maxMinersPerAsteroid or 1, p.raidS or 60, p.raidValue or 0
     local salvageRate = max(p.salvageRate or 0.5, 1e-6)
     -- A big ship (`bigShipM` in radius or more) docks only at a station's large berths, where drones
@@ -405,8 +416,12 @@ function JobPlanner.planAll(s, checkpoint)
             end
         end
 
+        -- A ship firing several lasers mines that many times as fast.
+        local rate = miningRate * max(1, a.Lasers or 1)
+
         -- A mining run, of the length miners make, counting what the station uses meanwhile as demand.
-        if has(a.Flags, Flag.Laser) then
+        -- An industry ship refines what it mines instead (below).
+        if has(a.Flags, Flag.Laser) and not has(a.Flags, Flag.Refines) then
             for _, offer in ipairs(mining) do
                 local rockPlace, station = placeOfRock(offer.Rock), placeOfStation(offer.Station)
                 local avoidUntil = bad[offer.Rock]
@@ -414,17 +429,53 @@ function JobPlanner.planAll(s, checkpoint)
                     and not (avoidUntil and now < avoidUntil) and not closedTo(a, stations[station])
                     and docksAt(stations[station]) then
                     local left = offer.Left - claimed(claimKey("rock", offer.Rock, offer.Item))
-                    local load = min(room(offer.Item), max(1, floor(miningRate * miningRunS)))
+                    local load = min(room(offer.Item), max(1, floor(rate * miningRunS)))
                     local flightS = fromHere[rockPlace] + legs(ship, a.DriveMin, profileKey, rockPlace)[station]
-                    local runS = flightS + load / miningRate
+                    local runS = flightS + load / rate
                     local demand = offer.Demand + floor(offer.UseRate * runS) - claimed(claimKey("bid", offer.Station, offer.Item))
                     local amount = min(left, demand, load)
                     local value = (offer.Sell + (mayTake(a, offer) and offer.ContractFee or 0)) * amount
                     if amount > 0 and value >= minProfit then
                         consider({ kind = Kind.Mining, item = offer.Item, quantity = amount, source = offer.Rock,
                             destination = offer.Station, sell = offer.Sell, project = offer.Project,
-                            score = risked(value / max(1, flightS + amount / miningRate + dock + handling(offer.Item, amount)),
+                            score = risked(value / max(1, flightS + amount / rate + dock + handling(offer.Item, amount)),
                                 places[rockPlace], stations[station]) })
+                    end
+                end
+            end
+        end
+
+        -- An industry ship's run: a rock's ore mined and refined on board as it flies, the material sold
+        -- where it is bid for. The flight to the buyer and the refining overlap; the longer counts.
+        -- It sets out with an empty hold: what it holds (a batch's material) it sells first.
+        if has(a.Flags, Flag.Laser) and has(a.Flags, Flag.Refines) and next(cargo) == nil then
+            local seen = {}
+            for _, offer in ipairs(mining) do
+                local recipe, rockPlace = refines[offer.Item], placeOfRock(offer.Rock)
+                local key = offer.Rock .. ":" .. offer.Item
+                local avoidUntil = bad[offer.Rock]
+                if recipe and rockPlace and not seen[key] and claimed("miners:" .. offer.Rock) < maxMiners
+                    and not (avoidUntil and now < avoidUntil) then
+                    seen[key] = true
+                    local left = offer.Left - claimed(claimKey("rock", offer.Rock, offer.Item))
+                    local load = min(left, room(offer.Item), max(1, floor(rate * refineRunS)))
+                    local toBuyer = legs(ship, a.DriveMin, profileKey, rockPlace)
+                    for _, bid in ipairs(bids[recipe.Output] or {}) do
+                        local station = placeOfStation(bid.Station)
+                        if station and not closedTo(a, stations[station]) and docksAt(stations[station]) then
+                            local open = bid.Demand - claimed(claimKey("bid", bid.Station, recipe.Output))
+                            local ore = min(load, ceil(open / max(recipe.Ratio, 1e-6)))
+                            local made = floor(ore * recipe.Ratio)
+                            local refineS = ore * recipe.Seconds / max(1, a.Lines or 1)
+                            local time = fromHere[rockPlace] + ore / rate + max(toBuyer[station], refineS) + dock
+                                + handling(recipe.Output, made)
+                            local value = bid.Price * made
+                            if made > 0 and value >= minProfit then
+                                consider({ kind = Kind.Mining, item = offer.Item, quantity = ore, source = offer.Rock,
+                                    destination = bid.Station, sell = bid.Price,
+                                    score = risked(value / max(1, time), places[rockPlace], stations[station]) })
+                            end
+                        end
                     end
                 end
             end

@@ -40,7 +40,9 @@ from the seed (the pages use `Math.random`), so a design is the same every time.
   engine's forward), so the hull scales (`Config.game.shipHulls.scale`) mean what they did.
 - `Testbeds/ShipGenerators`: a gallery of every generator side by side, or of the styles
   (`LTHEORY_GALLERY_STYLES=1`), each kind at its size in the game; `LTHEORY_GALLERY_ZOOM`, `_PITCH`,
-  `_YAW` and `_TURN` show a hull from every side.
+  `_YAW` and `_TURN` show a hull from every side; `LTHEORY_GALLERY_SLOTS=1` marks each hull's slots.
+- Each ship and station gets its slots from its hull's sockets and nozzles (`SlotLayout`): see
+  [Ship modules and slots](fitting.md).
 
 ## Built while the frames go on
 

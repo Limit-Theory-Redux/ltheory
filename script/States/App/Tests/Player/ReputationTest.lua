@@ -5,8 +5,10 @@
 --   the market tax, while an NPC trader pays the plain tax there (prices are the same for everyone);
 -- - docking is refused at Hostile and while wanted there, with the reason on the HUD line, and works once
 --   both are gone; a den's black market turns no one away;
--- - a Friendly-only contract (security work) shows only at Friendly;
--- - paid work raises standing with the issuer's realm;
+-- - a Friendly-only contract (security work) shows only at Friendly; a valuable recovery, judged on the
+--   units it still wants, pays the player only at Friendly;
+-- - paid work raises standing with the issuer's realm; the player's own station never refuses them, adds
+--   no markup, and its money earns no standing;
 -- - an own hauler plans no trade at a station that turns the player away;
 -- - the Factions screen draws the standing column (with LTHEORY_REPUTATION_SHOTS=<dir>, a screenshot of
 --   it and of the order form's standing line).
@@ -206,6 +208,34 @@ function ReputationTest:contracts()
     self:check(after > before and after - before <= StandingDefs.gainMax + 1e-9,
         "paid work raises standing with the issuer's realm (%.3f to %.3f)", before, after)
     setStanding(self.lawful.history, 0)
+    -- A valuable recovery is judged on the units it still wants, and checked where it pays
+    -- (`ProjectMethods.mayTake`), not only in the list; a small one asks for nothing.
+    local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+    local function recovery(left)
+        return { contract = { kind = "recover", fee = 500 }, target = { quantity = left, recovered = 0 },
+            ownerId = self.lawful.station.id }
+    end
+    local valuableAtNeutral = ProjectMethods.mayTake(recovery(100), self.playerShip)
+    setStanding(self.lawful.history, 0.3)
+    local valuableAtFriendly = ProjectMethods.mayTake(recovery(100), self.playerShip)
+    setStanding(self.lawful.history, 0)
+    self:check(not valuableAtNeutral and valuableAtFriendly and ProjectMethods.mayTake(recovery(10), self.playerShip),
+        "a valuable recovery pays the player only at Friendly, a small one at once (neutral %s, friendly %s)",
+        tostring(valuableAtNeutral), tostring(valuableAtFriendly))
+    -- The player's own station: never refuses them, no standing markup, and its money earns no standing.
+    local ownership = self.lawful.station:get(Economy.Ownership)
+    local owner = ownership:getOwner()
+    setStanding(self.lawful.history, -0.8)
+    ownership:setOwner(PlayerManager:getPlayer().id)
+    local refusal, factor = Reputation:refusal(self.lawful.station), Reputation:taxFactor(self.lawful.station, self.playerShip)
+    local standing = Reputation:standing(self.lawful.history)
+    Reputation:credit(self.lawful.station, 20000)
+    local gained = Reputation:standing(self.lawful.history) - standing
+    ownership:setOwner(owner)
+    setStanding(self.lawful.history, 0)
+    self:check(refusal == nil and factor == 1 and gained == 0,
+        "the player's own station never refuses them, adds no markup, and its pay earns no standing (%s, %s, %.3f)",
+        tostring(refusal), tostring(factor), gained)
 end
 
 ---Writes a bounty on the player in the lawful station's realm (or clears it, with 0).

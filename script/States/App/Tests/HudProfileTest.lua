@@ -35,7 +35,7 @@ local ELEMENTS = HudProfile.ELEMENTS
 local LIMITED = {
     ["speed-tape"] = "popup", ["ship-panel"] = "popup", ["travel-info"] = "popup", ["zone-line"] = "popup",
     ["camera-label"] = "always", ["aim-reticle"] = "always", capacitor = "popup", ["heat-warning"] = "popup",
-    ["fleet-strip"] = "popup",
+    ["missile-warning"] = "always", ["fleet-strip"] = "popup", ["weapon-groups"] = "popup",
     radar = "popup",
     ["target-panel"] = "popup",
     ["edge-glow"] = "always", ["contacts-in-view"] = "popup", ["target-brackets"] = "always",

@@ -8,6 +8,8 @@
 -- mouse was over it in the last frame's layout, and reports a click when the left button went down
 -- there this frame.
 
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+
 local Style = {}
 
 ---@param hex string "rrggbb"
@@ -21,7 +23,8 @@ end
 Style.rgb = rgb
 
 -- The docked layouts' palette: deep-space ground, glass panels, a blue hologram accent, green for
--- money in and up, red for money out and down, amber for warnings, violet and gold for missions.
+-- money in and up, red for money out and down, amber for warnings, violet for where a mission
+-- points and gold for its end.
 Style.Color = {
     Void = rgb("0a0e13"),
     Rail = rgb("0d141b"),
@@ -49,7 +52,6 @@ Style.Color = {
     GoHi = rgb("46a368"),
     -- Missions: violet marks what a mission asks for, gold its end.
     Mission = rgb("b48cff"),
-    MissionDim = rgb("b48cff", 0.16),
     Gold = rgb("f2c46d"),
     GoldDim = rgb("f2c46d", 0.16),
     Clear = Color(0, 0, 0, 0),
@@ -92,6 +94,12 @@ Style.Icon = {
     Bars = "\u{f0c9}",
 }
 
+-- Colours told apart in charts, one a series (a station's line), in this order.
+Style.Series = {
+    rgb("3987e5"), rgb("d95926"), rgb("199e70"), rgb("c98500"),
+    rgb("d55181"), rgb("8d6be0"), rgb("4fb3bf"), rgb("a3a63a"),
+}
+
 local CHAMFER = 15 -- the panels' cut top-left corner, pixels
 Style.CHAMFER = CHAMFER
 
@@ -129,6 +137,28 @@ end
 function Style.mass(kg)
     if math.abs(kg) < 1000 then return Style.thousands(kg) .. " kg" end
     return string.format("%.1f t", kg / 1000)
+end
+
+---Game units as real distance: "850 m", "12,300 km"; a dash for none.
+---@param units number
+---@return string
+function Style.distance(units)
+    if units == math.huge then return "-" end
+    local metres = units / ScaleConfig:toGameUnits(1, "starSystem")
+    if metres < 10000 then return Style.thousands(math.floor(metres)) .. " m" end
+    return Style.thousands(math.floor(metres / 1000)) .. " km"
+end
+
+---Economy seconds as a day of the game and a time: "D3 · 14:05" (the game starts on day 1); with
+---`dayOnly`, "D3".
+---@param seconds number
+---@param dayOnly boolean|nil
+---@return string
+function Style.when(seconds, dayOnly)
+    seconds = math.max(0, math.floor(seconds))
+    local day = math.floor(seconds / 86400) + 1
+    if dayOnly then return string.format("D%d", day) end
+    return string.format("D%d · %02d:%02d", day, math.floor(seconds / 3600) % 24, math.floor(seconds / 60) % 60)
 end
 
 ------------------------------------------------------------------------------

@@ -1,10 +1,12 @@
 local ConstructComponents = require("Modules.Constructs.Components")
 local ArmamentRecipes = require("Shared.Definitions.ArmamentRecipeDefs")
+local PlayerWeaponGroups = require("Modules.Player.Managers.PlayerWeaponGroups")
 
 ---The player's ship's weapons: a fighter's armament for its hull and style (`ArmamentRecipeDefs`),
 ---built onto the hull (`ArmedShipBuilder`), and a battery in the game's weapon system with its AI
 ---off, aimed by hand (`PlayerAim`, `WeaponBattery:setManualAim`), whose trigger the player holds
----(`setTrigger`): the turrets fire where the aim points, at a target or at nothing. A star system's
+---(`setTrigger`): the picked weapon group fires where the aim points, at a target or at nothing
+---(`PlayerWeaponGroups`; the mining laser's group holds the laser on instead). A star system's
 ---teardown destroys every battery and leaves the turrets on the hull; `rearm` gives the same
 ---armament a battery in the next system.
 ---@class PlayerArmament
@@ -25,6 +27,7 @@ function PlayerArmament:clear()
     self.battery = nil
     ---@type WeaponCombatSystem|nil
     self.weaponCombat = nil
+    PlayerWeaponGroups:clear()
 end
 
 ---Arms the player's ship `handle` (its `config` as built and its `seed`) in the game's weapon system;
@@ -38,7 +41,8 @@ function PlayerArmament:arm(weaponCombat, constructManager, handle, config, seed
     self:clear()
     if not weaponCombat then return end
     local ok, construction = pcall(function()
-        return require("Modules.Constructs.Managers.ArmedShipBuilder"):build(ArmamentRecipes[RECIPE](seed, config, seed),
+        local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
+        return ArmedShipBuilder:build(ArmamentRecipes[RECIPE](seed, config, seed),
             { constructManager = constructManager, shipConfig = config, shipHandle = handle })
     end)
     if not ok then
@@ -62,11 +66,10 @@ function PlayerArmament:rearm(weaponCombat)
     }))
 end
 
----Holds or releases the trigger.
+---Holds or releases the trigger, on the picked weapon group.
 ---@param held boolean
 function PlayerArmament:setTrigger(held)
-    local battery = self.battery
-    if battery and battery:isValid() then battery:setTriggerHeld(held) end
+    PlayerWeaponGroups:setTrigger(held)
 end
 
 ---Whether the player's ship carries weapons now.

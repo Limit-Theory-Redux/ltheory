@@ -34,6 +34,7 @@
 1. [Colonies: orbital ports and shuttles](colonies.md)
 1. [Weapons and engine plumes](weapons.md)
 1. [Drones](drones.md)
+1. [Ship modules and slots](fitting.md)
 1. [Contacts and the contact index](contacts.md)
 1. [Asteroids](asteroids.md)
 1. [Asteroid debris](asteroid-debris.md)
