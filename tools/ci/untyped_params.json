@@ -246,7 +246,6 @@
     "script/UI/HmGui/Views/Gameplay/StationTabs/Fitting.lua": 8,
     "script/UI/HmGui/Views/Gameplay/StationTabs/Industry.lua": 4,
     "script/UI/HmGui/Views/Gameplay/StationTabs/Market.lua": 1,
-    "script/UI/HmGui/Views/Gameplay/StationTabs/Nearby.lua": 4,
     "script/UI/HmGui/Views/Gameplay/StationTabs/Shared.lua": 4,
     "script/UI/HmGui/Views/Gameplay/StationTabs/Storage.lua": 5,
     "script/UI/HmGui/Views/Gameplay/TargetSensorPanel.lua": 9,

@@ -17,12 +17,20 @@ local MarketIntel = {
     stations = {},
     ---@type integer|nil
     range = nil,
+    ---@type integer
+    version = 0,
 }
+
+--- Mark the recorded intel as changed so cached views rebuild.
+function MarketIntel:markDirty()
+    self.version = self.version + 1
+end
 
 --- A new game: nothing known.
 function MarketIntel:reset()
     self.stations = {}
     self.range = nil
+    self:markDirty()
 end
 
 --- How many jumps out the books can still be read.
@@ -35,6 +43,7 @@ end
 ---@param jumps integer|nil nil to go back to the configured range
 function MarketIntel:setRange(jumps)
     self.range = jumps
+    self:markDirty()
 end
 
 --- Write down what a station's book says right now.
@@ -58,6 +67,7 @@ function MarketIntel:record(key, systemId, label, book, now)
         at = now,
         quotes = quotes,
     }
+    self:markDirty()
 end
 
 --- The systems within `range` jumps of `fromId`, by breadth first search over
@@ -89,12 +99,81 @@ local function withinJumps(galaxy, fromId, range)
     return distance
 end
 
+---@param a table
+---@param b table
+---@return boolean
+local function compareNearbyRows(a, b)
+    if a.jumps ~= b.jumps then return a.jumps < b.jumps end
+    return a.key < b.key
+end
+
+---@param a table
+---@param b table
+---@return boolean
+local function compareSpreadTrip(a, b)
+    if a.tripProfit ~= b.tripProfit then return a.tripProfit > b.tripProfit end
+    return a.roi > b.roi
+end
+
+---@param a table
+---@param b table
+---@return boolean
+local function compareSpreadRoi(a, b)
+    if a.roi ~= b.roi then return a.roi > b.roi end
+    return a.tripProfit > b.tripProfit
+end
+
+---@param a table
+---@param b table
+---@return boolean
+local function compareSpreadMargin(a, b)
+    return a.margin > b.margin
+end
+
+local SPREAD_COMPARATORS = {
+    trip = compareSpreadTrip,
+    roi = compareSpreadRoi,
+    margin = compareSpreadMargin,
+}
+
+---@param ask number
+---@param bid number
+---@param def table
+---@param maxBudget number|nil
+---@param cargoCap number|nil
+---@return number margin
+---@return number roi
+---@return integer units
+---@return number tripProfit
+local function computeSpreadMetrics(ask, bid, def, maxBudget, cargoCap)
+    local margin = bid - ask
+    local roi = margin / ask
+    local units = 1
+    if maxBudget and maxBudget > 0 then
+        units = math.max(1, math.floor(maxBudget / ask))
+    end
+    local mass = def.mass or 1
+    if cargoCap and cargoCap > 0 and mass > 0 then
+        local maxByHold = math.max(1, math.floor(cargoCap / mass))
+        units = math.min(units, maxByHold)
+    end
+    return margin, roi, units, units * margin
+end
+
+---@param rec table
+---@param now number
+---@return number
+local function stationAge(rec, now)
+    if rec.at ~= nil then return math.max(0, now - rec.at) end
+    return rec.age or 0
+end
+
 --- What is known of the markets within reach of a system, nearest first:
 --- one row per station, with how long ago it was seen.
 ---@param galaxy table|nil
 ---@param fromId integer the system the player is in
 ---@param now number the game clock
----@return table[] rows { key, label, systemId, systemName, jumps, age, quotes }
+---@return table[] rows { key, label, systemId, systemName, jumps, at, age, quoteCount, quotes }
 function MarketIntel:nearby(galaxy, fromId, now)
     local rows = {}
     local distance = galaxy and withinJumps(galaxy, fromId, self:getRange()) or { [fromId] = 0 }
@@ -102,21 +181,22 @@ function MarketIntel:nearby(galaxy, fromId, now)
         local jumps = distance[record.systemId]
         if jumps then
             local system = galaxy and galaxy.systems[record.systemId]
+            local quoteCount = 0
+            for _ in pairs(record.quotes) do quoteCount = quoteCount + 1 end
             rows[#rows + 1] = {
                 key = key,
                 label = record.label,
                 systemId = record.systemId,
                 systemName = system and system.name or ("System " .. record.systemId),
                 jumps = jumps,
+                at = record.at,
                 age = math.max(0, now - record.at),
+                quoteCount = quoteCount,
                 quotes = record.quotes,
             }
         end
     end
-    table.sort(rows, function(a, b)
-        if a.jumps ~= b.jumps then return a.jumps < b.jumps end
-        return a.key < b.key
-    end)
+    table.sort(rows, compareNearbyRows)
     return rows
 end
 
@@ -153,11 +233,11 @@ end
 ---@param fromId integer
 ---@param now number
 ---@param limit integer|nil how many to return (default 6)
----@param opts table|nil { maxBudget?: number, cargoCapacity?: number, affordableOnly?: boolean, sortBy?: "trip"|"roi"|"margin", uniqueItems?: boolean }
+---@param opts table|nil { nearby?: table[], maxBudget?: number, cargoCapacity?: number, affordableOnly?: boolean, sortBy?: "trip"|"roi"|"margin", uniqueItems?: boolean }
 ---@return table[] rows { item, buyAt, buyPrice, sellAt, sellPrice, margin, roi, units, tripProfit, jumps, age }
 function MarketIntel:bestSpreads(galaxy, fromId, now, limit, opts)
     opts = opts or {}
-    local nearby = self:nearby(galaxy, fromId, now)
+    local nearby = opts.nearby or self:nearby(galaxy, fromId, now)
     local maxBudget = opts.maxBudget
     local cargoCap = opts.cargoCapacity
     local affordableOnly = opts.affordableOnly == true
@@ -165,82 +245,145 @@ function MarketIntel:bestSpreads(galaxy, fromId, now, limit, opts)
     local uniqueItems = opts.uniqueItems ~= false
 
     local best = {}
-    local bestByItem = {}
 
-    for _, from in ipairs(nearby) do
-        for itemId, quote in pairs(from.quotes) do
-            if quote.ask and quote.ask > 0 then
-                if affordableOnly and maxBudget and quote.ask > maxBudget then
-                    goto next_item
-                end
-                for _, to in ipairs(nearby) do
-                    local other = to.quotes[itemId]
-                    if to.key ~= from.key and other and other.bid and other.bid > quote.ask then
-                        local def = Items:getDefinition(itemId)
-                        if def then
-                            local margin = other.bid - quote.ask
-                            local roi = margin / quote.ask
-                            local units = 1
-                            if maxBudget and maxBudget > 0 then
-                                units = math.max(1, math.floor(maxBudget / quote.ask))
-                            end
-                            local mass = def.mass or 1
-                            if cargoCap and cargoCap > 0 and mass > 0 then
-                                local maxByHold = math.max(1, math.floor(cargoCap / mass))
-                                units = math.min(units, maxByHold)
-                            end
-                            local tripProfit = units * margin
-                            local entry = {
-                                item = def,
-                                buyAt = from, buyPrice = quote.ask,
-                                sellAt = to, sellPrice = other.bid,
-                                margin = margin,
-                                roi = roi,
-                                units = units,
-                                tripProfit = tripProfit,
-                                jumps = math.max(from.jumps, to.jumps),
-                                age = math.max(from.age, to.age),
-                            }
-                            if uniqueItems then
-                                local prev = bestByItem[itemId]
-                                local better = not prev
-                                if prev then
-                                    if sortBy == "trip" then
-                                        better = tripProfit > prev.tripProfit
-                                    elseif sortBy == "roi" then
-                                        better = roi > prev.roi
-                                    else
-                                        better = margin > prev.margin
-                                    end
-                                end
-                                if better then bestByItem[itemId] = entry end
-                            else
-                                best[#best + 1] = entry
-                            end
+    if uniqueItems then
+        -- Single O(S * I) pass: for each item, keep the two lowest valid ask
+        -- stations and the two highest valid bid stations. Since margin, roi,
+        -- and tripProfit are all monotonically decreasing in ask and increasing
+        -- in bid, the optimal distinct-station pair must come from these two.
+        local byItem = {}
+        for idx, st in ipairs(nearby) do
+            for itemId, quote in pairs(st.quotes) do
+                local ask = quote.ask
+                local validAsk = ask and ask > 0
+                    and not (affordableOnly and maxBudget and ask > maxBudget)
+                local bid = quote.bid
+                local validBid = bid and bid > 0
+                if validAsk or validBid then
+                    local ext = byItem[itemId]
+                    if not ext then
+                        ext = {}
+                        byItem[itemId] = ext
+                    end
+                    if validAsk then
+                        if not ext.minAsk1 or ask < ext.minAsk1Price then
+                            ext.minAsk2, ext.minAsk2Price, ext.minAsk2Idx =
+                                ext.minAsk1, ext.minAsk1Price, ext.minAsk1Idx
+                            ext.minAsk1, ext.minAsk1Price, ext.minAsk1Idx = st, ask, idx
+                        elseif not ext.minAsk2 or ask < ext.minAsk2Price then
+                            ext.minAsk2, ext.minAsk2Price, ext.minAsk2Idx = st, ask, idx
+                        end
+                    end
+                    if validBid then
+                        if not ext.maxBid1 or bid > ext.maxBid1Price then
+                            ext.maxBid2, ext.maxBid2Price = ext.maxBid1, ext.maxBid1Price
+                            ext.maxBid1, ext.maxBid1Price = st, bid
+                        elseif not ext.maxBid2 or bid > ext.maxBid2Price then
+                            ext.maxBid2, ext.maxBid2Price = st, bid
                         end
                     end
                 end
             end
-            ::next_item::
+        end
+
+        for itemId, ext in pairs(byItem) do
+            local a1, b1 = ext.minAsk1, ext.maxBid1
+            if a1 and b1 then
+                local def = Items:getDefinition(itemId)
+                if def then
+                    local winFrom, winAsk, winTo, winBid
+                    local winMargin, winRoi, winUnits, winTrip, winScore
+
+                    if a1.key ~= b1.key then
+                        local ask, bid = ext.minAsk1Price, ext.maxBid1Price
+                        if bid > ask then
+                            winFrom, winAsk, winTo, winBid = a1, ask, b1, bid
+                            winMargin, winRoi, winUnits, winTrip =
+                                computeSpreadMetrics(ask, bid, def, maxBudget, cargoCap)
+                        end
+                    else
+                        -- Same station holds both lowest ask and highest bid:
+                        -- check the two distinct-station alternatives in `from`
+                        -- order so tie-breaking matches the brute-force scan.
+                        local a2 = ext.minAsk2
+                        local b2 = ext.maxBid2
+                        local f1, pAsk1, t1, pBid1
+                        local f2, pAsk2, t2, pBid2
+                        if a2 and ext.minAsk2Idx < ext.minAsk1Idx then
+                            f1, pAsk1, t1, pBid1 = a2, ext.minAsk2Price, b1, ext.maxBid1Price
+                            f2, pAsk2, t2, pBid2 = a1, ext.minAsk1Price, b2, ext.maxBid2Price
+                        else
+                            f1, pAsk1, t1, pBid1 = a1, ext.minAsk1Price, b2, ext.maxBid2Price
+                            f2, pAsk2, t2, pBid2 = a2, ext.minAsk2Price, b1, ext.maxBid1Price
+                        end
+
+                        if f1 and t1 and t1.key ~= f1.key and pBid1 > pAsk1 then
+                            local m, r, u, tp = computeSpreadMetrics(pAsk1, pBid1, def, maxBudget, cargoCap)
+                            winFrom, winAsk, winTo, winBid = f1, pAsk1, t1, pBid1
+                            winMargin, winRoi, winUnits, winTrip = m, r, u, tp
+                            winScore = sortBy == "trip" and tp or (sortBy == "roi" and r or m)
+                        end
+                        if f2 and t2 and t2.key ~= f2.key and pBid2 > pAsk2 then
+                            local m, r, u, tp = computeSpreadMetrics(pAsk2, pBid2, def, maxBudget, cargoCap)
+                            local score = sortBy == "trip" and tp or (sortBy == "roi" and r or m)
+                            if not winScore or score > winScore then
+                                winFrom, winAsk, winTo, winBid = f2, pAsk2, t2, pBid2
+                                winMargin, winRoi, winUnits, winTrip = m, r, u, tp
+                            end
+                        end
+                    end
+
+                    if winFrom then
+                        best[#best + 1] = {
+                            item = def,
+                            buyAt = winFrom, buyPrice = winAsk,
+                            sellAt = winTo, sellPrice = winBid,
+                            margin = winMargin,
+                            roi = winRoi,
+                            units = winUnits,
+                            tripProfit = winTrip,
+                            jumps = math.max(winFrom.jumps, winTo.jumps),
+                            age = math.max(stationAge(winFrom, now), stationAge(winTo, now)),
+                        }
+                    end
+                end
+            end
+        end
+    else
+        for _, from in ipairs(nearby) do
+            for itemId, quote in pairs(from.quotes) do
+                if quote.ask and quote.ask > 0 then
+                    if affordableOnly and maxBudget and quote.ask > maxBudget then
+                        goto next_item
+                    end
+                    for _, to in ipairs(nearby) do
+                        local other = to.quotes[itemId]
+                        if to.key ~= from.key and other and other.bid and other.bid > quote.ask then
+                            local def = Items:getDefinition(itemId)
+                            if def then
+                                local margin, roi, units, tripProfit =
+                                    computeSpreadMetrics(quote.ask, other.bid, def, maxBudget, cargoCap)
+                                best[#best + 1] = {
+                                    item = def,
+                                    buyAt = from, buyPrice = quote.ask,
+                                    sellAt = to, sellPrice = other.bid,
+                                    margin = margin,
+                                    roi = roi,
+                                    units = units,
+                                    tripProfit = tripProfit,
+                                    jumps = math.max(from.jumps, to.jumps),
+                                    age = math.max(stationAge(from, now), stationAge(to, now)),
+                                }
+                            end
+                        end
+                    end
+                end
+                ::next_item::
+            end
         end
     end
 
-    if uniqueItems then
-        for _, entry in pairs(bestByItem) do
-            best[#best + 1] = entry
-        end
-    end
-
-    table.sort(best, function(a, b)
-        if sortBy == "trip" then
-            if a.tripProfit ~= b.tripProfit then return a.tripProfit > b.tripProfit end
-            return a.roi > b.roi
-        elseif sortBy == "roi" then
-            if a.roi ~= b.roi then return a.roi > b.roi end
-            return a.tripProfit > b.tripProfit
-        end
-        return a.margin > b.margin
-    end)
+    table.sort(best, SPREAD_COMPARATORS[sortBy] or compareSpreadMargin)
     while #best > (limit or 6) do table.remove(best) end
     return best
 end
