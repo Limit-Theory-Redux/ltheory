@@ -75,7 +75,20 @@
     background: #080e18; color: var(--text); border: 1px solid var(--border);
     border-radius: 4px; padding: 7px 10px; font-family: var(--sans); font-size: 13px;
   }
-  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--teal); }
+  input:focus, select:focus, textarea:focus { border-color: var(--teal); }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible,
+  .tab:focus-visible,
+  .btn:focus-visible,
+  .doc-nav-item:focus-visible,
+  th[tabindex]:focus-visible,
+  .th-sort:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--bg);
+  }
   .search { flex: 1; min-width: 180px; }
 
   .table-wrap { flex: 1; overflow: auto; }
@@ -83,10 +96,16 @@
   th {
     position: sticky; top: 0; background: var(--panel); color: var(--sub);
     text-align: left; padding: 9px 11px; font-size: 11.5px; text-transform: uppercase;
-    letter-spacing: 0.05em; border-bottom: 1px solid var(--border); cursor: pointer;
+    letter-spacing: 0.05em; border-bottom: 1px solid var(--border);
     user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  th:hover { color: var(--teal); }
+  .th-sort {
+    background: none; border: none; border-radius: 2px; padding: 0; margin: 0;
+    color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit;
+    cursor: pointer; width: 100%; text-align: inherit; display: block;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .th-sort:hover { color: var(--teal); }
   td {
     padding: 9px 11px; border-bottom: 1px solid rgba(110,158,210,0.09);
     vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -580,14 +599,52 @@ function render(resetScroll = false) {
   else if (STATE.tab.startsWith('doc:')) renderStructuredDoc(app, STATE.tab.slice(4));
   else if (STATE.tab === 'raw') renderRaw(app);
   const nextWrap = document.querySelector('.table-wrap');
-  if (nextWrap && !resetScroll) {
-    nextWrap.scrollTop = savedTop;
-    nextWrap.scrollLeft = savedLeft;
+  if (nextWrap) {
+    nextWrap.scrollTop = resetScroll ? 0 : savedTop;
+    nextWrap.scrollLeft = resetScroll ? 0 : savedLeft;
   }
 }
 
 /* ======================== ITEMS TAB ======================== */
+function mountItemsShell(app) {
+  app.dataset.tab = 'items';
+  app.innerHTML = `
+    <div class="list-pane">
+      <div class="toolbar">
+        <input class="search" id="srch" placeholder="Search items by id, name, description...">
+        <select id="flt1"></select>
+        <button class="btn primary" id="btnNewItem"></button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th style="width:58px"><button type="button" class="th-sort" onclick="sortBy('id')">ID</button></th>
+            <th style="width:28%"><button type="button" class="th-sort" onclick="sortBy('name')">Name</button></th>
+            <th style="width:136px"><button type="button" class="th-sort" onclick="sortBy('group')">Group</button></th>
+            <th style="width:72px;text-align:right"><button type="button" class="th-sort" onclick="sortBy('volume')">Vol m³</button></th>
+            <th style="width:68px;text-align:right"><button type="button" class="th-sort" onclick="sortBy('mass')">Mass t</button></th>
+            <th style="width:88px;text-align:right"><button type="button" class="th-sort" onclick="sortBy('price')">Price</button></th>
+            <th>Description</th>
+          </tr></thead>
+          <tbody id="itemsBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="editor-pane" id="itemEditor"></div>
+  `;
+  bindToolbar();
+  document.getElementById('btnNewItem').onclick = () => {
+    const id = nextAllocId('item');
+    DRAFT.items[id] = { id, name: '', group: STATE.filter1 || 'Equipment', mass: 10, volume: 12.5, price: 1000, description: '' };
+    STATE.selectedId = id;
+    render();
+    document.getElementById('f_name')?.focus();
+  };
+}
+
 function renderItems(app) {
+  if (app.dataset.tab !== 'items') mountItemsShell(app);
+
   const all = mergedItems();
   const groups = [...new Set(all.map(i => i.group))];
   const q = STATE.search.toLowerCase();
@@ -603,61 +660,46 @@ function renderItems(app) {
     return String(va).localeCompare(String(vb)) * STATE.sortDir;
   });
 
+  const srch = document.getElementById('srch');
+  if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+
+  const flt1 = document.getElementById('flt1');
+  if (flt1) {
+    const groupsKey = JSON.stringify(groups);
+    if (flt1.dataset.optionsKey !== groupsKey) {
+      flt1.innerHTML = `<option value="">All Groups (${groups.length})</option>`
+        + groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+      flt1.dataset.optionsKey = groupsKey;
+    }
+    if (flt1.value !== STATE.filter1) flt1.value = STATE.filter1;
+  }
+
+  const nextId = nextAllocId('item');
+  const btnNew = document.getElementById('btnNewItem');
+  if (btnNew) btnNew.textContent = `+ New Item (#${nextId})`;
+
   const modByItem = new Map(mergedModules().map(m => [m.item, m]));
   const sel = all.find(i => i.id === STATE.selectedId) || null;
-  const nextId = nextAllocId('item');
-  app.innerHTML = `
-    <div class="list-pane">
-      <div class="toolbar">
-        <input class="search" id="srch" placeholder="Search items by id, name, description..." value="${esc(STATE.search)}">
-        <select id="flt1">
-          <option value="">All Groups (${groups.length})</option>
-          ${groups.map(g => `<option value="${esc(g)}" ${STATE.filter1===g?'selected':''}>${esc(g)}</option>`).join('')}
-        </select>
-        <button class="btn primary" id="btnNewItem">+ New Item (#${nextId})</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr>
-            <th onclick="sortBy('id')" style="width:58px">ID</th>
-            <th onclick="sortBy('name')" style="width:28%">Name</th>
-            <th onclick="sortBy('group')" style="width:136px">Group</th>
-            <th onclick="sortBy('volume')" style="width:72px;text-align:right">Vol m³</th>
-            <th onclick="sortBy('mass')" style="width:68px;text-align:right">Mass t</th>
-            <th onclick="sortBy('price')" style="width:88px;text-align:right">Price</th>
-            <th>Description</th>
-          </tr></thead>
-          <tbody>
-            ${rows.map(it => {
-              const dirty = Boolean(DRAFT.items[it.id]);
-              const linkedMod = modByItem.get(it.name);
-              const effDesc = it.description || (linkedMod && linkedMod.description) || '';
-              return `
-                <tr data-id="${it.id}" class="${sel && sel.id===it.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${it.id})">
-                  <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${it.id}</td>
-                  <td class="editable" data-edit="name" onclick="cellClick(event, this, 'items', ${it.id}, 'name')"><strong>${esc(it.name || '(unnamed)')}</strong></td>
-                  <td class="editable" data-edit="group" onclick="cellClick(event, this, 'items', ${it.id}, 'group')"><span class="pill">${esc(it.group)}</span></td>
-                  <td class="num editable" data-edit="volume" onclick="cellClick(event, this, 'items', ${it.id}, 'volume')">${it.volume ?? it.mass ?? 0}</td>
-                  <td class="num dim editable" data-edit="mass" onclick="cellClick(event, this, 'items', ${it.id}, 'mass')">${it.mass ?? 0}</td>
-                  <td class="num editable" data-edit="price" onclick="cellClick(event, this, 'items', ${it.id}, 'price')">${it.price ? Number(it.price).toLocaleString() : '<span class="dim">—</span>'}</td>
-                  <td class="dim editable" data-edit="description" onclick="cellClick(event, this, 'items', ${it.id}, 'description')" title="${esc(effDesc)}">${esc(effDesc)}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-    <div class="editor-pane" id="itemEditor"></div>
-  `;
-  bindToolbar();
-  document.getElementById('btnNewItem').onclick = () => {
-    const id = nextAllocId('item');
-    DRAFT.items[id] = { id, name: '', group: STATE.filter1 || 'Equipment', mass: 10, volume: 12.5, price: 1000, description: '' };
-    STATE.selectedId = id;
-    render();
-    document.getElementById('f_name')?.focus();
-  };
+  const tbody = document.getElementById('itemsBody');
+  if (tbody) {
+    tbody.innerHTML = rows.map(it => {
+      const dirty = Boolean(DRAFT.items[it.id]);
+      const linkedMod = modByItem.get(it.name);
+      const effDesc = it.description || (linkedMod && linkedMod.description) || '';
+      return `
+        <tr data-id="${it.id}" class="${sel && sel.id===it.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${it.id})">
+          <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${it.id}</td>
+          <td class="editable" data-edit="name" onclick="cellClick(event, this, 'items', ${it.id}, 'name')"><strong>${esc(it.name || '(unnamed)')}</strong></td>
+          <td class="editable" data-edit="group" onclick="cellClick(event, this, 'items', ${it.id}, 'group')"><span class="pill">${esc(it.group)}</span></td>
+          <td class="num editable" data-edit="volume" onclick="cellClick(event, this, 'items', ${it.id}, 'volume')">${it.volume ?? it.mass ?? 0}</td>
+          <td class="num dim editable" data-edit="mass" onclick="cellClick(event, this, 'items', ${it.id}, 'mass')">${it.mass ?? 0}</td>
+          <td class="num editable" data-edit="price" onclick="cellClick(event, this, 'items', ${it.id}, 'price')">${it.price ? Number(it.price).toLocaleString() : '<span class="dim">—</span>'}</td>
+          <td class="dim editable" data-edit="description" onclick="cellClick(event, this, 'items', ${it.id}, 'description')" title="${esc(effDesc)}">${esc(effDesc)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
   if (sel) renderItemForm(sel);
   else document.getElementById('itemEditor').innerHTML = `<div class="editor-body dim">Select an item to edit or click <strong>+ New Item</strong>.<br><br>Edits are cached automatically as you move between items. Press <strong>Save All</strong> (or <span class="mono">Ctrl+S</span>) when ready.</div>`;
 }
@@ -771,10 +813,53 @@ function renderItemForm(it) {
 }
 
 /* ======================== MODULES TAB ======================== */
-function renderModules(app) {
-  const all = mergedModules();
+function mountModulesShell(app) {
   const slots = ['weapon', 'module', 'auxiliary', 'keystone'];
   const classes = ['S', 'M', 'L', 'C'];
+  app.dataset.tab = 'modules';
+  app.innerHTML = `
+    <div class="list-pane">
+      <div class="toolbar">
+        <input class="search" id="srch" placeholder="Search modules by name, slot, description...">
+        <select id="flt1">
+          <option value="">All Slots</option>
+          ${slots.map(s => `<option value="${s}">${s}</option>`).join('')}
+        </select>
+        <select id="flt2">
+          <option value="">All Classes</option>
+          ${classes.map(c => `<option value="${c}">${c}</option>`).join('')}
+        </select>
+        <button class="btn primary" id="btnNewMod"></button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th style="width:56px"><button type="button" class="th-sort" onclick="sortBy('id')">ID</button></th>
+            <th style="width:32%"><button type="button" class="th-sort" onclick="sortBy('name')">Name</button></th>
+            <th style="width:94px"><button type="button" class="th-sort" onclick="sortBy('slot')">Slot</button></th>
+            <th style="width:58px">Class</th>
+            <th>Effects / Weapon</th>
+          </tr></thead>
+          <tbody id="modulesBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="editor-pane" id="modEditor"></div>
+  `;
+  bindToolbar();
+  document.getElementById('btnNewMod').onclick = () => {
+    const id = nextAllocId('module');
+    DRAFT.modules[id] = { id, name: '', item: '', slot: 'module', class: 'M', description: '', effects: { add: {}, scale: {} }, _createItem: true };
+    STATE.selectedId = id;
+    render();
+    document.getElementById('m_name')?.focus();
+  };
+}
+
+function renderModules(app) {
+  if (app.dataset.tab !== 'modules') mountModulesShell(app);
+
+  const all = mergedModules();
   const q = STATE.search.toLowerCase();
   let rows = all.filter(m => {
     if (STATE.filter1 && m.slot !== STATE.filter1) return false;
@@ -789,62 +874,38 @@ function renderModules(app) {
     return String(va).localeCompare(String(vb)) * STATE.sortDir;
   });
 
-  const sel = all.find(m => m.id === STATE.selectedId) || null;
+  const srch = document.getElementById('srch');
+  if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+  const flt1 = document.getElementById('flt1');
+  if (flt1 && flt1.value !== STATE.filter1) flt1.value = STATE.filter1;
+  const flt2 = document.getElementById('flt2');
+  if (flt2 && flt2.value !== STATE.filter2) flt2.value = STATE.filter2;
+
   const nextId = nextAllocId('module');
-  app.innerHTML = `
-    <div class="list-pane">
-      <div class="toolbar">
-        <input class="search" id="srch" placeholder="Search modules by name, slot, description..." value="${esc(STATE.search)}">
-        <select id="flt1">
-          <option value="">All Slots</option>
-          ${slots.map(s => `<option value="${s}" ${STATE.filter1===s?'selected':''}>${s}</option>`).join('')}
-        </select>
-        <select id="flt2">
-          <option value="">All Classes</option>
-          ${classes.map(c => `<option value="${c}" ${STATE.filter2===c?'selected':''}>${c}</option>`).join('')}
-        </select>
-        <button class="btn primary" id="btnNewMod">+ New Module (#${nextId})</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr>
-            <th onclick="sortBy('id')" style="width:56px">ID</th>
-            <th onclick="sortBy('name')" style="width:32%">Name</th>
-            <th onclick="sortBy('slot')" style="width:94px">Slot</th>
-            <th style="width:58px">Class</th>
-            <th>Effects / Weapon</th>
-          </tr></thead>
-          <tbody>
-            ${rows.map(m => {
-              const dirty = Boolean(DRAFT.modules[m.id]);
-              const cls = m.class || m.size || 'S';
-              const eff = m.weapon ? `weapon: ${m.weapon}`
-                : [m.effects?.add ? 'add ' + JSON.stringify(m.effects.add) : '', m.effects?.scale ? 'scale ' + JSON.stringify(m.effects.scale) : ''].filter(Boolean).join(' · ');
-              const sc = m.slot==='keystone'?'gold':m.slot==='auxiliary'?'teal':m.slot==='weapon'?'red':'';
-              return `
-                <tr data-id="${m.id}" class="${sel && sel.id===m.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${m.id})">
-                  <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${m.id}</td>
-                  <td class="editable" data-edit="name" onclick="cellClick(event, this, 'modules', ${m.id}, 'name')"><strong>${esc(m.name || '(unnamed)')}</strong></td>
-                  <td class="editable" data-edit="slot" onclick="cellClick(event, this, 'modules', ${m.id}, 'slot')"><span class="pill ${sc}">${esc(m.slot)}</span></td>
-                  <td class="mono editable" data-edit="class" onclick="cellClick(event, this, 'modules', ${m.id}, 'class')">${esc(cls)}</td>
-                  <td class="mono dim" style="font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eff)}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-    <div class="editor-pane" id="modEditor"></div>
-  `;
-  bindToolbar();
-  document.getElementById('btnNewMod').onclick = () => {
-    const id = nextAllocId('module');
-    DRAFT.modules[id] = { id, name: '', item: '', slot: 'module', class: 'M', description: '', effects: { add: {}, scale: {} }, _createItem: true };
-    STATE.selectedId = id;
-    render();
-    document.getElementById('m_name')?.focus();
-  };
+  const btnNew = document.getElementById('btnNewMod');
+  if (btnNew) btnNew.textContent = `+ New Module (#${nextId})`;
+
+  const sel = all.find(m => m.id === STATE.selectedId) || null;
+  const tbody = document.getElementById('modulesBody');
+  if (tbody) {
+    tbody.innerHTML = rows.map(m => {
+      const dirty = Boolean(DRAFT.modules[m.id]);
+      const cls = m.class || m.size || 'S';
+      const eff = m.weapon ? `weapon: ${m.weapon}`
+        : [m.effects?.add ? 'add ' + JSON.stringify(m.effects.add) : '', m.effects?.scale ? 'scale ' + JSON.stringify(m.effects.scale) : ''].filter(Boolean).join(' · ');
+      const sc = m.slot==='keystone'?'gold':m.slot==='auxiliary'?'teal':m.slot==='weapon'?'red':'';
+      return `
+        <tr data-id="${m.id}" class="${sel && sel.id===m.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${m.id})">
+          <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${m.id}</td>
+          <td class="editable" data-edit="name" onclick="cellClick(event, this, 'modules', ${m.id}, 'name')"><strong>${esc(m.name || '(unnamed)')}</strong></td>
+          <td class="editable" data-edit="slot" onclick="cellClick(event, this, 'modules', ${m.id}, 'slot')"><span class="pill ${sc}">${esc(m.slot)}</span></td>
+          <td class="mono editable" data-edit="class" onclick="cellClick(event, this, 'modules', ${m.id}, 'class')">${esc(cls)}</td>
+          <td class="mono dim" style="font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eff)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
   if (sel) renderModuleForm(sel);
   else document.getElementById('modEditor').innerHTML = `<div class="editor-body dim">Select a module to edit or click <strong>+ New Module</strong>.</div>`;
 }
@@ -989,7 +1050,45 @@ const RECIPE_CLASS_LABEL = {
 };
 function recipeClassLabel(c) { return RECIPE_CLASS_LABEL[c] || c; }
 
+function mountRecipesShell(app) {
+  app.dataset.tab = 'recipes';
+  app.innerHTML = `
+    <div class="list-pane">
+      <div class="toolbar">
+        <input class="search" id="srch" placeholder="Search recipes by name, input, or output item...">
+        <select id="flt1"></select>
+        <button class="btn primary" id="btnNewRec"></button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th style="width:54px"><button type="button" class="th-sort" onclick="sortBy('id')">ID</button></th>
+            <th><button type="button" class="th-sort" onclick="sortBy('name')">Name</button></th>
+            <th style="width:124px"><button type="button" class="th-sort" onclick="sortBy('class')">Category</button></th>
+            <th style="width:64px;text-align:right"><button type="button" class="th-sort" onclick="sortBy('duration')">Sec</button></th>
+            <th style="width:92px;text-align:right">In Cost</th>
+            <th style="width:92px;text-align:right">Out Val</th>
+            <th style="width:76px;text-align:right">Margin</th>
+          </tr></thead>
+          <tbody id="recipesBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="editor-pane" id="recEditor"></div>
+  `;
+  bindToolbar();
+  document.getElementById('btnNewRec').onclick = () => {
+    const id = nextAllocId('recipe');
+    DRAFT.recipes[id] = { id, name: '', class: STATE.filter1 || 'Factory', duration: 20, inputs: [], outputs: [] };
+    STATE.selectedId = id;
+    render();
+    document.getElementById('r_name')?.focus();
+  };
+}
+
 function renderRecipes(app) {
+  if (app.dataset.tab !== 'recipes') mountRecipesShell(app);
+
   const all = mergedRecipes();
   const prices = itemPriceMap();
   const classes = [...new Set(all.map(r => r.class))];
@@ -1015,60 +1114,45 @@ function renderRecipes(app) {
     return String(va).localeCompare(String(vb)) * STATE.sortDir;
   });
 
-  const sel = all.find(r => r.id === STATE.selectedId) || null;
+  const srch = document.getElementById('srch');
+  if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+
+  const flt1 = document.getElementById('flt1');
+  if (flt1) {
+    const classesKey = JSON.stringify(classes);
+    if (flt1.dataset.optionsKey !== classesKey) {
+      flt1.innerHTML = `<option value="">All Categories (${classes.length})</option>`
+        + classes.map(c => `<option value="${esc(c)}">${esc(recipeClassLabel(c))}</option>`).join('');
+      flt1.dataset.optionsKey = classesKey;
+    }
+    if (flt1.value !== STATE.filter1) flt1.value = STATE.filter1;
+  }
+
   const nextId = nextAllocId('recipe');
-  app.innerHTML = `
-    <div class="list-pane">
-      <div class="toolbar">
-        <input class="search" id="srch" placeholder="Search recipes by name, input, or output item..." value="${esc(STATE.search)}">
-        <select id="flt1">
-          <option value="">All Categories (${classes.length})</option>
-          ${classes.map(c => `<option value="${esc(c)}" ${STATE.filter1===c?'selected':''}>${esc(recipeClassLabel(c))}</option>`).join('')}
-        </select>
-        <button class="btn primary" id="btnNewRec">+ New Recipe (#${nextId})</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr>
-            <th onclick="sortBy('id')" style="width:54px">ID</th>
-            <th onclick="sortBy('name')">Name</th>
-            <th onclick="sortBy('class')" style="width:124px">Category</th>
-            <th onclick="sortBy('duration')" style="width:64px;text-align:right">Sec</th>
-            <th style="width:92px;text-align:right">In Cost</th>
-            <th style="width:92px;text-align:right">Out Val</th>
-            <th style="width:76px;text-align:right">Margin</th>
-          </tr></thead>
-          <tbody>
-            ${rows.map(r => {
-              const dirty = Boolean(DRAFT.recipes[r.id]);
-              const { inCost, outVal, margin } = calc(r);
-              const mc = margin > 5 ? 'green' : margin < -5 ? 'red' : 'gold';
-              return `
-                <tr data-id="${r.id}" class="${sel && sel.id===r.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${r.id})">
-                  <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${r.id}</td>
-                  <td class="editable" data-edit="name" onclick="cellClick(event, this, 'recipes', ${r.id}, 'name')"><strong>${esc(r.name || '(unnamed)')}</strong></td>
-                  <td class="editable" data-edit="class" onclick="cellClick(event, this, 'recipes', ${r.id}, 'class')"><span class="pill">${esc(recipeClassLabel(r.class))}</span></td>
-                  <td class="num editable" data-edit="duration" onclick="cellClick(event, this, 'recipes', ${r.id}, 'duration')">${r.duration}s</td>
-                  <td class="num dim">${inCost.toLocaleString()}</td>
-                  <td class="num">${outVal.toLocaleString()}</td>
-                  <td class="num"><span class="pill ${mc}">${margin >= 0 ? '+' : ''}${margin.toFixed(0)}%</span></td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>
-    <div class="editor-pane" id="recEditor"></div>
-  `;
-  bindToolbar();
-  document.getElementById('btnNewRec').onclick = () => {
-    const id = nextAllocId('recipe');
-    DRAFT.recipes[id] = { id, name: '', class: STATE.filter1 || 'Factory', duration: 20, inputs: [], outputs: [] };
-    STATE.selectedId = id;
-    render();
-    document.getElementById('r_name')?.focus();
-  };
+  const btnNew = document.getElementById('btnNewRec');
+  if (btnNew) btnNew.textContent = `+ New Recipe (#${nextId})`;
+
+  const sel = all.find(r => r.id === STATE.selectedId) || null;
+  const tbody = document.getElementById('recipesBody');
+  if (tbody) {
+    tbody.innerHTML = rows.map(r => {
+      const dirty = Boolean(DRAFT.recipes[r.id]);
+      const { inCost, outVal, margin } = calc(r);
+      const mc = margin > 5 ? 'green' : margin < -5 ? 'red' : 'gold';
+      return `
+        <tr data-id="${r.id}" class="${sel && sel.id===r.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${r.id})">
+          <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${r.id}</td>
+          <td class="editable" data-edit="name" onclick="cellClick(event, this, 'recipes', ${r.id}, 'name')"><strong>${esc(r.name || '(unnamed)')}</strong></td>
+          <td class="editable" data-edit="class" onclick="cellClick(event, this, 'recipes', ${r.id}, 'class')"><span class="pill">${esc(recipeClassLabel(r.class))}</span></td>
+          <td class="num editable" data-edit="duration" onclick="cellClick(event, this, 'recipes', ${r.id}, 'duration')">${r.duration}s</td>
+          <td class="num dim">${inCost.toLocaleString()}</td>
+          <td class="num">${outVal.toLocaleString()}</td>
+          <td class="num"><span class="pill ${mc}">${margin >= 0 ? '+' : ''}${margin.toFixed(0)}%</span></td>
+        </tr>
+      `;
+    }).join('');
+  }
+
   if (sel) renderRecipeForm(sel);
   else document.getElementById('recEditor').innerHTML = `<div class="editor-body dim">Select a recipe to edit or click <strong>+ New Recipe</strong>.</div>`;
 }
@@ -1167,65 +1251,36 @@ function renderRecipeForm(r) {
 /* ======================== SHIPS (HULLS) TAB ======================== */
 let activeHullBase = null;
 
-function renderHulls(app) {
-  const all = mergedHulls();
+function mountHullsShell(app) {
   const classes = ['S', 'M', 'L', 'C'];
-  const q = STATE.search.toLowerCase();
-  const rows = all.filter(h => {
-    if (STATE.filter1 && h.class !== STATE.filter1) return false;
-    if (!q) return true;
-    return `${h.id} ${h.name} ${h.role || ''} ${h.item || ''} ${h.description || ''}`.toLowerCase().includes(q);
-  });
-  rows.sort((a, b) => {
-    const getv = (o, k) => k === 'hp' ? (o.stats?.maxHealth || 0) : k === 'shd' ? (o.stats?.maxShield || 0) : (o[k] ?? '');
-    const va = getv(a, STATE.sortKey), vb = getv(b, STATE.sortKey);
-    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
-    return String(va).localeCompare(String(vb)) * STATE.sortDir;
-  });
-  const sel = all.find(h => h.id === STATE.selectedId) || null;
+  app.dataset.tab = 'hulls';
   app.innerHTML = `
     <div class="list-pane">
       <div class="toolbar">
-        <input class="search" id="srch" placeholder="Search ships by name, role, item, description..." value="${esc(STATE.search)}">
+        <input class="search" id="srch" placeholder="Search ships by name, role, item, description...">
         <select id="flt1">
           <option value="">All Classes</option>
-          ${classes.map(c => `<option value="${c}" ${STATE.filter1===c?'selected':''}>Class ${c}</option>`).join('')}
+          ${classes.map(c => `<option value="${c}">Class ${c}</option>`).join('')}
         </select>
         <button class="btn primary" id="btnNewHull">+ New Ship</button>
       </div>
       <div class="table-wrap">
         <table>
           <thead><tr>
-            <th onclick="sortBy('id')">ID</th>
-            <th onclick="sortBy('name')">Name</th>
-            <th onclick="sortBy('class')">Class</th>
-            <th onclick="sortBy('role')">Role</th>
-            <th onclick="sortBy('hp')" class="num">Hull HP</th>
-            <th onclick="sortBy('shd')" class="num">Shield</th>
-            <th onclick="sortBy('cargoCapacity')" class="num">Cargo</th>
-            <th onclick="sortBy('moduleSlots')" class="num">Slots</th>
+            <th><button type="button" class="th-sort" onclick="sortBy('id')">ID</button></th>
+            <th><button type="button" class="th-sort" onclick="sortBy('name')">Name</button></th>
+            <th><button type="button" class="th-sort" onclick="sortBy('class')">Class</button></th>
+            <th><button type="button" class="th-sort" onclick="sortBy('role')">Role</button></th>
+            <th class="num"><button type="button" class="th-sort" onclick="sortBy('hp')">Hull HP</button></th>
+            <th class="num"><button type="button" class="th-sort" onclick="sortBy('shd')">Shield</button></th>
+            <th class="num"><button type="button" class="th-sort" onclick="sortBy('cargoCapacity')">Cargo</button></th>
+            <th class="num"><button type="button" class="th-sort" onclick="sortBy('moduleSlots')">Slots</button></th>
           </tr></thead>
-          <tbody>
-            ${rows.map(h => {
-              const dirty = Boolean(DRAFT.hulls[h.id]);
-              return `<tr data-id="${h.id}" class="${sel && sel.id===h.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${h.id})">
-                <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${h.id}</td>
-                <td class="editable" data-edit="name" onclick="cellClick(event,this,'hulls',${h.id},'name')">${formatCellHtml('hulls', h, 'name')}</td>
-                <td class="mono editable" data-edit="class" onclick="cellClick(event,this,'hulls',${h.id},'class')">${formatCellHtml('hulls', h, 'class')}</td>
-                <td class="dim editable" data-edit="role" onclick="cellClick(event,this,'hulls',${h.id},'role')">${formatCellHtml('hulls', h, 'role')}</td>
-                <td class="num mono editable" data-edit="hp" onclick="cellClick(event,this,'hulls',${h.id},'hp')">${formatCellHtml('hulls', h, 'hp')}</td>
-                <td class="num mono editable" data-edit="shd" onclick="cellClick(event,this,'hulls',${h.id},'shd')">${formatCellHtml('hulls', h, 'shd')}</td>
-                <td class="num mono editable" data-edit="cargoCapacity" onclick="cellClick(event,this,'hulls',${h.id},'cargoCapacity')">${formatCellHtml('hulls', h, 'cargoCapacity')}</td>
-                <td class="num mono editable" data-edit="moduleSlots" onclick="cellClick(event,this,'hulls',${h.id},'moduleSlots')">${formatCellHtml('hulls', h, 'moduleSlots')}</td>
-              </tr>`;
-            }).join('')}
-          </tbody>
+          <tbody id="hullsBody"></tbody>
         </table>
       </div>
     </div>
-    <div class="editor-pane" id="hullEditor">
-      ${sel ? '' : '<div class="empty">Select a ship hull to edit its attributes, or click <strong>+ New Ship</strong>.</div>'}
-    </div>
+    <div class="editor-pane" id="hullEditor"></div>
   `;
   bindToolbar();
   document.getElementById('btnNewHull').onclick = () => {
@@ -1242,7 +1297,50 @@ function renderHulls(app) {
     render();
     document.getElementById('h_name')?.focus();
   };
+}
+
+function renderHulls(app) {
+  if (app.dataset.tab !== 'hulls') mountHullsShell(app);
+
+  const all = mergedHulls();
+  const q = STATE.search.toLowerCase();
+  const rows = all.filter(h => {
+    if (STATE.filter1 && h.class !== STATE.filter1) return false;
+    if (!q) return true;
+    return `${h.id} ${h.name} ${h.role || ''} ${h.item || ''} ${h.description || ''}`.toLowerCase().includes(q);
+  });
+  rows.sort((a, b) => {
+    const getv = (o, k) => k === 'hp' ? (o.stats?.maxHealth || 0) : k === 'shd' ? (o.stats?.maxShield || 0) : (o[k] ?? '');
+    const va = getv(a, STATE.sortKey), vb = getv(b, STATE.sortKey);
+    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
+    return String(va).localeCompare(String(vb)) * STATE.sortDir;
+  });
+
+  const srch = document.getElementById('srch');
+  if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+  const flt1 = document.getElementById('flt1');
+  if (flt1 && flt1.value !== STATE.filter1) flt1.value = STATE.filter1;
+
+  const sel = all.find(h => h.id === STATE.selectedId) || null;
+  const tbody = document.getElementById('hullsBody');
+  if (tbody) {
+    tbody.innerHTML = rows.map(h => {
+      const dirty = Boolean(DRAFT.hulls[h.id]);
+      return `<tr data-id="${h.id}" class="${sel && sel.id===h.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${h.id})">
+        <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${h.id}</td>
+        <td class="editable" data-edit="name" onclick="cellClick(event,this,'hulls',${h.id},'name')">${formatCellHtml('hulls', h, 'name')}</td>
+        <td class="mono editable" data-edit="class" onclick="cellClick(event,this,'hulls',${h.id},'class')">${formatCellHtml('hulls', h, 'class')}</td>
+        <td class="dim editable" data-edit="role" onclick="cellClick(event,this,'hulls',${h.id},'role')">${formatCellHtml('hulls', h, 'role')}</td>
+        <td class="num mono editable" data-edit="hp" onclick="cellClick(event,this,'hulls',${h.id},'hp')">${formatCellHtml('hulls', h, 'hp')}</td>
+        <td class="num mono editable" data-edit="shd" onclick="cellClick(event,this,'hulls',${h.id},'shd')">${formatCellHtml('hulls', h, 'shd')}</td>
+        <td class="num mono editable" data-edit="cargoCapacity" onclick="cellClick(event,this,'hulls',${h.id},'cargoCapacity')">${formatCellHtml('hulls', h, 'cargoCapacity')}</td>
+        <td class="num mono editable" data-edit="moduleSlots" onclick="cellClick(event,this,'hulls',${h.id},'moduleSlots')">${formatCellHtml('hulls', h, 'moduleSlots')}</td>
+      </tr>`;
+    }).join('');
+  }
+
   if (sel) renderHullForm(sel);
+  else document.getElementById('hullEditor').innerHTML = '<div class="empty">Select a ship hull to edit its attributes, or click <strong>+ New Ship</strong>.</div>';
 }
 
 function socketRowsHtml(sockets) {
@@ -1724,7 +1822,25 @@ function renderValueEditor(fname, path, key, val) {
   return '';
 }
 
+function mountStructuredDocShell(app, fname) {
+  app.dataset.tab = 'doc:' + fname;
+  app.innerHTML = `
+    <div class="doc-layout">
+      <div class="doc-nav">
+        <div class="toolbar" style="padding:8px">
+          <input class="search" id="srch" placeholder="Filter ${esc(fname)}..." style="min-width:0">
+        </div>
+        <div class="doc-nav-list" id="docNavList"></div>
+      </div>
+      <div class="doc-pane" id="docPane"></div>
+    </div>
+  `;
+  bindToolbar();
+}
+
 function renderStructuredDoc(app, fname) {
+  if (app.dataset.tab !== 'doc:' + fname) mountStructuredDocShell(app, fname);
+
   const doc = getDocView(fname);
   const dirty = Boolean(DRAFT.docs[fname]);
   const allSections = collectDocSections(doc);
@@ -1740,36 +1856,34 @@ function renderStructuredDoc(app, fname) {
   const active = sections.find(s => s.id === activeId) || null;
   const activeVal = active ? getByPath(doc, active.path) : null;
 
-  app.innerHTML = `
-    <div class="doc-layout">
-      <div class="doc-nav">
-        <div class="toolbar" style="padding:8px">
-          <input class="search" id="srch" placeholder="Filter ${esc(fname)}..." value="${esc(STATE.search)}" style="min-width:0">
-        </div>
-        <div class="doc-nav-list">
-          ${sections.map(s => `<button class="doc-nav-item ${s.id===activeId?'active':''}" onclick="STATE.docSection['${esc(fname)}']='${esc(s.id)}'; render()">
-            <span>${esc(s.label)}</span>
-          </button>`).join('')}
+  const srch = document.getElementById('srch');
+  if (srch && srch.value !== STATE.search) srch.value = STATE.search;
+
+  const navList = document.getElementById('docNavList');
+  if (navList) {
+    navList.innerHTML = sections.map(s => `<button class="doc-nav-item ${s.id===activeId?'active':''}" onclick="STATE.docSection['${esc(fname)}']='${esc(s.id)}'; render()">
+      <span>${esc(s.label)}</span>
+    </button>`).join('');
+  }
+
+  const pane = document.getElementById('docPane');
+  if (pane) {
+    pane.innerHTML = `
+      <div class="doc-card-head" style="border-bottom:1px solid var(--border);padding-bottom:8px">
+        <h4 style="font-size:14px">${dirty ? '● ' : ''}res/data/${esc(fname)}${active ? ' · [' + esc(active.label) + ']' : ''}</h4>
+        <div style="display:flex;gap:6px;align-items:center">
+          <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'Saved'}</span>
+          ${dirty ? `<button class="btn sm danger" onclick="revertSingle('docs','${esc(fname)}')">Revert File</button>` : ''}
+          <button class="btn sm primary" onclick="saveAllDrafts()">Save All</button>
         </div>
       </div>
-      <div class="doc-pane">
-        <div class="doc-card-head" style="border-bottom:1px solid var(--border);padding-bottom:8px">
-          <h4 style="font-size:14px">${dirty ? '● ' : ''}res/data/${esc(fname)}${active ? ' · [' + esc(active.label) + ']' : ''}</h4>
-          <div style="display:flex;gap:6px;align-items:center">
-            <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'Saved'}</span>
-            ${dirty ? `<button class="btn sm danger" onclick="revertSingle('docs','${esc(fname)}')">Revert File</button>` : ''}
-            <button class="btn sm primary" onclick="saveAllDrafts()">Save All</button>
-          </div>
-        </div>
-        ${active ? (
-          activeVal && typeof activeVal === 'object' && !Array.isArray(activeVal)
-            ? `<div class="doc-grid">${Object.entries(activeVal).map(([k, v]) => renderValueEditor(fname, [...active.path, k], k, v)).join('')}</div>`
-            : `<div class="doc-grid">${renderValueEditor(fname, active.path, active.label, activeVal)}</div>`
-        ) : '<div class="empty">No matching sections.</div>'}
-      </div>
-    </div>
-  `;
-  bindToolbar();
+      ${active ? (
+        activeVal && typeof activeVal === 'object' && !Array.isArray(activeVal)
+          ? `<div class="doc-grid">${Object.entries(activeVal).map(([k, v]) => renderValueEditor(fname, [...active.path, k], k, v)).join('')}</div>`
+          : `<div class="doc-grid">${renderValueEditor(fname, active.path, active.label, activeVal)}</div>`
+      ) : '<div class="empty">No matching sections.</div>'}
+    `;
+  }
 }
 
 /* ======================== WEAPONS TAB ======================== */
@@ -1785,6 +1899,7 @@ function weaponBalanceHtml(shd, arm) {
 }
 
 function renderWeapons(app) {
+  app.dataset.tab = 'weapons';
   const classes = DB.weapons.classes || {};
   app.innerHTML = `<div class="wep-grid">${Object.entries(classes).map(([key, base]) => {
     const c = DRAFT.weapons[key] || base;
@@ -1849,42 +1964,80 @@ async function loadRawFile(fname) {
   } catch (e) { toast(e.message, true); }
 }
 
-function renderRaw(app) {
+function updateRawStatus() {
   const fname = STATE.rawFile;
   const dirty = DRAFT.raw[fname] !== undefined;
-  const content = dirty ? DRAFT.raw[fname] : (STATE.rawDisk[fname] ?? '');
+  const statusEl = document.getElementById('rawStatus');
+  if (statusEl) {
+    statusEl.textContent = dirty ? '● Cached (unsaved)' : 'Saved';
+    statusEl.style.color = dirty ? 'var(--gold)' : 'var(--sub)';
+  }
+  const revertBtn = document.getElementById('btnRawRevert');
+  if (revertBtn) revertBtn.style.display = dirty ? '' : 'none';
+  const sel = document.getElementById('rawSel');
+  if (sel) {
+    for (const opt of sel.options) {
+      const label = `${DRAFT.raw[opt.value] !== undefined ? '● ' : ''}res/data/${opt.value}`;
+      if (opt.textContent !== label) opt.textContent = label;
+    }
+  }
+}
+
+function mountRawShell(app) {
+  app.dataset.tab = 'raw';
   app.innerHTML = `
     <div class="raw-wrap">
       <div class="toolbar">
-        <select id="rawSel">
-          ${DB.files.map(f => `<option value="${esc(f)}" ${fname===f?'selected':''}>${DRAFT.raw[f]!==undefined?'● ':''}res/data/${esc(f)}</option>`).join('')}
-        </select>
-        <span id="rawStatus" class="mono" style="color:${dirty?'var(--gold)':'var(--sub)'}">${dirty ? '● Cached (unsaved)' : 'Saved'}</span>
+        <select id="rawSel"></select>
+        <span id="rawStatus" class="mono"></span>
         <div class="spacer"></div>
-        ${dirty ? `<button class="btn sm danger" onclick="revertSingle('raw','${esc(fname)}')">Revert File</button>` : ''}
+        <button class="btn sm danger" id="btnRawRevert" style="display:none">Revert File</button>
         <button class="btn primary" onclick="saveAllDrafts()">Validate & Save All</button>
       </div>
-      <textarea class="raw-text" id="rawText" spellcheck="false">${esc(content)}</textarea>
+      <textarea class="raw-text" id="rawText" spellcheck="false"></textarea>
     </div>
   `;
   document.getElementById('rawSel').onchange = async e => {
     await loadRawFile(e.target.value);
     render();
   };
+  document.getElementById('btnRawRevert').onclick = () => revertSingle('raw', STATE.rawFile);
   const ta = document.getElementById('rawText');
   ta.oninput = () => {
-    if (ta.value === STATE.rawDisk[fname]) delete DRAFT.raw[fname];
-    else DRAFT.raw[fname] = ta.value;
-    const isD = DRAFT.raw[fname] !== undefined;
-    document.getElementById('rawStatus').textContent = isD ? '● Cached (unsaved)' : 'Saved';
-    document.getElementById('rawStatus').style.color = isD ? 'var(--gold)' : 'var(--sub)';
+    const curFile = STATE.rawFile;
+    if (ta.value === STATE.rawDisk[curFile]) delete DRAFT.raw[curFile];
+    else DRAFT.raw[curFile] = ta.value;
+    updateRawStatus();
     updateDraftBadges();
   };
 }
 
+function renderRaw(app) {
+  if (app.dataset.tab !== 'raw') mountRawShell(app);
+
+  const fname = STATE.rawFile;
+  const dirty = DRAFT.raw[fname] !== undefined;
+  const content = dirty ? DRAFT.raw[fname] : (STATE.rawDisk[fname] ?? '');
+
+  const sel = document.getElementById('rawSel');
+  if (sel) {
+    const filesKey = JSON.stringify(DB.files || []);
+    if (sel.dataset.filesKey !== filesKey) {
+      sel.innerHTML = (DB.files || []).map(f => `<option value="${esc(f)}">${DRAFT.raw[f]!==undefined?'● ':''}res/data/${esc(f)}</option>`).join('');
+      sel.dataset.filesKey = filesKey;
+    }
+    if (sel.value !== fname) sel.value = fname;
+  }
+
+  updateRawStatus();
+
+  const ta = document.getElementById('rawText');
+  if (ta && ta.value !== content) ta.value = content;
+}
+
 function bindToolbar() {
   const s = document.getElementById('srch');
-  if (s) s.oninput = e => { STATE.search = e.target.value; render(); document.getElementById('srch')?.focus(); const el = document.getElementById('srch'); if (el) el.selectionStart = el.selectionEnd = el.value.length; };
+  if (s) s.oninput = e => { STATE.search = e.target.value; render(); };
   const f1 = document.getElementById('flt1');
   if (f1) f1.onchange = e => { STATE.filter1 = e.target.value; render(); };
   const f2 = document.getElementById('flt2');
