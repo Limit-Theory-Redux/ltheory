@@ -56,14 +56,22 @@ function StationTabs.bounties(_station, W, H)
     local query = StationFrame.query("bounties")
     local offers = {}
     for _, o in ipairs(posted) do
-        if StationFrame.matches(query, o.callsign, o.tierName, o.area, o.kind) then offers[#offers + 1] = o end
+        if StationFrame.matches(query, o.callsign, o.tierName, o.area, o.kind, o.clanName) then offers[#offers + 1] = o end
     end
     local sort = StationFrame.sorter("bounties", "reward")
+    ---@param o BountyContract
+    ---@return string
     local function target(o) return (o.callsign or ""):lower() end
     StationFrame.sortRows(offers, sort, {
+        ---@param o BountyContract
+        ---@return integer
         tier = function(o) return o.tier or 0 end,
         target = target,
+        ---@param o BountyContract
+        ---@return string
         where = function(o) return (o.area or ""):lower() end,
+        ---@param o BountyContract
+        ---@return number
         reward = function(o) return o.reward or 0 end,
     }, target)
     local contracts = BountyBoard.contracts
@@ -234,7 +242,7 @@ function StationTabs.bounties(_station, W, H)
 
     -- The one picked
     local o = offers[st.index]
-    StationFrame.panel(detailW, H, { pad = 24, padY = 22, spacing = 14 })
+    StationFrame.panel(detailW, H, { pad = 24, padY = 18, spacing = 10 })
     -- Word on the pirates' hideout, for a price (Modules/Sensors/PirateIntel)
     local tipPrice = Config.game.hideouts.tipPrice
     if button(string.format("BUY HIDEOUT TIP  (%s)", StationFrame.credits(tipPrice)), { width = detailW - 48, height = 34,
@@ -247,6 +255,7 @@ function StationTabs.bounties(_station, W, H)
         StationFrame.endPanel()
         return
     end
+    BountyBoard.buildDossier(g, o)
     local t = BountyBoard.tier(o.tier)
     local tc = tierColor(o.tier)
     local shipClass = BountyBoard.shipClass(o.tier)
@@ -256,11 +265,34 @@ function StationTabs.bounties(_station, W, H)
     local armor = t.armor ~= nil and t.armor or (roleStats and roleStats.armor or 0)
     txt(string.format("%s  ·  %s", t.name:upper(),
         o.nemesis and ("NEMESIS  ·  " .. shipClass:upper()) or shipClass:upper()), F.HEAD, 16, tc)
-    txt("'" .. o.callsign .. "'", F.HEAD, 32, C.TEXT)
+    txt("'" .. o.callsign .. "'", F.HEAD, 30, C.TEXT)
     if o.nemesis then
         txt(string.format("Escaped you %d time(s), beaten you %d", o.nemesis.escapes or 0, o.nemesis.wins or 0),
-            F.BODY_SEMI, 14, C.ACCENT)
+            F.BODY_SEMI, 13, C.ACCENT)
     end
+    -- Dossier: clan affiliation, crime summary, and nemesis remark
+    local Factions = require("Modules.NPC.Factions")
+    local cr, cg, cb = Factions.color(o.clanFaction or Factions.Pirate)
+    local clanColor = Color(cr, cg, cb, 1)
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(px(detailW - 48))
+    Gui:setPadding(px(10), px(8))
+    Gui:setSpacing(px(4))
+    Gui:setBackgroundColor(Color(cr, cg, cb, 0.08))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(Color(cr, cg, cb, 0.35))
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(px(detailW - 68))
+    txt("CLAN AFFILIATION", F.BODY_SEMI, 11, C.DIM)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    txt(o.clanName or "Independent", F.BODY_SEMI, 13, clanColor)
+    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    Gui:endContainer()
+    StationFrame.para(detailW - 68, o.offense or "Wanted for piracy in local space.", 12, C.TEXT)
+    if o.nemesis and o.nemesisRemark then
+        StationFrame.para(detailW - 68, o.nemesisRemark, 12, C.ACCENT)
+    end
+    Gui:endContainer()
     rule()
     local function pair(label, value, color)
         Gui:beginStackContainer()

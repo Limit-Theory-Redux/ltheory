@@ -3,6 +3,7 @@ local Reputation = require("Modules.NPC.Reputation")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Fittings = require("Shared.Registries.Fittings")
 local Items = require("Shared.Registries.Items")
+local Sfx = require("Shared.Audio.Sfx")
 
 ---@alias FactionRanksSave { merit: table<string, number>, awarded: table<string, integer> }
 
@@ -110,7 +111,11 @@ function FactionRanks:addMerit(faction, amount)
     if not faction or amount <= 0 or not FactionRanks.lineOf(faction) then return end
     local before = self:rankOf(faction)
     self.merit[faction] = self:meritOf(faction) + amount
-    for rank = before + 1, self:rankOf(faction) do
+    local after = self:rankOf(faction)
+    if after > before and Sfx and Sfx.cue then
+        Sfx.cue("faction_rank_up")
+    end
+    for rank = before + 1, after do
         for _, fn in ipairs(self.listeners) do fn(faction, rank) end
     end
 end

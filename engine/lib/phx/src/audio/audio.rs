@@ -5,8 +5,8 @@ use kira::{AudioManager, AudioManagerSettings, Tween};
 
 use super::convert::{amplitude_to_decibels, linear_tween};
 use super::{
-    Heard, ProceduralMusicData, ProceduralMusicHandle, ProceduralSfxData, SfxKind, Sound,
-    SoundInstance, VoiceData, WeaponFamily,
+    Heard, ProceduralMusicData, ProceduralMusicHandle, ProceduralSfxData, SfxTarget, Sound,
+    SoundInstance, VoiceData, WeaponFamily, resolve_sfx_name,
 };
 use crate::math::*;
 
@@ -257,26 +257,33 @@ impl Audio {
         }
     }
 
-    /// Play a procedural one-shot UI or combat SFX (`ui_click`, `ui_confirm`,
-    /// `ui_error`, `ui_hover`, `ui_credits`, `shield_hit`, `hull_hit`,
-    /// `player_hit`, `warp_charge`, `warp_engage`, `sonar_ping`).
+    /// Play a procedural one-shot UI, exploration, harvesting, travel, or combat
+    /// SFX (`ui_click`, `ui_confirm`, `ui_error`, `ui_hover`, `ui_credits`,
+    /// `shield_hit`, `hull_hit`, `player_hit`, `warp_charge`, `warp_engage`,
+    /// `dock_engage`, `jump_spool`, `jump_transit`, `harvest_engage`,
+    /// `harvest_cycle`, `discovery_chime`, `rank_fanfare`, `market_alert`,
+    /// `sonar_ping`, ...).
     pub fn play_sfx(&mut self, kind: &str, volume: f32) {
+        let Some(target) = resolve_sfx_name(kind) else {
+            tracing::warn!("Audio::play_sfx: unknown SFX name '{kind}'");
+            return;
+        };
         let Some(backend) = &mut self.backend else {
             return;
         };
         if volume <= 0.001 {
             return;
         }
-        if kind == "sonar_ping" {
-            let _ = backend.audio_manager.play(VoiceData::Sonar(volume));
-            return;
+        match target {
+            SfxTarget::Sonar => {
+                let _ = backend.audio_manager.play(VoiceData::Sonar(volume));
+            }
+            SfxTarget::Procedural(sfx_kind) => {
+                let _ = backend
+                    .audio_manager
+                    .play(ProceduralSfxData::new(sfx_kind, volume));
+            }
         }
-        let Some(sfx_kind) = SfxKind::from_name(kind) else {
-            return;
-        };
-        let _ = backend
-            .audio_manager
-            .play(ProceduralSfxData::new(sfx_kind, volume));
     }
 
     /// A weapon firing, made fresh for this shot: `family` (`cannon`,
@@ -331,5 +338,82 @@ impl Audio {
         let _ = backend
             .audio_manager
             .play(VoiceData::Explosion(size, seed, heard));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use tracing::field::{Field, Visit};
+    use tracing::{Event, Level, Metadata, Subscriber, span};
+
+    use super::*;
+
+    struct CaptureWarnings {
+        warnings: Arc<Mutex<Vec<String>>>,
+    }
+
+    struct MsgVisitor(String);
+
+    impl Visit for MsgVisitor {
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            if field.name() == "message" {
+                self.0 = format!("{value:?}");
+            }
+        }
+    }
+
+    impl Subscriber for CaptureWarnings {
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            *metadata.level() <= Level::WARN
+        }
+        fn new_span(&self, _span: &span::Attributes<'_>) -> span::Id {
+            span::Id::from_u64(1)
+        }
+        fn record(&self, _span: &span::Id, _values: &span::Record<'_>) {}
+        fn record_follows_from(&self, _span: &span::Id, _follows: &span::Id) {}
+        fn event(&self, event: &Event<'_>) {
+            if *event.metadata().level() == Level::WARN {
+                let mut v = MsgVisitor(String::new());
+                event.record(&mut v);
+                self.warnings.lock().unwrap().push(v.0);
+            }
+        }
+        fn enter(&self, _span: &span::Id) {}
+        fn exit(&self, _span: &span::Id) {}
+    }
+
+    #[test]
+    fn play_sfx_warns_on_unknown_name_and_accepts_known_names() {
+        let warnings = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = CaptureWarnings {
+            warnings: Arc::clone(&warnings),
+        };
+        let mut audio = Audio {
+            backend: None,
+            listener_pos: Position::ZERO,
+            listener_rot: Quat::IDENTITY,
+            audio_origin: Position::ZERO,
+            procedural_music: None,
+        };
+
+        tracing::subscriber::with_default(subscriber, || {
+            audio.play_sfx("sonar_ping", 0.8);
+            audio.play_sfx("dock_engage", 0.7);
+            audio.play_sfx("totally_unknown_sfx", 0.8);
+        });
+
+        let captured = warnings.lock().unwrap();
+        assert_eq!(
+            captured.len(),
+            1,
+            "expected exactly one warning for unknown SFX, got: {captured:?}"
+        );
+        assert!(
+            captured[0].contains("totally_unknown_sfx"),
+            "warning should mention the unknown SFX name, got: {}",
+            captured[0]
+        );
     }
 }

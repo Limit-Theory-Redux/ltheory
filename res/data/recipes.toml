@@ -257,7 +257,7 @@ outputs = [
 id = 19
 name = "Isotope"
 class = "Factory"
-duration = 60
+duration = 35
 inputs = [
     { item = "Energy Cell", count = 1 },
     { item = "Thorium", count = 2 },
@@ -286,7 +286,7 @@ outputs = [
 id = 21
 name = "Quantum Entangler"
 class = "Factory"
-duration = 35
+duration = 20
 inputs = [
     { item = "Energy Cell", count = 1 },
     { item = "Polymer Composite", count = 1 },
@@ -421,7 +421,7 @@ outputs = [
 id = 29
 name = "Space Station Fabricator"
 class = "Drydock"
-duration = 14400
+duration = 41050
 inputs = [
     { item = "Structural Hull Frame", count = 110 },
     { item = "Fusion Reactor Core", count = 75 },
@@ -752,7 +752,7 @@ outputs = [
 id = 48
 name = "Refinery Outpost Kit"
 class = "Drydock"
-duration = 7200
+duration = 16650
 inputs = [
     { item = "Structural Hull Frame", count = 45 },
     { item = "Fusion Reactor Core", count = 30 },
@@ -771,7 +771,7 @@ outputs = [
 id = 49
 name = "Manufacturing Outpost Kit"
 class = "Drydock"
-duration = 9000
+duration = 24960
 inputs = [
     { item = "Structural Hull Frame", count = 65 },
     { item = "Fusion Reactor Core", count = 45 },
@@ -1027,7 +1027,7 @@ inputs = [
     { item = "Carbon", count = 2 },
 ]
 outputs = [
-    { item = "Energy Cell", count = 6 },
+    { item = "Energy Cell", count = 30 },
     { item = "Industrial Waste", count = 12 },
 ]
 
@@ -1069,7 +1069,7 @@ inputs = [
     { item = "Iridium", count = 1 },
 ]
 outputs = [
-    { item = "Glassiron", count = 6 },
+    { item = "Glassiron", count = 10 },
     { item = "Industrial Waste", count = 24 },
 ]
 
@@ -1083,7 +1083,7 @@ inputs = [
     { item = "Carbon", count = 2 },
 ]
 outputs = [
-    { item = "Energy Cell", count = 8 },
+    { item = "Energy Cell", count = 35 },
     { item = "Industrial Waste", count = 10 },
 ]
 
@@ -1093,7 +1093,7 @@ name = "Fullerene Shield Matrix"
 class = "Factory"
 duration = 600
 inputs = [
-    { item = "Fullerene Vapor", count = 2 },
+    { item = "Fullerene Vapor", count = 1 },
     { item = "Platinum", count = 1 },
     { item = "Quantum Entangler", count = 1 },
 ]
@@ -1223,7 +1223,7 @@ inputs = [
 ]
 outputs = [
     { item = "Thorium", count = 1 },
-    { item = "Iron", count = 2 },
+    { item = "Iron", count = 5 },
     { item = "Industrial Waste", count = 6 },
 ]
 
@@ -1338,7 +1338,7 @@ outputs = [
 id = 92
 name = "Exotic Stabilizer Calibration"
 class = "Factory"
-duration = 48
+duration = 90
 inputs = [
     { item = "Iridium", count = 2 },
     { item = "Xenon Gas", count = 2 },
@@ -1357,7 +1357,7 @@ outputs = [
 id = 93
 name = "Ore Stripper Co-Processor Assembly"
 class = "Factory"
-duration = 160
+duration = 70
 inputs = [
     { item = "Optics Matrix", count = 2 },
     { item = "Capacitor Cell", count = 2 },
@@ -1372,7 +1372,7 @@ outputs = [
 id = 94
 name = "Harvester Flow Regulator Assembly"
 class = "Factory"
-duration = 220
+duration = 80
 inputs = [
     { item = "Optics Matrix", count = 2 },
     { item = "Reinforced Bulkhead", count = 2 },
@@ -1387,7 +1387,7 @@ outputs = [
 id = 95
 name = "Vault Pod Mk II Assembly"
 class = "Factory"
-duration = 320
+duration = 240
 inputs = [
     { item = "Vault Pod", count = 1 },
     { item = "Reinforced Bulkhead", count = 4 },
@@ -1402,7 +1402,7 @@ outputs = [
 id = 96
 name = "Lodestar Scanner Mk II Assembly"
 class = "Factory"
-duration = 100
+duration = 220
 inputs = [
     { item = "Lodestar Scanner", count = 1 },
     { item = "Optics Matrix", count = 3 },
@@ -1418,7 +1418,7 @@ outputs = [
 id = 97
 name = "Shield Projector Mk II Assembly"
 class = "Factory"
-duration = 460
+duration = 240
 inputs = [
     { item = "Shield Projector", count = 1 },
     { item = "Superconductor Coil", count = 3 },
@@ -1434,7 +1434,7 @@ outputs = [
 id = 98
 name = "Starfold Drive Mk II Assembly"
 class = "Drydock"
-duration = 180
+duration = 19020
 inputs = [
     { item = "Starfold Drive", count = 1 },
     { item = "Superconductor Coil", count = 4 },
@@ -1452,7 +1452,7 @@ outputs = [
 id = 99
 name = "Tradewind Datalink Mk II Assembly"
 class = "Factory"
-duration = 95
+duration = 250
 inputs = [
     { item = "Tradewind Datalink", count = 1 },
     { item = "Guidance Chip", count = 3 },
@@ -1483,7 +1483,7 @@ outputs = [
 id = 101
 name = "Bulkhead Cargo Racks Assembly"
 class = "Factory"
-duration = 210
+duration = 120
 inputs = [
     { item = "Reinforced Bulkhead", count = 4 },
     { item = "Aluminium", count = 6 },
@@ -1497,7 +1497,7 @@ outputs = [
 id = 102
 name = "Reactive Armor Membrane Assembly"
 class = "Factory"
-duration = 280
+duration = 130
 inputs = [
     { item = "Reinforced Bulkhead", count = 4 },
     { item = "Polymer Composite", count = 4 },
@@ -1512,11 +1512,11 @@ outputs = [
 id = 103
 name = "Capacitor Shield Relay Assembly"
 class = "Factory"
-duration = 240
+duration = 230
 inputs = [
-    { item = "Capacitor Cell", count = 5 },
-    { item = "Superconductor Coil", count = 3 },
-    { item = "Energy Cell", count = 11 },
+    { item = "Capacitor Cell", count = 4 },
+    { item = "Superconductor Coil", count = 2 },
+    { item = "Energy Cell", count = 8 },
 ]
 outputs = [
     { item = "Capacitor Shield Relay", count = 1 },
@@ -1526,11 +1526,11 @@ outputs = [
 id = 104
 name = "Tracking Computer Assembly"
 class = "Factory"
-duration = 260
+duration = 85
 inputs = [
-    { item = "Optics Matrix", count = 3 },
-    { item = "Guidance Chip", count = 4 },
-    { item = "Energy Cell", count = 11 },
+    { item = "Optics Matrix", count = 2 },
+    { item = "Guidance Chip", count = 3 },
+    { item = "Energy Cell", count = 8 },
 ]
 outputs = [
     { item = "Tracking Computer", count = 1 },
@@ -1540,7 +1540,7 @@ outputs = [
 id = 105
 name = "Tracking Computer Mk II Assembly"
 class = "Factory"
-duration = 120
+duration = 300
 inputs = [
     { item = "Tracking Computer", count = 1 },
     { item = "Optics Matrix", count = 3 },
@@ -1556,11 +1556,11 @@ outputs = [
 id = 106
 name = "Adaptive Shield Hardener Assembly"
 class = "Factory"
-duration = 280
+duration = 260
 inputs = [
-    { item = "Superconductor Coil", count = 4 },
-    { item = "Capacitor Cell", count = 4 },
-    { item = "Energy Cell", count = 12 },
+    { item = "Superconductor Coil", count = 3 },
+    { item = "Capacitor Cell", count = 3 },
+    { item = "Energy Cell", count = 8 },
 ]
 outputs = [
     { item = "Adaptive Shield Hardener", count = 1 },
@@ -1570,7 +1570,7 @@ outputs = [
 id = 107
 name = "Adaptive Shield Hardener Mk II Assembly"
 class = "Factory"
-duration = 125
+duration = 370
 inputs = [
     { item = "Adaptive Shield Hardener", count = 1 },
     { item = "Superconductor Coil", count = 3 },
@@ -1585,12 +1585,12 @@ outputs = [
 id = 108
 name = "ECM Chaff Pod Assembly"
 class = "Factory"
-duration = 260
+duration = 180
 inputs = [
-    { item = "Encrypted Field Array", count = 4 },
-    { item = "Guidance Chip", count = 4 },
-    { item = "Aluminium", count = 8 },
-    { item = "Energy Cell", count = 16 },
+    { item = "Encrypted Field Array", count = 3 },
+    { item = "Guidance Chip", count = 3 },
+    { item = "Aluminium", count = 5 },
+    { item = "Energy Cell", count = 10 },
 ]
 outputs = [
     { item = "ECM Chaff Pod", count = 1 },
@@ -1600,12 +1600,12 @@ outputs = [
 id = 109
 name = "Warp Core Stabilizer Assembly"
 class = "Factory"
-duration = 310
+duration = 180
 inputs = [
-    { item = "Superconductor Coil", count = 3 },
-    { item = "Plasma Injector", count = 3 },
-    { item = "Cryo-Propellant", count = 4 },
-    { item = "Energy Cell", count = 13 },
+    { item = "Superconductor Coil", count = 2 },
+    { item = "Plasma Injector", count = 2 },
+    { item = "Cryo-Propellant", count = 3 },
+    { item = "Energy Cell", count = 10 },
 ]
 outputs = [
     { item = "Warp Core Stabilizer", count = 1 },
@@ -1615,12 +1615,12 @@ outputs = [
 id = 110
 name = "Drone Control Unit Assembly"
 class = "Factory"
-duration = 360
+duration = 105
 inputs = [
-    { item = "Guidance Chip", count = 6 },
-    { item = "Optics Matrix", count = 3 },
-    { item = "Encrypted Field Array", count = 3 },
-    { item = "Energy Cell", count = 15 },
+    { item = "Guidance Chip", count = 4 },
+    { item = "Optics Matrix", count = 2 },
+    { item = "Encrypted Field Array", count = 2 },
+    { item = "Energy Cell", count = 10 },
 ]
 outputs = [
     { item = "Drone Control Unit", count = 1 },
@@ -1634,7 +1634,7 @@ outputs = [
 id = 111
 name = "Scarab Hull"
 class = "Drydock"
-duration = 2240
+duration = 860
 inputs = [
     { item = "Structural Hull Frame", count = 3 },
     { item = "Sublight Thruster Assembly", count = 2 },
@@ -1653,7 +1653,7 @@ outputs = [
 id = 112
 name = "Behemoth Hull"
 class = "Drydock"
-duration = 5070
+duration = 2520
 inputs = [
     { item = "Structural Hull Frame", count = 7 },
     { item = "Sublight Thruster Assembly", count = 4 },
@@ -1673,7 +1673,7 @@ outputs = [
 id = 113
 name = "Sphinx Hull"
 class = "Drydock"
-duration = 2590
+duration = 1060
 inputs = [
     { item = "Structural Hull Frame", count = 4 },
     { item = "Sublight Thruster Assembly", count = 3 },
@@ -1691,7 +1691,7 @@ outputs = [
 id = 114
 name = "Titan Hull"
 class = "Drydock"
-duration = 10300
+duration = 5100
 inputs = [
     { item = "Structural Hull Frame", count = 12 },
     { item = "Sublight Thruster Assembly", count = 6 },
@@ -1712,7 +1712,7 @@ outputs = [
 id = 115
 name = "Phoenix Hull"
 class = "Drydock"
-duration = 2820
+duration = 1130
 inputs = [
     { item = "Structural Hull Frame", count = 4 },
     { item = "Sublight Thruster Assembly", count = 3 },
@@ -1731,7 +1731,7 @@ outputs = [
 id = 116
 name = "Wraith Hull"
 class = "Drydock"
-duration = 2430
+duration = 960
 inputs = [
     { item = "Structural Hull Frame", count = 4 },
     { item = "Sublight Thruster Assembly", count = 4 },
@@ -1749,7 +1749,7 @@ outputs = [
 id = 117
 name = "Basilisk Hull"
 class = "Drydock"
-duration = 4090
+duration = 1680
 inputs = [
     { item = "Structural Hull Frame", count = 6 },
     { item = "Sublight Thruster Assembly", count = 4 },
@@ -1768,7 +1768,7 @@ outputs = [
 id = 118
 name = "Minotaur Hull"
 class = "Drydock"
-duration = 4440
+duration = 1890
 inputs = [
     { item = "Structural Hull Frame", count = 6 },
     { item = "Sublight Thruster Assembly", count = 4 },
@@ -1990,7 +1990,7 @@ outputs = [
 id = 131
 name = "Capital Drive Core"
 class = "Factory"
-duration = 140
+duration = 450
 inputs = [
     { item = "Quantum Core Lattice", count = 2 },
     { item = "Exotic Stabilizer", count = 2 },
@@ -2010,7 +2010,7 @@ outputs = [
 id = 132
 name = "Ballistic Overcharger Assembly"
 class = "Factory"
-duration = 90
+duration = 130
 inputs = [
     { item = "Plasma Injector", count = 3 },
     { item = "Capacitor Cell", count = 4 },
@@ -2026,7 +2026,7 @@ outputs = [
 id = 133
 name = "Heavy Gyrostabilizer Assembly"
 class = "Factory"
-duration = 120
+duration = 250
 inputs = [
     { item = "Plasma Injector", count = 4 },
     { item = "Guidance Chip", count = 4 },
@@ -2042,7 +2042,7 @@ outputs = [
 id = 134
 name = "Long-Sight Optics Array Assembly"
 class = "Factory"
-duration = 310
+duration = 150
 inputs = [
     { item = "Optics Matrix", count = 4 },
     { item = "Guidance Chip", count = 3 },
@@ -2057,7 +2057,7 @@ outputs = [
 id = 135
 name = "Overclocked Target Painter Assembly"
 class = "Factory"
-duration = 110
+duration = 230
 inputs = [
     { item = "Optics Matrix", count = 4 },
     { item = "Guidance Chip", count = 5 },
@@ -2089,7 +2089,7 @@ outputs = [
 id = 137
 name = "Microwarp Accelerator Assembly"
 class = "Factory"
-duration = 115
+duration = 200
 inputs = [
     { item = "Plasma Injector", count = 4 },
     { item = "Cryo-Propellant", count = 6 },
@@ -2105,7 +2105,7 @@ outputs = [
 id = 138
 name = "Slipstream Spool Coils Assembly"
 class = "Factory"
-duration = 95
+duration = 140
 inputs = [
     { item = "Superconductor Coil", count = 4 },
     { item = "Capacitor Cell", count = 4 },
@@ -2120,7 +2120,7 @@ outputs = [
 id = 139
 name = "Featherweight Composite Frame Assembly"
 class = "Factory"
-duration = 390
+duration = 105
 inputs = [
     { item = "Fullerene Nanoweave", count = 5 },
     { item = "Carbon-Titanium Alloy", count = 2 },
@@ -2135,7 +2135,7 @@ outputs = [
 id = 140
 name = "Aegis Bastion Field Assembly"
 class = "Factory"
-duration = 120
+duration = 220
 inputs = [
     { item = "Shield Emitter Matrix", count = 1 },
     { item = "Superconductor Coil", count = 4 },
@@ -2151,7 +2151,7 @@ outputs = [
 id = 141
 name = "Ablative Hull Bulkheads Assembly"
 class = "Factory"
-duration = 115
+duration = 270
 inputs = [
     { item = "Armored Keel Section", count = 1 },
     { item = "Reinforced Bulkhead", count = 4 },
@@ -2166,7 +2166,7 @@ outputs = [
 id = 142
 name = "Shield-to-Armor Converter Assembly"
 class = "Factory"
-duration = 300
+duration = 140
 inputs = [
     { item = "Reinforced Bulkhead", count = 3 },
     { item = "Carbon-Titanium Alloy", count = 2 },
@@ -2181,7 +2181,7 @@ outputs = [
 id = 143
 name = "Overcharged Shield Capacitor Assembly"
 class = "Factory"
-duration = 95
+duration = 130
 inputs = [
     { item = "Capacitor Cell", count = 6 },
     { item = "Superconductor Coil", count = 4 },
@@ -2196,7 +2196,7 @@ outputs = [
 id = 144
 name = "Strip-Mining Overcharger Assembly"
 class = "Factory"
-duration = 105
+duration = 200
 inputs = [
     { item = "Optics Matrix", count = 4 },
     { item = "Plasma Injector", count = 3 },
@@ -2212,7 +2212,7 @@ outputs = [
 id = 145
 name = "Deep-Core Survey Suite Assembly"
 class = "Factory"
-duration = 350
+duration = 180
 inputs = [
     { item = "Optics Matrix", count = 5 },
     { item = "Guidance Chip", count = 4 },
@@ -2227,7 +2227,7 @@ outputs = [
 id = 146
 name = "Baffled Smuggler Compartments Assembly"
 class = "Factory"
-duration = 380
+duration = 190
 inputs = [
     { item = "Fullerene Nanoweave", count = 4 },
     { item = "Reinforced Bulkhead", count = 3 },
@@ -2242,7 +2242,7 @@ outputs = [
 id = 147
 name = "Expanded Freight Frame Assembly"
 class = "Factory"
-duration = 135
+duration = 360
 inputs = [
     { item = "Modular Cargo Bay", count = 3 },
     { item = "Reinforced Bulkhead", count = 5 },
@@ -2312,13 +2312,13 @@ outputs = [
 id = 152
 name = "Lunar Lance"
 class = "Factory"
-duration = 4560
+duration = 3820
 inputs = [
-    { item = "Fusion Reactor Core", count = 7 },
-    { item = "Avionics & Sensor Suite", count = 5 },
-    { item = "Carbon-Titanium Alloy", count = 11 },
-    { item = "Quantum Core Lattice", count = 4 },
-    { item = "Energy Cell", count = 71 },
+    { item = "Fusion Reactor Core", count = 5 },
+    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Carbon-Titanium Alloy", count = 8 },
+    { item = "Quantum Core Lattice", count = 3 },
+    { item = "Energy Cell", count = 51 },
 ]
 outputs = [
     { item = "Lunar Lance", count = 1 },
@@ -2329,16 +2329,16 @@ outputs = [
 id = 153
 name = "Bakunawa Hull"
 class = "Drydock"
-duration = 10670
+duration = 3350
 inputs = [
-    { item = "Structural Hull Frame", count = 12 },
-    { item = "Sublight Thruster Assembly", count = 4 },
-    { item = "Fusion Reactor Core", count = 7 },
-    { item = "Avionics & Sensor Suite", count = 5 },
-    { item = "Armored Keel Section", count = 5 },
-    { item = "Modular Cargo Bay", count = 5 },
-    { item = "Capital Drive Core", count = 3 },
-    { item = "Energy Cell", count = 40 },
+    { item = "Structural Hull Frame", count = 9 },
+    { item = "Sublight Thruster Assembly", count = 3 },
+    { item = "Fusion Reactor Core", count = 5 },
+    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Armored Keel Section", count = 4 },
+    { item = "Modular Cargo Bay", count = 4 },
+    { item = "Capital Drive Core", count = 2 },
+    { item = "Energy Cell", count = 30 },
 ]
 outputs = [
     { item = "Bakunawa Hull", count = 1 },
@@ -2364,11 +2364,11 @@ outputs = [
 id = 155
 name = "Cryonite Coil Winding"
 class = "Factory"
-duration = 45
+duration = 130
 inputs = [
-    { item = "Cryonite", count = 3 },
-    { item = "Copper", count = 2 },
-    { item = "Energy Cell", count = 2 },
+    { item = "Cryonite", count = 4 },
+    { item = "Copper", count = 3 },
+    { item = "Energy Cell", count = 3 },
 ]
 outputs = [
     { item = "Superconductor Coil", count = 3 },
@@ -2409,16 +2409,16 @@ outputs = [
 id = 158
 name = "Planetary Lance"
 class = "Factory"
-duration = 15770
+duration = 15600
 inputs = [
-    { item = "Fusion Reactor Core", count = 15 },
-    { item = "Avionics & Sensor Suite", count = 9 },
-    { item = "Carbon-Titanium Alloy", count = 28 },
-    { item = "Quantum Core Lattice", count = 15 },
-    { item = "Superconductor Coil", count = 24 },
-    { item = "Higgs Condensate", count = 15 },
-    { item = "Exotic Stabilizer", count = 9 },
-    { item = "Energy Cell", count = 153 },
+    { item = "Fusion Reactor Core", count = 10 },
+    { item = "Avionics & Sensor Suite", count = 6 },
+    { item = "Carbon-Titanium Alloy", count = 18 },
+    { item = "Quantum Core Lattice", count = 10 },
+    { item = "Superconductor Coil", count = 16 },
+    { item = "Higgs Condensate", count = 10 },
+    { item = "Exotic Stabilizer", count = 6 },
+    { item = "Energy Cell", count = 100 },
 ]
 outputs = [
     { item = "Planetary Lance", count = 1 },
@@ -2429,20 +2429,20 @@ outputs = [
 id = 159
 name = "Jormungandr Hull"
 class = "Drydock"
-duration = 29340
+duration = 9560
 inputs = [
-    { item = "Structural Hull Frame", count = 26 },
-    { item = "Sublight Thruster Assembly", count = 8 },
-    { item = "Fusion Reactor Core", count = 11 },
-    { item = "Avionics & Sensor Suite", count = 8 },
-    { item = "Armored Keel Section", count = 13 },
-    { item = "Modular Cargo Bay", count = 13 },
-    { item = "Shield Emitter Matrix", count = 11 },
-    { item = "Capital Drive Core", count = 5 },
-    { item = "Carbon-Titanium Alloy", count = 26 },
-    { item = "Higgs Condensate", count = 16 },
-    { item = "Exotic Stabilizer", count = 16 },
-    { item = "Energy Cell", count = 93 },
+    { item = "Structural Hull Frame", count = 20 },
+    { item = "Sublight Thruster Assembly", count = 6 },
+    { item = "Fusion Reactor Core", count = 8 },
+    { item = "Avionics & Sensor Suite", count = 6 },
+    { item = "Armored Keel Section", count = 10 },
+    { item = "Modular Cargo Bay", count = 10 },
+    { item = "Shield Emitter Matrix", count = 8 },
+    { item = "Capital Drive Core", count = 4 },
+    { item = "Carbon-Titanium Alloy", count = 20 },
+    { item = "Higgs Condensate", count = 12 },
+    { item = "Exotic Stabilizer", count = 12 },
+    { item = "Energy Cell", count = 70 },
 ]
 outputs = [
     { item = "Jormungandr Hull", count = 1 },
@@ -2455,8 +2455,8 @@ name = "Diamond Optics Press"
 class = "Refinery"
 duration = 50
 inputs = [
-    { item = "Diamond", count = 3 },
-    { item = "Energy Cell", count = 3 },
+    { item = "Diamond", count = 5 },
+    { item = "Energy Cell", count = 5 },
 ]
 outputs = [
     { item = "Optics Matrix", count = 4 },
@@ -2468,11 +2468,11 @@ outputs = [
 id = 161
 name = "Quartz Resonator Growth"
 class = "Factory"
-duration = 60
+duration = 560
 inputs = [
-    { item = "Resonant Quartz", count = 3 },
-    { item = "Silicon", count = 2 },
-    { item = "Energy Cell", count = 3 },
+    { item = "Resonant Quartz", count = 10 },
+    { item = "Silicon", count = 7 },
+    { item = "Energy Cell", count = 10 },
 ]
 outputs = [
     { item = "Exotic Stabilizer", count = 2 },
@@ -2485,9 +2485,9 @@ name = "Lumen Protein Culture"
 class = "Refinery"
 duration = 45
 inputs = [
-    { item = "Lumen Spore", count = 4 },
-    { item = "Water", count = 2 },
-    { item = "Energy Cell", count = 2 },
+    { item = "Lumen Spore", count = 6 },
+    { item = "Water", count = 3 },
+    { item = "Energy Cell", count = 3 },
 ]
 outputs = [
     { item = "Biomass", count = 10 },
@@ -2498,12 +2498,12 @@ outputs = [
 id = 163
 name = "Cavern Bore"
 class = "Factory"
-duration = 3210
+duration = 3030
 inputs = [
-    { item = "Carbon-Titanium Alloy", count = 21 },
-    { item = "Optics Matrix", count = 16 },
-    { item = "Fusion Reactor Core", count = 5 },
-    { item = "Energy Cell", count = 84 },
+    { item = "Carbon-Titanium Alloy", count = 15 },
+    { item = "Optics Matrix", count = 11 },
+    { item = "Fusion Reactor Core", count = 4 },
+    { item = "Energy Cell", count = 61 },
 ]
 outputs = [
     { item = "Cavern Bore", count = 1 },
@@ -2514,12 +2514,12 @@ outputs = [
 id = 164
 name = "Hideout Anchor Kit Assembly"
 class = "Factory"
-duration = 19020
+duration = 17840
 inputs = [
-    { item = "Carbon-Titanium Alloy", count = 102 },
-    { item = "Avionics & Sensor Suite", count = 34 },
-    { item = "Fusion Reactor Core", count = 25 },
-    { item = "Energy Cell", count = 254 },
+    { item = "Carbon-Titanium Alloy", count = 71 },
+    { item = "Avionics & Sensor Suite", count = 24 },
+    { item = "Fusion Reactor Core", count = 18 },
+    { item = "Energy Cell", count = 178 },
 ]
 outputs = [
     { item = "Hideout Anchor Kit", count = 1 },
@@ -2530,7 +2530,7 @@ outputs = [
 id = 165
 name = "Maelstrom Anchor"
 class = "Factory"
-duration = 990
+duration = 980
 inputs = [
     { item = "Energy Cell", count = 26 },
     { item = "Glassiron", count = 13 },
@@ -2548,10 +2548,10 @@ name = "Mirage Shroud"
 class = "Factory"
 duration = 870
 inputs = [
-    { item = "Energy Cell", count = 52 },
-    { item = "Polymer Composite", count = 26 },
-    { item = "Silicon", count = 26 },
-    { item = "Optics Matrix", count = 13 },
+    { item = "Energy Cell", count = 33 },
+    { item = "Polymer Composite", count = 16 },
+    { item = "Silicon", count = 16 },
+    { item = "Optics Matrix", count = 8 },
 ]
 outputs = [
     { item = "Mirage Shroud", count = 1 },
@@ -2564,10 +2564,10 @@ name = "Aether Sightline"
 class = "Factory"
 duration = 1100
 inputs = [
-    { item = "Energy Cell", count = 16 },
-    { item = "Gold", count = 4 },
-    { item = "Optics Matrix", count = 8 },
-    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Energy Cell", count = 9 },
+    { item = "Gold", count = 2 },
+    { item = "Optics Matrix", count = 4 },
+    { item = "Avionics & Sensor Suite", count = 2 },
 ]
 outputs = [
     { item = "Aether Sightline", count = 1 },
@@ -2578,10 +2578,10 @@ outputs = [
 id = 168
 name = "Fury Conduit"
 class = "Factory"
-duration = 1260
+duration = 890
 inputs = [
-    { item = "Energy Cell", count = 19 },
-    { item = "Carbon-Titanium Alloy", count = 6 },
+    { item = "Energy Cell", count = 15 },
+    { item = "Carbon-Titanium Alloy", count = 5 },
     { item = "Thorium", count = 3 },
     { item = "Fusion Reactor Core", count = 3 },
 ]
@@ -2594,11 +2594,11 @@ outputs = [
 id = 169
 name = "Aegis Bastion"
 class = "Factory"
-duration = 1320
+duration = 1310
 inputs = [
-    { item = "Energy Cell", count = 25 },
-    { item = "Carbon-Titanium Alloy", count = 12 },
-    { item = "Glassiron", count = 8 },
+    { item = "Energy Cell", count = 22 },
+    { item = "Carbon-Titanium Alloy", count = 11 },
+    { item = "Glassiron", count = 7 },
     { item = "Quantum Entangler", count = 4 },
 ]
 outputs = [
@@ -2612,11 +2612,11 @@ name = "Aegis Citadel Core"
 class = "Factory"
 duration = 11060
 inputs = [
-    { item = "Energy Cell", count = 77 },
-    { item = "Carbon-Titanium Alloy", count = 38 },
-    { item = "Shield Emitter Matrix", count = 14 },
-    { item = "Quantum Core Lattice", count = 10 },
-    { item = "Xeno Relics", count = 10 },
+    { item = "Energy Cell", count = 59 },
+    { item = "Carbon-Titanium Alloy", count = 30 },
+    { item = "Shield Emitter Matrix", count = 11 },
+    { item = "Quantum Core Lattice", count = 7 },
+    { item = "Xeno Relics", count = 7 },
 ]
 outputs = [
     { item = "Aegis Citadel Core", count = 1 },
@@ -2627,12 +2627,12 @@ outputs = [
 id = 171
 name = "Siege Gyro-Stabilizer"
 class = "Factory"
-duration = 6180
+duration = 6060
 inputs = [
-    { item = "Energy Cell", count = 120 },
-    { item = "Carbon-Titanium Alloy", count = 60 },
-    { item = "Optics Matrix", count = 30 },
-    { item = "Quantum Entangler", count = 20 },
+    { item = "Energy Cell", count = 93 },
+    { item = "Carbon-Titanium Alloy", count = 46 },
+    { item = "Optics Matrix", count = 23 },
+    { item = "Quantum Entangler", count = 15 },
 ]
 outputs = [
     { item = "Siege Gyro-Stabilizer", count = 1 },
@@ -2645,10 +2645,10 @@ name = "Deep-Core Mining Rig"
 class = "Factory"
 duration = 1890
 inputs = [
-    { item = "Energy Cell", count = 33 },
-    { item = "Carbon-Titanium Alloy", count = 17 },
-    { item = "Optics Matrix", count = 11 },
-    { item = "Steel", count = 22 },
+    { item = "Energy Cell", count = 25 },
+    { item = "Carbon-Titanium Alloy", count = 12 },
+    { item = "Optics Matrix", count = 8 },
+    { item = "Steel", count = 17 },
 ]
 outputs = [
     { item = "Deep-Core Mining Rig", count = 1 },
@@ -2659,7 +2659,7 @@ outputs = [
 id = 173
 name = "Vortex Siphon Booster"
 class = "Factory"
-duration = 1250
+duration = 1210
 inputs = [
     { item = "Energy Cell", count = 69 },
     { item = "Polymer Composite", count = 52 },
@@ -2675,12 +2675,12 @@ outputs = [
 id = 174
 name = "Salvage Disassembler Rig"
 class = "Factory"
-duration = 1320
+duration = 1290
 inputs = [
-    { item = "Energy Cell", count = 43 },
-    { item = "Steel", count = 43 },
-    { item = "Polymer Composite", count = 21 },
-    { item = "Optics Matrix", count = 11 },
+    { item = "Energy Cell", count = 32 },
+    { item = "Steel", count = 32 },
+    { item = "Polymer Composite", count = 16 },
+    { item = "Optics Matrix", count = 8 },
 ]
 outputs = [
     { item = "Salvage Disassembler Rig", count = 1 },
@@ -2691,12 +2691,12 @@ outputs = [
 id = 175
 name = "Graviton Tether Array"
 class = "Factory"
-duration = 4300
+duration = 4180
 inputs = [
-    { item = "Energy Cell", count = 104 },
-    { item = "Carbon-Titanium Alloy", count = 42 },
-    { item = "Superconductor Coil", count = 21 },
-    { item = "Quantum Entangler", count = 10 },
+    { item = "Energy Cell", count = 83 },
+    { item = "Carbon-Titanium Alloy", count = 33 },
+    { item = "Superconductor Coil", count = 17 },
+    { item = "Quantum Entangler", count = 8 },
 ]
 outputs = [
     { item = "Graviton Tether Array", count = 1 },
@@ -2707,12 +2707,12 @@ outputs = [
 id = 176
 name = "Repair Transfer Drone Bay"
 class = "Factory"
-duration = 5240
+duration = 5110
 inputs = [
-    { item = "Energy Cell", count = 82 },
-    { item = "Carbon-Titanium Alloy", count = 41 },
-    { item = "Fullerene Nanoweave", count = 16 },
-    { item = "Avionics & Sensor Suite", count = 8 },
+    { item = "Energy Cell", count = 61 },
+    { item = "Carbon-Titanium Alloy", count = 30 },
+    { item = "Fullerene Nanoweave", count = 12 },
+    { item = "Avionics & Sensor Suite", count = 6 },
 ]
 outputs = [
     { item = "Repair Transfer Drone Bay", count = 1 },
@@ -2723,12 +2723,12 @@ outputs = [
 id = 177
 name = "Sensor Relay Beacon"
 class = "Factory"
-duration = 2290
+duration = 2060
 inputs = [
-    { item = "Energy Cell", count = 41 },
-    { item = "Optics Matrix", count = 21 },
-    { item = "Avionics & Sensor Suite", count = 7 },
-    { item = "Gold", count = 14 },
+    { item = "Energy Cell", count = 23 },
+    { item = "Optics Matrix", count = 11 },
+    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Gold", count = 8 },
 ]
 outputs = [
     { item = "Sensor Relay Beacon", count = 1 },
@@ -2739,12 +2739,12 @@ outputs = [
 id = 178
 name = "Interdiction Pulse Generator"
 class = "Factory"
-duration = 2830
+duration = 2700
 inputs = [
-    { item = "Energy Cell", count = 70 },
-    { item = "Carbon-Titanium Alloy", count = 26 },
-    { item = "Superconductor Coil", count = 17 },
-    { item = "Thorium", count = 9 },
+    { item = "Energy Cell", count = 54 },
+    { item = "Carbon-Titanium Alloy", count = 20 },
+    { item = "Superconductor Coil", count = 14 },
+    { item = "Thorium", count = 7 },
 ]
 outputs = [
     { item = "Interdiction Pulse Generator", count = 1 },
@@ -2755,12 +2755,12 @@ outputs = [
 id = 179
 name = "Cloaking Field Array"
 class = "Factory"
-duration = 2420
+duration = 2310
 inputs = [
-    { item = "Energy Cell", count = 64 },
-    { item = "Fullerene Nanoweave", count = 21 },
-    { item = "Optics Matrix", count = 21 },
-    { item = "Quantum Entangler", count = 11 },
+    { item = "Energy Cell", count = 44 },
+    { item = "Fullerene Nanoweave", count = 15 },
+    { item = "Optics Matrix", count = 15 },
+    { item = "Quantum Entangler", count = 7 },
 ]
 outputs = [
     { item = "Cloaking Field Array", count = 1 },
@@ -2771,13 +2771,13 @@ outputs = [
 id = 180
 name = "Siege Bastion Matrix"
 class = "Factory"
-duration = 12400
+duration = 11530
 inputs = [
-    { item = "Energy Cell", count = 131 },
-    { item = "Carbon-Titanium Alloy", count = 58 },
-    { item = "Optics Matrix", count = 29 },
-    { item = "Quantum Core Lattice", count = 15 },
-    { item = "Xeno Relics", count = 15 },
+    { item = "Energy Cell", count = 106 },
+    { item = "Carbon-Titanium Alloy", count = 47 },
+    { item = "Optics Matrix", count = 23 },
+    { item = "Quantum Core Lattice", count = 12 },
+    { item = "Xeno Relics", count = 12 },
 ]
 outputs = [
     { item = "Siege Bastion Matrix", count = 1 },
@@ -2788,13 +2788,13 @@ outputs = [
 id = 181
 name = "Broadside Overdrive Core"
 class = "Factory"
-duration = 11930
+duration = 11090
 inputs = [
-    { item = "Energy Cell", count = 106 },
-    { item = "Carbon-Titanium Alloy", count = 47 },
-    { item = "Fusion Reactor Core", count = 12 },
-    { item = "Quantum Core Lattice", count = 12 },
-    { item = "Xeno Relics", count = 12 },
+    { item = "Energy Cell", count = 89 },
+    { item = "Carbon-Titanium Alloy", count = 40 },
+    { item = "Fusion Reactor Core", count = 10 },
+    { item = "Quantum Core Lattice", count = 10 },
+    { item = "Xeno Relics", count = 10 },
 ]
 outputs = [
     { item = "Broadside Overdrive Core", count = 1 },
@@ -2805,13 +2805,13 @@ outputs = [
 id = 182
 name = "Sovereign Command Core"
 class = "Factory"
-duration = 14080
+duration = 12760
 inputs = [
-    { item = "Energy Cell", count = 108 },
-    { item = "Avionics & Sensor Suite", count = 16 },
-    { item = "Shield Emitter Matrix", count = 11 },
-    { item = "Quantum Core Lattice", count = 16 },
-    { item = "Xeno Relics", count = 16 },
+    { item = "Energy Cell", count = 78 },
+    { item = "Avionics & Sensor Suite", count = 12 },
+    { item = "Shield Emitter Matrix", count = 8 },
+    { item = "Quantum Core Lattice", count = 12 },
+    { item = "Xeno Relics", count = 12 },
 ]
 outputs = [
     { item = "Sovereign Command Core", count = 1 },
@@ -2822,13 +2822,13 @@ outputs = [
 id = 183
 name = "Deep-Space Fold Core"
 class = "Factory"
-duration = 13070
+duration = 12650
 inputs = [
-    { item = "Energy Cell", count = 171 },
-    { item = "Superconductor Coil", count = 34 },
-    { item = "Quantum Entangler", count = 26 },
-    { item = "Quantum Core Lattice", count = 17 },
-    { item = "Xeno Relics", count = 26 },
+    { item = "Energy Cell", count = 144 },
+    { item = "Superconductor Coil", count = 29 },
+    { item = "Quantum Entangler", count = 22 },
+    { item = "Quantum Core Lattice", count = 14 },
+    { item = "Xeno Relics", count = 22 },
 ]
 outputs = [
     { item = "Deep-Space Fold Core", count = 1 },
@@ -2839,13 +2839,13 @@ outputs = [
 id = 184
 name = "Orbital Foundry Core"
 class = "Factory"
-duration = 13740
+duration = 12570
 inputs = [
-    { item = "Energy Cell", count = 128 },
-    { item = "Carbon-Titanium Alloy", count = 64 },
-    { item = "Fusion Reactor Core", count = 13 },
-    { item = "Quantum Core Lattice", count = 13 },
-    { item = "Xeno Relics", count = 13 },
+    { item = "Energy Cell", count = 107 },
+    { item = "Carbon-Titanium Alloy", count = 53 },
+    { item = "Fusion Reactor Core", count = 11 },
+    { item = "Quantum Core Lattice", count = 11 },
+    { item = "Xeno Relics", count = 11 },
 ]
 outputs = [
     { item = "Orbital Foundry Core", count = 1 },
@@ -2856,10 +2856,10 @@ outputs = [
 id = 185
 name = "Aether Survey Probe"
 class = "Factory"
-duration = 150
+duration = 100
 inputs = [
-    { item = "Energy Cell", count = 11 },
-    { item = "Silicon", count = 7 },
+    { item = "Energy Cell", count = 6 },
+    { item = "Silicon", count = 1 },
     { item = "Optics Matrix", count = 2 },
 ]
 outputs = [
@@ -2871,7 +2871,7 @@ outputs = [
 id = 186
 name = "Deuterium Slip-Cell"
 class = "Factory"
-duration = 65
+duration = 60
 inputs = [
     { item = "Energy Cell", count = 8 },
     { item = "Hydrogen", count = 16 },

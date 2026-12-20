@@ -27,6 +27,61 @@ pub enum SfxKind {
     IndustryCraft,
     IndustryReprocess,
     SalvoWarning,
+    DockEngage,
+    JumpSpool,
+    JumpTransit,
+    HarvestEngage,
+    HarvestCycle,
+    DiscoveryChime,
+    RankFanfare,
+    MarketAlert,
+}
+
+/// Synthesis route for any name accepted by `Audio::play_sfx`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SfxTarget {
+    Procedural(SfxKind),
+    Sonar,
+}
+
+/// All SFX names supported by `Audio::play_sfx`, including `sonar_ping`.
+pub const ALL_SFX_NAMES: &[&str] = &[
+    "ui_click",
+    "ui_confirm",
+    "ui_error",
+    "ui_hover",
+    "ui_credits",
+    "shield_hit",
+    "shield_fizz",
+    "hull_hit",
+    "player_hit",
+    "warp_charge",
+    "warp_engage",
+    "well_enter",
+    "well_exit",
+    "well_thrum",
+    "trade_buy",
+    "trade_sell",
+    "industry_craft",
+    "industry_reprocess",
+    "salvo_warning",
+    "dock_engage",
+    "jump_spool",
+    "jump_transit",
+    "harvest_engage",
+    "harvest_cycle",
+    "discovery_chime",
+    "rank_fanfare",
+    "market_alert",
+    "sonar_ping",
+];
+
+/// Resolve any supported `Audio::play_sfx` identifier into its synthesis route.
+pub fn resolve_sfx_name(name: &str) -> Option<SfxTarget> {
+    if name == "sonar_ping" {
+        return Some(SfxTarget::Sonar);
+    }
+    SfxKind::from_name(name).map(SfxTarget::Procedural)
 }
 
 impl SfxKind {
@@ -51,6 +106,14 @@ impl SfxKind {
             "industry_craft" => Some(Self::IndustryCraft),
             "industry_reprocess" => Some(Self::IndustryReprocess),
             "salvo_warning" => Some(Self::SalvoWarning),
+            "dock_engage" => Some(Self::DockEngage),
+            "jump_spool" => Some(Self::JumpSpool),
+            "jump_transit" => Some(Self::JumpTransit),
+            "harvest_engage" => Some(Self::HarvestEngage),
+            "harvest_cycle" => Some(Self::HarvestCycle),
+            "discovery_chime" => Some(Self::DiscoveryChime),
+            "rank_fanfare" => Some(Self::RankFanfare),
+            "market_alert" => Some(Self::MarketAlert),
             _ => None,
         }
     }
@@ -76,6 +139,14 @@ impl SfxKind {
             Self::IndustryCraft => 0.42,
             Self::IndustryReprocess => 0.46,
             Self::SalvoWarning => 0.48,
+            Self::DockEngage => 0.42,
+            Self::JumpSpool => 0.56,
+            Self::JumpTransit => 0.85,
+            Self::HarvestEngage => 0.24,
+            Self::HarvestCycle => 0.16,
+            Self::DiscoveryChime => 0.46,
+            Self::RankFanfare => 0.62,
+            Self::MarketAlert => 0.34,
         }
     }
 
@@ -96,6 +167,14 @@ impl SfxKind {
             Self::WarpCharge | Self::WarpEngage => (1.38, 0.32, 3.2, 1.18),
             // Soft and clean: felt more than heard
             Self::WellEnter | Self::WellExit | Self::WellThrum => (1.05, 0.50, 2.0, 1.0),
+            Self::DockEngage => (1.32, 0.34, 2.8, 1.14),
+            Self::JumpSpool => (1.26, 0.36, 2.6, 1.12),
+            Self::JumpTransit => (1.34, 0.32, 3.0, 1.16),
+            Self::HarvestEngage => (1.24, 0.38, 2.4, 1.10),
+            Self::HarvestCycle => (1.12, 0.48, 2.1, 1.06),
+            Self::DiscoveryChime => (1.10, 0.50, 2.0, 1.05),
+            Self::RankFanfare => (1.14, 0.46, 2.2, 1.08),
+            Self::MarketAlert => (1.16, 0.44, 2.2, 1.08),
         }
     }
 }
@@ -508,6 +587,158 @@ impl ProceduralSfxSound {
                     0.0
                 }
             }
+            SfxKind::DockEngage => {
+                // Mechanical docking latch: pneumatic seal hiss + two-stage magnetic clamp thud
+                let nl = self.white();
+                let nr = self.white_r();
+                let cut = 760.0 + 480.0 * (1.0 - norm);
+                let alpha = (dt_f * cut * TAU).min(0.45);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * alpha;
+                let hiss_env = (t / 0.025).min(1.0) * (-t * 7.5).exp() * 0.34;
+
+                // Primary clamp lock at t = 0.02s
+                let t1 = (t - 0.02).max(0.0);
+                let e1 = if t >= 0.02 { (-t1 * 24.0).exp() } else { 0.0 };
+                let hz1 = 128.0 - 44.0 * (t1 / 0.14).min(1.0);
+                self.phase_a = (self.phase_a + hz1 * dt_f) % 1.0;
+                let clamp1 = ((self.phase_a * TAU).sin() * 0.72
+                    + (self.phase_a * TAU * 2.0).sin() * 0.18)
+                    * e1;
+
+                // Secondary heavy magnetic bolt seat at t = 0.17s
+                let t2 = (t - 0.17).max(0.0);
+                let e2 = if t >= 0.17 { (-t2 * 15.0).exp() } else { 0.0 };
+                let hz2 = 84.0 - 26.0 * (t2 / 0.18).min(1.0);
+                self.phase_b = (self.phase_b + hz2 * dt_f) % 1.0;
+                let clamp2 = ((self.phase_b * TAU).sin() * 0.80
+                    + (self.phase_b * TAU * 1.5).sin() * 0.16)
+                    * e2;
+
+                let left = (clamp1 * 0.48 + clamp2 * 0.56 + self.lp_state * hiss_env) * 0.58;
+                let right = (clamp1 * 0.48 + clamp2 * 0.56 + self.lp_state_r * hiss_env) * 0.58;
+                return self.apply_bus(left, right, dt_f);
+            }
+            SfxKind::JumpSpool => {
+                // Rising jump gate / drive charge tone: ascending fifth + soft airy shimmer
+                let fade_out = (1.0 - ((norm - 0.80) / 0.20).clamp(0.0, 1.0)).powi(2);
+                let env = (t / 0.10).min(1.0) * fade_out;
+                let hz = 120.0 + 210.0 * norm * norm;
+                self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + hz * 1.5 * dt_f) % 1.0;
+                let n = self.white();
+                self.lp_state +=
+                    (n - self.lp_state) * (dt_f * (420.0 + 1100.0 * norm) * TAU).min(0.80);
+                let chord = (self.phase_a * TAU).sin() * 0.54 + (self.phase_b * TAU).sin() * 0.36;
+                (chord + self.lp_state * 0.26) * env * 0.42
+            }
+            SfxKind::JumpTransit => {
+                // Deep inter-system transit swell: warm sub-drop + smooth stereo air sweep
+                let tail_fade = (1.0 - ((norm - 0.68) / 0.32).clamp(0.0, 1.0)).powi(2);
+                let attack = (t / 0.04).min(1.0);
+                let sub_hz = 86.0 * (-t * 3.4).exp() + 38.0;
+                self.phase_a = (self.phase_a + sub_hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + (sub_hz * 1.5) * dt_f) % 1.0;
+                let nl = self.white();
+                let nr = self.white_r();
+                let cut = 1800.0 * (-t * 3.2).exp() + 210.0;
+                let alpha = (dt_f * cut * TAU).min(0.80);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * (alpha * 0.93);
+                let sub = (self.phase_a * TAU).sin() * (-t * 2.2).exp() * 0.85
+                    + (self.phase_b * TAU).sin() * (-t * 3.8).exp() * 0.24;
+                let whoosh_env = (-t * 2.4).exp() * attack;
+                let left = (sub + self.lp_state * 0.16 * whoosh_env) * attack * tail_fade * 0.56;
+                let right = (sub + self.lp_state_r * 0.16 * whoosh_env) * attack * tail_fade * 0.56;
+                return self.apply_bus(left, right, dt_f);
+            }
+            SfxKind::HarvestEngage => {
+                // Industrial harvesting tool lock-on: quick rising turbine chirp + low hum settle
+                let env = (t / 0.015).min(1.0) * (1.0 - norm).powf(1.4);
+                let chirp_hz = 220.0 + 340.0 * (t / 0.10).min(1.0) - 90.0 * norm;
+                self.phase_a = (self.phase_a + chirp_hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + 110.0 * dt_f) % 1.0;
+                let n = self.white();
+                self.lp_state += (n - self.lp_state) * (dt_f * 900.0 * TAU).min(0.60);
+                let lock = (self.phase_a * TAU).sin() * 0.48 + (self.phase_b * TAU).sin() * 0.42;
+                let hiss = self.lp_state * (-t * 24.0).exp() * 0.24;
+                (lock + hiss) * env * 0.46
+            }
+            SfxKind::HarvestCycle => {
+                // Subtle extraction cycle pulse: soft low-mid tick + gentle crystalline harmonic
+                let env = (t / 0.006).min(1.0) * (-t * 22.0).exp();
+                let hz = 420.0 - 95.0 * norm;
+                self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + 840.0 * dt_f) % 1.0;
+                let body = (self.phase_a * TAU).sin() * 0.58 + (self.phase_b * TAU).sin() * 0.24;
+                let click = self.white() * (-t * 140.0).exp() * 0.14;
+                (body + click) * env * 0.42
+            }
+            SfxKind::DiscoveryChime => {
+                // Warm exploration chime: two ascending bell notes (D5 -> A5) with soft shimmer
+                let second = 0.09;
+                self.phase_a = (self.phase_a + 587.33 * dt_f) % 1.0;
+                let a_env = (-t * 7.5).exp() * (t / 0.008).min(1.0);
+                let a = ((self.phase_a * TAU).sin() * 0.78
+                    + (self.phase_a * TAU * 2.0).sin() * 0.22)
+                    * a_env;
+                let b = if t >= second {
+                    let tb = t - second;
+                    self.phase_b = (self.phase_b + 880.0 * dt_f) % 1.0;
+                    let b_env = (-tb * 6.2).exp() * (tb / 0.008).min(1.0);
+                    ((self.phase_b * TAU).sin() * 0.76 + (self.phase_b * TAU * 2.0).sin() * 0.24)
+                        * b_env
+                } else {
+                    0.0
+                };
+                (a * 0.52 + b * 0.62) * 0.40
+            }
+            SfxKind::RankFanfare => {
+                // Clean progression milestone: ascending three-note triad (C5 -> E5 -> G5)
+                let e1 = (-t * 9.0).exp() * (t / 0.006).min(1.0);
+                let t2 = (t - 0.11).max(0.0);
+                let e2 = if t >= 0.11 {
+                    (-t2 * 8.5).exp() * (t2 / 0.006).min(1.0)
+                } else {
+                    0.0
+                };
+                let t3 = (t - 0.22).max(0.0);
+                let e3 = if t >= 0.22 {
+                    (-t3 * 5.2).exp() * (t3 / 0.008).min(1.0)
+                } else {
+                    0.0
+                };
+                let n1 = ((t * 523.25 * TAU).sin() * 0.75 + (t * 1046.5 * TAU).sin() * 0.25) * e1;
+                let n2 = ((t2 * 659.25 * TAU).sin() * 0.75 + (t2 * 1318.5 * TAU).sin() * 0.25) * e2;
+                let n3 = ((t3 * 783.99 * TAU).sin() * 0.72
+                    + (t3 * 1567.98 * TAU).sin() * 0.20
+                    + (t3 * 2351.97 * TAU).sin() * 0.08)
+                    * e3;
+                (n1 * 0.44 + n2 * 0.48 + n3 * 0.64) * 0.44
+            }
+            SfxKind::MarketAlert => {
+                // Crisp economy broadcast ping: clean two-tone data-relay ticker chime
+                let split = 0.12;
+                let e1 = (-t * 22.0).exp() * (t / 0.005).min(1.0);
+                let t2 = (t - split).max(0.0);
+                let e2 = if t >= split {
+                    (-t2 * 14.0).exp() * (t2 / 0.005).min(1.0)
+                } else {
+                    0.0
+                };
+                self.phase_a = (self.phase_a + 987.77 * dt_f) % 1.0;
+                let p1 = ((self.phase_a * TAU).sin() * 0.74
+                    + (self.phase_a * TAU * 2.0).sin() * 0.18)
+                    * e1;
+                let p2 = if t >= split {
+                    self.phase_b = (self.phase_b + 1318.51 * dt_f) % 1.0;
+                    ((self.phase_b * TAU).sin() * 0.74 + (self.phase_b * TAU * 2.0).sin() * 0.18)
+                        * e2
+                } else {
+                    0.0
+                };
+                (p1 * 0.50 + p2 * 0.60) * 0.44
+            }
         };
 
         self.apply_bus(sig, sig, dt_f)
@@ -528,33 +759,21 @@ impl Sound for ProceduralSfxSound {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+    use std::fs;
+    use std::path::Path;
+
     use super::*;
 
     #[test]
     fn procedural_sfx_kinds_generate_finite_and_finish() {
         let dt = 1.0 / 44_100.0;
-        for name in [
-            "ui_click",
-            "ui_confirm",
-            "ui_error",
-            "ui_hover",
-            "ui_credits",
-            "shield_hit",
-            "shield_fizz",
-            "hull_hit",
-            "player_hit",
-            "warp_charge",
-            "warp_engage",
-            "well_enter",
-            "well_exit",
-            "well_thrum",
-            "trade_buy",
-            "trade_sell",
-            "industry_craft",
-            "industry_reprocess",
-            "salvo_warning",
-        ] {
-            let kind = SfxKind::from_name(name).expect("known sfx kind");
+        let mut tested = 0usize;
+        for &name in ALL_SFX_NAMES {
+            let Some(kind) = SfxKind::from_name(name) else {
+                continue;
+            };
+            tested += 1;
             let mut sfx = ProceduralSfxSound::new(kind, 0.8);
             let mut peak = 0.0_f32;
             for _ in 0..44_100 * 5 {
@@ -568,5 +787,159 @@ mod tests {
             assert!(peak > 0.02, "{name} should produce audible output");
             assert!(sfx.finished(), "{name} should finish");
         }
+        assert_eq!(tested, 27, "all 27 SfxKind variants should be tested");
+    }
+
+    #[test]
+    fn resolve_sfx_name_covers_all_variants_and_sonar_ping() {
+        for &name in ALL_SFX_NAMES {
+            assert!(
+                resolve_sfx_name(name).is_some(),
+                "expected '{name}' to resolve in Audio::play_sfx registry"
+            );
+        }
+        assert_eq!(resolve_sfx_name("sonar_ping"), Some(SfxTarget::Sonar));
+        assert_eq!(resolve_sfx_name("nonexistent_sfx_name"), None);
+
+        // Verify VoiceData::Sonar instantiates cleanly.
+        let (sonar_sound, _) = crate::audio::VoiceData::Sonar(0.8)
+            .into_sound()
+            .expect("sonar sound");
+        assert!(!sonar_sound.finished());
+    }
+
+    fn collect_lua_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect_lua_files(&path, out);
+            } else if path.extension().and_then(|s| s.to_str()) == Some("lua") {
+                out.push(path);
+            }
+        }
+    }
+
+    fn extract_quoted_first_arg(line: &str, needle: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut rest = line;
+        while let Some(idx) = rest.find(needle) {
+            let after = &rest[idx + needle.len()..];
+            let trimmed = after.trim_start();
+            let quote = trimmed.as_bytes().first().copied();
+            if quote == Some(b'"') || quote == Some(b'\'') {
+                let q = quote.unwrap() as char;
+                if let Some(end) = trimmed[1..].find(q) {
+                    found.push(trimmed[1..1 + end].to_string());
+                }
+            }
+            rest = after;
+        }
+        found
+    }
+
+    #[test]
+    fn lua_script_sfx_names_match_rust_registry() {
+        let script_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../script");
+        assert!(
+            script_dir.is_dir(),
+            "expected script directory at {}",
+            script_dir.display()
+        );
+
+        let sfx_lua_path = script_dir.join("Shared/Audio/Sfx.lua");
+        let sfx_lua = fs::read_to_string(&sfx_lua_path).expect("read Sfx.lua");
+
+        // Parse Sfx.CUES entries and verify every mapped sfx name resolves in Rust.
+        let mut cue_names = HashSet::new();
+        let mut in_cues = false;
+        let mut saw_sonar_ping_in_cues = false;
+        for line in sfx_lua.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("Sfx.CUES") && trimmed.contains('{') {
+                in_cues = true;
+                continue;
+            }
+            if in_cues {
+                if trimmed == "}" {
+                    in_cues = false;
+                    continue;
+                }
+                if trimmed.is_empty() || trimmed.starts_with("--") {
+                    continue;
+                }
+                if let Some((key_part, val_part)) = trimmed.split_once('=') {
+                    let cue_key = key_part.trim();
+                    if !cue_key.is_empty() {
+                        cue_names.insert(cue_key.to_string());
+                    }
+                    for sfx_name in extract_quoted_first_arg(val_part, "sfx =") {
+                        if sfx_name == "sonar_ping" {
+                            saw_sonar_ping_in_cues = true;
+                        }
+                        assert!(
+                            resolve_sfx_name(&sfx_name).is_some(),
+                            "Sfx.CUES['{cue_key}'] references unknown SFX '{sfx_name}'"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            !cue_names.is_empty(),
+            "Sfx.CUES should define semantic cues in Sfx.lua"
+        );
+        assert!(
+            saw_sonar_ping_in_cues,
+            "Sfx.CUES should include sonar_ping mapping"
+        );
+
+        // Scan all Lua files under script/ for Sfx.play("...") and Sfx.cue("...").
+        let mut files = Vec::new();
+        collect_lua_files(&script_dir, &mut files);
+        assert!(!files.is_empty(), "expected Lua files under script/");
+
+        let mut play_count = 0usize;
+        let mut cue_count = 0usize;
+        let mut saw_sonar_ping_call = false;
+
+        for file in files {
+            let Ok(content) = fs::read_to_string(&file) else {
+                continue;
+            };
+            for (lineno, line) in content.lines().enumerate() {
+                let code = line.split("--").next().unwrap_or("");
+                for name in extract_quoted_first_arg(code, "Sfx.play(") {
+                    play_count += 1;
+                    if name == "sonar_ping" {
+                        saw_sonar_ping_call = true;
+                    }
+                    assert!(
+                        resolve_sfx_name(&name).is_some(),
+                        "{}:{}: Sfx.play('{name}') is not registered in Rust Audio::play_sfx",
+                        file.display(),
+                        lineno + 1
+                    );
+                }
+                for cue in extract_quoted_first_arg(code, "Sfx.cue(") {
+                    cue_count += 1;
+                    assert!(
+                        cue_names.contains(&cue),
+                        "{}:{}: Sfx.cue('{cue}') is not defined in Sfx.CUES",
+                        file.display(),
+                        lineno + 1
+                    );
+                }
+            }
+        }
+
+        assert!(play_count > 0, "expected Sfx.play call sites in script/");
+        assert!(cue_count > 0, "expected Sfx.cue call sites in script/");
+        assert!(
+            saw_sonar_ping_call,
+            "expected sonar_ping call site in script/"
+        );
     }
 }

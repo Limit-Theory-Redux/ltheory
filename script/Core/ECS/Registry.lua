@@ -327,6 +327,9 @@ local function ensureDenseStorage(self, componentType)
     return storage
 end
 
+--- Attach a component to an entity. If the entity already has a component of
+--- the same type, it is replaced in place so every lookup (`get`, `view`, `each`)
+--- returns the new instance.
 ---@generic T
 ---@param entity Entity
 ---@param component T
@@ -353,7 +356,10 @@ function Registry:add(entity, component)
     local dense = storage.dense
     local entityMap = storage.entityMap
 
-    if not sparse[entityId] then
+    local index = entityMap[entityId]
+    if index then
+        dense[index] = component
+    else
         table.insert(dense, component)
         entityMap[entityId] = #dense
     end

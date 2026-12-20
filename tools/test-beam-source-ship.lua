@@ -1,0 +1,473 @@
+--[[----------------------------------------------------------------------------
+  test-beam-source-ship: headless regression test verifying:
+    1. WeaponDefs beamDuration & cooldown for XLLongChargeLaser,
+       XLLongChargeLaserMk2, and continuous Laser (plus Beam.Laser omitting duration).
+    2. WeaponBattery:spawnBeam keeps source = mount.entity, attaches
+       sourceShip = self.ship on BeamComponent, and selects 1.1s duration for
+       XLLongChargeLaser vs 0.08s for continuous Laser.
+    3. BeamSystem:update resolves ship Loadout & ShipFlightControl modifiers
+       and TurretHitModel capital tracking (0.55 vs medium 1.05) from
+       sourceShip rather than mount.entity, with state.ship and source fallbacks.
+
+  Usage:
+      luajit tools/test-beam-source-ship.lua
+
+  Exit status 1 on any assertion failure.
+------------------------------------------------------------------------------]]
+
+local ffi = require("ffi")
+
+local repoRoot = (function()
+    local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
+    local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-beam%-source%-ship%.lua$")
+    return dir or "."
+end)()
+
+package.path = table.concat({
+    repoRoot .. "/script/?.lua",
+    repoRoot .. "/script/?/__init__.lua",
+    package.path,
+}, ";")
+
+-- Minimal engine shims (matching tools/test-weapon-los-gating.lua)
+ffi.cdef[[
+    typedef struct RigidBody { int id; } RigidBody;
+]]
+
+dofile(repoRoot .. "/script/Core/Structures/Class.lua")
+Log = {
+    Warn = function() end,
+    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
+    Info = function() end,
+    Debug = function() end,
+}
+Math = {
+    Round = function(x) return math.floor(x + 0.5) end,
+    Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
+}
+function SetLengthMetamethod(_) end
+rawtype = type
+local _nextGuid = 0
+Guid = { Create = function() _nextGuid = _nextGuid + 1; return _nextGuid end }
+function Color(r, g, b, a) return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 } end
+function Vec3f(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
+function Position(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
+function Ray()
+    return { tMin = 0, tMax = 1, px = 0, py = 0, pz = 0, dirx = 0, diry = 0, dirz = 0 }
+end
+
+Enums = {}
+dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
+Enums.Target = {
+    SizeClass = { Small = "small", Medium = "medium", Large = "large", Capital = "capital" },
+}
+require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+
+-- Load real data definitions and BeamComponent
+require("Shared.Definitions.WeaponDefs")
+local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+local BeamRegistry = require("Shared.Registries.BeamRegistry")
+local WeaponClassData = require("Shared.Data.WeaponClassData")
+local BeamComponent = require("Modules.Constructs.Components.BeamComponent")
+
+-- Stub engine-only modules referenced by BeamSystem / WeaponBattery / TurretHitModel
+local COMP = {
+    Health = "Health",
+    RigidBody = "RigidBody",
+    Transform = "Transform",
+    PointLight = "PointLight",
+    Beam = BeamComponent,
+    Defense = "Defense",
+    Loadout = "Loadout",
+    ShipFlightControl = "ShipFlightControl",
+    Targetable = "Targetable",
+}
+
+package.preload["Core.ECS.Registry"] = function()
+    return {
+        DESTROY_MODE = { DESTROY_CHILDREN = 1 },
+        destroyEntity = function() end,
+    }
+end
+package.preload["Modules.Core.Components"] = function()
+    return { Health = COMP.Health }
+end
+package.preload["Modules.Physics.Components"] = function()
+    return { RigidBody = COMP.RigidBody, Transform = COMP.Transform }
+end
+package.preload["Modules.Rendering.Components"] = function()
+    return { PointLight = COMP.PointLight }
+end
+package.preload["Modules.Constructs.Components"] = function()
+    return {
+        Beam = COMP.Beam,
+        Defense = COMP.Defense,
+        Loadout = COMP.Loadout,
+        ShipFlightControl = COMP.ShipFlightControl,
+        Targetable = COMP.Targetable,
+    }
+end
+package.preload["Modules.Constructs.Entities"] = function()
+    return {
+        Beam = function(_serial, _meshes, config)
+            local beamCmp = BeamComponent(
+                config.source,
+                config.target,
+                config.effect,
+                config.damagePerSecond or 0,
+                config.duration or 0,
+                config.targetPoint,
+                config.visual,
+                config.targetPointLocal,
+                config.aimAngles,
+                config.swayPhase,
+                config.swayTime,
+                config.swayBasis
+            )
+            return {
+                id = Guid.Create(),
+                _components = { [COMP.Beam] = beamCmp },
+                isValid = function() return true end,
+                get = function(self, key) return self._components[key] end,
+            }
+        end,
+    }
+end
+package.preload["Modules.Constructs.Entities.PointLightEffectEntity"] = function()
+    return function(serial, cfg) return { serial = serial, cfg = cfg } end
+end
+package.preload["Modules.Constructs.Systems.ProjectileSystem"] = function()
+    return { launch = function() end }
+end
+package.preload["Modules.Constructs.Effects.Pulse"] = function()
+    return { new = function() return {} end }
+end
+package.preload["Modules.Constructs.Systems.CombatLog"] = function()
+    return {}
+end
+package.preload["Shared.Audio.Sfx"] = function()
+    return { playWeaponFire = function() end }
+end
+
+local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
+local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
+local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
+
+-- Assertion helpers
+local passed, failed = 0, 0
+local function check(cond, msg)
+    if cond then
+        passed = passed + 1
+    else
+        failed = failed + 1
+        io.stderr:write("FAIL: " .. msg .. "\n")
+    end
+end
+
+local function approx(a, b, eps)
+    return math.abs(a - b) <= (eps or 1e-6)
+end
+
+-- Mock entity/body builders
+local function makeBody(pos, vel)
+    return {
+        _pos = pos or Position(0, 0, 0),
+        _vel = vel or Vec3f(0, 0, 0),
+        getPos = function(self) return self._pos end,
+        getVelocity = function(self) return self._vel end,
+    }
+end
+
+local function makeEntity(comps)
+    return {
+        id = Guid.Create(),
+        _components = comps or {},
+        isValid = function() return true end,
+        get = function(self, key) return self._components[key] end,
+    }
+end
+
+local function makeHealth(hp)
+    return {
+        _hp = hp,
+        getCurrentHealth = function(self) return self._hp end,
+        setCurrentHealth = function(self, v) self._hp = v end,
+        isDestroyed = function(self) return self._hp <= 0 end,
+    }
+end
+
+local function makeTargetable(sizeClass)
+    return {
+        getSizeClass = function() return sizeClass end,
+    }
+end
+
+local function makeLoadout(stats)
+    return {
+        getStat = function(_, name, default)
+            return stats[name] ~= nil and stats[name] or default
+        end,
+    }
+end
+
+-- ---------------------------------------------------------------------------
+-- 1. WeaponDefs & BeamDefs duration/cooldown checks
+-- ---------------------------------------------------------------------------
+do
+    local beamLaser = assert(BeamRegistry:get(Enums.Weapon.Beam.Laser))
+    check(beamLaser.duration == nil,
+        "Beam.Laser must omit duration so standard Laser turrets keep 0.08s uptime")
+
+    local laser = assert(WeaponRegistry:get(Enums.Weapon.Type.Laser))
+    check(laser.beamDuration == nil, "Laser must omit beamDuration")
+    check(approx(laser.cooldown, 0.08), "Laser cooldown must be 0.08s")
+
+    local xl = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaser))
+    check(approx(xl.beamDuration, 1.1), "XLLongChargeLaser beamDuration must be 1.1s")
+    check(approx(xl.cooldown, 4.1), "XLLongChargeLaser cooldown must be 4.1s")
+    check(approx(xl.damagePerSecond, 225), "XLLongChargeLaser damagePerSecond must be 225")
+    local rawDps = xl.damagePerSecond * xl.beamDuration / xl.cooldown
+    check(approx(rawDps, 225 * 1.1 / 4.1, 1e-4),
+        string.format("XLLongChargeLaser effective DPS expected ~60.37, got %.4f", rawDps))
+
+    local xlMk2 = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaserMk2))
+    check(approx(xlMk2.beamDuration, 1.1), "XLLongChargeLaserMk2 must inherit beamDuration = 1.1s")
+    check(approx(xlMk2.cooldown, 3.69), "XLLongChargeLaserMk2 cooldown must be 3.69s")
+    check(xlMk2.cooldown > xlMk2.beamDuration, "XLLongChargeLaserMk2 cooldown must exceed beamDuration")
+end
+
+-- ---------------------------------------------------------------------------
+-- 2. BeamComponent & WeaponBattery:spawnBeam
+-- ---------------------------------------------------------------------------
+do
+    local shipEntity = makeEntity({ [COMP.Targetable] = makeTargetable("capital") })
+    local mountBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0))
+    local mountEntity = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return mountBody end },
+    })
+    local targetEntity = makeEntity({ [COMP.Health] = makeHealth(10000) })
+
+    -- BeamComponent:getSourceShip fallback behavior
+    local effect = assert(BeamRegistry:get(Enums.Weapon.Beam.Laser))
+    local cmp = BeamComponent(mountEntity, targetEntity, effect, 100, 1.0)
+    check(cmp:getSource() == mountEntity, "BeamComponent:getSource returns mountEntity")
+    check(cmp:getSourceShip() == mountEntity,
+        "BeamComponent:getSourceShip falls back to source when sourceShip is nil")
+    cmp.sourceShip = shipEntity
+    check(cmp:getSourceShip() == shipEntity,
+        "BeamComponent:getSourceShip returns sourceShip when set")
+
+    -- WeaponBattery:spawnBeam sets sourceShip = self.ship and computes duration
+    local battery = {
+        ship = shipEntity,
+        beams = {},
+        weaponTargetEntity = targetEntity,
+        weaponTargetBody = makeBody(Position(3, 0, 0)),
+        getMountTarget = WeaponBattery.getMountTarget,
+    }
+    local mount = { mountId = "ForeHeavy_L", entity = mountEntity, body = mountBody }
+    local solution = { targetPoint = Position(3, 0, 0), position = Position(3, 0, 0) }
+
+    local xl = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaser))
+    WeaponBattery.spawnBeam(battery, mount, solution, xl, 1)
+    local xlBeam = battery.beams[1]
+    check(xlBeam ~= nil, "spawnBeam inserts XLLongChargeLaser beam record")
+    check(xlBeam.component:getSource() == mountEntity,
+        "XLLongChargeLaser beam keeps source = mount.entity for visuals")
+    check(xlBeam.component.sourceShip == shipEntity and xlBeam.component:getSourceShip() == shipEntity,
+        "XLLongChargeLaser beam sets sourceShip = self.ship")
+    check(approx(xlBeam.component.duration, 1.1),
+        string.format("XLLongChargeLaser beam duration expected 1.1, got %.4f", xlBeam.component.duration))
+    check(xlBeam.sourceBody == mountBody, "XLLongChargeLaser beam keeps sourceBody = mount.body")
+
+    local laser = assert(WeaponRegistry:get(Enums.Weapon.Type.Laser))
+    WeaponBattery.spawnBeam(battery, mount, solution, laser, 2)
+    local laserBeam = battery.beams[2]
+    check(laserBeam ~= nil, "spawnBeam inserts continuous Laser beam record")
+    check(laserBeam.component:getSource() == mountEntity,
+        "Laser beam keeps source = mount.entity")
+    check(laserBeam.component:getSourceShip() == shipEntity,
+        "Laser beam sets sourceShip = self.ship")
+    check(approx(laserBeam.component.duration, 0.08),
+        string.format("Laser beam duration expected 0.08, got %.4f", laserBeam.component.duration))
+end
+
+-- ---------------------------------------------------------------------------
+-- 3. BeamSystem:update ship Loadout/FlightControl modifiers & fallbacks
+-- ---------------------------------------------------------------------------
+do
+    local origRandom = math.random
+    -- Force a deterministic 1.00x "hit" roll (r / chance in [0.35, 0.82))
+    math.random = function() return 0.40 end
+
+    local shipBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0))
+    local mountBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0))
+    local targetBody = makeBody(Position(3, 0, 0), Vec3f(0, 0, 0))
+
+    local shipEntity = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return shipBody end },
+        [COMP.Targetable] = makeTargetable("capital"),
+        [COMP.Loadout] = makeLoadout({ weaponDamage = 1.5 }),
+        [COMP.ShipFlightControl] = { weaponOverclockDmg = 1.2 },
+    })
+    -- Mount has NO Loadout, NO ShipFlightControl, NO Targetable
+    local mountEntity = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return mountBody end },
+    })
+
+    local effect = assert(BeamRegistry:get(Enums.Weapon.Beam.Laser))
+
+    -- 3a: component.sourceShip set -> uses ship Loadout (1.5) * overclock (1.2) = 1.8x
+    local targetHealth = makeHealth(10000)
+    local targetEntity = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return targetBody end },
+        [COMP.Health] = targetHealth,
+        [COMP.Targetable] = makeTargetable("capital"),
+    })
+    local cmp = BeamComponent(mountEntity, targetEntity, effect, 480, 1.1, Position(3, 0, 0))
+    cmp.sourceShip = shipEntity
+    local state = {
+        ship = shipEntity,
+        beams = { {
+            entity = makeEntity(),
+            component = cmp,
+            sourceBody = mountBody,
+            weaponId = Enums.Weapon.Type.XLLongChargeLaser,
+            mountId = "ForeHeavy_L",
+            shotSerial = 1,
+        } },
+        removeBeam = function(self, idx) table.remove(self.beams, idx) end,
+    }
+    BeamSystem:update(state, 0.08)
+    local expectedDmg = 480 * 0.08 * 1.5 * 1.2
+    local actualDmg = 10000 - targetHealth:getCurrentHealth()
+    check(approx(actualDmg, expectedDmg, 1e-4),
+        string.format("BeamSystem applies sourceShip Loadout & overclock: expected %.3f, got %.3f",
+            expectedDmg, actualDmg))
+
+    -- 3b: component.sourceShip nil, state.ship set -> resolves state.ship before mount
+    local targetHealth2 = makeHealth(10000)
+    local targetEntity2 = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return targetBody end },
+        [COMP.Health] = targetHealth2,
+        [COMP.Targetable] = makeTargetable("capital"),
+    })
+    local cmp2 = BeamComponent(mountEntity, targetEntity2, effect, 480, 1.1, Position(3, 0, 0))
+    local state2 = {
+        ship = shipEntity,
+        beams = { {
+            entity = makeEntity(),
+            component = cmp2,
+            sourceBody = mountBody,
+            weaponId = Enums.Weapon.Type.XLLongChargeLaser,
+            mountId = "ForeHeavy_L",
+            shotSerial = 2,
+        } },
+        removeBeam = function(self, idx) table.remove(self.beams, idx) end,
+    }
+    BeamSystem:update(state2, 0.08)
+    local actualDmg2 = 10000 - targetHealth2:getCurrentHealth()
+    check(approx(actualDmg2, expectedDmg, 1e-4),
+        string.format("BeamSystem falls back to state.ship before mount: expected %.3f, got %.3f",
+            expectedDmg, actualDmg2))
+
+    -- 3c: isolated test with neither sourceShip nor state.ship -> falls back to component:getSource()
+    local targetHealth3 = makeHealth(10000)
+    local targetEntity3 = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return targetBody end },
+        [COMP.Health] = targetHealth3,
+        [COMP.Targetable] = makeTargetable("capital"),
+    })
+    local cmp3 = BeamComponent(mountEntity, targetEntity3, effect, 480, 1.1, Position(3, 0, 0))
+    local state3 = {
+        beams = { {
+            entity = makeEntity(),
+            component = cmp3,
+            sourceBody = mountBody,
+            weaponId = Enums.Weapon.Type.XLLongChargeLaser,
+            mountId = "ForeHeavy_L",
+            shotSerial = 3,
+        } },
+        removeBeam = function(self, idx) table.remove(self.beams, idx) end,
+    }
+    BeamSystem:update(state3, 0.08)
+    local actualDmg3 = 10000 - targetHealth3:getCurrentHealth()
+    check(approx(actualDmg3, 480 * 0.08, 1e-4),
+        string.format("BeamSystem isolated fallback deals base damage: expected %.3f, got %.3f",
+            480 * 0.08, actualDmg3))
+
+    math.random = origRandom
+end
+
+-- ---------------------------------------------------------------------------
+-- 4. Capital tracking (0.55 vs medium 1.05) in BeamSystem -> TurretHitModel.roll
+-- ---------------------------------------------------------------------------
+do
+    local profile = assert(WeaponClassData.forWeaponId(Enums.Weapon.Type.XLLongChargeLaser))
+    local shipBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0))
+    local mountBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0))
+    -- Medium orbiter at 3.0 GU moving tangentially at 0.12 GU/s (omega = 0.04 rad/s)
+    -- so both capital (0.55) and medium default (1.05) hit chances stay above the 0.10 floor.
+    local targetBody = makeBody(Position(3.0, 0, 0), Vec3f(0, 0.12, 0))
+
+    local capitalShip = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return shipBody end },
+        [COMP.Targetable] = makeTargetable("capital"),
+    })
+    local bareMount = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return mountBody end },
+    })
+    local orbitTarget = makeEntity({
+        [COMP.RigidBody] = { getRigidBody = function() return targetBody end },
+        [COMP.Health] = makeHealth(1000),
+        [COMP.Targetable] = makeTargetable("medium"),
+    })
+
+    local capChance = TurretHitModel.hitChance(capitalShip, orbitTarget, nil, 1.05, profile)
+    local mountChance = TurretHitModel.hitChance(bareMount, orbitTarget, nil, 1.05, profile)
+    -- Expected analytical hit chance with capital srcTrackBonus = 0.55
+    local omega = 0.12 / 3.0
+    local expectedCapTrack = profile.tracking * 0.14 * 0.55
+    local expectedCapChance = 0.5 ^ (((omega / expectedCapTrack) ^ 2) * 0.85)
+    check(approx(capChance, expectedCapChance, 1e-4),
+        string.format("Capital hitChance %.4f must match 0.55 tracking bonus (expected %.4f)",
+            capChance, expectedCapChance))
+    check(capChance < mountChance - 0.30,
+        string.format("Capital tracking (0.55) hitChance %.3f must be well below mount default (1.05) %.3f",
+            capChance, mountChance))
+
+    -- Verify BeamSystem passes capitalShip into TurretHitModel.roll:
+    -- pick a random roll strictly between capChance and mountChance; capital must MISS!
+    local midRoll = (capChance + mountChance) * 0.5
+    local origRandom = math.random
+    math.random = function() return midRoll end
+
+    local effect = assert(BeamRegistry:get(Enums.Weapon.Beam.Laser))
+    local cmp = BeamComponent(bareMount, orbitTarget, effect, 480, 1.1, Position(3.0, 0, 0))
+    cmp.sourceShip = capitalShip
+    local state = {
+        ship = capitalShip,
+        beams = { {
+            entity = makeEntity(),
+            component = cmp,
+            sourceBody = mountBody,
+            weaponId = Enums.Weapon.Type.XLLongChargeLaser,
+            mountId = "ForeHeavy_L",
+            shotSerial = 10,
+        } },
+        removeBeam = function(self, idx) table.remove(self.beams, idx) end,
+    }
+    BeamSystem:update(state, 0.08)
+    check(cmp._rpgResolved == true and cmp._rpgHit == false,
+        string.format("BeamSystem roll at %.3f (capChance=%.3f, mountChance=%.3f) must miss using capital tracking",
+            midRoll, capChance, mountChance))
+    check(cmp.hitValidated == false and cmp.hitReason == "miss",
+        "BeamSystem marks rolled capital miss as hitValidated=false, hitReason='miss'")
+
+    math.random = origRandom
+end
+
+print(string.format("test-beam-source-ship: %d passed, %d failed", passed, failed))
+if failed > 0 then
+    os.exit(1)
+end

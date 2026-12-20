@@ -70,6 +70,8 @@ local speedTape = UIComponent.SpeedTape {
 --- This frame's speed, for the readout
 local speedInput = nil
 
+---@param ship Entity
+---@param dt number
 local function updateSpeedTape(ship, dt)
     local drive = ship:get(ConstructComponents.TravelDrive)
     local state = drive and drive:getState()
@@ -95,6 +97,8 @@ local DRIVE_FADE_TIME = 0.5 -- seconds
 
 local driveFadeLeft = 0
 
+---@param ship Entity
+---@param dt number
 local function updateDrive(ship, dt)
     local drive = ship:get(ConstructComponents.TravelDrive)
     local state = drive and drive:getState() or "idle"
@@ -129,6 +133,8 @@ end
 -- Autopilot status, above the travel drive text.
 
 --- "PlanetEntity(41)" -> "Planet", "SpaceStationEntity(3)" -> "Space Station".
+---@param name string|nil
+---@return string
 local function targetName(name)
     if not name or name == "" or name == "Position" then return "Waypoint" end
     local base = name:match("^(%a-)Entity")
@@ -147,6 +153,7 @@ local function etaText(seconds)
     return ""
 end
 
+---@param ship Entity
 local function updateAutopilot(ship)
     if not AutoPilotSystem:isActive(ship) then
         -- Holding position over a body (the well's own line is a status line)

@@ -40,6 +40,16 @@ function MapFrame.tabAt(px, py)
     return nil
 end
 
+---@param font string
+---@param s string
+---@param size integer
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param rgb UIRgbColor
+---@param a? number
+---@param alignX? number
 local function text(font, s, size, x, y, w, h, rgb, a, alignX)
     DrawEx.TextAlpha(font, s, size, x, y, w, h, rgb[1], rgb[2], rgb[3], a or 1, alignX or 0, 0.5)
 end

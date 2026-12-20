@@ -2,6 +2,7 @@ local Component = require("Core.ECS.Component")
 
 ---@class BeamComponent: Component
 ---@field source Entity
+---@field sourceShip Entity|nil
 ---@field target Entity
 ---@field effect BeamDefinition
 ---@field damagePerSecond number
@@ -38,6 +39,7 @@ local BeamComponent = Subclass("BeamComponent", Component, function(self, source
     ---@cast swayBasis table|nil
     self:setComponentName("Beam")
     self.source = source
+    self.sourceShip = nil
     self.target = target
     self.effect = effect
     self.damagePerSecond = damagePerSecond or 0
@@ -57,6 +59,11 @@ end)
 
 function BeamComponent:getSource()
     return self.source
+end
+
+---@return Entity
+function BeamComponent:getSourceShip()
+    return self.sourceShip or self.source
 end
 
 function BeamComponent:getTarget()
