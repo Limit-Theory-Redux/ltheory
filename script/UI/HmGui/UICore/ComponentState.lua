@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentStateFactory
 ---@overload fun(args: UIComponentStateConstructor): UIComponentState
-local ComponentState = setmetatable({}, meta)
+local ComponentState = setmetatable({}, ComponentFactory.meta)
 ComponentState.__index = ComponentState
 
 --- Where a widget sits in its parent: `{ AlignHorizontal.X, AlignVertical.Y }`

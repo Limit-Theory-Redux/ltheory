@@ -176,6 +176,10 @@ local function priceChart(W, H, samples, _at, color)
 end
 
 --- The history view: the chart and what moves the price here.
+---@param _station Entity|nil
+---@param item ItemDefinition|nil
+---@param W number
+---@param H number
 local function historyPanel(_station, item, W, H)
     local g = game()
     local key = stationKey()

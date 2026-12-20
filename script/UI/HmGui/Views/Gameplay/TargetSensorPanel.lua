@@ -80,6 +80,8 @@ local function iconTexture(name)
     return tex
 end
 
+---@param o SensorObject
+---@return string
 local function iconNameFor(o)
     if o.kind == "ship" then
         return SHIP_ICONS[SensorModel.shipClass(o)] or "fighter"
@@ -95,16 +97,27 @@ local function font(name, size)
     return Cache.Font(name, size)
 end
 
+---@param str string|nil
+---@param max integer
+---@return string
 local function clip(str, max)
     str = tostring(str or "")
     if #str <= max then return str end
     return str:sub(1, max - 1) .. "…"
 end
 
+---@param c Color
+---@param a number
+---@return Color
 local function withAlpha(c, a)
     return Color(c.r, c.g, c.b, a)
 end
 
+---@param label string
+---@param frac number|nil
+---@param fillCol Color
+---@param valueText string
+---@param stale? boolean
 local function drawBar(label, frac, fillCol, valueText, stale)
     -- eased, so a hit (or a new target) slides the bar rather than jumping
     frac = Motion.ease(Motion.key("tsp." .. label), math.max(0, math.min(1, frac or 0)))
@@ -171,6 +184,8 @@ local Holo = {
     state = nil,
 }
 
+---@param o SensorObject
+---@return Mesh[]|nil
 local function meshesOf(o)
     local entity = o.entity
     if not entity or not entity:isValid() then return nil end
@@ -186,6 +201,9 @@ local function meshesOf(o)
     return meshes
 end
 
+---@param o SensorObject
+---@param frame UISensorFrame|nil
+---@return UIRotationMatrix3x3|nil
 local function attitudeOf(o, frame)
     if not frame then return nil end
     local rbCmp = o.entity and o.entity:isValid() and o.entity:get(PhysicsComponents.RigidBody)
@@ -205,6 +223,9 @@ local function attitudeOf(o, frame)
     return m
 end
 
+---@param m UIRotationMatrix3x3|nil
+---@param t number
+---@return UIRotationMatrix3x3|nil
 local function partway(m, t)
     if not m or t <= 0.001 then return nil end
     if t >= 0.999 then return m end
@@ -234,6 +255,12 @@ local function partway(m, t)
     }
 end
 
+---@param o SensorObject
+---@param frame UISensorFrame|nil
+---@param read integer
+---@param ghost boolean
+---@param stale boolean
+---@param s number
 local function drawTargetHologram(o, frame, read, ghost, stale, s)
     local view = o.kind == "station" and Holo.views.station
         or (o.kind == "ship" or o.kind == "wreck") and Holo.views.ship

@@ -146,6 +146,24 @@ local function merged(base, own)
     return result
 end
 
+---@class SpeedTapeTickSize
+---@field length number
+---@field width number
+
+---@class SpeedTapePiece
+---@field color Color
+---@field width number
+---@field from number
+---@field to number
+---@field dash? UIDashPattern
+---@field roundCaps? boolean
+---@field travel? boolean
+---@field inset? number
+---@field corner? number
+
+---@param a table<string, number>|nil
+---@param b table<string, number>
+---@return boolean
 local function sameValues(a, b)
     if not a then return false end
     for key, value in pairs(a) do
@@ -159,10 +177,16 @@ end
 
 local tapeCount = 0 -- each tape defines its looks under its own names
 
+---@param c Color
+---@return UIRgbColor
 local function rgb(c)
     return { c.r, c.g, c.b }
 end
 
+---@param a UIRgbColor
+---@param b UIRgbColor
+---@param t number
+---@return UIRgbColor
 local function mix(a, b, t)
     return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t }
 end
@@ -326,6 +350,10 @@ local function new(_, args)
         --- A tick across the line. Near the tag it gives way: it fades to
         --- its inner half (the two cross-fade, so the inner half keeps its
         --- brightness), and nothing crosses the tag outside the line.
+        ---@param at number
+        ---@param size SpeedTapeTickSize
+        ---@param col Color
+        ---@param travel? boolean
         local function tick(at, size, col, travel)
             local away = (math.abs(at - here) - TICK_CLEAR.hidden) / (TICK_CLEAR.shown - TICK_CLEAR.hidden)
             away = math.max(0, math.min(1, away))
@@ -346,6 +374,8 @@ local function new(_, args)
         tick(boostAt, CAP_TICK, style.cap)
         tick(topAt, CAP_TICK, style.travel, true)
 
+        ---@param piece SpeedTapePiece
+        ---@param look string
         local function draw(piece, look)
             arc(piece.color, piece.width, piece.from, piece.to, lookNames[look], piece.inset)
             if piece.dash then
@@ -381,6 +411,10 @@ local function new(_, args)
         -- stepping aside near the tag, which is outside the arc too.
         local labelSize = math.max(LABEL_FONT_MIN, math.floor(LABEL_FONT_SIZE * scale + 0.5))
         local labelFont = Cache.Font(LABEL_FONT, labelSize)
+        ---@param text string
+        ---@param at number
+        ---@param col Color
+        ---@param alpha number
         local function label(text, at, col, alpha)
             local distance = math.abs(at - here)
             local clear = (distance - LABEL_CLEAR.hidden) / (LABEL_CLEAR.shown - LABEL_CLEAR.hidden)
