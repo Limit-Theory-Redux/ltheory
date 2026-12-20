@@ -255,6 +255,11 @@ impl ImmBatcher {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn v2(&self) -> &[Imm2DVertex] {
+        &self.v2
+    }
+
     pub fn has_pending(&self) -> bool {
         self.key.is_some()
     }

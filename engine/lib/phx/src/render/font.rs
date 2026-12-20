@@ -128,15 +128,19 @@ struct FontData {
     /// The text context's font generation the lines were shaped with: a font
     /// registered later can change which fallback font a character gets.
     lines_generation: u64,
-    /// Texts broken into lines ([`Font::wrap`]) by text and width, kept and
-    /// dropped like `lines`.
-    wraps: HashMap<(String, u32), CachedWrap>,
+    /// Texts broken into lines ([`Font::wrap`]) by width bits and text, kept
+    /// and dropped like `lines`.
+    wraps: HashMap<u32, HashMap<String, CachedWrap>>,
     scale_ctx: ScaleContext,
     /// The glyphs [`Font::draw`] draws.
     plain: Atlas,
     /// The glyphs [`Font::draw_outlined`] draws, with their outline and halo.
     /// Empty (no pages) until the font is first drawn outlined.
     outlined: Atlas,
+    /// Reusable per-page glyph quad scratch buffers for [`Font::draw_atlas`].
+    quads_scratch: Vec<Vec<[f32; 8]>>,
+    /// Reusable vertex scratch buffer for [`Font::draw_atlas`].
+    verts_scratch: Vec<Imm2DVertex>,
 }
 
 /// The two glyph atlases a font can have.
@@ -652,8 +656,10 @@ impl FontData {
         if frame != self.lines_frame {
             self.lines
                 .retain(|_, cached| cached.frame.saturating_add(1) >= frame);
-            self.wraps
-                .retain(|_, cached| cached.frame.saturating_add(1) >= frame);
+            self.wraps.retain(|_, by_text| {
+                by_text.retain(|_, cached| cached.frame.saturating_add(1) >= frame);
+                !by_text.is_empty()
+            });
             self.lines_frame = frame;
         }
     }
@@ -663,11 +669,31 @@ impl FontData {
     /// word wider than that stays whole). Each line without its trailing white
     /// space. From the cache, or laid out with parley.
     fn wrap(&mut self, text: &str, max_width: Option<f32>) -> Rc<Vec<String>> {
-        let frame = FRAME.load(Ordering::Relaxed);
-        self.sweep(frame, font_generation());
+        self.wrap_at(
+            text,
+            max_width,
+            FRAME.load(Ordering::Relaxed),
+            font_generation(),
+        )
+    }
 
-        let key = (text.to_owned(), max_width.map_or(u32::MAX, f32::to_bits));
-        if let Some(cached) = self.wraps.get_mut(&key) {
+    /// [`Self::wrap`] in engine frame `frame`, with the text context at font
+    /// generation `generation`.
+    fn wrap_at(
+        &mut self,
+        text: &str,
+        max_width: Option<f32>,
+        frame: u64,
+        generation: u64,
+    ) -> Rc<Vec<String>> {
+        self.sweep(frame, generation);
+
+        let width_key = max_width.map_or(u32::MAX, f32::to_bits);
+        if let Some(cached) = self
+            .wraps
+            .get_mut(&width_key)
+            .and_then(|by_text| by_text.get_mut(text))
+        {
             cached.frame = frame;
             return cached.lines.clone();
         }
@@ -685,8 +711,8 @@ impl FontData {
         }
 
         let lines = Rc::new(lines);
-        self.wraps.insert(
-            key,
+        self.wraps.entry(width_key).or_default().insert(
+            text.to_owned(),
             CachedWrap {
                 lines: lines.clone(),
                 frame,
@@ -928,6 +954,8 @@ impl Font {
                 scale_ctx: ScaleContext::new(),
                 plain: Atlas::new(AtlasKind::Plain),
                 outlined: Atlas::new(AtlasKind::Outlined),
+                quads_scratch: Vec::new(),
+                verts_scratch: Vec::new(),
             }
             .into(),
         )
@@ -956,15 +984,19 @@ impl Font {
         );
         let none = [0.0; 4];
 
-        let mut passes = Vec::with_capacity(3);
+        let mut passes = [(none, none, none, none); 3];
+        let mut pass_count = 0;
         if glow[3] > 0.0 {
-            passes.push((none, none, none, glow));
+            passes[pass_count] = (none, none, none, glow);
+            pass_count += 1;
         }
         if line[3] > 0.0 || halo[3] > 0.0 {
-            passes.push((none, line, halo, none));
+            passes[pass_count] = (none, line, halo, none);
+            pass_count += 1;
         }
-        passes.push(([color.r, color.g, color.b, color.a], none, none, none));
-        self.draw_atlas(r, AtlasKind::Outlined, text, x, y, &passes);
+        passes[pass_count] = ([color.r, color.g, color.b, color.a], none, none, none);
+        pass_count += 1;
+        self.draw_atlas(r, AtlasKind::Outlined, text, x, y, &passes[..pass_count]);
     }
 
     /// Draw `text` with the glyphs of the atlas of `kind`, once per pass:
@@ -984,10 +1016,13 @@ impl Font {
         let x = x.floor();
         let y = y.floor();
         // Glyph quads by atlas page: corners and texture coordinates.
-        let mut quads: Vec<Vec<[f32; 8]>> = Vec::new();
-
-        {
+        let (quads, mut verts) = {
             let mut font_data = self.0.as_mut();
+            let mut quads = std::mem::take(&mut font_data.quads_scratch);
+            for page_quads in &mut quads {
+                page_quads.clear();
+            }
+            let verts = std::mem::take(&mut font_data.verts_scratch);
             let line = font_data.shape(text);
 
             // Rasterize what is missing first, then upload the changed rows once.
@@ -1013,9 +1048,9 @@ impl Font {
                 quads[page].push([x0, y0, x1, y1, u0, v0, u1, v1]);
             }
             font_data.atlas(kind).flush(r);
-        }
+            (quads, verts)
+        };
 
-        let mut verts = Vec::new();
         for &(color, p, q, pass_r) in passes {
             for (page, page_quads) in quads.iter().enumerate() {
                 if page_quads.is_empty() {
@@ -1043,6 +1078,12 @@ impl Font {
                 let view = self.0.as_mut().atlas(kind).pages[page].tex.view();
                 r.imm_textured_vertices(kind.shape(), view, Samplers::Point.id(), &verts);
             }
+        }
+
+        {
+            let mut font_data = self.0.as_mut();
+            font_data.quads_scratch = quads;
+            font_data.verts_scratch = verts;
         }
 
         Profiler::end();
@@ -1422,5 +1463,174 @@ mod tests {
         assert_eq!(snap_x(3.3), (3.0, 1));
         assert_eq!(snap_x(3.5), (3.0, 2));
         assert_eq!(snap_x(3.9), (4.0, 0));
+    }
+
+    #[test]
+    fn wrap_cache_hits_misses_eviction_and_generation_reset() {
+        let font = font("Exo2", 14);
+        let mut font_data = font.0.as_mut();
+        let generation = font_data.lines_generation;
+
+        // Same text and width hit the cache and return the same Rc.
+        let none_first = font_data.wrap_at("one two three", None, 10, generation);
+        let none_hit = font_data.wrap_at("one two three", None, 10, generation);
+        assert!(Rc::ptr_eq(&none_first, &none_hit));
+
+        // Different max_width or text misses the cache.
+        let wide_first = font_data.wrap_at("one two three", Some(60.0), 10, generation);
+        assert!(!Rc::ptr_eq(&none_first, &wide_first));
+        let wide_hit = font_data.wrap_at("one two three", Some(60.0), 11, generation);
+        assert!(
+            Rc::ptr_eq(&wide_first, &wide_hit),
+            "used across consecutive frames stays cached"
+        );
+        let other_text = font_data.wrap_at("alpha beta", Some(60.0), 11, generation);
+        assert!(!Rc::ptr_eq(&wide_first, &other_text));
+
+        // Frame 12: `None` entry (last used at frame 10) is evicted and its empty
+        // width bucket is pruned; `Some(60.0)` entries (frame 11) remain.
+        let still_wide = font_data.wrap_at("one two three", Some(60.0), 12, generation);
+        assert!(Rc::ptr_eq(&wide_first, &still_wide));
+        assert!(
+            !font_data.wraps.contains_key(&u32::MAX),
+            "empty width bucket is pruned after eviction"
+        );
+        assert_eq!(font_data.wraps.len(), 1);
+
+        // Re-requesting the evicted entry produces a fresh Rc.
+        let none_recomputed = font_data.wrap_at("one two three", None, 12, generation);
+        assert!(!Rc::ptr_eq(&none_first, &none_recomputed));
+        assert_eq!(*none_first, *none_recomputed);
+
+        // Font generation bump clears all cached wraps.
+        let after_gen = font_data.wrap_at("one two three", Some(60.0), 12, generation + 1);
+        assert!(!Rc::ptr_eq(&wide_first, &after_gen));
+        assert_eq!(*wide_first, *after_gen);
+        assert_eq!(font_data.wraps.len(), 1);
+    }
+
+    fn init_repo_cwd() {
+        static INIT: std::sync::Once = std::sync::Once::new();
+        INIT.call_once(|| {
+            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../");
+            std::env::set_current_dir(&path).expect("set cwd to repo root");
+        });
+    }
+
+    fn draw_outlined_verts(
+        font: &Font,
+        r: &mut Renderer,
+        text: &str,
+        x: f32,
+        y: f32,
+        color: &Color,
+        outline: &TextOutline,
+    ) -> Vec<Imm2DVertex> {
+        use crate::render::{LoadOp, RenderPassDesc};
+
+        let mut desc = RenderPassDesc::new("font-outline-test");
+        desc.backbuffer(256, 64, LoadOp::Load, 0.0, 0.0, 0.0, 0.0);
+        let mut pass = r.begin_pass_intern(&desc);
+        font.draw_with_outline(r, text, x, y, color, outline);
+        let verts = r.data.imm_batch.v2().to_vec();
+        pass.finish(r);
+        verts
+    }
+
+    #[test]
+    fn draw_with_outline_multipass_output_and_scratch_reuse() {
+        init_repo_cwd();
+        let font = font("Exo2", 16);
+        let mut r = Renderer::without_gpu();
+
+        let color = Color::new(0.8, 0.6, 0.4, 0.5);
+        let outline_col = Color::new(0.1, 0.2, 0.3, 0.8);
+        let halo_col = Color::new(0.0, 0.0, 0.0, 0.6);
+        let glow_col = Color::new(0.2, 0.9, 1.0, 0.4);
+        let none = [0.0; 4];
+
+        let expected_fill = [color.r, color.g, color.b, color.a];
+        let expected_line = [
+            outline_col.r,
+            outline_col.g,
+            outline_col.b,
+            outline_col.a * color.a,
+        ];
+        let expected_halo = [halo_col.r, halo_col.g, halo_col.b, halo_col.a * color.a];
+        let expected_glow = [glow_col.r, glow_col.g, glow_col.b, glow_col.a * color.a];
+
+        // 3 glyphs ("ABC") => 3 quads * 6 vertices = 18 vertices per pass.
+        let verts_per_pass = 3 * 6;
+
+        // 3 passes: glow, then outline+halo, then fill.
+        let full = TextOutline {
+            outline: outline_col,
+            halo: halo_col,
+            glow: glow_col,
+        };
+        let v3 = draw_outlined_verts(&font, &mut r, "ABC", 10.0, 20.0, &color, &full);
+        assert_eq!(v3.len(), 3 * verts_per_pass);
+
+        let (pass0, rest) = v3.split_at(verts_per_pass);
+        let (pass1, pass2) = rest.split_at(verts_per_pass);
+        for v in pass0 {
+            assert_eq!((v.color, v.p, v.q, v.r), (none, none, none, expected_glow));
+        }
+        for v in pass1 {
+            assert_eq!(
+                (v.color, v.p, v.q, v.r),
+                (none, expected_line, expected_halo, none)
+            );
+        }
+        for v in pass2 {
+            assert_eq!((v.color, v.p, v.q, v.r), (expected_fill, none, none, none));
+        }
+        // All three passes emit identical glyph positions and UVs.
+        for i in 0..verts_per_pass {
+            assert_eq!(pass0[i].pos, pass1[i].pos);
+            assert_eq!(pass0[i].pos, pass2[i].pos);
+            assert_eq!(pass0[i].uv, pass1[i].uv);
+            assert_eq!(pass0[i].uv, pass2[i].uv);
+        }
+
+        // 2 passes: outline/halo only (no glow).
+        let outline_only = TextOutline {
+            outline: outline_col,
+            halo: halo_col,
+            glow: Color::TRANSPARENT,
+        };
+        let v2_outline =
+            draw_outlined_verts(&font, &mut r, "ABC", 10.0, 20.0, &color, &outline_only);
+        assert_eq!(v2_outline.len(), 2 * verts_per_pass);
+        assert_eq!(&v2_outline[..verts_per_pass], pass1);
+        assert_eq!(&v2_outline[verts_per_pass..], pass2);
+
+        // 2 passes: glow only (no outline or halo).
+        let glow_only = TextOutline {
+            outline: Color::TRANSPARENT,
+            halo: Color::TRANSPARENT,
+            glow: glow_col,
+        };
+        let v2_glow = draw_outlined_verts(&font, &mut r, "ABC", 10.0, 20.0, &color, &glow_only);
+        assert_eq!(v2_glow.len(), 2 * verts_per_pass);
+        assert_eq!(&v2_glow[..verts_per_pass], pass0);
+        assert_eq!(&v2_glow[verts_per_pass..], pass2);
+
+        // 1 pass: fill only (TextOutline::NONE).
+        let v1 = draw_outlined_verts(&font, &mut r, "ABC", 10.0, 20.0, &color, &TextOutline::NONE);
+        assert_eq!(v1.len(), verts_per_pass);
+        assert_eq!(&v1[..], pass2);
+
+        // Scratch buffers are restored with retained capacity and cleared cleanly on
+        // shorter or whitespace-only draws (no stale quads from "ABC").
+        let short = draw_outlined_verts(&font, &mut r, "A", 10.0, 20.0, &color, &full);
+        assert_eq!(short.len(), 3 * 6);
+        let spaces = draw_outlined_verts(&font, &mut r, "   ", 10.0, 20.0, &color, &full);
+        assert!(spaces.is_empty());
+
+        let font_data = font.0.as_ref();
+        assert!(!font_data.quads_scratch.is_empty());
+        assert!(font_data.quads_scratch[0].capacity() >= 3);
+        assert!(font_data.verts_scratch.capacity() >= verts_per_pass);
     }
 }
