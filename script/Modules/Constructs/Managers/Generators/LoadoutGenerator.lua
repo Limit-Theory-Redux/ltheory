@@ -12,20 +12,68 @@ local LoadoutGenerator = Class("LoadoutGenerator", function() end)
 
 
 
+---@class WeaponIdentity
+---@field weaponId? integer
+---@field weaponRef? ProceduralContentRef
+
+---@class LoadoutEntry: WeaponIdentity
+---@field mountId? string
+---@field generatedKey? string
+---@field weapon? WeaponDefinition
+
+---@class ResolvedLoadoutEntry: LoadoutEntry
+---@field mountId string
+---@field weapon WeaponDefinition
+
+---@class LoadoutPolicyRule
+---@field when? table<string, string|number|boolean>
+---@field selector? table<string, string|number|boolean>
+---@field entry? LoadoutEntry
+---@field assignment? LoadoutEntry
+
+---@class LoadoutPolicyQuota
+---@field allowUnpaired? boolean
+---@field generatedKey? string
+---@field minimumPairs? integer
+---@field minimumUnits? integer
+
+---@class LoadoutPolicy
+---@field rules? LoadoutPolicyRule[]
+---@field sizeClassAssignments? table<string, LoadoutEntry[]>
+---@field byMountSizeClass? table<string, LoadoutEntry[]>
+---@field fallback? LoadoutEntry
+---@field mirrorPairs? boolean
+---@field allowAsymmetricOverrides? boolean
+---@field quotas? table<string, LoadoutPolicyQuota>
+
+---@class LoadoutPlan
+---@field loadoutByMount table<string, ResolvedLoadoutEntry>
+---@field loadout ResolvedLoadoutEntry[]
+---@field rawLoadoutByMount table<string, LoadoutEntry>
+
+---@param mount DiscoveredHullMount
+---@param selector table<string, string|number|boolean>|nil
+---@return boolean
 local function matchesAssignmentRule(mount, selector)
     for key, value in pairs(selector or {}) do
         local actual = mount[key]
         if key == "mountSizeClass" then
-            actual = actual and WeaponMountSizing:normalize(actual)
-            value = value and WeaponMountSizing:normalize(value)
-        end
-        if actual ~= value then
+            local normActual = actual and WeaponMountSizing:normalize(actual)
+            local normExpected = value and WeaponMountSizing:normalize(value)
+            if normActual ~= normExpected then
+                return false
+            end
+        elseif actual ~= value then
             return false
         end
     end
     return true
 end
 
+---@param policy LoadoutPolicy
+---@param mount DiscoveredHullMount
+---@param cursors table<string, integer>
+---@return LoadoutEntry|nil
 local function selectPolicyEntry(policy, mount, cursors)
     for _, rule in ipairs(policy.rules or {}) do
         local selector = rule.when or rule.selector or {}
@@ -54,32 +102,6 @@ local function selectPolicyEntry(policy, mount, cursors)
     end
     return nil
 end
-
----@class WeaponIdentity
----@field weaponId? integer
----@field weaponRef? ProceduralContentRef
-
----@class LoadoutEntry: WeaponIdentity
----@field mountId? string
----@field generatedKey? string
-
----@class ResolvedLoadoutEntry: LoadoutEntry
----@field mountId string
----@field weapon WeaponDefinition
-
----@class LoadoutPolicy
----@field mirrorPairs? boolean
----@field allowAsymmetricOverrides? boolean
----@field sizeClassAssignments? table<string, LoadoutEntry[]>
----@field byMountSizeClass? table<string, LoadoutEntry[]>
----@field fallback? LoadoutEntry
----@field quotas? table<string, { allowUnpaired?: boolean, generatedKey?: string, minimumPairs?: integer, minimumUnits?: integer }>
----@field rules? table<string, unknown>[]
-
----@class LoadoutPlan
----@field loadoutByMount table<string, ResolvedLoadoutEntry>
----@field loadout ResolvedLoadoutEntry[]
----@field rawLoadoutByMount table<string, LoadoutEntry>
 
 ---Expand explicit entries and deterministic policy assignments over discovered mounts.
 ---@param mounts DiscoveredHullMount[] Ordered mount records from HullMountDiscovery.

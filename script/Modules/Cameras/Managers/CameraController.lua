@@ -2,12 +2,13 @@ local Physics = require("Modules.Physics.Components")
 
 ---@class CameraController
 ---@field entity Entity The camera entity this controller manages
----@field transform TransformComponent Cached transform component
+---@field transform TransformComponent|nil Cached transform component
 ---@field enabled boolean Whether this controller is currently active
 ---@overload fun(self: CameraController): CameraController class internal
 ---@overload fun(): CameraController class external
 local CameraController = Class("CameraController")
 
+---@param entity Entity
 function CameraController:initController(entity)
     if not entity then
         Log.Error("CameraController: Entity is required")
@@ -15,7 +16,9 @@ function CameraController:initController(entity)
     end
 
     self.entity = entity
-    self.transform = entity:get(Physics.Transform)
+    local transform = entity:get(Physics.Transform)
+    ---@cast transform TransformComponent|nil
+    self.transform = transform
     self.enabled = false
 
     if not self.transform then

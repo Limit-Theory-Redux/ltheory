@@ -349,6 +349,7 @@ function PlayerFleet:restore(entity, turrets, spare)
     end
 
     local returned, lost = 0, 0
+    ---@param def FittingDefinition
     local function handBack(def)
         returned = returned + 1
         if not spare or spare:add(def.itemId, 1) < 1 then lost = lost + 1 end

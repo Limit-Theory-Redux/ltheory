@@ -22,7 +22,7 @@
     "Modules/Economy/Managers/PlayerForces.lua:PlayerForces:snapshot": "e2e28747eb3223a9",
     "Modules/Economy/Managers/PlayerStations.lua:PlayerStations:restore": "841791ea60974a5b",
     "Modules/Economy/Managers/PlayerStations.lua:PlayerStations:snapshot": "0398fd0578102cac",
-    "Modules/Economy/Managers/PriceHistory.lua:PriceHistory:restore": "c7630fa0603a97d4",
+    "Modules/Economy/Managers/PriceHistory.lua:PriceHistory:restore": "369b9721411eb2b4",
     "Modules/Economy/Managers/PriceHistory.lua:PriceHistory:snapshot": "c99f04d7746c8e28",
     "Modules/Economy/Managers/Relief.lua:Relief:restore": "e73b3e2c2e046e06",
     "Modules/Economy/Managers/Relief.lua:Relief:snapshot": "70332f002348b105",

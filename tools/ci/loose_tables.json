@@ -29,7 +29,6 @@
     "script/Modules/Exploration/Managers/AsteroidFields.lua": 2,
     "script/Modules/Exploration/Managers/CapitalBerths.lua": 2,
     "script/Modules/Exploration/Managers/SalvageSites.lua": 5,
-    "script/Modules/Exploration/Managers/UnstableAnomalies.lua": 1,
     "script/Modules/Navigation/Systems/GalaxyMap.lua": 1,
     "script/Modules/Navigation/Systems/SystemOverview.lua": 7,
     "script/Modules/Physics/Systems/GravityWellSystem.lua": 6,

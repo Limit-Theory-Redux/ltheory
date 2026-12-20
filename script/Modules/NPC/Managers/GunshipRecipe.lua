@@ -27,11 +27,6 @@ local LASER_BY_FACTION = {
 ---@field mountRole? integer
 ---@field [string] unknown
 
----@class ArmedShipRecipe
----@field proceduralWeapons? table<integer, { key: string, args: table<string, unknown> }>
----@field capacitors? { banks: table<integer, table<string, unknown>> }
----@field [string] unknown
-
 --- Whether a socket list has mounts bigger than M (the heavy and capital guns).
 ---@param sockets WeaponSocketSpec[]|nil
 ---@return boolean

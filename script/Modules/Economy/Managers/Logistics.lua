@@ -926,6 +926,7 @@ function Logistics:offers(systemId, itemId, perJump)
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
     local out = {}
     for _, sys in ipairs(self:reach(systemId)) do
+        ---@param offer LogisticsOffer
         local function add(offer)
             offer.jumps = sys.jumps
             offer.landed = offer.ask + math.ceil(offer.ask * perJump * sys.jumps)
@@ -1464,6 +1465,9 @@ function Logistics.orderable(key)
             end
         end
     end
+    ---@param a ItemDefinition
+    ---@param b ItemDefinition
+    ---@return boolean
     local byName = function(a, b) return a.displayName < b.displayName end
     table.sort(kits, byName)
     table.sort(goods, byName)

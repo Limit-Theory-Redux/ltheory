@@ -119,6 +119,7 @@ function PriceHistory:snapshot()
     return { series = out }
 end
 
+---@param state { series: table<string, { id: integer, at: number, values: number[] }[]> }
 function PriceHistory:restore(state)
     self:reset()
     for key, items in pairs(state.series) do
@@ -126,8 +127,8 @@ function PriceHistory:restore(state)
         for _, it in ipairs(items) do
             local s = { at = tonumber(it.at) }
             for i, v in ipairs(it.values) do
-                v = tonumber(v)
-                s[i] = (v and v >= 0) and v or false
+                local n = tonumber(v)
+                s[i] = (n and n >= 0) and n or false
             end
             byItem[tonumber(it.id)] = s
         end

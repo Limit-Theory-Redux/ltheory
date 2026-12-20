@@ -91,6 +91,8 @@ for _, modName in ipairs({ "Ballistics", "Capacitor", "Targeting", "Firing" }) d
     require("Modules.Constructs.Systems.WeaponSystem." .. modName)(WeaponSystem, Deps)
 end
 
+---@param direction Vec3f
+---@return number yaw, number pitch
 function WeaponSystem:directionToAngles(direction)
     assert(direction)
 

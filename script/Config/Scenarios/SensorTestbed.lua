@@ -131,7 +131,9 @@ end
 ---@param entity Entity
 ---@param radius number
 local function fitRadius(entity, radius)
-    local rb = entity:get(PhysicsComponents.RigidBody):getRigidBody()
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return end
     local have = rb:getBoundingRadiusCompound()
     if have and have > 0 then
         rb:setScale(rb:getScale() * radius * G / have)

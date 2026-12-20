@@ -142,6 +142,9 @@ function ProductionSystem:assign(station, rng, allowDrydock, oreIds, archetype)
     local Class = ProductionDefinition.Class
 
     local recipes, seen = {}, {}
+    ---@param recipe ProductionDefinition|nil
+    ---@param opts { flex?: boolean }|nil
+    ---@return boolean
     local function addUnique(recipe, opts)
         if recipe and not seen[recipe.id] then
             seen[recipe.id] = true

@@ -84,6 +84,8 @@ end
 
 --- Where a belt's rock data is measured from: the parent body when there is
 --- one (rings), else the belt itself.
+---@param belt Entity
+---@return Position|nil
 local function beltOrigin(belt)
     local origin = belt
     local parentCmp = belt:get(CoreComponents.Parent)

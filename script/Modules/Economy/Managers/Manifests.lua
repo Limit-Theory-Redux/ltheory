@@ -18,6 +18,8 @@ local Manifests = {}
 
 local function cfg() return Config.game.manifests end
 
+---@param def ItemDefinition
+---@return number
 local function valueOf(def)
     return def.startEquilibriumPrice or Config.game.trade.defaultPrice
 end

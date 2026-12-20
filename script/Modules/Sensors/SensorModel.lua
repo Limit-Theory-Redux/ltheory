@@ -568,6 +568,8 @@ end
 
 --- Unresolved signals that fall in the same cell show as one blob, their
 --- signal added up: the strongest one stands for the group.
+---@param state SensorState
+---@param results table<SensorObject, { tier: integer, why: string, count: integer, passive: { surroundings: { blocked: boolean }, cells: number, snr: number }, sensed: integer, merged?: boolean, group?: SensorObject[] }>
 local function mergeUnresolved(state, results)
     local candidates = {}
     for _, o in ipairs(state.objects) do

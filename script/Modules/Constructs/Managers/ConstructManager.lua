@@ -25,6 +25,8 @@ local TargetGenerator = require("Modules.Constructs.Managers.Generators.TargetGe
 ---@field radius? number
 ---@field targetPointSeed? GameSeed
 ---@field targetable? TargetableComponent
+---@field entities? Entity[]
+---@field rigidBodies? { body: RigidBody, world: Physics|nil }[]
 ---@field destroy? fun(self: ConstructHandle)
 
 ---@class ConstructManager
@@ -122,6 +124,7 @@ function ConstructManager:createTarget(args)
     return result
 end
 
+---@param handle ConstructHandle|nil
 function ConstructManager:destroy(handle)
     if not handle then
         return

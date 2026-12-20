@@ -104,6 +104,8 @@ function Attrition.rebuilds(role)
 end
 
 --- What one unit of an item is worth, for the stats and the contracts.
+---@param def ItemDefinition
+---@return number
 local function valueOf(def)
     return def.startEquilibriumPrice or Config.game.trade.defaultPrice
 end
@@ -202,6 +204,9 @@ end
 --- Spend a station's funds on the parts its orders still want, by
 --- equilibrium value, oldest order first; they go into its stock, where the
 --- orders take them.
+---@param self Attrition
+---@param station StationEntity
+---@param stock StockComponent
 local function spendFunds(self, station, stock)
     local left = self.funds[station]
     if not left or left <= 0 then return end
@@ -312,6 +317,7 @@ function Attrition:update(dt)
         else
             local stock = station:get(Economy.Stock)
             if stock then
+                ---@cast stock StockComponent
                 spendFunds(self, station, stock)
                 for itemId, left in pairs(order.needs) do
                     local taken = stock:remove(itemId, left)

@@ -32,6 +32,14 @@ local SPLIT_TONE_FIELDS = {
     { "grade3", "grade3u", "grade3v", "grade3d" },
 }
 
+---@class SplitToneGrade
+---@field points number[][]
+---@field across number[][]
+---@field up number[][]
+---@field diagonal number[][]
+
+---@param p ffi.cdata*|table<string, { x: number, y: number, z: number }>
+---@param grade SplitToneGrade
 local function packSplitTone(p, grade)
     for i, f in ipairs(SPLIT_TONE_FIELDS) do
         for k, src in ipairs({ grade.points[i], grade.across[i], grade.up[i], grade.diagonal[i] }) do
@@ -1192,6 +1200,12 @@ function RenderCoreSystem:uiBackdrop()
     Gui:setBackdrop(A)
 end
 
+---@param dst Tex2D
+---@param src Tex2D
+---@param dx number
+---@param dy number
+---@param radius number
+---@param variance number
 function RenderCoreSystem:blur(dst, src, dx, dy, radius, variance)
     local shader = Cache.Shader('fullscreen_ndc', 'filter/blur')
     local size = src:getSize()

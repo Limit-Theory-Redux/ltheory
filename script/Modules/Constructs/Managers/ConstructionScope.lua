@@ -31,6 +31,9 @@ local ConstructionScope = Class("ConstructionScope", function(self, registry, ph
     self.closed = false
 end)
 
+---@param entity Entity
+---@param isRoot? boolean
+---@return Entity
 function ConstructionScope:trackEntity(entity, isRoot)
     assert(entity and entity.id, "construction scope requires an entity")
     if not self.entityIds[entity.id] then

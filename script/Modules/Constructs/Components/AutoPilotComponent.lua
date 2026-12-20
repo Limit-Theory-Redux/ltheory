@@ -33,6 +33,10 @@ local MODE_TRANSITIONS = {
 ---@field _detourAxis { x: number, y: number, z: number }|Vec3f|nil
 ---@field _detourBestDist number|nil
 ---@field _detourStall number|nil
+---@field detourPos Position|nil
+---@field detourAround string|nil
+---@field _stuckPrevDist number|nil
+---@field _stuckTime number|nil
 ---@field interceptPos Position|nil
 ---@field distance number
 ---@field eta number

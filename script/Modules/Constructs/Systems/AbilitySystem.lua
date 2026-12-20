@@ -52,6 +52,10 @@ local HANDLERS = {}
 --- Shield booster: puts a share of the shield's maximum straight back.
 --- Consumes an Aegis Flux Cartridge from the player's hold when available for
 --- +40% shield restoration and an immediate reset of the combat recharge delay.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
 HANDLERS.shieldBoost = function(ship, fitting, game)
     local defense = ship:get(ConstructComponents.Defense)
     if not defense then return false, "no shields to boost" end
@@ -87,6 +91,10 @@ end
 
 --- Wyrmfire Burner: a hard burn for a few seconds. The thrust multiplier is
 --- written onto the flight control and taken off again when it runs out.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
 HANDLERS.afterburner = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
     if not flight then return false, "nothing to burn with" end
@@ -98,6 +106,10 @@ end
 
 --- Hull repair pulse: welds back a share of the hull. The free counterpart
 --- to paying a station for it.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
 HANDLERS.repairPulse = function(ship, fitting, game)
     local health = ship:get(CoreComponents.Health)
     if not health then return false, "no hull to weld" end
@@ -112,6 +124,10 @@ end
 
 --- Survey scanner: reads the rock in reach, and says what is in it. It reads
 --- further than the laser cuts, and what it reads stays known.
+---@param _ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
 HANDLERS.surveyScan = function(_ship, fitting, game)
     local reach = fitting.ability.magnitude or 2.5
     local info = game.mineableRock and game:mineableRock(true, reach) or nil
@@ -128,6 +144,10 @@ end
 
 --- Mirage Shroud: floods enemy targeting sensors for a short window, cutting
 --- incoming turret and missile accuracy via `TurretHitModel`.
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
 HANDLERS.chaff = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
     if not flight then return false, "no ship flight control" end

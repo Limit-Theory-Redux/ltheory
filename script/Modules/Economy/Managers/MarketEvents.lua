@@ -25,6 +25,9 @@ local function random()
     rng = rng or RNG.FromTime()
     return rng
 end
+---@param r RNG
+---@param range number[]
+---@return number
 local function between(r, range) return range[1] + (range[2] - range[1]) * r:getUniform() end
 
 function MarketEvents:reset()
@@ -158,6 +161,8 @@ local function goodsOf(groups)
     return out
 end
 
+---@param names string[]
+---@return string
 local function formatNames(names)
     if #names > 1 then
         return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
@@ -390,6 +395,7 @@ function MarketEvents:snapshot()
     return { events = out, nextId = self.nextId, timer = self.timer, now = self.now, liveSystem = self.liveSystem }
 end
 
+---@param state { events: { id: integer, kind: string, systemId: integer, items: integer[], factor: number, startsAt: number, endsAt: number, title: string, text: string }[], nextId: integer, timer: number|nil, now: number|nil, liveSystem: integer|nil }
 function MarketEvents:restore(state)
     self:reset()
     self.nextId = state.nextId

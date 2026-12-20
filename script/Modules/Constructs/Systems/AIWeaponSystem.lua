@@ -18,6 +18,8 @@ local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 ---@class AIWeaponSystem
 local AIWeaponSystem = {}
 
+---@param entity Entity|nil
+---@return boolean
 local function isValidTarget(entity)
     if not entity or not entity.isValid or not entity:isValid() then
         return false
@@ -30,8 +32,19 @@ local function isValidTarget(entity)
         and (not health or not health:isDestroyed())
 end
 
+---@class AITargetRecord
+---@field id EntityId
+---@field entity Entity
+---@field body RigidBody
+---@field position Position
+---@field enabled boolean
+---@field sizeClass string
+---@field label? string
+
+---@param entity Entity|nil
+---@return AITargetRecord|nil
 local function targetRecord(entity)
-    if not isValidTarget(entity) then
+    if not entity or not isValidTarget(entity) then
         return nil
     end
 
@@ -56,6 +69,8 @@ local resolveWeapon = function(turret)
     return WeaponSystem:resolveWeapon(turret)
 end
 
+---@param state WeaponBattery
+---@return WeaponAIConfig
 function AIWeaponSystem:getWeaponAIConfig(state)
     if state.aiConfig then
         return state.aiConfig
@@ -97,6 +112,8 @@ end
 ---   external coordinator) - deduplicated into a candidate set.
 ---2. state.targetCandidates (explicit list supplied by the host state).
 ---3. ECS registry scan over Targetable entities.
+---@param state WeaponBattery
+---@return (WeaponContact|AITargetRecord)[]
 function AIWeaponSystem:getCandidates(state)
     -- 1. Per-mount assignments: collect distinct contacts already engaged.
     local assigned = {}

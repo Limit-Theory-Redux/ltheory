@@ -43,6 +43,9 @@ local GalaxyGenerator = {}
 ---@field links GalaxyLink[]
 ---@field radius number the universe radius the systems were placed in
 
+---@param p Position|{ x: number, y: number, z: number }
+---@param q Position|{ x: number, y: number, z: number }
+---@return number
 local function distance(p, q)
     local dx, dy, dz = p.x - q.x, p.y - q.y, p.z - q.z
     return math.sqrt(dx * dx + dy * dy + dz * dz)

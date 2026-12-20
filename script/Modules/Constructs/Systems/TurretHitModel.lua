@@ -30,6 +30,8 @@ local SIZE_PROFILE = {
 -- while sitting stationary at 0 m/s exposes you to full accuracy.
 local TRACK_TO_RAD_S = 0.14
 
+---@param entity Entity|nil
+---@return Position|nil pos, Vec3f|nil vel
 local function entityKinematics(entity)
     if not entity or (entity.isValid and not entity:isValid()) then return nil, nil end
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
