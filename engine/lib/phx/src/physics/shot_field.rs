@@ -19,7 +19,6 @@ use glam::{DVec3, Vec3};
 use rustc_hash::FxHashMap;
 
 use crate::math::Position;
-use crate::physics::RigidBody;
 
 const EPSILON: f64 = 1e-6;
 /// Maximum number of grid cells a single contact's swept AABB may cover before it is routed to
@@ -682,12 +681,10 @@ impl ShotField {
         Position::from_dvec(self.events.get(i as usize).map_or(DVec3::ZERO, |e| e.to))
     }
 
-    /// Moves `body` to where the shot at `slot` is.
-    #[bind(name = "PlaceBody")]
-    pub fn place_body(&self, slot: u32, body: &mut RigidBody) {
-        if let Some(p) = self.pos.get(slot as usize) {
-            body.set_position(&Position::from_dvec(*p));
-        }
+    /// Where the shot at `slot` is.
+    #[bind(out_param = true)]
+    pub fn get_pos(&self, slot: u32) -> Position {
+        Position::from_dvec(self.pos.get(slot as usize).copied().unwrap_or(DVec3::ZERO))
     }
 
     /// Moves the shot at `slot` to `x, y, z` (where it struck).
@@ -799,6 +796,18 @@ mod tests {
         f.add(0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 5.0, 1, 2, 7, 5.0);
         assert_eq!(f.step(0.2), 1);
         assert_eq!(f.get_event_contact(0), 7);
+    }
+
+    #[test]
+    fn get_pos_returns_shot_position_and_tracks_updates() {
+        let mut f = ShotField::new();
+        let s = f.add(1.0, 2.0, 3.0, 10.0, 20.0, 30.0, 5.0, 1, 2, 0, 0.0);
+        assert!((f.get_pos(s).v - DVec3::new(1.0, 2.0, 3.0)).length() < 1e-9);
+        f.step(0.5);
+        assert!((f.get_pos(s).v - DVec3::new(6.0, 12.0, 18.0)).length() < 1e-9);
+        f.set_pos(s, -4.0, 5.0, -6.0);
+        assert!((f.get_pos(s).v - DVec3::new(-4.0, 5.0, -6.0)).length() < 1e-9);
+        assert!((f.get_pos(999).v - DVec3::ZERO).length() < 1e-9);
     }
 
     /// Reference brute-force sweep used to verify exact parity against the spatial grid.
